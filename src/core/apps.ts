@@ -5,7 +5,7 @@ import type { Actor, Settings } from "../settings";
 import { effectiveRank } from "../team/ranks";
 import type { Access } from "./access";
 
-export type AppId = "sharpening" | "gameday" | "dashboard";
+export type AppId = "player" | "sharpening" | "gameday" | "dashboard";
 export type AppTeam = { id: string; name: string; logo: string | null };
 /** What a server grants one person in one app. */
 export type AppGrant = {
@@ -107,6 +107,32 @@ function ranked(context: AppContext): AppTeam[] {
     }));
 }
 
+/** Teams the person plays on. Empty while the team module has no tables or no profile. */
+function playing(context: AppContext): AppTeam[] {
+  const { sql, actor } = context;
+  try {
+    return sql
+      .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
+        `SELECT teams.id, teams.name, teams.logo_emoji_id FROM teams
+          JOIN team_players ON team_players.team_id = teams.id
+          JOIN profiles ON profiles.person_id = team_players.person_id
+          WHERE profiles.discord_id = ? AND teams.archived_at IS NULL
+          ORDER BY teams.name COLLATE NOCASE`,
+        actor.id,
+      )
+      .toArray()
+      .map((team) => ({
+        id: team.id,
+        name: team.name,
+        logo: team.logo_emoji_id
+          ? `/team-logos/${team.logo_emoji_id}.png`
+          : null,
+      }));
+  } catch {
+    return [];
+  }
+}
+
 const plural = (count: number, one: string) =>
   `${count} ${one}${count === 1 ? "" : "s"}`;
 
@@ -164,8 +190,27 @@ function gameLine(
   };
 }
 
-/** Game Day, Sharpening and the Dashboard, in the order the launcher lists them. */
+/** Sharpen, Game Day, Sharpening and the Dashboard, in the order the launcher lists them. */
 export const APPS: AppDefinition[] = [
+  {
+    id: "player",
+    name: "Sharpen",
+    route: "/apps/player",
+    install: {
+      name: "Sharpen",
+      shortName: "Sharpen",
+      icons: "/app-icons/player",
+      themeColor: "#0f161c",
+      backgroundColor: "#0f161c",
+    },
+    embedded: "browser",
+    // Every member of a server holds it, with or without a team.
+    allowed(context) {
+      const teams = playing(context);
+      if (!teams.length) return { context: "No games yet", today: false };
+      return gameLine(context, teams);
+    },
+  },
   {
     id: "gameday",
     name: "Game Day",

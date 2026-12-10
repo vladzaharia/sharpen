@@ -676,6 +676,15 @@ export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";
 export const NO_SHOW = "No-show";
+export const TIME_CHANGED = "Time changed";
+export const STILL_IN = "Still in";
+export const RUNNING_LATE = "Running late";
+/** Sharpening refusals Discord and the Player app share. */
+export const NO_RESERVATION = "You don’t have a reservation for this session.";
+export const REQUEST_HOLLOW_INVALID =
+  "Choose a valid hollow and keep the note under 200 characters.";
+export const REQUEST_HOLLOW_AVAILABLE =
+  "That hollow is already available for booking.";
 /** Your own phone number, as the Discord profile and the Player app's Settings say it. */
 export const PHONE_NONE = "No number saved";
 export const PHONE_SAVED_BY = {
@@ -719,12 +728,12 @@ export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const LINEUP_METHOD_LABEL = "Lineup method";
 export const LINEUP_METHODS = [
-  { value: "smart", label: "SmartMatch" },
+  { value: "smart", label: "Hone" },
   { value: "traditional", label: "Traditional" },
 ] as const;
 export const LINEUP_METHOD_INFO = [
   {
-    label: "SmartMatch",
+    label: "Hone",
     text: "spreads stronger and newer players across every line.",
   },
   { label: "Traditional", text: "puts the strongest line first." },

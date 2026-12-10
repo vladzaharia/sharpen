@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { fixtureMedia } from "../browser-media.mjs";
+import {
+  mockPlayer,
+  PINNED_NOW,
+  playerUrl,
+  sharpeningPayload,
+} from "./fixture.mjs";
+
+const widths = [390, 820, 1440];
+const heights = { 390: 844, 820: 1180, 1440: 900 };
+
+// bypassCSP: the preview is a Vite dev server, which injects imported CSS as style elements the page policy refuses.
+async function open(browser, origin, width, initial) {
+  const context = await browser.newContext({
+    bypassCSP: true,
+    viewport: { width, height: heights[width] },
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  const state = await mockPlayer(page, origin, {
+    ...initial,
+  });
+  return { page, state, context };
+}
+
+// Waits for every finite animation (entrances, pops) to end, so a screenshot shows the settled page.
+const settled = (page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+
+const noOverflow = async (page, label) =>
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    `${label}: wider than the viewport`,
+  );
+
+const emptyRead = (now) =>
+  sharpeningPayload(now, {
+    saved: null,
+    current: null,
+    sessions: [],
+    reservations: [],
+    requests: [],
+    history: [],
+  });
+
+const states = (now) => ({
+  full: { sharpening: sharpeningPayload(now) },
+  empty: { sharpening: emptyRead(now) },
+  // One known hollow: the panel keeps both rows.
+  partial: {
+    sharpening: sharpeningPayload(now, { current: null, requests: [] }),
+  },
+  unregistered: {
+    sharpening: sharpeningPayload(now, {
+      registered: false,
+      saved: null,
+      current: null,
+      reservations: [],
+      requests: [],
+      history: [],
+    }),
+  },
+  failure: { sharpeningFail: true },
+  loading: { sharpening: sharpeningPayload(now), slow: 4000 },
+});
+
+export default async function ({ browser, origin, output }) {
+  const now = PINNED_NOW;
+  for (const width of widths) {
+    for (const [name, initial] of Object.entries(states(now))) {
+      const { page, context } = await open(browser, origin, width, {
+        now,
+        ...initial,
+      });
+      await page.goto(playerUrl(origin, "/sharpening"), {
+        waitUntil: "domcontentloaded",
+      });
+      if (name === "loading") await page.locator(".player-loading").waitFor();
+      else if (name === "failure")
+        await page.getByRole("button", { name: /retry/i }).waitFor();
+      else if (name === "empty") {
+        await page.getByText("No sharpening booked.").waitFor();
+        await page.getByText("No sessions open.").waitFor();
+        assert.equal(await page.getByText("Not set").count(), 2);
+      } else if (name === "partial") {
+        await page.getByText("On skates").waitFor();
+        assert.equal(await page.getByText("Not set").count(), 1);
+        assert.equal(await page.getByText("5/8").first().isVisible(), true);
+      } else if (name === "unregistered") {
+        await page.getByText("You’re not registered yet.").waitFor();
+        assert.equal(
+          await page.getByRole("link", { name: "Register" }).count(),
+          1,
+        );
+        for (const button of await page
+          .getByRole("button", { name: "Reserve" })
+          .all())
+          assert.equal(await button.isDisabled(), true);
+        assert.equal(await page.getByText("My skates").count(), 0);
+      } else {
+        await page.locator(".player-sharp__when").first().waitFor();
+        // Every open session shows; the one I hold is the card above, not a row.
+        assert.equal(await page.getByText("Blue Team vs Wolves").count(), 1);
+        assert.equal(await page.getByText("Tuesday").count(), 1);
+        assert.equal(await page.getByText("1 slot left").count(), 1);
+        assert.equal(await page.getByText("3 slots left").count(), 1);
+        assert.equal(await page.getByText("Full", { exact: true }).count(), 1);
+        assert.equal(
+          await page.getByText("Closed", { exact: true }).count(),
+          1,
+        );
+        const reserve = page.getByRole("button", { name: "Reserve" });
+        assert.equal(await reserve.count(), 4);
+        // Soonest first: Closed, the game's session, Tuesday, Full.
+        assert.equal(await reserve.nth(0).isDisabled(), true);
+        assert.equal(await reserve.nth(1).isEnabled(), true);
+        assert.equal(await reserve.nth(2).isEnabled(), true);
+        assert.equal(await reserve.nth(3).isDisabled(), true);
+        // My slot: number, hollow, Change and Cancel.
+        await page.getByText("Slot 3").waitFor();
+        await page.getByText("Sharpened last").waitFor();
+        await page.getByRole("button", { name: "Change" }).waitFor();
+        await page.getByRole("button", { name: "Cancel" }).waitFor();
+        // My skates holds both hollows, my request and its Withdraw.
+        await page.getByText("On skates").waitFor();
+        await page.getByText('Requested FIRE 3/8"').waitFor();
+        await page.getByText("For outdoor ice").waitFor();
+        await page.getByRole("button", { name: "Withdraw" }).waitFor();
+        await page.getByRole("button", { name: "Request hollow" }).waitFor();
+        // History: outcome and passes.
+        await page.getByText("2 passes").waitFor();
+        await page.getByText("Sharpened", { exact: true }).first().waitFor();
+        await page.getByText("Not sharpened").waitFor();
+        await page.getByText("Edges like day one.").waitFor();
+      }
+      await settled(page);
+      await noOverflow(page, `sharpening ${name} ${width}`);
+      await page.screenshot({
+        path: `${output}/sharpening-${name}-${width}.png`,
+        fullPage: true,
+      });
+      await context.close();
+    }
+  }
+
+  // Every write from the phone and from a desktop: reserve, cancel, request, withdraw.
+  for (const width of [390, 1440]) {
+    const { page, state, context } = await open(browser, origin, width, {
+      now,
+      sharpening: sharpeningPayload(now),
+    });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(playerUrl(origin, "/sharpening"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByText("Slot 3").waitFor();
+    const dialog = page.getByRole("dialog");
+    const gone = () =>
+      page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+    const wrote = (name) => state.actions.filter((a) => a.action === name);
+    const reserveGame = () =>
+      page
+        .locator(".player-row", { hasText: "Blue Team vs Wolves" })
+        .getByRole("button", { name: "Reserve" });
+    const shot = async (name) => {
+      await settled(page);
+      await page.screenshot({
+        path: `${output}/sharpening-${name}-${width}.png`,
+        fullPage: true,
+      });
+    };
+
+    // Reserve. Opening the layer reserves nothing.
+    await reserveGame().click();
+    await dialog.getByText("Hollow on skates").waitFor();
+    assert.equal(wrote("reserve").length, 0);
+    // The saved hollow differs from the one on the skates: the change and its cost show.
+    await dialog.getByText("10 passes per blade").waitFor();
+    await dialog.getByRole("img").waitFor();
+    await shot("reserve");
+    await dialog.getByRole("button", { name: "Go back" }).click();
+    await gone();
+    assert.equal(state.actions.length, 0);
+
+    // A refusal keeps the layer and says so.
+    state.refuse = "fail";
+    await reserveGame().click();
+    await dialog.getByRole("button", { name: "Confirm reservation" }).click();
+    await page.getByText("Couldn’t save that.").first().waitFor();
+    assert.equal(await dialog.isVisible(), true);
+    assert.equal(
+      await dialog
+        .getByRole("button", { name: "Confirm reservation" })
+        .isEnabled(),
+      true,
+    );
+    // A toast may sit over the footer on a phone: send the click to the control itself.
+    await dialog
+      .getByRole("button", { name: "Confirm reservation" })
+      .dispatchEvent("click");
+    await page.getByText(/Reserved \w+ .*Fresh edges\./).waitFor();
+    await gone();
+    const sent = wrote("reserve").at(-1);
+    assert.equal(sent.sessionId, "s-game");
+    assert.equal(sent.hollow, "radius-5_8");
+    assert.equal(sent.changeConfirmed, true);
+    assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
+    // The server's answer is what shows: two slots now, the later one a plain row, not a panel of one.
+    await page.getByText(/^Slot \d · Hollow/).waitFor();
+    assert.equal(await page.getByText("Also booked").count(), 0);
+    await shot("reserved");
+
+    // Change reopens the layer for that session with its hollow.
+    await page.getByRole("button", { name: "Change" }).first().click();
+    await dialog.getByText("Hollow on skates").waitFor();
+    await dialog.getByRole("button", { name: "Go back" }).click();
+    await gone();
+
+    // Cancel asks first; a refusal keeps the dialog; the receipt follows.
+    await page
+      .getByRole("button", { name: "Cancel", exact: true })
+      .first()
+      .click();
+    await dialog.getByText(/Cancel slot \d\?/).waitFor();
+    assert.equal(wrote("cancel-reservation").length, 0);
+    await shot("cancel");
+    await dialog.getByRole("button", { name: "Keep slot" }).click();
+    await gone();
+    assert.equal(wrote("cancel-reservation").length, 0);
+    await page
+      .getByRole("button", { name: "Cancel", exact: true })
+      .first()
+      .click();
+    state.refuse = "fail";
+    await dialog.getByRole("button", { name: "Cancel slot" }).click();
+    await dialog.getByText("Couldn’t save that.").waitFor();
+    assert.equal(
+      await dialog.getByRole("button", { name: "Cancel slot" }).isEnabled(),
+      true,
+    );
+    await dialog
+      .getByRole("button", { name: "Cancel slot" })
+      .dispatchEvent("click");
+    await page.getByText(/Cancelled slot \d, /).waitFor();
+    await gone();
+    const cancelled = wrote("cancel-reservation").at(-1);
+    assert.equal(cancelled.sessionId, "s-game");
+    assert.equal(cancelled.slot, 1);
+    assert.match(cancelled.requestId, /^[0-9a-f-]{36}$/);
+    assert.notEqual(
+      cancelled.requestId,
+      wrote("cancel-reservation")[0].requestId,
+    );
+    await page.waitForFunction(
+      () => document.querySelectorAll(".player-sharp__facts").length === 1,
+    );
+
+    // Request a hollow that is not stocked.
+    await page.getByRole("button", { name: "Request hollow" }).click();
+    await dialog.getByLabel("Note").waitFor();
+    await dialog.getByText("Sharpeners see your note.").waitFor();
+    assert.equal(
+      await dialog.getByLabel("Note").getAttribute("maxlength"),
+      "200",
+    );
+    // The hollow I already asked for is not offered again.
+    await dialog.getByRole("combobox", { name: "Hollow" }).click();
+    assert.equal(
+      await page.getByRole("option", { name: 'FIRE 3/8"' }).count(),
+      0,
+    );
+    await page.getByRole("option", { name: '3/4"' }).click();
+    await dialog.getByLabel("Note").fill("For outdoor ice, please");
+    await shot("request");
+    await dialog
+      .getByRole("button", { name: "Request hollow" })
+      .dispatchEvent("click");
+    await page.getByText('Requested 3/4".').waitFor();
+    await gone();
+    const requested = wrote("request-hollow").at(-1);
+    assert.equal(requested.hollow, "radius-3_4");
+    assert.equal(requested.note, "For outdoor ice, please");
+    await page.getByText("For outdoor ice, please").waitFor();
+    // Nothing is left to request.
+    assert.equal(
+      await page.getByRole("button", { name: "Request hollow" }).count(),
+      0,
+    );
+
+    // Withdraw has no dialog: one click, the receipt, the row gone.
+    await page
+      .getByRole("button", { name: "Withdraw" })
+      .first()
+      .dispatchEvent("click");
+    await page.getByText(/Withdrew /).waitFor();
+    const withdrawn = wrote("withdraw-request").at(-1);
+    assert.match(withdrawn.requestId, /^[0-9a-f-]{36}$/);
+    await page.waitForFunction(
+      () => document.querySelectorAll(".player-sharp__request").length === 1,
+    );
+    await shot("withdrawn");
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+}

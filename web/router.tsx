@@ -4,7 +4,7 @@ import {
   createRouter,
   lazyRouteComponent,
 } from "@tanstack/react-router";
-import { labelScanCaseSensitive, routePaths } from "./routes";
+import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated, Home } from "./sharpening-gate";
 import { Crashed } from "./ui";
@@ -177,6 +177,57 @@ const gamedayGame = createRoute({
   ),
 });
 
+const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
+  path: P,
+  load: () => Promise<Record<string, unknown>>,
+  name: string,
+) =>
+  createRoute({
+    getParentRoute: () => root,
+    path,
+    component: lazyRouteComponent(load as never, name as never),
+  });
+const playerHome = playerRoute(
+  playerPaths.home,
+  () => import("./apps/player/home"),
+  "HomePage",
+);
+const playerSchedule = playerRoute(
+  playerPaths.schedule,
+  () => import("./apps/player/schedule"),
+  "SchedulePage",
+);
+const playerGames = playerRoute(
+  playerPaths.games,
+  () => import("./apps/player/games"),
+  "GamesPage",
+);
+const playerGame = playerRoute(
+  playerPaths.game,
+  () => import("./apps/player/game"),
+  "GamePage",
+);
+const playerSharpening = playerRoute(
+  playerPaths.sharpening,
+  () => import("./apps/player/sharpening"),
+  "SharpeningPage",
+);
+const playerProfile = playerRoute(
+  playerPaths.profile,
+  () => import("./apps/player/profile"),
+  "ProfilePage",
+);
+const playerPerson = playerRoute(
+  playerPaths.person,
+  () => import("./apps/player/profile"),
+  "ProfilePage",
+);
+const playerSettings = playerRoute(
+  playerPaths.settings,
+  () => import("./apps/player/settings"),
+  "SettingsPage",
+);
+
 export const router = createRouter({
   routeTree: root.addChildren([
     overview,
@@ -204,6 +255,14 @@ export const router = createRouter({
     gameday,
     gamedayView,
     gamedayGame,
+    playerHome,
+    playerSchedule,
+    playerGames,
+    playerGame,
+    playerSharpening,
+    playerProfile,
+    playerPerson,
+    playerSettings,
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
   parseSearch: (value) => Object.fromEntries(new URLSearchParams(value)),

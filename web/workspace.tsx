@@ -474,7 +474,8 @@ function WorkspaceScope() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
   const self = pathname === "/profile" && !search.id;
-  const gameday = /^\/apps\/gameday(\/|$)/.test(pathname);
+  // Game Day and the Player app run bare, outside the dashboard.
+  const gameday = /^\/apps\/(gameday|player)(\/|$)/.test(pathname);
   const scanner =
     pathname === "/apps/sharpening" || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
