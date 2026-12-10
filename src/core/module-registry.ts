@@ -418,6 +418,11 @@ const CALLS: Record<string, Owner> = {
     "logoUsed",
     // The shared pool keeps syncing while Sharpening is off, so turning it on finds current counts.
     "refreshEquipment",
+    // An operator's pause and retry answer whatever the server has switched on.
+    "platformSuspend",
+    "platformRetry",
+    "platformLeave",
+    "platformLeaveEnded",
   ]),
   ...owned("team", [
     "teamRefusal",

@@ -35,6 +35,8 @@ export default defineConfig({
       DISCORD_PUBLIC_KEY: bindings.secret(),
       DISCORD_BOT_TOKEN: bindings.secret(),
       SESSION_SECRET: bindings.secret(),
+      // Discord user ids who may open /platform, comma separated. Empty or unset means nobody.
+      PLATFORM_OPERATORS: bindings.secret(),
       TIMEZONE: bindings.text<string>("America/Los_Angeles"),
       LEAGUE_FETCH: bindings.text<string>("full"),
       LEAGUE_DAILY_BUDGET: bindings.text<string>("150"),

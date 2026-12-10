@@ -45,6 +45,7 @@ import { connectEquipment } from "./equipment-controls";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
+import { platformRoute } from "./platform-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
@@ -337,6 +338,8 @@ async function route(
       version: "0.7.0",
     });
   }
+  const platform = await platformRoute(request, env);
+  if (platform) return platform;
   if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
     const unavailable = () =>
