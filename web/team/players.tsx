@@ -15,6 +15,7 @@ import {
   undoMergeTitle,
 } from "../../src/copy";
 import type { PlayerRow, playersView, Status } from "../../src/team/players";
+import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { TeamLogo } from "../teams";
@@ -323,18 +324,16 @@ function Players({
           wide
           widths={
             ranked
-              ? ["22%", "6%", "30%", "13%", "13%", "16%"]
-              : ["25%", "6%", "35%", "16%", "18%"]
+              ? ["28%", "30%", "14%", "14%", "14%"]
+              : ["30%", "36%", "16%", "18%"]
           }
           headers={[
             "Player",
-            "#",
             "League player",
             "Team",
             ...(ranked ? ["Positions"] : []),
             "Status",
           ]}
-          numeric={[1]}
           empty="No players."
           rows={visible.map((row) => ({
             key: row.key,
@@ -346,11 +345,6 @@ function Players({
                 onToggle={() => toggle(row.key)}
                 onOpen={() => setOpen(row.key)}
               />,
-              row.number ? (
-                <span className="jersey-plate jersey-pill" key="number">
-                  {row.number}
-                </span>
-              ) : null,
               <LeagueCell
                 key="league"
                 row={row}
@@ -467,6 +461,7 @@ function PlayerCell({
         <span className="row-select-gap" />
       )}
       <button type="button" className="link-value" onClick={onOpen}>
+        {row.number && <JerseyDisc number={row.number} size={32} />}
         {row.discord?.avatar && (
           <Avatar
             name={name}
