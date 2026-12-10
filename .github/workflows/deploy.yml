@@ -17,7 +17,6 @@ jobs:
     uses: ./.github/workflows/check.yml
     permissions:
       contents: read
-      pull-requests: read
 
   deploy:
     needs: checks
@@ -37,12 +36,14 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      checks: read
     steps:
       - id: commit
         name: Resolve the commit on main
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
           REQUESTED: ${{ inputs.sha || github.sha }}
         run: |
           set -euo pipefail
@@ -56,6 +57,15 @@ jobs:
             echo "::error::$sha is not on main."
             exit 1
           fi
+          if [ "$EVENT" = workflow_dispatch ]; then
+            # On main the required check reports as "checks / check" (called from this workflow).
+            passed=$(gh api --paginate "repos/$REPO/commits/$sha/check-runs" \
+              --jq '.check_runs[] | select((.name == "check" or .name == "checks / check") and .conclusion == "success") | .id')
+            if [ -z "$passed" ]; then
+              echo "::error::$sha has no successful check run; only commits that passed checks are redeployed."
+              exit 1
+            fi
+          fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Required secrets
         env:
@@ -68,7 +78,7 @@ jobs:
           missing=
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DISCORD_APPLICATION_ID DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN; do
             if [ -z "${!name}" ]; then
-              echo "::error::Missing repository secret $name."
+              echo "::error::Missing secret $name in the production environment"
               missing=1
             fi
           done
@@ -78,7 +88,25 @@ jobs:
           ref: ${{ steps.commit.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - id: current
+        name: Still the head of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # Deploys queue one at a time, but their checks finish in any order. A push deploys only if no newer commit is on main.
+          head=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          if [ "$EVENT" = push ] && [ "$head" != "$SHA" ]; then
+            echo "Skipped \`${SHA:0:12}\`: newer commit \`${head:0:12}\` on main supersedes it." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: npm run deploy
+        if: steps.current.outputs.deploy == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -92,29 +120,25 @@ jobs:
           [ -n "$SESSION_SECRET" ] || unset SESSION_SECRET
           [ -n "$PLATFORM_OPERATORS" ] || unset PLATFORM_OPERATORS
           npm run deploy
-      - name: Verify https://sharpen.here/health
-        run: |
-          for _ in $(seq 1 20); do
-            if health=$(curl -fsS https://sharpen.here/health) &&
-              node -e 'const h = JSON.parse(process.argv[1]); process.exit(h.status === "ok" && h.service === "sharpen" ? 0 : 1)' "$health"; then
-              echo "$health"
-              echo "HEALTH=$health" >> "$GITHUB_ENV"
-              exit 0
-            fi
-            sleep 3
-          done
-          echo "::error::https://sharpen.here/health did not report ok: ${health:-no response}"
-          exit 1
-      - name: Summary
+      - name: Verify https://sharpen.here/health reports this commit
+        if: steps.current.outputs.deploy == 'true'
         env:
           SHA: ${{ steps.commit.outputs.sha }}
           REPO: ${{ github.repository }}
           SERVER: ${{ github.server_url }}
         run: |
-          {
-            echo "### Deployed to https://sharpen.here"
-            echo
-            echo "Commit: [\`${SHA:0:12}\`]($SERVER/$REPO/commit/$SHA)"
-            echo
-            echo "Health: \`$HEALTH\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+          for _ in $(seq 1 40); do
+            if health=$(curl -fsS https://sharpen.here/health) &&
+              node -e 'const h = JSON.parse(process.argv[1]); process.exit(h.status === "ok" && h.commit === process.argv[2] ? 0 : 1)' "$health" "$SHA"; then
+              echo "$health"
+              {
+                echo "### Deployed to https://sharpen.here"
+                echo
+                echo "Commit: [\`${SHA:0:12}\`]($SERVER/$REPO/commit/$SHA), confirmed by /health."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::https://sharpen.here/health did not report ok for $SHA within two minutes."
+          exit 1

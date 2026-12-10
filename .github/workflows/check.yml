@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      pull-requests: read
+      contents: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
@@ -23,13 +23,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           code=true
           if [ "$EVENT" = pull_request ]; then
-            files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+            # The files this run's head changes; the compare lists at most 300, so a longer list runs everything.
+            files=$(gh api "repos/$REPO/compare/$BASE...$HEAD" --jq '.files[].filename' || true)
+            [ "$(grep -c . <<<"$files")" -lt 300 ] || files=
             not_docs=$(grep -Ev '\.md$|^LICENSE$' <<<"$files" || true)
             in_code=$(grep -E '^(src|web|public|test|scripts)/' <<<"$files" || true)
             if [ -n "$files" ] && [ -z "$not_docs" ] && [ -z "$in_code" ]; then code=false; fi
