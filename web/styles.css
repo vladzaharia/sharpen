@@ -95,6 +95,9 @@
     --button-height: var(--control-height);
 
     /* Radius: controls, panels and layers */
+    --team-color: #c3e8de;
+    --shadow-overlay: 0 12px 32px #03070c80;
+    --shadow-sheet: 0 18px 64px #03070ca6;
     --radius-control: 0.5rem;
     --radius-panel: 0.75rem;
 
@@ -429,7 +432,7 @@
     overflow: auto;
     overscroll-behavior: contain;
     padding: 0.25rem;
-    box-shadow: 0 12px 32px #03070c80;
+    box-shadow: var(--shadow-overlay);
     outline: 0;
   }
   .select-item {
@@ -643,7 +646,12 @@
     display: flex;
     gap: var(--space-sm);
     align-items: center;
-    min-block-size: var(--control-height);
+    min-block-size: 6rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pending > svg {
+      animation: in-flight-turn 1s linear 20;
+    }
   }
 
   .in-flight {
@@ -1057,7 +1065,7 @@
     background: var(--overlay);
     border: 1px solid var(--line);
     border-radius: var(--radius-panel);
-    box-shadow: 0 18px 64px #03070ca6;
+    box-shadow: var(--shadow-sheet);
     outline: 0;
   }
   .modal--wide {
@@ -1220,7 +1228,7 @@
     border: 1px solid var(--line);
     border-inline-start: 3px solid var(--accent);
     border-radius: var(--radius-control);
-    box-shadow: 0 12px 32px #03070c80;
+    box-shadow: var(--shadow-overlay);
   }
   .toast--error {
     border-inline-start-color: var(--danger);
@@ -2451,7 +2459,7 @@
     border: 1px solid var(--line);
     border-inline-start: 3px solid var(--accent);
     border-radius: var(--radius-control);
-    box-shadow: 0 12px 32px #03070c99;
+    box-shadow: var(--shadow-overlay);
   }
   #status:empty {
     display: none;
@@ -3738,7 +3746,7 @@
     background: var(--overlay);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-panel);
-    box-shadow: 0 14px 40px #000b;
+    box-shadow: var(--shadow-overlay);
     pointer-events: auto;
   }
   .coach-heading {

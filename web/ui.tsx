@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  Component,
   type ComponentProps,
   cloneElement,
   type FormEvent,
@@ -298,6 +299,37 @@ export function Failure({
             <RotateCw size={16} aria-hidden /> Retry
           </Button>
         ))}
+    </div>
+  );
+}
+
+/** Catches a render crash anywhere below it and shows the shared Failure, never React's error screen. */
+export class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error?: Error }
+> {
+  state: { error?: Error } = {};
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <Crashed />;
+  }
+}
+
+/** What a crashed page shows in place of React's or the router's own error screen. */
+export function Crashed() {
+  return (
+    <div className="app-page">
+      <Failure
+        error={new Error("Something went wrong.")}
+        action={
+          <Button onClick={() => location.reload()}>
+            <RotateCw size={16} aria-hidden /> Try again
+          </Button>
+        }
+      />
     </div>
   );
 }
