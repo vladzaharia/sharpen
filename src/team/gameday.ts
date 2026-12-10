@@ -4,6 +4,10 @@ import { InputError } from "../errors";
 import { recountGame } from "./discipline";
 import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
+import { restorable } from "./restorable";
+
+const CALLED_OFF = ["cancelled", "postponed"];
+
 import type { Rank } from "./ranks";
 import { readRoster, slotKind, stagedChanges } from "./roster";
 import { gameSettings } from "./settings";
@@ -849,6 +853,7 @@ export function gamedaySnapshot(
   sql: Sql,
   gameId: string,
   zone: string,
+  now: number,
   links?: GamedayLinks,
 ) {
   const game = sql
@@ -925,7 +930,14 @@ export function gamedaySnapshot(
     time: game.local_time,
     minutes: Math.round((Number(game.ends_at) - game.starts_at) / 60),
     source: game.source,
-    nudgeable: nudgeReach(sql, gameId),
+    nudgeable: CALLED_OFF.includes(game.status)
+      ? []
+      : nudgeReach(sql, gameId, now),
+    restorable: restorable({
+      status: game.status,
+      source: String(game.source),
+      edited: JSON.parse(String(game.edited)) as string[],
+    }),
     rink: game.rink,
     note: game.note,
     lockerRoom: game.locker_room,
@@ -997,6 +1009,7 @@ export function gamedayGame(
   gameId: string,
   since: number | null,
   zone: string,
+  now: number,
   links?: GamedayLinks,
 ): GamedaySnapshot | { unchanged: true; revision: number } | null {
   const game = findGame(sql, gameId);
@@ -1005,7 +1018,7 @@ export function gamedayGame(
     throw new GamedayRefusal(CA_REFUSAL, "not-captain");
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision };
-  return gamedaySnapshot(sql, gameId, zone, links);
+  return gamedaySnapshot(sql, gameId, zone, now, links);
 }
 
 /**
@@ -1065,7 +1078,7 @@ export function gamedayToday(
   const games = teams
     .map((teamId) => currentGame(sql, teamId, now, zone))
     .filter((id) => id !== null)
-    .map((id) => gamedaySnapshot(sql, id, zone, links))
+    .map((id) => gamedaySnapshot(sql, id, zone, now, links))
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id));
   const calledOff = teams
     .flatMap((teamId) =>
@@ -1079,7 +1092,7 @@ export function gamedayToday(
         )
         .toArray(),
     )
-    .map((row) => gamedaySnapshot(sql, row.id, zone, links))
+    .map((row) => gamedaySnapshot(sql, row.id, zone, now, links))
     .sort((a, b) => a.startsAt - b.startsAt || a.id.localeCompare(b.id))
     .slice(0, CALLED_OFF_LIMIT);
   return {

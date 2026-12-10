@@ -1286,6 +1286,7 @@ export class Workshop extends DurableObject<Env> {
         id,
         since,
         this.settings().timeZone,
+        Math.floor(Date.now() / 1000),
         this.gamedayLinks(),
       );
       if (!game)

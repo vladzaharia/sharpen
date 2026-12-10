@@ -41,7 +41,8 @@ export function ScheduleErrors({
   pick: string;
   setPick: (value: string) => void;
   pending: boolean;
-  onForce: () => void;
+  /** Only a form that adds a game can add it anyway. */
+  onForce?: () => void;
 }) {
   const names = pickOf(error);
   const choices = foldChoices(time, [names?.[1] ?? "", names?.[2] ?? ""]);
@@ -61,7 +62,7 @@ export function ScheduleErrors({
           )}
         />
       )}
-      {error?.field === "force" && (
+      {error?.field === "force" && onForce && (
         <Notice tone="warning">
           <span>{error.message}</span>
           <Button disabled={pending} onClick={onForce}>
@@ -69,9 +70,11 @@ export function ScheduleErrors({
           </Button>
         </Notice>
       )}
-      {error && !["time", "pick", "force"].includes(error.field ?? "") && (
-        <Notice tone="error">{error.message}</Notice>
-      )}
+      {error &&
+        !(error.field === "force" && onForce) &&
+        !["time", "pick"].includes(error.field ?? "") && (
+          <Notice tone="error">{error.message}</Notice>
+        )}
     </>
   );
 }
@@ -368,10 +371,6 @@ export function EditGameForm({
         pick={pick}
         setPick={setPick}
         pending={pending}
-        onForce={() => {
-          const form = document.getElementById(id) as HTMLFormElement | null;
-          if (form) submit(new FormData(form), true);
-        }}
       />
     </Form>
   );

@@ -1,8 +1,10 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NUDGE_QUIET } from "../src/copy";
 import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
+import { nudgeWords } from "../web/apps/gameday/nudge-words";
 import { guildId, teamsOff, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -615,5 +617,183 @@ describe("Game Day game actions", () => {
       ).toMatchObject({ code: "game-closed" });
       expect(await notices()).toHaveLength(0);
     });
+
+    it("refuses a game that has started", async () => {
+      await seed();
+      await silent(1);
+      const g = await soon();
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+          nowSeconds() - 600,
+          nowSeconds() + 3000,
+          g,
+        ),
+      );
+      expect(
+        await refused(op(skater, { action: "game-nudge", gameId: g })),
+      ).toMatchObject({ code: "game-closed" });
+      expect(await notices()).toHaveLength(0);
+    });
+
+    it("queues nothing and says it is quiet when quiet hours leave no time", async () => {
+      await seed();
+      await silent(2);
+      const g = await soon();
+      await runInDurableObject(workshop(), (_, state) => {
+        const hour = (n: number) =>
+          `${String((new Date().getUTCHours() - 8 + 24 + n) % 24).padStart(2, "0")}:00`;
+        const settings =
+          state.storage.kv.get<Record<string, unknown>>("settings");
+        state.storage.kv.put("settings", {
+          ...settings,
+          team: { state: "on", quietStart: hour(-3), quietEnd: hour(3) },
+        });
+      });
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+          nowSeconds() + 1800,
+          nowSeconds() + 5400,
+          g,
+        ),
+      );
+      const result = await saved(
+        op(skater, { action: "game-nudge", gameId: g }),
+      );
+      expect(result.current).toMatchObject({ queued: 0, quiet: true });
+      expect(await notices()).toHaveLength(0);
+      expect(nudgeWords(result, "America/Los_Angeles")).toBe(NUDGE_QUIET);
+    });
+
+    it("tells a nudge that reached nobody from one held for quiet hours", () => {
+      expect(nudgeWords({ current: { queued: 0, quiet: false } }, "UTC")).toBe(
+        "Already nudged",
+      );
+      expect(nudgeWords({ current: { queued: 2, quiet: false } }, "UTC")).toBe(
+        "Nudged 2 players",
+      );
+    });
+
+    it("reaches the game through an id a merge replaced", async () => {
+      await seed();
+      await silent(2);
+      const g = await soon();
+      await inServer((sql) =>
+        sql.exec(
+          "INSERT INTO gameday_ops (id, result, created_at) VALUES ('redirect:old-game', ?, 0)",
+          JSON.stringify({ to: g }),
+        ),
+      );
+      const result = await saved(
+        op(skater, { action: "game-nudge", gameId: "old-game" }),
+      );
+      expect(result.current).toMatchObject({ queued: 2 });
+    });
+  });
+});
+
+describe("Game Day game actions on a league game, a paused server and a merged id", () => {
+  const leagueGame = (id: string, status = "scheduled", edited = "[]") =>
+    inServer((sql) => {
+      const startsAt = nowSeconds() + 3 * DAY;
+      sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, edited, created_at, updated_at)
+         VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2040-01-01', '12:00', 'Wolves', 'league', ?, ?, 0, 0)`,
+        id,
+        startsAt,
+        startsAt + 3600,
+        status,
+        edited,
+      );
+      return id;
+    });
+  const snapshotOf = async (g: string) =>
+    (await workshop().gamedayGame(skater, g, null)).game as {
+      restorable: boolean;
+    };
+  const calledOffIds = async () => {
+    const today = await workshop().gamedayToday(skater);
+    return (
+      today.view?.calledOff.map((game) => ({
+        id: game.id,
+        restorable: game.restorable,
+      })) ?? []
+    );
+  };
+
+  it("edits, cancels and restores a league game as the dashboard does", async () => {
+    await seed();
+    const a = await leagueGame("la");
+    const b = await leagueGame("lb");
+    await dashboard(skater, { action: "game-edit", id: a, rink: "Rink 4" });
+    await saved(op(skater, { action: "game-edit", gameId: b, rink: "Rink 4" }));
+    expect(await stored(b)).toEqual(await stored(a));
+    expect((await stored(b)).row.edited).toContain("rink");
+
+    await dashboard(skater, { action: "game-cancel", id: a });
+    await saved(op(skater, { action: "game-cancel", gameId: b }));
+    expect(await stored(b)).toEqual(await stored(a));
+    expect((await stored(b)).row.edited).toContain("status");
+    expect((await snapshotOf(b)).restorable).toBe(true);
+
+    await dashboard(skater, { action: "game-restore", id: a });
+    await saved(op(skater, { action: "game-restore", gameId: b }));
+    expect(await stored(b)).toEqual(await stored(a));
+  });
+
+  it("refuses to restore a game the league cancelled, and does not offer it", async () => {
+    await seed();
+    const a = await leagueGame("la", "cancelled");
+    const b = await leagueGame("lb", "cancelled");
+    const expected = await dashboard(skater, { action: "game-restore", id: a });
+    if (!("error" in expected)) throw new Error("dashboard accepted it");
+    expect(
+      await refused(op(skater, { action: "game-restore", gameId: b })),
+    ).toMatchObject({ code: "bad-input", error: expected.error });
+    expect((await snapshotOf(b)).restorable).toBe(false);
+    expect(await calledOffIds()).toEqual(
+      expect.arrayContaining([{ id: b, restorable: false }]),
+    );
+    const mine = await made();
+    await saved(op(skater, { action: "game-cancel", gameId: mine }));
+    expect(await calledOffIds()).toEqual(
+      expect.arrayContaining([{ id: mine, restorable: true }]),
+    );
+  });
+
+  it("refuses every op while the server is paused", async () => {
+    await seed();
+    const a = await made();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("suspended", { at: 0 }),
+    );
+    for (const body of [
+      { action: "game-add", ...input },
+      { action: "game-edit", gameId: a, rink: "x" },
+      { action: "game-cancel", gameId: a },
+      { action: "game-restore", gameId: a },
+      { action: "game-nudge", gameId: a },
+    ])
+      await expect(op(skater, body)).rejects.toThrow("paused");
+    expect(await gameStatus(a)).toBe("scheduled");
+    expect(await count()).toBe(1);
+  });
+
+  it("edits and cancels through an id a merge replaced", async () => {
+    await seed();
+    const a = await made();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO gameday_ops (id, result, created_at) VALUES ('redirect:old-game', ?, 0)",
+        JSON.stringify({ to: a }),
+      ),
+    );
+    await saved(
+      op(skater, { action: "game-edit", gameId: "old-game", rink: "Rink 9" }),
+    );
+    expect((await stored(a)).row.rink).toBe("Rink 9");
+    await saved(op(skater, { action: "game-cancel", gameId: "old-game" }));
+    expect(await gameStatus(a)).toBe("cancelled");
   });
 });

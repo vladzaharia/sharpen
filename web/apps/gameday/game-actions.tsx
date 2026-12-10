@@ -20,6 +20,7 @@ import {
 } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { gameTitle } from "./gameday";
+import { nudgeWords } from "./nudge-words";
 import { type Game, type GamePayload, sendFresh, type Today } from "./ops";
 
 export const todayKey = (guild: string) => [
@@ -58,16 +59,6 @@ function useGameOp(
 /** The ids a nudge reaches, without the person sending it. */
 export const nudgeTargets = (game: Game) =>
   game.nudgeable.filter((id) => id !== game.viewer?.personId);
-
-/** The words a nudge's answer is told in. */
-export function nudgeWords(result: unknown, timeZone: string) {
-  const { queued, at, quiet } = ((result as { current?: object } | undefined)
-    ?.current ?? {}) as { queued?: number; at?: number; quiet?: boolean };
-  if (!queued) return "Already nudged";
-  if (quiet && at)
-    return `${plural(queued, "nudge")} held until ${clock(at, timeZone)}`;
-  return `Nudged ${plural(queued, "player")}`;
-}
 
 /** Add game, as a sheet: a Captain or Alternate adds a game for a team they lead. */
 export function AddGameSheet({
@@ -132,7 +123,7 @@ export function AddGameSheet({
   const teams = list.data?.teams ?? [];
   return (
     <Sheet
-      title="Add game"
+      title="New game"
       onClose={onClose}
       busy={write.isPending}
       footer={
@@ -210,23 +201,25 @@ export function CalledOffList({
             <Badge>
               {game.status === "postponed" ? "Postponed" : "Cancelled"}
             </Badge>
-            <Button
-              disabled={busy !== null}
-              onClick={() => {
-                setBusy(game.id);
-                send({ action: "game-restore", gameId: game.id })
-                  .then(() => {
-                    toast("Game restored.");
-                    void client.invalidateQueries({
-                      queryKey: todayKey(guild),
-                    });
-                  })
-                  .catch((error: Error) => toast(error.message, "error"))
-                  .finally(() => setBusy(null));
-              }}
-            >
-              Restore
-            </Button>
+            {game.restorable && (
+              <Button
+                disabled={busy !== null}
+                onClick={() => {
+                  setBusy(game.id);
+                  send({ action: "game-restore", gameId: game.id })
+                    .then(() => {
+                      toast("Game restored.");
+                      void client.invalidateQueries({
+                        queryKey: todayKey(guild),
+                      });
+                    })
+                    .catch((error: Error) => toast(error.message, "error"))
+                    .finally(() => setBusy(null));
+                }}
+              >
+                Restore
+              </Button>
+            )}
           </li>
         ))}
       </ul>
@@ -269,9 +262,11 @@ export function useGameActions({
         </Button>
       )}
       {closed ? (
-        <Button disabled={!online} onClick={open("restore", hide)}>
-          Restore game
-        </Button>
+        game.restorable && (
+          <Button disabled={!online} onClick={open("restore", hide)}>
+            Restore game
+          </Button>
+        )
       ) : (
         <Button
           variant="danger"
@@ -286,7 +281,7 @@ export function useGameActions({
       </Button>
     </>
   );
-  const restore = (
+  const restore = game.restorable ? (
     <Button
       variant="primary"
       disabled={!online || op.pending}
@@ -294,7 +289,7 @@ export function useGameActions({
     >
       Restore game
     </Button>
-  );
+  ) : null;
   const layers = (
     <>
       {layer === "edit" && (
@@ -354,9 +349,7 @@ export function useGameActions({
           error={op.error}
           onClose={close}
           onConfirm={() => act("game-cancel")}
-        >
-          <p>Who's in is marked Cancelled and players who answered are told.</p>
-        </ConfirmDialog>
+        />
       )}
       {layer === "restore" && (
         <ConfirmDialog
@@ -369,9 +362,7 @@ export function useGameActions({
           error={op.error}
           onClose={close}
           onConfirm={() => act("game-restore")}
-        >
-          <p>Who's in opens again with the answers kept.</p>
-        </ConfirmDialog>
+        />
       )}
       {layer === "add" && (
         <AddGameSheet guild={guild} teamId={game.teamId} onClose={close} />

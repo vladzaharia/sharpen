@@ -8,6 +8,7 @@ import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
 import { effectiveRank, type Rank, type RankRoles } from "./ranks";
+import { restorable } from "./restorable";
 import { mayEnterResult, resultSummary } from "./result";
 import { gameSettings } from "./settings";
 import { localInstant, quietAdjust } from "./timing";
@@ -600,7 +601,7 @@ export function restoreGame(
   const edited = JSON.parse(game.edited) as string[];
   if (!CALLED_OFF.includes(game.status))
     throw new InputError("Only a cancelled or postponed game can be restored.");
-  if (game.source === "league" && !edited.includes("status"))
+  if (!restorable({ status: game.status, source: game.source, edited }))
     throw new InputError("The league cancelled this game.");
   // The league's status applies again from here on.
   sql.exec(

@@ -4,6 +4,7 @@ import { Pencil, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { OPEN_IN_DISCORD, resultAction } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
+import { restorable } from "../../src/team/restorable";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { TeamLogo } from "../teams";
@@ -84,8 +85,7 @@ function GameView({ data }: { data: Game }) {
   const calledOffStatus = calledOffKey(data.status);
   const cancelled = calledOffStatus !== null;
   const postponed = data.status === "postponed";
-  const restorable =
-    cancelled && (data.source === "manual" || data.edited.includes("status"));
+  const canRestore = restorable(data);
   const gameNote = [
     ...(data.kind === "scrimmage" || data.kind === "playoff"
       ? [KINDS[data.kind]]
@@ -151,7 +151,7 @@ function GameView({ data }: { data: Game }) {
               </Button>
             </>
           )}
-          {restorable && (
+          {canRestore && (
             <Button variant="primary" onClick={() => setDialog("restore")}>
               Restore game
             </Button>

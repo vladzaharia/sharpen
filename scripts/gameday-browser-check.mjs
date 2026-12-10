@@ -55,6 +55,7 @@ function game(id, overrides = {}) {
     time: "18:30",
     minutes: 75,
     source: "manual",
+    restorable: true,
     // The people a nudge reaches, the viewer not among them.
     nudgeable: ["p4", "p5"],
     rink: "Rink 2",
@@ -445,7 +446,9 @@ async function open(size, setup) {
           json: {
             saved: true,
             changed: true,
-            current: { queued: g.nudgeable.length, at: now, quiet: false },
+            current: server.quiet
+              ? { queued: 0, at: now, quiet: true }
+              : { queued: g.nudgeable.length, at: now, quiet: false },
             revision: server.revision,
           },
         });
@@ -1446,7 +1449,7 @@ try {
       await t.page.goto(url());
       await t.page.getByText("No upcoming games.").waitFor();
       await t.page.getByRole("button", { name: "Add game" }).click();
-      const dialog = t.page.getByRole("dialog", { name: "Add game" });
+      const dialog = t.page.getByRole("dialog", { name: "New game" });
       await dialog.getByLabel("Team name").waitFor();
       assert.equal(
         await dialog.getByLabel("Team", { exact: true }).count(),
@@ -1521,7 +1524,11 @@ try {
       const confirm = t.page.getByRole("dialog", {
         name: "Cancel Blue Team vs Wolves?",
       });
-      await confirm.getByText(/players who answered are told/).waitFor();
+      assert.equal(
+        await confirm.locator("p").count(),
+        0,
+        "title and buttons only",
+      );
       await shot(t, "cancel-confirm");
       const cancelled = await t.written(() =>
         confirm.getByRole("button", { name: "Cancel game" }).click(),
@@ -1546,22 +1553,36 @@ try {
           game("g1", { status: "cancelled" }),
           game("g2", { startsAt: now + 3 * 3600 }),
           game("g3", { startsAt: now + 5 * 3600 }),
+          game("g4", {
+            status: "cancelled",
+            source: "league",
+            restorable: false,
+            startsAt: now + 26 * 3600,
+          }),
         ];
       });
       await t.page.goto(`${url()}&pick=1`);
       await t.page.getByRole("heading", { name: "Called off" }).waitFor();
       await t.page
         .locator(".called-off .badge", { hasText: "Cancelled" })
+        .first()
         .waitFor();
       await noOverflow(t, "called off");
       await shot(t, "chooser-called-off");
+      assert.equal(
+        await t.page
+          .getByRole("button", { name: "Restore", exact: true })
+          .count(),
+        1,
+        "a game the league cancelled is not offered for restore",
+      );
       const back = await t.written(() =>
         t.page.getByRole("button", { name: "Restore", exact: true }).click(),
       );
       assert.deepEqual([back.action, back.gameId], ["game-restore", "g1"]);
-      await t.page.getByRole("heading", { name: "Called off" }).waitFor({
-        state: "detached",
-      });
+      await t.page
+        .getByRole("button", { name: "Restore", exact: true })
+        .waitFor({ state: "detached" });
       await t.context.close();
     }
 
@@ -1579,6 +1600,20 @@ try {
       const sent = await t.written(() => nudge.click());
       assert.deepEqual([sent.action, sent.gameId], ["game-nudge", "g1"]);
       await t.page.getByText("Nudged 2 players").waitFor();
+      await t.context.close();
+    }
+    // Quiet hours leave no time: the toast says so.
+    {
+      const t = await open(size, (s) => (s.quiet = true));
+      await t.page.goto(
+        `${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`,
+      );
+      await t.page.getByRole("button", { name: /^No reply/ }).click();
+      await t.written(() =>
+        t.page.getByRole("button", { name: "Nudge 2 players" }).click(),
+      );
+      await t.page.getByText("Too late to nudge tonight").waitFor();
+      await shot(t, "nudge-quiet");
       await t.context.close();
     }
     // A plain nudge target count leaves out the sender, and nothing shows when nobody is left.
