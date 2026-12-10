@@ -416,7 +416,8 @@ export function lineupChangedMessage(
     [
       gameName(game),
       spotLine(spot, true),
-      ...(row ? [row] : []),
+      // The row's heading repeats the spot line; keep the partners under it.
+      ...(row?.includes("\n") ? [row.slice(row.indexOf("\n") + 1)] : []),
       today
         ? `${textEmoji("game_day")} Game today <t:${game.starts_at}:t>`
         : `${textEmoji("game")} Game <t:${game.starts_at}:f>`,

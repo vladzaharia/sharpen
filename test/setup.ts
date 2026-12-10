@@ -35,8 +35,8 @@ const check = (value: unknown) => {
     for (const violation of messageViolations(message)) broken.add(violation);
 };
 const realJson = Response.prototype.json;
-Response.prototype.json = async function (this: Response) {
-  const value = await realJson.call(this);
+Response.prototype.json = async function <T>(this: Response): Promise<T> {
+  const value = (await realJson.call(this)) as T;
   check(value);
   return value;
 };

@@ -170,6 +170,10 @@ describe("team action emoji", () => {
     appeal: ["appeal-sent"],
     reserved: ["reserve"],
   };
+  it("gives each action one emoji and each emoji one meaning", () => {
+    const actions = Object.values(table).flat();
+    expect(new Set(actions).size).toBe(actions.length);
+  });
   it("returns the glyph for each team action, in a server and in a DM", () => {
     for (const [emoji, actions] of Object.entries(table))
       for (const action of actions) {
