@@ -1110,7 +1110,30 @@ try {
       // After: correct a mark, then choose the MVP.
       await tab(t, "After").click();
       assert.match(t.page.url(), /tab=after/);
-      await assertToastClear(t.page, `after ${size[0]}`);
+      // A receipt from the Lineup tab does not follow to After.
+      await t.page.locator(".toast").waitFor({ state: "detached" });
+      // The summary cells are apart and each holds its own text.
+      const cells = await t.page.evaluate(() =>
+        [
+          ...document.querySelectorAll(".filter-chips .segmented > .button"),
+        ].map((b) => {
+          const r = b.getBoundingClientRect();
+          return {
+            left: r.left,
+            right: r.right,
+            fits: b.scrollWidth <= b.clientWidth,
+          };
+        }),
+      );
+      assert.equal(cells.length, 4);
+      cells.forEach((c, i) => {
+        assert.ok(c.fits, `after ${size[0]}: summary cell ${i} overflows`);
+        if (i)
+          assert.ok(
+            c.left - cells[i - 1].right >= 4,
+            `after ${size[0]}: summary cells ${i - 1} and ${i} touch`,
+          );
+      });
       await t.page
         .getByRole("button", { name: "Choose MVP" })
         .first()
@@ -1138,6 +1161,28 @@ try {
       );
       assert.deepEqual([mvp.personId, mvp.expectedVersion], ["p1", null]);
       await t.page.getByText("MVP Kim Lee").waitFor();
+      await t.context.close();
+    }
+
+    // After, offline then back online: the receipt leaves After's content clear.
+    {
+      const t = await open(size);
+      await t.page.goto(`${url("/g1")}&tab=after`);
+      await row(t, "Kim Lee").waitFor();
+      await t.context.setOffline(true);
+      await row(t, "Kim Lee").click();
+      await t.page
+        .getByRole("dialog", { name: "Kim Lee" })
+        .getByRole("button", { name: "Here", exact: true })
+        .click();
+      await t.page.keyboard.press("Escape");
+      await t.page
+        .getByText(/not saved/)
+        .first()
+        .waitFor();
+      await t.context.setOffline(false);
+      await t.page.locator(".toast").waitFor();
+      await assertToastClear(t.page, `after ${size[0]}`);
       await t.context.close();
     }
 

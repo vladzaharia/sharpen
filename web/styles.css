@@ -3541,11 +3541,19 @@
   }
   .filter-chips .segmented {
     display: flex;
+    gap: var(--space-sm);
   }
   .filter-chips .segmented > .button {
     flex: 1 1 0;
+    flex-direction: column;
+    gap: 0;
     min-inline-size: 0;
+    block-size: auto;
+    padding-block: 0.2rem;
     padding-inline: 0.3rem;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
   }
   .filter-chips .segmented > .button > b {
     font-variant-numeric: tabular-nums;
