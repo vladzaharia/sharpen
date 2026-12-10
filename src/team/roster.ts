@@ -1,6 +1,12 @@
 import { SCRATCH as SCRATCH_WORD } from "../copy";
 import { InputError } from "../errors";
 import { registeredAnswers, registeredFor } from "./availability";
+import {
+  checkPublish,
+  type PublishGate,
+  recordPublish,
+  suspendedAmong,
+} from "./eligibility";
 import { buildLineup, type LineupPlayer, type Position } from "./lineup";
 import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
@@ -239,13 +245,23 @@ const ranksOf = (sql: Sql, personId: string, teamId: string) =>
   lineupRanks(sql, personId, teamId);
 
 /** The people In, earliest answer first, with their ranked positions. */
-const pool = (sql: Sql, gameId: string, teamId: string): LineupPlayer[] =>
-  registeredAnswers(sql, gameId).map((row) => ({
-    personId: row.person_id,
-    ranks: ranksOf(sql, row.person_id, teamId),
-    answeredAt: row.first_set_at,
-    debt: 0,
-  }));
+const pool = (sql: Sql, gameId: string, teamId: string): LineupPlayer[] => {
+  const answers = registeredAnswers(sql, gameId);
+  // A player suspended for the game is not offered a place; a Captain can still place them by hand (18.7).
+  const out = suspendedAmong(
+    sql,
+    gameId,
+    answers.map((row) => row.person_id),
+  );
+  return answers
+    .filter((row) => !out.has(row.person_id))
+    .map((row) => ({
+      personId: row.person_id,
+      ranks: ranksOf(sql, row.person_id, teamId),
+      answeredAt: row.first_set_at,
+      debt: 0,
+    }));
+};
 
 const template = (sql: Sql, teamId: string) => {
   const settings = gameSettings(sql, teamId);
@@ -277,7 +293,8 @@ const inputHash = (
 function generate(sql: Sql, game: Game, current: RosterSlot[]) {
   const players = pool(sql, game.id, game.team_id);
   const shape = template(sql, game.team_id);
-  const inIds = new Set(players.map((p) => p.personId));
+  // Everyone In, suspended or not: a Captain's hand placement of a suspended player stays (18.7).
+  const inIds = new Set(registeredFor(sql, game.id));
   const kept: RosterSlot[] = [];
   const held = new Set(
     current.flatMap((s) => (s.locked && s.personId ? [s.personId] : [])),
@@ -850,6 +867,7 @@ export function publishRoster(
   by: string,
   revision: number,
   now: number,
+  gate: PublishGate = {},
 ): PublishResult {
   const roster = required(sql, gameId);
   const snapshot = filled(roster.slots);
@@ -873,6 +891,8 @@ export function publishRoster(
   }
   checkRevision(sql, roster, revision);
   if (!snapshot.length) throw new InputError("Nobody is In yet");
+  // A real write follows: with a hard issue it needs the caller's acknowledgement of exactly these issues (18.7).
+  const hard = checkPublish(sql, gameId, gate);
   // A place left after the last publish and still open stays a late out: publishing does not fill it.
   const told = new Set([
     ...(roster.publishedSlots ?? []).map((s) => s.personId),
@@ -904,6 +924,7 @@ export function publishRoster(
     ),
     gameId,
   );
+  recordPublish(sql, gameId, by, hard, now);
   return {
     roster: readRoster(sql, gameId) as Roster,
     changed: true,

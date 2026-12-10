@@ -1,0 +1,906 @@
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Actor } from "../src/settings";
+import { autoPublish } from "../src/team/auto-publish";
+import {
+  type AnswerInput,
+  answer,
+  answerCounts,
+  answerOf,
+  shownAnswers,
+} from "../src/team/availability";
+import { applyDisciplineAction } from "../src/team/discipline";
+import {
+  AnswerAnywayError,
+  applyApprovalAction,
+  eligibility,
+  gameIssues,
+  type Issue,
+  issuesHash,
+  PublishIssuesError,
+  SuspendedError,
+  suspendedAmong,
+} from "../src/team/eligibility";
+import type { Who } from "../src/team/games";
+import { teamModule } from "../src/team/module";
+import { savePositions } from "../src/team/positions";
+import { cardPostId } from "../src/team/posts";
+import { ensureRoster, publishRoster, readRoster } from "../src/team/roster";
+import { applyRuleAction } from "../src/team/rules/actions";
+import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
+import { seedRules } from "../src/team/rules/store";
+import { saveGameSettings } from "../src/team/settings";
+import { channelId, guildId, workshop } from "./helpers";
+import { expectLogs } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const DAY = 86400;
+const ZONE = "America/Los_Angeles";
+const teamRole = "100000000000000031";
+const otherRole = "100000000000000032";
+const captainRole = "100000000000000041";
+const managerRole = "100000000000000043";
+const actor = (n: number, roles: string[]): Actor => ({
+  id: `1000000000000002${String(n).padStart(2, "0")}`,
+  name: `Player ${n}`,
+  roles,
+  permissions: "0",
+});
+const captain = actor(1, [teamRole, captainRole]);
+const skater = actor(2, [teamRole]);
+const manager = actor(3, [managerRole]);
+const rival = actor(4, [otherRole, captainRole]);
+
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const inServer = <T>(
+  run: (sql: SqlStorage, storage: DurableObjectStorage) => T,
+) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run(state.storage.sql, state.storage),
+  );
+
+const asManager: Who = {
+  access: { manager: true },
+  actorId: "100000000000000300",
+  rank: () => null,
+};
+const asCaptain = (teamId = "t1"): Who => ({
+  access: { manager: false },
+  actorId: "100000000000000301",
+  rank: (id) => (id === teamId ? "captain" : null),
+});
+const asPlayer: Who = {
+  access: { manager: false },
+  actorId: "100000000000000302",
+  rank: () => "player",
+};
+
+/** Teams on; Blue Team (t1) and Red Team (t2), a small lineup template. */
+async function seed(shape = { max_lines: 1, max_pairs: 2, goalies: 1 }) {
+  await workshop().bootstrap(guildId);
+  await runInDurableObject(workshop(), (_, state) => {
+    const sql = state.storage.sql;
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
+    for (const [team, role] of [
+      ["t1", teamRole],
+      ["t2", otherRole],
+    ])
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+        team,
+        role,
+      );
+    saveGameSettings(sql, "t1", shape);
+    const stored = state.storage.kv.get<object>("settings") ?? {};
+    state.storage.kv.put("settings", {
+      ...stored,
+      captainRoleId: captainRole,
+      alternateRoleId: "",
+      managerRoleIds: [managerRole],
+      team: { quietStart: "22:00", quietEnd: "08:00" },
+    });
+    state.storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
+  });
+}
+
+let games = 0;
+/** A scheduled game of a team `days` from now; each lies later than the last, so suspensions cover them in order. */
+const game = (teamId = "t1", days = 10 + games + 1) =>
+  inServer((sql) => {
+    const id = `g${++games}`;
+    const startsAt = nowSeconds() + days * DAY;
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+      id,
+      teamId,
+      startsAt,
+      startsAt + 3600,
+      ZONE,
+      new Date((startsAt + 3600) * 1000).toISOString().slice(0, 10),
+    );
+    sql.exec(
+      "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt, module, subject, active) VALUES (?, 'game-card', ?, 'm1', ?, 0, 0, 'team', ?, 1)",
+      cardPostId(id),
+      channelId,
+      (startsAt + 3600) * 1000,
+      id,
+    );
+    return id;
+  });
+
+type Ranks = Partial<Record<"C" | "W" | "D" | "G", number>>;
+const C: Ranks = { C: 1, W: 2 };
+const W: Ranks = { W: 1, C: 2 };
+const D: Ranks = { D: 1 };
+const G: Ranks = { G: 1 };
+let people = 0;
+/** One line, two pairs and a goalie. */
+const lineup = [C, W, W, D, D, D, D, G];
+
+/** A player of Blue Team with first-choice positions; `gameId` has them answer In. */
+const person = (
+  ranks: Ranks = W,
+  gameId: string | null = null,
+  roles: string[] = [teamRole],
+) =>
+  inServer((sql) => {
+    const id = `p${++people}`;
+    sql.exec(
+      "INSERT INTO people (id, name, number) VALUES (?, ?, ?)",
+      id,
+      `Player ${people}`,
+      String(people),
+    );
+    sql.exec(
+      "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+      `1000000000000009${String(people).padStart(2, "0")}`,
+      id,
+      JSON.stringify(roles),
+    );
+    savePositions(
+      sql,
+      id,
+      {
+        kind: ranks.G === 1 ? "goalie" : "skater",
+        C: null,
+        W: null,
+        D: null,
+        ...ranks,
+      },
+      "self",
+      id,
+    );
+    if (gameId)
+      sql.exec(
+        `INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at)
+         VALUES (?, ?, 'in', 'card', ?, ?, ?)`,
+        gameId,
+        id,
+        id,
+        people,
+        people,
+      );
+    return id;
+  });
+const players = async (gameId: string, ...ranks: Ranks[]) => {
+  const ids: string[] = [];
+  for (const rank of ranks) ids.push(await person(rank, gameId));
+  return ids;
+};
+
+/** An entered suspension of `games` games from today, for a player of the team. */
+const suspend = (personId: string, games = 2, teamId = "t1") =>
+  inServer((sql) =>
+    applyDisciplineAction(
+      {
+        sql,
+        who: asManager,
+        personId: undefined,
+        now: nowSeconds(),
+        zone: ZONE,
+      },
+      { action: "susp-add", teamId, personId, games },
+    ),
+  ) as Promise<{ suspensionId: string }>;
+const lift = (suspensionId: string) =>
+  inServer((sql) =>
+    applyDisciplineAction(
+      {
+        sql,
+        who: asManager,
+        personId: undefined,
+        now: nowSeconds(),
+        zone: ZONE,
+      },
+      {
+        action: "susp-lift",
+        id: suspensionId,
+        expectedVersion: 0,
+        reason: "league",
+      },
+    ),
+  );
+
+const issuesOf = (gameId: string, personId: string) =>
+  inServer((sql) => eligibility(sql, gameId, personId));
+const kinds = (issues: Issue[]) => issues.map((issue) => issue.kind);
+
+/** Answers through the real answer path; a refusal comes back as the thrown error. */
+const reply = (
+  who: { personId: string; rank: "player" | "captain" },
+  input: AnswerInput,
+) =>
+  inServer((sql) => {
+    try {
+      return answer(
+        sql,
+        { personId: who.personId, rank: () => who.rank, onTeam: () => true },
+        nowSeconds(),
+        input,
+      );
+    } catch (error) {
+      return error as Error;
+    }
+  });
+
+/** The league link of Blue Team, its roster rows and who is linked to which league player. */
+const link = (roster: string[] = [], linked: Record<string, string> = {}) =>
+  inServer((sql) => {
+    sql.exec(
+      "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '9941', '2143', '11260', 'test', 0)",
+    );
+    for (const ref of roster)
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '9941', '2143', '11260', ?, 0, 0)",
+        ref,
+      );
+    for (const [personId, ref] of Object.entries(linked))
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '9941', ?, 'test', 0)",
+        personId,
+        ref,
+      );
+  });
+
+const approve = (
+  who: Who,
+  action: "approval-set" | "approval-clear",
+  payload: Record<string, unknown>,
+) =>
+  inServer((sql) => {
+    try {
+      return applyApprovalAction(
+        { sql, who, now: nowSeconds() },
+        action,
+        payload,
+      );
+    } catch (error) {
+      return error as Error;
+    }
+  });
+const audits = (subject: string) =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ n: number }>(
+          "SELECT COUNT(*) n FROM team_audit WHERE subject = ?",
+          subject,
+        )
+        .one().n,
+  );
+const approvals = () =>
+  inServer((sql) =>
+    sql
+      .exec<{ game_id: string; note: string; noted_by: string }>(
+        "SELECT game_id, note, noted_by FROM league_approvals ORDER BY game_id",
+      )
+      .toArray(),
+  );
+
+describe("issues of a player", () => {
+  it("names the game a suspension covers, of how many, and no later one", async () => {
+    await seed();
+    const [g1, g2, g3] = [await game(), await game(), await game()] as [
+      string,
+      string,
+      string,
+    ];
+    const p = await person();
+    await suspend(p, 2);
+    expect(await issuesOf(g1, p)).toEqual([
+      { kind: "suspended", hard: true, personId: p, game: 1, of: 2 },
+    ]);
+    expect(await issuesOf(g2, p)).toEqual([
+      { kind: "suspended", hard: true, personId: p, game: 2, of: 2 },
+    ]);
+    expect(await issuesOf(g3, p)).toEqual([]);
+    // A suspension carries no reason in an issue (the card must not tell why).
+    expect(JSON.stringify(await issuesOf(g1, p))).not.toMatch(
+      /note|reason|basis/,
+    );
+  });
+
+  it("informs about a suspension served on another team, unless the rulebook says it counts here", async () => {
+    await seed();
+    const elsewhere = await game("t2");
+    const here = await game();
+    const p = await person(W, null, [teamRole, otherRole]);
+    await suspend(p, 1, "t2");
+    expect(await issuesOf(elsewhere, p).then(kinds)).toEqual(["suspended"]);
+    expect(await issuesOf(here, p)).toEqual([
+      { kind: "suspended-elsewhere", hard: false, personId: p },
+    ]);
+    // Never a refusal or an exclusion: the player's In is stored.
+    expect(
+      await reply(
+        { personId: p, rank: "player" },
+        { gameId: here, status: "in" },
+      ),
+    ).not.toBeInstanceOf(Error);
+    await inServer((sql, storage) => {
+      seedRules(storage);
+      applyRuleAction(
+        sql,
+        { administrator: true, manager: true },
+        "admin1",
+        {
+          action: "rule-value-set",
+          setId: KHL_2026_09_15.id,
+          key: "served_across_teams",
+          value: true,
+          entryKey: "carry-over",
+          expectedVersion: 0,
+        },
+        5000,
+      );
+    });
+    expect(await issuesOf(here, p)).toEqual([]);
+    expect(await inServer((sql) => suspendedAmong(sql, here, [p]).size)).toBe(
+      0,
+    );
+  });
+
+  it("warns of a likely suspension from an open warning on another game", async () => {
+    await seed();
+    const [earlier, later] = [await game(), await game()] as [string, string];
+    const p = await person();
+    await inServer((sql) =>
+      sql.exec(
+        `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, basis, warning)
+         VALUES ('e1', 'major', ?, 't1', ?, '2026-12-01', 1, 'sheet', 'open')`,
+        p,
+        earlier,
+      ),
+    );
+    expect(await issuesOf(later, p)).toEqual([
+      { kind: "likely", hard: false, personId: p },
+    ]);
+    expect(await issuesOf(earlier, p)).toEqual([]);
+  });
+
+  it("holds a player off the league roster, or says it does not know the roster", async () => {
+    await seed();
+    const g = await game();
+    const p = await person();
+    const q = await person();
+    // No link: nothing to check against.
+    expect(await issuesOf(g, p)).toEqual([]);
+    await link([], { [p]: "900001", [q]: "900002" });
+    expect(await issuesOf(g, p)).toEqual([
+      { kind: "roster-unknown", hard: false, personId: p },
+    ]);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '9941', '2143', '11260', '900002', 0, 0)",
+      ),
+    );
+    expect(await issuesOf(g, p)).toEqual([
+      { kind: "not-on-roster", hard: true, personId: p },
+    ]);
+    expect(await issuesOf(g, q)).toEqual([]);
+  });
+
+  it("turns not on the roster into approved with a note, for one game or the season", async () => {
+    await seed();
+    const [g1, g2] = [await game(), await game()] as [string, string];
+    const p = await person();
+    await link(["900009"], { [p]: "900001" });
+    const set = (extra: Record<string, unknown>) =>
+      approve(asCaptain(), "approval-set", {
+        gameId: g1,
+        personId: p,
+        note: "League said yes",
+        ...extra,
+      });
+    expect(await set({})).toEqual({ changed: true });
+    expect(await issuesOf(g1, p)).toEqual([
+      {
+        kind: "approved",
+        hard: false,
+        personId: p,
+        notedBy: asCaptain().actorId,
+        note: "League said yes",
+        scope: "game",
+      },
+    ]);
+    expect(await issuesOf(g2, p).then(kinds)).toEqual(["not-on-roster"]);
+    expect(await set({ scope: "season" })).toEqual({ changed: true });
+    expect(await issuesOf(g2, p)).toMatchObject([
+      { kind: "approved", scope: "season" },
+    ]);
+    // The game's own approval is read before the season's.
+    expect(await issuesOf(g1, p)).toMatchObject([{ scope: "game" }]);
+    await approve(asCaptain(), "approval-clear", { gameId: g1, personId: p });
+    expect(await issuesOf(g1, p)).toMatchObject([{ scope: "season" }]);
+  });
+});
+
+describe("issues of a game", () => {
+  it("counts the eligible players In against the start minimum", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...Array(6).fill(W));
+    await inServer((_, storage) => seedRules(storage));
+    expect(await inServer((sql) => gameIssues(sql, g))).toEqual([]);
+    // One of the six is suspended: five can start.
+    await suspend(ids[0] as string, 1);
+    expect(await inServer((sql) => gameIssues(sql, g))).toEqual([
+      {
+        kind: "below-start",
+        hard: true,
+        personId: null,
+        count: 5,
+        minimum: 6,
+      },
+    ]);
+    await person(W, g);
+    expect(await inServer((sql) => gameIssues(sql, g))).toEqual([]);
+  });
+
+  it("flags two skaters on one number, and lets a goalie share one", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...lineup);
+    await inServer((sql) => ensureRoster(sql, g, "cap", nowSeconds()));
+    const setNumber = (id: string, number: string) =>
+      inServer((sql) =>
+        sql.exec("UPDATE people SET number = ? WHERE id = ?", number, id),
+      );
+    await setNumber(ids[7] as string, "77");
+    await setNumber(ids[0] as string, "77");
+    expect(await inServer((sql) => gameIssues(sql, g))).toEqual([]);
+    await setNumber(ids[1] as string, "77");
+    const issues = await inServer((sql) => gameIssues(sql, g));
+    expect(issues).toMatchObject([
+      { kind: "duplicate-number", hard: false, personId: null, number: "77" },
+    ]);
+    expect([...(issues[0]?.personIds ?? [])].sort()).toEqual(
+      [ids[0], ids[1]].sort(),
+    );
+  });
+});
+
+describe("answers", () => {
+  it("refuses a suspended player's own In with the design's words, and takes Out and Maybe", async () => {
+    await seed();
+    const g = await game();
+    const p = await person();
+    await suspend(p, 1);
+    const refused = await reply(
+      { personId: p, rank: "player" },
+      { gameId: g, status: "in" },
+    );
+    expect(refused).toBeInstanceOf(SuspendedError);
+    expect((refused as Error).message).toBe("Suspended · vs Wolves");
+    expect(await inServer((sql) => answerOf(sql, g, p))).toBeNull();
+    for (const status of ["out", "maybe"] as const) {
+      expect(
+        await reply({ personId: p, rank: "player" }, { gameId: g, status }),
+      ).not.toBeInstanceOf(Error);
+      expect(await inServer((sql) => answerOf(sql, g, p))).toMatchObject({
+        status,
+      });
+    }
+  });
+
+  it("asks a Captain before answering In for a suspended player", async () => {
+    await seed();
+    const g = await game();
+    const p = await person();
+    const cap = await person(W, null, [teamRole]);
+    await suspend(p, 1);
+    const asked = await reply(
+      { personId: cap, rank: "captain" },
+      { gameId: g, personId: p, status: "in" },
+    );
+    expect(asked).toBeInstanceOf(AnswerAnywayError);
+    expect((asked as Error).message).toBe("Answer In anyway?");
+    expect(await inServer((sql) => answerOf(sql, g, p))).toBeNull();
+    // Out for them needs no question, and anyway stores the In.
+    expect(
+      await reply(
+        { personId: cap, rank: "captain" },
+        { gameId: g, personId: p, status: "out" },
+      ),
+    ).not.toBeInstanceOf(Error);
+    const stored = await reply(
+      { personId: cap, rank: "captain" },
+      { gameId: g, personId: p, status: "in", anyway: true },
+    );
+    expect(stored).not.toBeInstanceOf(Error);
+    expect(await inServer((sql) => answerOf(sql, g, p))).toMatchObject({
+      status: "in",
+      set_by: cap,
+    });
+  });
+
+  it("lets an eligible player answer In as before", async () => {
+    await seed();
+    const g = await game();
+    const p = await person();
+    expect(
+      await reply({ personId: p, rank: "player" }, { gameId: g, status: "in" }),
+    ).not.toBeInstanceOf(Error);
+  });
+});
+
+describe("what the card and the lineup see", () => {
+  it("counts a suspended In under Out, and shows no In for them", async () => {
+    await seed();
+    const g = await game();
+    const [a, b] = await players(g, W, W);
+    const { suspensionId } = await suspend(b as string, 1);
+    expect(await inServer((sql) => answerCounts(sql, g))).toEqual({
+      in: 1,
+      maybe: 0,
+      out: 1,
+    });
+    await lift(suspensionId);
+    expect(await inServer((sql) => answerCounts(sql, g))).toEqual({
+      in: 2,
+      maybe: 0,
+      out: 0,
+    });
+    await suspend(b as string, 1);
+    const shown = await inServer((sql) => shownAnswers(sql, g));
+    expect(shown.find((row) => row.person_id === a)?.status).toBe("in");
+    expect(shown.find((row) => row.person_id === b)?.status).toBe("out");
+    // The stored answer is untouched: lifting the suspension gives the In back.
+    expect(
+      await inServer((sql) => answerOf(sql, g, b as string)),
+    ).toMatchObject({
+      status: "in",
+    });
+  });
+
+  it("leaves a suspended player out of the lineup input, and composes with other filters", async () => {
+    await seed();
+    const g = await game();
+    const ids = await players(g, ...lineup, W);
+    const out = ids[8] as string;
+    await suspend(out, 1);
+    expect(await inServer((sql) => [...suspendedAmong(sql, g, ids)])).toEqual([
+      out,
+    ]);
+    const roster = await inServer((sql) =>
+      ensureRoster(sql, g, "cap", nowSeconds()),
+    );
+    const placed = roster.slots.map((slot) => slot.personId);
+    expect(placed).not.toContain(out);
+    expect(placed).toContain(ids[0]);
+  });
+});
+
+describe("the issues hash", () => {
+  const hard = (
+    kind: Issue["kind"],
+    personId: string | null,
+    extra = {},
+  ): Issue => ({
+    kind,
+    hard: true,
+    personId,
+    ...extra,
+  });
+
+  it("changes when a hard issue appears or goes, never for a change of detail or a soft issue", () => {
+    const base = [hard("suspended", "p1", { game: 1, of: 2 })];
+    expect(issuesHash([])).not.toBe(issuesHash(base));
+    expect(issuesHash(base)).toBe(
+      issuesHash([hard("suspended", "p1", { game: 2, of: 2 })]),
+    );
+    expect(issuesHash(base)).toBe(
+      issuesHash([
+        ...base,
+        { kind: "likely", hard: false, personId: "p2" },
+        { kind: "duplicate-number", hard: false, personId: null },
+      ]),
+    );
+    expect(issuesHash(base)).not.toBe(
+      issuesHash([...base, hard("not-on-roster", "p2")]),
+    );
+    expect(issuesHash(base)).not.toBe(issuesHash([hard("suspended", "p2")]));
+    expect(
+      issuesHash([hard("a" as never, "p1"), hard("b" as never, "p2")]),
+    ).toBe(issuesHash([hard("b" as never, "p2"), hard("a" as never, "p1")]));
+    expect(issuesHash(base)).toMatch(/^[0-9a-f]{8}$/);
+  });
+});
+
+describe("publishing over hard issues", () => {
+  /** A drafted lineup of eight with the first player then suspended. */
+  async function drafted() {
+    await seed();
+    const g = await game("t1", 1);
+    const ids = await players(g, ...lineup);
+    const revision = await inServer(
+      (sql) => ensureRoster(sql, g, "cap", nowSeconds()).revision,
+    );
+    return { g, ids, revision };
+  }
+  const publish = (g: string, revision: number, acknowledged?: string) =>
+    inServer((sql) => {
+      try {
+        return publishRoster(
+          sql,
+          g,
+          "cap",
+          revision,
+          nowSeconds(),
+          acknowledged === undefined ? {} : { acknowledged },
+        );
+      } catch (error) {
+        return error as Error;
+      }
+    });
+  const state = (g: string) =>
+    inServer((sql) =>
+      sql
+        .exec<{ state: string; published_issues: string | null }>(
+          "SELECT state, published_issues FROM rosters WHERE game_id = ?",
+          g,
+        )
+        .one(),
+    );
+
+  it("publishes a lineup without hard issues and records none", async () => {
+    const { g, revision } = await drafted();
+    expect(await publish(g, revision)).not.toBeInstanceOf(Error);
+    expect(await state(g)).toEqual({
+      state: "published",
+      published_issues: null,
+    });
+    expect(await audits(`publish-issues:${g}`)).toBe(0);
+  });
+
+  it("refuses until the caller acknowledges the issues it was shown, then records them", async () => {
+    const { g, ids, revision } = await drafted();
+    await suspend(ids[0] as string, 1);
+    const refused = await publish(g, revision);
+    expect(refused).toBeInstanceOf(PublishIssuesError);
+    expect((refused as Error).message).toBe("Publish anyway?");
+    const { hash, issues } = refused as PublishIssuesError;
+    expect(issues).toMatchObject([
+      { kind: "suspended", personId: ids[0], game: 1, of: 1 },
+    ]);
+    expect(hash).toBe(issuesHash(issues));
+    expect((await state(g)).state).toBe("draft");
+
+    // A stale hash is refused with the issues as they stand now.
+    const stale = await publish(g, revision, "00000000");
+    expect((stale as Error).message).toBe("Issues changed.");
+    expect((stale as PublishIssuesError).hash).toBe(hash);
+    expect((await state(g)).state).toBe("draft");
+
+    expectLogs("eligibility_publish");
+    expect(await publish(g, revision, hash)).not.toBeInstanceOf(Error);
+    const after = await state(g);
+    expect(after.state).toBe("published");
+    expect(JSON.parse(after.published_issues as string)).toMatchObject([
+      { kind: "suspended", personId: ids[0] },
+    ]);
+    expect(await audits(`publish-issues:${g}`)).toBe(1);
+  });
+
+  const auto = () =>
+    runInDurableObject(workshop(), async (_, state) =>
+      autoPublish({ storage: state.storage } as never, nowSeconds()),
+    );
+
+  it("never lets the team's own timer publish over a hard issue, and publishes once it clears, across a restart", async () => {
+    const { g, ids } = await drafted();
+    await inServer((sql) =>
+      saveGameSettings(sql, "t1", { roster_publish_minutes: 1500 }),
+    );
+    // The league's roster lacks the first player.
+    await link(
+      ids.slice(1).map((_, n) => `9000${n}`),
+      Object.fromEntries(ids.map((id, n) => [id, `9000${n - 1}`])),
+    );
+    expect(await auto()).toBe(0);
+    expect((await state(g)).state).toBe("draft");
+    await evictDurableObject(workshop());
+    expect(await auto()).toBe(0);
+    expect((await state(g)).state).toBe("draft");
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '9941', '2143', '11260', '9000-1', 0, 0)",
+      ),
+    );
+    expect(await auto()).toBe(1);
+    expect(await state(g)).toEqual({
+      state: "published",
+      published_issues: null,
+    });
+  });
+
+  it("publishes the timer's draft without a suspended player", async () => {
+    const { g, ids } = await drafted();
+    await inServer((sql) =>
+      saveGameSettings(sql, "t1", { roster_publish_minutes: 1500 }),
+    );
+    await suspend(ids[0] as string, 1);
+    expect(await auto()).toBe(1);
+    const roster = await inServer((sql) => readRoster(sql, g));
+    expect(roster?.slots.map((slot) => slot.personId)).not.toContain(ids[0]);
+  });
+});
+
+describe("approvals", () => {
+  async function approvalWorld() {
+    await seed();
+    const g = await game();
+    const p = await person();
+    return { g, p };
+  }
+
+  it("lets a Captain or Alternate of the team and a manager change them, and nobody else", async () => {
+    const { g, p } = await approvalWorld();
+    const payload = { gameId: g, personId: p, note: "OK" };
+    for (const who of [asPlayer, asCaptain("t2")]) {
+      const refused = await approve(who, "approval-set", payload);
+      expect((refused as Error).message).toBe(
+        "Only a Captain, an Alternate or a manager can change this.",
+      );
+    }
+    expect(await approvals()).toEqual([]);
+    expect(await approve(asCaptain(), "approval-set", payload)).toEqual({
+      changed: true,
+    });
+    const alternate: Who = { ...asCaptain(), rank: () => "alternate" };
+    expect(
+      await approve(alternate, "approval-set", { ...payload, scope: "season" }),
+    ).toEqual({ changed: true });
+    expect(await approve(asManager, "approval-clear", payload)).toEqual({
+      changed: true,
+    });
+    expect(await approvals()).toMatchObject([{ game_id: "*", note: "OK" }]);
+  });
+
+  it("does nothing the second time, and updates a changed note", async () => {
+    const { g, p } = await approvalWorld();
+    const payload = { gameId: g, personId: p, note: "OK" };
+    expect(await approve(asCaptain(), "approval-set", payload)).toEqual({
+      changed: true,
+    });
+    expect(await approve(asCaptain(), "approval-set", payload)).toEqual({
+      changed: false,
+    });
+    expect(await audits("approval-set")).toBe(1);
+    expect(
+      await approve(asManager, "approval-set", { ...payload, note: "Better" }),
+    ).toEqual({ changed: true });
+    expect(await approvals()).toEqual([
+      { game_id: g, note: "Better", noted_by: asManager.actorId },
+    ]);
+    expect(await audits("approval-set")).toBe(2);
+    expect(await approve(asCaptain(), "approval-clear", payload)).toEqual({
+      changed: true,
+    });
+    expect(await approve(asCaptain(), "approval-clear", payload)).toEqual({
+      changed: false,
+    });
+    expect(await audits("approval-clear")).toBe(1);
+    expect(await approvals()).toEqual([]);
+  });
+
+  it("refuses a long note and an unknown player", async () => {
+    const { g, p } = await approvalWorld();
+    expect(
+      (
+        (await approve(asCaptain(), "approval-set", {
+          gameId: g,
+          personId: p,
+          note: "x".repeat(61),
+        })) as Error
+      ).message,
+    ).toBe("Keep the note to 60 characters.");
+    expect(
+      (
+        (await approve(asCaptain(), "approval-set", {
+          gameId: g,
+          personId: "nobody",
+          note: "OK",
+        })) as Error
+      ).message,
+    ).toBe("Player not found.");
+    expect(await approvals()).toEqual([]);
+  });
+
+  const send = async (
+    who: Actor,
+    body: Record<string, unknown>,
+    requestId: string,
+  ) => {
+    await workshop().profileMutation(who, {
+      requestId: crypto.randomUUID(),
+      action: "profile-save",
+      name: who.name,
+      number: "9",
+      team: "Independent",
+      preferredHollow: "radius-1_2",
+      currentHollow: "radius-1_2",
+      currentHollowConfirmed: true,
+    });
+    return workshop().submitTeam(who, { requestId, ...body });
+  };
+
+  it("writes once for a request delivered twice, also after a restart", async () => {
+    const { g, p } = await approvalWorld();
+    const body = { action: "approval-set", gameId: g, personId: p, note: "OK" };
+    const id = crypto.randomUUID();
+    const first = await send(captain, body, id);
+    expect(first).toHaveProperty("result");
+    expect(await send(captain, body, id)).toEqual(first);
+    await evictDurableObject(workshop());
+    expect(await send(captain, body, id)).toEqual(first);
+    expect(await approvals()).toHaveLength(1);
+    expect(await audits("approval-set")).toBe(1);
+    // A later clear of the same, delivered twice, writes once.
+    const clearId = crypto.randomUUID();
+    const clear = { action: "approval-clear", gameId: g, personId: p };
+    await send(manager, clear, clearId);
+    await send(manager, clear, clearId);
+    expect(await approvals()).toEqual([]);
+    expect(await audits("approval-clear")).toBe(1);
+  });
+
+  it("refuses a player and another team's Captain through the server", async () => {
+    const { g, p } = await approvalWorld();
+    const body = { action: "approval-set", gameId: g, personId: p, note: "OK" };
+    for (const who of [skater, rival]) {
+      const outcome = await send(who, body, crypto.randomUUID());
+      expect(outcome).toEqual({
+        error: "Only a Captain, an Alternate or a manager can change this.",
+      });
+    }
+    expect(await approvals()).toEqual([]);
+  });
+
+  it("refuses while the server is paused and writes nothing", async () => {
+    const { g, p } = await approvalWorld();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("suspended", { at: 0 }),
+    );
+    // Called inside the object: a refusal thrown across the stub is reported as unhandled.
+    const outcome = await runInDurableObject(workshop(), (instance) =>
+      instance.submitTeam(captain, {
+        requestId: crypto.randomUUID(),
+        action: "approval-set",
+        gameId: g,
+        personId: p,
+        note: "OK",
+      }),
+    );
+    expect(JSON.stringify(outcome)).toContain("paused");
+    expect(await approvals()).toEqual([]);
+  });
+});

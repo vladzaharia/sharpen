@@ -37,6 +37,7 @@ import {
   answerCounts,
   answersFor,
   noReply,
+  shownAnswers,
 } from "./availability";
 import {
   type CardGame,
@@ -52,6 +53,7 @@ import {
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
+import type { PublishGate } from "./eligibility";
 import { standing } from "./game-discord";
 import {
   applyGamedayOp,
@@ -215,7 +217,7 @@ export const header = (
   lineup = true,
 ) => {
   const sql = core.storage.sql;
-  const rows = answersFor(sql, game.id);
+  const rows = shownAnswers(sql, game.id);
   const counts = answerCounts(sql, game.id);
   const silent = noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length;
   const state = lineupState(
@@ -900,9 +902,10 @@ export function publishLineup(
   by: string,
   revision: number,
   now: number,
+  gate?: PublishGate,
 ): { changed: boolean; first: boolean; told: number } {
   const sql = core.storage.sql;
-  const result = publishRoster(sql, gameId, by, revision, now);
+  const result = publishRoster(sql, gameId, by, revision, now, gate);
   if (!result.changed) return { changed: false, first: false, told: 0 };
   sql.exec(
     "UPDATE posts SET revision = revision + 1, repost = CASE WHEN ? THEN 1 ELSE repost END WHERE id = ?",

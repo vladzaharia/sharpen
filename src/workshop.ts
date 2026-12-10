@@ -262,6 +262,7 @@ import {
 } from "./team/discipline";
 import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
+import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import {
   applyGamedayOp,
   type GamedayLinks,
@@ -1742,6 +1743,12 @@ export class Workshop extends DurableObject<Env> {
             now,
             zone: settings.timeZone,
           },
+          payload,
+        );
+      } else if (isApprovalAction(action)) {
+        extra = applyApprovalAction(
+          { sql, who, now },
+          action as "approval-set" | "approval-clear",
           payload,
         );
       } else if (isPlayerAction(action)) {

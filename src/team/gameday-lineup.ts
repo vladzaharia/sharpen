@@ -208,6 +208,12 @@ function publishOp(
       caller.personId,
       at.roster.revision,
       now,
+      {
+        acknowledged:
+          typeof payload.acknowledged === "string"
+            ? payload.acknowledged
+            : null,
+      },
     );
     const next = readRoster(sql, game.id) as Roster;
     return {
