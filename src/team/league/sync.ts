@@ -1690,7 +1690,7 @@ export type JobPayload = {
   /** season-probe: which season after `seasonRef` this job asks for (1 to 3). */
   probe?: number;
   /** game-sheet and sheet-backfill: the page this job reads, and which check it is (final, r12, r48, late-<date>, backfill). */
-  page?: "summary" | "scoresheet" | "team-stats";
+  page?: string;
   round?: string;
   /** suspensions: the page of the list, from 1, and the newest Date stored when the run began. */
   pageNumber?: number;
