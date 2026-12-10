@@ -14,6 +14,11 @@ export const TEAM_LOGO_BUDGET = 2000 - 261 - 50;
 export const TEAM_LOGO_NAME = /^t[a-f\d]{10}_/;
 export const LOGO_BYTES = 256 * 1024;
 
+/** The path the logo route serves a team's logo at, keyed by its emoji id; null without a logo. */
+export function teamLogoPath(emojiId: string | null) {
+  return emojiId ? `/team-logos/${emojiId}.png` : null;
+}
+
 /** The one check of a team's stored logo emoji: a custom emoji id and a word name. */
 export function logoEmoji(id: unknown, name: unknown) {
   if (
