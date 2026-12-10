@@ -17,10 +17,10 @@ import type { Message, MessageRows } from "../protocol";
 import {
   type AnswerRow,
   answerCounts,
-  answersFor,
   isLate,
   leavesEarly,
   noReply,
+  shownAnswers,
 } from "./availability";
 import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
@@ -469,7 +469,7 @@ export function calledOffCard(game: CardGame): Message {
 export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const sql = core.storage.sql;
   const settings = gameSettings(sql, game.team_id);
-  const answers = answersFor(sql, game.id);
+  const answers = shownAnswers(sql, game.id);
   const open = now < game.starts_at;
   const mark = markPerson(core, game.team_id);
   const entry = (row: AnswerRow) => {
