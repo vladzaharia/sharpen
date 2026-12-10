@@ -2710,12 +2710,21 @@ export class Workshop extends DurableObject<Env> {
       else if (action === "game-restore") restoreGame(sql, who, now, gameId);
       else if (action === "game-delete") deleteGame(sql, who, gameId);
       else if (action === "result-enter")
-        enterResult(sql, { discordId: actor.id, rank: who.rank }, now, {
-          gameId,
-          goalsFor: payload.goalsFor,
-          goalsAgainst: payload.goalsAgainst,
-          decidedIn: payload.decidedIn,
-        });
+        enterResult(
+          sql,
+          {
+            discordId: actor.id,
+            rank: who.rank,
+            manager: who.access.manager,
+          },
+          now,
+          {
+            gameId,
+            goalsFor: payload.goalsFor,
+            goalsAgainst: payload.goalsAgainst,
+            decidedIn: payload.decidedIn,
+          },
+        );
       else if (action === "post-retry")
         retryGamePost(sql, who, now, gameId, String(payload.key ?? ""));
       else if (action === "settings-team") {
