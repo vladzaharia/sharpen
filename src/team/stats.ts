@@ -235,11 +235,11 @@ type SheetRow = {
   shots_against: number | null;
 };
 
-/** Our side of one game's sheet. A name on the sheet with no linked person comes back with a null person. */
+/** Our side of one game's sheet. Penalty minutes come back for everyone with `pim`, and for `ownPim` (a person) on their own line only. A name on the sheet with no linked person comes back with a null person. */
 export function gameStats(
   sql: Sql,
   gameId: string,
-  options: { pim?: boolean } = {},
+  options: { pim?: boolean; ownPim?: string } = {},
 ): GameStats {
   const rows = sql
     .exec<SheetRow>(
@@ -269,7 +269,9 @@ export function gameStats(
         g,
         a,
         p: g + a,
-        ...(options.pim ? { pim: row.pim ?? 0 } : {}),
+        ...(options.pim || (options.ownPim && row.person_id === options.ownPim)
+          ? { pim: row.pim ?? 0 }
+          : {}),
       });
     }
   }

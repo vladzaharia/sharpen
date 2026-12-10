@@ -12,7 +12,7 @@ import {
 import { InputError } from "../errors";
 import { type Settings, validateSettings } from "../settings";
 import { PACKS } from "../stick-puck/packs";
-import { GROUP_KEYS, SP_DAYS, SP_HOURS } from "../stick-puck/types";
+import { SP_DAYS, SP_HOURS } from "../stick-puck/types";
 import { checkGameSettings } from "../team/settings";
 import type { Access } from "./access";
 import type { Core } from "./module";
@@ -62,6 +62,8 @@ export type SectionField = {
   legacy?: { group: GroupId; discord: string };
   /** Choices of a `choice` or `choices` field, as stored. */
   choices?: readonly string[];
+  /** A `choices` field with no list: its section's store checks every value. */
+  checkedBy?: "store";
   /** The accepted range of an `integer` field, both ends included: the control and the save read this one declaration. */
   min?: number;
   max?: number;
@@ -81,7 +83,10 @@ export type SectionField = {
 export type SectionStore = {
   read(core: Core): Record<string, unknown>;
   /** What the read says besides the values (lines and labels), for those who see the section. */
-  describe?(core: Core, now: number): Record<string, string | string[]>;
+  describe?(
+    core: Core,
+    now: number,
+  ): Record<string, string | string[] | { value: string; label: string }[]>;
   save(core: Core, values: Record<string, unknown>, by: string): void;
 };
 export type SectionDescriptor = {
@@ -333,7 +338,7 @@ export const SECTIONS: readonly SectionDescriptor[] = [
         ),
       ),
       ownField(
-        f("groups", "ice-times", "choices", "admin", { choices: GROUP_KEYS }),
+        f("groups", "ice-times", "choices", "admin", { checkedBy: "store" }),
       ),
       ownField(
         f("postDay", "ice-times", "weekday", "admin", { days: SP_DAYS }),
@@ -502,7 +507,11 @@ function checkOwn(field: SectionField, value: unknown): unknown {
         !Array.isArray(value) ||
         new Set(value).size !== value.length ||
         !value.every(
-          (item) => typeof item === "string" && field.choices?.includes(item),
+          (item) =>
+            typeof item === "string" &&
+            (field.choices
+              ? field.choices.includes(item)
+              : field.checkedBy === "store"),
         )
       )
         throw bad(SETTING_INVALID);

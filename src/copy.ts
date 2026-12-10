@@ -400,12 +400,13 @@ export const KIND_NAMES = {
 export const GROUP_NAMES = {
   "youth-family": "Youth and family",
   female: "Female only",
-  named: "Named groups",
   "45-plus": "45 and over",
   "invite-only": "Invite only",
   skills: "Skills classes",
   youth: "Youth",
 } as const;
+/** A group of one kind of session, as a choice is named. */
+export const groupLabel = (kind: string, words: string) => `${kind} · ${words}`;
 /** ISO weekdays the post can go out on. */
 export const WEEKDAY_NAMES: Record<number, string> = {
   1: "Monday",
@@ -585,6 +586,7 @@ export const DUTY_NAMES = {
   scorekeeper: "Scorekeeper",
 } as const;
 export const WAITLIST = "Waitlist";
+export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
@@ -595,6 +597,10 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+export const NO_GOALIE = "No goalie";
+export const MY_STATS = "My stats";
+export const PLAYER_STATS = "Player stats";
+export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";
 
