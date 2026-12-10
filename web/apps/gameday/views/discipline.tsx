@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  APPEAL_SENT_ACTION,
+  APPEAL_RECORD,
+  APPEAL_RECORD_CONFIRM,
   appealBy,
   appealSent,
   counted,
@@ -20,7 +21,14 @@ import type { gamedayDiscipline } from "../../../../src/team/gameday-captain";
 import { ApiError, get, post } from "../../../client";
 import { dateLabel } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
-import { Button, Empty, Pending, Sheet, toast } from "../../../ui";
+import {
+  Button,
+  ConfirmDialog,
+  Empty,
+  Pending,
+  Sheet,
+  toast,
+} from "../../../ui";
 import { useOfflineQueue } from "../../queue";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
@@ -93,6 +101,7 @@ export default function Discipline({ team, guild }: ViewProps) {
   if (read.data?.csrf) csrf.current = read.data.csrf;
   const viewer = read.data?.viewer?.discordId ?? "";
   const [marking, setMarking] = useState<string | null>(null);
+  const [recording, setRecording] = useState<string | null>(null);
 
   const postOp = useCallback(
     (payload: object, opId: string, signal?: AbortSignal) =>
@@ -178,6 +187,7 @@ export default function Discipline({ team, guild }: ViewProps) {
       </Empty>
     );
   const sheet = open.find((row) => row.id === marking);
+  const recorded = open.find((row) => row.id === recording);
   const send = (payload: MarkOp | AppealOp) => {
     void offline.queue.enqueue(payload).then(() => offline.queue.replay());
   };
@@ -225,16 +235,9 @@ export default function Discipline({ team, guild }: ViewProps) {
                     {row.canAppeal && !row.appealSentOn && (
                       <Button
                         disabled={appealing}
-                        onClick={() =>
-                          send({
-                            action: "susp-appeal",
-                            teamId: read.data.teamId,
-                            id: row.id,
-                            expectedVersion: row.version,
-                          })
-                        }
+                        onClick={() => setRecording(row.id)}
                       >
-                        {APPEAL_SENT_ACTION}
+                        {APPEAL_RECORD}
                       </Button>
                     )}
                   </div>
@@ -244,6 +247,24 @@ export default function Discipline({ team, guild }: ViewProps) {
           })}
         </ul>
       </section>
+      {recorded && (
+        <ConfirmDialog
+          title={APPEAL_RECORD}
+          confirm={APPEAL_RECORD_CONFIRM}
+          onClose={() => setRecording(null)}
+          onConfirm={() => {
+            setRecording(null);
+            send({
+              action: "susp-appeal",
+              teamId: read.data.teamId,
+              id: recorded.id,
+              expectedVersion: recorded.version,
+            });
+          }}
+        >
+          <p>{recorded.name}</p>
+        </ConfirmDialog>
+      )}
       {sheet && (
         <Sheet title={sheet.name} onClose={() => setMarking(null)}>
           {sheet.matches.length ? (

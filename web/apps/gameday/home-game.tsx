@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Clock } from "lucide-react";
 import { useMemo } from "react";
-import { SUSPENDED, SUSPENSIONS } from "../../../src/copy";
+import { SUSPENDED } from "../../../src/copy";
 import { CapacityTicks } from "../../brand";
 import { clock } from "../../team/format";
 import { scopedSearch } from "../../workspace";
@@ -257,22 +257,21 @@ function NeedsPanel({
         )}
         {suspended.length > 0 && (
           <li className="gd-need">
-            <span className="gd-line-label">{SUSPENDED}</span>
-            <span className="gd-cells">
-              {suspended.map((person) => (
-                <span key={person.id} className="gd-cell">
-                  <Jersey number={person.number} size={24} />
-                  <span>{person.name}</span>
-                </span>
-              ))}
-            </span>
             <Link
-              className="button button--secondary"
+              className="gd-need-link"
               to="/apps/gameday/team/$view"
               params={{ view: "discipline" }}
               search={scopedSearch({}, guild, { team: game.teamId })}
             >
-              {SUSPENSIONS}
+              <span className="gd-line-label">{SUSPENDED}</span>
+              <span className="gd-cells">
+                {suspended.map((person) => (
+                  <span key={person.id} className="gd-cell">
+                    <Jersey number={person.number} size={24} />
+                    <span>{person.name}</span>
+                  </span>
+                ))}
+              </span>
             </Link>
           </li>
         )}

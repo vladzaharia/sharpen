@@ -223,10 +223,12 @@ function Marks({
   player,
   guild,
   team,
+  onFollow,
 }: {
   player: GamedayPlayer;
   guild: string;
   team: string;
+  onFollow?: () => void;
 }) {
   if (player.hasContact && !player.suspended) return null;
   return (
@@ -234,6 +236,7 @@ function Marks({
       {player.suspended && (
         <Link
           className="gd-mark-link"
+          onClick={onFollow}
           to="/apps/gameday/team/$view"
           params={{ view: "discipline" }}
           search={scopedSearch({}, guild, { team })}
@@ -280,7 +283,7 @@ function PlayerSheet({
         <span className="gd-sheet-who">
           <Jersey number={player.number} size={48} />
           <strong>{player.name}</strong>
-          <Marks player={player} guild={guild} team={team} />
+          <Marks player={player} guild={guild} team={team} onFollow={onClose} />
         </span>
       }
     >

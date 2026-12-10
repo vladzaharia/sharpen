@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { HOME_BASE } from "../../../src/copy";
+import { CA_ONLY, HOME_BASE } from "../../../src/copy";
 import { Crest } from "../../brand";
 import { ApiError } from "../../client";
 import { stamp } from "../../team/format";
@@ -68,7 +68,7 @@ export function ToHome() {
 
 /** Why Game Day will not open for this person, in one line. */
 export const refusal = (error: ApiError) =>
-  error.code === "teams-off" ? error.message : "Captains and alternates only.";
+  error.code === "teams-off" ? error.message : CA_ONLY;
 
 /**
  * The frame of Home, of every team view and of the states: the title, Back, and what the page

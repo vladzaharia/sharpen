@@ -62,7 +62,7 @@ export async function run(h, size) {
         ? route.fulfill({
             status: 403,
             json: {
-              error: "Captains and alternates only.",
+              error: "Captains and Alternates only",
               code: "not-captain",
             },
           })
@@ -137,7 +137,7 @@ export async function run(h, size) {
       1,
     );
     assert.equal(
-      await t.page.getByRole("button", { name: "Appeal sent" }).count(),
+      await t.page.getByRole("button", { name: "Record appeal" }).count(),
       1,
     );
     assert.equal(
@@ -244,8 +244,12 @@ export async function run(h, size) {
     });
     await serve(t, state);
     await t.page.goto(url("/team/discipline"));
+    await t.page.getByRole("button", { name: "Record appeal" }).click();
+    const dialog = t.page.getByRole("dialog");
+    await dialog.waitFor();
+    await shot(t, "discipline-appeal-confirm");
     const sent = await t.written(() =>
-      t.page.getByRole("button", { name: "Appeal sent" }).click(),
+      dialog.getByRole("button", { name: "Record", exact: true }).click(),
     );
     assert.deepEqual(
       {
@@ -258,7 +262,7 @@ export async function run(h, size) {
     );
     await t.page.getByText("Appeal sent Dec 9").waitFor();
     assert.equal(
-      await t.page.getByRole("button", { name: "Appeal sent" }).count(),
+      await t.page.getByRole("button", { name: "Record appeal" }).count(),
       0,
     );
     await shot(t, "discipline-appeal");
@@ -306,7 +310,9 @@ export async function run(h, size) {
     const t = await open(size);
     await serve(t, { open: [] });
     await t.page.goto(url("/team/discipline"));
-    await t.page.getByText("No open suspensions. Clean sheet.").waitFor();
+    await t.page
+      .getByText("No open suspensions. Nobody sitting out.")
+      .waitFor();
     await shot(t, "discipline-none");
     await t.context.close();
   }
@@ -329,7 +335,7 @@ export async function run(h, size) {
     const refused = await open(size);
     await serve(refused, { refuse: true });
     await refused.page.goto(url("/team/discipline"));
-    await refused.page.getByText("Captains and alternates only.").waitFor();
+    await refused.page.getByText("Captains and Alternates only").waitFor();
     assert.equal(
       await refused.page.getByRole("button", { name: "Mark games" }).count(),
       0,
