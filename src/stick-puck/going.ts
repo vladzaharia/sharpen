@@ -96,7 +96,7 @@ export function setPicks(
       now,
     );
   sql.exec(
-    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, going_rev) VALUES (?, ?, ?, 1) ON CONFLICT(pack_id, week_start, rink_id) DO UPDATE SET going_rev = going_rev + 1",
+    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind, going_rev) VALUES (?, ?, ?, 'stick-puck', 1) ON CONFLICT(pack_id, week_start, rink_id, kind) DO UPDATE SET going_rev = going_rev + 1",
     pack,
     monday,
     rinkId,

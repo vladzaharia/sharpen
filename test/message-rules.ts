@@ -55,6 +55,7 @@ const PROPER = new Set([
   "Sharpening",
   "Team",
   "Teams",
+  "Ice",
 ]);
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [
