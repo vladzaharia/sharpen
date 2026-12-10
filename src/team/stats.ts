@@ -1,0 +1,383 @@
+import { effectiveRank, type RankRoles } from "./ranks";
+import { type Reliability, reliability } from "./reliability";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+export type StatOptions = { teamId?: string; seasonId?: string };
+
+export type StatLine = {
+  games: number;
+  goals: number;
+  assists: number;
+  points: number;
+  pim: number;
+  goalieGames: number;
+  saves: number;
+  shotsAgainst: number;
+  goalsAgainst: number;
+  /** ".918", or null without shots. */
+  savePct: string | null;
+  shutouts: number;
+};
+
+export type TeamStats = {
+  teamId: string;
+  teamName: string;
+  line: Omit<StatLine, "pim"> & { pim?: number };
+  reliability?: Reliability;
+};
+
+export type PlayerStats = { personId: string; teams: TeamStats[] };
+
+export type GameStats = {
+  goalies: {
+    personId: string | null;
+    name: string;
+    saves: number;
+    savePct: string | null;
+  }[];
+  skaters: {
+    personId: string | null;
+    name: string;
+    g: number;
+    a: number;
+    p: number;
+    pim?: number;
+  }[];
+};
+
+export type Leaders = {
+  points: {
+    personId: string;
+    name: string;
+    games: number;
+    goals: number;
+    assists: number;
+    points: number;
+  }[];
+  goalies: {
+    personId: string;
+    name: string;
+    games: number;
+    saves: number;
+    savePct: string | null;
+  }[];
+};
+
+export type LastGame = {
+  gameId: string;
+  teamId: string;
+  startsAt: number;
+  opponent: string;
+  goalie: boolean;
+  goals: number;
+  assists: number;
+  points: number;
+  saves: number;
+  goalsAgainst: number;
+};
+
+/** The one formatter for save percentage on every surface. */
+export function savePct(saves: number, shots: number): string | null {
+  if (shots <= 0) return null;
+  return (saves / shots).toFixed(3).replace(/^0/, "");
+}
+
+/** A goalie line is one with shots faced or time on ice; any other goalie line is a skater's. */
+const IN_GOAL =
+  "(gps.goalie = 1 AND (COALESCE(gps.shots_against, 0) > 0 OR COALESCE(gps.minutes, '') GLOB '*[1-9]*'))";
+
+/**
+ * Lines of our team's games, one per player and game: the sheet's league key
+ * joined to the game, and the line's league team joined to the team's link for
+ * that game's season. A sub who dressed is on the lines like anyone. Only a
+ * started season counts. An unlinked line has a null person.
+ */
+const LINES = `
+  FROM game_player_stats gps
+  JOIN games g ON g.provider = gps.provider AND g.league_ref = gps.league_ref AND g.game_ref = gps.game_ref AND g.archived_at IS NULL
+  JOIN team_league_links l ON l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref
+    AND l.season_ref = g.season_ref AND l.league_team_ref = gps.league_team_ref
+  JOIN league_seasons ls ON ls.provider = g.provider AND ls.league_ref = g.league_ref AND ls.season_ref = g.season_ref AND ls.started_at IS NOT NULL
+  LEFT JOIN player_league_links pl ON pl.provider = gps.provider AND pl.league_ref = gps.league_ref
+    AND pl.player_ref = gps.player_ref AND pl.conflict IS NULL`;
+
+/** The season key is `<provider>:<league_ref>:<season_ref>`; a league ref may hold colons. */
+function seasonClause(seasonId: string | undefined): [string, string[]] {
+  if (!seasonId) return ["", []];
+  const first = seasonId.indexOf(":");
+  const last = seasonId.lastIndexOf(":");
+  if (first < 0 || last <= first) return [" AND 0", []];
+  return [
+    " AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ?",
+    [
+      seasonId.slice(0, first),
+      seasonId.slice(first + 1, last),
+      seasonId.slice(last + 1),
+    ],
+  ];
+}
+
+type LineRow = {
+  team_id: string;
+  goalie: number;
+  in_goal: number;
+  goals: number | null;
+  assists: number | null;
+  pim: number | null;
+  saves: number | null;
+  shots_against: number | null;
+  goals_against: number | null;
+  goalies_in_game: number;
+};
+
+const empty = (): StatLine => ({
+  games: 0,
+  goals: 0,
+  assists: 0,
+  points: 0,
+  pim: 0,
+  goalieGames: 0,
+  saves: 0,
+  shotsAgainst: 0,
+  goalsAgainst: 0,
+  savePct: null,
+  shutouts: 0,
+});
+
+function addLine(line: StatLine, row: LineRow) {
+  if (row.in_goal) {
+    line.goalieGames += 1;
+    line.saves += row.saves ?? 0;
+    line.shotsAgainst += row.shots_against ?? 0;
+    line.goalsAgainst += row.goals_against ?? 0;
+    if (row.goalies_in_game === 1 && row.goals_against === 0)
+      line.shutouts += 1;
+  } else line.games += 1;
+  line.goals += row.goals ?? 0;
+  line.assists += row.assists ?? 0;
+  line.points = line.goals + line.assists;
+  line.pim += row.pim ?? 0;
+  line.savePct = savePct(line.saves, line.shotsAgainst);
+}
+
+function rowsOf(sql: Sql, personId: string, options: StatOptions) {
+  const [season, seasonArgs] = seasonClause(options.seasonId);
+  return sql
+    .exec<LineRow>(
+      `SELECT g.team_id, gps.goalie, ${IN_GOAL} AS in_goal, gps.goals, gps.assists, gps.pim,
+         gps.saves, gps.shots_against, gps.goals_against,
+         (SELECT COUNT(*) FROM game_player_stats o WHERE o.provider = gps.provider AND o.league_ref = gps.league_ref
+            AND o.game_ref = gps.game_ref AND o.league_team_ref = gps.league_team_ref AND o.goalie = 1
+            AND (COALESCE(o.shots_against, 0) > 0 OR COALESCE(o.minutes, '') GLOB '*[1-9]*')) AS goalies_in_game
+       ${LINES}
+       WHERE pl.person_id = ?${options.teamId ? " AND g.team_id = ?" : ""}${season}`,
+      personId,
+      ...(options.teamId ? [options.teamId] : []),
+      ...seasonArgs,
+    )
+    .toArray();
+}
+
+/** A person's own line over the filter, penalty minutes included. */
+export function myStats(
+  sql: Sql,
+  personId: string,
+  options: StatOptions = {},
+): StatLine {
+  const line = empty();
+  for (const row of rowsOf(sql, personId, options)) addLine(line, row);
+  return line;
+}
+
+/**
+ * One line per team. Penalty minutes and reliability only for the person and
+ * for the Captains and Alternates of that team.
+ */
+export function playerStats(
+  sql: Sql,
+  viewerId: string,
+  personId: string,
+  options: StatOptions,
+  roles: RankRoles,
+): PlayerStats {
+  const byTeam = new Map<string, StatLine>();
+  for (const row of rowsOf(sql, personId, options)) {
+    const line = byTeam.get(row.team_id) ?? empty();
+    addLine(line, row);
+    byTeam.set(row.team_id, line);
+  }
+  const teams: TeamStats[] = [];
+  for (const [teamId, line] of byTeam) {
+    const name = sql
+      .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", teamId)
+      .toArray()[0]?.name;
+    const rank = effectiveRank(sql, roles, viewerId, teamId);
+    const sees =
+      viewerId === personId || rank === "captain" || rank === "alternate";
+    const { pim, ...rest } = line;
+    teams.push({
+      teamId,
+      teamName: name ?? "",
+      line: sees ? { ...rest, pim } : rest,
+      ...(sees ? { reliability: reliability(sql, personId, teamId) } : {}),
+    });
+  }
+  return { personId, teams };
+}
+
+type SheetRow = {
+  person_id: string | null;
+  name: string;
+  in_goal: number;
+  goals: number | null;
+  assists: number | null;
+  pim: number | null;
+  saves: number | null;
+  shots_against: number | null;
+};
+
+/** Our side of one game's sheet. A name on the sheet with no linked person comes back with a null person. */
+export function gameStats(
+  sql: Sql,
+  gameId: string,
+  options: { pim?: boolean } = {},
+): GameStats {
+  const rows = sql
+    .exec<SheetRow>(
+      `SELECT pl.person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
+         gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against
+       ${LINES}
+       WHERE g.id = ?
+       ORDER BY COALESCE(gps.goals, 0) + COALESCE(gps.assists, 0) DESC, gps.sheet_name`,
+      gameId,
+    )
+    .toArray();
+  const stats: GameStats = { goalies: [], skaters: [] };
+  for (const row of rows) {
+    if (row.in_goal)
+      stats.goalies.push({
+        personId: row.person_id,
+        name: row.name,
+        saves: row.saves ?? 0,
+        savePct: savePct(row.saves ?? 0, row.shots_against ?? 0),
+      });
+    else {
+      const g = row.goals ?? 0;
+      const a = row.assists ?? 0;
+      stats.skaters.push({
+        personId: row.person_id,
+        name: row.name,
+        g,
+        a,
+        p: g + a,
+        ...(options.pim ? { pim: row.pim ?? 0 } : {}),
+      });
+    }
+  }
+  return stats;
+}
+
+/** Team leaders in a season: points, then goalies. Linked people only, no penalty minutes. */
+export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
+  const [season, seasonArgs] = seasonClause(seasonId);
+  const rows = sql
+    .exec<SheetRow & { person_id: string; game_ref: string }>(
+      `SELECT pl.person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
+         gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.game_ref
+       ${LINES}
+       WHERE g.team_id = ? AND pl.person_id IS NOT NULL${season}`,
+      teamId,
+      ...seasonArgs,
+    )
+    .toArray();
+  const skaters = new Map<string, Leaders["points"][number]>();
+  const goalies = new Map<
+    string,
+    { row: Leaders["goalies"][number]; shots: number }
+  >();
+  for (const row of rows) {
+    if (row.in_goal) {
+      const held = goalies.get(row.person_id) ?? {
+        row: {
+          personId: row.person_id,
+          name: row.name,
+          games: 0,
+          saves: 0,
+          savePct: null,
+        },
+        shots: 0,
+      };
+      held.row.games += 1;
+      held.row.saves += row.saves ?? 0;
+      held.shots += row.shots_against ?? 0;
+      held.row.savePct = savePct(held.row.saves, held.shots);
+      goalies.set(row.person_id, held);
+    } else {
+      const held = skaters.get(row.person_id) ?? {
+        personId: row.person_id,
+        name: row.name,
+        games: 0,
+        goals: 0,
+        assists: 0,
+        points: 0,
+      };
+      held.games += 1;
+      held.goals += row.goals ?? 0;
+      held.assists += row.assists ?? 0;
+      held.points = held.goals + held.assists;
+      skaters.set(row.person_id, held);
+    }
+  }
+  return {
+    points: [...skaters.values()]
+      .sort(
+        (a, b) =>
+          b.points - a.points ||
+          b.goals - a.goals ||
+          a.name.localeCompare(b.name),
+      )
+      .slice(0, 10),
+    goalies: [...goalies.values()]
+      .map(({ row }) => row)
+      .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name))
+      .slice(0, 10),
+  };
+}
+
+/** A person's latest games with a sheet line, newest first; no penalty minutes. */
+export function lastGames(sql: Sql, personId: string, n = 5): LastGame[] {
+  return sql
+    .exec<{
+      id: string;
+      team_id: string;
+      starts_at: number;
+      opponent: string;
+      in_goal: number;
+      goals: number | null;
+      assists: number | null;
+      saves: number | null;
+      goals_against: number | null;
+    }>(
+      `SELECT g.id, g.team_id, g.starts_at, g.opponent, ${IN_GOAL} AS in_goal,
+         gps.goals, gps.assists, gps.saves, gps.goals_against
+       ${LINES}
+       WHERE pl.person_id = ?
+       ORDER BY g.starts_at DESC, g.id LIMIT ?`,
+      personId,
+      n,
+    )
+    .toArray()
+    .map((row) => ({
+      gameId: row.id,
+      teamId: row.team_id,
+      startsAt: row.starts_at,
+      opponent: row.opponent,
+      goalie: row.in_goal === 1,
+      goals: row.goals ?? 0,
+      assists: row.assists ?? 0,
+      points: (row.goals ?? 0) + (row.assists ?? 0),
+      saves: row.saves ?? 0,
+      goalsAgainst: row.goals_against ?? 0,
+    }));
+}
