@@ -25,7 +25,14 @@ try {
       `/app-icons/${id}/180.png`,
       `${id}: apple-touch-icon`,
     );
-    assert.equal(await page.title(), name, `${id}: title`);
+    // The page sets its own document title once it runs; the name a phone uses is this one.
+    assert.equal(
+      await page
+        .locator('meta[name="apple-mobile-web-app-title"]')
+        .getAttribute("content"),
+      name,
+      `${id}: title`,
+    );
     const response = await page.request.get(new URL(manifest, origin).href);
     assert.equal(response.status(), 200, `${id}: manifest status`);
     assert.match(
