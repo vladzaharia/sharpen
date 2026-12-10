@@ -1,4 +1,3 @@
-
 /** Seven-segment numerals for a game time or a score. Never for a jersey number. */
 export const SEGMENTS: Record<string, string> = {
   "0": "abcdef",

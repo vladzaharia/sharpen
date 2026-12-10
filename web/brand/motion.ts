@@ -1,4 +1,3 @@
-
 /** Durations in ms and the one easing. The CSS in css/motion.css uses the same values. */
 export const MOTION = {
   enterMs: 200,

@@ -1,4 +1,3 @@
-
 /** Weekday over date. `today` lights the date. */
 export function DayBlock({
   weekday,

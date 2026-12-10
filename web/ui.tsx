@@ -262,9 +262,10 @@ export function Notice({
 
 /* States */
 
-export function Pending() {
+/** `page` reserves room for a page-level load so the page does not jump when it arrives; inline loads reserve nothing. */
+export function Pending({ page }: { page?: boolean }) {
   return (
-    <p className="pending" role="status">
+    <p className={page ? "pending pending--page" : "pending"} role="status">
       <RotateCw size={16} aria-hidden /> Loading…
     </p>
   );
@@ -337,18 +338,25 @@ export function Crashed() {
 export function Empty({
   children,
   action,
+  heading,
 }: {
   children: ReactNode;
   action?: ReactNode;
+  /** Names the content when the fact alone does not. */
+  heading?: ReactNode;
 }) {
-  if (!action) return <p className="empty">{children}</p>;
+  if (!action && !heading) return <p className="empty">{children}</p>;
   return (
     <div className="empty">
+      {heading && <h3>{heading}</h3>}
       <p>{children}</p>
-      <div className="actions">{action}</div>
+      {action && <div className="actions">{action}</div>}
     </div>
   );
 }
+
+/** The team colour token's value in styles.css; a test keeps the two equal. */
+export const TEAM_COLOR_FALLBACK = "#c3e8de";
 
 /* One tone map and one status vocabulary */
 

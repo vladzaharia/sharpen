@@ -52,6 +52,7 @@ import {
   PageHeading,
   Panel,
   Table,
+  TEAM_COLOR_FALLBACK,
   type Tone,
   toast,
 } from "./ui";
@@ -616,10 +617,12 @@ function TeamEditor({
       : undefined,
   );
   const [color, setColor] = useState(
-    team?.label_color ??
-      getComputedStyle(document.documentElement)
+    () =>
+      team?.label_color ??
+      (getComputedStyle(document.documentElement)
         .getPropertyValue("--team-color")
-        .trim(),
+        .trim() ||
+        TEAM_COLOR_FALLBACK),
   );
   const [uploading, setUploading] = useState(false);
   const [fileError, setFileError] = useState("");

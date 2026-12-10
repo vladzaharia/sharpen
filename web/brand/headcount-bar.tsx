@@ -1,4 +1,3 @@
-
 export type Headcount = {
   in: number;
   waitlist?: number;

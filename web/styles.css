@@ -624,6 +624,12 @@
   .empty > .actions {
     flex: none;
   }
+  .empty > h3 {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
   .failure {
     display: flex;
     align-items: center;
@@ -646,6 +652,8 @@
     display: flex;
     gap: var(--space-sm);
     align-items: center;
+  }
+  .pending--page {
     min-block-size: 6rem;
   }
   @media (prefers-reduced-motion: no-preference) {

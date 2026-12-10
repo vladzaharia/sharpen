@@ -28,7 +28,7 @@ if (root)
     <ComponentProvider>
       <QueryClientProvider client={queryClient}>
         <ErrorBoundary>
-          <Suspense fallback={<Pending />}>
+          <Suspense fallback={<Pending page />}>
             {platform ? <PlatformApp /> : <RouterProvider router={router} />}
           </Suspense>
         </ErrorBoundary>
