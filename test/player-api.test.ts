@@ -19,7 +19,14 @@ import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { teamModule } from "../src/team/module";
 import { whoIsIn } from "../src/team/whos-in";
-import { admin, guildId, userId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  sessionCookie,
+  userId,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
@@ -753,7 +760,12 @@ async function login(roles: string[]) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  return `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+  return sessionCookie(
+    await signCookie(
+      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+      "test-session-secret-at-least-32-characters",
+    ),
+  );
 }
 
 describe("Player API routes", () => {

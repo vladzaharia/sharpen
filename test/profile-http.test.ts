@@ -606,7 +606,12 @@ describe("profile and label HTTP boundaries", () => {
           return Response.json({ owner_id: "100000000000000099" });
         throw new Error(`Unexpected network request ${url}`);
       });
-      const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+      const cookie = sessionCookie(
+        await signCookie(
+          { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+          "test-session-secret-at-least-32-characters",
+        ),
+      );
       const response = await SELF.fetch(
         `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
         { headers: { Cookie: cookie } },

@@ -13,7 +13,7 @@ import type { Actor } from "../src/settings";
 import { saveDutiesOn } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
 import { saveGameSettings } from "../src/team/settings";
-import { guildId, userId, workshop } from "./helpers";
+import { guildId, sessionCookie, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -921,7 +921,12 @@ describe("the routes", () => {
       throw new Error("Unexpected network request");
     });
   const call = async (path: string, body?: Record<string, unknown>) => {
-    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Me", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+    const cookie = sessionCookie(
+      await signCookie(
+        { id: userId, name: "Me", csrf, expires: Date.now() + 600000 },
+        "test-session-secret-at-least-32-characters",
+      ),
+    );
     const join = path.includes("?") ? "&" : "?";
     return SELF.fetch(`https://sharpen.example${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
