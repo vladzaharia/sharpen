@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A booking system is named only in its own adapter file: no file under src/stick-puck/ outside it may carry its
 // id, its name or one of its hosts. Exempt: the registry (adapters/index.ts), the pack data files (packs/), and
-// the DaySmart games and team-search code that still lives in feed.ts until it moves to its own job file.
+// the DaySmart games and team-search job (jobs/daysmart-games.ts).
 // Comments do not count. Before scanning it plants offenders in a temporary directory and fails unless each is caught.
 import {
   mkdirSync,
@@ -32,7 +32,7 @@ const DIR = join("src", "stick-puck");
 const REGISTRY = join(DIR, "adapters", "index.ts");
 const PACKS = join(DIR, "packs") + sep;
 // System id → files outside its adapter that may still name it.
-const GAMES = { daysmart: [join(DIR, "feed.ts")] };
+const GAMES = { daysmart: [join(DIR, "jobs", "daysmart-games.ts")] };
 
 const quote = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The words that name a system: its id, its name and its hosts. */
