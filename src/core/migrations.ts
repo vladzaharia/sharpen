@@ -318,6 +318,17 @@ function platformDirectory(sql: SqlStorage) {
   `);
 }
 
+/** A message sent to a channel its post had already left, waiting to be deleted; and the channel a post's first message is being sent to. */
+function postStrays(sql: SqlStorage) {
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS post_strays (
+      message_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, post_id TEXT NOT NULL,
+      next_attempt INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0
+    );
+  `);
+  addColumns(sql, "posts", [["send_channel", "TEXT"]]);
+}
+
 export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0000-baseline", run: baseline },
   { name: "core-0001-posts", run: posts },
@@ -327,6 +338,7 @@ export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0005-offer-messages", run: offerMessages },
   { name: "core-0006-tour-progress", run: tourProgress },
   { name: "core-0007-platform-directory", run: platformDirectory },
+  { name: "core-0008-post-strays", run: postStrays },
 ];
 
 /**

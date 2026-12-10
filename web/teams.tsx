@@ -9,7 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { CANT_ADD, NO_THREAD } from "../src/copy";
+import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../src/copy";
 import type { Team } from "../src/profiles";
 import {
   type Choice,
@@ -22,6 +22,7 @@ import {
   workspaceKey,
 } from "./client";
 import { QueryContent } from "./dashboard";
+import { diverted } from "./team-badges";
 import {
   AcceptDialog,
   ChannelDialog,
@@ -230,6 +231,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
       stamp: "",
       posts: 0,
       thread: null,
+      effective: null,
       unadded: [],
     };
   const taken = (item: Suggestion) =>
@@ -421,7 +423,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         label={`Channel of ${team.name}`}
                         onOpen={() => setDialog({ kind: "channel", team })}
                       >
-                        {link.channelId ? (
+                        {link.channelId && !diverted(link) ? (
                           !data.channels ? (
                             <span className="link-empty">Unavailable</span>
                           ) : channel ? (
@@ -431,6 +433,13 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                               Deleted channel
                             </span>
                           )
+                        ) : link.effective ? (
+                          <span>
+                            {SLOT_COPY[link.effective.via].label}
+                            {data.channels &&
+                              channelName(data, link.effective.channelId) &&
+                              ` · #${channelName(data, link.effective.channelId)}`}
+                          </span>
                         ) : (
                           <span className="link-empty">
                             {data.manager ? "Link" : "None"}

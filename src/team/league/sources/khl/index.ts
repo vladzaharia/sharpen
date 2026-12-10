@@ -10,7 +10,7 @@ import {
 } from "./khl";
 import { parseSuspensions } from "./khl-pages";
 import { khlPenaltyClass } from "./penalty-class";
-import { khlJobsFor } from "./plan";
+import { khlJobsFor, khlSeasons } from "./plan";
 import { KHL_LEAGUE_REF } from "./refs";
 import { khlSheet } from "./sheet";
 
@@ -42,6 +42,7 @@ export const khlSource: LeagueSource = {
       ? { leagueRef: KHL_LEAGUE_REF, seasonRef, leagueTeamRef }
       : null;
   },
+  seasons: khlSeasons,
   jobsFor: khlJobsFor,
   pageOf: (job) => {
     const page = pageOf(job);

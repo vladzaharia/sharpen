@@ -684,6 +684,16 @@
     "exclusive": false
   },
   "panels": [],
+  "own": {
+    "ice-times": {
+      "area": null,
+      "channelId": null,
+      "dropInChannelId": null,
+      "postDay": 7,
+      "postHour": 18,
+      "groups": []
+    }
+  },
   "messageDefaults": {
     "open_days": 7,
     "ping_role": true,

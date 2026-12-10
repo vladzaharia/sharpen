@@ -94,5 +94,15 @@
     "min_dressed": 8,
     "max_dressed": null,
     "game_minutes": 75
+  },
+  "own": {
+    "ice-times": {
+      "area": null,
+      "channelId": null,
+      "dropInChannelId": null,
+      "postDay": 7,
+      "postHour": 18,
+      "groups": []
+    }
   }
 }

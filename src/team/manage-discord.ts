@@ -11,7 +11,9 @@ import {
   GAME_ADDED,
   GAME_CANCEL_TELLS,
   GAME_SAVED,
+  OPEN_TEAMS,
   resultAction,
+  TEAM_SETTINGS_ON_DASHBOARD,
   WRITE_REFUSAL,
 } from "../copy";
 import { runMutation } from "../core/ledger";
@@ -97,7 +99,7 @@ import {
   slotWords,
   stagedChanges,
 } from "./roster";
-import { gameSettings, saveGameSettings } from "./settings";
+import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
 
 type Sql = SqlStorage;
@@ -479,6 +481,21 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     `Nudge ${settings.nudge ? "on" : "off"} · Game day ${SETTING_WORD.gameday[settings.gameday]}`,
     `${counted(settings.max_lines, "forward line")} · ${counted(settings.max_pairs, "D pair")}`,
   );
+  const syncRow = [
+    ...(syncable(context.core, game.team_id)
+      ? [button(game.id, "sync", "Sync now")]
+      : []),
+    ...(captainSeat(context, game)
+      ? []
+      : [
+          {
+            type: 2 as const,
+            style: 5 as const,
+            label: "Open game",
+            url: webUrl(`/games/${game.id}`),
+          },
+        ]),
+  ];
   return richMessage(
     title,
     lines,
@@ -498,15 +515,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
             },
           ]
         : []),
-      {
-        type: 1,
-        components: [
-          ...(syncable(context.core, game.team_id)
-            ? [button(game.id, "sync", "Sync now")]
-            : []),
-          button(game.id, "settings", "Team settings"),
-        ],
-      },
+      ...(syncRow.length ? [{ type: 1 as const, components: syncRow }] : []),
     ]),
     [],
     GREY,
@@ -1448,105 +1457,38 @@ const select = (
       ),
   );
 
-/** Team settings (design 8.8): the first five. Lineup publish stays with the Lineup tab (T17): a modal holds five fields. */
-function settingsModal(sql: Sql, game: CardGame) {
-  const settings = gameSettings(sql, game.team_id);
-  return {
-    type: 9,
-    data: new ModalBuilder()
-      .setCustomId(`tm:game:${game.id}:settings-submit`)
-      .setTitle("Team settings")
-      .addLabelComponents(
-        select(
-          "open_days",
-          "Who's in",
-          [7, 6, 5, 3].map((n) => [String(n), `${n} days before`]),
-          String(settings.open_days),
-        ),
-        select(
-          "nudge",
-          "Nudge",
-          [
-            ["1", "On"],
-            ["0", "Off"],
-          ],
-          settings.nudge ? "1" : "0",
-        ),
-        select(
-          "gameday",
-          "Game day",
-          [
-            ["noon", "Noon", "Players who are In get a message at noon"],
-            [
-              "3h",
-              "3 hours before",
-              "Players who are In get a message 3 hours before",
-            ],
-            ["off", "Off", "No game day message"],
-          ],
-          settings.gameday,
-        ),
-        select(
-          "max_lines",
-          "Forward lines",
-          [1, 2, 3, 4].map((n) => [String(n), String(n)]),
-          String(settings.max_lines),
-        ),
-        select(
-          "max_pairs",
-          "Defense pairs",
-          [2, 3].map((n) => [String(n), String(n)]),
-          String(settings.max_pairs),
-        ),
-      )
-      .toJSON(),
-  };
-}
-
-const openSettings: TeamHandler = (context) => {
-  const checked = allowedWriter(context, context.target.subject);
-  if ("error" in checked) return checked.error;
-  return settingsModal(context.core.storage.sql, checked.game);
-};
-
-const COLUMNS = ["open_days", "nudge", "gameday", "max_lines", "max_pairs"];
-
-/** Saves only what changed, so a team keeps inheriting the server defaults for the rest. */
-const saveSettings: TeamHandler = (context) => {
-  const { core, i, target } = context;
-  const sql = core.storage.sql;
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const checked = allowedWriter(context, target.subject);
-    if ("error" in checked) return checked.error;
-    const { game } = checked;
-    const current = gameSettings(sql, game.team_id) as unknown as Record<
-      string,
-      unknown
-    >;
-    const patch: Record<string, unknown> = {};
-    for (const column of COLUMNS) {
-      const raw = modalValue(i, column)?.values?.[0];
-      if (raw === undefined) continue;
-      const value = column === "gameday" ? raw : Number(raw);
-      const before =
-        column === "nudge" ? Number(current[column]) : current[column];
-      if (value !== before) patch[column] = value;
-    }
-    try {
-      if (Object.keys(patch).length) {
-        saveGameSettings(sql, game.team_id, patch);
-        sql.exec(
-          "UPDATE posts SET revision = revision + 1 WHERE id = ?",
-          cardPostId(game.id),
-        );
-      }
-    } catch (error) {
-      if (!(error instanceof InputError)) throw error;
-      return refuseGame(error.message, game.id);
-    }
-    return update(gameTab(context, game));
-  });
-};
+/** An old Team settings button or form on a posted card: the settings are on the dashboard. */
+const settingsMoved: TeamHandler = (context) =>
+  privateMessage(
+    richMessage(
+      TEAM_SETTINGS_ON_DASHBOARD,
+      [],
+      [
+        {
+          type: 1,
+          components: context.access.manager
+            ? [
+                {
+                  type: 2,
+                  style: 5,
+                  label: OPEN_TEAMS,
+                  url: webUrl("/teams"),
+                },
+              ]
+            : "error" in allowedWriter(context, context.target.subject)
+              ? [
+                  {
+                    type: 2,
+                    style: 2,
+                    label: "My profile",
+                    custom_id: "profile:view",
+                  },
+                ]
+              : [button(context.target.subject, "manage", "Manage game")],
+        },
+      ],
+    ),
+  );
 
 /** The domain keeps rink, opponent and locker room under 120 characters (games.ts), so a stored value always opens. */
 const TEXT_MAX = 120;
@@ -2072,8 +2014,8 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   for: pickPlayer,
   nudge: pickNudges,
   "nudge-send": sendNudge,
-  settings: openSettings,
-  "settings-submit": saveSettings,
+  settings: settingsMoved,
+  "settings-submit": settingsMoved,
 };
 /** The answer buttons of the Answer for panel carry the player after the action. */
 export const ANSWER_FOR: Partial<Record<string, TeamHandler>> =
