@@ -14,7 +14,7 @@ import {
   teamsRequest,
 } from "./adapters/daysmart";
 import { fetchSource } from "./fetch";
-import { packOf, rinkKinds, rinkSource } from "./packs";
+import { packOf, rinkKinds, rinkSource } from "./packs/index";
 import {
   addDays,
   FEED_HORIZON_DAYS,
@@ -25,13 +25,13 @@ import {
 import {
   type GamesLookup,
   type Pack,
-  type Rink,
   type RinkEvent,
   type RinkStatus,
   SESSION_KINDS,
   type Session,
   type SessionGroup,
   type SessionKind,
+  type SourceConfig,
   type SourceRequest,
   type TeamCandidate,
   type WeekSnapshot,
@@ -43,10 +43,8 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const PRUNE_MS = 14 * DAY;
 const REFRESH_MS = 6 * HOUR;
-/** A source whose sessions carry spots is asked every hour, however many pages it runs to. */
+/** League games and team searches wait at least an hour, as a source with spots does. */
 const SPOTS_REFRESH_MS = HOUR;
-/** A paged request holds its earlier pages until the last one arrives; more than this many pages is a failure. */
-const PAGE_CAP = 5;
 const STALE_MS = 24 * HOUR;
 const ROBOTS_TTL_MS = 24 * HOUR;
 const BACKOFF_FIRST_MS = 15 * MINUTE;
@@ -63,6 +61,14 @@ const CURSOR_TTL_MS = HOUR;
 const WINDOW_WEEKS = 8;
 const LOOKUP_TTL_MS = DAY;
 const LOOKUP_PRUNE_MS = 7 * DAY;
+
+/** How long a source waits before it is asked again, from its adapter. */
+const refreshOf = (source: SourceConfig) => {
+  const adapter = ADAPTERS[source.adapter];
+  return adapter.reportsSpots
+    ? adapter.refreshMs.spots
+    : adapter.refreshMs.plain;
+};
 
 type Robots = { text: string; readAt: number };
 type Budget = { day: string; sent: number; logged?: boolean };
@@ -640,6 +646,7 @@ export class RinkFeed extends DurableObject<Env> {
       const pages = cursor.pages ?? 0;
       if (
         now - (cursor.startedAt ?? 0) <= CURSOR_TTL_MS &&
+        Object.hasOwn(ADAPTERS, cursor.request.adapter) &&
         cursor.rinkIds.every((id) => pack.rinks.some((r) => r.id === id)) &&
         (pages === 0 ||
           this.kv.get(`cpage:${cursor.request.key}:${pages - 1}`) !== undefined)
@@ -732,28 +739,64 @@ export class RinkFeed extends DurableObject<Env> {
       .one();
   }
 
+  /** Whether a request may go out now: its host is the adapter's, and robots.txt for it is read and allows it. "stop" after a robots.txt read; "skip" after a refusal. */
+  private async gate(
+    pack: Pack,
+    request: SourceRequest,
+    due: SourceRequest[],
+    now: number,
+  ): Promise<"go" | "skip" | "stop"> {
+    const url = new URL(request.url);
+    if (!ADAPTERS[request.adapter].hosts.includes(url.host)) {
+      this.failRequest(pack, request, "host", undefined, now);
+      return "skip";
+    }
+    const robots = this.kv.get<Robots>(`robots:${url.host}`);
+    if (!robots || now - robots.readAt > ROBOTS_TTL_MS) {
+      await this.readRobots(pack, url, due, now);
+      return "stop";
+    }
+    if (
+      !allowed(
+        parseRobots(robots.text, ROBOTS_AGENT),
+        url.pathname + url.search,
+      )
+    ) {
+      this.failRequest(pack, request, "robots", undefined, now);
+      return "skip";
+    }
+    return "go";
+  }
+
   /** At most one request: a pending cursor, else the first due group. */
   private async step(pack: Pack, now: number): Promise<void> {
     const pending = this.cursor(pack, now);
-    if (pending) return this.send(pack, pending, now);
+    if (pending) {
+      const verdict = await this.gate(
+        pack,
+        pending.request,
+        [pending.request],
+        now,
+      );
+      // A robots.txt read that left no fresh copy drops the cursor, so it restarts at page 1 instead of asking again.
+      if (
+        verdict === "skip" ||
+        (verdict === "stop" &&
+          this.kv.get<Robots>(`robots:${new URL(pending.request.url).host}`)
+            ?.readAt !== now)
+      )
+        this.dropCursor(pending.request.key);
+      if (verdict !== "go") return;
+      return this.send(pack, pending, now);
+    }
     const range = this.range(pack, now);
     const due = this.groups(pack, now)
       .filter(({ at }) => at <= now)
       .map(({ group }) => group);
     for (const group of due) {
-      const url = new URL(group.url);
-      const robots = this.kv.get<Robots>(`robots:${url.host}`);
-      if (!robots || now - robots.readAt > ROBOTS_TTL_MS)
-        return this.readRobots(pack, url, due, now);
-      if (
-        !allowed(
-          parseRobots(robots.text, ROBOTS_AGENT),
-          url.pathname + url.search,
-        )
-      ) {
-        this.failRequest(pack, group, "robots", undefined, now);
-        continue;
-      }
+      const verdict = await this.gate(pack, group, due, now);
+      if (verdict === "stop") return;
+      if (verdict === "skip") continue;
       return this.send(
         pack,
         {
@@ -869,20 +912,11 @@ export class RinkFeed extends DurableObject<Env> {
         return;
       }
       const rinks = pack.rinks.filter((r) => cursor.rinkIds.includes(r.id));
-      const first = pairs[0];
-      const source = first
-        ? rinkSource(
-            pack.rinks.find((r) => r.id === first.rinkId) as Rink,
-            first.kind,
-          )
-        : undefined;
-      const adapter =
-        cursor.request.games || cursor.request.lookup
-          ? ADAPTERS.daysmart
-          : ADAPTERS[source?.adapter ?? "bond"];
+      const adapter = ADAPTERS[cursor.request.adapter];
       const next = adapter.next?.(cursor.request, result.body) ?? null;
       if (next) {
-        if (held + 1 >= PAGE_CAP) throw new Error("too many pages");
+        if (held + 1 >= (adapter.maxPages ?? 1))
+          throw new Error("too many pages");
         // UTF-8 bytes, so the stored value is bounded by the request's byte cap.
         const bytes = new TextEncoder().encode(result.body);
         if (bytes.byteLength > cursor.request.maxBytes)
@@ -1078,10 +1112,7 @@ export class RinkFeed extends DurableObject<Env> {
         );
         const rink = pack.rinks.find((r) => r.id === rinkId);
         const source = rink && rinkSource(rink, kind);
-        const refresh =
-          source && ADAPTERS[source.adapter].reportsSpots
-            ? SPOTS_REFRESH_MS
-            : REFRESH_MS;
+        const refresh = source ? refreshOf(source) : REFRESH_MS;
         this.sql.exec(
           "UPDATE rink_kinds SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL WHERE rink_id=? AND kind=?",
           now,
@@ -1125,7 +1156,9 @@ export class RinkFeed extends DurableObject<Env> {
       const rink = pack.rinks.find((r) => r.id === pair.rinkId);
       const source = rink && rinkSource(rink, pair.kind);
       const floor =
-        source && ADAPTERS[source.adapter].reportsSpots ? SPOTS_REFRESH_MS : 0;
+        source && ADAPTERS[source.adapter].reportsSpots
+          ? ADAPTERS[source.adapter].refreshMs.spots
+          : 0;
       const wait = Math.max(
         retryAfterMs ?? 0,
         floor,

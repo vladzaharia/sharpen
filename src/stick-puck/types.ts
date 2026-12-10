@@ -1,18 +1,7 @@
-export type PackId = "seattle";
-export type SourceConfig =
-  | {
-      adapter: "daysmart";
-      company: string;
-      eventTypeId?: string;
-      teamNameLike?: string;
-      facilityId?: number;
-      /** Filters by event type in code only; never sent in the request. */
-      keepEventType?: string;
-      /** The team name must contain Skater or Goalie. */
-      needsRole?: boolean;
-    }
-  | { adapter: "rectimes"; facility: string; venueId: number }
-  | { adapter: "bond"; slug: string };
+import type { SourceConfig } from "./adapters/index";
+import type { PackId } from "./packs/index";
+
+export type { PackId, SourceConfig };
 /** url: the arena's information link. surfaces: trimmed source surface name → display name; unknown names pass through. */
 export type Rink = {
   id: string;
@@ -24,7 +13,13 @@ export type Rink = {
   /** The Drop in message's Arena site link; defaults to `url`. */
   dropInUrl?: string;
   surfaces?: Record<string, string>;
+  /** A region id of its pack. */
+  region?: string;
 };
+/** The rinks a server follows: every rink, or the rinks of the chosen regions (by id) plus the chosen rinks. */
+export type Follow = { all: boolean; regions: string[]; rinks: string[] };
+/** A group of rinks a pack declares, for choosing among them. */
+export type Region = { id: string; name: string };
 /** A group a pack declares: the switch is `kind:group`, and `name` is what people read. */
 export type PackGroup = { kind: SessionKind; group: string; name: string };
 /** The rule that puts a session of a kind in a group. A pack lists them in order; the first that matches wins. */
@@ -33,10 +28,13 @@ export type GroupRule = {
   group: string;
   test: (title: string, flags?: { inviteOnly?: boolean }) => boolean;
 };
-export type Pack = {
-  id: PackId;
+export type Pack<Id extends string = string> = {
+  id: Id;
   name: string;
   timeZone: string;
+  /** Requests a day this pack may use. */
+  dailyBudget: number;
+  regions?: readonly Region[];
   rinks: Rink[];
   /** The fixed groups of this area, in settings order. */
   groups: readonly PackGroup[];
@@ -80,6 +78,8 @@ export type Session = {
 export type DateRange = { from: string; to: string }; // ISO dates, inclusive, pack-local
 export type SourceRequest = {
   key: string;
+  /** The booking system that plans, pages and reads it. */
+  adapter: SourceConfig["adapter"];
   rinkIds: string[];
   kinds: SessionKind[];
   method: "GET" | "POST";
@@ -92,18 +92,6 @@ export type SourceRequest = {
   /** A team search of one DaySmart company; the feed caches the teams. */
   lookup?: { company: string; name: string };
 };
-export interface Adapter {
-  reportsSpots?: boolean; // its sessions can carry spots: the feed refreshes them hourly
-  plan(rinks: Rink[], range: DateRange): SourceRequest[];
-  merge?(bodies: string[]): string; // one document from the pages of a paged request, so parse can pair across pages
-  parse(
-    rinks: Rink[],
-    body: string,
-    pack: Pack,
-    kinds: readonly SessionKind[],
-  ): Session[]; // throws on an unreadable payload
-  next?(request: SourceRequest, body: string): SourceRequest | null; // daysmart paging only
-}
 /** kind absent = Stick and Puck (snapshots stored before drop-ins, and the many test literals). */
 export type RinkStatus = {
   id: string;

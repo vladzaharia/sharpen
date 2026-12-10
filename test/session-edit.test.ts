@@ -8,6 +8,7 @@ import {
   guildId,
   nextId,
   registeredHandle,
+  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
@@ -218,7 +219,12 @@ describe("session edit", () => {
 });
 
 const cookie = async () =>
-  `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+  sessionCookie(
+    await signCookie(
+      { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
+      "test-session-secret-at-least-32-characters",
+    ),
+  );
 const discord = () =>
   outbound.mockImplementation(async (input) => {
     const url = String(input);

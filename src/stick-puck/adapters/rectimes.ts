@@ -1,5 +1,5 @@
 import { classify } from "../groups";
-import { rinkSource } from "../packs";
+import { rinkSource } from "../packs/index";
 import {
   addDays,
   assertUniqueRefs,
@@ -8,7 +8,6 @@ import {
   zonedEpoch,
 } from "../time";
 import {
-  type Adapter,
   type Rink,
   SESSION_KINDS,
   type Session,
@@ -16,8 +15,14 @@ import {
   type SourceRequest,
 } from "../types";
 
-type Source = Extract<Rink["source"], { adapter: "rectimes" }>;
-const sourceOf = (rink: Rink, kind: SessionKind): Source | null => {
+import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
+
+export type RectimesConfig = {
+  adapter: "rectimes";
+  facility: string;
+  venueId: number;
+};
+const sourceOf = (rink: Rink, kind: SessionKind): RectimesConfig | null => {
   const source = rinkSource(rink, kind);
   return source?.adapter === "rectimes" ? source : null;
 };
@@ -33,7 +38,25 @@ type Booking = {
   hiddenFromPublic?: unknown;
 };
 
-export const rectimes: Adapter = {
+export const rectimes: AdapterDescriptor<"rectimes", RectimesConfig> = {
+  id: "rectimes",
+  name: "RecTimes",
+  hosts: ["api.rectimes.com"],
+  refreshMs: REFRESH,
+  reportsSpots: false,
+
+  isConfig(value): value is RectimesConfig {
+    const v = recordOf(value);
+    return (
+      v?.adapter === "rectimes" &&
+      hasOnly(v, ["adapter", "facility", "venueId"]) &&
+      typeof v.facility === "string" &&
+      v.facility !== "" &&
+      typeof v.venueId === "number" &&
+      Number.isInteger(v.venueId)
+    );
+  },
+
   plan(rinks, range) {
     const byKey = new Map<string, SourceRequest & { venueIds: number[] }>();
     for (const rink of rinks)
@@ -51,6 +74,7 @@ export const rectimes: Adapter = {
         }
         byKey.set(key, {
           key,
+          adapter: "rectimes",
           rinkIds: [rink.id],
           kinds: [kind],
           venueIds: [source.venueId],

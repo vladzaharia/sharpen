@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { labelScanCaseSensitive, routePaths } from "./routes";
 import { gated, Home } from "./sharpening-gate";
+import { Crashed } from "./ui";
 import { NotFound, Workspace } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
@@ -148,6 +149,15 @@ const gameday = createRoute({
     "GameDay",
   ),
 });
+/** A team view is the file `apps/gameday/views/<view>.tsx`; the entry resolves it by name. */
+const gamedayView = createRoute({
+  getParentRoute: () => root,
+  path: "/apps/gameday/team/$view",
+  component: lazyRouteComponent(
+    () => import("./apps/gameday/gameday"),
+    "GameDay",
+  ),
+});
 const gamedayGame = createRoute({
   getParentRoute: () => root,
   path: "/apps/gameday/$gameId",
@@ -181,6 +191,7 @@ export const router = createRouter({
     labelScan,
     apps,
     gameday,
+    gamedayView,
     gamedayGame,
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
@@ -191,6 +202,7 @@ export const router = createRouter({
       if (value !== undefined) query.set(key, value);
     return query.size ? `?${query}` : "";
   },
+  defaultErrorComponent: Crashed,
   defaultPreload: "intent",
   scrollRestoration: true,
 });

@@ -3,7 +3,7 @@ import { ADAPTERS, planPack } from "../src/stick-puck/adapters";
 import { bond } from "../src/stick-puck/adapters/bond";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
 import { rectimes } from "../src/stick-puck/adapters/rectimes";
-import { PACKS, packOf, SEATTLE } from "../src/stick-puck/packs";
+import { PACKS, packOf, SEATTLE } from "../src/stick-puck/packs/index";
 import {
   addDays,
   localDate,
@@ -210,8 +210,8 @@ describe("daysmart adapter", () => {
         "resource,homeTeam,summary",
       );
       expect(daysmart.reportsSpots).toBe(true);
-      expect(bond.reportsSpots).toBeUndefined();
-      expect(rectimes.reportsSpots).toBeUndefined();
+      expect(bond.reportsSpots).toBe(false);
+      expect(rectimes.reportsSpots).toBe(false);
     });
   });
 
@@ -675,6 +675,7 @@ describe("bond adapter", () => {
     expect(bond.plan(rinks, { from: "2026-12-01", to: "2026-12-15" })).toEqual([
       {
         key: "bond:everett-community-ice-rink",
+        adapter: "bond",
         rinkIds: ["everett"],
         kinds: ["stick-puck", "drop-in"],
         method: "GET",

@@ -2,7 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { runMigrations } from "../src/core/migrations";
 import { recordVerified } from "../src/core/slots";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE } from "../src/stick-puck/packs/index";
 import { dueWeeks, publishAt, pullWeeks } from "../src/stick-puck/schedule";
 import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
 import {
@@ -28,6 +28,7 @@ const defaults = {
   postDay: 7,
   postHour: 18,
   groups: [],
+  follow: { all: false, regions: [], rinks: [] },
 };
 
 describe("schedule", () => {
@@ -146,6 +147,7 @@ describe("settings", () => {
         channelId: "100000000000000009",
         dropInChannelId: "100000000000000010",
         groups: ["stick-puck:female", "drop-in:youth"],
+        follow: { all: true, regions: [], rinks: [] },
         postDay: 6,
         postHour: 17,
       },

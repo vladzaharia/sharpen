@@ -11,7 +11,7 @@ import {
 import { signCookie } from "../src/auth";
 import { teamModule } from "../src/team/module";
 import { errorControls } from "../src/workshop";
-import { guildId, userId, workshop } from "./helpers";
+import { guildId, sessionCookie, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -87,7 +87,12 @@ async function call(
       return Response.json({ owner_id: who.admin ? userId : owner });
     throw new Error("Unexpected network request");
   });
-  const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+  const cookie = sessionCookie(
+    await signCookie(
+      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+      "test-session-secret-at-least-32-characters",
+    ),
+  );
   return SELF.fetch(
     `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
     {

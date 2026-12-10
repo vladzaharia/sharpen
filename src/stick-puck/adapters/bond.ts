@@ -1,8 +1,7 @@
 import { classify } from "../groups";
-import { rinkSource } from "../packs";
+import { rinkSource } from "../packs/index";
 import { addDays, assertUniqueRefs, logRejected, zonedEpoch } from "../time";
 import {
-  type Adapter,
   type Rink,
   SESSION_KINDS,
   type Session,
@@ -10,8 +9,10 @@ import {
   type SourceRequest,
 } from "../types";
 
-type Source = Extract<Rink["source"], { adapter: "bond" }>;
-const sourceOf = (rink: Rink, kind: SessionKind): Source | null => {
+import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
+
+export type BondConfig = { adapter: "bond"; slug: string };
+const sourceOf = (rink: Rink, kind: SessionKind): BondConfig | null => {
   const source = rinkSource(rink, kind);
   return source?.adapter === "bond" ? source : null;
 };
@@ -72,7 +73,23 @@ function slotsOf(html: string): Slot[] {
   return longest;
 }
 
-export const bond: Adapter = {
+export const bond: AdapterDescriptor<"bond", BondConfig> = {
+  id: "bond",
+  name: "Bond Sports",
+  hosts: ["schedule.bondsports.co"],
+  refreshMs: REFRESH,
+  reportsSpots: false,
+
+  isConfig(value): value is BondConfig {
+    const v = recordOf(value);
+    return (
+      v?.adapter === "bond" &&
+      hasOnly(v, ["adapter", "slug"]) &&
+      typeof v.slug === "string" &&
+      v.slug !== ""
+    );
+  },
+
   plan(rinks) {
     const byKey = new Map<string, SourceRequest>();
     for (const rink of rinks)
@@ -87,6 +104,7 @@ export const bond: Adapter = {
         }
         byKey.set(key, {
           key,
+          adapter: "bond",
           rinkIds: [rink.id],
           kinds: [kind],
           method: "GET",

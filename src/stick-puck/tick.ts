@@ -1,7 +1,7 @@
 import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
-import { packOf, rinkSource } from "./packs";
+import { followedRinks, packOf, rinkSource } from "./packs/index";
 import { DI_KIND, diWeek, spWeek, syncArenaPosts } from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
 import {
@@ -11,7 +11,12 @@ import {
   spSettings,
 } from "./settings";
 import { localDate, mondayOf } from "./time";
-import { type Pack, SESSION_KINDS, type WeekSnapshot } from "./types";
+import {
+  type Pack,
+  type PackId,
+  SESSION_KINDS,
+  type WeekSnapshot,
+} from "./types";
 
 const HOUR = 3_600_000;
 const LATE_MS = 15 * 60_000;
@@ -53,7 +58,11 @@ export async function stickPuckTick(core: Core): Promise<void> {
 const retired = (core: Core, post: Post) =>
   (post.kind === DI_KIND ? diWeek : spWeek).render(core, post) === null;
 
-async function work(core: Core, s: SpSettings, pack: Pack): Promise<void> {
+async function work(
+  core: Core,
+  s: SpSettings,
+  pack: Pack<PackId>,
+): Promise<void> {
   const sql = core.storage.sql;
   await runModuleStep(core.storage, "stick-puck", "tick:pull", async () => {
     if (!core.rinks) return;
@@ -120,7 +129,7 @@ export function stickPuckWake(core: Core): number[] {
     const waiting = SESSION_KINDS.some(
       (kind) =>
         kindChannel(core, kind) &&
-        pack.rinks.some((r) => rinkSource(r, kind)) &&
+        followedRinks(pack, s).some((r) => rinkSource(r, kind)) &&
         !sql
           .exec<{ n: number }>(
             "SELECT COUNT(*) AS n FROM sp_arenas WHERE pack_id = ? AND week_start = ? AND kind = ?",

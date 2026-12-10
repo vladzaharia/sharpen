@@ -13,7 +13,7 @@ export function SharpeningGate({ children }: { children: ReactNode }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const settings = useQuery({ ...settingsQuery(guild), retry: false });
-  if (settings.isPending) return <Pending />;
+  if (settings.isPending) return <Pending page />;
   // Whoever may not read Settings sees the page, which the server answers itself.
   if (!settings.data || moduleOn(settings.data, "sharpening"))
     return <>{children}</>;
@@ -56,14 +56,14 @@ function Leave({ to }: { to: string }) {
     left.current = true;
     void navigate({ to, search: scopedSearch(search, guild), replace: true });
   }, [guild, navigate, search, to]);
-  return <Pending />;
+  return <Pending page />;
 }
 
 /** `/`: Sharpening's Overview while it is on, else the first module that is on, else Settings. */
 export function Home({ Overview }: { Overview: ComponentType }) {
   const { guild } = useWorkspace();
   const settings = useQuery({ ...settingsQuery(guild), retry: false });
-  if (settings.isPending) return <Pending />;
+  if (settings.isPending) return <Pending page />;
   if (!settings.data || moduleOn(settings.data, "sharpening"))
     return <Overview />;
   const home = MODULES.map(({ id }) =>

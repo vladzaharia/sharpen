@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#0f161c"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><title>SharpenBot · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><link rel="stylesheet" href="/access.css"></head>
-<body><main class="policy"><a class="brand" href="/"><img class="brand-icon" src="/brand/four-reverse.svg" alt="" width="32" height="32">Sharpen</a>
+<body><a class="skip-link" href="#main">Skip to content</a>
+<header class="site-top"><div class="site-wrap"><a class="site-lockup" href="/"><img src="/brand/four-reverse.svg" alt="" width="32" height="32"><span>Sharpen</span></a><a class="site-signin" href="/signin">Sign in</a></div></header>
+<main id="main" class="policy" tabindex="-1">
 <h1>SharpenBot</h1>
 <p>SharpenBot reads public schedule and game pages of the Kraken Hockey League website for the teams that use Sharpen.</p>
-<p>It also reads public Stick and Puck and drop-in hockey schedules from ice rink schedule sites: DaySmart Recreation, RecTimes and Bond Sports. That is a few requests a day for each site, except DaySmart Recreation, which it asks every hour for the spots left in each session, for the league games of teams that use Sharpen, and, when a manager adds a team, for that team by name. It reads robots.txt and obeys it, including Crawl-delay, sends one request at a time at least {{gap}} seconds apart, and backs off on errors: 429 and 503 pause that schedule for the Retry-After time, or 15 minutes without one, and other errors for 15 minutes, doubling up to 6 hours. After an error from DaySmart Recreation it waits at least an hour before asking for that schedule, those games or that team again.</p>
+<p>It also reads public Stick and Puck and drop-in hockey schedules from ice rink schedule sites: {{rinkSites}}. That is a few requests a day for each site{{rinkHourly}}. It reads robots.txt and obeys it, including Crawl-delay, sends one request at a time at least {{gap}} seconds apart, and backs off on errors: 429 and 503 pause that schedule for the Retry-After time, or 15 minutes without one, and other errors for 15 minutes, doubling up to 6 hours. {{rinkWaits}}</p>
 <h2>User agent</h2>
 <p><code>{{agent}}</code></p>
 <h2>How it fetches</h2>
@@ -43,5 +45,6 @@
 <p>Add this to robots.txt. SharpenBot reads it within a day.</p>
 <pre><code>User-agent: SharpenBot
 Disallow: /</code></pre>
-<footer class="legal-links"><a href="/">Sharpen</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></footer>
-</main></body></html>
+</main>
+<footer class="site-foot"><div class="site-wrap"><a class="site-lockup" href="/"><img src="/brand/four-reverse.svg" alt="" width="32" height="32"><span>Sharpen</span></a><p>Sharpen is operated by Polaris Key LLC.</p><nav aria-label="Legal and support"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></div></footer>
+</body></html>

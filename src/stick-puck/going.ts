@@ -9,7 +9,7 @@ import {
 } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { PACKS } from "./packs";
+import { followedRinks, PACKS } from "./packs/index";
 import { arenaWeekOf, goaliesFor, goingFor, syncArenaPosts } from "./posts";
 import {
   type ArenaWeek,
@@ -217,10 +217,16 @@ export function goingGate(
   kind: SessionKind,
   now: number,
 ): GoingGate {
-  const area = spSettings(core.storage.sql).area;
-  const pack = area ? PACKS[area] : undefined;
+  const settings = spSettings(core.storage.sql);
+  const pack = settings.area ? PACKS[settings.area] : undefined;
   const known = pack?.rinks.some((r) => r.id === rinkId);
-  if (!pack || !known || !isMonday(monday) || !kindChannel(core, kind))
+  if (
+    !pack ||
+    !known ||
+    !followedRinks(pack, settings).some((r) => r.id === rinkId) ||
+    !isMonday(monday) ||
+    !kindChannel(core, kind)
+  )
     return { refusal: GOING_EXPIRED, rinkId: known ? rinkId : undefined };
   if (now >= weekBounds(monday, pack.timeZone).end * 1000)
     return { refusal: GOING_WEEK_ENDED, rinkId };
