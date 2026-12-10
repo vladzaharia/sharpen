@@ -1406,7 +1406,7 @@ function recounting<T>(sql: Sql, now: number, write: () => T): T {
 }
 
 /** The appeal deadline: the Date plus `appeal_days`, when the suspension is long enough to appeal; null otherwise. */
-function appealOf(sql: Sql, row: SuspensionRow) {
+export function appealOf(sql: Sql, row: SuspensionRow) {
   const sets = linkedSets(sql, seasonOf(sql, row));
   const minimum = ruleValue<{ games: number }>(
     sql,

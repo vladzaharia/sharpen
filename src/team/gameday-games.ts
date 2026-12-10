@@ -95,9 +95,12 @@ export function whoOf(caller: GameCaller): Who {
  * what a Captain of that team does there (the dashboard keeps the manager's wider powers). Held
  * only for that team and only for this call; no rank is stored or shown.
  */
-export function captainWho(caller: GameCaller, teamId: string): Who {
-  const acting =
-    gamedayAccess(caller.core.storage.sql, caller, teamId) === "manager";
+export function captainWho(
+  sql: Sql,
+  caller: GamedayCaller,
+  teamId: string,
+): Who {
+  const acting = gamedayAccess(sql, caller, teamId) === "manager";
   return {
     access: { manager: false },
     rank: (id) => (acting && id === teamId ? "captain" : caller.rank(id)),

@@ -28,7 +28,10 @@ import {
   OPEN_TEAMS,
   PASSES,
   POST_DELETED,
+  POST_DENIED,
   POST_FAILED,
+  POST_NO_CHANNEL,
+  POST_REJECTED,
   pairs,
   passesPerBlade,
   SCHEDULE_REFUSED,
@@ -275,6 +278,11 @@ import {
   type OpResult,
   type RefusalCode,
 } from "./team/gameday";
+import {
+  applyCaptainOp,
+  gamedayDiscipline,
+  isCaptainAction,
+} from "./team/gameday-captain";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
@@ -1526,6 +1534,13 @@ export class Workshop extends DurableObject<Env> {
       gamedayPlayers(this.ctx.storage.sql, caller, team, this.settings()),
     );
   }
+  /** `/api/gameday/discipline`: one team's open suspensions and what its Captain may do about them. */
+  async gamedayDiscipline(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller, now) => {
+      seedRules(this.ctx.storage);
+      return gamedayDiscipline(this.ctx.storage.sql, caller, team, now);
+    });
+  }
   /**
    * `/api/gameday/action`: one Game Day op, replayed by `opId`. Rank is read
    * inside the transaction, so an op queued before a demotion is refused.
@@ -1547,6 +1562,18 @@ export class Workshop extends DurableObject<Env> {
         const now = Math.floor(Date.now() / 1000);
         if (isGameAction(payload.action))
           return applyGameOp(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              manager: who.access.manager,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            payload,
+          );
+        if (isCaptainAction(payload.action))
+          return applyCaptainOp(
             {
               discordId: actor.id,
               rank: who.rank,
@@ -7767,12 +7794,12 @@ export class Workshop extends DurableObject<Env> {
           !(error instanceof DiscordError) || !permanent
             ? POST_FAILED
             : error.status === 403
-              ? "Discord denied access to the channel."
+              ? POST_DENIED
               : error.status === 404
                 ? post.message_id
                   ? POST_DELETED
-                  : "Discord channel not found."
-                : "Discord rejected the post.",
+                  : POST_NO_CHANNEL
+                : POST_REJECTED,
           post.id,
         );
         console.error(

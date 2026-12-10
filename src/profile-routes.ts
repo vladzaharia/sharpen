@@ -454,7 +454,8 @@ export async function profileRoute(
     // further branches here; each Workshop method opens its team through gamedayTeam.
     if (
       url.pathname === "/api/gameday/home" ||
-      url.pathname === "/api/gameday/players"
+      url.pathname === "/api/gameday/players" ||
+      url.pathname === "/api/gameday/discipline"
     ) {
       const off = await workshop.teamRefusal();
       if (off) return gamedayRefusal(off, "teams-off");
@@ -462,7 +463,9 @@ export async function profileRoute(
       const read =
         url.pathname === "/api/gameday/home"
           ? await workshop.gamedayHome(auth.actor, team)
-          : await workshop.gamedayPlayers(auth.actor, team);
+          : url.pathname === "/api/gameday/discipline"
+            ? await workshop.gamedayDiscipline(auth.actor, team)
+            : await workshop.gamedayPlayers(auth.actor, team);
       if (read.code) return gamedayRefusal(read.error, read.code);
       return Response.json({
         ...read.view,

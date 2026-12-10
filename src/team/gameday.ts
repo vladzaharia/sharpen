@@ -2,6 +2,11 @@ import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
 import { recountGame } from "./discipline";
+import {
+  leagueChanges,
+  postView,
+  suspendedPeople,
+} from "./gameday-captain-view";
 import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
@@ -45,6 +50,10 @@ type Sql = Pick<SqlStorage, "exec">;
  *   game-cancel             {}
  *   game-restore            {}
  *   game-nudge              {}                          message the players who have not answered
+ *   post-retry              {key?}                      send a failed post again (key defaults to the first failed one)
+ *   league-decide           {id, decision: apply | keep, target?}   answer a league change (the snapshot's `leagueChanges`)
+ *   susp-game-mark          {personId, state: served | not-served | league-decides, expectedVersion}   a suspended player's game
+ *   susp-appeal             {teamId, id, date?, expectedVersion}   no gameId: record the appeal sent for a suspension
  * The game actions call the functions the dashboard's game forms call (`addGame`, `editGame`,
  * `cancelGame`, `restoreGame`) with the caller's rank on the game's team and the manager flag, so
  * the rules and refusals are the same and only a Captain or Alternate of that team, or a manager or
@@ -138,6 +147,22 @@ type Sql = Pick<SqlStorage, "exec">;
  * A POST whose origin or CSRF check fails, or whose Content-Type is not
  * application/json, is the 403 stale-page refusal above, before the body is read.
  * A JSON body that cannot be read is 400 bad-input.
+ *
+ * GD1b: the four actions above call the dashboard's functions (`retryGamePost`, `decideReview`,
+ * `applyDisciplineAction`) as a Captain of the team (a manager acting for the team gets what a Captain
+ * gets, no more) and are replayed by `opId` like the rest. Refusals are the existing ones: a post that is
+ * still being tried is bad-input, a change already decided is bad-input "Already decided.", a suspension
+ * written meanwhile is a bad-input refusal naming the stale version. `current`: post-retry {gameId, key};
+ * league-decide {reviewId, decision, gameId} (gameId is the game that stands: a merge drops this one);
+ * susp-game-mark {gameId, personId, state, version}; susp-appeal {id, version, appealSentOn} with revision 0
+ * (an appeal belongs to a suspension, not a game). Adding, editing, lifting and restoring a suspension, and
+ * the dashboard's wider powers, stay with managers. The game snapshot gains `post: {failed, reason}` (reason in
+ * words, null unless failed), `leagueChanges: [{id, kind, what, league, ours, choices: [{decision, label,
+ * target}]}]` and `people[].suspended` (an active suspension a Captain of the team may know of; no more).
+ *   GET  /api/gameday/discipline?team   the team's open suspensions, per player the team's games that can
+ *     count, `canMark`, `canAppeal`, and `may` (gameday-captain.ts)
+ * Revisions move on these ops, not on a post failing in delivery or a league sync; a device reads those at its
+ * next poll without `since` or the next change that moves the revision.
  *
  * Snapshot fields added by T24 (additive; none renamed): team.minDressed; roster.slots[].rankUsed
  * and vacatedBy (a person id: who left the place); roster.staged (players whose spot differs from
@@ -263,6 +288,7 @@ type Game = {
   team_id: string;
   status: string;
   starts_at: number;
+  ends_at: number;
   archived_at: number | null;
   roll_call_confirmed_by: string | null;
   roll_call_confirmed_at: number | null;
@@ -982,6 +1008,7 @@ export function gamedaySnapshot(
     )
     .toArray()[0];
   const ids = gamePeople(sql, game);
+  const suspended = suspendedPeople(sql, ids, game.team_id);
   const people = ids
     .map(
       (id) =>
@@ -1003,6 +1030,7 @@ export function gamedaySnapshot(
       name: row.name,
       number: row.number,
       discordId: row.discord_id,
+      suspended: suspended.has(row.id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);
@@ -1105,6 +1133,10 @@ export function gamedaySnapshot(
     mvp: award && awardView(sql, award),
     alerts: alertViews(sql, gameId, roster),
     penalties: penaltyView(sql, gameId),
+    post: (({ failed, reason }) => ({ failed, reason }))(
+      postView(sql, game, now),
+    ),
+    leagueChanges: leagueChanges(sql, gameId),
     revision: game.gameday_revision,
   };
 }

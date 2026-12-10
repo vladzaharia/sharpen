@@ -1,0 +1,685 @@
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
+import { decideReview } from "../src/team/league/sync";
+import { teamModule } from "../src/team/module";
+import { seedRules } from "../src/team/rules/store";
+import { guildId, teamsOff, userId, workshop } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const teamRole = "100000000000000031";
+const captainRole = "100000000000000032";
+const alternateRole = "100000000000000033";
+const otherRole = "100000000000000034";
+const sharpenerRole = "100000000000000035";
+const managerRole = "100000000000000036";
+const actor = (
+  id: string,
+  name: string,
+  roles: string[],
+  permissions = "0",
+) => ({
+  id,
+  name,
+  roles,
+  permissions,
+});
+const skater = actor(userId, "Skater", [teamRole, captainRole]);
+const alt = actor("100000000000000008", "Alt", [teamRole, alternateRole]);
+const rival = actor("100000000000000009", "Rival", [otherRole, captainRole]);
+const member = actor("100000000000000010", "Member", [teamRole]);
+const sharpener = actor("100000000000000011", "Sharpener", [
+  teamRole,
+  sharpenerRole,
+]);
+const manager = actor("100000000000000012", "Manager", [managerRole]);
+const administrator = actor("100000000000000013", "Admin", [], "32");
+const inServer = <T>(run: (sql: SqlStorage, core: Core) => T) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run(state.storage.sql, { storage: state.storage } as Core),
+  );
+
+// Dates far ahead, so they stay in the future: the fall-back and spring-forward Sundays of 2040.
+const ON = "2040-01-12";
+const input = {
+  teamId: "t1",
+  kind: "game",
+  date: ON,
+  time: "20:30",
+  opponent: "Wolves",
+  rink: "Rink 2",
+};
+
+async function seed() {
+  await inServer((sql) => {
+    sql.exec(
+      "INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team'), ('t2', 'Red Team')",
+    );
+    for (const [team, role] of [
+      ["t1", teamRole],
+      ["t2", otherRole],
+    ])
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+        team,
+        role,
+      );
+    for (const [who, person] of [
+      [skater, "cap"],
+      [alt, "alt"],
+      [rival, "riv"],
+      [member, "mem"],
+      [sharpener, "sharp"],
+      [manager, "man"],
+      [administrator, "adm"],
+    ] as const) {
+      sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", person, who.name);
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+        who.id,
+        person,
+        JSON.stringify(who.roles),
+      );
+    }
+  });
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.kv.put("guild-id", guildId);
+    const stored = state.storage.kv.get<Record<string, unknown>>("settings");
+    const hour = (n: number) =>
+      `${String((new Date().getUTCHours() - 8 + 24 + n) % 24).padStart(2, "0")}:00`;
+    state.storage.kv.put("settings", {
+      ...stored,
+      captainRoleId: captainRole,
+      alternateRoleId: alternateRole,
+      operatorRoleId: sharpenerRole,
+      managerRoleIds: [managerRole],
+      team: { state: "on", quietStart: hour(3), quietEnd: hour(4) },
+    });
+  });
+}
+
+type Who = ReturnType<typeof actor>;
+const op = (who: Who, body: Record<string, unknown>, opId?: string) =>
+  workshop().submitGameday(who, {
+    opId: opId ?? crypto.randomUUID(),
+    ...body,
+  });
+const dashboard = (who: Who, body: Record<string, unknown>) =>
+  workshop().submitTeam(who, { requestId: crypto.randomUUID(), ...body });
+type Saved = {
+  saved: true;
+  changed: boolean;
+  current: Record<string, unknown> | null;
+  revision: number;
+};
+const saved = async (outcome: ReturnType<typeof op>) => {
+  const value = await outcome;
+  if ("error" in value) throw new Error(`${value.code}: ${value.error}`);
+  return value.result as Saved;
+};
+const refused = async (outcome: ReturnType<typeof op>) => {
+  const value = await outcome;
+  if (!("error" in value)) throw new Error("expected a refusal");
+  return value as { error: string; code: string; field?: string };
+};
+const make = async (teamId = "t1") => {
+  const outcome = await dashboard(manager, {
+    action: "game-add",
+    ...input,
+    teamId,
+  });
+  if ("error" in outcome) throw new Error(outcome.error);
+  return (outcome.result as { gameId: string }).gameId;
+};
+type Snapshot = {
+  revision: number;
+  post: { failed: boolean; reason: string | null };
+  leagueChanges: {
+    id: string;
+    kind: string;
+    what: string;
+    league: string | null;
+    ours: string | null;
+    choices: { decision: string; label: string; target: string | null }[];
+  }[];
+  people: { id: string; suspended: boolean }[];
+};
+const snapshot = async (who: Who, gameId: string) =>
+  (await workshop().gamedayGame(who, gameId, null)).game as Snapshot;
+
+/** The card post stopped for good with a reason, or still being tried. */
+const post = (gameId: string, state: "failed" | "retrying" | "sent") =>
+  inServer((sql) =>
+    sql.exec(
+      `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, active, attempts, last_error)
+       VALUES (?, 'game-card', 'c', 0, 0, 0, 'team', ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET active = excluded.active, attempts = excluded.attempts, last_error = excluded.last_error`,
+      `game:${gameId}:card`,
+      gameId,
+      state === "failed" ? 0 : 1,
+      state === "sent" ? 0 : 20,
+      state === "failed"
+        ? "Discord denied access to the channel."
+        : state === "retrying"
+          ? "HTTP 500"
+          : null,
+    ),
+  );
+const postState = (gameId: string) =>
+  inServer((sql) =>
+    sql
+      .exec<{ active: number; attempts: number; last_error: string | null }>(
+        "SELECT active, attempts, last_error FROM posts WHERE id = ?",
+        `game:${gameId}:card`,
+      )
+      .one(),
+  );
+const score = (goalsFor: number, goalsAgainst: number, result: string) => ({
+  for: goalsFor,
+  against: goalsAgainst,
+  decidedIn: null,
+  result,
+});
+const review = (
+  gameId: string,
+  id = "rv1",
+  kind = "result",
+  field = "",
+  detail: object = { league: score(3, 2, "W"), yours: score(2, 3, "L") },
+) =>
+  inServer((sql) =>
+    sql.exec(
+      `INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at)
+       VALUES (?, ?, 't1', ?, ?, ?, ?, 1, 1)`,
+      id,
+      gameId,
+      kind,
+      `game:${gameId}`,
+      field,
+      JSON.stringify(detail),
+    ),
+  );
+const decision = (id = "rv1") =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ decision: string | null }>(
+          "SELECT decision FROM league_review WHERE id = ?",
+          id,
+        )
+        .one().decision,
+  );
+const revisionOfGame = (gameId: string) =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ gameday_revision: number }>(
+          "SELECT gameday_revision FROM games WHERE id = ?",
+          gameId,
+        )
+        .one().gameday_revision,
+  );
+const goalsOf = (gameId: string) =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ goals_for: number | null }>(
+          "SELECT goals_for FROM games WHERE id = ?",
+          gameId,
+        )
+        .one().goals_for,
+  );
+const rinkOf = (gameId: string) =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ rink: string }>("SELECT rink FROM games WHERE id = ?", gameId)
+        .one().rink,
+  );
+const suspend = (id = "s1", teamId: string | null = "t1", person = "mem") =>
+  inServer((sql) =>
+    sql.exec(
+      "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, note, entered_by, created_at) VALUES (?, ?, ?, 'entered', 'active', '2030-01-01', 2, 'private reason', 'man', 0)",
+      id,
+      person,
+      teamId,
+    ),
+  );
+
+const setup = async () => {
+  await seed();
+  await runInDurableObject(workshop(), (_, state) => seedRules(state.storage));
+  await inServer((sql) =>
+    sql.exec(
+      "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'mem', 'm', 0)",
+    ),
+  );
+  return make();
+};
+
+const retry = (who: Who, gameId: string, extra: Record<string, unknown> = {}) =>
+  op(who, { action: "post-retry", gameId, ...extra });
+const decide = (
+  who: Who,
+  gameId: string,
+  choice: string,
+  extra: Record<string, unknown> = {},
+) =>
+  op(who, {
+    action: "league-decide",
+    gameId,
+    id: "rv1",
+    decision: choice,
+    ...extra,
+  });
+const mark = (who: Who, gameId: string, state = "served", version = 0) =>
+  op(who, {
+    action: "susp-game-mark",
+    gameId,
+    personId: "mem",
+    state,
+    expectedVersion: version,
+  });
+const appeal = (who: Who, teamId = "t1", id = "s1", version = 0) =>
+  op(who, { action: "susp-appeal", teamId, id, expectedVersion: version });
+
+describe("Game Day post retry", () => {
+  it("shows a failed post in words and queues it again for a Captain, once per op", async () => {
+    const gameId = await setup();
+    expect((await snapshot(skater, gameId)).post).toEqual({
+      failed: false,
+      reason: null,
+    });
+    await post(gameId, "failed");
+    const before = await snapshot(skater, gameId);
+    expect(before.post).toEqual({
+      failed: true,
+      reason: "Discord denied access to the channel.",
+    });
+    const opId = crypto.randomUUID();
+    const first = await saved(
+      op(skater, { action: "post-retry", gameId }, opId),
+    );
+    expect(first).toMatchObject({
+      changed: true,
+      current: { gameId, key: "card" },
+    });
+    expect(first.revision).toBe(before.revision + 1);
+    expect(await postState(gameId)).toEqual({
+      active: 1,
+      attempts: 0,
+      last_error: null,
+    });
+    expect((await snapshot(skater, gameId)).post.failed).toBe(false);
+    // The same op again answers what it first did, and the post is not touched twice.
+    await post(gameId, "failed");
+    expect(
+      await saved(op(skater, { action: "post-retry", gameId }, opId)),
+    ).toEqual(first);
+    expect((await postState(gameId)).active).toBe(0);
+    expect(await revisionOfGame(gameId)).toBe(first.revision);
+  });
+
+  it("names a stored reason in words, never a status code", async () => {
+    const gameId = await setup();
+    await post(gameId, "failed");
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE posts SET last_error = 'HTTP 403 code 50013' WHERE id = ?",
+        `game:${gameId}:card`,
+      ),
+    );
+    const { post: shown } = await snapshot(alt, gameId);
+    expect(shown.reason).toMatch(/^Discord/);
+    expect(shown.reason).not.toMatch(/\d{3}/);
+  });
+
+  it("refuses while the post is still being tried, and a post that is not failed", async () => {
+    const gameId = await setup();
+    await post(gameId, "retrying");
+    expect(await refused(retry(skater, gameId, { key: "card" }))).toMatchObject(
+      { code: "bad-input", error: "This post is still retrying." },
+    );
+    expect((await snapshot(skater, gameId)).post.failed).toBe(false);
+    await post(gameId, "sent");
+    expect((await refused(retry(skater, gameId, { key: "card" }))).error).toBe(
+      "Post not found.",
+    );
+  });
+
+  it("answers a Captain of another team, a sharpener and a player with one refusal; a manager acts for any team", async () => {
+    const gameId = await setup();
+    await post(gameId, "failed");
+    const answers = [];
+    for (const who of [rival, sharpener, member])
+      answers.push(await refused(retry(who, gameId)));
+    expect(answers[0]).toMatchObject({ code: "not-captain" });
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+    expect(await refused(retry(skater, "nope"))).toEqual(answers[0]);
+    expect((await postState(gameId)).active).toBe(0);
+    await saved(retry(manager, gameId));
+    expect((await postState(gameId)).active).toBe(1);
+    const other = await make("t2");
+    await post(other, "failed");
+    await saved(retry(administrator, other));
+    expect((await postState(other)).active).toBe(1);
+  });
+});
+
+describe("Game Day league changes", () => {
+  it("shows a change in words with its two answers and applies either one", async () => {
+    const gameId = await setup();
+    await review(gameId);
+    const shown = (await snapshot(alt, gameId)).leagueChanges;
+    expect(shown).toEqual([
+      {
+        id: "rv1",
+        kind: "result",
+        what: "Result",
+        league: "Won 3–2",
+        ours: "Lost 2–3",
+        choices: [
+          { decision: "apply", label: "Use league", target: null },
+          { decision: "keep", label: "Keep ours", target: null },
+        ],
+      },
+    ]);
+    const before = await revisionOfGame(gameId);
+    const kept = await saved(decide(skater, gameId, "keep"));
+    expect(kept).toMatchObject({
+      changed: true,
+      current: { reviewId: "rv1", decision: "keep", gameId },
+    });
+    expect(kept.revision).toBeGreaterThan(before);
+    expect(await goalsOf(gameId)).toBeNull();
+    expect((await snapshot(skater, gameId)).leagueChanges).toEqual([]);
+    await review(gameId, "rv2");
+    await saved(decide(alt, gameId, "apply", { id: "rv2" }));
+    expect(await goalsOf(gameId)).toBe(3);
+  });
+
+  it("does not offer a change only a manager decides, to a Captain or to a manager acting in Game Day", async () => {
+    const gameId = await setup();
+    await review(gameId, "rv1", "edited", "rink", {
+      league: "Rink 9",
+      yours: "Rink 2",
+    });
+    expect((await snapshot(skater, gameId)).leagueChanges).toEqual([]);
+    for (const who of [skater, manager])
+      expect(await refused(decide(who, gameId, "apply"))).toMatchObject({
+        code: "bad-input",
+        error: "Only a manager can decide this.",
+      });
+    expect(await rinkOf(gameId)).toBe("Rink 2");
+    expect(await decision()).toBeNull();
+  });
+
+  it("refuses a change of another game, a choice that is not one, and the same refusal for people who may not decide", async () => {
+    const gameId = await setup();
+    await review(gameId);
+    const stranger = await make();
+    expect((await refused(decide(skater, stranger, "keep"))).error).toBe(
+      "Change not found.",
+    );
+    expect(await refused(decide(skater, gameId, "later"))).toMatchObject({
+      code: "bad-input",
+      field: "decision",
+    });
+    const first = await refused(decide(rival, gameId, "keep"));
+    expect(first.code).toBe("not-captain");
+    for (const who of [sharpener, member])
+      expect(await refused(decide(who, gameId, "keep"))).toEqual(first);
+    expect(await decision()).toBeNull();
+    await saved(decide(manager, gameId, "keep"));
+    expect(await decision()).toBe("keep");
+  });
+
+  it("lets one side win when Discord and Game Day answer the same change", async () => {
+    const gameId = await setup();
+    const asManager = {
+      access: { manager: true },
+      rank: () => null,
+      actorId: manager.id,
+    };
+    await review(gameId);
+    // Game Day first: the other surface gets the existing answer.
+    await saved(decide(skater, gameId, "apply"));
+    const late = await inServer((sql, core) => {
+      try {
+        decideReview(sql, asManager, 1, "rv1", "keep", undefined, core);
+        return "decided";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    });
+    expect(late).toBe("Already decided.");
+    expect(await goalsOf(gameId)).toBe(3);
+    // The other surface first: Game Day is refused with the same answer, and nothing changes.
+    await review(gameId, "rv3", "result", "", {
+      league: score(5, 0, "W"),
+      yours: score(3, 2, "W"),
+    });
+    await inServer((sql, core) =>
+      decideReview(sql, asManager, 1, "rv3", "keep", undefined, core),
+    );
+    const before = await revisionOfGame(gameId);
+    expect(
+      await refused(decide(skater, gameId, "apply", { id: "rv3" })),
+    ).toMatchObject({ code: "bad-input", error: "Already decided." });
+    expect(await goalsOf(gameId)).toBe(3);
+    expect(await revisionOfGame(gameId)).toBe(before);
+  });
+});
+
+describe("Game Day suspensions", () => {
+  it("marks a game served for a Captain, replays the op, and refuses a stale version", async () => {
+    const gameId = await setup();
+    await suspend();
+    const opId = crypto.randomUUID();
+    const body = {
+      action: "susp-game-mark",
+      gameId,
+      personId: "mem",
+      state: "served",
+      expectedVersion: 0,
+    };
+    const first = await saved(op(skater, body, opId));
+    expect(first).toMatchObject({
+      changed: true,
+      current: { gameId, personId: "mem", state: "served", version: 1 },
+    });
+    expect(await saved(op(skater, body, opId))).toEqual(first);
+    expect(await refused(mark(skater, gameId, "not-served", 0))).toMatchObject({
+      code: "bad-input",
+    });
+    const again = await saved(mark(alt, gameId, "not-served", 1));
+    expect(again.current).toMatchObject({ state: "not-served", version: 2 });
+    expect(again.revision).toBeGreaterThan(first.revision);
+  });
+
+  it("records an appeal for a suspension shown to the team, once", async () => {
+    await setup();
+    await suspend();
+    const opId = crypto.randomUUID();
+    const body = {
+      action: "susp-appeal",
+      teamId: "t1",
+      id: "s1",
+      expectedVersion: 0,
+    };
+    const first = await saved(op(skater, body, opId));
+    expect(first).toMatchObject({
+      changed: true,
+      revision: 0,
+      current: { id: "s1", version: 1 },
+    });
+    expect(first.current?.appealSentOn).toEqual(expect.any(String));
+    expect(await saved(op(skater, body, opId))).toEqual(first);
+    expect((await refused(appeal(alt, "t1", "s1", 0))).code).toBe("bad-input");
+  });
+
+  it("gives a rival Captain, a sharpener and a player one refusal, and a manager what a Captain gets", async () => {
+    const gameId = await setup();
+    await suspend();
+    const first = await refused(mark(rival, gameId));
+    expect(first.code).toBe("not-captain");
+    for (const who of [sharpener, member])
+      expect(await refused(mark(who, gameId))).toEqual(first);
+    for (const who of [rival, sharpener, member])
+      expect(await refused(appeal(who))).toEqual(first);
+    expect(await refused(appeal(rival, "t2"))).toEqual(first);
+    // A suspension that arose on another team, of a person who is not on this one, is not shown to it.
+    await suspend("s2", "t2", "riv");
+    expect(await refused(appeal(skater, "t1", "s2"))).toEqual(first);
+    expect(await refused(appeal(skater, "t1", "missing"))).toEqual(first);
+    await saved(mark(manager, gameId));
+    await saved(appeal(administrator));
+    // Adding, lifting and the rest stay on the dashboard.
+    for (const action of ["susp-add", "susp-lift", "susp-edit", "susp-restore"])
+      expect((await refused(op(manager, { action, gameId }))).code).toBe(
+        "unknown-action",
+      );
+  });
+
+  it("flags a suspended player in the snapshot without the length or reason", async () => {
+    const gameId = await setup();
+    await suspend();
+    const shown = await snapshot(skater, gameId);
+    const flags = shown.people.filter((person) => person.suspended);
+    expect(flags.map((person) => person.id)).toEqual(["mem"]);
+    expect(JSON.stringify(shown)).not.toContain("private reason");
+  });
+
+  it("reads a team's open suspensions and what its Captain may do", async () => {
+    const gameId = await setup();
+    await suspend();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = 1700000000, ends_at = 1700003600, local_date = '2030-06-01' WHERE id = ?",
+        gameId,
+      ),
+    );
+    const read = async (who: Who, team: unknown) =>
+      workshop().gamedayDiscipline(who, team);
+    const own = await read(skater, "t1");
+    expect(own.error).toBeNull();
+    expect(own.view).toMatchObject({
+      teamId: "t1",
+      may: { markServed: true, appeal: true },
+      open: [
+        {
+          id: "s1",
+          personId: "mem",
+          name: "Member",
+          games: 2,
+          openEnded: false,
+          served: 0,
+          remaining: 2,
+          canMark: true,
+          matches: [{ gameId, date: "2030-06-01", state: null, version: 0 }],
+        },
+      ],
+    });
+    expect(JSON.stringify(own.view)).not.toContain("private reason");
+    await saved(mark(skater, gameId));
+    const after = (await read(manager, "t1")).view?.open[0];
+    expect(after).toMatchObject({
+      served: 1,
+      remaining: 1,
+      matches: [{ state: "served", version: 1 }],
+    });
+    const refusal = await read(rival, "t1");
+    expect(refusal).toMatchObject({ code: "not-captain", view: null });
+    for (const who of [sharpener, member])
+      expect(await read(who, "t1")).toMatchObject({
+        code: refusal.code,
+        error: refusal.error,
+      });
+    expect(await read(skater, "nope")).toMatchObject({ code: refusal.code });
+  });
+});
+
+describe("Game Day game settings for a Captain", () => {
+  it("adds, edits, cancels and restores a game from Game Day while the dashboard refuses a Captain", async () => {
+    await setup();
+    expect(
+      "error" in (await dashboard(skater, { action: "game-add", ...input })),
+    ).toBe(true);
+    const added = await saved(op(skater, { action: "game-add", ...input }));
+    const gameId = String(added.current?.gameId);
+    expect(gameId).not.toBe("undefined");
+    expect(
+      "error" in
+        (await dashboard(skater, { action: "game-cancel", id: gameId })),
+    ).toBe(true);
+    await saved(op(skater, { action: "game-edit", gameId, rink: "Rink 7" }));
+    expect(await rinkOf(gameId)).toBe("Rink 7");
+    await saved(op(alt, { action: "game-cancel", gameId }));
+    expect((await snapshot(skater, gameId)).people).toBeDefined();
+    await saved(op(alt, { action: "game-restore", gameId }));
+    const status = await inServer(
+      (sql) =>
+        sql
+          .exec<{ status: string }>(
+            "SELECT status FROM games WHERE id = ?",
+            gameId,
+          )
+          .one().status,
+    );
+    expect(status).toBe("scheduled");
+  });
+});
+
+describe("Game Day Captain actions, restarts and gates", () => {
+  it("answers a replay after the server restarts, without applying twice", async () => {
+    const gameId = await setup();
+    await post(gameId, "failed");
+    const opId = crypto.randomUUID();
+    const first = await saved(
+      op(skater, { action: "post-retry", gameId }, opId),
+    );
+    await evictDurableObject(workshop());
+    await post(gameId, "failed");
+    expect(
+      await saved(op(skater, { action: "post-retry", gameId }, opId)),
+    ).toEqual(first);
+    expect((await postState(gameId)).active).toBe(0);
+  });
+
+  it("refuses while Teams is off and while the server is paused", async () => {
+    const gameId = await setup();
+    await post(gameId, "failed");
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("suspended", { at: 0 }),
+    );
+    const said = await runInDurableObject(workshop(), async (instance) => {
+      try {
+        await instance.submitGameday(skater, {
+          opId: crypto.randomUUID(),
+          action: "post-retry",
+          gameId,
+        });
+        return "accepted";
+      } catch (error) {
+        return error instanceof Error ? error.message : "unknown";
+      }
+    });
+    expect(said).toContain("paused");
+    expect((await postState(gameId)).active).toBe(0);
+  });
+
+  it("refuses while Teams is off", async () => {
+    const gameId = await setup();
+    await post(gameId, "failed");
+    await teamsOff();
+    expect((await refused(retry(skater, gameId))).code).toBe("teams-off");
+    expect(await workshop().teamRefusal()).toBeTruthy();
+  });
+});

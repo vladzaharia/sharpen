@@ -134,6 +134,10 @@ export const POST_FAILED = "Discord kept failing. Repost to try again.";
 /** The error recorded for a post whose message a moderator deleted. */
 export const POST_DELETED = "Announcement was deleted.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
+/** The reasons Discord refused a post for good. */
+export const POST_DENIED = "Discord denied access to the channel.";
+export const POST_NO_CHANNEL = "Discord channel not found.";
+export const POST_REJECTED = "Discord rejected the post.";
 
 /** Settings live on the dashboard: the private answer to an old settings control, and its link. */
 export const SETTINGS_ON_DASHBOARD = "Settings are on the dashboard";
