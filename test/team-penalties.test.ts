@@ -293,10 +293,37 @@ describe("penalties from a league sheet", () => {
       const rows = c.rows();
       const events = c.events();
       expect(events).toHaveLength(1);
+      const revision = () =>
+        c.sql
+          .exec<{ r: number }>(
+            "SELECT gameday_revision AS r FROM games WHERE id = 'g1'",
+          )
+          .one().r;
+      const moved = revision();
       c.apply(g, "league", THREE, NOW + 60);
       c.apply(g, "league", THREE, NOW + 120);
+      expect(revision()).toBe(moved);
       expect(c.rows()).toEqual(rows);
       expect(c.events()).toEqual(events);
+    });
+  });
+
+  it("a class someone picked survives the same sheet again, and a class the league states replaces it", async () => {
+    await inServer((c) => {
+      const g = c.game("g1", "2030-01-05");
+      const odd = [{ player: "900029", infraction: "Zzz", seconds: null }];
+      c.apply(g, "league", odd);
+      expect(c.rows("g1")).toMatchObject([{ class: "unknown" }]);
+      c.sql.exec("UPDATE penalties SET class = 'major' WHERE game_id = 'g1'");
+      c.apply(g, "league", odd, NOW + 60);
+      expect(c.rows("g1")).toMatchObject([{ class: "major" }]);
+      c.apply(
+        g,
+        "league",
+        [{ player: "900029", infraction: "Hooking", seconds: 120 }],
+        NOW + 120,
+      );
+      expect(c.rows("g1")).toMatchObject([{ class: "minor" }]);
     });
   });
 

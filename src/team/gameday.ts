@@ -4,6 +4,7 @@ import { InputError } from "../errors";
 import { recountGame } from "./discipline";
 import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
+import { penaltyView } from "./penalty-view";
 import { restorable } from "./restorable";
 
 const CALLED_OFF = ["cancelled", "postponed"];
@@ -309,7 +310,10 @@ export function opGame(
 }
 
 /** Everyone a game's roll call and MVP may name: the team, and anyone the game already lists (subs and guests). */
-function gamePeople(sql: Sql, game: Pick<Game, "id" | "team_id">): string[] {
+export function gamePeople(
+  sql: Sql,
+  game: Pick<Game, "id" | "team_id">,
+): string[] {
   const ids = new Set(
     teamMembership(sql, game.team_id).map((member) => member.personId),
   );
@@ -999,6 +1003,7 @@ export function gamedaySnapshot(
       .map((row) => attendanceView(sql, row)),
     mvp: award && awardView(sql, award),
     alerts: alertViews(sql, gameId, roster),
+    penalties: penaltyView(sql, gameId),
     revision: game.gameday_revision,
   };
 }
