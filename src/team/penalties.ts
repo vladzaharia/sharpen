@@ -13,6 +13,7 @@ import type { LeagueSheetRecord, Side } from "./league/provider";
 import { leagueSource, reviveSheet } from "./league/source";
 import { type Run, review } from "./league/sync";
 import { normalizeName } from "./league/util";
+import { isOnTeam } from "./ranks";
 import { boundSets, ruleValue } from "./rules/store";
 
 /**
@@ -48,6 +49,7 @@ export type Stored = {
   source: PenaltySource;
   superseded_at: number | null;
 };
+const NO_RANKS = { captainRoleId: "", alternateRoleId: "" };
 type Incoming = Omit<Stored, "source" | "superseded_at">;
 
 const periodOf = (value: string) => (PERIODS.has(value) ? value : "");
@@ -73,7 +75,8 @@ export function identifier(sql: Sql, game: PenaltyGame) {
       "SELECT p.id, p.name FROM people p JOIN team_players t ON t.person_id = p.id WHERE t.team_id = ?",
       game.team_id,
     )
-    .toArray())
+    .toArray()
+    .filter((row) => isOnTeam(sql, NO_RANKS, row.id, game.team_id)))
     roster.set(normalizeName(row.name), [
       ...(roster.get(normalizeName(row.name)) ?? []),
       row.id,
@@ -215,7 +218,11 @@ function personByName(sql: Sql, teamId: string, name: string): string | null {
       teamId,
     )
     .toArray()
-    .filter((row) => normalizeName(row.name) === key);
+    .filter(
+      (row) =>
+        normalizeName(row.name) === key &&
+        isOnTeam(sql, NO_RANKS, row.id, teamId),
+    );
   return found.length === 1 ? (found[0] as { id: string }).id : null;
 }
 

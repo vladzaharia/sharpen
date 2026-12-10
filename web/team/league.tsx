@@ -37,7 +37,7 @@ type Team = View["teams"][number];
 type Held = View["held"][number];
 
 const leagueKey = (guild: string) => [...workspaceKey(guild), "team-league"];
-const fetchLeague = (guild: string) => ({
+export const fetchLeague = (guild: string) => ({
   queryKey: leagueKey(guild),
   queryFn: ({ signal }: { signal: AbortSignal }) =>
     get<View>("/api/team/league", { guild, signal }),
@@ -576,59 +576,5 @@ function UploadFile({
         <p className="field-error">{error.message}</p>
       )}
     </Modal>
-  );
-}
-
-/** Settings: League connection (design 8.3). The fetch scope is the administrator's. */
-export function LeagueConnectionPanel({
-  csrf,
-  scope,
-  editable,
-}: {
-  csrf: string;
-  scope: string;
-  editable: boolean;
-}) {
-  const { guild } = useWorkspace();
-  const write = useWrite(guild, csrf, "settings");
-  const query = useQuery(fetchLeague(guild));
-  const globalOff = query.data?.connection.global === "off";
-  const choices = [
-    ["off", "Off"],
-    ["schedule", "Schedule only"],
-    ["full", "Schedule, rosters and results"],
-  ] as const;
-  return (
-    <Panel title="League connection">
-      <div className="stack">
-        <Segmented label="League updates">
-          {choices.map(([value, label]) => (
-            <Button
-              key={value}
-              aria-pressed={scope === value}
-              disabled={!editable || write.isPending}
-              onClick={() =>
-                scope !== value &&
-                write.mutate(
-                  {
-                    action: "settings-section",
-                    section: "teams",
-                    values: { fetchScope: value },
-                    base: { fetchScope: scope },
-                  },
-                  {
-                    onSuccess: () => toast("League connection saved."),
-                    onError: (error) => toast(message(error), "error"),
-                  },
-                )
-              }
-            >
-              {label}
-            </Button>
-          ))}
-        </Segmented>
-        {globalOff && <Notice tone="warning">League updates are off</Notice>}
-      </div>
-    </Panel>
   );
 }

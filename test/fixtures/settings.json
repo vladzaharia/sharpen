@@ -1,5 +1,14 @@
 {
   "scope": "manager",
+  "access": {
+    "tier": "administrator",
+    "administrator": true,
+    "manager": true,
+    "sharpener": true,
+    "organizer": true,
+    "captain": false,
+    "alternate": false
+  },
   "settings": {
     "organizerRoleId": "",
     "operatorRoleId": "",
