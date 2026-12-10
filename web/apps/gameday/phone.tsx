@@ -1,0 +1,241 @@
+import { AtSign, MessageSquare, Phone } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { PHONE, PHONE_WHO_THEIRS } from "../../../src/copy";
+import { ApiError, embedded, get, openOutside, post } from "../../client";
+import { Button, Field, Form, toast } from "../../ui";
+
+/**
+ * How to reach a player, in a player sheet: Call, Text and Discord, then one dim line with the number and the @name.
+ * The contact is read when the sheet opens and lives only in this component's state: it is never put in the query
+ * cache, the offline queue, IndexedDB, a log or a snapshot. A Captain may fill in or correct the number here; that
+ * write is online only and is not queued, so a number never waits on the device.
+ */
+
+type Contact = {
+  phone: string | null;
+  discordId: string | null;
+  discordName: string | null;
+};
+const NONE: Contact = { phone: null, discordId: null, discordName: null };
+
+/** "+12065550117" as "(206) 555-0117"; any other number as stored. */
+export function shownPhone(phone: string) {
+  const us = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(phone);
+  return us ? `(${us[1]}) ${us[2]}-${us[3]}` : phone;
+}
+
+function useContact(guild: string, team: string, person: string) {
+  const [contact, setContact] = useState<Contact | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    setContact(null);
+    get<Contact>("/api/gameday/bench/phone", {
+      guild,
+      values: { team, person },
+      signal: controller.signal,
+    })
+      .then((read) => setContact({ ...NONE, ...read }))
+      .catch(() => {
+        if (!controller.signal.aborted) setContact(NONE);
+      });
+    return () => controller.abort();
+  }, [guild, team, person]);
+  return [contact, setContact] as const;
+}
+
+function Action({
+  href,
+  label,
+  icon,
+  onPress,
+}: {
+  href: string | null;
+  label: string;
+  icon: ReactNode;
+  onPress?: () => void;
+}) {
+  const body = (
+    <>
+      {icon}
+      <span>{label}</span>
+    </>
+  );
+  return href ? (
+    <a
+      className="gd-contact-action"
+      href={href}
+      onClick={
+        onPress
+          ? (event) => {
+              event.preventDefault();
+              onPress();
+            }
+          : undefined
+      }
+      target={onPress ? "_blank" : undefined}
+      rel={onPress ? "noreferrer" : undefined}
+    >
+      {body}
+    </a>
+  ) : (
+    <button type="button" className="gd-contact-action" disabled>
+      {body}
+    </button>
+  );
+}
+
+export function PhoneRow({
+  guild,
+  csrf,
+  team,
+  personId,
+}: {
+  guild: string;
+  csrf: string;
+  team: string;
+  personId: string;
+}) {
+  const [contact, setContact] = useContact(guild, team, personId);
+  const [editing, setEditing] = useState(false);
+  const read = contact ?? NONE;
+  const line = [
+    read.phone ? shownPhone(read.phone) : null,
+    read.discordName ? `@${read.discordName}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const discord =
+    read.discordId && /^\d{17,20}$/.test(read.discordId)
+      ? `https://discord.com/users/${read.discordId}`
+      : null;
+  return (
+    <div className="gd-contact" data-ready={contact ? "" : undefined}>
+      <div className="gd-contact-actions">
+        <Action
+          href={read.phone ? `tel:${read.phone}` : null}
+          label="Call"
+          icon={<Phone aria-hidden />}
+        />
+        <Action
+          href={read.phone ? `sms:${read.phone}` : null}
+          label="Text"
+          icon={<MessageSquare aria-hidden />}
+        />
+        <Action
+          href={discord}
+          label="Discord"
+          icon={<AtSign aria-hidden />}
+          onPress={
+            discord && embedded ? () => void openOutside(discord) : undefined
+          }
+        />
+      </div>
+      {editing ? (
+        <EditPhone
+          guild={guild}
+          csrf={csrf}
+          team={team}
+          personId={personId}
+          current={read.phone}
+          onDone={(phone) => {
+            if (phone !== undefined) setContact({ ...read, phone });
+            setEditing(false);
+          }}
+        />
+      ) : (
+        <p className="gd-contact-line">
+          <span>{line}</span>
+          {contact && (
+            <Button
+              variant="quiet"
+              className="gd-contact-edit"
+              onClick={() => setEditing(true)}
+            >
+              {read.phone ? "Edit" : "Add number"}
+            </Button>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function EditPhone({
+  guild,
+  csrf,
+  team,
+  personId,
+  current,
+  onDone,
+}: {
+  guild: string;
+  csrf: string;
+  team: string;
+  personId: string;
+  current: string | null;
+  /** The number as saved (null for none), or undefined when nothing changed. */
+  onDone: (phone?: string | null) => void;
+}) {
+  const [value, setValue] = useState(current ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // One request id per form: a second tap after a lost answer replays rather than applies twice.
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await post("/api/gameday/bench/people", guild, csrf, {
+        requestId,
+        team,
+        action: "phone-set",
+        personId,
+        phone: value.trim() || null,
+      });
+      toast("Saved.");
+      // The next edit is a new request.
+      setRequestId(crypto.randomUUID());
+      // The number is read again: the server's normal form is what the sheet shows.
+      const read = await get<Contact>("/api/gameday/bench/phone", {
+        guild,
+        values: { team, person: personId },
+      });
+      onDone(read.phone ?? null);
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError && failure.status > 0
+          ? failure.message
+          : "You are offline.",
+      );
+      setBusy(false);
+    }
+  }
+  return (
+    <Form
+      className="gd-contact-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <Field label={PHONE} error={error}>
+        <input
+          type="tel"
+          inputMode="tel"
+          autoComplete="off"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+      </Field>
+      <p className="gd-contact-who">{PHONE_WHO_THEIRS}</p>
+      <div className="gd-contact-buttons">
+        <Button variant="quiet" disabled={busy} onClick={() => onDone()}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" disabled={busy}>
+          Save
+        </Button>
+      </div>
+    </Form>
+  );
+}
