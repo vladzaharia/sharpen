@@ -275,6 +275,7 @@ import {
   parseRepeat,
   type RepeatSchedule,
 } from "./recurrence";
+import { ringStatus } from "./ring-status";
 import { cleanServerName } from "./server-name";
 import { sessionListed } from "./session-listing";
 import {
@@ -7700,8 +7701,11 @@ export class Workshop extends DurableObject<Env> {
         lowRings: this.stock().filter(
           (h) =>
             h.enabled &&
-            ((h.cycle_capacity - h.cycles_used) / h.cycle_capacity) * 100 <=
+            ringStatus(
+              h.cycle_capacity - h.cycles_used,
+              h.cycle_capacity,
               settings.lowRingPercent,
+            ),
         ).length,
       },
     };
