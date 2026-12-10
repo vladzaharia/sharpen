@@ -44,6 +44,14 @@ describe("settings field renderers", () => {
         expect(choiceName(value), value).not.toBe("Unknown");
   });
 
+  it("lists the choices of every choices field, or has its store check them", () => {
+    for (const field of fields.filter((item) => item.kind === "choices"))
+      expect(
+        field.choices !== undefined || field.checkedBy === "store",
+        field.id,
+      ).toBe(true);
+  });
+
   it("finds no renderer for an unknown kind", () => {
     expect(rendererOf({ kind: "calendar" } as never)).toBeUndefined();
   });

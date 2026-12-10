@@ -3,10 +3,8 @@ import { type ReactNode, useState } from "react";
 import {
   FETCH_SCOPE_NAMES,
   FIELD_LABELS,
-  GROUP_NAMES,
-  groupLabel,
+  groupKeyLabel,
   hourName,
-  KIND_NAMES,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
   SLOT_COPY,
@@ -469,12 +467,8 @@ function ChoiceControl({
 }
 
 /** A choice of a `choices` field in words: a group is named with the kind of session it belongs to. */
-export const choiceName = (value: string) => {
-  const [kind = "", group = ""] = value.split(":");
-  const words = GROUP_NAMES[group as keyof typeof GROUP_NAMES];
-  const place = KIND_NAMES[kind as keyof typeof KIND_NAMES];
-  return words && place ? groupLabel(place, words) : UNKNOWN_CHOICE;
-};
+export const choiceName = (value: string) =>
+  groupKeyLabel(value) ?? UNKNOWN_CHOICE;
 
 /** Several of a list: a checkbox for each, in the field's order, named in words. */
 function ChoicesControl({

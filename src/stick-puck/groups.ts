@@ -93,7 +93,10 @@ export function dropInName(raw: string): string {
 
 /** The key of a named drop-in's switch: its name lower-cased, trimmed, with single inner spaces. */
 export const nameKey = (name: string): string =>
-  name.toLowerCase().replace(/\s+/g, " ").trim().slice(0, NAME_MAX).trim();
+  Array.from(name.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim())
+    .slice(0, NAME_MAX)
+    .join("")
+    .trim();
 
 /** null: never posted (sub-goalie sign-up, DBHL, non-hockey "drop-in" skating). */
 export function classify(

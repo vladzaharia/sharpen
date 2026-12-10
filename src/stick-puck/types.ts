@@ -61,7 +61,7 @@ export type NamedKey = `drop-in:named:${string}`;
 export const NAMED_PREFIX = "drop-in:named:";
 /** At most this many named switches are stored. */
 export const NAMED_MAX = 50;
-/** Settings order, and the order of the card select's options. */
+/** The fixed groups, in settings order. */
 export const GROUP_KEYS: readonly GroupKey[] = [
   "stick-puck:youth-family",
   "stick-puck:female",

@@ -1,5 +1,5 @@
 import {
-  GROUP_NAMES,
+  groupKeyLabel,
   groupLabel,
   KIND_NAMES,
   postTimeLabel,
@@ -16,9 +16,10 @@ import { spSnapshot, syncArenaPosts } from "./posts";
 import {
   iceReceivesLines,
   namedKeyOf,
-  type SpSettings,
+  type SpPatch,
   saveSpSettings,
   serverZone,
+  spGroupNames,
   spSettings,
 } from "./settings";
 import { addDays, localDate, mondayOf } from "./time";
@@ -41,21 +42,13 @@ function offeredNames(core: Core, now: number): Map<string, string> {
 /** The groups to choose from, in words: the fixed ones, then each name offered or already on, by name. */
 function groupChoices(core: Core, now: number) {
   const names = offeredNames(core, now);
-  for (const key of spSettings(core.storage.sql).groups) {
-    const named = namedKeyOf(key);
-    if (named !== null && !names.has(named)) names.set(named, named);
-  }
+  for (const [key, name] of Object.entries(spGroupNames(core.storage.sql)))
+    if (!names.has(key)) names.set(key, name);
   return [
-    ...GROUP_KEYS.map((value) => {
-      const [kind = "", group = ""] = value.split(":");
-      return {
-        value,
-        label: groupLabel(
-          KIND_NAMES[kind as keyof typeof KIND_NAMES],
-          GROUP_NAMES[group as keyof typeof GROUP_NAMES],
-        ),
-      };
-    }),
+    ...GROUP_KEYS.map((value) => ({
+      value,
+      label: groupKeyLabel(value) ?? "",
+    })),
     ...[...names]
       .sort(([, a], [, b]) => a.localeCompare(b))
       .map(([key, name]) => ({
@@ -86,7 +79,7 @@ export const iceStore: SectionStore = {
   }),
   save(core, values, by) {
     const now = Date.now();
-    const asked = (values as Partial<SpSettings>).groups;
+    const asked = (values as SpPatch).groups;
     if (asked) {
       const stored = spSettings(core.storage.sql).groups as string[];
       const offered = offeredNames(core, now);
@@ -96,7 +89,22 @@ export const iceStore: SectionStore = {
           throw new InputError(SETTING_INVALID, "groups");
       }
     }
-    saveSpSettings(core.storage.sql, values as Partial<SpSettings>, by, now);
+    const { groupNames: _ignored, ...rest } = values as SpPatch;
+    const patch: SpPatch = rest;
+    if (asked) {
+      // The names come from what the feed offers now, else the ones kept; never from the request.
+      const kept = spGroupNames(core.storage.sql);
+      const offered = offeredNames(core, now);
+      patch.groupNames = Object.fromEntries(
+        asked.flatMap((key) => {
+          const named = namedKeyOf(key);
+          const name =
+            named === null ? undefined : (offered.get(named) ?? kept[named]);
+          return named !== null && name !== undefined ? [[named, name]] : [];
+        }),
+      );
+    }
+    saveSpSettings(core.storage.sql, patch, by, now);
     syncArenaPosts(core, now, true);
   },
 };

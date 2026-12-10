@@ -60,8 +60,10 @@ export type SectionField = {
   discord?: string;
   /** An older modal that carried this field: its group and component id. */
   legacy?: { group: GroupId; discord: string };
-  /** Choices of a `choice` or `choices` field, as stored; a `choices` field without a list is checked by its store. */
+  /** Choices of a `choice` or `choices` field, as stored. */
   choices?: readonly string[];
+  /** A `choices` field with no list: its section's store checks every value. */
+  checkedBy?: "store";
   /** The accepted range of an `integer` field, both ends included: the control and the save read this one declaration. */
   min?: number;
   max?: number;
@@ -335,7 +337,9 @@ export const SECTIONS: readonly SectionDescriptor[] = [
           { optional: true },
         ),
       ),
-      ownField(f("groups", "ice-times", "choices", "admin")),
+      ownField(
+        f("groups", "ice-times", "choices", "admin", { checkedBy: "store" }),
+      ),
       ownField(
         f("postDay", "ice-times", "weekday", "admin", { days: SP_DAYS }),
       ),
@@ -505,7 +509,9 @@ function checkOwn(field: SectionField, value: unknown): unknown {
         !value.every(
           (item) =>
             typeof item === "string" &&
-            (!field.choices || field.choices.includes(item)),
+            (field.choices
+              ? field.choices.includes(item)
+              : field.checkedBy === "store"),
         )
       )
         throw bad(SETTING_INVALID);

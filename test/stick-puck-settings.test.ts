@@ -27,7 +27,7 @@ import { DEFAULT_SETTINGS } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings, spSettings } from "../src/stick-puck/settings";
-import { stickPuckTick } from "../src/stick-puck/tick";
+import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
 import type { Session } from "../src/stick-puck/types";
 import {
   admin,
@@ -46,10 +46,11 @@ const OTHER = "100000000000000777";
 const RINKS = SEATTLE.rinks.map((r) => r.id);
 
 /** The RinkFeed port, faked: every week has every rink loaded and no sessions. */
+const pulled: { sessions: Session[] } = { sessions: [] };
 const rinks = fakeRinks({
   week: async (from: string) => ({
     from,
-    sessions: [],
+    sessions: pulled.sessions,
     version: "v",
     rinks: RINKS.map((id) => ({
       id,
@@ -190,9 +191,10 @@ describe("the Ice times section's values", () => {
     const read = async () => {
       const answer = await workshop().settingsRead(admin, guildId);
       const own = "own" in answer ? answer.own["ice-times"] : undefined;
-      return (own?.groupChoices as { value: string; label: string }[]).filter(
-        (c) => c.value.startsWith("drop-in:named:"),
-      );
+      const all = own?.groupChoices as { value: string; label: string }[];
+      // Every label is words, never a key.
+      for (const c of all) expect(c.label).not.toMatch(/:|^$/);
+      return all.filter((c) => c.value.startsWith("drop-in:named:"));
     };
     expect(await read()).toEqual([
       { value: "drop-in:named:mh's chill", label: "Drop in · MH's Chill" },
@@ -218,11 +220,40 @@ describe("the Ice times section's values", () => {
     expect((await stored()).groups).toEqual(["drop-in:named:skahl beginner"]);
     // A stored name that is no longer offered is still listed, and can be turned off.
     await sql((db) => db.exec("DELETE FROM sp_weeks"));
-    expect((await read()).map((c) => c.value)).toEqual([
-      "drop-in:named:skahl beginner",
+    expect(await read()).toEqual([
+      {
+        value: "drop-in:named:skahl beginner",
+        label: "Drop in · SKAHL beginner",
+      },
     ]);
+
     expect(await save({ groups: [] })).toEqual({ error: "", field: undefined });
     expect(await read()).toEqual([]);
+  });
+
+  it("pulls the current week once the area and a channel are saved, and then offers its names", async () => {
+    const base = arenaWeek("snoking-renton", 0).sessions[0] as Session;
+    pulled.sessions = [
+      {
+        ...base,
+        kind: "drop-in",
+        ref: "w",
+        name: "MH's Chill",
+        group: "named",
+      },
+    ];
+    await save(FULL);
+    const wake = await runInDurableObject(workshop(), (_instance, state) =>
+      stickPuckWake({ storage: state.storage } as Core),
+    );
+    expect(wake.some((at) => at <= Date.now())).toBe(true);
+    await pass(1);
+    const answer = await workshop().settingsRead(admin, guildId);
+    const own = "own" in answer ? answer.own["ice-times"] : undefined;
+    expect(
+      ((own?.groupChoices ?? []) as { value: string }[]).map((c) => c.value),
+    ).toContain("drop-in:named:mh's chill");
+    pulled.sessions = [];
   });
 
   it("drops the old single named switch on read", async () => {
@@ -700,15 +731,17 @@ describe("what the settings read says about Ice times", () => {
     });
     await sql((db) =>
       db.exec(
-        "UPDATE sp_settings SET group_keys = json_insert(group_keys, '$[#]', ?) WHERE id = 1",
+        "UPDATE sp_settings SET group_keys = json_object('keys', json_array('stick-puck:female', 'drop-in:45-plus', ?), 'names', json_object(?, ?)) WHERE id = 1",
         "drop-in:named:mh's chill",
+        "mh's chill",
+        "MH's Chill",
       ),
     );
     expect(await lines()).toEqual([
       `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
       "Stick and Puck also posts Female only",
       `Drop in posts Sunday at 6 PM in <#${OTHER}>`,
-      "Drop in also posts 45 and over, mh's chill",
+      "Drop in also posts 45 and over, MH's Chill",
     ]);
     // One channel for both.
     await save({ dropInChannelId: CHANNEL, groups: [] });

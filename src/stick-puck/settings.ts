@@ -43,6 +43,10 @@ export type SpSettings = {
   postHour: number;
   groups: (GroupKey | NamedKey)[];
 };
+/** What a save may carry besides the settings: the name of each named key that is on, as the feed gave it (the store sets it, never the client). */
+export type SpPatch = Partial<SpSettings> & {
+  groupNames?: Record<string, string>;
+};
 export { SP_DAYS, SP_HOURS };
 
 type Row = {
@@ -69,26 +73,60 @@ const orderGroups = (keys: readonly unknown[]): (GroupKey | NamedKey)[] => [
     .sort(),
 ];
 
+/** The stored switches: a list (older rows) or the keys with the names beside them. */
+const parseGroups = (raw: string | undefined) => {
+  const stored = JSON.parse(raw ?? "[]") as
+    | unknown[]
+    | { keys?: unknown[]; names?: Record<string, string> };
+  const keys = Array.isArray(stored) ? stored : (stored.keys ?? []);
+  const names = Array.isArray(stored) ? {} : (stored.names ?? {});
+  return { groups: orderGroups(keys), names };
+};
+/** Only the names of the named keys that are on. */
+const namesOn = (
+  groups: readonly string[],
+  names: Record<string, string>,
+): Record<string, string> =>
+  Object.fromEntries(
+    groups.flatMap((key) => {
+      const named = namedKeyOf(key);
+      const name = named === null ? undefined : names[named];
+      return named !== null && typeof name === "string" ? [[named, name]] : [];
+    }),
+  );
+
 export function spSettings(sql: Pick<SqlStorage, "exec">): SpSettings {
   const row = sql
     .exec<Row>(
       "SELECT area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys FROM sp_settings WHERE id = 1",
     )
     .toArray()[0];
+  const stored = parseGroups(row?.group_keys);
   return {
     area: packOf(row?.area)?.id ?? null,
     channelId: row?.channel_id ?? null,
     dropInChannelId: row?.drop_in_channel_id ?? null,
     postDay: row?.post_day ?? 7,
     postHour: row?.post_hour ?? 18,
-    groups: orderGroups(JSON.parse(row?.group_keys ?? "[]") as string[]),
+    groups: stored.groups,
   };
+}
+
+/** The names kept beside the named keys that are on, by key. */
+export function spGroupNames(
+  sql: Pick<SqlStorage, "exec">,
+): Record<string, string> {
+  const row = sql
+    .exec<Row>("SELECT group_keys FROM sp_settings WHERE id = 1")
+    .toArray()[0];
+  const stored = parseGroups(row?.group_keys);
+  return namesOn(stored.groups, stored.names);
 }
 
 /** Validates each field it is given and stores the result. */
 export function saveSpSettings(
   sql: Pick<SqlStorage, "exec">,
-  patch: Partial<SpSettings>,
+  patch: SpPatch,
   actorId: string,
   now: number,
 ): SpSettings {
@@ -109,6 +147,10 @@ export function saveSpSettings(
     ...patch,
     groups: orderGroups(patch.groups ?? current.groups),
   };
+  const groupNames = namesOn(next.groups, {
+    ...spGroupNames(sql),
+    ...patch.groupNames,
+  });
   if (next.groups.filter((key) => namedKeyOf(key)).length > NAMED_MAX)
     throw new InputError(SETTING_INVALID, "groups");
   if (patch.area !== undefined && patch.area !== null && !packOf(patch.area))
@@ -139,7 +181,7 @@ export function saveSpSettings(
     next.dropInChannelId,
     next.postDay,
     next.postHour,
-    JSON.stringify(next.groups),
+    JSON.stringify({ keys: next.groups, names: groupNames }),
     actorId,
     now,
   );
@@ -212,6 +254,7 @@ export function iceReceivesLines(
   names: ReadonlyMap<string, string> = new Map(),
 ): string[] {
   const s = spSettings(core.storage.sql);
+  const kept = spGroupNames(core.storage.sql);
   const channels = SESSION_KINDS.map((kind) => kindChannel(core, kind));
   if (!s.area) return [NO_AREA_NO_POSTS];
   const lines: string[] = [];
@@ -238,7 +281,7 @@ export function iceReceivesLines(
         const named = namedKeyOf(key);
         return named === null
           ? GROUP_NAMES[key.slice(kind.length + 1) as keyof typeof GROUP_NAMES]
-          : (names.get(named) ?? named);
+          : (names.get(named) ?? kept[named] ?? named);
       });
     if (also.length) lines.push(alsoPosts(name, also));
   });
