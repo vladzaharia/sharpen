@@ -207,9 +207,9 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    const control = t.page.getByRole("switch", { name: "Lineup method" });
+    const control = t.page.getByRole("switch", { name: "Hone" });
     const line = t.page.locator(".method-switch-line");
-    const HONE = "Spreads stronger and newer players across every line.";
+    const HONE = "Learns from previous games and league records.";
     const TRADITIONAL = "Puts the strongest line first.";
     const SAVING = "Your last change is still being saved.";
     await control.waitFor();
@@ -343,11 +343,20 @@ export async function run(h, size) {
       ["Hone", "Traditional"],
       "the control was relabelled",
     );
+    const writes = t.server.methodWrites ?? 0;
     await control.click({ force: true });
+    await control.focus();
+    await t.page.keyboard.press("Enter");
+    await t.page.keyboard.press("Space");
     assert.equal(
       await control.getAttribute("aria-checked"),
       "false",
       "a held switch toggled",
+    );
+    assert.equal(
+      await t.page.evaluate(() => document.activeElement?.getAttribute("role")),
+      "switch",
+      "a held switch lost focus",
     );
     const held = await place();
     assert.equal(held.control.height, before.control.height);
@@ -366,6 +375,14 @@ export async function run(h, size) {
     await t.page.waitForFunction(
       () => !document.querySelector(".method-switch[data-queued]"),
     );
+    assert.equal(
+      (t.server.methodWrites ?? 0) - writes,
+      1,
+      "a held switch wrote another change",
+    );
+    await t.page.waitForFunction(
+      () => !document.querySelector(".method-switch[data-queued]"),
+    );
     // A refused change returns to the saved value and says so.
     t.server.methodRefused = true;
     await control.click();
@@ -381,30 +398,48 @@ export async function run(h, size) {
     await shot(t, "lineup-method-failed");
     await t.context.close();
   }
-  // A game that has started: the switch is held and says so.
-  {
+  // A game that is not open to change: the switch is held and says so, whatever is pressed.
+  for (const overrides of [{ startsAt: now - 600 }, { status: "cancelled" }]) {
     const t = await open(size, (s) => {
-      s.games = [lineupGame({ startsAt: now - 600 })];
+      s.games = [lineupGame(overrides)];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    const control = t.page.getByRole("switch", { name: "Lineup method" });
+    const control = t.page.getByRole("switch", { name: "Hone" });
     await control.waitFor();
     const line = t.page.locator(".method-switch-line");
     assert.equal(
       await line.textContent(),
-      "The game has started, so the method can't change.",
+      "The method can't change for this game.",
     );
     assert.equal(await control.getAttribute("aria-disabled"), "true");
     assert.equal(await control.getAttribute("aria-checked"), "true");
     await control.click({ force: true });
+    await control.focus();
+    await t.page.keyboard.press("Enter");
+    await t.page.keyboard.press("Space");
     assert.equal(await control.getAttribute("aria-checked"), "true");
+    assert.equal(t.server.methodWrites ?? 0, 0, "a held switch wrote a change");
     assert.equal(
       await control.evaluate((el) => getComputedStyle(el).cursor),
       "not-allowed",
     );
     assert.equal((await control.boundingBox()).height, 56);
     await noOverflow(t, "lineup method held");
-    await shot(t, "lineup-method-started");
+    if (overrides.startsAt) await shot(t, "lineup-method-started");
+    await t.context.close();
+  }
+  // A team with no league source: the Hone line names only its own games.
+  {
+    const t = await open(size, (s) => {
+      s.games = [lineupGame({ leagueLinked: false })];
+    });
+    await t.page.goto(`${url("/g1")}&tab=lineup`);
+    await t.page.locator(".method-switch-line").waitFor();
+    assert.equal(
+      await t.page.locator(".method-switch-line").textContent(),
+      "Learns from previous games.",
+    );
+    assert.equal(await t.page.getByText(/stronger and newer/).count(), 0);
     await t.context.close();
   }
   // A player's read carries no method: no control, no method name, no hidden value.
@@ -414,10 +449,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await t.page.locator(".player-panel").waitFor();
-    assert.equal(
-      await t.page.getByRole("switch", { name: "Lineup method" }).count(),
-      0,
-    );
+    assert.equal(await t.page.getByRole("switch", { name: "Hone" }).count(), 0);
     const text = (await t.page.locator("body").allInnerTexts()).join(" ");
     assert.doesNotMatch(text, /Hone|SmartMatch|Traditional/);
     assert.doesNotMatch(

@@ -1,8 +1,8 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  LINEUP_METHOD_HELD_CLOSED,
   LINEUP_METHOD_HELD_SAVING,
-  LINEUP_METHOD_HELD_STARTED,
 } from "../../../src/copy";
 import { clock } from "../../team/format";
 import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
@@ -393,9 +393,10 @@ export function Lineup(props: ScreenProps) {
         <MethodSwitch
           method={method.method}
           queued={method.queued}
+          leagueLinked={game.leagueLinked ?? false}
           reason={
             frozen
-              ? LINEUP_METHOD_HELD_STARTED
+              ? LINEUP_METHOD_HELD_CLOSED
               : method.queued
                 ? LINEUP_METHOD_HELD_SAVING
                 : null

@@ -55,10 +55,11 @@
 }
 .method-switch-control[aria-disabled="true"] .method-switch-side {
   color: var(--dim);
-}
-.method-switch-control[aria-disabled="true"] .method-switch-mark,
-.method-switch-control[aria-disabled="true"] .method-switch-thumb {
   opacity: 0.5;
+}
+.method-switch-control[aria-disabled="true"] .method-switch-side[data-on] {
+  color: var(--ice);
+  opacity: 0.6;
 }
 .method-switch-line {
   margin: 0;
