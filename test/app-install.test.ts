@@ -1,8 +1,12 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { appManifest } from "../src/app-install";
-import { APPS } from "../src/core/apps";
+import { APPS as ALL_APPS } from "../src/core/apps";
 
+/** The apps that pin to a home screen. */
+const APPS = ALL_APPS.flatMap((app) =>
+  app.install ? [{ ...app, install: app.install }] : [],
+);
 const get = (path: string) => SELF.fetch(`https://sharpen.example${path}`);
 const manifest = async (id: string) =>
   (await (await get(`/apps/${id}/manifest.webmanifest`)).json()) as ReturnType<
