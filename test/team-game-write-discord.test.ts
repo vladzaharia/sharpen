@@ -178,16 +178,34 @@ describe("Add game from Discord", () => {
   it("stores what the web action stores for the same input", async () => {
     await seed();
     expect(text(await added())).toContain("Game added");
-    expect(await web(captain, WEB)).toBe("");
+    expect(await web(manager, WEB)).toBe("");
     const [discord, site] = await games();
     expect(shape(discord as Stored)).toEqual(shape(site as Stored));
     expect(discord?.opponent).toBe("Visitors");
   });
 
+  it("stores what Game Day stores for a Captain, as the dashboard does for a manager", async () => {
+    await seed();
+    expect(await web(manager, WEB)).toBe("");
+    const out = await workshop().submitGameday(captain, {
+      opId: crypto.randomUUID(),
+      action: "game-add",
+      teamId: "t1",
+      kind: "scrimmage",
+      date: "2030-01-15",
+      time: "19:00",
+      opponent: "Visitors",
+      rink: "Rink 1",
+    });
+    expect("result" in out).toBe(true);
+    const [site, gameDay] = await games();
+    expect(shape(gameDay as Stored)).toEqual(shape(site as Stored));
+  });
+
   it("a practice has no opponent, as on the web", async () => {
     await seed();
     await added({ kind: "practice" });
-    await web(captain, { ...WEB, kind: "practice", opponent: undefined });
+    await web(manager, { ...WEB, kind: "practice", opponent: undefined });
     const [discord, site] = await games();
     expect(shape(discord as Stored)).toEqual(shape(site as Stored));
     expect(discord?.opponent).toBe("");
@@ -210,7 +228,7 @@ describe("Add game from Discord", () => {
       [{ time: "7pm" }, { time: "7pm" }],
     ];
     for (const [form, body] of cases) {
-      const reason = await web(captain, { ...WEB, ...body });
+      const reason = await web(manager, { ...WEB, ...body });
       expect(reason).not.toBe("");
       const reply = text(await added(form));
       expect(reply).toContain(said(reason));
@@ -222,7 +240,7 @@ describe("Add game from Discord", () => {
   it("takes the zone after the time to choose one of a time that happens twice", async () => {
     await seed();
     await added({ date: "2030-11-03", time: "01:30 PST" });
-    await web(captain, {
+    await web(manager, {
       ...WEB,
       date: "2030-11-03",
       time: "01:30",
@@ -346,7 +364,7 @@ describe("Edit game from Discord", () => {
     );
     expect(reply).toContain("Game saved");
     expect(
-      await web(captain, {
+      await web(manager, {
         action: "game-edit",
         id: b,
         date: "2030-02-01",
@@ -366,7 +384,7 @@ describe("Edit game from Discord", () => {
     const before = await row(id);
     expect(text(await edit(id, same))).not.toContain("Game saved");
     expect(await row(id)).toEqual(before);
-    const reason = await web(captain, {
+    const reason = await web(manager, {
       action: "game-edit",
       id,
       date: "2030-11-03",
@@ -433,7 +451,7 @@ describe("Cancel game from Discord", () => {
     expect(ask).toContain("Keep game");
     expect((await row(a)).status).toBe("scheduled");
     const done = text(await send(click(`tm:game:${a}:cancel-confirm`)));
-    expect(await web(captain, { action: "game-cancel", id: b })).toBe("");
+    expect(await web(manager, { action: "game-cancel", id: b })).toBe("");
     expect(await row(a)).toEqual(await row(b));
     expect((await row(a)).status).toBe("cancelled");
     // A cancelled game shows Restore beside what happened, and restoring works.
@@ -588,7 +606,7 @@ describe("fixes from review", () => {
     );
     expect(saved).toContain("Game saved");
     expect(
-      await web(captain, {
+      await web(manager, {
         action: "game-edit",
         id: b,
         date: "2030-11-03",
@@ -707,7 +725,7 @@ describe("Add game against a server team", () => {
     expect(discord).toHaveLength(2);
     await inServer((sql) => sql.exec("DELETE FROM games"));
     expect(
-      await web(captain, {
+      await web(manager, {
         ...WEB,
         opponent: undefined,
         opponentTeamId: "t2",
