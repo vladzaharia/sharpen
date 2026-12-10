@@ -5351,3 +5351,42 @@
     grid-column: 1 / -1;
   }
 }
+
+/* season (DB18) */
+@layer features {
+  .season-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .season-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-sm) var(--space);
+    min-block-size: var(--control-height);
+    padding-block: var(--space-sm);
+    border-block-start: 1px solid var(--line);
+  }
+  .season-row:first-child {
+    border-block-start: 0;
+  }
+  .season-row__text {
+    display: grid;
+    gap: calc(var(--space-sm) / 4);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .season-row__end {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+  }
+  @media (max-width: 600px) {
+    .season-row__end:not(:empty) {
+      grid-column: 2 / -1;
+      justify-content: flex-start;
+    }
+  }
+}
