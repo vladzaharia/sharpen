@@ -5,6 +5,7 @@ import {
 } from "cloudflare:test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
+import { recordVerified } from "../src/core/slots";
 import { cardMessage } from "../src/team/card";
 import type { GamedayCaller } from "../src/team/gameday";
 import { applyGamedayOp } from "../src/team/gameday";
@@ -58,12 +59,13 @@ const text = (value: unknown) => JSON.stringify(value);
 
 /** Teams on, Blue Team with a channel, a linked scorer and an unlinked one, and a finished game with a sheet. */
 beforeEach(async () => {
-  await inServer((_, sql) => {
+  await inServer((core, sql) => {
     sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
     sql.exec(
       "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
       channelId,
     );
+    recordVerified(core.storage, [channelId]);
     sql.exec(
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
       role,

@@ -141,7 +141,7 @@ function inServer<T>(run: (ctx: Ctx) => Promise<T> | T): Promise<T> {
           ...team,
         },
       });
-      recordVerified(state.storage, [CHANNEL]);
+      recordVerified(state.storage, [CHANNEL, "100000000000000888"]);
     };
     settings();
     sql.exec(

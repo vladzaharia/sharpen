@@ -29,8 +29,8 @@ import { validateSettings } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { spChannel } from "../src/stick-puck/settings";
 import { createAlert } from "../src/team/league/alerts";
-import { candidates as gameCandidates } from "../src/team/posts";
 import { teamModule } from "../src/team/module";
+import { candidates as gameCandidates } from "../src/team/posts";
 import { validateTeamSettings } from "../src/team/settings";
 import {
   admin,

@@ -76,19 +76,9 @@ export function walkCandidates(
 export const walkSlot = (...args: Parameters<typeof walkCandidates>) =>
   walkCandidates(...args)[0] ?? ({ none: true } as const);
 
-/**
- * Every place a slot's post may go, in order, each with its source: the slot's channel, its
- * fallbacks' channels, then a DM or the invoked channel. A sender tries the next on failure
- * (S05: thread, team channel, DM; S06: team channel, game posts, announcements).
- */
-export function candidates(
-  core: Core,
-  slotId: SlotId,
-  teamId?: string,
-  invoked?: string,
-): Resolved[] {
+/** A slot's own verified channel, or "": the reader the walk uses for each entry. */
+function ownChannel(core: Core, teamId?: string) {
   const settings = core.storage.kv.get<Record<string, unknown>>("settings");
-  const modules = modulesOf(core.storage);
   const verified = verifiedChannels(core.storage);
   const column = (sql: string, ...bindings: string[]) =>
     channelRows(core.storage, sql, ...bindings)[0] ?? "";
@@ -104,12 +94,27 @@ export function candidates(
       teamId,
     );
   };
+  return (id: SlotId) => {
+    const channelId = own(id);
+    return verified.has(channelId) ? channelId : "";
+  };
+}
+
+/**
+ * Every place a slot's post may go, in order, each with its source: the slot's channel, its
+ * fallbacks' channels, then a DM or the invoked channel. A sender tries the next on failure
+ * (S05: thread, team channel, DM; S06: team channel, game posts, announcements).
+ */
+export function candidates(
+  core: Core,
+  slotId: SlotId,
+  teamId?: string,
+  invoked?: string,
+): Resolved[] {
+  const modules = modulesOf(core.storage);
   return walkCandidates(
     slotId,
-    (id) => {
-      const channelId = own(id);
-      return verified.has(channelId) ? channelId : "";
-    },
+    ownChannel(core, teamId),
     (module) => moduleOn(modules, module as never),
     invoked,
   );
@@ -128,15 +133,13 @@ export const resolveChannel = (
 ): Resolved => candidates(core, slotId, teamId, invoked)[0] ?? { none: true };
 
 /**
- * A team's own channel through the resolver, without its fallbacks: the games, results and
+ * A team's own channel by the resolver's reader, without its fallbacks: the games, results and
  * Captains posters read only this entry (the fallback to Game posts and Announcements is S06's).
+ * It is read while Teams is off too, for the counts of what turning it on starts; delivery skips
+ * a module that is off.
  */
 export const teamChannel = (core: Core, teamId: string) =>
-  channelOf(
-    candidates(core, "team.channel", teamId).find(
-      (entry) => "via" in entry && entry.via === "team.channel",
-    ) ?? { none: true },
-  );
+  ownChannel(core, teamId)("team.channel");
 
 /** The channel ids a slot may resolve to. */
 export const verifiedChannels = (storage: Storage) =>

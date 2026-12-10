@@ -14,6 +14,7 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { recordVerified } from "../src/core/slots";
 import { textEmoji } from "../src/emojis";
 import { signServer } from "../src/server-link";
 import {
@@ -78,7 +79,7 @@ beforeEach(() => {
 
 /** Team t1 with a confirmed channel, a Captain (Kim), an Alternate (Raj) and a player (Pat). */
 const seed = (options: { channel?: boolean } = {}) =>
-  inServer((_, sql) => {
+  inServer((core, sql) => {
     sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
     sql.exec(
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
@@ -89,6 +90,7 @@ const seed = (options: { channel?: boolean } = {}) =>
         "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
         channel,
       );
+    recordVerified(core.storage, [channel]);
     for (const [id, name, discord, roles] of [
       ["kim", "Kim", kim, [role, captainRole]],
       ["raj", "Raj", raj, [role, alternateRole]],
@@ -771,7 +773,7 @@ describe("the Captains thread", () => {
     const channel2 = "100000000000000004";
     const thread2 = "200000000000000002";
     const role2 = "100000000000000032";
-    await inServer((_, sql) => {
+    await inServer((core, sql) => {
       sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
       sql.exec(
         "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t2', ?, 'test', 0)",
@@ -781,6 +783,7 @@ describe("the Captains thread", () => {
         "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't2'",
         channel2,
       );
+      recordVerified(core.storage, [channel2]);
       sql.exec("INSERT INTO people (id, name) VALUES ('zed', 'Zed')");
       sql.exec(
         "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000064', 'zed', ?)",

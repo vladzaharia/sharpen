@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
+import { recordVerified } from "../src/core/slots";
 import { type GameRow, gamePosts, onChanged } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { cardPostId, nextPlanning, planGamePosts } from "../src/team/posts";
@@ -36,7 +37,7 @@ const inServer = <T>(run: (core: Core, sql: Sql) => T | Promise<T>) =>
 const seed = (
   options: { on?: boolean; channel?: boolean; zone?: string } = {},
 ) =>
-  inServer((_, sql) => {
+  inServer((core, sql) => {
     sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
     sql.exec(
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
@@ -47,6 +48,7 @@ const seed = (
         "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
         channelId,
       );
+    recordVerified(core.storage, [channelId]);
     sql.exec("INSERT INTO people (id, name) VALUES ('me', 'Skater')");
     sql.exec(
       "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'me', ?)",
@@ -233,12 +235,14 @@ describe("game card planner", () => {
     await seed({ channel: false });
     await game(nowSeconds() + DAY);
     expect(await plan()).toBe(0);
-    await inServer((_, sql) =>
+    await inServer((core, sql) => {
       sql.exec(
         "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1",
         channelId,
-      ),
-    );
+      );
+      recordVerified(core.storage, [channelId]);
+      recordVerified(core.storage, [channelId]);
+    });
     await setTeams(false);
     expect(await plan()).toBe(0);
     expect(await inServer((core) => nextPlanning(core, nowSeconds()))).toEqual(

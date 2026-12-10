@@ -399,6 +399,7 @@ const CALLS: Record<string, Owner> = {
     "dashboard",
     "settingsRead",
     "submitSettings",
+    "storedSettings",
     "serverBrand",
     "timeZone",
     "profile",
