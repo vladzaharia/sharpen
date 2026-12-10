@@ -61,6 +61,10 @@ async function drain(until = Date.now() + DAY) {
   }
   throw new Error("The feed never settled");
 }
+/** The default daily limit, and the hourly games requests it leaves room for (2 companies x 24). */
+const DAILY_LIMIT = 300;
+const GAMES_RESERVED = 48;
+const DAY_CEILING = DAILY_LIMIT * 0.7 - GAMES_RESERVED;
 const setEnv = (values: Partial<Env>) =>
   runInDurableObject(feed(), (instance) => {
     const target = instance as unknown as { env: Env };
@@ -526,17 +530,17 @@ describe("spots", () => {
     );
   });
 
-  it("asks each DaySmart request every 2 hours and the others every 6 hours", async () => {
+  it("asks each DaySmart request every hour and the others every 6 hours", async () => {
     await start();
     await drain(START + 6 * HOUR + 30 * MINUTE);
     const dropIn = (c: Call) =>
       new URL(c.url).searchParams.get("filter[homeTeam.name__like]") ===
         "%Drop%" ||
       new URL(c.url).searchParams.get("filter[event_type_id]") === "9";
-    expect(daysmartCalls("kraken").filter((c) => !dropIn(c))).toHaveLength(4);
-    expect(daysmartCalls("kraken").filter(dropIn)).toHaveLength(4);
-    expect(daysmartCalls("snoking").filter((c) => !dropIn(c))).toHaveLength(4);
-    expect(daysmartCalls("snoking").filter(dropIn)).toHaveLength(4);
+    expect(daysmartCalls("kraken").filter((c) => !dropIn(c))).toHaveLength(7);
+    expect(daysmartCalls("kraken").filter(dropIn)).toHaveLength(7);
+    expect(daysmartCalls("snoking").filter((c) => !dropIn(c))).toHaveLength(7);
+    expect(daysmartCalls("snoking").filter(dropIn)).toHaveLength(7);
     expect(dataCalls().filter((c) => c.url.includes("rectimes"))).toHaveLength(
       2,
     );
@@ -547,16 +551,16 @@ describe("spots", () => {
       ).toBeGreaterThanOrEqual(10 * SECOND);
   });
 
-  it("a day with both kinds stays at or under 70 requests", async () => {
+  it("a day with both kinds stays at or under 70 percent of the daily limit less the games reserve", async () => {
     await start();
     await drain(START + DAY);
-    expect(site.calls.length).toBeLessThanOrEqual(70);
+    expect(site.calls.length).toBeLessThanOrEqual(DAY_CEILING);
     expect(
       site.calls.filter((c) => c.url.endsWith("/robots.txt")).length,
     ).toBeLessThanOrEqual(4);
   });
 
-  it("a two-page Sno-King refreshes every 4 hours and a day stays at or under 70", async () => {
+  it("a two-page Sno-King refreshes every hour and a day stays within the ceiling", async () => {
     const doc = snokingDoc();
     const [first, ...rest] = doc.data;
     const page = (data: typeof doc.data, current: number) =>
@@ -568,8 +572,8 @@ describe("spots", () => {
     site.snoking = (n) => (n === 1 ? page([first as never], 1) : page(rest, 2));
     await start();
     await drain(START + DAY);
-    expect(site.calls.length).toBeLessThanOrEqual(70);
-    expect(site.calls.filter(isSnokingStick).length).toBeLessThanOrEqual(14);
+    expect(site.calls.length).toBeLessThanOrEqual(DAY_CEILING);
+    expect(site.calls.filter(isSnokingStick).length).toBeLessThanOrEqual(48);
     const firsts = site.calls
       .filter(
         (c) =>
@@ -580,7 +584,7 @@ describe("spots", () => {
     for (let i = 1; i < firsts.length; i++)
       expect(
         (firsts[i] as number) - (firsts[i - 1] as number),
-      ).toBeGreaterThanOrEqual(4 * HOUR);
+      ).toBeGreaterThanOrEqual(HOUR);
   });
 
   it("a source that alternates success and failure asks no more than on steady success", async () => {
@@ -653,7 +657,7 @@ describe("pack changes", () => {
       );
       await drain(START + 2 * HOUR);
       expect(site.calls.filter((c) => c.url.includes("snoking"))).toHaveLength(
-        2,
+        4,
       );
       expect((await rinkRow("snoking-renton")).failures).toBe(0);
     } finally {
@@ -697,7 +701,7 @@ describe("drop-ins", () => {
           dropIn,
     );
 
-  it("after a failure DaySmart waits at least 2 hours", async () => {
+  it("after a failure DaySmart waits at least 1 hour", async () => {
     expectLogs("rink_source_failed");
     site.kraken = () => new Response("down", { status: 500 });
     await start();
@@ -707,7 +711,7 @@ describe("drop-ins", () => {
     for (let i = 1; i < times.length; i++)
       expect(
         (times[i] as number) - (times[i - 1] as number),
-      ).toBeGreaterThanOrEqual(2 * HOUR);
+      ).toBeGreaterThanOrEqual(HOUR);
   });
 
   it("a drop-in failure leaves Stick and Puck loaded", async () => {
@@ -844,8 +848,8 @@ describe("drop-ins", () => {
       n === 1 ? page(1) : new Response("down", { status: 500 });
     await start();
     await drain(START + DAY);
-    expect(krakenCalls(true).length).toBeLessThanOrEqual(14);
-    expect(site.calls.length).toBeLessThanOrEqual(70);
+    expect(krakenCalls(true).length).toBeLessThanOrEqual(48);
+    expect(site.calls.length).toBeLessThanOrEqual(DAY_CEILING);
     expect(await heldPages()).toHaveLength(0);
     expect(
       await runInDurableObject(feed(), (_instance, state) =>
