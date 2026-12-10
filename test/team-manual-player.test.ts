@@ -459,11 +459,11 @@ const create = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe("player-create on the web", () => {
-  it("adds a player for a Captain and a manager, once per request id", async () => {
+  it("adds a player for a manager, once per request id", async () => {
     await webSeed();
     const id = crypto.randomUUID();
-    expect(await post(captainActor, create(), id)).toBe("");
-    expect(await post(captainActor, create(), id)).toBe("");
+    expect(await post(managerActor, create(), id)).toBe("");
+    expect(await post(managerActor, create(), id)).toBe("");
     expect(await manualRows()).toHaveLength(1);
     expect(
       await post(managerActor, create({ name: "Max Dee", jersey: "" })),
@@ -471,16 +471,16 @@ describe("player-create on the web", () => {
     expect(await manualRows()).toHaveLength(2);
   });
 
-  it("refuses a plain player and the Captain of another team", async () => {
+  it("refuses a Captain, a plain player and the Captain of another team", async () => {
     await webSeed();
-    expect(await post(playerActor, create())).toContain("Captain");
-    expect(await post(rivalActor, create())).toContain("Captain");
+    for (const actor of [captainActor, playerActor, rivalActor])
+      expect(await post(actor, create())).toBe("Only a manager can do this.");
     expect(await manualRows()).toHaveLength(0);
   });
 
   it("refuses while Teams is off", async () => {
     await webSeed(false);
-    expect(await post(captainActor, create())).toBe("Teams are off.");
+    expect(await post(managerActor, create())).toBe("Teams are off.");
     expect(await manualRows()).toHaveLength(0);
   });
 
@@ -489,7 +489,7 @@ describe("player-create on the web", () => {
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.kv.put("suspended", 1),
     );
-    expect(await post(captainActor, create())).toContain(SERVER_PAUSED);
+    expect(await post(managerActor, create())).toContain(SERVER_PAUSED);
     expect(await manualRows()).toHaveLength(0);
   });
 });
