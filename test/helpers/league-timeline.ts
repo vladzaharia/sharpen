@@ -5,7 +5,9 @@ import {
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { vi } from "vitest";
-import type { Core, Module } from "../../src/core/module";
+import type { Core, Module, Post } from "../../src/core/module";
+import type { Settings } from "../../src/settings";
+import { leagueAlert } from "../../src/team/league/alerts";
 import type { LeagueFeed } from "../../src/team/league/feed";
 import { requestReplan } from "../../src/team/league/jobs";
 import type { FeedResponse } from "../../src/team/league/provider";
@@ -28,13 +30,9 @@ export const DAY = 24 * HOUR;
 export const START = Date.UTC(2030, 0, 1, 20);
 const ORIGIN = "https://krakenhockeyleague.com";
 const WWW = "https://www.krakenhockeyleague.com";
+const DISCORD = "https://discord.com/api/v10/";
 export const TEAM = "t1";
-const KV_PREFIXES = [
-  "league-fail:",
-  "league-logo-try:",
-  "league-sync-now:",
-  "sheet-pages:",
-] as const;
+const ALERTS_CHANNEL = "alerts";
 
 export type Reply = {
   status?: number;
@@ -50,6 +48,8 @@ export class Site {
   robots = 0;
   /** Paths asked for that no route answered. */
   unrouted: string[] = [];
+  /** Discord calls, as method and path, in order. */
+  discord: string[] = [];
 
   serve(path: string, reply: Reply | string) {
     this.routes.set(path, typeof reply === "string" ? { body: reply } : reply);
@@ -59,11 +59,23 @@ export class Site {
   }
 
   install() {
-    outbound.mockImplementation(async (input) => {
+    outbound.mockImplementation(async (input, init) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url === `${WWW}/robots.txt` || url === `${ORIGIN}/robots.txt`) {
         this.robots++;
         return new Response("User-agent: *\nAllow: /\n");
+      }
+      if (url.startsWith(DISCORD)) {
+        // Discord takes every message the alerts send (a new one gets the next id) and lists nothing.
+        const method = (
+          input instanceof Request ? input.method : (init?.method ?? "GET")
+        ).toUpperCase();
+        const path = url.slice(DISCORD.length);
+        this.discord.push(`${method} ${path}`);
+        if (method === "GET")
+          return Response.json(path.endsWith("/emojis") ? { items: [] } : []);
+        const id = String(900000000000000000n + BigInt(this.discord.length));
+        return Response.json({ id, channel_id: path.split("/")[1] ?? "" });
       }
       if (!url.startsWith(`${ORIGIN}/`))
         throw new Error("Unexpected network request in test");
@@ -91,44 +103,74 @@ export class Site {
 /** Every delivery the feed makes to the Workshop's team module, so a test can deliver it again. */
 export type Delivery = { jobId: string; response: FeedResponse };
 
-type JobRow = {
-  id: string;
-  kind: string;
-  payload: string;
-  due_at: number;
-  cls: number;
-  state: string;
-  request_key: string | null;
-};
+type Row = Record<string, unknown>;
 
 export type Snapshot = {
   step: string;
   now: string;
-  jobs: {
-    id: string;
-    kind: string;
-    payload: unknown;
-    due_at: number;
-    cls: number;
-    state: string;
-    request_key: string | null;
-  }[];
+  /** Each object's next alarm, as a time, or null when none is armed. */
+  alarms: { shop: string | null; feed: string | null };
+  jobs: Row[];
+  /** Every key of the Workshop's KV that the league reads or writes; staged sheet pages keep their parsed pages. */
   kv: Record<string, unknown>;
+  /** What deliveries wrote: one entry per table, rows in a stable order. */
+  domain: Record<string, Row[]>;
+  /** The team's alerts, with the message each one renders. */
+  alerts: Row[];
+  /** Discord calls since the last snapshot. */
+  discord: string[];
   feed: {
-    queue: {
-      key: string;
-      job_id: string;
-      cls: number;
-      due_at: number;
-      held: number;
-    }[];
-    responses: { key: string; status: number }[];
-    deliveries: number;
-    sent: number;
+    kv: Record<string, unknown>;
+    queue: Row[];
+    responses: Row[];
+    /** Rows waiting to be delivered again after a failed delivery. */
+    deliveries: Row[];
+    /** What the feed delivered to the Workshop since the last snapshot, in order. */
+    delivered: Row[];
+    budget: Row[];
+    reserves: Row[];
+    servers: Row[];
     robots: number;
     fetched: string[];
+    /** Paths the fixture site has no route for: each answered 404. */
+    unrouted: string[];
   };
 };
+
+/** Tables a league delivery writes, each with the columns it is ordered by. */
+const DOMAIN_TABLES: [table: string, order: string][] = [
+  ["teams", "id"],
+  ["league_seasons", "rowid"],
+  ["league_teams", "season_ref, league_team_ref"],
+  ["league_players", "player_ref"],
+  ["league_roster", "season_ref, league_team_ref, player_ref"],
+  ["player_league_links", "player_ref"],
+  ["link_suggestions", "kind, target_ref"],
+  ["games", "rowid"],
+  ["game_changes", "id"],
+  ["game_player_stats", "game_ref, player_ref"],
+  ["game_goals", "game_ref, seq"],
+  ["league_review", "kind, subject, field"],
+  ["league_suspension_rows", "rowid"],
+  ["suspensions", "rowid"],
+  ["suspension_games", "rowid"],
+  ["league_sync_log", "id"],
+];
+
+const UUID =
+  /\b(?!00000000-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g;
+
+const iso = (ms: number | null) =>
+  ms === null ? null : new Date(ms).toISOString();
+
+/** A row as JSON can hold it: a blob becomes its length. */
+const plain = (row: Row): Row =>
+  Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      key,
+      value instanceof ArrayBuffer ? { bytes: value.byteLength } : value,
+    ]),
+  );
 
 const feedStub = () =>
   env.LEAGUE_FEEDS.getByName("khl") as DurableObjectStub<LeagueFeed>;
@@ -149,6 +191,8 @@ export function tappedTeamModule(deliveries: Delivery[]): Module {
 
 export class Timeline {
   readonly site = new Site();
+  private discordSeen = 0;
+  private deliveredSeen = 0;
 
   /** `deliveries` is the list the tapped team module records into (see `tappedTeamModule`). */
   constructor(readonly deliveries: Delivery[]) {}
@@ -168,10 +212,7 @@ export class Timeline {
     await workshop().bootstrap(guildId);
     await runInDurableObject(workshop(), (_, state) => {
       const sql = state.storage.sql;
-      sql.exec(
-        "INSERT INTO teams (id, name) VALUES (?, 'Scrooge McPuck')",
-        TEAM,
-      );
+      sql.exec("INSERT INTO teams (id, name) VALUES (?, 'Pucks')", TEAM);
       sql.exec(
         "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', ?, ?)",
         TEAM,
@@ -184,6 +225,13 @@ export class Timeline {
       state.storage.kv.put("modules", {
         team: { on: true, at: 0, by: "test" },
       });
+      // An alerts channel, so a failed sync raises its alert.
+      const settings = state.storage.kv.get<Settings>("settings");
+      state.storage.kv.put("settings", {
+        ...settings,
+        timeZone: "America/Los_Angeles",
+        team: { ...settings?.team, alertsChannelId: ALERTS_CHANNEL },
+      });
       requestReplan({ storage: state.storage } as Core, Math.floor(at / 1000));
     });
     await runInDurableObject(workshop(), (instance) =>
@@ -194,31 +242,43 @@ export class Timeline {
   /**
    * Runs both objects' alarms, in time order, up to `until`, then sets the
    * clock to `until`. The Workshop's alarm runs the league tick; the feed's
-   * sends, spaces and delivers. The first pass runs the Workshop unasked,
-   * so a step starts with a tick even when its alarm is not yet due.
+   * sends, spaces and delivers. Nothing runs unless its alarm is armed and due.
    */
-  async settle(until: number, tickFirst = true) {
-    if (Date.now() < until) vi.setSystemTime(Date.now());
-    if (tickFirst) await runDurableObjectAlarm(workshop());
+  async settle(until: number) {
+    await this.advance(until, false);
+    if (Date.now() < until) vi.setSystemTime(until);
+  }
+
+  /**
+   * Runs alarms in time order until the Workshop's first due tick by `until`
+   * has run, so its requests are queued in the feed and not yet sent. False
+   * when no tick was due.
+   */
+  tick(until: number) {
+    return this.advance(until, true);
+  }
+
+  private async advance(until: number, stopAfterTick: boolean) {
     for (let i = 0; i < 3000; i++) {
       const next = [await alarmOf(feedStub()), await alarmOf(workshop())]
         .filter((at): at is number => at !== null && at <= until)
         .sort((a, b) => a - b)[0];
-      if (next === undefined) break;
+      if (next === undefined) return false;
       if (next > Date.now()) vi.setSystemTime(next);
       const feedAt = await alarmOf(feedStub());
       if (feedAt !== null && feedAt <= Date.now())
         await runDurableObjectAlarm(feedStub());
       const shopAt = await alarmOf(workshop());
-      if (shopAt !== null && shopAt <= Date.now())
+      if (shopAt !== null && shopAt <= Date.now()) {
         await runDurableObjectAlarm(workshop());
-      if (i === 2999) throw new Error("The league never settled");
+        if (stopAfterTick) return true;
+      }
     }
-    if (Date.now() < until) vi.setSystemTime(until);
+    throw new Error("The league never settled");
   }
 
-  /** Delivers again every response the feed delivered so far, as a duplicate or late delivery. */
-  async redeliver(deliveries = [...this.deliveries]) {
+  /** Delivers again the given responses, as a duplicate or late delivery. */
+  async redeliver(deliveries: Delivery[]) {
     for (const { jobId, response } of deliveries)
       await workshop().leagueResponse(jobId, structuredClone(response));
   }
@@ -241,81 +301,153 @@ export class Timeline {
   /** What the step left behind, in a stable order. */
   async snapshot(step: string): Promise<Snapshot> {
     const shop = await runInDurableObject(workshop(), (_, state) => {
-      const jobs = state.storage.sql
-        .exec<JobRow>(
-          "SELECT id, kind, payload, due_at, cls, state, request_key FROM league_jobs ORDER BY id",
-        )
-        .toArray()
-        .map((row) => ({
-          ...row,
-          payload: JSON.parse(row.payload) as unknown,
-        }));
-      // Game ids are random: the snapshot names a game by its league reference instead.
-      const ids = state.storage.sql
+      const sql = state.storage.sql;
+      const all = (query: string) =>
+        sql
+          .exec(query)
+          .toArray()
+          .map((row) => plain(row as Row));
+      const exists = (table: string) =>
+        sql
+          .exec(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            table,
+          )
+          .toArray().length > 0;
+      const jobs = all(
+        "SELECT id, team_id, kind, payload, due_at, cls, state, request_key, attempts, last_error, requested_by FROM league_jobs ORDER BY id",
+      ).map((row) => ({ ...row, payload: JSON.parse(String(row.payload)) }));
+      // Game ids are random: a game is named by its league reference and its place among the games with that reference.
+      const games = sql
         .exec<{ id: string; game_ref: string | null }>(
-          "SELECT id, game_ref FROM games",
+          "SELECT id, game_ref FROM games ORDER BY rowid",
         )
         .toArray();
+      const domain: Record<string, Row[]> = {};
+      for (const [table, order] of DOMAIN_TABLES)
+        if (exists(table))
+          domain[table] = all(`SELECT * FROM ${table} ORDER BY ${order}`);
+      domain.logo_images = all(
+        "SELECT hash, content_type, length(bytes) AS bytes, created_at FROM logo_images ORDER BY hash",
+      );
+      const core = { storage: state.storage } as Core;
+      const alerts = sql
+        .exec<Post>("SELECT * FROM posts WHERE module = 'team' ORDER BY id")
+        .toArray()
+        .map((post) => ({
+          id: post.id,
+          kind: post.kind,
+          channel_id: post.channel_id,
+          subject: (post as unknown as Row).subject,
+          active: post.active,
+          publish_at: post.publish_at,
+          expires_at: post.expires_at,
+          message_id: post.message_id,
+          published_revision: post.published_revision,
+          attempts: post.attempts,
+          message:
+            post.kind === "league-alert"
+              ? leagueAlert.render(core, post)
+              : null,
+        }));
       const kv: Record<string, unknown> = {};
-      for (const prefix of KV_PREFIXES)
-        for (const [key, value] of state.storage.kv.list({ prefix }))
-          kv[key] = prefix === "sheet-pages:" ? stagedHashes(value) : value;
-      return { jobs, ids, kv: Object.fromEntries(Object.entries(kv).sort()) };
+      for (const [key, value] of state.storage.kv.list())
+        if (key.startsWith("league") || key.startsWith("sheet-pages:"))
+          kv[key] = value;
+      return { jobs, games, domain, alerts, kv };
     });
     const feed = await runInDurableObject(feedStub(), (_, state) => {
       const sql = state.storage.sql;
+      const all = (query: string) =>
+        sql
+          .exec(query)
+          .toArray()
+          .map((row) => plain(row as Row));
+      const kv: Record<string, unknown> = {};
+      for (const [key, value] of state.storage.kv.list()) kv[key] = value;
       return {
-        queue: sql
-          .exec<{
-            key: string;
-            job_id: string;
-            cls: number;
-            due_at: number;
-            held: number;
-          }>(
-            "SELECT key, job_id, cls, due_at, held FROM queue ORDER BY key, job_id",
-          )
-          .toArray(),
-        responses: sql
-          .exec<{ key: string; status: number }>(
-            "SELECT key, status FROM responses ORDER BY key",
-          )
-          .toArray(),
-        deliveries: sql
-          .exec<{ n: number }>("SELECT COUNT(*) n FROM deliveries")
-          .one().n,
-        sent: sql
-          .exec<{ n: number }>("SELECT COALESCE(SUM(count), 0) n FROM budget")
-          .one().n,
+        kv,
+        queue: all(
+          "SELECT guild_id, key, job_id, request, cls, due_at, enqueued_at, held FROM queue ORDER BY key, job_id",
+        ).map((row) => ({ ...row, request: JSON.parse(String(row.request)) })),
+        responses: all(
+          "SELECT key, url, status, etag, last_modified, length(body) AS body_bytes, body_hash, fetched_at, expires_at FROM responses ORDER BY key",
+        ),
+        deliveries: all(
+          "SELECT guild_id, job_id, key, response, next_attempt, attempts FROM deliveries ORDER BY job_id, key",
+        ).map(({ response, ...row }) => ({
+          ...row,
+          response: summarize(JSON.parse(String(response))),
+        })),
+        budget: all("SELECT * FROM budget ORDER BY day, guild_id, cls"),
+        reserves: all("SELECT * FROM reserves ORDER BY 1, 2"),
+        servers: all("SELECT * FROM servers ORDER BY 1"),
       };
     });
+    const alarms = {
+      shop: iso(await alarmOf(workshop())),
+      feed: iso(await alarmOf(feedStub())),
+    };
     const fetched = this.site.drain();
+    const unrouted = this.site.unrouted;
+    this.site.unrouted = [];
+    const discord = this.site.discord.slice(this.discordSeen);
+    this.discordSeen = this.site.discord.length;
+    const delivered = this.deliveries
+      .slice(this.deliveredSeen)
+      .map(({ jobId, response }) => ({
+        jobId,
+        response: summarize(response as unknown as Row),
+      }));
+    this.deliveredSeen = this.deliveries.length;
     let text = JSON.stringify({
       step,
       now: new Date(Date.now()).toISOString(),
+      alarms,
       jobs: shop.jobs,
-      kv: shop.kv,
-      feed: { ...feed, robots: this.site.robots, fetched },
+      kv: sortKeys(shop.kv),
+      domain: shop.domain,
+      alerts: shop.alerts,
+      discord,
+      feed: {
+        ...feed,
+        delivered,
+        kv: sortKeys(feed.kv),
+        robots: this.site.robots,
+        fetched,
+        unrouted,
+      },
     });
-    for (const { id, game_ref } of shop.ids)
-      text = text.replaceAll(id, `game-${game_ref ?? "local"}`);
-    const result = JSON.parse(text) as Snapshot;
-    result.jobs.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    result.feed.queue.sort((a, b) =>
-      `${a.key}${a.job_id}` < `${b.key}${b.job_id}` ? -1 : 1,
-    );
-    result.kv = Object.fromEntries(Object.entries(result.kv).sort());
-    return result;
+    const seen = new Map<string, number>();
+    for (const { id, game_ref } of shop.games) {
+      const ref = game_ref ?? "local";
+      const n = (seen.get(ref) ?? 0) + 1;
+      seen.set(ref, n);
+      text = text.replaceAll(id, `game-${ref}#${n}`);
+    }
+    // Any other random id: named by where it first shows, after the rows are in a stable order.
+    const others = new Map<string, string>();
+    text = text.replace(UUID, (id) => {
+      if (!others.has(id)) others.set(id, `id-${others.size + 1}`);
+      return others.get(id) as string;
+    });
+    return JSON.parse(text) as Snapshot;
   }
 }
 
-/** The staged pages of a game as the hashes of their bodies: the pages themselves are large and parsed. */
-function stagedHashes(value: unknown) {
-  const staged = value as Record<string, { hash: string } | undefined>;
-  return Object.fromEntries(
-    Object.entries(staged).map(([name, page]) => [name, page?.hash ?? null]),
-  );
+/** A delivered response without its body: the body is the fixture page, and its hash names it. */
+function summarize(response: Row): Row {
+  const { body, ...rest } = response;
+  return {
+    ...rest,
+    body: typeof body === "string" ? { chars: body.length } : (body ?? null),
+  };
 }
+
+const sortKeys = (record: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
 
 /** A snapshot as the committed fixture holds it. */
 export const printed = (snapshot: Snapshot) =>

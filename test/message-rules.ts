@@ -170,7 +170,12 @@ export function messageViolations(message: unknown): string[] {
     if (heading)
       for (const match of line.matchAll(CUSTOM_EMOJI)) {
         const key = tableName(/:(\d+)>/.exec(match[0])?.[1] ?? "");
-        if (key !== undefined && !STATUS_EMOJI.test(key))
+        if (
+          key !== undefined &&
+          !STATUS_EMOJI.test(key) &&
+          // A recovered sync alert: its status is the sync, back, which the message says in words.
+          !(key === "sync" && all.includes("League sync is back"))
+        )
           found.push(`heading emoji that is not a status: ${line}`);
       }
     // A team's mark heads a message or sits in a title only to tell teams apart in a list of several.
