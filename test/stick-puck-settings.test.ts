@@ -34,6 +34,7 @@ import {
   channelId,
   guildId,
   nextId,
+  sessionCookie,
   verifyStored,
   workshop,
 } from "./helpers";
@@ -497,7 +498,17 @@ describe("what a save starts", () => {
         {
           method: "POST",
           headers: {
-            Cookie: `sharpen_session=${await signCookie({ id: who, name: "Someone", csrf, expires: Date.now() + 600000 }, secret)}`,
+            Cookie: sessionCookie(
+              await signCookie(
+                {
+                  id: who,
+                  name: "Someone",
+                  csrf,
+                  expires: Date.now() + 600000,
+                },
+                secret,
+              ),
+            ),
             "X-Sharpen-Guild": guildId,
             Origin: "https://sharpen.example",
             "X-CSRF-Token": csrf,
@@ -591,7 +602,8 @@ describe("what a save starts", () => {
     vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
     const sessions = RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
     const base = sessions.find((x) => x.rinkId === "snoking-renton") as Session;
-    const huge = Array.from({ length: 120 }, (_, i) => ({
+    // Enough sessions on one day to break the message limits; each more only adds layout time.
+    const huge = Array.from({ length: 90 }, (_, i) => ({
       ...base,
       ref: `huge-${i}`,
     }));

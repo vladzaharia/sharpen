@@ -2681,7 +2681,7 @@ try {
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     await page
-      .getByRole("region", { name: /^[A-Z][a-z]+ \d{4}$/ })
+      .getByRole("list", { name: /^[A-Z][a-z]+ \d{4}$/ })
       .first()
       .waitFor();
     assert.equal(
@@ -2691,15 +2691,9 @@ try {
         .then((t) => t.trim()),
       "Games",
     );
-    assert.equal(
-      (await page.getByRole("columnheader", { name: "Team" }).count()) > 0,
-      true,
-    );
-    // A missing logo shows nothing: no placeholder shield.
-    assert.equal(
-      await page.locator(".logo-placeholder, .team-logo svg").count(),
-      0,
-    );
+    assert.equal((await page.locator(".game-row__team").count()) > 0, true);
+    // A missing logo shows the Crest's initial plate.
+    assert.equal((await page.locator(".game-row .crest").count()) > 0, true);
     assert.equal(await page.locator(".row--next").count(), 1);
     assert.equal(await page.getByText("Postponed", { exact: true }).count(), 1);
     assert.equal(
@@ -2714,10 +2708,7 @@ try {
     await screenshot("games");
     await page.getByRole("combobox", { name: "Team", exact: true }).click();
     await page.getByRole("option", { name: team.name }).click();
-    assert.equal(
-      await page.getByRole("columnheader", { name: "Team" }).count(),
-      0,
-    );
+    assert.equal(await page.locator(".game-row__team").count(), 0);
     assert.equal(await page.locator(".row--next").count(), 1);
     const upcomingButton = page.getByRole("button", {
       name: "Upcoming",
@@ -2739,7 +2730,7 @@ try {
     await upcomingButton.click();
     assert.equal(await page.locator(".row--next").count(), 1);
     await page.getByRole("searchbox", { name: "Search" }).fill("orcas");
-    assert.equal(await page.locator("tbody tr").count(), 1);
+    assert.equal(await page.locator(".game-row").count(), 1);
     await screenshot("games-filtered");
     await page.getByRole("searchbox", { name: "Search" }).fill("zzz");
     await page.getByText("No games.").waitFor();

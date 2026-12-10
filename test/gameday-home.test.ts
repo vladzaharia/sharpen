@@ -11,7 +11,7 @@ import {
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
-import { guildId, teamsOff, userId, workshop } from "./helpers";
+import { guildId, sessionCookie, teamsOff, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -490,7 +490,12 @@ describe("/api/gameday/home and /players: who may open which team", () => {
   };
   let roles: string[] = [];
   const call = async (path: string, body?: Record<string, unknown>) => {
-    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+    const cookie = sessionCookie(
+      await signCookie(
+        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+        "test-session-secret-at-least-32-characters",
+      ),
+    );
     const join = path.includes("?") ? "&" : "?";
     return SELF.fetch(`https://sharpen.example${path}${join}guild=${guildId}`, {
       method: body ? "POST" : "GET",
