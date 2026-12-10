@@ -11,6 +11,14 @@ export default {
     }
     return JSON.stringify(doc);
   },
+  page: (n, of) => {
+    const doc = krakenDoc();
+    return JSON.stringify({
+      ...doc,
+      data: doc.data.filter((_, i) => i % of === n - 1),
+      meta: { page: { "current-page": n, "last-page": of } },
+    });
+  },
   reshaped: {
     "a required field removed": () => {
       const { data: _data, ...rest } = krakenDoc();
