@@ -190,7 +190,7 @@ function TeamView({ view }: { view: string }) {
     );
   if (list.data && !team)
     return frame(<Empty action={<ToHome />}>No teams.</Empty>);
-  if (!View || !list.data || !team) return frame(<Pending />);
+  if (!View || !list.data || !team) return frame(<Pending page />);
   return frame(
     <View team={team} guild={guild} today={list.data} />,
     loaded.data?.title,
@@ -521,7 +521,7 @@ function GameScreen({ id }: { id: string }) {
               />
             )
           ) : (
-            <Pending />
+            <Pending page />
           )}
         </Page>
       </HomeFrame>

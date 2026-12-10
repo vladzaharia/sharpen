@@ -656,6 +656,7 @@ const GAME_DEPENDENTS = [
   "discipline_events",
   "penalties",
   "gameday_dms",
+  "game_rink_events",
   "game_duties",
 ];
 export const tableExists = (sql: Sql, name: string) =>
@@ -1014,6 +1015,15 @@ export function readGame(
   };
 }
 
+/** The games whose Discord post failed: tried at least once and not yet posted. The Games page and the Overview both read it, so they agree. */
+export function failedGamePosts(sql: Sql): { id: string }[] {
+  return sql
+    .exec<{ id: string }>(
+      "SELECT DISTINCT substr(id, 6, 36) AS id FROM posts WHERE module = 'team' AND id LIKE 'game:%' AND message_id IS NULL AND active = 1 AND attempts > 0",
+    )
+    .toArray();
+}
+
 /** `/api/team/games` for the Games page: the games with what the list shows beside each, the teams the caller reads and the seasons. */
 export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
   const games = listGames(sql, who, now, filter);
@@ -1036,14 +1046,7 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
     for (const row of rows) problems.set(row.id, problem);
   };
   if (ids.length) {
-    mark(
-      sql
-        .exec<{ id: string }>(
-          "SELECT DISTINCT substr(id, 6, 36) AS id FROM posts WHERE module = 'team' AND id LIKE 'game:%' AND message_id IS NULL AND active = 1 AND attempts > 0",
-        )
-        .toArray(),
-      "failed",
-    );
+    mark(failedGamePosts(sql), "failed");
     mark(
       sql
         .exec<{ id: string }>(

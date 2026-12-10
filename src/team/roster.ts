@@ -435,7 +435,18 @@ function generate(
     current.flatMap((s) => (s.personId ? [[s.personId, s.slot] as const] : [])),
   );
   const method = methodIn(generator);
-  const version = method ? modelVersion(sql, game.team_id) : 0;
+  const version = (() => {
+    if (!method) return 0;
+    try {
+      return modelVersion(sql, game.team_id);
+    } catch {
+      // The model could not be read: the plain ranked lineup stands. The log names the game only.
+      console.error(
+        JSON.stringify({ event: "lineup_rebuild_failed", gameId: game.id }),
+      );
+      return 0;
+    }
+  })();
   const hash = inputHash(
     generator,
     game.id,
@@ -985,12 +996,19 @@ export function moveSlot(
 }
 
 /**
- * The team chose a method while looking at this game: its draft takes the method as it stands now and rebuilds, keeping
- * its locks. A published lineup, and a game with no draft yet, are left alone.
+ * The team chose a method while looking at this game: its working slots take the method as it stands now and rebuild,
+ * keeping their locks. On a published lineup what players were told stays as published, and the rebuild waits as edits
+ * for Update lineup. A game with no roster yet is left alone.
  */
 export function adoptMethod(sql: Sql, gameId: string, now: number) {
   const roster = readRoster(sql, gameId);
-  if (roster?.state !== "draft") return;
+  if (!roster) return;
+  // A draft already built with the team's method has nothing to take: the same choice again rebuilds nothing.
+  if (
+    rosterGenerator(sql, gameId) ===
+    generatorOf(methodOf(sql, findGame(sql, gameId).team_id))
+  )
+    return;
   rebuild(sql, gameId, () => {
     const game = findGame(sql, gameId);
     const generator = generatorOf(methodOf(sql, game.team_id));

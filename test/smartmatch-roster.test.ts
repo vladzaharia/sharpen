@@ -1,5 +1,5 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { answer } from "../src/team/availability";
 import { cardMessage } from "../src/team/card";
@@ -10,12 +10,16 @@ import { cardPostId } from "../src/team/posts";
 import {
   ensureRoster,
   overMaximum,
+  publishRoster,
   type Roster,
   readRoster,
   rebuildRoster,
+  stagedChanges,
 } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
+import { MODEL_FORMAT } from "../src/team/smartmatch/store";
 import { guildId, workshop } from "./helpers";
+import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -184,8 +188,9 @@ const model = (
           mu,
         );
     sql.exec(
-      "INSERT INTO lineup_model (team_id, version, content_hash, computed_at) VALUES (?, 1, 'x', 0) ON CONFLICT (team_id) DO UPDATE SET version = version + 1",
+      "INSERT INTO lineup_model (team_id, version, content_hash, computed_at) VALUES (?, 1, ?, 0) ON CONFLICT (team_id) DO UPDATE SET version = version + 1",
       teamId,
+      `${MODEL_FORMAT}:x`,
     );
   });
 const roster = (gameId: string) => inServer((sql) => readRoster(sql, gameId));
@@ -656,17 +661,84 @@ describe("a game takes the method", () => {
     expect(await generatorOf(b)).toBe("traditional-1");
   });
 
-  it("a published lineup is not touched", async () => {
-    await seed();
-    const g = await game();
-    await team(g);
-    await inServer((sql) =>
-      sql.exec("UPDATE rosters SET state = 'published' WHERE game_id = ?", g),
-    );
-    const before = await roster(g);
-    await ok(setMethod(skater, "traditional", g));
-    expect(await roster(g)).toEqual(before);
-    expect(await generatorOf(g)).toBe("smartmatch-1");
+  describe("on a published lineup", () => {
+    /** A game with a Captain's lock, published as it stands. */
+    async function published() {
+      await seed();
+      const g = await game();
+      await team(g);
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE roster_slots SET locked = 1, source = 'ca' WHERE game_id = ? AND slot = 'L2W2'",
+          g,
+        ),
+      );
+      await inServer((sql) => {
+        const r = readRoster(sql, g) as Roster;
+        publishRoster(sql, g, "cap", r.revision, nowSeconds());
+      });
+      return g;
+    }
+
+    it("leaves what players were told as it is and stages the rebuild with the locks unmoved", async () => {
+      const g = await published();
+      const before = (await roster(g)) as Roster;
+      expect(before.state).toBe("published");
+      expect(stagedChanges(before)).toBe(0);
+      await ok(setMethod(skater, "traditional", g));
+      const after = (await roster(g)) as Roster;
+      expect(after.state).toBe("published");
+      expect(after.publishedSlots).toEqual(before.publishedSlots);
+      expect(after.publishedOut).toEqual(before.publishedOut);
+      expect(await generatorOf(g)).toBe("traditional-1");
+      expect(grid(after).L2W2).toBe(grid(before).L2W2);
+      expect(after.slots.find((s) => s.slot === "L2W2")?.locked).toBe(true);
+      expect(after.revision).toBe(before.revision + 1);
+      // The Captain's read: the rebuild is edits since the last publish.
+      expect(grid(after)).not.toEqual(grid(before));
+      expect(stagedChanges(after)).toBeGreaterThan(0);
+    });
+
+    it("a game that has started changes nothing", async () => {
+      const g = await published();
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+          nowSeconds() - 60,
+          nowSeconds() + 3600,
+          g,
+        ),
+      );
+      const before = await roster(g);
+      await ok(setMethod(skater, "traditional", g));
+      expect(await roster(g)).toEqual(before);
+      expect(await generatorOf(g)).toBe("smartmatch-1");
+    });
+
+    it("the same choice twice rebuilds nothing, and a duplicate delivery of the request changes nothing twice", async () => {
+      const g = await published();
+      const opId = crypto.randomUUID();
+      const first = await ok(setMethod(skater, "traditional", g, opId));
+      const staged = (await roster(g)) as Roster;
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE roster_slots SET person_id = NULL WHERE game_id = ? AND slot = 'L1C'",
+          g,
+        ),
+      );
+      const edited = (await roster(g)) as Roster;
+      expect(await ok(setMethod(skater, "traditional", g, opId))).toEqual(
+        first,
+      );
+      await evictDurableObject(workshop());
+      expect(await ok(setMethod(skater, "traditional", g, opId))).toEqual(
+        first,
+      );
+      expect((await ok(setMethod(alt, "traditional", g))).changed).toBe(false);
+      expect(await roster(g)).toEqual(edited);
+      expect(edited.revision).toBe(staged.revision);
+      expect(await audits()).toHaveLength(1);
+    });
   });
 
   it("a locked person placed twice is placed once, in the first slot", async () => {
@@ -702,9 +774,12 @@ describe("a game takes the method", () => {
     expect(await ok(setMethod(skater, "traditional", g, opId))).toEqual(first);
     expect(await audits()).toHaveLength(1);
     expect((await roster(g))?.revision).toBe(revision);
-    // A new request for the method already in force records and rebuilds nothing.
+    // A new request for the method already in force records and rebuilds nothing, whatever the draft was moved to.
+    await swap(g, "L1C", "L2C");
+    const moved = grid(await roster(g));
     const again = await ok(setMethod(alt, "traditional", g));
     expect(again.changed).toBe(false);
+    expect(grid(await roster(g))).toEqual(moved);
     expect(await audits()).toHaveLength(1);
     expect((await roster(g))?.revision).toBe(revision);
     expect(await audits()).toEqual([
@@ -747,11 +822,10 @@ describe("a sub or guest who accepted a seat", () => {
     own: Ranks,
     ask: { kind: "skater" | "goalie"; position: string | null } | null,
     withGoalie = true,
+    bench: Ranks[] = [C, W, C, W, C, W, C, W, D, D],
   ) {
     const g = await game();
-    const regulars = await roster3(
-      ...[C, W, C, W, C, W, C, W, D, D, ...(withGoalie ? [G] : [])],
-    );
+    const regulars = await roster3(...bench, ...(withGoalie ? [G] : []));
     const [sub] = (await roster3(own)) as [string];
     if (ask) {
       const id = `ask${++games}`;
@@ -793,7 +867,18 @@ describe("a sub or guest who accepted a seat", () => {
 
   it("then forward when they ranked nothing", async () => {
     await seed();
-    const found = await seated({}, { kind: "skater", position: null });
+    // Five forwards and four defenders: the sub fills the last of the ten places, so no tie-break leaves them out.
+    const found = await seated({}, { kind: "skater", position: null }, true, [
+      C,
+      W,
+      C,
+      W,
+      C,
+      D,
+      D,
+      D,
+      D,
+    ]);
     expect(["C", "W"]).toContain(found.position);
   });
 
@@ -811,5 +896,81 @@ describe("a sub or guest who accepted a seat", () => {
     await seed();
     const found = await seated({ D: 1 }, null);
     expect(found).toMatchObject({ position: "D", rank: 1 });
+  });
+});
+
+describe("a model or a draft that cannot be used", () => {
+  it("a draft that fails leaves the others to be drafted, and logs the game only", async () => {
+    expectLogs("lineup_draft_failed");
+    await seed();
+    const broken = await game("t1", nowSeconds() + 2 * 3600);
+    const fine = await game("t1", nowSeconds() + 3 * 3600);
+    await roster3(C, W);
+    await inServer((sql) =>
+      sql.exec(
+        `CREATE TRIGGER no_draft BEFORE INSERT ON rosters WHEN NEW.game_id = '${broken}' BEGIN SELECT RAISE(ABORT, 'secret detail'); END`,
+      ),
+    );
+    expect(
+      await inServer((_sql, core) => draftLineups(core, nowSeconds())),
+    ).toBe(1);
+    expect(await roster(broken)).toBeNull();
+    expect((await roster(fine))?.state).toBe("draft");
+    const lines = vi
+      .spyOn(console, "error")
+      .mock.calls.map((c) => String(c[0]))
+      .filter((line) => line.includes("lineup_draft_failed"));
+    expect(lines.map((line) => JSON.parse(line))).toEqual([
+      { event: "lineup_draft_failed", gameId: broken },
+    ]);
+  });
+
+  it("a model stored in an older format is not read: the draft's input is the one it has with no model", async () => {
+    await seed();
+    const g = await game();
+    await team(g);
+    // The cache key carries the model version the draft was built on: 0 for a team with no model.
+    const key = () =>
+      inServer((sql) => {
+        const r = readRoster(sql, g) as Roster;
+        rebuildRoster(sql, g, "cap", r.revision, nowSeconds());
+        return (readRoster(sql, g) as Roster).inputHash;
+      });
+    const withModel = await key();
+    // What an earlier release stored: a hash with no format in front.
+    await inServer((sql) =>
+      sql.exec("UPDATE lineup_model SET content_hash = 'old'"),
+    );
+    const stale = await key();
+    await inServer((sql) => sql.exec("DELETE FROM lineup_model"));
+    const none = await key();
+    expect(stale).toBe(none);
+    expect(withModel).not.toBe(none);
+  });
+
+  it("a model that cannot be read leaves a lineup built without it and a log of fixed text", async () => {
+    expectLogs("lineup_rebuild_failed");
+    await seed();
+    const g = await game();
+    const t = await team(g);
+    await inServer((sql) => sql.exec("DROP TABLE lineup_model"));
+    const [late] = (await roster3(C)) as [string];
+    await reply(g, late, "in");
+    expect(Object.values(grid(await roster(g)))).toContain(late);
+    expect((await roster(g))?.needsReview ?? []).not.toContain(
+      "Lineup not updated",
+    );
+    const lines = vi
+      .spyOn(console, "error")
+      .mock.calls.map((c) => String(c[0]))
+      .filter((line) => line.includes("lineup_rebuild_failed"));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines)
+      expect(JSON.parse(line)).toEqual({
+        event: "lineup_rebuild_failed",
+        gameId: g,
+      });
+    expect(lines.join()).not.toMatch(/lineup_model|no such/);
+    expect(t.f.length).toBe(8);
   });
 });

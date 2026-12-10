@@ -37,6 +37,7 @@ import {
   pairs,
   passesPerBlade,
   REQUEST_OUT_OF_DATE,
+  RINK_UNAVAILABLE,
   SCHEDULE_REFUSED,
   SERVER_PAUSED,
   SERVER_PAUSED_OPEN,
@@ -381,6 +382,7 @@ import {
   ridesGameDay,
   withdrawMisfitOffers,
 } from "./team/offer-store";
+import { overviewGames } from "./team/overview-games";
 import { teamPage, writeRank } from "./team/page";
 import { forgetPhone, phoneDigest, setPhone } from "./team/phone";
 import {
@@ -403,6 +405,20 @@ import { importPositions } from "./team/positions-import";
 import { followChannels, quietTimes, turnOnCounts } from "./team/posts";
 import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
+import {
+  confirmRinkTeam,
+  forgetTeamRinks,
+  linkedCompanies,
+  lookupRinkTeam,
+  pickRinkGame,
+  type RinkStatus,
+  rinkFeed,
+  rinkView,
+  rinkWake,
+  settleRinks,
+  syncRinks,
+  unlinkRinkTeam,
+} from "./team/rink/link";
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
@@ -1022,6 +1038,8 @@ export class Workshop extends DurableObject<Env> {
       );
       // A maximum saved while paused moved nobody; the seats settle now.
       if (!on) this.ctx.storage.transactionSync(() => this.settleTeams());
+      // A paused server is let go at the rink feed; a resumed one is told again.
+      await this.tellRinks();
       await this.schedule();
     }
     return { suspended: on };
@@ -1050,6 +1068,7 @@ export class Workshop extends DurableObject<Env> {
     });
     if (outcome === "unknown") throw new InputError("Choose a Discord server.");
     if (outcome === "busy") return false;
+    await this.tellRinks();
     await this.schedule();
     return true;
   }
@@ -1102,11 +1121,13 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("Player not found.");
     const guildId = this.serverId();
-    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
-      { operatorId, action: "forget", guildId },
-    );
-    this.ctx.storage.transactionSync(() =>
+    // The deletion runs first; the audit row records only one that happened, naming the person by id.
+    const forgotten = this.ctx.storage.transactionSync(() =>
       forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000)),
+    );
+    if (!forgotten) throw new InputError("Nothing to forget here.");
+    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
+      { operatorId, action: "forget", guildId, detail: personId },
     );
     console.log(
       JSON.stringify({
@@ -1497,6 +1518,117 @@ export class Workshop extends DurableObject<Env> {
     payload: Record<string, unknown>,
   ): Promise<{ error: string } | { result: object }> {
     return this.teamLeagueSourceSet(actor, { ...payload, source: "none" });
+  }
+  /** The rink row of a team's page (league cadence design 4.1): managers only; the feed's state is read before the synchronous part. */
+  async teamRink(actor: Actor, teamId: string) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.manager) return null;
+    const core = this.leagueCore();
+    const status: RinkStatus = {};
+    for (const company of linkedCompanies(core, teamId))
+      try {
+        const answer = await rinkFeed(core, company)?.gamesStatus({ company });
+        if (answer) status[company] = answer;
+      } catch {
+        // The row shows no state for a company the feed cannot answer for.
+      }
+    return rinkView(core, teamId, status, Math.floor(Date.now() / 1000));
+  }
+  /** Looks a team up on its rink's schedule, confirms a candidate, unlinks it or picks a game for an event (design 4.1); managers only. Safe to send twice. */
+  async teamRinkSet(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string } | { result: object }> {
+    try {
+      this.pauseRefusal();
+      const off = this.teamOff();
+      if (off) throw new InputError(off);
+      if (
+        typeof payload.requestId !== "string" ||
+        !/^[a-f\d-]{36}$/i.test(payload.requestId)
+      )
+        throw new InputError("This request is out of date.");
+      if (!computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
+        throw new InputError("Only a manager can change this.");
+      const core = this.leagueCore();
+      const teamId = String(payload.teamId ?? "");
+      const company = String(payload.company ?? "");
+      const now = Math.floor(Date.now() / 1000);
+      let result: object;
+      if (payload.op === "look") {
+        const season =
+          typeof payload.season === "string" && payload.season
+            ? payload.season
+            : undefined;
+        if (!core.league?.guildId) throw new InputError(RINK_UNAVAILABLE);
+        const answer = await lookupRinkTeam(
+          core,
+          {
+            serverId: core.league.guildId,
+            teamId,
+            company,
+            ...(season ? { seasonHint: season } : {}),
+          },
+          now,
+        );
+        result = answer;
+      } else {
+        result = runMutation(
+          this.ctx.storage,
+          "mutations",
+          `team-rink:${actor.id}:${payload.requestId}`,
+          () => {
+            if (payload.op === "confirm")
+              return {
+                changed: confirmRinkTeam(
+                  core,
+                  {
+                    teamId,
+                    company,
+                    rinkTeamId: Number(payload.rinkTeamId),
+                    by: actor.id,
+                  },
+                  now,
+                ),
+              };
+            if (payload.op === "unlink")
+              return {
+                changed: unlinkRinkTeam(core, {
+                  teamId,
+                  ...(company ? { company } : {}),
+                }),
+              };
+            if (payload.op === "pick")
+              return {
+                changed: pickRinkGame(core, {
+                  teamId,
+                  eventId: String(payload.eventId ?? ""),
+                  gameId: String(payload.gameId ?? ""),
+                }),
+              };
+            throw new InputError("Choose what to do.");
+          },
+        );
+      }
+      // The change is committed; a feed that cannot be read now is read again at the next wake.
+      try {
+        await syncRinks(core, Date.now(), payload.op !== "look");
+      } catch (error) {
+        console.warn(
+          JSON.stringify({
+            event: "rink_sync_failed",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+      await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
   }
   private teamGamesWho(actor: Actor): Who {
     const off = this.teamOff();
@@ -2089,6 +2221,15 @@ export class Workshop extends DurableObject<Env> {
         : null,
     };
   }
+  /** `/api/team/overview-games`: the Overview's games, answers and problems. */
+  async teamOverviewGames(actor: Actor) {
+    return overviewGames(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      Math.floor(Date.now() / 1000),
+      this.settings().timeZone,
+    );
+  }
   async teamGames(actor: Actor, filter: GameFilter) {
     return listGames(
       this.ctx.storage.sql,
@@ -2503,6 +2644,7 @@ export class Workshop extends DurableObject<Env> {
       else if (payload.action === "team-delete") {
         // Before the team row goes, which takes its thread row with it; a refused delete rolls both back.
         forgetTeamThreads(this.ctx.storage, String(payload.id));
+        forgetTeamRinks(this.leagueCore(), String(payload.id));
         this.profiles.deleteTeam(String(payload.id));
       } else if (
         payload.action === "team-rank-set" ||
@@ -2616,6 +2758,7 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.batch(result.batchId),
         this.serverId(),
       );
+    if (payload.action === "team-delete") await this.tellRinks();
     try {
       await this.flushEquipment();
     } finally {
@@ -6471,6 +6614,8 @@ export class Workshop extends DurableObject<Env> {
     return {
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       settings: access.manager || access.sharpener,
+      // A manager works on the dashboard whether or not they hold a Sharpener role.
+      manager: access.manager,
       // Holds Game Day: a Captain or Alternate with no dashboard tier is sent there from a dashboard link.
       gameday: (await this.apps(actor)).apps.some(
         (app) => app.id === "gameday",
@@ -7981,8 +8126,11 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    // A paused server does no ticks and has no alarm until it is resumed.
-    if (this.suspended()) return this.ctx.storage.deleteAlarm();
+    // A paused server does no ticks; its alarm only lets the rink feed go, until that is done.
+    if (this.suspended()) {
+      await this.tellRinks();
+      return this.schedule();
+    }
     if (!this.flushing)
       this.flushing = this.deliver().finally(() => {
         this.flushing = undefined;
@@ -8014,6 +8162,8 @@ export class Workshop extends DurableObject<Env> {
         this.env.DISCORD_BOT_TOKEN,
       );
     const enabled = this.enabledModules();
+    // With Teams off or broken its tick does not run, and the rink feed is still let go.
+    if (!enabled.has("team")) await this.tellRinks();
     // Sharpening's tick runs first, so a session it adds publishes in this pass; while it is off, series and requests wait.
     const sharpening = this.modules.find(({ id }) => id === "sharpening");
     if (sharpening && enabled.has("sharpening"))
@@ -8330,9 +8480,22 @@ export class Workshop extends DurableObject<Env> {
         });
   }
   /** Teams off: the league feed refuses whatever this server still has queued (5.1), and nothing new is planned. */
+  private async tellRinks() {
+    try {
+      await settleRinks(this.leagueCore());
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          event: "rink_settle_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
   private async afterModuleSwitch(guildId: string) {
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
+    await this.tellRinks();
     await Promise.all(
       LEAGUE_SOURCE_IDS.map((source) =>
         this.env.LEAGUE_FEEDS.getByName(source)
@@ -8849,7 +9012,14 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   private async schedule(): Promise<void> {
-    if (this.suspended()) return this.ctx.storage.deleteAlarm();
+    if (this.suspended()) {
+      const wake = rinkWake({ storage: this.ctx.storage });
+      if (wake.length)
+        return this.ctx.storage.setAlarm(
+          Math.max(Date.now() + 100, Math.min(...wake)),
+        );
+      return this.ctx.storage.deleteAlarm();
+    }
     const now = Date.now();
     const times: number[] = [];
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");
@@ -8911,6 +9081,10 @@ export class Workshop extends DurableObject<Env> {
       if (enabled.has(module.id))
         for (const time of moduleWake(this.ctx.storage, module))
           times.push(Math.max(now + 100, time));
+    // The rink feed is let go while Teams is off or broken, which no module wake covers.
+    if (!enabled.has("team"))
+      for (const time of rinkWake({ storage: this.ctx.storage }))
+        times.push(Math.max(now + 100, time));
     // An overdue sweep runs now; one that threw waits for its backoff, not a spin.
     const sweep = enabled.has("team") ? teamWake(this.ctx.storage.sql) : null;
     if (sweep !== null)

@@ -224,12 +224,14 @@ export async function profileRoute(
     "/api/profiles",
     "/api/teams",
     "/api/team/overview",
+    "/api/team/overview-games",
     "/api/team/me",
     "/api/team/games",
     "/api/team/game",
     "/api/team/team",
     "/api/team/discipline",
     "/api/team/league",
+    "/api/team/rink",
     "/api/team/season",
     "/api/team/players",
     "/api/profile-action",
@@ -377,6 +379,11 @@ export async function profileRoute(
           guildId,
         });
       }
+      if (url.pathname === "/api/team/rink") {
+        const view = await workshop.teamRink(auth.actor, team ?? "");
+        if (!view) return jsonError("Only a manager can see this.", 403);
+        return Response.json({ ...view, csrf: auth.csrf, guildId });
+      }
       if (url.pathname === "/api/team/season") {
         const view = await workshop.teamSeason(
           auth.actor,
@@ -400,6 +407,8 @@ export async function profileRoute(
         });
       if (url.pathname === "/api/team/overview")
         return Response.json(await workshop.teamOverview(auth.actor));
+      if (url.pathname === "/api/team/overview-games")
+        return Response.json(await workshop.teamOverviewGames(auth.actor));
       const meta = {
         timeZone: await workshop.timeZone(),
         csrf: auth.csrf,
@@ -785,6 +794,11 @@ export async function profileRoute(
   if (url.pathname === "/api/team/upload") {
     const outcome = await workshop.teamUpload(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    return Response.json(outcome.result);
+  }
+  if (url.pathname === "/api/team/rink") {
+    const outcome = await workshop.teamRinkSet(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error);
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/gameday/action") {

@@ -1,0 +1,205 @@
+{
+  "data": [
+    {
+      "type": "events",
+      "id": "904570",
+      "attributes": {
+        "resource_id": 17,
+        "desc": "Stick & Puck (all ages)",
+        "event_type_id": "54",
+        "start": "2026-12-11T13:15:00",
+        "start_gmt": "2026-12-11T20:15:00",
+        "end": "2026-12-11T14:45:00",
+        "end_gmt": "2026-12-11T21:45:00",
+        "hteam_id": 1688,
+        "vteam_id": null,
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "1688"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "904570"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "17"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "905932",
+      "attributes": {
+        "resource_id": 19,
+        "desc": "Stick & Puck (12 & Under) ",
+        "event_type_id": "54",
+        "start": "2026-12-21T11:00:00",
+        "start_gmt": "2026-12-21T18:00:00",
+        "end": "2026-12-21T12:30:00",
+        "end_gmt": "2026-12-21T19:30:00",
+        "hteam_id": 1684,
+        "vteam_id": null,
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "1684"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "905932"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "19"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "905938",
+      "attributes": {
+        "resource_id": 19,
+        "desc": "Stick & Puck (13 & Over) ",
+        "event_type_id": "54",
+        "start": "2026-12-22T13:00:00",
+        "start_gmt": "2026-12-22T20:00:00",
+        "end": "2026-12-22T14:30:00",
+        "end_gmt": "2026-12-22T21:30:00",
+        "hteam_id": 1685,
+        "vteam_id": null,
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "1685"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "905938"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "19"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "teams",
+      "id": "1688",
+      "attributes": {
+        "name": "Stick & Puck (all ages)",
+        "facility_id": 4,
+        "season_id": 58,
+        "status": "active"
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "904570",
+      "attributes": {
+        "name": "Stick & Puck (all ages)",
+        "code": "54",
+        "registered_count": 5,
+        "remaining_registration_slots": 15,
+        "open_slots": 15,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    },
+    {
+      "type": "resources",
+      "id": "17",
+      "attributes": {
+        "name": "PIMR Rink 2",
+        "facility_id": 4
+      }
+    },
+    {
+      "type": "teams",
+      "id": "1684",
+      "attributes": {
+        "name": "Stick & Puck (Under 12)",
+        "facility_id": 3,
+        "season_id": 57,
+        "status": "active"
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "905932",
+      "attributes": {
+        "name": "Stick & Puck (12 & Under) ",
+        "code": "54",
+        "registered_count": 0,
+        "remaining_registration_slots": 20,
+        "open_slots": 20,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    },
+    {
+      "type": "resources",
+      "id": "19",
+      "attributes": {
+        "name": "Rink #2",
+        "facility_id": 3
+      }
+    },
+    {
+      "type": "teams",
+      "id": "1685",
+      "attributes": {
+        "name": "Stick & Puck (Over 13)",
+        "facility_id": 3,
+        "season_id": 57,
+        "status": "active"
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "905938",
+      "attributes": {
+        "name": "Stick & Puck (13 & Over) ",
+        "code": "54",
+        "registered_count": 0,
+        "remaining_registration_slots": 20,
+        "open_slots": 20,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    }
+  ]
+}

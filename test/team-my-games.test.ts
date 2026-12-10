@@ -169,11 +169,12 @@ describe("My games", () => {
     const unplaced = await game(nowSeconds() + 2 * DAY);
     await workshop().handle(click(`tm:me:${g}:in`));
     await workshop().handle(click(`tm:me:${unplaced}:in`));
+    // The first In drafted a lineup for the game; it is published here with the player in a seat.
     await inServer((_, sql) =>
       sql.exec(
-        "INSERT INTO rosters (game_id, state, published_slots, updated_at) VALUES (?, 'published', ?, 0)",
-        g,
+        "UPDATE rosters SET state = 'published', published_slots = ? WHERE game_id = ?",
         JSON.stringify([{ slot: "L2W1", personId: "me", rankUsed: null }]),
+        g,
       ),
     );
     const reply = text(await workshop().handle(click("tm:me:-:my-games")));

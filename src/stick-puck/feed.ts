@@ -5,7 +5,8 @@ import { budgetValue, MIN_GAP_MS } from "../team/league/feed";
 import { allowed, parseRobots, ROBOTS_AGENT } from "../team/league/robots";
 import { sha256Hex } from "../team/league/util";
 import { adapterOf, packHosts, planPack } from "./adapters";
-import { fetchSource } from "./fetch";
+import type { Credential, Handshake } from "./adapters/types";
+import { COOKIE_MAX, cookieJar, fetchSource } from "./fetch";
 import { createGamesJob, type FeedJob } from "./jobs/daysmart-games";
 import { packOf, rinkKinds, rinkSource } from "./packs/index";
 import {
@@ -42,6 +43,13 @@ export const RINK_DEFAULT_BUDGET = 450;
 const DEFAULT_BUDGET = RINK_DEFAULT_BUDGET;
 const CURSOR_TTL_MS = HOUR;
 const WINDOW_WEEKS = 8;
+/** Redirects a robots.txt read follows, across hosts (RFC 9309). */
+const ROBOTS_HOPS = 5;
+/** Redirects a handshake follows, on its own host. */
+const HANDSHAKE_HOPS = 2;
+const HANDSHAKE_HOP_TTL_MS = 10 * MINUTE;
+/** Statuses of a data response that mean the session is gone. */
+const AUTH_STATUSES = new Set([401, 403, 419, 440]);
 
 /** The adapter a stored or planned id names; throws on an id no system has. */
 const adapterFor = (id: string) => {
@@ -59,6 +67,23 @@ const refreshOf = (source: SourceConfig) => {
 };
 
 type Robots = { text: string; readAt: number };
+/** The robots.txt redirect to read next, and the redirects followed so far. */
+type RobotsHop = { url: string; hops: number };
+/** A session credential with its expiry, under kv `cred:<scope>`. */
+type StoredCredential = Credential & { expiresAt: number };
+/** The handshake page to read next after a redirect, with the cookies so far; kv `hsNext:<scope>`. */
+type HandshakeHop = {
+  url: string;
+  cookie: string;
+  hops: number;
+  expiresAt: number;
+};
+/** What a data request is sent with when its adapter opens a session. */
+type Opened = {
+  handshake: Handshake;
+  scope: string;
+  credential: StoredCredential;
+};
 type Budget = { day: string; sent: number; logged?: boolean };
 type Cursor = {
   request: SourceRequest;
@@ -68,6 +93,10 @@ type Cursor = {
   from: string;
   to: string;
   startedAt?: number;
+  /** The session was refused once and re-opened; a second refusal fails the request. Kept for the cursor's whole life. */
+  reauthed?: boolean;
+  /** A handshake just succeeded and no page has been sent since; a second one before a page goes out fails the request. */
+  shook?: boolean;
 };
 type Pair = { rinkId: string; kind: SessionKind };
 type RinkRow = {
@@ -333,6 +362,7 @@ export class RinkFeed extends DurableObject<Env> {
     const now = Date.now();
     const before = this.lastSent();
     try {
+      this.pruneSession(pack, now);
       if (!this.spent(pack, now) && before + this.gap <= now)
         await this.step(pack, now);
       this.sql.exec(
@@ -343,6 +373,30 @@ export class RinkFeed extends DurableObject<Env> {
     } finally {
       await this.arm(pack, this.lastSent() === before ? now + this.gap : 0);
     }
+  }
+
+  /** Deletes credentials and robots.txt redirects of scopes and hosts no source of the pack uses; at most once an hour. */
+  private pruneSession(pack: Pack, now: number) {
+    const prunedAt = this.kv.get<number>("prunedAt");
+    if (prunedAt !== undefined && now - prunedAt < HOUR) return;
+    this.kv.put("prunedAt", now);
+    const scopes = new Set<string>();
+    try {
+      for (const request of planPack(pack, this.range(pack, now))) {
+        const scope = adapterOf(request.adapter)?.handshake?.scope(request);
+        if (scope !== undefined) scopes.add(scope);
+      }
+    } catch {
+      // A plan that cannot be read fails on its own turn; nothing is pruned from a partial list.
+      return;
+    }
+    const hosts = new Set(
+      [...packHosts(pack).values()].flatMap((set) => [...set]),
+    );
+    for (const [key] of [...this.kv.list({ prefix: "cred:" })])
+      if (!scopes.has(key.slice("cred:".length))) this.kv.delete(key);
+    for (const [key] of [...this.kv.list({ prefix: "robotsRedirect:" })])
+      if (!hosts.has(key.slice("robotsRedirect:".length))) this.kv.delete(key);
   }
 
   private lastSent() {
@@ -429,12 +483,13 @@ export class RinkFeed extends DurableObject<Env> {
     return [...sessions, ...this.jobs.flatMap((job) => job.due(pack, now))];
   }
 
-  /** Whether a request may go out now: its host is one of its rinks' hosts and ends with the adapter's domain, and robots.txt for it is read and allows it. "stop" after a robots.txt read; "skip" after a refusal. */
+  /** Whether a request may go out now (a failure lands on `owner`, the data request a handshake page belongs to): its host is one of its rinks' hosts and ends with the adapter's domain, and robots.txt for it is read and allows it. "stop" after a robots.txt read; "skip" after a refusal. */
   private async gate(
     pack: Pack,
     request: SourceRequest,
     due: SourceRequest[],
     now: number,
+    owner: SourceRequest = request,
   ): Promise<"go" | "skip" | "stop"> {
     const url = new URL(request.url);
     const adapter = adapterFor(request.adapter);
@@ -443,7 +498,7 @@ export class RinkFeed extends DurableObject<Env> {
       (d) => url.host === d || url.host.endsWith(`.${d}`),
     );
     if (!known || !domain) {
-      this.failRequest(pack, request, "host", undefined, now);
+      this.failRequest(pack, owner, "host", undefined, now);
       return "skip";
     }
     const robots = this.kv.get<Robots>(`robots:${url.host}`);
@@ -457,7 +512,7 @@ export class RinkFeed extends DurableObject<Env> {
         url.pathname + url.search,
       )
     ) {
-      this.failRequest(pack, request, "robots", undefined, now);
+      this.failRequest(pack, owner, "robots", undefined, now);
       return "skip";
     }
     return "go";
@@ -482,7 +537,7 @@ export class RinkFeed extends DurableObject<Env> {
       )
         this.dropCursor(pending.request.key);
       if (verdict !== "go") return;
-      return this.send(pack, pending, now);
+      return this.proceed(pack, pending, [pending.request], now);
     }
     const range = this.range(pack, now);
     const due = this.groups(pack, now)
@@ -492,7 +547,7 @@ export class RinkFeed extends DurableObject<Env> {
       const verdict = await this.gate(pack, group, due, now);
       if (verdict === "stop") return;
       if (verdict === "skip") continue;
-      return this.send(
+      return this.proceed(
         pack,
         {
           request: group,
@@ -500,9 +555,149 @@ export class RinkFeed extends DurableObject<Env> {
           startedAt: now,
           ...range,
         },
+        due,
         now,
       );
     }
+  }
+
+  /** The stored credential of a scope while it is fresh; an expired one is deleted. */
+  private credential(scope: string, now: number): StoredCredential | undefined {
+    const stored = this.kv.get<StoredCredential>(`cred:${scope}`);
+    if (stored && stored.expiresAt > now) return stored;
+    if (stored) this.kv.delete(`cred:${scope}`);
+    return undefined;
+  }
+
+  /** The request's data step, or the handshake step that comes first when its adapter opens a session and no fresh credential is stored. */
+  private async proceed(
+    pack: Pack,
+    cursor: Cursor,
+    due: SourceRequest[],
+    now: number,
+  ): Promise<void> {
+    const handshake = adapterFor(cursor.request.adapter).handshake;
+    if (!handshake) return this.send(pack, cursor, now);
+    let scope: string;
+    try {
+      scope = handshake.scope(cursor.request);
+    } catch {
+      this.dropCursor(cursor.request.key);
+      return this.failRequest(
+        pack,
+        cursor.request,
+        "unreadable",
+        undefined,
+        now,
+      );
+    }
+    const credential = this.credential(scope, now);
+    if (!credential) {
+      if (cursor.shook) {
+        this.dropCursor(cursor.request.key);
+        return this.failRequest(
+          pack,
+          cursor.request,
+          "session expired",
+          undefined,
+          now,
+        );
+      }
+      return this.shake(pack, cursor, handshake, scope, due, now);
+    }
+    return this.send(pack, cursor, now, { handshake, scope, credential });
+  }
+
+  /** One handshake request: the page that opens the session, or the next hop of its redirects. Stores the credential; a failure fails the data request with "session <reason>". */
+  private async shake(
+    pack: Pack,
+    cursor: Cursor,
+    handshake: Handshake,
+    scope: string,
+    due: SourceRequest[],
+    now: number,
+  ): Promise<void> {
+    const fail = (reason: string, retryAfterMs?: number) => {
+      this.kv.delete(`hsNext:${scope}`);
+      this.dropCursor(cursor.request.key);
+      this.failRequest(pack, cursor.request, reason, retryAfterMs, now);
+    };
+    const failed = (reason: string, retryAfterMs?: number) =>
+      fail(`session ${reason}`, retryAfterMs);
+    const hop = this.kv.get<HandshakeHop>(`hsNext:${scope}`);
+    if (hop && hop.expiresAt <= now) return failed("redirect");
+    let page: SourceRequest;
+    try {
+      page = handshake.request(cursor.request);
+    } catch {
+      return failed("unreadable");
+    }
+    // A hop is a plain GET of the redirect target: no body, the first request's headers and the cookies so far.
+    const { body: _body, ...plain } = page;
+    const request: SourceRequest = hop
+      ? {
+          ...plain,
+          method: "GET",
+          url: hop.url,
+          headers: { ...page.headers, cookie: hop.cookie },
+        }
+      : page;
+    if (new URL(request.url).host !== new URL(cursor.request.url).host)
+      return fail("host");
+    const verdict = await this.gate(pack, request, due, now, cursor.request);
+    if (
+      verdict === "skip" ||
+      (verdict === "stop" &&
+        this.kv.get<Robots>(`robots:${new URL(request.url).host}`)?.readAt !==
+          now)
+    )
+      this.dropCursor(cursor.request.key);
+    if (verdict !== "go") return;
+    const url = new URL(request.url);
+    this.count(pack, now, url.host);
+    const result = await fetchSource({
+      ...request,
+      credentialed: hop !== undefined,
+    });
+    const cookie = cookieJar(hop?.cookie ?? "", result.setCookie ?? [], now);
+    if (!result.ok) {
+      if (result.location && (result.status ?? 0) < 400) {
+        const target = this.redirectTarget(url, result.location, true);
+        const hops = (hop?.hops ?? 0) + 1;
+        if (!target || hops > HANDSHAKE_HOPS || cookie.length > COOKIE_MAX)
+          return failed("redirect");
+        this.kv.put<HandshakeHop>(`hsNext:${scope}`, {
+          url: target,
+          cookie,
+          hops,
+          expiresAt: now + HANDSHAKE_HOP_TTL_MS,
+        });
+        return;
+      }
+      return failed(result.reason, result.retryAfterMs);
+    }
+    let token: string | null;
+    try {
+      token = handshake.read({
+        status: 200,
+        setCookie: result.setCookie ?? [],
+        body: result.body,
+      }).token;
+    } catch {
+      return failed("unreadable");
+    }
+    if (cookie.length > COOKIE_MAX) return failed("unreadable");
+    this.kv.delete(`hsNext:${scope}`);
+    this.kv.put<StoredCredential>(`cred:${scope}`, {
+      cookie,
+      token,
+      at: now,
+      expiresAt: now + handshake.ttlMs,
+    });
+    this.kv.put<Cursor>(`cursor:${cursor.request.key}`, {
+      ...cursor,
+      shook: true,
+    });
   }
 
   private row({ rinkId, kind }: Pair): RinkRow {
@@ -522,11 +717,13 @@ export class RinkFeed extends DurableObject<Env> {
     now: number,
   ): Promise<void> {
     this.count(pack, now, url.host);
-    const followed = this.kv.get<string>(`robotsRedirect:${url.host}`);
+    const stored = this.kv.get<RobotsHop>(`robotsRedirect:${url.host}`);
+    const followed = typeof stored === "object" ? stored : undefined;
     this.kv.delete(`robotsRedirect:${url.host}`);
+    const from = followed?.url ?? `${url.origin}/robots.txt`;
     const result = await fetchSource({
       method: "GET",
-      url: followed ?? `${url.origin}/robots.txt`,
+      url: from,
       maxBytes: 500_000,
     });
     if (result.ok) {
@@ -537,12 +734,16 @@ export class RinkFeed extends DurableObject<Env> {
       return;
     }
     if (result.location) {
-      const target = this.sameHost(url, result.location);
-      if (target && !followed) {
-        this.kv.put(`robotsRedirect:${url.host}`, target);
+      const target = this.redirectTarget(new URL(from), result.location, false);
+      const hops = (followed?.hops ?? 0) + 1;
+      if (target && hops <= ROBOTS_HOPS) {
+        this.kv.put<RobotsHop>(`robotsRedirect:${url.host}`, {
+          url: target,
+          hops,
+        });
         return;
       }
-      // Any other redirect blocks the host until the next robots check.
+      // A non-https redirect, a loop or more than five hops blocks the host until the next robots check.
       this.kv.put<Robots>(`robots:${url.host}`, {
         text: "User-agent: *\nDisallow: /\n",
         readAt: now,
@@ -565,12 +766,16 @@ export class RinkFeed extends DurableObject<Env> {
         );
   }
 
-  /** The redirect target when it is https on the same host, else null. */
-  private sameHost(url: URL, location: string): string | null {
+  /** The redirect target when it is https (and on the same host when `sameHost`), else null. */
+  private redirectTarget(
+    url: URL,
+    location: string,
+    sameHost: boolean,
+  ): string | null {
     try {
       const target = new URL(location, url);
       return target.protocol === "https:" &&
-        target.host === url.host &&
+        (!sameHost || target.host === url.host) &&
         !target.username &&
         !target.password
         ? target.href
@@ -580,14 +785,77 @@ export class RinkFeed extends DurableObject<Env> {
     }
   }
 
-  private async send(pack: Pack, cursor: Cursor, now: number): Promise<void> {
+  private async send(
+    pack: Pack,
+    cursor: Cursor,
+    now: number,
+    opened?: Opened,
+  ): Promise<void> {
     const key = cursor.request.key;
+    const unreadable = () => {
+      this.dropCursor(key);
+      this.failRequest(pack, cursor.request, "unreadable", undefined, now);
+    };
     const pairs = this.covered(pack, cursor.request);
+    let outgoing: Parameters<typeof fetchSource>[0];
+    try {
+      outgoing = opened
+        ? {
+            ...opened.handshake.apply(cursor.request, opened.credential),
+            credentialed: true,
+          }
+        : cursor.request;
+    } catch {
+      return unreadable();
+    }
     this.count(pack, now, new URL(cursor.request.url).host);
     const job = this.jobs.find((j) => j.owns(cursor.request));
     job?.sent(pack, cursor.request, now);
     const held = cursor.pages ?? 0;
-    const result = await fetchSource(cursor.request);
+    const result = await fetchSource(outgoing);
+    if (opened) {
+      let refused: boolean;
+      try {
+        refused = result.ok
+          ? opened.handshake.expired?.(result.body) === true
+          : result.status !== undefined &&
+            (AUTH_STATUSES.has(result.status) ||
+              (result.status >= 300 && result.status < 400));
+      } catch {
+        return unreadable();
+      }
+      if (refused) {
+        this.kv.delete(`cred:${opened.scope}`);
+        // The first refusal re-opens the session and retries this page; the second is the normal failure.
+        if (!cursor.reauthed) {
+          const { shook: _shook, ...rest } = cursor;
+          this.kv.put<Cursor>(`cursor:${key}`, { ...rest, reauthed: true });
+          return;
+        }
+        this.dropCursor(key);
+        return this.failRequest(
+          pack,
+          cursor.request,
+          "session expired",
+          undefined,
+          now,
+        );
+      }
+      const cookie = cookieJar(
+        opened.credential.cookie,
+        result.setCookie ?? [],
+        now,
+      );
+      if (cookie.length > COOKIE_MAX) {
+        this.kv.delete(`cred:${opened.scope}`);
+        return unreadable();
+      }
+      if (cookie !== opened.credential.cookie)
+        this.kv.put<StoredCredential>(`cred:${opened.scope}`, {
+          ...opened.credential,
+          cookie,
+        });
+    }
     if (!result.ok) {
       this.dropCursor(key);
       return this.failRequest(
@@ -614,8 +882,9 @@ export class RinkFeed extends DurableObject<Env> {
         if (bytes.byteLength > cursor.request.maxBytes)
           throw new Error("page too large");
         this.kv.put(`cpage:${key}:${held}`, bytes);
+        const { shook: _shook, ...rest } = cursor;
         this.kv.put<Cursor>(`cursor:${key}`, {
-          ...cursor,
+          ...rest,
           request: next,
           pages: held + 1,
         });
