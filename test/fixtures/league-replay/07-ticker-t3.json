@@ -794,7 +794,8 @@
         "updated_at": 1893528010,
         "archived_at": null,
         "forfeit_reason": null,
-        "forfeit_reason_by": null
+        "forfeit_reason_by": null,
+        "final_at": 1892517300
       },
       {
         "id": "game-53470#1",
@@ -834,12 +835,13 @@
         "roll_call_confirmed_by": null,
         "roll_call_confirmed_at": null,
         "revision": 1,
-        "gameday_revision": 4,
+        "gameday_revision": 5,
         "created_at": 1893528010,
         "updated_at": 1893640500,
         "archived_at": null,
         "forfeit_reason": null,
-        "forfeit_reason_by": null
+        "forfeit_reason_by": null,
+        "final_at": 1893640500
       },
       {
         "id": "game-57001#1",
@@ -884,7 +886,8 @@
         "updated_at": 1893640580,
         "archived_at": null,
         "forfeit_reason": null,
-        "forfeit_reason_by": null
+        "forfeit_reason_by": null,
+        "final_at": null
       }
     ],
     "game_changes": [

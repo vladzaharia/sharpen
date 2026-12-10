@@ -91,9 +91,7 @@ export function candidates(
   const modules = modulesOf(core.storage);
   const verified = verifiedChannels(core.storage);
   const column = (sql: string, ...bindings: string[]) =>
-    core.storage.sql
-      .exec<{ channel_id: string | null }>(sql, ...bindings)
-      .toArray()[0]?.channel_id ?? "";
+    channelRows(core.storage, sql, ...bindings)[0] ?? "";
   const own = (id: SlotId) => {
     const path = settingsPath(id);
     if (path) return at(settings, path);
@@ -134,10 +132,10 @@ export const verifiedChannels = (storage: Storage) =>
   new Set(storage.kv.get<string[]>(VERIFIED) ?? []);
 
 /** Rows of a module's table; none while that table is missing (its module failed to migrate). */
-const channelRows = (storage: Storage, sql: string) => {
+const channelRows = (storage: Storage, sql: string, ...bindings: string[]) => {
   try {
     return storage.sql
-      .exec<{ channel_id: string | null }>(sql)
+      .exec<{ channel_id: string | null }>(sql, ...bindings)
       .toArray()
       .map((row) => row.channel_id);
   } catch {

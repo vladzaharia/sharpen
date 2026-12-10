@@ -6,6 +6,7 @@ import {
 import { env } from "cloudflare:workers";
 import { vi } from "vitest";
 import type { Core, Module, Post } from "../../src/core/module";
+import { recordVerified } from "../../src/core/slots";
 import type { Settings } from "../../src/settings";
 import { leagueAlert } from "../../src/team/league/alerts";
 import type { LeagueFeed } from "../../src/team/league/feed";
@@ -32,7 +33,7 @@ const ORIGIN = "https://krakenhockeyleague.com";
 const WWW = "https://www.krakenhockeyleague.com";
 const DISCORD = "https://discord.com/api/v10/";
 export const TEAM = "t1";
-const ALERTS_CHANNEL = "alerts";
+const ALERTS_CHANNEL = "300000000000000001";
 
 export type Reply = {
   status?: number;
@@ -232,6 +233,7 @@ export class Timeline {
         timeZone: "America/Los_Angeles",
         team: { ...settings?.team, alertsChannelId: ALERTS_CHANNEL },
       });
+      recordVerified(state.storage, [ALERTS_CHANNEL]);
       requestReplan({ storage: state.storage } as Core, Math.floor(at / 1000));
     });
     await runInDurableObject(workshop(), (instance) =>

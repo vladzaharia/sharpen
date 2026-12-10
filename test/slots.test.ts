@@ -5,7 +5,7 @@ import {
   SELF,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import { healthReads, slotHealth } from "../src/channel-permissions";
 import { SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "../src/copy";
@@ -26,8 +26,10 @@ import {
   writeSlot,
 } from "../src/core/slots";
 import { validateSettings } from "../src/settings";
+import { stickPuckModule } from "../src/stick-puck/module";
 import { spChannel } from "../src/stick-puck/settings";
 import { createAlert } from "../src/team/league/alerts";
+import { teamModule } from "../src/team/module";
 import { validateTeamSettings } from "../src/team/settings";
 import {
   admin,
@@ -39,6 +41,17 @@ import {
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
+import { swapModule } from "./team-stub";
+
+// Both modules own slots: run on the real ones in either mode.
+let restore = () => {};
+beforeAll(() => {
+  const undo = [swapModule(teamModule), swapModule(stickPuckModule)];
+  restore = () => {
+    for (const run of undo.reverse()) run();
+  };
+});
+afterAll(() => restore());
 
 const SEND = 1n << 11n;
 const VIEW = 1n << 10n;

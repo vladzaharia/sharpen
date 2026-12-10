@@ -2920,7 +2920,8 @@
         "updated_at": 1893528010,
         "archived_at": null,
         "forfeit_reason": null,
-        "forfeit_reason_by": null
+        "forfeit_reason_by": null,
+        "final_at": 1892517300
       },
       {
         "id": "game-53470#1",
@@ -2960,12 +2961,13 @@
         "roll_call_confirmed_by": null,
         "roll_call_confirmed_at": null,
         "revision": 4,
-        "gameday_revision": 7,
+        "gameday_revision": 8,
         "created_at": 1893528010,
         "updated_at": 1894024810,
         "archived_at": null,
         "forfeit_reason": null,
-        "forfeit_reason_by": null
+        "forfeit_reason_by": null,
+        "final_at": 1893640500
       },
       {
         "id": "game-57001#1",
@@ -3010,7 +3012,8 @@
         "updated_at": 1893640580,
         "archived_at": null,
         "forfeit_reason": null,
-        "forfeit_reason_by": null
+        "forfeit_reason_by": null,
+        "final_at": null
       }
     ],
     "game_changes": [
@@ -4588,7 +4591,7 @@
     {
       "id": "league:failed:t1:1893942910",
       "kind": "league-alert",
-      "channel_id": "alerts",
+      "channel_id": "300000000000000001",
       "subject": "failed:t1",
       "active": 1,
       "publish_at": 1893945600000,
