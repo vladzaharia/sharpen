@@ -1,7 +1,14 @@
-import { SELF } from "cloudflare:test";
+import {
+  createExecutionContext,
+  env,
+  SELF,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
 import { installUrl } from "../src/channel-permissions";
+import type { Env } from "../src/env";
+import worker from "../src/index";
 import { userId } from "./helpers";
 import { outbound } from "./setup";
 
@@ -82,5 +89,27 @@ describe("the marketing page at /", () => {
     const home = await SELF.fetch(`${origin}/`);
     await home.arrayBuffer();
     expect(home.headers.get("Content-Security-Policy")).toContain("nonce-");
+  });
+
+  it("replaces a policy a non-marketing response sets itself with the strict default", async () => {
+    const ctx = createExecutionContext();
+    const page = await worker.fetch(
+      new Request(`${origin}/profile`),
+      {
+        ...env,
+        ASSETS: {
+          fetch: async () =>
+            new Response("<html></html>", {
+              headers: { "Content-Security-Policy": "default-src *" },
+            }),
+        },
+      } as unknown as Env,
+      ctx,
+    );
+    await page.arrayBuffer();
+    await waitOnExecutionContext(ctx);
+    const policy = page.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toContain("script-src 'self'");
+    expect(policy).not.toContain("default-src *");
   });
 });

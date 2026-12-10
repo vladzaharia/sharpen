@@ -138,8 +138,11 @@ describe("motion", () => {
     vi.stubGlobal("requestAnimationFrame", () => 0);
     const el = { textContent: "" };
     countRoll(el, 10, 0, motion);
+    vi.advanceTimersByTime(MOTION.countMs / 2);
     countRoll(el, 4, 0, motion);
-    vi.advanceTimersByTime(MOTION.countMs);
+    vi.advanceTimersByTime(MOTION.countMs / 2);
+    expect(el.textContent).not.toBe("10");
+    vi.advanceTimersByTime(MOTION.countMs / 2);
     expect(el.textContent).toBe("4");
     vi.unstubAllGlobals();
     vi.useRealTimers();

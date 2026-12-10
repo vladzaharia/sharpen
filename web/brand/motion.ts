@@ -65,7 +65,6 @@ export function countRoll(
   win?: Pick<Window, "matchMedia">,
 ): () => void {
   rolling.get(element)?.();
-  rolling.delete(element);
   element.textContent = String(to);
   if (prefersReducedMotion(win) || from === to) return () => {};
   const start = Date.now();
@@ -82,12 +81,12 @@ export function countRoll(
   requestAnimationFrame(step);
   const timer = setTimeout(() => {
     element.textContent = String(to);
-    rolling.delete(element);
+    if (rolling.get(element) === cancel) rolling.delete(element);
   }, MOTION.countMs);
   const cancel = () => {
     cancelled = true;
     clearTimeout(timer);
-    rolling.delete(element);
+    if (rolling.get(element) === cancel) rolling.delete(element);
   };
   rolling.set(element, cancel);
   return cancel;
