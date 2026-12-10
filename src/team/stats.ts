@@ -1,5 +1,5 @@
 import { effectiveRank, type RankRoles } from "./ranks";
-import { type Reliability, reliability } from "./reliability";
+import { type Reliability, reliability, seasonClause } from "./reliability";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -95,28 +95,12 @@ const IN_GOAL =
  */
 const LINES = `
   FROM game_player_stats gps
-  JOIN games g ON g.provider = gps.provider AND g.league_ref = gps.league_ref AND g.game_ref = gps.game_ref AND g.archived_at IS NULL
+  JOIN games g ON g.provider = gps.provider AND g.league_ref = gps.league_ref AND g.game_ref = gps.game_ref AND NOT (g.archived_at IS NOT NULL AND g.game_ref LIKE 'upload:%')
   JOIN team_league_links l ON l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref
     AND l.season_ref = g.season_ref AND l.league_team_ref = gps.league_team_ref
   JOIN league_seasons ls ON ls.provider = g.provider AND ls.league_ref = g.league_ref AND ls.season_ref = g.season_ref AND ls.started_at IS NOT NULL
   LEFT JOIN player_league_links pl ON pl.provider = gps.provider AND pl.league_ref = gps.league_ref
     AND pl.player_ref = gps.player_ref AND pl.conflict IS NULL`;
-
-/** The season key is `<provider>:<league_ref>:<season_ref>`; a league ref may hold colons. */
-function seasonClause(seasonId: string | undefined): [string, string[]] {
-  if (!seasonId) return ["", []];
-  const first = seasonId.indexOf(":");
-  const last = seasonId.lastIndexOf(":");
-  if (first < 0 || last <= first) return [" AND 0", []];
-  return [
-    " AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ?",
-    [
-      seasonId.slice(0, first),
-      seasonId.slice(first + 1, last),
-      seasonId.slice(last + 1),
-    ],
-  ];
-}
 
 type LineRow = {
   team_id: string;
@@ -220,7 +204,9 @@ export function playerStats(
       teamId,
       teamName: name ?? "",
       line: sees ? { ...rest, pim } : rest,
-      ...(sees ? { reliability: reliability(sql, personId, teamId) } : {}),
+      ...(sees
+        ? { reliability: reliability(sql, personId, teamId, options.seasonId) }
+        : {}),
     });
   }
   return { personId, teams };

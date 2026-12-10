@@ -14,7 +14,7 @@ export function afterAnswer(
   game: { id: string },
   personId: string,
   now: number,
-  joined = false,
+  joined: boolean,
 ): void {
   if (joined) joinSeat(sql, game.id, personId);
   else leaveSeat(sql, game.id, personId);

@@ -1,4 +1,5 @@
 import { InputError } from "../errors";
+import { leagueRoster } from "./league/matching";
 import { effectiveRank, type RankRoles } from "./ranks";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -25,16 +26,18 @@ function onTeams(sql: Sql, roles: RankRoles, personId: string): string[] {
   const listed = new Set(
     sql
       .exec<{ team_id: string }>(
-        "SELECT team_id FROM team_players WHERE person_id = ?",
+        "SELECT p.team_id FROM team_players p JOIN teams t ON t.id = p.team_id WHERE p.person_id = ? AND t.archived_at IS NULL",
         personId,
       )
       .toArray()
       .map((row) => row.team_id),
   );
+  const onRoster = leagueRoster(sql as SqlStorage);
   for (const { id } of sql
-    .exec<{ id: string }>("SELECT id FROM teams")
+    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
     .toArray())
-    if (effectiveRank(sql, roles, personId, id)) listed.add(id);
+    if (effectiveRank(sql, roles, personId, id, undefined, onRoster))
+      listed.add(id);
   return [...listed];
 }
 
@@ -45,8 +48,16 @@ function leadsTeamOf(
   viewerId: string,
   personId: string,
 ) {
+  const onRoster = leagueRoster(sql as SqlStorage);
   return onTeams(sql, roles, personId).some((teamId) => {
-    const rank = effectiveRank(sql, roles, viewerId, teamId);
+    const rank = effectiveRank(
+      sql,
+      roles,
+      viewerId,
+      teamId,
+      undefined,
+      onRoster,
+    );
     return rank === "captain" || rank === "alternate";
   });
 }

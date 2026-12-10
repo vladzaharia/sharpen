@@ -1,4 +1,22 @@
+import { teamMembership } from "./league/matching";
+
 type Sql = Pick<SqlStorage, "exec">;
+
+/** The season key is `<provider>:<league_ref>:<season_ref>`; a league ref may hold colons. */
+export function seasonClause(seasonId: string | undefined): [string, string[]] {
+  if (!seasonId) return ["", []];
+  const first = seasonId.indexOf(":");
+  const last = seasonId.lastIndexOf(":");
+  if (first < 0 || last <= first) return [" AND 0", []];
+  return [
+    " AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ?",
+    [
+      seasonId.slice(0, first),
+      seasonId.slice(first + 1, last),
+      seasonId.slice(last + 1),
+    ],
+  ];
+}
 
 export type Reliability = {
   /** Games answered before the start. */
@@ -20,13 +38,28 @@ export function reliability(
   sql: Sql,
   personId: string,
   teamId?: string,
+  seasonId?: string,
 ): Reliability {
+  const [season, seasonArgs] = seasonClause(seasonId);
+  const teams = (
+    teamId
+      ? [teamId]
+      : sql
+          .exec<{ id: string }>("SELECT id FROM teams")
+          .toArray()
+          .map((t) => t.id)
+  ).filter((id) =>
+    teamMembership(sql as SqlStorage, id).some(
+      (m) => m.personId === personId && (m.discord || m.league),
+    ),
+  );
   const row = sql
     .exec<Reliability>(
       `WITH asked AS (
          SELECT g.id, g.starts_at FROM games g
-         WHERE g.status = 'final' AND g.archived_at IS NULL${teamId ? " AND g.team_id = ?" : ""}
-           AND (EXISTS (SELECT 1 FROM team_players p WHERE p.team_id = g.team_id AND p.person_id = ? AND g.starts_at >= p.added_at)
+         WHERE g.status = 'final' AND NOT (g.archived_at IS NOT NULL AND g.game_ref LIKE 'upload:%')${teamId ? " AND g.team_id = ?" : ""}${season}
+           AND (g.team_id IN (${teams.map(() => "?").join(",") || "NULL"})
+             OR EXISTS (SELECT 1 FROM team_players p WHERE p.team_id = g.team_id AND p.person_id = ? AND g.starts_at >= p.added_at)
              OR EXISTS (SELECT 1 FROM availability a WHERE a.game_id = g.id AND a.person_id = ?))
        )
        SELECT
@@ -37,6 +70,8 @@ export function reliability(
          COALESCE(SUM(EXISTS (SELECT 1 FROM attendance t WHERE t.game_id = asked.id AND t.person_id = ? AND t.status IN ('here','late','no_show'))), 0) AS played
        FROM asked`,
       ...(teamId ? [teamId] : []),
+      ...seasonArgs,
+      ...teams,
       personId,
       personId,
       personId,

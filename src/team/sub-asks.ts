@@ -6,12 +6,14 @@ import { type Answerer, answer, answersOpen } from "./availability";
 import { teamMembership } from "./league/matching";
 import type { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
+import { opponentMembers, teamSubs } from "./subs";
 import {
   ASK_STOP_BEFORE,
   askStep,
   QUIET_ASK_BEFORE,
   quietSpan,
 } from "./timing";
+import { benchCount } from "./waitlist";
 
 type Sql = SqlStorage;
 type Who = Pick<Answerer, "personId" | "rank">;
@@ -156,6 +158,12 @@ function askable(sql: Sql, gameId: string, personId: string): string | null {
     )
     .toArray()[0]?.sub_requests;
   if (pref === "off") return null;
+  const teamId = gameRow(sql, gameId)?.team_id;
+  if (
+    pref !== "any" &&
+    !(teamId && teamSubs(sql, teamId).some((sub) => sub.personId === personId))
+  )
+    return null;
   const answered = sql
     .exec(
       "SELECT 1 FROM availability WHERE game_id = ? AND person_id = ? AND status IN ('in','maybe')",
@@ -283,10 +291,13 @@ export function startAsk(
   const members = new Set(
     teamMembership(sql, game.team_id).map((m) => m.personId),
   );
+  const opponents = opponentMembers(sql, gameId);
   for (const id of ids) {
     if (!sql.exec("SELECT 1 FROM people WHERE id = ?", id).toArray().length)
       throw new InputError("Player not found.");
     if (members.has(id)) throw new InputError("That player is on this team.");
+    if (opponents.has(id))
+      throw new InputError("That player is on the other team.");
   }
   if (!answersOpen(game, now) || now >= game.starts_at - ASK_STOP_BEFORE)
     throw new InputError("Too close to the game to ask.");
@@ -369,6 +380,19 @@ export function replyAsk(
     );
     advanceAsk(sql, ask, now, quiet);
     return { state: "passed" };
+  }
+  const seat = ask.kind === "goalie" ? "goalie" : "skater";
+  const count = benchCount(sql, ask.game_id)[
+    seat === "goalie" ? "goalies" : "skaters"
+  ];
+  if (count.max !== null && count.in >= count.max) {
+    sql.exec(
+      "UPDATE sub_ask_people SET state = 'taken', answered_at = ? WHERE ask_id = ? AND state IN ('asked','expired')",
+      now,
+      askId,
+    );
+    endAsk(sql, askId, "ended", now);
+    return { state: "taken" };
   }
   seatSub(sql, ask.game_id, personId, now);
   sql.exec(

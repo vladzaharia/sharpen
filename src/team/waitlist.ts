@@ -41,6 +41,7 @@ type HeldRow = {
   person_id: string;
   wait_seq: number | null;
   guest: number;
+  reconfirm: number;
   seat: Seat;
 };
 
@@ -71,7 +72,7 @@ export function maximums(
 const held = (sql: Sql, game: Game): HeldRow[] =>
   sql
     .exec<Omit<HeldRow, "seat">>(
-      "SELECT person_id, wait_seq, guest FROM availability WHERE game_id = ? AND status = 'in' ORDER BY wait_seq, first_set_at, person_id",
+      "SELECT person_id, wait_seq, guest, reconfirm FROM availability WHERE game_id = ? AND status = 'in' ORDER BY wait_seq, first_set_at, person_id",
       game.id,
     )
     .toArray()
@@ -87,7 +88,8 @@ export function benchCount(sql: Sql, gameId: string) {
     waitlist: { skaters: 0, goalies: 0 },
   };
   for (const row of held(sql, game))
-    if (row.wait_seq === null) count[KEY[row.seat]].in++;
+    if (row.reconfirm) continue;
+    else if (row.wait_seq === null) count[KEY[row.seat]].in++;
     else count.waitlist[KEY[row.seat]]++;
   return count;
 }
@@ -234,7 +236,7 @@ export function settleSeats(sql: Sql, gameId: string, now: number): SeatMove[] {
     const limit = max[KEY[seat]];
     for (;;) {
       const rows = held(sql, game).filter((row) => row.seat === seat);
-      const first = rows.find((row) => row.wait_seq !== null);
+      const first = rows.find((row) => row.wait_seq !== null && !row.reconfirm);
       if (!first) break;
       const playing = rows.filter((row) => row.wait_seq === null).length;
       if (limit !== null && playing >= limit) break;

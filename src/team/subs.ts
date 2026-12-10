@@ -128,6 +128,19 @@ function waitingFor(
     );
 }
 
+/** The people on the other team of this game: never subs for it. */
+export function opponentMembers(sql: Sql, gameId: string): Set<string> {
+  const opponent = sql
+    .exec<{ opponent_team_id: string | null }>(
+      "SELECT opponent_team_id FROM games WHERE id = ?",
+      gameId,
+    )
+    .toArray()[0]?.opponent_team_id;
+  return new Set(
+    opponent ? teamMembership(sql, opponent).map((m) => m.personId) : [],
+  );
+}
+
 /** Whether a sub at `position` fills the need. */
 const fits = (need: { kind: Seat; position?: string }, position: string) =>
   need.kind === "goalie"
@@ -171,6 +184,7 @@ export function subCandidates(
       .toArray()
       .map((row) => row.person_id),
     ...out.map((c) => c.personId),
+    ...opponentMembers(sql, gameId),
   ]);
   const prefs = new Map(
     sql
@@ -200,7 +214,18 @@ export function subCandidates(
        ORDER BY r.rank, people.name, r.person_id`,
     )
     .toArray();
-  for (const row of server) {
+  const goalies = sql
+    .exec<{ person_id: string }>(
+      `SELECT k.person_id FROM player_kinds k
+         JOIN player_prefs p ON p.person_id = k.person_id
+         JOIN people ON people.id = k.person_id
+       WHERE k.team_id = '' AND k.kind = 'goalie' AND p.sub_requests = 'any'
+         AND people.merged_into IS NULL
+       ORDER BY people.name, k.person_id`,
+    )
+    .toArray()
+    .map((row) => ({ person_id: row.person_id, position: "G", rank: 0 }));
+  for (const row of [...server, ...(need.kind === "goalie" ? goalies : [])]) {
     if (skip.has(row.person_id) || !fits(need, row.position)) continue;
     skip.add(row.person_id);
     out.push({

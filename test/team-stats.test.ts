@@ -319,3 +319,28 @@ describe("reliability", () => {
       });
     }));
 });
+
+describe("archived seasons and role members", () => {
+  it("keeps stats and reliability of a game after its season is archived", () =>
+    inServer(({ sql, blue, member, game, line, link }) => {
+      const player = member("1", ["b"]);
+      link(player, "s1");
+      const played = game("final", 1000);
+      line(played, "s1", { goals: 3 });
+      sql.exec("UPDATE games SET archived_at = 5000");
+      expect(myStats(sql, player, { seasonId: SEASON }).goals).toBe(3);
+      expect(reliability(sql, player, blue, SEASON).of).toBe(1);
+    }));
+
+  it("counts a final game a role member never answered", () =>
+    inServer(({ sql, blue, member, game }) => {
+      const player = member("1", ["b"]);
+      game("final", 1000);
+      game("final", 2000);
+      expect(reliability(sql, player, blue)).toMatchObject({
+        answered: 0,
+        of: 2,
+      });
+      expect(reliability(sql, player, blue, "khl:L1:S2").of).toBe(0);
+    }));
+});

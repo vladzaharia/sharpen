@@ -467,4 +467,23 @@ describe("moved-up DM", () => {
     expect(sent[0]?.body).toContain("You're in");
     await inServer(({ sql }) => expect(movedUpNotices(sql)).toEqual([]));
   });
+
+  it("after a date change: counts agree with the lineup, a reconfirming waiter is not moved up", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      max(sql, { max_skaters: 2 });
+      say(sql, "p1", "in");
+      say(sql, "p2", "in");
+      say(sql, "p3", "in");
+      sql.exec(
+        "UPDATE availability SET reconfirm = 1 WHERE game_id = 'gb' AND person_id IN ('p1', 'p3')",
+      );
+      expect(playing(sql)).toEqual(["p2"]);
+      expect(benchCount(sql, "gb").skaters.in).toBe(1);
+      say(sql, "p2", "out", NOW + 60);
+      // The waiter has not reconfirmed the new date: nobody moves up, nobody is told.
+      expect(waiting(sql)).toEqual(["p3:1"]);
+      expect(movedUpNotices(sql)).toEqual([]);
+    });
+  });
 });

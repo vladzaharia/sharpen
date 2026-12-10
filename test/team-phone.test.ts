@@ -66,6 +66,16 @@ describe("phone numbers", () => {
       expect(() => normalizePhone(bad)).toThrow();
   });
 
+  it("an archived team's Captain loses phone access", () =>
+    inServer(({ sql, blue, member }) => {
+      const player = member("1", ["b"]);
+      const own = member("3", ["b", "cap"]);
+      setPhone(sql, player, player, "415-555-0132", 1, actor);
+      expect(phoneFor(sql, own, player, roles)).toBe("+14155550132");
+      sql.exec("UPDATE teams SET archived_at = 1 WHERE id = ?", blue);
+      expect(phoneFor(sql, own, player, roles)).toBeNull();
+    }));
+
   it("phone hidden from player on another team's Captain", () =>
     inServer(({ sql, member }) => {
       const player = member("1", ["b"]);

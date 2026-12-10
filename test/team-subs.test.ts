@@ -9,6 +9,7 @@ import { addGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { saveGameSettings } from "../src/team/settings";
 import {
   advanceAsks,
   askStatus,
@@ -102,6 +103,14 @@ async function server(date = "2027-01-12", time = "20:30") {
           "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, '[]')",
           `d-${id}`,
           id,
+        );
+      for (const [seq, id] of subs.entries())
+        sql.exec(
+          "INSERT INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES (?, ?, ?, ?, 'm', 0)",
+          teamId,
+          id,
+          id.startsWith("g") ? "G" : "W",
+          seq + 1,
         );
       const game = addGame(
         sql,
@@ -276,6 +285,120 @@ describe("sub list", () => {
           off: false,
         },
       ]);
+    });
+  });
+});
+
+describe("sub candidates and asks, who may be asked", () => {
+  beforeEach(() => allowNoControl());
+
+  it("lists a server goalie who takes any sub request", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      sql.exec("INSERT INTO people(id, name) VALUES ('g2', 'g2')");
+      sql.exec(
+        "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('g2', '', 'goalie', 'self', 'g2', 0)",
+      );
+      sql.exec(
+        "INSERT INTO player_prefs (person_id, sub_requests) VALUES ('g2', 'any')",
+      );
+      const found = subCandidates(
+        sql,
+        gameId,
+        { kind: "goalie" },
+        startsAt - 86400,
+      );
+      expect(found.map((c) => [c.personId, c.source])).toEqual([
+        ["g1", "team"],
+        ["g2", "server"],
+      ]);
+    });
+  });
+
+  it("leaves out the other team's players and never asks a stranger on My teams", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      sql.exec(
+        "INSERT INTO people(id, name) VALUES ('x1', 'x1'), ('o1', 'o1')",
+      );
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('d-x1', 'x1', '[]')",
+      );
+      const red = new Profiles(sql).saveTeam({ name: "Red Team" });
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, 'o1', 'm', 0)",
+        red,
+      );
+      sql.exec(
+        "UPDATE games SET opponent_team_id = ? WHERE id = ?",
+        red,
+        gameId,
+      );
+      sql.exec(
+        "INSERT INTO player_prefs (person_id, sub_requests) VALUES ('o1', 'any')",
+      );
+      sql.exec(
+        "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES ('o1', 'W', 1, 'self', 'o1', 0)",
+      );
+      expect(
+        subCandidates(sql, gameId, { kind: "skater" }, now).map(
+          (c) => c.personId,
+        ),
+      ).not.toContain("o1");
+      const input = { kind: "skater" as const, mode: "all" as const };
+      expect(
+        fails(() =>
+          startAsk(
+            sql,
+            as("cap"),
+            gameId,
+            { ...input, personIds: ["o1"] },
+            now,
+            QUIET,
+          ),
+        ),
+      ).toBe("That player is on the other team.");
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { ...input, personIds: ["x1"] },
+        now,
+        QUIET,
+      );
+      expect(people(sql, ask.id).x1.state).toBe("expired");
+      expect(teamId).toBeTruthy();
+    });
+  });
+
+  it("answers taken when a member filled the spot during the ask", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      saveGameSettings(sql, teamId, { max_skaters: 1 });
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1"] },
+        now,
+        QUIET,
+      );
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'p1', 'in', 'card', 'p1', 0, 0)",
+        gameId,
+      );
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 1, QUIET)).toEqual({
+        state: "taken",
+      });
+      expect(
+        sql
+          .exec(
+            "SELECT 1 FROM availability WHERE person_id = 's1' AND status = 'in'",
+          )
+          .toArray(),
+      ).toEqual([]);
     });
   });
 });
@@ -557,17 +680,20 @@ describe("sub asks", () => {
         sql,
         as("cap"),
         teamId,
-        [{ personId: "s1", position: "W" }],
+        [
+          { personId: "s1", position: "W" },
+          { personId: "s2", position: "W" },
+        ],
         1,
       );
-      expect(subCandidates(sql, gameId, { kind: "skater" }, now)).toEqual([
-        {
-          personId: "s1",
-          source: "team",
-          position: "W",
-          clash: false,
-          off: true,
-        },
+      expect(
+        subCandidates(sql, gameId, { kind: "skater" }, now).map((c) => [
+          c.personId,
+          c.off,
+        ]),
+      ).toEqual([
+        ["s1", true],
+        ["s2", false],
       ]);
       const ask = startAsk(
         sql,
