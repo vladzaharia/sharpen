@@ -1,6 +1,6 @@
 import { DEFAULT_TIMEZONE } from "../../src/zones";
 
-export type AppId = "sharpening" | "gameday" | "dashboard";
+export type AppId = "player" | "sharpening" | "gameday" | "dashboard";
 
 function runDay(timeZone = DEFAULT_TIMEZONE) {
   return new Intl.DateTimeFormat("en-US", { timeZone }).format(Date.now());

@@ -19,7 +19,7 @@ import {
   iceSession,
   scheduleView,
 } from "./schedule";
-import { openOffers } from "./sharpening";
+import { openOffers, sharpeningView } from "./sharpening";
 import type { PlayerHome, PlayerReply, PlayerView, StreamItem } from "./views";
 
 const WEEK = 7 * DAY;
@@ -100,7 +100,7 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
     hero,
     stream,
     lastGame: last ? gameRow(ctx, last) : null,
-    sharpening: openOffers(ctx),
+    sharpening: ctx.sharpeningOn === false ? [] : openOffers(ctx),
     teams,
     timeZone: ctx.zone,
     now,
@@ -126,6 +126,8 @@ export function playerRead(
       return meView(ctx, params);
     case "schedule":
       return scheduleView(ctx, params);
+    case "sharpening":
+      return sharpeningView(ctx);
     default:
       return null;
   }

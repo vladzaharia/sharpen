@@ -1,0 +1,1203 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, type Clock, Timer } from "lucide-react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  DUTY_NAMES,
+  HOLLOW_CHANGE_PASSES,
+  NO_SHOW,
+  passesPerBlade,
+  RUNNING_LATE,
+  STILL_IN,
+  TIME_CHANGED,
+} from "../../../src/copy";
+import { HOLLOW_CATALOG } from "../../../src/hollows";
+import {
+  AnswerControl,
+  type AnswerOption,
+  Crest,
+  type CrestTeam,
+  DayBlock,
+  motionClass,
+} from "../../brand";
+import type { Hollow } from "../../client";
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  Form,
+  HollowSelect,
+  Modal,
+  Sheet,
+  toast,
+} from "../../ui";
+import "./css/shared.css";
+import "./css/sharpening.css";
+import { playerPaths } from "../../routes";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import {
+  type ActionName,
+  type Actions,
+  type AnswerStatus,
+  act,
+  arrivedAt,
+  type IceSession,
+  type Outcome,
+  type PlayerGameRow,
+  playerKey,
+  type SharpeningOffer,
+  type StreamItem,
+  sharpeningQuery,
+} from "./api";
+
+/* Time: always the payload's zone, never the browser's. */
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function parts(
+  seconds: number,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+) {
+  const key = `${timeZone}|${JSON.stringify(options)}`;
+  let format = formatters.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", { timeZone, ...options });
+    formatters.set(key, format);
+  }
+  return format.formatToParts(seconds * 1000);
+}
+const pick = (
+  seconds: number,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+  type: Intl.DateTimeFormatPartTypes,
+) =>
+  parts(seconds, timeZone, options).find((part) => part.type === type)?.value ??
+  "";
+
+/** "10:15 PM". */
+export const clock = (seconds: number, timeZone: string) =>
+  parts(seconds, timeZone, { hour: "numeric", minute: "2-digit" })
+    .map((part) => part.value)
+    .join("");
+/** "Thu". */
+export const weekday = (seconds: number, timeZone: string) =>
+  pick(seconds, timeZone, { weekday: "short" }, "weekday");
+/** "Thursday". */
+export const weekdayLong = (seconds: number, timeZone: string) =>
+  pick(seconds, timeZone, { weekday: "long" }, "weekday");
+/** 10: the day of the month. */
+export const dayNumber = (seconds: number, timeZone: string) =>
+  Number(pick(seconds, timeZone, { day: "numeric" }, "day"));
+/** "Dec 10". */
+export const monthDay = (seconds: number, timeZone: string) =>
+  `${pick(seconds, timeZone, { month: "short" }, "month")} ${dayNumber(seconds, timeZone)}`;
+/** "Thu Dec 10". */
+export const dateShort = (seconds: number, timeZone: string) =>
+  `${weekday(seconds, timeZone)} ${monthDay(seconds, timeZone)}`;
+/** A sortable key for the calendar day in the zone. */
+export const dayKey = (seconds: number, timeZone: string) =>
+  `${pick(seconds, timeZone, { year: "numeric" }, "year")}-${pick(seconds, timeZone, { month: "2-digit" }, "month")}-${pick(seconds, timeZone, { day: "2-digit" }, "day")}`;
+/** "Today", "Tomorrow", else "Thu Dec 10". */
+export function relativeDay(seconds: number, now: number, timeZone: string) {
+  const key = dayKey(seconds, timeZone);
+  if (key === dayKey(now, timeZone)) return "Today";
+  const tomorrow = Temporal.PlainDate.from(dayKey(now, timeZone)).add({
+    days: 1,
+  });
+  if (key === tomorrow.toString()) return "Tomorrow";
+  return dateShort(seconds, timeZone);
+}
+/** The same wall-clock moment `days` calendar days on in the zone, across a clock change. */
+export const addDays = (seconds: number, timeZone: string, days: number) =>
+  Math.floor(
+    Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
+      .toZonedDateTimeISO(timeZone)
+      .add({ days }).epochMilliseconds / 1000,
+  );
+/** "Wed 10:10 AM" for a deadline. */
+export const deadline = (seconds: number, timeZone: string) =>
+  `${weekday(seconds, timeZone)} ${clock(seconds, timeZone)}`;
+
+export const ordinal = (value: number) => {
+  const rest = value % 100;
+  if (rest >= 11 && rest <= 13) return `${value}th`;
+  return `${value}${["th", "st", "nd", "rd"][value % 10] ?? "th"}`;
+};
+const NUMBER_WORDS = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+  "twenty",
+];
+export const numberWord = (value: number) =>
+  NUMBER_WORDS[value] ?? String(value);
+export const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** The wall clock now, moved by how far the server's clock was from this device's when the page loaded. */
+export function useNow(serverNow: number | undefined, everyMs = 30_000) {
+  const offset = useRef(0);
+  const [now, setNow] = useState(
+    () => serverNow ?? Math.floor(Date.now() / 1000),
+  );
+  useEffect(() => {
+    if (serverNow === undefined) return;
+    // The offset is the gap at the moment the response arrived, not at mount.
+    const received = arrivedAt(serverNow) ?? Date.now();
+    offset.current = serverNow - Math.floor(received / 1000);
+    setNow(Math.floor(Date.now() / 1000) + offset.current);
+  }, [serverNow]);
+  useEffect(() => {
+    const tick = () => setNow(Math.floor(Date.now() / 1000) + offset.current);
+    const timer = setInterval(tick, everyMs);
+    return () => clearInterval(timer);
+  }, [everyMs]);
+  return now;
+}
+
+/** "3:45" or "1:05:09" until puck drop. */
+export function countdown(seconds: number) {
+  const left = Math.max(0, seconds);
+  const hours = Math.floor(left / 3600);
+  const minutes = Math.floor((left % 3600) / 60);
+  const rest = left % 60;
+  const two = (value: number) => String(value).padStart(2, "0");
+  return hours
+    ? `${hours}:${two(minutes)}:${two(rest)}`
+    : `${minutes}:${two(rest)}`;
+}
+
+/** The ticking countdown lives here, so only this line re-renders each second. */
+export function PuckDrop({
+  startsAt,
+  serverNow,
+}: {
+  startsAt: number;
+  serverNow?: number;
+}) {
+  const now = useNow(serverNow, 1000);
+  const until = startsAt - now;
+  if (until <= 0) return null;
+  return (
+    <span className="player-until">
+      <Timer aria-hidden /> Puck drop in {countdown(until)}
+    </span>
+  );
+}
+
+/* Words. */
+
+export type { AnswerStatus };
+export const ANSWER_WORDS: Record<AnswerStatus, string> = {
+  in: "In",
+  maybe: "Maybe",
+  out: "Out",
+};
+export const ANSWER_OPTIONS: readonly [
+  AnswerOption,
+  AnswerOption,
+  AnswerOption,
+] = [
+  { value: "in", label: "In" },
+  { value: "maybe", label: "Maybe" },
+  { value: "out", label: "Out" },
+];
+
+const RECEIPT_CHIRP: Record<AnswerStatus, string> = {
+  in: "Tape the twig.",
+  maybe: "On the bubble.",
+  out: "Rest the legs.",
+};
+/** The receipt of a saved answer: the fact first, then the one chirp. */
+export function answerReceipt(
+  status: AnswerStatus,
+  startsAt: number,
+  timeZone: string,
+  waitlisted = false,
+) {
+  const day = weekdayLong(startsAt, timeZone);
+  if (waitlisted)
+    return { fact: "On the waitlist.", chirp: "Bag by the door." };
+  return {
+    fact: `${ANSWER_WORDS[status]} for ${day}.`,
+    chirp: RECEIPT_CHIRP[status],
+  };
+}
+
+export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
+  row.waitlist
+    ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
+    : null;
+
+const dutyWords = (duty: string) =>
+  `You're on ${(DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty).toLowerCase()}`;
+
+export { dutyWords };
+
+/* Teams. */
+
+export const ownTeam = (row: PlayerGameRow): CrestTeam => ({
+  name: row.teamName,
+  logoUrl: row.teamLogo ?? null,
+  colour: row.teamColor ?? null,
+});
+export const opponentTeam = (row: PlayerGameRow): CrestTeam => ({
+  name: row.opponent,
+  logoUrl: row.opponentTeamLogo ?? row.opponentLogo,
+  colour: row.opponentColor ?? null,
+});
+
+/** My own line in a final game in words: "1 goal, 2 assists", "No points", "Shutout, 24 saves". */
+export function myLineWords(line: PlayerGameRow["myLine"] | undefined) {
+  if (!line) return null;
+  if (line.goalie) {
+    const saves = plural(line.saves, "save");
+    return line.goalsAgainst === 0 && line.saves > 0
+      ? `Shutout, ${saves}`
+      : saves;
+  }
+  const parts = [
+    line.goals > 0 ? plural(line.goals, "goal") : null,
+    line.assists > 0 ? plural(line.assists, "assist") : null,
+  ].filter((part) => part !== null);
+  return parts.length ? parts.join(", ") : "No points";
+}
+
+/* One write: a fresh request id, the control in flight disabled, the server's answer applied. */
+
+export function useWrite() {
+  const { guild } = useWorkspace();
+  const queryClient = useQueryClient();
+  // Every write in flight, by key: two at once never clear each other.
+  const [flying, setFlying] = useState<string[]>([]);
+  const reload = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: playerKey(guild) }),
+    [guild, queryClient],
+  );
+  const write = useCallback(
+    async <A extends ActionName>(
+      key: string,
+      action: A,
+      body: Actions[A]["body"],
+      options: { saysChanged?: boolean } = {},
+    ): Promise<Outcome<Actions[A]["result"]>> => {
+      setFlying((was) => [...was, key]);
+      try {
+        const outcome = await act(guild, action, body);
+        if (outcome.ok) void reload();
+        else if (outcome.kind === "changed") {
+          // Somebody moved the answers: show what they are now. A caller that names the change says it itself.
+          if (options.saysChanged) await reload();
+          else {
+            toast(outcome.message, "neutral");
+            void reload();
+          }
+        } else if (outcome.kind === "failed") toast(outcome.message, "error");
+        return outcome;
+      } finally {
+        setFlying((was) => {
+          const at = was.indexOf(key);
+          return at < 0 ? was : was.filter((_, index) => index !== at);
+        });
+      }
+    },
+    [reload, guild],
+  );
+  const isBusy = useCallback((key: string) => flying.includes(key), [flying]);
+  // `busy` is the latest write still in flight, or null.
+  return { busy: flying.at(-1) ?? null, isBusy, write, reload };
+}
+
+/** Answering one game: the server's answer is what shows, a lineup drop-out asks first, and the version rides along. */
+export function useAnswerer(row: PlayerGameRow) {
+  const { busy, isBusy, write } = useWrite();
+  const [applied, setApplied] = useState<AnswerStatus | null>(null);
+  const { guild } = useWorkspace();
+  const fetching = useIsFetching({ queryKey: playerKey(guild) });
+  const [changed, setChanged] = useState(false);
+  const [receipt, setReceipt] = useState<{
+    fact: string;
+    chirp: string;
+  } | null>(null);
+  const [asking, setAsking] = useState<AnswerStatus | null>(null);
+  const version = useRef<number | null>(row.mine?.version ?? null);
+  const serverVersion = row.mine?.version ?? null;
+  useEffect(() => {
+    version.current = serverVersion;
+    setApplied(null);
+  }, [serverVersion]);
+
+  // A refused answer said the answers moved: once they are read again, say what they are.
+  useEffect(() => {
+    if (!changed || fetching > 0) return;
+    setChanged(false);
+    const status = row.mine?.status;
+    toast(
+      status
+        ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
+        : "Answers changed. You have no answer now.",
+      "neutral",
+    );
+  }, [changed, fetching, row.mine?.status]);
+
+  const saved = (status: AnswerStatus, data: Actions["answer"]["result"]) => {
+    if (data.answer) {
+      version.current = data.answer.version;
+      setApplied(data.answer.status);
+    }
+    const next = answerReceipt(
+      data.answer?.status ?? status,
+      row.startsAt,
+      row.timeZone,
+      data.answer?.waitlisted,
+    );
+    setReceipt(next);
+    toast(`${next.fact} ${next.chirp}`);
+  };
+  const answer = async (status: AnswerStatus, confirmed = false) => {
+    const outcome = await write(
+      status,
+      "answer",
+      {
+        gameId: row.id,
+        status,
+        expectedVersion: version.current,
+        ...(confirmed ? { confirmed: true } : {}),
+      },
+      { saysChanged: true },
+    );
+    if (outcome.ok) saved(status, outcome.data);
+    else if (outcome.kind === "confirm") setAsking(status);
+    else if (outcome.kind === "changed") setChanged(true);
+  };
+  const stillIn = async () => {
+    const outcome = await write("still-in", "still-in", { gameId: row.id });
+    if (outcome.ok) {
+      const next = {
+        fact: `${STILL_IN} for ${clock(row.startsAt, row.timeZone)}.`,
+        chirp: "Later puck drop, same barn.",
+      };
+      setReceipt(next);
+      toast(`${next.fact} ${next.chirp}`);
+    }
+  };
+  const runningLate = async () => {
+    const outcome = await write("running-late", "running-late", {
+      gameId: row.id,
+    });
+    if (outcome.ok) toast(`${RUNNING_LATE}.`);
+  };
+  const dialog = asking ? (
+    <ConfirmDialog
+      title="Drop out of the lineup?"
+      confirm={ANSWER_WORDS[asking]}
+      tone="danger"
+      onClose={() => setAsking(null)}
+      onConfirm={() => {
+        const status = asking;
+        setAsking(null);
+        void answer(status, true);
+      }}
+    />
+  ) : null;
+  return {
+    value: applied ?? row.mine?.status ?? null,
+    busy,
+    isBusy,
+    receipt,
+    answer,
+    stillIn,
+    runningLate,
+    dialog,
+  };
+}
+
+/** The In / Maybe / Out control for a game; only the control in flight is disabled. */
+export function AnswerBlock({
+  row,
+  label = "Your answer",
+}: {
+  row: PlayerGameRow;
+  label?: string;
+}) {
+  const { value, busy, answer, dialog } = useAnswerer(row);
+  return (
+    <>
+      <fieldset className="player-answer" disabled={busy !== null}>
+        <AnswerControl
+          label={label}
+          options={ANSWER_OPTIONS}
+          value={value}
+          onChange={(next) => void answer(next as AnswerStatus)}
+        />
+      </fieldset>
+      {dialog}
+    </>
+  );
+}
+
+/* Badges: exceptions and outcomes only. */
+
+export const TimeChangedBadge = () => (
+  <Badge fill="warning">{TIME_CHANGED}</Badge>
+);
+export const NoShowBadge = () => (
+  <Badge tone="error" fill="danger">
+    {NO_SHOW}
+  </Badge>
+);
+
+export type GameStatus = "cancelled" | "postponed" | "no-show" | "time-changed";
+
+/** The one status a game row carries, or null for a default state: every surface reads it from here. */
+export function gameStatus(
+  row: Pick<PlayerGameRow, "state" | "mark" | "reconfirm">,
+): GameStatus | null {
+  if (row.state === "cancelled") return "cancelled";
+  if (row.state === "postponed") return "postponed";
+  if (row.state === "final" && row.mark) return "no-show";
+  if (row.reconfirm) return "time-changed";
+  return null;
+}
+
+/** The badge for `gameStatus`; nothing for a default state. */
+export function GameStatusBadge({
+  row,
+}: {
+  row: Pick<PlayerGameRow, "state" | "mark" | "reconfirm">;
+}) {
+  switch (gameStatus(row)) {
+    case "cancelled":
+      return <Badge>Cancelled</Badge>;
+    case "postponed":
+      return <Badge>Postponed</Badge>;
+    case "no-show":
+      return <NoShowBadge />;
+    case "time-changed":
+      return <TimeChangedBadge />;
+    default:
+      return null;
+  }
+}
+
+/** What a final score earns, one chirp per outcome. */
+export const RESULT_CHIRP = {
+  win: "One loud room.",
+  loss: "Short memory.",
+  tie: "A point each, no celly.",
+} as const;
+
+/** Split a clock reading such as "7:30 PM" into its time and period. */
+export function splitClock(text: string) {
+  const [time = "", period = "PM"] = text.split(" ");
+  return { time, period: period === "AM" ? ("AM" as const) : ("PM" as const) };
+}
+
+/* Rows. */
+
+/** The one rule for the green bar: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out). */
+export function needsAnswer(
+  row: Pick<PlayerGameRow, "state" | "mine" | "reconfirm">,
+): boolean {
+  return row.state === "scheduled" && (!row.mine || row.reconfirm);
+}
+
+export function Row({
+  day,
+  rail,
+  muted,
+  children,
+  action,
+  className = "",
+}: {
+  day?: { startsAt: number; timeZone: string; now?: number } | null;
+  rail?: boolean;
+  muted?: boolean;
+  children: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <li
+      className={`player-row${rail ? " player-row--rail" : ""}${muted ? " player-row--muted" : ""} ${className}`}
+    >
+      {day ? (
+        <DayBlock
+          weekday={weekday(day.startsAt, day.timeZone)}
+          date={dayNumber(day.startsAt, day.timeZone)}
+          today={
+            day.now !== undefined &&
+            dayKey(day.startsAt, day.timeZone) === dayKey(day.now, day.timeZone)
+          }
+        />
+      ) : (
+        <span />
+      )}
+      <div className="player-row__body">{children}</div>
+      {action ? <div className="player-row__action">{action}</div> : null}
+    </li>
+  );
+}
+
+/** "[R] Red Team vs Ice Hogs [H]"; it opens the game. */
+export function TeamsLine({ row }: { row: PlayerGameRow }) {
+  const { guild } = useWorkspace();
+  return (
+    <Link
+      className="player-teams"
+      to={playerPaths.game}
+      params={{ gameId: row.id }}
+      search={scopedSearch({}, guild)}
+    >
+      <Crest team={ownTeam(row)} size={22} decorative />
+      <b>
+        {row.teamName} vs {row.opponent}
+      </b>
+      <Crest team={opponentTeam(row)} size={22} decorative />
+    </Link>
+  );
+}
+
+/** One fact in a row's line; an icon only where a caller asks for one. */
+export function Fact({
+  icon: Icon,
+  children,
+}: {
+  icon?: typeof Clock;
+  children: ReactNode;
+}) {
+  return (
+    <span className="player-fact">
+      {Icon ? <Icon aria-hidden /> : null}
+      {children}
+    </span>
+  );
+}
+
+/** Time, with the old time struck through while a move is recent, and the place. */
+export function GameFacts({
+  row,
+  place = true,
+}: {
+  row: PlayerGameRow;
+  place?: boolean;
+}) {
+  return (
+    <p className="player-facts">
+      <Fact>
+        <b>{clock(row.startsAt, row.timeZone)}</b>
+        {row.previousStartsAt ? (
+          <s className="player-was">
+            was {clock(row.previousStartsAt, row.timeZone)}
+          </s>
+        ) : null}
+      </Fact>
+      {place && row.place ? <Fact>{row.place}</Fact> : null}
+    </p>
+  );
+}
+
+/** Still in / Out for a game whose time moved. */
+export function Reconfirm({ row }: { row: PlayerGameRow }) {
+  const { isBusy, stillIn, answer, dialog } = useAnswerer(row);
+  return (
+    <div className="player-pair">
+      <Button disabled={isBusy("still-in")} onClick={() => void stillIn()}>
+        {STILL_IN}
+      </Button>
+      <Button disabled={isBusy("out")} onClick={() => void answer("out")}>
+        Out
+      </Button>
+      {dialog}
+    </div>
+  );
+}
+
+/** My answer as one light button that opens the three-way control. */
+export function AnswerChip({ row }: { row: PlayerGameRow }) {
+  const { value, busy, answer, dialog } = useAnswerer(row);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        className="player-chip"
+        variant={value === "in" ? "primary" : "secondary"}
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+        disabled={busy !== null}
+      >
+        {value ? ANSWER_WORDS[value] : "Answer"}
+      </Button>
+      {open ? (
+        <fieldset
+          className="player-answer player-answer--open"
+          disabled={busy !== null}
+        >
+          <AnswerControl
+            label="Your answer"
+            options={ANSWER_OPTIONS}
+            value={value}
+            onChange={(next) => {
+              setOpen(false);
+              void answer(next as AnswerStatus);
+            }}
+          />
+        </fieldset>
+      ) : null}
+      {dialog}
+    </>
+  );
+}
+
+/** A game of mine as a stream row: what needs me first, then the quiet kinds. */
+export function GameStreamRow({
+  row,
+  now,
+  title,
+}: {
+  row: PlayerGameRow;
+  now?: number;
+  title?: string;
+}) {
+  const unanswered = !row.mine && row.state === "scheduled";
+  const reconfirm = row.reconfirm;
+  const waitlist = waitlistWords(row);
+  return (
+    <Row
+      day={{ ...row, now }}
+      rail={needsAnswer(row)}
+      className={needsAnswer(row) ? "player-row--stack" : ""}
+      action={
+        !unanswered && !reconfirm && row.state === "scheduled" ? (
+          <AnswerChip row={row} />
+        ) : undefined
+      }
+    >
+      <GameStatusBadge row={row} />
+      {title ? <p className="player-row__title">{title}</p> : null}
+      {waitlist ? <p className="player-row__note">{waitlist}</p> : null}
+      <TeamsLine row={row} />
+      <GameFacts row={row} />
+      {row.duties.map((duty) => (
+        <p className="player-row__note" key={duty}>
+          {dutyWords(duty)}
+        </p>
+      ))}
+      {reconfirm ? <Reconfirm row={row} /> : null}
+      {unanswered && !reconfirm ? <AnswerBlock row={row} /> : null}
+    </Row>
+  );
+}
+
+/** Sub ask: I'm in or Can't, from Home. */
+export function SubAskRow({
+  askId,
+  game,
+  seat,
+  position,
+  until,
+  now,
+}: {
+  askId: string;
+  game: PlayerGameRow;
+  seat: "skater" | "goalie";
+  position: string | null;
+  until: number;
+  now: number;
+}) {
+  const { isBusy, write } = useWrite();
+  const reply = async (answer: "accept" | "decline") => {
+    const outcome = await write(answer, "sub-reply", { askId, reply: answer });
+    if (outcome.ok)
+      toast(
+        answer === "accept"
+          ? `Subbing ${weekdayLong(game.startsAt, game.timeZone)}. Bench is whole again.`
+          : `Passed on ${weekdayLong(game.startsAt, game.timeZone)}. The ${game.teamName} ask the next sub.`,
+      );
+  };
+  return (
+    <Row day={{ ...game, now }} rail className="player-row--stack">
+      <p className="player-row__title">Can you sub?</p>
+      <TeamsLine row={game} />
+      <p className="player-facts">
+        <Fact>
+          <b>{clock(game.startsAt, game.timeZone)}</b>
+        </Fact>
+        <Fact>{position ?? (seat === "goalie" ? "Goalie" : "Skater")}</Fact>
+        <Fact>Answer by {deadline(until, game.timeZone)}</Fact>
+      </p>
+      <div className="player-pair">
+        <Button
+          className="player-accept"
+          disabled={isBusy("accept")}
+          onClick={() => void reply("accept")}
+        >
+          I'm in
+        </Button>
+        <Button
+          disabled={isBusy("decline")}
+          onClick={() => void reply("decline")}
+        >
+          Can't
+        </Button>
+      </div>
+    </Row>
+  );
+}
+
+/** Going on one ice time; a Drop in asks Skater or Goalie first, a Stick and Puck is one tap. */
+export function IceGoing({ session }: { session: IceSession }) {
+  const { busy, write } = useWrite();
+  const [choosing, setChoosing] = useState(false);
+  const send = async (going: boolean, as?: "skater" | "goalie") => {
+    setChoosing(false);
+    const outcome = await write("ice", "ice-pick", {
+      kind: session.kind,
+      monday: session.monday,
+      rinkId: session.rinkId,
+      key: session.key,
+      going,
+      ...(as ? { as } : {}),
+    });
+    if (outcome.ok && !going)
+      toast("Off the list. The pucks will manage.", "neutral");
+  };
+  if (!session.canGo && !session.mine) return null;
+  if (choosing)
+    return (
+      <div className="player-pair player-pair--compact">
+        {session.goingAs.map((as) => (
+          <Button
+            key={as}
+            disabled={busy !== null}
+            onClick={() => void send(true, as)}
+          >
+            {as === "skater" ? "Skater" : "Goalie"}
+          </Button>
+        ))}
+      </div>
+    );
+  return (
+    <Button
+      variant={session.mine ? "primary" : "secondary"}
+      aria-pressed={session.mine}
+      disabled={busy !== null}
+      onClick={() => {
+        if (session.mine) return void send(false);
+        if (session.goingAs.length > 1) return setChoosing(true);
+        void send(true, session.goingAs[0]);
+      }}
+    >
+      {session.state === "full" && !session.mine ? "Waitlist" : "Going"}
+    </Button>
+  );
+}
+
+export function IceStreamRow({
+  session,
+  now,
+  timeZone,
+}: {
+  session: IceSession;
+  now: number;
+  timeZone: string;
+}) {
+  return (
+    <Row
+      day={{ startsAt: session.startsAt, timeZone, now }}
+      action={<IceGoing session={session} />}
+    >
+      <p className="player-row__title">{session.title}</p>
+      <p className="player-facts">
+        <Fact>
+          <b>{clock(session.startsAt, timeZone)}</b>
+        </Fact>
+        <Fact>
+          {session.name
+            ? `${session.rinkName} · ${session.name}`
+            : session.rinkName}
+        </Fact>
+      </p>
+    </Row>
+  );
+}
+
+/* Reserving: choose a hollow, see what a change costs, then submit; only the submit reserves. */
+
+type ReserveTarget = {
+  sessionId: string;
+  startsAt: number;
+  /** The hollow already booked, when this is a change. */
+  hollow?: string;
+};
+
+/** Radii: a smaller number cuts deeper. Fire rings have no depth to draw. */
+function radiusOf(hollow: Hollow | undefined) {
+  if (hollow?.kind !== "Radius") return null;
+  const [whole = "0", fraction] = hollow.label.replace('"', "").split("-");
+  const part = (text: string) => {
+    const [top = 0, bottom = 0] = text.split("/").map(Number);
+    return bottom ? top / bottom : top;
+  };
+  return fraction ? Number(whole) + part(fraction) : part(whole);
+}
+
+function Blade({ radius }: { radius: number }) {
+  const depth = Math.min(14, 3.6 / radius);
+  return (
+    <svg viewBox="0 0 96 28" aria-hidden className="player-sharp__blade">
+      <path
+        d={`M4 3H92V25H62Q48 ${25 - 2 * depth} 34 25H4Z`}
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function HollowChange({ from, to }: { from: Hollow; to: Hollow }) {
+  const a = radiusOf(from);
+  const b = radiusOf(to);
+  const sense = a && b ? (b > a ? "shallower" : "deeper") : null;
+  const fromSense = a && b ? (b > a ? "deeper" : "shallower") : null;
+  return (
+    <div className="player-sharp__change">
+      {a && b ? (
+        <div
+          className="player-sharp__blades"
+          role="img"
+          aria-label={`Hollow changes from ${from.label}, ${fromSense}, to ${to.label}, ${sense}`}
+        >
+          <figure>
+            <Blade radius={a} />
+            <figcaption>
+              {from.label} {fromSense}
+            </figcaption>
+          </figure>
+          <ArrowRight aria-hidden />
+          <figure>
+            <Blade radius={b} />
+            <figcaption>
+              <b>
+                {to.label} {sense}
+              </b>
+            </figcaption>
+          </figure>
+        </div>
+      ) : (
+        <p className="player-sharp__shift">
+          <b>{from.label}</b> <ArrowRight aria-hidden /> <b>{to.label}</b>
+        </p>
+      )}
+      <p className="player-sharp__rule">
+        {passesPerBlade(HOLLOW_CHANGE_PASSES)}
+      </p>
+    </div>
+  );
+}
+
+/** Phone: a sheet. Tablet and up: a modal. */
+export function useTabletUp() {
+  const query = "(min-width: 48rem)";
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const update = () => setWide(list.matches);
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
+/** Choose a hollow, see what a change costs, then submit: only the submit reserves. */
+export function ReserveLayer({
+  target,
+  available,
+  saved,
+  onSkates,
+  timeZone,
+  onClose,
+  onReserved,
+}: {
+  target: ReserveTarget;
+  available: Hollow[];
+  saved: string;
+  onSkates: string | null;
+  timeZone: string;
+  onClose: () => void;
+  onReserved: (startsAt: number) => void;
+}) {
+  const wide = useTabletUp();
+  const { busy, write } = useWrite();
+  const [hollow, setHollow] = useState(
+    available.some((entry) => entry.id === saved) ? saved : "",
+  );
+  const [current, setCurrent] = useState(onSkates ?? "");
+  const form = "player-reserve";
+  const from = HOLLOW_CATALOG.find((entry) => entry.id === current);
+  const to = available.find((entry) => entry.id === hollow);
+  const change = Boolean(from && to && from.id !== to.id);
+  const working = busy !== null;
+  const footer = (
+    <>
+      <Button onClick={onClose} disabled={working}>
+        Go back
+      </Button>
+      <Button type="submit" form={form} variant="primary" disabled={working}>
+        Confirm reservation
+      </Button>
+    </>
+  );
+  const body = (
+    <Form
+      id={form}
+      className="player-sharp__form"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const outcome = await write("reserve", "reserve", {
+          sessionId: target.sessionId,
+          hollow,
+          ...(onSkates ? {} : { currentHollow: current }),
+          changeConfirmed: change,
+        });
+        if (!outcome.ok) return;
+        onReserved(target.startsAt);
+        onClose();
+      }}
+    >
+      <p className="player-sharp__session">
+        <Fact>
+          <b>{dateShort(target.startsAt, timeZone)}</b>
+          {clock(target.startsAt, timeZone)}
+        </Fact>
+      </p>
+      <HollowSelect
+        label="Hollow"
+        catalog={available}
+        value={hollow}
+        onChange={setHollow}
+        required
+      />
+      <HollowSelect
+        label="Hollow on skates"
+        catalog={HOLLOW_CATALOG}
+        value={current}
+        onChange={setCurrent}
+        disabled={onSkates !== null}
+        required
+      />
+      {change && from && to ? (
+        <div key={`${from.id}-${to.id}`} className={motionClass.enter}>
+          <HollowChange from={from} to={to} />
+        </div>
+      ) : null}
+    </Form>
+  );
+  return wide ? (
+    <Modal
+      title="Reserve slot"
+      onClose={onClose}
+      busy={working}
+      footer={footer}
+    >
+      {body}
+    </Modal>
+  ) : (
+    <Sheet
+      title="Reserve slot"
+      onClose={onClose}
+      busy={working}
+      footer={footer}
+    >
+      {body}
+    </Sheet>
+  );
+}
+
+/** Reserve opens the reserve layer with my current hollow and only the hollows that are available. */
+export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
+  const { guild } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const read = useQuery({ ...sharpeningQuery(guild), enabled: open });
+  const data = read.data;
+  const failed = open && read.isError && !data && !read.isFetching;
+  // A failed read is said out loud and closes, so Reserve can be pressed again to retry.
+  useEffect(() => {
+    if (!failed) return;
+    toast("Couldn’t load sharpening times.", "error");
+    setOpen(false);
+  }, [failed]);
+  const available = data
+    ? HOLLOW_CATALOG.filter((hollow) =>
+        data.hollows.some((entry) => entry.id === hollow.id && entry.available),
+      )
+    : [];
+  return (
+    <>
+      <Button
+        disabled={open && read.isPending}
+        onClick={() => {
+          if (read.isError) void read.refetch();
+          setOpen(true);
+        }}
+      >
+        Reserve
+      </Button>
+      {open && data ? (
+        <ReserveLayer
+          target={{ sessionId: offer.sessionId, startsAt: offer.startsAt }}
+          available={[...available]}
+          saved={offer.hollowId ?? data.saved?.id ?? data.current?.id ?? ""}
+          onSkates={data.current?.id ?? null}
+          timeZone={data.timeZone}
+          onClose={() => setOpen(false)}
+          onReserved={() => toast("Reserved. Fresh edges.")}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function OfferRow({
+  offer,
+  now,
+  timeZone,
+}: {
+  offer: SharpeningOffer;
+  now: number;
+  timeZone: string;
+}) {
+  return (
+    <Row
+      day={{ startsAt: offer.startsAt, timeZone, now }}
+      action={<ReserveButton offer={offer} />}
+    >
+      <p className="player-row__title">Sharpen before puck drop?</p>
+      <p className="player-facts">
+        <Fact>
+          <b>{clock(offer.startsAt, timeZone)}</b>
+        </Fact>
+      </p>
+    </Row>
+  );
+}
+
+/** Last game: the final and its score line. */
+export function LastGameRow({ row, now }: { row: PlayerGameRow; now: number }) {
+  const result = row.result;
+  const score =
+    result && result.goalsFor !== null && result.goalsAgainst !== null
+      ? `${result.goalsFor}–${result.goalsAgainst}`
+      : null;
+  const line = myLineWords(row.myLine);
+  return (
+    <Row day={{ ...row, now }}>
+      <p className="player-row__note">Last game</p>
+      <TeamsLine row={row} />
+      <p className="player-facts">
+        {score ? <Fact>Final {score}</Fact> : null}
+        {line ? <Fact>{line}</Fact> : null}
+        <GameStatusBadge row={row} />
+      </p>
+    </Row>
+  );
+}
+
+/** One stream item as its row. */
+export function StreamRow({
+  item,
+  now,
+  timeZone,
+}: {
+  item: StreamItem;
+  now: number;
+  timeZone: string;
+}) {
+  switch (item.kind) {
+    case "ask":
+      return (
+        <SubAskRow
+          askId={item.ask.askId}
+          game={item.ask.game}
+          seat={item.ask.seat}
+          position={item.ask.position}
+          until={item.ask.until}
+          now={now}
+        />
+      );
+    case "time-changed":
+    case "unanswered":
+    case "game":
+      return <GameStreamRow row={item.game} now={now} />;
+    case "ice":
+      return (
+        <IceStreamRow session={item.session} now={now} timeZone={timeZone} />
+      );
+    case "event":
+      return (
+        <Row
+          day={{ startsAt: item.event.startsAt, timeZone, now }}
+          muted={item.event.cancelled}
+        >
+          <p className="player-row__title">{item.event.title}</p>
+          <p className="player-facts">
+            <Fact>
+              <b>{clock(item.event.startsAt, timeZone)}</b>
+            </Fact>
+            {item.event.place ? <Fact>{item.event.place}</Fact> : null}
+            {item.event.cancelled ? <Badge>Cancelled</Badge> : null}
+          </p>
+        </Row>
+      );
+  }
+}
+
+/* Loading holds the room the page will fill, so nothing jumps. */
+
+export function PlayerLoading({
+  rows = 4,
+  hero = true,
+}: {
+  rows?: number;
+  /** False for a page whose first block is a list. */
+  hero?: boolean;
+}) {
+  return (
+    <div className="player-loading" aria-busy="true" role="status">
+      <span className="sr-only">Loading</span>
+      {hero ? <div className="player-loading__hero" /> : null}
+      <div className="player-loading__list">
+        {Array.from({ length: rows }, (_, row) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+          <div className="player-loading__row" key={row} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export { motionClass };

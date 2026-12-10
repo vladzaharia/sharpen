@@ -10,18 +10,35 @@ import {
   opponentLogoPath,
 } from "../team/card";
 import { spotLine } from "../team/dm-messages";
-import { dutiesHeldBy, gameDuties } from "../team/duties";
+import { type Duty, dutiesHeldBy, dutiesOn, gameDuties } from "../team/duties";
+import { teamMembership } from "../team/league/matching";
 import { answersOf, clashingGames } from "../team/my-games";
 import { placeLine } from "../team/place";
 import type { Rank } from "../team/ranks";
 import {
   mvpNames,
   RESULT_WAIT,
+  resultGame,
   resultSummary,
   scoreWords,
+  sheetOf,
 } from "../team/result";
-import { publishedSpots, type Spot } from "../team/roster";
-import { gameStats, leaders } from "../team/stats";
+import {
+  publishedSpots,
+  readRoster,
+  type Spot,
+  slotKind,
+  slotLine,
+  slotOrder,
+  slotPosition,
+} from "../team/roster";
+import {
+  type GameLine,
+  type GameStats,
+  gameLines,
+  gameStats,
+  leaders,
+} from "../team/stats";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
 import { openOffers } from "./sharpening";
@@ -31,6 +48,7 @@ import type {
   GamesSegment,
   Hero,
   HeroStage,
+  LineupSlot,
   MyAnswer,
   PlayerAsk,
   PlayerGame,
@@ -53,6 +71,13 @@ export type PlayerCtx = {
   now: number;
   /** The server's time zone, for lines with no game of their own. */
   zone: string;
+  /** The viewer's Discord roles and the server's id, for the sharpening read; unset reads as no roles. */
+  roles?: readonly string[];
+  guildId?: string | null;
+  /** The channels the viewer can see; unset reads as none. Sharpening lists only sessions posted in these. */
+  viewable?: ReadonlySet<string>;
+  /** False while the Sharpening module is off; unset reads as on. */
+  sharpeningOn?: boolean;
 };
 
 export const DAY = 86400;
@@ -61,6 +86,8 @@ const WEEK_DAYS = 7;
 const DIVIDER_DAYS = 30;
 /** Games past this many are not read for one screen. */
 const LIMIT = 60;
+/** Bound values per query stay under the 100 cap. */
+const ID_BATCH = 90;
 
 type Row = CardGame & {
   goals_for: number | null;
@@ -68,6 +95,7 @@ type Row = CardGame & {
   decided_in: string | null;
   result_source: string | null;
   time_zone: string;
+  opponent_team_id?: string | null;
 };
 
 /** The one field a Captain or Alternate gets, once per payload; absent for everyone else. `teamIds` are the teams the payload is about. */
@@ -150,6 +178,7 @@ type RowFacts = {
   mvps: Map<string, string>;
   noShows: Set<string>;
   clashes: Set<string>;
+  app: AppFacts;
 };
 
 /** The reads behind `gameRow`, one query per kind over every game listed. */
@@ -167,6 +196,7 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
     ),
     noShows: new Set<string>(),
     clashes: new Set<string>(),
+    app: appFacts(ctx, rows),
   };
   if (!personId || rows.length === 0) return none;
   const answers = answersOf(sql, personId, rows);
@@ -260,6 +290,7 @@ export function gameRow(
           }
         : null,
     mark: state === "final" && facts.noShows.has(row.id) ? NO_SHOW : null,
+    ...appFields(row, facts.app),
   };
 }
 
@@ -361,6 +392,7 @@ function heroOf(ctx: PlayerCtx, row: Row): Hero | null {
       : null,
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
     until: found.until,
+    lineup: lineupFor(ctx, row, notOnTeam(ctx, row.team_id)),
   };
 }
 
@@ -377,6 +409,194 @@ export function heroFor(ctx: PlayerCtx): Hero | null {
     if (hero) return hero;
   }
   return null;
+}
+
+// Player app fields
+
+/** The game's season in the form stats use: "provider:league:season". */
+const SEASON_OF =
+  " AND (games.provider || ':' || games.league_ref || ':' || games.season_ref) = ?";
+
+type AppFacts = {
+  teams: Map<string, { logo: string | null; color: string }>;
+  dutyCounts: Map<string, { covered: number; total: number }>;
+  lines: Map<string, GameLine>;
+};
+
+const logoPath = (emojiId: string | null | undefined) =>
+  emojiId ? `/team-logos/${emojiId}.png` : null;
+
+/** What the extra row fields need, one query per kind over every game listed. */
+function appFacts(ctx: PlayerCtx, rows: readonly Row[]): AppFacts {
+  const { sql, personId, now } = ctx;
+  const marks = (list: readonly string[]) => list.map(() => "?").join(",");
+  const out: AppFacts = {
+    teams: new Map(),
+    dutyCounts: new Map(),
+    lines: new Map(),
+  };
+  if (rows.length === 0) return out;
+  const teamIds = [
+    ...new Set(
+      rows.flatMap((r) =>
+        r.opponent_team_id ? [r.team_id, r.opponent_team_id] : [r.team_id],
+      ),
+    ),
+  ];
+  for (let at = 0; at < teamIds.length; at += ID_BATCH) {
+    const chunk = teamIds.slice(at, at + ID_BATCH);
+    for (const t of sql
+      .exec<{ id: string; logo_emoji_id: string | null; label_color: string }>(
+        `SELECT id, logo_emoji_id, label_color FROM teams WHERE id IN (${marks(chunk)})`,
+        ...chunk,
+      )
+      .toArray())
+      out.teams.set(t.id, {
+        logo: logoPath(t.logo_emoji_id),
+        color: t.label_color,
+      });
+  }
+  const open = rows.filter((r) => {
+    const state = stateOf(r, now);
+    return (
+      (state === "scheduled" || state === "started") &&
+      ctx.rank(r.team_id) !== null
+    );
+  });
+  if (open.length) {
+    const held = new Map<string, Set<string>>();
+    for (const r of sql
+      .exec<{ game_id: string; duty: string }>(
+        `SELECT game_id, duty FROM game_duties WHERE person_id IS NOT NULL AND game_id IN (${marks(open.map((g) => g.id))})`,
+        ...open.map((g) => g.id),
+      )
+      .toArray())
+      held.set(r.game_id, (held.get(r.game_id) ?? new Set()).add(r.duty));
+    const on = new Map<string, Duty[]>();
+    for (const r of open) {
+      if (!on.has(r.team_id)) on.set(r.team_id, dutiesOn(sql, r.team_id));
+      const duties = on.get(r.team_id) as Duty[];
+      if (duties.length)
+        out.dutyCounts.set(r.id, {
+          covered: duties.filter((d) => held.get(r.id)?.has(d)).length,
+          total: duties.length,
+        });
+    }
+  }
+  const finals = rows.filter((r) => stateOf(r, now) === "final");
+  if (personId && finals.length)
+    out.lines = gameLines(
+      sql,
+      personId,
+      finals.map((r) => r.id),
+    );
+  return out;
+}
+
+/** The extra fields of one game row. */
+function appFields(row: Row, facts: AppFacts) {
+  const us = facts.teams.get(row.team_id);
+  const them = row.opponent_team_id
+    ? facts.teams.get(row.opponent_team_id)
+    : undefined;
+  return {
+    teamLogo: us?.logo ?? null,
+    teamColor: us?.color ?? "",
+    opponentTeamLogo: them?.logo ?? null,
+    opponentColor: them?.color ?? null,
+    dutyCount: facts.dutyCounts.get(row.id) ?? null,
+    myLine: facts.lines.get(row.id) ?? null,
+  };
+}
+
+/** The viewer is not on the team: asked to sub, so no names beyond counts. The same test as the Who's in card. */
+const notOnTeam = (ctx: PlayerCtx, teamId: string) =>
+  !!ctx.personId &&
+  !teamMembership(ctx.sql, teamId).some(
+    (m) => m.personId === ctx.personId && (m.discord || m.league || m.manual),
+  );
+
+/** My line or pair and the goalie from the lineup the players were told; never a draft. */
+function lineupFor(ctx: PlayerCtx, row: Row, hidden: boolean): Hero["lineup"] {
+  if (hidden || !ctx.personId || row.status !== "scheduled") return null;
+  const roster = readRoster(ctx.sql, row.id);
+  if (roster?.state !== "published" || !roster.publishedSlots) return null;
+  const filled = roster.publishedSlots;
+  const mine = filled.find((s) => s.personId === ctx.personId);
+  if (!mine) return null;
+  const kind = slotKind(mine.slot);
+  if (kind !== "line" && kind !== "pair" && kind !== "goal") return null;
+  const names = people(ctx.sql);
+  const n = slotLine(mine.slot);
+  const mates =
+    kind === "goal"
+      ? []
+      : filled
+          .filter(
+            (s) =>
+              s.personId !== ctx.personId &&
+              slotKind(s.slot) === kind &&
+              slotLine(s.slot) === n,
+          )
+          .sort((a, b) => slotOrder(a.slot, b.slot))
+          .map((s) => ({
+            personId: s.personId,
+            name: names.get(s.personId)?.name ?? "Player",
+            numeral: names.get(s.personId)?.number ?? "",
+            position: slotPosition(s.slot),
+          }));
+  const starter = filled.find((s) => s.slot === "G1");
+  return {
+    label: `${kind === "line" ? "L" : kind === "pair" ? "D" : "G"}${n}`,
+    mates,
+    goalie: starter
+      ? {
+          personId: starter.personId,
+          name: names.get(starter.personId)?.name ?? "Player",
+          numeral: names.get(starter.personId)?.number ?? "",
+        }
+      : null,
+  };
+}
+
+/** Leaders with each player's jersey number and whether the row is the reader. */
+function leadersWithPeople(ctx: PlayerCtx, found: ReturnType<typeof leaders>) {
+  const names = people(ctx.sql);
+  const extra = (personId: string) => ({
+    numeral: names.get(personId)?.number ?? "",
+    mine: personId === ctx.personId,
+  });
+  return {
+    points: found.points.map((p) => ({ ...p, ...extra(p.personId) })),
+    goalies: found.goalies.map((g) => ({ ...g, ...extra(g.personId) })),
+  };
+}
+
+/** The seasons stats are kept for on these teams, newest first, and the one being read. */
+function seasonsFor(ctx: PlayerCtx, teamIds: string[], season: string | null) {
+  if (teamIds.length === 0) return { seasons: [], season };
+  const seen = new Set<string>();
+  const seasons = ctx.sql
+    .exec<{
+      provider: string;
+      league_ref: string;
+      season_ref: string;
+      name: string;
+    }>(
+      `SELECT DISTINCT ls.provider, ls.league_ref, ls.season_ref, ls.name
+       FROM team_league_links l JOIN league_seasons ls ON ls.provider = l.provider AND ls.league_ref = l.league_ref AND ls.season_ref = l.season_ref
+       WHERE ls.started_at IS NOT NULL AND l.team_id IN (${teamIds.map(() => "?").join(",")})
+       ORDER BY COALESCE(ls.first_game_at, ls.started_at) DESC, ls.season_ref DESC`,
+      ...teamIds,
+    )
+    .toArray()
+    .flatMap((r) => {
+      const id = `${r.provider}:${r.league_ref}:${r.season_ref}`;
+      if (seen.has(id)) return [];
+      seen.add(id);
+      return [{ id, name: r.name || r.season_ref }];
+    });
+  return { seasons, season };
 }
 
 export function playerTeams(ctx: PlayerCtx): PlayerTeam[] {
@@ -436,6 +656,8 @@ export function gamesView(
     games: [] as PlayerGameRow[],
     divider: null as number | null,
     leaders: null as PlayerGames["leaders"],
+    seasons: [] as { id: string; name: string }[],
+    season: null as string | null,
   };
   const only = team ? " AND games.team_id = ?" : "";
   const args = team ? [team.id] : [];
@@ -444,7 +666,11 @@ export function gamesView(
     if (!teamId) return base;
     const season = params.season ?? currentSeason(ctx.sql, teamId);
     const found = leaders(ctx.sql, teamId, season);
-    return { ...base, leaders: { teamId, ...found } };
+    return {
+      ...base,
+      ...seasonsFor(ctx, [teamId], season),
+      leaders: { teamId, ...leadersWithPeople(ctx, found) },
+    };
   }
   if (segment === "upcoming") {
     const rows = gamesOf(
@@ -462,11 +688,20 @@ export function gamesView(
   }
   const rows = gamesOf(
     ctx,
-    `games.status IN ('final','forfeit')${only} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
+    `games.status IN ('final','forfeit')${only}${params.season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
     ...args,
+    ...(params.season ? [params.season] : []),
     LIMIT,
   );
-  return { ...base, games: listed(ctx, rows) };
+  return {
+    ...base,
+    ...seasonsFor(
+      ctx,
+      team ? [team.id] : teams.map((t) => t.id),
+      params.season ?? null,
+    ),
+    games: listed(ctx, rows),
+  };
 }
 
 /** The game screen; null when the game is not the viewer's to read. */
@@ -492,9 +727,23 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
   });
   const final = stateOf(row, ctx.now) === "final";
   const summary = final ? resultSummary(ctx.sql, id) : null;
+  const stats = final
+    ? gameStats(ctx.sql, id, viewer ? { ownPim: viewer } : {})
+    : null;
+  const mvpId = final && !who.viewerIsSub ? mvpPerson(ctx.sql, id) : null;
   return {
     ...gameDayFlag(ctx, [row.team_id]),
-    game: gameRowView,
+    game:
+      mvpId && gameRowView.result
+        ? {
+            ...gameRowView,
+            result: {
+              ...gameRowView.result,
+              mvpPersonId: mvpId,
+              mvpNumeral: names.get(mvpId)?.number || null,
+            },
+          }
+        : gameRowView,
     hero: {
       stage,
       game: gameRowView,
@@ -504,10 +753,12 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
         : null,
       jersey: (row.jersey as "dark" | "light" | null) ?? null,
       until: heroStage(row, ctx.now)?.until ?? null,
+      lineup: lineupFor(ctx, row, who.viewerIsSub),
     },
     whoIsIn: who,
     duties,
-    sharpening: openOffers(ctx, id)[0] ?? null,
+    sharpening:
+      ctx.sharpeningOn === false ? null : (openOffers(ctx, id)[0] ?? null),
     statsFor: final ? id : null,
     ask: asks,
     runningLate:
@@ -518,12 +769,98 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       ? lockerRoomName(row.locker_room)
       : null,
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
-    played: final
+    played: stats
       ? {
-          ...gameStats(ctx.sql, id, viewer ? { ownPim: viewer } : {}),
+          ...(who.viewerIsSub ? stats : playedExtras(ctx, stats)),
           goals: summary?.goals ?? [],
+          ...(who.viewerIsSub ? {} : { goalRows: goalRowsOf(ctx, id) }),
         }
       : null,
+    lineup: who.viewerIsSub ? null : publishedLines(ctx, id),
+    rink: row.rink.trim(),
+    now: ctx.now,
+  };
+}
+
+// Player app game fields
+const mvpPerson = (sql: Sql, gameId: string) =>
+  sql
+    .exec<{ person_id: string | null }>(
+      "SELECT person_id FROM game_awards WHERE game_id = ? AND award = 'mvp'",
+      gameId,
+    )
+    .toArray()[0]?.person_id ?? null;
+
+/** The published lineup as the players were told it; never a draft or staged changes. */
+function publishedLines(ctx: PlayerCtx, gameId: string): PlayerGame["lineup"] {
+  const roster = readRoster(ctx.sql, gameId);
+  if (roster?.state !== "published" || !roster.publishedSlots) return null;
+  const names = people(ctx.sql);
+  const placed = (slot: string, personId: string): LineupSlot => ({
+    personId,
+    name: names.get(personId)?.name ?? "Player",
+    numeral: names.get(personId)?.number || null,
+    position: slotPosition(slot) === "X" ? null : slotPosition(slot),
+    mine: personId === ctx.personId,
+  });
+  const filled = [...roster.publishedSlots].sort((a, b) =>
+    slotOrder(a.slot, b.slot),
+  );
+  const lines = new Map<string, LineupSlot[]>();
+  for (const s of filled) {
+    const kind = slotKind(s.slot);
+    if (kind !== "line" && kind !== "pair") continue;
+    const label = `${kind === "line" ? "L" : "D"}${slotLine(s.slot)}`;
+    lines.set(label, [...(lines.get(label) ?? []), placed(s.slot, s.personId)]);
+  }
+  return {
+    lines: [...lines].map(([label, slots]) => ({ label, slots })),
+    goalies: filled
+      .filter((s) => slotKind(s.slot) === "goal")
+      .map((s) => placed(s.slot, s.personId)),
+  };
+}
+
+/** Our goals of a final game as rows, with the same names the plain strings use. */
+function goalRowsOf(ctx: PlayerCtx, gameId: string) {
+  const game = resultGame(ctx.sql, gameId);
+  const sheet = game ? sheetOf(ctx.sql, game) : null;
+  const name = (ref: string | null) =>
+    (ref && sheet?.players.get(ref)?.name) ||
+    ref?.replace(/^name:/, "") ||
+    "Unknown";
+  return (sheet?.goals ?? [])
+    .filter((goal) => goal.ours)
+    .map((goal) => ({
+      period: /^[123]$/.test(goal.period) ? Number(goal.period) : null,
+      time: goal.clock || null,
+      scorer: name(goal.scorer),
+      assists: goal.assists.map(name),
+    }));
+}
+
+/** Numeral and first position per person for the who-played rows. */
+function playedExtras(ctx: PlayerCtx, played: GameStats) {
+  const names = people(ctx.sql);
+  const ranked = new Map<string, string>();
+  for (const r of ctx.sql
+    .exec<{ person_id: string; position: string }>(
+      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank DESC",
+    )
+    .toArray())
+    ranked.set(r.person_id, r.position);
+  const numeral = (id: string | null) => (id && names.get(id)?.number) || null;
+  return {
+    goalies: played.goalies.map((p) => ({
+      ...p,
+      numeral: numeral(p.personId),
+      position: "G",
+    })),
+    skaters: played.skaters.map((p) => ({
+      ...p,
+      numeral: numeral(p.personId),
+      position: (p.personId && ranked.get(p.personId)) || null,
+    })),
   };
 }
 

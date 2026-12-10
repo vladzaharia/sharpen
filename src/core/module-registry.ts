@@ -381,7 +381,7 @@ const WRITES: Record<string, Owner> = {
     "phone-save",
   ]),
   ...owned("stick-puck", ["ice-pick"]),
-  ...owned("sharpening", ["player-reserve"]),
+  ...owned("sharpening", ["player-reserve", "player-sharpening"]),
   ...owned("sharpening", [
     "schedule",
     "session-edit",
