@@ -397,6 +397,25 @@ describe("Sharpening off", () => {
         workshop().labelInventory(admin),
         workshop().labelDetails(admin, "ABCDEFGH"),
       ]);
+    // A roster verified while Sharpening is on is trusted by the poll, until the module goes off.
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO sessions (id, config) VALUES ('s1', ?)",
+        JSON.stringify({
+          id: "s1",
+          guildId,
+          channelId: "100000000000000002",
+          creatorId: userId,
+          description: "Roster",
+          startsAt: Math.floor(Date.now() / 1000) + 3600,
+          capacity: 3,
+          priorityRoleId: null,
+          publicAt: null,
+        }),
+      );
+    });
+    await workshop().eventRoster(admin, "s1");
+    expect(await workshop().liveRoster(admin.id, "s1")).not.toBeNull();
     expect(await setModule("sharpening", false)).toBe("");
     for (const read of await reads()) {
       expect(read.status).toBe("rejected");

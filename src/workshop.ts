@@ -7512,14 +7512,20 @@ export class Workshop extends DurableObject<Env> {
       requestReplan(this.leagueCore(), Math.floor(Date.now() / 1000));
     return settings;
   }
+  /** The manager's read: every section. A rank below manager reads `sharpenerDashboard`. */
   async dashboard(actor: Actor, guildId?: string) {
     this.operator(actor);
+    if (!computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
+      throw new InputError(EDITOR_REFUSED.manager);
     await this.syncEquipment(guildId);
-    const view = this.snapshot(actor, await this.assignableRoles(guildId));
+    return this.snapshot(actor, await this.assignableRoles(guildId));
+  }
+  /** What a sharpener who is not a manager reads: the viewable fields, the numbers and role the sessions and rings pages run on, and those pages' rows; no role, team or server data. */
+  async sharpenerDashboard(actor: Actor, guildId?: string) {
+    this.operator(actor);
+    await this.syncEquipment(guildId);
+    const view = this.snapshot(actor, null);
     const access = computeAccess(actor, this.settings(), this.sharpeningOn());
-    if (access.manager) return view;
-    // A sharpener who is not a manager reads what `viewableFields` gives that rank, the numbers and role the sessions and rings pages run on, and those pages' rows; no role, team or server data.
-    // Typed as the full view so the pages' reads stay checked; the keys left out are the ones no sharpener page reads.
     return {
       settings: sharpenerSettings(view.settings, access),
       equipment: { epoch: view.equipment.epoch },
@@ -7530,7 +7536,7 @@ export class Workshop extends DurableObject<Env> {
       ringHistory: view.ringHistory,
       people: view.people,
       stats: view.stats,
-    } as unknown as typeof view;
+    };
   }
   /** Ids of the guild's roles a team can be linked to and given: they exist and are not managed; "failed" when Discord cannot say, null when no team has a role. */
   private async assignableRoles(guildId?: string): Promise<Assignable> {

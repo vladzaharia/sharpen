@@ -339,7 +339,7 @@ function moduleAudit(sql: SqlStorage) {
       .length
   )
     sql.exec(
-      "INSERT INTO module_audit (subject, before, after, actor_id, at) SELECT subject, before, after, actor_id, at FROM team_audit WHERE subject LIKE 'module:%'",
+      "INSERT INTO module_audit (subject, before, after, actor_id, at) SELECT subject, COALESCE(before, ''), COALESCE(after, ''), actor_id, at FROM team_audit WHERE subject LIKE 'module:%' ORDER BY id",
     );
 }
 

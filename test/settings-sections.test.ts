@@ -502,7 +502,7 @@ describe("what a rank sees", () => {
         offerHoldDays: 21,
       });
     });
-    const read = await workshop().dashboard(sharpener, guildId);
+    const read = await workshop().sharpenerDashboard(sharpener, guildId);
     const own = read.settings as unknown as Record<string, unknown>;
     for (const key of [
       "managerRoleIds",
