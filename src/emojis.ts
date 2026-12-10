@@ -15,6 +15,9 @@ export const EMOJI_MEANING = {
   right_skate: "Skate sharpened with the right-hand setting",
   warning: "Something needs the reader's attention and action",
   sharpen: "Sharpen, the app itself",
+  sharpening: "The Sharpening module",
+  venue: "A venue with more than one rink",
+  pool: "A pool shared between servers",
   blade: "Blade work, passes",
   radius: "Radius cut of a blade",
   fire: "Fire cut of a blade",
@@ -142,6 +145,7 @@ export const EMOJI_MEANING = {
 } as const;
 /** The families named by prefix (hollow sizes, jersey digits); each has one meaning too. */
 export const EMOJI_FAMILY_MEANING = {
+  duty_: "A game duty, by what the player brings or does",
   hollow_: "A hollow's size",
   number_: "A jersey number or score digit",
 } as const;
