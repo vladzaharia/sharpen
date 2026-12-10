@@ -717,3 +717,5 @@ export const LINEUP_METHOD_INFO = [
 ] as const;
 export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+export const appMoved = (app: string, host: string) =>
+  `${app} has moved. Add ${host} to your home screen.`;

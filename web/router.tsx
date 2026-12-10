@@ -4,6 +4,8 @@ import {
   createRouter,
   lazyRouteComponent,
 } from "@tanstack/react-router";
+import { embedded } from "./client";
+import { hostRewrite } from "./hosts";
 import { labelScanCaseSensitive, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated, Home } from "./sharpening-gate";
@@ -216,6 +218,7 @@ export const router = createRouter({
   defaultErrorComponent: Crashed,
   defaultPreload: "intent",
   scrollRestoration: true,
+  rewrite: hostRewrite(new URL(location.href), embedded),
 });
 
 declare module "@tanstack/react-router" {
