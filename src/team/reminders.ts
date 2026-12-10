@@ -3,7 +3,11 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { REMINDER_LEVELS, type ReminderLevel } from "../copy";
+import {
+  REMINDER_LEVEL_REFUSAL,
+  REMINDER_LEVELS,
+  type ReminderLevel,
+} from "../copy";
 import { richMessage } from "../discord-layout";
 import { modalValue, privateMessage } from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
@@ -12,6 +16,23 @@ import type { TeamContext } from "./discord";
 import { personOf } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
+
+/** Saves a player's level; the one write for Discord and any web control. */
+export function saveReminderLevel(
+  sql: Sql,
+  discordId: string,
+  value: unknown,
+): (typeof REMINDER_LEVELS)[number] {
+  const level = REMINDER_LEVELS.find((l) => l.value === value);
+  if (!level) throw new InputError(REMINDER_LEVEL_REFUSAL);
+  if (!personOf(sql, discordId)) throw new InputError("Profile not found.");
+  sql.exec(
+    "UPDATE profiles SET reminders = ? WHERE discord_id = ?",
+    level.value,
+    discordId,
+  );
+  return level;
+}
 
 /** A player's level; everyone starts on All. */
 export function reminderLevel(sql: Sql, personId: string): ReminderLevel {
@@ -84,16 +105,10 @@ export function dmReminders(context: TeamContext) {
 /** `tm:dm:<guildId>:-:reminders-submit` saves the level and answers privately; the DM it came from stays as it was. */
 export function dmRemindersSubmit(context: TeamContext) {
   const { core, i, actor } = context;
-  const level = REMINDER_LEVELS.find(
-    (l) => l.value === modalValue(i, "level")?.values?.[0],
-  );
-  if (!level) throw new InputError("Choose a reminder level.");
-  if (!personOf(core.storage.sql, actor.id))
-    throw new InputError("Profile not found.");
-  core.storage.sql.exec(
-    "UPDATE profiles SET reminders = ? WHERE discord_id = ?",
-    level.value,
+  const level = saveReminderLevel(
+    core.storage.sql,
     actor.id,
+    modalValue(i, "level")?.values?.[0],
   );
   return privateMessage(
     richMessage(

@@ -5,25 +5,12 @@ import { InputError } from "../../errors";
 import type { MessageRows } from "../../protocol";
 import { rankRoles, teamLogo } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
-import type { Who } from "../games";
-import { personOf } from "../positions";
-import { effectiveRank } from "../ranks";
+import { gameWho, type Who } from "../games";
 import { syncNow } from "./jobs";
 
 /** Who is pressing the button, as the league jobs read it. */
-function whoOf({ core, actor, access }: TeamContext): Who {
-  const sql = core.storage.sql;
-  const personId = personOf(sql, actor.id);
-  const roles = rankRoles(core);
-  return {
-    access,
-    actorId: actor.id,
-    rank: (teamId) =>
-      personId
-        ? effectiveRank(sql, roles, personId, teamId, actor.roles)
-        : null,
-  };
-}
+const whoOf = ({ core, actor, access }: TeamContext): Who =>
+  gameWho(core.storage.sql, rankRoles(core), access, actor);
 
 /** Sync Now on a league alert (`tm:alert:<team>:sync`); a refusal is the job layer's own copy. */
 export const alertSync: TeamHandler = (context) =>

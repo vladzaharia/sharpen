@@ -3,7 +3,7 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { ANSWERS_CLOSED, CA_ONLY, counted } from "../copy";
+import { ANSWERS_CLOSED, CA_ONLY, counted, WRITE_REFUSAL } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import {
@@ -33,13 +33,14 @@ import {
   lineupLines,
   lineupState,
   people,
+  rankRoles,
   rowName,
   teamMemberIds,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
-import { restoreGame } from "./games";
+import { gameWho, mayWrite, restoreGame, type Who } from "./games";
 import { effectiveScope } from "./league/jobs";
 import {
   lastNudges,
@@ -103,16 +104,41 @@ type Allowed =
   | { error: object };
 /** The game and the caller when they are a Captain or Alternate of its team; otherwise the card that says why not. */
 function allowed(context: TeamContext, gameId: string): Allowed {
-  const game = find(context.core.storage.sql, gameId);
-  if (!game) return { error: refuse("Game not found") };
-  const seat = standing(context, context.actor);
-  const rank = seat?.who.rank(game.team_id);
-  if (!seat || !rank)
-    return { error: refuse(`Not on ${escapeMarkdown(game.team_name)}`) };
-  if (rank !== "captain" && rank !== "alternate")
-    return { error: refuse(CA_ONLY) };
+  const checked = allowedWriter(context, gameId);
+  if ("error" in checked) return checked;
+  const { game } = checked;
+  const seat = captainSeat(context, game);
+  if (!seat) return { error: refuse(CA_ONLY) };
   return { game, seat };
 }
+
+/** The caller's seat when they are a Captain or Alternate of the game's team. */
+function captainSeat(context: TeamContext, game: CardGame) {
+  const seat = standing(context, context.actor);
+  const rank = seat?.who.rank(game.team_id);
+  return rank === "captain" || rank === "alternate" ? seat : undefined;
+}
+
+/** The game and the caller when they may write it (a Captain, an Alternate or a manager), the same rule as the web. */
+function allowedWriter(
+  context: TeamContext,
+  gameId: string,
+): { game: CardGame; who: Who } | { error: object } {
+  const game = find(context.core.storage.sql, gameId);
+  if (!game) return { error: refuse("Game not found") };
+  const who = whoOf(context);
+  if (!mayWrite(who, game.team_id)) return { error: refuse(WRITE_REFUSAL) };
+  return { game, who };
+}
+
+/** The caller as the game writes read them. */
+const whoOf = (context: TeamContext): Who =>
+  gameWho(
+    context.core.storage.sql,
+    rankRoles(context.core),
+    context.access,
+    context.actor,
+  );
 
 function names(sql: Sql, ids: string[]) {
   const named = people(sql);
@@ -431,7 +457,9 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     title,
     lines,
     keepOrder([
-      tabs(context.core, game.id, "game"),
+      ...(captainSeat(context, game)
+        ? [tabs(context.core, game.id, "game")]
+        : []),
       {
         type: 1,
         components: [
@@ -885,13 +913,13 @@ const publish = lineupWrite((context, game, seat, now) => {
 const tabHandler =
   (tab: Tab): TeamHandler =>
   (context) => {
-    const checked = allowed(context, context.target.subject);
+    const checked = allowedWriter(context, context.target.subject);
     if ("error" in checked) return checked.error;
     const { game } = checked;
     if (game.status !== "scheduled")
       return update(calledOffPanel(context, game));
     return update(
-      tab === "answers"
+      tab === "answers" && captainSeat(context, game)
         ? answersTab(context, game, nowSeconds())
         : gameTab(context, game),
     );
@@ -929,7 +957,7 @@ function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
 }
 
 const askRestore: TeamHandler = (context) => {
-  const checked = allowed(context, context.target.subject);
+  const checked = allowedWriter(context, context.target.subject);
   if ("error" in checked) return checked.error;
   if (checked.game.status === "scheduled")
     return update(tabHandlerMessage(context, checked.game));
@@ -939,22 +967,13 @@ const askRestore: TeamHandler = (context) => {
 const confirmRestore: TeamHandler = (context) => {
   const { core, i, target } = context;
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const checked = allowed(context, target.subject);
+    const checked = allowedWriter(context, target.subject);
     if ("error" in checked) return checked.error;
-    const { game, seat } = checked;
+    const { game, who } = checked;
     if (game.status === "scheduled")
       return update(tabHandlerMessage(context, game));
     try {
-      restoreGame(
-        core.storage.sql,
-        {
-          access: context.access,
-          rank: seat.who.rank,
-          actorId: context.actor.id,
-        },
-        nowSeconds(),
-        game.id,
-      );
+      restoreGame(core.storage.sql, who, nowSeconds(), game.id);
     } catch (error) {
       if (error instanceof InputError)
         return privateReply(error.message, [
@@ -962,14 +981,17 @@ const confirmRestore: TeamHandler = (context) => {
         ]);
       throw error;
     }
-    const restored = allowed(context, game.id);
-    return "error" in restored
-      ? restored.error
-      : update(answersTab(context, restored.game, nowSeconds()));
+    const restored = find(core.storage.sql, game.id);
+    return restored
+      ? update(tabHandlerMessage(context, restored))
+      : refuse("Game not found");
   });
 };
+/** The first panel of Manage game: Answers for a Captain or Alternate, the Game tab for a manager without a seat. */
 const tabHandlerMessage = (context: TeamContext, game: CardGame) =>
-  answersTab(context, game, nowSeconds());
+  captainSeat(context, game)
+    ? answersTab(context, game, nowSeconds())
+    : gameTab(context, game);
 
 /** The player picked under Answer for: the panel with the answer buttons. */
 const pickPlayer: TeamHandler = (context) => {
@@ -1189,7 +1211,7 @@ function settingsModal(sql: Sql, game: CardGame) {
 }
 
 const openSettings: TeamHandler = (context) => {
-  const checked = allowed(context, context.target.subject);
+  const checked = allowedWriter(context, context.target.subject);
   if ("error" in checked) return checked.error;
   return settingsModal(context.core.storage.sql, checked.game);
 };
@@ -1201,7 +1223,7 @@ const saveSettings: TeamHandler = (context) => {
   const { core, i, target } = context;
   const sql = core.storage.sql;
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const checked = allowed(context, target.subject);
+    const checked = allowedWriter(context, target.subject);
     if ("error" in checked) return checked.error;
     const { game } = checked;
     const current = gameSettings(sql, game.team_id) as unknown as Record<

@@ -1,3 +1,4 @@
+import { WRITE_REFUSAL } from "../copy";
 import type { Access } from "../core/access";
 import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
@@ -6,7 +7,7 @@ import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
-import type { Rank } from "./ranks";
+import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { gameSettings } from "./settings";
 import { localInstant, quietAdjust } from "./timing";
 
@@ -70,16 +71,35 @@ export type Who = {
   actorId: string;
 };
 
-const mayWrite = (who: Who, teamId: string) =>
+/** The one way a caller becomes a `Who`, on the web and in Discord. */
+export function gameWho(
+  sql: Sql,
+  roles: RankRoles,
+  access: Pick<Access, "manager">,
+  actor: { id: string; roles?: string[] },
+): Who {
+  const person = sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM profiles WHERE discord_id = ?",
+      actor.id,
+    )
+    .toArray()[0]?.person_id;
+  return {
+    access,
+    actorId: actor.id,
+    rank: (teamId) =>
+      person ? effectiveRank(sql, roles, person, teamId, actor.roles) : null,
+  };
+}
+
+export const mayWrite = (who: Who, teamId: string) =>
   who.access.manager ||
   who.rank(teamId) === "captain" ||
   who.rank(teamId) === "alternate";
 
-function allow(who: Who, teamId: string) {
-  if (!mayWrite(who, teamId))
-    throw new InputError(
-      "Only a Captain, an Alternate or a manager can change games.",
-    );
+/** The one guard for writing a team's games and game settings. */
+export function allow(who: Who, teamId: string) {
+  if (!mayWrite(who, teamId)) throw new InputError(WRITE_REFUSAL);
 }
 
 const one = (sql: Sql, id: string) =>

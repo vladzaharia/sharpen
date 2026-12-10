@@ -2,6 +2,7 @@ import { OFFER_SETTING_LABELS } from "./copy";
 import { slotValue } from "./core/slots";
 import { InputError } from "./errors";
 import { isSnowflake } from "./protocol";
+import { leadDays } from "./recurrence";
 import { DEFAULT_TEAM_SETTINGS, validateTeamSettings } from "./team/settings";
 
 import { DEFAULT_TIMEZONE, timeZoneName } from "./zones";
@@ -158,7 +159,6 @@ export function validateSettings(
   for (const [key, name, min, max] of [
     ["slotMinutes", "Slot length", 1, 30],
     ["maxSlots", "Max slots", 1, 20],
-    ["announcementDaysBefore", "Post days before", 0, 60],
     ["bookingCloseMinutes", "Booking cutoff", 0, 1440],
     ["cancellationCloseMinutes", "Cancel cutoff", 0, 1440],
     ["cyclesPerBlade", "Passes per blade", 1, 20],
@@ -175,6 +175,11 @@ export function validateSettings(
       throw new InputError(`${name}: choose ${min}–${max}.`);
     settings[key] = value;
   }
+  settings.announcementDaysBefore = leadDays(
+    (input as Record<string, unknown>).announcementDaysBefore ??
+      DEFAULT_SETTINGS.announcementDaysBefore,
+    "announcementDaysBefore",
+  );
   // Absent offer fields keep the stored ones, so a save from a screen without them changes nothing.
   const offer = (input as Record<string, unknown>).sharpening;
   const given =

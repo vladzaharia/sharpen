@@ -150,6 +150,18 @@ export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
+/** Refusals shared by Discord and the web, one per rule. */
+export const WRITE_REFUSAL =
+  "Only a Captain, an Alternate or a manager can change games.";
+export const POSITIONS_UNAVAILABLE = "Positions are unavailable.";
+export const LEAD_DAYS_REFUSAL =
+  "Choose an announcement lead time from 0 to 60 days.";
+export const LOGO_EMOJI_REFUSAL = "Choose a custom Discord emoji.";
+export const REMINDER_LEVEL_REFUSAL = "Choose a reminder level.";
+/** Team management off or unavailable: the same words on every surface. */
+export const teamOffRefusal = (broken: boolean) =>
+  broken ? `${TEAMS_UNAVAILABLE}.` : `${MODULE_OFF.team}.`;
+
 /** Refusals for answering a game. */
 export const CA_ONLY = "Captains and alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
