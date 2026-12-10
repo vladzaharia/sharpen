@@ -159,7 +159,7 @@ describe("phone numbers", () => {
       expect(
         withoutIds(
           sql
-            .exec<Record<string, unknown>>("SELECT * FROM team_audit")
+            .exec<Record<string, string | null>>("SELECT * FROM team_audit")
             .toArray(),
         ),
       ).not.toMatch(/0132|0199|0111/);
