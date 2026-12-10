@@ -528,8 +528,7 @@ export async function authenticate(
 > {
   const session = await loginSession(request, env);
   if (!session) return null;
-  const guildId =
-    request.headers.get("X-Sharpen-Guild") || env.DISCORD_GUILD_ID;
+  const guildId = request.headers.get("X-Sharpen-Guild");
   // Check current membership and permissions on every request, including after a role is revoked.
   const actor =
     isSnowflake(guildId) && (await guildActor(session, guildId, env));

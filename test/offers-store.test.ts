@@ -47,6 +47,7 @@ import {
   registeredHandle,
   registerPlayer,
   turnTeamsOff,
+  userId,
   workshop,
 } from "./helpers";
 import { allowNoControl, expectLogs, outbound } from "./setup";
@@ -81,6 +82,11 @@ const as = (personId: string): Answerer => ({
 
 function sessionAt(date: string, time: string, slots: number) {
   return interaction({
+    member: {
+      user: { id: userId, username: "Skater" },
+      roles: [],
+      permissions: "32",
+    },
     data: {
       name: "sharpen",
       options: [

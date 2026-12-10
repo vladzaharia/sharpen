@@ -290,9 +290,14 @@ describe("reservations and ring usage", () => {
       action: "settings",
       settings: { organizerRoleId: role },
     });
-    expect(await registeredHandle(creation())).toMatchObject({ type: 4 });
+    const plain = creation();
+    if (plain.member) plain.member.permissions = "0";
+    expect(await registeredHandle(plain)).toMatchObject({ type: 4 });
     const allowed = creation();
-    if (allowed.member) allowed.member.roles = [role];
+    if (allowed.member) {
+      allowed.member.roles = [role];
+      allowed.member.permissions = "0";
+    }
     expect(await registeredHandle(allowed)).toEqual({ type: 5 });
   });
 });

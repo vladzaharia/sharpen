@@ -24,6 +24,7 @@ import {
   POST_FAILED,
   pairs,
   passesPerBlade,
+  SCHEDULE_REFUSED,
   SESSION_IN_PROGRESS,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
@@ -483,14 +484,6 @@ export class Workshop extends DurableObject<Env> {
       for (const module of this.modules)
         runMigrations(ctx.storage, module.migrations, module.id);
       seedOnStart(ctx.storage.sql);
-      // The configured server's own Workshop knows its server; no other one borrows it.
-      if (
-        !ctx.storage.kv.get("guild-id") &&
-        ctx.id.name &&
-        ctx.id.name === env.DISCORD_GUILD_ID &&
-        isSnowflake(ctx.id.name)
-      )
-        ctx.storage.kv.put("guild-id", ctx.id.name);
       // Before the first request or alarm after the deploy: channels in use wait for the scrub.
       snapshotPending(ctx.storage);
       if (ctx.storage.kv.get("messageStyle") !== "profile-actions-v1") {
@@ -569,8 +562,7 @@ export class Workshop extends DurableObject<Env> {
     offset = 0,
   ) {
     this.operator(actor);
-    const guildId =
-      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    const guildId = this.serverIdOrNull() ?? "";
     const inventory = batch
       ? {
           labels: this.profiles.batch(batch),
@@ -596,10 +588,7 @@ export class Workshop extends DurableObject<Env> {
     };
   }
 
-  async bootstrap(
-    guildId = this.env.DISCORD_GUILD_ID,
-    brand?: { name?: unknown; icon?: unknown },
-  ) {
+  async bootstrap(guildId: string, brand?: { name?: unknown; icon?: unknown }) {
     if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
     this.ctx.storage.kv.put("guild-id", guildId);
     // The name and icon Discord lists for the server, kept for the sign-in screen. A name that may not be shown clears the old one.
@@ -704,12 +693,7 @@ export class Workshop extends DurableObject<Env> {
     }
   }
 
-  async profile(
-    actor: Actor,
-    id = actor.id,
-    code?: string,
-    _guildId = this.env.DISCORD_GUILD_ID,
-  ) {
+  async profile(actor: Actor, id = actor.id, code?: string, _guildId?: string) {
     const profile = this.ctx.storage.transactionSync(() => {
       this.profiles.ensure(actor);
       const profile = code
@@ -871,10 +855,7 @@ export class Workshop extends DurableObject<Env> {
       storage: this.ctx.storage,
       env: this.env,
       league: {
-        guildId:
-          this.ctx.storage.kv.get<string>("guild-id") ??
-          this.ctx.id.name ??
-          this.env.DISCORD_GUILD_ID,
+        guildId: this.serverIdOrNull() ?? "",
         fetch: String(this.env.LEAGUE_FETCH ?? "full"),
         feed: (provider) => this.env.LEAGUE_FEEDS.getByName(provider),
       },
@@ -1057,10 +1038,7 @@ export class Workshop extends DurableObject<Env> {
           core,
           game as unknown as Parameters<typeof opponentLogoPath>[1],
         ),
-      guildId:
-        this.ctx.storage.kv.get<string>("guild-id") ??
-        this.env.DISCORD_GUILD_ID ??
-        null,
+      guildId: this.serverIdOrNull(),
     };
   }
   /** Whose queue a Game Day device keeps: the signed-in Discord id and its person. */
@@ -1472,9 +1450,7 @@ export class Workshop extends DurableObject<Env> {
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
       throw new InputError("This request is out of date.");
-    await this.syncEquipment(
-      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID,
-    );
+    await this.syncEquipment(this.serverId());
     const result = this.ctx.storage.transactionSync(() => {
       this.profiles.ensure(actor);
       const id = String(payload.profileId || actor.id);
@@ -1654,8 +1630,7 @@ export class Workshop extends DurableObject<Env> {
     if (payload.action === "label-create" && result.batchId)
       await this.publishLabels(
         this.profiles.batch(result.batchId),
-        this.ctx.storage.kv.get<string>("guild-id") ??
-          this.env.DISCORD_GUILD_ID,
+        this.serverId(),
       );
     try {
       await this.flushEquipment();
@@ -1926,7 +1901,7 @@ export class Workshop extends DurableObject<Env> {
     try {
       const members = await discordRequest<GuildMember[]>(
         "GET",
-        `/guilds/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}/members?limit=1000&after=${job.after}`,
+        `/guilds/${this.serverId()}/members?limit=1000&after=${job.after}`,
         undefined,
         this.env.DISCORD_BOT_TOKEN,
       );
@@ -2023,13 +1998,22 @@ export class Workshop extends DurableObject<Env> {
         off === "team" ? (this.teamOff() ?? `${TEAMS_OFF}.`) : MODULE_OFF[off],
       );
   }
+  /** This server's id: stored, else the name of its own Workshop; never the environment. */
+  private serverIdOrNull(): string | null {
+    const stored = this.ctx.storage.kv.get<string>("guild-id");
+    if (stored) return stored;
+    const name = this.ctx.id.name;
+    return name && isSnowflake(name) ? name : null;
+  }
+  private serverId(): string {
+    const id = this.serverIdOrNull();
+    if (!id) throw new InputError("Choose a Discord server.");
+    return id;
+  }
   private settings(): Settings {
     const settings = {
       ...DEFAULT_SETTINGS,
-      ...(this.ctx.storage.kv.get<Settings>("settings") ?? {
-        ...DEFAULT_SETTINGS,
-        organizerRoleId: this.env.ORGANIZER_ROLE_ID || "",
-      }),
+      ...(this.ctx.storage.kv.get<Settings>("settings") ?? DEFAULT_SETTINGS),
     };
     // The one place settings are loaded: an older Worker's team `state` is dropped here, never read.
     const { state: _legacyState, ...team } =
@@ -2040,8 +2024,7 @@ export class Workshop extends DurableObject<Env> {
       ...settings.sharpening,
     };
     // Older guilds stored @everyone (the guild id), which no member holds: read it as unset.
-    const everyone =
-      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    const everyone = this.serverIdOrNull() ?? "";
     for (const key of [
       "organizerRoleId",
       "operatorRoleId",
@@ -2077,7 +2060,7 @@ export class Workshop extends DurableObject<Env> {
   private equipmentId(): string {
     return (
       this.ctx.storage.kv.get<string>("equipment-pool") ??
-      `private:${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`
+      `private:${this.serverId()}`
     );
   }
   private installEquipment(poolId: string, snapshot: EquipmentSnapshot): void {
@@ -2214,8 +2197,7 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   private async syncEquipment(
-    guildId = this.ctx.storage.kv.get<string>("guild-id") ??
-      this.env.DISCORD_GUILD_ID,
+    guildId = this.serverIdOrNull() ?? "",
   ): Promise<void> {
     if (!isSnowflake(guildId)) {
       guildId =
@@ -2532,8 +2514,7 @@ export class Workshop extends DurableObject<Env> {
         .filter(bookable)
         .map((h) => h.id),
     );
-    const guildId =
-      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    const guildId = this.serverIdOrNull() ?? "";
     for (const request of this.ctx.storage.sql
       .exec<{ user_id: string; hollow_id: string; created_at: number }>(
         "SELECT user_id, hollow_id, created_at FROM requests",
@@ -3027,10 +3008,7 @@ export class Workshop extends DurableObject<Env> {
     };
     if (!guildId || !user || user.bot)
       return refuse("shape", "Use Sharpen in a server channel");
-    if (
-      (this.ctx.storage.kv.get<string>("guild-id") ??
-        this.env.DISCORD_GUILD_ID) !== guildId
-    )
+    if (this.ctx.storage.kv.get("guild-id") !== guildId)
       return refuse("guild", "Use Sharpen in a server channel");
     const prior = () =>
       this.ctx.storage.sql
@@ -3636,14 +3614,23 @@ export class Workshop extends DurableObject<Env> {
         });
       components.push({
         type: 1,
-        components: [
-          {
-            type: 2,
-            style: 1,
-            label: "Create session",
-            custom_id: "sharpen:new",
-          },
-        ],
+        components: canSchedule(actor, this.settings(), this.sharpeningOn())
+          ? [
+              {
+                type: 2,
+                style: 1,
+                label: "Create session",
+                custom_id: "sharpen:new",
+              },
+            ]
+          : [
+              {
+                type: 2,
+                style: 2,
+                label: "My profile",
+                custom_id: "profile:view",
+              },
+            ],
       });
       return privateMessage(
         richMessage(
@@ -3919,11 +3906,7 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 2 && name === "sharpen") {
       const settings = this.settings();
       if (!canSchedule(actor, settings, this.sharpeningOn()))
-        throw new InputError(
-          "Only the organizer role can create sessions.",
-          undefined,
-          `Only ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "server managers"} can create sessions`,
-        );
+        throw new InputError(SCHEDULE_REFUSED);
       if (!i.data?.options?.some((option) => option.name !== "channel"))
         return sessionModal(
           settings,
@@ -4115,12 +4098,15 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "Restrict session creation to a role or allow every member, not both.",
         );
-      if (options.has("organizer_role"))
+      if (options.has("organizer_role")) {
         settings.organizerRoleId = String(options.get("organizer_role"));
+        settings.everyoneCanSchedule = false;
+      }
       if (options.has("operator_role"))
         settings.operatorRoleId = String(options.get("operator_role"));
-      if (options.get("everyone_can_create") === true)
-        settings.organizerRoleId = "";
+      if (options.has("everyone_can_create"))
+        settings.everyoneCanSchedule =
+          options.get("everyone_can_create") === true;
       this.saveSettings(
         validateSettings(
           settings,
@@ -4891,8 +4877,7 @@ export class Workshop extends DurableObject<Env> {
         undefined,
         "Session over",
       );
-    const everyone =
-      this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID;
+    const everyone = this.serverIdOrNull() ?? "";
     if (
       config.bookingRoleId &&
       config.bookingRoleId !== everyone &&
@@ -5499,14 +5484,14 @@ export class Workshop extends DurableObject<Env> {
     if (!operator) this.rosterOperators.delete(actor.id);
     return operator;
   }
-  // "organizer": holds the configured organizer role; "creator": no organizer role is set, so any member may schedule.
+  // "organizer": may schedule without running equipment.
   async access(actor: Actor) {
     const settings = this.settings();
     if (isOperator(actor, settings, this.sharpeningOn())) return "operator";
     // Every server list refresh asks here, so a lost role ends live roster polling at once.
     this.rosterOperators.delete(actor.id);
     if (!canSchedule(actor, settings, this.sharpeningOn())) return null;
-    return settings.organizerRoleId ? "organizer" : "creator";
+    return "organizer";
   }
   async accessTiers(actor: Actor): Promise<Access> {
     return computeAccess(actor, this.settings(), this.sharpeningOn());
@@ -5596,7 +5581,7 @@ export class Workshop extends DurableObject<Env> {
   async schedulingView(actor: Actor) {
     const settings = this.settings();
     if (!canSchedule(actor, settings, this.sharpeningOn()))
-      throw new InputError("Only the organizer role can create sessions.");
+      throw new InputError(SCHEDULE_REFUSED);
     return {
       settings: {
         timeZone: settings.timeZone,
@@ -5708,10 +5693,7 @@ export class Workshop extends DurableObject<Env> {
   private async assignableRoles(guildId?: string): Promise<Assignable> {
     // Nothing to check when no team has a role.
     if (!linkedTeamRoles(this.ctx.storage.sql).size) return null;
-    const id =
-      guildId ??
-      this.ctx.storage.kv.get<string>("guild-id") ??
-      this.env.DISCORD_GUILD_ID;
+    const id = guildId ?? this.serverId();
     try {
       const [roles] = await guildDetails(id, this.env);
       if (!roles) return "failed";
@@ -5912,7 +5894,7 @@ export class Workshop extends DurableObject<Env> {
     // Scheduling uses the /sharpen organizer gate; a module switch checks canSwitchModules; everything else needs an operator.
     if (payload.action === "schedule") {
       if (!canSchedule(actor, this.settings(), this.sharpeningOn()))
-        throw new InputError("Only the organizer role can create sessions.");
+        throw new InputError(SCHEDULE_REFUSED);
     } else if (payload.action !== "module-state") this.operator(actor);
     // A module switch is a write to this server alone; the pool sync must not block or fail it.
     if (payload.action !== "module-state") await this.syncEquipment(guildId);
@@ -6392,13 +6374,13 @@ export class Workshop extends DurableObject<Env> {
             ? this.noticeLinks([
                 [
                   "Open server",
-                  `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`,
+                  `https://discord.com/channels/${this.serverId()}`,
                 ],
                 ["Open dashboard", webUrl("/dashboard")],
               ])
             : this.noticeLink(
                 "Open server",
-                `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`,
+                `https://discord.com/channels/${this.serverId()}`,
               ),
           [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
         ),
@@ -6746,8 +6728,7 @@ export class Workshop extends DurableObject<Env> {
         try {
           const ours = await verifyPostChannel(
             this.ctx.storage,
-            this.ctx.storage.kv.get<string>("guild-id") ??
-              this.env.DISCORD_GUILD_ID,
+            this.serverId(),
             this.env.DISCORD_BOT_TOKEN,
             post.channel_id,
           );

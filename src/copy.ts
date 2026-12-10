@@ -225,6 +225,8 @@ export const TOUR_COPY = {
 
 /** Stick and Puck. */
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
+export const SCHEDULE_REFUSED = "You can’t create sessions here";
+export const EVERY_MEMBER_CAN_SCHEDULE = "Every member can create sessions";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
 export const IM_GOING = "I’m going";

@@ -61,16 +61,17 @@ const text = (value: unknown) => JSON.stringify(value);
 
 type Sql = SqlStorage;
 const inServer = <T>(run: (core: Core, sql: Sql) => T | Promise<T>) =>
-  runInDurableObject(workshop(), async (_, state) =>
-    run(
+  runInDurableObject(workshop(), async (_, state) => {
+    state.storage.kv.put("guild-id", guildId);
+    return run(
       {
         storage: state.storage,
         env,
         league: { guildId },
       } as unknown as Core,
       state.storage.sql,
-    ),
-  );
+    );
+  });
 
 // Ten in the morning in Los Angeles: outside quiet hours.
 beforeEach(() => {
