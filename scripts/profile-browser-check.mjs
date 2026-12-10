@@ -88,6 +88,9 @@ let managerSettings = false;
 let managerPhone = false;
 // What the team page read says of the reader; null follows the operator.
 let teamAccess = null;
+/** "empty", "loading" or "error" makes the Team page read fail that way. */
+let teamState = null;
+let teamRelease = null;
 let managerPhoneSaved = "";
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
@@ -1456,6 +1459,15 @@ try {
       }
       if (u.pathname === "/api/team/team") {
         assert.equal(u.searchParams.get("id"), team.id);
+        if (teamState === "error")
+          return route.fulfill({
+            status: 500,
+            json: { error: "Something went wrong." },
+          });
+        if (teamState === "loading")
+          await new Promise((resolve) => {
+            teamRelease = resolve;
+          });
         return route.fulfill({
           json: {
             ...common,
@@ -1468,7 +1480,7 @@ try {
             manager: teamAccess ? teamAccess.manager : operator,
             method: "smart",
             timeZone: "America/Los_Angeles",
-            members: teamMembers,
+            members: teamState === "empty" ? [] : teamMembers,
             history: teamHistory,
             messages: messagesFixture,
           },
@@ -2131,7 +2143,7 @@ try {
         await page
           .getByRole("heading", { name: "Ice Owls", exact: true })
           .waitFor();
-        await page.getByRole("region", { name: "Members" }).waitFor();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         assert.equal(
           await currentDestination(page, device === "phone"),
           "Teams",
@@ -2163,17 +2175,40 @@ try {
         // A manager who is not an administrator sets the method but not ranks; anyone else has no select.
         teamAccess = { administrator: false, manager: true };
         await page.reload();
-        await page.getByRole("region", { name: "Members" }).waitFor();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         await method.waitFor();
         assert.equal(await page.getByRole("combobox").count(), 1);
         teamAccess = { administrator: false, manager: false };
         await page.reload();
-        await page.getByRole("region", { name: "Members" }).waitFor();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         assert.equal(await method.count(), 0);
         teamAccess = null;
         await page.reload();
-        await page.getByRole("region", { name: "Members" }).waitFor();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         await screenshot("team-members");
+        // The rank menu, then the page with no members, while loading and when the read fails.
+        await page
+          .getByRole("button", { name: "Change rank: Nadia Okafor" })
+          .click();
+        await page.getByRole("menuitem", { name: "Use roles" }).waitFor();
+        await screenshot("team-members-menu");
+        await page.keyboard.press("Escape");
+        teamState = "empty";
+        await page.reload();
+        await page.getByText("No members.").waitFor();
+        await screenshot("team-state-empty");
+        teamState = "loading";
+        await page.reload();
+        await page.waitForTimeout(400);
+        await screenshot("team-state-loading");
+        teamRelease?.();
+        teamState = "error";
+        await page.reload();
+        await page.getByRole("alert").waitFor({ timeout: 15000 });
+        await screenshot("team-state-error");
+        teamState = null;
+        await page.reload();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         // Discipline: the record, then one person's sheet with its actions.
         const record = page.getByRole("region", { name: "Discipline" });
         await record.waitFor();
@@ -2230,8 +2265,11 @@ try {
           page.getByRole("menuitem", { name: "Use roles" }).click(),
         );
         assert.equal(rankUse.action, "rank-clear");
+        await page
+          .getByRole("button", { name: "Change rank: Ivan Petrov" })
+          .click();
         const rankClear = await written(() =>
-          page.getByRole("button", { name: "Clear rank: Ivan Petrov" }).click(),
+          page.getByRole("menuitem", { name: "Clear rank" }).click(),
         );
         assert.equal(rankClear.personId, "p7");
         await page.getByText("History", { exact: true }).click();

@@ -4,19 +4,20 @@ import { ChevronRight } from "lucide-react";
 import {
   CHANGE_RANK,
   CLEAR_RANK,
+  DISCORD_ROLES_SAY,
   LINEUP_METHOD_LABEL,
   LINEUP_METHODS,
   USE_ROLES,
 } from "../../src/copy";
 import type { Member, TeamPage as TeamData } from "../../src/team/page";
 import type { Rank } from "../../src/team/ranks";
+import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
-  Avatar,
   Badge,
-  Button,
+  Empty,
   Failure,
   PageHeading,
   Panel,
@@ -107,36 +108,22 @@ function Team({ data }: { data: Page }) {
         />
       )}
       <Panel title="Members">
-        <Table
-          label="Members"
-          headers={["Player", "#", "Rank"]}
-          numeric={[1]}
-          empty="No members."
-          rows={data.members.map((member) => ({
-            key: member.personId,
-            cells: [
-              <span className="member-name" key="name">
-                {member.discordId && member.avatar && (
-                  <Avatar
-                    name={member.name}
-                    src={`/avatars/${member.discordId}/${member.avatar}.png`}
-                    size={28}
-                  />
-                )}
-                {member.name}
-              </span>,
-              member.number,
-              <RankCell
-                key="rank"
+        {data.members.length === 0 ? (
+          <Empty>No members.</Empty>
+        ) : (
+          <ul className="record-list team-members" aria-label="Members">
+            {data.members.map((member) => (
+              <MemberRow
+                key={member.personId}
                 member={member}
                 team={data.team.name}
                 editable={data.administrator}
                 busy={write.isPending}
                 act={act}
-              />,
-            ],
-          }))}
-        />
+              />
+            ))}
+          </ul>
+        )}
         {data.history.length > 0 && (
           <details className="disclosure team-history">
             <summary>
@@ -181,7 +168,7 @@ function Team({ data }: { data: Page }) {
   );
 }
 
-function RankCell({
+function MemberRow({
   member,
   team,
   editable,
@@ -196,61 +183,76 @@ function RankCell({
 }) {
   const clear = () =>
     void act({ action: "rank-clear", personId: member.personId });
-  if (member.inactive)
-    return (
-      <span className="rank-cell">
-        <span>{rankLabel(member.override)}</span>
-        <Badge tone="warning">Not on team</Badge>
-        {editable && (
-          <Button
-            variant="quiet"
-            disabled={busy}
-            aria-label={`${CLEAR_RANK}: ${member.name}`}
-            onClick={clear}
-          >
-            {CLEAR_RANK}
-          </Button>
-        )}
-      </span>
-    );
-  if (!member.eligible)
-    return (
-      <span className="rank-cell rank-note">
-        {member.reason === "account" ? "No Discord account" : `No ${team} role`}
-      </span>
-    );
   const rank = member.rank ?? "player";
-  if (!editable) return <span>{rankLabel(member.rank)}</span>;
+  const live = !member.inactive && member.eligible;
+  const note = member.inactive
+    ? rankLabel(member.override)
+    : !member.eligible
+      ? member.reason === "account"
+        ? "No Discord account"
+        : `No ${team} role`
+      : rankLabel(rank);
   return (
-    <span className="rank-cell">
-      <span>{rankLabel(rank)}</span>
-      {member.override && (
-        <span className="rank-note">
-          Roles: {rankLabel(member.fromRoles) || "None"}
-        </span>
+    <li className="team-member">
+      {member.number ? (
+        <JerseyDisc number={member.number} size={32} />
+      ) : (
+        <span
+          className="jersey-disc jersey-disc--32 jersey-disc--gap"
+          aria-hidden
+        />
       )}
-      <RowMenu label={`${CHANGE_RANK}: ${member.name}`}>
-        {RANKS.filter((item) => item.value !== rank).map((item) => (
-          <RowMenuItem
-            key={item.value}
-            disabled={busy}
-            onClick={() =>
-              void act({
-                action: "rank-set",
-                personId: member.personId,
-                rank: item.value,
-              })
-            }
-          >
-            {item.label}
-          </RowMenuItem>
-        ))}
-        {member.override && (
-          <RowMenuItem disabled={busy} onClick={clear}>
-            {USE_ROLES}
-          </RowMenuItem>
+      <span className="team-member__text">
+        <span className="team-member__name">
+          <strong>{member.name}</strong>
+          {member.inactive && <Badge tone="warning">Not on team</Badge>}
+        </span>
+        <span
+          className={`team-member__rank${live ? "" : " team-member__rank--dim"}`}
+        >
+          {note}
+          {live && editable && member.override && (
+            <span className="team-member__dim">
+              {" · "}
+              {DISCORD_ROLES_SAY(rankLabel(member.fromRoles) || "no rank")}
+            </span>
+          )}
+        </span>
+      </span>
+      <span className="team-member__menu">
+        {editable && (member.inactive || member.eligible) && (
+          <RowMenu label={`${CHANGE_RANK}: ${member.name}`}>
+            {member.inactive ? (
+              <RowMenuItem disabled={busy} onClick={clear}>
+                {CLEAR_RANK}
+              </RowMenuItem>
+            ) : (
+              <>
+                {RANKS.filter((item) => item.value !== rank).map((item) => (
+                  <RowMenuItem
+                    key={item.value}
+                    disabled={busy}
+                    onClick={() =>
+                      void act({
+                        action: "rank-set",
+                        personId: member.personId,
+                        rank: item.value,
+                      })
+                    }
+                  >
+                    {item.label}
+                  </RowMenuItem>
+                ))}
+                {member.override && (
+                  <RowMenuItem disabled={busy} onClick={clear}>
+                    {USE_ROLES}
+                  </RowMenuItem>
+                )}
+              </>
+            )}
+          </RowMenu>
         )}
-      </RowMenu>
-    </span>
+      </span>
+    </li>
   );
 }

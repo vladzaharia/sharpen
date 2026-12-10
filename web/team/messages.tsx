@@ -62,6 +62,7 @@ type Row = {
   columns: (keyof GameSettings)[];
   text: (s: GameSettings) => string;
 };
+const LINEUP_ROWS = ["max_lines", "max_pairs", "min_dressed"];
 const ROWS: Row[] = [
   {
     key: "open_days",
@@ -190,100 +191,106 @@ export function MessageFields({
   const problem = (...fields: string[]) =>
     error?.field && fields.includes(error.field) ? error.message : null;
   return (
-    <div className="form-grid form-grid--two">
-      <SelectField
-        label={MESSAGE_CHOICE.openDays}
-        value={values.open_days}
-        onValueChange={set("open_days")}
-        options={[3, 5, 6, 7].map((days) => ({
-          value: String(days),
-          label: `${plural(days, "day")} before`,
-        }))}
-      />
-      <SelectField
-        label={MESSAGE_CHOICE.pingRole}
-        value={values.ping_role}
-        onValueChange={set("ping_role")}
-        options={[
-          { value: "yes", label: "Yes" },
-          { value: "no", label: "No" },
-        ]}
-      />
-      <SelectField
-        label={MESSAGE_CHOICE.nudge}
-        value={values.nudge}
-        onValueChange={set("nudge")}
-        options={[
-          { value: "off", label: "Off" },
-          ...withCurrent(
-            [1440, 2880, 4320].map((value) => ({
-              value: String(value),
-              label: `${span(value)} before`,
-            })),
-            values.nudge === "off" ? "2880" : values.nudge,
-            (value) => `${minutes(value)} before`,
-          ),
-        ]}
-      />
-      <SelectField
-        label={MESSAGE_CHOICE.gameday}
-        value={values.gameday}
-        onValueChange={set("gameday")}
-        options={Object.entries(GAMEDAY).map(([value, label]) => ({
-          value,
-          label,
-        }))}
-      />
-      <SelectField
-        label={MESSAGE_CHOICE.lineup}
-        value={values.roster}
-        onValueChange={set("roster")}
-        options={[
-          { value: "hand", label: MESSAGE_CHOICE.lineupByHand },
-          ...withCurrent(
-            [60, 120, 180, 1440].map((value) => ({
-              value: String(value),
-              label: `${span(value)} before`,
-            })),
-            values.roster === "hand" ? "60" : values.roster,
-            (value) => `${minutes(value)} before`,
-          ),
-        ]}
-      />
-      <SelectField
-        label={FORWARD_LINES}
-        value={values.max_lines}
-        onValueChange={set("max_lines")}
-        options={[1, 2, 3, 4].map((lines) => ({
-          value: String(lines),
-          label: String(lines),
-        }))}
-      />
-      <SelectField
-        label={DEFENSE_PAIRS}
-        value={values.max_pairs}
-        onValueChange={set("max_pairs")}
-        options={[2, 3].map((pairs) => ({
-          value: String(pairs),
-          label: String(pairs),
-        }))}
-      />
-      <Field
-        label={MESSAGE_CHOICE.minimum}
-        suffix="players"
-        error={problem("min_dressed")}
-      >
-        <input
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={40}
-          required
-          value={values.min_dressed}
-          onChange={(event) => set("min_dressed")(event.target.value)}
+    <>
+      <div className="form-grid form-grid--two">
+        <SelectField
+          label={MESSAGE_CHOICE.openDays}
+          value={values.open_days}
+          onValueChange={set("open_days")}
+          options={[3, 5, 6, 7].map((days) => ({
+            value: String(days),
+            label: `${plural(days, "day")} before`,
+          }))}
         />
-      </Field>
-    </div>
+        <SelectField
+          label={MESSAGE_CHOICE.pingRole}
+          value={values.ping_role}
+          onValueChange={set("ping_role")}
+          options={[
+            { value: "yes", label: "Yes" },
+            { value: "no", label: "No" },
+          ]}
+        />
+        <SelectField
+          label={MESSAGE_CHOICE.nudge}
+          value={values.nudge}
+          onValueChange={set("nudge")}
+          options={[
+            { value: "off", label: "Off" },
+            ...withCurrent(
+              [1440, 2880, 4320].map((value) => ({
+                value: String(value),
+                label: `${span(value)} before`,
+              })),
+              values.nudge === "off" ? "2880" : values.nudge,
+              (value) => `${minutes(value)} before`,
+            ),
+          ]}
+        />
+        <SelectField
+          label={MESSAGE_CHOICE.gameday}
+          value={values.gameday}
+          onValueChange={set("gameday")}
+          options={Object.entries(GAMEDAY).map(([value, label]) => ({
+            value,
+            label,
+          }))}
+        />
+        <SelectField
+          className="field--wide"
+          label={MESSAGE_CHOICE.lineup}
+          value={values.roster}
+          onValueChange={set("roster")}
+          options={[
+            { value: "hand", label: MESSAGE_CHOICE.lineupByHand },
+            ...withCurrent(
+              [60, 120, 180, 1440].map((value) => ({
+                value: String(value),
+                label: `${span(value)} before`,
+              })),
+              values.roster === "hand" ? "60" : values.roster,
+              (value) => `${minutes(value)} before`,
+            ),
+          ]}
+        />
+      </div>
+      <h3 className="group-heading">{MESSAGE_CHOICE.lineupGroup}</h3>
+      <div className="form-grid form-grid--two">
+        <SelectField
+          label={FORWARD_LINES}
+          value={values.max_lines}
+          onValueChange={set("max_lines")}
+          options={[1, 2, 3, 4].map((lines) => ({
+            value: String(lines),
+            label: String(lines),
+          }))}
+        />
+        <SelectField
+          label={DEFENSE_PAIRS}
+          value={values.max_pairs}
+          onValueChange={set("max_pairs")}
+          options={[2, 3].map((pairs) => ({
+            value: String(pairs),
+            label: String(pairs),
+          }))}
+        />
+        <Field
+          label={MESSAGE_CHOICE.minimum}
+          suffix="players"
+          error={problem("min_dressed")}
+        >
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={40}
+            required
+            value={values.min_dressed}
+            onChange={(event) => set("min_dressed")(event.target.value)}
+          />
+        </Field>
+      </div>
+    </>
   );
 }
 
@@ -321,6 +328,23 @@ export function MessagesPanel({
         },
       },
     );
+  const rowView = (row: Row) => {
+    const own = row.columns.some((column) => overrides.includes(column));
+    const changed = own && row.text(defaults) !== row.text(settings);
+    return (
+      <div className="record" key={row.key}>
+        <span className="record-label">
+          <strong>{row.label}</strong>
+        </span>
+        <span className="record-value">
+          {row.text(settings)}
+          {changed && (
+            <span className="muted">Default {row.text(defaults)}</span>
+          )}
+        </span>
+      </div>
+    );
+  };
   return (
     <Panel
       title="Messages"
@@ -358,23 +382,7 @@ export function MessagesPanel({
       }
     >
       <div className="record-list">
-        {ROWS.map((row) => {
-          const own = row.columns.some((column) => overrides.includes(column));
-          const changed = own && row.text(defaults) !== row.text(settings);
-          return (
-            <div className="record" key={row.key}>
-              <span className="record-label">
-                <strong>{row.label}</strong>
-              </span>
-              <span className="record-value">
-                {row.text(settings)}
-                {changed && (
-                  <span className="muted">Default {row.text(defaults)}</span>
-                )}
-              </span>
-            </div>
-          );
-        })}
+        {ROWS.filter((row) => !LINEUP_ROWS.includes(row.key)).map(rowView)}
       </div>
       {next && (
         <div className="record-list">
@@ -405,6 +413,10 @@ export function MessagesPanel({
           ))}
         </div>
       )}
+      <h3 className="group-heading">{MESSAGE_CHOICE.lineupGroup}</h3>
+      <div className="record-list">
+        {ROWS.filter((row) => LINEUP_ROWS.includes(row.key)).map(rowView)}
+      </div>
       {editing && (
         <Modal
           title={`Messages · ${teamName}`}

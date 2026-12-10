@@ -388,11 +388,13 @@ export const MESSAGE_CHOICE = {
   lineup: "Players get the lineup",
   lineupByHand: "By Captain or Alternate",
   minimum: "Players needed to play",
+  lineupGroup: "Lineup",
 } as const;
 
 /** Team page: the one rank menu on a member. */
 export const CHANGE_RANK = "Change rank";
 export const USE_ROLES = "Use roles";
+export const DISCORD_ROLES_SAY = (rank: string) => `Discord roles say ${rank}`;
 export const CLEAR_RANK = "Clear rank";
 
 /** Players page: removing a league link and undoing a merge are two different actions. */
