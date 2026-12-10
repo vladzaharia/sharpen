@@ -144,7 +144,7 @@ export const DEMO_TOUR: TourDescriptor = {
       route: "/requests",
       anchor: "requests-list",
       kind: "point",
-      title: "Hollow requests",
+      title: "Requests",
       body: "Players ask for hollows you don’t offer yet.",
     },
   ],

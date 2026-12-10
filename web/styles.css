@@ -2357,13 +2357,6 @@
     .ring-actions {
       grid-column: 1 / -1;
     }
-    .ring-status {
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .ring-status:empty {
-      display: none;
-    }
     .ring-actions {
       justify-content: flex-start;
     }

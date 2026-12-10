@@ -1,6 +1,7 @@
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { CYCLES, cyclesLeft } from "../src/copy";
+import { ringStatus } from "../src/ring-status";
 import type { Dashboard } from "./client";
 import { DashboardContent } from "./dashboard";
 import { hollows as hollowsPage, requests as requestsPage } from "./navigation";
@@ -41,10 +42,7 @@ function remaining(ring: Ring) {
 
 /** Only a ring that needs attention has a status; a healthy ring has none. */
 function lifeStatus(ring: Ring, lowPercent: number): Status | undefined {
-  const left = remaining(ring);
-  const capacity = ring.cycle_capacity ?? 320;
-  if (!left) return "empty";
-  return (left / capacity) * 100 <= lowPercent ? "low" : undefined;
+  return ringStatus(remaining(ring), ring.cycle_capacity ?? 320, lowPercent);
 }
 
 const ACTION_TITLES = {
@@ -251,7 +249,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
           title={ACTION_TITLES.replace}
           confirm="Replace ring"
           onConfirm={() => void replace(action.ring)}
-          onClose={choose}
+          onClose={() => choose()}
           busy={write.isPending}
           error={write.error}
         >
@@ -264,7 +262,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
       {action && action.kind !== "replace" && (
         <Modal
           title={ACTION_TITLES[action.kind]}
-          onClose={choose}
+          onClose={() => choose()}
           busy={write.isPending}
           wide={action.kind === "availability"}
           footer={
@@ -428,10 +426,11 @@ export function Requests() {
 function RequestList({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const resolve = useWrite(guild, data.csrf);
-  const [hollow, setHollow] = useState("");
+  const [picked, setHollow] = useState("");
   const asked = data.hollows.filter((ring) =>
     data.requests.some((request) => request.hollow_id === ring.id),
   );
+  const hollow = asked.some((ring) => ring.id === picked) ? picked : "";
   const shown = data.requests.filter(
     (request) => !hollow || request.hollow_id === hollow,
   );
@@ -507,6 +506,9 @@ function RequestList({ data }: { data: Dashboard }) {
                   {request.note && (
                     <span className="muted">{request.note}</span>
                   )}
+                  {data.hollows.some(
+                    (ring) => ring.id === request.hollow_id && ring.enabled,
+                  ) && <span className="muted">Available now</span>}
                 </span>
                 <div className="actions request-actions">
                   <Button
