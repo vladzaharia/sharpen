@@ -10,9 +10,11 @@ import { cardPostId } from "../src/team/posts";
 import {
   ensureRoster,
   overMaximum,
+  publishRoster,
   type Roster,
   readRoster,
   rebuildRoster,
+  stagedChanges,
 } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
 import { MODEL_FORMAT } from "../src/team/smartmatch/store";
@@ -659,17 +661,84 @@ describe("a game takes the method", () => {
     expect(await generatorOf(b)).toBe("traditional-1");
   });
 
-  it("a published lineup is not touched", async () => {
-    await seed();
-    const g = await game();
-    await team(g);
-    await inServer((sql) =>
-      sql.exec("UPDATE rosters SET state = 'published' WHERE game_id = ?", g),
-    );
-    const before = await roster(g);
-    await ok(setMethod(skater, "traditional", g));
-    expect(await roster(g)).toEqual(before);
-    expect(await generatorOf(g)).toBe("smartmatch-1");
+  describe("on a published lineup", () => {
+    /** A game with a Captain's lock, published as it stands. */
+    async function published() {
+      await seed();
+      const g = await game();
+      await team(g);
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE roster_slots SET locked = 1, source = 'ca' WHERE game_id = ? AND slot = 'L2W2'",
+          g,
+        ),
+      );
+      await inServer((sql) => {
+        const r = readRoster(sql, g) as Roster;
+        publishRoster(sql, g, "cap", r.revision, nowSeconds());
+      });
+      return g;
+    }
+
+    it("leaves what players were told as it is and stages the rebuild with the locks unmoved", async () => {
+      const g = await published();
+      const before = (await roster(g)) as Roster;
+      expect(before.state).toBe("published");
+      expect(stagedChanges(before)).toBe(0);
+      await ok(setMethod(skater, "traditional", g));
+      const after = (await roster(g)) as Roster;
+      expect(after.state).toBe("published");
+      expect(after.publishedSlots).toEqual(before.publishedSlots);
+      expect(after.publishedOut).toEqual(before.publishedOut);
+      expect(await generatorOf(g)).toBe("traditional-1");
+      expect(grid(after).L2W2).toBe(grid(before).L2W2);
+      expect(after.slots.find((s) => s.slot === "L2W2")?.locked).toBe(true);
+      expect(after.revision).toBe(before.revision + 1);
+      // The Captain's read: the rebuild is edits since the last publish.
+      expect(grid(after)).not.toEqual(grid(before));
+      expect(stagedChanges(after)).toBeGreaterThan(0);
+    });
+
+    it("a game that has started changes nothing", async () => {
+      const g = await published();
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+          nowSeconds() - 60,
+          nowSeconds() + 3600,
+          g,
+        ),
+      );
+      const before = await roster(g);
+      await ok(setMethod(skater, "traditional", g));
+      expect(await roster(g)).toEqual(before);
+      expect(await generatorOf(g)).toBe("smartmatch-1");
+    });
+
+    it("the same choice twice rebuilds nothing, and a duplicate delivery of the request changes nothing twice", async () => {
+      const g = await published();
+      const opId = crypto.randomUUID();
+      const first = await ok(setMethod(skater, "traditional", g, opId));
+      const staged = (await roster(g)) as Roster;
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE roster_slots SET person_id = NULL WHERE game_id = ? AND slot = 'L1C'",
+          g,
+        ),
+      );
+      const edited = (await roster(g)) as Roster;
+      expect(await ok(setMethod(skater, "traditional", g, opId))).toEqual(
+        first,
+      );
+      await evictDurableObject(workshop());
+      expect(await ok(setMethod(skater, "traditional", g, opId))).toEqual(
+        first,
+      );
+      expect((await ok(setMethod(alt, "traditional", g))).changed).toBe(false);
+      expect(await roster(g)).toEqual(edited);
+      expect(edited.revision).toBe(staged.revision);
+      expect(await audits()).toHaveLength(1);
+    });
   });
 
   it("a locked person placed twice is placed once, in the first slot", async () => {

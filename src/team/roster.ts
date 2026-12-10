@@ -996,12 +996,13 @@ export function moveSlot(
 }
 
 /**
- * The team chose a method while looking at this game: its draft takes the method as it stands now and rebuilds, keeping
- * its locks. A published lineup, and a game with no draft yet, are left alone.
+ * The team chose a method while looking at this game: its working slots take the method as it stands now and rebuild,
+ * keeping their locks. On a published lineup what players were told stays as published, and the rebuild waits as edits
+ * for Update lineup. A game with no roster yet is left alone.
  */
 export function adoptMethod(sql: Sql, gameId: string, now: number) {
   const roster = readRoster(sql, gameId);
-  if (roster?.state !== "draft") return;
+  if (!roster) return;
   // A draft already built with the team's method has nothing to take: the same choice again rebuilds nothing.
   if (
     rosterGenerator(sql, gameId) ===
