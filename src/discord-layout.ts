@@ -324,10 +324,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "profile:edit": "register",
   "profile:history": "history",
   "profile:activity": "activity",
-  "teams:list": "team",
-  "teams:new": "team",
   "sharpen:stats": ([tab]) => (tab === "overview" ? "stats" : undefined),
-  "sharpen:equipment": ([page]) => (page === undefined ? "pool" : undefined),
 };
 export function actionEmoji(customId: string): EmojiName | undefined {
   const [scope, action, ...rest] = customId.split(":");

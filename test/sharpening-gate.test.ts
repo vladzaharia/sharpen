@@ -341,12 +341,6 @@ describe("Sharpening off", () => {
         expectRefusal(response, SHARPENING_OFF, manager);
       }
     }
-    for (const custom of ["sharpen:equipment", "sharpen:equipment-select"])
-      expectRefusal(
-        await workshop().deferEquipment(press(custom)),
-        SHARPENING_OFF,
-        true,
-      );
     // Typing in a Sharpening option gets no choices.
     expect(
       await workshop().handle(

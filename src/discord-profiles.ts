@@ -166,7 +166,6 @@ export function profileMessage(
           label: "Manage rings",
           custom_id: "hollows:manage",
         },
-        { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
         {
           type: 2,
           style: 2,
@@ -341,68 +340,5 @@ export function historyMessage(profile: Profile, page: number): Message {
         ],
       },
     ],
-  );
-}
-export function teamModal(team?: Team) {
-  return {
-    type: 9,
-    data: new ModalBuilder()
-      .setCustomId(`teams:save:${team?.id ?? "new"}`)
-      .setTitle(team ? "Edit team" : "Add team")
-      .addLabelComponents(
-        input("name", "Team name", team?.name ?? "", 80),
-        input(
-          "logo",
-          "Logo emoji",
-          team?.logo_emoji_id
-            ? `<:${team.logo_emoji_name}:${team.logo_emoji_id}>`
-            : "",
-          100,
-          false,
-        ),
-      )
-      .toJSON(),
-  };
-}
-export function teamsMessage(teams: Team[]): Message {
-  const rows: MessageRows = [
-    {
-      type: 1,
-      components: [
-        { type: 2, style: 1, label: "Add team", custom_id: "teams:new" },
-        {
-          type: 2,
-          style: 5,
-          label: "Manage teams",
-          url: webUrl("/teams"),
-        },
-      ],
-    },
-  ];
-  if (teams.length)
-    rows.unshift({
-      type: 1,
-      components: [
-        {
-          type: 3,
-          custom_id: "teams:edit",
-          placeholder: "Edit team",
-          options: teams.slice(0, 25).map((t) => ({
-            label: t.name,
-            value: t.id,
-            emoji: teamEmoji(t),
-          })),
-        },
-      ],
-    });
-  return richMessage(
-    "Teams",
-    teams.length
-      ? teams.map(
-          (t) =>
-            `${teamText(t)} **${escapeMarkdown(t.name)}**${t.role_ids.map((role) => ` · <@&${role}>`).join("")}`,
-        )
-      : ["No teams yet."],
-    rows,
   );
 }
