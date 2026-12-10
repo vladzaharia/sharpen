@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { CANT_ADD, NO_THREAD } from "../src/copy";
 import type { Team } from "../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "./client";
+import { type Link, plural, roleGone } from "./team-badges";
 import {
   Badge,
   Button,
@@ -15,7 +15,15 @@ import {
 import { useWrite } from "./use-write";
 import { useWorkspace } from "./workspace";
 
-export type Link = Teams["links"][number];
+export {
+  channelBroken,
+  plural,
+  roleGone,
+  teamBadges,
+  teamProblem,
+  unaddedNames,
+} from "./team-badges";
+export type { Link };
 export type Suggestion = Teams["suggestions"][number];
 
 const REASONS: Record<string, string> = {
@@ -29,50 +37,10 @@ const REASONS: Record<string, string> = {
 export const reasons = (evidence: string[]) =>
   evidence.map((item) => REASONS[item] ?? item).join(", ");
 
-export const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
-
 export const roleName = (data: Teams, id: string) =>
   data.roles.find((role) => role.id === id)?.name;
 export const channelName = (data: Teams, id: string) =>
   data.channels?.find((channel) => channel.id === id)?.name;
-
-/** True when the stored channel cannot be posted to: the guild lost it, the bot lost access, or a check said so. */
-export function channelBroken(data: Teams, link: Link) {
-  if (!link.channelId) return false;
-  const live = data.channels?.find((channel) => channel.id === link.channelId);
-  if (data.channels && !live) return true;
-  return live ? live.state === "no-access" : !!link.channelConflict;
-}
-
-/** The worst problem of a team, or none. One function for every surface that shows it. */
-export function teamProblem(
-  data: Teams,
-  link: Link,
-):
-  | "Can't post"
-  | "No channel"
-  | "No roles"
-  | typeof NO_THREAD
-  | typeof CANT_ADD
-  | undefined {
-  if (link.channelId && channelBroken(data, link)) return "Can't post";
-  if (!link.channelId) return "No channel";
-  if (!link.roles.some((role) => !roleGone(data, role))) return "No roles";
-  if (link.thread) return NO_THREAD;
-  if (link.unadded.length) return CANT_ADD;
-  return undefined;
-}
-
-/** Who the Captains thread could not add: their names, or a count when there are many. */
-export const unaddedNames = (link: Link) =>
-  link.unadded.length <= 3
-    ? link.unadded.join(", ")
-    : `${link.unadded.length} people`;
-
-export function roleGone(data: Teams, role: Link["roles"][number]) {
-  return !!role.conflict || !data.guildRoleIds.includes(role.id);
-}
 
 /** Runs a link write; a stale write refreshes the page and says who changed it. */
 function useLinkWrite(csrf: string, onDone: () => void) {
