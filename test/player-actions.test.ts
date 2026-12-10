@@ -1,0 +1,439 @@
+import { runInDurableObject } from "cloudflare:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { SERVER_PAUSED } from "../src/copy";
+import { parsePlayerAction } from "../src/player/actions";
+import type { Actor } from "../src/settings";
+import { answer, answerOf } from "../src/team/availability";
+import { teamModule } from "../src/team/module";
+import { saveGameSettings } from "../src/team/settings";
+import { waitingFor } from "../src/team/waitlist";
+import {
+  admin,
+  channelId,
+  guildId,
+  interaction,
+  nextId,
+  registeredHandle,
+  registerPlayer,
+  reservations,
+  workshop,
+} from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const teamRole = "100000000000000031";
+const captainRole = "100000000000000032";
+const people = {
+  captain: {
+    id: "100000000000000501",
+    name: "Cap",
+    roles: [teamRole, captainRole],
+  },
+  player: { id: "100000000000000502", name: "Rookie", roles: [teamRole] },
+  other: { id: "100000000000000503", name: "Other", roles: [teamRole] },
+  stranger: { id: "100000000000000504", name: "Stranger", roles: [] },
+};
+type Name = keyof typeof people;
+const actor = (n: Name): Actor => ({ ...people[n], permissions: "0" });
+const member = (n: Name) => ({
+  user: { id: people[n].id, username: people[n].name },
+  roles: people[n].roles,
+  permissions: "0",
+});
+const inServer = <T>(run: (sql: SqlStorage) => T) =>
+  runInDurableObject(workshop(), async (_, state) => run(state.storage.sql));
+const act = (n: Name, body: Record<string, unknown>, requestId?: string) =>
+  workshop().playerAction(actor(n), {
+    requestId: requestId ?? crypto.randomUUID(),
+    ...body,
+  });
+const refusal = async (...args: Parameters<typeof act>) => {
+  const out = await act(...args);
+  return "error" in out ? out.error : "";
+};
+
+async function seed() {
+  await workshop().bootstrap(guildId);
+  await runInDurableObject(workshop(), (_, state) => {
+    const sql = state.storage.sql;
+    sql.exec("DELETE FROM games");
+    sql.exec(
+      "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Blue Team')",
+    );
+    sql.exec(
+      "INSERT OR IGNORE INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
+      teamRole,
+    );
+    for (const n of Object.keys(people) as Name[]) {
+      sql.exec(
+        "INSERT OR IGNORE INTO people (id, name, number) VALUES (?, ?, '')",
+        n,
+        people[n].name,
+      );
+      sql.exec(
+        "INSERT OR REPLACE INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+        people[n].id,
+        n,
+        JSON.stringify(people[n].roles),
+      );
+    }
+    const stored = state.storage.kv.get<object>("settings") ?? {};
+    state.storage.kv.put("settings", {
+      ...stored,
+      captainRoleId: captainRole,
+      alternateRoleId: "",
+      managerRoleIds: [],
+    });
+    state.storage.kv.put("guild-id", guildId);
+    state.storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
+  });
+}
+
+let games = 0;
+const game = () =>
+  inServer((sql) => {
+    const id = `pa${++games}`;
+    const at = Math.floor(Date.now() / 1000) + 86400;
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+       VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+      id,
+      at,
+      at + 3600,
+    );
+    return id;
+  });
+const mine = (n: Name, gameId: string) =>
+  inServer((sql) => answerOf(sql, gameId, n));
+
+describe("player actions", () => {
+  beforeEach(seed);
+
+  it("duplicate requestId applies once", async () => {
+    const id = await game();
+    const requestId = crypto.randomUUID();
+    const first = await act(
+      "player",
+      { action: "answer", gameId: id, status: "in" },
+      requestId,
+    );
+    const second = await act(
+      "player",
+      { action: "answer", gameId: id, status: "in" },
+      requestId,
+    );
+    expect(second).toEqual(first);
+    const rows = await inServer((sql) =>
+      sql
+        .exec<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM availability_log WHERE game_id = ?",
+          id,
+        )
+        .one(),
+    );
+    expect(rows.n).toBe(1);
+    // The same id with another body is out of date, never a second write.
+    expect(
+      await refusal(
+        "player",
+        { action: "answer", gameId: id, status: "out" },
+        requestId,
+      ),
+    ).toBe("This request is out of date.");
+    expect((await mine("player", id))?.status).toBe("in");
+  });
+
+  it("player cannot Move in (unknown action, the same for everyone)", async () => {
+    const id = await game();
+    for (const action of [
+      "move-in",
+      "set-duty",
+      "ask-start",
+      "nudge",
+      "answer-for",
+    ])
+      for (const who of ["player", "captain"] as const)
+        expect(
+          await refusal(who, { action, gameId: id, personId: "player" }),
+        ).toBe("Unknown action.");
+    expect(await mine("player", id)).toBeNull();
+    expect(() => parsePlayerAction({ action: "move-in" })).toThrow(
+      "Unknown action.",
+    );
+  });
+
+  it("a game that is not the player's is not found", async () => {
+    const id = await game();
+    expect(
+      await refusal("stranger", { action: "answer", gameId: id, status: "in" }),
+    ).toMatch(/Profile not found|Game not found/);
+    expect(
+      await refusal("player", {
+        action: "answer",
+        gameId: "nope",
+        status: "in",
+      }),
+    ).toBe("Game not found.");
+  });
+
+  it("a second device's stale answer follows the domain's rule", async () => {
+    const id = await game();
+    const first = await act("player", {
+      action: "answer",
+      gameId: id,
+      status: "in",
+    });
+    const version = (await mine("player", id))?.version ?? -1;
+    expect(first).toHaveProperty("result");
+    await act("player", { action: "answer", gameId: id, status: "maybe" });
+    // A device that still holds the old version is told the answer changed.
+    expect(
+      await refusal("player", {
+        action: "answer",
+        gameId: id,
+        status: "out",
+        expectedVersion: version,
+      }),
+    ).toBe("Answers changed.");
+    expect((await mine("player", id))?.status).toBe("maybe");
+    // Without a version the last write wins.
+    await act("player", { action: "answer", gameId: id, status: "out" });
+    expect((await mine("player", id))?.status).toBe("out");
+  });
+
+  it("answer when the game is full lands on the waitlist exactly as from Discord", async () => {
+    const [viaDiscord, viaWeb] = [await game(), await game()];
+    await inServer((sql) => {
+      saveGameSettings(sql, "t1", { max_skaters: 1 });
+      for (const id of [viaDiscord, viaWeb])
+        answer(
+          sql,
+          {
+            personId: "captain",
+            rank: () => "captain",
+            onTeam: () => true,
+          },
+          Math.floor(Date.now() / 1000),
+          { gameId: id, status: "in" },
+        );
+    });
+    await workshop().handle(
+      interaction({
+        member: member("player"),
+        channel_id: channelId,
+        type: 3,
+        message: { id: "100000000000000050", flags: 64 },
+        data: { custom_id: `tm:game:${viaDiscord}:in` },
+      }),
+    );
+    await act("player", { action: "answer", gameId: viaWeb, status: "in" });
+    const shape = (id: string) =>
+      inServer((sql) => {
+        const row = answerOf(sql, id, "player");
+        return {
+          status: row?.status,
+          timing: row?.timing,
+          note: row?.note,
+          waiting: row?.wait_seq !== null,
+          places: waitingFor(sql, id).map((w) => `${w.personId}:${w.place}`),
+        };
+      });
+    const discord = await shape(viaDiscord);
+    expect(discord.places).toEqual(["player:1"]);
+    expect(await shape(viaWeb)).toEqual(discord);
+  });
+
+  it("note, running late and still in go through the same answer", async () => {
+    const id = await game();
+    expect(
+      await refusal("player", { action: "running-late", gameId: id }),
+    ).toBe("Answer in first");
+    await act("player", { action: "answer", gameId: id, status: "in" });
+    await act("player", { action: "running-late", gameId: id });
+    expect((await mine("player", id))?.timing).toBe("late");
+    await act("player", { action: "note", gameId: id, note: "Back door" });
+    expect((await mine("player", id))?.note).toBe("Back door");
+    await act("player", { action: "answer", gameId: id, status: "maybe" });
+    await act("player", { action: "still-in", gameId: id });
+    expect((await mine("player", id))?.status).toBe("maybe");
+  });
+
+  it("skip-games answers a range out as an away answer, for the player's own games only", async () => {
+    const id = await game();
+    const out = await act("player", { action: "skip-games", gameIds: [id] });
+    expect(out).toEqual({ result: { skipped: 1 } });
+    expect(await mine("player", id)).toMatchObject({
+      status: "out",
+      source: "away",
+    });
+    expect(
+      await refusal("player", {
+        action: "skip-games",
+        from: "2030-01-01",
+        to: "2029-01-01",
+      }),
+    ).toBe("Choose the games to skip");
+  });
+
+  it("phone-save cannot set someone else's number", async () => {
+    await act("other", { action: "phone-save", phone: "206 555 0101" });
+    const before = await inServer((sql) =>
+      sql.exec("SELECT person_id, phone FROM person_phones").toArray(),
+    );
+    await act("player", {
+      action: "phone-save",
+      phone: "206 555 0199",
+      personId: "other",
+      discordId: people.other.id,
+      profileId: people.other.id,
+    });
+    const after = await inServer((sql) =>
+      sql
+        .exec<{ person_id: string; phone: string }>(
+          "SELECT person_id, phone FROM person_phones ORDER BY person_id",
+        )
+        .toArray(),
+    );
+    expect(after.find((row) => row.person_id === "other")).toEqual(
+      before.find(
+        (row) => (row as { person_id: string }).person_id === "other",
+      ),
+    );
+    expect(after.find((row) => row.person_id === "player")).toBeDefined();
+    await act("player", { action: "phone-save", phone: "" });
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec("SELECT 1 FROM person_phones WHERE person_id = 'player'")
+          .toArray(),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("settings-save refuses an empty save", async () => {
+    expect(await refusal("player", { action: "settings-save" })).toBe(
+      "This request is out of date.",
+    );
+  });
+
+  it("a paused server refuses before reading the request", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("suspended", { at: 0 }),
+    );
+    const id = await game();
+    expect(
+      await refusal("player", { action: "answer", gameId: id, status: "in" }),
+    ).toContain(SERVER_PAUSED);
+    expect(await refusal("player", { action: "nonsense" })).toContain(
+      SERVER_PAUSED,
+    );
+    expect(await mine("player", id)).toBeNull();
+  });
+});
+
+describe("player action route", () => {
+  it("refuses a signed-out request", async () => {
+    const { SELF } = await import("cloudflare:test");
+    const response = await SELF.fetch(
+      `https://sharpen.example/api/player/action?guild=${guildId}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: crypto.randomUUID(),
+          action: "answer",
+        }),
+      },
+    );
+    expect(response.status).toBe(401);
+  });
+});
+
+describe("player reserve", () => {
+  const START = Date.UTC(2030, 0, 7, 20);
+  beforeEach(() => vi.setSystemTime(START));
+
+  const session = async () => {
+    await registeredHandle(
+      interaction({
+        member: {
+          user: { id: admin.id, username: "Skater" },
+          roles: [],
+          permissions: "32",
+        },
+        data: {
+          name: "sharpen",
+          options: [
+            { name: "date", type: 3, value: "2030-01-08" },
+            { name: "time", type: 3, value: "18:00" },
+            { name: "description", type: 3, value: "Game night" },
+            { name: "slots", type: 4, value: 3 },
+          ],
+        },
+      }),
+    );
+    return inServer(
+      (sql) =>
+        sql
+          .exec<{ id: string }>("SELECT id FROM sessions ORDER BY rowid DESC")
+          .toArray()[0]?.id ?? "",
+    );
+  };
+
+  it("reserve without hollow refused", async () => {
+    const sessionId = await session();
+    const player = nextId();
+    await registerPlayer(player);
+    const out = await workshop().playerAction(
+      { ...admin, id: player, permissions: "0" },
+      { requestId: crypto.randomUUID(), action: "reserve", sessionId },
+    );
+    expect(out).toMatchObject({ error: "Choose a hollow.", field: "hollow" });
+    expect(await reservations(sessionId)).toHaveLength(0);
+  });
+
+  it("reserve never counts as ring usage", async () => {
+    const sessionId = await session();
+    const player = nextId();
+    await registerPlayer(player);
+    const out = await workshop().playerAction(
+      { ...admin, id: player, permissions: "0" },
+      {
+        requestId: crypto.randomUUID(),
+        action: "reserve",
+        sessionId,
+        hollow: "radius-1_2",
+      },
+    );
+    expect(out).toHaveProperty("result.reserved.sessionId", sessionId);
+    expect(await reservations(sessionId)).toHaveLength(1);
+    const counted = await inServer((sql) => ({
+      usage: sql
+        .exec<{ n: number }>("SELECT COUNT(*) AS n FROM usage_log")
+        .one().n,
+      completed: sql
+        .exec<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM events WHERE kind = 'completed'",
+        )
+        .one().n,
+    }));
+    expect(counted).toEqual({ usage: 0, completed: 0 });
+  });
+});

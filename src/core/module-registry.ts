@@ -380,6 +380,7 @@ const WRITES: Record<string, Owner> = {
     "team-link-check",
   ]),
   ...owned("stick-puck", ["ice-pick"]),
+  ...owned("sharpening", ["player-reserve"]),
   ...owned("sharpening", [
     "schedule",
     "session-edit",
@@ -467,6 +468,7 @@ const CALLS: Record<string, Owner> = {
     "teamGame",
     "teamDiscipline",
     "submitTeam",
+    "playerAction",
     "submitGameday",
     "gamedayToday",
     "gamedayGame",

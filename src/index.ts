@@ -63,6 +63,7 @@ import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
 import { playerRoute } from "./player-routes";
+import { playerActionRoute } from "./player-action-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
@@ -329,6 +330,8 @@ async function route(
   if (profileResponse) return profileResponse;
   const playerResponse = await playerRoute(request, env);
   if (playerResponse) return playerResponse;
+  const playerActionResponse = await playerActionRoute(request, env);
+  if (playerActionResponse) return playerActionResponse;
   if (url.pathname === "/auth/activity") {
     if (request.method !== "POST")
       return new Response("Method not allowed", { status: 405 });

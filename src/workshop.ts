@@ -239,6 +239,11 @@ import {
 import { playerRead } from "./player/home";
 import type { PlayerReply, PlayerView } from "./player/views";
 import {
+  type PlayerEnv,
+  parsePlayerAction,
+  runPlayerAction,
+} from "./player/actions";
+import {
   type GuildMember,
   newLabelCode,
   Profiles,
@@ -391,7 +396,7 @@ import {
   savePositions,
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
-import { followChannels, turnOnCounts } from "./team/posts";
+import { followChannels, quietTimes, turnOnCounts } from "./team/posts";
 import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { registerRosterStorage } from "./team/roster";
@@ -1532,6 +1537,104 @@ export class Workshop extends DurableObject<Env> {
         )
         .toArray()[0]?.person_id ?? null;
     return { discordId: actor.id, personId };
+  }
+  // P14 Player API writes: everything a player does in the Player app.
+  /**
+   * `POST /api/player/action`: the actor is the session's, never the body's.
+   * A request id applies once; the same domain functions as Discord do the work.
+   */
+  async playerAction(
+    actor: Actor,
+    body: Record<string, unknown>,
+  ): Promise<{ error: string; field?: string } | { result: object }> {
+    try {
+      this.pauseRefusal();
+      const requestId = body?.requestId;
+      if (typeof requestId !== "string" || !/^[a-f\d-]{36}$/i.test(requestId))
+        throw new InputError(REQUEST_OUT_OF_DATE);
+      const action = parsePlayerAction(body);
+      // I'm going keeps its own request ledger and refusals.
+      if (action.action === "ice-pick") {
+        const { action: _name, ...pick } = action;
+        return await this.icePick(actor, {
+          requestId,
+          ...pick,
+          kind: pick.kind as SessionKind,
+        });
+      }
+      const sent = JSON.stringify(action);
+      const key = `player:${actor.id}:${requestId}`;
+      const stored = runMutation(this.ctx.storage, "mutations", key, () => {
+        this.writeRefusal(
+          action.action === "reserve" ? "player-reserve" : "player-action",
+        );
+        const result =
+          action.action === "reserve"
+            ? this.playerReserve(actor, action)
+            : runPlayerAction(this.playerEnv(actor), action);
+        return { sent, result };
+      });
+      if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
+      await this.schedule();
+      return { result: stored.result };
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
+      throw error;
+    }
+  }
+  private playerEnv(actor: Actor): PlayerEnv {
+    const sql = this.ctx.storage.sql;
+    const who = this.teamGamesWho(actor);
+    const roles = this.settings();
+    const personId = personOf(sql, actor.id);
+    if (!personId) throw new InputError("Profile not found.");
+    this.profiles.ensure(actor);
+    return {
+      storage: this.ctx.storage,
+      actorId: actor.id,
+      personId,
+      rank: who.rank,
+      onTeam: (teamId, id) => isOnTeam(sql, roles, id, teamId),
+      roles,
+      quiet: quietTimes(this.leagueCore()),
+      teamOff: this.teamOff(),
+      now: Math.floor(Date.now() / 1000),
+    };
+  }
+  /** The hollow comes from the submitted form; a reservation is never ring usage. */
+  private playerReserve(
+    actor: Actor,
+    action: Extract<
+      ReturnType<typeof parsePlayerAction>,
+      { action: "reserve" }
+    >,
+  ) {
+    const config = this.config(action.sessionId);
+    if (!config || config.guildId !== this.serverIdOrNull())
+      throw new InputError("Session not found.");
+    this.profiles.ensure(actor);
+    this.canBook(config, actor, true);
+    if (!this.profiles.read(actor.id).registered_at)
+      throw new InputError("Register first.");
+    if (!this.stock().some((h) => h.id === action.hollow && bookable(h)))
+      throw new InputError("Choose an available hollow.", "hollow");
+    this.reserve(
+      config,
+      actor,
+      action.hollow,
+      action.currentHollow,
+      action.changeConfirmed,
+      true,
+    );
+    const mine = this.bookings(config.id).find((r) => r.user_id === actor.id);
+    return {
+      reserved: {
+        sessionId: config.id,
+        slot: mine?.slot ?? null,
+        hollow: action.hollow,
+      },
+    };
   }
   /** `/api/gameday/game`: a refusal with its code for a missing game or anyone but its team's C/A. */
   async gamedayGame(actor: Actor, id: string, since: number | null) {
