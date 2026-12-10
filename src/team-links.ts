@@ -1,6 +1,7 @@
 import type { Access } from "./core/access";
 import { clear, confirm, markConflict } from "./core/links";
 import type { Module } from "./core/module";
+import type { SlotId } from "./core/module-registry";
 import { InputError } from "./model";
 import { isSnowflake } from "./protocol";
 import type { Settings } from "./settings";
@@ -22,8 +23,10 @@ export type TeamLink = {
   roles: { id: string; conflict: string | null }[];
   /** Changes whenever a link of the team does; a write sends the one it read. */
   stamp: string;
-  /** Scheduled posts in the team's channel that a channel change moves or a clear stops. */
+  /** The team's scheduled posts that a channel change moves or a clear stops. */
   posts: number;
+  /** Where the team's posts go now: its own channel, or the Game posts or Announcements channel it falls to; null when nowhere. */
+  effective?: { channelId: string; via: SlotId } | null;
   /** Why the team's Captains thread could not be made; null while it works or is not needed yet. */
   thread?: "permission" | "channel" | null;
 };
@@ -93,13 +96,20 @@ export function teamLinks(
       "SELECT team_id, role_id, confirmed_at, conflict FROM team_roles ORDER BY confirmed_at, role_id",
     )
     .toArray();
+  // Scheduled card and result posts by team, through the game in the post id.
+  // None until the Teams module has created its tables.
   const scheduled = new Map(
-    sql
-      .exec<{ channel_id: string; count: number }>(
-        "SELECT channel_id, COUNT(*) AS count FROM posts WHERE module = 'team' AND active = 1 AND message_id IS NULL GROUP BY channel_id",
-      )
-      .toArray()
-      .map((row) => [row.channel_id, row.count]),
+    (!tableExists(sql, "games")
+      ? []
+      : sql
+          .exec<{ team_id: string; count: number }>(
+            `SELECT g.team_id, COUNT(*) AS count FROM posts p JOIN games g ON g.id = p.subject
+         WHERE p.module = 'team' AND p.active = 1 AND p.message_id IS NULL
+           AND (p.id = 'game:' || g.id || ':card' OR p.id = 'game:' || g.id || ':result')
+         GROUP BY g.team_id`,
+          )
+          .toArray()
+    ).map((row) => [row.team_id, row.count]),
   );
   const links = sql
     .exec<{
@@ -122,7 +132,7 @@ export function teamLinks(
           conflict: row.conflict,
         })),
         stamp: stamp(roles, team.channel_id, team.channel_confirmed_at),
-        posts: team.channel_id ? (scheduled.get(team.channel_id) ?? 0) : 0,
+        posts: scheduled.get(team.id) ?? 0,
       };
     });
   const suggestions = tableExists(sql, "link_suggestions")
@@ -286,20 +296,10 @@ export function saveChannel(
   const teamId = String(payload.teamId ?? "");
   if (!ownName(sql, teamId)) throw new InputError("Team not found.");
   assertFresh(sql, teamId, payload.expected);
-  const before = sql
-    .exec<{ channel_id: string | null }>(
-      "SELECT channel_id FROM teams WHERE id = ?",
-      teamId,
-    )
-    .one().channel_id;
   const channel = payload.channelId ? String(payload.channelId) : null;
   if (channel === null) {
+    // The team's unpublished posts follow its resolved channel (`followChannels`).
     clear(sql, "team-channel", teamId, actor);
-    if (before)
-      sql.exec(
-        "UPDATE posts SET active = 0 WHERE module = 'team' AND active = 1 AND message_id IS NULL AND channel_id = ?",
-        before,
-      );
     return;
   }
   if (!isSnowflake(channel)) throw new InputError("Choose a Discord channel.");
@@ -313,13 +313,6 @@ export function saveChannel(
       "team-channel",
       teamId,
       state === "missing" ? "deleted" : "no-access",
-    );
-  // Scheduled posts that have not gone out follow the channel.
-  if (before && before !== channel)
-    sql.exec(
-      "UPDATE posts SET channel_id = ? WHERE module = 'team' AND active = 1 AND message_id IS NULL AND channel_id = ?",
-      channel,
-      before,
     );
 }
 

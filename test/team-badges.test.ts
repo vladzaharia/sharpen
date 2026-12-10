@@ -25,6 +25,15 @@ describe("team badges", () => {
     expect(shown(link({}))).toEqual([]);
   });
 
+  it("shows no channel problem while posts go to a working fallback, and one when nothing can post", () => {
+    const fallback = { channelId: "c1", via: "team.games" as const };
+    expect(shown(link({ channelId: "gone", effective: fallback }))).toEqual([]);
+    expect(shown(link({ channelId: null, effective: fallback }))).toEqual([]);
+    expect(shown(link({ channelId: "gone", effective: null }))).toEqual([
+      ["Can't post", "error"],
+    ]);
+  });
+
   it("shows who could not be added on its own", () => {
     expect(shown(link({ unadded: ["Raj"] }))).toEqual([
       [`${CANT_ADD} Raj`, "warning"],

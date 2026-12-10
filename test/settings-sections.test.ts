@@ -23,6 +23,7 @@ import {
 } from "../src/core/sections";
 import type { Interaction, ModalComponent } from "../src/protocol";
 import type { Actor, Settings } from "../src/settings";
+import { stickPuckModule } from "../src/stick-puck/module";
 import { teamModule } from "../src/team/module";
 import {
   admin,
@@ -37,7 +38,10 @@ import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
 beforeAll(() => {
-  restore = useTeamModule(teamModule);
+  const undo = [useTeamModule(teamModule), useTeamModule(stickPuckModule)];
+  restore = () => {
+    for (const run of undo.reverse()) run();
+  };
 });
 afterAll(() => restore());
 
@@ -151,6 +155,10 @@ const GOOD: Record<string, unknown> = {
   quietEnd: "07:00",
   fetchScope: "schedule",
   autoRollover: true,
+  area: "seattle",
+  groups: ["stick-puck:female", "drop-in:youth"],
+  postDay: 5,
+  postHour: 20,
 };
 const good = (field: SectionField) =>
   field.kind === "channel"
@@ -264,12 +272,15 @@ describe("persisted custom ids", () => {
       "module:team:off-confirm",
       "module:team:on",
       "module:sharpening:off-confirm",
+      "stick-puck",
+      "stick-puck:edit",
     ].map((id): [number, string] => [3, `sharpen:settings:${id}`]),
     [3, "sharpen:settings"],
     [5, "sharpen:settings-submit"],
     [5, "sharpen:settings-submit:booking"],
     [5, "sharpen:settings-submit:booking:1a2b"],
     [5, "sharpen:settings-submit:access"],
+    [5, "sharpen:settings-submit:stick-puck"],
   ];
   for (const who of [admin, manager, sharpener, captain, player])
     it(`answer ${who.id} with the dashboard link and store nothing`, async () => {
@@ -505,6 +516,22 @@ describe("a stale save", () => {
     expect(
       await web(workshop(), admin, "sharpening", { maxSlots: 4 }, undefined, {
         maxSlots: maxSlots + 2,
+      }),
+    ).toBe("");
+  });
+  it("covers a section's own values the same way", async () => {
+    await server(workshop());
+    expect(await web(workshop(), admin, "ice-times", { postHour: 20 })).toBe(
+      "",
+    );
+    expect(
+      await web(workshop(), admin, "ice-times", { postHour: 22 }, undefined, {
+        postHour: 18,
+      }),
+    ).toBe(SETTINGS_STALE);
+    expect(
+      await web(workshop(), admin, "ice-times", { postHour: 22 }, undefined, {
+        postHour: 20,
       }),
     ).toBe("");
   });

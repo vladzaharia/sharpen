@@ -61,6 +61,8 @@ const DATA = [
   /#\d+/g,
   /Blue Team|Red Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
   /Ice Owls|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Slot \d|Friday game|Game night/g,
+  // Drop-in session names, as the rinks publish them.
+  /Novice|Beginner|Lunch hockey|Weekend|DBHL|SKAHL beginner|MH's chill|Rocco's|Women's|Moms|Youth|Skills & gameplay/g,
 ];
 /** A label in Title Case: a later word that starts with a capital and has a lowercase letter, not a proper noun. */
 export function titleCase(label: string): boolean {

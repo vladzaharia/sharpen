@@ -307,6 +307,9 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   // The day and session selects carry no emoji of their own.
   "sp:going-day": () => undefined,
   "sp:going-pick": () => undefined,
+  "sp:dropin": "answer_in",
+  "sp:dropin-day": () => undefined,
+  "sp:dropin-pick": () => undefined,
   "sharpen:reserve": "reserved",
   "sharpen:new": "calendar",
   "sharpen:view": "calendar",

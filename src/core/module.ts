@@ -34,6 +34,8 @@ export type Post = {
   module: string;
   generation: number;
   repost: number;
+  /** The channel a first message is being sent to; cleared once its id is stored. */
+  send_channel?: string | null;
 };
 
 /** Lines and buttons a module adds to the Discord profile card. */
