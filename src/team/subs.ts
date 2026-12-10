@@ -3,11 +3,9 @@ import { InputError } from "../errors";
 import type { Answerer } from "./availability";
 import { teamMembership } from "./league/matching";
 import { clashWith } from "./my-games";
-import { playerKind, skaterPositions } from "./positions";
+import { type Seat, waitingFor } from "./waitlist";
 
 type Sql = SqlStorage;
-// Replaced by `Seat` and `waitingFor` from ./waitlist at integration.
-type Seat = "skater" | "goalie";
 
 const POSITIONS = ["C", "W", "D", "G"];
 
@@ -88,44 +86,6 @@ export function saveTeamSubs(
     );
   });
   return teamSubs(sql, teamId);
-}
-
-/** The waitlist for a game, first first; `place` is one-based within the seat. */
-function waitingFor(
-  sql: Sql,
-  gameId: string,
-  opts: { kind?: Seat; position?: string } = {},
-): { personId: string; kind: Seat; position: string; place: number }[] {
-  const game = sql
-    .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", gameId)
-    .toArray()[0];
-  if (!game) return [];
-  const places = { skater: 0, goalie: 0 };
-  return sql
-    .exec<{ person_id: string }>(
-      "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' AND wait_seq IS NOT NULL ORDER BY wait_seq, person_id",
-      gameId,
-    )
-    .toArray()
-    .map((row) => {
-      const kind: Seat =
-        playerKind(sql, row.person_id, game.team_id) === "goalie"
-          ? "goalie"
-          : "skater";
-      const position =
-        kind === "goalie"
-          ? "G"
-          : (skaterPositions(sql, row.person_id, game.team_id)[0] ?? "S");
-      places[kind] += 1;
-      return { personId: row.person_id, kind, position, place: places[kind] };
-    })
-    .filter(
-      (waiter) =>
-        (!opts.kind || waiter.kind === opts.kind) &&
-        (!opts.position ||
-          opts.position === "S" ||
-          waiter.position === opts.position),
-    );
 }
 
 /** The people on the other team of this game: never subs for it. */

@@ -52,6 +52,7 @@ import {
 } from "./core/access";
 import { type AppGrants, appGrants } from "./core/apps";
 import {
+  activeBackoff,
   callKind,
   enqueueNotice,
   type KindResult,
@@ -360,6 +361,7 @@ import {
   saveGameSettings,
 } from "./team/settings";
 import { runTeamSweeps, teamWake } from "./team/sweeps";
+import { rebalanceTeam } from "./team/waitlist";
 import {
   acceptSuggestions,
   type ChannelState,
@@ -373,6 +375,9 @@ import type { ServerBrand } from "./web-routes";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];
+/** A settings save that names a seat maximum: seats settle in its transaction. */
+const changesSeats = (patch: Record<string, unknown>) =>
+  "max_skaters" in patch || "max_goalies" in patch;
 // A completed session's final post is published once and never needs another pass.
 const LIVE_POSTS =
   "(COALESCE(published_phase, '') <> 'complete' OR revision IS NOT published_revision OR pin = 1)";
@@ -1716,6 +1721,9 @@ export class Workshop extends DurableObject<Env> {
         allow(who, teamId);
         if (payload.useDefaults === true) clearGameSettings(sql, teamId);
         else saveGameSettings(sql, teamId, patch);
+        // A raised or cleared maximum moves waiters in with the save.
+        if (payload.useDefaults === true || changesSeats(patch))
+          rebalanceTeam(sql, teamId, now);
       } else if (SEASON_ACTIONS.includes(action)) {
         extra = seasonAction(sql, access, actor.id, payload, now);
         // A newly linked team's games come with the next league plan (the feed keeps one request per page).
@@ -5893,6 +5901,12 @@ export class Workshop extends DurableObject<Env> {
     }
     for (const patch of messages)
       saveGameSettings(this.ctx.storage.sql, "*", patch);
+    // A raised or cleared default maximum moves waiters in with the save, on every team that uses it.
+    if (messages.some(changesSeats))
+      for (const { id } of this.ctx.storage.sql
+        .exec<{ id: string }>("SELECT id FROM teams")
+        .toArray())
+        rebalanceTeam(this.ctx.storage.sql, id, Math.floor(Date.now() / 1000));
     if (settings.team.fetchScope !== before.team.fetchScope)
       requestReplan(this.leagueCore(), Math.floor(Date.now() / 1000));
     return settings;
@@ -7711,10 +7725,16 @@ export class Workshop extends DurableObject<Env> {
       if (enabled.has(module.id))
         for (const time of moduleWake(this.ctx.storage, module))
           times.push(Math.max(now + 100, time));
-    // An overdue sweep is one that failed and is backed off; retry it after a minute, not in a spin.
+    // An overdue sweep runs now; one that threw waits for its backoff, not a spin.
     const sweep = enabled.has("team") ? teamWake(this.ctx.storage.sql) : null;
     if (sweep !== null)
-      times.push(sweep * 1000 > now ? sweep * 1000 : now + 60_000);
+      times.push(
+        Math.max(
+          now + 100,
+          sweep * 1000,
+          activeBackoff(this.ctx.storage, "team", "sweeps")?.until ?? 0,
+        ),
+      );
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
         `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,

@@ -3,7 +3,16 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { runModuleStep } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
 import {
   type Answer,
@@ -17,6 +26,7 @@ import { saveTeamKind } from "../src/team/positions";
 import type { Rank } from "../src/team/ranks";
 import {
   ensureRoster,
+  overMaximum,
   publishedSpot,
   publishRoster,
   readRoster,
@@ -33,8 +43,8 @@ import {
   toWaitlist,
   waitingFor,
 } from "../src/team/waitlist";
-import { guildId, nextId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { admin, guildId, nextId, workshop } from "./helpers";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -42,6 +52,10 @@ beforeAll(() => {
   restore = useTeamModule(teamModule);
 });
 afterAll(() => restore());
+// The alarm reads the clock, so a test that drives it sets the clock; every test starts on the real one.
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const NOW = Date.UTC(2026, 11, 9, 12) / 1000;
 const GAME = NOW + 5 * 86400;
@@ -415,6 +429,182 @@ describe("waitlist", () => {
       expect(waiting(sql)).toEqual(["p2:1"]);
       expect(movedUpNotices(sql)).toEqual([]);
     });
+  });
+});
+
+describe("over the maximum", () => {
+  const slotOf = (
+    roster: { slots: { slot: string; personId: string | null }[] },
+    personId: string,
+  ) => roster.slots.find((s) => s.personId === personId)?.slot;
+
+  it("a team with only the old Maximum keeps its warning, and nobody waits", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      saveGameSettings(sql, "blue", { min_dressed: 1, max_dressed: 2 });
+      say(sql, "p1", "in", NOW);
+      say(sql, "p2", "in", NOW + 1);
+      say(sql, "p3", "in", NOW + 2);
+      say(sql, "g1", "in", NOW + 3);
+      expect(waiting(sql)).toEqual([]);
+      expect(benchCount(sql, "gb").skaters.max).toBeNull();
+      const roster = ensureRoster(sql, "gb", "cap", NOW + 10);
+      expect(overMaximum(sql, roster)).toEqual({
+        limit: 2,
+        over: 2,
+        suggested: [slotOf(roster, "g1"), slotOf(roster, "p3")],
+      });
+    });
+  });
+
+  it("N too many comes with N suggestions", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      say(sql, "p1", "in", NOW);
+      say(sql, "p2", "in", NOW + 1);
+      const roster = ensureRoster(sql, "gb", "cap", NOW + 10);
+      max(sql, { max_skaters: 1 });
+      // Seated Ins with no slot in this lineup.
+      for (const id of ["p3", "p4"])
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES ('gb', ?, 'in', 'card', ?, 0, 0)",
+          id,
+          id,
+        );
+      expect(benchCount(sql, "gb").skaters.in).toBe(4);
+      expect(overMaximum(sql, roster)).toEqual({
+        limit: 1,
+        over: 1,
+        suggested: [slotOf(roster, "p2")],
+      });
+    });
+  });
+});
+
+describe("maximum saved", () => {
+  const on = () =>
+    runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<object>("settings") ?? {};
+      state.storage.kv.put("settings", {
+        ...stored,
+        timeZone: "America/Los_Angeles",
+        captainRoleId: "",
+        alternateRoleId: "",
+        team: { quietStart: "22:00", quietEnd: "08:00" },
+      });
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+      });
+    });
+  const send = async (body: Record<string, unknown>) => {
+    const outcome = await workshop().submitTeam(admin, {
+      requestId: crypto.randomUUID(),
+      ...body,
+    });
+    return "error" in outcome ? outcome.error : "";
+  };
+  const defaults = async (messages: Record<string, unknown>) => {
+    const outcome = await workshop().submitSettings(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings-section",
+      section: "teams",
+      values: { messages },
+    });
+    return "error" in outcome ? outcome.error : "";
+  };
+
+  it("raising or clearing a maximum moves waiters in as it saves; lowering moves nobody", async () => {
+    // The server saves at its own clock: the game is days after it.
+    await workshop().bootstrap(guildId);
+    await seed(Math.floor(Date.now() / 1000) + 5 * 86400);
+    await on();
+    await inServer(({ sql }) => {
+      max(sql, { max_skaters: 1 });
+      say(sql, "p1", "in", NOW);
+      say(sql, "p2", "in", NOW + 1);
+      say(sql, "p3", "in", NOW + 2);
+      expect(waiting(sql)).toEqual(["p2:1", "p3:2"]);
+    });
+    expect(
+      await send({
+        action: "settings-team",
+        teamId: "blue",
+        patch: { max_skaters: 2 },
+      }),
+    ).toBe("");
+    await inServer(({ sql }) => {
+      expect(waiting(sql)).toEqual(["p3:1"]);
+      expect(movedUpNotices(sql)).toHaveLength(1);
+    });
+    expect(
+      await send({
+        action: "settings-team",
+        teamId: "blue",
+        useDefaults: true,
+      }),
+    ).toBe("");
+    await inServer(({ sql }) => {
+      expect(waiting(sql)).toEqual([]);
+      expect(playing(sql)).toEqual(["p1", "p2", "p3"]);
+    });
+    // The server's default maximum: lowering keeps everyone, raising moves the waiter in.
+    expect(await defaults({ max_skaters: 1 })).toBe("");
+    await inServer(({ sql }) => {
+      expect(playing(sql)).toEqual(["p1", "p2", "p3"]);
+      say(sql, "p4", "in", NOW + 3);
+      expect(waiting(sql)).toEqual(["p4:1"]);
+    });
+    expect(await defaults({ max_skaters: 4 })).toBe("");
+    await inServer(({ sql }) => {
+      expect(waiting(sql)).toEqual([]);
+      expect(playing(sql)).toEqual(["p1", "p2", "p3", "p4"]);
+    });
+  });
+});
+
+describe("team sweep wake", () => {
+  const schedule = () =>
+    runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+  const alarm = () =>
+    runInDurableObject(workshop(), (_, state) => state.storage.getAlarm());
+
+  it("an overdue step runs now; only a sweep that threw waits for its backoff", async () => {
+    // schedule() reads the server's clock; the step ran out ten seconds before it.
+    const now = Math.floor(Date.now() / 1000);
+    await seed(now + 5 * 86400);
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("settings", {
+        timeZone: "America/Los_Angeles",
+        captainRoleId: "",
+        alternateRoleId: "",
+        team: { quietStart: "22:00", quietEnd: "08:00" },
+      });
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+      });
+      const sql = state.storage.sql;
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES ('a1', 'gb', 'skater', NULL, 'order', 'asking', 'cap', ?)",
+        now - 3600,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, until) VALUES ('a1', 'x', 1, 'asked', ?, ?)",
+        now - 3600,
+        now - 10,
+      );
+    });
+    await schedule();
+    expect(await alarm()).toBeLessThan(now * 1000 + 60_000);
+    expectLogs("module_tick_failed");
+    await runInDurableObject(workshop(), (_, state) =>
+      runModuleStep(state.storage, "team", "sweeps", async () => {
+        throw new Error("sweep failed");
+      }),
+    );
+    await schedule();
+    expect(await alarm()).toBeGreaterThanOrEqual(now * 1000 + 60_000);
   });
 });
 

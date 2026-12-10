@@ -114,15 +114,16 @@ function endAsk(sql: Sql, askId: string, state: AskState, now: number) {
 /**
  * When a DM asked at `now` goes out and how long it stands. Inside quiet hours it
  * waits for their end, and a step that runs into them resumes after, unless the
- * game starts within QUIET_ASK_BEFORE of their end. Never past the stop.
+ * game starts within QUIET_ASK_BEFORE of their end. Everyone at once stands until
+ * the stop (null); a step is cut at the stop when the ask moves on, read from the
+ * game's start then, so a game moved later keeps its asks.
  */
 function askWindow(
   game: GameRow,
   now: number,
   mode: AskMode,
   quiet: Quiet,
-): { at: number; until: number } {
-  const stopAt = game.starts_at - ASK_STOP_BEFORE;
+): { at: number; until: number | null } {
   const span = (instant: number) => {
     const found = quietSpan(
       instant,
@@ -135,11 +136,11 @@ function askWindow(
       : null;
   };
   const at = span(now)?.end ?? now;
-  if (mode === "all") return { at, until: stopAt };
+  if (mode === "all") return { at, until: null };
   let until = at + askStep(game.starts_at, at);
   const held = span(until);
   if (held) until = held.end + (until - held.start);
-  return { at, until: Math.min(until, stopAt) };
+  return { at, until };
 }
 
 /** The Discord account to ask; null passes the person over: no account, DMs blocked, sub requests Off, or already In or Maybe. */
@@ -282,7 +283,11 @@ export function startAsk(
   if (input.kind !== "skater" && input.kind !== "goalie")
     throw new InputError("Choose skater or goalie.", "kind");
   const position = input.position ?? null;
-  if (position !== null && !POSITIONS.includes(position))
+  if (
+    position !== null &&
+    (!POSITIONS.includes(position) ||
+      (position === "G") !== (input.kind === "goalie"))
+  )
     throw new InputError("Choose a position.", "position");
   if (input.mode !== "all" && input.mode !== "order")
     throw new InputError("This request is out of date.", "mode");
@@ -301,11 +306,13 @@ export function startAsk(
   }
   if (!answersOpen(game, now) || now >= game.starts_at - ASK_STOP_BEFORE)
     throw new InputError("Too close to the game to ask.");
+  // An ask for any position covers every position of its kind, and the other way round.
   const open = sql
     .exec(
-      "SELECT 1 FROM sub_asks WHERE game_id = ? AND kind = ? AND position IS ? AND state = 'asking'",
+      "SELECT 1 FROM sub_asks WHERE game_id = ? AND kind = ? AND (position IS ? OR position IS NULL OR ? IS NULL) AND state = 'asking'",
       gameId,
       input.kind,
+      position,
       position,
     )
     .toArray().length;
@@ -381,11 +388,15 @@ export function replyAsk(
     advanceAsk(sql, ask, now, quiet);
     return { state: "passed" };
   }
-  const seat = ask.kind === "goalie" ? "goalie" : "skater";
-  const count = benchCount(sql, ask.game_id)[
-    seat === "goalie" ? "goalies" : "skaters"
-  ];
-  if (count.max !== null && count.in >= count.max) {
+  // Members filled the seat while asking: the spot is taken. With members waiting for the seat,
+  // the Captain asked over them, so the sub still plays.
+  const key = ask.kind === "goalie" ? "goalies" : "skaters";
+  const bench = benchCount(sql, ask.game_id);
+  if (
+    bench[key].max !== null &&
+    bench[key].in >= bench[key].max &&
+    bench.waitlist[key] === 0
+  ) {
     sql.exec(
       "UPDATE sub_ask_people SET state = 'taken', answered_at = ? WHERE ask_id = ? AND state IN ('asked','expired')",
       now,
@@ -410,12 +421,16 @@ export function replyAsk(
   return { state: "subbing" };
 }
 
-/** Seats an accepted sub as a guest In through the same answer write as everyone else; the accepted ask is what lets a non-member answer. */
+/**
+ * Seats an accepted sub as a guest In through the same answer write as everyone else; the accepted
+ * ask is what lets a non-member answer. A guest never takes a waitlist place (`joinSeat`), so the
+ * sub plays and the members waiting keep theirs.
+ */
 function seatSub(sql: Sql, gameId: string, personId: string, now: number) {
   sql.exec(
     `INSERT INTO availability (game_id, person_id, status, guest, source, set_by, set_at, first_set_at)
      VALUES (?, ?, 'out', 1, 'dm', ?, ?, ?)
-     ON CONFLICT (game_id, person_id) DO UPDATE SET guest = 1`,
+     ON CONFLICT (game_id, person_id) DO UPDATE SET guest = 1, wait_seq = NULL`,
     gameId,
     personId,
     personId,
@@ -431,6 +446,7 @@ function seatSub(sql: Sql, gameId: string, personId: string, now: number) {
 
 /** Each ask of a game, oldest first. */
 export function askStatus(sql: Sql, gameId: string): AskStatus[] {
+  const startsAt = gameRow(sql, gameId)?.starts_at ?? 0;
   return sql
     .exec<AskRow>(
       "SELECT * FROM sub_asks WHERE game_id = ? ORDER BY started_at, id",
@@ -460,7 +476,10 @@ export function askStatus(sql: Sql, gameId: string): AskStatus[] {
         asked: counts.asked,
         of: counts.of,
         current: current
-          ? { personId: current.person_id, until: current.until }
+          ? {
+              personId: current.person_id,
+              until: Math.min(current.until, startsAt - ASK_STOP_BEFORE),
+            }
           : null,
         state: ask.state,
       };

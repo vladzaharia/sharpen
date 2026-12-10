@@ -1,6 +1,6 @@
 import { SCRATCH as SCRATCH_WORD } from "../copy";
 import { InputError } from "../errors";
-import { answerOf, registeredAnswers, registeredFor } from "./availability";
+import { registeredAnswers, registeredFor } from "./availability";
 import { buildLineup, type LineupPlayer, type Position } from "./lineup";
 import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
@@ -1128,9 +1128,9 @@ export function publishSpare(
 }
 
 /**
- * More players dressed than a seat's maximum (after a Move in or a lowered maximum), from `benchCount`
- * less the scratched: how many too many, the maximums they pass, and who to scratch per seat (subs
- * first, then the latest answers).
+ * More players dressed than a seat's maximum (after a Move in or a lowered maximum): how many too
+ * many, the maximums they pass, and who to scratch per seat (subs first, then the latest answers).
+ * Both counts come from the same dressed slots, so N too many always comes with N suggestions.
  */
 export function overMaximum(
   sql: Sql,
@@ -1139,10 +1139,6 @@ export function overMaximum(
   const game = findGame(sql, roster.gameId);
   const bench = benchCount(sql, roster.gameId);
   const seat = (personId: string) => seatOf(sql, personId, game.team_id);
-  const playing = (personId: string) => {
-    const row = answerOf(sql, roster.gameId, personId);
-    return row?.status === "in" && row.wait_seq === null;
-  };
   const answers = new Map(
     registeredAnswers(sql, roster.gameId).map((row) => [row.person_id, row]),
   );
@@ -1150,6 +1146,25 @@ export function overMaximum(
     answers.get(s.personId as string)?.guest ? 0 : 1;
   const answered = (s: RosterSlot) =>
     answers.get(s.personId as string)?.first_set_at ?? 0;
+  const scratchFirst = (a: RosterSlot, b: RosterSlot) =>
+    sub(a) - sub(b) || answered(b) - answered(a) || slotOrder(b.slot, a.slot);
+  const dressed = roster.slots.filter(
+    (s) => s.personId && slotKind(s.slot) !== "scratch",
+  );
+  // Until the old Maximum is converted, a team with only that one counts everyone dressed against it.
+  const old =
+    bench.skaters.max === null && bench.goalies.max === null
+      ? gameSettings(sql, game.team_id).max_dressed
+      : null;
+  if (old !== null) {
+    if (dressed.length <= old) return null;
+    const over = dressed.length - old;
+    const suggested = [...dressed]
+      .sort(scratchFirst)
+      .slice(0, over)
+      .map((s) => s.slot);
+    return { limit: old, over, suggested };
+  }
   let limit = 0;
   let over = 0;
   const suggested: string[] = [];
@@ -1159,31 +1174,18 @@ export function overMaximum(
   ] as [Seat, "goalies" | "skaters"][]) {
     const max = bench[key].max;
     if (max === null) continue;
-    const scratched = roster.slots.filter(
-      (s) =>
-        s.personId &&
-        slotKind(s.slot) === "scratch" &&
-        playing(s.personId) &&
-        seat(s.personId) === kind,
-    ).length;
-    const extra = bench[key].in - scratched - max;
+    // Seated as `benchCount` counts them: In, not waiting, not reconfirming.
+    const seatedHere = dressed.filter((s) => {
+      const row = answers.get(s.personId as string);
+      return row && !row.reconfirm && seat(s.personId as string) === kind;
+    });
+    const extra = seatedHere.length - max;
     if (extra <= 0) continue;
     limit += max;
     over += extra;
     suggested.push(
-      ...roster.slots
-        .filter(
-          (s) =>
-            s.personId &&
-            slotKind(s.slot) !== "scratch" &&
-            seat(s.personId) === kind,
-        )
-        .sort(
-          (a, b) =>
-            sub(a) - sub(b) ||
-            answered(b) - answered(a) ||
-            slotOrder(b.slot, a.slot),
-        )
+      ...seatedHere
+        .sort(scratchFirst)
         .slice(0, extra)
         .map((s) => s.slot),
     );

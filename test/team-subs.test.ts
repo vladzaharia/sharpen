@@ -4,8 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CA_ONLY } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
-import type { Answerer } from "../src/team/availability";
-import { addGame } from "../src/team/games";
+import { type Answerer, answer } from "../src/team/availability";
+import { addGame, deleteGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -26,6 +26,7 @@ import {
   localInstant,
   QUIET_ASK_BEFORE,
 } from "../src/team/timing";
+import { benchCount, seated, waitingFor } from "../src/team/waitlist";
 import { namespace } from "./helpers";
 import { allowNoControl } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -498,8 +499,9 @@ describe("sub asks", () => {
         ask.id,
       );
       advanceAsks(sql, stopAt - 600, QUIET);
-      expect(people(sql, ask.id).s3).toMatchObject({
-        state: "asked",
+      expect(people(sql, ask.id).s3?.state).toBe("asked");
+      expect(askStatus(sql, gameId)[0]?.current).toEqual({
+        personId: "s3",
         until: stopAt,
       });
       expect(nextAskWake(sql)).toBe(stopAt);
@@ -527,11 +529,12 @@ describe("sub asks", () => {
         now,
         QUIET,
       );
-      const stopAt = startsAt - ASK_STOP_BEFORE;
+      // Everyone is asked until the stop, read from the game's start when the ask moves on.
       expect(people(sql, ask.id)).toMatchObject({
-        s1: { state: "asked", until: stopAt },
-        s2: { state: "asked", until: stopAt },
+        s1: { state: "asked", until: null },
+        s2: { state: "asked", until: null },
       });
+      expect(nextAskWake(sql)).toBe(startsAt - ASK_STOP_BEFORE);
       expect(notices(sql).map((n) => n.user_id)).toEqual(["d-s1", "d-s2"]);
       replyAsk(sql, ask.id, "s1", "decline", now + 1, QUIET);
       expect(askStatus(sql, gameId)[0]?.state).toBe("asking");
@@ -789,6 +792,185 @@ describe("sub asks", () => {
       const until = people(sql, ask.id).s1?.until ?? 0;
       expect(until).toBe(zoned("2027-11-07T08:10"));
       expect(until - now).toBe(20 * 60 + 11 * 3600);
+    });
+  });
+
+  it("a game moved later keeps asking until its new stop", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const oldStop = startsAt - ASK_STOP_BEFORE;
+      const all = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1"] },
+        oldStop - 3600,
+        QUIET,
+      );
+      const order = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "goalie", mode: "order", personIds: ["g1"] },
+        oldStop - 600,
+        QUIET,
+      );
+      sql.exec(
+        "UPDATE games SET starts_at = starts_at + 7200, ends_at = ends_at + 7200 WHERE id = ?",
+        gameId,
+      );
+      advanceAsks(sql, oldStop, QUIET);
+      expect(askStatus(sql, gameId).map((a) => a.state)).toEqual([
+        "asking",
+        "asking",
+      ]);
+      expect(people(sql, all.id).s1?.state).toBe("asked");
+      expect(people(sql, order.id).g1?.state).toBe("asked");
+      expect(askStatus(sql, gameId)[1]?.current).toEqual({
+        personId: "g1",
+        until: oldStop + 600,
+      });
+      expect(nextAskWake(sql)).toBe(oldStop + 600);
+      advanceAsks(sql, oldStop + 7200, QUIET);
+      expect(askStatus(sql, gameId).map((a) => a.state)).toEqual([
+        "ended",
+        "ended",
+      ]);
+    });
+  });
+
+  it("an accepted sub plays and never waits; the waiting member keeps their place", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      saveGameSettings(sql, teamId, { max_skaters: 1 });
+      answer(sql, as("p1"), now, { gameId, status: "in" });
+      answer(sql, as("p2"), now + 1, { gameId, status: "in" });
+      expect(waitingFor(sql, gameId).map((w) => [w.personId, w.place])).toEqual(
+        [["p2", 1]],
+      );
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", position: "D", mode: "all", personIds: ["s1"] },
+        now + 2,
+        QUIET,
+      );
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 3, QUIET)).toEqual({
+        state: "subbing",
+      });
+      expect(
+        sql
+          .exec(
+            "SELECT status, guest, wait_seq FROM availability WHERE game_id = ? AND person_id = 's1'",
+            gameId,
+          )
+          .toArray(),
+      ).toEqual([{ status: "in", guest: 1, wait_seq: null }]);
+      expect(seated(sql, gameId).has("s1")).toBe(true);
+      expect(benchCount(sql, gameId).skaters).toEqual({ in: 2, max: 1 });
+      expect(waitingFor(sql, gameId).map((w) => [w.personId, w.place])).toEqual(
+        [["p2", 1]],
+      );
+    });
+  });
+
+  it("one ask is one spot: with no maximum the first accept fills it", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      expect(replyAsk(sql, ask.id, "s1", "accept", now + 1, QUIET)).toEqual({
+        state: "subbing",
+      });
+      expect(replyAsk(sql, ask.id, "s2", "accept", now + 2, QUIET)).toEqual({
+        state: "taken",
+      });
+      expect(askStatus(sql, gameId)[0]?.state).toBe("filled");
+      expect(
+        sql
+          .exec(
+            "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in'",
+            gameId,
+          )
+          .toArray(),
+      ).toEqual([{ person_id: "s1" }]);
+    });
+  });
+
+  it("a position fits its kind, and one ask per spot holds across positions", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const start = (
+        kind: "skater" | "goalie",
+        position: string | undefined,
+        personId: string,
+      ) =>
+        startAsk(
+          sql,
+          as("cap"),
+          gameId,
+          {
+            kind,
+            ...(position ? { position } : {}),
+            mode: "all",
+            personIds: [personId],
+          },
+          now,
+          QUIET,
+        );
+      expect(fails(() => start("goalie", "W", "g1"))).toBe(
+        "Choose a position.",
+      );
+      expect(fails(() => start("skater", "G", "s1"))).toBe(
+        "Choose a position.",
+      );
+      const any = start("skater", undefined, "s1");
+      expect(fails(() => start("skater", "W", "s2"))).toBe(
+        "Already asking for this spot.",
+      );
+      start("goalie", "G", "g1");
+      expect(fails(() => start("goalie", undefined, "g1"))).toBe(
+        "Already asking for this spot.",
+      );
+      stopAsk(sql, as("cap"), any.id, now);
+      start("skater", "W", "s2");
+      expect(fails(() => start("skater", undefined, "s3"))).toBe(
+        "Already asking for this spot.",
+      );
+      start("skater", "D", "s3");
+    });
+  });
+
+  it("deleting a game takes its asks with it", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s1"] },
+        startsAt - 86400,
+        QUIET,
+      );
+      deleteGame(
+        sql,
+        { access: { manager: true }, actorId: "m", rank: () => null },
+        gameId,
+      );
+      expect(
+        sql.exec("SELECT id FROM sub_asks WHERE game_id = ?", gameId).toArray(),
+      ).toEqual([]);
+      expect(nextAskWake(sql)).toBeNull();
     });
   });
 });
