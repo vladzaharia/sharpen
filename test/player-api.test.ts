@@ -17,6 +17,7 @@ import type {
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
+import { saveDutiesOn } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
 import { whoIsIn } from "../src/team/whos-in";
 import {
@@ -618,11 +619,7 @@ describe("Player API reads", () => {
     await seed();
     const id = await addGame(la("2026-12-21", "19:00"), "t1");
     await inServer((sql) => {
-      for (const duty of ["beer", "pucks"])
-        sql.exec(
-          "INSERT INTO team_duties (team_id, duty) VALUES ('t1', ?)",
-          duty,
-        );
+      saveDutiesOn(sql, "t1", ["beer", "pucks"], 0);
       sql.exec(
         "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, 'beer', 'me', 'rotation', 0)",
         id,

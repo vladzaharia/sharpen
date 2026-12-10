@@ -4,7 +4,7 @@ import type { Core } from "../src/core/module";
 import { answer, requestReconfirm } from "../src/team/availability";
 import { cardMessage, GAME_SQL } from "../src/team/card";
 import { applyDisciplineAction } from "../src/team/discipline";
-import { dutiesOf } from "../src/team/duties";
+import { dutiesOf, saveDutiesOn } from "../src/team/duties";
 import type { Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
@@ -154,11 +154,7 @@ describe("who is in", () => {
     const p = await person();
     await reply(g, p, "in");
     await inServer((sql) => {
-      for (const duty of ["beer", "pucks"])
-        sql.exec(
-          "INSERT INTO team_duties (team_id, duty) VALUES ('t1', ?)",
-          duty,
-        );
+      saveDutiesOn(sql, "t1", ["beer", "pucks"], 0);
       for (const duty of ["pucks", "beer"])
         sql.exec(
           "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, ?, ?, 'rotation', 0)",
