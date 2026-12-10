@@ -27,6 +27,7 @@ import {
   TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
+  teamOffRefusal,
 } from "./copy";
 import {
   type Access,
@@ -828,9 +829,7 @@ export class Workshop extends DurableObject<Env> {
   }
   private teamOff(): string | null {
     if (this.enabledModules().has("team")) return null;
-    return teamBroken({ storage: this.ctx.storage })
-      ? `${TEAMS_UNAVAILABLE}.`
-      : `${TEAMS_OFF}.`;
+    return teamOffRefusal(teamBroken({ storage: this.ctx.storage }));
   }
   /** The route asks before a read, so a refusal returns as a value and does not throw across the RPC boundary. */
   async teamRefusal(): Promise<string | null> {
@@ -1231,7 +1230,6 @@ export class Workshop extends DurableObject<Env> {
         const person = positionsPerson(sql, {
           off: this.teamOff(),
           actorId: actor.id,
-          manager: access.manager,
         });
         saveRanking(sql, person, payload.positions, "self", actor.id);
       } else if (action === "thread-check") {
@@ -1413,8 +1411,6 @@ export class Workshop extends DurableObject<Env> {
         const person = positionsPerson(this.ctx.storage.sql, {
           off: this.teamOff(),
           actorId: actor.id,
-          manager: computeAccess(actor, this.settings(), this.sharpeningOn())
-            .manager,
           profileId: id,
         });
         saveRanking(

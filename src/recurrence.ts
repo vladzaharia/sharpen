@@ -1,19 +1,17 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { LEAD_DAYS_REFUSAL } from "./copy";
 import { InputError } from "./errors";
 import { parseLocalTime } from "./local-time";
 
-export const LEAD_DAYS_REFUSAL =
-  "Choose an announcement lead time from 0 to 60 days.";
-
 /** Days before a session to announce it: a whole number from 0 to 60. */
-export function leadDays(days: unknown): number {
+export function leadDays(days: unknown, field?: string): number {
   if (
     typeof days !== "number" ||
     !Number.isInteger(days) ||
     days < 0 ||
     days > 60
   )
-    throw new InputError(LEAD_DAYS_REFUSAL);
+    throw new InputError(LEAD_DAYS_REFUSAL, field);
   return days;
 }
 

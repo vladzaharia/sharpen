@@ -3,7 +3,11 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { REMINDER_LEVELS, type ReminderLevel } from "../copy";
+import {
+  REMINDER_LEVEL_REFUSAL,
+  REMINDER_LEVELS,
+  type ReminderLevel,
+} from "../copy";
 import { richMessage } from "../discord-layout";
 import { modalValue, privateMessage } from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
@@ -18,16 +22,16 @@ export function saveReminderLevel(
   sql: Sql,
   discordId: string,
   value: unknown,
-): ReminderLevel {
+): (typeof REMINDER_LEVELS)[number] {
   const level = REMINDER_LEVELS.find((l) => l.value === value);
-  if (!level) throw new InputError("Choose a reminder level.");
+  if (!level) throw new InputError(REMINDER_LEVEL_REFUSAL);
   if (!personOf(sql, discordId)) throw new InputError("Profile not found.");
   sql.exec(
     "UPDATE profiles SET reminders = ? WHERE discord_id = ?",
     level.value,
     discordId,
   );
-  return level.value;
+  return level;
 }
 
 /** A player's level; everyone starts on All. */
@@ -101,13 +105,11 @@ export function dmReminders(context: TeamContext) {
 /** `tm:dm:<guildId>:-:reminders-submit` saves the level and answers privately; the DM it came from stays as it was. */
 export function dmRemindersSubmit(context: TeamContext) {
   const { core, i, actor } = context;
-  const saved = saveReminderLevel(
+  const level = saveReminderLevel(
     core.storage.sql,
     actor.id,
     modalValue(i, "level")?.values?.[0],
   );
-  const level = REMINDER_LEVELS.find((l) => l.value === saved);
-  if (!level) throw new InputError("Choose a reminder level.");
   return privateMessage(
     richMessage(
       "Reminders saved",

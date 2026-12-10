@@ -3,7 +3,7 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { ANSWERS_CLOSED, CA_ONLY, counted } from "../copy";
+import { ANSWERS_CLOSED, CA_ONLY, counted, WRITE_REFUSAL } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import {
@@ -40,14 +40,7 @@ import {
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
-import {
-  allow,
-  gameWho,
-  mayWrite,
-  restoreGame,
-  type Who,
-  WRITE_REFUSAL,
-} from "./games";
+import { gameWho, mayWrite, restoreGame, type Who } from "./games";
 import { effectiveScope } from "./league/jobs";
 import {
   lastNudges,
@@ -111,15 +104,19 @@ type Allowed =
   | { error: object };
 /** The game and the caller when they are a Captain or Alternate of its team; otherwise the card that says why not. */
 function allowed(context: TeamContext, gameId: string): Allowed {
-  const game = find(context.core.storage.sql, gameId);
-  if (!game) return { error: refuse("Game not found") };
+  const checked = allowedWriter(context, gameId);
+  if ("error" in checked) return checked;
+  const { game } = checked;
+  const seat = captainSeat(context, game);
+  if (!seat) return { error: refuse(CA_ONLY) };
+  return { game, seat };
+}
+
+/** The caller's seat when they are a Captain or Alternate of the game's team. */
+function captainSeat(context: TeamContext, game: CardGame) {
   const seat = standing(context, context.actor);
   const rank = seat?.who.rank(game.team_id);
-  if (!seat || !rank)
-    return { error: refuse(`Not on ${escapeMarkdown(game.team_name)}`) };
-  if (rank !== "captain" && rank !== "alternate")
-    return { error: refuse(CA_ONLY) };
-  return { game, seat };
+  return rank === "captain" || rank === "alternate" ? seat : undefined;
 }
 
 /** The game and the caller when they may write it (a Captain, an Alternate or a manager), the same rule as the web. */
@@ -460,7 +457,9 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     title,
     lines,
     keepOrder([
-      tabs(context.core, game.id, "game"),
+      ...(captainSeat(context, game)
+        ? [tabs(context.core, game.id, "game")]
+        : []),
       {
         type: 1,
         components: [
@@ -914,13 +913,13 @@ const publish = lineupWrite((context, game, seat, now) => {
 const tabHandler =
   (tab: Tab): TeamHandler =>
   (context) => {
-    const checked = allowed(context, context.target.subject);
+    const checked = allowedWriter(context, context.target.subject);
     if ("error" in checked) return checked.error;
     const { game } = checked;
     if (game.status !== "scheduled")
       return update(calledOffPanel(context, game));
     return update(
-      tab === "answers"
+      tab === "answers" && captainSeat(context, game)
         ? answersTab(context, game, nowSeconds())
         : gameTab(context, game),
     );
@@ -982,14 +981,17 @@ const confirmRestore: TeamHandler = (context) => {
         ]);
       throw error;
     }
-    const restored = allowedWriter(context, game.id);
-    return "error" in restored
-      ? restored.error
-      : update(answersTab(context, restored.game, nowSeconds()));
+    const restored = find(core.storage.sql, game.id);
+    return restored
+      ? update(tabHandlerMessage(context, restored))
+      : refuse("Game not found");
   });
 };
+/** The first panel of Manage game: Answers for a Captain or Alternate, the Game tab for a manager without a seat. */
 const tabHandlerMessage = (context: TeamContext, game: CardGame) =>
-  answersTab(context, game, nowSeconds());
+  captainSeat(context, game)
+    ? answersTab(context, game, nowSeconds())
+    : gameTab(context, game);
 
 /** The player picked under Answer for: the panel with the answer buttons. */
 const pickPlayer: TeamHandler = (context) => {
@@ -1239,7 +1241,6 @@ const saveSettings: TeamHandler = (context) => {
     }
     try {
       if (Object.keys(patch).length) {
-        allow(checked.who, game.team_id);
         saveGameSettings(sql, game.team_id, patch);
         sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE id = ?",

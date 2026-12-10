@@ -1,4 +1,5 @@
 import { hex } from "../auth";
+import { LOGO_EMOJI_REFUSAL } from "../copy";
 import { DiscordError, discordRequest } from "../discord";
 import type { Env } from "../env";
 import { InputError } from "../model";
@@ -12,8 +13,6 @@ export const TEAM_LOGOS_PER_SERVER = 25;
 export const TEAM_LOGO_BUDGET = 2000 - 261 - 50;
 export const TEAM_LOGO_NAME = /^t[a-f\d]{10}_/;
 export const LOGO_BYTES = 256 * 1024;
-
-export const LOGO_EMOJI_REFUSAL = "Choose a custom Discord emoji.";
 
 /** The one check of a team's stored logo emoji: a custom emoji id and a word name. */
 export function logoEmoji(id: unknown, name: unknown) {

@@ -1,3 +1,4 @@
+import { WRITE_REFUSAL } from "../copy";
 import type { Access } from "../core/access";
 import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
@@ -95,9 +96,6 @@ export const mayWrite = (who: Who, teamId: string) =>
   who.access.manager ||
   who.rank(teamId) === "captain" ||
   who.rank(teamId) === "alternate";
-
-export const WRITE_REFUSAL =
-  "Only a Captain, an Alternate or a manager can change games.";
 
 /** The one guard for writing a team's games and game settings. */
 export function allow(who: Who, teamId: string) {
