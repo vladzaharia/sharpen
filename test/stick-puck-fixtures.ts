@@ -2,9 +2,11 @@ import { SEATTLE } from "../src/stick-puck/packs";
 import type { ArenaWeek } from "../src/stick-puck/render";
 import { addDays, zonedEpoch } from "../src/stick-puck/time";
 import {
+  type RinkPort,
   type Session,
   type SessionKind,
   sessionKey,
+  type WeekSnapshot,
 } from "../src/stick-puck/types";
 import bondSample from "./fixtures/stick-puck/bond.json";
 import dropInBond from "./fixtures/stick-puck/dropin-bond.json";
@@ -186,3 +188,20 @@ export const dropInWeek = (
   more = 0,
   today = WEEK_MONDAY,
 ): ArenaWeek => weekOf("drop-in", rinkId, goersPerSession, more, today);
+
+/** The RinkFeed port, faked: serves the given weeks and no games. */
+export const fakeRinks = ({
+  week,
+}: {
+  week: (from: string) => Promise<WeekSnapshot>;
+}) =>
+  ({
+    feed: () => ({
+      week,
+      games: async () => ({ status: "pending" }),
+      registerTeam: async () => {},
+      unregisterTeam: async () => {},
+      gamesStatus: async () => ({ fetchedAt: null, failing: false }),
+      rinkEvents: async () => [],
+    }),
+  }) satisfies RinkPort;

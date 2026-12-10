@@ -124,7 +124,10 @@ export type RinkEvent = {
   id: string;
   startsAt: number;
   endsAt: number;
+  /** The pack rink's name when the game is at one, else the venue DaySmart names. */
   rink: string;
+  /** The pack rink's id; null at a venue outside the pack. */
+  rinkId: string | null;
   sheet: string;
   home: GameSide;
   away: GameSide;
@@ -136,7 +139,9 @@ export type TeamCandidate = { id: number; name: string; season: string };
 export type GamesLookup =
   | { status: "matched"; team: TeamCandidate }
   | { status: "candidates"; candidates: TeamCandidate[] }
-  | { status: "pending" };
+  | { status: "pending" }
+  /** Too many searches are waiting; ask again later. */
+  | { status: "busy" };
 export interface RinkGamesSource {
   /** Registers the server's interest in the team when exactly one matches; never a best guess. Registrations are shared per pack; a company is fetched while any server has a team there. */
   games(query: {
@@ -155,9 +160,13 @@ export interface RinkGamesSource {
     company: string;
     teamId: number;
   }): Promise<void>;
+  /** When the games of a company were last fetched (epoch ms) and whether the last attempt failed; a failed fetch keeps the earlier events. */
+  gamesStatus(query: {
+    company: string;
+  }): Promise<{ fetchedAt: number | null; failing: boolean }>;
   /** Stored games of these teams starting in [from, to) epoch seconds, in time order; never fetches. */
   rinkEvents(query: {
-    teamIds: number[];
+    teams: { company: string; id: number }[];
     from: number;
     to: number;
   }): Promise<RinkEvent[]>;

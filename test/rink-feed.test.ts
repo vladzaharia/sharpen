@@ -7,7 +7,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { ADAPTERS } from "../src/stick-puck/adapters";
-import type { RinkFeed } from "../src/stick-puck/feed";
+import { RINK_DEFAULT_BUDGET, type RinkFeed } from "../src/stick-puck/feed";
 import { fetchSource } from "../src/stick-puck/fetch";
 import { SEATTLE } from "../src/stick-puck/packs";
 import type { WeekSnapshot } from "../src/stick-puck/types";
@@ -66,8 +66,10 @@ async function drain(until = Date.now() + DAY) {
   throw new Error("The feed never settled");
 }
 /** The default daily limit and the share of it a day may use. */
-const DAILY_LIMIT = 300;
+const DAILY_LIMIT = RINK_DEFAULT_BUDGET;
 const DAY_CEILING = DAILY_LIMIT * 0.7;
+/** What a day of schedules alone may use: 70 percent of 300, their own measured ceiling. */
+const SCHEDULE_CEILING = 210;
 const setEnv = (values: Partial<Env>) =>
   runInDurableObject(feed(), (instance) => {
     const target = instance as unknown as { env: Env };
@@ -576,7 +578,7 @@ describe("spots", () => {
   it("a day with both kinds stays at or under 70 percent of the daily limit", async () => {
     await start();
     await drain(START + DAY);
-    expect(site.calls.length).toBeLessThanOrEqual(DAY_CEILING);
+    expect(site.calls.length).toBeLessThanOrEqual(SCHEDULE_CEILING);
     expect(
       site.calls.filter((c) => c.url.endsWith("/robots.txt")).length,
     ).toBeLessThanOrEqual(4);
@@ -594,7 +596,7 @@ describe("spots", () => {
     site.snoking = (n) => (n === 1 ? page([first as never], 1) : page(rest, 2));
     await start();
     await drain(START + DAY);
-    expect(site.calls.length).toBeLessThanOrEqual(DAY_CEILING);
+    expect(site.calls.length).toBeLessThanOrEqual(SCHEDULE_CEILING);
     expect(site.calls.filter(isSnokingStick).length).toBeLessThanOrEqual(48);
     const firsts = site.calls
       .filter(
@@ -871,7 +873,7 @@ describe("drop-ins", () => {
     await start();
     await drain(START + DAY);
     expect(krakenCalls(true).length).toBeLessThanOrEqual(48);
-    expect(site.calls.length).toBeLessThanOrEqual(DAY_CEILING);
+    expect(site.calls.length).toBeLessThanOrEqual(SCHEDULE_CEILING);
     expect(await heldPages()).toHaveLength(0);
     expect(
       await runInDurableObject(feed(), (_instance, state) =>
@@ -1226,14 +1228,21 @@ describe("fetchSource", () => {
 describe("league games", () => {
   const FROM = START / 1000;
   const TO = FROM + 15 * (DAY / 1000);
+  const named = () => site.calls.filter((c) => isTeams(c));
   const gameCalls = (company?: string) =>
     site.calls.filter(
       (c) => isGames(c) && (!company || c.url.includes(`company=${company}`)),
     );
   const register = (serverId: string, company: string, teamId: number) =>
     feed().registerTeam({ serverId, company, teamId });
-  const events = (teamIds: number[], from = FROM, to = TO) =>
-    feed().rinkEvents({ teamIds, from, to });
+  const events = (
+    teams: { company: string; id: number }[],
+    from = FROM,
+    to = TO,
+  ) => feed().rinkEvents({ teams, from, to });
+  const kr = (...ids: number[]) => ids.map((id) => ({ company: "kraken", id }));
+  const sk = (...ids: number[]) =>
+    ids.map((id) => ({ company: "snoking", id }));
   const team = (
     id: number,
     name: string,
@@ -1289,7 +1298,7 @@ describe("league games", () => {
     expect(params.get("filter[start_date__gte]")).toBe("2026-12-01");
     expect(params.get("filter[start_date__lte]")).toBe("2026-12-15");
     expect(params.get("include")).toBe(
-      "homeTeam,visitingTeam,resource,league,lockers.resource",
+      "homeTeam,visitingTeam,resource.facility,league,lockers.resource",
     );
     expect(
       new URL((gameCalls("snoking")[0] as Call).url).searchParams.get(
@@ -1310,12 +1319,13 @@ describe("league games", () => {
     await register("s1", "kraken", 13465);
     await register("s1", "kraken", 13716);
     await drain(START + 10 * MINUTE);
-    const [first] = await events([13465]);
+    const [first] = await events(kr(13465));
     expect(first).toEqual({
       id: "kraken:401563",
       startsAt: Date.parse("2026-12-10T04:55:00Z") / 1000,
       endsAt: Date.parse("2026-12-10T06:10:00Z") / 1000,
       rink: "Kraken Community Iceplex",
+      rinkId: "kraken",
       sheet: "Rink 2",
       home: { id: 13465, name: "Skeletons Hockey Club", lockerRoom: "LR18" },
       away: { id: 13727, name: "Kraken Up", lockerRoom: "LR5" },
@@ -1323,7 +1333,7 @@ describe("league games", () => {
       fetchedAt: expect.any(Number),
     });
     expect(first?.fetchedAt).toBeGreaterThanOrEqual(START);
-    const [none] = await events([13716]);
+    const [none] = await events(kr(13716));
     expect(none?.home.lockerRoom).toBeNull();
     expect(none?.away.lockerRoom).toBeNull();
   });
@@ -1339,9 +1349,10 @@ describe("league games", () => {
     await start();
     await register("s1", "snoking", 26350);
     await drain(START + 10 * MINUTE);
-    const [game] = await events([26350]);
+    const [game] = await events(sk(26350));
     expect(game?.id).toBe("snoking:479095");
-    expect(game?.rink).toBe("Renton Ice Arena");
+    expect(game?.rink).toBe("Sno-King Renton");
+    expect(game?.rinkId).toBe("snoking-renton");
     expect(game?.home.lockerRoom).toBe("Locker Room 8");
     expect(game?.away.lockerRoom).toBe("Locker Room 6");
     const rows = await stored();
@@ -1350,7 +1361,7 @@ describe("league games", () => {
       home_id: null,
       away_id: null,
     });
-    const kirkland = await events([26310]);
+    const kirkland = await events(sk(26310));
     expect(kirkland[0]?.rink).toBe("Sno-King Kirkland");
   });
 
@@ -1362,7 +1373,7 @@ describe("league games", () => {
     await start();
     await register("s1", "kraken", 13716);
     await drain(START + 10 * MINUTE);
-    const [before] = await events([13716]);
+    const [before] = await events(kr(13716));
     expect(before?.home.lockerRoom).toBeNull();
     const full = gamesKrakenDoc();
     for (const e of full.included)
@@ -1370,7 +1381,7 @@ describe("league games", () => {
         (e.attributes as Record<string, unknown>).mod_d = "2026-12-09T13:00:00";
     site.games = () => Response.json(full);
     await drain(START + 2 * HOUR);
-    const [after] = await events([13716]);
+    const [after] = await events(kr(13716));
     expect(after?.home.lockerRoom).toBe("LR7");
     expect(after?.changedAt).toBe(Date.parse("2026-12-09T21:00:00Z") / 1000);
     expect(after?.changedAt).toBeGreaterThan(before?.changedAt ?? 0);
@@ -1381,14 +1392,19 @@ describe("league games", () => {
     await register("s1", "kraken", 13465);
     await register("s1", "snoking", 26350);
     await drain(START + 10 * MINUTE);
-    expect((await events([13465, 13950])).map((e) => e.id)).toEqual([
+    expect((await events(kr(13465, 13950))).map((e) => e.id)).toEqual([
       "kraken:401563",
       "kraken:401870",
     ]);
-    expect((await events([13727])).map((e) => e.id)).toEqual(["kraken:401563"]);
+    expect((await events(kr(13727))).map((e) => e.id)).toEqual([
+      "kraken:401563",
+    ]);
     expect(await events([])).toEqual([]);
-    expect(await events([13465], FROM, FROM + 3600)).toEqual([]);
-    const all = await events([13465, 13716, 26350, 26348, 26310, 26305]);
+    expect(await events(kr(13465), FROM, FROM + 3600)).toEqual([]);
+    const all = await events([
+      ...kr(13465, 13716),
+      ...sk(26350, 26348, 26310, 26305),
+    ]);
     const times = all.map((e) => e.startsAt);
     expect(times).toEqual([...times].sort((a, b) => a - b));
   });
@@ -1407,7 +1423,7 @@ describe("league games", () => {
     });
     await drain(START + HOUR + 10 * MINUTE);
     expect(gameCalls("kraken")).toHaveLength(2);
-    expect(await events([13465])).toHaveLength(1);
+    expect(await events(kr(13465))).toHaveLength(1);
     await feed().unregisterTeam({
       serverId: "s2",
       company: "kraken",
@@ -1425,7 +1441,7 @@ describe("league games", () => {
     await evictDurableObject(feed());
     await setEnv({ RINK_FETCH: "on" });
     expect(await interested()).toBe(1);
-    expect(await events([13465])).toHaveLength(1);
+    expect(await events(kr(13465))).toHaveLength(1);
     const before = gameCalls().length;
     await feed().week(MONDAY_1);
     await drain(START + HOUR + 10 * MINUTE);
@@ -1445,37 +1461,209 @@ describe("league games", () => {
       expect(
         (calls[i] as Call).at - (calls[i - 1] as Call).at,
       ).toBeGreaterThanOrEqual(HOUR);
-    expect(await events([13465])).toHaveLength(1);
+    expect(await events(kr(13465))).toHaveLength(1);
   });
 
-  it("a day with both schedule kinds, paged Sno-King games and two companies stays within the ceiling", async () => {
-    const doc = gamesSnokingDoc();
-    const [first, ...rest] = doc.data;
-    const page = (data: typeof doc.data, current: number) =>
+  it("a worst-case day stays within the ceiling: every paged request on two pages, both kinds of games, both companies, 20 searches", async () => {
+    const twoPages = (doc: { data: unknown[] }) => (n: number) =>
       Response.json({
         ...doc,
-        data,
-        meta: { page: { "current-page": current, "last-page": 2 } },
+        data: n === 1 ? doc.data.slice(0, 1) : doc.data.slice(1),
+        meta: { page: { "current-page": n, "last-page": 2 } },
       });
+    site.krakenDropIn = twoPages(krakenDropInDoc());
+    site.snoking = twoPages(snokingDoc());
+    site.snokingDropIn = twoPages(snokingDropInDoc());
+    site.kraken = () => Response.json(krakenDoc());
+    const paged = (doc: { data: unknown[] }) => twoPages(doc);
+    const krakenGames = paged(gamesKrakenDoc());
+    const snokingGames = paged(gamesSnokingDoc());
     site.games = (company, n) =>
-      company === "kraken"
-        ? Response.json(gamesKrakenDoc())
-        : n === 1
-          ? page([first as never], 1)
-          : page(rest, 2);
+      company === "kraken" ? krakenGames(n) : snokingGames(n);
+    // A full Pacific day: 2 December from midnight.
+    const midnight = Date.parse("2026-12-02T08:00:00Z");
+    vi.setSystemTime(midnight);
     await start();
     await register("s1", "kraken", 13465);
     await register("s1", "snoking", 26350);
-    await drain(START + DAY);
-    const games = gameCalls().length;
-    expect(games).toBeGreaterThanOrEqual(48);
-    expect(site.calls.length).toBeLessThanOrEqual(DAY_CEILING);
-    expect(await events([26350])).toHaveLength(1);
+    for (let i = 0; i < 20; i++) {
+      await feed().games({
+        serverId: `s${i % 7}`,
+        company: i % 2 ? "kraken" : "snoking",
+        teamName: `Team ${i}`,
+      });
+      await drain(Math.min(midnight + DAY - 1, Date.now() + 40 * MINUTE));
+    }
+    await drain(midnight + DAY - 1);
+    const day = site.calls.filter((c) => c.at >= midnight);
+    expect(named().length).toBe(20);
+    expect(day.length).toBeLessThanOrEqual(DAY_CEILING);
+  });
+
+  it("assigns a pack rink only to a game on its surfaces, and names a venue outside the pack", async () => {
+    const doc = gamesKrakenDoc();
+    doc.included.push(
+      {
+        type: "resources",
+        id: "99",
+        attributes: { name: "Rink A", facility_id: 7 },
+      } as never,
+      {
+        type: "facilities",
+        id: "7",
+        attributes: { name: "Kent Valley Ice Centre" },
+      } as never,
+    );
+    const away = doc.data.find((e) => e.id === "401870") as NonNullable<
+      (typeof doc.data)[number]
+    >;
+    (away.attributes as Record<string, unknown>).resource_id = 99;
+    site.games = () => Response.json(doc);
+    await start();
+    await register("s1", "kraken", 13950);
+    await register("s1", "kraken", 13465);
+    await drain(START + 10 * MINUTE);
+    const [kent] = await events(kr(13950));
+    expect(kent).toMatchObject({
+      id: "kraken:401870",
+      rink: "Kent Valley Ice Centre",
+      rinkId: null,
+      sheet: "Rink A",
+    });
+    const [home] = await events(kr(13465));
+    expect(home).toMatchObject({
+      rink: "Kraken Community Iceplex",
+      rinkId: "kraken",
+    });
+  });
+
+  it("names a Sno-King Renton game by the pack rink", async () => {
+    await start();
+    await register("s1", "snoking", 26350);
+    await drain(START + 10 * MINUTE);
+    const [game] = await events(sk(26350));
+    expect(game).toMatchObject({
+      rink: "Sno-King Renton",
+      rinkId: "snoking-renton",
+    });
+  });
+
+  it("keeps two companies that share a team id apart", async () => {
+    const doc = JSON.parse(
+      JSON.stringify(gamesSnokingDoc()).replaceAll("26350", "13465"),
+    );
+    site.games = (company) =>
+      Response.json(company === "kraken" ? gamesKrakenDoc() : doc);
+    await start();
+    await register("s1", "kraken", 13465);
+    await register("s1", "snoking", 13465);
+    await drain(START + 10 * MINUTE);
+    expect((await events(kr(13465))).map((e) => e.id)).toEqual([
+      "kraken:401563",
+    ]);
+    expect((await events(sk(13465))).map((e) => e.id)).toEqual([
+      "snoking:479095",
+    ]);
+    expect(await events([...kr(13465), ...sk(13465)])).toHaveLength(2);
+  });
+
+  it("skips a game that ends before it starts, and takes the fetch time for a missing change time", async () => {
+    expectLogs("rink_game_skipped");
+    const doc = gamesKrakenDoc();
+    const [bad, bare] = doc.data as NonNullable<(typeof doc.data)[number]>[];
+    const a = (bad as NonNullable<typeof bad>).attributes as Record<
+      string,
+      unknown
+    >;
+    a.end_gmt = a.start_gmt;
+    const b = bare as NonNullable<typeof bare>;
+    (b.attributes as Record<string, unknown>).mod_d = null;
+    (b.relationships as { lockers: { data: unknown[] } }).lockers.data = [];
+    site.games = () => Response.json(doc);
+    await start();
+    await register("s1", "kraken", 13465);
+    await register("s1", "kraken", 13716);
+    await register("s1", "kraken", 13950);
+    await drain(START + 10 * MINUTE);
+    const all = await events(kr(13465, 13716, 13950, 13727));
+    expect(all.map((e) => e.id)).toEqual(["kraken:401870"]);
+    expect(all[0]?.changedAt).toBeGreaterThanOrEqual(START / 1000);
+    expect(all[0]?.changedAt).toBeLessThan(START / 1000 + 600);
+  });
+
+  it("keeps the first of a game repeated across pages", async () => {
+    expectLogs("rink_game_skipped");
+    const doc = gamesKrakenDoc();
+    const [first, second] = doc.data;
+    const page = (data: unknown[], n: number) =>
+      Response.json({
+        ...doc,
+        data,
+        meta: { page: { "current-page": n, "last-page": 2 } },
+      });
+    site.games = (_c, n) =>
+      n === 1 ? page([first], 1) : page([first, second], 2);
+    await start();
+    await register("s1", "kraken", 13465);
+    await register("s1", "kraken", 13950);
+    await drain(START + 10 * MINUTE);
+    expect((await events(kr(13465, 13950))).map((e) => e.id).sort()).toEqual([
+      "kraken:401563",
+      "kraken:401870",
+    ]);
+  });
+
+  it("fails the company on a reshaped payload", async () => {
+    expectLogs("rink_source_failed");
+    site.games = () => Response.json({ nothing: true });
+    await start();
+    await register("s1", "kraken", 13465);
+    await drain(START + 10 * MINUTE);
+    expect(await events(kr(13465))).toEqual([]);
+    expect(await feed().gamesStatus({ company: "kraken" })).toEqual({
+      fetchedAt: null,
+      failing: true,
+    });
+  });
+
+  it("reads the change time in the repeated hour as the later one", async () => {
+    const doc = gamesKrakenDoc();
+    for (const e of [...doc.data, ...doc.included])
+      if (e.type === "events")
+        (e.attributes as Record<string, unknown>).mod_d = "2026-11-01T01:30:00";
+    site.games = () => Response.json(doc);
+    await start();
+    await register("s1", "kraken", 13465);
+    await drain(START + 10 * MINUTE);
+    const [game] = await events(kr(13465));
+    expect(game?.changedAt).toBe(Date.parse("2026-11-01T09:30:00Z") / 1000);
+  });
+
+  it("reports the last good fetch, and a failed hourly fetch keeps the events and their time", async () => {
+    expectLogs("rink_source_failed");
+    await start();
+    expect(await feed().gamesStatus({ company: "kraken" })).toEqual({
+      fetchedAt: null,
+      failing: false,
+    });
+    await register("s1", "kraken", 13465);
+    await drain(START + 10 * MINUTE);
+    const status = await feed().gamesStatus({ company: "kraken" });
+    expect(status.failing).toBe(false);
+    expect(status.fetchedAt).toBeGreaterThanOrEqual(START);
+    const [before] = await events(kr(13465));
+    site.games = () => new Response("no", { status: 500 });
+    await drain(START + 2 * HOUR + 10 * MINUTE);
+    expect(await feed().gamesStatus({ company: "kraken" })).toEqual({
+      fetchedAt: status.fetchedAt,
+      failing: true,
+    });
+    const [after] = await events(kr(13465));
+    expect(after).toEqual(before);
+    expect(after?.fetchedAt).toBe(status.fetchedAt);
   });
 
   describe("team lookup", () => {
-    const named = () => site.calls.filter((c) => isTeams(c));
-
     it("matches one team, registers it and caches the search", async () => {
       site.teams = () =>
         Response.json(
@@ -1547,6 +1735,147 @@ describe("league games", () => {
       expect(await interested()).toBe(0);
       await drain(START + 3 * HOUR);
       expect(gameCalls()).toHaveLength(0);
+    });
+
+    const ask = (serverId: string, name: string, company = "kraken") =>
+      feed().games({ serverId, company, teamName: name });
+
+    it("answers busy over 3 pending searches for a server and 10 for the pack", async () => {
+      await start();
+      for (const n of [1, 2, 3])
+        expect((await ask("s1", `A${n}`)).status).toBe("pending");
+      expect(await ask("s1", "A4")).toEqual({ status: "busy" });
+      for (const server of ["s2", "s3", "s4"])
+        for (const n of [1, 2, 3]) {
+          const answer = await ask(server, `${server}-${n}`);
+          expect(answer.status).toBe(
+            server === "s4" && n > 1 ? "busy" : "pending",
+          );
+        }
+      expect(await ask("s5", "B1")).toEqual({ status: "busy" });
+      expect((await ask("s1", "A1")).status).toBe("pending");
+    });
+
+    it("sends searches after the schedule and games requests", async () => {
+      await start();
+      await register("s1", "kraken", 13465);
+      await ask("s1", "Pucks");
+      await drain(START + 30 * MINUTE);
+      const urls = dataCalls().map((c) => c.url);
+      const first = urls.findIndex((u) => u.includes("/teams"));
+      expect(first).toBeGreaterThan(0);
+      expect(
+        urls
+          .slice(0, first)
+          .some(
+            (u) =>
+              u.includes("event_type_id%5D=g") ||
+              u.includes("event_type_id]=g"),
+          ),
+      ).toBe(true);
+      expect(
+        urls
+          .slice(first)
+          .some((u) => !u.includes("/teams") && !u.includes("event_type_id")),
+      ).toBe(false);
+    });
+
+    it("sends 20 searches a day and holds the rest for the next day", async () => {
+      const midnight = Date.parse("2026-12-02T08:00:00Z");
+      vi.setSystemTime(midnight);
+      await start();
+      for (let i = 0; i < 21; i++) {
+        await ask(`s${i % 7}`, `Team ${i}`, i % 2 ? "kraken" : "snoking");
+        await drain(Math.min(midnight + DAY - 1, Date.now() + 20 * MINUTE));
+      }
+      await drain(midnight + DAY - 1);
+      expect(named()).toHaveLength(20);
+      await drain(midnight + DAY + 2 * HOUR);
+      expect(named()).toHaveLength(21);
+    });
+
+    it("waits an hour after a failed search and drops it after 5 failures", async () => {
+      expectLogs("rink_source_failed");
+      site.teams = () => new Response("no", { status: 500 });
+      await start();
+      expect(await ask("s1", "Pucks")).toEqual({ status: "pending" });
+      await drain(START + 8 * HOUR);
+      const calls = named();
+      expect(calls).toHaveLength(5);
+      for (let i = 1; i < calls.length; i++)
+        expect(
+          (calls[i] as Call).at - (calls[i - 1] as Call).at,
+        ).toBeGreaterThanOrEqual(HOUR);
+      site.teams = () => Response.json(teamsDoc());
+      expect(await ask("s1", "Pucks")).toEqual({ status: "pending" });
+    });
+
+    it("drops a search that was last asked for over 7 days ago", async () => {
+      await start();
+      await setEnv({ RINK_FETCH: "off" });
+      await ask("s1", "Pucks");
+      vi.setSystemTime(START + 8 * DAY);
+      await setEnv({ RINK_FETCH: "on" });
+      await feed().week("2026-12-07");
+      await drain(START + 8 * DAY + HOUR);
+      expect(named()).toHaveLength(0);
+      const left = await runInDurableObject(
+        feed(),
+        (_i, state) =>
+          state.storage.sql.exec("SELECT * FROM team_lookups").toArray().length,
+      );
+      expect(left).toBe(0);
+    });
+
+    it("serves the old answer while it refreshes", async () => {
+      site.teams = () =>
+        Response.json(teamsDoc(team(26350, "Molsonaters", 1187)));
+      await start();
+      await ask("s1", "Molsonaters", "snoking");
+      await drain(START + 10 * MINUTE);
+      const matched = {
+        status: "matched",
+        team: { id: 26350, name: "Molsonaters", season: "Fall 2026" },
+      };
+      expect(await ask("s1", "Molsonaters", "snoking")).toEqual(matched);
+      vi.setSystemTime(START + 25 * HOUR);
+      expect(await ask("s1", "Molsonaters", "snoking")).toEqual(matched);
+      expect(await ask("s1", "Molsonaters", "snoking")).toEqual(matched);
+      await drain(START + 26 * HOUR);
+      expect(named()).toHaveLength(2);
+      expect(await ask("s1", "Molsonaters", "snoking")).toEqual(matched);
+    });
+
+    it("sorts newest first and returns candidates, never a match, when more teams exist", async () => {
+      site.teams = () =>
+        Response.json({
+          ...teamsDoc(team(26350, "Molsonaters", 1187)),
+          meta: { page: { "current-page": 1, "last-page": 3 } },
+        });
+      await start();
+      await ask("s1", "Molsonaters", "snoking");
+      await drain(START + 10 * MINUTE);
+      expect(new URL((named()[0] as Call).url).searchParams.get("sort")).toBe(
+        "-id",
+      );
+      expect(await ask("s1", "Molsonaters", "snoking")).toEqual({
+        status: "candidates",
+        candidates: [{ id: 26350, name: "Molsonaters", season: "Fall 2026" }],
+      });
+      expect(await interested()).toBe(0);
+    });
+
+    it("never matches an inactive team", async () => {
+      site.teams = () =>
+        Response.json(teamsDoc(team(1498, "Molsonaters", 1100, "inactive")));
+      await start();
+      await ask("s1", "Molsonaters", "snoking");
+      await drain(START + 10 * MINUTE);
+      expect(await ask("s1", "Molsonaters", "snoking")).toEqual({
+        status: "candidates",
+        candidates: [{ id: 1498, name: "Molsonaters", season: "Spring 2026" }],
+      });
+      expect(await interested()).toBe(0);
     });
   });
 });

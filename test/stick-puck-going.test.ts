@@ -34,7 +34,7 @@ import {
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
-import { arenaWeek } from "./stick-puck-fixtures";
+import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -64,15 +64,13 @@ const snapshot = (from: string): WeekSnapshot => ({
     stale: feed.stale.includes(id),
   })),
 });
-const rinks = {
-  feed: () => ({ week: async (from: string) => snapshot(from) }),
-};
+const rinks = fakeRinks({ week: async (from: string) => snapshot(from) });
 
 let restore = () => {};
 beforeAll(() => {
   restore = swapModule({
     ...stickPuckModule,
-    tick: (core: Core) => stickPuckTick({ ...core, rinks: rinks as never }),
+    tick: (core: Core) => stickPuckTick({ ...core, rinks }),
   });
 });
 afterAll(() => restore());

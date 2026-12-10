@@ -29,7 +29,7 @@ import {
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
-import { arenaWeek } from "./stick-puck-fixtures";
+import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 /** The channel the form is submitted in: no channel check is needed. */
@@ -38,26 +38,24 @@ const ELSEWHERE = "100000000000000777";
 const RINKS = SEATTLE.rinks.map((r) => r.id);
 
 /** The RinkFeed port, faked: every week has every rink loaded and no sessions. */
-const rinks = {
-  feed: () => ({
-    week: async (from: string) => ({
-      from,
-      sessions: [],
-      version: "v",
-      rinks: RINKS.map((id) => ({
-        id,
-        fetchedAt: 1_700_000_000_000,
-        stale: false,
-      })),
-    }),
+const rinks = fakeRinks({
+  week: async (from: string) => ({
+    from,
+    sessions: [],
+    version: "v",
+    rinks: RINKS.map((id) => ({
+      id,
+      fetchedAt: 1_700_000_000_000,
+      stale: false,
+    })),
   }),
-};
+});
 
 let restore = () => {};
 beforeAll(() => {
   restore = swapModule({
     ...stickPuckModule,
-    tick: (core: Core) => stickPuckTick({ ...core, rinks: rinks as never }),
+    tick: (core: Core) => stickPuckTick({ ...core, rinks }),
   });
 });
 afterAll(() => restore());
