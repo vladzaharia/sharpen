@@ -600,6 +600,43 @@ describe("cache", () => {
   });
 });
 
+describe("suspensions pages", () => {
+  const listing = (page: number) =>
+    request(`/suspensions/?page=${page}`, {
+      page: "suspensions",
+      accept: "html",
+      ttlMs: 0,
+    });
+
+  it("refuses a page robots.txt disallows and never fetches it", async () => {
+    site.robots = () =>
+      new Response("User-agent: *\nDisallow: /suspensions/\n");
+    const guild = await server();
+    await feed().request(guild, "a", listing(1));
+    await drain();
+    expect(pages()).toEqual([]);
+    expect(responses(guild)).toMatchObject([
+      { key: listing(1).key, status: 0, refused: "disallowed" },
+    ]);
+  });
+
+  it("sends the pages of the list 10 s apart by the feed's clock", async () => {
+    const guild = await server();
+    await feed().request(guild, "a", listing(1));
+    await feed().request(guild, "b", listing(2));
+    await drain();
+    expect(site.calls.map((call) => call.url)).toEqual([
+      `${ORIGIN}/robots.txt`,
+      `${ORIGIN}/suspensions/?page=1`,
+      `${ORIGIN}/suspensions/?page=2`,
+    ]);
+    for (let i = 1; i < site.calls.length; i++)
+      expect(
+        (site.calls[i]?.at ?? 0) - (site.calls[i - 1]?.at ?? 0),
+      ).toBeGreaterThanOrEqual(10 * SECOND);
+  });
+});
+
 describe("backoff", () => {
   it("holds the host for Retry-After on a 429 and delivers the status to the job", async () => {
     const guild = await server();

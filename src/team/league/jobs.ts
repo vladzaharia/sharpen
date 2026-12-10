@@ -1,10 +1,12 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
+import { applySuspensions } from "../discipline";
 import type { Who } from "../games";
 import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
 import { khlProvider, parseTicker } from "./khl";
+import { parseSuspensions } from "./khl-pages";
 import type {
   FeedRequest,
   FeedResponse,
@@ -194,6 +196,7 @@ function requestFor(row: JobRow, scope: Scope): FeedRequest | null {
       leagueTeamRef: payload.leagueTeamRef,
       file: payload.file,
       gameRef: payload.gameRef,
+      pageNumber: payload.pageNumber,
     },
     { scope },
   );
@@ -300,6 +303,31 @@ export function leagueJobResponse(
       }
       continue;
     }
+    if (row.kind === "suspensions" && response.status === 200) {
+      try {
+        const error = core.storage.transactionSync(() =>
+          suspensionsResponse(core, row, response.body, now),
+        );
+        if (error) {
+          fail(core, row, error, now);
+          continue;
+        }
+        sql.exec(
+          "UPDATE league_jobs SET state = 'done', last_error = NULL, request_key = NULL, updated_at = ? WHERE id = ?",
+          now,
+          row.id,
+        );
+        core.storage.kv.delete(streakKey(row));
+      } catch (error) {
+        fail(
+          core,
+          row,
+          error instanceof Error ? error.message : String(error),
+          now,
+        );
+      }
+      continue;
+    }
     if (
       response.status !== 200 &&
       !(row.kind === "logo" && response.status === 304)
@@ -339,6 +367,151 @@ export function leagueJobResponse(
   }
   const state = planState(core);
   if (rows.length && state) planJobs(core, now, state);
+}
+
+/** Rows on a full page of the league's suspensions list. */
+const SUSPENSIONS_PAGE_ROWS = 25;
+/** Pages one daily run reads at most, and the first run; Sync Now reads one extra page. */
+const SUSPENSIONS_PAGES = 5;
+const SUSPENSIONS_FIRST_PAGES = 20;
+/** A stored row this many days before the newest stored Date: older pages are already known. */
+const SUSPENSIONS_OVERLAP_DAYS = 7;
+
+const listedKey = (payload: JobPayload) =>
+  `league-susp-listed:${payload.provider}:${payload.leagueRef}:${payload.round ?? ""}`;
+
+/**
+ * One page of the league's suspensions list (5.5), inside the job's transaction: applies it, then plans the next
+ * page unless a stop rule holds or that page is already queued. Returns the warning of a page that did not parse whole.
+ */
+function suspensionsResponse(
+  core: Core,
+  row: JobRow,
+  body: string,
+  now: number,
+): string | null {
+  const sql = core.storage.sql;
+  const payload = payloadOf(row);
+  const league = { provider: payload.provider, leagueRef: payload.leagueRef };
+  const page = payload.pageNumber ?? 1;
+  const first = payload.round === "first";
+  const parsed = parseSuspensions(body);
+  const listed =
+    page === 1 ? [] : (core.storage.kv.get<string[]>(listedKey(payload)) ?? []);
+  // The newest Date stored before this run began.
+  const newest =
+    page === 1
+      ? (sql
+          .exec<{ newest: string | null }>(
+            "SELECT MAX(on_date) AS newest FROM league_suspension_rows WHERE provider = ? AND league_ref = ?",
+            league.provider,
+            league.leagueRef,
+          )
+          .one().newest ?? undefined)
+      : payload.newest;
+  const overlap =
+    newest &&
+    Temporal.PlainDate.from(newest)
+      .subtract({ days: SUSPENSIONS_OVERLAP_DAYS })
+      .toString();
+  const known =
+    overlap !== undefined &&
+    parsed.suspensions.some(
+      (record) =>
+        record.onDate <= overlap &&
+        sql
+          .exec(
+            "SELECT 1 FROM league_suspension_rows WHERE provider = ? AND league_ref = ? AND league_key = ?",
+            league.provider,
+            league.leagueRef,
+            record.leagueKey,
+          )
+          .toArray().length > 0,
+    );
+  applySuspensions(
+    sql,
+    league,
+    {
+      coverage: parsed.coverage,
+      suspensions: parsed.suspensions,
+      listed,
+    },
+    now,
+  );
+  // A page past the last one lists no rows: the list ended on a full page.
+  const ended =
+    page > 1 &&
+    parsed.suspensions.length === 0 &&
+    parsed.warnings.every((warning) => warning === "suspensions: no rows");
+  if (!parsed.coverage.complete && !ended)
+    return parsed.warnings[0] ?? "incomplete";
+  const oldest = parsed.suspensions.reduce<string | null>(
+    (min, record) =>
+      min === null || record.onDate < min ? record.onDate : min,
+    null,
+  );
+  // The first run reads back to the earliest linked season's first game.
+  const start = first
+    ? sql
+        .exec<{ start: string | null }>(
+          `SELECT MIN(g.local_date) AS start FROM games g WHERE g.provider = ? AND g.league_ref = ?
+             AND EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL)`,
+          league.provider,
+          league.leagueRef,
+        )
+        .one().start
+    : null;
+  const stop =
+    parsed.suspensions.length < SUSPENSIONS_PAGE_ROWS
+      ? "short"
+      : !first && known
+        ? "known"
+        : first && start !== null && oldest !== null && oldest < start
+          ? "season"
+          : page >=
+              (first
+                ? SUSPENSIONS_FIRST_PAGES
+                : payload.round?.startsWith("now")
+                  ? 1
+                  : SUSPENSIONS_PAGES)
+            ? "limit"
+            : null;
+  log(
+    core,
+    row,
+    "applied",
+    { page, rows: parsed.suspensions.length, stop },
+    now,
+  );
+  if (stop) {
+    core.storage.kv.delete(listedKey(payload));
+    return null;
+  }
+  core.storage.kv.put(listedKey(payload), [
+    ...listed,
+    ...parsed.suspensions.map((record) => record.leagueKey),
+  ]);
+  // One fetch for a page: none when a job for it is already queued.
+  const queued = sql
+    .exec(
+      "SELECT 1 FROM league_jobs WHERE kind = 'suspensions' AND state IN ('due','waiting') AND json_extract(payload, '$.provider') = ? AND json_extract(payload, '$.leagueRef') = ? AND json_extract(payload, '$.pageNumber') = ? AND json_extract(payload, '$.round') = ? LIMIT 1",
+      league.provider,
+      league.leagueRef,
+      page + 1,
+      payload.round,
+    )
+    .toArray().length;
+  if (!queued)
+    sql.exec(
+      "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, 'suspensions', ?, ?, ?, 'due', ?)",
+      row.id.replace(/:p\d+$/, `:p${page + 1}`),
+      row.team_id,
+      JSON.stringify({ ...payload, pageNumber: page + 1, newest }),
+      now,
+      row.cls,
+      now,
+    );
+  return null;
 }
 
 /** When the alarm must run for league work: the next due job, the next re-request, a new link or upload, and league midnight for the day's reserve. */
@@ -478,7 +651,11 @@ export function leagueReserve(core: Core, now: number): number {
       end,
     )
     .toArray()
-    .filter((row) => jobPage(row.kind, payloadOf(row)) !== "ticker").length;
+    // The ticker and the suspensions list are league-wide: charged to the global ceiling only.
+    .filter(
+      (row) =>
+        !["ticker", "suspensions"].includes(jobPage(row.kind, payloadOf(row))),
+    ).length;
   const { games } = sql
     .exec<{ games: number }>(
       "SELECT COUNT(*) AS games FROM games g WHERE g.provider IS NOT NULL AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.ends_at < ? AND g.ends_at >= ? AND EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL AND l.sync = 'auto') AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'results:' || g.id || ':' || g.ends_at || ':csv')",
@@ -495,9 +672,9 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
   if (!league) return;
   const sql = core.storage.sql;
   const now = Math.floor(nowMs / 1000);
-  // The import and roster of a link confirmation stay: their ids would be planned again.
+  // The import and roster of a link confirmation, and the first suspensions run, stay: their ids would be planned again.
   sql.exec(
-    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR (id GLOB 'logo:*' AND id NOT GLOB 'logo:*:w[0-9][0-9][0-9][0-9]-*') OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*') OR id GLOB 'sheet-backfill:*')",
+    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR id GLOB 'suspensions:*:first:*' OR (id GLOB 'logo:*' AND id NOT GLOB 'logo:*:w[0-9][0-9][0-9][0-9]-*') OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*') OR id GLOB 'sheet-backfill:*')",
     now - PRUNE_AFTER,
   );
   core.storage.kv.delete(REPLAN_KEY);
@@ -683,6 +860,33 @@ export function syncNow(
       teamId,
       kind,
       JSON.stringify(kind === "results" ? { ...base, step } : base),
+      now,
+      who.actorId,
+      now,
+    );
+  // At full scope, one extra page of the league's suspensions, at most once an hour.
+  if (
+    scope === "full" &&
+    !disallowed.has("suspensions") &&
+    status.all.budget - status.all.sent - status.all.reserve > kinds.length &&
+    !core.storage.sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE id GLOB ? AND due_at > ? LIMIT 1",
+        `suspensions:${link.provider}:${link.league_ref}:now*`,
+        now - HOUR,
+      )
+      .toArray().length
+  )
+    core.storage.sql.exec(
+      "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, requested_by, updated_at) VALUES (?, ?, 'suspensions', ?, ?, 2, 'due', ?, ?)",
+      `suspensions:${link.provider}:${link.league_ref}:now${nowMs}:p1`,
+      teamId,
+      JSON.stringify({
+        ...base,
+        leagueTeamRef: "",
+        pageNumber: 1,
+        round: `now${nowMs}`,
+      } satisfies JobPayload),
       now,
       who.actorId,
       now,
