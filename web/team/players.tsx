@@ -245,6 +245,7 @@ function Players({
             value={team}
             onValueChange={(value) => {
               setTeam(value);
+              setSelected(new Set());
               setPage(1);
             }}
             empty="All teams"
@@ -268,6 +269,7 @@ function Players({
           value={status}
           onValueChange={(value) => {
             setStatus(value);
+            setSelected(new Set());
             setPage(1);
           }}
           empty="All"
@@ -280,6 +282,7 @@ function Players({
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
+              setSelected(new Set());
               setPage(1);
             }}
           />
@@ -299,8 +302,8 @@ function Players({
               )
             }
           />
-          <strong>
-            {chosen.length > 0 ? `${chosen.length} selected` : "Select"}
+          <strong role="status">
+            {chosen.length > 0 ? `${chosen.length} selected` : "Select all"}
           </strong>
           {data.manager && (
             <Button
@@ -562,7 +565,7 @@ function LeagueCell({
               id={s.teamId ? teams.get(s.teamId)?.logo_emoji_id : null}
               size={20}
             />
-            {chipText(s)}
+            Suggested: {chipText(s)}
           </button>
           <span className="note">{reasons(s.evidence)}</span>
         </span>

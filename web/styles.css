@@ -3872,6 +3872,20 @@
     justify-content: flex-start;
     text-align: start;
   }
+  .player-row {
+    position: relative;
+  }
+  /* The name opens the row, and so does everything to the right of the checkbox. */
+  .player-row__name::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline: calc(1.1rem + var(--space-sm)) 0;
+  }
+  .player-row__check:focus-visible,
+  .selection-bar > input:focus-visible {
+    outline-offset: 2px;
+  }
   .player-row:first-child {
     border-block-start: 0;
   }
@@ -3958,25 +3972,58 @@
     .selection-bar > .button {
       flex: 1;
     }
-    .player-league,
-    .player-league .link-suggestion {
-      flex-wrap: wrap;
-    }
-    .player-league .link-value {
-      white-space: normal;
-    }
     .player-row__where {
       display: flex;
       flex-wrap: wrap;
       align-items: baseline;
-      gap: 0 var(--space-sm);
+      column-gap: 0.35rem;
+      row-gap: 0;
+      font-size: var(--text-sm);
       grid-column: 3 / -1;
       min-inline-size: 0;
+    }
+    /* Line 2 is the league player and the team; the reason, when there is one, is line 3. */
+    .player-league,
+    .player-league .link-suggestion {
+      display: contents;
+    }
+    .player-league .link-value {
+      margin: 0;
+      padding: 0;
+      min-block-size: 0;
+      white-space: normal;
+    }
+    .player-row__team {
+      order: 1;
+    }
+    .player-row__team:empty {
+      display: none;
+    }
+    .player-league ~ .player-row__team:not(:empty)::before {
+      content: "\00b7\00a0";
+    }
+    .player-league .note {
+      order: 2;
+      flex: 1 0 100%;
+      color: var(--dim);
     }
     .player-row__where:empty {
       display: none;
     }
+    .player-row__name,
+    .player-row__name .record-label {
+      min-inline-size: 0;
+      overflow: hidden;
+    }
+    .player-row__name strong {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .player-badges {
+      flex-direction: column;
+      align-items: flex-end;
       grid-column: 4;
       grid-row: 1;
     }
