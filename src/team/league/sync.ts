@@ -159,7 +159,7 @@ function linkedTeam(run: Run, season: string, ref: string): string | null {
   return (
     run.sql
       .exec<{ team_id: string }>(
-        "SELECT team_id FROM team_league_links WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ? AND conflict IS NULL",
+        `SELECT l.team_id FROM ${ACTIVE_FROM} WHERE l.provider = ? AND l.league_ref = ? AND l.season_ref = ? AND l.league_team_ref = ? AND ${activeWhere()}`,
         run.provider,
         run.league,
         season,
@@ -413,7 +413,7 @@ function applySeasons(run: Run, batch: SyncBatch, season: string) {
     );
     // A linked team's league image; the chosen source stays (the emoji follows in the tick).
     run.sql.exec(
-      "UPDATE teams SET league_image = ? WHERE id IN (SELECT l.team_id FROM team_league_links l JOIN league_teams t ON t.provider = l.provider AND t.league_ref = l.league_ref AND t.season_ref = l.season_ref AND t.league_team_ref = l.league_team_ref WHERE l.provider = ? AND l.league_ref = ? AND l.league_team_ref = ? AND l.conflict IS NULL AND t.logo_file = ?)",
+      `UPDATE teams SET league_image = ? WHERE id IN (SELECT l.team_id FROM ${ACTIVE_FROM} JOIN league_teams t ON t.provider = l.provider AND t.league_ref = l.league_ref AND t.season_ref = l.season_ref AND t.league_team_ref = l.league_team_ref WHERE l.provider = ? AND l.league_ref = ? AND l.league_team_ref = ? AND ${activeWhere()} AND t.logo_file = ?)`,
       logo.hash,
       run.provider,
       run.league,
@@ -445,7 +445,7 @@ function applyPreview(
   const teams = batch.teams ?? [];
   for (const game of run.sql
     .exec<{ id: string; team_id: string; own: string }>(
-      "SELECT g.id, g.team_id, l.league_team_ref AS own FROM games g JOIN team_league_links l ON l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL WHERE g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND g.game_ref = ? AND g.opponent_ref IS NULL AND g.edited NOT LIKE '%\"opponent\"%'",
+      `SELECT g.id, g.team_id, l.league_team_ref AS own FROM games g JOIN ${ACTIVE_FROM} AND l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref WHERE ${activeWhere()} AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND g.game_ref = ? AND g.opponent_ref IS NULL AND g.edited NOT LIKE '%"opponent"%'`,
       run.provider,
       run.league,
       season,
@@ -1099,7 +1099,7 @@ function countMisses(run: Run, batch: SyncBatch, season: string) {
       )
     : run.sql
         .exec<{ team_id: string }>(
-          "SELECT team_id FROM team_league_links WHERE provider = ? AND league_ref = ? AND season_ref = ? AND conflict IS NULL",
+          `SELECT l.team_id FROM ${ACTIVE_FROM} WHERE l.provider = ? AND l.league_ref = ? AND l.season_ref = ? AND ${activeWhere()}`,
           run.provider,
           run.league,
           season,

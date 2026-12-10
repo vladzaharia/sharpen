@@ -79,24 +79,25 @@ describe(NAME, () => {
       ).toHaveLength(1);
     }));
 
-  it("backfills the provider of each team's latest link and gives the others no row", () =>
+  it("backfills the registered provider of each team's latest link and gives the others no row", () =>
     inServer((sql, storage) => {
       const blue = team(sql, "Blue Team");
       const red = team(sql, "Red Team");
+      const green = team(sql, "Green Team");
       team(sql, "Unlinked Team");
       link(sql, blue, "khl", 10);
+      link(sql, blue, "khl", 20);
       link(sql, red, "khl", 10);
-      link(sql, red, "ical", 20);
+      // A latest link of a source that is not registered gives no row: nothing can sync it.
+      link(sql, red, "oldprov", 20);
+      link(sql, green, "oldprov", 10);
       migrate(storage);
-      expect(sources(sql)).toEqual(
-        [
-          { team_id: blue, source: "khl", set_by: "migration" },
-          { team_id: red, source: "ical", set_by: "migration" },
-        ].sort((a, b) => a.team_id.localeCompare(b.team_id)),
-      );
+      expect(sources(sql)).toEqual([
+        { team_id: blue, source: "khl", set_by: "migration" },
+      ]);
       // Running it again changes nothing.
       migrate(storage);
-      expect(sources(sql)).toHaveLength(2);
+      expect(sources(sql)).toHaveLength(1);
     }));
 
   it("a link stored for a team with no row sets its source; a team set to None stays None", () =>
@@ -117,6 +118,22 @@ describe(NAME, () => {
           { team_id: red, source: "none", set_by: "m" },
         ].sort((a, b) => a.team_id.localeCompare(b.team_id)),
       );
+    }));
+
+  it("a link never replaces a source the server set, and a link of an unregistered source sets none", () =>
+    inServer((sql, storage) => {
+      const blue = team(sql, "Blue Team");
+      const red = team(sql, "Red Team");
+      migrate(storage);
+      sql.exec(
+        "INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, 'khl', 'm', 1)",
+        blue,
+      );
+      link(sql, blue, "oldprov", 10);
+      link(sql, red, "oldprov", 10);
+      expect(sources(sql)).toEqual([
+        { team_id: blue, source: "khl", set_by: "m" },
+      ]);
     }));
 
   it("keeps a source row only while its team exists", () =>

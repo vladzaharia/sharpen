@@ -17,17 +17,21 @@ export const activeSources = (env?: Off): string[] =>
     .map((source) => source.id as string)
     .filter((id) => !sourceOff(env ?? {}, id));
 
-/** The active links as a FROM clause: the link is `l`, its team's source row `s`. */
+/** The active links as a FROM clause: the link is `l`, its team's source row `s`. It ends in an ON, so a join to another table appends `AND` conditions. */
 export const ACTIVE_FROM =
   "team_league_links l JOIN team_league_sources s ON s.team_id = l.team_id AND s.source = l.provider";
 
-/** The WHERE condition of `ACTIVE_FROM`. The ids are registered literals, never input. */
-export const activeWhere = (env?: Off) =>
-  `l.conflict IS NULL AND s.source <> 'none' AND s.source IN (${
+/** The source half of `activeWhere`: the team's source is the link's, registered and on. For a read that must also see a link in conflict. */
+export const sourceWhere = (env?: Off) =>
+  `s.source <> 'none' AND s.source IN (${
     activeSources(env)
       .map((id) => `'${id}'`)
       .join(",") || "NULL"
   })`;
+
+/** The WHERE condition of `ACTIVE_FROM`. The ids are registered literals, never input. A league run reads it without `env`: a run only happens while its source is on. */
+export const activeWhere = (env?: Off) =>
+  `l.conflict IS NULL AND ${sourceWhere(env)}`;
 
 export type ActiveLink = {
   team_id: string;

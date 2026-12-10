@@ -1,11 +1,18 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { activeLinks } from "../src/team/league/active";
 import { raiseSyncFailed } from "../src/team/league/alerts";
 import { leagueWake, runLeagueJobs } from "../src/team/league/jobs";
-import { setTeamSource } from "../src/team/league/stop";
+import { LEAGUE_SOURCES } from "../src/team/league/sources";
+import {
+  FORGET_KEY,
+  forgetDue,
+  KEPT_DONE,
+  setTeamSource,
+  settleFeed,
+} from "../src/team/league/stop";
 import preview from "./fixtures/khl/g53470_game_53470_preview.html?raw";
 import roster from "./fixtures/khl/team_roster.sample.html?raw";
 import open from "./fixtures/league-replay/site/schedule-open.csv?raw";
@@ -97,8 +104,12 @@ const quiet = (snapshot: Snapshot) => ({
   feed: { ...snapshot.feed, fetched: [], unrouted: [], delivered: [] },
 });
 
+/** The jobs, without the done markers a stop keeps so the same source chosen again does not run them twice (3.4). */
 const jobsOf = (sql: SqlStorage) =>
-  rows(sql, "SELECT id, state FROM league_jobs ORDER BY id");
+  rows(
+    sql,
+    `SELECT id, state FROM league_jobs WHERE NOT (state = 'done' AND ${KEPT_DONE}) ORDER BY id`,
+  );
 const wake = () =>
   shop((_, storage) => leagueWake(coreOf(storage), Date.now()));
 
@@ -106,7 +117,7 @@ const wake = () =>
 async function expectQuiet(t: Timeline) {
   await t.settle(LATER);
   const snapshot = await t.snapshot("quiet");
-  expect(snapshot.jobs).toEqual([]);
+  expect(await shop((sql) => jobsOf(sql))).toEqual([]);
   expect(snapshot.feed.fetched).toEqual([]);
   expect(snapshot.feed.queue).toEqual([]);
   // Only the harness's own member sync reads from Discord; nothing is posted.
@@ -378,18 +389,23 @@ describe("stopping a team (3.3)", () => {
         "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t2', 'khl', '9941', '2132', '1', 'm', 1)",
       );
     });
-    await t.tick(SOON);
+    await t.settle(LATER);
     const wide = await shop((sql) =>
       rows(
         sql,
-        "SELECT id FROM league_jobs WHERE team_id = ? AND kind IN ('logo', 'suspensions')",
+        "SELECT id FROM league_jobs WHERE team_id = ? AND kind IN ('logo', 'suspensions', 'restricted-list', 'rules-file')",
         TEAM,
       ),
     );
+    expect(wide.length).toBeGreaterThan(0);
     await stop();
     await shop((sql) => {
       expect(
-        count(sql, "SELECT COUNT(*) FROM league_jobs WHERE team_id = ?", TEAM),
+        count(
+          sql,
+          `SELECT COUNT(*) FROM league_jobs WHERE team_id = ? AND NOT (state = 'done' AND ${KEPT_DONE})`,
+          TEAM,
+        ),
       ).toBe(0);
       for (const { id } of wide)
         expect(
@@ -421,6 +437,21 @@ describe("choosing the source again (3.4)", () => {
     await stop();
     await t.settle(LATER);
     expect(await shop((sql) => sizes(sql))).toEqual(before);
+    const markers = (sql: SqlStorage) =>
+      rows(
+        sql,
+        `SELECT id, updated_at FROM league_jobs WHERE state = 'done' AND ${KEPT_DONE} ORDER BY id`,
+      );
+    const kept = await shop((sql) => markers(sql));
+    expect(
+      kept.some((row) => String(row.id).startsWith("season-import:")),
+    ).toBe(true);
+    const imports = (sql: SqlStorage) =>
+      count(
+        sql,
+        "SELECT COUNT(*) FROM league_sync_log WHERE outcome = 'applied' AND (job_id GLOB 'season-import:*' OR job_id GLOB 'suspensions:*:first:*')",
+      );
+    const ran = await shop((sql) => imports(sql));
     expect(await choose("khl")).toEqual({ result: { changed: true } });
     expect(await wake()).not.toEqual([]);
     await t.snapshot("drop");
@@ -428,6 +459,9 @@ describe("choosing the source again (3.4)", () => {
     const snapshot = await t.snapshot("again");
     expect(snapshot.feed.fetched).toContain(SCHEDULE);
     expect(await shop((sql) => sizes(sql))).toEqual(before);
+    // A done import or first suspensions read-back is not run again.
+    expect(await shop((sql) => markers(sql))).toEqual(kept);
+    expect(await shop((sql) => imports(sql))).toBe(ran);
   });
 
   it("a team with no row takes the source of the league it is linked to", async () => {
@@ -445,5 +479,151 @@ describe("choosing the source again (3.4)", () => {
     });
     await t.settle(SOON);
     expect((await t.snapshot("linked")).jobs.length).toBeGreaterThan(0);
+  });
+});
+
+describe("review fixes (L05a)", () => {
+  it("a stop of a team whose stored source is not registered leaves nothing for the alarm", async () => {
+    const t = await begin();
+    await shop((sql) => {
+      sql.exec("UPDATE team_league_links SET provider = 'oldprov'");
+      sql.exec("UPDATE team_league_sources SET source = 'oldprov'");
+    });
+    expect(await stop()).toEqual({ result: { changed: true } });
+    // A record left by an older build names it anyway: the tick drops it.
+    await shop((_, storage) =>
+      storage.kv.put(FORGET_KEY, {
+        keys: { oldprov: ["k"] },
+        off: ["oldprov"],
+      }),
+    );
+    await runDurableObjectAlarm(workshop());
+    await shop((_, storage) =>
+      expect(storage.kv.get(FORGET_KEY)).toBeUndefined(),
+    );
+    expect(await wake()).toEqual([]);
+    await expectQuiet(t);
+  });
+
+  it("a feed that fails after the stop keeps the work and backs off instead of waking at once", async () => {
+    await begin();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await shop(async (_, storage) => {
+      storage.kv.put(FORGET_KEY, { keys: { khl: ["k1"] }, off: [] });
+      const broken = {
+        ...coreOf(storage),
+        league: {
+          guildId: "100000000000000002",
+          fetch: "full",
+          feed: () => ({
+            forget: () => Promise.reject(new Error("down")),
+            scope: () => Promise.reject(new Error("down")),
+          }),
+        },
+      } as unknown as Core;
+      const now = Date.now();
+      await settleFeed(broken, now);
+      const pending = storage.kv.get<{
+        keys: object;
+        tries: number;
+        at: number;
+      }>(FORGET_KEY);
+      expect(pending?.keys).toEqual({ khl: ["k1"] });
+      expect(pending?.tries).toBe(1);
+      expect(pending?.at).toBeGreaterThan(now);
+      expect(forgetDue(coreOf(storage), now)).toBe(pending?.at);
+      // Not due yet: a second call before the backoff asks nothing.
+      await settleFeed(broken, now + 1);
+      expect(storage.kv.get<{ tries: number }>(FORGET_KEY)?.tries).toBe(1);
+      await settleFeed(coreOf(storage), (pending?.at ?? 0) + 1);
+      expect(storage.kv.get(FORGET_KEY)).toBeUndefined();
+    });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("a link stored for a stopped team by an older path leaves it stopped", async () => {
+    const t = await begin();
+    await stop();
+    await shop((sql) =>
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '9941', '2140', '9939', 'm', 3)",
+        TEAM,
+      ),
+    );
+    expect(
+      await shop((sql) => rows(sql, "SELECT source FROM team_league_sources")),
+    ).toEqual([{ source: "none" }]);
+    await expectQuiet(t);
+  });
+
+  it("a team created on the server has no source", async () => {
+    await begin();
+    await shop((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t9', 'New')");
+      expect(
+        count(
+          sql,
+          "SELECT COUNT(*) FROM team_league_sources WHERE team_id = 't9'",
+        ),
+      ).toBe(0);
+    });
+  });
+
+  describe("with a source whose links name their own host", () => {
+    const sources = LEAGUE_SOURCES as unknown as Record<string, unknown>;
+    beforeAll(() => {
+      sources.cal = {
+        ...LEAGUE_SOURCES.khl,
+        id: "cal",
+        link: "calendar-url",
+        hosts: { perLink: true },
+      };
+    });
+    afterAll(() => {
+      delete sources.cal;
+    });
+
+    it("only a server administrator may choose it; a manager may still stop", async () => {
+      await begin();
+      const manager = {
+        id: "100000000000000098",
+        name: "Manager",
+        roles: ["300000000000000001"],
+        permissions: "0",
+      };
+      await shop((_, storage) => {
+        const settings =
+          storage.kv.get<Record<string, unknown>>("settings") ?? {};
+        storage.kv.put("settings", {
+          ...settings,
+          managerRoleIds: ["300000000000000001"],
+        });
+      });
+      expect(
+        await workshop().teamLeagueSourceSet(manager, {
+          teamId: TEAM,
+          source: "cal",
+          requestId: requestId(),
+        }),
+      ).toEqual({ error: "Only a server administrator can change this." });
+      expect(await choose("cal")).toEqual({ result: { changed: true } });
+      expect(
+        await workshop().teamLeagueStop(manager, {
+          teamId: TEAM,
+          requestId: requestId(),
+        }),
+      ).toEqual({
+        result: { changed: true },
+      });
+    });
+
+    it("a link of another registered source than the team's is not active", async () => {
+      await begin();
+      await shop((sql, storage) => {
+        sql.exec("UPDATE team_league_sources SET source = 'cal'");
+        expect(activeLinks(coreOf(storage))).toEqual([]);
+      });
+    });
   });
 });

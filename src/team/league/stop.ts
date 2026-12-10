@@ -17,9 +17,32 @@ import {
 /** Jobs that read a page of the whole league: another active team that serves the league takes them over. */
 const LEAGUE_WIDE = ["logo", "suspensions", "restricted-list", "rules-file"];
 export const FORGET_KEY = "league-forget";
+/**
+ * Done jobs whose ids would be planned again: the import and roster of a link confirmation, the first suspensions run,
+ * a season's logos and the sheet backfill. The pruner keeps them, and so does a stop, so choosing the same source again
+ * does not run them twice (3.4).
+ */
+export const KEPT_DONE =
+  "(id GLOB 'season-import:*' OR id GLOB 'suspensions:*:first:*' OR (id GLOB 'logo:*' AND id NOT GLOB 'logo:*:w[0-9][0-9][0-9][0-9]-*') OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*') OR id GLOB 'sheet-backfill:*')";
 
-/** What the feed is still to be told: queued requests to drop, by source, and sources no team uses. */
-type Pending = { keys: Record<string, string[]>; off: string[] };
+/**
+ * What the feed is still to be told: queued requests to drop, by source, and sources no team uses. After a failed call,
+ * `tries` and `at` (ms) say when to try again, so the alarm backs off instead of firing at once.
+ */
+type Pending = {
+  keys: Record<string, string[]>;
+  off: string[];
+  tries?: number;
+  at?: number;
+};
+const RETRY_MS = 60_000;
+const RETRY_MAX_MS = 6 * 60 * 60 * 1000;
+
+/** When the alarm is due for what the feed is still to be told; null when nothing is pending. */
+export function forgetDue(core: Pick<Core, "storage">, nowMs: number) {
+  const pending = core.storage.kv.get<Pending>(FORGET_KEY);
+  return pending ? Math.max(pending.at ?? nowMs, nowMs) : null;
+}
 
 type JobRow = {
   id: string;
@@ -27,6 +50,7 @@ type JobRow = {
   state: string;
   request_key: string | null;
   payload: string;
+  kept: number;
 };
 
 /**
@@ -71,7 +95,7 @@ export function setTeamSource(
     const sent: { provider: string; key: string }[] = [];
     for (const row of sql
       .exec<JobRow>(
-        "SELECT id, kind, state, request_key, payload FROM league_jobs WHERE team_id = ?",
+        `SELECT id, kind, state, request_key, payload, state = 'done' AND ${KEPT_DONE} AS kept FROM league_jobs WHERE team_id = ?`,
         teamId,
       )
       .toArray()) {
@@ -94,6 +118,7 @@ export function setTeamSource(
         );
         continue;
       }
+      if (row.kept) continue;
       sql.exec("DELETE FROM league_jobs WHERE id = ?", row.id);
       gone.push(row.id);
       if (row.state === "waiting" && row.request_key)
@@ -126,9 +151,11 @@ export function setTeamSource(
         .toArray().length;
       if (key && !shared) kv.delete(key);
     }
-    // 4. The team's failed-sync alert is over; so is the source's stopped alert when no team uses it now.
+    // 4. The team's failed-sync alert is over; so is the source's stopped alert when no team uses it now. Only a
+    // registered source has a feed to tell.
     const idle = [before].filter(
       (provider) =>
+        sourceOf(provider) &&
         !activeLinks(core).some((link) => link.provider === provider),
     );
     resolveSyncAlerts(core, teamId, idle);
@@ -149,7 +176,7 @@ export function setTeamSource(
     for (const provider of idle)
       if (!pending.off.includes(provider)) pending.off.push(provider);
     if (Object.keys(pending.keys).length || pending.off.length)
-      kv.put(FORGET_KEY, pending);
+      kv.put(FORGET_KEY, { keys: pending.keys, off: pending.off });
     return true;
   });
 }
@@ -157,16 +184,34 @@ export function setTeamSource(
 /**
  * Tells the feed what a stop left (step 6): drops the queued requests no waiting job still wants and sets a source no
  * team uses to off. Run after the stop and at every league tick, so a restart between the commit and the call loses
- * nothing; the feed's own calls are safe to repeat.
+ * nothing; the feed's own calls are safe to repeat. It never throws for the feed: a failed call stays pending and is
+ * tried again with backoff. An id that is not a registered source has no feed and is dropped.
  */
-export async function settleFeed(core: Core): Promise<void> {
+export async function settleFeed(core: Core, nowMs = Date.now()) {
   const league = core.league;
   const sql = core.storage.sql;
   const pending = core.storage.kv.get<Pending>(FORGET_KEY);
   if (!league || !pending) return;
+  if ((pending.at ?? 0) > nowMs) return;
   const done: Pending = { keys: {}, off: [] };
   const active = new Set(activeLinks(core).map((link) => link.provider));
+  let failed = false;
   for (const provider of LEAGUE_SOURCE_IDS) {
+    try {
+      await tell(provider);
+    } catch (error) {
+      failed = true;
+      console.warn(
+        JSON.stringify({
+          event: "league_forget_failed",
+          provider,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
+  async function tell(provider: string) {
+    if (!league || !pending) return;
     const wanted = (pending.keys[provider] ?? []).filter(
       (key) =>
         !sql
@@ -186,14 +231,27 @@ export async function settleFeed(core: Core): Promise<void> {
     }
   }
   // A stop that came while the feed was asked is kept for the next call.
+  const known = (provider: string) => !!sourceOf(provider);
   const rest = core.storage.kv.get<Pending>(FORGET_KEY) ?? pending;
   const keys: Record<string, string[]> = {};
   for (const [provider, list] of Object.entries(rest.keys)) {
     const left = list.filter((key) => !done.keys[provider]?.includes(key));
-    if (left.length) keys[provider] = left;
+    if (left.length && known(provider)) keys[provider] = left;
   }
-  const off = rest.off.filter((provider) => !done.off.includes(provider));
+  const off = rest.off.filter(
+    (provider) => !done.off.includes(provider) && known(provider),
+  );
+  const tries = failed ? (rest.tries ?? 0) + 1 : 0;
   if (Object.keys(keys).length || off.length)
-    core.storage.kv.put(FORGET_KEY, { keys, off } satisfies Pending);
+    core.storage.kv.put(FORGET_KEY, {
+      keys,
+      off,
+      ...(failed
+        ? {
+            tries,
+            at: nowMs + Math.min(RETRY_MS * 2 ** (tries - 1), RETRY_MAX_MS),
+          }
+        : {}),
+    } satisfies Pending);
   else core.storage.kv.delete(FORGET_KEY);
 }

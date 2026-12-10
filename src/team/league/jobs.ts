@@ -31,7 +31,7 @@ import {
   stageKey,
 } from "./source";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./sources";
-import { FORGET_KEY, settleFeed } from "./stop";
+import { forgetDue, KEPT_DONE, settleFeed } from "./stop";
 import {
   type ApplyResult,
   applyBatch,
@@ -529,7 +529,7 @@ function suspensionsResponse(
     ? sql
         .exec<{ start: string | null }>(
           `SELECT MIN(g.local_date) AS start FROM games g WHERE g.provider = ? AND g.league_ref = ?
-             AND EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL)`,
+             AND EXISTS (SELECT 1 FROM ${ACTIVE_FROM} WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND ${activeWhere()})`,
           league.provider,
           league.leagueRef,
         )
@@ -599,9 +599,9 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
         `SELECT 1 FROM ${ACTIVE_FROM} WHERE ${activeWhere(core.env)} LIMIT 1`,
       )
       .toArray().length > 0;
-  // A stop the feed has not been told of yet is due at once, linked or not.
-  const forgetting =
-    core.storage.kv.get(FORGET_KEY) !== undefined ? [nowMs] : [];
+  // A stop the feed has not been told of yet is due, linked or not: at once, or after a failed call at its backoff.
+  const forgetAt = forgetDue(core, nowMs);
+  const forgetting = forgetAt === null ? [] : [forgetAt];
   if (!linked) return forgetting;
   if (state?.scope === "off")
     return linked
@@ -705,11 +705,13 @@ async function dispatch(
       },
       scope,
     );
-    // The team stopped while the feed was asked: nothing waits for the request any more.
+    // The team stopped while the feed was asked: the job is gone and nothing waits for the request any more. A request
+    // answered at once (cached or refused) left its job in place, so the feed is not asked again for it.
     if (
       !sql
         .exec(
-          "SELECT 1 FROM league_jobs WHERE state = 'waiting' AND request_key = ? LIMIT 1",
+          "SELECT 1 FROM league_jobs WHERE id = ? OR (state = 'waiting' AND request_key = ?) LIMIT 1",
+          row.id,
           request.key,
         )
         .toArray().length
@@ -765,11 +767,11 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
   const now = Math.floor(nowMs / 1000);
   // The import and roster of a link confirmation, and the first suspensions run, stay: their ids would be planned again.
   sql.exec(
-    "DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT (id GLOB 'season-import:*' OR id GLOB 'suspensions:*:first:*' OR (id GLOB 'logo:*' AND id NOT GLOB 'logo:*:w[0-9][0-9][0-9][0-9]-*') OR (id GLOB 'roster:*' AND id NOT GLOB 'roster:*:w*') OR id GLOB 'sheet-backfill:*')",
+    `DELETE FROM league_jobs WHERE state IN ('done','skipped','failed') AND updated_at < ? AND NOT ${KEPT_DONE}`,
     now - PRUNE_AFTER,
   );
   core.storage.kv.delete(REPLAN_KEY);
-  await settleFeed(core);
+  await settleFeed(core, nowMs);
   const providers = [
     ...new Set(activeLinks(core).map((link) => link.provider)),
   ];

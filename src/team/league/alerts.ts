@@ -1,4 +1,4 @@
-import { LEAGUE_UNREADABLE } from "../../copy";
+import { LEAGUE_UNREADABLE, SYNC_STOPPED } from "../../copy";
 import type { Core, Post, PostKind } from "../../core/module";
 import { moduleOn, modulesOf } from "../../core/module-registry";
 import { richMessage, webUrl } from "../../discord-layout";
@@ -7,6 +7,7 @@ import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { seasonAlertMessage, seasonAlertPhase } from "../season";
 import { quietAdjust } from "../timing";
+import { activeLinks } from "./active";
 import type { FeedStatus } from "./feed";
 import { sourceOf } from "./sources";
 
@@ -120,14 +121,17 @@ export function syncStoppedAlerts(
     core.storage.kv.put(openKey, [...next]);
 }
 
-/** A team stopped syncing: its failed-sync alert is over, and so is the stopped alert of each source no team uses any more. */
+/**
+ * A team stopped syncing: its failed-sync alert is over, and so is the stopped alert of each source no team uses any
+ * more. A posted failed alert is edited once to say the sync stopped; one not posted yet is dropped.
+ */
 export function resolveSyncAlerts(
   core: Core,
   teamId: string,
   idleProviders: readonly string[],
 ) {
   core.storage.sql.exec(
-    "UPDATE posts SET active = 0 WHERE kind = ? AND subject = ?",
+    "UPDATE posts SET revision = revision + 1, active = CASE WHEN message_id IS NULL THEN 0 ELSE active END WHERE kind = ? AND subject = ? AND active = 1",
     KIND,
     `failed:${teamId}`,
   );
@@ -193,6 +197,12 @@ function failedMessage(core: Core, teamId: string): Message | null {
     )
     .toArray()[0];
   if (!team) return null;
+  if (!activeLinks(core, teamId).length)
+    return richMessage(
+      team.name,
+      [SYNC_STOPPED],
+      [{ type: 1, components: [dashboard()] }],
+    );
   const failed = sql
     .exec<{ at: number }>(
       "SELECT MAX(at) AS at FROM league_sync_log WHERE team_id = ? AND outcome = 'failed' AND kind NOT IN ('logo', 'preview', 'season-probe')",
@@ -266,6 +276,7 @@ export const leagueAlert: PostKind = {
     const subject = subjectOf(core, post);
     if (subject.startsWith("season:")) return seasonAlertPhase(core, subject);
     if (!subject.startsWith("failed:")) return "stopped";
+    if (!activeLinks(core, subject.slice(7)).length) return "source-stopped";
     return stillFailed(core, subject.slice(7)) ? "failed" : "recovered";
   },
   edges: () => [],

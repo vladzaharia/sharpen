@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { InputError } from "../errors";
 import type { Who } from "./games";
+import { ACTIVE_FROM, activeWhere, sourceWhere } from "./league/active";
 import type { LeagueSuspensionRecord } from "./league/provider";
 import {
   type ApplyResult,
@@ -281,9 +282,9 @@ function concerns(run: Run, record: LeagueSuspensionRecord) {
     run.sql
       .exec(
         `SELECT 1 WHERE EXISTS (SELECT 1 FROM player_league_links WHERE provider = ?1 AND league_ref = ?2 AND player_ref = ?3)
-           OR EXISTS (SELECT 1 FROM league_roster r JOIN team_league_links l ON l.provider = r.provider AND l.league_ref = r.league_ref AND l.season_ref = r.season_ref AND l.league_team_ref = r.league_team_ref
-                      WHERE r.provider = ?1 AND r.league_ref = ?2 AND r.player_ref = ?3 AND r.removed_at IS NULL)
-           OR EXISTS (SELECT 1 FROM team_league_links WHERE provider = ?1 AND league_ref = ?2 AND season_ref = ?4 AND league_team_ref = ?5)`,
+           OR EXISTS (SELECT 1 FROM league_roster r JOIN ${ACTIVE_FROM} AND l.provider = r.provider AND l.league_ref = r.league_ref AND l.season_ref = r.season_ref AND l.league_team_ref = r.league_team_ref
+                      WHERE r.provider = ?1 AND r.league_ref = ?2 AND r.player_ref = ?3 AND r.removed_at IS NULL AND ${activeWhere()})
+           OR EXISTS (SELECT 1 FROM ${ACTIVE_FROM} WHERE l.provider = ?1 AND l.league_ref = ?2 AND l.season_ref = ?4 AND l.league_team_ref = ?5 AND ${activeWhere()})`,
         run.provider,
         run.league,
         record.playerRef,
@@ -364,7 +365,7 @@ function originOf(
   if (picked) return { teamId: picked };
   const links = run.sql
     .exec<{ team_id: string; conflict: string | null }>(
-      "SELECT team_id, conflict FROM team_league_links WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ? ORDER BY team_id",
+      `SELECT l.team_id, l.conflict FROM ${ACTIVE_FROM} WHERE l.provider = ? AND l.league_ref = ? AND l.season_ref = ? AND l.league_team_ref = ? AND ${sourceWhere()} ORDER BY l.team_id`,
       row.provider,
       row.league_ref,
       row.season_ref,

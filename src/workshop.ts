@@ -247,7 +247,7 @@ import {
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
-import { LEAGUE_SOURCE_IDS } from "./team/league/sources";
+import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import { setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
 import { applyMergeAction, isMergeAction } from "./team/merge";
@@ -947,8 +947,18 @@ export class Workshop extends DurableObject<Env> {
         "mutations",
         `team-league-source:${actor.id}:${payload.requestId}`,
         () => {
-          const settings = this.settings();
-          if (!computeAccess(actor, settings, this.sharpeningOn()).manager)
+          const access = computeAccess(
+            actor,
+            this.settings(),
+            this.sharpeningOn(),
+          );
+          // O5: a source that fetches from a host the link names is for server admins; managers keep the others and None.
+          const wanted = sourceOf(String(payload.source ?? ""));
+          if (wanted && "perLink" in wanted.hosts && !access.administrator)
+            throw new InputError(
+              "Only a server administrator can change this.",
+            );
+          if (!access.manager)
             throw new InputError("Only a manager can change this.");
           const changed = setTeamSource(
             this.leagueCore(),
