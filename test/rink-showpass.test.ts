@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { expect, it } from "vitest";
 import { showpass } from "../src/stick-puck/adapters/showpass";
 import contract from "./fixtures/stick-puck/showpass/contract";
@@ -26,24 +27,37 @@ it("plans one request for each search text on the one host", () => {
   );
 });
 
-it("reads drop-ins by their wall clock, with skater and goalie spots", () => {
+it("reads drop-ins by their wall clock, with no spots counted", () => {
   const sessions = parse(showpassDoc(), "drop-in");
   expect(sessions).toHaveLength(3);
   const adult = sessions[2];
-  expect(adult).toMatchObject({
-    kind: "drop-in",
-    surface: "Arena 2",
-    spots: { left: 24, capacity: 24 },
-    goalies: { left: 2, capacity: 2 },
-  });
+  expect(adult).toMatchObject({ kind: "drop-in", surface: "Arena 2" });
+  expect(adult?.spots).toBeUndefined();
+  expect(adult?.goalies).toBeUndefined();
   // The wall clock 12:45 in the zone is the event's own 19:45Z (Vancouver stays on daylight time).
   expect(adult?.startsAt).toBe(Date.parse("2026-12-16T19:45:00Z") / 1000);
   expect(adult?.endsAt).toBe((adult?.startsAt ?? 0) + 6300);
 });
 
-it("counts a sold-out goalie ticket as no spots left", () => {
+it("does not read inventory as spots left, and reports the system as not counting spots", () => {
+  expect(showpass.reportsSpots).toBe(false);
+  expect(showpass.botLine).toBeUndefined();
+  for (const session of parse(showpassDoc(), "drop-in"))
+    expect(session.spots).toBeUndefined();
+});
+
+it("marks a goalie list full only when its ticket type is sold out", () => {
   const [senior] = parse(showpassDoc(), "drop-in");
   expect(senior?.goalies).toEqual({ left: 0, capacity: 2 });
+  expect(senior?.spots).toBeUndefined();
+  const doc = showpassDoc();
+  const [event] = doc.results;
+  for (const ticket of event?.ticket_types ?? []) ticket.sold_out = true;
+  const [full] = parse(doc, "drop-in");
+  expect(full?.spots).toEqual({ left: 0, capacity: 26 });
+  const [ticket] = event?.ticket_types ?? [];
+  if (ticket) ticket.inventory = null as never;
+  expect(parse(doc, "drop-in")[0]?.spots).toBeUndefined();
 });
 
 it("keeps only its venue, active events and the kind asked", () => {
@@ -82,4 +96,59 @@ it("rejects configs with an unknown key", () => {
   expect(showpass.isConfig({ ...config, extra: 1 })).toBe(false);
   expect(showpass.isConfig({ adapter: "showpass", venue: "v" })).toBe(false);
   expect(showpass.hostsOf(config as never)).toEqual(["www.showpass.com"]);
+});
+
+it("keeps one session for an event that changes between pages", () => {
+  const [first] = showpassDoc().results;
+  const before = {
+    ...first,
+    id: 7,
+    name: "Adult (Ages 19+) Drop In Hockey - Arena 2",
+  };
+  const after = {
+    ...before,
+    name: "Senior (Ages 60+) Drop In Hockey - Arena 3",
+  };
+  const page = (results: unknown[], next: unknown) =>
+    JSON.stringify({ results, next });
+  const merged = showpass.merge?.([
+    page([before], "https://www.showpass.com/api/public/events/?page=2"),
+    page([after], null),
+  ]);
+  const sessions = parse(JSON.parse(merged ?? ""), "drop-in");
+  expect(sessions.map((s) => s.ref)).toEqual(["7"]);
+});
+
+it("never ends a request at its last page while the page still has next", () => {
+  const [request] = showpass.plan(rinks, {
+    from: "2026-12-14",
+    to: "2026-12-27",
+  });
+  expect(showpass.maxPages).toBe(4);
+  let at = request as never;
+  for (let page = 1; page <= (showpass.maxPages ?? 0); page++) {
+    const link = `https://www.showpass.com/api/public/events/?page=${page + 1}`;
+    const following = showpass.next?.(
+      at,
+      JSON.stringify({ results: [], next: link }),
+    );
+    expect(following?.url).toBe(link);
+    at = following as never;
+  }
+});
+
+it("reads a March and a November 2027 event in Vancouver at the zone's own instant", () => {
+  for (const [date, time] of [
+    ["2027-03-14", "12:45:00"],
+    ["2027-11-07", "12:45:00"],
+  ] as const) {
+    const doc = showpassDoc();
+    const [event] = doc.results;
+    if (event) event.local_starts_on = `${date}T${time}-07:00`;
+    const [session] = parse({ ...doc, results: [event] }, "drop-in");
+    const expected = Temporal.PlainDateTime.from(`${date}T${time}`)
+      .toZonedDateTime("America/Vancouver")
+      .toInstant().epochMilliseconds;
+    expect(session?.startsAt).toBe(expected / 1000);
+  }
 });

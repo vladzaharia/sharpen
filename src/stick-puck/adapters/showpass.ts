@@ -35,37 +35,42 @@ const docOf = (body: string): Doc => {
   return doc as Doc;
 };
 
-/** Skater and goalie spots from an event's ticket types; a type's inventory is its capacity, and a sold-out type has none left. Neither when a type has no whole inventory. */
-function spotsOf(tickets: unknown[]): {
+/** Skater and goalie lists that are full: every ticket type of a role is marked sold out. A type's `inventory` is its total (a sold-out type still reports it), so no count of spots left is known and none is claimed. */
+function fullOf(tickets: unknown[]): {
   spots?: Session["spots"];
   goalies?: Session["spots"];
 } {
-  const sums = {
-    skater: { left: 0, capacity: 0 },
-    goalie: { left: 0, capacity: 0 },
+  const roles = {
+    skater: { capacity: 0, full: true, types: 0 },
+    goalie: { capacity: 0, full: true, types: 0 },
   };
   for (const item of tickets) {
     const t = recordOf(item);
-    if (!t || typeof t.name !== "string" || !whole(t.inventory)) return {};
-    const sum = sums[roleOf(t.name, REGISTRATION_ROLES) ?? "skater"];
-    sum.capacity += t.inventory;
-    sum.left += t.sold_out === true ? 0 : t.inventory;
+    if (!t || typeof t.name !== "string") return {};
+    const role = roles[roleOf(t.name, REGISTRATION_ROLES) ?? "skater"];
+    role.types++;
+    role.full &&= t.sold_out === true && whole(t.inventory);
+    if (whole(t.inventory)) role.capacity += t.inventory;
   }
+  const spots = (role: (typeof roles)["skater"]) =>
+    role.types > 0 && role.full && role.capacity > 0
+      ? { left: 0, capacity: role.capacity }
+      : undefined;
+  const skater = spots(roles.skater);
+  const goalie = spots(roles.goalie);
   return {
-    ...(sums.skater.capacity > 0 ? { spots: sums.skater } : {}),
-    ...(sums.goalie.capacity > 0 ? { goalies: sums.goalie } : {}),
+    ...(skater ? { spots: skater } : {}),
+    ...(goalie ? { goalies: goalie } : {}),
   };
 }
 
 export const showpass: AdapterDescriptor<"showpass", ShowpassConfig> = {
   id: "showpass",
   name: "Showpass",
-  botLine: "asks every {every} for the spots left in each session",
-  botWait: "that schedule",
   domains: ["showpass.com"],
   hostsOf: () => [HOST],
   refreshMs: REFRESH,
-  reportsSpots: true,
+  reportsSpots: false,
   maxPages: 4,
 
   isConfig(value): value is ShowpassConfig {
@@ -160,7 +165,7 @@ export const showpass: AdapterDescriptor<"showpass", ShowpassConfig> = {
         endsAt: startsAt + e.duration_seconds,
         ...c,
         ...(surface ? { surface: rink.surfaces?.[surface] ?? surface } : {}),
-        ...(Array.isArray(e.ticket_types) ? spotsOf(e.ticket_types) : {}),
+        ...(Array.isArray(e.ticket_types) ? fullOf(e.ticket_types) : {}),
       });
     }
     assertUniqueRefs(sessions);

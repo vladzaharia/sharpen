@@ -106,8 +106,9 @@ export const ubc: AdapterDescriptor<"ubc", UbcConfig> = {
       if (!c) continue;
       if (typeof e.eventId !== "string" && !whole(e.eventId))
         throw new Error("ubc: event without an id");
-      const ref = String(e.eventId);
       const [startDate, startTime] = localOf(e.start);
+      // An event id can repeat across occurrences: the start makes the ref one occurrence's own.
+      const ref = `${e.eventId}-${startDate.replaceAll("-", "")}-${startTime.slice(0, 5).replace(":", "")}`;
       const [endDate, endTime] = localOf(e.end);
       const startsAt = zonedEpoch(startDate, startTime, pack.timeZone);
       const endsAt = zonedEpoch(endDate, endTime, pack.timeZone);

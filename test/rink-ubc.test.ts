@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { expect, it } from "vitest";
 import { ubc } from "../src/stick-puck/adapters/ubc";
 import type { Rink } from "../src/stick-puck/types";
@@ -25,7 +26,7 @@ it("plans one final-URL request for every rink and kind", () => {
 it("reads Stick and Puck with spots left and its sheet", () => {
   const sessions = parse(ubcEvents(), ["stick-puck"]);
   expect(sessions).toHaveLength(4);
-  const busy = sessions.find((s) => s.ref === "00270372");
+  const busy = sessions.find((s) => s.ref === "00270372-20261210-1215");
   expect(busy).toMatchObject({
     kind: "stick-puck",
     surface: "Father Bauer Arena",
@@ -39,10 +40,10 @@ it("reads Stick and Puck with spots left and its sheet", () => {
 it("reads the drop-ins, family hockey included, and no skating", () => {
   const sessions = parse(ubcEvents(), ["drop-in"]);
   expect(sessions.map((s) => s.ref).sort()).toEqual([
-    "00270365",
-    "00276506",
-    "00281096",
-    "00284776",
+    "00270365-20261215-1800",
+    "00276506-20261211-1915",
+    "00281096-20261214-1630",
+    "00284776-20261212-2030",
   ]);
   const events = [
     ...ubcEvents(),
@@ -56,7 +57,7 @@ it("leaves out other places and keeps no spots when counts are not numbers", () 
   const other = { ...event, eventId: "9", location: "Somewhere else" };
   const odd = { ...event, eventId: "8", capacity: "26", spacesBooked: null };
   const sessions = parse([other, odd], ["drop-in"]);
-  expect(sessions.map((s) => s.ref)).toEqual(["8"]);
+  expect(sessions.map((s) => s.ref)).toEqual(["8-20261215-1800"]);
   expect(sessions[0]?.spots).toBeUndefined();
 });
 
@@ -67,4 +68,32 @@ it("rejects configs with an unknown key", () => {
   expect(ubc.hostsOf({ adapter: "ubc", location: "x" })).toEqual([
     "recreation.ubc.ca",
   ]);
+});
+
+it("gives two occurrences of one event id their own stable refs", () => {
+  const [event] = ubcEvents();
+  const next = {
+    ...event,
+    start: "2026-12-22 18:00:00",
+    end: "2026-12-22 19:15:00",
+  };
+  const refs = parse([event, next], ["drop-in"]).map((s) => s.ref);
+  expect(refs).toEqual(["00270365-20261215-1800", "00270365-20261222-1800"]);
+  expect(parse([next, event], ["drop-in"]).map((s) => s.ref)).toEqual(
+    [...refs].reverse(),
+  );
+});
+
+it("reads a March and a November 2027 event in Vancouver at the zone's own instant", () => {
+  const [event] = ubcEvents();
+  for (const date of ["2027-03-14", "2027-11-07"]) {
+    const [session] = parse(
+      [{ ...event, start: `${date} 12:45:00`, end: `${date} 14:00:00` }],
+      ["drop-in"],
+    );
+    const expected = Temporal.PlainDateTime.from(`${date}T12:45:00`)
+      .toZonedDateTime("America/Vancouver")
+      .toInstant().epochMilliseconds;
+    expect(session?.startsAt).toBe(expected / 1000);
+  }
 });

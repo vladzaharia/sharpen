@@ -1,4 +1,4 @@
-import { rinkSource } from "../packs/index";
+import { extraPacks, PACKS, rinkSource } from "../packs/index";
 import {
   type DateRange,
   type Pack,
@@ -94,12 +94,15 @@ const period = (ms: number) => {
   return n === 1 ? (unit as string) : `${n} ${unit}s`;
 };
 
-/** The bot page's lines about the booking systems, from the registry. */
+/** The bot page's lines about the booking systems that a registered pack's rinks use, from the registries. */
 export function botLines(): Record<
   "rinkSites" | "rinkHourly" | "rinkWaits",
   string
 > {
-  const all = allAdapters();
+  const used = new Set<string>();
+  for (const pack of [...Object.values(PACKS), ...extraPacks.values()])
+    for (const id of packHosts(pack).keys()) used.add(id);
+  const all = allAdapters().filter((a) => used.has(a.id));
   const asked = all.filter((a) => a.botLine);
   const every = (a: (typeof all)[number]) => period(a.refreshMs.spots);
   return {
