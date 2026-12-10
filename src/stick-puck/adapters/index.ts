@@ -8,12 +8,13 @@ import {
 import { activenet } from "./activenet";
 import { bond } from "./bond";
 import { daysmart } from "./daysmart";
+import { perfectmind } from "./perfectmind";
 import { rectimes } from "./rectimes";
 import { showpass } from "./showpass";
 import type { AdapterDescriptor } from "./types";
 import { ubc } from "./ubc";
 
-export { activenet, bond, daysmart, rectimes, showpass, ubc };
+export { activenet, bond, daysmart, perfectmind, rectimes, showpass, ubc };
 
 /** The one list of booking systems: a new one is a line here. */
 export const ADAPTERS = {
@@ -22,6 +23,7 @@ export const ADAPTERS = {
   bond,
   ubc,
   showpass,
+  perfectmind,
   activenet,
 } as const;
 

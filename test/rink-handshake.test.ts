@@ -6,6 +6,7 @@ import type { Credential } from "../src/stick-puck/adapters/types";
 import { cookieJar, fetchSource } from "../src/stick-puck/fetch";
 import { extraPacks } from "../src/stick-puck/packs/index";
 import { rinks as activenetRinks } from "./fixtures/stick-puck/activenet/contract";
+import perfectmind from "./fixtures/stick-puck/perfectmind/contract";
 import { expectLogs, outbound } from "./setup";
 import {
   drainScale,
@@ -304,6 +305,9 @@ describe("the handshake", () => {
     expect(scaleCalls.some((c) => c.host === "evil.scale.test")).toBe(false);
     expect(postsOf()).toHaveLength(0);
     expect((await rinkRow("r31")).last_error).toBe("session redirect");
+    expect((await rinkRow("r31")).failures).toBeGreaterThan(0);
+    expect(await kvGet(CRED)).toBeUndefined();
+    expect(await kvGet(`hsNext:scaletoken:${T01}`)).toBeUndefined();
   });
 
   it("a handshake counts against the day and the host spacing", async () => {
@@ -688,8 +692,13 @@ describe("the handshake contract", () => {
       const handshake = adapter.handshake as NonNullable<
         typeof adapter.handshake
       >;
+      // PerfectMind and ActiveNet sites are real hosts: their rinks are their fixture packs', not the scale pack's.
       const plan = adapter.plan(
-        adapter.id === "activenet" ? activenetRinks : SCALE.rinks,
+        adapter.id === "perfectmind"
+          ? perfectmind.pack.rinks
+          : adapter.id === "activenet"
+            ? activenetRinks
+            : SCALE.rinks,
         RANGE,
       );
       expect(plan.length).toBeGreaterThan(0);

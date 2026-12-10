@@ -1,0 +1,45 @@
+{
+  "classes": [
+    {
+      "EventId": "cc8f2213-0e68-4179-aa6a-35ffab689796",
+      "CourseId": "257283",
+      "EventName": "Stick & Puck - Adult",
+      "Spots": "30 spots left",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "11:15 AM",
+      "FormattedEndTime": "12:15 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Ice",
+      "Location": "Queen's Park Arena"
+    },
+    {
+      "EventId": "462ecafe-9ac1-435e-8e4d-126c4a50257f",
+      "CourseId": "257282",
+      "EventName": "Stick & Puck - Adult",
+      "Spots": "",
+      "OccurrenceDate": "20261215",
+      "FormattedStartDate": "Tue, Dec 15th, 2026",
+      "FormattedStartTime": "10:30 AM",
+      "FormattedEndTime": "11:30 AM",
+      "DurationInMinutes": 60,
+      "Facility": "Ice",
+      "Location": "Queen's Park Arena"
+    },
+    {
+      "EventId": "cc8f2213-0e68-4179-aa6a-35ffab689796",
+      "CourseId": "257283",
+      "EventName": "Stick & Puck - Adult",
+      "Spots": "",
+      "OccurrenceDate": "20261216",
+      "FormattedStartDate": "Wed, Dec 16th, 2026",
+      "FormattedStartTime": "11:15 AM",
+      "FormattedEndTime": "12:15 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Ice",
+      "Location": "Queen's Park Arena"
+    }
+  ],
+  "classesMaxEndDateString": "23-Dec-2026 12:15 PM",
+  "nextKey": "2026-12-23"
+}

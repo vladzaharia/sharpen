@@ -730,6 +730,7 @@ describe("planPack", () => {
       "activenet",
       "bond",
       "daysmart",
+      "perfectmind",
       "rectimes",
       "showpass",
       "ubc",
