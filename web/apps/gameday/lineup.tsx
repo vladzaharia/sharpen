@@ -1,0 +1,735 @@
+import { Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { JerseyNumber } from "../../player";
+import { clock } from "../../team/format";
+import { Badge, Button, Empty, Sheet, toast } from "../../ui";
+import {
+  type AnswerState,
+  answerWord,
+  BANNER_KINDS,
+  bannerAlerts,
+  effectiveAnswers,
+  effectiveLineup,
+  type GameAlert,
+  type LineupRow,
+  moveOp,
+  slotTitle,
+} from "./lineup-model";
+import {
+  type AnswerStatus,
+  effectiveMarks,
+  type Game,
+  markWord,
+  type Person,
+  type RollRow,
+} from "./ops";
+import { FindPlayer } from "./roll-call";
+import { GameFrame, type ScreenProps } from "./tabs";
+
+type Chip = "in" | "short" | "none" | "out";
+const answerChip = (status: string | undefined): Chip | null =>
+  status === "in"
+    ? "in"
+    : status === "out" || status === "scratch"
+      ? "out"
+      : status
+        ? null
+        : "none";
+const ORDINAL = ["", "1st", "2nd", "3rd"];
+const choice = (rank: number | null | undefined) =>
+  rank && rank > 1 ? `${ORDINAL[rank] ?? `${rank}th`} choice` : null;
+const OPEN_KINDS = /^(L|P|G)\d/;
+/** The groups of people with no place tonight, folded under the lineup. */
+const FOLDED: [string, (status: string | undefined) => boolean][] = [
+  ["Maybe", (status) => status === "maybe"],
+  ["No reply", (status) => !status],
+  ["Out", (status) => status === "out" || status === "scratch"],
+];
+
+/** Alerts this device dismissed, per game; the alert stays open for everyone else. */
+const dismissedKey = (gameId: string) => `sharpen-gameday-dismissed:${gameId}`;
+const readDismissed = (gameId: string) => {
+  try {
+    return new Set<string>(
+      JSON.parse(localStorage.getItem(dismissedKey(gameId)) ?? "[]"),
+    );
+  } catch {
+    return new Set<string>();
+  }
+};
+
+export function Lineup(props: ScreenProps) {
+  const { game, online, ops, send, sendInOrder, conflicts } = props;
+  const [chip, setChip] = useState<Chip | null>(null);
+  const [sheet, setSheet] = useState<{
+    person: Person;
+    slot: string | null;
+  } | null>(null);
+  const [fill, setFill] = useState<string | null>(null);
+  const [find, setFind] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState(() => readDismissed(game.id));
+  /** Alerts acted on here; kept as "Dealt with" until dismissed, so the list never jumps. */
+  const [acted, setActed] = useState(new Map<string, GameAlert>());
+  const [receipt, setReceipt] = useState<{
+    person: Person;
+    text: string;
+    undo: AnswerStatus | null;
+  } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const people = useMemo(
+    () => new Map(game.people.map((person) => [person.id, person])),
+    [game.people],
+  );
+  const lineup = useMemo(() => effectiveLineup(game, ops), [game, ops]);
+  const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
+  const placed = new Map<string, LineupRow>();
+  for (const group of lineup.groups)
+    for (const row of group.rows)
+      if (row.personId) placed.set(row.personId, row);
+  const published = new Map(
+    (game.roster?.published?.slots ?? []).map((s) => [s.personId, s.slot]),
+  );
+  const ranks = new Map(
+    (game.roster?.slots ?? []).map((slot) => [slot.slot, slot.rankUsed]),
+  );
+  const roster = game.roster;
+  const closed = game.status !== "scheduled";
+  const started = Date.now() >= game.startsAt * 1000;
+  const frozen = closed || started;
+  const staged = roster?.staged ?? 0;
+  const isPublished = roster?.state === "published";
+  const lineupHeld = conflicts.some((conflict) => conflict.kind === "roster");
+
+  const open = lineup.groups.flatMap((group) =>
+    group.rows.filter((row) => !row.personId && OPEN_KINDS.test(row.slot)),
+  );
+  const count = (value: Chip) =>
+    value === "short"
+      ? open.length
+      : game.people.filter(
+          (person) => answerChip(answers.get(person.id)?.status) === value,
+        ).length;
+  const CHIPS: [Chip, string][] = [
+    ["in", "In"],
+    ["short", "Short"],
+    ["none", "No reply"],
+    ["out", "Out"],
+  ];
+
+  const answer = (person: Person, status: AnswerStatus) => {
+    const before = answers.get(person.id)?.status;
+    setReceipt({
+      person,
+      text: `${person.name} · ${answerWord(status)}`,
+      undo:
+        before === "in" || before === "maybe" || before === "out"
+          ? before
+          : null,
+    });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setReceipt(null), 6000);
+    void send({
+      action: "availability-for",
+      gameId: game.id,
+      personId: person.id,
+      status,
+      expectedVersion: answers.get(person.id)?.version ?? null,
+    });
+  };
+  const move = (from: string, to: string) => void send(moveOp(game, from, to));
+
+  const run = async (
+    action: "roster-rebuild" | "roster-publish" | "roster-update",
+    done: string,
+  ) => {
+    setBusy(true);
+    try {
+      const result = (await sendInOrder({
+        action,
+        gameId: game.id,
+        expectedRevision: game.roster?.revision ?? null,
+      })) as { saved?: boolean } | undefined;
+      if (result?.saved) toast(done);
+    } catch (error) {
+      toast((error as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Banners keep one order by kind, so one dealt with never moves the rest.
+  const rank = (alert: GameAlert) =>
+    (BANNER_KINDS as readonly string[]).indexOf(alert.kind);
+  const shownBanners = [
+    ...bannerAlerts(game),
+    ...[...acted.values()].filter(
+      (alert) => !game.alerts.some((item) => item.id === alert.id),
+    ),
+  ]
+    .filter((alert) => !dismissed.has(alert.id))
+    .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
+  const dismiss = (alert: GameAlert) => {
+    const next = new Set(dismissed).add(alert.id);
+    localStorage.setItem(dismissedKey(game.id), JSON.stringify([...next]));
+    setDismissed(next);
+  };
+
+  const rowView = (row: LineupRow) => {
+    const person = row.personId ? people.get(row.personId) : undefined;
+    const state = row.personId ? answers.get(row.personId) : undefined;
+    const before = row.personId ? published.get(row.personId) : undefined;
+    const note = [
+      row.position,
+      choice(ranks.get(row.slot)),
+      person && !person.discordId ? "(no Discord)" : null,
+      isPublished && row.personId && before !== row.slot
+        ? "Not published"
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const exception =
+      state?.status === "out" || state?.status === "scratch"
+        ? (["Out", "neutral"] as const)
+        : state?.status === "maybe"
+          ? (["Maybe", "warning"] as const)
+          : null;
+    return (
+      <li
+        key={row.slot}
+        className={`player-row${row.queued || state?.queued ? " is-queued" : ""}`}
+      >
+        <button
+          type="button"
+          className="player-row-label"
+          disabled={frozen && !person}
+          onClick={() =>
+            person ? setSheet({ person, slot: row.slot }) : setFill(row.slot)
+          }
+        >
+          {person?.number ? (
+            <JerseyNumber number={person.number} />
+          ) : (
+            <span className="jersey-number-gap" aria-hidden />
+          )}
+          <span className="player-name">
+            <strong>{person?.name ?? "Open"}</strong>
+            {note && <small>{note}</small>}
+          </span>
+          {exception && <Badge tone={exception[1]}>{exception[0]}</Badge>}
+        </button>
+      </li>
+    );
+  };
+
+  const unplaced = game.people.filter((person) => !placed.has(person.id));
+  const listed =
+    chip && chip !== "short"
+      ? game.people.filter(
+          (person) => answerChip(answers.get(person.id)?.status) === chip,
+        )
+      : [];
+
+  const status = (
+    <>
+      {receipt && (
+        <div className="dock-line" role="status">
+          <span>{receipt.text}</span>
+          {receipt.undo && (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                const { person, undo } = receipt;
+                answer(person, undo as AnswerStatus);
+                setReceipt(null);
+              }}
+            >
+              Undo
+            </Button>
+          )}
+        </div>
+      )}
+      <div className="dock-line" role="status">
+        <span>
+          {!roster
+            ? `In ${count("in")}`
+            : isPublished
+              ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
+              : `In ${count("in")} · Draft`}
+        </span>
+      </div>
+    </>
+  );
+
+  const disabled = !online || frozen || busy || lineupHeld;
+  const actions = !roster ? (
+    <Button
+      variant="primary"
+      disabled={disabled}
+      onClick={() => void run("roster-rebuild", "Lineup built")}
+    >
+      Build lineup
+    </Button>
+  ) : (
+    <>
+      <Button
+        variant="primary"
+        disabled={disabled || (isPublished && staged === 0)}
+        onClick={() =>
+          void run(
+            isPublished ? "roster-update" : "roster-publish",
+            isPublished ? "Lineup updated" : "Lineup published",
+          )
+        }
+      >
+        {isPublished ? "Update lineup" : "Publish lineup"}
+      </Button>
+      <Button onClick={() => setFind(true)}>
+        <Search size={17} aria-hidden /> Find player
+      </Button>
+    </>
+  );
+
+  const findRows: RollRow[] = game.people.map((person) => ({
+    person,
+    position: null,
+    runningLateAt: null,
+    answer: answers.get(person.id)?.status ?? null,
+  }));
+
+  return (
+    <GameFrame
+      props={props}
+      status={status}
+      actions={actions}
+      options={
+        roster &&
+        !isPublished && (
+          <Button
+            disabled={disabled}
+            onClick={() => void run("roster-rebuild", "Lineup rebuilt")}
+          >
+            Rebuild
+          </Button>
+        )
+      }
+      layers={
+        <>
+          {sheet && (
+            <PlayerSheet
+              game={game}
+              ops={ops}
+              lineup={lineup.groups}
+              people={people}
+              answers={answers}
+              person={sheet.person}
+              slot={placed.get(sheet.person.id)?.slot ?? sheet.slot}
+              frozen={frozen}
+              onAnswer={(status) => answer(sheet.person, status)}
+              onMove={(from, to) => {
+                move(from, to);
+                setSheet(null);
+              }}
+              onClose={() => setSheet(null)}
+            />
+          )}
+          {fill && (
+            <Sheet title={slotTitle(fill)} onClose={() => setFill(null)}>
+              {(() => {
+                const from = lineup.groups
+                  .flatMap((group) => group.rows)
+                  .filter((row) => row.personId && !OPEN_KINDS.test(row.slot));
+                return from.length === 0 ? (
+                  <Empty>Nobody to move in.</Empty>
+                ) : (
+                  <ul className="player-rows">
+                    {from.map((row) => {
+                      const person = people.get(row.personId as string);
+                      return (
+                        <li className="player-row" key={row.slot}>
+                          <button
+                            type="button"
+                            className="player-row-label"
+                            onClick={() => {
+                              move(row.slot, fill);
+                              setFill(null);
+                            }}
+                          >
+                            {person?.number ? (
+                              <JerseyNumber number={person.number} />
+                            ) : (
+                              <span className="jersey-number-gap" aria-hidden />
+                            )}
+                            <span className="player-name">
+                              <strong>{person?.name}</strong>
+                              <small>{slotTitle(row.slot)}</small>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()}
+            </Sheet>
+          )}
+          {find && (
+            <FindPlayer
+              rows={findRows}
+              marks={effectiveMarks(game.attendance, ops, game.id, [])}
+              onClose={() => setFind(false)}
+              onPick={(row) => {
+                setFind(false);
+                setSheet({ person: row.person, slot: null });
+              }}
+            />
+          )}
+        </>
+      }
+    >
+      <fieldset className="filter-chips">
+        <legend className="sr-only">Show</legend>
+        <div className="segmented">
+          {CHIPS.map(([value, label]) => (
+            <Button
+              key={value}
+              variant="secondary"
+              className={
+                value === "short" && open.length ? "is-warning" : undefined
+              }
+              aria-pressed={chip === value}
+              onClick={() => setChip(chip === value ? null : value)}
+            >
+              {label} <b>{count(value)}</b>
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+      {shownBanners.length > 0 && (
+        <ul className="alert-list">
+          {shownBanners.map((alert) => (
+            <li key={alert.id}>
+              <AlertBanner
+                alert={alert}
+                game={game}
+                online={online}
+                people={people}
+                dealt={!game.alerts.some((item) => item.id === alert.id)}
+                send={(payload) => {
+                  setActed((before) => new Map(before).set(alert.id, alert));
+                  return send(payload);
+                }}
+                onTab={props.onTab}
+                onDismiss={() => dismiss(alert)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {chip && chip !== "short" ? (
+        listed.length === 0 ? (
+          <Empty>Nobody.</Empty>
+        ) : (
+          <div className="player-panel">
+            <ul className="player-rows">
+              {listed.map((person) => (
+                <li className="player-row" key={person.id}>
+                  <button
+                    type="button"
+                    className="player-row-label"
+                    onClick={() => setSheet({ person, slot: null })}
+                  >
+                    {person.number ? (
+                      <JerseyNumber number={person.number} />
+                    ) : (
+                      <span className="jersey-number-gap" aria-hidden />
+                    )}
+                    <span className="player-name">
+                      <strong>{person.name}</strong>
+                      {placed.get(person.id) && (
+                        <small>
+                          {slotTitle(placed.get(person.id)?.slot as string)}
+                        </small>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      ) : !roster ? (
+        <Empty>No lineup yet.</Empty>
+      ) : (
+        <div className="player-panel">
+          {lineup.groups
+            .map((group) => ({
+              ...group,
+              rows:
+                chip === "short"
+                  ? group.rows.filter((row) => !row.personId)
+                  : group.rows,
+            }))
+            .filter((group) => group.rows.length)
+            .map((group) => (
+              <section className="player-section" key={group.title}>
+                <h3 className="player-group">{group.title}</h3>
+                <ul className="player-rows">{group.rows.map(rowView)}</ul>
+              </section>
+            ))}
+          {!chip &&
+            FOLDED.map(([title, test]) => {
+              const rows = unplaced.filter((person) =>
+                test(answers.get(person.id)?.status),
+              );
+              return rows.length ? (
+                <details className="player-section" key={title}>
+                  <summary className="player-group">
+                    {title} · {rows.length}
+                  </summary>
+                  <ul className="player-rows">
+                    {rows.map((person) => (
+                      <li className="player-row" key={person.id}>
+                        <button
+                          type="button"
+                          className="player-row-label"
+                          onClick={() => setSheet({ person, slot: null })}
+                        >
+                          {person.number ? (
+                            <JerseyNumber number={person.number} />
+                          ) : (
+                            <span className="jersey-number-gap" aria-hidden />
+                          )}
+                          <span className="player-name">
+                            <strong>{person.name}</strong>
+                            {!person.discordId && <small>(no Discord)</small>}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null;
+            })}
+        </div>
+      )}
+    </GameFrame>
+  );
+}
+
+/**
+ * One open alert with its one fix and Dismiss for this device. Acting claims
+ * it first, so the other Captain or Alternate sees who is on it; a claim never
+ * stops them acting.
+ */
+export function AlertBanner({
+  alert,
+  game,
+  online,
+  people,
+  dealt,
+  send,
+  onTab,
+  onDismiss,
+}: {
+  alert: GameAlert;
+  game: Game;
+  online: boolean;
+  people: Map<string, Person>;
+  dealt: boolean;
+  send: ScreenProps["send"];
+  onTab: ScreenProps["onTab"];
+  onDismiss: () => void;
+}) {
+  const name = alert.personId ? people.get(alert.personId)?.name : undefined;
+  const min = game.team?.minDressed ?? 0;
+  // The count the server alerted on: saved answers only, as the Discord alert counts.
+  const inCount = game.answers.filter((a) => a.status === "in").length;
+  const text =
+    alert.kind === "late-out"
+      ? `Late out · ${name ?? "A player"}${alert.slot ? ` (${slotTitle(alert.slot)})` : ""}`
+      : alert.kind === "late-in"
+        ? `Late in · ${name ?? "A player"}`
+        : alert.kind === "goalie-out"
+          ? `Goalie out${name ? ` · ${name}` : ""}`
+          : alert.kind === "below-min"
+            ? `In ${inCount} · need ${min}`
+            : "Game sheet differs";
+  const base = { gameId: game.id, alertId: alert.id } as const;
+  const act = async (payload: Parameters<ScreenProps["send"]>[0]) => {
+    await send({ action: "alert-claim", ...base });
+    await send(payload);
+  };
+  const suggest = alert.suggest;
+  const who = suggest ? people.get(suggest.personId)?.name : undefined;
+  const off = !online;
+  return (
+    <div
+      className={`notice notice--warning alert-banner${dealt ? " is-dealt" : ""}`}
+    >
+      <span className="alert-text">
+        {text}
+        {dealt ? (
+          <small className="alert-claim">Dealt with</small>
+        ) : (
+          alert.claimedBy && (
+            <small className="alert-claim">{alert.claimedBy} is on it</small>
+          )
+        )}
+      </span>
+      <span className="alert-actions">
+        {!dealt && alert.kind === "late-out" && suggest && (
+          <Button
+            disabled={off}
+            onClick={() =>
+              void act({
+                action: "alert-apply",
+                ...base,
+                slot: suggest.slot,
+                personId: suggest.personId,
+                revision: suggest.revision,
+              })
+            }
+          >
+            {who ?? "Player"} → {slotTitle(suggest.slot)}
+          </Button>
+        )}
+        {!dealt && alert.kind === "late-in" && (
+          <>
+            <Button
+              disabled={off}
+              onClick={() => void act({ action: "alert-add-spare", ...base })}
+            >
+              Add as spare
+            </Button>
+            <Button
+              disabled={off}
+              onClick={() => void act({ action: "alert-keep-off", ...base })}
+            >
+              Keep off
+            </Button>
+          </>
+        )}
+        {!dealt && alert.kind === "sheet-differs" && (
+          <Button onClick={() => onTab("after")}>Review</Button>
+        )}
+        <Button variant="quiet" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/** A player: their answer, their place tonight, and a message. */
+function PlayerSheet({
+  game,
+  ops,
+  lineup,
+  people,
+  answers,
+  person,
+  slot,
+  frozen,
+  onAnswer,
+  onMove,
+  onClose,
+}: {
+  game: Game;
+  ops: ScreenProps["ops"];
+  lineup: ReturnType<typeof effectiveLineup>["groups"];
+  people: Map<string, Person>;
+  answers: Map<string, AnswerState>;
+  person: Person;
+  slot: string | null;
+  frozen: boolean;
+  onAnswer: (status: AnswerStatus) => void;
+  onMove: (from: string, to: string) => void;
+  onClose: () => void;
+}) {
+  const answer = answers.get(person.id);
+  const mark = effectiveMarks(game.attendance, ops, game.id, []).get(person.id);
+  const saved = game.answers.find((item) => item.personId === person.id);
+  const targets = lineup
+    .flatMap((group) => group.rows)
+    .filter((row) => row.slot !== slot && OPEN_KINDS.test(row.slot));
+  const spare = game.roster?.slots.find((item) => item.slot.startsWith("SP"));
+  const scratch = game.roster?.slots.find((item) => item.slot.startsWith("SC"));
+  const label = (row: LineupRow) => {
+    const other = row.personId ? people.get(row.personId) : undefined;
+    const place = `${slotTitle(row.slot)}${row.position ? ` ${row.position}` : ""}`;
+    return other
+      ? `${place} · swap with ${other.number ? `#${other.number} ` : ""}${other.name}`
+      : place;
+  };
+  return (
+    <Sheet
+      title={`${person.number ? `#${person.number} ` : ""}${person.name}`}
+      onClose={onClose}
+    >
+      <p className="game-line">
+        {[
+          saved?.by && !answer?.queued ? `Answered by ${saved.by}` : null,
+          mark?.status ? `Roll call ${markWord(mark.status)}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      <fieldset className="filter-chips">
+        <legend>Answer</legend>
+        <div className="segmented">
+          {(["in", "maybe", "out"] as const).map((status) => (
+            <Button
+              key={status}
+              variant="secondary"
+              aria-pressed={
+                answer?.status === status ||
+                (status === "out" && answer?.status === "scratch")
+              }
+              disabled={frozen}
+              onClick={() => onAnswer(status)}
+            >
+              {answerWord(status)}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+      {slot && (
+        <label className="field">
+          <span>Slot</span>
+          <select
+            value={slot}
+            disabled={frozen}
+            onChange={(event) => onMove(slot, event.target.value)}
+          >
+            <option value={slot}>{slotTitle(slot)}</option>
+            {targets.map((row) => (
+              <option key={row.slot} value={row.slot}>
+                {label(row)}
+              </option>
+            ))}
+            {spare && !slot.startsWith("SP") && (
+              <option value={spare.slot}>Spare</option>
+            )}
+            {scratch && !slot.startsWith("SC") && (
+              <option value={scratch.slot}>{slotTitle(scratch.slot)}</option>
+            )}
+          </select>
+        </label>
+      )}
+      {person.discordId && (
+        <a
+          className="button button--secondary"
+          href={`https://discord.com/users/${person.discordId}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Message
+        </a>
+      )}
+    </Sheet>
+  );
+}

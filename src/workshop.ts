@@ -214,6 +214,7 @@ import {
   type OpResult,
   type RefusalCode,
 } from "./team/gameday";
+import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
 import {
   addGame,
   cancelGame,
@@ -1030,10 +1031,32 @@ export class Workshop extends DurableObject<Env> {
       const result = runMutation(this.ctx.storage, "gameday_ops", key, () => {
         this.profiles.ensure(actor);
         const who = this.teamGamesWho(actor);
-        return applyGamedayOp(
-          this.ctx.storage.sql,
-          { discordId: actor.id, rank: who.rank },
-          Math.floor(Date.now() / 1000),
+        const now = Math.floor(Date.now() / 1000);
+        if (!isLineupAction(payload.action))
+          return applyGamedayOp(
+            this.ctx.storage.sql,
+            { discordId: actor.id, rank: who.rank },
+            now,
+            payload,
+          );
+        const sql = this.ctx.storage.sql;
+        const settings = this.settings();
+        const personId = sql
+          .exec<{ person_id: string }>(
+            "SELECT person_id FROM profiles WHERE discord_id = ?",
+            actor.id,
+          )
+          .one().person_id;
+        return applyLineupOp(
+          {
+            discordId: actor.id,
+            rank: who.rank,
+            personId,
+            onTeam: (teamId, id) =>
+              effectiveRank(sql, settings, id, teamId) !== null,
+            core: this.leagueCore(),
+          },
+          now,
           payload,
         );
       });
