@@ -681,6 +681,7 @@ function EditSession({
   const start = Temporal.Instant.fromEpochMilliseconds(
     session.startsAt * 1000,
   ).toZonedDateTimeISO(zone);
+  const hidden = !data.channels.some(({ id }) => id === session.channelId);
   return (
     <Modal
       title="Edit session"
@@ -711,9 +712,11 @@ function EditSession({
             date: read("date"),
             time: read("time"),
             slots: Number(read("slots")),
-            channelId: session.messageId
-              ? session.channelId
-              : read("channelId"),
+            ...(!session.messageId &&
+              read("channelId") &&
+              read("channelId") !== session.channelId && {
+                channelId: read("channelId"),
+              }),
           });
         }}
       >
@@ -757,9 +760,10 @@ function EditSession({
           <Options
             name="channelId"
             options={data.channels}
-            defaultValue={session.channelId}
+            defaultValue={hidden ? "" : session.channelId}
+            empty={hidden ? "" : undefined}
             disabled={Boolean(session.messageId)}
-            required
+            required={!hidden}
           />
         </Field>
         {error && (
