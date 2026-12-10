@@ -1,13 +1,8 @@
 // Assembles page.html into web/generated/site.html: inlines the custom emoji
 // the page uses (already Night rink coloured in assets/emojis) and draws the
 // scoreboard numerals. The Worker fills {{install}} per request.
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -152,6 +147,33 @@ html = html.replace(/\{\{board:([\d:]+)\}\}/g, (_, text) => {
 
 html = html.replace("{{emoji}}", emojiDefs);
 
+/* ---------- Brand mark ---------- */
+// The header, footer and bot avatar draw the mark from the brand source, so it cannot drift.
+const MARK = join(DIR, "../../assets/brand/four-reverse.svg");
+if (!existsSync(MARK)) throw new Error(`Missing brand mark: ${MARK}`);
+const paths = [
+  ...readFileSync(MARK, "utf8").matchAll(
+    /<path d="([^"]+)"[^>]*fill="([^"]+)"/g,
+  ),
+];
+if (paths.length !== 2) throw new Error("Brand mark must have two paths");
+const bars = [
+  ...paths[0][1]
+    .split("Z")
+    .filter(Boolean)
+    .map((d) => [`${d}Z`, "currentColor"]),
+  [paths[1][1], paths[1][2]],
+];
+html = html.replace(
+  "{{mark}}",
+  bars
+    .map(
+      ([d, fill], i) =>
+        `<path class="bar bar-${i + 1}" d="${d}" fill="${fill}"/>`,
+    )
+    .join(""),
+);
+
 const left = (html.match(/\{\{[^}]*\}\}/g) ?? []).filter(
   (token) => token !== "{{install}}",
 );
@@ -159,6 +181,34 @@ if (left.length) throw new Error(`Unexpanded placeholders: ${left.join(", ")}`);
 
 mkdirSync(join(DIR, "../generated"), { recursive: true });
 const out = join(DIR, "../generated/site.html");
-writeFileSync(out, html);
-const kb = statSync(out).size / 1024;
+// The Worker's policy admits exactly these inline blocks, by hash. {{install}}
+// only appears in href attributes, never inside a script or style block.
+const hashes = (tag) => {
+  const bodies = [
+    ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
+  ].map((m) => m[1]);
+  if (
+    bodies.length !==
+    (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length
+  )
+    throw new Error(
+      `A <${tag}> tag has attributes or no closing tag and would not be hashed`,
+    );
+  return [
+    ...new Set(
+      bodies.map((body) => {
+        if (body.includes("{{install}}"))
+          throw new Error(`{{install}} inside a ${tag} block`);
+        return `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
+      }),
+    ),
+  ].join(" ");
+};
+const csp = JSON.stringify({
+  script: hashes("script"),
+  style: hashes("style"),
+});
+const kb = Buffer.byteLength(html) / 1024;
 if (kb > 300) throw new Error(`Site over 300 KB: ${kb.toFixed(1)}`);
+writeFileSync(out, html);
+writeFileSync(join(DIR, "../generated/site-csp.json"), csp);

@@ -12,6 +12,7 @@
     --step-track-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     --step-gap: 6px;
     --step-min-height: 60px;
+    --answer-waitlist: var(--accent);
   }
 }
 
@@ -63,7 +64,7 @@
     background: var(--answer-in);
   }
   .nr-headcount__waitlist {
-    background: var(--accent);
+    background: var(--answer-waitlist);
   }
   .nr-headcount__maybe {
     background: var(--answer-maybe);
@@ -162,5 +163,6 @@
     block-size: 2px;
     border-radius: 0 0 2px 2px;
     background: var(--brand);
+    z-index: 1;
   }
 }
