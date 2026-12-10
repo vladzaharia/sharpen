@@ -76,7 +76,7 @@ function PeopleList({
   q: string;
   offset: number;
 }) {
-  const { guild } = useWorkspace();
+  const { guild, operator } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, true);
@@ -100,13 +100,15 @@ function PeopleList({
     <Panel
       title="Directory"
       actions={
-        <Button
-          disabled={write.isPending}
-          title={synced}
-          onClick={() => sync()}
-        >
-          <RotateCw size={16} aria-hidden /> Sync members
-        </Button>
+        operator && (
+          <Button
+            disabled={write.isPending}
+            title={synced}
+            onClick={() => sync()}
+          >
+            <RotateCw size={16} aria-hidden /> Sync members
+          </Button>
+        )
       }
     >
       <div className="stack">
@@ -145,9 +147,11 @@ function PeopleList({
                   Clear search
                 </Link>
               ) : (
-                <Button disabled={write.isPending} onClick={() => sync()}>
-                  <RotateCw size={16} aria-hidden /> Sync members
-                </Button>
+                operator && (
+                  <Button disabled={write.isPending} onClick={() => sync()}>
+                    <RotateCw size={16} aria-hidden /> Sync members
+                  </Button>
+                )
               )
             }
           >
@@ -163,7 +167,12 @@ function PeopleList({
               className="record record--link"
             >
               <Identity profile={profile} />
-              <HollowValue id={playerHollow(profile)} catalog={data.hollows} />
+              {operator && (
+                <HollowValue
+                  id={playerHollow(profile)}
+                  catalog={data.hollows}
+                />
+              )}
               {!profile.registered_at && <Badge>Unregistered</Badge>}
               <ChevronRight size={17} aria-hidden />
             </Link>
@@ -232,9 +241,10 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
     setMode(undefined);
   };
   const registered = Boolean(profile.registered_at);
-  const edit = registered ? "Edit profile" : "Set up profile";
-  // Sharpening's sections leave the profile while it is off.
-  const sharpening = moduleOn(data, "sharpening");
+  const edit =
+    registered || (!self && !data.operator) ? "Edit profile" : "Set up profile";
+  // Sharpening's sections leave the profile while it is off, and a manager who is not an operator never sees another person's.
+  const sharpening = moduleOn(data, "sharpening") && (self || data.operator);
   const pending =
     sharpening &&
     profile.preferred_hollow &&
@@ -372,6 +382,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
       {mode === "edit" && (
         <EditProfile
           data={data}
+          phoneOnly={!self && !data.operator}
           onClose={() => setMode(undefined)}
           onSaved={done}
         />
@@ -396,10 +407,13 @@ const OTHER = "other";
 
 function EditProfile({
   data,
+  phoneOnly,
   onClose,
   onSaved,
 }: {
   data: ProfileContext;
+  /** A manager who is not an operator fills in another person's phone number and nothing else. */
+  phoneOnly: boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -422,6 +436,7 @@ function EditProfile({
           personId: profile.person.id,
           phone: number,
         });
+      if (phoneOnly) return onSaved("Profile saved.");
       await write.mutateAsync({
         action: "profile-save",
         profileId: profile.discord_id,
@@ -438,7 +453,9 @@ function EditProfile({
   }
   return (
     <Modal
-      title={profile.registered_at ? "Edit profile" : "Set up profile"}
+      title={
+        profile.registered_at || phoneOnly ? "Edit profile" : "Set up profile"
+      }
       onClose={onClose}
       busy={write.isPending}
       footer={
@@ -453,55 +470,59 @@ function EditProfile({
       }
     >
       <Form id={form} className="stack" onSubmit={(e) => void save(e)}>
-        <Field label="Name">
-          <input
-            name="name"
-            defaultValue={profile.person.name || profile.discord_name}
-            maxLength={80}
-            required
-          />
-        </Field>
-        <div className="form-grid">
-          <Field label="Number">
-            <input
-              name="number"
-              defaultValue={profile.person.number}
-              inputMode="numeric"
-              pattern="[0-9]{1,2}"
-              data-invalid="Use 0 to 99."
-              maxLength={2}
-              required
-            />
-          </Field>
-          <SelectField
-            label="Team"
-            value={team}
-            onValueChange={setTeam}
-            empty="Independent"
-            options={[
-              ...teams.map((t) => ({ value: t.id, label: t.name })),
-              { value: OTHER, label: "Other" },
-            ]}
-          />
-        </div>
-        {team === OTHER && (
-          <Field label="Team name">
-            <input
-              name="teamOverride"
-              defaultValue={profile.person.team_override}
-              maxLength={80}
-              required
-            />
-          </Field>
-        )}
-        {!profile.registered_at && (
-          <HollowSelect
-            label="Hollow"
-            catalog={hollows}
-            value={preferred}
-            onChange={setPreferred}
-            empty="Not set"
-          />
+        {!phoneOnly && (
+          <>
+            <Field label="Name">
+              <input
+                name="name"
+                defaultValue={profile.person.name || profile.discord_name}
+                maxLength={80}
+                required
+              />
+            </Field>
+            <div className="form-grid">
+              <Field label="Number">
+                <input
+                  name="number"
+                  defaultValue={profile.person.number}
+                  inputMode="numeric"
+                  pattern="[0-9]{1,2}"
+                  data-invalid="Use 0 to 99."
+                  maxLength={2}
+                  required
+                />
+              </Field>
+              <SelectField
+                label="Team"
+                value={team}
+                onValueChange={setTeam}
+                empty="Independent"
+                options={[
+                  ...teams.map((t) => ({ value: t.id, label: t.name })),
+                  { value: OTHER, label: "Other" },
+                ]}
+              />
+            </div>
+            {team === OTHER && (
+              <Field label="Team name">
+                <input
+                  name="teamOverride"
+                  defaultValue={profile.person.team_override}
+                  maxLength={80}
+                  required
+                />
+              </Field>
+            )}
+            {!profile.registered_at && (
+              <HollowSelect
+                label="Hollow"
+                catalog={hollows}
+                value={preferred}
+                onChange={setPreferred}
+                empty="Not set"
+              />
+            )}
+          </>
         )}
         {editPhone && (
           <Field label={PHONE}>

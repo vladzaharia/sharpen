@@ -61,6 +61,9 @@ let playersNav = true;
 let captainOnly = false;
 // A manager who holds no Sharpener role still opens Settings and the Team pages.
 let managerSettings = false;
+// A manager who is not an operator opens people to fill in a phone number.
+let managerPhone = false;
+let managerPhoneSaved = "";
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
   seasons: [
@@ -1046,6 +1049,23 @@ try {
             status: 400,
             json: { error: "Profile not found." },
           });
+        if (managerPhone)
+          return route.fulfill({
+            json: {
+              ...common,
+              profile: {
+                ...jordan,
+                preferred_hollow: null,
+                current_hollow: null,
+                codes: [],
+                reservations: [],
+                history: [],
+                used_hollows: [],
+              },
+              teams: [team],
+              hollows: fixture.hollows,
+            },
+          });
         return route.fulfill({
           json: {
             ...common,
@@ -1071,14 +1091,28 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/person-phone")
+        return route.fulfill({
+          json: managerPhone
+            ? { phone: managerPhoneSaved || null, edit: true }
+            : { phone: null, edit: false },
+        });
       if (u.pathname === "/api/profiles")
         return route.fulfill({
           json: {
             ...common,
-            profiles: [profile],
+            profiles: managerPhone
+              ? [jordan, sam].map((p) => ({
+                  ...p,
+                  preferred_hollow: null,
+                  current_hollow: null,
+                  reservations: [],
+                  used_hollows: [],
+                }))
+              : [profile],
             hollows: fixture.hollows,
-            total: 1,
-            sync: { completedAt: 1893499200000 },
+            total: managerPhone ? 2 : 1,
+            sync: managerPhone ? null : { completedAt: 1893499200000 },
           },
         });
       if (
@@ -1472,6 +1506,7 @@ try {
             },
           });
         }
+        if (payload.action === "phone-save") managerPhoneSaved = payload.phone;
         if (payload.action === "profile-hollows") {
           assert.equal(
             payload.expectedCurrentHollow,
@@ -3570,6 +3605,66 @@ try {
     await screenshot("manager-navigation");
     await links.getByRole("link", { name: "Players", exact: true }).click();
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
+    // A manager who is not an operator lists people and fills in a phone number, and nothing else.
+    managerPhone = true;
+    managerPhoneSaved = "";
+    if (width <= 850)
+      await header.getByRole("button", { name: "Menu" }).click();
+    await links.getByRole("link", { name: "People", exact: true }).click();
+    await page.getByRole("heading", { name: "People", exact: true }).waitFor();
+    await page.getByRole("link", { name: /Jordan Reed/ }).waitFor();
+    for (const name of ["Sync members"])
+      assert.equal(
+        await page.getByRole("button", { name }).count(),
+        0,
+        `${device} manager sees ${name}`,
+      );
+    await page.waitForLoadState("networkidle");
+    await screenshot("manager-people");
+    await page.getByRole("link", { name: /Jordan Reed/ }).click();
+    await page
+      .getByRole("heading", { name: "Player profile", exact: true })
+      .waitFor();
+    for (const name of ["Reservations", "Sharpening history"])
+      assert.equal(
+        await page.getByRole("heading", { name, exact: true }).count(),
+        0,
+        `${device} manager sees ${name}`,
+      );
+    await page.getByRole("button", { name: "Edit profile" }).click();
+    const phoneModal = page.getByRole("dialog", { name: "Edit profile" });
+    await phoneModal.getByLabel("Phone", { exact: true }).waitFor();
+    await phoneModal
+      .getByText("Only their Captains and Alternates see it.")
+      .waitFor();
+    for (const name of ["Name", "Number", "Team", "Hollow"])
+      assert.equal(
+        await phoneModal.getByLabel(name, { exact: true }).count(),
+        0,
+        `${device} manager modal has ${name}`,
+      );
+    await screenshot("manager-phone-modal");
+    if (device === "desktop") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await screenshot("manager-phone-modal-1440");
+      await page.setViewportSize({ width, height });
+    }
+    await phoneModal.getByLabel("Phone", { exact: true }).fill("415 555 0132");
+    const phoneSaved = await written(() =>
+      phoneModal.getByRole("button", { name: "Save", exact: true }).click(),
+    );
+    assert.equal(phoneSaved.action, "phone-save");
+    assert.equal(phoneSaved.phone, "415 555 0132");
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Profile saved." })
+      .waitFor();
+    assert.equal(
+      writes.some((w) => w.action === "profile-save"),
+      false,
+      `${device} manager saved the profile`,
+    );
+    managerPhone = false;
     managerSettings = false;
     teamsManager = true;
     teamsOn = false;
