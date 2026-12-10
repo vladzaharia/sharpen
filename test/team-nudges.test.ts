@@ -6,7 +6,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
-import { onChanged, onGameChanged } from "../src/team/games";
+import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import {
   gameDayDueAt,
@@ -1624,6 +1624,39 @@ describe("game-day DM edits", () => {
     await alarm();
     expect(edits()).toHaveLength(1);
     expect(posts()).toHaveLength(0);
+    expect(await queued()).toEqual([]);
+  });
+
+  it("forgets the sent DM when its team's games are removed", async () => {
+    const g = await sentGame();
+    const left = await inServer((_, sql) => {
+      const team = sql
+        .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", g)
+        .one().team_id;
+      const before = sql.exec("SELECT 1 FROM gameday_dms").toArray().length;
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE team_id = ?", team);
+      removeTeamGames(sql, team);
+      return {
+        before,
+        after: sql.exec("SELECT 1 FROM gameday_dms").toArray().length,
+      };
+    });
+    expect(left).toEqual({ before: 1, after: 0 });
+  });
+
+  it("does not mark DMs blocked when Discord refuses the edit", async () => {
+    const g = await sentGame();
+    await setLocker(g, "LR5");
+    discord(403);
+    await due();
+    await alarm();
+    const blocked = await inServer(
+      (_, sql) =>
+        sql
+          .exec("SELECT 1 FROM dm_channels WHERE blocked_at IS NOT NULL")
+          .toArray().length,
+    );
+    expect(blocked).toBe(0);
     expect(await queued()).toEqual([]);
   });
 
