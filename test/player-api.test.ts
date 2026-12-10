@@ -584,6 +584,39 @@ describe("Player API reads", () => {
     expect(started.duties.every((d) => !d.mayPass)).toBe(true);
   });
 
+  it("a non-member with a sub ask gets counts, no names and no duties", async () => {
+    await seed();
+    const id = await addGame(la("2026-12-21", "19:00"), "t1");
+    await answerIn(id, "mate");
+    await inServer((sql) => {
+      sql.exec("INSERT INTO team_duties (team_id, duty) VALUES ('t1', 'beer')");
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, 'beer', 'mate', 'rotation', 0)",
+        id,
+      );
+      sql.exec("INSERT INTO people (id, name) VALUES ('sub', 'Sub')");
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', ?, 'skater', 'all', 'asking', 'mate', 0)",
+        id,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, until) VALUES ('a1', 'sub', 0, 'asked', 0, ?)",
+        la("2026-12-20", "09:00"),
+      );
+    });
+    const view = (await read(
+      "game",
+      la("2026-12-15", "09:00"),
+      { id: "100000000000000099", person: "sub" },
+      { id },
+    )) as PlayerGame;
+    expect(view.whoIsIn.viewerIsSub).toBe(true);
+    expect(view.whoIsIn.groups).toEqual([]);
+    expect(view.whoIsIn.header.skaters.in).toBe(1);
+    expect(view.duties).toEqual([]);
+    expect(JSON.stringify(view)).not.toContain("Mate");
+  });
+
   it("another player's view carries their stats without penalty minutes", async () => {
     await seed();
     const now = la("2026-12-15", "09:00");

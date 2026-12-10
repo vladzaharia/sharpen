@@ -409,7 +409,9 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
   const asks = myAsks(ctx).find((a) => a.game.id === id) ?? null;
   const names = people(ctx.sql);
   const viewer = ctx.personId ?? "";
-  const duties = gameDuties(ctx.sql, id).map((d) => {
+  const who = whoIsIn(ctx.sql, id, viewer);
+  // Someone only asked to sub does not see who holds the duties.
+  const duties = (who.viewerIsSub ? [] : gameDuties(ctx.sql, id)).map((d) => {
     const mine = viewer !== "" && d.personId === viewer;
     return {
       duty: d.duty,
@@ -434,7 +436,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       jersey: (row.jersey as "dark" | "light" | null) ?? null,
       until: heroStage(row, ctx.now)?.until ?? null,
     },
-    whoIsIn: whoIsIn(ctx.sql, id, viewer),
+    whoIsIn: who,
     duties,
     sharpening: openOffers(ctx, id)[0] ?? null,
     statsFor: final ? id : null,
