@@ -218,7 +218,7 @@ export async function open(size, setup) {
       if (!team)
         return route.fulfill({
           status: 403,
-          json: { error: "Captains and alternates only.", code: "not-captain" },
+          json: { error: "Captains and Alternates only", code: "not-captain" },
         });
       const mine = server.games
         .filter((item) => (item.teamId ?? server.teams[0].id) === team.id)

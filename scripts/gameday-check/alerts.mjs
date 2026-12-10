@@ -276,18 +276,18 @@ export async function run(h, size) {
       s.today = (route) =>
         route.fulfill({
           status: 403,
-          json: { error: "Captains and alternates only.", code: "not-captain" },
+          json: { error: "Captains and Alternates only", code: "not-captain" },
         });
     });
     await t.page.route(`${origin}/api/gameday/game**`, (route) =>
       route.fulfill({
         status: 403,
-        json: { error: "Captains and alternates only.", code: "not-captain" },
+        json: { error: "Captains and Alternates only", code: "not-captain" },
       }),
     );
     for (const path of ["/g1", ""]) {
       await t.page.goto(url(path));
-      await t.page.getByText("Captains and alternates only.").first().waitFor();
+      await t.page.getByText("Captains and Alternates only").first().waitFor();
       assert.equal(await t.page.getByText("Post failed").count(), 0);
       assert.equal(await t.page.getByText(/League .* differs/).count(), 0);
     }
