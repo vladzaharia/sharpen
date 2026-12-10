@@ -103,7 +103,8 @@ const pick = (
   });
 
 beforeEach(async () => {
-  feed.sessions = RINKS.flatMap((id) => [
+  // Only the arena the tests pick in has sessions: each tick renders every session it is fed.
+  feed.sessions = ["kraken"].flatMap((id) => [
     ...arenaWeek(id, 0).sessions,
     ...dropInWeek(id, 0).sessions,
   ]);

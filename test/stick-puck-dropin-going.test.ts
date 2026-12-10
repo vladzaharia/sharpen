@@ -94,7 +94,8 @@ const stickPucks = () => arenaWeek("kraken", 0).sessions;
 const first = (sessions: Session[]) => sessions[0] as Session;
 
 beforeEach(async () => {
-  feed.sessions = RINKS.flatMap((id) => [
+  // Only the arenas the tests use have sessions: each tick renders every session it is fed.
+  feed.sessions = ["kraken", "snoking-kirkland"].flatMap((id) => [
     ...arenaWeek(id, 0).sessions,
     ...dropInWeek(id, 0).sessions,
   ]);

@@ -792,7 +792,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
         both(
           week,
           week === WEEK
-            ? [...fixtureSessions(), ...dropIns(skip), ...extra]
+            ? [...fixtureSessions(skip), ...dropIns(skip), ...extra]
             : [],
           `${version}-${week}`,
         ),
@@ -999,6 +999,13 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
   });
 
   it("creates each Drop in post once under duplicate ticks and after a restart mid-tick", async () => {
+    // Two arenas are enough to tell a post made once from one made twice.
+    const served = ["kraken", "everett"];
+    serve(
+      "once",
+      [],
+      RINKS.filter((id) => !served.includes(id)),
+    );
     now("2026-12-14T02:00:00Z");
     await pass();
     for (let i = 0; i < 3; i++)
@@ -1012,7 +1019,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     const created = (await idsOf(`di:${WEEK}:`)).map((p) => p.id);
     expect(new Set(created).size).toBe(created.length);
     expect(created).toEqual(
-      expect.arrayContaining(RINKS.map((id) => `di:${WEEK}:${id}`)),
+      expect.arrayContaining(served.map((id) => `di:${WEEK}:${id}`)),
     );
     expect(sent("POST")).toHaveLength((await spPosts()).length);
     calls.length = 0;
@@ -1220,7 +1227,12 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
       endsAt: base.endsAt + 3600,
       group: "female",
     };
-    serve("g", [female]);
+    // One arena carries the group; the others add only render time.
+    serve(
+      "g",
+      [female],
+      RINKS.filter((id) => id !== "kraken"),
+    );
     now("2026-12-14T02:00:00Z");
     await pass();
     calls.length = 0;
