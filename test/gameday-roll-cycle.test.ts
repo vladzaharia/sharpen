@@ -1,6 +1,15 @@
 /// <reference path="./queue-store-globals.d.ts" />
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Actor } from "../src/settings";
 import { gamedayGame } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
@@ -8,7 +17,6 @@ import {
   type AttendanceRow,
   CYCLE,
   classifyGameday,
-  coalesceMark,
   createSettle,
   effectiveMarks,
   gamedayWiring,
@@ -525,6 +533,145 @@ describe("two tabs on one device", () => {
       "late",
     ]);
     expect(a.queue.rewritable(a.queue.ops()[0]?.opId ?? "")).toBe(true);
+  });
+});
+
+/** One sender at a time per lock name, as the browser's Web Locks give it. */
+function fakeLocks() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return {
+    request<T>(_name: string, run: () => Promise<T>) {
+      const next = tail.then(run);
+      tail = next.catch(() => undefined);
+      return next;
+    },
+  };
+}
+
+describe.each([
+  ["with one sender across tabs", fakeLocks],
+  ["without Web Locks", () => undefined],
+])("two tabs on one device, %s", (_name, locks) => {
+  beforeEach(() => {
+    vi.stubGlobal("navigator", { locks: locks() });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("never rewrites an op the other tab has on the wire", async () => {
+    const g = await seedGame();
+    const store = memoryStore();
+    const a = device(g, { store });
+    const b = device(g, { store });
+    await a.tap("me", "here", { settles: true });
+    let release = () => {};
+    b.control.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The other tab does not know a settle window is open, and sends it.
+    const sending = b.queue.replay();
+    await vi.waitFor(() => expect(b.posted).toHaveLength(1));
+    await a.tap("me", "late", { settles: true });
+    // The op on the wire keeps its body; the tap is a new op chained after it.
+    const stored = bodies(await store.list("cycle"));
+    expect(stored.map((p) => p.status)).toEqual(["here", "late"]);
+    expect((stored[1] as MarkPayload & { after?: string }).after).toBe(
+      b.posted[0]?.opId,
+    );
+    b.control.gate = null;
+    release();
+    await sending;
+    await a.advance(SETTLE_MS);
+    await vi.waitFor(async () => {
+      expect(await store.list("cycle")).toEqual([]);
+      expect(await attendance(g)).toEqual([
+        { personId: "me", status: "late", version: 1 },
+      ]);
+    });
+    const posted = [...a.posted, ...b.posted];
+    expect(posted.find((p) => p.status === "late")?.opId).not.toBe(
+      b.posted[0]?.opId,
+    );
+  });
+
+  it("never rewrites an op the other tab sent whose answer was lost", async () => {
+    const g = await seedGame();
+    const store = memoryStore();
+    const a = device(g, { store });
+    const b = device(g, { store });
+    await a.tap("me", "here", { settles: true });
+    b.control.loseAnswers = 1;
+    await b.queue.replay();
+    await vi.waitFor(() => expect(b.posted).toHaveLength(1));
+    await vi.waitFor(() => expect(b.queue.sending()).toBeNull());
+    b.queue.dispose();
+    expect(await attendance(g)).toEqual([
+      { personId: "me", status: "here", version: 0 },
+    ]);
+    await a.tap("me", "late", { settles: true });
+    expect(bodies(await store.list("cycle")).map((p) => p.status)).toEqual([
+      "here",
+      "late",
+    ]);
+    await a.advance(SETTLE_MS);
+    await vi.waitFor(() => expect(a.queue.ops()).toEqual([]));
+    // The sent op goes again under its own id and body, then the new mark.
+    expect(a.posted.map((p) => [p.opId, p.status])).toEqual([
+      [b.posted[0]?.opId, "here"],
+      [expect.any(String), "late"],
+    ]);
+    expect(await attendance(g)).toEqual([
+      { personId: "me", status: "late", version: 1 },
+    ]);
+  });
+});
+
+describe("a crash after an op is marked sent and before it is posted", () => {
+  it("resends it unchanged on restart, and a later tap is a new op", async () => {
+    const g = await seedGame();
+    const inner = memoryStore();
+    let crash = true;
+    const store: QueueStore = {
+      ...inner,
+      async markSent(name, op) {
+        const sent = await inner.markSent(name, op);
+        if (crash) {
+          crash = false;
+          throw new Error("The page died");
+        }
+        return sent;
+      },
+    };
+    const before = device(g, { store });
+    await before.tap("me", "here");
+    await vi.waitFor(async () =>
+      expect((await store.list("cycle"))[0]).toMatchObject({
+        sent: true,
+        payload: { status: "here" },
+      }),
+    );
+    await vi.waitFor(() => expect(before.queue.sending()).toBeNull());
+    expect(before.posted).toEqual([]);
+    const [marked] = await store.list("cycle");
+    before.queue.dispose();
+    const after = device(g, { store, online: false });
+    await after.queue.replay();
+    expect(after.queue.ops()).toHaveLength(1);
+    await after.tap("me", "late");
+    const stored = await store.list("cycle");
+    expect(stored[0]).toEqual(marked);
+    expect(bodies(stored).map((p) => p.status)).toEqual(["here", "late"]);
+    after.setOnline(true);
+    await after.queue.replay();
+    await vi.waitFor(() => expect(after.queue.ops()).toEqual([]));
+    expect(after.posted.map((p) => [p.opId, p.status])).toEqual([
+      [marked?.opId, "here"],
+      [expect.any(String), "late"],
+    ]);
+    expect(await attendance(g)).toEqual([
+      { personId: "me", status: "late", version: 1 },
+    ]);
   });
 });
 

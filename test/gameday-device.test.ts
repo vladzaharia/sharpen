@@ -22,19 +22,12 @@ function fakeIndexedDb() {
   const rows = new Map<number, { name: string; opId: string }>();
   let next = 1;
   const cleared: number[] = [];
-  const request = <T>(value: () => T) => {
-    const req: { result?: T; onsuccess?: () => void } = {};
-    queueMicrotask(() => {
-      req.result = value();
-      req.onsuccess?.();
-    });
-    return req;
-  };
   const db = {
     objectStoreNames: { contains: () => true },
     onversionchange: null,
     close() {},
     transaction() {
+      let open = 0;
       const tx: {
         oncomplete?: () => void;
         objectStore(): unknown;
@@ -42,6 +35,13 @@ function fakeIndexedDb() {
         objectStore: () => ({
           add(record: { name: string; opId: string }) {
             rows.set(next++, structuredClone(record));
+          },
+          put(record: { name: string; opId: string }, key: number) {
+            rows.set(key, structuredClone(record));
+          },
+          get: (key: number) => request(() => structuredClone(rows.get(key))),
+          delete(key: number) {
+            rows.delete(key);
           },
           clear() {
             cleared.push(rows.size);
@@ -59,11 +59,23 @@ function fakeIndexedDb() {
           }),
         }),
       };
-      // Completes after every request made in this turn has answered.
-      void Promise.resolve()
-        .then(() => undefined)
-        .then(() => undefined)
-        .then(() => tx.oncomplete?.());
+      // Commits once no request is left, including ones made in a request's handler.
+      const settle = () =>
+        queueMicrotask(() => {
+          if (open === 0) tx.oncomplete?.();
+        });
+      function request<T>(value: () => T) {
+        open += 1;
+        const req: { result?: T; onsuccess?: () => void } = {};
+        queueMicrotask(() => {
+          req.result = value();
+          req.onsuccess?.();
+          open -= 1;
+          settle();
+        });
+        return req;
+      }
+      settle();
       return tx;
     },
   };
@@ -81,9 +93,11 @@ function fakeIndexedDb() {
   };
 }
 
+/** One database per file: the store keeps its first connection for the page. */
+const idb = fakeIndexedDb();
+
 describe("Game Day on the device", () => {
   it("sign-out empties the queue on disk, not only the one in memory", async () => {
-    const idb = fakeIndexedDb();
     vi.stubGlobal("indexedDB", idb);
     const store = indexedDbStore();
     await store.append("sharpen-queue:gameday:g:alice", {
@@ -96,6 +110,31 @@ describe("Game Day on the device", () => {
     await store.clearAll();
     expect(idb.cleared).toEqual([1]);
     expect(await store.list("sharpen-queue:gameday:g:alice")).toEqual([]);
+  });
+
+  it("never rewrites an op once any tab has marked it sent", async () => {
+    vi.stubGlobal("indexedDB", idb);
+    for (const store of [indexedDbStore(), memoryStore()]) {
+      const name = "sharpen-queue:gameday:g:bob";
+      const op = { opId: "op2", at: 1, payload: { status: "here" } };
+      await store.append(name, op);
+      const late = { ...op, payload: { status: "late" } };
+      expect(await store.update(name, late)).toBe(true);
+      // The body sent is the one stored at that moment, and it is final.
+      const sent = await store.markSent(name, op);
+      expect(sent).toEqual({ ...late, sent: true });
+      expect(
+        await store.update(name, { ...op, payload: { status: "excused" } }),
+      ).toBe(false);
+      expect(await store.list(name)).toEqual([{ ...late, sent: true }]);
+      // A second sender gets the same body; a removed op is neither marked nor rewritten.
+      expect(await store.markSent(name, op)).toEqual(sent);
+      await store.remove(name, op.opId);
+      expect(await store.markSent(name, op)).toBeUndefined();
+      expect(await store.update(name, late)).toBe(false);
+      expect(await store.list(name)).toEqual([]);
+    }
+    vi.unstubAllGlobals();
   });
 
   it("says once, not on every mark, that changes live only as long as the page", () => {

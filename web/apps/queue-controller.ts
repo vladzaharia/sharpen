@@ -225,10 +225,20 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             }
             break;
           }
+          const picked = op;
           sending = op.opId;
           attempted.add(op.opId);
           held = null;
           emit();
+          // Marked sent in the store before the post, so no tab rewrites the body the server may apply.
+          const sent = await write(() => store.markSent(name, picked));
+          if (!sent) {
+            // Another tab sent it and removed it.
+            forget(op.opId);
+            sending = null;
+            continue;
+          }
+          op = sent;
           let result: R;
           try {
             result = await deps.post(deps.prepare?.(op) ?? op.payload, op.opId);
@@ -267,6 +277,8 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             holdTries = 0;
           }
           // The operation stays "on the wire" until it is out of the store, so a rewrite cannot land in between.
+          // Read again first: another tab may have chained a change to it while it was on the wire.
+          await pending().catch(() => undefined);
           await answered(op, result);
           waiters.get(op.opId)?.resolve(result);
           await store.remove(name, op.opId);
@@ -332,17 +344,16 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     sending: () => sending,
     /** True while a rewrite of this operation cannot be lost: made here and never sent. */
     rewritable: (opId: string) => mine.has(opId) && !attempted.has(opId),
-    /** Rewrites a queued operation in place (its id and position stay). */
-    /** False when the operation is gone from the store (another tab sent it): nothing was rewritten. */
+    /**
+     * Rewrites a queued operation in place (its id and position stay). False when
+     * the store refuses: it is gone or was sent, by any tab, and nothing was rewritten.
+     */
     async update(op: Op): Promise<boolean> {
       edited.set(op.opId, op);
       stored = stored.map((item) => (item.opId === op.opId ? op : item));
       adding = adding.map((item) => (item.opId === op.opId ? op : item));
       emit();
-      const kept = await write(async () => {
-        await store.update(name, op);
-        return (await store.list(name)).some((item) => item.opId === op.opId);
-      });
+      const kept = await write(() => store.update(name, op));
       if (!kept) {
         edited.delete(op.opId);
         mine.delete(op.opId);

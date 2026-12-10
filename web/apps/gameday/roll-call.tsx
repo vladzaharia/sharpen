@@ -449,7 +449,6 @@ function Rows({
   same,
   marks,
   game,
-  online,
   viewer,
   onTap,
   onMore,

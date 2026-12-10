@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { assertToastClear } from "../browser-media.mjs";
 
+/** The roll-call disc that marks a player. */
+const disc = (page, name) =>
+  page
+    .getByRole("button", { name: `${name}: `, exact: false })
+    .filter({ has: page.locator(".roll-disc__face") })
+    .first();
+
 /** Someone else changed it first. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, now, lineupGame, row } = h;
@@ -155,12 +162,12 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(url("/g1"));
-    await row(t, "Kim Lee").click();
+    await disc(t.page, "Kim Lee").click();
     await t.page
       .locator(".player-row", { hasText: "Kim Lee" })
-      .locator(".badge", { hasText: "Not saved" })
+      .locator(".badge", { hasText: "Couldn’t save" })
       .waitFor();
-    await row(t, "Jo Park").click();
+    await disc(t.page, "Jo Park").click();
     await t.page.getByRole("button", { name: "Discard" }).click();
     const jo = await t.written(
       () =>
