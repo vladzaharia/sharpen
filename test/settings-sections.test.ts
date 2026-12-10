@@ -483,6 +483,72 @@ describe("a stale save", () => {
   });
 });
 
+describe("a page save", () => {
+  const across = { maxSlots: 8, announcementDaysBefore: 5, cyclesPerBlade: 7 };
+  it("writes the fields of every group of the page in one request", async () => {
+    await server(workshop());
+    const opened = (await workshop().storedSettings()) as Record<
+      string,
+      unknown
+    >;
+    expect(
+      await web(
+        workshop(),
+        admin,
+        "sharpening",
+        across,
+        undefined,
+        Object.fromEntries(Object.keys(across).map((id) => [id, opened[id]])),
+      ),
+    ).toBe("");
+    expect(await stored(workshop())).toMatchObject(across);
+  });
+  it("writes none of it when one value is refused or one base is stale", async () => {
+    await server(workshop());
+    const opened = (await workshop().storedSettings()) as Record<
+      string,
+      unknown
+    >;
+    const before = await stored(workshop());
+    expect(
+      await web(workshop(), admin, "sharpening", {
+        ...across,
+        cyclesPerBlade: -1,
+      }),
+    ).not.toBe("");
+    expect(await stored(workshop())).toEqual(before);
+    expect(
+      await web(workshop(), admin, "sharpening", across, undefined, {
+        maxSlots: Number(opened.maxSlots) + 1,
+        announcementDaysBefore: opened.announcementDaysBefore,
+      }),
+    ).toBe(SETTINGS_STALE);
+    expect(await stored(workshop())).toEqual(before);
+  });
+});
+
+describe("a sharpener's page save", () => {
+  it("writes their own field and refuses the whole save when one is not theirs", async () => {
+    await server(workshop());
+    expect(
+      await web(workshop(), sharpener, "sharpening", {
+        announcementDaysBefore: 4,
+      }),
+    ).toBe("");
+    expect(await stored(workshop())).toMatchObject({
+      announcementDaysBefore: 4,
+    });
+    const before = await stored(workshop());
+    expect(
+      await web(workshop(), sharpener, "sharpening", {
+        announcementDaysBefore: 6,
+        cyclesPerBlade: 9,
+      }),
+    ).not.toBe("");
+    expect(await stored(workshop())).toEqual(before);
+  });
+});
+
 describe("Section order", () => {
   it("lists Teams before Sharpening", async () => {
     const at = (list: string[], name: string) => list.indexOf(name);

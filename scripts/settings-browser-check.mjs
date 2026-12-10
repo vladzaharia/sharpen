@@ -36,6 +36,7 @@ const fixture = JSON.parse(
 const guild = "100000000000000002";
 const server = { id: guild, name: "North Shore" };
 const GONE = "100000000000000999";
+const OTHER = "100000000000000777";
 const CHANNELS = [
   { id: "100000000000000003", name: "team-games" },
   { id: "100000000000000004", name: "rink-alerts" },
@@ -94,8 +95,19 @@ try {
       );
       const listed = { servers: [{ ...server, member: true }] };
       await page.route(`${origin}/api/servers`, (r) =>
-        r.fulfill({ json: listed }),
+        r.fulfill({
+          json: {
+            servers: [
+              ...listed.servers,
+              { id: OTHER, name: "Rink B", member: true, manager: true },
+            ],
+          },
+        }),
       );
+      await page.route(`${origin}/api/action**`, (route) => {
+        writes.push(route.request().postDataJSON());
+        return route.fulfill({ json: { saved: true } });
+      });
       await page.route(`${origin}/api/profile-servers`, (r) =>
         r.fulfill({ json: listed }),
       );
@@ -269,6 +281,10 @@ try {
         );
         assert.deepEqual(cursors, [], `${label} ${name} ${size}: pointer`);
       };
+      /** The page's one Save. */
+      const save = page
+        .locator("main")
+        .getByRole("button", { name: "Save", exact: true });
       /** One group of the page's single panel; a page with one group has no group heading. */
       const panel = (name) =>
         name
@@ -296,6 +312,7 @@ try {
       try {
         await body({
           page,
+          save,
           panel,
           open,
           pick,
@@ -317,7 +334,8 @@ try {
 
     // Every section loads, and one field per panel saves.
     await scenario("admin", {}, async (t) => {
-      const { page, panel, open, pick, written, shot, layout } = t;
+      const { page, save, panel, open, pick, written, shot, layout, writes } =
+        t;
       await open("");
       await page
         .getByRole("heading", { name: "Modules", exact: true })
@@ -331,37 +349,29 @@ try {
         await panel(name).waitFor();
       await shot("roles");
       await layout("roles");
-      const ranks = panel("Ranks");
-      await pick(ranks, "Captain", "Operators");
-      let saved = await written(() =>
-        ranks.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      assert.equal(await save.count(), 1);
+      assert.equal(await save.isDisabled(), true);
+      await pick(panel("Ranks"), "Captain", "Operators");
+      await pick(panel("Sharpening roles"), "Organizer", "Team");
+      let saved = await written(() => save.click());
       assert.equal(saved.section, "roles");
-      assert.deepEqual(saved.values, { captainRoleId: "100000000000000501" });
-      const access = panel("Sharpening roles");
-      await pick(access, "Organizer", "Team");
-      saved = await written(() =>
-        access.getByRole("button", { name: "Save", exact: true }).click(),
-      );
-      assert.equal(saved.values.organizerRoleId, "100000000000000500");
+      assert.deepEqual(saved.values, {
+        captainRoleId: "100000000000000501",
+        organizerRoleId: "100000000000000500",
+      });
+      assert.equal(writes.length, 1);
 
       await open("/channels");
       for (const name of ["Channels", "Team channels"])
         await panel(name).waitFor();
       await shot("channels");
       await layout("channels");
-      const team = panel("Team channels");
-      await pick(team, "Captains", "captains");
-      saved = await written(() =>
-        team.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      assert.equal(await save.count(), 1);
+      await pick(panel("Team channels"), "Captains", "captains");
+      await pick(panel("Channels"), "Announcements", "rink-alerts");
+      saved = await written(() => save.click());
       assert.equal(saved.section, "channels");
       assert.equal(saved.values.captainsChannelId, "100000000000000005");
-      const channels = panel("Channels");
-      await pick(channels, "Announcements", "rink-alerts");
-      saved = await written(() =>
-        channels.getByRole("button", { name: "Save", exact: true }).click(),
-      );
       assert.equal(saved.values.announcementsChannelId, "100000000000000004");
 
       await open("/time");
@@ -370,9 +380,7 @@ try {
       await shot("time");
       await layout("time");
       await time.getByLabel("Quiet hours from").fill("23:00");
-      saved = await written(() =>
-        time.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      saved = await written(() => save.click());
       assert.equal(saved.section, "time");
       assert.deepEqual(saved.values, { quietStart: "23:00" });
       assert.deepEqual(saved.base, { quietStart: "22:00" });
@@ -383,39 +391,65 @@ try {
       await shot("teams");
       await layout("teams");
       await pick(teams, "League", "Schedule only");
-      saved = await written(() =>
-        teams.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      saved = await written(() => save.click());
       assert.deepEqual(saved.values, { fetchScope: "schedule" });
 
       await open("/sharpening");
-      for (const name of ["Bookings", "Posts", "Rings"])
+      for (const name of ["Bookings", "Posts", "Rings", "Equipment pool"])
         await panel(name).waitFor();
       await shot("sharpening");
       await layout("sharpening");
-      const bookings = panel("Bookings");
-      await bookings.getByLabel("Maximum slots").fill("12");
-      saved = await written(() =>
-        bookings.getByRole("button", { name: "Save", exact: true }).click(),
-      );
-      assert.equal(saved.section, "sharpening");
-      assert.deepEqual(saved.values, { maxSlots: 12 });
-      const posts = panel("Posts");
-      await posts.getByLabel("Post", { exact: true }).fill("2");
-      saved = await written(() =>
-        posts.getByRole("button", { name: "Save", exact: true }).click(),
-      );
-      assert.deepEqual(saved.values, { announcementDaysBefore: 2 });
-      const rings = panel("Rings");
-      await rings.getByLabel("Passes", { exact: true }).fill("5");
-      await rings.getByLabel("Low ring threshold").fill("25");
-      saved = await written(() =>
-        rings.getByRole("button", { name: "Save", exact: true }).click(),
-      );
-      assert.deepEqual(saved.values, { cyclesPerBlade: 5, lowRingPercent: 25 });
-      await panel("Equipment pool").waitFor();
-      // One panel holds every group: no heading repeats the page title.
+      // One panel, one Save, at the end; Save stays disabled until something changes.
       assert.equal(await page.locator("main section.panel").count(), 1);
+      assert.equal(await save.count(), 1);
+      assert.equal(await save.isDisabled(), true);
+      const place = await save.boundingBox();
+      const last = await panel("Equipment pool").boundingBox();
+      assert.ok(place.y > last.y, "Save follows the last group");
+      await panel("Bookings").getByLabel("Maximum slots").fill("12");
+      await panel("Posts").getByLabel("Post", { exact: true }).fill("2");
+      await panel("Rings").getByLabel("Passes", { exact: true }).fill("5");
+      await panel("Rings").getByLabel("Low ring threshold").fill("25");
+      assert.equal(await save.isDisabled(), false);
+      const before = writes.length;
+      saved = await written(() => save.click());
+      assert.equal(saved.section, "sharpening");
+      assert.deepEqual(saved.values, {
+        maxSlots: 12,
+        announcementDaysBefore: 2,
+        cyclesPerBlade: 5,
+        lowRingPercent: 25,
+      });
+      assert.deepEqual(Object.keys(saved.base).sort(), [
+        "announcementDaysBefore",
+        "cyclesPerBlade",
+        "lowRingPercent",
+        "maxSlots",
+      ]);
+      // One request for the whole page.
+      assert.equal(writes.length, before + 1);
+      await page.getByText("Sharpening saved.").waitFor();
+      await save.waitFor();
+      assert.equal(await save.isDisabled(), true);
+      // The equipment pool follows in the same press: the section first, then the pool.
+      await panel("Rings").getByLabel("Passes", { exact: true }).fill("6");
+      await pick(panel("Equipment pool"), "Source", "Rink B");
+      const count = writes.length;
+      await save.click();
+      await page.waitForFunction(() => true);
+      const began = Date.now();
+      while (writes.length < count + 2) {
+        if (Date.now() - began > 5000)
+          throw new Error(
+            `no pool write landed: ${JSON.stringify(writes.slice(count))}`,
+          );
+        await page.waitForTimeout(25);
+      }
+      assert.deepEqual(
+        writes.slice(count).map((item) => item.action),
+        ["settings-section", "equipment-pool"],
+      );
+      assert.equal(writes.at(-1).sourceGuildId, OTHER);
 
       await open("/offers");
       const offers = panel();
@@ -423,23 +457,20 @@ try {
       await shot("offers");
       await layout("offers");
       await offers.getByLabel("Offers beyond free slots").fill("2");
-      saved = await written(() =>
-        offers.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      saved = await written(() => save.click());
       assert.equal(saved.section, "offers");
       assert.deepEqual(saved.values, { offerExtra: 2 });
     });
 
     // A failed save shows the shared failure and keeps what was typed.
     await scenario("failed", {}, async (t) => {
-      const { page, panel, open, written, shot, layout, behaviour } = t;
+      const { page, save, panel, open, written, shot, layout, behaviour } = t;
       await open("/time");
       const time = panel();
       await time.waitFor();
       const field = time.getByLabel("Quiet hours from");
       await field.fill("23:30");
       behaviour.fail = true;
-      const save = time.getByRole("button", { name: "Save", exact: true });
       const before = await save.boundingBox();
       await written(() => save.click());
       await page.getByText("Discord did not answer. Try again.").waitFor();
@@ -449,38 +480,32 @@ try {
       await shot("failed-save");
       await layout("failed-save");
       // The same Save works once Discord answers.
-      const saved = await written(() =>
-        time.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      const saved = await written(() => save.click());
       assert.deepEqual(saved.values, { quietStart: "23:30" });
     });
 
     // A stale save reloads the current values and keeps what was typed.
     await scenario("stale", {}, async (t) => {
-      const { page, panel, open, written, shot, behaviour } = t;
+      const { page, save, panel, open, written, shot, behaviour } = t;
       await open("/time");
       const time = panel();
       await time.waitFor();
       const field = time.getByLabel("Quiet hours from");
       await field.fill("23:30");
       behaviour.stale = ["team.quietStart", "21:00"];
-      await written(() =>
-        time.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      await written(() => save.click());
       await page.getByText(SETTINGS_STALE).first().waitFor();
       assert.equal(await field.inputValue(), "23:30");
       await shot("stale-save");
       // Saving again goes against the values another editor left.
-      const saved = await written(() =>
-        time.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      const saved = await written(() => save.click());
       assert.deepEqual(saved.base, { quietStart: "21:00" });
       assert.deepEqual(saved.values, { quietStart: "23:30" });
     });
 
     // A channel Discord no longer has shows as unknown and can be replaced.
     await scenario("unknown", { alerts: GONE }, async (t) => {
-      const { page, panel, open, pick, written, shot, layout } = t;
+      const { page, save, panel, open, pick, written, shot, layout } = t;
       await open("/channels");
       const team = panel("Team channels");
       await team.waitFor();
@@ -491,9 +516,7 @@ try {
       await shot("unknown-channel");
       await layout("unknown-channel");
       await pick(team, "League alerts", "rink-alerts");
-      const saved = await written(() =>
-        team.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      const saved = await written(() => save.click());
       assert.deepEqual(saved.values, { alertsChannelId: "100000000000000004" });
       assert.deepEqual(saved.base, { alertsChannelId: GONE });
       await page.getByText("Unknown channel").waitFor({ state: "hidden" });
@@ -544,7 +567,7 @@ try {
 
     // A sharpener sees the Sharpening posts fields only, lands on the first, and saves one.
     await scenario("sharpener", { tier: "sharpener" }, async (t) => {
-      const { page, panel, open, written, shot, layout } = t;
+      const { page, save, panel, open, written, shot, layout } = t;
       await open("");
       await page.waitForURL((url) => url.pathname.startsWith("/settings/"));
       assert.equal(await page.getByText("Choose a section").count(), 0);
@@ -560,22 +583,20 @@ try {
       await shot("posts");
       await layout("posts");
       await posts.getByLabel("Post", { exact: true }).fill("4");
-      const saved = await written(() =>
-        posts.getByRole("button", { name: "Save", exact: true }).click(),
-      );
+      assert.equal(await save.count(), 1);
+      const saved = await written(() => save.click());
       assert.equal(saved.section, "sharpening");
       assert.deepEqual(saved.values, { announcementDaysBefore: 4 });
     });
 
     // Saving twice at once sends one request.
     await scenario("double", {}, async (t) => {
-      const { page, panel, open, writes, behaviour } = t;
+      const { page, save, panel, open, writes, behaviour } = t;
       await open("/time");
       const time = panel();
       await time.waitFor();
       await time.getByLabel("Quiet hours from").fill("23:15");
       behaviour.delay = 600;
-      const save = time.getByRole("button", { name: "Save", exact: true });
       await save.dblclick();
       await time.getByLabel("Quiet hours from").press("Enter");
       await page.waitForTimeout(1200);

@@ -5,7 +5,6 @@ import { fetchLeague } from "../team/league";
 import {
   Badge,
   Button,
-  ConfirmDialog,
   Field,
   Form,
   formData,
@@ -19,8 +18,6 @@ import {
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import type { PageData } from "./data";
-
-type Manager = Extract<PageData, { scope: "manager" }>;
 
 /** The channel a service panel is posted to, and the panels already posted. */
 export function ServicePanel({
@@ -118,114 +115,70 @@ export function ServicePanel({
   );
 }
 
-/** Which server's equipment this one uses: its own, or another's it manages. */
-export function EquipmentPoolGroup({
-  data,
-  editable,
-}: {
-  data: Manager;
-  editable: boolean;
-}) {
+/** The equipment pool as the page's Save sees it: the source being chosen and whether it differs from the stored one. */
+export function useEquipmentPool(data: PageData, editable: boolean) {
   const { guild } = useWorkspace();
   const servers = useQuery(serversQuery());
-  const pool = useWrite(guild, data.csrf);
-  const [leave, setLeave] = useState<string>();
   const [chosen, setChosen] = useState<string>();
-  const members = data.equipment.members;
+  const equipment = data.scope === "manager" ? data.equipment : undefined;
+  const shown = !!equipment && !equipment.exclusive;
+  const members = equipment?.members ?? [];
   const sources = (servers.data?.servers ?? []).filter(
     (server) => server.id !== guild && server.manager !== false,
   );
   const source = sources.find((server) => members.includes(server.id));
   const current = source?.id ?? (members.length > 1 ? "" : "own");
   const value = chosen ?? current;
-  if (data.equipment.exclusive) return null;
-  const save = () => {
-    if (value === "own" && data.equipment.shared) {
-      setLeave(data.equipment.id);
-      return;
-    }
-    pool.mutate(
-      { action: "equipment-pool", sourceGuildId: value },
-      {
-        onSuccess: () => {
-          setChosen(undefined);
-          toast("Equipment pool saved.");
-        },
-        onError: (error) => toast(error.message, "error"),
-      },
-    );
+  return {
+    shown,
+    editable,
+    sources,
+    value,
+    choose: setChosen,
+    reset: () => setChosen(undefined),
+    changed: shown && editable && !!value && value !== current,
+    /** Leaving shared equipment cannot be undone, so it is confirmed first. */
+    leaving: value === "own" && !!equipment?.shared,
+    poolId: equipment?.id,
   };
+}
+export type EquipmentPool = ReturnType<typeof useEquipmentPool>;
+
+/** Which server's equipment this one uses: its own, or another's it manages. */
+export function EquipmentPoolGroup({
+  pool,
+  heading,
+  busy,
+}: {
+  pool: EquipmentPool;
+  heading: boolean;
+  busy: boolean;
+}) {
   return (
     <div className="settings-group">
-      <header className="panel-heading">
-        <h2>Equipment pool</h2>
-      </header>
-      <Form
-        className="stack"
-        key={data.equipment.epoch}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (value && value !== current) save();
-        }}
-      >
-        <div className="form-grid">
-          <SelectField
-            label="Source"
-            name="sourceGuildId"
-            value={value}
-            onValueChange={setChosen}
-            options={[
-              { value: "own", label: "Own equipment" },
-              ...sources.map((server) => ({
-                value: server.id,
-                label: server.name,
-              })),
-            ]}
-            empty="Choose equipment"
-            required
-            disabled={!editable || pool.isPending}
-          />
-        </div>
-        <div className="actions">
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={
-              !editable || pool.isPending || !value || value === current
-            }
-          >
-            Save
-          </Button>
-        </div>
-      </Form>
-      {leave && (
-        <ConfirmDialog
-          title="Permanently leave shared equipment?"
-          tone="danger"
-          confirm="Leave permanently"
-          busy={pool.isPending}
-          error={pool.error}
-          onClose={() => setLeave(undefined)}
-          onConfirm={() =>
-            pool.mutate(
-              {
-                action: "equipment-pool",
-                sourceGuildId: "own",
-                confirmLeavePool: leave,
-              },
-              {
-                onSuccess: () => {
-                  setLeave(undefined);
-                  setChosen(undefined);
-                  toast("Sharing permanently disabled.");
-                },
-              },
-            )
-          }
-        >
-          <p>Leaving cannot be undone.</p>
-        </ConfirmDialog>
+      {heading && (
+        <header className="panel-heading">
+          <h2>Equipment pool</h2>
+        </header>
       )}
+      <div className="form-grid">
+        <SelectField
+          label="Source"
+          name="sourceGuildId"
+          value={pool.value}
+          onValueChange={pool.choose}
+          options={[
+            { value: "own", label: "Own equipment" },
+            ...pool.sources.map((server) => ({
+              value: server.id,
+              label: server.name,
+            })),
+          ]}
+          empty="Choose equipment"
+          required
+          disabled={!pool.editable || busy}
+        />
+      </div>
     </div>
   );
 }

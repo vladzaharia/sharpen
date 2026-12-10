@@ -28,9 +28,9 @@ import { SettingsReadContent } from "../dashboard";
 import { Empty, PageHeading, Panel } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import type { PageData } from "./data";
-import { EquipmentPoolGroup, LeagueOffNotice, ServicePanel } from "./extras";
+import { LeagueOffNotice, ServicePanel } from "./extras";
 import { ModuleSwitches } from "./modules";
-import { SettingsGroup } from "./panel";
+import { SettingsForm } from "./panel";
 
 /** The sections this person may open, in menu order: those with a field they may see while its module is on. Offers is held back until it ships. */
 const openSections = (data: PageData) => {
@@ -221,50 +221,40 @@ function SectionPage({ data, id }: { data: PageData; id?: string }) {
     section.id === "sharpening" &&
     data.scope === "manager" &&
     !data.equipment.exclusive;
-  const headings = groups.length + (pool ? 1 : 0) > 1;
   return (
     <Shell data={data} active={section.id} title={SECTION_NAMES[section.id]}>
       <Panel>
-        <div className="settings-groups">
-          {groups.map((group) => (
-            <SettingsGroup
-              key={group}
-              data={data}
-              section={SECTION_REGISTRY[section.id]}
-              title={SETTING_GROUP_NAMES[group]}
-              heading={headings}
-              fields={visible.filter((field) => field.group === group)}
-              actions={
-                group === "announcements" && data.access.manager ? (
-                  <ServicePanel
-                    data={data}
-                    channels={channels}
-                    channelId={panelChannel ?? ""}
-                    part="button"
-                  />
-                ) : undefined
-              }
-              below={
-                group === "announcements" ? (
-                  <ServicePanel
-                    data={data}
-                    channels={channels}
-                    channelId={panelChannel ?? ""}
-                    part="list"
-                  />
-                ) : group === "teams" ? (
-                  <LeagueOffNotice />
-                ) : undefined
-              }
-            />
-          ))}
-          {pool && data.scope === "manager" && (
-            <EquipmentPoolGroup
-              data={data}
-              editable={data.access.administrator}
-            />
-          )}
-        </div>
+        <SettingsForm
+          data={data}
+          section={SECTION_REGISTRY[section.id]}
+          title={SECTION_NAMES[section.id]}
+          withPool={pool}
+          groups={groups.map((group) => ({
+            id: group,
+            title: SETTING_GROUP_NAMES[group],
+            fields: visible.filter((field) => field.group === group),
+            actions:
+              group === "announcements" && data.access.manager ? (
+                <ServicePanel
+                  data={data}
+                  channels={channels}
+                  channelId={panelChannel ?? ""}
+                  part="button"
+                />
+              ) : undefined,
+            below:
+              group === "announcements" ? (
+                <ServicePanel
+                  data={data}
+                  channels={channels}
+                  channelId={panelChannel ?? ""}
+                  part="list"
+                />
+              ) : group === "teams" ? (
+                <LeagueOffNotice />
+              ) : undefined,
+          }))}
+        />
       </Panel>
     </Shell>
   );
