@@ -27,6 +27,7 @@ import {
   TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
+  teamOffRefusal,
 } from "./copy";
 import {
   type Access,
@@ -75,7 +76,7 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
-import { TeamLogos } from "./core/team-logos";
+import { parseLogoEmoji, TeamLogos } from "./core/team-logos";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
   TOURS,
@@ -173,6 +174,7 @@ import {
 } from "./protocol";
 import {
   addCalendarDays,
+  leadDays,
   nextDate,
   nextOccurrence,
   parseRepeat,
@@ -218,11 +220,13 @@ import {
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
 import {
   addGame,
+  allow,
   cancelGame,
   deleteGame,
   editGame,
   type GameFilter,
   gamesView,
+  gameWho,
   listGames,
   type NewGame,
   overview,
@@ -274,7 +278,12 @@ import {
   playersView,
 } from "./team/players";
 import { queueClaimOutcomes } from "./team/players-discord";
-import { personOf, readRanking, saveRanking } from "./team/positions";
+import {
+  personOf,
+  positionsPerson,
+  readRanking,
+  saveRanking,
+} from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import { turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
@@ -821,9 +830,7 @@ export class Workshop extends DurableObject<Env> {
   }
   private teamOff(): string | null {
     if (this.enabledModules().has("team")) return null;
-    return teamBroken({ storage: this.ctx.storage })
-      ? `${TEAMS_UNAVAILABLE}.`
-      : `${TEAMS_OFF}.`;
+    return teamOffRefusal(teamBroken({ storage: this.ctx.storage }));
   }
   /** The route asks before a read, so a refusal returns as a value and does not throw across the RPC boundary. */
   async teamRefusal(): Promise<string | null> {
@@ -923,22 +930,13 @@ export class Workshop extends DurableObject<Env> {
   private teamGamesWho(actor: Actor): Who {
     const off = this.teamOff();
     if (off) throw new InputError(off);
-    const sql = this.ctx.storage.sql;
     const settings = this.settings();
-    const person = sql
-      .exec<{ person_id: string }>(
-        "SELECT person_id FROM profiles WHERE discord_id = ?",
-        actor.id,
-      )
-      .toArray()[0]?.person_id;
-    return {
-      access: computeAccess(actor, settings, this.sharpeningOn()),
-      actorId: actor.id,
-      rank: (teamId) =>
-        person
-          ? effectiveRank(sql, settings, person, teamId, actor.roles)
-          : null,
-    };
+    return gameWho(
+      this.ctx.storage.sql,
+      settings,
+      computeAccess(actor, settings, this.sharpeningOn()),
+      actor,
+    );
   }
   /** `/api/team/me`: only the caller's own teams, games and answers. */
   async teamMe(actor: Actor) {
@@ -1215,10 +1213,6 @@ export class Workshop extends DurableObject<Env> {
       const who = this.teamGamesWho(actor);
       const now = Math.floor(Date.now() / 1000);
       const teamId = String(payload.teamId ?? "");
-      const staff = (id: string) =>
-        access.manager ||
-        who.rank(id) === "captain" ||
-        who.rank(id) === "alternate";
       const gameId = String(payload.id ?? "");
       const patch =
         payload.patch &&
@@ -1234,8 +1228,10 @@ export class Workshop extends DurableObject<Env> {
       if (action === "rank-set" || action === "rank-clear")
         writeRank(sql, access, actor, payload);
       else if (action === "positions") {
-        const person = personOf(sql, actor.id);
-        if (!person) throw new InputError("Positions are unavailable.");
+        const person = positionsPerson(sql, {
+          off: this.teamOff(),
+          actorId: actor.id,
+        });
         saveRanking(sql, person, payload.positions, "self", actor.id);
       } else if (action === "thread-check") {
         deny(access.manager, "Only a manager can do this.");
@@ -1273,10 +1269,7 @@ export class Workshop extends DurableObject<Env> {
       else if (action === "post-retry")
         retryGamePost(sql, who, now, gameId, String(payload.key ?? ""));
       else if (action === "settings-team") {
-        deny(
-          staff(teamId),
-          "Only a Captain, an Alternate or a manager can change this.",
-        );
+        allow(who, teamId);
         if (payload.useDefaults === true) clearGameSettings(sql, teamId);
         else saveGameSettings(sql, teamId, patch);
       } else if (action === "settings-defaults") {
@@ -1423,11 +1416,14 @@ export class Workshop extends DurableObject<Env> {
       if (payload.action === "profile-save")
         this.profiles.register(id, payload);
       else if (payload.action === "positions-save") {
-        if (id !== actor.id || !this.enabledModules().has("team"))
-          throw new InputError("Positions are unavailable.");
+        const person = positionsPerson(this.ctx.storage.sql, {
+          off: this.teamOff(),
+          actorId: actor.id,
+          profileId: id,
+        });
         saveRanking(
           this.ctx.storage.sql,
-          personOf(this.ctx.storage.sql, actor.id) ?? "",
+          person,
           payload.positions,
           "self",
           actor.id,
@@ -3389,14 +3385,12 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 5 && custom.startsWith("teams:save:")) {
       this.operator(actor);
       const logo = modalValue(i, "logo")?.value?.trim() ?? "";
-      const emoji = /^<a?:(\w{2,32}):(\d{17,20})>$/.exec(logo);
-      if (logo && !emoji)
-        throw new InputError("Use a custom Discord emoji for the logo.");
+      const emoji = parseLogoEmoji(logo);
       this.profiles.saveTeam({
         id: custom.slice(11) === "new" ? undefined : custom.slice(11),
         name: modalValue(i, "name")?.value,
-        logoEmojiId: emoji?.[2],
-        logoEmojiName: emoji?.[1],
+        logoEmojiId: emoji?.id,
+        logoEmojiName: emoji?.name,
       });
       return this.queue(i, teamsMessage(this.profiles.teams()));
     }
@@ -3853,16 +3847,7 @@ export class Workshop extends DurableObject<Env> {
       if (!isSnowflake(config.channelId))
         throw new InputError("Choose a Discord channel.");
       const days = options.get("post_days_before");
-      if (
-        days !== undefined &&
-        (typeof days !== "number" ||
-          !Number.isInteger(days) ||
-          days < 0 ||
-          days > 60)
-      )
-        throw new InputError(
-          "Choose an announcement lead time from 0 to 60 days.",
-        );
+      if (days !== undefined) leadDays(days);
       config.publishAt =
         days === undefined || days === 0
           ? Math.floor(Date.now() / 1000)
@@ -6055,14 +6040,9 @@ export class Workshop extends DurableObject<Env> {
       );
       if (!isSnowflake(channelId))
         throw new InputError("Choose a Discord channel.");
-      const days = payload.daysBefore ?? settings.announcementDaysBefore;
-      if (
-        typeof days !== "number" ||
-        !Number.isInteger(days) ||
-        days < 0 ||
-        days > 60
-      )
-        throw new InputError("Choose 0–60 days before sharpening.");
+      const days = leadDays(
+        payload.daysBefore ?? settings.announcementDaysBefore,
+      );
       if (payload.repeat && payload.sessions.length !== 1)
         throw new InputError("Choose one starting session to repeat.");
       const configs = payload.sessions.map((entry: Record<string, unknown>) => {

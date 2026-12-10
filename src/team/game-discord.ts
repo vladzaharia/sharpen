@@ -49,6 +49,7 @@ import {
   spotLine,
   testDmMessage,
 } from "./dm-messages";
+import { gameWho } from "./games";
 import { gameSync } from "./league/discord";
 import {
   clashWith,
@@ -203,12 +204,12 @@ export function standing(
   const personId = personOf(sql, actor.id);
   if (!personId) return undefined;
   const roles = rankRoles(context.core);
+  const { rank } = gameWho(sql, roles, context.access, actor);
   return {
     personId,
     who: {
       personId,
-      rank: (teamId) =>
-        effectiveRank(sql, roles, personId, teamId, actor.roles),
+      rank,
       onTeam: (teamId, id) => effectiveRank(sql, roles, id, teamId) !== null,
     },
   };

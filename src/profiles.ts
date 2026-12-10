@@ -1,5 +1,5 @@
 import { WALK_IN } from "./copy";
-import { TeamLogos } from "./core/team-logos";
+import { logoEmoji, TeamLogos } from "./core/team-logos";
 import { HOLLOW_CATALOG } from "./hollows";
 import { InputError } from "./model";
 import { avatarHash, isSnowflake } from "./protocol";
@@ -259,8 +259,7 @@ export class Profiles {
     if (!validUuid(id)) throw new InputError("Choose a valid team.");
     const logo = input.logoEmojiId || null;
     const logoName = logo ? text(input.logoEmojiName || "team", 32) : null;
-    if (logo && (!isSnowflake(logo) || !/^\w{2,32}$/.test(logoName ?? "")))
-      throw new InputError("Choose a custom Discord emoji.");
+    if (logo) logoEmoji(logo, logoName);
     if (
       this.teams().some(
         (t) =>
