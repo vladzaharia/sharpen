@@ -1,4 +1,8 @@
+import type { Pack } from "../../src/stick-puck/types";
+
 export type Fixture = {
+  /** A system no registered pack uses yet: a pack of fixture rinks that use it, in place of Seattle. */
+  pack?: Pack;
   body: () => string;
   /** Payloads the system could change into, each of which must be refused. */
   reshaped: Record<string, () => string>;
