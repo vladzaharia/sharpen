@@ -508,6 +508,46 @@ describe("an op that may have reached the server", () => {
   });
 });
 
+describe("two tabs on one device", () => {
+  it("never loses a mark when the other tab sent the op it was about to rewrite", async () => {
+    const g = await seedGame();
+    const store = memoryStore();
+    const a = device(g, { store });
+    const b = device(g, { store });
+    await a.tap("me", "here", { settles: true });
+    // The other tab does not know a settle window is open, and sends it.
+    await b.queue.replay();
+    await vi.waitFor(() => expect(b.posted).toHaveLength(1));
+    await vi.waitFor(() => expect(b.queue.ops()).toEqual([]));
+    await a.tap("me", "late", { settles: true });
+    // The mark is a new op, not a rewrite of one that is gone.
+    expect(bodies(await store.list("cycle")).map((p) => p.status)).toEqual([
+      "late",
+    ]);
+    expect(a.queue.rewritable(a.queue.ops()[0]?.opId ?? "")).toBe(true);
+  });
+});
+
+describe("a write that is not a mark", () => {
+  it("goes behind a waiting mark once that is flushed", async () => {
+    const g = await seedGame();
+    const d = device(g);
+    await d.tap("me", "here", { settles: true });
+    // sendInOrder flushes first, then queues the write.
+    d.settle.flush();
+    await d.queue.enqueue({
+      action: "attendance-mark",
+      gameId: g,
+      personId: "alt",
+      status: "late",
+      expectedVersion: null,
+      deviceAt: d.clock.now,
+    });
+    await vi.waitFor(() => expect(d.posted).toHaveLength(2));
+    expect(d.posted.map((p) => p.status)).toEqual(["here", "late"]);
+  });
+});
+
 describe("a conflict mid-cycle", () => {
   it("holds the latest value for review and blocks the row", async () => {
     const g = await seedGame();

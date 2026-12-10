@@ -503,7 +503,7 @@ function Rows({
                 <small>{[position, note].filter(Boolean).join(" · ")}</small>
               )}
               <span className="sr-only" id={noteId}>
-                {exception ?? (waiting ? "not saved yet" : "saved")}
+                {exception ?? (waiting ? "To send" : "saved")}
               </span>
             </div>
             {exception ? (

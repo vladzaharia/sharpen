@@ -497,6 +497,7 @@ function GameScreen({ id }: { id: string }) {
   /** Rebuild, Publish and Update go out in turn behind every change queued before them. */
   const sendInOrder = useCallback(
     async (payload: RosterPayload | GamePayload) => {
+      settle.flush();
       try {
         return await queue.send(
           stampMark(
@@ -512,7 +513,7 @@ function GameScreen({ id }: { id: string }) {
         return undefined;
       }
     },
-    [client, guild, queue],
+    [client, guild, queue, settle],
   );
 
   const exit = {

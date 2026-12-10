@@ -177,12 +177,30 @@ export function createQueue<R>(deps: QueueDeps<R>) {
 
   const canSend = () => !disposed && deps.online() && (deps.ready?.() ?? true);
 
+  /** One sender per queue name across tabs, where the browser has locks. */
+  const exclusive = <T>(run: () => Promise<T>): Promise<T> => {
+    const locks = (
+      globalThis as {
+        navigator?: {
+          locks?: {
+            request<T>(name: string, run: () => Promise<T>): Promise<T>;
+          };
+        };
+      }
+    ).navigator?.locks;
+    return locks ? locks.request(`queue:${name}`, run) : run();
+  };
+
   async function replay(): Promise<void> {
     if (running) {
       again = true;
       return;
     }
     running = true;
+    await exclusive(drain);
+  }
+
+  async function drain(): Promise<void> {
     deps.clearTimer(timer);
     try {
       do {
@@ -315,12 +333,22 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     /** True while a rewrite of this operation cannot be lost: made here and never sent. */
     rewritable: (opId: string) => mine.has(opId) && !attempted.has(opId),
     /** Rewrites a queued operation in place (its id and position stay). */
-    async update(op: Op) {
+    /** False when the operation is gone from the store (another tab sent it): nothing was rewritten. */
+    async update(op: Op): Promise<boolean> {
       edited.set(op.opId, op);
       stored = stored.map((item) => (item.opId === op.opId ? op : item));
       adding = adding.map((item) => (item.opId === op.opId ? op : item));
       emit();
-      await write(() => store.update(name, op));
+      const kept = await write(async () => {
+        await store.update(name, op);
+        return (await store.list(name)).some((item) => item.opId === op.opId);
+      });
+      if (!kept) {
+        edited.delete(op.opId);
+        mine.delete(op.opId);
+        await pending().catch(() => undefined);
+      }
+      return kept;
     },
     /** Removes these operations; one already on the wire is still answered under its own id. */
     async remove(opIds: string[]) {

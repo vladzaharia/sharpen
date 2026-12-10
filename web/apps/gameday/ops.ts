@@ -302,7 +302,7 @@ export async function submitOp(
     queue: {
       ops(): Op[];
       rewritable(opId: string): boolean;
-      update(op: Op): Promise<void>;
+      update(op: Op): Promise<boolean>;
       enqueue(payload: object, opId?: string): Promise<Op>;
       replay(): Promise<void>;
     };
@@ -325,9 +325,12 @@ export async function submitOp(
   if (merged) {
     if (settles) settle.hold(merged.opId);
     else settle.release(merged.opId);
-    await queue.update(merged);
-    if (!settles) await queue.replay();
-    return;
+    if (await queue.update(merged)) {
+      if (!settles) await queue.replay();
+      return;
+    }
+    // Another tab sent that operation first; this mark goes in as a new one.
+    settle.release(merged.opId);
   }
   const opId = deps.newId();
   if (settles) settle.hold(opId);
@@ -1214,7 +1217,7 @@ const rowKey = (gameId: string, personId: string) => `${gameId}:${personId}`;
 export function gamedayWiring(deps: {
   game(gameId: string): Game | undefined;
   setGame(gameId: string, update: (game: Game) => Game): void;
-  queue(): { ops(): Op[]; update(op: Op): Promise<void> } | undefined;
+  queue(): { ops(): Op[]; update(op: Op): Promise<unknown> } | undefined;
   /** Rows in conflict; `conflicts` below keeps it in step with the review store. */
   conflicted: Set<string>;
   saveConflict(record: Op): Promise<void>;

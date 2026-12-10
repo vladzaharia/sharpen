@@ -231,7 +231,7 @@ export async function run(h, size) {
     const note = await disc(t.page, "Kim Lee").getAttribute("aria-describedby");
     assert.equal(
       (await t.page.locator(`[id="${note}"]`).textContent()).trim(),
-      "not saved yet",
+      "To send",
     );
     assert.match(
       await disc(t.page, "Kim Lee").getAttribute("aria-label"),
