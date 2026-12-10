@@ -255,6 +255,7 @@ export type EditableGame = {
   date: string;
   time: string;
   rink: string;
+  lockerRoom: string;
   opponent: string;
   /** The opponent is a server team: its name is not edited here. */
   opponentIsTeam: boolean;
@@ -286,6 +287,8 @@ export function EditGameForm({
     if (text(form, "date") !== game.date) patch.date = text(form, "date");
     if (text(form, "time") !== game.time) patch.time = text(form, "time");
     if (text(form, "rink") !== game.rink) patch.rink = text(form, "rink");
+    if (text(form, "lockerRoom") !== game.lockerRoom)
+      patch.lockerRoom = text(form, "lockerRoom");
     if (form.has("opponent") && text(form, "opponent") !== game.opponent)
       patch.opponent = text(form, "opponent");
     if (text(form, "minutes") && Number(text(form, "minutes")) !== game.minutes)
@@ -342,6 +345,13 @@ export function EditGameForm({
         </Field>
         <Field label="Rink">
           <input name="rink" maxLength={80} defaultValue={game.rink} />
+        </Field>
+        <Field label="Locker room">
+          <input
+            name="lockerRoom"
+            maxLength={80}
+            defaultValue={game.lockerRoom}
+          />
         </Field>
         {!game.opponentIsTeam && kind !== "practice" && (
           <Field label="Opponent">

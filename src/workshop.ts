@@ -2970,6 +2970,30 @@ export class Workshop extends DurableObject<Env> {
               )
               .toArray()[0]?.message ?? notice.message;
         }
+        // A notice that edits a sent DM goes to that message, never as a new one.
+        const target = notice.team
+          ? notice.module.noticeEdit?.({ storage: this.ctx.storage }, notice.id)
+          : undefined;
+        if (target === "drop") {
+          drop();
+          continue;
+        }
+        if (target) {
+          await discordRequest(
+            "PATCH",
+            `/channels/${target.channelId}/messages/${target.messageId}`,
+            JSON.parse(notice.message),
+            this.env.DISCORD_BOT_TOKEN,
+          );
+          drop();
+          notice.module.noticeSent?.(
+            { storage: this.ctx.storage },
+            notice.id,
+            notice.user_id,
+            target,
+          );
+          continue;
+        }
         const carried = notice.team
           ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
           : undefined;
@@ -3023,6 +3047,13 @@ export class Workshop extends DurableObject<Env> {
         );
         drop();
         done();
+        if (notice.team && sent?.id && channelId)
+          notice.module.noticeSent?.(
+            { storage: this.ctx.storage },
+            notice.id,
+            notice.user_id,
+            { channelId, messageId: sent.id },
+          );
         // Discord accepted a DM: the person can be reached, whatever was marked before.
         if (notice.team)
           sql.exec(
@@ -3041,7 +3072,12 @@ export class Workshop extends DurableObject<Env> {
           );
         }
       } catch (error) {
-        if (error instanceof DiscordError && error.status === 403)
+        // An edit that Discord refuses says nothing about whether new DMs reach the person.
+        if (
+          error instanceof DiscordError &&
+          error.status === 403 &&
+          !/:gdedit:/.test(notice.id)
+        )
           sql.exec(
             "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",
             notice.user_id,
