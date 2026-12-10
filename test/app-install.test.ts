@@ -1,0 +1,169 @@
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { appManifest } from "../src/app-install";
+import { APPS } from "../src/core/apps";
+
+const get = (path: string) => SELF.fetch(`https://sharpen.example${path}`);
+const manifest = async (id: string) =>
+  (await (await get(`/apps/${id}/manifest.webmanifest`)).json()) as ReturnType<
+    typeof appManifest
+  >;
+
+describe("app manifests", () => {
+  it("serves each app its own manifest without sign-in", async () => {
+    const response = await get("/apps/gameday/manifest.webmanifest");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(
+      "application/manifest+json",
+    );
+    expect(response.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(await response.json()).toEqual({
+      id: "/apps/gameday",
+      name: "Game Day",
+      short_name: "Game Day",
+      start_url: "/apps/gameday",
+      scope: "/apps/gameday",
+      display: "standalone",
+      theme_color: "#0f161c",
+      background_color: "#0f161c",
+      icons: [
+        {
+          src: "/app-icons/gameday/192.png",
+          sizes: "192x192",
+          type: "image/png",
+          purpose: "any",
+        },
+        {
+          src: "/app-icons/gameday/512.png",
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "any",
+        },
+        {
+          src: "/app-icons/gameday/512-maskable.png",
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "maskable",
+        },
+      ],
+    });
+    const other = await manifest("sharpening");
+    expect(other.name).toBe("Sharpening");
+    expect(other.icons[0]?.src).toBe("/app-icons/sharpening/192.png");
+  });
+
+  it("answers 404 for an unknown app", async () => {
+    expect((await get("/apps/nope/manifest.webmanifest")).status).toBe(404);
+  });
+
+  it("scopes each app to contain its own start_url and not another's", () => {
+    for (const app of APPS) {
+      const own = appManifest(app);
+      expect(own.start_url.startsWith(own.scope)).toBe(true);
+      for (const rival of APPS.filter(({ id }) => id !== app.id)) {
+        const { start_url } = appManifest(rival);
+        expect(
+          start_url === own.scope || start_url.startsWith(`${own.scope}/`),
+        ).toBe(false);
+      }
+    }
+  });
+});
+
+describe("app document head", () => {
+  it.each([
+    "/apps/gameday",
+    "/apps/gameday/abc",
+    "/apps/gameday/team/players?team=x",
+  ])("%s carries the Game Day head", async (path) => {
+    const response = await get(path);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    const html = await response.text();
+    expect(html).toContain(
+      '<link rel="manifest" href="/apps/gameday/manifest.webmanifest">',
+    );
+    expect(html).toContain(
+      '<link rel="apple-touch-icon" sizes="180x180" href="/app-icons/gameday/180.png">',
+    );
+    expect(html).toContain(
+      '<meta name="apple-mobile-web-app-title" content="Game Day">',
+    );
+    expect(html).toContain(
+      '<meta name="mobile-web-app-capable" content="yes">',
+    );
+    expect(html).toContain(
+      '<meta name="apple-mobile-web-app-capable" content="yes">',
+    );
+    expect(html).toContain(
+      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+    );
+    expect(html).toContain("<title>Game Day</title>");
+  });
+
+  it("carries the Sharpening head under its own route", async () => {
+    const html = await (await get("/apps/sharpening")).text();
+    expect(html).toContain("/apps/sharpening/manifest.webmanifest");
+    expect(html).not.toContain("/apps/gameday/");
+  });
+
+  it.each(["/", "/dashboard", "/apps"])(
+    "%s has no manifest link",
+    async (path) => {
+      const response = await get(path);
+      expect(await response.text()).not.toContain('rel="manifest"');
+    },
+  );
+
+  it.each(APPS.map(({ id }) => id))(
+    "every icon the %s manifest and head list is a file in public/",
+    async (id) => {
+      const files = new Set(
+        Object.keys(
+          (
+            import.meta as unknown as {
+              glob(pattern: string): Record<string, unknown>;
+            }
+          ).glob("../public/app-icons/*/*.png"),
+        ).map((path) => path.replace("../public", "")),
+      );
+      const listed = (await manifest(id)).icons.map(({ src }) => src);
+      const html = await (await get(`/apps/${id}`)).text();
+      const touch = /rel="apple-touch-icon"[^>]*href="([^"]+)"/.exec(html)?.[1];
+      expect(touch).toBeDefined();
+      for (const src of [...listed, touch as string])
+        expect(files.has(src), src).toBe(true);
+    },
+  );
+
+  it("keeps the manifest's own cache lifetime", async () => {
+    const response = await get("/apps/gameday/manifest.webmanifest");
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=3600");
+  });
+
+  it.each(["/apps/gameday", "/apps/gameday/team/players", "/apps/sharpening"])(
+    "%s returns there after sign-in",
+    async (path) => {
+      const next = encodeURIComponent(path);
+      const signin = await get(`/signin?next=${next}`);
+      expect(await signin.text()).toContain(
+        `href="/auth/discord?next=${next}"`,
+      );
+      const begin = await SELF.fetch(
+        `https://sharpen.example/auth/discord?next=${next}`,
+        { redirect: "manual" },
+      );
+      const state = new URL(
+        begin.headers.get("Location") ?? "",
+      ).searchParams.get("state");
+      const cancelled = await SELF.fetch(
+        `https://sharpen.example/auth/callback?state=${state}`,
+        {
+          headers: {
+            Cookie: begin.headers.get("Set-Cookie")?.split(";")[0] ?? "",
+          },
+        },
+      );
+      expect(await cancelled.text()).toContain(`next=${next}`);
+    },
+  );
+});
