@@ -503,6 +503,9 @@
   .check-row {
     min-block-size: var(--control-height);
   }
+  .check-row-nested {
+    padding-inline-start: var(--space);
+  }
 
   /* Field: label, control, optional suffix and inline error. */
   .field {
@@ -4510,6 +4513,9 @@
     }
     .site-foot nav a {
       justify-content: flex-start;
+    }
+  }
+}
 
 /* Setup: the steps of a new server */
 @layer features {
