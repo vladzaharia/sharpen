@@ -206,6 +206,21 @@ html[data-motion=on] .scene.done .s-dark{animation:sc-dawn .7s steps(3,jump-none
 html[data-motion=on] .scene.done .s-pl{animation:sc-sit .55s var(--land) both;animation-delay:calc(var(--i) * 110ms + 1.4s)}
 html[data-motion=on] .scene.done .s-gk{animation-delay:2.75s}
 @keyframes sc-sit{from{opacity:0;transform:translateY(-34px)}}
+.s-said-maybe,.s-pills-before,.s-buzz-lines,.s-tap{opacity:0}
+.ready [data-scene="phone"]:not(.done) .s-note{opacity:0}
+.ready [data-scene="phone"]:not(.done) .s-said-maybe,.ready [data-scene="phone"]:not(.done) .s-pills-before{opacity:1}
+.ready [data-scene="phone"]:not(.done) .s-said-in,.ready [data-scene="phone"]:not(.done) .s-pills-after{opacity:0}
+html[data-motion=on] .scene.done .s-note{animation:sc-arrive .6s var(--glide) .35s both}
+@keyframes sc-arrive{from{opacity:0;transform:translateY(-22px)}}
+html[data-motion=on] .scene.done .s-handset{animation:sc-buzz .5s linear .35s}
+@keyframes sc-buzz{0%,100%{transform:none}10%,50%,90%{transform:translateX(-3px)}30%,70%{transform:translateX(3px)}}
+html[data-motion=on] .scene.done .s-buzz-lines{animation:sc-flash .6s steps(2,jump-none) .35s}
+@keyframes sc-flash{0%,100%{opacity:0}20%,80%{opacity:1}}
+html[data-motion=on] .scene.done .s-said-maybe,html[data-motion=on] .scene.done .s-pills-before{animation:sc-out .2s ease 1.9s both}
+html[data-motion=on] .scene.done .s-said-in,html[data-motion=on] .scene.done .s-pills-after{animation:sc-on .2s ease 1.9s both}
+.s-tap{transform-box:fill-box;transform-origin:center}
+html[data-motion=on] .scene.done .s-tap{animation:sc-tap .5s ease-out 1.7s}
+@keyframes sc-tap{0%{opacity:.55;transform:scale(.4)}100%{opacity:0;transform:scale(1.5)}}
 /* end scenes */
 
 /* Discord drawings */
@@ -950,28 +965,38 @@ main{overflow-x:clip}
           <h3>Nudges by DM</h3>
           <p>Two days out, everyone who hasn't answered, and every Maybe still dangling, gets a DM with the same buttons, unless they turned reminders down. A Captain can send it sooner from Manage game.</p>
         </div>
-        <figure class="fig arrive" data-once role="img" aria-label="A direct message from Sharpen to Pip: Ice Owls vs Northshore. You said Maybe. Game Thursday, December 17, 2026 at 9:30 PM, in 2 days, at Kirkland, Rink 2, locker room 3, dark jersey, with In, Maybe, Out, Note, My games and Reminders buttons.">
-          <div class="dc">
-            <div class="dc-head"><svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
-            <div class="dc-body">
-              <p class="divider unread">December 15, 2026<span class="newp">New</span></p>
-              <div class="msg">
-                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
-                <div class="mb">
-                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/15/2026 9:30 PM</span></p>
-                  <div class="card">
-                    <p class="title">Ice Owls vs Northshore</p>
-                    <p>{{e:answer_maybe}} You said Maybe</p>
-                    <p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 2 days</p>
-                    <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jersey</span></p>
-                    <div class="btns"><span class="btn">{{e:answer_in}}In</span><span class="btn blurple">{{e:answer_maybe}}Maybe</span><span class="btn">{{e:answer_out}}Out</span><span class="btn">{{e:note}}Note</span></div>
-                    <div class="btns"><span class="btn">{{e:game}}My games</span><span class="btn">{{e:reminder}}Reminders</span></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </figure>
+        <figure class="fig scene" data-scene="phone" data-once>
+          <div role="img" aria-label="A phone on a locker stall shelf buzzes with a DM from Sharpen for the Northshore game. It says You said Maybe; the In button is tapped and it changes to You said In."><svg class="scene-svg" viewBox="0 0 480 320" aria-hidden="true" focusable="false">
+<rect width="480" height="252" fill="#DCE3E5"/>
+<path d="M64 0v252M144 0v252M336 0v252M416 0v252" stroke="#C5CFD2" stroke-width="2"/>
+<rect width="24" height="320" fill="#2C353F"/><rect x="456" width="24" height="320" fill="#2C353F"/>
+<rect x="24" y="250" width="432" height="12" fill="#46515C"/>
+<rect x="24" y="262" width="432" height="58" fill="#1F262E"/>
+<path d="M24 274H456" stroke="#2C353F" stroke-width="2"/>
+<rect x="66" y="230" width="58" height="20" rx="5" fill="#0F161C"/><path d="M70 235h50" stroke="#2C353F" stroke-width="2"/>
+<circle cx="382" cy="226" r="24" fill="#0F161C"/><circle cx="382" cy="226" r="13" fill="#2C353F"/><circle cx="382" cy="226" r="8" fill="#8E9AA5"/>
+<g class="s-buzz-lines" fill="none" stroke="#8E9AA5" stroke-width="3" stroke-linecap="round"><path d="M120 88q-10 20 0 40M106 78q-16 30 0 60"/><path d="M360 88q10 20 0 40M374 78q16 30 0 60"/></g>
+<g class="s-handset">
+<rect x="130" y="14" width="220" height="236" rx="18" fill="#1F262E"/>
+<rect x="138" y="24" width="204" height="218" rx="10" fill="#0F161C"/>
+<rect x="224" y="30" width="32" height="6" rx="3" fill="#1F262E"/>
+<text x="240" y="72" class="s-ps" font-size="18" text-anchor="middle" fill="#8E9AA5">9:30 PM</text>
+<g class="s-note">
+<rect x="146" y="82" width="188" height="146" rx="6" fill="#2C353F"/>
+<rect x="146" y="82" width="4" height="146" fill="#169B88"/>
+<circle cx="168" cy="102" r="11" fill="#0F161C"/><svg x="161.5" y="95.5" width="13" height="13" viewBox="0 0 15 15"><use href="#sharpen-mark"/></svg>
+<text x="186" y="109" class="s-ps" font-size="18" fill="#F2F5F4">Sharpen</text>
+<text x="160" y="138" class="s-ps" font-size="18" fill="#F2F5F4">vs Northshore</text>
+<g class="s-said-maybe"><circle cx="166" cy="162" r="6" fill="#F3B642"/><path d="M166 156a6 6 0 0 0 0 12z" fill="#2C353F"/><text x="180" y="168" class="s-pt" font-size="18" fill="#C3CCD3">You said Maybe</text></g>
+<g class="s-said-in"><circle cx="166" cy="162" r="6" fill="#169B88"/><path d="M163 162l2.4 2.4 4-4.6" fill="none" stroke="#0F161C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><text x="180" y="168" class="s-pt" font-size="18" fill="#C3CCD3">You said In</text></g>
+<g class="s-pills-before"><rect x="156" y="182" width="44" height="36" rx="5" fill="#46515C"/><rect x="204" y="182" width="72" height="36" rx="5" fill="#F3B642"/><rect x="280" y="182" width="42" height="36" rx="5" fill="#46515C"/>
+<text x="178" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#F2F5F4">In</text><text x="240" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#0F161C">Maybe</text><text x="301" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#F2F5F4">Out</text></g>
+<g class="s-pills-after"><rect x="156" y="182" width="44" height="36" rx="5" fill="#169B88"/><rect x="204" y="182" width="72" height="36" rx="5" fill="#46515C"/><rect x="280" y="182" width="42" height="36" rx="5" fill="#46515C"/>
+<text x="178" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#0F161C">In</text><text x="240" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#F2F5F4">Maybe</text><text x="301" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#F2F5F4">Out</text></g>
+<circle class="s-tap" cx="178" cy="200" r="22" fill="#F2F5F4"/>
+</g></g>
+</svg></div>
+          </figure>
       </li>
 
       <li class="step">
