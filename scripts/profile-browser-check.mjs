@@ -2789,7 +2789,7 @@ try {
     // A scrimmage with a score and no league result: Edit result sends the score as the app does.
     // Under the digits: the outcome the digits do not say, and Unofficial only because the shared isUnofficial says so.
     await page
-      .locator(".game-summary", { hasText: /Lost\s*Unofficial/ })
+      .locator(".game-summary", { hasText: /Lost · Unofficial/ })
       .waitFor();
     assert.equal(await page.getByText("Lost 1–3").count(), 0);
     assert.equal(

@@ -381,7 +381,7 @@ export function GameSummary({
               {data.resultInfo.score?.outcome}
               {data.resultInfo.score?.unofficial && (
                 <>
-                  {data.resultInfo.score.outcome ? " " : ""}
+                  {data.resultInfo.score.outcome ? " · " : ""}
                   <span className="muted">Unofficial</span>
                 </>
               )}
