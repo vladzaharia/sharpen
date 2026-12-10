@@ -25,6 +25,7 @@
     "../test/gameday-steps.test.ts",
     "../test/gameday-dock.test.ts",
     "../test/settings-fields.test.ts",
+    "../test/client-hosts.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []

@@ -40,6 +40,7 @@ const ALL = new Set<HostRole>([
   "sharpening",
 ]);
 
+const urlOf = (v: string | URL | undefined) => new URL(v as string | URL);
 const at = (host: string, path: string) => new URL(`https://${host}${path}`);
 
 describe("client host rewrite", () => {
@@ -57,12 +58,12 @@ describe("client host rewrite", () => {
     for (const path of PATHS) {
       if (path.startsWith("/apps/gameday")) continue;
       const url = at("sharpen.here", `${path}?a=1#h`);
-      expect(rewrite?.input?.({ url })?.href, path).toBe(url.href);
+      expect(urlOf(rewrite?.input?.({ url })).href, path).toBe(url.href);
     }
     const apex = hostRewrite(at("sharpen.here", "/"), false, ALL);
     for (const path of PATHS) {
       const url = at("sharpen.here", `${path}?a=1`);
-      expect(apex?.input?.({ url })?.href, path).toBe(url.href);
+      expect(urlOf(apex?.input?.({ url })).href, path).toBe(url.href);
     }
   });
 
@@ -73,15 +74,15 @@ describe("client host rewrite", () => {
       GAMEDAY_OWNS,
     );
     const input = (host: string, path: string) =>
-      rewrite?.input?.({ url: at(host, path) });
-    expect(input("gameday.sharpen.here", "/?guild=1")?.pathname).toBe(
+      urlOf(rewrite?.input?.({ url: at(host, path) }));
+    expect(input("gameday.sharpen.here", "/?guild=1").pathname).toBe(
       "/apps/gameday",
     );
-    expect(input("gameday.sharpen.here", `/${GAME}`)?.pathname).toBe(
+    expect(input("gameday.sharpen.here", `/${GAME}`).pathname).toBe(
       `/apps/gameday/${GAME}`,
     );
     const output = (path: string) =>
-      rewrite?.output?.({ url: at("gameday.sharpen.here", path) }).href;
+      urlOf(rewrite?.output?.({ url: at("gameday.sharpen.here", path) })).href;
     expect(output("/apps/gameday?guild=1")).toBe(
       "https://gameday.sharpen.here/?guild=1",
     );
@@ -101,8 +102,8 @@ describe("client host rewrite", () => {
       const rewrite = hostRewrite(at("sharpen.here", "/"), false, ALL);
       const out = rewrite?.output?.({ url: at("sharpen.here", path) });
       expect(out).toBeDefined();
-      const back = rewrite?.input?.({ url: out as URL });
-      expect(back?.pathname, path).toBe(path);
+      const back = urlOf(rewrite?.input?.({ url: urlOf(out) }));
+      expect(back.pathname, path).toBe(path);
     }
   });
 });

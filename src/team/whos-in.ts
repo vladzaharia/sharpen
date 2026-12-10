@@ -109,7 +109,7 @@ export type WhosIn = {
   };
   groups: { key: GroupKey; rows: WhosInRow[] }[];
   /** No goalie is in: the Maybe goalie, if there is one. */
-  gap: { maybe: string | null } | null;
+  gap: { maybe: string | null; maybeName: string | null } | null;
   /** The duties someone holds, in the fixed duty order; empty while duties are off or none is held, and for a viewer who is not on the team. */
   duties: { duty: string; personId: string; name: string }[];
   /** The viewer is not on the team: counts only, no names. */
@@ -261,7 +261,13 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
         }),
     gap:
       wanted > 0 && header.goalies === 0
-        ? { maybe: viewerIsSub ? null : maybeGoalie }
+        ? {
+            maybe: viewerIsSub ? null : maybeGoalie,
+            maybeName:
+              viewerIsSub || !maybeGoalie
+                ? null
+                : (names.get(maybeGoalie)?.name ?? "Player"),
+          }
         : null,
     duties: viewerIsSub
       ? []

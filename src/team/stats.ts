@@ -62,6 +62,7 @@ export type Leaders = {
     games: number;
     saves: number;
     savePct: string | null;
+    shutouts: number;
   }[];
 };
 
@@ -74,6 +75,16 @@ export type LastGame = {
   goals: number;
   assists: number;
   points: number;
+  saves: number;
+  goalsAgainst: number;
+};
+
+export type GameLine = {
+  goalie: boolean;
+  goals: number;
+  assists: number;
+  points: number;
+  pim: number;
   saves: number;
   goalsAgainst: number;
 };
@@ -282,9 +293,19 @@ export function gameStats(
 export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
   const [season, seasonArgs] = seasonClause(seasonId);
   const rows = sql
-    .exec<SheetRow & { person_id: string; game_ref: string }>(
+    .exec<
+      SheetRow & {
+        person_id: string;
+        game_ref: string;
+        goals_against: number | null;
+        goalies_in_game: number;
+      }
+    >(
       `SELECT pl.person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
-         gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.game_ref
+         gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.game_ref, gps.goals_against,
+         (SELECT COUNT(*) FROM game_player_stats o WHERE o.provider = gps.provider AND o.league_ref = gps.league_ref
+            AND o.game_ref = gps.game_ref AND o.league_team_ref = gps.league_team_ref AND o.goalie = 1
+            AND (COALESCE(o.shots_against, 0) > 0 OR COALESCE(o.minutes, '') GLOB '*[1-9]*')) AS goalies_in_game
        ${LINES}
        WHERE g.team_id = ? AND pl.person_id IS NOT NULL${season}`,
       teamId,
@@ -305,10 +326,13 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
           games: 0,
           saves: 0,
           savePct: null,
+          shutouts: 0,
         },
         shots: 0,
       };
       held.row.games += 1;
+      if (row.goalies_in_game === 1 && row.goals_against === 0)
+        held.row.shutouts += 1;
       held.row.saves += row.saves ?? 0;
       held.shots += row.shots_against ?? 0;
       held.row.savePct = savePct(held.row.saves, held.shots);
@@ -377,4 +401,41 @@ export function lastGames(sql: Sql, personId: string, n = 5): LastGame[] {
       saves: row.saves ?? 0,
       goalsAgainst: row.goals_against ?? 0,
     }));
+}
+
+/** A person's own sheet line in each of these games, for the Player app's rows; penalty minutes are theirs. A game without a line is left out. */
+export function gameLines(
+  sql: Sql,
+  personId: string,
+  gameIds: readonly string[],
+): Map<string, GameLine> {
+  const lines = new Map<string, GameLine>();
+  if (gameIds.length === 0) return lines;
+  for (const row of sql
+    .exec<{
+      id: string;
+      in_goal: number;
+      goals: number | null;
+      assists: number | null;
+      pim: number | null;
+      saves: number | null;
+      goals_against: number | null;
+    }>(
+      `SELECT g.id, ${IN_GOAL} AS in_goal, gps.goals, gps.assists, gps.pim, gps.saves, gps.goals_against
+       ${LINES}
+       WHERE pl.person_id = ? AND g.id IN (${gameIds.map(() => "?").join(",")})`,
+      personId,
+      ...gameIds,
+    )
+    .toArray())
+    lines.set(row.id, {
+      goalie: row.in_goal === 1,
+      goals: row.goals ?? 0,
+      assists: row.assists ?? 0,
+      points: (row.goals ?? 0) + (row.assists ?? 0),
+      pim: row.pim ?? 0,
+      saves: row.saves ?? 0,
+      goalsAgainst: row.goals_against ?? 0,
+    });
+  return lines;
 }

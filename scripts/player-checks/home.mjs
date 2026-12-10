@@ -1,0 +1,357 @@
+import assert from "node:assert/strict";
+import { fixtureMedia } from "../browser-media.mjs";
+import {
+  actionDone,
+  mockPlayer,
+  PINNED_NOW,
+  playerUrl,
+  settle,
+  sharpeningPayload,
+} from "./fixture.mjs";
+
+const widths = [390, 820, 1440];
+const heights = { 390: 844, 820: 1180, 1440: 900 };
+
+// bypassCSP: the preview is a Vite dev server, which injects imported CSS as style elements the page policy refuses.
+// Toasts sit over the controls on a phone; take them off the page before the next click.
+async function clearToasts(page) {
+  await page.evaluate(() => {
+    for (const title of document.querySelectorAll(".toast-title"))
+      title.closest("[data-base-ui-portal]")?.remove();
+  });
+}
+
+async function open(browser, origin, width, initial) {
+  const context = await browser.newContext({
+    bypassCSP: true,
+    viewport: { width, height: heights[width] },
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  const state = await mockPlayer(page, origin, initial);
+  state.sharpening ??= sharpeningPayload(state.now);
+  return { page, state, context };
+}
+
+const secondsIn = (text) =>
+  text
+    .match(/(\d+(?::\d\d)+)/)[1]
+    .split(":")
+    .reduce((total, part) => total * 60 + Number(part), 0);
+
+/** The countdown ticks: read it, then wait on the text changing to a smaller reading. */
+async function assertCountdownRuns(page, label) {
+  const line = page.locator(".player-until", { hasText: "Puck drop in" });
+  const before = secondsIn(await line.textContent());
+  assert.ok(before > 0, `${label}: countdown starts above zero`);
+  await page.waitForFunction(
+    ({ before }) => {
+      const text = document.querySelector(".player-until")?.textContent ?? "";
+      const match = text.match(/(\d+(?::\d\d)+)/);
+      return (
+        match !== null &&
+        match[1].split(":").reduce((t, p) => t * 60 + Number(p), 0) < before
+      );
+    },
+    { before },
+  );
+}
+
+/** A device clock hours off the server's: the countdown follows the server's instant, so it still reads about 3:45. */
+async function assertOffsetCountdown(openPage, label) {
+  for (const hours of [3, -5]) {
+    const { page, context } = await openPage(hours * 3600 * 1000);
+    const left = secondsIn(
+      await page
+        .locator(".player-until", { hasText: "Puck drop in" })
+        .textContent(),
+    );
+    assert.ok(
+      left > 3 * 3600 + 40 * 60 && left <= 3 * 3600 + 45 * 60,
+      `${label}: device ${hours}h off, countdown read ${left}s`,
+    );
+    await context.close();
+  }
+}
+
+const noOverflow = async (page, label) =>
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    `${label}: wider than the viewport`,
+  );
+
+export default async function ({ browser, origin, output }) {
+  // Every state at phone, tablet and desktop.
+  const states = [
+    ["far", {}],
+    ["week", {}],
+    ["day", {}],
+    ["started", {}],
+    ["final", {}],
+    ["quiet", {}],
+    ["empty", { empty: true }],
+    ["loading", { slow: 4000 }],
+    ["failure", { homeFail: true }],
+  ];
+  for (const width of widths)
+    for (const [name, initial] of states) {
+      const { page, context } = await open(browser, origin, width, {
+        scenario: name,
+        ...initial,
+      });
+      await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+      if (name === "loading") await page.locator(".player-loading").waitFor();
+      else if (name === "failure")
+        await page.getByRole("button", { name: /try again|retry/i }).waitFor();
+      else if (name === "empty")
+        await page.getByText("No games yet.").waitFor();
+      else
+        await page
+          .locator(".player-page ul.player-rows, .player-ice, .player-final")
+          .first()
+          .waitFor();
+      await settle(page);
+      await noOverflow(page, `home ${name} ${width}`);
+      const logos = await page
+        .locator('img[src="/brand/four-reverse.svg"]')
+        .evaluateAll(
+          (all) =>
+            all.filter((img) => {
+              const box = img.getBoundingClientRect();
+              return (
+                box.width > 0 && getComputedStyle(img).visibility !== "hidden"
+              );
+            }).length,
+        );
+      assert.equal(
+        logos,
+        name === "loading" || name === "failure" ? logos : 1,
+        `home ${name} ${width}: one logo`,
+      );
+      await page.screenshot({
+        path: `${output}/home-${name}-${width}.png`,
+        fullPage: true,
+      });
+      await context.close();
+    }
+
+  // The other stages carry the new pieces.
+  {
+    const check = async (scenario, width, run) => {
+      const opened = await open(browser, origin, width, { scenario });
+      await opened.page.goto(playerUrl(origin), {
+        waitUntil: "domcontentloaded",
+      });
+      await run(opened.page);
+      await opened.context.close();
+    };
+    await check("started", 390, async (page) => {
+      await page.getByText("Your line").first().waitFor();
+      await page.getByText("In goal").waitFor();
+      await page.getByText("Remy Boucher").first().waitFor();
+    });
+    await check("final", 390, async (page) => {
+      await page.locator(".player-final").waitFor();
+      await page.getByText("Sam Ortiz").waitFor();
+      await page.getByText("2 goals, 1 assist").first().waitFor();
+      await page
+        .getByText(/3 points/)
+        .first()
+        .waitFor();
+      await page.getByRole("link", { name: /Game stats/ }).waitFor();
+    });
+    await check("week", 390, async (page) => {
+      await page.getByText("2 goals, 1 assist").waitFor();
+    });
+    await check("quiet-ice", 390, async (page) => {
+      await page.getByRole("heading", { name: "Ice times" }).waitFor();
+      await page.locator(".player-more-link").waitFor();
+    });
+    await check("day", 1440, async (page) => {
+      await page.locator(".player-ice").waitFor();
+      const hero = await page.locator(".player-ice").boundingBox();
+      const side = await page.locator(".player-home__side").boundingBox();
+      const asks = await page.getByText("Wolves").first().boundingBox();
+      assert.ok(side.x > hero.x + hero.width - 1, "side column right of hero");
+      assert.ok(asks, "asks render");
+    });
+  }
+
+  // Writes, from the phone.
+  const { page, state, context } = await open(browser, origin, 390, {
+    scenario: "day",
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+  await page.locator(".player-ice").waitFor();
+  assert.equal(await page.locator("h1").textContent(), "Home");
+  // The hero shows the game, the facts and the countdown.
+  await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
+  await assertCountdownRuns(page, "home");
+  await assertOffsetCountdown(async (shift) => {
+    const opened = await open(browser, origin, 390, { scenario: "day" });
+    await opened.context.clock.setSystemTime(PINNED_NOW * 1000 + shift);
+    await opened.page.goto(playerUrl(origin), {
+      waitUntil: "domcontentloaded",
+    });
+    await opened.page.locator(".player-until").first().waitFor();
+    return opened;
+  }, "home");
+  await page.getByText("Locker room 3").waitFor();
+  // The line card: my spot with teammates, the goalie, the duty summary, both crests.
+  await page.locator(".player-lineup").getByText("Your spot").waitFor();
+  await page.locator(".player-lineup").getByText("In goal").waitFor();
+  await page.locator(".player-lineup").getByText("Remy Boucher").waitFor();
+  await page.getByText("All duties covered.").first().waitFor();
+  assert.ok((await page.locator("img.crest--logo").count()) >= 2);
+
+  // The green bar marks exactly what waits on my answer: the sub ask, the moved game, the unanswered game.
+  const rails = page.locator(".player-row--rail");
+  assert.equal(await rails.count(), 3);
+  for (const text of ["Can you sub?", "Hawks", "Bears"])
+    assert.equal(
+      await page
+        .locator(".player-row", { hasText: text })
+        .first()
+        .evaluate((el) => el.matches(".player-row--rail")),
+      true,
+      `${text} carries the bar`,
+    );
+  for (const text of [
+    "Sharpen before puck drop?",
+    "Friday drop in",
+    "Last game",
+  ])
+    assert.equal(
+      await page
+        .locator(".player-row", { hasText: text })
+        .first()
+        .evaluate((el) => el.matches(".player-row--rail")),
+      false,
+      `${text} carries no bar`,
+    );
+  // The goalie's number sits beside the name.
+  const disc = await page
+    .locator(
+      ".player-lineup__row--goalie .jersey-disc, .player-lineup__row--goalie .player-lineup__disc",
+    )
+    .first()
+    .boundingBox();
+  const name = await page
+    .locator(".player-lineup__row--goalie b")
+    .boundingBox();
+  assert.ok(
+    name.x - (disc.x + disc.width) < 24,
+    "goalie number beside the name",
+  );
+
+  // Answering: version rides along, the receipt replaces the chirp.
+  await page.locator(".player-ice").getByText("Maybe", { exact: true }).click();
+  await page
+    .getByText(/Maybe for \w+\./)
+    .first()
+    .waitFor();
+  const answered = state.actions.at(-1);
+  assert.equal(answered.action, "answer");
+  assert.equal(answered.status, "maybe");
+  assert.equal(answered.expectedVersion, 1);
+  assert.match(answered.requestId, /^[0-9a-f-]{36}$/);
+
+  // Answers changed: the refusal says so and no field is blamed.
+  state.refuse = "changed";
+  await page.locator(".player-ice").getByText("Out", { exact: true }).click();
+  await page.getByText("Answers changed.").first().waitFor();
+
+  // Dropping out of the lineup asks first, then resends with confirmed.
+  state.refuse = "confirm";
+  await page.locator(".player-ice").getByText("Out", { exact: true }).click();
+  await page.getByRole("dialog").getByText("Drop out of the lineup?").waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "Out" }).click();
+  await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  assert.equal(state.actions.at(-1).confirmed, true);
+
+  // A failed write says so and leaves the control usable.
+  state.refuse = "fail";
+  await page.locator(".player-ice").getByText("In", { exact: true }).click();
+  await page.getByText("Couldn’t save that.").first().waitFor();
+  assert.equal(await page.locator(".player-ice fieldset").isDisabled(), false);
+
+  await clearToasts(page);
+  // Running late shows once the answer is In.
+  state.refuse = undefined;
+  await page.locator(".player-ice").getByText("In", { exact: true }).click();
+  const late = actionDone(page, (a) => a.action === "running-late");
+  await page.getByRole("button", { name: "Running late" }).click();
+  await late;
+  assert.ok(state.actions.some((a) => a.action === "running-late"));
+
+  await clearToasts(page);
+  // Sub ask, still in, ice.
+  const subbed = actionDone(page, (a) => a.action === "sub-reply");
+  await page.getByRole("button", { name: "I'm in" }).click();
+  await subbed;
+  assert.ok(
+    state.actions.some((a) => a.action === "sub-reply" && a.reply === "accept"),
+  );
+  await clearToasts(page);
+  const stillIn = actionDone(page, (a) => a.action === "still-in");
+  await page.getByRole("button", { name: "Still in" }).click();
+  await stillIn;
+  assert.ok(state.actions.some((a) => a.action === "still-in"));
+  await page.waitForFunction(
+    () =>
+      ![...document.querySelectorAll(".player-row--rail")].some((el) =>
+        el.textContent?.includes("Hawks"),
+      ),
+  );
+  await clearToasts(page);
+  await page.getByRole("button", { name: "Going" }).click();
+  const picked = actionDone(page, (a) => a.action === "ice-pick");
+  await page.getByRole("button", { name: "Skater" }).click();
+  await picked;
+  const ice = state.actions.find((a) => a.action === "ice-pick");
+  assert.equal(ice.going, true);
+  assert.equal(ice.as, "skater");
+
+  await clearToasts(page);
+  // Reserve opens the hollow modal and reserves nothing until it is submitted.
+  const before = state.actions.length;
+  await page.getByRole("button", { name: "Reserve" }).first().click();
+  await page.getByRole("dialog").waitFor();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Go back" })
+    .click();
+  assert.equal(state.actions.length, before, "opening Reserve reserved");
+
+  // A failed sharpening read says so, and Reserve can be pressed again.
+  {
+    const failed = await open(browser, origin, 390, {
+      scenario: "day",
+      sharpeningFail: true,
+    });
+    await failed.page.goto(playerUrl(origin), {
+      waitUntil: "domcontentloaded",
+    });
+    await failed.page.getByRole("button", { name: "Reserve" }).first().click();
+    await failed.page
+      .getByText("Couldn’t load sharpening times.")
+      .first()
+      .waitFor();
+    assert.equal(await failed.page.getByRole("dialog").count(), 0);
+    await clearToasts(failed.page);
+    failed.state.sharpeningFail = false;
+    await failed.page.getByRole("button", { name: "Reserve" }).first().click();
+    await failed.page.getByRole("dialog").waitFor();
+    await failed.context.close();
+  }
+
+  // Tabs reach the other pages.
+  await page.getByRole("link", { name: "Games" }).last().click();
+  await page.waitForURL(/\/apps\/player\/games/);
+  assert.deepEqual(errors, []);
+  await context.close();
+}
