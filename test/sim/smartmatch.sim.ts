@@ -55,8 +55,12 @@ const GEN = {
   a1Share: 0.73,
   a2Share: 0.07,
   drop: 0.1,
-  dGoal: 0.15, // a defenceman scores far less than a forward and assists less
-  dAssist: 0.2,
+  // The league gives no position, so the defence model is an assumption: adult rec hockey puts about 15 to 20% of
+  // goals and 30 to 35% of assists on defencemen. dGoal and dAssist are tuned to that (cal.dGoals, cal.dAssists),
+  // and the report sweeps it (section 2d). The pair on the ice is chosen like a line, by its summed skill.
+  dGoal: 0.13,
+  dAssist: 0.3,
+  pairWeight: 0.5,
 };
 for (const pair of (process.env.SIM_GEN ?? "").split(",")) {
   const [key, value] = pair.split("=");
@@ -79,17 +83,30 @@ const clamp = (x: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, x));
 
 // design.md I.6: starting shrinkage k_F 4, k_D 6 (the sweep below runs 2 to 10), and one level is 0.5 of the
-// between-player sd (10A: 0.41 on points per game). The engine keeps BAND_WIDTH 0.1 and a baseline prior of
-// 0.45, which src/ cannot change here: the sim recomputes bands at LEVEL_WIDTH from the engine's mu and sigma.
-SHRINKAGE_K.F = 4;
-SHRINKAGE_K.D = 6;
-const SD_10A = 0.41;
-const LEVEL_WIDTH = 0.5 * SD_10A;
+// between-player sd of points per game (10A: 0.41 over all skaters). Every rating figure below is therefore for
+// k 4/6 and the widths in LEVEL_WIDTH, NOT for the engine as it ships: rating.ts has SHRINKAGE_K F 12, D 18,
+// BAND_WIDTH 0.1, and baselines BASELINE_PRIOR F 0.5, D 0.35 (the sim keeps these baselines). src/ is out of
+// bounds here, so the sim sets the engine's exported k only for the duration of one rateTeam call and
+// recomputes the bands from the engine's mu and sigma.
+/** Shrinkage in force for the sim's own calls: the starting values, and the sweep's current value. */
+const K_START: Record<Role, number> = { F: 4, D: 6 };
+const kNow: Record<Role, number> = { ...K_START };
+/** Skater-wide mean of the two (F is two thirds of skaters). */
+const kMean = (k: Record<Role, number>) => (2 * k.F + k.D) / 3;
+/**
+ * One level is 0.5 of the between-player sd of points per game, per role. 0.24 and 0.135 are half of the sds the
+ * generator produces for forwards and defence (0.48 and 0.27; table 0 checks them). The league gives no position,
+ * so the split is an assumption of the generator; the 10A skater-wide sd is 0.41.
+ */
+const LEVEL_WIDTH: Record<Role, number> = { F: 0.24, D: 0.135 };
+/** An opponent's skaters have no position, so their deviations use the skater-wide width. */
+const SKATER_WIDTH = (2 * LEVEL_WIDTH.F + LEVEL_WIDTH.D) / 3;
 function reband(r: TeamRatings): TeamRatings {
   return {
     ...r,
     people: r.people.map((p) => {
-      const raw = Math.round((p.mu - r.mu0[p.role]) / LEVEL_WIDTH);
+      const width = LEVEL_WIDTH[p.role];
+      const raw = Math.round((p.mu - r.mu0[p.role]) / width);
       const band = clamp(raw, BAND_MIN, BAND_MAX) + 0;
       return {
         ...p,
@@ -98,7 +115,7 @@ function reband(r: TeamRatings): TeamRatings {
             ? { band: 0, u: Number.POSITIVE_INFINITY }
             : {
                 band: band as Level["band"],
-                u: (UNCERTAINTY_FACTOR * p.sigma) / LEVEL_WIDTH,
+                u: (UNCERTAINTY_FACTOR * p.sigma) / width,
               },
       };
     }),
@@ -107,7 +124,17 @@ function reband(r: TeamRatings): TeamRatings {
 const rateTeam = (
   evidence: Parameters<typeof rateTeamEngine>[0],
   day: number,
-) => reband(rateTeamEngine(evidence, day));
+) => {
+  const shipped = { ...SHRINKAGE_K };
+  SHRINKAGE_K.F = kNow.F;
+  SHRINKAGE_K.D = kNow.D;
+  try {
+    return reband(rateTeamEngine(evidence, day));
+  } finally {
+    SHRINKAGE_K.F = shipped.F;
+    SHRINKAGE_K.D = shipped.D;
+  }
+};
 
 // ---------------------------------------------------------------------------------------------
 // Seeded randomness
@@ -372,8 +399,12 @@ function playSide(
       );
       onIce.push(...g(lineList, pickWeighted(rng, w)));
     }
-    if (pairList.length > 0)
-      onIce.push(...g(pairList, Math.floor(rng() * pairList.length)));
+    if (pairList.length > 0) {
+      const wp = pairList.map((l) =>
+        Math.exp(GEN.pairWeight * sum(l.map((id) => skillOf(id)))),
+      );
+      onIce.push(...g(pairList, pickWeighted(rng, wp)));
+    }
     if (onIce.length === 0) continue;
     const scorer = g(
       onIce,
@@ -1040,12 +1071,18 @@ function parity(tbl: Tbl, slots: readonly Slot[], opt: Opt): boolean {
 // Metrics
 // ---------------------------------------------------------------------------------------------
 type Metrics = Map<string, number>;
-/** Per-unit observations pooled over seeds, aligned across the values of one sweep, for paired noise tests. */
-const POOL = new Map<string, number[]>();
+/**
+ * Per-unit observations, kept by seed and aligned across the values of one sweep. Units inside one seed share a
+ * world, so the noise tests below use one mean per seed (clustered by seed), never the pooled units.
+ */
+const POOL = new Map<string, Map<number, number[]>>();
+let POOL_SEED = 0;
 const pool = (key: string, v: number) => {
-  const list = POOL.get(key);
+  const bySeed = POOL.get(key) ?? new Map<number, number[]>();
+  POOL.set(key, bySeed);
+  const list = bySeed.get(POOL_SEED);
   if (list) list.push(v);
-  else POOL.set(key, [v]);
+  else bySeed.set(POOL_SEED, [v]);
 };
 const skillFn = (w: World) => (id: string) =>
   (w.skaters.get(id) as Skater).skill;
@@ -1094,7 +1131,14 @@ function ratingMetrics(w: World, out: Metrics): void {
       const before = new Map(
         a.people.map((p) => [`${p.role}:${p.personId}`, p] as const),
       );
+      // Only people with a row in this round's game count as updated.
+      const played = new Set(
+        team.evidence
+          .filter((e) => e.day === n * DAY)
+          .map((e) => `${e.role}:${e.personId}`),
+      );
       for (const p of b.people) {
+        if (!played.has(`${p.role}:${p.personId}`)) continue;
         const prev = before.get(`${p.role}:${p.personId}`);
         const dmu = Math.abs(p.mu - (prev?.mu ?? a.mu0[p.role]));
         const db = Math.abs(p.level.band - (prev?.level.band ?? 0));
@@ -1270,13 +1314,17 @@ function bottomLine(w: World, out: Metrics): void {
 const K_VALUES = [2, 3, 4, 5, 6, 8, 10];
 const LAMBDAS = [0.05, 0.075, 0.1, 0.15, 0.2];
 const EPSILONS = [0.02, 0.035, 0.05, 0.07, 0.1];
-const DESIGN = { k: 6, kF: 4, lambda: 0.1, eps: 0.05 };
+const DESIGN = { k: K_START.D, kF: K_START.F, lambda: 0.1, eps: 0.05 };
 
 /** Predict later points per game from the first n games: error of the shrunk rating, by k. */
-function sweepK(w: World): void {
+function sweepK(
+  w: World,
+  tag = "",
+  positions: readonly Pos[] = POSITIONS,
+): void {
   const splits = [12, 18];
-  for (const pos of POSITIONS) {
-    const original = SHRINKAGE_K[pos];
+  for (const pos of positions) {
+    const original = kNow[pos];
     try {
       for (const team of w.teams)
         for (const split of splits) {
@@ -1286,7 +1334,7 @@ function sweepK(w: World): void {
           );
           const mine = team.skaters.filter((s) => s.linked && s.pos === pos);
           for (const k of K_VALUES) {
-            SHRINKAGE_K[pos] = k;
+            kNow[pos] = k;
             const rated = rateTeam(before, (split - 1) * DAY);
             const mu = new Map(
               rated.people
@@ -1301,14 +1349,14 @@ function sweepK(w: World): void {
               err += (gameValue(e) - m) ** 2;
               n++;
             }
-            pool(`k${pos}.mse|${k}`, n > 0 ? err / n : 0);
+            pool(`${tag}k${pos}.mse|${k}`, n > 0 ? err / n : 0);
             const bands = mine.map(
               (s) =>
                 rated.people.find((p) => p.personId === s.id && p.role === pos)
                   ?.level.band ?? 0,
             );
             pool(
-              `k${pos}.rho|${k}`,
+              `${tag}k${pos}.rho|${k}`,
               mine.length >= 4
                 ? spearman(
                     bands,
@@ -1319,7 +1367,7 @@ function sweepK(w: World): void {
           }
         }
     } finally {
-      SHRINKAGE_K[pos] = original;
+      kNow[pos] = original;
     }
   }
 }
@@ -1482,6 +1530,7 @@ function indexOf(w: World): Index {
   return { bySkater, divGames };
 }
 
+const DIVISION_PRIOR = (2 * BASELINE_PRIOR.F + BASELINE_PRIOR.D) / 3; // design I: 0.45 for a skater, F and D mixed 2 to 1
 const FULL_DIVISION_TEAMS = Math.floor(TEAMS / DIVISION_SIZE) * DIVISION_SIZE;
 
 function scopeGames(
@@ -1503,14 +1552,15 @@ function scopeGames(
   return out;
 }
 
-/** Method of moments: within-player variance over between-player variance of the true mean. */
-function empiricalK(
-  rows: readonly { id: string; role: Role; y: number }[],
-  role: Role,
-): number {
+const K_PRIOR_PLAYERS = 20; // pseudo-players that pull a moment estimate of k toward its prior
+/**
+ * Method of moments on skater-wide rows (the league gives no position): within-player variance over between-player
+ * variance of the true mean. The estimate is shrunk toward the prior by the number of players behind it, so sparse
+ * stage A rows cannot give a k of 14 to 20.
+ */
+function empiricalK(rows: readonly { id: string; y: number }[], prior: number) {
   const by = new Map<string, number[]>();
-  for (const r of rows)
-    if (r.role === role) by.set(r.id, [...(by.get(r.id) ?? []), r.y]);
+  for (const r of rows) by.set(r.id, [...(by.get(r.id) ?? []), r.y]);
   let ss = 0;
   let df = 0;
   const means: number[] = [];
@@ -1523,11 +1573,23 @@ function empiricalK(
     means.push(m);
     inv.push(1 / ys.length);
   }
-  if (df === 0 || means.length < 4) return SHRINKAGE_K[role];
+  if (df === 0 || means.length < 4) return prior;
   const within = ss / df;
   const between = Math.max(sd(means) ** 2 - within * mean(inv), 0.0025);
-  return clamp(within / between, 1, 60);
+  const hat = clamp(within / between, 1, 60);
+  return (
+    (means.length * hat + K_PRIOR_PLAYERS * prior) /
+    (means.length + K_PRIOR_PLAYERS)
+  );
 }
+/** A skater-wide k becomes a per-role k in the proportion of the design's two constants. */
+const roleK = (kSkater: number, role: Role) =>
+  (kSkater * kNow[role]) / kMean(kNow);
+/** The skater-wide centre becomes F and D centres through our own D to F ratio (design I, stage A). */
+const roleCentre = (skater: number, ratio: number, role: Role) => {
+  const f = (3 * skater) / (2 + ratio);
+  return role === "F" ? f : ratio * f;
+};
 
 function divisionMetrics(w: World, ix: Index, out: Metrics): void {
   type Acc = { rho: number[]; k: number[] };
@@ -1552,7 +1614,7 @@ function divisionMetrics(w: World, ix: Index, out: Metrics): void {
             .map((p) => [p.personId, p] as const),
         );
         const truth = list.map((s) => s.skill);
-        const k0 = SHRINKAGE_K[pos];
+        const k0 = kNow[pos];
         at(`today|${pos}|${n}`).rho.push(
           spearman(
             list.map((s) => byId.get(s.id)?.level.band ?? 0),
@@ -1561,24 +1623,24 @@ function divisionMetrics(w: World, ix: Index, out: Metrics): void {
         );
         for (const stage of ["A", "B"] as const) {
           const rows = scopeGames(w, ix, team, n, stage).flatMap((x) => x.rows);
+          // Division rows carry no position: skater-wide centre and k, then our own ratio gives the role's.
           let sw = 0;
           let swy = 0;
           for (const r of rows) {
-            if (r.role !== pos) continue;
             const wt = ageWeight((n - 1 - r.round) * DAY);
             sw += wt;
             swy += wt * r.y;
           }
-          const mu0 =
-            (swy + BASELINE_WEIGHT * BASELINE_PRIOR[pos]) /
-            (sw + BASELINE_WEIGHT);
-          const k = empiricalK(rows, pos);
+          const skaterMu0 =
+            (swy + BASELINE_WEIGHT * DIVISION_PRIOR) / (sw + BASELINE_WEIGHT);
+          const mu0 = roleCentre(skaterMu0, rated.mu0.D / rated.mu0.F, pos);
+          const k = roleK(empiricalK(rows, kMean(kNow)), pos);
           const bands = list.map((s) => {
             const p = byId.get(s.id);
             if (p === undefined || !Number.isFinite(p.level.u)) return 0;
             const sumWY = p.mu * (k0 + p.nEff) - k0 * rated.mu0[pos];
             const mu = (k * mu0 + sumWY) / (k + p.nEff);
-            return clamp(Math.round((mu - mu0) / LEVEL_WIDTH), -2, 2);
+            return clamp(Math.round((mu - mu0) / LEVEL_WIDTH[pos]), -2, 2);
           });
           const a = at(`${stage}|${pos}|${n}`);
           a.rho.push(spearman(bands, truth));
@@ -1593,15 +1655,15 @@ function divisionMetrics(w: World, ix: Index, out: Metrics): void {
   // A player who changes team at round 12: what do his old rows add to m new games?
   const ROUND = 12;
   const MS = [0, 3, 6];
-  const baseMean = (pos: Pos) => {
-    const ys = w.games.flatMap((x) =>
-      x.round < ROUND
-        ? x.rows.filter((r) => r.role === pos).map((r) => r.y)
-        : [],
-    );
-    return mean(ys);
+  // Skater-wide centre of the rows so far, split into F and D by the design's own D to F ratio.
+  const skaterBase = mean(
+    w.games.flatMap((x) => (x.round < ROUND ? x.rows.map((r) => r.y) : [])),
+  );
+  const ratio = BASELINE_PRIOR.D / BASELINE_PRIOR.F;
+  const base = {
+    F: roleCentre(skaterBase, ratio, "F"),
+    D: roleCentre(skaterBase, ratio, "D"),
   };
-  const base = { F: baseMean("F"), D: baseMean("D") };
   const pick = rngFor(w.seed, "arrive");
   const acc2 = new Map<
     string,
@@ -1624,7 +1686,7 @@ function divisionMetrics(w: World, ix: Index, out: Metrics): void {
         (w.games[r.gi] as Game).teams.includes(target),
       );
       const pos = s.pos;
-      const k = SHRINKAGE_K[pos];
+      const k = kNow[pos];
       for (const m of MS) {
         const now = m === 0 ? ROUND : g(fresh, m - 1).round + 1;
         const mu = (use: readonly Row[]) => {
@@ -1668,10 +1730,11 @@ type Fit = { a: number; b: number; th: [number, number, number] };
 type Calib = { pi0: number; F: Fit; D: Fit };
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 
-function calibrate(w: World, ix: Index, before: number): Calib {
+/** Fitted on the linked people of the teams whose id has parity `fit`: a held-out fold for the other teams. */
+function calibrate(w: World, ix: Index, before: number, fit: number): Calib {
   const stats = { F: [] as number[][], D: [] as number[][] };
   for (const s of w.skaters.values()) {
-    if (!s.linked) continue;
+    if (!s.linked || s.team % 2 !== fit) continue;
     const rows = (ix.bySkater.get(s.id) ?? []).filter((r) => r.round < before);
     if (rows.length === 0) continue;
     stats[s.pos].push([
@@ -1775,34 +1838,36 @@ function positionMetrics(w: World, ix: Index, out: Metrics): void {
     }
     return a;
   };
-  for (const cut of [6, 12, 18, 24]) {
-    const calib = calibrate(w, ix, cut);
-    for (const s of w.skaters.values()) {
-      if (s.linked) continue;
-      const rows = (ix.bySkater.get(s.id) ?? []).filter((r) => r.round < cut);
-      const gp = rows.length;
-      const bin = bins.find((b) => gp >= b[1] && gp <= b[2]);
-      if (!bin) continue;
-      const p = probF(
-        calib,
-        gp,
-        sum(rows.map((r) => r.g)),
-        sum(rows.map((r) => r.a1)),
-        sum(rows.map((r) => r.a2)),
-      );
-      const right = (p >= 0.5 ? "F" : "D") === s.pos ? 1 : 0;
-      for (const key of [bin[0], "all"]) {
-        const a = slot(key);
-        a.n++;
-        a.right += right;
-        a.fwd += s.pos === "F" ? 1 : 0;
-        if (p < 0.4 || p > 0.8) {
-          a.outN++;
-          a.outRight += right;
+  // Fitted on the linked people of one half of the teams, scored on every skater of the other half.
+  for (const cut of [6, 12, 18, 24])
+    for (const fit of [0, 1]) {
+      const calib = calibrate(w, ix, cut, fit);
+      for (const s of w.skaters.values()) {
+        if (s.team % 2 === fit) continue;
+        const rows = (ix.bySkater.get(s.id) ?? []).filter((r) => r.round < cut);
+        const gp = rows.length;
+        const bin = bins.find((b) => gp >= b[1] && gp <= b[2]);
+        if (!bin) continue;
+        const p = probF(
+          calib,
+          gp,
+          sum(rows.map((r) => r.g)),
+          sum(rows.map((r) => r.a1)),
+          sum(rows.map((r) => r.a2)),
+        );
+        const right = (p >= 0.5 ? "F" : "D") === s.pos ? 1 : 0;
+        for (const key of [bin[0], "all"]) {
+          const a = slot(key);
+          a.n++;
+          a.right += right;
+          a.fwd += s.pos === "F" ? 1 : 0;
+          if (p < 0.4 || p > 0.8) {
+            a.outN++;
+            a.outRight += right;
+          }
         }
       }
     }
-  }
   for (const [key, a] of acc) {
     out.set(`pf.acc|${key}`, a.right / a.n);
     out.set(`pf.fwd|${key}`, a.fwd / a.n);
@@ -1841,7 +1906,7 @@ const faced = (
 function profileFor(
   w: World,
   ix: Index,
-  calibs: Map<number, Calib>,
+  calibs: Map<string, Calib>,
   ourT: number,
   oppT: number,
   r: number,
@@ -1884,7 +1949,7 @@ function profileFor(
     counts.push(dressed);
   }
   const nHat = Math.round(mean(counts));
-  const cal = calibs.get(r) as Calib;
+  const cal = calibs.get(`${r}|${oppT % 2}`) as Calib; // fitted on the other half of the teams
   type Item = { d: number; f: number; dm: number; eff: number; key: number };
   const items: Item[] = [];
   let pfs: { p: number; a: number; d: number; eff: number; key: number }[] = [];
@@ -1893,7 +1958,7 @@ function profileFor(
     pfs.push({
       p: probF(cal, e.n, e.g, e.a1, e.a2),
       a: (e.n + 0.5) / (sheetW + 1),
-      d: (mu - mu0) / LEVEL_WIDTH,
+      d: (mu - mu0) / SKATER_WIDTH,
       eff: e.n,
       key: fnv1a(`${ourT}|${r}|${id}`),
     });
@@ -1966,8 +2031,10 @@ const ARM_NAMES = ["today", "order", "c0", ...CS.map((c) => `c${c}`)];
 
 function matchupMetrics(w: World, ix: Index, out: Metrics): void {
   const skill = skillFn(w);
-  const calibs = new Map<number, Calib>();
-  for (let r = MATCH_FROM; r < GAMES; r++) calibs.set(r, calibrate(w, ix, r));
+  const calibs = new Map<string, Calib>();
+  for (let r = MATCH_FROM; r < GAMES; r++)
+    for (const fit of [0, 1])
+      calibs.set(`${r}|${1 - fit}`, calibrate(w, ix, r, fit));
   const cells = new Map<string, Cell>();
   const cell = (k: string): Cell => {
     let c = cells.get(k);
@@ -1987,8 +2054,12 @@ function matchupMetrics(w: World, ix: Index, out: Metrics): void {
     sameT: 0,
     same: 0,
   };
+  // How often the spread gate opens, by whether the opponent's true lines are stacked or flat.
+  const gate = new Map<string, { n: number; open: number }>();
   for (const team of w.teams.slice(0, FULL_DIVISION_TEAMS))
     for (let r = MATCH_FROM; r < GAMES; r++) {
+      // Only SmartMatch teams are scored: a Traditional team's "today" is not the SmartMatch objective.
+      if (team.style !== "smartmatch") continue;
       const side = g(team.sideAt, r);
       const slots = side.detail.result.slots;
       const spec = makeSpec(slots, side.input);
@@ -2050,6 +2121,19 @@ function matchupMetrics(w: World, ix: Index, out: Metrics): void {
         A: profileFor(w, ix, calibs, team.id, oppId, r, "A"),
         B: profileFor(w, ix, calibs, team.id, oppId, r, "B"),
       };
+      for (const stage of ["A", "B"] as const) {
+        const kind = `${stage}|${opp.style === "traditional" ? "stacked" : "flat"}`;
+        const e = gate.get(kind) ?? { n: 0, open: 0 };
+        e.n++;
+        const d = profiles[stage];
+        if (
+          d !== null &&
+          d.length === J &&
+          Math.max(...d) - Math.min(...d) >= 0.5
+        )
+          e.open++;
+        gate.set(kind, e);
+      }
       const arms = (delta: number[] | null): Arm[] => {
         if (delta === null || delta.length !== J) return [];
         const P = R.map((row) =>
@@ -2139,6 +2223,7 @@ function matchupMetrics(w: World, ix: Index, out: Metrics): void {
         }
       }
     }
+  for (const [kind, e] of gate) out.set(`m5.gate|${kind}`, e.open / e.n);
   out.set("m5.sets", sets.all);
   out.set("m5.same", sets.same / sets.all);
   out.set("m5.open|A", sets.openA / sets.all);
@@ -2382,14 +2467,14 @@ function borrowMetrics(seed: number, lowerSd: number, out: Metrics): void {
           (r.team >= LADDER && r.round < 0 && r.team < LADDER + ESTABLISHED),
       )
       .map((r) => {
-        if (!corrected) return { id: r.id, role: r.role, y: r.y };
+        if (!corrected) return { id: r.id, y: r.y };
         const f = clamp(
           Math.exp(lowerD - g(strength.def, r.opp)),
           FACTOR_MIN,
           FACTOR_MAX,
         );
         const offset = Math.exp(lowerA - g(strength.att, r.team));
-        return { id: r.id, role: r.role, y: (r.y / f) * offset };
+        return { id: r.id, y: (r.y / f) * offset };
       });
   };
   for (const n of [0, 4, 8, 12]) {
@@ -2407,31 +2492,28 @@ function borrowMetrics(seed: number, lowerSd: number, out: Metrics): void {
     );
     const corrected = borrowedAt(strength, true);
     const raw = borrowedAt(strength, false);
+    // Borrowed rows carry no position: one skater-wide centre and k per source, split by role below.
     const borrowed = {
-      corrected: {
-        mu: { F: 0, D: 0 } as Record<Role, number>,
-        k: { F: 0, D: 0 } as Record<Role, number>,
-      },
-      raw: {
-        mu: { F: 0, D: 0 } as Record<Role, number>,
-        k: { F: 0, D: 0 } as Record<Role, number>,
-      },
+      corrected: { mu: 0, k: 0 },
+      raw: { mu: 0, k: 0 },
     };
-    for (const role of ["F", "D"] as const)
-      for (const [name, rows] of [
-        ["corrected", corrected],
-        ["raw", raw],
-      ] as const) {
-        borrowed[name].mu[role] = mean0(
-          rows.filter((r) => r.role === role).map((r) => r.y),
-        );
-        borrowed[name].k[role] = empiricalK(rows, role);
-        if (n === 0 || n === 4)
+    for (const [name, rows] of [
+      ["corrected", corrected],
+      ["raw", raw],
+    ] as const) {
+      borrowed[name].mu = mean0(rows.map((r) => r.y));
+      borrowed[name].k = empiricalK(rows, kMean(kNow));
+      if (n === 0 || n === 4)
+        for (const role of ["F", "D"] as const) {
+          const ratioOwn = BASELINE_PRIOR.D / BASELINE_PRIOR.F;
           out.set(
             `bw.centre|${lowerSd}|${n}|${name}|${role}`,
-            Math.abs(borrowed[name].mu[role] - trueCentre[role]),
+            Math.abs(
+              roleCentre(borrowed[name].mu, ratioOwn, role) - trueCentre[role],
+            ),
           );
-      }
+        }
+    }
     const divRows = own.filter((r) => r.round < n);
     const wOf = (round: number) => ageWeight((n - 1 - round) * DAY);
     const wTotal = sum(divRows.map((r) => wOf(r.round)));
@@ -2441,7 +2523,10 @@ function borrowMetrics(seed: number, lowerSd: number, out: Metrics): void {
         `bw.engine|${lowerSd}|${n}|${role}`,
         Math.abs(BASELINE_PRIOR[role] - trueCentre[role]),
       );
-      out.set(`bw.kb|${lowerSd}|${n}|${role}`, borrowed.corrected.k[role]);
+      out.set(
+        `bw.kb|${lowerSd}|${n}|${role}`,
+        roleK(borrowed.corrected.k, role),
+      );
     }
     if (n === 0) continue;
     for (const v of BORROW_VARIANTS) {
@@ -2450,30 +2535,65 @@ function borrowMetrics(seed: number, lowerSd: number, out: Metrics): void {
           ? clamp((v.wFull - wTotal) / (v.wFull - v.wMin), 0, 1)
           : 0;
       if (v.name === "design") out.set(`bw.lam|${lowerSd}|${n}`, lam);
-      const src = v.mode === "raw" ? borrowed.raw : borrowed.corrected;
       const estimates = new Map<string, number>();
       for (const s of people) {
         const role = s.pos;
-        const pool =
-          v.mode === "team"
-            ? divRows.filter((r) => r.team === Number(s.id.slice(1, 3)))
-            : divRows;
-        let sw = 0;
-        let swy = 0;
-        for (const r of pool)
-          if (r.role === role) {
-            sw += wOf(r.round);
-            swy += wOf(r.round) * r.y;
-          }
-        const prior = lam * src.mu[role] + (1 - lam) * BASELINE_PRIOR[role];
-        const k =
-          lam * (src.k[role] / (v.sAware ? lowerSd ** 2 : 1)) +
-          (1 - lam) * SHRINKAGE_K[role];
-        const centre = (swy + BASELINE_WEIGHT * prior) / (sw + BASELINE_WEIGHT);
+        const team = Number(s.id.slice(1, 3));
         const mine = divRows.filter((r) => r.id === s.id && r.role === role);
         const nEff = sum(mine.map((r) => wOf(r.round)));
         if (nEff <= 0) continue;
         const sy = sum(mine.map((r) => wOf(r.round) * r.y));
+        let centre: number;
+        let k: number;
+        if (v.mode === "team") {
+          // Today: our own team's rows, by the roles we know for our own people.
+          let sw = 0;
+          let swy = 0;
+          for (const r of divRows)
+            if (r.team === team && r.role === role) {
+              sw += wOf(r.round);
+              swy += wOf(r.round) * r.y;
+            }
+          centre =
+            (swy + BASELINE_WEIGHT * BASELINE_PRIOR[role]) /
+            (sw + BASELINE_WEIGHT);
+          k = kNow[role];
+        } else {
+          // The division and the borrowed rows are skater-wide; our own D to F ratio gives the role's centre.
+          let sw = 0;
+          let swy = 0;
+          for (const r of divRows) {
+            sw += wOf(r.round);
+            swy += wOf(r.round) * r.y;
+          }
+          const src = v.mode === "raw" ? borrowed.raw : borrowed.corrected;
+          const prior = lam * src.mu + (1 - lam) * DIVISION_PRIOR;
+          const skaterCentre =
+            (swy + BASELINE_WEIGHT * prior) / (sw + BASELINE_WEIGHT);
+          const own = (r: LRow, pos: Role) => r.team === team && r.role === pos;
+          const roleMean = (pos: Role) => {
+            let a = 0;
+            let b = 0;
+            for (const r of divRows)
+              if (own(r, pos)) {
+                a += wOf(r.round);
+                b += wOf(r.round) * r.y;
+              }
+            return (
+              (b + BASELINE_WEIGHT * BASELINE_PRIOR[pos]) /
+              (a + BASELINE_WEIGHT)
+            );
+          };
+          centre = roleCentre(
+            skaterCentre,
+            roleMean("D") / roleMean("F"),
+            role,
+          );
+          const kSkater =
+            lam * (src.k / (v.sAware ? lowerSd ** 2 : 1)) +
+            (1 - lam) * kMean(kNow);
+          k = roleK(kSkater, role);
+        }
         estimates.set(s.id, (k * centre + sy) / (k + nEff));
       }
       const byRole = {
@@ -2546,6 +2666,63 @@ function calibrationMetrics(w: World, out: Metrics): void {
   out.set("cal.skaters", all.length);
   out.set("cal.y", sum(all.map((e) => e.y)) / rows);
   out.set("cal.ySd", sd(all.map((e) => e.y / e.n)));
+  for (const pos of POSITIONS) {
+    const mine = [...per.entries()].filter(
+      ([id]) => (w.skaters.get(id) as Skater).pos === pos,
+    );
+    out.set(`cal.sd.${pos}`, sd(mine.map(([, e]) => e.pts / e.n)));
+    out.set(
+      `cal.mean.${pos}`,
+      sum(mine.map(([, e]) => e.pts)) / sum(mine.map(([, e]) => e.n)),
+    );
+  }
+  let dg = 0;
+  let da = 0;
+  for (const game of w.games) {
+    if (!game.sheet || game.round >= CAL_ROUNDS || game.division >= 6) continue;
+    for (const r of game.rows)
+      if (r.role === "D") {
+        dg += r.g;
+        da += r.a1 + r.a2;
+      }
+  }
+  out.set("cal.dGoals", dg / goals);
+  out.set("cal.dAssists", da / assists);
+}
+
+// The league gives no position, so how much of the scoring defence take is an assumption: low, assumed, high.
+const D_SHARES = [
+  { name: "low", dGoal: 0.05, dAssist: 0.12 },
+  { name: "assumed", dGoal: GEN.dGoal, dAssist: GEN.dAssist },
+  { name: "high", dGoal: 0.25, dAssist: 0.55 },
+] as const;
+function defenceShareMetrics(seed: number, out: Metrics): void {
+  const saved = { dGoal: GEN.dGoal, dAssist: GEN.dAssist };
+  try {
+    for (const v of D_SHARES) {
+      GEN.dGoal = v.dGoal;
+      GEN.dAssist = v.dAssist;
+      const w = generateWorld(seed, "smartmatch");
+      const scratch: Metrics = new Map();
+      calibrationMetrics(w, scratch);
+      ratingMetrics(w, scratch);
+      for (const key of [
+        "cal.dGoals",
+        "cal.dAssists",
+        "cal.sd.D",
+        "r1.band.D.12",
+        "r1.band.D.24",
+        "r1.mu.D.12",
+        "r1.mu.D.24",
+        "r1.floor.D",
+      ])
+        out.set(`ds.${v.name}.${key}`, scratch.get(key) ?? Number.NaN);
+      sweepK(w, `ds.${v.name}.`, ["D"]);
+    }
+  } finally {
+    GEN.dGoal = saved.dGoal;
+    GEN.dAssist = saved.dAssist;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2553,12 +2730,14 @@ function calibrationMetrics(w: World, out: Metrics): void {
 // ---------------------------------------------------------------------------------------------
 function runSeed(seed: number): Metrics {
   const out: Metrics = new Map();
+  POOL_SEED = seed;
   const sm = generateWorld(seed, "smartmatch");
   const smIx = indexOf(sm);
   calibrationMetrics(sm, out);
   ratingMetrics(sm, out);
   buildMeasures(sm, "sm", out);
   sweepK(sm);
+  defenceShareMetrics(seed, out);
   sweepLambda(sm, out);
   sweepEpsilon(sm, out);
   positionMetrics(sm, smIx, out);
@@ -2611,8 +2790,23 @@ function report(per: readonly Metrics[]): string {
         ["median games played", "8", k("cal.median", d1)],
         ["game score per skater-game", "about 0.27", k("cal.y", d3)],
         [
-          `level width used (0.5 sd of 0.41); sd of game score per game`,
-          LEVEL_WIDTH.toFixed(3),
+          "between-player sd, forwards / defence (assumed split; the league gives no position)",
+          "none",
+          `${k("cal.sd.F", d2)} / ${k("cal.sd.D", d2)}`,
+        ],
+        [
+          "points per skater-game, forwards / defence",
+          "none",
+          `${k("cal.mean.F", d3)} / ${k("cal.mean.D", d3)}`,
+        ],
+        [
+          "defence share of goals / of assists (assumed 15 to 20% / 30 to 35%)",
+          "none",
+          `${k("cal.dGoals", pc)} / ${k("cal.dAssists", pc)}`,
+        ],
+        [
+          `level width used, F / D (half the role sd); sd of game score per game`,
+          `${LEVEL_WIDTH.F} / ${LEVEL_WIDTH.D}`,
           k("cal.ySd", d3),
         ],
       ],
@@ -2641,12 +2835,12 @@ function report(per: readonly Metrics[]): string {
         ["largest single-game move of band", k("r1.maxBand", d2)],
         ["updates that moved a band by 2 or more", k("r1.bigShare", pc)],
         [
-          "share at the floor band (-2), F | D, 24 games",
-          `${k("r1.floor.F", pc)} | ${k("r1.floor.D", pc)}`,
+          "share at the floor band (-2), F / D, 24 games",
+          `${k("r1.floor.F", pc)} / ${k("r1.floor.D", pc)}`,
         ],
         [
-          "share at the top band (+2), F | D, 24 games",
-          `${k("r1.ceiling.F", pc)} | ${k("r1.ceiling.D", pc)}`,
+          "share at the top band (+2), F / D, 24 games",
+          `${k("r1.ceiling.F", pc)} / ${k("r1.ceiling.D", pc)}`,
         ],
       ],
     ),
@@ -2732,8 +2926,12 @@ function report(per: readonly Metrics[]): string {
     ),
   );
 
-  // Calibration. Pooled paired observations (units from all seeds, in the same order for every value).
-  const pooled = (key: string) => POOL.get(key) ?? [];
+  // Calibration. One mean per seed, in the same seed order for every value; paired t test over the seeds.
+  const pooled = (key: string) =>
+    [...(POOL.get(key) ?? new Map<number, number[]>())]
+      .sort((x, y) => x[0] - y[0])
+      .map(([, list]) => mean(list));
+  const T975 = [Number.POSITIVE_INFINITY, 12.71, 4.3, 3.18, 2.78, 2.57, 2.45];
   const compare = (
     family: string,
     values: readonly number[],
@@ -2749,7 +2947,8 @@ function report(per: readonly Metrics[]): string {
     const b = pooled(`${family}|${bestValue}`);
     const diff = a.map((x, i) => x - g(b, i));
     const se = diff.length > 1 ? sd(diff) / Math.sqrt(diff.length) : Number.NaN;
-    const within = bestValue === design || Math.abs(mean(diff)) < 2 * se;
+    const crit = T975[Math.min(diff.length - 1, T975.length - 1)] ?? 2.45;
+    const within = bestValue === design || Math.abs(mean(diff)) < crit * se;
     return { means, bestValue, within, diff: mean(diff), se };
   };
   for (const [pos, design] of [
@@ -2768,9 +2967,36 @@ function report(per: readonly Metrics[]): string {
           d3(mean(pooled(`k${pos}.rho|${v}`))),
         ]),
       ),
-      `\nBest k_${pos} by error: ${mse.bestValue}. Design minus best: ${d3(mse.diff)} ± ${d3(mse.se)} (within noise: ${mse.within ? "yes" : "no"}). Best by rank correlation: ${rho.bestValue}; design minus best ${d3(rho.diff)} ± ${d3(rho.se)} (within noise: ${rho.within ? "yes" : "no"}).\n`,
+      `\nBest k_${pos} by error: ${mse.bestValue}. Design minus best: ${d3(mse.diff)} ± ${d3(mse.se)} (within noise, paired t over seeds: ${mse.within ? "yes" : "no"}). Best by rank correlation: ${rho.bestValue}; design minus best ${d3(rho.diff)} ± ${d3(rho.se)} (within noise: ${rho.within ? "yes" : "no"}).\n`,
     );
   }
+  lines.push(
+    table(
+      "2d. How much the defence's share of scoring matters (assumed; the league gives no position). k_D by error and by rank, same widths",
+      [
+        "defence share of goals / assists",
+        "defence sd",
+        "D band, 12 / 24 games",
+        "D mu (before banding), 12 / 24 games",
+        "floor band, 24 games",
+        "best k_D by error",
+        "best k_D by rank (design 6 minus best)",
+      ],
+      D_SHARES.map((v) => {
+        const mse = compare(`ds.${v.name}.kD.mse`, K_VALUES, "min", DESIGN.k);
+        const rho = compare(`ds.${v.name}.kD.rho`, K_VALUES, "max", DESIGN.k);
+        return [
+          `${v.name}: ${k(`ds.${v.name}.cal.dGoals`, pc)} / ${k(`ds.${v.name}.cal.dAssists`, pc)}`,
+          k(`ds.${v.name}.cal.sd.D`, d2),
+          `${k(`ds.${v.name}.r1.band.D.12`)} / ${k(`ds.${v.name}.r1.band.D.24`)}`,
+          `${k(`ds.${v.name}.r1.mu.D.12`)} / ${k(`ds.${v.name}.r1.mu.D.24`)}`,
+          k(`ds.${v.name}.r1.floor.D`, pc),
+          String(mse.bestValue),
+          `${rho.bestValue} (${d3(rho.diff)} ± ${d3(rho.se)}, ${rho.within ? "within noise" : "not within noise"})`,
+        ];
+      }),
+    ),
+  );
   const lamB = compare("lam.b", LAMBDAS, "min", DESIGN.lambda);
   lines.push(
     table(
@@ -2817,7 +3043,7 @@ function report(per: readonly Metrics[]): string {
         k(`div.rho|today|${pos}|${n}`, d3),
         k(`div.rho|A|${pos}|${n}`, d3),
         k(`div.rho|B|${pos}|${n}`, d3),
-        `${k(`div.k|A|${pos}|${n}`, (x) => x.toFixed(1))} | ${k(`div.k|B|${pos}|${n}`, (x) => x.toFixed(1))}`,
+        `${k(`div.k|A|${pos}|${n}`, (x) => x.toFixed(1))} / ${k(`div.k|B|${pos}|${n}`, (x) => x.toFixed(1))}`,
       ]);
   lines.push(
     table(
@@ -2827,7 +3053,7 @@ function report(per: readonly Metrics[]): string {
         "team only (today)",
         "stage A",
         "stage B",
-        "k estimated (A | B)",
+        "k estimated (A / B)",
       ],
       divRows,
     ),
@@ -2837,10 +3063,10 @@ function report(per: readonly Metrics[]): string {
     for (const m of [0, 3, 6])
       carryRows.push([
         `${pos}, ${m} new games`,
-        k(`carry.rho|today|${pos}|${m}`, d3),
+        m === 0 ? "none" : k(`carry.rho|today|${pos}|${m}`, d3),
         k(`carry.rho|A|${pos}|${m}`, d3),
         k(`carry.rho|B|${pos}|${m}`, d3),
-        `${k(`carry.rows|A|${pos}|${m}`, (x) => x.toFixed(1))} | ${k(`carry.rows|B|${pos}|${m}`, (x) => x.toFixed(1))}`,
+        `${k(`carry.rows|A|${pos}|${m}`, (x) => x.toFixed(1))} / ${k(`carry.rows|B|${pos}|${m}`, (x) => x.toFixed(1))}`,
       ]);
   lines.push(
     table(
@@ -2850,7 +3076,7 @@ function report(per: readonly Metrics[]): string {
         "new rows only (today)",
         "carry-over, stage A",
         "carry-over, stage B",
-        "rows carried (A | B)",
+        "rows carried (A / B)",
       ],
       carryRows,
     ),
@@ -2895,6 +3121,15 @@ function report(per: readonly Metrics[]): string {
       ["stage A", "stage B", "lines equal in count"],
       [[k("m5.open|A", pc), k("m5.open|B", pc), k("m5.same", pc)]],
     ),
+    table(
+      "5a2. Gate-open share by the opponent's true lines (SmartMatch teams only; flat = near-equal lines, stacked = Traditional)",
+      ["stage", "flat opponent", "stacked opponent"],
+      (["A", "B"] as const).map((s) => [
+        s,
+        k(`m5.gate|${s}|flat`, pc),
+        k(`m5.gate|${s}|stacked`, pc),
+      ]),
+    ),
   );
   for (const stage of ["A", "B", "T"] as const)
     for (const scen of ["stacked", "flat", "random"] as const) {
@@ -2933,7 +3168,8 @@ function report(per: readonly Metrics[]): string {
               "at 0.5",
               "at 0.7",
               "hit rate (points vs today)",
-              "goal difference per game vs today",
+              "goal difference per game vs today (formula; goals do not depend on the opponent)",
+              "shape effect at 0.5 (arm minus c 0)",
             ],
             ARM_NAMES.map((a) => [
               armLabel(a),
@@ -2945,27 +3181,44 @@ function report(per: readonly Metrics[]): string {
                     "-",
                     `${k(`m5.hit|${key(a)}`, pc)}`,
                     `${k(`m5.gd|${key(a)}|0.5`, d3)}`,
+                    "-",
                   ]
                 : [
                     ...RHOS.map((rh) => pm(red(a, rh), pc)),
                     pm(dhit(a), (x) => `${(100 * x).toFixed(1)}`),
                     pm(dgd(a), d3),
+                    a.startsWith("c") && a !== "c0"
+                      ? pm(
+                          derived((m) => {
+                            const f = (arm: string) =>
+                              1 -
+                              (m.get(`m5.mm|${key(arm)}|0.5`) ?? Number.NaN) /
+                                (m.get(`m5.mm|${key("today")}|0.5`) ??
+                                  Number.NaN);
+                            return f(a) - f("c0");
+                          }),
+                          pc,
+                        )
+                      : "-",
                   ]),
             ]),
           ),
         );
         if (sub === "open" && stage !== "A") {
-          for (const a of ["order", ...CS.map((c) => `c${c}`)]) {
+          const gain = (a: string, rh: number) =>
+            mean(red(a, rh).filter(Number.isFinite));
+          for (const a of ["order", "c0", ...CS.map((c) => `c${c}`)]) {
             const dh = mean(dhit(a).filter(Number.isFinite));
+            const shape = a.startsWith("c") && a !== "c0";
             tune.push(
-              `| ${stage} | ${scen} | ${armLabel(a)} | ${RHOS.map((rh) => pc(mean(red(a, rh).filter(Number.isFinite)))).join(" | ")} | ${(100 * dh).toFixed(1)} | ${dh < -0.01 ? "WORSE by more than 1 point" : "ok"} |`,
+              `| ${stage} | ${scen} | ${armLabel(a)} | ${RHOS.map((rh) => pc(gain(a, rh))).join(" | ")} | ${shape ? pc(gain(a, 0.5) - gain("c0", 0.5)) : "-"} | ${(100 * dh).toFixed(1)} | ${dh < -0.01 ? "WORSE by more than 1 point" : "ok"} |`,
             );
           }
         }
       }
     }
   lines.push(
-    `\n### 5c. Tuning: less mismatch by true rho, and the two-strong hit rate change (games with a profile; builder rho 0.5)\n\n| stage | opponent | arm | rho 0.3 | rho 0.5 | rho 0.7 | hit rate points | hit rate |\n|---|---|---|---|---|---|---|---|\n${tune.join("\n")}\n`,
+    `\n### 5c. Tuning: less mismatch by true rho, and the two-strong hit rate change (games with a profile; builder rho 0.5)\n\n| stage | opponent | arm | rho 0.3 | rho 0.5 | rho 0.7 | shape effect at 0.5 (arm minus c 0) | hit rate points | hit rate |\n|---|---|---|---|---|---|---|---|---|\n${tune.join("\n")}\n`,
   );
 
   // Borrowing from other divisions (design.md I.5, revised in I.6)
