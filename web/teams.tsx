@@ -11,17 +11,21 @@ import {
 import { type FormEvent, type ReactNode, useState } from "react";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../src/copy";
 import type { Team } from "../src/profiles";
+import { Crest } from "./brand";
 import {
   type Choice,
+  embedded,
   endpoint,
   get,
   type LeagueLogoState,
+  openOutside,
   post,
   request,
   type Teams,
   workspaceKey,
 } from "./client";
 import { QueryContent } from "./dashboard";
+import { RowMenu, RowMenuItem } from "./row-menu";
 import { diverted } from "./team-badges";
 import {
   AcceptDialog,
@@ -51,13 +55,12 @@ import {
   Options,
   PageHeading,
   Panel,
-  Table,
   TEAM_COLOR_FALLBACK,
   type Tone,
   toast,
 } from "./ui";
 import { useWrite } from "./use-write";
-import { ExternalLink, scopedSearch, useWorkspace } from "./workspace";
+import { scopedSearch, useWorkspace } from "./workspace";
 
 export function imageData(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -140,58 +143,28 @@ function Chips({ data, link }: { data: Teams; link: TeamLink }) {
   );
 }
 
-function SuggestionCell({
-  data,
-  suggestion,
+function SuggestionChip({
   text,
   label,
   onOpen,
 }: {
-  data: Teams;
-  suggestion: Suggestion;
   text: string;
   label: string;
   onOpen: () => void;
 }) {
-  const { act, busy } = useLinkAction(data);
   return (
-    <span className="link-suggestion">
-      <button
-        type="button"
-        className="link-value link-chip link-chip--suggested"
-        aria-label={label}
-        onClick={onOpen}
-      >
-        {text}
-      </button>
-      <Button
-        variant="quiet"
-        aria-label={`Accept ${text}`}
-        disabled={busy}
-        onClick={() =>
-          void act(
-            {
-              action: "team-suggestions-accept",
-              items: [
-                {
-                  kind: suggestion.kind,
-                  teamId: suggestion.teamId,
-                  targetRef: suggestion.targetRef,
-                },
-              ],
-              strongOnly: false,
-            },
-            "Link saved.",
-          )
-        }
-      >
-        Accept
-      </Button>
-    </span>
+    <button
+      type="button"
+      className="link-value link-chip link-chip--suggested"
+      aria-label={label}
+      onClick={onOpen}
+    >
+      {text}
+    </button>
   );
 }
 
-/** A table cell that opens a link dialog for managers and reads as plain content otherwise. */
+/** A cell that opens a link dialog for managers and reads as plain content otherwise. */
 function LinkCell({
   manager,
   label,
@@ -256,9 +229,6 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
       )
     : [];
   const close = () => setDialog(undefined);
-  const anyProblem = data.teams.some(
-    (team) => teamBadges(data, linkOf(team)).length > 0,
-  );
   const withRole = data.teams.filter((team) => team.role_ids.length > 0).length;
   const rank = (id: string) => {
     const name = roleName(data, id);
@@ -323,206 +293,257 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
       )}
       {data.teams.length > 0 && (
         <Panel className="teams-panel">
-          <div id="teams-table">
-            <Table
-              label="Teams"
-              wide
-              headers={[
-                "Team",
-                "Roles",
-                "Channel",
-                ...(data.teamModule ? ["Members"] : []),
-                ...(anyProblem ? ["Problem"] : []),
-              ]}
-              rows={data.teams.map((team) => {
-                const link = linkOf(team);
-                const badges = teamBadges(data, link);
-                const has = (problem: string) =>
-                  badges.some((badge) => badge.problem === problem);
-                const roleSuggestion = data.suggestions.find(
-                  (item) =>
-                    item.kind === "team-role" &&
-                    item.teamId === team.id &&
-                    roleName(data, item.targetRef) &&
-                    !taken(item),
-                );
-                const channelSuggestion = data.suggestions.find(
-                  (item) =>
-                    item.kind === "team-channel" &&
-                    item.teamId === team.id &&
-                    channelName(data, item.targetRef) &&
-                    !taken(item),
-                );
-                const channel = link.channelId
-                  ? channelName(data, link.channelId)
+          <ul className="teams-list" aria-label="Teams">
+            {data.teams.map((team) => {
+              const link = linkOf(team);
+              const badges = teamBadges(data, link);
+              const has = (problem: string) =>
+                badges.some((badge) => badge.problem === problem);
+              const roleSuggestion =
+                data.manager && link.roles.length === 0
+                  ? data.suggestions.find(
+                      (item) =>
+                        item.kind === "team-role" &&
+                        item.teamId === team.id &&
+                        roleName(data, item.targetRef) &&
+                        !taken(item),
+                    )
                   : undefined;
-                return {
-                  key: team.id,
-                  cells: [
-                    <button
-                      type="button"
-                      className="link-value"
-                      key="team"
-                      aria-label={`Edit ${team.name}`}
-                      onClick={() => setDialog({ kind: "edit", team })}
-                    >
-                      <TeamLogo id={team.logo_emoji_id} size={32} />
-                      {team.name}
-                    </button>,
-                    data.manager &&
-                    link.roles.length === 0 &&
-                    roleSuggestion ? (
-                      <SuggestionCell
-                        key="roles"
-                        data={data}
-                        suggestion={roleSuggestion}
-                        text={`@${roleName(data, roleSuggestion.targetRef)}`}
-                        label={`Roles of ${team.name}`}
-                        onOpen={() =>
-                          setDialog({
-                            kind: "roles",
-                            team,
-                            preselect: roleSuggestion.targetRef,
-                          })
-                        }
-                      />
-                    ) : (
-                      <LinkCell
-                        key="roles"
-                        manager={data.manager}
-                        label={`Roles of ${team.name}`}
-                        onOpen={() => setDialog({ kind: "roles", team })}
+              const channelSuggestion =
+                data.manager && !link.channelId
+                  ? data.suggestions.find(
+                      (item) =>
+                        item.kind === "team-channel" &&
+                        item.teamId === team.id &&
+                        channelName(data, item.targetRef) &&
+                        !taken(item),
+                    )
+                  : undefined;
+              const pending = [roleSuggestion, channelSuggestion].filter(
+                (item): item is Suggestion => !!item,
+              );
+              const channel = link.channelId
+                ? channelName(data, link.channelId)
+                : undefined;
+              const recheckLink = has("Can't post") && data.manager;
+              const recheckThread =
+                (has(NO_THREAD) || has(CANT_ADD)) &&
+                !has("Can't post") &&
+                data.manager;
+              const reinstall =
+                recheckThread && has(NO_THREAD) && data.reinstallUrl;
+              const recheck = () =>
+                recheckLink
+                  ? void act({ action: "team-link-check", teamId: team.id })
+                  : threadCheck.mutate(
+                      { action: "thread-check", teamId: team.id },
+                      {
+                        onError: (error) => toast(error.message, "error"),
+                      },
+                    );
+              const canRecheck = recheckLink || recheckThread;
+              const open = (
+                <Link
+                  className="button"
+                  to="/teams/$teamId"
+                  params={{ teamId: team.id }}
+                  search={scopedSearch(search, guild)}
+                >
+                  Open
+                </Link>
+              );
+              return (
+                <li className="team-row" key={team.id}>
+                  <Crest
+                    team={{
+                      name: team.name,
+                      logoUrl: team.logo_emoji_id
+                        ? `/team-logos/${team.logo_emoji_id}.png`
+                        : null,
+                      colour: team.label_color,
+                    }}
+                    size={48}
+                    decorative
+                  />
+                  <div className="team-row__main">
+                    <div className="team-row__name">
+                      <button
+                        type="button"
+                        className="link-value"
+                        aria-label={`Edit ${team.name}`}
+                        onClick={() => setDialog({ kind: "edit", team })}
                       >
-                        {link.roles.length ? (
-                          <Chips data={data} link={link} />
-                        ) : (
-                          <span className="link-empty">
-                            {data.manager ? "Link" : "None"}
-                          </span>
-                        )}
-                      </LinkCell>
-                    ),
-                    data.manager && !link.channelId && channelSuggestion ? (
-                      <SuggestionCell
-                        key="channel"
-                        data={data}
-                        suggestion={channelSuggestion}
-                        text={`#${channelName(data, channelSuggestion.targetRef)}`}
-                        label={`Channel of ${team.name}`}
-                        onOpen={() =>
-                          setDialog({
-                            kind: "channel",
-                            team,
-                            preselect: channelSuggestion.targetRef,
-                          })
-                        }
-                      />
-                    ) : (
-                      <LinkCell
-                        key="channel"
-                        manager={data.manager}
-                        label={`Channel of ${team.name}`}
-                        onOpen={() => setDialog({ kind: "channel", team })}
-                      >
-                        {link.channelId && !diverted(link) ? (
-                          !data.channels ? (
-                            <span className="link-empty">Unavailable</span>
-                          ) : channel ? (
-                            <span>#{channel}</span>
-                          ) : (
-                            <span className="link-chip link-chip--deleted">
-                              Deleted channel
-                            </span>
-                          )
-                        ) : link.effective ? (
-                          <span>
-                            {SLOT_COPY[link.effective.via].label}
-                            {data.channels &&
-                              channelName(data, link.effective.channelId) &&
-                              ` · #${channelName(data, link.effective.channelId)}`}
-                          </span>
-                        ) : (
-                          <span className="link-empty">
-                            {data.manager ? "Link" : "None"}
-                          </span>
-                        )}
-                      </LinkCell>
-                    ),
-                    ...(data.teamModule
-                      ? [
-                          <Link
-                            key="members"
-                            className="button"
-                            to="/teams/$teamId"
-                            params={{ teamId: team.id }}
-                            search={scopedSearch(search, guild)}
+                        {team.name}
+                      </button>
+                      {badges.map((badge) => (
+                        <Badge key={badge.problem} tone={badge.tone}>
+                          {badge.text}
+                        </Badge>
+                      ))}
+                    </div>
+                    <div className="team-row__links">
+                      {roleSuggestion ? (
+                        <SuggestionChip
+                          text={`@${roleName(data, roleSuggestion.targetRef)}`}
+                          label={`Roles of ${team.name}`}
+                          onOpen={() =>
+                            setDialog({
+                              kind: "roles",
+                              team,
+                              preselect: roleSuggestion.targetRef,
+                            })
+                          }
+                        />
+                      ) : (
+                        (link.roles.length > 0 || data.manager) && (
+                          <LinkCell
+                            manager={data.manager}
+                            label={`Roles of ${team.name}`}
+                            onOpen={() => setDialog({ kind: "roles", team })}
                           >
-                            Open
-                          </Link>,
-                        ]
-                      : []),
-                    ...(!anyProblem
-                      ? []
-                      : [
-                          badges.length ? (
-                            <span className="problem-cell" key="problem">
-                              {badges.map((badge) => (
-                                <Badge key={badge.problem} tone={badge.tone}>
-                                  {badge.text}
-                                </Badge>
-                              ))}
-                              {has("Can't post") && data.manager && (
-                                <Button
-                                  disabled={busy}
-                                  onClick={() =>
-                                    void act({
-                                      action: "team-link-check",
-                                      teamId: team.id,
-                                    })
-                                  }
-                                >
-                                  Check again
-                                </Button>
-                              )}
-                              {(has(NO_THREAD) || has(CANT_ADD)) &&
-                                !has("Can't post") &&
-                                data.manager && (
-                                  <>
-                                    {has(NO_THREAD) && data.reinstallUrl && (
-                                      <ExternalLink
-                                        className="button"
-                                        href={data.reinstallUrl}
-                                      >
-                                        Reinstall
-                                      </ExternalLink>
-                                    )}
-                                    <Button
-                                      disabled={threadCheck.isPending}
-                                      onClick={() =>
-                                        threadCheck.mutate(
-                                          {
-                                            action: "thread-check",
-                                            teamId: team.id,
-                                          },
-                                          {
-                                            onError: (error) =>
-                                              toast(error.message, "error"),
-                                          },
-                                        )
-                                      }
-                                    >
-                                      Check again
-                                    </Button>
-                                  </>
-                                )}
-                            </span>
-                          ) : null,
-                        ]),
-                  ],
-                };
-              })}
-            />
-          </div>
+                            {link.roles.length ? (
+                              <Chips data={data} link={link} />
+                            ) : (
+                              <span className="link-empty">Link roles</span>
+                            )}
+                          </LinkCell>
+                        )
+                      )}
+                      {channelSuggestion ? (
+                        <SuggestionChip
+                          text={`#${channelName(data, channelSuggestion.targetRef)}`}
+                          label={`Channel of ${team.name}`}
+                          onOpen={() =>
+                            setDialog({
+                              kind: "channel",
+                              team,
+                              preselect: channelSuggestion.targetRef,
+                            })
+                          }
+                        />
+                      ) : (
+                        (link.channelId || link.effective || data.manager) && (
+                          <LinkCell
+                            manager={data.manager}
+                            label={`Channel of ${team.name}`}
+                            onOpen={() => setDialog({ kind: "channel", team })}
+                          >
+                            {link.channelId && !diverted(link) ? (
+                              !data.channels ? (
+                                <span className="link-empty">Unavailable</span>
+                              ) : channel ? (
+                                <span>#{channel}</span>
+                              ) : (
+                                <span className="link-chip link-chip--deleted">
+                                  Deleted channel
+                                </span>
+                              )
+                            ) : link.effective ? (
+                              <span>
+                                {SLOT_COPY[link.effective.via].label}
+                                {data.channels &&
+                                  channelName(data, link.effective.channelId) &&
+                                  ` · #${channelName(data, link.effective.channelId)}`}
+                              </span>
+                            ) : (
+                              <span className="link-empty">Link channel</span>
+                            )}
+                          </LinkCell>
+                        )
+                      )}
+                    </div>
+                  </div>
+                  <div className="team-row__actions">
+                    {pending.length > 0 ? (
+                      <Button
+                        variant="primary"
+                        aria-label={`Accept ${pending
+                          .map((item) =>
+                            item.kind === "team-role"
+                              ? `@${roleName(data, item.targetRef)}`
+                              : `#${channelName(data, item.targetRef)}`,
+                          )
+                          .join(" and ")} for ${team.name}`}
+                        disabled={busy}
+                        onClick={() =>
+                          void act(
+                            {
+                              action: "team-suggestions-accept",
+                              items: pending.map((item) => ({
+                                kind: item.kind,
+                                teamId: item.teamId,
+                                targetRef: item.targetRef,
+                              })),
+                              strongOnly: false,
+                            },
+                            "Link saved.",
+                          )
+                        }
+                      >
+                        Accept
+                      </Button>
+                    ) : canRecheck ? (
+                      <Button
+                        variant="primary"
+                        disabled={busy || threadCheck.isPending}
+                        onClick={recheck}
+                      >
+                        Check again
+                      </Button>
+                    ) : (
+                      data.teamModule && open
+                    )}
+                    <RowMenu label={`Actions for ${team.name}`}>
+                      {data.teamModule &&
+                        (pending.length > 0 || canRecheck) && (
+                          <RowMenuItem render={open}>Open</RowMenuItem>
+                        )}
+                      <RowMenuItem
+                        onClick={() => setDialog({ kind: "edit", team })}
+                      >
+                        Edit team
+                      </RowMenuItem>
+                      {data.manager && (
+                        <>
+                          <RowMenuItem
+                            onClick={() => setDialog({ kind: "roles", team })}
+                          >
+                            Link roles
+                          </RowMenuItem>
+                          <RowMenuItem
+                            onClick={() => setDialog({ kind: "channel", team })}
+                          >
+                            Link channel
+                          </RowMenuItem>
+                        </>
+                      )}
+                      {canRecheck && pending.length > 0 && (
+                        <RowMenuItem onClick={recheck}>Check again</RowMenuItem>
+                      )}
+                      {reinstall && (
+                        <RowMenuItem
+                          render={
+                            <a
+                              href={reinstall}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(event) => {
+                                if (!embedded) return;
+                                event.preventDefault();
+                                void openOutside(reinstall);
+                              }}
+                            />
+                          }
+                        >
+                          Reinstall
+                        </RowMenuItem>
+                      )}
+                    </RowMenu>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </Panel>
       )}
       {dialog?.kind === "edit" && (

@@ -4742,3 +4742,104 @@
     margin-inline-end: var(--space);
   }
 }
+
+/* teams: the team list, row menu and menu popup (DB9) */
+@layer features {
+  .teams-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .teams-list > li {
+    border-block-start: 1px solid var(--line);
+  }
+  .teams-list > li:first-child {
+    border-block-start: 0;
+  }
+  .team-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm) var(--space);
+    padding-block: var(--space-sm);
+    min-block-size: calc(var(--control-height) + var(--space));
+  }
+  .team-row > .crest {
+    flex: none;
+  }
+  .team-row__main {
+    display: grid;
+    flex: 1 1 0;
+    gap: calc(var(--space-sm) / 4);
+    min-inline-size: 0;
+  }
+  .team-row__name,
+  .team-row__links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .team-row__name > .link-value {
+    font-weight: var(--weight-strong);
+  }
+  .team-row__links > .link-value,
+  .team-row__links > .link-cell {
+    color: var(--muted);
+  }
+  .team-row__links .link-value {
+    min-block-size: 0;
+    margin-inline-start: -0.45rem;
+    padding-block: 0.1rem;
+  }
+  .team-row__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+  .team-row__actions > :is(.button, .icon-button) {
+    min-block-size: var(--control-height);
+  }
+  .row-menu-positioner {
+    z-index: 40;
+    outline: 0;
+  }
+  .row-menu-popup {
+    display: grid;
+    min-inline-size: 10rem;
+    padding: 0.25rem;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-overlay);
+    outline: 0;
+  }
+  .row-menu-item {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    padding: 0.35rem 0.6rem;
+    border-radius: var(--radius-control);
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    outline: 0;
+  }
+  .row-menu-item[data-highlighted] {
+    background: var(--raised);
+  }
+  .row-menu-item:focus-visible {
+    outline: 2px solid var(--focus, currentColor);
+    outline-offset: -2px;
+  }
+  @media (max-width: 36rem) {
+    .team-row {
+      flex-wrap: wrap;
+    }
+    .team-row__actions {
+      flex-basis: 100%;
+      padding-inline-start: calc(48px + var(--space));
+    }
+  }
+}

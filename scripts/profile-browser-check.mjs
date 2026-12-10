@@ -1851,10 +1851,10 @@ try {
         }
       }
       if (path === "teams") {
-        await page.getByRole("region", { name: "Teams" }).waitFor();
+        await page.getByRole("list", { name: "Teams" }).waitFor();
         await screenshot("teams-table");
         const accepted = await written(() =>
-          page.getByRole("button", { name: "Accept @Fog Hawks" }).click(),
+          page.getByRole("button", { name: /^Accept @Fog Hawks/ }).click(),
         );
         await page
           .getByRole("status")
@@ -2067,11 +2067,17 @@ try {
         threadNote = "permission";
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page.getByText("No thread", { exact: true }).waitFor();
+        const teamRow = (name) =>
+          page.locator(".team-row").filter({ hasText: name });
+        await teamRow(team.name)
+          .getByRole("button", { name: `Actions for ${team.name}` })
+          .click();
         const reinstall = new URL(
           await page
-            .getByRole("link", { name: "Reinstall", exact: true })
+            .getByRole("menuitem", { name: "Reinstall", exact: true })
             .getAttribute("href"),
         );
+        await page.keyboard.press("Escape");
         assert.equal(reinstall.searchParams.get("guild_id"), guildId);
         assert.equal(
           reinstall.searchParams.get("permissions"),
@@ -2079,8 +2085,7 @@ try {
         );
         await screenshot("teams-no-thread");
         const threadCheck = await written(() =>
-          page
-            .locator(".problem-cell")
+          teamRow(team.name)
             .getByRole("button", { name: "Check again", exact: true })
             .click(),
         );
@@ -2097,8 +2102,7 @@ try {
         );
         await screenshot("teams-cant-add");
         const addCheck = await written(() =>
-          page
-            .locator(".problem-cell")
+          teamRow(team.name)
             .getByRole("button", { name: "Check again", exact: true })
             .click(),
         );
@@ -2107,17 +2111,19 @@ try {
         // A team without a channel whose thread lives in the Captains channel: both badges, one Check again.
         unadded2 = ["Kim"];
         await page.goto(`${origin}/teams?guild=${guildId}`);
-        const bothRow = page.getByRole("row").filter({ hasText: team2.name });
+        const bothRow = teamRow(team2.name);
         await bothRow.getByText("Can't add Kim", { exact: true }).waitFor();
         assert.equal(
           await bothRow.getByText("No channel", { exact: true }).count(),
           1,
         );
         await screenshot("teams-no-channel-cant-add");
+        await bothRow
+          .getByRole("button", { name: `Actions for ${team2.name}` })
+          .click();
         const bothCheck = await written(() =>
-          bothRow
-            .locator(".problem-cell")
-            .getByRole("button", { name: "Check again", exact: true })
+          page
+            .getByRole("menuitem", { name: "Check again", exact: true })
             .click(),
         );
         assert.equal(bothCheck.action, "thread-check");
@@ -2238,7 +2244,7 @@ try {
         await screenshot("team-history");
         teamsOn = false;
         await page.goto(`${origin}/teams?guild=${guildId}`);
-        await page.getByRole("region", { name: "Teams" }).waitFor();
+        await page.getByRole("list", { name: "Teams" }).waitFor();
       }
       await screenshot(path);
     }
