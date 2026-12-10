@@ -13,7 +13,7 @@ import {
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -112,6 +112,7 @@ function confirmation(
   status: Answer,
   now: number,
   manage: boolean,
+  guildId?: string,
 ) {
   const [emoji, title] = TITLES[status];
   const lines = [`${gameName(game)} · ${WHEN(game)}`];
@@ -180,12 +181,16 @@ function confirmation(
       ),
     );
   if (manage) row.push(gameButton(game.id, "manage", "Manage game"));
+  const open = playerGameLink(game.id, guildId);
   // Green is for what was done for the team; leaving is neutral.
   return privateMessage(
     richMessage(
       `${textEmoji(emoji)} ${title}`,
       lines,
-      [{ type: 1, components: row }] as MessageRows,
+      [
+        { type: 1, components: row },
+        ...(open ? [{ type: 1, components: [open] }] : []),
+      ] as MessageRows,
       [],
       status === "out" ? 0x747f8d : undefined,
     ),
@@ -444,6 +449,7 @@ function record(
       change.status,
       now,
       rank === "captain" || rank === "alternate",
+      context.i.guild_id,
     );
     return {
       ...shown,

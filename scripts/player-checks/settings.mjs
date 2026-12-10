@@ -17,6 +17,7 @@ const me = (o = {}) => ({
   dutyOptIns: [{ teamId: "t1", duties: ["beer", "water"] }],
   gameDay: false,
   phone: "+12065550199",
+  phoneSource: { by: "self", refused: false },
   prefs: { subRequests: "any", subPositions: ["C", "D"], reminders: "all" },
   ...o,
 });
@@ -40,7 +41,13 @@ async function open(browser, origin, width, payload, refusing) {
     if (refusing?.(body))
       return route.fulfill({
         status: 400,
-        json: { error: "Enter a valid phone number.", field: "phone" },
+        json: {
+          error:
+            body.phone === "(206) 555-0001"
+              ? "They asked us not to keep a number"
+              : "Enter a valid phone number.",
+          field: "phone",
+        },
       });
     if (body.action === "settings-save" && body.dutyOptIns)
       saved.dutyOptIns = [
@@ -102,6 +109,35 @@ export default async function ({ browser, origin, output }) {
       });
       await context.close();
     }
+    for (const [name, payload, line] of [
+      [
+        "captain",
+        me({ phoneSource: { by: "captain", refused: false } }),
+        "A Captain saved it",
+      ],
+      [
+        "refused",
+        me({ phone: null, phoneSource: { by: null, refused: true } }),
+        "Nobody can add one for you.",
+      ],
+    ]) {
+      const { page, context } = await open(browser, origin, width, payload);
+      await page.goto(playerUrl(origin, "/settings"), {
+        waitUntil: "domcontentloaded",
+      });
+      await page.getByRole("textbox", { name: "Phone" }).waitFor();
+      await page.getByText(line, { exact: true }).waitFor();
+      await page
+        .getByText("Your Captains, Alternates and managers see it.")
+        .waitFor();
+      await settled(page);
+      await noOverflow(page, `settings ${name} ${width}`);
+      await page.screenshot({
+        path: `${output}/settings-phone-${name}-${width}.png`,
+        fullPage: true,
+      });
+      await context.close();
+    }
     for (const kind of ["failure", "loading"]) {
       const context = await browser.newContext({
         bypassCSP: true,
@@ -138,7 +174,9 @@ export default async function ({ browser, origin, output }) {
     origin,
     390,
     me(),
-    (body) => body.action === "phone-save" && body.phone === "(206) 555-0000",
+    (body) =>
+      body.action === "phone-save" &&
+      ["(206) 555-0000", "(206) 555-0001"].includes(body.phone),
   );
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -148,6 +186,11 @@ export default async function ({ browser, origin, output }) {
   const phone = page.getByRole("textbox", { name: "Phone" });
   await phone.waitFor();
   assert.equal(await phone.inputValue(), "(206) 555-0199", "saved number");
+  assert.equal(
+    await page.getByText("A Captain saved it").count(),
+    0,
+    "no role line for my own number",
+  );
   assert.equal(
     await page.getByRole("radio", { name: /^All/ }).isChecked(),
     true,
@@ -195,6 +238,14 @@ export default async function ({ browser, origin, output }) {
     .getByText("Enter a valid phone number.")
     .waitFor();
   assert.equal(await phone.inputValue(), "(206) 555-0000");
+
+  // A number the person asked nobody to keep is refused with the server's words.
+  await phone.fill("2065550001");
+  await save.click();
+  await page
+    .locator(".field-error")
+    .getByText("They asked us not to keep a number")
+    .waitFor();
 
   // Clear sends an empty number and empties the field.
   await clear.click();

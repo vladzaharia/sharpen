@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
+import { webUrl } from "../src/discord-layout";
 import { answer, requestReconfirm } from "../src/team/availability";
 import { cardMessage, GAME_SQL } from "../src/team/card";
 import { applyDisciplineAction } from "../src/team/discipline";
@@ -620,6 +621,53 @@ describe("game stats", () => {
       ),
     );
     expect(withSheet).toContain(`tm:game:${g}:game-stats`);
+  });
+
+  it("Game stats and the private answer carry Open Sharpen to the game page; the public cards do not", async () => {
+    await seed();
+    const g = await game(true);
+    const p = await person();
+    await sheet(g);
+    const url = webUrl(`/apps/player/games/${g}`, guildId);
+    expect(url).toMatch(
+      new RegExp(`/apps/player/games/${g}\\?guild=${guildId}&sig=`),
+    );
+    const stats = JSON.stringify(
+      await workshop().handle(
+        click(`tm:game:${g}:game-stats`, member(discordOf(p), "Player")),
+      ),
+    );
+    expect(stats).toContain(JSON.stringify(url).slice(1, -1));
+    expect(stats).toContain('"label":"Open Sharpen"');
+    expect(stats).toContain("tm:me:-:my-games");
+    const open = await game(false);
+    const answered = JSON.stringify(
+      await workshop().handle(click(`tm:game:${open}:in`, captain)),
+    );
+    expect(answered).toContain(
+      JSON.stringify(webUrl(`/apps/player/games/${open}`, guildId)).slice(
+        1,
+        -1,
+      ),
+    );
+    expect(answered).toContain('"label":"Open Sharpen"');
+    expect(answered).toContain(`tm:game:${open}:out`);
+    const cards = await inServer((sql, core) => [
+      text(
+        cardMessage(
+          core,
+          sql.exec(`${GAME_SQL} WHERE games.id = ?`, open).one() as never,
+          NOW,
+        ),
+      ),
+      text(
+        finalCard(
+          core,
+          sql.exec(`${GAME_SQL} WHERE games.id = ?`, g).one() as never,
+        ),
+      ),
+    ]);
+    for (const card of cards) expect(card).not.toContain("apps/player");
   });
 
   it("My stats is private and refuses a stranger", async () => {

@@ -7,6 +7,7 @@ import {
   TextDisplayBuilder,
   ThumbnailBuilder,
 } from "@discordjs/builders";
+import { OPEN_SHARPEN } from "./copy";
 import {
   componentEmoji,
   type EmojiName,
@@ -57,6 +58,19 @@ export function webUrl(path: string, guildId = web.guildId) {
   const signature = linkSignature(guildId);
   return `${web.origin}${path}?guild=${guildId}${signature ? `&sig=${signature}` : ""}`;
 }
+/** Open Sharpen on one Player app page, for the person who pressed. It names the server and nothing personal; none outside a server. */
+function playerLink(path: string, guildId = web.guildId) {
+  if (!isSnowflake(guildId)) return undefined;
+  return new ButtonBuilder()
+    .setStyle(5)
+    .setLabel(OPEN_SHARPEN)
+    .setURL(webUrl(path, guildId))
+    .toJSON();
+}
+export const playerProfileLink = (guildId?: string) =>
+  playerLink("/apps/player/profile", guildId);
+export const playerGameLink = (gameId: string, guildId?: string) =>
+  playerLink(`/apps/player/games/${encodeURIComponent(gameId)}`, guildId);
 declare global {
   // Set only by the test setup, which sees every message a builder returns, also inside a Durable Object.
   var __messageBuilt: ((message: Message) => void) | undefined;
