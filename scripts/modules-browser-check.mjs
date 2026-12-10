@@ -164,7 +164,7 @@ try {
             })
           : r.fulfill({
               status: 400,
-              json: { error: "Team management is off." },
+              json: { error: "Teams are off." },
             }),
       );
       await page.route(`${origin}/api/label?*`, (r) =>
@@ -208,7 +208,7 @@ try {
       await page.getByRole("button", { name: "Turn off Sharpening" }).waitFor();
       assert.deepEqual(
         await page.locator(".record-list .record strong").allTextContents(),
-        ["Team management", "Sharpening", "Ice times"],
+        ["Teams", "Sharpening", "Ice times"],
       );
       for (const button of await page
         .getByRole("button", { name: /^Turn (on|off) / })
@@ -224,10 +224,7 @@ try {
     await scenario("sharpener", "sharpener", ALL, async ({ page, shot }) => {
       await page.goto(`${origin}/settings?guild=${guild}`);
       await page.getByRole("heading", { name: "Announcements" }).waitFor();
-      assert.equal(
-        await page.getByText("Team management", { exact: true }).count(),
-        0,
-      );
+      assert.equal(await page.getByText("Teams", { exact: true }).count(), 0);
       assert.equal(
         await page.getByRole("button", { name: /^Turn (on|off) / }).count(),
         0,
@@ -343,7 +340,7 @@ try {
           assert.equal(
             links.includes(name),
             false,
-            `${size}: ${name} shown with Team management off`,
+            `${size}: ${name} shown with Teams off`,
           );
         await shot("menu");
       },

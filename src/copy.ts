@@ -98,8 +98,6 @@ export const EDITOR_REFUSED = {
   manager: "Only a manager can change this.",
   sharpener: "Only a sharpener can change this.",
 } as const;
-/** A settings section the person's rank may not open. */
-export const SECTION_REFUSED = "Only a manager can open this.";
 export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 /** A save made from values another editor has changed since they were opened. */
 export const SETTINGS_STALE = "Settings changed. Open them again.";
@@ -119,11 +117,15 @@ export const POST_FAILED = "Discord kept failing. Repost to try again.";
 export const POST_DELETED = "Announcement was deleted.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
 
+/** Settings live on the dashboard: the private answer to an old settings control, and its link. */
+export const SETTINGS_ON_DASHBOARD = "Settings are on the dashboard";
+export const OPEN_SETTINGS = "Open settings";
+
 /** The team module's switch and health, in Discord and on Settings. */
 export const TEAMS_UNAVAILABLE = "Teams are unavailable";
 /** Module names, one per module (`src/core/module-registry.ts`). */
 export const MODULE_NAMES = {
-  team: "Team management",
+  team: "Teams",
   sharpening: "Sharpening",
   "stick-puck": "Ice times",
 } as const;
@@ -182,7 +184,7 @@ export const SLOT_BADGE = {
   missing: "Missing",
   "cant-post": "Can't post",
 } as const;
-export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
+export const TEAMS_OFF = `${MODULE_NAMES.team} are off`;
 /** Rulebook names, one per book (`src/team/rules/books/books.ts`). */
 export const RULEBOOK_NAMES: Record<BookId, string> = {
   usah: "USA Hockey",
@@ -246,7 +248,7 @@ export const LEAD_DAYS_REFUSAL =
   "Choose an announcement lead time from 0 to 60 days.";
 export const LOGO_EMOJI_REFUSAL = "Choose a custom Discord emoji.";
 export const REMINDER_LEVEL_REFUSAL = "Choose a reminder level.";
-/** Team management off or unavailable: the same words on every surface. */
+/** Teams off or unavailable: the same words on every surface. */
 export const teamOffRefusal = (broken: boolean) =>
   broken ? `${TEAMS_UNAVAILABLE}.` : `${MODULE_OFF.team}.`;
 

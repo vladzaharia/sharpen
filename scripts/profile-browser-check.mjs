@@ -1072,7 +1072,7 @@ try {
             })
           : route.fulfill({
               status: 400,
-              json: { error: "Team management is off." },
+              json: { error: "Teams are off." },
             });
       if (u.pathname === "/api/team/overview")
         return teamsOn
@@ -1086,7 +1086,7 @@ try {
             })
           : route.fulfill({
               status: 400,
-              json: { error: "Team management is off." },
+              json: { error: "Teams are off." },
             });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });

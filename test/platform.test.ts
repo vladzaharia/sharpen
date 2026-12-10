@@ -71,6 +71,17 @@ const ids = (from: number, count: number) =>
     String(200000000000000000n + BigInt(from + i)),
   );
 
+/** Servers the directory already lists as Discord names them, so a pass has no reason to wake them: a full page here would otherwise start 200 servers. */
+const known = (list: string[]) =>
+  runInDurableObject(directory(), (_, state) => {
+    for (const id of list)
+      state.storage.sql.exec(
+        "INSERT OR IGNORE INTO platform_servers (guild_id, name, icon, installed_at, updated_at) VALUES (?, ?, NULL, 0, 0)",
+        id,
+        `Club ${id}`,
+      );
+  });
+
 describe("the summary has no member field", () => {
   it("lists counts and flags only", () => {
     expect([...SUMMARY_KEYS].sort()).toEqual(
@@ -194,11 +205,49 @@ describe("removal detection", () => {
     expect(gens).toHaveLength(3);
     expect(gens.every((gen) => gen.finished_at !== null)).toBe(true);
   });
+  it("wakes a listed server only when it is new or its name changed", async () => {
+    const brand = (id: string) =>
+      runInDurableObject(namespace().getByName(id), (_, state) =>
+        state.storage.kv.get<{ name: string }>("server-brand"),
+      );
+    const forget = (id: string) =>
+      runInDurableObject(namespace().getByName(id), (_, state) => {
+        state.storage.kv.delete("server-brand");
+      });
+    listing([A]);
+    await pass();
+    expect((await brand(A))?.name).toBe(`Club ${A}`);
+    // Listed again as it was: the server is not called, so what it holds is untouched.
+    await forget(A);
+    await pass();
+    expect(await brand(A)).toBeUndefined();
+    expect((await server(A))?.last_seen_gen).toBe(2);
+    // A new name reaches it.
+    outbound.mockImplementation(async () =>
+      Response.json([{ id: A, name: "Renamed", icon: null }]),
+    );
+    await pass();
+    expect((await brand(A))?.name).toBe("Renamed");
+    // A server marked removed is called when it is seen again.
+    listing([B]);
+    await pass();
+    listing([A, B]);
+    outbound.mockImplementation(async () =>
+      Response.json([
+        { id: A, name: "Renamed", icon: null },
+        { id: B, name: `Club ${B}`, icon: null },
+      ]),
+    );
+    await forget(A);
+    await pass();
+    expect((await brand(A))?.name).toBe("Renamed");
+  });
   it("marks nothing when a pass fails, even partway", async () => {
     listing([A, B]);
     await pass();
     // First page full, second page fails: the pass is not complete.
     const full = ids(0, 200);
+    await known(full);
     listing(full, new Error("down"));
     await pass();
     await pass();
@@ -215,10 +264,11 @@ describe("removal detection", () => {
     listing(new Error("down"));
     await pass();
     expect((await server(A))?.removed_at).toBeNull();
-  }, 30_000);
+  });
   it("continues the same pass after a restart, and a page delivered twice changes nothing", async () => {
     const first = ids(0, 200);
     const second = ids(200, 3);
+    await known(first);
     listing(first, first, second);
     await pass();
     // The first page again, then the object restarts before the second.
@@ -236,7 +286,7 @@ describe("removal detection", () => {
       removed_at: null,
       last_seen_gen: 1,
     });
-  }, 30_000);
+  });
 });
 
 describe("the heartbeat", () => {

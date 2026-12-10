@@ -160,6 +160,8 @@ describe("equipment pool permissions", () => {
     ).toBe(false);
     const result = await choose(`sharpen:equipment-leave:${shared.epoch}`);
     expect(JSON.stringify(result)).toContain("Sharing permanently disabled");
+    expect(JSON.stringify(result)).toContain("Equipment settings");
+    expect(JSON.stringify(result)).not.toContain("sharpen:settings");
     expect(
       (
         await namespace()
@@ -173,12 +175,12 @@ describe("equipment pool permissions", () => {
     expect((await save()).status).toBe(400);
   });
   it("does not fetch other servers when a member without management permission opens pool controls", async () => {
-    expect(
-      await equipmentInteraction(
-        interaction({ type: 3, data: { custom_id: "sharpen:equipment" } }),
-        env as unknown as Env,
-      ),
-    ).toMatchObject({ type: 4 });
+    const refusal = await equipmentInteraction(
+      interaction({ type: 3, data: { custom_id: "sharpen:equipment" } }),
+      env as unknown as Env,
+    );
+    expect(refusal).toMatchObject({ type: 4 });
+    expect(JSON.stringify(refusal)).not.toContain("Equipment settings");
     expect(outbound).not.toHaveBeenCalled();
   });
 });
