@@ -41,8 +41,10 @@ export const STEP_PANEL_ID = "game-panel";
 /** The step a key press moved to: each step draws its own frame, so focus follows to the new track. */
 let focusStep: GameStep | null = null;
 
+type StepGame = Pick<Game, "roster" | "startsAt" | "endsAt" | "timeZone">;
+
 /** What each step says under its name: the lineup's state, then when the next two begin. */
-function stepNote(step: GameStep, game: Game) {
+function stepNote(step: GameStep, game: StepGame) {
   if (step === "lineup")
     return game.roster
       ? game.roster.state === "published"
@@ -66,7 +68,7 @@ export function Steps({
 }: {
   step: GameStep;
   onStep: (step: GameStep) => void;
-  game: Game;
+  game: StepGame;
 }) {
   const list = useRef<HTMLOListElement>(null);
   const at = STEPS.findIndex(({ key }) => key === step);
