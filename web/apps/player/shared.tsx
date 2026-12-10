@@ -55,6 +55,7 @@ import {
   type SharpeningOffer,
   type StreamItem,
   sharpeningQuery,
+  type TeamEvent,
 } from "./api";
 
 /* Time: always the payload's zone, never the browser's. */
@@ -461,6 +462,49 @@ export function AnswerBlock({
   );
 }
 
+/** Answering one team event: the chosen segment shows at once, a refusal puts it back. */
+export function useEventAnswerer(event: TeamEvent) {
+  const { isBusy, write } = useWrite();
+  const key = `event-${event.id}`;
+  const [applied, setApplied] = useState<AnswerStatus | null>(null);
+  const server = event.myAnswer;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the server's answer arriving is what clears the one shown early
+  useEffect(() => setApplied(null), [server]);
+  const answer = async (status: AnswerStatus) => {
+    setApplied(status);
+    const outcome = await write(key, "event-answer", {
+      eventId: event.id,
+      answer: status,
+    });
+    if (!outcome.ok) setApplied(null);
+  };
+  return { value: applied ?? server, busy: isBusy(key), answer };
+}
+
+/** The In / Maybe / Out control for a team event; nothing once it can no longer be answered. */
+export function EventAnswerBlock({ event }: { event: TeamEvent }) {
+  const { value, busy, answer } = useEventAnswerer(event);
+  if (!event.canAnswer) return null;
+  return (
+    <fieldset className="player-answer" disabled={busy}>
+      <AnswerControl
+        label="Your answer"
+        options={ANSWER_OPTIONS}
+        value={value}
+        onChange={(next) => void answer(next as AnswerStatus)}
+      />
+    </fieldset>
+  );
+}
+
+/** "6 in, 2 maybe": who has answered, in words; nothing before the first answer. */
+export function eventCountsWords(counts: TeamEvent["counts"]) {
+  const parts = (["in", "maybe", "out"] as const)
+    .filter((status) => counts[status] > 0)
+    .map((status) => `${counts[status]} ${ANSWER_WORDS[status].toLowerCase()}`);
+  return parts.length ? parts.join(", ") : null;
+}
+
 /* Badges: exceptions and outcomes only. */
 
 export const TimeChangedBadge = () => (
@@ -520,10 +564,13 @@ export function splitClock(text: string) {
 
 /* Rows. */
 
-/** The one rule for the green bar: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out). */
+/** The one rule for the green bar: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out), or this event can be answered and I have not. */
 export function needsAnswer(
-  row: Pick<PlayerGameRow, "state" | "mine" | "reconfirm">,
+  row:
+    | Pick<PlayerGameRow, "state" | "mine" | "reconfirm">
+    | Pick<TeamEvent, "canAnswer" | "myAnswer">,
 ): boolean {
+  if ("canAnswer" in row) return row.canAnswer && row.myAnswer === null;
   return row.state === "scheduled" && (!row.mine || row.reconfirm);
 }
 
@@ -1162,6 +1209,8 @@ export function StreamRow({
         <Row
           day={{ startsAt: item.event.startsAt, timeZone, now }}
           muted={item.event.cancelled}
+          rail={needsAnswer(item.event)}
+          className={needsAnswer(item.event) ? "player-row--stack" : ""}
         >
           <p className="player-row__title">{item.event.title}</p>
           <p className="player-facts">
@@ -1171,6 +1220,12 @@ export function StreamRow({
             {item.event.place ? <Fact>{item.event.place}</Fact> : null}
             {item.event.cancelled ? <Badge>Cancelled</Badge> : null}
           </p>
+          {eventCountsWords(item.event.counts) ? (
+            <p className="player-row__note">
+              {eventCountsWords(item.event.counts)}
+            </p>
+          ) : null}
+          <EventAnswerBlock event={item.event} />
         </Row>
       );
   }

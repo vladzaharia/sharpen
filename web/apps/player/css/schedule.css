@@ -203,6 +203,10 @@
     justify-items: start;
     margin-block-start: 0.25rem;
   }
+  .sched-body > .player-answer {
+    margin-block-start: 0.35rem;
+    max-inline-size: 20rem;
+  }
   .sched-act {
     align-self: center;
     justify-self: end;
