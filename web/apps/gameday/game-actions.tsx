@@ -316,6 +316,7 @@ export function useGameActions({
               date: game.date,
               time: String(game.time),
               rink: String(game.rink ?? ""),
+              lockerRoom: String(game.lockerRoom ?? ""),
               opponent: game.opponent ? String(game.opponent) : "",
               opponentIsTeam: Boolean(game.opponentTeamId),
               minutes: game.minutes,

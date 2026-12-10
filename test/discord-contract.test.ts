@@ -1,4 +1,3 @@
-import { runDurableObjectAlarm } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import {
@@ -17,14 +16,13 @@ import type { Message } from "../src/protocol";
 import { expectRich } from "./discord-expect";
 import {
   admin,
-  due,
   interaction,
   nextId,
   registeredHandle,
   userId,
   workshop,
 } from "./helpers";
-import { allowNoControl, outbound } from "./setup";
+import { allowNoControl } from "./setup";
 
 const entrypoints = commands.flatMap((command) => {
   const subcommands = command.options?.filter((o) => o.type === 1) ?? [];
@@ -32,13 +30,7 @@ const entrypoints = commands.flatMap((command) => {
     ? subcommands.map((s) => ({ command: command.name, sub: s.name }))
     : [{ command: command.name, sub: "" }];
 });
-const forms = new Set([
-  "sharpen",
-  "hollow-request",
-  "hollows request",
-  "hollows log",
-  "hollows configure",
-]);
+const forms = new Set(["sharpen"]);
 describe("every registered Discord command", () => {
   it.each(entrypoints)(
     "/$command $sub provides a native form or rich message",
@@ -52,26 +44,9 @@ describe("every registered Discord command", () => {
         type: number;
         data?: Message & { components: unknown[] };
       };
-      if (
-        command === "register" ||
-        forms.has(`${command}${sub ? ` ${sub}` : ""}`)
-      ) {
+      if (forms.has(`${command}${sub ? ` ${sub}` : ""}`)) {
         expect(result.type).toBe(9);
         expect(result.data?.components.length).toBeLessThanOrEqual(5);
-        return;
-      }
-      if (command === "sharpen-setup") {
-        expect(result.type).toBe(5);
-        outbound.mockImplementation(async (_url, options) =>
-          options?.method === "PUT"
-            ? new Response(null, { status: 204 })
-            : Response.json({ id: nextId() }),
-        );
-        await due();
-        await runDurableObjectAlarm(workshop());
-        const payload = JSON.parse(String(outbound.mock.calls[0]?.[1]?.body));
-        expect(payload.flags).toBe(COMPONENTS_V2);
-        expect(payload.components[0].type).toBe(17);
         return;
       }
       expect(result.type).toBe(4);

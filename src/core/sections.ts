@@ -87,7 +87,7 @@ const slotField = (
     { slot, ...extra },
   );
 
-/** Sections in display order, Team management before Sharpening. Modules is its own switch (`module-state`), not a section save. */
+/** Sections in display order, Teams before Sharpening. Modules is its own switch (`module-state`), not a section save. */
 export const SECTIONS: readonly SectionDescriptor[] = [
   {
     id: "roles",
@@ -406,19 +406,6 @@ export function validateSection(
   return messages ? { settings, messages } : { settings };
 }
 
-/** A short fingerprint of a group's stored values: a Discord modal carries it, and a submit whose group has moved since is stale. */
-export function groupRevision(settings: Settings, group: GroupId): string {
-  const text = JSON.stringify(
-    groupFields(group).map(({ field }) =>
-      valueAt(settings, field.path ?? field.id),
-    ),
-  );
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index++)
-    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193) >>> 0;
-  return hash.toString(36);
-}
-
 /** The fields a group's Discord modal carries: its own, and those an older modal of that id carried. */
 export const groupFields = (group: GroupId) =>
   SECTIONS.flatMap((section) =>
@@ -430,13 +417,3 @@ export const groupFields = (group: GroupId) =>
           : [],
     ),
   );
-export const GROUP_IDS = [
-  ...new Set(SECTIONS.flatMap((s) => s.fields.map((field) => field.group))),
-] as GroupId[];
-export const isGroupId = (value: unknown): value is GroupId =>
-  GROUP_IDS.includes(value as GroupId);
-/** The section a group belongs to. */
-export const groupSection = (group: GroupId) =>
-  SECTIONS.find((section) =>
-    section.fields.some((field) => field.group === group),
-  ) as SectionDescriptor;

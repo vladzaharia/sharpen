@@ -71,7 +71,7 @@ async function batch(count = 2) {
   };
 }
 describe("profiles and team registration", () => {
-  it.each(["profile", "sharpen-profile"])(
+  it.each(["profile"])(
     "opens /%s privately without displaying the Discord username",
     async (name) => {
       await register();
@@ -114,9 +114,7 @@ describe("profiles and team registration", () => {
     expect(await reservations(create.id)).toHaveLength(0);
     expect(
       await workshop().handle(
-        interaction({
-          data: { name: "hollows", options: [{ type: 1, name: "request" }] },
-        }),
+        interaction({ type: 3, data: { custom_id: "hollows:request" } }),
       ),
     ).toMatchObject({
       type: 9,

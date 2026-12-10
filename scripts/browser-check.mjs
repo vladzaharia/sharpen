@@ -85,7 +85,7 @@ try {
     await page.route(`${origin}/api/dashboard**`, (route) =>
       route.fulfill({ json: { ...fixture, equipment, enabledModules } }),
     );
-    // The menu reads whether Team management is on from the team overview.
+    // The menu reads whether Teams is on from the team overview.
     await page.route(`${origin}/api/team/overview**`, (route) =>
       enabledModules.includes("team")
         ? route.fulfill({
@@ -93,7 +93,7 @@ try {
           })
         : route.fulfill({
             status: 400,
-            json: { error: "Team management is off." },
+            json: { error: "Teams are off." },
           }),
     );
     // Settings and the menu read the modules from /api/settings; the switch posts there too.
@@ -396,7 +396,7 @@ try {
     // One row per registered module, in registry order, from the settings read.
     const moduleRows = page.locator(".record-list .record strong");
     assert.deepEqual(await moduleRows.allTextContents(), [
-      "Team management",
+      "Teams",
       "Sharpening",
       "Stick and Puck",
     ]);
@@ -405,8 +405,8 @@ try {
         name: `Turn ${state} ${module}`,
         exact: true,
       });
-    const teamsOff = switchButton("off", "Team management");
-    const teamsOn = switchButton("on", "Team management");
+    const teamsOff = switchButton("off", "Teams");
+    const teamsOn = switchButton("on", "Teams");
     const sharpeningOff = switchButton("off", "Sharpening");
     const sharpeningOn = switchButton("on", "Sharpening");
     async function flip(state, module) {
@@ -460,7 +460,7 @@ try {
     await screenshot("settings", true);
     await teamsOff.click();
     const offDialog = page.getByRole("dialog", {
-      name: "Turn off team management?",
+      name: "Turn off Teams?",
     });
     await offDialog
       .getByText("Cards, reminders and alerts stop. Posted messages stay.")
@@ -474,7 +474,7 @@ try {
     assert.equal(switched.on, false);
     await page
       .getByRole("status")
-      .filter({ hasText: "Team management turned off." })
+      .filter({ hasText: "Teams turned off." })
       .waitFor();
     await teamsOn.waitFor();
     await modulesShot(
@@ -485,14 +485,14 @@ try {
     assert.equal(
       await page.getByText("Captain role", { exact: true }).count(),
       0,
-      `${name}: Captain role shown with Team management off`,
+      `${name}: Captain role shown with Teams off`,
     );
     assert.equal(
       await page.getByText("Alternate role", { exact: true }).count(),
       0,
-      `${name}: Alternate role shown with Team management off`,
+      `${name}: Alternate role shown with Teams off`,
     );
-    assert.equal((await flip("on", "Team management")).on, true);
+    assert.equal((await flip("on", "Teams")).on, true);
     await teamsOff.waitFor();
     // Sharpening is refused while a session runs, then turns off and leaves the nav.
     await sharpeningOff.click();
@@ -541,13 +541,13 @@ try {
         0,
         `${name}: ${title} shown with Sharpening off`,
       );
-    await flip("off", "Team management");
+    await flip("off", "Teams");
     await modulesShot(
       "both-off",
       [],
       ["Overview", "People", ...sharpeningLinks, ...teamLinks],
     );
-    assert.equal((await flip("on", "Team management")).on, true);
+    assert.equal((await flip("on", "Teams")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);
     await sharpeningOff.waitFor();
     for (const title of ["Bookings", "Ring defaults"])

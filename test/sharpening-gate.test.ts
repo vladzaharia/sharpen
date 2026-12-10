@@ -13,12 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
-import {
-  MODULE_OFF_EFFECT,
-  SESSION_IN_PROGRESS,
-  SHARPENING_OFF,
-  TEAMS_OFF,
-} from "../src/copy";
+import { SESSION_IN_PROGRESS, SHARPENING_OFF, TEAMS_OFF } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import {
   ENTRY_POINTS,
@@ -156,9 +151,10 @@ function expectRefusal(response: unknown, title: string, manager: boolean) {
   expect(reply.data.flags & 64).toBe(64);
   expect(reply.data.flags & COMPONENTS_V2).toBe(COMPONENTS_V2);
   expect(text(response)).toContain(title);
-  expect(buttons(response)).toEqual(
-    manager ? ["sharpen:settings:modules", "profile:view"] : ["profile:view"],
-  );
+  expect(buttons(response)).toEqual(["profile:view"]);
+  // A manager is sent to the dashboard's settings; a player gets no settings link.
+  const link = /"style":5[^}]*"url":"[^"]*\/settings[?"]/.test(text(response));
+  expect(link).toBe(manager);
 }
 const series = () =>
   workshop().mutate(admin, guildId, {
@@ -403,8 +399,6 @@ describe("Sharpening off", () => {
     expect(await setModule("sharpening", false)).toBe("");
     expect(await setModule("team", false)).toBe("");
     for (const response of [
-      await workshop().handle(command("sharpen-settings")),
-      await workshop().handle(press("sharpen:settings:modules")),
       await workshop().handle(press("profile:view", false)),
       await workshop().handle(command("profile", false)),
       await workshop().handle(press("sharpen:activity", false)),
@@ -412,10 +406,6 @@ describe("Sharpening off", () => {
       expect(text(response)).not.toContain(SHARPENING_OFF);
       expect(text(response)).not.toContain(TEAMS_OFF);
     }
-    // The settings card leaves out the Sharpening controls and keeps Modules.
-    const card = text(await workshop().handle(command("sharpen-settings")));
-    expect(card).toContain('"value":"switches"');
-    expect(card).not.toContain("hollows:manage");
     // Both off: nothing is due and no notice goes out.
     discord();
     await enqueue(`done:s1:${userId}`);
@@ -433,83 +423,11 @@ describe("Sharpening off", () => {
       );
   });
 
-  it("is switched from Discord with a confirm that says what stops", async () => {
-    const modulesCard = await workshop().handle(
-      press("sharpen:settings:modules"),
-    );
-    expect(text(modulesCard)).toContain("Sharpening\\n-# ");
-    expect(text(modulesCard)).not.toContain("Sharpening · Off");
-    expect(buttons(modulesCard)).toContain(
-      "sharpen:settings:module:sharpening:off",
-    );
-    const confirm = await workshop().handle(
-      press("sharpen:settings:module:sharpening:off"),
-    );
-    expect((confirm as unknown as { type: number }).type).toBe(7);
-    expect(text(confirm)).toContain(MODULE_OFF_EFFECT.sharpening);
-    expect(moduleOn(await modules(), "sharpening")).toBe(true);
-    // A member sees the state but no switch, and cannot press one.
-    expect(
-      buttons(
-        await workshop().handle(press("sharpen:settings:modules", false)),
-      ),
-    ).not.toContain("sharpen:settings:module:sharpening:off");
-    expect(
-      text(
-        await workshop().handle(
-          press("sharpen:settings:module:sharpening:off-confirm", false),
-        ),
-      ),
-    ).toContain("Only a server administrator can change this");
-    expect(moduleOn(await modules(), "sharpening")).toBe(true);
-    const id = nextId();
-    const off = await workshop().handle(
-      press("sharpen:settings:module:sharpening:off-confirm", true, id),
-    );
-    expect(text(off)).toContain("Sharpening · Off");
-    expect(moduleOn(await modules(), "sharpening")).toBe(false);
-    const stored = await audit();
-    expect(stored).toEqual([
-      {
-        subject: "module:sharpening",
-        before: "on",
-        after: "off",
-        actor_id: userId,
-      },
-    ]);
-    // The same interaction again, before and after a restart, changes nothing.
-    vi.setSystemTime(Date.now() + 60_000);
-    expect(
-      await workshop().handle(
-        press("sharpen:settings:module:sharpening:off-confirm", true, id),
-      ),
-    ).toEqual(off);
-    await evictDurableObject(workshop());
-    expect(moduleOn(await modules(), "sharpening")).toBe(false);
-    expect(await audit()).toEqual(stored);
-    expectRefusal(
-      await workshop().handle(press("sharpen:upcoming")),
-      SHARPENING_OFF,
-      true,
-    );
-    // Turned back on from the refusal's Open settings.
-    const on = await workshop().handle(
-      press("sharpen:settings:module:sharpening:on"),
-    );
-    expect(text(on)).not.toContain("Sharpening · Off");
-    expect(moduleOn(await modules(), "sharpening")).toBe(true);
-  });
-
   it("is not turned off while a session is in progress", async () => {
     await workshop().handle(creation());
     // 2030-01-08 18:10 in Los Angeles: the session started ten minutes ago.
     vi.setSystemTime(new Date("2030-01-09T02:10:00Z"));
     expect(await setModule("sharpening", false)).toBe(SESSION_IN_PROGRESS);
-    const refused = await workshop().handle(
-      press("sharpen:settings:module:sharpening:off-confirm"),
-    );
-    expect(text(refused)).toContain(SESSION_IN_PROGRESS.replace(/\.$/, ""));
-    expect(buttons(refused)).toEqual(["sharpen:settings:modules"]);
     expect(moduleOn(await modules(), "sharpening")).toBe(true);
     // Three slots of five minutes and the grace period later, it may go off.
     vi.setSystemTime(new Date("2030-01-09T02:46:00Z"));
@@ -543,10 +461,9 @@ describe("Sharpening off", () => {
 });
 
 describe("one module off leaves the other alone", () => {
-  it("/teams and its teams: actions answer while only Sharpening is off", async () => {
+  it("the teams: actions answer while only Sharpening is off", async () => {
     expect(await setModule("sharpening", false)).toBe("");
     for (const response of [
-      await workshop().handle(command("teams")),
       ...(await Promise.all(
         owned("interactions", "team")
           .filter((action) => action.startsWith("teams:"))
@@ -556,7 +473,6 @@ describe("one module off leaves the other alone", () => {
       expect(text(response)).not.toContain(SHARPENING_OFF);
       expect(text(response)).not.toContain(TEAMS_OFF);
     }
-    expect(ENTRY_POINTS.interactions["/teams"]).toBe("team");
   });
   it("Teams answer while only Sharpening is off", async () => {
     expect(await setModule("sharpening", false)).toBe("");
@@ -591,7 +507,7 @@ describe("one module off leaves the other alone", () => {
 });
 
 describe("switching", () => {
-  it("is for administrators only: a manager role cannot switch, on Discord or the web", async () => {
+  it("is for administrators only: a manager role cannot switch", async () => {
     const role = "100000000000000061";
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
@@ -601,18 +517,6 @@ describe("switching", () => {
     const manager: Actor = { ...member, id: nextId(), roles: [role] };
     expect(await setModule("sharpening", false, manager)).toBe(
       "Only a server administrator can change this.",
-    );
-    const press = interaction({
-      type: 3,
-      member: {
-        user: { id: manager.id, username: "Manager" },
-        roles: [role],
-        permissions: "0",
-      },
-      data: { custom_id: "sharpen:settings:module:sharpening:off-confirm" },
-    });
-    expect(text(await workshop().handle(press))).toContain(
-      "Only a server administrator can change this",
     );
     expect(moduleOn(await modules(), "sharpening")).toBe(true);
     expect(await audit()).toEqual([]);
@@ -835,7 +739,7 @@ describe("the web dashboard", () => {
   });
 });
 
-describe("Team management off", () => {
+describe("Teams off", () => {
   it("refuses every team write, a suspension included, for an administrator", async () => {
     const writes = teamWrites();
     expect(writes).toContain("susp-add");
@@ -875,7 +779,7 @@ describe("queued offer notices", () => {
   });
   it.each([
     ["sharpening", "Sharpening"],
-    ["team", "Team management"],
+    ["team", "Teams"],
   ])("set no alarm while %s is off", async (module) => {
     expect(await setModule(module, false)).toBe("");
     await enqueue(offerId, "team");
@@ -883,7 +787,7 @@ describe("queued offer notices", () => {
   });
   it.each([
     ["sharpening", "Sharpening"],
-    ["team", "Team management"],
+    ["team", "Teams"],
   ])(
     "are not delivered by an alarm that fires while %s is off",
     async (module) => {
