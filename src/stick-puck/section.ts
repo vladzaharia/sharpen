@@ -10,7 +10,7 @@ import type { SectionStore } from "../core/sections";
 import { InputError } from "../errors";
 import { zoneName } from "../zones";
 import { nameKey } from "./groups";
-import { followedRinks, groupKey, packOf } from "./packs/index";
+import { defaultFollow, followedRinks, groupKey, packOf } from "./packs/index";
 import { spSnapshot, syncArenaPosts } from "./posts";
 import {
   iceReceivesLines,
@@ -24,19 +24,26 @@ import {
 import { addDays, localDate, mondayOf } from "./time";
 import { type Follow, NAMED_PREFIX, type PackId, type Rink } from "./types";
 
-/** The named drop-ins of the stored current and next week, by key: the name as the feed gives it. */
+/** The named drop-ins of the stored current and next week at the rinks followed, by key: the name as the feed gives it. A save offers the follows it is making. */
 function offeredNames(
   core: Core,
   now: number,
   area: PackId | null = spSettings(core.storage.sql).area,
+  follow: Follow = spSettings(core.storage.sql).follow,
 ): Map<string, string> {
   const pack = packOf(area);
   const names = new Map<string, string>();
   if (!area || !pack) return names;
+  const followed = new Set(followedRinks(pack, { follow }).map((r) => r.id));
   const monday = mondayOf(localDate(Math.floor(now / 1000), pack.timeZone));
   for (const week of [monday, addDays(monday, 7)])
     for (const s of spSnapshot(core, area, week)?.sessions ?? [])
-      if (s.group === "named" && s.name && !names.has(nameKey(s.name)))
+      if (
+        s.group === "named" &&
+        s.name &&
+        followed.has(s.rinkId) &&
+        !names.has(nameKey(s.name))
+      )
         names.set(nameKey(s.name), s.name);
   return names;
 }
@@ -170,15 +177,6 @@ export const iceStore: SectionStore = {
     const askedArea = (values as SpPatch).area;
     const area = askedArea === undefined ? current.area : askedArea;
     const moved = area !== current.area;
-    if (asked) {
-      const stored = moved ? [] : (current.groups as string[]);
-      const offered = offeredNames(core, now, area);
-      for (const key of asked) {
-        const named = namedKeyOf(key);
-        if (named !== null && !offered.has(named) && !stored.includes(key))
-          throw new InputError(SETTING_INVALID, "groups");
-      }
-    }
     const {
       groupNames: _ignored,
       follow: askedFollow,
@@ -188,10 +186,19 @@ export const iceStore: SectionStore = {
     // An area that is not the pack's is refused on the area by the save.
     if (askedFollow !== undefined && !(area && !packOf(area)))
       patch.follow = followOfList(area, askedFollow);
+    // The names offered are those at the rinks this save follows.
+    const follow =
+      patch.follow ?? (moved ? defaultFollow(packOf(area)) : current.follow);
     if (asked) {
+      const stored = moved ? [] : (current.groups as string[]);
+      const offered = offeredNames(core, now, area, follow);
+      for (const key of asked) {
+        const named = namedKeyOf(key);
+        if (named !== null && !offered.has(named) && !stored.includes(key))
+          throw new InputError(SETTING_INVALID, "groups");
+      }
       // The names come from what the feed offers now, else the ones kept; never from the request.
       const kept = moved ? {} : spGroupNames(core.storage.sql);
-      const offered = offeredNames(core, now, area);
       patch.groupNames = Object.fromEntries(
         asked.flatMap((key) => {
           const named = namedKeyOf(key);

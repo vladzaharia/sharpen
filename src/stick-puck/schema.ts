@@ -112,4 +112,16 @@ export const STICK_PUCK_MIGRATIONS: Migration[] = [
       sql.exec(`UPDATE sp_settings SET follow = '{"all":true}'`);
     },
   },
+  {
+    name: "sp-0006-follow-changed",
+    run(sql) {
+      const has = sql
+        .exec<{ name: string }>("PRAGMA table_info(sp_settings)")
+        .toArray()
+        .some((row) => row.name === "follow_changed_at");
+      if (has) return;
+      sql.exec("ALTER TABLE sp_settings ADD COLUMN follow_changed_at INTEGER");
+      sql.exec("ALTER TABLE sp_settings ADD COLUMN follow_synced_at INTEGER");
+    },
+  },
 ];

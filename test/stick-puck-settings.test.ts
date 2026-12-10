@@ -53,11 +53,14 @@ const rinks = fakeRinks({
     from,
     sessions: pulled.sessions,
     version: "v",
-    rinks: RINKS.map((id) => ({
-      id,
-      fetchedAt: 1_700_000_000_000,
-      stale: false,
-    })),
+    rinks: RINKS.flatMap((id) =>
+      (["stick-puck", "drop-in"] as const).map((kind) => ({
+        id,
+        kind,
+        fetchedAt: 1_700_000_000_000,
+        stale: false,
+      })),
+    ),
   }),
 });
 
