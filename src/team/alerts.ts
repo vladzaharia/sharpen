@@ -17,7 +17,13 @@ import {
   withoutEmoji,
 } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { type EmojiName, lineEmoji, pairEmoji, textEmoji } from "../emojis";
+import {
+  type EmojiName,
+  jerseyEmoji,
+  lineEmoji,
+  pairEmoji,
+  textEmoji,
+} from "../emojis";
 import { InputError } from "../errors";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
@@ -849,7 +855,7 @@ export function detectAlerts(core: Core, now: number) {
           mention: true,
           title: `Goalie out · ${vs}`,
           lines: [
-            `${textEmoji("goalie_start")} ${goalie.number ? `${goalie.number} ` : ""}${escapeMarkdown(goalie.name)} dropped out · <t:${goalie.at}:t>`,
+            `${textEmoji("goalie_start")} ${goalie.number ? `${jerseyEmoji(goalie.number)} ` : ""}${escapeMarkdown(goalie.name)} dropped out · <t:${goalie.at}:t>`,
           ],
         });
       }
