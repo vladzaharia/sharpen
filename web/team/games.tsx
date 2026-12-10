@@ -368,7 +368,7 @@ function NextGame({
       {facts.length > 0 && <FactsRow items={facts} />}
       <div className="actions">
         <Link
-          className="button"
+          className="button button--primary"
           to="/games/$gameId"
           params={{ gameId: game.id }}
           search={scopedSearch({}, guild)}

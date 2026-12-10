@@ -461,7 +461,11 @@ function PlayerCell({
         <span className="row-select-gap" />
       )}
       <button type="button" className="link-value" onClick={onOpen}>
-        {row.number && <JerseyDisc number={row.number} size={32} />}
+        {row.number ? (
+          <JerseyDisc number={row.number} size={32} />
+        ) : (
+          <span className="jersey-slot" aria-hidden />
+        )}
         {row.discord?.avatar && (
           <Avatar
             name={name}
