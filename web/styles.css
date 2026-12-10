@@ -4338,6 +4338,15 @@
   .policy h2 {
     margin-block-start: 1.75rem;
   }
+  @container table (max-width: 36rem) {
+    .policy td {
+      display: block;
+      text-align: start;
+    }
+    .policy td::before {
+      content: none;
+    }
+  }
   .site-top {
     background: var(--background);
     border-block-end: 1px solid var(--line);
@@ -4411,6 +4420,9 @@
   @media (max-width: 719px) {
     .site-foot nav {
       margin-inline-start: 0;
+    }
+    .site-foot nav a {
+      justify-content: flex-start;
     }
   }
 }
