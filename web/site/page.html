@@ -229,6 +229,8 @@ button.btn.green:hover{background:var(--green-h)}
 button.btn.green:active{background:var(--green-a)}
 button.btn.red:hover{background:var(--dc-red-h)}
 button.btn.red:active{background:var(--dc-red-a)}
+/* The drawing is 32 px; the touch target is at least 44 px */
+button.btn::before{content:"";position:absolute;inset:-8px -2px}
 button.btn:focus-visible{outline:2px solid var(--clock-light);outline-offset:2px}
 .btn .dots{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:4px}
 .btn .dots i{width:6px;height:6px;border-radius:50%;background:#fff;animation:dot .9s ease-in-out infinite both}
@@ -278,7 +280,7 @@ dialog:modal{overscroll-behavior:contain}
   @starting-style{.dlg[open]{transform:scale(.96)}}
 }
 .dlg form{margin:0}
-.dlg h1.mt{font-family:var(--text);line-height:1.3;max-width:none}
+.dlg h2.mt{font-family:var(--text);line-height:1.3;max-width:none}
 .x{display:grid;place-items:center;width:32px;height:32px;margin-right:-6px;padding:0;border:0;border-radius:6px;background:none;color:var(--dc-dim);cursor:pointer}
 .x:hover{color:var(--dc-head)}
 .x .ic{width:22px;height:22px}
@@ -297,6 +299,7 @@ button.fb.submit:active{background:var(--blurple-a)}
 .opt.on{background:#404249}
 .opt b{color:var(--dc-head);font-weight:600}
 .opt span{grid-column:2;color:var(--dc-dim);font-size:.875em;line-height:1.35}
+.opt.on span{color:var(--dc-text)}
 .mf{display:flex;justify-content:flex-end;gap:8px;padding:14px 16px;background:var(--dc-card)}
 .fb{display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:8px;color:#fff;font-size:.875rem;font-weight:600}
 .fb.submit{background:var(--blurple)}
@@ -336,8 +339,8 @@ button.fb.submit:active{background:var(--blurple-a)}
 }
 @keyframes fill{from{transform:scaleY(0)}}
 /* A nudge arrives under Discord's unread line */
-.divider .newp{order:1;padding:0 5px;border-radius:4px;background:#F23F43;color:#fff;font-size:.625rem;font-weight:700;line-height:1.4;transition:opacity .25s ease .2s,transform .35s var(--glide) .2s}
-.divider.unread{color:#F23F43;transition:color .3s ease}
+.divider .newp{order:1;padding:0 5px;border-radius:4px;background:var(--dc-red);color:#fff;font-size:.625rem;font-weight:700;line-height:1.4;transition:opacity .25s ease .2s,transform .35s var(--glide) .2s}
+.divider.unread{color:var(--dc-text);transition:color .3s ease}
 .divider.unread::before,.divider.unread::after{border-color:#F23F43;transition:border-color .3s ease}
 .ready .arrive:not(.done) .divider.unread{color:#9BA2AB;transition:none}
 .ready .arrive:not(.done) .divider.unread::before,.ready .arrive:not(.done) .divider.unread::after{border-color:var(--dc-line);transition:none}
@@ -742,7 +745,8 @@ main{overflow-x:clip}
         <div class="copy">
           <h3>The card goes up</h3>
           <p>A week before puck drop, the card posts in your game channel and pings the team role once. Answers land on it in place, so nobody scrolls back to count heads.</p>
-          <p>Teammate who isn't on Discord? A Captain or Alternate answers for them in Manage game.</p>
+          <h3>A teammate isn't on Discord?</h3>
+          <p>A Captain or Alternate answers for them in Manage game.</p>
         </div>
         <figure class="fig" data-once data-enter="rise" role="img" aria-label="The Who's in card just posted in #ice-owls: Ice Owls vs Northshore, game Thursday, December 17, 2026 at 9:30 PM, in 7 days, at Kirkland, Rink 2, locker room 3, dark jersey. No answers yet. Buttons: In, Maybe, Out, Note, Positions, My games.">
           <div class="dc">
@@ -1014,7 +1018,7 @@ main{overflow-x:clip}
           </figure>
           <dialog class="modal dlg" id="skater" aria-labelledby="skater-h">
             <form method="dialog">
-              <div class="mh"><h1 class="mt" id="skater-h">Skater</h1><button class="x" value="cancel" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+              <div class="mh"><h2 class="mt" id="skater-h">Skater</h2><button class="x" value="cancel" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div>
               <div class="mbd">
                 <div><label class="fl" for="rank-c">Center</label><div class="sel"><span class="face">1st</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg><select id="rank-c" data-p="c" autofocus><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="no">No</option></select></div></div>
                 <div><label class="fl" for="rank-w">Wing</label><div class="sel"><span class="face">3rd</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg><select id="rank-w" data-p="w"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="no">No</option></select></div></div>
@@ -1310,7 +1314,7 @@ main{overflow-x:clip}
     </figure>
     <dialog class="modal dlg" id="reserve" aria-labelledby="reserve-h">
       <form method="dialog">
-        <div class="mh"><h1 class="mt" id="reserve-h">Reserve slot</h1><button class="x" value="cancel" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+        <div class="mh"><h2 class="mt" id="reserve-h">Reserve slot</h2><button class="x" value="cancel" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div>
         <div class="mbd">
           <div><label class="fl" for="hollow">Hollow</label><div class="sel"><span class="face">{{e:hollow_1_2}}1/2"</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg><select id="hollow" autofocus><option value="hollow_3_8">3/8"</option><option value="hollow_7_16">7/16"</option><option value="hollow_1_2" selected>1/2"</option><option value="hollow_5_8">5/8"</option><option value="hollow_3_4">3/4"</option></select></div></div>
         </div>
@@ -1718,13 +1722,14 @@ main{overflow-x:clip}
     for (let t = t0; t < t1 + 0.001; t += 0.1) out.push([t, ...blade(plan[who], Math.min(t, t1))]);
     return out;
   });
-  // A flip from one facing to the other takes a quarter second, at the end of the leg it happens on.
-  // The skate-out turns instantly: a tween between facings would pass through zero width.
-  const flips = (keys, instant = false) => keys.flatMap((k, i) => {
+  // A turn is instant, never a tween: a tween between facings would pass through zero width.
+  // It happens at the end of the leg it belongs to (mid-leg when the leg is short).
+  const flips = (keys) => keys.flatMap((k, i) => {
     const prev = keys[i - 1];
-    if (!prev || Math.sign(prev[3]) === Math.sign(k[3]) || k[0] - prev[0] < 0.4) return [k];
-    const turn = [k[0] - 0.25, ...atT([prev, k], k[0] - 0.25).slice(0, 2)];
-    return instant ? [[...turn, prev[3]], [turn[0] + 0.001, turn[1], turn[2], k[3]], k] : [[...turn, prev[3]], k];
+    if (!prev || Math.sign(prev[3]) === Math.sign(k[3])) return [k];
+    const at = k[0] - prev[0] < 0.4 ? (prev[0] + k[0]) / 2 : k[0] - 0.25;
+    const turn = [at, ...atT([prev, k], at).slice(0, 2)];
+    return [[...turn, prev[3]], [at + 0.001, turn[1], turn[2], k[3]], k];
   });
   const cheer = { wc: [6.6, 8.4], ww: [6.9, 8.6], wd: [7, 8.8] };
   const figures = {};
@@ -1795,7 +1800,7 @@ main{overflow-x:clip}
     const introFrames = (keys) => keys.map((k) => ({ offset: k[0] / INTRO, transform: pose(k[1], k[2], k[3]) }));
     // Two waves: goalies and the first skaters out first, the rest filing behind.
     ["wg", "dg", "ww", "dd", "wc", "dc", "wd", "dw"].forEach((name, i) => {
-      const keys = flips(introKeys(name, i), true);
+      const keys = flips(introKeys(name, i));
       anims(introSet, figures[name], introFrames(keys), once);
       const t0 = (i * 0.3) / INTRO;
       anims(introSet, figures[name], [{ offset: 0, opacity: 0 }, { offset: t0, opacity: 0 }, { offset: Math.min(1, t0 + 0.04), opacity: 1 }, { offset: 1, opacity: 1 }], { ...once, composite: "replace" });
@@ -1855,7 +1860,7 @@ main{overflow-x:clip}
   for (const mk of document.querySelectorAll(".foot .mk")) mk.replaceChildren(...all("#sharpen-mark .bar").map((bar) => bar.cloneNode()));
 
   // Section headings land word by word, once.
-  for (const h of all("main h2")) {
+  for (const h of all("main h2:not(.mt)")) {
     if (h.children.length) continue;
     h.replaceChildren(...h.textContent.split(" ").flatMap((word, i) => {
       const w = document.createElement("span");

@@ -303,7 +303,7 @@ window.addEventListener('message', (event) => {
       .waitFor();
     if (compact)
       await frame.getByRole("button", { name: "More", exact: true }).click();
-    await frame.getByRole("link", { name: "Apps", exact: true }).waitFor();
+    await frame.getByRole("link", { name: "Home base", exact: true }).waitFor();
     if (compact)
       await sheet.getByRole("button", { name: "Close", exact: true }).click();
     assert.equal(
@@ -514,8 +514,10 @@ window.addEventListener('message', (event) => {
         .count(),
       0,
     );
-    await frame.getByRole("link", { name: "Apps", exact: true }).click();
-    await frame.getByRole("heading", { name: "Apps", exact: true }).waitFor();
+    await frame.getByRole("link", { name: "Home base", exact: true }).click();
+    await frame
+      .getByRole("heading", { name: "Home base", exact: true })
+      .waitFor();
     await frame.getByRole("link", { name: /Game Day/ }).waitFor();
     await page.screenshot({ path: `${output}/activity-apps-${name}.png` });
     assert.deepEqual(errors, []);

@@ -235,6 +235,12 @@ export const MODULE_OFF = {
 } as const;
 /** The private answer while a platform operator has paused the server. */
 export const SERVER_PAUSED = "Sharpen is paused on this server";
+/** Finishing setup before every step is done or skipped. */
+export const SETUP_STEPS_OPEN = "Finish or skip every step first.";
+/** Finishing setup while an initialise step is waiting or has failed. */
+export const SETUP_RUNNING = "Setup has a step waiting or failed.";
+/** The panel channel was changed while the initialise checked it. */
+export const SETUP_PANEL_CHANGED = "The panel channel changed. Run it again.";
 export const OPEN_SHARPEN = "Open Sharpen";
 export const SERVER_PAUSED_OPEN = OPEN_SHARPEN;
 export const SESSION_IN_PROGRESS =
@@ -394,12 +400,13 @@ export const KIND_NAMES = {
 export const GROUP_NAMES = {
   "youth-family": "Youth and family",
   female: "Female only",
-  named: "Named groups",
   "45-plus": "45 and over",
   "invite-only": "Invite only",
   skills: "Skills classes",
   youth: "Youth",
 } as const;
+/** A group of one kind of session, as a choice is named. */
+export const groupLabel = (kind: string, words: string) => `${kind} · ${words}`;
 /** ISO weekdays the post can go out on. */
 export const WEEKDAY_NAMES: Record<number, string> = {
   1: "Monday",
@@ -579,6 +586,7 @@ export const DUTY_NAMES = {
   scorekeeper: "Scorekeeper",
 } as const;
 export const WAITLIST = "Waitlist";
+export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
@@ -589,6 +597,12 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+export const NO_GOALIE = "No goalie";
+export const MY_STATS = "My stats";
+export const PLAYER_STATS = "Player stats";
+export const GAME_STATS = "Game stats";
+/** The launcher: where a person picks an app. */
+export const HOME_BASE = "Home base";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";

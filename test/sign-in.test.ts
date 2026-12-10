@@ -211,7 +211,7 @@ describe("sign-in screen", () => {
     ].map((match) => [match[2], match[1]]);
     expect(links).toEqual([
       ["Continue with Discord", "/auth/discord?next=%2Fprofile"],
-      ["Apps", "/auth/discord?next=%2Fapps"],
+      ["Home base", "/auth/discord?next=%2Fapps"],
       ["Dashboard", "/auth/discord?next=%2Fdashboard"],
       ["Privacy", "/privacy"],
       ["Terms", "/terms"],

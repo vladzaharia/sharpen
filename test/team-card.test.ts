@@ -560,7 +560,7 @@ describe("the card", () => {
     });
     const body = text(card);
     expect(body).toContain("Blue Team vs Wolves");
-    expect(body).toContain("In 1");
+    expect(body).toContain("Skaters 1");
     expect(body).toContain("Need ");
     expect(body).not.toContain("Out 0");
     expect(body).not.toContain("No reply 0");

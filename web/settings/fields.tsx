@@ -3,9 +3,7 @@ import { type ReactNode, useState } from "react";
 import {
   FETCH_SCOPE_NAMES,
   FIELD_LABELS,
-  GROUP_NAMES,
   hourName,
-  KIND_NAMES,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
   SLOT_COPY,
@@ -50,6 +48,8 @@ export type ControlProps = {
   disabled: boolean;
   error?: string | null;
   env: FieldEnv;
+  /** The choices the store gives a `choices` field, in words; they replace the field's own list. */
+  options?: { value: string; label: string }[];
 };
 /**
  * How one kind of field is edited: its control, how a stored value becomes a draft, and how a
@@ -465,14 +465,6 @@ function ChoiceControl({
   );
 }
 
-/** A choice of a `choices` field in words: a group is named with the kind of session it belongs to. */
-export const choiceName = (value: string) => {
-  const [kind = "", group = ""] = value.split(":");
-  const words = GROUP_NAMES[group as keyof typeof GROUP_NAMES];
-  const place = KIND_NAMES[kind as keyof typeof KIND_NAMES];
-  return words && place ? `${place} · ${words}` : UNKNOWN_CHOICE;
-};
-
 /** Several of a list: a checkbox for each, in the field's order, named in words. */
 function ChoicesControl({
   field,
@@ -481,13 +473,21 @@ function ChoicesControl({
   onChange,
   disabled,
   error,
+  options,
 }: ControlProps) {
   const chosen = asList(draft);
+  const names = CHOICES[field.id] ?? {};
+  const choices =
+    options ??
+    (field.choices ?? []).map((value) => ({
+      value,
+      label: names[value] ?? UNKNOWN_CHOICE,
+    }));
   return (
     <fieldset disabled={disabled} className="fieldset-plain">
       <legend className="field-label">{label}</legend>
       <div>
-        {(field.choices ?? []).map((value) => (
+        {choices.map(({ value, label: words }) => (
           <label key={value} className="check-row">
             <input
               type="checkbox"
@@ -496,15 +496,17 @@ function ChoicesControl({
               checked={chosen.includes(value)}
               onChange={(event) =>
                 onChange(
-                  (field.choices ?? []).filter((item) =>
-                    item === value
-                      ? event.target.checked
-                      : chosen.includes(item),
-                  ),
+                  choices
+                    .map((choice) => choice.value)
+                    .filter((item) =>
+                      item === value
+                        ? event.target.checked
+                        : chosen.includes(item),
+                    ),
                 )
               }
             />
-            {choiceName(value)}
+            {words}
           </label>
         ))}
       </div>

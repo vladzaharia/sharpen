@@ -4,7 +4,7 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
-import { ANSWERS_CLOSED } from "../copy";
+import { ANSWERS_CLOSED, GOALIE_WAITLIST, ordinal, WAITLIST } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { escapeMarkdown, richMessage } from "../discord-layout";
@@ -65,6 +65,8 @@ import { personOf, playerKind, skaterPositions } from "./positions";
 import { cardPostId } from "./posts";
 import { effectiveRank, isOnTeam } from "./ranks";
 import { publishedSpot, readRoster, slotKind } from "./roster";
+import { gameStatsHandler } from "./stats-discord";
+import { seatOf, waitlistPlace } from "./waitlist";
 
 type Sql = SqlStorage;
 const find = (sql: Sql, gameId: string) =>
@@ -109,6 +111,11 @@ function confirmation(
   ].filter(Boolean);
   if (mine?.note) recorded.push(`Note: ${escapeMarkdown(mine.note)}`);
   if (recorded.length) lines.push(recorded.join(" · "));
+  const place = status === "in" ? waitlistPlace(sql, game.id, personId) : null;
+  if (place)
+    lines.push(
+      `${textEmoji("waitlist")} ${seatOf(sql, personId, game.team_id) === "goalie" ? GOALIE_WAITLIST : WAITLIST} · ${ordinal(place)}${place === 1 ? " · Next one out, you're in" : place === 2 ? " · Bag by the door" : ""}`,
+    );
   const roster = status === "in" ? readRoster(sql, game.id) : null;
   if (
     roster?.state === "published" &&
@@ -672,6 +679,7 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   note: openNote,
   "note-submit": submitNote,
   sync: gameSync,
+  "game-stats": gameStatsHandler,
 };
 
 /** `tm:dm:<guildId>:<gameId>:<action>` in the nudge and game-day DMs; the player answers only for themself. */
