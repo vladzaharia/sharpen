@@ -3,7 +3,10 @@ import { Link, useParams } from "@tanstack/react-router";
 import { Pencil, Settings } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import {
+  APPEAL_RECORD,
+  APPEAL_RECORD_CONFIRM,
   appealBy,
+  appealDeadlinePassed,
   appealSent,
   gamesLeft,
   inTwelveMonths,
@@ -14,7 +17,7 @@ import {
 import { Crest, countRoll, IceSheet, JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
 import { dateLabel } from "../../team/format";
-import { Button, Empty, Failure, Panel } from "../../ui";
+import { Button, ConfirmDialog, Empty, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   meQuery,
@@ -307,10 +310,15 @@ function Record({ person }: { person: PlayerMe }) {
 /** My own suspensions, the next game one covers and the 12-month counts; the page leaves it out when the server sends nothing. */
 function Discipline({ person }: { person: PlayerMe }) {
   const { isBusy, write } = useWrite();
+  const [recording, setRecording] = useState<string | null>(null);
   const found = person.discipline;
   if (!found) return null;
   const zone = person.timeZone ?? ZONE;
   const { suspensions, next, threePenalty, majors } = found;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(
+    new Date(),
+  );
+  const recorded = suspensions.find((row) => row.id === recording);
   return (
     <Panel title="Discipline" className="profile-panel">
       <ul className="profile-list profile-discipline">
@@ -326,18 +334,19 @@ function Discipline({ person }: { person: PlayerMe }) {
               ) : (
                 <span className="profile-appeal">
                   {row.appealDeadline ? (
-                    <span>{appealBy(dateLabel(row.appealDeadline))}</span>
+                    row.appealDeadline < today ? (
+                      <span className="profile-appeal__passed">
+                        {appealDeadlinePassed(dateLabel(row.appealDeadline))}
+                      </span>
+                    ) : (
+                      <span>{appealBy(dateLabel(row.appealDeadline))}</span>
+                    )
                   ) : null}
                   <Button
                     disabled={isBusy(row.id)}
-                    onClick={() =>
-                      void write(row.id, "appeal", {
-                        id: row.id,
-                        expectedVersion: row.version,
-                      })
-                    }
+                    onClick={() => setRecording(row.id)}
                   >
-                    Appeal sent
+                    {APPEAL_RECORD}
                   </Button>
                 </span>
               )
@@ -367,6 +376,22 @@ function Discipline({ person }: { person: PlayerMe }) {
           <b>{majors}</b>
         </li>
       </ul>
+      {recorded ? (
+        <ConfirmDialog
+          title={APPEAL_RECORD}
+          confirm={APPEAL_RECORD_CONFIRM}
+          onClose={() => setRecording(null)}
+          onConfirm={() => {
+            setRecording(null);
+            void write(recorded.id, "appeal", {
+              id: recorded.id,
+              expectedVersion: recorded.version,
+            });
+          }}
+        >
+          <p>{gamesLeft(recorded.left)}</p>
+        </ConfirmDialog>
+      ) : null}
     </Panel>
   );
 }

@@ -54,6 +54,7 @@ afterEach(() => {
 
 const teamRole = "100000000000000031";
 const captainRole = "100000000000000032";
+const managerRole = "100000000000000033";
 const people = {
   captain: {
     id: "100000000000000501",
@@ -63,6 +64,11 @@ const people = {
   player: { id: "100000000000000502", name: "Rookie", roles: [teamRole] },
   other: { id: "100000000000000503", name: "Other", roles: [teamRole] },
   stranger: { id: "100000000000000504", name: "Stranger", roles: [] },
+  manager: {
+    id: "100000000000000505",
+    name: "Boss",
+    roles: [teamRole, managerRole],
+  },
 };
 type Name = keyof typeof people;
 const actor = (n: Name): Actor => ({ ...people[n], permissions: "0" });
@@ -113,7 +119,7 @@ async function seed() {
       ...stored,
       captainRoleId: captainRole,
       alternateRoleId: "",
-      managerRoleIds: [],
+      managerRoleIds: [managerRole],
     });
     state.storage.kv.put("guild-id", guildId);
     state.storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
@@ -400,6 +406,20 @@ describe("player actions", () => {
     expect(await read("other")).toBeNull();
     const body = { action: "appeal", id, expectedVersion: 0 };
     expect(await refusal("other", body)).toMatch(/Only the player/);
+    // A Captain and a manager keep their access elsewhere; here the record is the player's own.
+    const written = () =>
+      inServer((sql) =>
+        sql
+          .exec(
+            "SELECT version, appeal_sent_on FROM suspensions WHERE id = ?",
+            id,
+          )
+          .toArray(),
+      );
+    const before = await written();
+    for (const n of ["captain", "manager"] as const)
+      expect(await refusal(n, body)).toMatch(/Only the player/);
+    expect(await written()).toEqual(before);
     const requestId = crypto.randomUUID();
     const first = await act("player", body, requestId);
     expect(first).toEqual({ result: { saved: true } });

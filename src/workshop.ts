@@ -1912,11 +1912,23 @@ export class Workshop extends DurableObject<Env> {
   ) {
     const sql = this.ctx.storage.sql;
     seedRules(this.ctx.storage);
+    // The Player surface is the person's own record only, whatever else their access allows.
+    const personId = personOf(sql, actor.id);
+    const owner = sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM suspensions WHERE id = ?",
+        action.id,
+      )
+      .toArray()[0]?.person_id;
+    if (owner !== undefined && owner !== personId)
+      throw new InputError(
+        "Only the player, a Captain, an Alternate or a manager can record this.",
+      );
     applyDisciplineAction(
       {
         sql,
         who: this.teamGamesWho(actor),
-        personId: personOf(sql, actor.id),
+        personId,
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
       },
