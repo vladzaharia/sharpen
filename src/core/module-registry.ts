@@ -47,6 +47,7 @@ export type ChannelSlot = {
   fallback: readonly SlotId[];
   end: SlotEnd;
   needs: SlotNeeds;
+  /** Who may change it, on the web and in Discord; Stick and Puck's own save holds it to administrators. */
   editor: "admin" | "manager";
 };
 
@@ -129,7 +130,7 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     fallback: ["core.announcements"],
     end: "none",
     needs: "post",
-    editor: "manager",
+    editor: "admin",
   },
 ];
 export const SLOT_REGISTRY = Object.fromEntries(

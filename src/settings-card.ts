@@ -13,6 +13,7 @@ import {
   GROUP_NAMES,
   MODULE_NAMES,
   ROLE_SLOT_COPY,
+  ROLE_UNSET,
   SECTION_NAMES,
   SLOT_COPY,
   timeZoneName,
@@ -21,6 +22,7 @@ import type { Access } from "./core/access";
 import {
   type ModuleSource,
   moduleOn,
+  ROLE_REGISTRY,
   type RoleSlotId,
   SLOT_REGISTRY,
   type SlotId,
@@ -28,21 +30,27 @@ import {
 import {
   type GroupId,
   groupFields,
+  groupRevision,
   mayEdit,
-  SECTION_REGISTRY,
   SECTIONS,
   type SectionField,
   type SectionId,
   sectionOff,
   valueAt,
-  visibleFields,
+  viewableFields,
 } from "./core/sections";
-import { richMessage } from "./discord-layout";
+import type { Resolved } from "./core/slots";
+import { keepOrder, richMessage } from "./discord-layout";
+import { type EmojiName, textEmoji } from "./emojis";
 import type { Message, MessageRows, ModalComponent } from "./protocol";
 import type { Settings } from "./settings";
 
-/** Who is reading the card, and which modules are on. */
-export type CardContext = { access: Access; modules: ModuleSource };
+/** Who is reading the card, which modules are on, and where an unset channel slot posts in effect. */
+export type CardContext = {
+  access: Access;
+  modules: ModuleSource;
+  channel?: (slot: SlotId) => Resolved;
+};
 
 const fieldLabel = (field: SectionField) =>
   field.kind === "channel"
@@ -51,32 +59,114 @@ const fieldLabel = (field: SectionField) =>
       ? ROLE_SLOT_COPY[field.slot as RoleSlotId].label
       : FIELD_LABELS[field.id as keyof typeof FIELD_LABELS];
 
-/** A field's value in words, for the card. */
-function fieldText(field: SectionField, settings: Settings): string {
+/** The custom emoji beside a card line, where one of the set means what the line is about. */
+const LINE_EMOJI: Partial<Record<string, EmojiName>> = {
+  captainRoleId: "rank_c",
+  alternateRoleId: "rank_a",
+  bookingRoleId: "privacy",
+  gamesChannelId: "game",
+  announcementChannelId: "calendar",
+  fetchScope: "league",
+  cyclesPerBlade: "blade",
+  lowRingPercent: "ring_low",
+  cancellationCloseMinutes: "cancel",
+};
+const minutesBefore = (n: number) =>
+  n ? `${counted(n, "minute")} before` : "At the start";
+
+/** A field's value in words, for the card; an unset slot says what holds in its place. */
+function fieldText(
+  field: SectionField,
+  settings: Settings,
+  ctx: CardContext,
+): string {
   const value = valueAt(settings, field.path ?? field.id);
-  if (field.kind === "channel") return value ? `<#${value}>` : "Not set";
-  if (field.kind === "role") return value ? `<@&${value}>` : "Not set";
-  if (field.kind === "roles")
-    return Array.isArray(value) && value.length
-      ? value.map((id) => `<@&${id}>`).join(" ")
-      : "Not set";
+  if (field.kind === "channel") {
+    if (value) return `<#${value}>`;
+    const effective = ctx.channel?.(field.slot as SlotId);
+    return effective && "channelId" in effective
+      ? `<#${effective.channelId}>`
+      : effective && "dm" in effective
+        ? "Direct messages"
+        : "Not set";
+  }
+  if (field.kind === "role" || field.kind === "roles") {
+    const ids = [value].flat().filter(Boolean) as string[];
+    return ids.length
+      ? ids.map((id) => `<@&${id}>`).join(" ")
+      : ROLE_UNSET[ROLE_REGISTRY[field.slot as RoleSlotId].unset];
+  }
   if (field.kind === "boolean") return value ? "On" : "Off";
-  if (field.id === "fetchScope")
-    return FETCH_SCOPE_NAMES[value as keyof typeof FETCH_SCOPE_NAMES];
-  if (field.id === "timeZone") return timeZoneName(String(value));
-  if (field.id === "announcementDaysBefore")
-    return value ? `${counted(Number(value), "day")} before` : "Post now";
-  return String(value);
+  const n = Number(value);
+  switch (field.id) {
+    case "fetchScope":
+      return FETCH_SCOPE_NAMES[value as keyof typeof FETCH_SCOPE_NAMES];
+    case "timeZone":
+      return timeZoneName(String(value));
+    case "announcementDaysBefore":
+      return n ? counted(n, "day") : "Post now";
+    case "slotMinutes":
+      return counted(n, "minute");
+    case "maxSlots":
+      return counted(n, "slot");
+    case "bookingCloseMinutes":
+    case "cancellationCloseMinutes":
+      return minutesBefore(n);
+    case "cyclesPerBlade":
+      return counted(n, "pass", "passes");
+    case "lowRingPercent":
+      return `${n}%`;
+    case "offerHoldDays":
+      return `${counted(n, "day")} after a sharpen`;
+    case "offerSweepHours":
+      return `${counted(n, "hour")} before`;
+    default:
+      return String(value);
+  }
 }
 
-/** The sections a person may view (design 4.1): managers every section of an on module; a sharpener Sharpening only. */
+/** The card's lines: one per field, quiet hours as one line. */
+function cardLines(
+  fields: readonly SectionField[],
+  settings: Settings,
+  ctx: CardContext,
+): string[] {
+  const line = (emoji: EmojiName | undefined, label: string, text: string) =>
+    `${emoji ? `${textEmoji(emoji)} ` : ""}${label} · ${text}`;
+  return fields.flatMap((field) => {
+    if (field.id === "quietEnd") return [];
+    if (field.id === "quietStart")
+      return [
+        line(
+          "quiet",
+          FIELD_LABELS.quietHours,
+          `${settings.team.quietStart}–${settings.team.quietEnd}`,
+        ),
+      ];
+    return [
+      line(
+        LINE_EMOJI[field.id],
+        fieldLabel(field),
+        fieldText(field, settings, ctx),
+      ),
+    ];
+  });
+}
+
+/** The fields of a section the reader sees, of modules that are on. */
+const sectionFields = (sectionId: SectionId, ctx: CardContext) =>
+  viewableFields(ctx.access, ctx.modules)
+    .filter(({ section }) => section === sectionId)
+    .map(({ field }) => field);
+
+/** The sections a person may view: those with a field `viewableFields` shows them. */
 export function viewableSections(ctx: CardContext): SectionId[] {
-  return SECTIONS.filter(
-    (section) =>
-      !sectionOff(section.owner, ctx.modules) &&
-      (ctx.access.manager ||
-        (section.id === "sharpening" && ctx.access.sharpener)),
-  ).map((section) => section.id);
+  const seen = new Set(
+    viewableFields(ctx.access, ctx.modules).map(({ section }) => section),
+  );
+  return SECTIONS.filter((section) => seen.has(section.id)).map(
+    (section) => section.id,
+  );
 }
 
 const button = (label: string, custom_id: string) => ({
@@ -89,7 +179,7 @@ const button = (label: string, custom_id: string) => ({
 /** The section select: Modules first, then each section the person may view. */
 export function sectionSelect(
   ctx: CardContext,
-  current: SectionId | "switches",
+  current?: SectionId | "switches",
 ): MessageRows[number] {
   return {
     type: 1,
@@ -108,59 +198,69 @@ export function sectionSelect(
   } as MessageRows[number];
 }
 
-/** One settings section on Discord: its values in words, Edit per group the reader may change, Open dashboard. */
+/** Whether the reader may open Stick and Puck's settings: its slot's editor. */
+export const mayEditStickPuck = (ctx: CardContext) =>
+  moduleOn(ctx.modules, "stick-puck") &&
+  mayEdit(SLOT_REGISTRY["stick-puck.schedule"].editor, ctx.access);
+
+/** The groups of a section the reader may change. */
+export const editableGroups = (sectionId: SectionId, ctx: CardContext) => [
+  ...new Set(
+    sectionFields(sectionId, ctx)
+      .filter(
+        (field) =>
+          field.kind !== "messages" && mayEdit(field.editor, ctx.access),
+      )
+      .map((field) => field.group),
+  ),
+];
+
+/** One settings section on Discord: its values in words, Edit per group the reader may change, and the tools the reader may use. */
 export function settingsMessage(
   settings: Settings,
   sectionId: SectionId,
   ctx: CardContext,
 ): Message {
-  const section = SECTION_REGISTRY[sectionId];
-  const fields = visibleFields(section, ctx.modules).filter(
+  const fields = sectionFields(sectionId, ctx).filter(
     (field) => field.kind !== "messages",
   );
   const groups = [...new Set(fields.map((field) => field.group))];
-  const edits = groups
-    .filter((group) =>
-      fields.some(
-        (field) => field.group === group && mayEdit(field.editor, ctx.access),
-      ),
-    )
-    .map((group) =>
-      button(
-        groups.length > 1 ? `Edit ${GROUP_NAMES[group].toLowerCase()}` : "Edit",
-        `sharpen:settings:${group}`,
-      ),
-    );
-  // Stick and Puck keeps its own card (its own session owns it); the button opens it from any section.
+  const edits = editableGroups(sectionId, ctx).map((group) =>
+    button(
+      groups.length > 1 ? `Edit ${GROUP_NAMES[group].toLowerCase()}` : "Edit",
+      `sharpen:settings:${group}`,
+    ),
+  );
+  // Stick and Puck keeps its own card (its own session owns it); the button opens it from any other section.
   const tools =
     sectionId === "sharpening"
-      ? [
-          button("Manage rings", "hollows:manage"),
-          button("Available hollows", "hollows:configure"),
-          button("Hollow requests", "hollows:requests"),
-          ...(ctx.access.administrator
-            ? [button("Equipment pool", "sharpen:equipment")]
-            : []),
-        ]
-      : ctx.access.manager && moduleOn(ctx.modules, "stick-puck")
+      ? ctx.access.sharpener
+        ? [
+            button("Manage rings", "hollows:manage"),
+            button("Available hollows", "hollows:configure"),
+            button("Hollow requests", "hollows:requests"),
+            ...(ctx.access.administrator
+              ? [button("Equipment pool", "sharpen:equipment")]
+              : []),
+          ]
+        : []
+      : mayEditStickPuck(ctx)
         ? [button(MODULE_NAMES["stick-puck"], "sharpen:settings:stick-puck")]
         : [];
+  const last = [
+    ...tools,
+    ...(ctx.access.sharpener
+      ? [button("Open dashboard", "sharpen:activity")]
+      : []),
+  ].slice(0, 5);
   return richMessage(
     SECTION_NAMES[sectionId],
-    fields.map(
-      (field) => `${fieldLabel(field)} · ${fieldText(field, settings)}`,
-    ),
-    [
+    cardLines(fields, settings, ctx),
+    keepOrder([
       sectionSelect(ctx, sectionId),
       ...(edits.length ? [{ type: 1 as const, components: edits }] : []),
-      {
-        type: 1,
-        components: [
-          ...tools,
-          button("Open dashboard", "sharpen:activity"),
-        ].slice(0, 5),
-      },
-    ] as MessageRows,
+      ...(last.length ? [{ type: 1 as const, components: last }] : []),
+    ] as MessageRows),
   );
 }
 
@@ -171,7 +271,9 @@ export function settingsModal(
   ctx?: CardContext,
 ) {
   const modal = new ModalBuilder()
-    .setCustomId(`sharpen:settings-submit:${group}`)
+    .setCustomId(
+      `sharpen:settings-submit:${group}:${groupRevision(settings, group)}`,
+    )
     .setTitle(GROUP_NAMES[group]);
   for (const { field, discord } of groupFields(group)) {
     if (field.group !== group) continue;
@@ -183,6 +285,11 @@ export function settingsModal(
       continue;
     const value = valueAt(settings, field.path ?? field.id);
     const label = new LabelBuilder().setLabel(fieldLabel(field));
+    // A slot says where it is chosen what it receives or grants.
+    if (field.kind === "channel")
+      label.setDescription(SLOT_COPY[field.slot as SlotId].receives);
+    else if (field.kind === "role" || field.kind === "roles")
+      label.setDescription(ROLE_SLOT_COPY[field.slot as RoleSlotId].grants);
     if (field.kind === "role" || field.kind === "roles") {
       const many = field.kind === "roles" ? 5 : 1;
       const select = new RoleSelectMenuBuilder()

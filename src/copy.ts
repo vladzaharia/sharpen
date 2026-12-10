@@ -50,8 +50,8 @@ export const SECTION_NAMES = {
   roles: "Roles",
   channels: "Channels",
   time: "Time",
-  sharpening: "Sharpening",
   teams: "Teams",
+  sharpening: "Sharpening",
   offers: "Offers",
 } as const;
 /** A section's groups: one web panel and one Discord modal each. */
@@ -61,25 +61,26 @@ export const GROUP_NAMES = {
   channels: "Channels",
   "team-channels": "Team channels",
   time: "Time",
+  teams: "Teams",
   booking: "Bookings",
   announcements: "Posts",
   equipment: "Rings",
-  teams: "Teams",
   offers: "Offers",
 } as const;
 /** Settings field labels shared by the web and the Discord modals. */
 export const FIELD_LABELS = {
   timeZone: "Time zone",
+  quietHours: "Quiet hours",
   quietStart: "Quiet hours from",
   quietEnd: "Quiet hours until",
-  slotMinutes: "Minutes per slot (1–30)",
-  maxSlots: "Maximum slots (1–20)",
-  bookingCloseMinutes: "Close bookings: minutes before (0–1440)",
-  cancellationCloseMinutes: "Close cancellations: minutes before (0–1440)",
+  slotMinutes: "Slot length",
+  maxSlots: "Maximum slots",
+  bookingCloseMinutes: "Close bookings",
+  cancellationCloseMinutes: "Close cancellations",
   everyoneCanSchedule: "Every member can create sessions",
   announcementDaysBefore: "Post days before",
   cyclesPerBlade: PASSES_PER_BLADE,
-  lowRingPercent: "Low ring threshold (0–50%)",
+  lowRingPercent: "Low ring threshold",
   fetchScope: "League",
   autoRollover: "Start next season automatically",
   messages: "Messages",
@@ -97,7 +98,20 @@ export const EDITOR_REFUSED = {
   manager: "Only a manager can change this.",
   sharpener: "Only a sharpener can change this.",
 } as const;
+/** A settings section the person's rank may not open. */
+export const SECTION_REFUSED = "Only a manager can open this.";
 export const SETTINGS_UNKNOWN = "These settings are not recognised.";
+/** A save made from values another editor has changed since they were opened. */
+export const SETTINGS_STALE = "Settings changed. Open them again.";
+/** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
+export const ROLE_UNSET = {
+  administrators: "Administrators only",
+  "sharpeners and administrators": "Sharpeners and administrators",
+  everyone: "Everyone",
+  "no early booking": "No early booking",
+  "rank overrides": "Set per player",
+  "no members": "No members",
+} as const;
 
 /** Shown on a post that could not be rendered. */
 export const POST_FAILED = "Discord kept failing. Repost to try again.";

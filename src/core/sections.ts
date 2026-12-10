@@ -3,16 +3,20 @@ import {
   type GROUP_NAMES,
   MODULE_OFF,
   type SECTION_NAMES,
+  SETTINGS_STALE,
   SETTINGS_UNKNOWN,
 } from "../copy";
 import { InputError } from "../errors";
 import { type Settings, validateSettings } from "../settings";
+import { checkGameSettings } from "../team/settings";
 import type { Access } from "./access";
 import {
   type ModuleId,
   type ModuleSource,
   moduleOn,
+  ROLE_REGISTRY,
   type RoleSlotId,
+  SLOT_REGISTRY,
   type SlotId,
 } from "./module-registry";
 
@@ -65,44 +69,54 @@ const f = (
   editor: Editor,
   extra: Partial<SectionField> = {},
 ): SectionField => ({ id, path: id, group, kind, editor, ...extra });
+/** A slot's field: its editor is the slot's, so the two can never disagree. */
+const slotField = (
+  id: string,
+  group: GroupId,
+  kind: "channel" | "role" | "roles",
+  slot: SlotId | RoleSlotId,
+  extra: Partial<SectionField> = {},
+): SectionField =>
+  f(
+    id,
+    group,
+    kind,
+    kind === "channel"
+      ? SLOT_REGISTRY[slot as SlotId].editor
+      : ROLE_REGISTRY[slot as RoleSlotId].editor,
+    { slot, ...extra },
+  );
 
-/** Sections in display order. Modules is its own switch (`module-state`), not a section save. */
+/** Sections in display order, Team management before Sharpening. Modules is its own switch (`module-state`), not a section save. */
 export const SECTIONS: readonly SectionDescriptor[] = [
   {
     id: "roles",
     owner: "core",
     fields: [
-      f("managerRoleIds", "ranks", "roles", "admin", {
-        slot: "core.managers",
+      slotField("managerRoleIds", "ranks", "roles", "core.managers", {
         discord: "managers",
       }),
-      f("captainRoleId", "ranks", "role", "manager", {
-        slot: "team.captains",
+      slotField("captainRoleId", "ranks", "role", "team.captains", {
         module: "team",
         discord: "captain",
       }),
-      f("alternateRoleId", "ranks", "role", "manager", {
-        slot: "team.alternates",
+      slotField("alternateRoleId", "ranks", "role", "team.alternates", {
         module: "team",
         discord: "alternate",
       }),
-      f("organizerRoleId", "access", "role", "admin", {
-        slot: "sharpening.organizers",
+      slotField("organizerRoleId", "access", "role", "sharpening.organizers", {
         module: "sharpening",
         discord: "organizer",
       }),
-      f("operatorRoleId", "access", "role", "admin", {
-        slot: "sharpening.sharpeners",
+      slotField("operatorRoleId", "access", "role", "sharpening.sharpeners", {
         module: "sharpening",
         discord: "operator",
       }),
-      f("priorityRoleId", "access", "role", "admin", {
-        slot: "sharpening.priority",
+      slotField("priorityRoleId", "access", "role", "sharpening.priority", {
         module: "sharpening",
         discord: "priority",
       }),
-      f("bookingRoleId", "access", "role", "admin", {
-        slot: "sharpening.reserve",
+      slotField("bookingRoleId", "access", "role", "sharpening.reserve", {
         module: "sharpening",
         discord: "booking",
       }),
@@ -112,39 +126,47 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     id: "channels",
     owner: "core",
     fields: [
-      f("announcementsChannelId", "channels", "channel", "admin", {
-        slot: "core.announcements",
-        discord: "announcements",
-      }),
-      f("announcementChannelId", "channels", "channel", "admin", {
-        slot: "sharpening.sessions",
-        module: "sharpening",
-        discord: "sessions",
-        legacy: { group: "announcements", discord: "channel" },
-      }),
-      f("panelChannelId", "channels", "channel", "admin", {
-        path: "sharpening.panelChannelId",
-        slot: "sharpening.panel",
-        module: "sharpening",
-        discord: "panel",
-      }),
-      f("gamesChannelId", "team-channels", "channel", "manager", {
+      slotField(
+        "announcementsChannelId",
+        "channels",
+        "channel",
+        "core.announcements",
+        { discord: "announcements" },
+      ),
+      slotField("gamesChannelId", "team-channels", "channel", "team.games", {
         path: "team.gamesChannelId",
-        slot: "team.games",
         module: "team",
         discord: "games",
       }),
-      f("captainsChannelId", "team-channels", "channel", "manager", {
-        path: "team.captainsChannelId",
-        slot: "team.captains",
-        module: "team",
-        discord: "captains",
-      }),
-      f("alertsChannelId", "team-channels", "channel", "manager", {
-        path: "team.alertsChannelId",
-        slot: "team.leagueAlerts",
-        module: "team",
-        discord: "alerts",
+      slotField(
+        "captainsChannelId",
+        "team-channels",
+        "channel",
+        "team.captains",
+        { path: "team.captainsChannelId", module: "team", discord: "captains" },
+      ),
+      slotField(
+        "alertsChannelId",
+        "team-channels",
+        "channel",
+        "team.leagueAlerts",
+        { path: "team.alertsChannelId", module: "team", discord: "alerts" },
+      ),
+      slotField(
+        "announcementChannelId",
+        "channels",
+        "channel",
+        "sharpening.sessions",
+        {
+          module: "sharpening",
+          discord: "sessions",
+          legacy: { group: "announcements", discord: "channel" },
+        },
+      ),
+      slotField("panelChannelId", "channels", "channel", "sharpening.panel", {
+        path: "sharpening.panelChannelId",
+        module: "sharpening",
+        discord: "panel",
       }),
     ],
   },
@@ -166,6 +188,22 @@ export const SECTIONS: readonly SectionDescriptor[] = [
         module: "team",
         discord: "quietEnd",
       }),
+    ],
+  },
+  {
+    id: "teams",
+    owner: "team",
+    fields: [
+      f("fetchScope", "teams", "choice", "admin", {
+        path: "team.fetchScope",
+        discord: "fetchScope",
+        choices: ["off", "schedule", "full"],
+      }),
+      f("autoRollover", "teams", "boolean", "manager", {
+        path: "team.autoRollover",
+        discord: "autoRollover",
+      }),
+      { id: "messages", group: "teams", kind: "messages", editor: "manager" },
     ],
   },
   {
@@ -197,22 +235,6 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     ],
   },
   {
-    id: "teams",
-    owner: "team",
-    fields: [
-      f("fetchScope", "teams", "choice", "admin", {
-        path: "team.fetchScope",
-        discord: "fetchScope",
-        choices: ["off", "schedule", "full"],
-      }),
-      f("autoRollover", "teams", "boolean", "manager", {
-        path: "team.autoRollover",
-        discord: "autoRollover",
-      }),
-      { id: "messages", group: "teams", kind: "messages", editor: "manager" },
-    ],
-  },
-  {
     id: "offers",
     owner: "offers",
     fields: (["offerHoldDays", "offerExtra", "offerSweepHours"] as const).map(
@@ -224,6 +246,8 @@ export const SECTIONS: readonly SectionDescriptor[] = [
     ),
   },
 ];
+/** Fields edited on the web only: every other field has a Discord component, so parity covers it. */
+export const WEB_ONLY: readonly string[] = ["messages"];
 export const SECTION_REGISTRY = Object.fromEntries(
   SECTIONS.map((section) => [section.id, section]),
 ) as Record<SectionId, SectionDescriptor>;
@@ -248,11 +272,35 @@ export const mayEdit = (editor: Editor, access: Access) =>
       ? access.manager
       : access.administrator || access.sharpener;
 
-/** The fields a person sees in a section: those of modules that are on. */
-export const visibleFields = (
-  section: SectionDescriptor,
-  modules: ModuleSource,
-) => section.fields.filter((field) => !sectionOff(field.module, modules));
+/** What a sharpener who is not a manager sees (settings design 4.1): Sharpening › Posts, with the channel and zone it posts by. */
+const POSTS_VIEW = new Set([
+  "announcementDaysBefore",
+  "announcementChannelId",
+  "timeZone",
+]);
+/** Whether a rank may see a field at all, whatever is switched on. */
+const rankSees = (field: SectionField, access: Access) =>
+  access.manager || (access.sharpener && POSTS_VIEW.has(field.id));
+/**
+ * The one rule of what a person sees in settings, for the web read, the Discord card and
+ * `validateSection`: by rank, and, given the modules, only fields of modules that are on.
+ */
+export function viewableFields(
+  access: Access,
+  modules?: ModuleSource,
+): { section: SectionId; field: SectionField }[] {
+  return SECTIONS.flatMap((section) =>
+    modules && sectionOff(section.owner, modules)
+      ? []
+      : section.fields
+          .filter(
+            (field) =>
+              rankSees(field, access) &&
+              !(modules && sectionOff(field.module, modules)),
+          )
+          .map((field) => ({ section: section.id, field })),
+  );
+}
 
 /** A stored value at a dotted path. */
 export const valueAt = (root: unknown, path: string): unknown =>
@@ -301,20 +349,21 @@ export type SectionResult = {
 };
 
 /**
- * The one check of a section save, for the web action and the Discord modal alike. Only the given
- * fields change; a field whose value is unchanged never needs its editor, so a panel saved by a
- * manager may carry an administrator's field as it stands. The section's module must be on.
+ * The one check of a section save, for the web action and the Discord modal alike. A field the
+ * person may not see is refused before its value is compared, so a refusal never tells a stored
+ * value. A field is changed when it differs from `base`, the values the editor opened (or the
+ * stored value without one); a changed field whose stored value has moved since is refused as
+ * stale, so one editor never reverts another. Only a changed field needs its module on and its editor.
  */
 export function validateSection(
   sectionId: unknown,
   values: unknown,
   previous: Settings,
   ctx: SectionContext,
+  base?: Record<string, unknown>,
 ): SectionResult {
   if (!isSectionId(sectionId)) throw new InputError(SETTINGS_UNKNOWN);
   const section = SECTION_REGISTRY[sectionId];
-  const off = sectionOff(section.owner, ctx.modules);
-  if (off) throw new InputError(MODULE_OFF[off]);
   if (!values || typeof values !== "object" || Array.isArray(values))
     throw new InputError(SETTINGS_UNKNOWN);
   let input = structuredClone(previous) as unknown as Record<string, unknown>;
@@ -322,21 +371,31 @@ export function validateSection(
   for (const [key, value] of Object.entries(values)) {
     const field = section.fields.find((candidate) => candidate.id === key);
     if (!field) throw new InputError(SETTINGS_UNKNOWN, key);
-    const fieldOff = sectionOff(field.module, ctx.modules);
-    if (fieldOff) throw new InputError(MODULE_OFF[fieldOff], key);
+    if (!rankSees(field, ctx.access))
+      throw new InputError(EDITOR_REFUSED[field.editor], key);
+    const stored =
+      field.kind === "messages"
+        ? undefined
+        : valueAt(previous, field.path ?? field.id);
+    const opened = base && Object.hasOwn(base, key) ? base[key] : stored;
+    if (field.kind !== "messages") {
+      if (same(opened, value)) continue;
+      if (!same(opened, stored)) throw new InputError(SETTINGS_STALE, key);
+    }
+    const off =
+      sectionOff(section.owner, ctx.modules) ??
+      sectionOff(field.module, ctx.modules);
+    if (off) throw new InputError(MODULE_OFF[off], key);
+    if (!mayEdit(field.editor, ctx.access))
+      throw new InputError(EDITOR_REFUSED[field.editor], key);
     if (field.kind === "messages") {
       if (!value || typeof value !== "object" || Array.isArray(value))
         throw new InputError(SETTINGS_UNKNOWN, key);
-      if (!mayEdit(field.editor, ctx.access))
-        throw new InputError(EDITOR_REFUSED[field.editor], key);
+      checkGameSettings(value as Record<string, unknown>, true);
       messages = value as Record<string, unknown>;
       continue;
     }
-    const path = field.path ?? field.id;
-    if (same(valueAt(previous, path), value)) continue;
-    if (!mayEdit(field.editor, ctx.access))
-      throw new InputError(EDITOR_REFUSED[field.editor], key);
-    input = withValue(input, path, value);
+    input = withValue(input, field.path ?? field.id, value);
   }
   const settings = validateSettings(
     input,
@@ -345,6 +404,19 @@ export function validateSection(
     previous,
   );
   return messages ? { settings, messages } : { settings };
+}
+
+/** A short fingerprint of a group's stored values: a Discord modal carries it, and a submit whose group has moved since is stale. */
+export function groupRevision(settings: Settings, group: GroupId): string {
+  const text = JSON.stringify(
+    groupFields(group).map(({ field }) =>
+      valueAt(settings, field.path ?? field.id),
+    ),
+  );
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++)
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193) >>> 0;
+  return hash.toString(36);
 }
 
 /** The fields a group's Discord modal carries: its own, and those an older modal of that id carried. */

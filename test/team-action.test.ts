@@ -170,6 +170,17 @@ describe("team action dispatcher", () => {
     );
   });
 
+  it("refuses the team settings actions that moved to settings sections", async () => {
+    await server(true);
+    for (const action of [
+      "settings-defaults",
+      "quiet-hours",
+      "alerts-channel",
+      "season-auto",
+      "league-scope",
+    ])
+      expect(await refused(admin, { action }), action).not.toBe("");
+  });
   it("refuses an unknown action and a stale edit of a deleted game", async () => {
     await server(true);
     await register(captain);

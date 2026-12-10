@@ -112,6 +112,7 @@ function Season({ data }: { data: View }) {
                     action: "settings-section",
                     section: "teams",
                     values: { autoRollover: on },
+                    base: { autoRollover: data.autoRollover },
                   },
                   {
                     onSuccess: () =>

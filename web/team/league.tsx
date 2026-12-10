@@ -614,6 +614,7 @@ export function LeagueConnectionPanel({
                     action: "settings-section",
                     section: "teams",
                     values: { fetchScope: value },
+                    base: { fetchScope: scope },
                   },
                   {
                     onSuccess: () => toast("League connection saved."),

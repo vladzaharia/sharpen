@@ -1,7 +1,11 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
-import { EVERY_MEMBER_CAN_SCHEDULE, SCHEDULE_REFUSED } from "../src/copy";
+import {
+  EDITOR_REFUSED,
+  EVERY_MEMBER_CAN_SCHEDULE,
+  SCHEDULE_REFUSED,
+} from "../src/copy";
 import { computeAccess } from "../src/core/access";
 import type { Settings } from "../src/settings";
 import { settingsMessage } from "../src/settings-card";
@@ -253,7 +257,7 @@ describe("who may schedule", () => {
           JSON.stringify(
             await settingsCommand(who, { everyone_can_create: true }),
           ),
-        ).toMatch(/Only an? (administrator|manager) can change this/);
+        ).toMatch(/Only an? (administrator|manager) can (change|open) this/);
       await runInDurableObject(workshop(), (instance) =>
         expect(
           instance.mutate(
@@ -265,7 +269,7 @@ describe("who may schedule", () => {
               settings: { everyoneCanSchedule: true },
             },
           ),
-        ).rejects.toThrow("Only server managers"),
+        ).rejects.toThrow(EDITOR_REFUSED.admin),
       );
       expect(JSON.stringify(await sharpen(people.member))).toContain(
         SCHEDULE_REFUSED,

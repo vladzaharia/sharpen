@@ -514,6 +514,7 @@ export function QuietHoursPanel({
                 action: "settings-section",
                 section: "time",
                 values: { quietStart: from, quietEnd: until },
+                base: { quietStart: start, quietEnd: end },
               },
               { onSuccess: () => toast("Quiet hours saved.") },
             );
@@ -523,6 +524,7 @@ export function QuietHoursPanel({
                 action: "settings-section",
                 section: "channels",
                 values: { alertsChannelId: alertsTo },
+                base: { alertsChannelId: channel ?? "" },
               },
               {
                 onSuccess: () => toast("Alerts channel saved."),

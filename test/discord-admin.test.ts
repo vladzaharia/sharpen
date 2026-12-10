@@ -34,6 +34,14 @@ const submit = (custom: string, fields: Record<string, string | string[]>) =>
               : { type: 3, custom_id, values: value },
         }),
       ),
+      resolved: {
+        roles: Object.fromEntries(
+          Object.values(fields)
+            .filter((value) => Array.isArray(value))
+            .flat()
+            .map((id) => [id, { id }]),
+        ),
+      },
     },
   });
 

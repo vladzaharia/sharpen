@@ -22,6 +22,7 @@ import {
 import {
   COMPONENTS_V2,
   escapeMarkdown,
+  keepOrder,
   messageRows,
   richMessage,
 } from "./discord-layout";
@@ -151,16 +152,18 @@ const settingsButton = (
 export function modulesMessage(
   modules: readonly ModuleLine[],
   canSwitch: boolean,
+  nav?: MessageRows[number],
 ): Message {
   return richMessage(
     "Modules",
     modules.map(
       (module) =>
-        `${module.name}${module.on ? "" : " · Off"}\n-# ${
+        `${module.id === "team" ? `${textEmoji("team")} ` : ""}${module.name}${module.on ? "" : " · Off"}\n-# ${
           module.on ? MODULE_OFF_EFFECT[module.id] : MODULE_ON_EFFECT[module.id]
         }`,
     ),
-    [
+    keepOrder([
+      ...(nav ? [nav] : []),
       {
         type: 1,
         components: canSwitch
@@ -172,7 +175,7 @@ export function modulesMessage(
             )
           : [settingsButton("My profile", "profile:view")],
       },
-    ],
+    ]),
   );
 }
 /** The confirm before a module goes off: what stops, in a few words. */

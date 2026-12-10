@@ -325,8 +325,6 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "teams:list": "team",
   "teams:new": "team",
   "sharpen:stats": ([tab]) => (tab === "overview" ? "stats" : undefined),
-  "sharpen:settings": ([section]) =>
-    section === "access" ? "privacy" : undefined,
   "sharpen:equipment": ([page]) => (page === undefined ? "pool" : undefined),
 };
 export function actionEmoji(customId: string): EmojiName | undefined {

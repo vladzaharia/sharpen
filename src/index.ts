@@ -587,6 +587,8 @@ async function route(
         values &&
         typeof values === "object"
       ) {
+        // Read outside the save's transaction: a value changed meanwhile may skip this check,
+        // but only for a value that passed it when it was stored.
         const stored = await workshop.storedSettings();
         for (const field of SECTION_REGISTRY[payload.section].fields) {
           const value = (values as Record<string, unknown>)[field.id];

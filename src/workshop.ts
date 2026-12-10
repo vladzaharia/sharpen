@@ -7,6 +7,7 @@ import {
   channelPermissions,
   hasPanelPermissions,
   hasPostPermissions,
+  roleFits,
   validateSlotChannel,
 } from "./channel-permissions";
 import {
@@ -26,9 +27,13 @@ import {
   pairs,
   passesPerBlade,
   SCHEDULE_REFUSED,
+  SECTION_REFUSED,
   SESSION_IN_PROGRESS,
+  SETTINGS_STALE,
+  SETTINGS_UNKNOWN,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
+  SLOT_ROLE_REFUSED,
   TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
@@ -85,14 +90,16 @@ import {
 import {
   type GroupId,
   groupFields,
+  groupRevision,
   groupSection,
   isGroupId,
   isSectionId,
-  mayEdit,
+  SECTIONS,
   type SectionId,
   sectionOff,
   validateSection,
   valueAt,
+  viewableFields,
 } from "./core/sections";
 import {
   SCRUB_READS,
@@ -123,6 +130,7 @@ import {
   COMPONENTS_V2,
   escapeMarkdown,
   forServer,
+  keepOrder,
   webUrl,
   withWebOrigin,
 } from "./discord-layout";
@@ -226,11 +234,12 @@ import {
   isAdmin,
   isOperator,
   type Settings,
-  validateSettings,
 } from "./settings";
 import {
   type CardContext,
+  editableGroups,
   modalFieldValue,
+  sectionSelect,
   settingsMessage,
   settingsModal,
   viewableSections,
@@ -444,19 +453,33 @@ export function errorControls(customId = ""): MessageRows {
             ? [button("Hollows", "hollows:list")]
             : /^sharpen:settings:module/.test(customId)
               ? [button("Modules", "sharpen:settings:modules")]
-              : /^sharpen:settings/.test(customId)
-                ? [button("Open settings", "sharpen:settings:modules")]
-                : /^sharpen:stats/.test(customId)
-                  ? [button("Stats", "sharpen:stats:overview")]
-                  : /^sharpen:equipment/.test(customId)
-                    ? [button("Equipment pool", "sharpen:equipment")]
-                    : /^sharpen:create/.test(customId)
-                      ? [button("New session", "sharpen:new")]
-                      : [
-                          button("View sessions", "sharpen:upcoming"),
-                          button("My profile", "profile:view"),
-                        ];
+              : settingsGroupOf(customId)
+                ? [
+                    button(
+                      "Edit",
+                      `sharpen:settings:${settingsGroupOf(customId)}`,
+                    ),
+                  ]
+                : /^sharpen:settings/.test(customId)
+                  ? [button("Open settings", "sharpen:settings:modules")]
+                  : /^sharpen:stats/.test(customId)
+                    ? [button("Stats", "sharpen:stats:overview")]
+                    : /^sharpen:equipment/.test(customId)
+                      ? [button("Equipment pool", "sharpen:equipment")]
+                      : /^sharpen:create/.test(customId)
+                        ? [button("New session", "sharpen:new")]
+                        : [
+                            button("View sessions", "sharpen:upcoming"),
+                            button("My profile", "profile:view"),
+                          ];
   return [{ type: 1, components }];
+}
+/** The settings group a modal submit (`sharpen:settings-submit:<group>[:<revision>]`) belongs to. */
+function settingsGroupOf(customId: string): GroupId | undefined {
+  const group = /^sharpen:settings-submit:([a-z-]+)(?::[a-z0-9]+)?$/.exec(
+    customId,
+  )?.[1];
+  return isGroupId(group) ? group : undefined;
 }
 // A group modal's submission as section saves: each component the modal carried, read as the web sends it.
 function sectionValues(i: Interaction, group: GroupId) {
@@ -486,8 +509,8 @@ function channelChecks(
   settings: Settings,
 ): [SlotId, unknown][] {
   const custom = i.data?.custom_id ?? "";
-  const group = /^sharpen:settings-submit:([a-z-]+)$/.exec(custom)?.[1];
-  if (isGroupId(group))
+  const group = settingsGroupOf(custom);
+  if (group)
     return groupFields(group).flatMap(({ field, discord }) => {
       const id =
         field.kind === "channel"
@@ -3001,7 +3024,14 @@ export class Workshop extends DurableObject<Env> {
       if (!(error instanceof InputError)) throw error;
       response = privateReply(
         error.discord ?? error.message,
-        this.errorControlsFor(custom),
+        this.errorControlsFor(
+          custom ||
+            (interaction.type === 2 &&
+            interaction.data?.name === "sharpen-settings"
+              ? "sharpen:settings"
+              : ""),
+          actor,
+        ),
       );
     }
     if (custom === "sharpen:settings:module:team:off-confirm")
@@ -3177,7 +3207,7 @@ export class Workshop extends DurableObject<Env> {
       if (!(error instanceof InputError)) throw error;
       message = privateReply(
         error.discord ?? error.message,
-        this.errorControlsFor(interaction.data?.custom_id),
+        this.errorControlsFor(interaction.data?.custom_id, actor),
       ).data;
     }
     // The interaction token keeps its original lifetime.
@@ -3708,7 +3738,8 @@ export class Workshop extends DurableObject<Env> {
           on: moduleOn(stored, module),
         }));
       };
-      if (!id) return { type: 7, data: modulesMessage(lines(), admin) };
+      const nav = sectionSelect(this.cardContext(actor), "switches");
+      if (!id) return { type: 7, data: modulesMessage(lines(), admin, nav) };
       const line = lines().find((module) => module.id === id);
       if (step === "off" && line?.on)
         return { type: 7, data: moduleOffMessage(line) };
@@ -3717,7 +3748,7 @@ export class Workshop extends DurableObject<Env> {
           module: id,
           on: step === "on",
         });
-        return { type: 7, data: modulesMessage(lines(), admin) };
+        return { type: 7, data: modulesMessage(lines(), admin, nav) };
       });
     }
     // A section card from the select; Modules is its own card.
@@ -3730,13 +3761,15 @@ export class Workshop extends DurableObject<Env> {
         );
       const ctx = this.cardContext(actor);
       if (!isSectionId(section) || !viewableSections(ctx).includes(section))
-        throw new InputError(EDITOR_REFUSED.manager);
+        throw new InputError(SECTION_REFUSED);
       return { type: 7, data: settingsMessage(this.settings(), section, ctx) };
     }
     // A group's modal and its submit; old messages' ids (access, ranks, booking, announcements, equipment) are groups too.
-    const settingsGroup = /^sharpen:(settings|settings-submit):([a-z-]+)$/.exec(
-      custom,
-    );
+    // A submit carries the revision its modal opened at; one without (opened before revisions) is checked by value only.
+    const settingsGroup =
+      /^sharpen:(settings|settings-submit):([a-z-]+)(?::([a-z0-9]+))?$/.exec(
+        custom,
+      );
     if (
       settingsGroup &&
       isGroupId(settingsGroup[2]) &&
@@ -3748,16 +3781,11 @@ export class Workshop extends DurableObject<Env> {
       const off = sectionOff(section.owner, ctx.modules);
       if (off) throw new InputError(MODULE_OFF[off]);
       if (i.type === 3 && settingsGroup[1] === "settings") {
-        const editor = groupFields(group).find(
-          ({ field }) =>
-            field.group === group &&
-            !sectionOff(field.module, ctx.modules) &&
-            mayEdit(field.editor, ctx.access),
-        );
-        if (!editor)
+        if (!editableGroups(section.id, ctx).includes(group))
           throw new InputError(
             EDITOR_REFUSED[
-              section.fields.find((f) => f.group === group)?.editor ?? "admin"
+              section.fields.find((field) => field.group === group)?.editor ??
+                "admin"
             ],
           );
         return settingsModal(this.settings(), group, ctx);
@@ -3768,12 +3796,29 @@ export class Workshop extends DurableObject<Env> {
           undefined,
           "This button expired",
         );
-      const settings = this.saveSections(
-        actor,
-        i.guild_id,
-        sectionValues(i, group),
+      const before = this.settings();
+      if (settingsGroup[3] && settingsGroup[3] !== groupRevision(before, group))
+        throw new InputError(SETTINGS_STALE);
+      // The web checks each new role with Discord; a modal carries what Discord resolved.
+      for (const { field, discord } of groupFields(group)) {
+        if (field.kind !== "role" && field.kind !== "roles") continue;
+        const held = [valueAt(before, field.path ?? field.id)].flat();
+        // @everyone is left to `validateSettings`, which names it.
+        const added = (modalValue(i, discord)?.values ?? []).filter(
+          (id) => !held.includes(id) && id !== i.guild_id,
+        );
+        if (
+          added.some(
+            (id) => !roleFits(i.data?.resolved?.roles?.[id], i.guild_id ?? ""),
+          )
+        )
+          throw new InputError(SLOT_ROLE_REFUSED, field.id);
+      }
+      this.saveSections(actor, i.guild_id, sectionValues(i, group));
+      return this.queue(
+        i,
+        settingsMessage(this.settings(), section.id, this.cardContext(actor)),
       );
-      return this.queue(i, settingsMessage(settings, section.id, ctx));
     }
     if (i.type === 5 && custom === "hollows:usage-submit") {
       this.operator(actor);
@@ -4102,7 +4147,7 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 2 && name === "sharpen-settings") {
       const ctx = this.cardContext(actor);
       const first = viewableSections(ctx)[0];
-      if (!first) throw new InputError(EDITOR_REFUSED.manager);
+      if (!first) throw new InputError(SECTION_REFUSED);
       if (!i.data?.options?.length)
         return privateMessage(settingsMessage(this.settings(), first, ctx));
       if (
@@ -4126,7 +4171,10 @@ export class Workshop extends DurableObject<Env> {
           { everyoneCanSchedule: options.get("everyone_can_create") === true },
         ]);
       const settings = this.saveSections(actor, i.guild_id, entries);
-      return this.queue(i, settingsMessage(settings, first, ctx));
+      return this.queue(
+        i,
+        settingsMessage(settings, first, this.cardContext(actor)),
+      );
     }
     if (i.type === 2 && name === "hollows") {
       const sub = i.data?.options?.[0];
@@ -5656,14 +5704,18 @@ export class Workshop extends DurableObject<Env> {
           await this.assignableRoles(guildId),
         ),
       };
-    // A sharpener who is not a manager sees Sharpening › Posts only (settings design 4.1).
+    // A sharpener who is not a manager sees what `viewableFields` gives that rank: Sharpening › Posts.
     return {
       scope: "posts" as const,
-      settings: {
-        timeZone: settings.timeZone,
-        announcementChannelId: settings.announcementChannelId,
-        announcementDaysBefore: settings.announcementDaysBefore,
-      },
+      settings: Object.fromEntries(
+        viewableFields(access).map(({ field }) => [
+          field.id,
+          valueAt(settings, field.path ?? field.id),
+        ]),
+      ) as Pick<
+        Settings,
+        "timeZone" | "announcementChannelId" | "announcementDaysBefore"
+      >,
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       actor: this.settingsActor(actor),
       panels: this.panelPosts(),
@@ -5682,11 +5734,11 @@ export class Workshop extends DurableObject<Env> {
     if (this.ctx.storage.kv.get<string>("guild-id")) return;
     await this.bootstrap(guildId);
   }
-  /** `POST /api/settings`: the module switch, one mutation through `runMutation`'s transaction. */
   /** The stored settings, so a save checks in Discord only the values it changes. */
   async storedSettings(): Promise<Record<string, unknown>> {
     return this.settings();
   }
+  /** `POST /api/settings`: the module switch or a section save, one mutation through `runMutation`'s transaction. */
   async submitSettings(
     actor: Actor,
     guildId: string,
@@ -5713,9 +5765,16 @@ export class Workshop extends DurableObject<Env> {
           `section:${actor.id}:${payload.requestId}`,
           () => {
             recordVerified(this.ctx.storage, verified);
-            this.saveSections(actor, guildId, [
-              [payload.section, payload.values],
-            ]);
+            this.saveSections(
+              actor,
+              guildId,
+              [[payload.section, payload.values]],
+              payload.base &&
+                typeof payload.base === "object" &&
+                !Array.isArray(payload.base)
+                ? (payload.base as Record<string, unknown>)
+                : undefined,
+            );
             return { saved: true as const };
           },
         ),
@@ -5726,21 +5785,25 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
+  /** Who reads a settings card, what is on, and where each unset channel slot posts in effect. */
+  private cardContext(actor: Actor): CardContext {
+    const core = { storage: this.ctx.storage } as Core;
+    return {
+      access: computeAccess(actor, this.settings(), this.sharpeningOn()),
+      modules: modulesOf(this.ctx.storage),
+      channel: (slot) => resolveChannel(core, slot),
+    };
+  }
   /**
    * Section saves (settings design 4.3) in the current transaction, from the web or a Discord
    * modal: each through `validateSection`, then the settings, the message defaults and what a
    * change starts. Several sections save together (an older modal spanned two).
    */
-  private cardContext(actor: Actor): CardContext {
-    return {
-      access: computeAccess(actor, this.settings(), this.sharpeningOn()),
-      modules: modulesOf(this.ctx.storage),
-    };
-  }
   private saveSections(
     actor: Actor,
     guildId: string | undefined,
     entries: readonly (readonly [unknown, unknown])[],
+    base?: Record<string, unknown>,
   ) {
     const before = this.settings();
     const access = computeAccess(actor, before, this.sharpeningOn());
@@ -5755,7 +5818,7 @@ export class Workshop extends DurableObject<Env> {
     let settings = before;
     const messages: Record<string, unknown>[] = [];
     for (const [section, values] of entries) {
-      const result = validateSection(section, values, settings, ctx);
+      const result = validateSection(section, values, settings, ctx, base);
       settings = result.settings;
       if (result.messages) messages.push(result.messages);
     }
@@ -5977,7 +6040,12 @@ export class Workshop extends DurableObject<Env> {
     if (payload.action === "schedule") {
       if (!canSchedule(actor, this.settings(), this.sharpeningOn()))
         throw new InputError(SCHEDULE_REFUSED);
-    } else if (payload.action !== "module-state") this.operator(actor);
+    } else if (
+      payload.action !== "module-state" &&
+      payload.action !== "settings"
+    )
+      // The older settings save runs the section rules, which name who may change each field.
+      this.operator(actor);
     // A module switch is a write to this server alone; the pool sync must not block or fail it.
     if (payload.action !== "module-state") await this.syncEquipment(guildId);
     if (
@@ -6198,24 +6266,32 @@ export class Workshop extends DurableObject<Env> {
   ) {
     const settings = this.settings();
     if (payload.action === "settings") {
-      if (!isAdmin(actor))
-        throw new InputError("Only server managers can change settings.");
-      if (
-        !payload.settings ||
-        typeof payload.settings !== "object" ||
-        Array.isArray(payload.settings)
-      )
-        throw new InputError("These settings are not recognised.");
-      this.saveSettings(
-        validateSettings(
-          {
-            ...settings,
-            ...(payload.settings as object),
-          },
-          guildId,
-          linkedTeamRoles(this.ctx.storage.sql),
-          settings,
+      // The older whole-settings save runs the section rules: each section the payload names.
+      const given = payload.settings;
+      if (!given || typeof given !== "object" || Array.isArray(given))
+        throw new InputError(SETTINGS_UNKNOWN);
+      // Sharpening before Roles: a new organizer role then still turns the everyone choice off.
+      const order: SectionId[] = [
+        "sharpening",
+        ...SECTIONS.map((section) => section.id).filter(
+          (id) => id !== "sharpening",
         ),
+      ];
+      this.saveSections(
+        actor,
+        guildId,
+        order.flatMap((id) => {
+          const values = Object.fromEntries(
+            SECTIONS.find((section) => section.id === id)
+              ?.fields.filter((field) => field.kind !== "messages")
+              .map((field) => [
+                field.id,
+                valueAt(given, field.path ?? field.id),
+              ])
+              .filter(([, value]) => value !== undefined) ?? [],
+          );
+          return Object.keys(values).length ? [[id, values] as const] : [];
+        }),
       );
     } else if (payload.action === "inventory") this.setInventory(payload.ids);
     else if (payload.action === "usage")
@@ -6849,7 +6925,16 @@ export class Workshop extends DurableObject<Env> {
     await this.schedule();
   }
   // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
-  private errorControlsFor(custom = ""): MessageRows {
+  private errorControlsFor(custom = "", actor?: Actor): MessageRows {
+    // A settings refusal keeps the section select, and a refused submit its Edit.
+    if (actor && /^sharpen:settings(?!:module)/.test(custom)) {
+      const ctx = this.cardContext(actor);
+      const group = settingsGroupOf(custom);
+      return keepOrder([
+        sectionSelect(ctx, group ? groupSection(group).id : undefined),
+        ...errorControls(custom),
+      ]);
+    }
     const pending =
       /^sharpen:(?:finish-(?:confirm|back|cancel)|(?:confirm|revise)-hollow):(\d{17,20})$/.exec(
         custom,

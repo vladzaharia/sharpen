@@ -69,8 +69,8 @@ export const commands = [
         .setDescription("Service panel channel")
         .addChannelTypes(0, 5),
     ),
+  // Managers by role and sharpeners open it too; each section and field checks its own rank.
   base("sharpen-settings", "Server settings")
-    .setDefaultMemberPermissions(32n)
     .addRoleOption((o) =>
       o
         .setName("organizer_role")
