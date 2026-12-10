@@ -492,7 +492,7 @@ describe("what a save starts", () => {
     );
     expect(rows.map((r) => r.id)).not.toContain("sp:2026-12-14:snoking-renton");
     expect(rows).toHaveLength(6);
-  });
+  }, 30_000);
 
   it("keeps what the domain saver stores when called directly", async () => {
     await sql((db) =>

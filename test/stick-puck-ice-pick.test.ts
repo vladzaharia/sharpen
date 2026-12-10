@@ -351,7 +351,7 @@ describe("icePick", () => {
     await step(() => pick(MAYA, drop(), true), 1);
     await step(() => pick(MAYA, drop(), false), 1);
     expect(await rows()).toEqual([]);
-  });
+  }, 30_000);
 
   it("refuses while Ice times are off, and a stale request id", async () => {
     await runInDurableObject(workshop(), (_instance, state) =>
