@@ -21,7 +21,7 @@ import {
 export * from "./evaluate";
 
 import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
-import { rankDetail } from "./ranks";
+import { isOnTeam } from "./ranks";
 import { boundSets, ruleValue } from "./rules/store";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -153,7 +153,7 @@ const leagueRow = (sql: Sql, provider: string, league: string, key: string) =>
 
 /** Whether the person is on the team (design 4.4), by the cached roles. */
 export const onTeam = (sql: Sql, personId: string, teamId: string) =>
-  rankDetail(sql, NO_RANKS, personId, teamId).onTeam;
+  isOnTeam(sql, NO_RANKS, personId, teamId);
 
 function audit(
   sql: Sql,

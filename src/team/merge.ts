@@ -254,8 +254,8 @@ function ownRank(sql: Sql, s: Spec, personId: string) {
 }
 
 /**
- * Decides once whose answer to "Skater or Goalie" stands, from the person-wide kind rows: the best source wins,
- * the account holder's on a tie. The loser's kind row is dropped, and the ranks follow the same winner, so kind and
+ * Decides once whose answer to "Skater or Goalie" stands, from each person's default kind row, or their best team row when they have none: the best source wins,
+ * the account holder's on a tie. All of the loser's kind rows are dropped, and the ranks follow the same winner, so kind and
  * ranks never come from two people. Null when neither person has answered.
  */
 function settleKind(
@@ -264,13 +264,17 @@ function settleKind(
   to: string,
   dropped: Dropped[],
 ): boolean | null {
+  // A person's answer is their own default; a hand-added player has only the Captain's answer for a team.
   const best = (personId: string) =>
     sql
-      .exec<Row>(
-        "SELECT * FROM player_kinds WHERE person_id = ? AND team_id = ''",
-        personId,
-      )
-      .toArray()[0];
+      .exec<Row>("SELECT * FROM player_kinds WHERE person_id = ?", personId)
+      .toArray()
+      .sort(
+        (x, y) =>
+          Number(x.team_id !== "") - Number(y.team_id !== "") ||
+          sourcePrecedence(x.source as string) -
+            sourcePrecedence(y.source as string),
+      )[0];
   const a = best(from);
   const b = best(to);
   if (!a && !b) return null;
@@ -281,11 +285,18 @@ function settleKind(
         sourcePrecedence(b.source as string));
   const loser = fromWins ? b : a;
   if (loser) {
+    // Every row of the loser goes, so no team's answer survives beside the winner's.
+    for (const row of sql
+      .exec<Row>(
+        "SELECT * FROM player_kinds WHERE person_id = ?",
+        loser.person_id as string,
+      )
+      .toArray())
+      dropped.push({ table: "player_kinds", row });
     sql.exec(
-      "DELETE FROM player_kinds WHERE person_id = ? AND team_id = ''",
+      "DELETE FROM player_kinds WHERE person_id = ?",
       loser.person_id as string,
     );
-    dropped.push({ table: "player_kinds", row: loser });
   }
   return fromWins;
 }

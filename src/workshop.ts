@@ -349,7 +349,7 @@ import {
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import { followChannels, turnOnCounts } from "./team/posts";
-import { effectiveRank } from "./team/ranks";
+import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
@@ -1495,8 +1495,7 @@ export class Workshop extends DurableObject<Env> {
             discordId: actor.id,
             rank: who.rank,
             personId,
-            onTeam: (teamId, id) =>
-              effectiveRank(sql, settings, id, teamId) !== null,
+            onTeam: (teamId, id) => isOnTeam(sql, settings, id, teamId),
             core: this.leagueCore(),
           },
           now,
