@@ -54,7 +54,9 @@ export function JerseyNumber({
   return (
     <span
       className={
-        large ? "jersey-number scan-jersey" : "jersey-number jersey-pill"
+        large
+          ? "jersey-plate jersey-number scan-jersey"
+          : "jersey-plate jersey-number jersey-pill"
       }
     >
       <span aria-hidden>{number}</span>
