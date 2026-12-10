@@ -3,7 +3,16 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
@@ -83,6 +92,17 @@ const seed = (zone = "America/Los_Angeles") =>
 
 let games = 0;
 /** A game with its local date and time derived from the start in the zone. */
+afterEach(() => {
+  vi.useRealTimers();
+});
+/** A game at 3 pm in its zone with the clock at noon there: game day. */
+const gameDay = () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+  return game(Date.parse("2030-01-01T23:00:00Z") / 1000, {
+    date: "2030-01-01",
+  });
+};
 const game = (
   startsAt: number,
   extra: { date?: string; zone?: string; status?: string } = {},
@@ -785,7 +805,7 @@ describe("DM answer buttons", () => {
 
   it("allows Running late only after In", async () => {
     await seed();
-    const g = await game(nowSeconds() + 86400);
+    const g = await gameDay();
     member([role]);
     await workshop().handleDm(press("late", g));
     expect(await status(g, pa.id)).toBeUndefined();
@@ -826,16 +846,96 @@ describe("DM answer buttons", () => {
       timing: "late",
       running_late_minutes: 20,
     });
+    const confirmed = text(await workshop().handleDm(submit("20")));
+    expect(confirmed).toContain("Running 20 minutes late");
     await workshop().handleDm(submit("0"));
     expect(await status(g, pa.id)).toMatchObject({
       timing: "on_time",
       running_late_minutes: null,
     });
     // A value outside the choices writes nothing.
-    await workshop()
-      .handleDm(submit("7"))
-      .catch(() => undefined);
+    expect(text(await workshop().handleDm(submit("7")))).toContain(
+      "Choose how late",
+    );
     expect((await status(g, pa.id))?.timing).toBe("on_time");
+  });
+
+  it("a replayed Running late submit writes once", async () => {
+    await seed();
+    const g = await gameDay();
+    await answer(g, pa.id, "in");
+    member([role]);
+    const submit = (minutes: string) => {
+      const {
+        guild_id: _g,
+        member: _m,
+        ...rest
+      } = interaction({
+        id: "late-replay",
+        type: 5,
+        data: {
+          custom_id: `tm:dm:${guildId}:${g}:late-submit`,
+          components: [
+            {
+              type: 18,
+              component: { type: 3, custom_id: "minutes", values: [minutes] },
+            },
+          ],
+        },
+      } as never);
+      return { ...rest, user: { id: pa.discord, username: "Skater" } };
+    };
+    await workshop().handleDm(submit("10"));
+    const first = await status(g, pa.id);
+    await workshop().handleDm(submit("30"));
+    expect(await status(g, pa.id)).toEqual(first);
+    expect(first?.running_late_minutes).toBe(10);
+  });
+
+  it("refuses the Running late form to a player who is not In", async () => {
+    await seed();
+    const g = await gameDay();
+    await answer(g, pa.id, "maybe");
+    member([role]);
+    const {
+      guild_id: _g,
+      member: _m,
+      ...rest
+    } = interaction({
+      type: 5,
+      data: {
+        custom_id: `tm:dm:${guildId}:${g}:late-submit`,
+        components: [
+          {
+            type: 18,
+            component: { type: 3, custom_id: "minutes", values: ["10"] },
+          },
+        ],
+      },
+    } as never);
+    const refused = text(
+      await workshop().handleDm({
+        ...rest,
+        user: { id: pa.discord, username: "Skater" },
+      }),
+    );
+    expect(refused).toContain("Answer in first");
+    expect((await status(g, pa.id))?.timing).toBe("on_time");
+  });
+
+  it("opens Running late on game day only", async () => {
+    await seed();
+    const before = await game(nowSeconds() + 86400);
+    await answer(before, pa.id, "in");
+    member([role]);
+    expect(text(await workshop().handleDm(press("late", before)))).toContain(
+      RUNNING_LATE_GAME_DAY,
+    );
+    const today = await gameDay();
+    await answer(today, pa.id, "in");
+    expect(text(await workshop().handleDm(press("late", today)))).toContain(
+      `tm:dm:${guildId}:${today}:late-submit`,
+    );
   });
 
   it("tells Out players to answer In first, with the In button on the refusal", async () => {
@@ -851,7 +951,7 @@ describe("DM answer buttons", () => {
 
   it("keeps the game-day DM as it was when its buttons are pressed", async () => {
     await seed();
-    const g = await game(nowSeconds() + 86400);
+    const g = await gameDay();
     await answer(g, pa.id, "in");
     member([role]);
     const lateModal = text(await workshop().handleDm(press(`late`, `gd:${g}`)));
@@ -878,7 +978,11 @@ describe("DM answer buttons", () => {
         user: { id: pa.discord, username: "Skater" },
       }),
     );
-    for (const kept of ["Game today", "Lineup not out yet", "Running late"])
+    for (const kept of [
+      "Game today",
+      "Lineup not out yet",
+      "Running 10 minutes late",
+    ])
       expect(late).toContain(kept);
     expect(late).not.toContain("You haven't answered");
     expect(late).toContain(`tm:dm:${guildId}:gd:${g}:out`);

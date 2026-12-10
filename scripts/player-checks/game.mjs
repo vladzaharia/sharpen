@@ -498,7 +498,7 @@ export default async function ({ browser, origin, output }) {
       });
       if (name === "late") {
         await page
-          .getByRole("button", { name: "Running 30+ minutes late" })
+          .getByRole("button", { name: "Running 30 minutes or more late" })
           .click();
         await page
           .getByRole("dialog")
@@ -614,8 +614,9 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await lateButton("Running 10 minutes late").isDisabled(), false);
   await clearToasts(page);
   await pickLate("Running 10 minutes late", "30 minutes or more", 30);
-  await lateButton("Running 30+ minutes late").waitFor();
-  assert.equal(await lateHeight("Running 30+ minutes late"), lateRest);
+  await lateButton("Running 30 minutes or more late").waitFor();
+  // The long label may wrap to two lines on a phone; it never goes below the control height.
+  assert.ok((await lateHeight("Running 30 minutes or more late")) >= lateRest);
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -623,7 +624,17 @@ export default async function ({ browser, origin, output }) {
     "running late: wider than the viewport",
   );
   await clearToasts(page);
-  await lateButton("Running 30+ minutes late").click();
+  // At 320px the whole fact shows: the label wraps and is never cut.
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  assert.ok(
+    await lateButton("Running 30 minutes or more late").evaluate(
+      (node) => node.scrollWidth <= node.clientWidth,
+    ),
+    "running late: the label is cut at 320px",
+  );
+  await page.setViewportSize(viewport);
+  await lateButton("Running 30 minutes or more late").click();
   const cleared = actionDone(page, (a) => a.action === "on-time");
   await page
     .getByRole("dialog")

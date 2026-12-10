@@ -203,7 +203,7 @@ describe("who is in", () => {
       });
     const late = await set(true, 30);
     expect(late.row).toMatchObject({ late: true, lateMinutes: 30 });
-    expect(late.lines).toContain("late 30 minutes or more");
+    expect(late.lines).toContain("30 minutes or more late");
     const on = await set(false);
     expect(on.row?.late).toBe(false);
     expect(on.row?.lateMinutes).toBeUndefined();

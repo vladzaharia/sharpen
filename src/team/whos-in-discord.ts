@@ -41,7 +41,7 @@ const flags = (row: WhosInRow) =>
   [
     row.sub ? `${textEmoji("roster_sub")} sub` : "",
     row.late
-      ? `${textEmoji("answer_late")} late${row.lateMinutes ? ` ${lateMinutesWords(row.lateMinutes)}` : ""}`
+      ? `${textEmoji("answer_late")} ${row.lateMinutes ? lateMinutesWords(row.lateMinutes) : "late"}`
       : "",
     row.leavesEarly ? `${textEmoji("answer_early")} leaves early` : "",
   ].filter(Boolean);

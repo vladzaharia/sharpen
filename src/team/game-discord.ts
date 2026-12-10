@@ -13,6 +13,7 @@ import {
   ON_TIME,
   ordinal,
   RUNNING_LATE,
+  RUNNING_LATE_GAME_DAY,
   WAITLIST,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
@@ -21,6 +22,7 @@ import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { runningLateOpen } from "../player/games";
 import type { Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import {
@@ -312,6 +314,8 @@ type Change = {
   status: Answer;
   /** Refused unless the player's current answer is this one (Running Late is for an In player). */
   requires?: Answer;
+  /** Refused outside game day (Running Late). */
+  gameDay?: boolean;
   late?: boolean;
   early?: boolean;
   lateMinutes?: number | null;
@@ -362,7 +366,7 @@ function record(
     let result: ReturnType<typeof answerAndRevise> | undefined;
     try {
       // The offer is written in this transaction and shown below the answer.
-      const { requires, confirmed, ...answer } = change;
+      const { requires, gameDay, confirmed, ...answer } = change;
       if (
         requires &&
         answerOf(sql, game.id, seat.personId)?.status !== requires
@@ -385,6 +389,8 @@ function record(
               ]
             : dmRows(),
         );
+      if (gameDay && !runningLateOpen(game, now))
+        return refuse(RUNNING_LATE_GAME_DAY, dmRows());
       const spot = dropOutSpot(
         sql,
         game.id,
@@ -609,6 +615,8 @@ function openLate(context: TeamContext) {
           ]
         : dmRows(),
     );
+  if (!runningLateOpen(game, Math.floor(Date.now() / 1000)))
+    return refuse(RUNNING_LATE_GAME_DAY, dmRows());
   const current = isLate(mine.timing)
     ? String(mine.running_late_minutes ?? "")
     : "0";
@@ -643,6 +651,7 @@ function submitLate(context: TeamContext) {
       late: false,
       lateMinutes: null,
       requires: "in",
+      gameDay: true,
     });
   if (!(LATE_CHOICES as readonly number[]).includes(minutes))
     throw new InputError("Choose how late.", "minutes");
@@ -651,6 +660,7 @@ function submitLate(context: TeamContext) {
     late: true,
     lateMinutes: minutes,
     requires: "in",
+    gameDay: true,
   });
 }
 

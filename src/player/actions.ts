@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { REQUEST_OUT_OF_DATE } from "../copy";
+import { REQUEST_OUT_OF_DATE, RUNNING_LATE_GAME_DAY } from "../copy";
 import { InputError } from "../errors";
 import {
   ANSWERS,
@@ -25,6 +25,7 @@ import { positionsPerson, savePositions } from "../team/positions";
 import type { RankRoles } from "../team/ranks";
 import { saveReminderLevel } from "../team/reminders";
 import { type Quiet, replyAsk } from "../team/sub-asks";
+import { runningLateOpen } from "./games";
 
 /**
  * Every write the Player app makes, by action name. A Captain or Alternate
@@ -435,6 +436,8 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       const game = gameOf(env, action.gameId);
       if (answerOf(sql, game.id, env.personId)?.status !== "in")
         throw new InputError("Answer in first", "gameId");
+      if (!runningLateOpen(game, env.now))
+        throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
       return answerGame(env, game, {
         status: "in",
         late: true,
@@ -447,6 +450,8 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       const game = gameOf(env, action.gameId);
       if (answerOf(sql, game.id, env.personId)?.status !== "in")
         throw new InputError("Answer in first", "gameId");
+      if (!runningLateOpen(game, env.now))
+        throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
       return answerGame(env, game, {
         status: "in",
         late: false,

@@ -9,7 +9,11 @@ import {
   it,
   vi,
 } from "vitest";
-import { REQUEST_OUT_OF_DATE, SERVER_PAUSED } from "../src/copy";
+import {
+  REQUEST_OUT_OF_DATE,
+  RUNNING_LATE_GAME_DAY,
+  SERVER_PAUSED,
+} from "../src/copy";
 import { parsePlayerAction } from "../src/player/actions";
 import type { PlayerSchedule } from "../src/player/views";
 import type { Actor } from "../src/settings";
@@ -140,6 +144,23 @@ const game = () =>
     );
     return id;
   });
+/** A game later today in its own zone, with the clock at noon there: game day. */
+const gameDay = () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+  return inServer((sql) => {
+    const id = `pa${++games}`;
+    const at = Math.floor(Date.parse("2030-01-01T23:00:00Z") / 1000);
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+       VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '15:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+      id,
+      at,
+      at + 3600,
+    );
+    return id;
+  });
+};
 const mine = (n: Name, gameId: string) =>
   inServer((sql) => answerOf(sql, gameId, n));
 
@@ -340,7 +361,7 @@ describe("player actions", () => {
   });
 
   it("note, running late and still in go through the same answer", async () => {
-    const id = await game();
+    const id = await gameDay();
     expect(
       await refusal("player", { action: "running-late", gameId: id }),
     ).toBe("Answer in first");
@@ -371,7 +392,7 @@ describe("player actions", () => {
       return row;
     };
     it.each([5, 10, 15, 20, 30])("takes %i minutes", async (minutes) => {
-      const id = await game();
+      const id = await gameDay();
       await act("player", { action: "answer", gameId: id, status: "in" });
       const out = await act("player", {
         action: "running-late",
@@ -389,7 +410,7 @@ describe("player actions", () => {
     it.each([0, 1, 7, 25, 31, 60, -5, 10.5, "10", null])(
       "refuses %s",
       async (minutes) => {
-        const id = await game();
+        const id = await gameDay();
         await act("player", { action: "answer", gameId: id, status: "in" });
         expect(
           await refusal("player", {
@@ -403,7 +424,7 @@ describe("player actions", () => {
     );
 
     it("without minutes behaves as before", async () => {
-      const id = await game();
+      const id = await gameDay();
       await act("player", { action: "answer", gameId: id, status: "in" });
       await act("player", { action: "running-late", gameId: id });
       expect(await state(id)).toMatchObject({
@@ -413,7 +434,7 @@ describe("player actions", () => {
     });
 
     it("updates when pressed again with another value, and keeps it through a note", async () => {
-      const id = await game();
+      const id = await gameDay();
       await act("player", { action: "answer", gameId: id, status: "in" });
       await act("player", { action: "running-late", gameId: id, minutes: 10 });
       const first = await state(id);
@@ -427,7 +448,7 @@ describe("player actions", () => {
     });
 
     it("on-time clears both and leaves the answer alone", async () => {
-      const id = await game();
+      const id = await gameDay();
       await act("player", { action: "answer", gameId: id, status: "in" });
       await act("player", { action: "running-late", gameId: id, minutes: 15 });
       await act("player", { action: "on-time", gameId: id });
@@ -443,7 +464,7 @@ describe("player actions", () => {
     });
 
     it("answering Out clears it", async () => {
-      const id = await game();
+      const id = await gameDay();
       await act("player", { action: "answer", gameId: id, status: "in" });
       await act("player", { action: "running-late", gameId: id, minutes: 15 });
       await act("player", { action: "answer", gameId: id, status: "out" });
@@ -454,7 +475,7 @@ describe("player actions", () => {
     });
 
     it("a replayed request id writes once", async () => {
-      const id = await game();
+      const id = await gameDay();
       await act("player", { action: "answer", gameId: id, status: "in" });
       const requestId = crypto.randomUUID();
       const body = { action: "running-late", gameId: id, minutes: 10 };
@@ -463,6 +484,30 @@ describe("player actions", () => {
       await act("player", { ...body, minutes: 30 }, requestId);
       expect((await mine("player", id))?.version).toBe(version);
       expect((await state(id)).running_late_minutes).toBe(10);
+    });
+
+    it("is for game day: the day before is refused, game day is allowed", async () => {
+      const before = await game();
+      await act("player", { action: "answer", gameId: before, status: "in" });
+      for (const body of [
+        { action: "running-late", minutes: 10 },
+        { action: "on-time" },
+      ])
+        expect(await refusal("player", { ...body, gameId: before })).toBe(
+          RUNNING_LATE_GAME_DAY,
+        );
+      expect((await state(before)).timing).toBe("on_time");
+      const today = await gameDay();
+      await act("player", { action: "answer", gameId: today, status: "in" });
+      expect(
+        "error" in
+          (await act("player", {
+            action: "running-late",
+            gameId: today,
+            minutes: 10,
+          })),
+      ).toBe(false);
+      expect((await state(today)).running_late_minutes).toBe(10);
     });
   });
 

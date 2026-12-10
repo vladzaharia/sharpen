@@ -683,16 +683,15 @@ export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";
 export const RUNNING_LATE = "Running late";
 export const ON_TIME = "On time";
+export const RUNNING_LATE_GAME_DAY = "Running late opens on game day";
 /** The choices for how late, in the order shown; 30 means "30 or more". */
 export const LATE_CHOICES = [5, 10, 15, 20, 30] as const;
-/** "10 minutes", "30 minutes or more". */
+/** "10 minutes late", "30 minutes or more late". */
 export const lateMinutesWords = (minutes: number) =>
-  minutes >= 30 ? "30 minutes or more" : `${minutes} minutes`;
-/** The state on a button: "Running 10 minutes late", "Running 30+ minutes late"; just "Running late" when no time was said. */
+  minutes >= 30 ? "30 minutes or more late" : `${minutes} minutes late`;
+/** The state on a button: "Running 10 minutes late", "Running 30 minutes or more late"; just "Running late" when no time was said. */
 export const runningLateWords = (minutes: number | null | undefined) =>
-  minutes
-    ? `Running ${minutes >= 30 ? "30+ minutes" : lateMinutesWords(minutes)} late`
-    : RUNNING_LATE;
+  minutes ? `Running ${lateMinutesWords(minutes)}` : RUNNING_LATE;
 /** Sharpening refusals Discord and the Player app share. */
 export const NO_RESERVATION = "You don’t have a reservation for this session.";
 export const REQUEST_HOLLOW_INVALID =
