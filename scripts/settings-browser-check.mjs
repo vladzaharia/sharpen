@@ -342,6 +342,7 @@ try {
           shot,
           layout,
           stored,
+          own,
           behaviour,
           writes,
           enabled,
@@ -503,6 +504,48 @@ try {
       saved = await written(() => save.click());
       assert.equal(saved.section, "offers");
       assert.deepEqual(saved.values, { offerExtra: 2 });
+    });
+
+    // Ice times: both channels and groups are chosen, saved and kept; a channel can be cleared.
+    await scenario("ice", {}, async (t) => {
+      const { page, save, panel, open, pick, written, shot, layout, own } = t;
+      await open("/ice-times");
+      const ice = panel();
+      await ice.waitFor();
+      await shot("default");
+      await layout("ice-times");
+      await pick(ice, "Drop in channel", "rink-alerts");
+      await ice.getByLabel("Drop in · Female only", { exact: true }).check();
+      await shot("filled");
+      let saved = await written(() => save.click());
+      assert.equal(saved.section, "ice-times");
+      assert.equal(saved.values.dropInChannelId, CHANNELS[1].id);
+      assert.deepEqual(saved.values.groups, [
+        "stick-puck:female",
+        "drop-in:female",
+      ]);
+      await page.getByText("Ice times saved.").waitFor();
+      await page.reload();
+      await ice.waitFor();
+      assert.equal(
+        await ice
+          .getByLabel("Drop in · Female only", { exact: true })
+          .isChecked(),
+        true,
+      );
+      assert.equal(
+        await ice
+          .getByLabel("Stick and Puck · Female only", { exact: true })
+          .isChecked(),
+        true,
+      );
+      assert.ok(own["ice-times"].dropInChannelId);
+      await pick(ice, "Stick and Puck channel", "None");
+      saved = await written(() => save.click());
+      assert.equal(saved.values.channelId, "");
+      await page.getByText("Ice times saved.").waitFor();
+      await shot("cleared");
+      await layout("ice-times cleared");
     });
 
     // A failed save shows the shared failure and keeps what was typed.

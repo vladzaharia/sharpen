@@ -1313,7 +1313,9 @@ export function applyBatch(
       applyPreview(run, batch, job, season);
       applyRoster(run, batch, season);
       applyGames(run, batch, season);
-      countMisses(run, batch, season);
+      // Only a full read of the schedule can show a game gone: a round after a game reads some games (the ticker) or
+      // answers for one, and never counts a miss for a game it did not ask about.
+      if (job.kind !== "results") countMisses(run, batch, season);
       if (season) seasonSpan(run, season);
       if (job.kind === "season-probe") probeSpan(run, batch);
       finish(run, job, batch, season);

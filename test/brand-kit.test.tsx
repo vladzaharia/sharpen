@@ -9,6 +9,11 @@ import {
   GameHero,
   JerseyDisc,
 } from "../web/brand";
+import { Badge } from "../web/ui";
+
+vi.hoisted(() => {
+  vi.stubGlobal("location", { origin: "https://sharpen.example" });
+});
 
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
@@ -157,9 +162,7 @@ describe("Crest, GameHero and FactsRow", () => {
 });
 
 describe("Badge fills", () => {
-  it("adds fills without changing tones", async () => {
-    vi.stubGlobal("location", { origin: "https://sharpen.example" });
-    const { Badge } = await import("../web/ui");
+  it("adds fills without changing tones", () => {
     expect(html(<Badge tone="error">x</Badge>)).toBe(
       '<span class="badge badge--error">x</span>',
     );
