@@ -476,7 +476,7 @@ describe("/api/gameday/home and /players: who may open which team", () => {
     });
   });
 
-  it("lets Captains and Alternates of the team and any manager read, and refuses everyone else the same way", async () => {
+  it("lets Captains and Alternates of the team and any manager read and act, and refuses everyone else the same way", async () => {
     vi.setSystemTime(at("2030-04-01T12:00:00Z") * 1000);
     await seed();
     const g = await game(Date.now() / 1000 - HOUR);
@@ -484,14 +484,14 @@ describe("/api/gameday/home and /players: who may open which team", () => {
       opId: "",
       action: "attendance-mark",
       gameId: g,
-      personId: "me",
+      personId: "alt",
       status: "here",
       expectedVersion: null,
     };
     const ranks: [string, string[], boolean, boolean][] = [
       // name, live roles, may read t1, may act on t1
-      ["administrator", [adminRole], true, false],
-      ["manager", [managerRole], true, false],
+      ["administrator", [adminRole], true, true],
+      ["manager", [managerRole], true, true],
       ["captain", [teamRole, captainRole], true, true],
       ["alternate", [teamRole, alternateRole], true, true],
       ["captain of another team", [otherRole, captainRole], false, false],
@@ -499,6 +499,7 @@ describe("/api/gameday/home and /players: who may open which team", () => {
       ["player", [teamRole], false, false],
     ];
     for (const [name, who, reads, acts] of ranks) {
+      await inServer((sql) => sql.exec("DELETE FROM attendance"));
       for (const path of ["home", "players"]) {
         const response = await as(who, `/api/gameday/${path}?team=t1`);
         if (reads) {

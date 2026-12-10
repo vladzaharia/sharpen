@@ -286,9 +286,9 @@ describe("Game Day penalties", () => {
     expect(await rows(gameId)).toEqual([]);
   });
 
-  it("refuses a player, a Captain of another team and a manager without a rank", async () => {
+  it("refuses a player, a sharpener and a Captain of another team", async () => {
     const gameId = await setup();
-    for (const who of [member, rival, manager, administrator, sharpener]) {
+    for (const who of [member, rival, sharpener]) {
       expect((await refused(add(who, gameId))).code).toBe("not-captain");
       expect(
         (
@@ -311,6 +311,29 @@ describe("Game Day penalties", () => {
       ).toBe("not-captain");
     }
     expect(await rows(gameId)).toEqual([]);
+  });
+
+  it("lets a manager and an administrator add and remove a row on a team they hold no seat on, as themselves", async () => {
+    const gameId = await setup();
+    for (const who of [manager, administrator]) {
+      const { current } = await saved(add(who, gameId));
+      const entered = await inServer((sql) =>
+        sql
+          .exec<{ entered_by: string }>(
+            "SELECT entered_by FROM penalties WHERE game_id = ? AND superseded_at IS NULL ORDER BY rowid DESC LIMIT 1",
+            gameId,
+          )
+          .one(),
+      );
+      expect(entered.entered_by).toBe(who.id);
+      await saved(
+        op(who, {
+          action: "penalty-remove",
+          gameId,
+          penaltyId: current?.penaltyId,
+        }),
+      );
+    }
   });
 
   it("removes a Captain's row and refuses the league's and an upload's", async () => {

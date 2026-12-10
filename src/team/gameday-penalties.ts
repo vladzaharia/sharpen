@@ -20,7 +20,7 @@ import {
 /**
  * The Game Day actions of a game's penalties: add and remove a Captain or Alternate row, and decide the held difference
  * between the league's penalties and the ones a person gave. Decisions go through the same `decideReview` as the
- * dashboard's, with the caller's rank and no manager tier; every change evaluates the people it touches again.
+ * dashboard's, with the caller's rank and manager flag; every change evaluates the people it touches again.
  */
 export const PENALTY_ACTIONS = [
   "penalty-add",

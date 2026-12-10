@@ -172,7 +172,7 @@ export function gamedayHome(
   zone: string,
   links?: GamedayLinks,
 ): GamedayHome {
-  const id = gamedayTeam(sql, caller, teamId, "read");
+  const id = gamedayTeam(sql, caller, teamId);
   const rows = sql
     .exec<GameRow>(
       `SELECT g.* FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL ORDER BY g.starts_at, g.id`,
@@ -208,7 +208,7 @@ export function gamedayHome(
       ...teamRef(sql, id),
       minDressed: gameSettings(sql, id).min_dressed,
     },
-    teams: gamedayTeams(sql, caller, "read").map((team) => teamRef(sql, team)),
+    teams: gamedayTeams(sql, caller, "all").map((team) => teamRef(sql, team)),
     today,
     upcoming: others
       .filter((row) => row.starts_at > now)
@@ -288,7 +288,7 @@ export function gamedayPlayers(
   teamId: unknown,
   roles: RankRoles,
 ): GamedayPlayers {
-  const id = gamedayTeam(sql, caller, teamId, "read");
+  const id = gamedayTeam(sql, caller, teamId);
   const accounts = new Set(
     sql
       .exec<{ person_id: string }>("SELECT person_id FROM profiles")
@@ -345,7 +345,7 @@ export function gamedayPlayers(
   })).filter((group) => group.players.length);
   return {
     team: teamRef(sql, id),
-    teams: gamedayTeams(sql, caller, "read").map((team) => teamRef(sql, team)),
+    teams: gamedayTeams(sql, caller, "all").map((team) => teamRef(sql, team)),
     count: members.length,
     groups,
   };

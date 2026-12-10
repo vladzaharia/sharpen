@@ -7,6 +7,7 @@ import {
   answerRowView,
   type GamedayCaller,
   GamedayRefusal,
+  isCa,
   type OpResult,
   opGame,
   personNameOf,
@@ -278,7 +279,11 @@ function answerForOp(
       sql,
       {
         personId: caller.personId,
-        rank: caller.rank,
+        // A manager answers for a player as an Alternate does: the answer rule is Discord's.
+        rank: (teamId) =>
+          !isCa(caller.rank(teamId)) && caller.manager
+            ? "alternate"
+            : caller.rank(teamId),
         onTeam: caller.onTeam,
       },
       now,

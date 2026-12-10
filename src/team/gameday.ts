@@ -46,8 +46,9 @@ type Sql = Pick<SqlStorage, "exec">;
  *   game-restore            {}
  *   game-nudge              {}                          message the players who have not answered
  * The game actions call the functions the dashboard's game forms call (`addGame`, `editGame`,
- * `cancelGame`, `restoreGame`) with the caller's rank on the game's team and no manager tier, so
- * the rules and refusals are the same and only a Captain or Alternate of that team may: `date` is
+ * `cancelGame`, `restoreGame`) with the caller's rank on the game's team and the manager flag, so
+ * the rules and refusals are the same and only a Captain or Alternate of that team, or a manager or
+ * administrator, may: `date` is
  * YYYY-MM-DD and `time` HH:mm in the server's time zone, a time that does not exist or happens
  * twice (without `pick`) is a bad-input refusal carrying `field` (time, pick or force), and a game
  * that is over, cancelled or past its start refuses what its state forbids. They work on a game at
@@ -105,8 +106,9 @@ type Sql = Pick<SqlStorage, "exec">;
  *     Alternate teams, and for a manager or administrator every team) and `calledOff`: the
  *     upcoming cancelled or postponed games of their Captain or Alternate teams, soonest first (at most 10).
  *   Team access (GD1a): a Captain or Alternate opens their own teams; a manager or administrator
- *     opens any team, one at a time, to read it (today, game, home, players), never to act. Every read
- *     and action names its team and `gamedayTeam` checks it: a team the caller may not open and one
+ *     opens any team, one at a time, to read it (today, game, home, players) and to act on it, with
+ *     the same checks as a Captain's and their own id recorded as the actor (owner decision, 2026-12-10).
+ *     Every read and action names its team and `gamedayTeam` checks it: a team the caller may not open and one
  *     that does not exist both answer 403 not-captain.
  *   today and game answers (unchanged ones too) carry
  *     `viewer: {discordId, personId | null}`, the signed-in person.
@@ -201,20 +203,19 @@ export class GamedayRefusal extends InputError {
 export type GamedayCaller = {
   discordId: string;
   rank: (teamId: string) => Rank | null;
-  /** A manager or administrator: may open any team's Game Day to read it, never to act. */
+  /** A manager or administrator: may open any team's Game Day, to read it and to act. */
   manager?: boolean;
 };
 
 /**
- * The one access check of Game Day, for every read and every action. `act` is for
- * Captains and Alternates of the team; `read` also opens any team to a manager or
- * administrator. Nothing else in Game Day decides who may open a team.
+ * The one access check of Game Day, for every read and every action: Captains and Alternates
+ * of the team, and any team for a manager or administrator. Nothing else in Game Day decides who
+ * may open a team.
  */
 export const mayGameday = (
   caller: Pick<GamedayCaller, "rank" | "manager">,
   teamId: string,
-  use: "read" | "act",
-) => isCa(caller.rank(teamId)) || (use === "read" && caller.manager === true);
+) => isCa(caller.rank(teamId)) || caller.manager === true;
 
 /**
  * The team a read or action names, or a refusal. A team the caller may not open and a team
@@ -224,12 +225,11 @@ export function gamedayTeam(
   sql: Sql,
   caller: Pick<GamedayCaller, "rank" | "manager">,
   teamId: unknown,
-  use: "read" | "act",
 ): string {
   if (
     typeof teamId !== "string" ||
     !sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray().length ||
-    !mayGameday(caller, teamId, use)
+    !mayGameday(caller, teamId)
   )
     throw new GamedayRefusal(CA_REFUSAL, "not-captain");
   return teamId;
@@ -334,8 +334,7 @@ export function opGame(
 ): Game {
   const game = resolveGame(sql, gameId);
   if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
-  // Never a tier: administrators and managers have no path to roll call or MVP (design 4.3).
-  if (!mayGameday(caller, game.team_id, "act"))
+  if (!mayGameday(caller, game.team_id))
     throw new GamedayRefusal(CA_REFUSAL, "not-captain");
   if (game.status === "cancelled")
     throw new GamedayRefusal("Game cancelled.", "game-closed");
@@ -803,13 +802,13 @@ export function moveGamedayPerson(sql: Sql, from: string, to: string) {
 }
 
 /**
- * The teams the caller may open right now (the switch list): `act` is the ones they are Captain or
- * Alternate of; `read` adds every team to a manager or administrator, archived teams left out.
+ * The teams the caller may open right now (the switch list): `seats` is the ones they are Captain or
+ * Alternate of; `all` adds every team to a manager or administrator, archived teams left out.
  */
 export function gamedayTeams(
   sql: Sql,
   caller: Pick<GamedayCaller, "rank" | "manager">,
-  use: "read" | "act",
+  scope: "seats" | "all",
 ): string[] {
   return sql
     .exec<{ id: string; archived_at: number | null }>(
@@ -819,7 +818,7 @@ export function gamedayTeams(
     .filter(
       (row) =>
         isCa(caller.rank(row.id)) ||
-        (use === "read" && caller.manager === true && !row.archived_at),
+        (scope === "all" && caller.manager === true && !row.archived_at),
     )
     .map((row) => row.id);
 }
@@ -1101,7 +1100,7 @@ export function gamedayGame(
 ): GamedaySnapshot | { unchanged: true; revision: number } | null {
   const game = findGame(sql, gameId);
   if (!game || game.archived_at) return null;
-  gamedayTeam(sql, caller, game.team_id, "read");
+  gamedayTeam(sql, caller, game.team_id);
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision };
   return gamedaySnapshot(sql, gameId, zone, now, links);
@@ -1182,9 +1181,9 @@ export function gamedayToday(
   zone: string,
   links?: GamedayLinks,
 ) {
-  const openable = gamedayTeams(sql, caller, "read");
+  const openable = gamedayTeams(sql, caller, "all");
   if (!openable.length) return null;
-  const teams = gamedayTeams(sql, caller, "act");
+  const teams = gamedayTeams(sql, caller, "seats");
   const games = teams
     .map((teamId) => currentGame(sql, teamId, now, zone))
     .filter((id) => id !== null)

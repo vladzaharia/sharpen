@@ -392,10 +392,10 @@ describe("mvp-set", () => {
 });
 
 describe("who may act", () => {
-  it("only the team's Captain or Alternate, never a player, another team or a manager", async () => {
+  it("only the team's Captain or Alternate or a manager, never a player or another team", async () => {
     await seed();
     const g = await game(nowSeconds());
-    for (const who of [player, rival, manager])
+    for (const who of [player, rival])
       expect(await refusal(op(who, mark(g, "me", "here", null)))).toBe(
         "Captains and Alternates only.",
       );
@@ -1022,14 +1022,16 @@ describe("refusal codes", () => {
     const conflict = await post(mark(g, "alt", "late", 0));
     expect(conflict.status).toBe(200);
     expect(await conflict.json()).toMatchObject({ conflict: { by: "Cap" } });
-    // A rival Captain reads nothing; a manager reads (and cannot act).
+    // A rival Captain reads nothing; a manager reads and acts, the stale version a conflict as for a Captain.
     roles = [otherRole, captainRole];
     vi.setSystemTime(Date.now() + 61_000);
     expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(403);
     roles = [managerRole];
     vi.setSystemTime(Date.now() + 61_000);
     expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(200);
-    expect((await post(mark(g, "alt", "here", 0))).status).toBe(403);
+    const managed = await post(mark(g, "alt", "late", 0));
+    expect(managed.status).toBe(200);
+    expect(await managed.json()).toMatchObject({ conflict: { by: "Cap" } });
     roles = roleList;
     vi.setSystemTime(Date.now() + 61_000);
     const before = await rows("attendance");
@@ -1041,7 +1043,7 @@ describe("refusal codes", () => {
     expect(stale.status).toBe(403);
     expect(await stale.json()).toMatchObject({ code: "stale-page" });
     expect(await rows("attendance")).toEqual(before);
-    expect(await rows("gameday_ops")).toHaveLength(2);
+    expect(await rows("gameday_ops")).toHaveLength(3);
   });
 });
 

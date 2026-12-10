@@ -1514,6 +1514,7 @@ export class Workshop extends DurableObject<Env> {
             {
               discordId: actor.id,
               rank: who.rank,
+              manager: who.access.manager,
               zone: this.settings().timeZone,
               core: this.leagueCore(),
             },
@@ -1525,6 +1526,7 @@ export class Workshop extends DurableObject<Env> {
             {
               discordId: actor.id,
               rank: who.rank,
+              manager: who.access.manager,
               zone: this.settings().timeZone,
               core: this.leagueCore(),
             },
@@ -1534,7 +1536,11 @@ export class Workshop extends DurableObject<Env> {
         if (!isLineupAction(payload.action))
           return applyGamedayOp(
             this.ctx.storage.sql,
-            { discordId: actor.id, rank: who.rank },
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              manager: who.access.manager,
+            },
             now,
             payload,
           );
@@ -1550,6 +1556,7 @@ export class Workshop extends DurableObject<Env> {
           {
             discordId: actor.id,
             rank: who.rank,
+            manager: who.access.manager,
             personId,
             onTeam: (teamId, id) =>
               effectiveRank(sql, settings, id, teamId) !== null,

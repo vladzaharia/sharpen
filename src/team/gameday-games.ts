@@ -23,8 +23,8 @@ import { nudgeReach, queueNudge } from "./nudges";
 /**
  * The Game Day actions that add, change, cancel and restore a game and nudge
  * its players. Each calls the function the dashboard's game forms call, with
- * the caller's rank on the team and no manager tier, so a manager without a
- * rank is refused here as a player is, and the rules and refusals are the same.
+ * the caller's rank on the team and manager flag, so a manager or administrator
+ * acts as a Captain does, with their own id as the actor, and the rules and refusals are the same.
  */
 export const GAME_ACTIONS = [
   "game-add",
@@ -66,7 +66,7 @@ export function refusing<T>(run: () => T): T {
 export function ownGame(caller: GameCaller, gameId: unknown) {
   const game = resolveGame(caller.core.storage.sql, gameId);
   if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
-  if (!mayGameday(caller, game.team_id, "act")) throw notCaptain();
+  if (!mayGameday(caller, game.team_id)) throw notCaptain();
   return game;
 }
 
@@ -84,7 +84,7 @@ const statusNow = (sql: Sql, gameId: string) =>
 
 export function whoOf(caller: GameCaller): Who {
   return {
-    access: { manager: false },
+    access: { manager: caller.manager === true },
     rank: caller.rank,
     actorId: caller.discordId,
   };
@@ -108,16 +108,13 @@ function add(
     "rink",
     "force",
   ]) as unknown as NewGame;
-  if (
-    typeof input.teamId !== "string" ||
-    !mayGameday(caller, input.teamId, "act")
-  )
+  if (typeof input.teamId !== "string" || !mayGameday(caller, input.teamId))
     throw notCaptain();
   // A game paired with another team lands on that team's schedule too: only its Captain or Alternate may.
   if (
     input.opponentTeamId &&
     input.opponentTeamId !== input.teamId &&
-    !mayGameday(caller, String(input.opponentTeamId), "act")
+    !mayGameday(caller, String(input.opponentTeamId))
   )
     throw notCaptain();
   const game = refusing(() =>

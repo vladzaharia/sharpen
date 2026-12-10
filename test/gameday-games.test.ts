@@ -471,7 +471,7 @@ describe("Game Day game actions", () => {
   });
 
   describe("who may", () => {
-    it("refuses a member, a sharpener, a manager and an administrator without a rank, and the other team's Captain", async () => {
+    it("refuses a member, a sharpener and the other team's Captain", async () => {
       await seed();
       const a = await made();
       const bodies = [
@@ -481,13 +481,45 @@ describe("Game Day game actions", () => {
         { action: "game-restore", gameId: a },
         { action: "game-nudge", gameId: a },
       ];
-      for (const who of [member, sharpener, manager, administrator, rival])
+      for (const who of [member, sharpener, rival])
         for (const body of bodies)
           expect(await refused(op(who, body))).toMatchObject({
             code: "not-captain",
           });
       expect(await gameStatus(a)).toBe("scheduled");
       expect(await count()).toBe(1);
+    });
+
+    it("lets a manager and an administrator act on a team they hold no seat on, as themselves", async () => {
+      await seed();
+      const a = await made();
+      for (const who of [manager, administrator]) {
+        const added = await saved(op(who, { action: "game-add", ...input }));
+        const gameId = added.current?.gameId as string;
+        expect(added).toMatchObject({ saved: true, changed: true });
+        await saved(op(who, { action: "game-edit", gameId, rink: "Rink 9" }));
+        await saved(op(who, { action: "game-cancel", gameId }));
+        expect(await gameStatus(gameId)).toBe("cancelled");
+        await saved(op(who, { action: "game-restore", gameId }));
+        expect(await gameStatus(gameId)).toBe("scheduled");
+        const actors = await inServer((sql) =>
+          sql
+            .exec<{ actor_id: string }>(
+              "SELECT DISTINCT actor_id FROM game_changes WHERE game_id = ?",
+              gameId,
+            )
+            .toArray()
+            .map((row) => row.actor_id),
+        );
+        expect(actors).toEqual([who.id]);
+      }
+      // The same rules as a Captain's: a cancelled game refuses an edit.
+      await saved(op(manager, { action: "game-cancel", gameId: a }));
+      expect(
+        await refused(
+          op(manager, { action: "game-edit", gameId: a, rink: "x" }),
+        ),
+      ).toMatchObject({ code: expect.any(String) });
     });
 
     it("refuses a Captain pairing the game with a team they do not lead", async () => {
