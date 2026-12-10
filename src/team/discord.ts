@@ -184,18 +184,28 @@ function memberTeams(core: Core, actor: Actor): MemberTeam[] {
 }
 const teamTitle = (team: MemberTeam) => escapeMarkdown(team.name);
 
-const teamsLinkRow = (): MessageRows[number] => ({
+/** Only a manager has the Teams page; everyone else is offered their profile. */
+const teamsLinkRow = (manager: boolean): MessageRows[number] => ({
   type: 1,
-  components: [{ type: 2, style: 5, label: "Teams", url: webUrl("/teams") }],
+  components: [
+    manager
+      ? { type: 2, style: 5, label: "Teams", url: webUrl("/teams") }
+      : { type: 2, style: 2, label: "My profile", custom_id: "profile:view" },
+  ],
 });
 
 /** `/team`: the next game of the member's team with its answer buttons; with several teams, a select picks which. */
-function teamCommand(core: Core, actor: Actor, picked?: string) {
+function teamCommand(
+  core: Core,
+  actor: Actor,
+  manager: boolean,
+  picked?: string,
+) {
   const teams = memberTeams(core, actor);
   const shown = teams.find((team) => team.id === picked) ?? teams[0];
   if (!shown)
     return privateMessage(
-      richMessage("No team access yet", [], [teamsLinkRow()]),
+      richMessage("No team access yet", [], [teamsLinkRow(manager)]),
     );
   const sql = core.storage.sql;
   const personId = personOf(sql, actor.id);
@@ -230,15 +240,18 @@ function teamCommand(core: Core, actor: Actor, picked?: string) {
         ? next.rows
         : writes
           ? [{ type: 1 as const, components: [addGameButton(shown.id)] }]
-          : [teamsLinkRow()]),
+          : [teamsLinkRow(manager)]),
     ]),
   );
 }
 
 /** The team select of `/team`: the same message for the team picked, in place. */
-function pickTeam({ core, i, actor }: TeamContext) {
+function pickTeam({ core, i, actor, access }: TeamContext) {
   const [value] = (i.data as { values?: string[] } | undefined)?.values ?? [];
-  return { type: 7, data: teamCommand(core, actor, value).data };
+  return {
+    type: 7,
+    data: teamCommand(core, actor, access.manager, value).data,
+  };
 }
 
 /** Every `tm:` interaction and `/team`, in a server or (with `dm`) in a direct message. */
@@ -267,7 +280,7 @@ export function routeTeam(
     return rulesCommand(core, i);
   }
   if (!on) return refuseOff(TEAMS_OFF);
-  if (i.type === 2) return teamCommand(core, actor);
+  if (i.type === 2) return teamCommand(core, actor, access.manager);
   const target = parseTeamId(i.data?.custom_id ?? "");
   // A DM id clicked in a server, or a server id in a DM, is not a control here.
   if (!target || (target.scope === "dm") !== dm) throw unknownControl();

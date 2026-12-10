@@ -234,12 +234,10 @@ describe("discipline through the routes", () => {
     expect(await call(rival, "/api/team/discipline?team=t1")).toEqual(
       NOT_FOUND,
     );
-    expect((await call(rival, "/api/team/overview?")).body).toMatchObject({
-      likelySuspensions: null,
-    });
-    const rows = (await call(rival, "/api/team/players?team=&status=likely"))
-      .body as { players: unknown[] };
-    expect(rows.players).toEqual([]);
+    expect((await call(rival, "/api/team/overview?")).status).toBe(403);
+    const rows = await call(rival, "/api/team/players?team=&status=likely");
+    expect(rows.status).toBe(403);
+    expect(rows.body).not.toHaveProperty("players");
     const boss1 = (await call(boss, "/api/team/overview?")).body as {
       likelySuspensions: number;
     };
