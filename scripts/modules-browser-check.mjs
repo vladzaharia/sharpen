@@ -97,12 +97,26 @@ try {
             })
           : r.fulfill({ json: { ...fixture, enabledModules } }),
       );
+      const access = {
+        tier: who.admin
+          ? "administrator"
+          : who.manager
+            ? "manager"
+            : "sharpener",
+        administrator: who.admin,
+        manager: who.manager,
+        sharpener: true,
+        organizer: false,
+        captain: false,
+        alternate: false,
+      };
       await page.route(`${origin}/api/settings**`, (r) =>
         r.fulfill({
           json: who.manager
-            ? { ...fixture, scope: "manager", actor, enabledModules }
+            ? { ...fixture, scope: "manager", access, actor, enabledModules }
             : {
                 scope: "posts",
+                access,
                 settings: {
                   timeZone: fixture.settings.timeZone,
                   announcementChannelId: null,
@@ -225,8 +239,10 @@ try {
     });
 
     await scenario("sharpener", "sharpener", ALL, async ({ page, shot }) => {
-      await page.goto(`${origin}/settings?guild=${guild}`);
-      await page.getByRole("heading", { name: "Announcements" }).waitFor();
+      await page.goto(`${origin}/settings/sharpening?guild=${guild}`);
+      await page
+        .getByRole("heading", { name: "Sharpening", exact: true })
+        .waitFor();
       assert.equal(await page.getByText("Teams", { exact: true }).count(), 0);
       assert.equal(
         await page.getByRole("button", { name: /^Turn (on|off) / }).count(),
