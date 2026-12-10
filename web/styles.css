@@ -2009,13 +2009,7 @@
     flex: 1;
     min-inline-size: 3rem;
   }
-  .profile-summary > .identity .record-label {
-    flex: 0 1 auto;
-  }
-  .profile-summary > .identity strong {
-    font-size: var(--text-lg);
-  }
-  :where(.profile-summary > .identity, .scan-identity) .avatar {
+  .scan-identity .avatar {
     inline-size: 3.4rem;
     block-size: 3.4rem;
   }
@@ -3012,14 +3006,6 @@
   .menu-action {
     inline-size: 100%;
     justify-content: flex-start;
-  }
-  .profile-summary > .identity strong {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    overflow-wrap: anywhere;
   }
   .history-row {
     display: grid;
@@ -4650,5 +4636,81 @@
     .setup-actions .button {
       inline-size: 100%;
     }
+  }
+}
+
+/* people: the directory and the person's header (DB8) */
+@layer features {
+  .people {
+    gap: var(--space);
+  }
+  .people-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .people-list > li {
+    border-block-start: 1px solid var(--line);
+  }
+  .people-list > li:first-child {
+    border-block-start: 0;
+  }
+  /* The whole row is the link; the hover bleeds outward so the text keeps the panel's edge. */
+  .people-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space);
+    min-block-size: var(--control-height);
+    padding: var(--space-sm);
+    margin-inline: calc(var(--space-sm) * -1);
+    border-radius: var(--radius-control);
+    color: inherit;
+    text-decoration: none;
+  }
+  .people-row:hover {
+    background: var(--raised);
+  }
+  .people-row:focus-visible {
+    outline-offset: -2px;
+  }
+  .person-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .people-row > .person-line {
+    flex: 1 1 14rem;
+  }
+  .person-line__text {
+    display: grid;
+    gap: calc(var(--space-sm) / 4);
+    min-inline-size: 0;
+  }
+  .person-line__text > strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .person-line__team {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .profile-summary > .person-line strong {
+    font-size: var(--text-lg);
+  }
+  .history-hollow {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-inline-end: var(--space);
   }
 }
