@@ -86,6 +86,7 @@ import {
 } from "./team/league/sources";
 import {
   dashboardPage,
+  errorPage,
   type ServerBrand,
   serverOf,
   signInPage,
@@ -1020,16 +1021,21 @@ export default {
         error instanceof InputError ||
         (error instanceof Error && error.name === "InputError");
       console.error(JSON.stringify({ event: "request_failed", input }));
-      response = Response.json(
-        {
-          error:
-            input && error instanceof Error
-              ? error.message
-              : "Couldn’t complete the request.",
-          field: error instanceof InputError ? error.field : undefined,
-        },
-        { status: input ? 400 : 500 },
-      );
+      response =
+        !input &&
+        request.method === "GET" &&
+        request.headers.get("Accept")?.includes("text/html")
+          ? errorPage()
+          : Response.json(
+              {
+                error:
+                  input && error instanceof Error
+                    ? error.message
+                    : "Couldn’t complete the request.",
+                field: error instanceof InputError ? error.field : undefined,
+              },
+              { status: input ? 400 : 500 },
+            );
     }
     const secured = new Response(head ? null : response.body, response);
     clearPlantedSession(secured.headers, request);

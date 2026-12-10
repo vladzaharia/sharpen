@@ -1,4 +1,5 @@
 import type {
+  Follow,
   Pack,
   PackGroup,
   Rink,
@@ -47,3 +48,27 @@ export const groupWords = (
   group: string,
 ): string | undefined =>
   pack.groups.find((g) => g.kind === kind && g.group === group)?.name;
+
+/** An area with at most this many rinks starts with all followed; a larger one with none. */
+export const SMALL_AREA_RINKS = 10;
+
+/** What a server follows when it has just chosen the area. */
+export const defaultFollow = (pack: Pack | undefined): Follow => ({
+  all: !!pack && pack.rinks.length <= SMALL_AREA_RINKS,
+  regions: [],
+  rinks: [],
+});
+
+/** The one derivation of the rinks a server follows, in pack order. Ids the pack does not have follow nothing. */
+export const followedRinks = (
+  pack: Pack,
+  settings: { follow: Follow },
+): Rink[] => {
+  const { all, regions, rinks } = settings.follow;
+  return pack.rinks.filter(
+    (rink) =>
+      all ||
+      rinks.includes(rink.id) ||
+      (rink.region !== undefined && regions.includes(rink.region)),
+  );
+};
