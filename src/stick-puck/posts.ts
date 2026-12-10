@@ -117,6 +117,7 @@ export function arenaWeekOf(
     rink,
     monday,
     today: localDate(Math.floor(now / 1000), pack.timeZone),
+    now,
     sessions: snapshot.sessions.filter((s) => s.rinkId === rinkId),
     status: snapshot.rinks.find((r) => r.id === rinkId) ?? {
       id: rinkId,

@@ -215,6 +215,22 @@ describe("weekly posts", () => {
     expect(sent("POST")).toHaveLength(0);
   });
 
+  it("edits only the arena whose spots changed", async () => {
+    const spotted = (left: number) =>
+      fixtureSessions().map((s) =>
+        s.rinkId === "kraken" ? { ...s, spots: { left, capacity: 34 } } : s,
+      );
+    feed.weeks.set(WEEK, snapshotOf(WEEK, spotted(20), "s1"));
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    calls.length = 0;
+    feed.weeks.set(WEEK, snapshotOf(WEEK, spotted(19), "s2"));
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    expect(sent("PATCH").map(named)).toEqual(["kraken"]);
+    expect(sent("POST")).toHaveLength(0);
+  });
+
   it("keeps the posts as they were when the feed is unreachable", async () => {
     now("2026-12-14T02:00:00Z");
     await pass();

@@ -22,6 +22,8 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const PRUNE_MS = 14 * DAY;
 const REFRESH_MS = 6 * HOUR;
+/** A source whose sessions carry spots is asked every hour. */
+const SPOTS_REFRESH_MS = HOUR;
 const STALE_MS = 24 * HOUR;
 const ROBOTS_TTL_MS = 24 * HOUR;
 const BACKOFF_FIRST_MS = 15 * MINUTE;
@@ -52,6 +54,8 @@ type SessionRow = {
   starts_at: number;
   ends_at: number;
   surface: string | null;
+  spots_left: number | null;
+  spots_capacity: number | null;
 };
 
 const log = (event: string, fields: Record<string, unknown>) =>
@@ -71,9 +75,19 @@ export class RinkFeed extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.storage.sql.exec(`
-      CREATE TABLE IF NOT EXISTS sessions (rink_id TEXT NOT NULL, ref TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, surface TEXT, PRIMARY KEY(rink_id, ref));
+      CREATE TABLE IF NOT EXISTS sessions (rink_id TEXT NOT NULL, ref TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, surface TEXT, spots_left INTEGER, spots_capacity INTEGER, PRIMARY KEY(rink_id, ref));
       CREATE TABLE IF NOT EXISTS rinks (id TEXT PRIMARY KEY, last_success INTEGER, last_attempt INTEGER, last_error TEXT, failures INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0);
     `);
+    // Tables made before spots lack the columns.
+    const columns = ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(sessions)")
+      .toArray()
+      .map((c) => c.name);
+    for (const column of ["spots_left", "spots_capacity"])
+      if (!columns.includes(column))
+        ctx.storage.sql.exec(
+          `ALTER TABLE sessions ADD COLUMN ${column} INTEGER`,
+        );
   }
 
   private get sql() {
@@ -145,6 +159,9 @@ export class RinkFeed extends DurableObject<Env> {
         startsAt: row.starts_at,
         endsAt: row.ends_at,
         ...(row.surface === null ? {} : { surface: row.surface }),
+        ...(row.spots_left === null || row.spots_capacity === null
+          ? {}
+          : { spots: { left: row.spots_left, capacity: row.spots_capacity } }),
       }));
     const rows = new Map(
       this.sql
@@ -169,6 +186,7 @@ export class RinkFeed extends DurableObject<Env> {
             s.startsAt,
             s.endsAt,
             s.surface ?? null,
+            s.spots ? [s.spots.left, s.spots.capacity] : null,
           ]),
           rinks.map((r) => [r.id, r.fetchedAt !== null, r.stale]),
         ]),
@@ -412,23 +430,30 @@ export class RinkFeed extends DurableObject<Env> {
           lo,
           hi,
         );
+        const rink = pack.rinks.find((r) => r.id === id);
+        const refresh =
+          rink && ADAPTERS[rink.source.adapter].reportsSpots
+            ? SPOTS_REFRESH_MS
+            : REFRESH_MS;
         this.sql.exec(
           "UPDATE rinks SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL WHERE id=?",
           now,
           now,
-          now + REFRESH_MS,
+          now + refresh,
           id,
         );
       }
       for (const s of sessions)
         if (s.startsAt >= lo && s.startsAt < hi)
           this.sql.exec(
-            "INSERT OR REPLACE INTO sessions (rink_id, ref, starts_at, ends_at, surface) VALUES (?,?,?,?,?)",
+            "INSERT OR REPLACE INTO sessions (rink_id, ref, starts_at, ends_at, surface, spots_left, spots_capacity) VALUES (?,?,?,?,?,?,?)",
             s.rinkId,
             s.ref,
             s.startsAt,
             s.endsAt,
             s.surface ?? null,
+            s.spots?.left ?? null,
+            s.spots?.capacity ?? null,
           );
       this.kv.delete(`cursor:${cursor.request.key}`);
     });

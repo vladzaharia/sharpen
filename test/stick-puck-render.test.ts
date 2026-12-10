@@ -10,10 +10,11 @@ import {
   dayBlocks,
   dayLabel,
   goingButtonId,
+  spotsLabel,
   weekRange,
 } from "../src/stick-puck/render";
 import { localDate, zonedEpoch } from "../src/stick-puck/time";
-import { sessionKey } from "../src/stick-puck/types";
+import { type Session, sessionKey } from "../src/stick-puck/types";
 import { expectRich } from "./discord-expect";
 import {
   arenaWeek,
@@ -312,6 +313,94 @@ describe("one arena's message", () => {
     for (const rink of SEATTLE.rinks) {
       const week = { ...arenaWeek(rink.id, 2) };
       expectRich(all(week));
+    }
+  });
+});
+
+describe("spots", () => {
+  const withSpots = (
+    rinkId: string,
+    spots: (i: number) => { left: number; capacity: number } | undefined,
+    now?: number,
+  ): ArenaWeek => {
+    const week = arenaWeek(rinkId, 0);
+    return {
+      ...week,
+      ...(now !== undefined && { now }),
+      sessions: week.sessions.map((s, i) => {
+        const value = spots(i);
+        return value ? { ...s, spots: value } : s;
+      }),
+    };
+  };
+  const lines = (week: ArenaWeek) => texts(all(week)).join("\n").split("\n");
+
+  it("words: none, Full, 1 spot left, 17 spots left", () => {
+    expect(spotsLabel({})).toBeNull();
+    expect(spotsLabel({ spots: { left: 0, capacity: 20 } })).toBe("Full");
+    expect(spotsLabel({ spots: { left: 1, capacity: 20 } })).toBe(
+      "1 spot left",
+    );
+    expect(spotsLabel({ spots: { left: 17, capacity: 20 } })).toBe(
+      "17 spots left",
+    );
+  });
+
+  it("ends the session line with the spots, after the surface", () => {
+    const week = withSpots("kraken", () => ({ left: 17, capacity: 20 }));
+    const first = lines(week).find((l) => l.startsWith("<t:"));
+    expect(first).toMatch(/^<t:\d+:t> to <t:\d+:t> · Rink 1 · 17 spots left$/);
+  });
+
+  it("shows one spot and Full in bold", () => {
+    const one = withSpots("kraken", () => ({ left: 1, capacity: 20 }));
+    expect(lines(one).some((l) => l.endsWith(" · 1 spot left"))).toBe(true);
+    const full = withSpots("snoking-kirkland", () => ({
+      left: 0,
+      capacity: 20,
+    }));
+    expect(
+      lines(full)
+        .filter((l) => l.startsWith("<t:"))
+        .every((l) => l.endsWith(" · **Full**")),
+    ).toBe(true);
+    expect(lines(full).find((l) => l.startsWith("<t:"))).toMatch(
+      /^<t:\d+:t> to <t:\d+:t> · \*\*Full\*\*$/,
+    );
+  });
+
+  it("shows no spots for an arena without them", () => {
+    for (const id of ["lynnwood", "everett", "olympicview"])
+      expect(texts(all(arenaWeek(id, 0))).join("\n")).not.toMatch(/spot|Full/);
+  });
+
+  it("shows none for a session that has started", () => {
+    const week = withSpots("snoking-kirkland", () => ({
+      left: 5,
+      capacity: 20,
+    }));
+    const first = week.sessions[0] as Session;
+    const started = { ...week, now: first.startsAt * 1000 };
+    const text = dayBlocks(started)[0]?.text.split("\n") ?? [];
+    const times = text.filter((l) => l.startsWith("<t:"));
+    expect(times[0]).not.toContain("spot");
+    expect(times[1]).toContain("5 spots left");
+  });
+
+  it("a split with spots on every session still fits the budget", () => {
+    const week = {
+      ...arenaWeek("snoking-renton", 3, 97),
+      ...{
+        sessions: arenaWeek("snoking-renton", 3, 97).sessions.map((s) => ({
+          ...s,
+          spots: { left: 12, capacity: 20 },
+        })),
+      },
+    };
+    const count = partsFor(week, 1);
+    for (const message of parted(week, count)) {
+      expectRich(message);
+      expect(messageSize(message).text).toBeLessThanOrEqual(BUDGET.text);
     }
   });
 });
