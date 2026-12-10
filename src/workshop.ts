@@ -15,7 +15,9 @@ import {
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
+  MODULE_OFF,
   PASSES,
+  POST_DELETED,
   POST_FAILED,
   pairs,
   passesPerBlade,
@@ -1859,7 +1861,7 @@ export class Workshop extends DurableObject<Env> {
       custom_id,
     });
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
-    return privateReply(off === "team" ? TEAMS_OFF : SHARPENING_OFF, [
+    return privateReply(MODULE_OFF[off], [
       {
         type: 1,
         components: [
@@ -1880,7 +1882,7 @@ export class Workshop extends DurableObject<Env> {
     );
     if (off)
       throw new InputError(
-        off === "team" ? (this.teamOff() ?? `${TEAMS_OFF}.`) : SHARPENING_OFF,
+        off === "team" ? (this.teamOff() ?? `${TEAMS_OFF}.`) : MODULE_OFF[off],
       );
   }
   private settings(): Settings {
@@ -2916,7 +2918,7 @@ export class Workshop extends DurableObject<Env> {
           modulesOf(this.ctx.storage),
           interactionAction(interaction),
         );
-        if (off) return reply(off === "team" ? TEAMS_OFF : SHARPENING_OFF);
+        if (off) return reply(MODULE_OFF[off]);
         const owner = this.moduleFor(interaction);
         if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
         const reserving = this.dmReserve(interaction, actor, guildId);
@@ -6879,7 +6881,7 @@ export class Workshop extends DurableObject<Env> {
               ? "Discord denied access to the channel."
               : error.status === 404
                 ? post.message_id
-                  ? "Announcement was deleted."
+                  ? POST_DELETED
                   : "Discord channel not found."
                 : "Discord rejected the post.",
           post.id,

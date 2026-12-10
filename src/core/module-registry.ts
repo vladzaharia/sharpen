@@ -49,11 +49,8 @@ const INTERACTIONS: Record<string, Owner> = {
     "profile:register",
     "profile:reservation",
     "profile:activity",
-    // Stick and Puck's going controls answer their own refusal while the module is off.
-    "sp:going",
-    "sp:going-day",
-    "sp:going-pick",
   ]),
+  ...owned("stick-puck", ["sp:going", "sp:going-day", "sp:going-pick"]),
   ...owned("team", [
     "/team",
     "/rules",
@@ -244,6 +241,7 @@ const CALLS: Record<string, Owner> = {
 /** Scheduled post kinds; a post row also carries its module, and the alarm publishes only enabled modules' posts. */
 const POSTS: Record<string, Owner> = {
   ...owned("sharpening", ["session", "panel"]),
+  ...owned("stick-puck", ["sp-week"]),
   ...owned("team", ["game-card", "league-alert", "ca-alert", "ca-status"]),
 };
 

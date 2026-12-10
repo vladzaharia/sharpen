@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { POST_DELETED } from "../copy";
 import type { Core, Post, PostKind } from "../core/module";
 import type { Message } from "../protocol";
 import { forgetMessage } from "./cleanup";
@@ -17,8 +18,6 @@ export const spPostId = (monday: string, rinkId: string, part = 1) =>
   part === 1 ? `sp:${monday}:${rinkId}` : `sp:${monday}:${rinkId}:${part}`;
 const POST_ID = /^sp:(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d+))?$/;
 const LATE_MS = 15 * 60_000;
-/** The error the delivery records for a message a moderator deleted (a 404 on its edit); its message_id is dead. */
-const DELETED = "Announcement was deleted.";
 
 export const parseSpPostId = (id: string) => {
   const match = POST_ID.exec(id);
@@ -228,7 +227,7 @@ function syncArena(
       first ?? Math.max(at, now),
       MODULE,
       monday,
-      DELETED,
+      POST_DELETED,
       rearm ? 1 : 0,
     );
   }
