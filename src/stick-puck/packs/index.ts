@@ -81,13 +81,14 @@ export const rinkLimits = (env: { RINK_DAILY_BUDGET?: unknown }): string => {
     return cap === undefined ? [] : [{ pack, cap }];
   });
   const fmt = (n: number) => n.toLocaleString("en-US");
+  const count = (n: number) => `${fmt(n)} ${n === 1 ? "request" : "requests"}`;
   const parts = packs.map((p, i) =>
     i === 0
-      ? `${fmt(budgets[i] ?? 0)} requests for ${p.name} rink schedule sites`
+      ? `${count(budgets[i] ?? 0)} for ${p.name} rink schedule sites`
       : `${fmt(budgets[i] ?? 0)} for ${p.name}`,
   );
   const budget = budgets.every((n) => n === budgets[0])
-    ? `${fmt(budgets[0] ?? 0)} requests for ice rink schedule sites in each city`
+    ? `${count(budgets[0] ?? 0)} for ice rink schedule sites in each city`
     : parts.length > 1
       ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
       : (parts[0] ?? "");

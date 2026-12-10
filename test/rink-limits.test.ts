@@ -141,6 +141,7 @@ describe("the bot page", () => {
         expect(await page()).toContain(`<li>${budget} requests for`);
       }
       expect(rinkLimits({ RINK_DAILY_BUDGET: "200" })).toContain("200");
+      expect(rinkLimits({ RINK_DAILY_BUDGET: "1" })).toContain("1 request for");
     } finally {
       seattle.dailyBudget = own;
     }
