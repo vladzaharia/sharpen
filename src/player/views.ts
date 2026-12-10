@@ -414,6 +414,8 @@ export type LeagueSuggestion = {
   league: string;
   /** I said That's me and a Captain or manager has yet to confirm it. */
   claimed: boolean;
+  /** Someone else is suggested for the entry too: a Captain or manager sorts it out. */
+  contested: boolean;
   /** Path of my server team's stored logo, or null. */
   logo: string | null;
 };

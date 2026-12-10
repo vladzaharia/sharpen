@@ -1,4 +1,9 @@
-import { ACCESS_ASKED, CLAIM_WAITING } from "../copy";
+import {
+  ACCESS_ASKED,
+  CLAIM_CONTESTED,
+  CLAIM_TAKEN,
+  CLAIM_WAITING,
+} from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { leagueRef } from "../core/links";
@@ -277,15 +282,9 @@ function claim(context: TeamContext, target: string): Reply {
         ...rest,
       ] as MessageRows;
     if (result === "taken" || result === "contested") {
-      const title =
-        result === "taken"
-          ? "Linked to someone else"
-          : "Someone else may match";
+      const title = result === "taken" ? CLAIM_TAKEN : "Someone else may match";
       // Nothing was linked or deleted for a contested player: a Captain or manager sorts it out.
-      const body =
-        result === "taken"
-          ? lines
-          : [...lines, "A Captain or manager will sort it out"];
+      const body = result === "taken" ? lines : [...lines, CLAIM_CONTESTED];
       const rows = withProfile(refusalRows(dm));
       return {
         type: dm ? 7 : 4,

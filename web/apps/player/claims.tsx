@@ -3,8 +3,11 @@ import {
   ACCESS_ASKED,
   ASK_FOR_ACCESS,
   CLAIM_CONTESTED,
+  CLAIM_LINKED,
+  CLAIM_PROMPT,
   CLAIM_TAKEN,
   CLAIM_WAITING,
+  NO_ACCESS,
   NOT_ME,
   THATS_ME,
 } from "../../../src/copy";
@@ -76,7 +79,7 @@ export function Claims({ person }: { person: PlayerMe }) {
     if (!outcome.ok) return;
     const result = outcome.data.claim;
     if (result === "linked") {
-      toast("Linked");
+      toast(CLAIM_LINKED);
       out.leave(row);
     } else if (result === "contested") toast(CLAIM_CONTESTED, "neutral");
     else if (result === "taken") toast(CLAIM_TAKEN, "neutral");
@@ -96,7 +99,7 @@ export function Claims({ person }: { person: PlayerMe }) {
 
   return (
     <Panel
-      title={out.shown.length ? "Is this you?" : "No access"}
+      title={out.shown.length ? CLAIM_PROMPT : NO_ACCESS}
       className="profile-panel"
     >
       <ul className="profile-list claims">
@@ -117,7 +120,9 @@ export function Claims({ person }: { person: PlayerMe }) {
             </div>
             <div className="claim-row__act">
               {row.claimed ? (
-                <span className="claim-row__state">{CLAIM_WAITING}</span>
+                <span className="claim-row__state">
+                  {row.contested ? CLAIM_CONTESTED : CLAIM_WAITING}
+                </span>
               ) : (
                 <Button
                   variant="primary"

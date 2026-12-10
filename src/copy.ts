@@ -703,6 +703,9 @@ export const ASK_FOR_ACCESS = "Ask for access";
 export const ACCESS_ASKED = "Access asked";
 export const CLAIM_WAITING = "Waiting for a Captain";
 export const CLAIM_CONTESTED = "A Captain or manager will sort it out";
+export const CLAIM_LINKED = "Linked";
+export const CLAIM_PROMPT = "Is this you?";
+export const NO_ACCESS = "No access";
 export const CLAIM_TAKEN = "Linked to someone else";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */

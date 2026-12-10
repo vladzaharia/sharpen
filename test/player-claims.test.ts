@@ -211,6 +211,7 @@ describe("league claims in the Player app", () => {
         numeral: "17",
         teamName: "Kraken Blue",
         claimed: false,
+        contested: false,
       }),
     ]);
     expect(rookie.accessAsks).toEqual([]);
@@ -264,6 +265,64 @@ describe("league claims in the Player app", () => {
     );
     expect(out).toEqual({ result: { claim: "linked" } });
     expect((await me("rookie")).leagueSuggestions).toEqual([]);
+  });
+
+  it("two people suggested for one entry: the first claim is contested, then taken once it is linked to the other", async () => {
+    const t = target("900003");
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO link_suggestions (kind, subject_id, target_ref, confidence, evidence, source, created_at) VALUES ('player-league', 'rookie', ?, 1, '[\"name\"]', 'system', 1)",
+        t,
+      ),
+    );
+    const shared = (await me("rookie")).leagueSuggestions.find(
+      (row) => row.target === t,
+    );
+    expect(shared?.contested).toBe(true);
+    expect(shared?.claimed).toBe(false);
+    expect((await me("other")).leagueSuggestions[0]?.contested).toBe(true);
+
+    expect(await act("rookie", { action: "league-claim", target: t })).toEqual({
+      result: { claim: "contested" },
+    });
+    // Nothing is linked; the claim is recorded and the read says it is contested.
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec(
+              "SELECT 1 FROM player_league_links WHERE player_ref = '900003'",
+            )
+            .toArray().length,
+      ),
+    ).toBe(0);
+    expect((await suggestion("rookie", t))?.source).toBe("claim");
+    expect((await suggestion("other", t))?.source).toBe("system");
+    const after = (await me("rookie")).leagueSuggestions.find(
+      (row) => row.target === t,
+    );
+    expect(after).toEqual(
+      expect.objectContaining({ claimed: true, contested: true }),
+    );
+
+    // A manager links the entry to the other person (their own suggestion closes): the first claimant is told it is taken.
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('other', 'khl', ?, '900003', 'test', 1)",
+        LEAGUE,
+      );
+      sql.exec(
+        "UPDATE link_suggestions SET dismissed_at = 2 WHERE subject_id = 'other' AND target_ref = ?",
+        t,
+      );
+    });
+    expect(await act("rookie", { action: "league-claim", target: t })).toEqual({
+      result: { claim: "taken" },
+    });
+    // Nobody else is suggested for it any more, so the read stops saying contested.
+    expect(
+      (await me("rookie")).leagueSuggestions.find((row) => row.target === t),
+    ).toEqual(expect.objectContaining({ claimed: true, contested: false }));
   });
 
   it("not me dismisses once on a replayed request", async () => {

@@ -247,6 +247,15 @@ function claimsOf(ctx: PlayerCtx, me: string) {
         .toArray()
         .map((r) => r.target_ref),
     );
+    const shared = new Set(
+      sql
+        .exec<{ target_ref: string }>(
+          "SELECT target_ref FROM link_suggestions WHERE kind = 'player-league' AND subject_id <> ? AND dismissed_at IS NULL",
+          me,
+        )
+        .toArray()
+        .map((r) => r.target_ref),
+    );
     return {
       leagueSuggestions: rows.map(({ target, row }) => ({
         target,
@@ -255,6 +264,7 @@ function claimsOf(ctx: PlayerCtx, me: string) {
         teamName: row.league_team ?? "",
         league: leagueName(row.provider),
         claimed: claimed.has(target),
+        contested: shared.has(target),
         logo: logos.get(row.team_id) ?? null,
       })),
       accessAsks: [],

@@ -570,6 +570,7 @@ const suggestion = (target, name, numeral, o = {}) => ({
   league: "Kings Hockey League",
   logo: null,
   claimed: false,
+  contested: false,
   ...o,
 });
 
@@ -593,7 +594,7 @@ async function claimsChecks(browser, origin, output) {
           .filter(
             (a) =>
               a.action === "league-not-me" ||
-              (a.action === "league-claim" && state.claimResult !== "claimed"),
+              (a.action === "league-claim" && state.claimResult === "linked"),
           )
           .map((a) => a.target),
       );
@@ -652,6 +653,24 @@ async function claimsChecks(browser, origin, output) {
       path: `${output}/profile-claims-waiting-${width}.png`,
       fullPage: true,
     });
+
+    // That's me on an entry someone else may match: the row says a Captain or manager will sort it out.
+    state.claimResult = "contested";
+    state.actions.length = 0;
+    view.suggestions = [
+      suggestion("khl:1:900003", "Jane Dough", "9", { contested: true }),
+    ];
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await rows.first().waitFor();
+    await rows.first().getByRole("button", { name: "That's me" }).click();
+    await rows
+      .first()
+      .getByText("A Captain or manager will sort it out")
+      .waitFor();
+    assert.equal(
+      await rows.first().getByText("Waiting for a Captain").count(),
+      0,
+    );
 
     // That's me, linked: the last row leaves and the panel goes with it.
     state.claimResult = "linked";
