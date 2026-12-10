@@ -35,16 +35,6 @@ const settled = (page) =>
     ),
   );
 
-// A refused write's error toast is added one frame later (toast() in web/ui.tsx), after any receipt that follows
-// too fast, and then sits on top of it. A frame callback queued now runs after that one: wait for it before the next write.
-const errorToastSettled = (page) =>
-  page.evaluate(
-    () =>
-      new Promise((resolve) =>
-        requestAnimationFrame(() => setTimeout(resolve)),
-      ),
-  );
-
 const noOverflow = async (page, label) =>
   assert.ok(
     await page.evaluate(
@@ -208,7 +198,6 @@ export default async function ({ browser, origin, output }) {
     await reserveGame().click();
     await dialog.getByRole("button", { name: "Confirm reservation" }).click();
     await page.getByText("Couldn’t save that.").first().waitFor();
-    await errorToastSettled(page);
     assert.equal(await dialog.isVisible(), true);
     assert.equal(
       await dialog
@@ -256,7 +245,6 @@ export default async function ({ browser, origin, output }) {
     state.refuse = "fail";
     await dialog.getByRole("button", { name: "Cancel slot" }).click();
     await dialog.getByText("Couldn’t save that.").waitFor();
-    await errorToastSettled(page);
     assert.equal(
       await dialog.getByRole("button", { name: "Cancel slot" }).isEnabled(),
       true,
