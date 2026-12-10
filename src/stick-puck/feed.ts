@@ -24,6 +24,7 @@ import {
   weekBounds,
 } from "./time";
 import {
+  type Interest,
   type Pack,
   type RinkStatus,
   SESSION_KINDS,
@@ -40,6 +41,8 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const PRUNE_MS = 14 * DAY;
+/** A server's interest counts for this long after its last read. */
+const INTEREST_TTL_MS = 14 * DAY;
 const REFRESH_MS = 6 * HOUR;
 const STALE_MS = 24 * HOUR;
 const ROBOTS_TTL_MS = 24 * HOUR;
@@ -174,6 +177,8 @@ export class RinkFeed extends DurableObject<Env> {
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS sessions (rink_id TEXT NOT NULL, ref TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, surface TEXT, spots_left INTEGER, spots_capacity INTEGER, PRIMARY KEY(rink_id, ref));
       CREATE TABLE IF NOT EXISTS rink_kinds (rink_id TEXT NOT NULL, kind TEXT NOT NULL, last_success INTEGER, last_attempt INTEGER, last_error TEXT, failures INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (rink_id, kind));
+      CREATE TABLE IF NOT EXISTS interest (server_id TEXT NOT NULL, rink_id TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (server_id, rink_id));
+      CREATE TABLE IF NOT EXISTS interest_servers (server_id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL, digest TEXT NOT NULL);
     `);
     // Tables made before spots or drop-ins lack the columns.
     const columns = ctx.storage.sql
@@ -307,11 +312,85 @@ export class RinkFeed extends DurableObject<Env> {
     return pack;
   }
 
-  async week(from: string): Promise<WeekSnapshot> {
+  /** Records a server's follows: nothing is written while its digest is unchanged and its row is under a day old; a changed digest replaces its rows, and a day-old one only refreshes them. True when the rinks changed. */
+  private record(pack: Pack, interest: Interest, now: number): boolean {
+    const known = new Set(pack.rinks.map((r) => r.id));
+    const rinks = [...new Set(interest.rinks)].filter((id) => known.has(id));
+    rinks.sort();
+    const digest = sha256Hex(new TextEncoder().encode(JSON.stringify(rinks)));
+    const stored = this.sql
+      .exec<{ seen_at: number; digest: string }>(
+        "SELECT seen_at, digest FROM interest_servers WHERE server_id = ?",
+        interest.serverId,
+      )
+      .toArray()[0];
+    const changed = stored?.digest !== digest;
+    if (!changed && now - (stored?.seen_at ?? 0) < DAY) return false;
+    this.ctx.storage.transactionSync(() => {
+      if (changed) {
+        this.sql.exec(
+          "DELETE FROM interest WHERE server_id = ?",
+          interest.serverId,
+        );
+        for (const id of rinks)
+          this.sql.exec(
+            "INSERT INTO interest (server_id, rink_id, seen_at) VALUES (?, ?, ?)",
+            interest.serverId,
+            id,
+            now,
+          );
+      } else
+        this.sql.exec(
+          "UPDATE interest SET seen_at = ? WHERE server_id = ?",
+          now,
+          interest.serverId,
+        );
+      this.sql.exec(
+        "INSERT INTO interest_servers (server_id, seen_at, digest) VALUES (?, ?, ?) ON CONFLICT(server_id) DO UPDATE SET seen_at = excluded.seen_at, digest = excluded.digest",
+        interest.serverId,
+        now,
+        digest,
+      );
+      this.kv.put("registered", true);
+    });
+    return changed;
+  }
+
+  /** The rinks a server follows that have not expired; undefined until any server has told this feed, which fetches everything. A feed whose servers all left or expired wants nothing. */
+  private wanted(now: number): ((rinkId: string) => boolean) | undefined {
+    if (!this.kv.get("registered")) return undefined;
+    const fresh = new Set(
+      this.sql
+        .exec<{ rink_id: string }>(
+          "SELECT DISTINCT rink_id FROM interest WHERE seen_at >= ?",
+          now - INTEREST_TTL_MS,
+        )
+        .toArray()
+        .map((row) => row.rink_id),
+    );
+    return (rinkId) => fresh.has(rinkId);
+  }
+
+  /** Deletes expired interest; at most once a day. */
+  private pruneInterest(now: number) {
+    const prunedAt = this.kv.get<number>("interestPrunedAt");
+    if (prunedAt !== undefined && now - prunedAt < DAY) return;
+    this.kv.put("interestPrunedAt", now);
+    for (const table of ["interest", "interest_servers"])
+      this.sql.exec(
+        `DELETE FROM ${table} WHERE seen_at < ?`,
+        now - INTEREST_TTL_MS,
+      );
+  }
+
+  async week(from: string, interest?: Interest): Promise<WeekSnapshot> {
     const pack = this.pack();
     if (!pack) throw new Error("unknown pack");
     const { start, end } = weekBounds(from, pack.timeZone);
     const now = Date.now();
+    const followed = interest ? new Set(interest.rinks) : undefined;
+    // Newly wanted rinks are fetched without waiting for the alarm that was set before they were; the wake honours the spacing, the caps and the budget like any other.
+    const widened = interest ? this.record(pack, interest, now) : false;
     const today = localDate(Math.floor(now / 1000), pack.timeZone);
     const away = Temporal.PlainDate.from(from).since(mondayOf(today)).days;
     if (Math.abs(away) > WINDOW_WEEKS * 7)
@@ -326,6 +405,7 @@ export class RinkFeed extends DurableObject<Env> {
         end,
       )
       .toArray()
+      .filter((row) => !followed || followed.has(row.rink_id))
       .map((row) => ({
         rinkId: row.rink_id,
         ref: row.ref,
@@ -355,17 +435,19 @@ export class RinkFeed extends DurableObject<Env> {
         .toArray()
         .map((row) => [`${row.rink_id}:${row.kind}`, row]),
     );
-    const rinks: RinkStatus[] = this.pairs(pack).map(({ rinkId, kind }) => {
-      const row = rows.get(`${rinkId}:${kind}`);
-      const fetchedAt = fetched ? (row?.last_success ?? null) : null;
-      return {
-        id: rinkId,
-        kind,
-        fetchedAt,
-        stale: fetchedAt !== null && now - fetchedAt > STALE_MS,
-        ...(row?.listed_to ? { listedTo: row.listed_to } : {}),
-      };
-    });
+    const rinks: RinkStatus[] = this.pairs(pack)
+      .filter(({ rinkId }) => !followed || followed.has(rinkId))
+      .map(({ rinkId, kind }) => {
+        const row = rows.get(`${rinkId}:${kind}`);
+        const fetchedAt = fetched ? (row?.last_success ?? null) : null;
+        return {
+          id: rinkId,
+          kind,
+          fetchedAt,
+          stale: fetchedAt !== null && now - fetchedAt > STALE_MS,
+          ...(row?.listed_to ? { listedTo: row.listed_to } : {}),
+        };
+      });
     const version = sha256Hex(
       new TextEncoder().encode(
         JSON.stringify([
@@ -391,7 +473,7 @@ export class RinkFeed extends DurableObject<Env> {
         ]),
       ),
     );
-    if (this.on && (await this.ctx.storage.getAlarm()) === null)
+    if (this.on && (widened || (await this.ctx.storage.getAlarm()) === null))
       await this.arm(pack);
     return { from, sessions, rinks, version };
   }
@@ -436,6 +518,7 @@ export class RinkFeed extends DurableObject<Env> {
     const before = this.lastSent();
     try {
       this.pruneSession(pack, now);
+      this.pruneInterest(now);
       if (!this.spent(pack, now) && before + this.gap <= now)
         await this.step(pack, now);
       this.sql.exec(
@@ -552,10 +635,15 @@ export class RinkFeed extends DurableObject<Env> {
     return undefined;
   }
 
-  /** Each request group with `due`, when its latest (rink, kind) came due, and `at`, the earliest time it can be sent: also after its host's spacing and hold, and not before the day its host's cap is spent. */
+  /** Each request group with `due`, when its earliest wanted (rink, kind) came due, and `at`, the earliest time it can be sent: also after its host's spacing and hold, and not before the day its host's cap is spent. */
   private groups(pack: Pack, now: number) {
-    const sessions = planPack(pack, this.range(pack, now)).map((group) => {
-      const due = Math.max(
+    const wanted = this.wanted(now);
+    const sessions = planPack(
+      pack,
+      this.range(pack, now),
+      wanted && ((rinkId) => wanted(rinkId)),
+    ).map((group) => {
+      const due = Math.min(
         ...this.covered(pack, group).map((p) => this.row(p).next_attempt),
       );
       const host = new URL(group.url).host;

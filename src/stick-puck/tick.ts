@@ -2,9 +2,10 @@ import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
 import { followedRinks, packOf, rinkSource } from "./packs/index";
-import { DI_KIND, diWeek, spWeek, syncArenaPosts } from "./posts";
+import { DI_KIND, diWeek, spSnapshot, spWeek, syncArenaPosts } from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
 import {
+  followTimes,
   kindChannel,
   type SpSettings,
   serverZone,
@@ -12,6 +13,7 @@ import {
 } from "./settings";
 import { localDate, mondayOf } from "./time";
 import {
+  kindOf,
   type Pack,
   type PackId,
   SESSION_KINDS,
@@ -20,6 +22,9 @@ import {
 
 const HOUR = 3_600_000;
 const LATE_MS = 15 * 60_000;
+const SNAPSHOT_LARGE = 1_000_000;
+/** A newly followed rink is looked for again this often while its first fetch is awaited, for an hour after the follow changed. */
+const COLD_WAKE_MS = 5 * 60_000;
 const DISCORD_EPOCH = 1_420_070_400_000;
 /** Discord sends an interaction again only within minutes; a stored reply older than this is never read. */
 const REPLAY_MS = 15 * 60_000;
@@ -68,8 +73,14 @@ async function work(
     if (!core.rinks) return;
     const now = Date.now();
     const pulled: WeekSnapshot[] = [];
+    const interest = core.rinks.serverId
+      ? {
+          serverId: core.rinks.serverId,
+          rinks: followedRinks(pack, s).map((r) => r.id),
+        }
+      : undefined;
     for (const monday of pullWeeks(now, s, pack, serverZone(core)))
-      pulled.push(await core.rinks.feed(pack.id).week(monday));
+      pulled.push(await core.rinks.feed(pack.id).week(monday, interest));
     core.storage.transactionSync(() => {
       for (const snapshot of pulled) {
         const stored = sql
@@ -80,15 +91,32 @@ async function work(
           )
           .toArray()[0];
         if (stored?.version === snapshot.version) continue;
+        const text = JSON.stringify(snapshot);
+        // A stored value is at most 2 MB; the week is still stored, and the log says it is growing.
+        if (text.length > SNAPSHOT_LARGE)
+          console.warn(
+            JSON.stringify({
+              event: "rink_snapshot_large",
+              pack: pack.id,
+              week: snapshot.from,
+              bytes: text.length,
+            }),
+          );
         sql.exec(
           "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(pack_id, week_start) DO UPDATE SET snapshot = excluded.snapshot, version = excluded.version, fetched_at = excluded.fetched_at",
           pack.id,
           snapshot.from,
-          JSON.stringify(snapshot),
+          text,
           snapshot.version,
           now,
         );
       }
+      // The feed has been told what is followed now; a follow that changed while it was asked stays unsynced.
+      if (interest)
+        sql.exec(
+          "UPDATE sp_settings SET follow_synced_at = ? WHERE follow_changed_at IS NOT NULL AND (follow_synced_at IS NULL OR follow_synced_at < follow_changed_at)",
+          now,
+        );
     });
   });
   await runModuleStep(core.storage, "stick-puck", "tick:post", async () => {
@@ -151,6 +179,43 @@ export function stickPuckWake(core: Core): number[] {
     const late = publishAt(monday, s.postDay, s.postHour, zone) + LATE_MS;
     times.push(pulled && late > now ? late : now);
   }
+  // A follow that just changed tells the feed at once, then looks again every few minutes for a rink the feed has not loaded yet. It reaches no rink site: the feed fetches by its own spacing and caps.
+  const { changedAt, syncedAt } = followTimes(core.storage.sql);
+  if (changedAt !== null && now - changedAt < HOUR) {
+    if (syncedAt === null || syncedAt < changedAt) times.push(now);
+    else if (coldRinks(core, s, pack, now, zone))
+      times.push(now + COLD_WAKE_MS);
+  }
   if (clean !== null) times.push(clean || now);
   return times;
+}
+
+/** Whether a stored due week has a followed rink, with a channel for its kind, that the feed has not loaded. */
+function coldRinks(
+  core: Core,
+  s: SpSettings,
+  pack: Pack<PackId>,
+  now: number,
+  zone: string,
+): boolean {
+  return dueWeeks(now, s, pack, zone).some((monday) => {
+    const snapshot = spSnapshot(core, pack.id, monday);
+    return (
+      snapshot !== null &&
+      SESSION_KINDS.some(
+        (kind) =>
+          kindChannel(core, kind) &&
+          followedRinks(pack, s).some(
+            (rink) =>
+              rinkSource(rink, kind) &&
+              !snapshot.rinks.some(
+                (r) =>
+                  r.id === rink.id &&
+                  kindOf(r) === kind &&
+                  r.fetchedAt !== null,
+              ),
+          ),
+      )
+    );
+  });
 }

@@ -209,6 +209,7 @@ export const fakeRinks = ({
   week: (from: string) => Promise<WeekSnapshot>;
 }) =>
   ({
+    serverId: "test-server",
     feed: () => ({
       week,
       games: async () => ({ status: "pending" }),

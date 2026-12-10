@@ -1388,7 +1388,10 @@ export class Workshop extends DurableObject<Env> {
         fetch: String(this.env.LEAGUE_FETCH ?? "full"),
         feed: (provider) => this.env.LEAGUE_FEEDS.getByName(provider),
       },
-      rinks: { feed: (pack) => this.env.RINK_FEEDS.getByName(pack) },
+      rinks: {
+        serverId: this.serverIdOrNull() ?? "",
+        feed: (pack) => this.env.RINK_FEEDS.getByName(pack),
+      },
     };
   }
   /** The League page (design 8.3): managers only; the feed's counts are read here, before the synchronous part. */
