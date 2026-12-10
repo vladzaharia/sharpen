@@ -4,6 +4,13 @@ import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { applySuspensions } from "../discipline";
 import type { Who } from "../games";
+import {
+  ACTIVE_FROM,
+  activeLinks,
+  activeSources,
+  activeWhere,
+  teamSource,
+} from "./active";
 import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
 import type {
@@ -24,6 +31,7 @@ import {
   stageKey,
 } from "./source";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./sources";
+import { FORGET_KEY, settleFeed } from "./stop";
 import {
   type ApplyResult,
   applyBatch,
@@ -33,6 +41,7 @@ import {
   LEAGUE_ZONE,
   type PlanGate,
   planJobs,
+  syncNowKey as syncKey,
 } from "./sync";
 import { uploadProvider } from "./upload";
 import { confirmedMoves, uploadForTeam } from "./upload-team";
@@ -46,7 +55,10 @@ export type LeaguePort = {
   fetch: string;
   feed(
     provider: string,
-  ): Pick<LeagueFeed, "request" | "reserve" | "scope" | "status" | "image">;
+  ): Pick<
+    LeagueFeed,
+    "request" | "reserve" | "scope" | "status" | "image" | "forget"
+  >;
 };
 
 type JobRow = {
@@ -80,7 +92,6 @@ const SCOPES: Scope[] = ["off", "schedule", "full"];
 const PLAN_KEY = "league-plan";
 const RESERVE_KEY = "league-reserve";
 const REPLAN_KEY = "league-replan";
-const syncKey = (teamId: string) => `league-sync-now:${teamId}`;
 
 /** The fetch scope changed: the next tick tells the feed, even from Off. */
 export function requestReplan(core: Core, now = Math.floor(Date.now() / 1000)) {
@@ -581,24 +592,26 @@ function suspensionsResponse(
 export function leagueWake(core: Core, nowMs = Date.now()): number[] {
   const sql = core.storage.sql;
   const state = planState(core);
-  // Only a link whose provider is known is ever planned, so only it may wake the alarm.
-  const known = [...LEAGUE_SOURCE_IDS];
-  const inKnown = `provider IN (${known.map(() => "?").join(",")})`;
+  // Only an active link is ever planned, so only it may wake the alarm: with none, no league time is due.
   const linked =
     sql
       .exec(
-        `SELECT 1 FROM team_league_links WHERE conflict IS NULL AND ${inKnown} LIMIT 1`,
-        ...known,
+        `SELECT 1 FROM ${ACTIVE_FROM} WHERE ${activeWhere(core.env)} LIMIT 1`,
       )
       .toArray().length > 0;
+  // A stop the feed has not been told of yet is due at once, linked or not.
+  const forgetting =
+    core.storage.kv.get(FORGET_KEY) !== undefined ? [nowMs] : [];
+  if (!linked) return forgetting;
   if (state?.scope === "off")
     return linked
       ? [
           leagueDay(nowMs).endsAt,
           ...(core.storage.kv.get(REPLAN_KEY) !== undefined ? [nowMs] : []),
+          ...forgetting,
         ]
       : [];
-  const times: number[] = [];
+  const times: number[] = forgetting;
   const { due } = sql
     .exec<{ due: number | null }>(
       "SELECT MIN(due_at) AS due FROM league_jobs WHERE state = 'due'",
@@ -620,8 +633,7 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
       (!state.disallowed.includes("schedule") &&
         sql
           .exec(
-            `SELECT 1 FROM team_league_links l WHERE conflict IS NULL AND ${inKnown} AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'season-import:' || l.team_id || ':' || l.season_ref || ':' || l.confirmed_at) LIMIT 1`,
-            ...known,
+            `SELECT 1 FROM ${ACTIVE_FROM} WHERE ${activeWhere(core.env)} AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'season-import:' || l.team_id || ':' || l.season_ref || ':' || l.confirmed_at) LIMIT 1`,
           )
           .toArray().length > 0)
     )
@@ -693,6 +705,16 @@ async function dispatch(
       },
       scope,
     );
+    // The team stopped while the feed was asked: nothing waits for the request any more.
+    if (
+      !sql
+        .exec(
+          "SELECT 1 FROM league_jobs WHERE state = 'waiting' AND request_key = ? LIMIT 1",
+          request.key,
+        )
+        .toArray().length
+    )
+      await league.feed(payload.provider).forget(league.guildId, [request.key]);
   } catch (error) {
     core.storage.transactionSync(() => {
       const current = sql
@@ -727,7 +749,7 @@ export function leagueReserve(core: Core, now: number): number {
     .filter((row) => !pageOf(row).leagueWide).length;
   const { games } = sql
     .exec<{ games: number }>(
-      "SELECT COUNT(*) AS games FROM games g WHERE g.provider IS NOT NULL AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.ends_at < ? AND g.ends_at >= ? AND EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL AND l.sync = 'auto') AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'results:' || g.id || ':' || g.ends_at || ':csv')",
+      `SELECT COUNT(*) AS games FROM games g WHERE g.provider IS NOT NULL AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.ends_at < ? AND g.ends_at >= ? AND EXISTS (SELECT 1 FROM ${ACTIVE_FROM} WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND ${activeWhere(core.env)} AND l.sync = 'auto') AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'results:' || g.id || ':' || g.ends_at || ':csv')`,
       end,
       now - 3 * HOUR,
     )
@@ -747,13 +769,10 @@ export async function runLeagueJobs(core: Core, nowMs = Date.now()) {
     now - PRUNE_AFTER,
   );
   core.storage.kv.delete(REPLAN_KEY);
-  const providers = sql
-    .exec<{ provider: string }>(
-      "SELECT DISTINCT provider FROM team_league_links WHERE conflict IS NULL",
-    )
-    .toArray()
-    .map((row) => row.provider)
-    .filter((provider) => sourceOf(provider));
+  await settleFeed(core);
+  const providers = [
+    ...new Set(activeLinks(core).map((link) => link.provider)),
+  ];
   const scope = effectiveScope(core, league.fetch);
   const previous = planState(core);
   const { day } = leagueDay(nowMs);
@@ -829,12 +848,12 @@ type LinkRow = {
   league_team_ref: string;
 };
 
-/** The team's league link, the latest confirmed one when it has several seasons. */
+/** The team's active league link, the latest confirmed one when it has several seasons; none for a team that stopped. */
 function linkOf(core: Core, teamId: string, season?: string): LinkRow | null {
   return (
     core.storage.sql
       .exec<LinkRow>(
-        `SELECT provider, league_ref, season_ref, league_team_ref FROM team_league_links WHERE team_id = ? AND conflict IS NULL${season ? " AND season_ref = ?" : ""} ORDER BY confirmed_at DESC LIMIT 1`,
+        `SELECT l.provider, l.league_ref, l.season_ref, l.league_team_ref FROM ${ACTIVE_FROM} WHERE ${activeWhere(core.env)} AND l.team_id = ?${season ? " AND l.season_ref = ?" : ""} ORDER BY l.confirmed_at DESC LIMIT 1`,
         teamId,
         ...(season ? [season] : []),
       )
@@ -1026,9 +1045,17 @@ export function uploadFile(
       ? payload.season
       : undefined;
   const link = linkOf(core, teamId, season);
+  // A link that needs attention, of a team that still has a source. A team that stopped keeps its links and uploads as one with none.
+  const source = teamSource(core.storage.sql, teamId);
   const linked =
+    !!source &&
+    activeSources(core.env).includes(source) &&
     core.storage.sql
-      .exec("SELECT 1 FROM team_league_links WHERE team_id = ? LIMIT 1", teamId)
+      .exec(
+        "SELECT 1 FROM team_league_links WHERE team_id = ? AND provider = ? LIMIT 1",
+        teamId,
+        source,
+      )
       .toArray().length > 0;
   const now = Math.floor(nowMs / 1000);
   const batch = uploadProvider.parse(

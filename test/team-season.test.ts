@@ -124,10 +124,11 @@ function inServer<T>(run: (ctx: Ctx) => Promise<T> | T): Promise<T> {
       },
       reserve: async () => {},
       scope: async (_guild: string, _scope: Scope) => {},
+      forget: async () => {},
       status: async () => structuredClone(status),
     } as unknown as Pick<
       LeagueFeed,
-      "request" | "reserve" | "scope" | "status" | "image"
+      "request" | "reserve" | "scope" | "status" | "image" | "forget"
     >;
     const port: LeaguePort = { guildId: "g", fetch: "full", feed: () => feed };
     const core: Core = { storage: state.storage, league: port };

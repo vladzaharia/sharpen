@@ -120,6 +120,27 @@ export function syncStoppedAlerts(
     core.storage.kv.put(openKey, [...next]);
 }
 
+/** A team stopped syncing: its failed-sync alert is over, and so is the stopped alert of each source no team uses any more. */
+export function resolveSyncAlerts(
+  core: Core,
+  teamId: string,
+  idleProviders: readonly string[],
+) {
+  core.storage.sql.exec(
+    "UPDATE posts SET active = 0 WHERE kind = ? AND subject = ?",
+    KIND,
+    `failed:${teamId}`,
+  );
+  for (const provider of idleProviders) {
+    core.storage.sql.exec(
+      "UPDATE posts SET active = 0 WHERE kind = ? AND subject LIKE ?",
+      KIND,
+      `stopped:${provider}:%`,
+    );
+    core.storage.kv.delete(`${OPEN_KEY}:${provider}`);
+  }
+}
+
 type TeamRow = {
   name: string;
   logo_emoji_id: string | null;

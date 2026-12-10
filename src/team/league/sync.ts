@@ -12,6 +12,7 @@ import {
 import { withdrawGameOffers } from "../offer-store";
 import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
+import { ACTIVE_FROM, activeLinks, activeWhere } from "./active";
 import type {
   JobKind,
   LeagueGameRecord,
@@ -294,9 +295,15 @@ export const openRow = (
     )
     .toArray()[0];
 
-export function closeRow(run: Run, row: ReviewRow) {
+/** Closes a review row; `by` is who closed it (`league` when the league's own data did, `source-change` when the team's source changed). */
+export function closeRow(
+  run: Pick<Run, "sql" | "now">,
+  row: ReviewRow,
+  by = "league",
+) {
   run.sql.exec(
-    "UPDATE league_review SET decision = 'closed', decided_by = 'league', decided_at = ?, updated_at = ? WHERE id = ?",
+    "UPDATE league_review SET decision = 'closed', decided_by = ?, decided_at = ?, updated_at = ? WHERE id = ?",
+    by,
     run.now,
     run.now,
     row.id,
@@ -1688,15 +1695,6 @@ export type JobPayload = {
   pageNumber?: number;
   newest?: string;
 };
-type LinkRow = {
-  team_id: string;
-  provider: string;
-  league_ref: string;
-  season_ref: string;
-  league_team_ref: string;
-  confirmed_at: number;
-  sync: "auto" | "manual";
-};
 type PlanGame = {
   id: string;
   starts_at: number;
@@ -1740,7 +1738,9 @@ const leagueDate = (at: number) =>
 export const FAILED_AFTER = 5;
 /** The failure streak of a logo or preview job: its own, so another file's failures never count against it. */
 export const jobStreakKey = (id: string) => `league-fail:job:${id}`;
-const triedKey = (id: string) => `league-logo-try:${id}`;
+export const triedKey = (id: string) => `league-logo-try:${id}`;
+/** A team's Sync Now count for the day. */
+export const syncNowKey = (teamId: string) => `league-sync-now:${teamId}`;
 
 /**
  * Gives a failed logo job one more attempt, at most one league day, whether the planner or
@@ -1789,12 +1789,7 @@ export function planJobs(
     ].includes(page)
       ? gate.scope === "full"
       : true) && !gate.disallowed.includes(page);
-  const links = sql
-    .exec<LinkRow>(
-      `SELECT team_id, provider, league_ref, season_ref, league_team_ref, confirmed_at, sync FROM team_league_links WHERE conflict IS NULL${teamId ? " AND team_id = ?" : ""} ORDER BY CAST(season_ref AS INTEGER), season_ref`,
-      ...(teamId ? [teamId] : []),
-    )
-    .toArray();
+  const links = activeLinks(core, teamId);
   const wanted = new Set<string>();
   const states = new Map<string, string>();
   const stateOf = (id: string) => {
@@ -2201,14 +2196,14 @@ export function planJobs(
         team_id: string;
         season_ref: string;
       }>(
-        `SELECT provider, league_ref, MIN(team_id) AS team_id, MAX(season_ref) AS season_ref FROM team_league_links
-          WHERE conflict IS NULL AND sync = 'auto' GROUP BY provider, league_ref`,
+        `SELECT l.provider, l.league_ref, MIN(l.team_id) AS team_id, MAX(l.season_ref) AS season_ref FROM ${ACTIVE_FROM}
+          WHERE ${activeWhere(core.env)} AND l.sync = 'auto' GROUP BY l.provider, l.league_ref`,
       )
       .toArray()) {
       const active = sql
         .exec(
           `SELECT 1 FROM games g WHERE g.provider = ? AND g.league_ref = ? AND g.archived_at IS NULL
-             AND EXISTS (SELECT 1 FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND l.conflict IS NULL)
+             AND EXISTS (SELECT 1 FROM ${ACTIVE_FROM} WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND ${activeWhere(core.env)})
            LIMIT 1`,
           league.provider,
           league.league_ref,

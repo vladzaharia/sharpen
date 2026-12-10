@@ -168,10 +168,11 @@ async function inServer(
         },
         reserve: async () => {},
         scope: async () => {},
+        forget: async () => {},
         status: async () => status(),
       }) as unknown as Pick<
         LeagueFeed,
-        "request" | "reserve" | "scope" | "status" | "image"
+        "request" | "reserve" | "scope" | "status" | "image" | "forget"
       >;
     const core: Core = {
       storage: state.storage,
@@ -188,6 +189,11 @@ async function inServer(
           team,
           provider,
           s(NOW),
+        ) &&
+        sql.exec(
+          "UPDATE team_league_sources SET source = ? WHERE team_id = ?",
+          provider,
+          team,
         ),
       row: (id) =>
         sql
