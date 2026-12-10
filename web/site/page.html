@@ -445,18 +445,87 @@ button.fb.submit:active{background:var(--blurple-a)}
 .ready .lineup:not(.done) .disc::before{opacity:1;transition:none}
 .ready .lineup:not(.done) .nm>span:first-child{opacity:1;transition:none}
 .ready .lineup:not(.done) .nm>span:last-child{opacity:0;transition:none}
-/* SmartMatch: the seats settle into their lines once */
-.smart{display:grid;margin:0;border-radius:clamp(16px,2.4vw,24px);background:var(--boards);overflow:hidden}
-.sline{padding:18px clamp(16px,3vw,28px) 20px}
+/* Hone: a napkin lineup is crumpled and flicked away, then the drafted lines take their seats, once */
+.smart{--P:108px;--t:1.4s;position:relative;display:grid;margin:0;border-radius:clamp(16px,2.4vw,24px);background:var(--boards);overflow:hidden}
+.sline{position:relative;min-height:var(--P);padding:18px clamp(16px,3vw,28px) 20px}
 .sline + .sline{border-top:1px solid var(--glass)}
 .smart .bp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.seat{display:flex;align-items:center;gap:10px;min-width:0;transition:opacity .35s ease,transform .7s var(--glide);transition-delay:calc(var(--d) * 90ms)}
+.seat{display:flex;align-items:center;gap:10px;min-width:0}
 .seat .disc{width:40px;height:40px;flex:none;overflow:visible}
 .seat .jn{background:var(--glass);font-size:1.1875rem}
-.seat .ic{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;padding:3px;border-radius:50%;background:var(--clock-light);color:var(--rafters)}
 .seat .nm{color:var(--ice);font-size:.9375rem;font-weight:600;min-width:0}
-.ready .smart:not(.done) .seat{opacity:0;transform:translate(var(--fx),var(--fy));transition:none}
-@media (max-width:599px){.seat{gap:8px}.seat .disc{width:34px;height:34px}.seat .jn{font-size:1rem}.seat .nm{font-size:.875rem}}
+.seat .ic{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;padding:3px;border-radius:50%;background:var(--clock-light);color:var(--rafters)}
+.hmk{width:32px;height:32px;flex:none}
+.hlock{display:flex;align-items:center;gap:10px}
+.copy .from{display:flex;align-items:center;gap:8px;color:var(--steel);font-size:.875rem;font-weight:600}
+.from .mk{width:16px;height:16px;color:var(--steel)}
+.smart .hmk{position:absolute;right:clamp(16px,3vw,28px);top:16px;width:22px;height:22px}
+.nap{display:none;position:absolute;inset:0;z-index:2;place-items:center;pointer-events:none}
+.nap-in{width:min(80%,400px);transform:rotate(-4deg)}
+.nap svg{width:100%;height:auto;overflow:visible}
+.nap .paper{fill:var(--ice);stroke:var(--frost);stroke-width:2}
+.nap .emb{fill:none;stroke:var(--frost);stroke-width:2;stroke-dasharray:1 5;stroke-linecap:round}
+.nap .fold{stroke:var(--steel);stroke-width:1.5;fill:none;opacity:.5}
+.nap .shade{fill:var(--frost);opacity:.45}
+.nap .nm2{font:italic 700 26px var(--text)}
+.nap .re{font-size:19px}
+.nap .ink{font:400 30px/1 var(--font-jersey);fill:var(--rafters);fill-opacity:.88}
+.nap .pen{fill:none;stroke:var(--rafters);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.nap .ring{fill:none;stroke:var(--amber);stroke-linecap:round;opacity:.5}
+.nap .facet{fill:var(--frost);opacity:0}
+.nap .facet.dk{fill:var(--steel)}
+@media (max-width:599px){.smart{--P:100px}.seat{gap:8px}.seat .disc{width:34px;height:34px}.seat .jn{font-size:1rem}.seat .nm{font-size:.875rem}}
+html[data-motion=on].ready .smart .nap{display:grid}
+html[data-motion=on].ready .smart:not(.done) .seat{opacity:0}
+html[data-motion=on].ready .smart:not(.done) .seat .ic{opacity:0}
+html[data-motion=on].ready .smart:not(.done) .hmk .b{opacity:0}
+html[data-motion=on] .smart.done .nap{animation:flick .36s cubic-bezier(.5,0,.9,.45) 1.2s both}
+html[data-motion=on] .smart.done .nap-in{animation:crumple .7s cubic-bezier(.5,0,.4,1) .5s both}
+html[data-motion=on] .smart.done .nap svg{animation:squish .7s ease-in-out .5s both}
+html[data-motion=on] .smart.done .nap .facet{animation:facet .7s ease-in .5s both}
+html[data-motion=on] .smart.done .seat{animation:seat .7s var(--glide) both;animation-delay:calc(1.4s + var(--d) * 70ms)}
+html[data-motion=on] .smart.done .seat.up{animation:trade-up var(--t) both;animation-delay:1.5s}
+html[data-motion=on] .smart.done .seat.down{animation:trade-down var(--t) both;animation-delay:1.5s}
+html[data-motion=on] .smart.done .seat .ic{animation:lock .4s cubic-bezier(.34,1.56,.64,1) 2.95s both}
+html[data-motion=on] .smart.done .hmk .b{animation:hbar .5s var(--glide) both;animation-delay:calc(3.15s + var(--h) * 120ms)}
+@keyframes seat{from{opacity:0;transform:translate(var(--fx),var(--fy))}}
+@keyframes trade-up{
+  0%{opacity:0;transform:translate(-36px,calc(var(--P) + 28px))}
+  30%{opacity:1;transform:translate(0,var(--P));animation-timing-function:ease-in-out}
+  45%{transform:translate(0,var(--P));animation-timing-function:cubic-bezier(.45,0,.3,1)}
+  72%{transform:translate(-24px,calc(var(--P) / 2))}
+  100%{transform:none}
+}
+@keyframes trade-down{
+  0%{opacity:0;transform:translate(36px,calc(-1 * var(--P) - 28px))}
+  30%{opacity:1;transform:translate(0,calc(-1 * var(--P)));animation-timing-function:ease-in-out}
+  45%{transform:translate(0,calc(-1 * var(--P)));animation-timing-function:cubic-bezier(.45,0,.3,1)}
+  72%{transform:translate(24px,calc(var(--P) / -2))}
+  100%{transform:none}
+}
+@keyframes lock{from{opacity:0;transform:scale(2.4)}to{opacity:1}}
+@keyframes hbar{from{opacity:0;transform:translateX(12px)}}
+@keyframes flick{
+  0%{transform:none;opacity:1;visibility:visible}
+  22%{transform:translate(-3%,5%) rotate(-12deg)}
+  99%{transform:translate(78%,-150%) rotate(210deg);opacity:1;visibility:visible}
+  100%{transform:translate(78%,-150%) rotate(210deg);opacity:0;visibility:hidden}
+}
+@keyframes crumple{
+  0%{transform:rotate(-4deg) scale(1);clip-path:polygon(0 0,33% 0,66% 0,100% 0,100% 33%,100% 66%,100% 100%,66% 100%,33% 100%,0 100%,0 66%,0 33%)}
+  22%{transform:rotate(-9deg) scale(.88);clip-path:polygon(3% 6%,30% 0,62% 8%,97% 2%,94% 36%,100% 64%,92% 97%,63% 90%,34% 100%,4% 94%,8% 64%,0 34%)}
+  45%{transform:rotate(12deg) scale(.64);clip-path:polygon(10% 12%,28% 4%,60% 18%,88% 8%,82% 40%,96% 60%,80% 90%,60% 82%,38% 98%,14% 84%,22% 60%,6% 38%)}
+  70%{transform:rotate(-8deg) scale(.46);clip-path:polygon(18% 16%,34% 6%,58% 20%,78% 12%,86% 38%,78% 58%,84% 82%,60% 86%,40% 94%,22% 80%,26% 58%,14% 36%)}
+  100%{transform:rotate(24deg) scale(.34);clip-path:polygon(22% 20%,38% 8%,56% 18%,76% 16%,88% 40%,74% 56%,80% 80%,58% 90%,42% 82%,24% 88%,20% 60%,12% 38%)}
+}
+@keyframes squish{
+  0%{transform:scale(1,1)}
+  22%{transform:scale(.9,1.14)}
+  45%{transform:scale(1.18,.78) skewX(8deg)}
+  70%{transform:scale(.86,1.2) skewX(-8deg)}
+  100%{transform:scale(1.05,.95)}
+}
+@keyframes facet{from{opacity:0}35%{opacity:.35}to{opacity:.8}}
 /* Goalie out: 31 drops off the crease, then the alert lands */
 .gstack{display:grid;gap:16px;align-content:start}
 .crease{position:relative;overflow:hidden;border-radius:clamp(16px,2.4vw,24px);background:var(--boards)}
@@ -1048,14 +1117,41 @@ main{overflow-x:clip}
       <div class="row half">
         <div class="side">
           <div class="copy">
+            <p class="hlock"><svg class="hmk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><polygon points="6.1,2.25 14.4,2.25 11.9,4.75 3.6,4.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round"/><polygon points="4.6,6.25 12.9,6.25 10.4,8.75 2.1,8.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round"/><polygon points="3.1,10.25 11.4,10.25 8.9,12.75 0.6,12.75" fill="#169B88" stroke="#169B88" stroke-width="0.5" stroke-linejoin="round"/></svg><span class="word">Hone</span></p>
             <h3>Lines that learn every game</h3>
-            <p>SmartMatch drafts your lines and never stops learning. With your league connected, each game sheet shapes the next draft. The final call stays yours.</p>
+            <p>Hone drafts your lines and never stops learning. With your league connected, each game sheet shapes the next draft. The final call stays yours.</p>
             <p class="chirp">The napkin lineup can retire.</p>
+            <p class="from"><svg class="mk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><use href="#sharpen-mark" width="15" height="15"/></svg>from Sharpen</p>
           </div>
         </div>
         <figure class="fig smart" data-once role="img" aria-label="Two lines drafted from the players who answered In. Line 1: 7 Sam, 19 Kim with a locked seat, 88 Moe. Line 2: 12 Bo, 9 Rae, 44 Tay.">
-          <div class="sline"><span class="bl">Line 1</span><span class="bp"><span class="seat" style="--d:0;--fx:0px;--fy:76px"><span class="disc"><b class="jn">7</b></span><span class="nm">Sam</span></span><span class="seat" style="--d:1;--fx:0px;--fy:0px"><span class="disc"><b class="jn">19</b><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="nm">Kim</span></span><span class="seat" style="--d:2;--fx:-88px;--fy:76px"><span class="disc"><b class="jn">88</b></span><span class="nm">Moe</span></span></span></div>
-          <div class="sline"><span class="bl">Line 2</span><span class="bp"><span class="seat" style="--d:3;--fx:0px;--fy:-76px"><span class="disc"><b class="jn">12</b></span><span class="nm">Bo</span></span><span class="seat" style="--d:4;--fx:88px;--fy:-76px"><span class="disc"><b class="jn">9</b></span><span class="nm">Rae</span></span><span class="seat" style="--d:5;--fx:0px;--fy:0px"><span class="disc"><b class="jn">44</b></span><span class="nm">Tay</span></span></span></div>
+          <div class="nap" aria-hidden="true"><div class="nap-in"><svg viewBox="0 0 400 172" focusable="false">
+            <rect class="paper" x="2" y="2" width="396" height="168" rx="6"/>
+            <rect class="emb" x="11" y="11" width="378" height="150" rx="3"/>
+            <polygon class="shade" points="200,86 397,86 397,168 200,168"/><polygon class="shade" points="3,3 200,3 200,86 3,86" opacity=".25"/><path class="fold" d="M200 3V169M3 86H397"/>
+            <circle class="ring" cx="86" cy="140" r="27" stroke-width="5"/>
+            <circle class="ring" cx="89" cy="143" r="24" stroke-width="2"/>
+            <g class="ink" transform="rotate(-2 200 86)">
+              <text x="26" y="66" transform="rotate(-3 26 66) skewX(-8)">7<tspan class="nm2" dx="7">Sam</tspan></text>
+              <text x="142" y="62" transform="rotate(2 142 62) skewX(-8)">19<tspan class="nm2" dx="7">Kim</tspan></text>
+              <text x="262" y="66" transform="rotate(-2 262 66) skewX(-8)">88<tspan class="nm2" dx="7">Moe</tspan></text>
+              <text x="26" y="132" transform="rotate(2 26 132) skewX(-8)">12<tspan class="nm2" dx="7">Bo</tspan></text>
+              <text x="142" y="128" transform="rotate(-4 142 128) skewX(-8)">9<tspan class="nm2" dx="7">Rae</tspan></text>
+              <text x="262" y="134" transform="rotate(3 262 134) skewX(-8)">44<tspan class="nm2" dx="7">Tay</tspan></text>
+              <text class="nm2 re" x="172" y="38" transform="rotate(-9 172 38) skewX(-8)">Kim</text>
+              <text class="nm2 re" x="214" y="152" transform="rotate(-6 214 152) skewX(-8)">Rae</text>
+            </g>
+            <path class="pen" d="M172 64C186 56 208 62 226 50M170 120C184 113 206 124 222 114M170 130C186 126 204 134 226 124"/>
+            <path class="pen" d="M352 44C374 62 374 100 354 120M346 112L354 121L363 111M345 53L353 43L363 51"/>
+            <polygon class="facet" points="0,0 120,0 60,70"/>
+            <polygon class="facet dk" points="400,0 400,90 280,50"/>
+            <polygon class="facet" points="0,172 130,172 70,100"/>
+            <polygon class="facet dk" points="230,172 400,172 330,95"/>
+            <polygon class="facet" points="150,40 270,30 220,110"/>
+            <polygon class="facet dk" points="60,60 190,90 90,150"/>
+          </svg></div></div>
+          <div class="sline"><svg class="hmk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><polygon points="6.1,2.25 14.4,2.25 11.9,4.75 3.6,4.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round" class="b" style="--h:0"/><polygon points="4.6,6.25 12.9,6.25 10.4,8.75 2.1,8.75" fill="#F2F5F4" stroke="#F2F5F4" stroke-width="0.5" stroke-linejoin="round" class="b" style="--h:1"/><polygon points="3.1,10.25 11.4,10.25 8.9,12.75 0.6,12.75" fill="#169B88" stroke="#169B88" stroke-width="0.5" stroke-linejoin="round" class="b" style="--h:2"/></svg><span class="bl">Line 1</span><span class="bp"><span class="seat" style="--d:0;--fx:0px;--fy:76px"><span class="disc"><b class="jn">7</b></span><span class="nm">Sam</span></span><span class="seat" style="--d:1;--fx:0px;--fy:0px"><span class="disc"><b class="jn">19</b><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="nm">Kim</span></span><span class="seat up" style="--d:2;--fx:-88px;--fy:76px"><span class="disc"><b class="jn">88</b></span><span class="nm">Moe</span></span></span></div>
+          <div class="sline"><span class="bl">Line 2</span><span class="bp"><span class="seat" style="--d:3;--fx:0px;--fy:-76px"><span class="disc"><b class="jn">12</b></span><span class="nm">Bo</span></span><span class="seat" style="--d:4;--fx:88px;--fy:-76px"><span class="disc"><b class="jn">9</b></span><span class="nm">Rae</span></span><span class="seat down" style="--d:5;--fx:0px;--fy:0px"><span class="disc"><b class="jn">44</b></span><span class="nm">Tay</span></span></span></div>
         </figure>
       </div>
 
