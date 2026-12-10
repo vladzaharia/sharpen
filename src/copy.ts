@@ -573,3 +573,5 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+/** The launcher: where a person picks an app. */
+export const HOME_BASE = "Home base";

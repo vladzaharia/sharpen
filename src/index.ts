@@ -46,6 +46,7 @@ import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
+import { hostRole, internalPath, originOf } from "./hosts";
 import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
@@ -180,12 +181,40 @@ const openSharpen = (origin: string, guildId?: string) => [
     ],
   },
 ];
+/** The subdomains answer before their own pages exist: a page, sign-in or OAuth request goes to the same page on the apex. APIs, assets, framed requests and the health check are served as they are. */
+function hostRedirect(request: Request, url: URL): Response | null {
+  const role = hostRole(url.hostname);
+  if (role === "apex") return null;
+  if (!role) return new Response("Not found", { status: 404 });
+  if (request.method !== "GET") return null;
+  if (
+    url.searchParams.has("frame_id") ||
+    request.headers.get("Sec-Fetch-Dest") === "iframe"
+  )
+    return null;
+  const path = internalPath(url);
+  const page =
+    path === "/" ||
+    path === "/index.html" ||
+    path === "/signin" ||
+    path === "/terms" ||
+    path === "/privacy" ||
+    (path.startsWith("/auth/") && path !== "/auth/activity") ||
+    dashboardPage(path);
+  if (!page) return null;
+  return Response.redirect(
+    `${originOf(url.origin, "apex")}${path === "/index.html" ? "/" : path}${url.search}`,
+    302,
+  );
+}
 async function route(
   request: Request,
   env: Env,
   ctx: ExecutionContext,
 ): Promise<Response> {
   const url = new URL(request.url);
+  const hosted = hostRedirect(request, url);
+  if (hosted) return hosted;
   if (request.method === "GET" && url.pathname === "/index.html")
     return Response.redirect(new URL(`/${url.search}`, url).href, 302);
   if (

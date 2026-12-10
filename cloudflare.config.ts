@@ -3,7 +3,16 @@ import { bindings, defineConfig, exports } from "cf/config";
 export default defineConfig({
   worker: {
     name: "sharpen",
-    domains: ["sharpen.here"],
+    domains: [
+      "sharpen.here",
+      "go.sharpen.here",
+      "auth.sharpen.here",
+      "home.sharpen.here",
+      "admin.sharpen.here",
+      "gameday.sharpen.here",
+      "player.sharpen.here",
+      "sharpening.sharpen.here",
+    ],
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
     assets: { htmlHandling: "none", runWorkerFirst: ["/", "/index.html"] },

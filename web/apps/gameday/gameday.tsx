@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { HOME_BASE } from "../../../src/copy";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { clock, dayLabel, plural } from "../../team/format";
 import {
@@ -153,7 +154,7 @@ function Back() {
       to="/apps"
       search={scopedSearch(search, guild, { from: "app" })}
     >
-      Apps
+      {HOME_BASE}
     </Link>
   );
 }

@@ -737,7 +737,7 @@ try {
       const links = page.locator("main a");
       assert.deepEqual(await links.allInnerTexts(), [
         "Continue with Discord",
-        "Apps",
+        "Home base",
         "Dashboard",
         "Privacy",
         "Terms",
@@ -771,7 +771,7 @@ try {
     }
     await page.goto(`${origin}/signin`);
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
-    // Focus order: primary, Apps, Dashboard, Privacy, Terms.
+    // Focus order: primary, Home base, Dashboard, Privacy, Terms.
     const order = [];
     for (let index = 0; index < 5; index += 1) {
       await page.keyboard.press("Tab");
@@ -779,14 +779,14 @@ try {
     }
     assert.deepEqual(order, [
       "Continue with Discord",
-      "Apps",
+      "Home base",
       "Dashboard",
       "Privacy",
       "Terms",
     ]);
     for (const [entry, target] of [
       ["Continue with Discord", "%2Fprofile"],
-      ["Apps", "%2Fapps"],
+      ["Home base", "%2Fapps"],
       ["Dashboard", "%2Fdashboard"],
     ]) {
       const href = await page
@@ -809,7 +809,7 @@ try {
     await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
     for (const [entry, target] of [
       ["Continue with Discord", "/profile"],
-      ["Apps", "/apps"],
+      ["Home base", "/apps"],
       ["Dashboard", "/dashboard"],
     ])
       assert.equal(
@@ -933,7 +933,7 @@ try {
       .waitFor();
     assert.deepEqual(await page.locator("main a").allInnerTexts(), [
       "Try again",
-      "Apps",
+      "Home base",
       "Dashboard",
       "Privacy",
       "Terms",
