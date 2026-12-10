@@ -773,3 +773,6 @@ export const leagueChangeNote = (league: string | null, ours: string | null) =>
 /** The title of a league change, by what differs. */
 export const leagueChangeTitle = (what: string) =>
   `League ${what.toLowerCase()} differs`;
+
+export const appMoved = (app: string, host: string) =>
+  `${app} has moved. Add ${host} to your home screen.`;

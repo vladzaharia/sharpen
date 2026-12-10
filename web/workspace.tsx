@@ -54,10 +54,13 @@ import {
   subscribeStage,
   workspaceKey,
 } from "./client";
+import { appHref, installedWindow, signedOutHref, signInHref } from "./hosts";
+import { LegacyHostNotice } from "./legacy-host";
 import {
   games,
   hasDashboardShell,
   isCurrent,
+  managerLands,
   managerOpens,
   type NavGroup,
   type NavItem,
@@ -187,7 +190,7 @@ export function ExternalLink({
 
 /** The one sign-in screen; it returns the person to `next` after Discord. */
 export const signInUrl = (next: string) =>
-  `/signin?next=${encodeURIComponent(next)}`;
+  signInHref(next, location, installedWindow());
 
 export function SignIn() {
   const { pathname, searchStr } = useLocation();
@@ -214,7 +217,7 @@ export function useSignOut() {
       queryClient.clear();
       // Nothing one person queued is sent under the next person's session.
       await clearQueues().catch(() => undefined);
-      location.assign("/");
+      location.assign(signedOutHref(location));
     } catch (failure) {
       toast(
         failure instanceof Error ? failure.message : "Unable to sign out.",
@@ -470,7 +473,12 @@ export function Workspace() {
   const launcher = useRouterState({
     select: (state) => state.matches.some((match) => match.routeId === "/apps"),
   });
-  return launcher ? <Outlet /> : <WorkspaceScope />;
+  return (
+    <>
+      <LegacyHostNotice />
+      {launcher ? <Outlet /> : <WorkspaceScope />}
+    </>
+  );
 }
 
 function WorkspaceScope() {
@@ -668,8 +676,15 @@ function WorkspaceScope() {
         gameId={/^\/games\/([^/]+)$/.exec(pathname)?.[1]}
       />
     );
+  const managerHome = managerLands({
+    pathname,
+    operator,
+    manager,
+    embedded,
+    teamOn: moduleOn(own.data, "team"),
+  });
   // Anyone who may open Settings, and not the Sharpener's pages, starts at the first page they may use.
-  if (pathname === "/" && !operator && !self && settingsOpen)
+  if (pathname === "/" && !operator && !managerHome && !self && settingsOpen)
     return (
       <OwnProfileRedirect
         guild={guild}
@@ -681,6 +696,7 @@ function WorkspaceScope() {
     pathname !== "/apps" &&
     !gameday &&
     !staysOnPage(pathname, settingsOpen) &&
+    !managerHome &&
     !(settingsOpen && managerPage(pathname)) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
@@ -714,6 +730,7 @@ function WorkspaceScope() {
         gameday={gamedayOnly}
       >
         {pageOpen(pathname, operator, settingsOpen) ||
+        managerHome ||
         (settingsOpen && managerPage(pathname)) ? (
           <Outlet />
         ) : (
@@ -817,7 +834,7 @@ function NavigationLink({
     return (
       <ExternalLink
         className={`nav-link ${className}`}
-        href={`${CANONICAL_ORIGIN}/apps/sharpening?guild=${guild}`}
+        href={appHref(`/apps/sharpening?guild=${guild}`)}
         onOpen={onClick}
       >
         <ScanLine size={18} aria-hidden />
