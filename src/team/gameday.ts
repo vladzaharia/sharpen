@@ -204,6 +204,8 @@ type Game = {
   roll_call_confirmed_by: string | null;
   roll_call_confirmed_at: number | null;
   gameday_revision: number;
+  rink: string;
+  locker_room: string;
 };
 
 type AttendanceRow = {

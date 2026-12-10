@@ -448,5 +448,23 @@ export const UNOFFICIAL = "unofficial";
 export const resultAction = (scored: boolean) =>
   scored ? "Edit result" : "Enter result";
 
+/** A locker room as people say it: "LR5", "Locker Room 6" and "5" read "Locker room N"; anything else stays as typed. */
+export const lockerRoomName = (raw: string) => {
+  const value = raw.trim();
+  const match =
+    /^(?:lr|locker\s*room)\s*[-#:.]?\s*(\d{1,2}|[a-z])$/i.exec(value) ??
+    /^(\d{1,2})$/.exec(value);
+  return match ? `Locker room ${(match[1] ?? "").toUpperCase()}` : value;
+};
+
+/** Where a game is played, in words: the rink, then the locker room when it is known. */
+/** Either part may be missing: a game kept on a phone from before locker rooms has none. */
+export const placeWords = (
+  rink: string | null | undefined,
+  lockerRoom: string | null | undefined,
+) =>
+  [(rink ?? "").trim(), lockerRoomName(lockerRoom ?? "")]
+    .filter(Boolean)
+    .join(" · ");
 /** The toast for a nudge that quiet hours left no time to send. */
 export const NUDGE_QUIET = "Too late to nudge";
