@@ -717,3 +717,55 @@ export const LINEUP_METHOD_INFO = [
 ] as const;
 export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+/** Subs and Find sub in Game Day. */
+export const SUBS = "Subs";
+export const FIND_SUB = "Find sub";
+export const NO_SUBS = "No subs.";
+export const NO_SUB_GAME = "No games.";
+export const ASK_ALL = "Ask all";
+export const ASK_ORDER = "Ask in order";
+export const ASK_START = "Start asking";
+export const ASK_STOP = "Stop asking";
+export const ASK_MODE_LABEL = "How to ask";
+export const ASK_ALL_GETS = "Everyone at once. The first yes takes the spot.";
+export const ASK_NOBODY = "Nobody to ask.";
+export const ASK_CLOSED = "Too close to the game to ask.";
+export const ASK_REQUESTS_OFF = "Requests off";
+export const ASK_CLASH = "Clash";
+export const SUB_NOT_SAVED = "Not saved yet";
+export const SUB_HELD = "Not saved. Your changes are waiting.";
+export const SUB_DISCARD = "Discard";
+export const SUB_UP = "Up";
+export const SUB_DOWN = "Down";
+export const SUB_SAVED_LIST = "Sub list saved";
+export const SUB_LIST_FAILED = "Couldn't save the sub list";
+export const SUB_ASK_FAILED = "Couldn't ask";
+export const SUB_TEAM_LIST = "Team subs";
+export const SUB_SERVER_LIST = "Server list";
+export const SUB_WAITLIST = "Waitlist";
+export const SUB_SEAT = { skater: "Skater", goalie: "Goalie" } as const;
+export const subMove = (name: string, way: "up" | "down") =>
+  `Move ${name} ${way}`;
+export const askOrderGets = (step: string, stops: string) =>
+  `One at a time, ${step} each. Stops ${stops}.`;
+/** How long one person has to answer: "20 minutes", "1 hour". */
+export const askStepWords = (seconds: number) => {
+  const hours = seconds / 3600;
+  if (Number.isInteger(hours))
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  const minutes = Math.round(seconds / 60);
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+};
+export const askingWho = (name: string, until: string) =>
+  `Asking ${name} until ${until}`;
+export const ASKING_EVERYONE = "Asking everyone";
+export const askedOf = (asked: number, of: number) => `Asked ${asked} of ${of}`;
+/** "Find goalie", "Find center", "Find skater": the seat a sub is wanted for. */
+export const findWho = (kind: "skater" | "goalie", position: string | null) =>
+  `Find ${(
+    kind === "goalie"
+      ? POSITION_NAMES.G
+      : position && position in POSITION_NAMES
+        ? POSITION_NAMES[position as keyof typeof POSITION_NAMES]
+        : "skater"
+  ).toLowerCase()}`;

@@ -1,0 +1,152 @@
+/* Subs and Find sub: panels of rows with dividers; the grip is the ordinal. */
+@layer features {
+  .gd-subs,
+  .gd-find {
+    inline-size: min(39rem, 100%);
+  }
+  .gd-subs .gd-panel-head h2,
+  .gd-find .gd-panel-head h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: var(--text-md, 1rem);
+  }
+  .gd-subs .gd-group,
+  .gd-find .gd-group {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+  }
+  .gd-subs-pending {
+    padding-inline-end: 0.5rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-subs-held {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding-inline: 0.85rem 0.35rem;
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-sub {
+    align-items: center;
+  }
+  .gd-grip {
+    flex: none;
+    min-inline-size: 3.25rem;
+    min-block-size: var(--control-height);
+    padding-inline: 0.85rem 0.25rem;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+    cursor: grab;
+    touch-action: none;
+  }
+  .gd-grip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .gd-sub[data-dragging] {
+    background: var(--raised);
+  }
+  .gd-sub[data-dragging] .gd-grip {
+    cursor: grabbing;
+  }
+  .gd-sub-name {
+    flex: 1;
+    min-inline-size: 0;
+    text-align: start;
+  }
+  .gd-sub:has(.gd-sub-name[aria-pressed="true"]) {
+    background: var(--raised);
+  }
+  .gd-sub-moves {
+    flex: none;
+    display: flex;
+    gap: 0.15rem;
+    padding-inline-end: 0.35rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-sub[data-moved] {
+      animation: gd-moved 900ms var(--gd-ease) both;
+    }
+  }
+  @keyframes gd-moved {
+    from {
+      background: var(--raised);
+    }
+    to {
+      background: transparent;
+    }
+  }
+  .gd-find-mode {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.5rem 0.85rem 0.75rem;
+  }
+  .gd-find-gets {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-who {
+    align-items: center;
+  }
+  .gd-who[data-off] .player-row-label {
+    color: var(--muted);
+  }
+  .gd-who-place {
+    flex: none;
+    min-inline-size: 3.25rem;
+    padding-inline-start: 0.85rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-who:not(:has(.gd-who-place)) .player-row-label {
+    padding-inline-start: 0.85rem;
+  }
+  .gd-who .gd-marks {
+    padding-inline-end: 0.5rem;
+  }
+  .gd-find-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 0.75rem 0.85rem;
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-find-closed {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-ask {
+    align-items: center;
+    padding-inline-end: 0.5rem;
+  }
+  .gd-ask[data-pending] {
+    opacity: 0.7;
+  }
+  .gd-ask-line {
+    display: grid;
+    gap: 0.1rem;
+    min-inline-size: 0;
+  }
+  .gd-ask-line small {
+    color: var(--muted);
+  }
+  .gd-ask-end {
+    flex: none;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+}

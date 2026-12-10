@@ -1,6 +1,8 @@
+import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  FIND_SUB,
   LINEUP_METHOD_INFO,
   LINEUP_METHOD_INFO_LABEL,
   LINEUP_METHOD_LABEL,
@@ -17,6 +19,7 @@ import {
   Sheet,
   toast,
 } from "../../ui";
+import { scopedSearch } from "../../workspace";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
@@ -351,6 +354,22 @@ export function Lineup(props: ScreenProps) {
           )}
           {fill && (
             <Sheet title={slotTitle(fill)} onClose={() => setFill(null)}>
+              <Link
+                className="button button--secondary"
+                to="/apps/gameday/team/$view"
+                params={{ view: "find-sub" }}
+                search={scopedSearch({}, game.guildId, {
+                  team: game.teamId,
+                  game: game.id,
+                  kind: fill.startsWith("G") ? "goalie" : "skater",
+                  position:
+                    lineup.groups
+                      .flatMap((group) => group.rows)
+                      .find((row) => row.slot === fill)?.position ?? "",
+                })}
+              >
+                {FIND_SUB}
+              </Link>
               {(() => {
                 const from = lineup.groups
                   .flatMap((group) => group.rows)
