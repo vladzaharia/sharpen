@@ -138,9 +138,18 @@ export function Alert({
     >
       <span className="gd-alert-text">
         <strong>{title}</strong>
-        {(dealt || taken) && (
-          <small>{dealt ? "Dealt with" : `${claim?.by} is on it`}</small>
-        )}
+        {/* The line is always there, so claiming or dealing with an alert never changes its height. */}
+        <small>
+          {dealt || taken ? (
+            dealt ? (
+              "Dealt with"
+            ) : (
+              `${claim?.by} is on it`
+            )
+          ) : (
+            <span aria-hidden="true">{"\u00a0"}</span>
+          )}
+        </small>
       </span>
       <span className="gd-alert-actions">
         {fixes.map((fix) => (

@@ -1,5 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import { HOME_BASE } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { clock, dayLabel } from "../../team/format";
 import { Button, Empty, Failure, Pending } from "../../ui";
@@ -34,7 +35,7 @@ export function ToApps() {
       to="/apps"
       search={scopedSearch(search, guild, { from: "app" })}
     >
-      Apps
+      {HOME_BASE}
     </Link>
   );
 }

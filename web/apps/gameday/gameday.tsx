@@ -40,6 +40,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { useOfflineQueue } from "../queue";
 import { MAX_AGE, type QueueStore } from "../queue-store";
 import { After } from "./after";
+import { type Anyway, AnywayDialog, anywayOf } from "./anyway";
 import { useToday } from "./data";
 import type { ScreenProps } from "./frame";
 import { todayKey } from "./game-actions";
@@ -186,6 +187,8 @@ function TeamView({ view }: { view: string }) {
         retry={() => void list.refetch()}
       />,
     );
+  if (list.data && !team)
+    return frame(<Empty action={<ToHome />}>No teams.</Empty>);
   if (!View || !list.data || !team) return frame(<Pending />);
   return frame(
     <View team={team} guild={guild} today={list.data} />,
@@ -258,6 +261,7 @@ function GameScreen({ id }: { id: string }) {
     [navigate],
   );
   const [held, setHeld] = useState<Held | null>(null);
+  const [anyway, setAnyway] = useState<Anyway | null>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   /** Rows in conflict; read by the sender before every op. */
   const conflicted = useRef(new Set<string>());
@@ -341,8 +345,10 @@ function GameScreen({ id }: { id: string }) {
         if (payload.action.startsWith("game-"))
           void client.invalidateQueries({ queryKey: todayKey(guild) });
       },
-      onDrop(_op, error) {
-        toast_error((error as Error).message);
+      onDrop(op, error) {
+        const ask = anywayOf(op.payload as Payload, error);
+        if (ask) setAnyway(ask);
+        else toast_error((error as Error).message);
       },
       onHold(_op, error) {
         stuck.current = true;
@@ -461,14 +467,22 @@ function GameScreen({ id }: { id: string }) {
 
   /** Rebuild, Publish and Update go out in turn behind every change queued before them. */
   const sendInOrder = useCallback(
-    async (payload: RosterPayload | GamePayload) =>
-      queue.send(
-        stampMark(
-          payload,
-          client.getQueryData<Game>(gameKey(guild, payload.gameId)),
-          queue.ops(),
-        ),
-      ),
+    async (payload: RosterPayload | GamePayload) => {
+      try {
+        return await queue.send(
+          stampMark(
+            payload,
+            client.getQueryData<Game>(gameKey(guild, payload.gameId)),
+            queue.ops(),
+          ),
+        );
+      } catch (error) {
+        const ask = anywayOf(payload as Payload, error);
+        if (!ask) throw error;
+        setAnyway(ask);
+        return undefined;
+      }
+    },
     [client, guild, queue],
   );
 
@@ -533,6 +547,16 @@ function GameScreen({ id }: { id: string }) {
   return (
     <>
       <Screen {...props} />
+      {anyway && (
+        <AnywayDialog
+          ask={anyway}
+          onClose={() => setAnyway(null)}
+          onConfirm={(payload) => {
+            setAnyway(null);
+            void send(payload);
+          }}
+        />
+      )}
       {discarding && (
         <ConfirmDialog
           title={`Discard ${plural(count, "change")}`}

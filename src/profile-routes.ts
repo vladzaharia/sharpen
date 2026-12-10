@@ -42,10 +42,16 @@ import type { Workshop } from "./workshop";
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
 /** Every Game Day refusal: a sentence for a person and the code a client queue branches on. */
-const gamedayRefusal = (error: string, code: RefusalCode, field?: string) =>
-  Response.json(field ? { error, code, field } : { error, code }, {
-    status: REFUSAL_STATUS[code],
-  });
+const gamedayRefusal = (
+  error: string,
+  code: RefusalCode,
+  field?: string,
+  detail?: object,
+) =>
+  Response.json(
+    { error, code, ...(field ? { field } : {}), ...(detail ?? {}) },
+    { status: REFUSAL_STATUS[code] },
+  );
 /** The league logo bytes by hash, from whichever league provider holds them. */
 async function leagueImage(env: Env, hash: string) {
   if (!hash) return null;
@@ -454,7 +460,8 @@ export async function profileRoute(
     // further branches here; each Workshop method opens its team through gamedayTeam.
     if (
       url.pathname === "/api/gameday/home" ||
-      url.pathname === "/api/gameday/players"
+      url.pathname === "/api/gameday/players" ||
+      url.pathname === "/api/gameday/discipline"
     ) {
       const off = await workshop.teamRefusal();
       if (off) return gamedayRefusal(off, "teams-off");
@@ -462,7 +469,9 @@ export async function profileRoute(
       const read =
         url.pathname === "/api/gameday/home"
           ? await workshop.gamedayHome(auth.actor, team)
-          : await workshop.gamedayPlayers(auth.actor, team);
+          : url.pathname === "/api/gameday/discipline"
+            ? await workshop.gamedayDiscipline(auth.actor, team)
+            : await workshop.gamedayPlayers(auth.actor, team);
       if (read.code) return gamedayRefusal(read.error, read.code);
       return Response.json({
         ...read.view,
@@ -760,7 +769,12 @@ export async function profileRoute(
   if (url.pathname === "/api/gameday/action") {
     const outcome = await workshop.submitGameday(auth.actor, payload);
     if ("error" in outcome)
-      return gamedayRefusal(outcome.error, outcome.code, outcome.field);
+      return gamedayRefusal(
+        outcome.error,
+        outcome.code,
+        outcome.field,
+        outcome.detail,
+      );
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/team/action") {

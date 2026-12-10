@@ -138,6 +138,10 @@ export const POST_FAILED = "Discord kept failing. Repost to try again.";
 /** The error recorded for a post whose message a moderator deleted. */
 export const POST_DELETED = "Announcement was deleted.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
+/** The reasons Discord refused a post for good. */
+export const POST_DENIED = "Discord denied access to the channel.";
+export const POST_NO_CHANNEL = "Discord channel not found.";
+export const POST_REJECTED = "Discord rejected the post.";
 
 /** Settings live on the dashboard: the private answer to an old settings control, and its link. */
 export const SETTINGS_ON_DASHBOARD = "Settings are on the dashboard";
@@ -377,6 +381,8 @@ export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
+/** A web request that does not match what the server expects. */
+export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
@@ -464,6 +470,11 @@ export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
+/** Skater or goalie on a drop-in: the two selects, the web toggle and the going line. */
+export const SKATER = "Skater";
+export const GOALIE = "Goalie";
+export const goalieList = (mentions: string, count: number) =>
+  `${count === 1 ? "goalie" : "goalies"} ${mentions}`;
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
 export const NO_AREA_NO_POSTS = "Nothing posts without an area";
@@ -533,6 +544,11 @@ export const PENALTY_CLASS_NAMES = {
 /** The two answers to a difference between the league's penalties and a person's. */
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
+/** What a league change is about, by its kind (a Captain or Alternate decides these two). */
+export const LEAGUE_CHANGE_WHAT = {
+  result: "Result",
+  sheet: "Game sheet",
+} as const;
 
 /** Discipline words, shared by the Team page and the web profile. */
 export const THREE_PENALTY_GAMES = "3-penalty games";
@@ -573,3 +589,35 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+/** The launcher: where a person picks an app. */
+export const HOME_BASE = "Home base";
+
+/** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
+export const PUBLISH_ANYWAY = "Publish anyway";
+export const PUBLISH_ANYWAY_ASK = "Publish anyway?";
+export const ANSWER_IN_ANYWAY = "In anyway";
+export const ANSWER_IN_ANYWAY_ASK = "Answer in anyway?";
+export const ISSUES_CHANGED = "Issues changed";
+export const APPLY_ANYWAY = "Move in anyway";
+
+/** One hard issue in words, for the name it concerns: "Lee is suspended · game 1 of 2". Soft issues have no line here. */
+export function issueWords(
+  issue: {
+    kind: string;
+    game?: number;
+    of?: number | null;
+    count?: number;
+    minimum?: number;
+  },
+  name: string,
+): string | null {
+  if (issue.kind === "suspended")
+    return `${name} is suspended · ${
+      issue.of == null
+        ? "until the league rules"
+        : `game ${issue.game ?? 1} of ${issue.of}`
+    }`;
+  if (issue.kind === "below-start")
+    return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
+  return null;
+}

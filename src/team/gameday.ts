@@ -1,7 +1,13 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
+import { shownAnswers } from "./availability";
 import { recountGame } from "./discipline";
+import {
+  leagueChanges,
+  postView,
+  suspendedPeople,
+} from "./gameday-captain-view";
 import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
@@ -45,6 +51,10 @@ type Sql = Pick<SqlStorage, "exec">;
  *   game-cancel             {}
  *   game-restore            {}
  *   game-nudge              {}                          message the players who have not answered
+ *   post-retry              {key?}                      send a failed post again (key defaults to the first failed one)
+ *   league-decide           {id, decision: apply | keep, target?}   answer a league change (the snapshot's `leagueChanges`)
+ *   susp-game-mark          {personId, state: served | not-served | league-decides, expectedVersion}   a suspended player's game
+ *   susp-appeal             {teamId, id, date?, expectedVersion}   no gameId: record the appeal sent for a suspension
  * The game actions call the functions the dashboard's game forms call (`addGame`, `editGame`,
  * `cancelGame`, `restoreGame`) with the caller's rank on the game's team and the manager flag, so
  * the rules and refusals are the same and only a Captain or Alternate of that team, or a manager or
@@ -139,6 +149,30 @@ type Sql = Pick<SqlStorage, "exec">;
  * application/json, is the 403 stale-page refusal above, before the body is read.
  * A JSON body that cannot be read is 400 bad-input.
  *
+ * GD1b: the four actions above call the dashboard's functions (`retryGamePost`, `decideReview`,
+ * `applyDisciplineAction`) as a Captain of the team (a manager acting for the team gets what a Captain
+ * gets, no more) and are replayed by `opId` like the rest. Refusals are the existing ones: a post that is
+ * still being tried is bad-input, a change already decided is bad-input "Already decided.", a mark or an appeal
+ * on a suspension written meanwhile is bad-input "This game changed. Reload and try again." or "This suspension
+ * changed. Reload and try again." (no version named). league-decide takes only a result or a game sheet change:
+ * any other id or kind is bad-input "Change not found.". `current`: post-retry {gameId, key};
+ * league-decide {reviewId, decision, gameId} (gameId is the game that stands: a merge drops this one);
+ * susp-game-mark {gameId, personId, state, version}; susp-appeal {id, version, appealSentOn} with revision 0
+ * (an appeal belongs to a suspension, not a game). Adding, editing, lifting and restoring a suspension, and
+ * the dashboard's wider powers, stay with managers.
+ * The game snapshot gains `post: {failed, reason, retryable}`, `leagueChanges: [{id, kind, what, league, ours,
+ * choices: [{decision, label, target}]}]` and `people[].suspended` (an active suspension a Captain of the team
+ * may know of; no more). `post` is the game's first post that stopped for good (reason in words, null unless
+ * failed). `retryable` false (the game is called off) means show it as failed with no Retry: post-retry would
+ * refuse. A failed post clears from `post` when a newer post of the game has been sent, when the game has ended
+ * (all but the result post), or when a retry sends it. GD5: the alert is `post.failed`; show Retry only when
+ * `post.retryable`. The game's revision moves when a post stops for good, when a post is sent, when a league sync
+ * raises or closes a change, and when one is answered from any surface; `people[].suspended` is read at each
+ * snapshot, but a suspension written on another surface, and the game ending, do not move the revision: they show at the next change or the next read without `since`.
+ *   GET  /api/gameday/discipline?team   the team's open suspensions; per player the team's own games that can
+ *     count (`matches`, empty for a suspension that arose on another of the caller's teams), `served` and
+ *     `remaining` (the person's, across teams), `canMark` and `canAppeal` (gameday-captain.ts)
+ *
  * Snapshot fields added by T24 (additive; none renamed): team.minDressed; roster.slots[].rankUsed
  * and vacatedBy (a person id: who left the place); roster.staged (players whose spot differs from
  * the published lineup); roster.published {at, by (name), slots: [{slot, personId}], open: slot[]}
@@ -192,15 +226,25 @@ export const REFUSAL_STATUS = {
   "unknown-action": 400,
   "bad-input": 400,
   "not-on-roster": 409,
+  /** A publish or an answer-for over issues the caller has not acknowledged: the body carries `issues` and `hash`. */
+  issues: 409,
 } as const;
 export type RefusalCode = keyof typeof REFUSAL_STATUS;
 
 /** A refusal a client queue can classify by `code` (see the contract above). */
 export class GamedayRefusal extends InputError {
   code: RefusalCode;
-  constructor(message: string, code: RefusalCode, field?: string) {
+  /** Sent with the refusal beside the sentence: for `issues`, what to show and the hash to send back. */
+  detail?: object;
+  constructor(
+    message: string,
+    code: RefusalCode,
+    field?: string,
+    detail?: object,
+  ) {
     super(message, field);
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -263,6 +307,7 @@ type Game = {
   team_id: string;
   status: string;
   starts_at: number;
+  ends_at: number;
   archived_at: number | null;
   roll_call_confirmed_by: string | null;
   roll_call_confirmed_at: number | null;
@@ -330,6 +375,13 @@ export const revisionOf = (sql: Sql, gameId: string) =>
       gameId,
     )
     .one().gameday_revision;
+
+/** Moves a game's revision, for a change no trigger sees (a post that stopped, a league change raised or answered), so a device polling it reads the change. */
+export const touchGame = (sql: Sql, gameId: string) =>
+  sql.exec(
+    "UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = ?",
+    gameId,
+  );
 
 /** The game an id names, following the redirect a merge left when the id was absorbed into another game. */
 export function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
@@ -567,12 +619,14 @@ function lineupPeople(sql: Sql, gameId: string): string[] {
     return roster.slots.flatMap((s) =>
       s.personId && slotKind(s.slot) !== "scratch" ? [s.personId] : [],
     );
-  return sql
-    .exec<{ person_id: string }>(
-      "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' AND reconfirm = 0 ORDER BY first_set_at, person_id",
-      gameId,
+  // The In names the card shows: a suspended player's In counts Out there, so no one is marked Here for it.
+  return shownAnswers(sql, gameId)
+    .filter((row) => row.status === "in" && row.reconfirm === 0)
+    .sort(
+      (a, b) =>
+        a.first_set_at - b.first_set_at ||
+        a.person_id.localeCompare(b.person_id),
     )
-    .toArray()
     .map((row) => row.person_id);
 }
 
@@ -982,6 +1036,7 @@ export function gamedaySnapshot(
     )
     .toArray()[0];
   const ids = gamePeople(sql, game);
+  const suspended = suspendedPeople(sql, ids, game.team_id);
   const people = ids
     .map(
       (id) =>
@@ -1003,6 +1058,7 @@ export function gamedaySnapshot(
       name: row.name,
       number: row.number,
       discordId: row.discord_id,
+      suspended: suspended.has(row.id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);
@@ -1105,6 +1161,12 @@ export function gamedaySnapshot(
     mvp: award && awardView(sql, award),
     alerts: alertViews(sql, gameId, roster),
     penalties: penaltyView(sql, gameId),
+    post: (({ failed, reason, retryable }) => ({
+      failed,
+      reason,
+      retryable,
+    }))(postView(sql, game, now)),
+    leagueChanges: leagueChanges(sql, gameId),
     revision: game.gameday_revision,
   };
 }

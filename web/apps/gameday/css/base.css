@@ -458,8 +458,6 @@
     }
     .gd-main {
       grid-area: main;
-    }
-    .gd-frame[data-aside] > .gd-main {
       inline-size: 100%;
       justify-self: stretch;
     }

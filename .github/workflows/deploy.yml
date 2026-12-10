@@ -18,21 +18,12 @@ jobs:
     permissions:
       contents: read
 
-  deploy-off:
-    if: github.event_name == 'push' && vars.DEPLOY_ENABLED != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions: {}
-    steps:
-      - run: |
-          echo "Deploy is off: set the production secrets, then the DEPLOY_ENABLED variable" | tee -a "$GITHUB_STEP_SUMMARY"
-
   deploy:
     needs: checks
-    # A push deploys only after its checks pass, and only once DEPLOY_ENABLED is 'true'. A manual run redeploys a commit that already passed them on main.
+    # A push deploys only after its checks pass. A manual run redeploys a commit that already passed them on main.
     if: >-
       always() && github.repository == 'vladzaharia/sharpen' &&
-      ((github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true' && needs.checks.result == 'success') ||
+      ((github.event_name == 'push' && needs.checks.result == 'success') ||
        (github.event_name == 'workflow_dispatch' && needs.checks.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -98,7 +89,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - id: current
-        name: Still the head of main
+        name: Newer than what is live
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -106,13 +97,27 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
           set -euo pipefail
-          # Deploys queue one at a time, but their checks finish in any order. A push deploys only if no newer commit is on main.
-          head=$(gh api "repos/$REPO/commits/main" --jq .sha)
-          if [ "$EVENT" = push ] && [ "$head" != "$SHA" ]; then
-            echo "Skipped \`${SHA:0:12}\`: newer commit \`${head:0:12}\` on main supersedes it." | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-          else
+          if [ "$EVENT" != push ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Deploys queue one at a time and their checks finish in any order. A push deploys only a commit newer than the live one, so it never rolls the site back.
+          live=$(curl -fsS --max-time 20 https://sharpen.here/health | node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => { try { const c = JSON.parse(s).commit; console.log(typeof c === "string" ? c : ""); } catch { console.log(""); } })' || true)
+          [[ "$live" =~ ^[0-9a-f]{40}$ ]] || live=
+          status=
+          if [ -n "$live" ]; then
+            status=$(gh api "repos/$REPO/compare/$live...$SHA" --jq .status 2>/dev/null || true)
+          fi
+          head=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          decision=$(node scripts/deploy-decision.ts "$live" "$SHA" "$status" "$head")
+          verdict=$(head -n 1 <<<"$decision")
+          reason=$(tail -n +2 <<<"$decision")
+          if [ "$verdict" = deploy ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "$reason"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped: $reason" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: npm run deploy
         if: steps.current.outputs.deploy == 'true'

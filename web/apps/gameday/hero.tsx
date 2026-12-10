@@ -54,9 +54,9 @@ export function Hero({ game }: { game: Game }) {
   const team = (name: string, logoUrl?: string | null) => ({ name, logoUrl });
   return (
     <GameHero
-      left={team(game.team?.name ?? "Home", game.team?.logo)}
+      left={team(game.team?.name ?? "", game.team?.logo)}
       right={team(
-        game.opponent ? String(game.opponent) : "Away",
+        game.opponent ? String(game.opponent) : "",
         game.opponentLogo,
       )}
       top={{ text: relativeDay(game, now) }}

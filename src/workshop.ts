@@ -28,9 +28,13 @@ import {
   OPEN_TEAMS,
   PASSES,
   POST_DELETED,
+  POST_DENIED,
   POST_FAILED,
+  POST_NO_CHANNEL,
+  POST_REJECTED,
   pairs,
   passesPerBlade,
+  REQUEST_OUT_OF_DATE,
   SCHEDULE_REFUSED,
   SERVER_PAUSED,
   SERVER_PAUSED_OPEN,
@@ -269,6 +273,8 @@ import { ownDiscipline } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
 import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
+import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
+import "./team/suspension-refresh";
 import {
   applyGamedayOp,
   type GamedayLinks,
@@ -278,7 +284,13 @@ import {
   gamedayToday,
   type OpResult,
   type RefusalCode,
+  touchGame,
 } from "./team/gameday";
+import {
+  applyCaptainOp,
+  gamedayDiscipline,
+  isCaptainAction,
+} from "./team/gameday-captain";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
@@ -1322,7 +1334,7 @@ export class Workshop extends DurableObject<Env> {
         typeof payload.requestId !== "string" ||
         !/^[a-f\d-]{36}$/i.test(payload.requestId)
       )
-        throw new InputError("This request is out of date.");
+        throw new InputError(REQUEST_OUT_OF_DATE);
       const result = runMutation(
         this.ctx.storage,
         "mutations",
@@ -1357,7 +1369,7 @@ export class Workshop extends DurableObject<Env> {
         typeof payload.requestId !== "string" ||
         !/^[a-f\d-]{36}$/i.test(payload.requestId)
       )
-        throw new InputError("This request is out of date.");
+        throw new InputError(REQUEST_OUT_OF_DATE);
       const result = runMutation(
         this.ctx.storage,
         "mutations",
@@ -1555,6 +1567,16 @@ export class Workshop extends DurableObject<Env> {
       gamedayPlayers(this.ctx.storage.sql, caller, team, this.settings()),
     );
   }
+  /** `/api/gameday/discipline`: one team's open suspensions and what its Captain may do about them. */
+  async gamedayDiscipline(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayDiscipline(
+        { ...caller, zone, core: this.leagueCore() },
+        team,
+        now,
+      ),
+    );
+  }
   /**
    * `/api/gameday/action`: one Game Day op, replayed by `opId`. Rank is read
    * inside the transaction, so an op queued before a demotion is refused.
@@ -1563,7 +1585,8 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     payload: Record<string, unknown>,
   ): Promise<
-    { error: string; code: RefusalCode; field?: string } | { result: OpResult }
+    | { error: string; code: RefusalCode; field?: string; detail?: object }
+    | { result: OpResult }
   > {
     try {
       this.pauseRefusal();
@@ -1576,6 +1599,18 @@ export class Workshop extends DurableObject<Env> {
         const now = Math.floor(Date.now() / 1000);
         if (isGameAction(payload.action))
           return applyGameOp(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              manager: who.access.manager,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            payload,
+          );
+        if (isCaptainAction(payload.action))
+          return applyCaptainOp(
             {
               discordId: actor.id,
               rank: who.rank,
@@ -1634,9 +1669,12 @@ export class Workshop extends DurableObject<Env> {
       return { result };
     } catch (error) {
       if (error instanceof GamedayRefusal)
-        return error.field
-          ? { error: error.message, code: error.code, field: error.field }
-          : { error: error.message, code: error.code };
+        return {
+          error: error.message,
+          code: error.code,
+          ...(error.field ? { field: error.field } : {}),
+          ...(error.detail ? { detail: error.detail } : {}),
+        };
       throw error;
     }
   }
@@ -1792,7 +1830,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      throw new InputError("This request is out of date.");
+      throw new InputError(REQUEST_OUT_OF_DATE);
     const action = String(payload.action);
     const key = `team:${actor.id}:${payload.requestId}`;
     // Sync Now needs the day's league counts, read before the transaction; a replay never asks.
@@ -1941,6 +1979,12 @@ export class Workshop extends DurableObject<Env> {
           },
           payload,
         );
+      } else if (isApprovalAction(action)) {
+        extra = applyApprovalAction(
+          { sql, who, now },
+          action as "approval-set" | "approval-clear",
+          payload,
+        );
       } else if (isPlayerAction(action)) {
         seedRules(this.ctx.storage);
         const { claimOutcomes, ...rest } = applyPlayerAction(
@@ -1966,7 +2010,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      throw new InputError("This request is out of date.");
+      throw new InputError(REQUEST_OUT_OF_DATE);
     await this.syncEquipment(this.serverId());
     const result = this.ctx.storage.transactionSync(() => {
       this.profiles.ensure(actor);
@@ -5847,7 +5891,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      return { error: "This request is out of date." };
+      return { error: REQUEST_OUT_OF_DATE };
     try {
       return {
         result: runMutation(
@@ -5999,9 +6043,18 @@ export class Workshop extends DurableObject<Env> {
       rinkId: string;
       key: string;
       going: boolean;
+      as?: "skater" | "goalie";
     },
   ): Promise<
-    { error: string } | { result: { going: string[]; mine: boolean } }
+    | { error: string }
+    | {
+        result: {
+          going: string[];
+          goalies: string[];
+          mine: boolean;
+          as: "skater" | "goalie" | null;
+        };
+      }
   > {
     // A paused server refuses before it reads the request.
     if (this.suspended()) return { error: `${SERVER_PAUSED}.` };
@@ -6009,13 +6062,16 @@ export class Workshop extends DurableObject<Env> {
       typeof payload?.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      return { error: "This request is out of date." };
+      return { error: REQUEST_OUT_OF_DATE };
     const sent = [
       payload.kind,
       payload.monday,
       payload.rinkId,
       payload.key,
       payload.going === true,
+      ...(payload.kind === "drop-in" && payload.going === true
+        ? [payload.as]
+        : []),
     ].join("|");
     try {
       const stored = runMutation(
@@ -6036,10 +6092,16 @@ export class Workshop extends DurableObject<Env> {
         },
       );
       // The same request id with other values is not the request that was answered.
-      if (stored.sent !== sent)
-        return { error: "This request is out of date." };
+      if (stored.sent !== sent) return { error: REQUEST_OUT_OF_DATE };
       await this.schedule();
-      return { result: { going: stored.going, mine: stored.mine } };
+      return {
+        result: {
+          going: stored.going,
+          goalies: stored.goalies,
+          mine: stored.mine,
+          as: stored.as,
+        },
+      };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };
       throw error;
@@ -6067,7 +6129,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      return { error: "This request is out of date." };
+      return { error: REQUEST_OUT_OF_DATE };
     try {
       const result = runMutation(
         this.ctx.storage,
@@ -6430,7 +6492,7 @@ export class Workshop extends DurableObject<Env> {
       typeof payload.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
-      throw new InputError("This request is out of date.");
+      throw new InputError(REQUEST_OUT_OF_DATE);
     const replay =
       this.ctx.storage.sql
         .exec("SELECT id FROM mutations WHERE id = ?", payload.requestId)
@@ -7782,6 +7844,7 @@ export class Workshop extends DurableObject<Env> {
           post.id,
           post.channel_id,
         ).rowsWritten;
+        if (wrote) this.touchGameOfPost(post);
         if (!wrote) {
           // The post moved to another channel while this message was on its way: the message
           // does not belong to it. Record it in this same step; the alarm takes it down, and
@@ -7843,14 +7906,15 @@ export class Workshop extends DurableObject<Env> {
           !(error instanceof DiscordError) || !permanent
             ? POST_FAILED
             : error.status === 403
-              ? "Discord denied access to the channel."
+              ? POST_DENIED
               : error.status === 404
                 ? post.message_id
                   ? POST_DELETED
-                  : "Discord channel not found."
-                : "Discord rejected the post.",
+                  : POST_NO_CHANNEL
+                : POST_REJECTED,
           post.id,
         );
+        this.touchGameOfPost(post);
         console.error(
           JSON.stringify({
             event: "post_unavailable",
@@ -7898,6 +7962,17 @@ export class Workshop extends DurableObject<Env> {
         );
       }
     }
+  }
+  /** A game's post stopped or was sent: the game's Game Day revision moves with it, in the same step as the post's own write. */
+  private touchGameOfPost(post: Pick<Post, "module" | "id">) {
+    if (post.module !== "team" || !post.id.startsWith("game:")) return;
+    const game = this.ctx.storage.sql
+      .exec<{ subject: string | null }>(
+        "SELECT subject FROM posts WHERE id = ?",
+        post.id,
+      )
+      .toArray()[0]?.subject;
+    if (game) touchGame(this.ctx.storage.sql, game);
   }
   private discordHold(): number {
     return this.ctx.storage.kv.get<number>("discord-hold") ?? 0;

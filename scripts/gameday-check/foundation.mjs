@@ -167,20 +167,13 @@ export async function run(h, size) {
     ["/team/nope", "Page not found."],
   ]) {
     const t = await open(size);
-    if (path.startsWith("/team/")) {
-      // The server's page list does not know a view's address yet, so the view is reached from Home, as a link would.
-      await t.page.goto(url());
-      await t.page.getByRole("link", { name: /Wolves/ }).waitFor();
-      await t.page.evaluate(
-        (to) => {
-          history.pushState({}, "", to);
-          dispatchEvent(new PopStateEvent("popstate"));
-        },
-        url(path).replace(origin, ""),
-      );
-    } else await t.page.goto(url(path));
+    await t.page.goto(url(path));
+
     await t.page.getByText(text).waitFor();
-    assert.equal(await t.page.getByRole("link", { name: "Apps" }).count(), 0);
+    assert.equal(
+      await t.page.getByRole("link", { name: "Home base" }).count(),
+      0,
+    );
     await shot(t, `state-${path.split("/").pop()}`);
     await t.page.getByRole("link", { name: "Back to Home" }).click();
     await t.page.waitForURL(url());
