@@ -70,13 +70,12 @@ type Call = { method: string; url: string; body: Record<string, unknown> };
 const calls: Call[] = [];
 const patches = () => calls.filter((c) => c.method === "PATCH");
 const pass = async () => {
-  for (let i = 0; i < 2; i++) {
-    await runInDurableObject(workshop(), (_instance, state) =>
-      state.storage.setAlarm(Date.now()),
-    );
-    await runDurableObjectAlarm(workshop());
-  }
+  for (let i = 0; i < 2; i++) await runDurableObjectAlarm(workshop());
 };
+const alarm = () =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.getAlarm(),
+  );
 const sql = <T>(run: (db: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_instance, state) => run(state.storage.sql));
 const rows = () =>
@@ -130,7 +129,12 @@ beforeEach(async () => {
     );
   });
   await verifyStored();
-  await pass();
+  for (let i = 0; i < 2; i++) {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
+    await runDurableObjectAlarm(workshop());
+  }
   calls.length = 0;
 });
 
@@ -199,6 +203,17 @@ describe("icePick", () => {
     await evictDurableObject(workshop());
     expect(await pick(MAYA, drop(), true, { requestId: id })).toEqual(first);
     expect(await rows()).toHaveLength(1);
+  });
+
+  it("sets the alarm itself, so the arena message is edited", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.deleteAlarm(),
+    );
+    await pick(MAYA, drop(), true);
+    expect(await alarm()).not.toBeNull();
+    await pass();
+    expect(patches()).toHaveLength(1);
+    expect(JSON.stringify(patches()[0]?.body)).toContain(`<@${MAYA}>`);
   });
 
   it("edits the arena message once per real change", async () => {
@@ -288,6 +303,45 @@ describe("icePick", () => {
     expect((await pick(MAYA, stick(), true)) as object).toHaveProperty(
       "result",
     );
+  });
+
+  it("refuses while the server is paused", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("suspended", true),
+    );
+    const answer = await pick(MAYA, drop(), true);
+    expect(answer).toHaveProperty("error");
+    expect(await rows()).toEqual([]);
+  });
+
+  it("refuses the same request id with other values", async () => {
+    const id = requestId();
+    const first = await pick(MAYA, drop(), true, { requestId: id });
+    expect(first).toHaveProperty("result");
+    expect(await pick(MAYA, drop(), false, { requestId: id })).toEqual({
+      error: "This request is out of date.",
+    });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("toggled from the web and from Discord in turn, edits Discord once per real change", async () => {
+    const key = sessionKey(drop());
+    const discord = (values: string[]) =>
+      workshop().handle(press(PICK, MAYA, values));
+    const step = async (run: () => Promise<unknown>, edits: number) => {
+      calls.length = 0;
+      await run();
+      await pass();
+      expect(patches()).toHaveLength(edits);
+    };
+    await step(() => pick(MAYA, drop(), true), 1);
+    await step(() => discord([key]), 0);
+    await step(() => pick(MAYA, drop(), true), 0);
+    await step(() => discord([]), 1);
+    await step(() => pick(MAYA, drop(), false), 0);
+    await step(() => pick(MAYA, drop(), true), 1);
+    await step(() => pick(MAYA, drop(), false), 1);
+    expect(await rows()).toEqual([]);
   });
 
   it("refuses while Ice times are off, and a stale request id", async () => {

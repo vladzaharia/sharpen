@@ -5831,21 +5831,36 @@ export class Workshop extends DurableObject<Env> {
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
       return { error: "This request is out of date." };
+    const sent = [
+      payload.kind,
+      payload.monday,
+      payload.rinkId,
+      payload.key,
+      payload.going === true,
+    ].join("|");
     try {
-      return {
-        result: runMutation(
-          this.ctx.storage,
-          "mutations",
-          `ice-pick:${actor.id}:${payload.requestId}`,
-          () =>
-            pickIce(
+      const stored = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `ice-pick:${actor.id}:${payload.requestId}`,
+        () => {
+          this.writeRefusal("ice-pick");
+          return {
+            sent,
+            ...pickIce(
               this.leagueCore(),
               actor.id,
               { ...payload, going: payload.going === true },
               Date.now(),
             ),
-        ),
-      };
+          };
+        },
+      );
+      // The same request id with other values is not the request that was answered.
+      if (stored.sent !== sent)
+        return { error: "This request is out of date." };
+      await this.schedule();
+      return { result: { going: stored.going, mine: stored.mine } };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };
       throw error;

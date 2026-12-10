@@ -1,8 +1,14 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { GOING_EXPIRED, GOING_NOT_OFFERED, MODULE_OFF } from "../copy";
+import {
+  GOING_EXPIRED,
+  GOING_NO_SESSIONS,
+  GOING_NOT_OFFERED,
+  GOING_WEEK_ENDED,
+  SCHEDULE_NOT_AVAILABLE,
+} from "../copy";
 import type { Core } from "../core/module";
-import { moduleOn, modulesOf } from "../core/module-registry";
 import { InputError } from "../errors";
+import { PACKS } from "./packs";
 import { arenaWeekOf, goingFor, syncArenaPosts } from "./posts";
 import {
   type ArenaWeek,
@@ -12,7 +18,7 @@ import {
   spotsLabel,
 } from "./render";
 import { kindChannel, spSettings } from "./settings";
-import { localDate } from "./time";
+import { localDate, weekBounds } from "./time";
 import {
   SESSION_KINDS,
   type Session,
@@ -155,6 +161,43 @@ export function setPicks(
   return true;
 }
 
+const isMonday = (date: string) => {
+  try {
+    return (
+      Temporal.PlainDate.from(date, { overflow: "reject" }).dayOfWeek === 1
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** What a going control may act on: the arena's week and its sessions on offer, or the words that refuse it
+ *  (`rinkId` only when the rink is the pack's). Shared by the Discord controls and the web. */
+export type GoingGate =
+  | { week: ArenaWeek; options: SessionOption[] }
+  | { refusal: string; rinkId?: string };
+export function goingGate(
+  core: Core,
+  monday: string,
+  rinkId: string,
+  kind: SessionKind,
+  now: number,
+): GoingGate {
+  const area = spSettings(core.storage.sql).area;
+  const pack = area ? PACKS[area] : undefined;
+  const known = pack?.rinks.some((r) => r.id === rinkId);
+  if (!pack || !known || !isMonday(monday) || !kindChannel(core, kind))
+    return { refusal: GOING_EXPIRED, rinkId: known ? rinkId : undefined };
+  if (now >= weekBounds(monday, pack.timeZone).end * 1000)
+    return { refusal: GOING_WEEK_ENDED, rinkId };
+  const week = arenaWeekOf(core, pack.id, monday, rinkId, now, kind);
+  if (!week || !loaded(week))
+    return { refusal: SCHEDULE_NOT_AVAILABLE, rinkId };
+  const options = arenaOptions(week, now);
+  if (!options.length) return { refusal: GOING_NO_SESSIONS, rinkId };
+  return { week, options };
+}
+
 export type IcePick = {
   kind: SessionKind;
   monday: string;
@@ -164,23 +207,20 @@ export type IcePick = {
 };
 
 /** The web's I'm going: marks one session picked or not for the member, through setPicks, so the arena's Discord message follows.
- *  InputError with the module-off message while Ice times are off, and the expired message when the kind has no channel or
- *  the session is not on offer (started, unknown, or in a group that is off). Caller's transaction; returns the session's going list. */
+ *  InputError with the gate's words, or the expired message when the session is not on offer (started, unknown, or in a
+ *  group that is off). Caller's transaction, after the pause and module checks; returns the session's going list. */
 export function icePick(
   core: Core,
   userId: string,
   pick: IcePick,
   now: number,
 ): { going: string[]; mine: boolean } {
-  if (!moduleOn(modulesOf(core.storage), "stick-puck"))
-    throw new InputError(MODULE_OFF["stick-puck"]);
   const { kind, monday, rinkId, key } = pick;
-  if (
-    !SESSION_KINDS.includes(kind) ||
-    typeof key !== "string" ||
-    !kindChannel(core, kind) ||
-    !offeredKeys(core, monday, rinkId, kind, now).includes(key)
-  )
+  if (!SESSION_KINDS.includes(kind) || typeof key !== "string")
+    throw new InputError(GOING_EXPIRED);
+  const gate = goingGate(core, monday, rinkId, kind, now);
+  if ("refusal" in gate) throw new InputError(gate.refusal);
+  if (!gate.options.some((o) => o.key === key))
     throw new InputError(GOING_EXPIRED);
   setPicks(
     core,
