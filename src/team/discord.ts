@@ -85,7 +85,9 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     if (["use-sheet", "keep-mine"].includes(context.target.action ?? ""))
       return alertSheet(context);
     if (
-      ["apply", "add-spare", "keep-off"].includes(context.target.action ?? "")
+      ["apply", "apply-anyway", "add-spare", "keep-off"].includes(
+        context.target.action ?? "",
+      )
     )
       return alertLate(context);
     if (context.target.action !== "sync") throw unknownControl();

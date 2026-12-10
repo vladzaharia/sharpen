@@ -42,10 +42,16 @@ import type { Workshop } from "./workshop";
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
 /** Every Game Day refusal: a sentence for a person and the code a client queue branches on. */
-const gamedayRefusal = (error: string, code: RefusalCode, field?: string) =>
-  Response.json(field ? { error, code, field } : { error, code }, {
-    status: REFUSAL_STATUS[code],
-  });
+const gamedayRefusal = (
+  error: string,
+  code: RefusalCode,
+  field?: string,
+  detail?: object,
+) =>
+  Response.json(
+    { error, code, ...(field ? { field } : {}), ...(detail ?? {}) },
+    { status: REFUSAL_STATUS[code] },
+  );
 /** The league logo bytes by hash, from whichever league provider holds them. */
 async function leagueImage(env: Env, hash: string) {
   if (!hash) return null;
@@ -771,7 +777,12 @@ export async function profileRoute(
   if (url.pathname === "/api/gameday/action") {
     const outcome = await workshop.submitGameday(auth.actor, payload);
     if ("error" in outcome)
-      return gamedayRefusal(outcome.error, outcome.code, outcome.field);
+      return gamedayRefusal(
+        outcome.error,
+        outcome.code,
+        outcome.field,
+        outcome.detail,
+      );
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/team/action") {

@@ -4,6 +4,7 @@ import {
   CHOOSE_DAY,
   CHOOSE_SESSIONS,
   counted,
+  GOALIE,
   GOING_EXPIRED,
   GOING_GONE,
   GOING_STARTED,
@@ -12,6 +13,7 @@ import {
   NOT_GOING,
   PICKS_UNCHANGED,
   SCHEDULE_NOT_AVAILABLE,
+  SKATER,
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
@@ -31,7 +33,7 @@ import { type SessionKind, sessionKey } from "./types";
 /** Discord's most options in one select. */
 const MOST = 25;
 const ID =
-  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?$/;
+  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?$/;
 
 /** Every going control of either kind: the post's button, the day select and the session select. */
 export const isGoingId = (customId: string) =>
@@ -76,6 +78,11 @@ export function goingMessage(
       .filter((o) => week.going.get(o.key)?.includes(userId))
       .map((o) => o.key),
   );
+  const goalies = new Set(
+    options
+      .filter((o) => week.goalies.get(o.key)?.includes(userId))
+      .map((o) => o.key),
+  );
   const rows: MessageRows = [];
   const byDay = !!options.length && options.length > MOST;
   const days = [...new Set(options.map((o) => optionDate(week, o)))];
@@ -101,21 +108,33 @@ export function goingMessage(
   }
   if (!byDay || chosen) {
     const shown = chosen ? optionsOf(week, options, chosen) : options;
-    const menu = select(
-      `sp:${prefix}-pick:${monday}:${rinkId}${chosen ? `:${chosen}` : ""}`,
-    )
-      .setPlaceholder(CHOOSE_SESSIONS)
-      .setMinValues(0)
-      .setMaxValues(shown.length)
-      .addOptions(
-        shown.map((o) => ({
-          label: o.label,
-          value: o.key,
-          ...(o.description && { description: o.description }),
-          default: mine.has(o.key),
-        })),
+    const suffix = `${monday}:${rinkId}${chosen ? `:${chosen}` : ""}`;
+    const sessionSelect = (
+      action: string,
+      placeholder: string,
+      picked: (key: string) => boolean,
+    ) =>
+      rowOf(
+        select(`sp:${prefix}-${action}:${suffix}`)
+          .setPlaceholder(placeholder)
+          .setMinValues(0)
+          .setMaxValues(shown.length)
+          .addOptions(
+            shown.map((o) => ({
+              label: o.label,
+              value: o.key,
+              ...(o.description && { description: o.description }),
+              default: picked(o.key),
+            })),
+          ),
       );
-    rows.push(rowOf(menu));
+    if (kind === "drop-in") {
+      rows.push(
+        sessionSelect("pick", SKATER, (k) => mine.has(k) && !goalies.has(k)),
+        sessionSelect("goalie", GOALIE, (k) => goalies.has(k)),
+      );
+    } else
+      rows.push(sessionSelect("pick", CHOOSE_SESSIONS, (k) => mine.has(k)));
   }
   const arena = escapeMarkdown(week.rink.name);
   const name = kind === "drop-in" ? `${KIND_NAMES[kind]} · ${arena}` : arena;
@@ -126,7 +145,27 @@ export function goingMessage(
   const line = mine.size
     ? `${textEmoji("answer_in")} ${goingTo(mine.size)}`.trim()
     : NOT_GOING;
-  return richMessage(name, [line], keepOrder(rows));
+  const message = richMessage(name, [line], keepOrder(rows));
+  return kind === "drop-in" ? labelRoleSelects(message) : message;
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  pick: SKATER,
+  goalie: GOALIE,
+};
+
+/** A select shows its placeholder only while nothing is chosen, so a text display above each role select names it. */
+function labelRoleSelects(message: Message): Message {
+  const container = message.components?.[0] as
+    | { components: { type: number; components?: { custom_id?: string }[] }[] }
+    | undefined;
+  if (!container) return message;
+  container.components = container.components.flatMap((part) => {
+    const id = part.components?.[0]?.custom_id ?? "";
+    const label = ROLE_LABELS[/^sp:dropin-(pick|goalie):/.exec(id)?.[1] ?? ""];
+    return label ? [{ type: 10, content: `**${label}**` }, part] : [part];
+  }) as typeof container.components;
+  return message;
 }
 
 /** A private reply's message without the private flag, for a reply that updates a message in place. */
@@ -204,6 +243,32 @@ export function routeGoing(core: Core, i: Interaction, userId: string): object {
         type: 7,
         data: open(date, started ? GOING_STARTED : GOING_GONE),
       };
+    }
+    if (kind === "drop-in") {
+      // Each select sets its own role; the other role's picks stay as stored. A session chosen here moves out of the other role.
+      const inGoal = (key: string) =>
+        week.goalies.get(key)?.includes(userId) ?? false;
+      const there = offered.filter((key) =>
+        week.going.get(key)?.includes(userId),
+      );
+      const goalie = action === "dropin-goalie";
+      const kept = there.filter(
+        (key) => inGoal(key) !== goalie && !values.includes(key),
+      );
+      const skaters = goalie ? kept : values;
+      const goalies = goalie ? values : kept;
+      setPicks(
+        core,
+        monday,
+        rinkId,
+        userId,
+        offered,
+        [...skaters, ...goalies],
+        now,
+        kind,
+        goalies,
+      );
+      return { type: 7, data: open(date) };
     }
     setPicks(core, monday, rinkId, userId, offered, values, now, kind);
     return { type: 7, data: open(date) };

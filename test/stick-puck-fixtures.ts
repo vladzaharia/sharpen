@@ -173,6 +173,7 @@ function weekOf(
     sessions,
     status: { id: rinkId, fetchedAt: 1796000000000, stale: false },
     going,
+    goalies: new Map(),
   };
 }
 export const arenaWeek = (
