@@ -10,7 +10,7 @@ const disc = (page, name) =>
 
 /** Roll call: the disc's cycle, All showed, offline, held saves and conflicts. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, samMarkedKim, url, now, game } = h;
+  const { open, shot, noOverflow, samMarkedKim, url, now, game, people } = h;
   // Marking, All showed.
   {
     const t = await open(size);
@@ -155,6 +155,35 @@ export async function run(h, size) {
     await t.context.close();
   }
 
+  // A long name and a new badge never resize the row.
+  {
+    const long = "Bartholomew Montgomery-Featherstonehaugh";
+    const t = await open(size, (s) => {
+      s.games = [
+        game("g1", {
+          people: people.map((p) => (p.id === "p2" ? { ...p, name: long } : p)),
+        }),
+      ];
+    });
+    await t.page.goto(url("/g1"));
+    const sam = disc(t.page, long);
+    await sam.waitFor();
+    const row = t.page.locator(".player-row", { hasText: long });
+    const box = await row.boundingBox();
+    for (const status of ["here", "late", "no_show", "excused", null]) {
+      const sent = await t.written(() => sam.click());
+      assert.equal(sent.status, status);
+      const next = await row.boundingBox();
+      assert.deepEqual(
+        [next.x, next.y, next.width, next.height],
+        [box.x, box.y, box.width, box.height],
+        `the row holds its size at ${status}`,
+      );
+    }
+    await noOverflow(t, "rollcall-long-name");
+    await t.context.close();
+  }
+
   // After the start the dock offers no-show for those still missing.
   {
     const t = await open(
@@ -184,12 +213,25 @@ export async function run(h, size) {
     await t.page.getByText("Offline · 2 not saved").waitFor();
     // A mark that is not saved yet is drawn differently from a saved one.
     assert.equal(await t.page.locator(".player-row.is-queued").count(), 2);
+    // Not by colour alone: the words "To send" and a dashed ring.
     assert.equal(
       await t.page
-        .locator(".roll-disc--queued .roll-disc__face")
+        .locator(".player-row .badge", { hasText: "To send" })
+        .count(),
+      2,
+    );
+    assert.equal(
+      await t.page
+        .locator(".roll-disc--queued")
         .first()
-        .evaluate((node) => getComputedStyle(node).opacity),
-      "0.7",
+        .evaluate((node) => getComputedStyle(node, "::after").borderTopStyle),
+      "dashed",
+    );
+    // The disc itself says the mark is not saved yet.
+    const note = await disc(t.page, "Kim Lee").getAttribute("aria-describedby");
+    assert.equal(
+      (await t.page.locator(`[id="${note}"]`).textContent()).trim(),
+      "not saved yet",
     );
     assert.match(
       await disc(t.page, "Kim Lee").getAttribute("aria-label"),

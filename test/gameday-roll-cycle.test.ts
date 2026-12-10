@@ -1,5 +1,6 @@
+/// <reference path="./queue-store-globals.d.ts" />
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "../src/settings";
 import { gamedayGame } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
@@ -8,11 +9,15 @@ import {
   CYCLE,
   classifyGameday,
   coalesceMark,
+  createSettle,
   effectiveMarks,
+  gamedayWiring,
   type Mark,
   type MarkPayload,
   nextMark,
   type Payload,
+  SETTLE_MS,
+  submitOp,
 } from "../web/apps/gameday/ops";
 import { createQueue } from "../web/apps/queue-controller";
 import { memoryStore, type Op, type QueueStore } from "../web/apps/queue-store";
@@ -100,20 +105,43 @@ const attendance = (gameId: string) =>
       .toArray(),
   );
 
-/** The device's queue against the real server: the answer of each op is what the server says. */
+/** The device against the real server, with a clock the test moves by hand. */
 function device(
   gameId: string,
   options: { store?: QueueStore; online?: boolean; as?: Actor } = {},
 ) {
   const store = options.store ?? memoryStore();
   let online = options.online ?? true;
+  const clock = { now: 5000, delays: [] as number[] };
   const posted: {
     opId: string;
     status: Mark;
     expectedVersion: number | null;
   }[] = [];
   const conflicted = new Set<string>();
-  const queue = createQueue<unknown>({
+  /** What the device has learned from answers, as the game on screen would say. */
+  const versions = new Map<string, number>();
+  const reviews: Op[] = [];
+  const control = {
+    /** Holds each post until released. */
+    gate: null as Promise<void> | null,
+    /** The server applies the op, but the answer never arrives. */
+    loseAnswers: 0,
+    /** Runs while the server's answer is being applied on the device. */
+    afterAnswer: null as null | (() => Promise<void>),
+  };
+  let queue: ReturnType<typeof createQueue<unknown>>;
+  const wiring = gamedayWiring({
+    game: () => undefined,
+    setGame: () => {},
+    queue: () => queue,
+    conflicted,
+    saveConflict: async (record) => void reviews.push(record),
+    now: () => clock.now,
+    counts: { saved: 0, conflicted: 0 },
+  });
+  const settle = createSettle(() => clock.now);
+  queue = createQueue<unknown>({
     store,
     name: "cycle",
     post: async (payload, opId) => {
@@ -123,48 +151,93 @@ function device(
         status: body.status,
         expectedVersion: body.expectedVersion,
       });
+      await control.gate;
       const answer = await workshop().submitGameday(options.as ?? captain, {
         opId,
         ...body,
       });
       if ("error" in answer) throw new Error(answer.error);
+      if (control.loseAnswers > 0) {
+        control.loseAnswers -= 1;
+        throw new Error("Network lost");
+      }
       return answer.result;
     },
     online: () => online,
-    now: () => 5000,
-    setTimer: () => 0,
+    now: () => clock.now,
+    setTimer: (_run, ms) => {
+      clock.delays.push(ms);
+      return clock.delays.length;
+    },
     clearTimer: () => {},
     newId: () => crypto.randomUUID(),
     onChange: () => {},
     classify: classifyGameday,
-    blocked: (op) => conflicted.has((op.payload as MarkPayload).personId),
+    blocked: wiring.blocked,
+    wait: settle.wait,
+    async onResult(op, result) {
+      await wiring.onResult(op, result);
+      const version = (result as { current?: { version?: number } }).current
+        ?.version;
+      if (typeof version === "number")
+        versions.set((op.payload as MarkPayload).personId, version);
+      await control.afterAnswer?.();
+    },
   });
-  /** The screen's send: one op per row, carrying the latest value. */
-  const tap = async (
+  /** The screen's send: a cycled mark settles first (default), More and bulk marks go at once. */
+  const tap = (
     personId: string,
     status: Mark,
-    expectedVersion: number | null = null,
+    { settles = false, expectedVersion = null as number | null } = {},
   ) => {
-    const payload: MarkPayload = {
-      action: "attendance-mark",
-      gameId,
-      personId,
-      status,
-      expectedVersion,
-      deviceAt: 1,
-    };
-    const merged = coalesceMark(payload, queue.ops(), queue.sending(), (op) =>
-      conflicted.has((op.payload as MarkPayload).personId),
+    const known = expectedVersion ?? versions.get(personId) ?? null;
+    return submitOp(
+      {
+        queue,
+        blocked: wiring.blocked,
+        settle,
+        newId: () => crypto.randomUUID(),
+        stamp: (payload, ops) => {
+          const before = [...ops]
+            .reverse()
+            .find(
+              (op) =>
+                (op.payload as MarkPayload).personId === personId &&
+                (op.payload as MarkPayload).action === "attendance-mark",
+            );
+          return {
+            ...payload,
+            expectedVersion: known,
+            ...(before ? { after: before.opId } : {}),
+          } as Payload;
+        },
+      },
+      {
+        action: "attendance-mark",
+        gameId,
+        personId,
+        status,
+        expectedVersion: known,
+        deviceAt: clock.now,
+      },
+      settles,
     );
-    if (merged) return void (await queue.update(merged));
-    await queue.enqueue(payload);
   };
   return {
     queue,
     store,
     posted,
     conflicted,
+    reviews,
+    control,
+    settle,
+    clock,
     tap,
+    /** Time passes; whatever waited for it is tried again. */
+    async advance(ms: number) {
+      clock.now += ms;
+      await queue.replay();
+    },
     setOnline: (value: boolean) => {
       online = value;
     },
@@ -194,18 +267,23 @@ describe("rapid taps on a row", () => {
   it("are one queued op carrying the latest value", async () => {
     const g = await seedGame();
     const d = device(g, { online: false });
-    await d.tap("me", "here");
-    await d.tap("me", "late");
-    await d.tap("me", "no_show");
-    await d.tap("alt", "here");
+    await d.tap("me", "here", { settles: true });
+    await d.tap("me", "late", { settles: true });
+    await d.tap("me", "no_show", { settles: true });
+    await d.tap("alt", "here", { settles: true });
     expect(bodies(d.queue.ops()).map((p) => [p.personId, p.status])).toEqual([
       ["me", "no_show"],
       ["alt", "here"],
     ]);
-    // The screen reads the latest value from the one op.
+    // The stored op is the one the screen reads, and the one that restarts replay.
+    expect(bodies(await d.store.list("cycle")).map((p) => p.status)).toEqual([
+      "no_show",
+      "here",
+    ]);
     const marks = effectiveMarks([], d.queue.ops(), g, ["me", "alt"]);
     expect(marks.get("me")?.status).toBe("no_show");
     d.setOnline(true);
+    d.settle.flush();
     await d.queue.replay();
     expect(d.posted.map((p) => [p.status, p.expectedVersion])).toEqual([
       ["no_show", null],
@@ -217,26 +295,10 @@ describe("rapid taps on a row", () => {
     ]);
   });
 
-  it("start a new op once the first is on the wire, or after a bulk mark", async () => {
+  it("queue a new op after a bulk mark, and not into a row waiting for review", async () => {
     const g = await seedGame();
     const d = device(g, { online: false });
     await d.tap("me", "here");
-    const [first] = d.queue.ops();
-    expect(
-      coalesceMark(
-        {
-          action: "attendance-mark",
-          gameId: g,
-          personId: "me",
-          status: "late",
-          expectedVersion: null,
-          deviceAt: 2,
-        },
-        d.queue.ops(),
-        first?.opId ?? null,
-        () => false,
-      ),
-    ).toBeUndefined();
     await d.queue.enqueue({
       action: "attendance-all-showed",
       gameId: g,
@@ -248,22 +310,210 @@ describe("rapid taps on a row", () => {
       "attendance-all-showed",
       "attendance-mark",
     ]);
+    const e = device(g, { online: false });
+    await e.tap("me", "here");
+    e.conflicted.add(`${g}:me`);
+    await e.tap("me", "late");
+    expect(e.queue.ops()).toHaveLength(2);
   });
 
-  it("do not merge into a row that is waiting for review", async () => {
+  it("start a new op while the first is on the wire, and the server ends on the later mark", async () => {
     const g = await seedGame();
-    const d = device(g, { online: false });
-    await d.tap("me", "here");
-    d.conflicted.add("me");
+    const d = device(g);
+    let release = () => {};
+    d.control.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = d.tap("me", "here");
+    await vi.waitFor(() => expect(d.posted).toHaveLength(1));
+    expect(d.queue.sending()).toBe(d.posted[0]?.opId);
     await d.tap("me", "late");
-    expect(d.queue.ops()).toHaveLength(2);
+    // Two ops: the one on the wire kept its body, the new one is chained after it.
+    expect(bodies(d.queue.ops()).map((p) => p.status)).toEqual([
+      "here",
+      "late",
+    ]);
+    expect(
+      (bodies(d.queue.ops())[1] as MarkPayload & { after?: string }).after,
+    ).toBe(d.posted[0]?.opId);
+    d.control.gate = null;
+    release();
+    await first;
+    await vi.waitFor(async () => {
+      expect(d.queue.ops()).toEqual([]);
+      expect(await attendance(g)).toEqual([
+        { personId: "me", status: "late", version: 1 },
+      ]);
+    });
+    expect(d.posted.map((p) => [p.status, p.expectedVersion])).toEqual([
+      ["here", null],
+      ["late", 0],
+    ]);
   });
 
-  it("meet a conflict mid-cycle: the latest value is what is held, and the other answer stands", async () => {
+  it("start a new op when the tap lands between the answer and the removal", async () => {
+    const g = await seedGame();
+    const d = device(g);
+    // The tap arrives while the device is still applying the first answer.
+    d.control.afterAnswer = async () => {
+      d.control.afterAnswer = null;
+      await d.tap("me", "late");
+    };
+    await d.tap("me", "here");
+    await vi.waitFor(async () => {
+      expect(d.queue.ops()).toEqual([]);
+      expect(await attendance(g)).toEqual([
+        { personId: "me", status: "late", version: 1 },
+      ]);
+    });
+    expect(d.posted.map((p) => p.status)).toEqual(["here", "late"]);
+  });
+});
+
+describe("a mark that settles before it is sent", () => {
+  it("never sends a No-show passed through on the way to Excused", async () => {
+    const g = await seedGame();
+    const d = device(g);
+    for (const status of ["here", "late", "no_show", "excused"] as const) {
+      await d.tap("me", status, { settles: true });
+      // Each tap is well inside the window; nothing goes out.
+      await d.advance(SETTLE_MS / 4);
+    }
+    expect(d.posted).toEqual([]);
+    // It is on the device at once: closing the app here loses nothing.
+    expect(bodies(await d.store.list("cycle")).map((p) => p.status)).toEqual([
+      "excused",
+    ]);
+    // The queue waits for the window, with a timer for the rest of it.
+    expect(d.clock.delays.at(-1)).toBeLessThanOrEqual(SETTLE_MS);
+    await d.advance(SETTLE_MS);
+    await vi.waitFor(() => expect(d.posted).toHaveLength(1));
+    expect(d.posted.map((p) => p.status)).toEqual(["excused"]);
+    expect(await attendance(g)).toEqual([
+      { personId: "me", status: "excused", version: 0 },
+    ]);
+  });
+
+  it("counts from the last change, not the first", async () => {
+    const g = await seedGame();
+    const d = device(g);
+    await d.tap("me", "here", { settles: true });
+    await d.advance(SETTLE_MS - 200);
+    await d.tap("me", "late", { settles: true });
+    await d.advance(SETTLE_MS - 200);
+    expect(d.posted).toEqual([]);
+    await d.advance(200);
+    await vi.waitFor(() => expect(d.posted).toHaveLength(1));
+    expect(d.posted.map((p) => p.status)).toEqual(["late"]);
+  });
+
+  it("goes at once from More, and a bulk mark sends the waiting marks first", async () => {
+    const g = await seedGame();
+    const d = device(g);
+    await d.tap("me", "here", { settles: true });
+    await d.tap("alt", "late", { settles: false });
+    // More does not wait, and the cycled mark before it is flushed in order.
+    await vi.waitFor(() => expect(d.posted).toHaveLength(2));
+    expect(d.posted.map((p) => p.status)).toEqual(["here", "late"]);
+    expect(await attendance(g)).toEqual([
+      { personId: "alt", status: "late", version: 0 },
+      { personId: "me", status: "here", version: 0 },
+    ]);
+  });
+
+  it("is sent when the page is hidden or Confirm is pressed", async () => {
+    const g = await seedGame();
+    const d = device(g);
+    await d.tap("me", "no_show", { settles: true });
+    expect(d.posted).toEqual([]);
+    d.settle.flush();
+    await d.queue.replay();
+    await vi.waitFor(() => expect(d.posted).toHaveLength(1));
+    expect(d.posted.map((p) => p.status)).toEqual(["no_show"]);
+  });
+});
+
+describe("an op that may have reached the server", () => {
+  it("is never rewritten after a lost answer", async () => {
+    const g = await seedGame();
+    const d = device(g);
+    d.control.loseAnswers = 1;
+    await d.tap("me", "here");
+    await vi.waitFor(() => expect(d.posted).toHaveLength(1));
+    await vi.waitFor(() => expect(d.queue.sending()).toBeNull());
+    expect(await attendance(g)).toEqual([
+      { personId: "me", status: "here", version: 0 },
+    ]);
+    // The first op is still queued: the answer never came.
+    expect(d.queue.ops()).toHaveLength(1);
+    await d.tap("me", "late");
+    expect(bodies(d.queue.ops()).map((p) => p.status)).toEqual([
+      "here",
+      "late",
+    ]);
+    await vi.waitFor(() => expect(d.queue.ops()).toEqual([]));
+    // The first op was sent again under its own id, and the server kept Late.
+    expect(d.posted.map((p) => p.status)).toEqual(["here", "here", "late"]);
+    expect(d.posted[0]?.opId).toBe(d.posted[1]?.opId);
+    expect(await attendance(g)).toEqual([
+      { personId: "me", status: "late", version: 1 },
+    ]);
+  });
+
+  it("is never rewritten after a reload", async () => {
+    const g = await seedGame();
+    const store = memoryStore();
+    const before = device(g, { store });
+    before.control.loseAnswers = 1;
+    await before.tap("me", "here");
+    await vi.waitFor(() => expect(before.posted).toHaveLength(1));
+    await vi.waitFor(() => expect(before.queue.sending()).toBeNull());
+    before.queue.dispose();
+    const after = device(g, { store, online: false });
+    await after.queue.replay();
+    expect(after.queue.ops()).toHaveLength(1);
+    await after.tap("me", "late");
+    expect(bodies(after.queue.ops()).map((p) => p.status)).toEqual([
+      "here",
+      "late",
+    ]);
+    after.setOnline(true);
+    await after.queue.replay();
+    expect(await attendance(g)).toEqual([
+      { personId: "me", status: "late", version: 1 },
+    ]);
+  });
+
+  it("is answered from the server's record when it is delivered twice", async () => {
+    const g = await seedGame();
+    const d = device(g);
+    await d.tap("me", "here");
+    await vi.waitFor(() => expect(d.queue.ops()).toEqual([]));
+    const first = d.posted[0];
+    await d.tap("me", "late", { expectedVersion: 0 });
+    await vi.waitFor(() => expect(d.queue.ops()).toEqual([]));
+    // The first op arrives again, late: the server answers what it first said and changes nothing.
+    const again = await workshop().submitGameday(captain, {
+      opId: first?.opId,
+      action: "attendance-mark",
+      gameId: g,
+      personId: "me",
+      status: "here",
+      expectedVersion: null,
+    });
+    expect("error" in again).toBe(false);
+    expect(await attendance(g)).toEqual([
+      { personId: "me", status: "late", version: 1 },
+    ]);
+  });
+});
+
+describe("a conflict mid-cycle", () => {
+  it("holds the latest value for review and blocks the row", async () => {
     const g = await seedGame();
     const d = device(g, { online: false });
-    await d.tap("me", "here");
-    await d.tap("me", "late");
+    await d.tap("me", "here", { settles: true });
+    await d.tap("me", "late", { settles: true });
     // Another Captain marks the player Excused before this device is back.
     const other = await workshop().submitGameday(captain, {
       opId: crypto.randomUUID(),
@@ -274,34 +524,70 @@ describe("rapid taps on a row", () => {
       expectedVersion: null,
     });
     expect("error" in other).toBe(false);
-    let answer: unknown;
-    const conflict = createQueue<unknown>({
-      store: d.store,
-      name: "cycle",
-      post: async (payload, opId) => {
-        const result = await workshop().submitGameday(captain, {
-          opId,
-          ...(payload as object),
-        });
-        if ("error" in result) throw new Error(result.error);
-        answer = result.result;
-        return result.result;
-      },
-      online: () => true,
-      now: () => 5000,
-      setTimer: () => 0,
-      clearTimer: () => {},
-      newId: () => "x",
-      onChange: () => {},
-      classify: classifyGameday,
-    });
-    await conflict.replay();
-    expect(answer).toMatchObject({
-      conflict: { current: { status: "excused", version: 0 } },
-    });
+    d.setOnline(true);
+    d.settle.flush();
+    await d.queue.replay();
+    // The server's mark stands; the device keeps what was asked for, for the Captain to decide.
     expect(await attendance(g)).toEqual([
       { personId: "me", status: "excused", version: 0 },
     ]);
+    expect(d.reviews).toHaveLength(1);
+    expect(d.reviews[0]?.payload).toMatchObject({
+      kind: "mark",
+      personId: "me",
+      mine: "late",
+      current: { status: "excused" },
+    });
+    expect(d.queue.ops()).toEqual([]);
+    expect(d.conflicted.has(`${g}:me`)).toBe(true);
+    // A later tap on the row queues apart and is not sent while the row waits.
+    await d.tap("me", "no_show");
+    expect(d.queue.ops()).toHaveLength(1);
+    expect(d.posted).toHaveLength(1);
+    expect(await attendance(g)).toEqual([
+      { personId: "me", status: "excused", version: 0 },
+    ]);
+  });
+});
+
+describe("an edit made while the queue reads the store", () => {
+  it("still sends the edited body", async () => {
+    const g = await seedGame();
+    const inner = memoryStore();
+    const read = { release: () => {} };
+    let reached = () => {};
+    const arrived = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let armed = false;
+    const store: QueueStore = {
+      ...inner,
+      list: async (name) => {
+        const snapshot = await inner.list(name);
+        if (armed) {
+          armed = false;
+          reached();
+          await new Promise<void>((resolve) => {
+            read.release = resolve;
+          });
+        }
+        return snapshot;
+      },
+    };
+    const d = device(g, { store, online: false });
+    await d.tap("me", "here", { settles: true });
+    d.settle.flush();
+    d.setOnline(true);
+    armed = true;
+    const run = d.queue.replay();
+    await arrived;
+    // The read began before the rewrite and finishes after it.
+    await d.tap("me", "late", { settles: true });
+    d.settle.flush();
+    read.release();
+    await run;
+    await d.queue.replay();
+    expect(d.posted.map((p) => p.status)).toEqual(["late"]);
   });
 });
 
@@ -310,8 +596,8 @@ describe("a restart", () => {
     const g = await seedGame();
     const store = memoryStore();
     const before = device(g, { store, online: false });
-    await before.tap("me", "here");
-    await before.tap("me", "late");
+    await before.tap("me", "here", { settles: true });
+    await before.tap("me", "late", { settles: true });
     before.queue.dispose();
     const after = device(g, { store });
     await after.queue.replay();
@@ -320,24 +606,6 @@ describe("a restart", () => {
       { personId: "me", status: "late", version: 0 },
     ]);
     expect(after.queue.ops()).toEqual([]);
-  });
-
-  it("applies a duplicate delivery of the same op once", async () => {
-    const g = await seedGame();
-    const body = {
-      opId: crypto.randomUUID(),
-      action: "attendance-mark",
-      gameId: g,
-      personId: "me",
-      status: "no_show",
-      expectedVersion: null,
-    };
-    await workshop().submitGameday(captain, body);
-    const again = await workshop().submitGameday(captain, body);
-    expect("error" in again).toBe(false);
-    expect(await attendance(g)).toEqual([
-      { personId: "me", status: "no_show", version: 0 },
-    ]);
   });
 });
 
@@ -348,7 +616,7 @@ describe("a No-show reached by cycling", () => {
     // Here, Late, No-show, each answered before the next tap.
     let version: number | null = null;
     for (const status of ["here", "late", "no_show"] as const) {
-      await d.tap("me", status, version);
+      await d.tap("me", status, { expectedVersion: version });
       d.setOnline(true);
       await d.queue.replay();
       d.setOnline(false);
@@ -389,12 +657,13 @@ describe("a No-show reached by cycling", () => {
 });
 
 describe("a held mark", () => {
-  it("stops being retried by itself after a few refusals", async () => {
+  it("stops being retried by itself after a few refusals, and each op has its own count", async () => {
     const g = await seedGame();
     const store = memoryStore();
     let tries = 0;
     let timers = 0;
     let online = false;
+    const ids = ["h1", "h2"];
     const queue = createQueue<unknown>({
       store,
       name: "held",
@@ -406,28 +675,36 @@ describe("a held mark", () => {
       },
       online: () => online,
       now: () => 5000,
-      setTimer: (run) => {
+      setTimer: () => {
         timers += 1;
-        void run;
         return timers;
       },
       clearTimer: () => {},
-      newId: () => "h1",
+      newId: () => ids.shift() ?? "h3",
       onChange: () => {},
       classify: classifyGameday,
     });
-    await queue.enqueue({
+    const mark = {
       action: "attendance-mark",
       gameId: g,
       personId: "me",
       status: "here",
       expectedVersion: null,
       deviceAt: 1,
-    } satisfies Payload);
+    } satisfies Payload;
+    await queue.enqueue(mark);
     online = true;
     for (let i = 0; i < 10; i++) await queue.replay();
     expect(tries).toBe(10);
     expect(timers).toBe(4);
     expect(queue.ops()).toHaveLength(1);
+    // Discarding it starts the next op with a fresh count.
+    await queue.remove(["h1"]);
+    online = false;
+    await queue.enqueue({ ...mark, personId: "alt" });
+    online = true;
+    for (let i = 0; i < 10; i++) await queue.replay();
+    expect(tries).toBe(20);
+    expect(timers).toBe(8);
   });
 });

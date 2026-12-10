@@ -237,15 +237,37 @@ export function nextMark(status: Mark, runningLate = false): Mark {
   return CYCLE[(CYCLE.indexOf(status) + 1) % CYCLE.length] ?? null;
 }
 
+/** A cycled mark is sent once its row has stayed unchanged this long. */
+export const SETTLE_MS = 1200;
+
+/** Which queued marks are still settling: stored on the device, not yet sent. */
+export function createSettle(now: () => number) {
+  const until = new Map<string, number>();
+  return {
+    hold: (opId: string) => void until.set(opId, now() + SETTLE_MS),
+    release: (opId: string) => void until.delete(opId),
+    /** Everything settling may go now (a bulk mark, Confirm, the page hidden). */
+    flush: () => until.clear(),
+    wait(op: Op) {
+      const at = until.get(op.opId);
+      if (at === undefined) return 0;
+      const left = at - now();
+      if (left <= 0) until.delete(op.opId);
+      return Math.max(0, left);
+    },
+  };
+}
+
 /**
  * Rapid taps on one row are one queued op carrying the latest value: the op this mark
- * rewrites, or none when it must be queued after the others. Not the op on the wire,
- * a row in conflict, nor a row a later bulk mark has touched.
+ * rewrites, or none when it must be queued after the others. Never an op that was sent
+ * (the server may have applied it under its id), a row in conflict, nor a row a later
+ * bulk mark has touched.
  */
 export function coalesceMark(
   payload: Payload,
   ops: Op[],
-  sending: string | null,
+  rewritable: (opId: string) => boolean,
   blocked: (op: Op) => boolean,
 ): Op | undefined {
   if (payload.action !== "attendance-mark") return undefined;
@@ -262,11 +284,54 @@ export function coalesceMark(
   }
   const queued = last?.payload as Payload | undefined;
   if (!last || queued?.action !== "attendance-mark") return undefined;
-  if (last.opId === sending || blocked(last)) return undefined;
+  if (!rewritable(last.opId) || blocked(last)) return undefined;
   return {
     ...last,
     payload: { ...queued, status: payload.status, deviceAt: payload.deviceAt },
   };
+}
+
+/**
+ * Stores one change and sends it in turn. A cycled mark (`settles`) waits on the device
+ * until its row is unchanged for SETTLE_MS, so a mark passed through on the way never
+ * reaches the server; anything else (More, a bulk mark, Confirm) flushes what waits
+ * and goes at once.
+ */
+export async function submitOp(
+  deps: {
+    queue: {
+      ops(): Op[];
+      rewritable(opId: string): boolean;
+      update(op: Op): Promise<void>;
+      enqueue(payload: object, opId?: string): Promise<Op>;
+      replay(): Promise<void>;
+    };
+    blocked(op: Op): boolean;
+    settle: ReturnType<typeof createSettle>;
+    stamp(payload: Payload, ops: Op[]): Payload;
+    newId(): string;
+  },
+  payload: Payload,
+  settles: boolean,
+) {
+  const { queue, settle } = deps;
+  if (!settles) settle.flush();
+  const merged = coalesceMark(
+    payload,
+    queue.ops(),
+    queue.rewritable,
+    deps.blocked,
+  );
+  if (merged) {
+    if (settles) settle.hold(merged.opId);
+    else settle.release(merged.opId);
+    await queue.update(merged);
+    if (!settles) await queue.replay();
+    return;
+  }
+  const opId = deps.newId();
+  if (settles) settle.hold(opId);
+  await queue.enqueue(deps.stamp(payload, queue.ops()), opId);
 }
 
 /** Where a row's mark is: on the server, waiting, on the wire, held, or in conflict. */

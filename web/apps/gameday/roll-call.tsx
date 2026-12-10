@@ -104,7 +104,7 @@ export function RollCall(props: ScreenProps) {
       .map((row) => row.person.id),
   );
 
-  const mark = (row: RollRow, status: Mark) => {
+  const mark = (row: RollRow, status: Mark, settles = false) => {
     const before = statusOf(row.person.id);
     const payload: MarkPayload = {
       action: "attendance-mark",
@@ -124,18 +124,22 @@ export function RollCall(props: ScreenProps) {
     });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setReceipt(null), 6000);
-    void send(payload);
+    void send(payload, { settle: settles });
   };
   // An Out player who shows up is confirmed first; everything else is one tap.
-  const request = (row: RollRow, status: Mark) => {
+  const request = (row: RollRow, status: Mark, settles = false) => {
     const out = row.answer === "out" || row.answer === "scratch";
     if (status === "here" && out && statusOf(row.person.id) !== "here")
       return setAnyway(row);
-    mark(row, status);
+    mark(row, status, settles);
   };
   // The disc moves a row one step round the cycle, however fast it is tapped.
   const tap = (row: RollRow) =>
-    request(row, nextMark(statusOf(row.person.id), Boolean(row.runningLateAt)));
+    request(
+      row,
+      nextMark(statusOf(row.person.id), Boolean(row.runningLateAt)),
+      true,
+    );
   const confirmRoll = async () => {
     setConfirming(true);
     try {
@@ -482,7 +486,7 @@ function Rows({
         return (
           <li
             key={person.id}
-            className={`player-row roll-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${waiting ? " is-queued" : ""}${sync === "sending" && online ? " is-sending" : ""}${exception ? " is-exception" : ""}`}
+            className={`player-row roll-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${waiting ? " is-queued" : ""}${exception ? " is-exception" : ""}`}
           >
             <RollDisc
               name={person.name}
@@ -490,23 +494,25 @@ function Rows({
               status={status}
               runningLate={Boolean(row.runningLateAt)}
               sync={sync}
+              describedBy={noteId}
               onTap={() => onTap(row)}
             />
-            <div className="player-name roll-name" aria-describedby={noteId}>
+            <div className="player-name roll-name">
               <strong>{person.name}</strong>
               {(position || note) && (
                 <small>{[position, note].filter(Boolean).join(" · ")}</small>
               )}
               <span className="sr-only" id={noteId}>
-                {[markWord(status), exception, waiting ? "not saved yet" : null]
-                  .filter(Boolean)
-                  .join(", ")}
+                {exception ?? (waiting ? "not saved yet" : "saved")}
               </span>
             </div>
             {exception ? (
               <Badge tone="warning">{exception}</Badge>
             ) : (
-              badge && <Badge tone={badge[1]}>{badge[0]}</Badge>
+              <>
+                {sync === "queued" && <Badge tone="neutral">To send</Badge>}
+                {badge && <Badge tone={badge[1]}>{badge[0]}</Badge>}
+              </>
             )}
             <Button
               variant="quiet"

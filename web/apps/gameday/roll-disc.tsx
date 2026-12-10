@@ -33,6 +33,7 @@ export function RollDisc({
   status,
   runningLate = false,
   sync = "saved",
+  describedBy,
   onTap,
 }: {
   name: string;
@@ -40,6 +41,8 @@ export function RollDisc({
   status: Mark;
   runningLate?: boolean;
   sync?: SyncState;
+  /** The element that says whether the mark is saved. */
+  describedBy?: string;
   onTap: () => void;
 }) {
   const seen = useRef(status);
@@ -54,6 +57,7 @@ export function RollDisc({
       type="button"
       className={`roll-disc roll-disc--${sync}${suggest ? " roll-disc--suggest" : ""}`}
       aria-label={label}
+      aria-describedby={describedBy}
       onClick={onTap}
     >
       <span

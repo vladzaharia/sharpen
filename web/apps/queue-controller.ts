@@ -37,6 +37,11 @@ export type QueueDeps<R> = {
   ready?(): boolean;
   /** An operation that waits, kept in place, while later ones go out (a row in conflict). */
   blocked?(op: Op): boolean;
+  /**
+   * Milliseconds an operation still waits before it may be sent (0 or less: now).
+   * It is stored at once; later operations that are ready go out in the meantime.
+   */
+  wait?(op: Op): number;
   /** The body sent for an operation, read just before each attempt. */
   prepare?(op: Op): object;
   /** How a failure is treated; the default retries a transport, 5xx, 408 and 429 failure and drops any other. */
@@ -97,6 +102,20 @@ export function createQueue<R>(deps: QueueDeps<R>) {
   let timer: unknown;
   let backoff = MIN_BACKOFF;
   let holdTries = 0;
+  let holdFor: string | null = null;
+  /** Operations this page stored; one loaded from the store was not made here and may have been sent. */
+  const mine = new Set<string>();
+  /** Operations sent at least once, until they are removed; the server may have applied them. */
+  const attempted = new Set<string>();
+  const forget = (opId: string) => {
+    mine.delete(opId);
+    attempted.delete(opId);
+    edited.delete(opId);
+    if (holdFor === opId) {
+      holdFor = null;
+      holdTries = 0;
+    }
+  };
   /** Operations rewritten in place, so a read begun before the rewrite cannot bring the old body back. */
   const edited = new Map<string, Op>();
   const withEdits = (ops: Op[]) => ops.map((op) => edited.get(op.opId) ?? op);
@@ -170,9 +189,26 @@ export function createQueue<R>(deps: QueueDeps<R>) {
         again = false;
         await tail;
         for (let ops = await pending(); canSend(); ops = await pending()) {
-          const op = ops.find((item) => !deps.blocked?.(item));
-          if (!op) break;
+          let op: Op | undefined;
+          let soonest = Number.POSITIVE_INFINITY;
+          for (const item of ops) {
+            if (deps.blocked?.(item)) continue;
+            const left = deps.wait?.(item) ?? 0;
+            if (left > 0) soonest = Math.min(soonest, left);
+            else {
+              op = item;
+              break;
+            }
+          }
+          if (!op) {
+            if (soonest < Number.POSITIVE_INFINITY) {
+              deps.clearTimer(timer);
+              timer = deps.setTimer(() => void replay(), soonest);
+            }
+            break;
+          }
           sending = op.opId;
+          attempted.add(op.opId);
           held = null;
           emit();
           let result: R;
@@ -184,6 +220,10 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             if (outcome !== "drop") {
               if (outcome === "hold") {
                 held = op.opId;
+                if (holdFor !== op.opId) {
+                  holdFor = op.opId;
+                  holdTries = 0;
+                }
                 holdTries += 1;
                 deps.onHold?.(op, error);
               }
@@ -200,15 +240,20 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             }
             backoff = MIN_BACKOFF;
             await store.remove(name, op.opId);
+            forget(op.opId);
             continue;
           }
-          sending = null;
           backoff = MIN_BACKOFF;
-          holdTries = 0;
+          if (holdFor === op.opId) {
+            holdFor = null;
+            holdTries = 0;
+          }
+          // The operation stays "on the wire" until it is out of the store, so a rewrite cannot land in between.
           await answered(op, result);
           waiters.get(op.opId)?.resolve(result);
           await store.remove(name, op.opId);
-          edited.delete(op.opId);
+          forget(op.opId);
+          sending = null;
         }
       } while (again && !disposed);
     } catch {
@@ -226,6 +271,7 @@ export function createQueue<R>(deps: QueueDeps<R>) {
   /** Stores the operation; it is shown at once and sent in turn. */
   async function enqueue(payload: object, opId = deps.newId()): Promise<Op> {
     const op = { opId, at: deps.now(), payload };
+    mine.add(opId);
     adding = [...adding, op];
     emit();
     try {
@@ -266,6 +312,8 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     ops: all,
     /** The operation on the wire now, if any. */
     sending: () => sending,
+    /** True while a rewrite of this operation cannot be lost: made here and never sent. */
+    rewritable: (opId: string) => mine.has(opId) && !attempted.has(opId),
     /** Rewrites a queued operation in place (its id and position stay). */
     async update(op: Op) {
       edited.set(op.opId, op);
@@ -279,10 +327,9 @@ export function createQueue<R>(deps: QueueDeps<R>) {
       await write(async () => {
         for (const opId of opIds) {
           await store.remove(name, opId);
-          edited.delete(opId);
+          forget(opId);
         }
       });
-      if (held && opIds.includes(held)) holdTries = 0;
       await pending();
       if (held && opIds.includes(held)) {
         held = null;
@@ -302,7 +349,10 @@ export function createQueue<R>(deps: QueueDeps<R>) {
       });
       held = null;
       holdTries = 0;
+      holdFor = null;
       edited.clear();
+      mine.clear();
+      attempted.clear();
       await pending();
     },
     dispose() {
