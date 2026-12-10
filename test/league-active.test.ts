@@ -393,7 +393,7 @@ describe("stopping a team (3.3)", () => {
         "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t2', 'khl', '9941', '2132', '1', 'm', 1)",
       );
     });
-    await t.settle(LATER);
+    await t.settle(SOON);
     const wide = await shop((sql) =>
       rows(
         sql,
@@ -720,27 +720,34 @@ describe("a stopped team beside an active one in the same league (3.3)", () => {
     ),
   });
 
-  it("a run for the active team writes no game, review, suspension or job for the stopped one", async () => {
-    const t = await pair();
-    const before = await shop((sql) => ofT2(sql));
-    // The league plays on: the schedule changes, a game is missing and another is new.
-    t.site.serve(SCHEDULE, open.split("\n").slice(0, 2).join("\n"));
-    await t.settle(LATER + 3 * 24 * HOUR);
-    await t.settle(LATER + 9 * 24 * HOUR);
-    expect(
-      await shop((sql) =>
-        count(sql, "SELECT COUNT(*) FROM games WHERE team_id = 't1'"),
-      ),
-    ).toBeGreaterThan(0);
-    expect(await shop((sql) => ofT2(sql))).toEqual(before);
-    expect(before).toEqual({
-      games: 0,
-      reviews: 0,
-      suspensions: 0,
-      jobs: 0,
-      log: 0,
+  // One test per stretch of the league's days: both reach the same alarms in the same order, and each starts from its own pair.
+  for (const [days, label] of [
+    [3, "three days"],
+    [9, "nine days"],
+  ] as const)
+    it(`a run for the active team writes no game, review, suspension or job for the stopped one, ${label} on`, async () => {
+      const t = await pair();
+      const before = await shop((sql) => ofT2(sql));
+      // The league plays on: the schedule changes, a game is missing and another is new.
+      t.site.serve(SCHEDULE, open.split("\n").slice(0, 2).join("\n"));
+      // Jump to the last day: alarms due in between run once, as after a long gap, instead of every hour.
+      const end = LATER + days * 24 * HOUR;
+      vi.setSystemTime(end - 24 * HOUR);
+      await t.settle(end);
+      expect(
+        await shop((sql) =>
+          count(sql, "SELECT COUNT(*) FROM games WHERE team_id = 't1'"),
+        ),
+      ).toBeGreaterThan(0);
+      expect(await shop((sql) => ofT2(sql))).toEqual(before);
+      expect(before).toEqual({
+        games: 0,
+        reviews: 0,
+        suspensions: 0,
+        jobs: 0,
+        log: 0,
+      });
     });
-  });
 
   it("drops a response delivered after the stop for a request sent before it", async () => {
     const t = await begin();
@@ -836,7 +843,7 @@ describe("what a stop forgets and hands on (3.3)", () => {
   it("reassigns a league-wide job to another active team of the league and keeps its state", async () => {
     const t = await begin();
     await addTeam("t2", "1");
-    await t.settle(LATER);
+    await t.settle(SOON);
     const wide = await shop((sql) =>
       rows(
         sql,
@@ -859,7 +866,7 @@ describe("what a stop forgets and hands on (3.3)", () => {
   it("deletes a league-wide job when no other team serves the league", async () => {
     const t = await begin();
     await addTeam("t2", "1");
-    await t.settle(LATER);
+    await t.settle(SOON);
     // The other team leaves first; its league-wide jobs pass to t1, who is then the only one left.
     await stopTeam("t2");
     const wide = await shop((sql) =>

@@ -1,0 +1,542 @@
+import { CA_ONLY, SUB } from "../copy";
+import { enqueueNotice } from "../core/delivery";
+import { richMessage } from "../discord-layout";
+import { InputError } from "../errors";
+import { type Answerer, answer, answersOpen } from "./availability";
+import { teamMembership } from "./league/matching";
+import type { quietTimes } from "./posts";
+import { dmBlocked } from "./profile";
+import { opponentMembers, teamSubs } from "./subs";
+import {
+  ASK_STOP_BEFORE,
+  askStep,
+  QUIET_ASK_BEFORE,
+  quietSpan,
+} from "./timing";
+import { benchCount } from "./waitlist";
+
+type Sql = SqlStorage;
+type Who = Pick<Answerer, "personId" | "rank">;
+/** The server's zone and quiet hours, from `quietTimes(core)`. */
+export type Quiet = NonNullable<ReturnType<typeof quietTimes>>;
+export type AskMode = "all" | "order";
+export type AskState = "asking" | "filled" | "stopped" | "ended";
+
+export type SubAsk = {
+  id: string;
+  gameId: string;
+  kind: "skater" | "goalie";
+  position: string | null;
+  mode: AskMode;
+  state: AskState;
+  startedBy: string;
+  startedAt: number;
+  endedAt: number | null;
+};
+
+export type AskStatus = {
+  askId: string;
+  kind: "skater" | "goalie";
+  position: string | null;
+  /** People asked so far, of everyone chosen. */
+  asked: number;
+  of: number;
+  /** The person being asked now, in order mode. */
+  current: { personId: string; until: number } | null;
+  state: AskState;
+};
+
+type AskRow = {
+  id: string;
+  game_id: string;
+  kind: "skater" | "goalie";
+  position: string | null;
+  mode: AskMode;
+  state: AskState;
+  started_by: string;
+  started_at: number;
+  ended_at: number | null;
+};
+type GameRow = {
+  id: string;
+  team_id: string;
+  starts_at: number;
+  status: string;
+  archived_at: number | null;
+};
+
+const POSITIONS = ["C", "W", "D", "G"];
+
+const toAsk = (row: AskRow): SubAsk => ({
+  id: row.id,
+  gameId: row.game_id,
+  kind: row.kind,
+  position: row.position,
+  mode: row.mode,
+  state: row.state,
+  startedBy: row.started_by,
+  startedAt: row.started_at,
+  endedAt: row.ended_at,
+});
+
+const askRow = (sql: Sql, askId: string) =>
+  sql.exec<AskRow>("SELECT * FROM sub_asks WHERE id = ?", askId).toArray()[0];
+
+const gameRow = (sql: Sql, gameId: string) =>
+  sql
+    .exec<GameRow>(
+      "SELECT id, team_id, starts_at, status, archived_at FROM games WHERE id = ?",
+      gameId,
+    )
+    .toArray()[0];
+
+const canManage = (who: Who, teamId: string) => {
+  const rank = who.rank(teamId);
+  return rank === "captain" || rank === "alternate";
+};
+
+const noticePrefix = (askId: string) => `sub:${askId}:`;
+
+/** Unsent DMs of an ask; a sent one has left the outbox. */
+const dropNotices = (sql: Pick<SqlStorage, "exec">, askId: string) =>
+  sql.exec("DELETE FROM notices WHERE id LIKE ? || '%'", noticePrefix(askId));
+
+/** A deleted game's asks go with it: their unsent DMs, their people, then the asks. Runs in the caller's transaction. */
+export function forgetGameAsks(sql: Pick<SqlStorage, "exec">, gameId: string) {
+  const asks = sql
+    .exec<{ id: string }>("SELECT id FROM sub_asks WHERE game_id = ?", gameId)
+    .toArray();
+  for (const { id } of asks) {
+    dropNotices(sql, id);
+    sql.exec("DELETE FROM sub_ask_people WHERE ask_id = ?", id);
+  }
+  sql.exec("DELETE FROM sub_asks WHERE game_id = ?", gameId);
+}
+
+function endAsk(sql: Sql, askId: string, state: AskState, now: number) {
+  sql.exec(
+    "UPDATE sub_asks SET state = ?, ended_at = ? WHERE id = ? AND state = 'asking'",
+    state,
+    now,
+    askId,
+  );
+  dropNotices(sql, askId);
+}
+
+/**
+ * When a DM asked at `now` goes out and how long it stands. Inside quiet hours it
+ * waits for their end, and a step that runs into them resumes after, unless the
+ * game starts within QUIET_ASK_BEFORE of their end. Everyone at once stands until
+ * the stop (null); a step is cut at the stop when the ask moves on, read from the
+ * game's start then, so a game moved later keeps its asks.
+ */
+function askWindow(
+  game: GameRow,
+  now: number,
+  mode: AskMode,
+  quiet: Quiet,
+): { at: number; until: number | null } {
+  const span = (instant: number) => {
+    const found = quietSpan(
+      instant,
+      quiet.timeZone,
+      quiet.team.quietStart,
+      quiet.team.quietEnd,
+    );
+    return found && game.starts_at >= found.end + QUIET_ASK_BEFORE
+      ? found
+      : null;
+  };
+  const at = span(now)?.end ?? now;
+  if (mode === "all") return { at, until: null };
+  let until = at + askStep(game.starts_at, at);
+  const held = span(until);
+  if (held) until = held.end + (until - held.start);
+  return { at, until };
+}
+
+/** The Discord account to ask; null passes the person over: no account, DMs blocked, sub requests Off, or already In or Maybe. */
+function askable(sql: Sql, gameId: string, personId: string): string | null {
+  const discord = sql
+    .exec<{ discord_id: string }>(
+      "SELECT discord_id FROM profiles WHERE person_id = ?",
+      personId,
+    )
+    .toArray()[0]?.discord_id;
+  if (!discord || dmBlocked(sql, personId)) return null;
+  const pref = sql
+    .exec<{ sub_requests: string }>(
+      "SELECT sub_requests FROM player_prefs WHERE person_id = ?",
+      personId,
+    )
+    .toArray()[0]?.sub_requests;
+  if (pref === "off") return null;
+  const teamId = gameRow(sql, gameId)?.team_id;
+  if (
+    pref !== "any" &&
+    !(teamId && teamSubs(sql, teamId).some((sub) => sub.personId === personId))
+  )
+    return null;
+  const answered = sql
+    .exec(
+      "SELECT 1 FROM availability WHERE game_id = ? AND person_id = ? AND status IN ('in','maybe')",
+      gameId,
+      personId,
+    )
+    .toArray().length;
+  return answered ? null : discord;
+}
+
+function askPerson(
+  sql: Sql,
+  ask: AskRow,
+  game: GameRow,
+  personId: string,
+  discordId: string,
+  now: number,
+  quiet: Quiet,
+) {
+  const { at, until } = askWindow(game, now, ask.mode, quiet);
+  sql.exec(
+    "UPDATE sub_ask_people SET state = 'asked', asked_at = ?, until = ? WHERE ask_id = ? AND person_id = ?",
+    at,
+    until,
+    ask.id,
+    personId,
+  );
+  const team =
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM teams WHERE id = ?",
+        game.team_id,
+      )
+      .toArray()[0]?.name ?? "";
+  enqueueNotice(
+    { sql },
+    {
+      id: `${noticePrefix(ask.id)}${discordId}`,
+      userId: discordId,
+      module: "team",
+      at: at * 1000,
+      message: richMessage(`${SUB} for ${team}`, [`<t:${game.starts_at}:F>`]),
+    },
+  );
+}
+
+/** Moves one ask on at `now`: ends it at the stop, expires a step that ran out, and asks whoever is next. */
+function advanceAsk(sql: Sql, ask: AskRow, now: number, quiet: Quiet) {
+  const game = gameRow(sql, ask.game_id);
+  if (
+    !game ||
+    !answersOpen(game, now) ||
+    now >= game.starts_at - ASK_STOP_BEFORE
+  ) {
+    endAsk(sql, ask.id, "ended", now);
+    return;
+  }
+  sql.exec(
+    "UPDATE sub_ask_people SET state = 'expired' WHERE ask_id = ? AND state = 'asked' AND until <= ?",
+    ask.id,
+    now,
+  );
+  const outstanding = () =>
+    sql
+      .exec(
+        "SELECT 1 FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",
+        ask.id,
+      )
+      .toArray().length;
+  const waiting = sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM sub_ask_people WHERE ask_id = ? AND state = 'waiting' ORDER BY seq",
+      ask.id,
+    )
+    .toArray();
+  for (const { person_id } of waiting) {
+    if (ask.mode === "order" && outstanding()) break;
+    const discord = askable(sql, ask.game_id, person_id);
+    if (discord) askPerson(sql, ask, game, person_id, discord, now, quiet);
+    else
+      sql.exec(
+        "UPDATE sub_ask_people SET state = 'expired' WHERE ask_id = ? AND person_id = ?",
+        ask.id,
+        person_id,
+      );
+  }
+  const left = sql
+    .exec(
+      "SELECT 1 FROM sub_ask_people WHERE ask_id = ? AND state IN ('asked','waiting')",
+      ask.id,
+    )
+    .toArray().length;
+  if (!left) endAsk(sql, ask.id, "ended", now);
+}
+
+/**
+ * Starts asking `personIds` for one open spot: everyone at once, or one at a
+ * time in the order given. Captains and Alternates only; anyone already being
+ * asked, or waiting to be, for this game is left out.
+ */
+export function startAsk(
+  sql: Sql,
+  who: Who,
+  gameId: string,
+  input: {
+    kind: "skater" | "goalie";
+    position?: string;
+    mode: AskMode;
+    personIds: string[];
+  },
+  now: number,
+  quiet: Quiet,
+): SubAsk {
+  const game = gameRow(sql, gameId);
+  if (!game) throw new InputError("Game not found.");
+  if (!canManage(who, game.team_id)) throw new InputError(CA_ONLY);
+  if (input.kind !== "skater" && input.kind !== "goalie")
+    throw new InputError("Choose skater or goalie.", "kind");
+  const position = input.position ?? null;
+  if (
+    position !== null &&
+    (!POSITIONS.includes(position) ||
+      (position === "G") !== (input.kind === "goalie"))
+  )
+    throw new InputError("Choose a position.", "position");
+  if (input.mode !== "all" && input.mode !== "order")
+    throw new InputError("This request is out of date.", "mode");
+  const ids = [...new Set(input.personIds)];
+  if (!ids.length) throw new InputError("Choose who to ask.", "personIds");
+  const members = new Set(
+    teamMembership(sql, game.team_id).map((m) => m.personId),
+  );
+  const opponents = opponentMembers(sql, gameId);
+  for (const id of ids) {
+    if (!sql.exec("SELECT 1 FROM people WHERE id = ?", id).toArray().length)
+      throw new InputError("Player not found.");
+    if (members.has(id)) throw new InputError("That player is on this team.");
+    if (opponents.has(id))
+      throw new InputError("That player is on the other team.");
+  }
+  if (!answersOpen(game, now) || now >= game.starts_at - ASK_STOP_BEFORE)
+    throw new InputError("Too close to the game to ask.");
+  // Several spots may be asked for at once, but nobody is in two open asks for a game: a start
+  // delivered twice finds everyone already asked and is refused, so nobody gets a second DM.
+  const busy = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT p.person_id FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ? AND a.state = 'asking' AND p.state IN ('asked','waiting')",
+        gameId,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  const asking = ids.filter((personId) => !busy.has(personId));
+  if (!asking.length) throw new InputError("Already asking them.", "personIds");
+  const id = crypto.randomUUID();
+  sql.exec(
+    "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES (?, ?, ?, ?, ?, 'asking', ?, ?)",
+    id,
+    gameId,
+    input.kind,
+    position,
+    input.mode,
+    who.personId,
+    now,
+  );
+  for (const [index, personId] of asking.entries())
+    sql.exec(
+      "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES (?, ?, ?, 'waiting')",
+      id,
+      personId,
+      index + 1,
+    );
+  const row = askRow(sql, id);
+  if (!row) throw new InputError("This request is out of date.");
+  advanceAsk(sql, row, now, quiet);
+  return toAsk(askRow(sql, id) ?? row);
+}
+
+/** Stops an ask: nobody else is asked and unsent DMs are withdrawn. Captains and Alternates only. */
+export function stopAsk(sql: Sql, who: Who, askId: string, now: number) {
+  const ask = askRow(sql, askId);
+  if (!ask) throw new InputError("This request is out of date.");
+  const game = gameRow(sql, ask.game_id);
+  if (!game || !canManage(who, game.team_id)) throw new InputError(CA_ONLY);
+  endAsk(sql, askId, "stopped", now);
+}
+
+/**
+ * A sub's answer. The first accept takes the spot and is seated as a guest In;
+ * a later one hears the spot is taken. Repeating an answer changes nothing.
+ */
+export function replyAsk(
+  sql: Sql,
+  askId: string,
+  personId: string,
+  reply: "accept" | "decline",
+  now: number,
+  quiet: Quiet,
+): { state: "subbing" | "taken" | "passed" | "closed" } {
+  const ask = askRow(sql, askId);
+  const person = sql
+    .exec<{ state: string; asked_at: number | null }>(
+      "SELECT state, asked_at FROM sub_ask_people WHERE ask_id = ? AND person_id = ?",
+      askId,
+      personId,
+    )
+    .toArray()[0];
+  if (!ask || !person) throw new InputError("This request is out of date.");
+  if (person.state === "accepted") return { state: "subbing" };
+  if (ask.state === "filled" || person.state === "taken")
+    return { state: "taken" };
+  // A decline stands: only someone asked, or whose turn ran out, may answer.
+  if (person.state === "declined") return { state: "passed" };
+  if (
+    person.asked_at === null ||
+    (person.state !== "asked" && person.state !== "expired")
+  )
+    throw new InputError("This request is out of date.");
+  if (ask.state === "asking") advanceAsk(sql, ask, now, quiet);
+  if (askRow(sql, askId)?.state !== "asking") return { state: "closed" };
+  if (reply === "decline") {
+    sql.exec(
+      "UPDATE sub_ask_people SET state = 'declined', answered_at = ? WHERE ask_id = ? AND person_id = ? AND state IN ('asked','expired')",
+      now,
+      askId,
+      personId,
+    );
+    advanceAsk(sql, ask, now, quiet);
+    return { state: "passed" };
+  }
+  // Members filled the seat while asking: the spot is taken. With members waiting for the seat,
+  // the Captain asked over them, so the sub still plays.
+  const key = ask.kind === "goalie" ? "goalies" : "skaters";
+  const bench = benchCount(sql, ask.game_id);
+  if (
+    bench[key].max !== null &&
+    bench[key].in >= bench[key].max &&
+    bench.waitlist[key] === 0
+  ) {
+    sql.exec(
+      "UPDATE sub_ask_people SET state = 'taken', answered_at = ? WHERE ask_id = ? AND state IN ('asked','expired')",
+      now,
+      askId,
+    );
+    endAsk(sql, askId, "ended", now);
+    return { state: "taken" };
+  }
+  seatSub(sql, ask.game_id, personId, now);
+  sql.exec(
+    "UPDATE sub_ask_people SET state = 'accepted', answered_at = ? WHERE ask_id = ? AND person_id = ?",
+    now,
+    askId,
+    personId,
+  );
+  sql.exec(
+    "UPDATE sub_ask_people SET state = 'taken', answered_at = ? WHERE ask_id = ? AND state = 'asked'",
+    now,
+    askId,
+  );
+  endAsk(sql, askId, "filled", now);
+  return { state: "subbing" };
+}
+
+/**
+ * Seats an accepted sub as a guest In through the same answer write as everyone else; the accepted
+ * ask is what lets a non-member answer. A guest never takes a waitlist place (`joinSeat`), so the
+ * sub plays and the members waiting keep theirs.
+ */
+function seatSub(sql: Sql, gameId: string, personId: string, now: number) {
+  sql.exec(
+    `INSERT INTO availability (game_id, person_id, status, guest, source, set_by, set_at, first_set_at)
+     VALUES (?, ?, 'out', 1, 'dm', ?, ?, ?)
+     ON CONFLICT (game_id, person_id) DO UPDATE SET guest = 1, wait_seq = NULL`,
+    gameId,
+    personId,
+    personId,
+    now,
+    now,
+  );
+  answer(sql, { personId, rank: () => "player", onTeam: () => false }, now, {
+    gameId,
+    status: "in",
+    source: "dm",
+  });
+}
+
+/** Each ask of a game, oldest first. */
+export function askStatus(sql: Sql, gameId: string): AskStatus[] {
+  const startsAt = gameRow(sql, gameId)?.starts_at ?? 0;
+  return sql
+    .exec<AskRow>(
+      "SELECT * FROM sub_asks WHERE game_id = ? ORDER BY started_at, id",
+      gameId,
+    )
+    .toArray()
+    .map((ask) => {
+      const counts = sql
+        .exec<{ asked: number; of: number }>(
+          "SELECT COUNT(asked_at) AS asked, COUNT(*) AS of FROM sub_ask_people WHERE ask_id = ?",
+          ask.id,
+        )
+        .one();
+      const current =
+        ask.mode === "order" && ask.state === "asking"
+          ? sql
+              .exec<{ person_id: string; until: number }>(
+                "SELECT person_id, until FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",
+                ask.id,
+              )
+              .toArray()[0]
+          : undefined;
+      return {
+        askId: ask.id,
+        kind: ask.kind,
+        position: ask.position,
+        asked: counts.asked,
+        of: counts.of,
+        current: current
+          ? {
+              personId: current.person_id,
+              until: Math.min(current.until, startsAt - ASK_STOP_BEFORE),
+            }
+          : null,
+        state: ask.state,
+      };
+    });
+}
+
+/** Before the team schema is in place there are no asks. */
+const hasAsks = (sql: Sql) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sub_asks'",
+    )
+    .toArray().length > 0;
+
+/** The next moment an ask must move on, epoch seconds: a step running out or a stop. Null when nothing is being asked. */
+export function nextAskWake(sql: Sql): number | null {
+  if (!hasAsks(sql)) return null;
+  const row = sql
+    .exec<{ at: number | null }>(
+      `SELECT MIN(at) AS at FROM (
+         SELECT games.starts_at - ? AS at FROM sub_asks JOIN games ON games.id = sub_asks.game_id
+           WHERE sub_asks.state = 'asking'
+         UNION ALL
+         SELECT p.until FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id
+           WHERE a.state = 'asking' AND p.state = 'asked'
+       )`,
+      ASK_STOP_BEFORE,
+    )
+    .one();
+  return row.at ?? null;
+}
+
+/** Moves every open ask on at `now`. Safe to run again: a step that has not run out changes nothing, and a DM is queued once. */
+export function advanceAsks(sql: Sql, now: number, quiet: Quiet) {
+  if (!hasAsks(sql)) return;
+  for (const ask of sql
+    .exec<AskRow>("SELECT * FROM sub_asks WHERE state = 'asking'")
+    .toArray())
+    advanceAsk(sql, ask, now, quiet);
+}

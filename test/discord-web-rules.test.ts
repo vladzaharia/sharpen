@@ -153,32 +153,42 @@ const web = async (n: Name, body: Record<string, unknown>) => {
   return "error" in out ? out.error : "";
 };
 
+// The dashboard's team actions are the manager's: a Captain works in Discord and Game Day.
+const MANAGER_ONLY = "Only a manager can do this.";
+
 describe("game settings: one guard", () => {
-  it("lets a Captain and a manager save on the web, refuses a player", async () => {
+  it("lets a manager save on the web, refuses a Captain and a player", async () => {
     await seed();
-    let lines = 0;
-    for (const n of ["captain", "manager"] as Name[]) {
-      lines = n === "captain" ? 1 : 3;
-      expect(
-        await web(n, {
-          action: "settings-team",
-          teamId: "t1",
-          patch: { max_lines: lines },
-        }),
-      ).toBe("");
-      expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
-        lines,
-      );
-    }
+    const before = (await inServer((sql) => gameSettings(sql, "t1"))).max_lines;
+    expect(
+      await web("captain", {
+        action: "settings-team",
+        teamId: "t1",
+        patch: { max_lines: 1 },
+      }),
+    ).toBe(MANAGER_ONLY);
+    expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
+      before,
+    );
+    expect(
+      await web("manager", {
+        action: "settings-team",
+        teamId: "t1",
+        patch: { max_lines: 3 },
+      }),
+    ).toBe("");
+    expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
+      3,
+    );
     expect(
       await web("player", {
         action: "settings-team",
         teamId: "t1",
         patch: { max_lines: 4 },
       }),
-    ).toBe(WRITE_REFUSAL);
+    ).toBe(MANAGER_ONLY);
     expect((await inServer((sql) => gameSettings(sql, "t1"))).max_lines).toBe(
-      lines,
+      3,
     );
   });
 });
@@ -195,15 +205,17 @@ describe("restore a game: one rule", () => {
       await discord(n, `tm:game:${a}:restore-confirm`);
       expect(await status(a)).toBe("scheduled");
       const b = await cancelled();
-      expect(await web(n, { action: "game-restore", id: b })).toBe("");
-      expect(await status(b)).toBe("scheduled");
+      expect(await web(n, { action: "game-restore", id: b })).toBe(
+        n === "captain" ? MANAGER_ONLY : "",
+      );
+      expect(await status(b)).toBe(n === "captain" ? "cancelled" : "scheduled");
     }
     const c = await cancelled();
     expect(
       text(await discord("player", `tm:game:${c}:restore-confirm`)),
     ).toContain(said);
     expect(await web("player", { action: "game-restore", id: c })).toBe(
-      WRITE_REFUSAL,
+      MANAGER_ONLY,
     );
     expect(await status(c)).toBe("cancelled");
   });
@@ -279,7 +291,7 @@ describe("a manager without a rank, through Manage game", () => {
 });
 
 describe("a Captain of another team", () => {
-  it("is refused on Discord and the web with the same copy", async () => {
+  it("is refused on Discord, and on the web as a non-manager", async () => {
     await seed();
     const id = await game();
     const cancelled = await game("cancelled");
@@ -295,9 +307,9 @@ describe("a Captain of another team", () => {
         teamId: "t1",
         patch: { max_lines: 1 },
       }),
-    ).toBe(WRITE_REFUSAL);
+    ).toBe(MANAGER_ONLY);
     expect(await web("rival", { action: "game-restore", id: cancelled })).toBe(
-      WRITE_REFUSAL,
+      MANAGER_ONLY,
     );
     expect(await status(cancelled)).toBe("cancelled");
     expect(

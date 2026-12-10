@@ -28,9 +28,9 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, nextId, verifyStored, workshop } from "./helpers";
+import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
-import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
+import { arenaWeek, dropInWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const PAST = "2026-12-07";
@@ -65,15 +65,13 @@ const fixtureSessions = (skip: string[] = []) =>
   RINKS.filter((id) => !skip.includes(id)).flatMap(
     (id) => arenaWeek(id, 0).sessions,
   );
-const rinks = {
-  feed: () => ({
-    week: async (from: string) => {
-      feed.asked.push(from);
-      if (feed.fail) throw new Error("feed unreachable");
-      return feed.weeks.get(from) ?? snapshotOf(from, [], "empty");
-    },
-  }),
-};
+const rinks = fakeRinks({
+  week: async (from: string) => {
+    feed.asked.push(from);
+    if (feed.fail) throw new Error("feed unreachable");
+    return feed.weeks.get(from) ?? snapshotOf(from, [], "empty");
+  },
+});
 
 let restore = () => {};
 beforeAll(() => {
@@ -296,7 +294,7 @@ describe("weekly posts", () => {
         list
           .map(text)
           .join("")
-          .match(/9 spots left/g) ?? []
+          .match(/ 9 left/g) ?? []
       ).length;
     const before = count(sent("POST").filter((c) => named(c) === "kraken"));
     expect(before).toBeGreaterThan(0);
@@ -656,14 +654,12 @@ describe("a week the feed cannot give", () => {
     expectLogs("module_tick_failed");
     // The second week's answer never comes: the tick dies before anything is written.
     feed.weeks.set(WEEK, snapshotOf(WEEK, fixtureSessions(), "old"));
-    const failing = {
-      feed: () => ({
-        week: async (from: string) => {
-          if (from === WEEK) throw new Error("restart");
-          return snapshotOf(from, [], "p1");
-        },
-      }),
-    };
+    const failing = fakeRinks({
+      week: async (from: string) => {
+        if (from === WEEK) throw new Error("restart");
+        return snapshotOf(from, [], "p1");
+      },
+    });
     await runInDurableObject(workshop(), (_instance, state) =>
       stickPuckTick({ storage: state.storage, rinks: failing }),
     );
@@ -1061,17 +1057,23 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     calls.length = 0;
     const target = await urlOf(`di:${WEEK}:kraken`);
     const session = dropIns().find((d) => d.rinkId === "kraken") as Session;
-    await sql((db) => {
-      db.exec(
-        "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle', ?, 'kraken', ?, '900000000000000002', 1)",
-        WEEK,
-        sessionKey(session),
-      );
-      db.exec(
-        "UPDATE sp_arenas SET going_rev = going_rev + 1 WHERE rink_id = 'kraken' AND week_start = ? AND kind = 'drop-in'",
-        WEEK,
-      );
-    });
+    const reply = (await workshop().handle(
+      interaction({
+        id: nextId(),
+        type: 3,
+        message: { id: nextId(), flags: 64 },
+        member: {
+          user: { id: "900000000000000002", username: "Skater" },
+          roles: [],
+          permissions: "0",
+        },
+        data: {
+          custom_id: `sp:dropin-pick:${WEEK}:kraken`,
+          values: [sessionKey(session)],
+        },
+      }),
+    )) as unknown as { type: number };
+    expect(reply.type).toBe(7);
     now("2026-12-14T02:05:00Z");
     await pass();
     expect(sent("PATCH")).toHaveLength(1);

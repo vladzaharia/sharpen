@@ -4,6 +4,7 @@ import discordScript from "../web/discord.js?raw";
 import emojiPage from "../web/emojis.html?raw";
 import emojiScript from "../web/emojis.js?raw";
 import activity from "../web/generated/activity.js?raw";
+import sitePage from "../web/generated/site.html?raw";
 import privacy from "../web/privacy.html?raw";
 import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
@@ -50,10 +51,16 @@ import { platformRoute } from "./platform-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
+import { RINK_DEFAULT_BUDGET } from "./stick-puck/feed";
 import { dmGuild } from "./team/dm";
 import { USER_AGENT } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import { botLimits, sourceOf, unknownSourcesOff } from "./team/league/sources";
+import {
+  botLimits,
+  budgetValue,
+  sourceOf,
+  unknownSourcesOff,
+} from "./team/league/sources";
 import {
   dashboardPage,
   type ServerBrand,
@@ -68,6 +75,26 @@ export { LeagueFeed } from "./team/league/feed";
 import { errorControls } from "./workshop";
 
 export { Workshop } from "./workshop";
+
+/** The marketing page. Its own inline script and style run under a per-request nonce; style attributes are allowed because the page's drawings set them. */
+function marketingPage(env: Env) {
+  const nonce = btoa(
+    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
+  );
+  const install = installUrl(env.DISCORD_APPLICATION_ID)
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;");
+  const html = sitePage
+    .replaceAll("{{install}}", install)
+    .replaceAll("<script>", `<script nonce="${nonce}">`)
+    .replaceAll("<style>", `<style nonce="${nonce}">`);
+  return new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": `default-src 'self'; script-src 'nonce-${nonce}'; style-src-elem 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    },
+  });
+}
 
 const security = {
   "Content-Security-Policy":
@@ -186,6 +213,13 @@ async function route(
         ).href,
         302,
       );
+    // A bare / is the marketing page; a link naming a server or a destination still gets the sign-in screen.
+    if (
+      url.pathname === "/" &&
+      !url.searchParams.has("guild") &&
+      !url.searchParams.has("next")
+    )
+      return marketingPage(env);
     const next = signInDestination(url.searchParams);
     return signInPage(next, await signedServer(env, next));
   }
@@ -294,6 +328,10 @@ async function route(
       gap: String(limits.gap),
       daily: limits.daily.toLocaleString("en-US"),
       global: limits.global.toLocaleString("en-US"),
+      rinks: budgetValue(
+        env.RINK_DAILY_BUDGET,
+        RINK_DEFAULT_BUDGET,
+      ).toLocaleString("en-US"),
     };
     return new Response(
       botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),
@@ -337,6 +375,7 @@ async function route(
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
       version: "0.7.0",
+      commit: env.COMMIT,
     });
   }
   const platform = await platformRoute(request, env);
@@ -858,7 +897,10 @@ export default {
       response.headers.get("Cache-Control") ===
         "public, max-age=31536000, immutable";
     for (const [name, value] of Object.entries(security))
-      if (!(immutable && name === "Cache-Control"))
+      if (
+        !(immutable && name === "Cache-Control") &&
+        !(name === "Content-Security-Policy" && response.headers.has(name))
+      )
         secured.headers.set(name, value);
     if (secured.headers.get("Content-Type") === "image/svg+xml")
       secured.headers.set(

@@ -3,6 +3,8 @@
 import type { BookId } from "./team/rules/books/books";
 
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
+/** The Game Day app: the label of every link to it. */
+export const GAME_DAY = "Game day";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -29,6 +31,10 @@ export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
 
+/** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
+export const gamesLeft = (left: number | null) =>
+  left === null ? "Until the league rules" : `${counted(left, "game")} left`;
+
 /** The offer settings, named once for the web form and the validation errors. */
 export const OFFER_SETTING_LABELS = {
   offerHoldDays: "No offer for",
@@ -50,7 +56,7 @@ export const SECTION_NAMES = {
   roles: "Roles",
   channels: "Channels",
   time: "Time",
-  teams: "Teams",
+  teams: "League and messages",
   sharpening: "Sharpening",
   offers: "Offers",
   "ice-times": "Ice times",
@@ -69,6 +75,11 @@ export const SETTING_GROUP_NAMES = {
   offers: "Offers",
   "ice-times": "Posts",
 } as const;
+/** The settings menu group of the sections no module owns. */
+export const SETTINGS_SERVER = "Server";
+/** A stored channel or role Discord no longer has, shown so it can be replaced. */
+export const UNKNOWN_CHANNEL = "Unknown channel";
+export const UNKNOWN_ROLE = "Unknown role";
 /** Settings field labels shared by the web and the Discord modals. */
 export const FIELD_LABELS = {
   timeZone: "Time zone",
@@ -80,8 +91,8 @@ export const FIELD_LABELS = {
   bookingCloseMinutes: "Close bookings",
   cancellationCloseMinutes: "Close cancellations",
   everyoneCanSchedule: "Every member can create sessions",
-  announcementDaysBefore: "Post days before",
-  cyclesPerBlade: PASSES_PER_BLADE,
+  announcementDaysBefore: "Post",
+  cyclesPerBlade: "Passes",
   lowRingPercent: "Low ring threshold",
   fetchScope: "League",
   autoRollover: "Start next season automatically",
@@ -110,7 +121,8 @@ export const EDITOR_REFUSED = {
 export const SETTING_INVALID = "Choose from the list.";
 export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 /** A save made from values another editor has changed since they were opened. */
-export const SETTINGS_STALE = "Settings changed. Open them again.";
+export const SETTINGS_STALE =
+  "Someone changed these settings. Check the new values, then save again.";
 /** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
 export const ROLE_UNSET = {
   administrators: "Administrators only",
@@ -219,7 +231,8 @@ export const MODULE_OFF = {
 } as const;
 /** The private answer while a platform operator has paused the server. */
 export const SERVER_PAUSED = "Sharpen is paused on this server";
-export const SERVER_PAUSED_OPEN = "Open Sharpen";
+export const OPEN_SHARPEN = "Open Sharpen";
+export const SERVER_PAUSED_OPEN = OPEN_SHARPEN;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
 /** What a module switch changes for people, beside the switch in both directions. */
@@ -247,6 +260,15 @@ export const POSITION_NAMES = {
   G: "Goalie",
 } as const;
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
+/** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
+export const ordinal = (n: number) => {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13
+      ? "th"
+      : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th");
+  return `${n}${suffix}`;
+};
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const PLAYER_KIND_NAMES = {
@@ -274,7 +296,24 @@ export const GAME_SAVED = "Game saved";
 export const GAME_CANCEL_TELLS =
   "The card shows Cancelled and players who are In or Maybe get a message";
 
+/** How a message names a manager who acted for a player. */
+export const A_MANAGER = "a manager";
+
 /** Refusals for answering a game. */
+export const PLAYER_NAME_MAX = 60;
+export const PLAYER_ADDED = "Player added";
+export const playerAdded = (name: string) => `${name} added`;
+/** Add and remove a player by hand: one name per word, on Discord and the web. */
+export const PLAYER_ADD = "Add player";
+export const PLAYER_NAME_LABEL = "Name";
+export const PLAYER_JERSEY_LABEL = "Jersey number";
+export const PLAYER_KIND_LABEL = "Position";
+export const ADD_ANYWAY = "Add anyway";
+export const PLAYER_REMOVE = "Remove from team";
+export const PLAYER_REMOVED = "Player removed";
+export const playerRemoved = (name: string) => `${name} removed`;
+export const removePlayerTitle = (name: string) =>
+  `Remove ${name} from the team?`;
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
@@ -336,12 +375,11 @@ export const TOUR_COPY = {
 /** Stick and Puck. */
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
-export const EVERY_MEMBER_CAN_SCHEDULE = "Every member can create sessions";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
 export const IM_GOING = "I’m going";
 export const FULL = "Full";
-export const spotsLeft = (count: number) => `${counted(count, "spot")} left`;
+export const spotsLeftShort = (count: number) => `${count} left`;
 export const CONTINUED = "continued";
 export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",
@@ -420,6 +458,9 @@ export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
 export const GOING_EXPIRED = "This has expired";
+export const ICE_DATE_RANGE = "Choose a date range.";
+export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
+export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
@@ -491,3 +532,43 @@ export const PENALTY_CLASS_NAMES = {
 /** The two answers to a difference between the league's penalties and a person's. */
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
+
+/** Discipline words, shared by the Team page and the web profile. */
+export const THREE_PENALTY_GAMES = "3-penalty games";
+export const MAJORS = "Majors";
+export const GAMES_SERVED = "Games served";
+export const inTwelveMonths = (label: string) => `${label}, 12 months`;
+export const appealBy = (date: string) => `Appeal by ${date}`;
+export const appealSent = (date: string) => `Appeal sent ${date}`;
+export const PENALTY_SOURCE_NAMES = {
+  league: "League",
+  upload: "Game sheet",
+  ca: "Entered",
+} as const;
+/** "Period 2", "Overtime"; nothing when the sheet gives no period. */
+export const penaltyPeriod = (period: string) =>
+  period === "OT" ? "Overtime" : period ? `Period ${period}` : "";
+/** The penalty class in words; a class this list lacks reads as unknown. */
+export const penaltyClass = (value: string) =>
+  PENALTY_CLASS_NAMES[value as keyof typeof PENALTY_CLASS_NAMES] ??
+  PENALTY_CLASS_NAMES.unknown;
+/** The Player app and what it offers a player. */
+export const DUTY_NAMES = {
+  beer: "Beer",
+  pucks: "Pucks",
+  water: "Water",
+  snacks: "Snacks",
+  laundry: "Laundry",
+  scorekeeper: "Scorekeeper",
+} as const;
+export const WAITLIST = "Waitlist";
+export const SUB = "Sub";
+export const APP_PLAYER = "Player";
+export const PHONE = "Phone";
+export const PHONE_WHO = "Only your Captains and Alternates see it.";
+export const SUB_REQUESTS = {
+  off: "Off",
+  teams: "My teams",
+  any: "Any team",
+} as const;
+export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;

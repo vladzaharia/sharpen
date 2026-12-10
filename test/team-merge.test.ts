@@ -11,6 +11,7 @@ import {
 } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { playersView } from "../src/team/players";
+import { savePositions } from "../src/team/positions";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
   admin,
@@ -692,6 +693,59 @@ describe("Skater or Goalie on a merge", () => {
       },
       { kind: "skater", ranks: 1 },
     ));
+  it("a hand-added player's Captain answer for a team stands over an imported default, and is replaced by the account's own", () =>
+    run(
+      (sql) => {
+        kind(sql, "pa", "skater", "import");
+        sql.exec(
+          "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('px', 'blue', 'goalie', 'ca', 'test', 1)",
+        );
+      },
+      { kind: "goalie", ranks: 0 },
+    ));
+  it("drops the losing person's team rows beside the winner's default", () =>
+    inServer((sql) => {
+      seed(sql);
+      sql.exec("DELETE FROM position_ranks");
+      sql.exec("DELETE FROM player_kinds");
+      kind(sql, "pa", "skater", "self");
+      sql.exec(
+        "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('px', 'blue', 'goalie', 'ca', 'test', 1)",
+      );
+      const before = snapshot(sql);
+      act(sql, manager, merge());
+      expect(
+        rows(sql, "SELECT person_id, team_id, kind FROM player_kinds"),
+      ).toEqual([{ person_id: "px", team_id: "", kind: "skater" }]);
+      act(sql, manager, unlink);
+      expect(snapshot(sql)).toEqual(before);
+    }));
+  it("Unlink after the survivor changed their kind gives the account the answer it gave last and the player their own", () =>
+    inServer((sql) => {
+      seed(sql);
+      sql.exec("DELETE FROM position_ranks");
+      sql.exec("DELETE FROM player_kinds");
+      kind(sql, "pa", "goalie", "self");
+      kind(sql, "px", "skater", "import");
+      act(sql, manager, merge());
+      savePositions(
+        sql,
+        "px",
+        { kind: "skater", C: 1, W: null, D: null },
+        "self",
+        "px",
+      );
+      act(sql, manager, unlink);
+      expect(
+        rows(
+          sql,
+          "SELECT person_id, team_id, kind, source FROM player_kinds ORDER BY 1",
+        ),
+      ).toEqual([
+        { person_id: "pa", team_id: "", kind: "skater", source: "self" },
+        { person_id: "px", team_id: "", kind: "skater", source: "import" },
+      ]);
+    }));
 });
 
 describe("Unlink reports what it could not restore", () => {
@@ -909,6 +963,16 @@ describe("every table that names a person", () => {
     "usage_log.actor_id": "Discord id of who made the change",
     "team_audit.actor_id": "Discord id of who made the change",
     "player_merges.actor_id": "Discord id of who made the change",
+    "duty_optins.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "game_duties.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "game_duties.set_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "team_subs.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "team_subs.added_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "sub_asks.started_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "sub_ask_people.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "person_phones.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "person_phones.set_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "player_prefs.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
   };
   /** A column of "whoever did it": a Discord id, kept as written. */
   const ACTOR = /(^|_)by$/;

@@ -34,7 +34,7 @@ import {
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
-import { arenaWeek } from "./stick-puck-fixtures";
+import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -64,9 +64,7 @@ const snapshot = (from: string): WeekSnapshot => ({
     stale: feed.stale.includes(id),
   })),
 });
-const rinks = {
-  feed: () => ({ week: async (from: string) => snapshot(from) }),
-};
+const rinks = fakeRinks({ week: async (from: string) => snapshot(from) });
 
 let restore = () => {};
 beforeAll(() => {
@@ -243,9 +241,9 @@ describe("going picks", () => {
     };
     const options = arenaOptions(withSpots, at("2026-12-13T00:00:00Z"));
     expect(options[0]?.label).toBe(
-      "Mon, Dec 14 · 5:00 AM to 6:45 AM · Rink 1 · 17 spots left",
+      "Mon, Dec 14 · 5:00 AM to 6:45 AM · Rink 1 · 17 left",
     );
-    expect(options[1]?.label.endsWith(" · Rink 2 · 1 spot left")).toBe(true);
+    expect(options[1]?.label.endsWith(" · Rink 2 · 1 left")).toBe(true);
     expect(options[2]?.label.endsWith(" · Full")).toBe(true);
     expect(options).toHaveLength(15);
     expect(options[3]?.label).not.toMatch(/spot|Full/);

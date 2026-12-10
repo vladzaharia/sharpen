@@ -175,6 +175,14 @@ async function input(request: Request) {
     throw new InputError("Couldn’t read that. Try again.");
   return data as Record<string, unknown>;
 }
+/** `/api/team/*` reads that are not for managers only. */
+const DASHBOARD_FREE = [
+  "/api/team/me",
+  "/api/team/discipline",
+  "/api/team/league",
+  "/api/team/season",
+];
+
 export async function profileRoute(
   request: Request,
   env: Env,
@@ -223,6 +231,8 @@ export async function profileRoute(
     "/api/team/upload",
     "/api/gameday/today",
     "/api/gameday/game",
+    "/api/gameday/home",
+    "/api/gameday/players",
     "/api/gameday/action",
     "/api/profile-qr",
     "/api/profile-label",
@@ -311,7 +321,15 @@ export async function profileRoute(
       const season = url.searchParams.get("season");
       const off = await workshop.teamRefusal();
       if (off) throw new InputError(off);
-      // A team's C/A open its page without the operator role; the Workshop decides who may see which team.
+      // Captains and Alternates work in Discord and Game Day; these reads are the dashboard's, for managers and administrators.
+      // `me` is a player's own, and discipline has no Discord or Game Day screen yet; `league` and `season` refuse non-managers inside.
+      // The overview is the navigation's own read, so a Sharpener gets it too (and no Teams pages from it).
+      if (
+        !DASHBOARD_FREE.includes(url.pathname) &&
+        !(operator && url.pathname === "/api/team/overview") &&
+        !(await workshop.accessTiers(auth.actor)).manager
+      )
+        return jsonError("Only a manager can see this.", 403);
       if (url.pathname === "/api/team/team") {
         const page = await workshop.teamPage(
           auth.actor,
@@ -397,7 +415,7 @@ export async function profileRoute(
         ...meta,
       });
     }
-    // Game Day reads: the Workshop answers only for teams the caller is Captain or Alternate of.
+    // Game Day reads: the Workshop answers only for teams the caller may open (see gamedayTeam).
     if (
       url.pathname === "/api/gameday/today" ||
       url.pathname === "/api/gameday/game"
@@ -427,6 +445,28 @@ export async function profileRoute(
       return Response.json({
         ...read.game,
         timeZone: await workshop.timeZone(),
+        csrf: auth.csrf,
+        guildId,
+        viewer: read.viewer,
+      });
+    }
+    // Game Day readers of one team, named by `?team=`. Other packages add their readers as
+    // further branches here; each Workshop method opens its team through gamedayTeam.
+    if (
+      url.pathname === "/api/gameday/home" ||
+      url.pathname === "/api/gameday/players"
+    ) {
+      const off = await workshop.teamRefusal();
+      if (off) return gamedayRefusal(off, "teams-off");
+      const team = url.searchParams.get("team");
+      const read =
+        url.pathname === "/api/gameday/home"
+          ? await workshop.gamedayHome(auth.actor, team)
+          : await workshop.gamedayPlayers(auth.actor, team);
+      if (read.code) return gamedayRefusal(read.error, read.code);
+      return Response.json({
+        ...read.view,
+        timeZone: read.timeZone,
         csrf: auth.csrf,
         guildId,
         viewer: read.viewer,
@@ -481,6 +521,10 @@ export async function profileRoute(
           profile.discord_id === auth.actor.id
             ? await workshop.profilePositions(auth.actor)
             : undefined,
+        discipline:
+          profile.discord_id === auth.actor.id
+            ? await workshop.profileDiscipline(auth.actor)
+            : undefined,
         hollows: HOLLOW_CATALOG,
         csrf: auth.csrf,
         operator,
@@ -488,15 +532,11 @@ export async function profileRoute(
         server: auth.actor.server,
       });
     }
-    // Managers own team links, so the Teams page opens for them without the operator role.
-    if (
-      !operator &&
-      !(
-        url.pathname === "/api/teams" &&
-        (await workshop.accessTiers(auth.actor)).manager
-      )
-    )
-      return jsonError("Operator access required.", 403);
+    // Team setup is manager and administrator work: a Sharpener who is not a manager has no Teams page.
+    if (url.pathname === "/api/teams") {
+      if (!(await workshop.accessTiers(auth.actor)).manager)
+        return jsonError("Only a manager can see this.", 403);
+    } else if (!operator) return jsonError("Operator access required.", 403);
     if (url.pathname === "/api/event-roster")
       return Response.json(
         await workshop.eventRoster(
@@ -731,7 +771,10 @@ export async function profileRoute(
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/profile-action") {
-    const linking = /^team-(link|suggestion|logo)/.test(String(payload.action));
+    // Managers own team setup and links, so they need no operator role for them.
+    const linking = /^team-(link|suggestion|logo|save|delete)/.test(
+      String(payload.action),
+    );
     if (
       !operator &&
       !(linking && (await workshop.accessTiers(auth.actor)).manager) &&

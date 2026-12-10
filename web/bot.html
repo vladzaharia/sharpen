@@ -4,7 +4,7 @@
 <body><main class="policy"><a class="brand" href="/"><img class="brand-icon" src="/brand/four-reverse.svg" alt="" width="32" height="32">Sharpen</a>
 <h1>SharpenBot</h1>
 <p>SharpenBot reads public schedule and game pages of the Kraken Hockey League website for the teams that use Sharpen.</p>
-<p>It also reads public Stick and Puck and drop-in hockey schedules from ice rink schedule sites: DaySmart Recreation, RecTimes and Bond Sports. That is a few requests a day for each site, except DaySmart Recreation, which it asks every hour for the spots left in each session. It reads robots.txt and obeys it, including Crawl-delay, sends one request at a time at least {{gap}} seconds apart, and backs off on errors: 429 and 503 pause that schedule for the Retry-After time, or 15 minutes without one, and other errors for 15 minutes, doubling up to 6 hours. After an error from DaySmart Recreation it waits at least an hour before asking for that schedule again.</p>
+<p>It also reads public Stick and Puck and drop-in hockey schedules from ice rink schedule sites: DaySmart Recreation, RecTimes and Bond Sports. That is a few requests a day for each site, except DaySmart Recreation, which it asks every hour for the spots left in each session, for the league games of teams that use Sharpen, and, when a manager adds a team, for that team by name. It reads robots.txt and obeys it, including Crawl-delay, sends one request at a time at least {{gap}} seconds apart, and backs off on errors: 429 and 503 pause that schedule for the Retry-After time, or 15 minutes without one, and other errors for 15 minutes, doubling up to 6 hours. After an error from DaySmart Recreation it waits at least an hour before asking for that schedule, those games or that team again.</p>
 <h2>User agent</h2>
 <p><code>{{agent}}</code></p>
 <h2>How it fetches</h2>
@@ -19,12 +19,12 @@
 <thead><tr><th scope="col">Page</th><th scope="col">When</th></tr></thead>
 <tbody>
 <tr><th scope="row"><code>/robots.txt</code></th><td data-label="When">Daily</td></tr>
-<tr><th scope="row"><code>/hlm/schedule_export.asp</code></th><td data-label="When">Daily at 6:00 AM, 6 hours before a game and after it ends</td></tr>
-<tr><th scope="row"><code>/hlm/ticker_api.php</code></th><td data-label="When">After a game ends</td></tr>
+<tr><th scope="row"><code>/hlm/schedule_export.asp</code></th><td data-label="When">Mondays at 6:00 AM, 6 hours before a game, and 24 and 48 hours after it ends while its score is missing</td></tr>
+<tr><th scope="row"><code>/hlm/ticker_api.php</code></th><td data-label="When">3 and 12 hours after a game ends, while its score is missing</td></tr>
 <tr><th scope="row"><code>/hockey/images/teamlogos100/</code></th><td data-label="When">When a new logo appears, then weekly</td></tr>
 <tr><th scope="row"><code>/team/{id}/roster</code></th><td data-label="When">When a team is linked, then weekly</td></tr>
 <tr><th scope="row"><code>/game/{id}/preview</code></th><td data-label="When">Once per game, when a team is unknown</td></tr>
-<tr><th scope="row"><code>/game/{id}/summary</code>, <code>/scoresheet-complete/{id}</code>, <code>/game/{id}/team-stats</code></th><td data-label="When">When a game is final, then 12 and 48 hours later</td></tr>
+<tr><th scope="row"><code>/game/{id}/summary</code>, <code>/scoresheet-complete/{id}</code>, <code>/game/{id}/team-stats</code></th><td data-label="When">3, 12, 24 and 48 hours after a game ends, for the pages still missing</td></tr>
 <tr><th scope="row"><code>/suspensions/</code></th><td data-label="When">Daily at 6:00 AM, at most once an hour</td></tr>
 <tr><th scope="row"><code>/player/{id}/home/</code></th><td data-label="When">When a captain checks a substitute</td></tr>
 <tr><th scope="row">Rulebook, <code>/player-restricted-list</code></th><td data-label="When">Weekly</td></tr>
@@ -36,6 +36,7 @@
 <ul>
 <li>{{daily}} requests for each server</li>
 <li>{{global}} requests for all servers together</li>
+<li>{{rinks}} requests for ice rink schedule sites in each city</li>
 </ul>
 <p>Days start at midnight Pacific time.</p>
 <h2>To stop it</h2>

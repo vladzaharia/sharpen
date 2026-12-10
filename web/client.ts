@@ -53,11 +53,15 @@ export type ProfileContext = {
   enabledModules: ModuleId[];
   /** Whether this person may open Settings. */
   settings: boolean;
+  /** Holds Game Day, where a Captain or Alternate with no dashboard tier works. */
+  gameday: boolean;
   profile: Profile;
   events?: Rpc<"sharpeningSessions">;
   teams: Team[];
   /** The member's own ranking, present only on their own profile while teams are on. */
   positions?: Rpc<"profilePositions">;
+  /** The member's own discipline, present only on their own profile while teams are on. */
+  discipline?: Rpc<"profileDiscipline">;
   hollows: Hollow[];
   equipment?: Rpc<"equipmentDescriptor">;
   csrf: string;

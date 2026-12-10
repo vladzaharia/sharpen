@@ -89,7 +89,13 @@ try {
     await page.route(`${origin}/api/team/overview**`, (route) =>
       enabledModules.includes("team")
         ? route.fulfill({
-            json: { manager: true, players: true, games: true, teams: [] },
+            json: {
+              manager: true,
+              players: true,
+              games: true,
+              teams: [],
+              likelySuspensions: 3,
+            },
           })
         : route.fulfill({
             status: 400,
@@ -154,12 +160,21 @@ try {
         console.error(await page.locator("body").textContent());
         throw error;
       });
-    assert.equal(await page.locator(".metric").count(), 4);
+    // The fifth metric, likely suspensions, comes with the team overview.
+    const metrics = enabledModules.includes("team") ? 5 : 4;
+    await page
+      .locator(".metric")
+      .nth(metrics - 1)
+      .waitFor();
+    assert.equal(await page.locator(".metric").count(), metrics);
     // The brand faces are served by the app itself, never by a third party.
     const faces = await page.evaluate(async () => {
       await document.fonts.ready;
-      return ["400 1rem 'Public Sans'", "700 1rem 'Big Shoulders'"].map(
-        (face) => document.fonts.check(face),
+      const loaded = [...document.fonts]
+        .filter((face) => face.status === "loaded")
+        .map((face) => face.family.replaceAll('"', ""));
+      return ["Public Sans", "Big Shoulders"].map((family) =>
+        loaded.includes(family),
       );
     });
     assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
@@ -242,6 +257,14 @@ try {
       true,
     );
     assert.equal(await page.getByText("Completed", { exact: true }).count(), 0);
+    // Managers see the count of likely suspensions beside the other metrics, linked to the filtered Players page.
+    if (enabledModules.includes("team"))
+      assert.match(
+        (await page
+          .getByRole("link", { name: "Likely suspensions", exact: true })
+          .getAttribute("href")) ?? "",
+        /\/players\?.*status=likely/,
+      );
     await screenshot("overview");
 
     await navigation("Hollows");
@@ -396,9 +419,9 @@ try {
     }
     assert.equal(await gamesInMenu(), 1);
     await navigation("Settings");
-    await page.locator('[name="slotMinutes"]').waitFor();
     await page
-      .getByRole("heading", { name: "Message defaults", exact: true })
+      .getByRole("heading", { name: "Modules", exact: true })
+      .first()
       .waitFor();
     // Both modules ship on: each switch says what stops before it turns off.
     // One row per registered module, in registry order, from the settings read.
@@ -535,17 +558,14 @@ try {
       ["People", ...teamLinks],
       ["Overview", ...sharpeningLinks],
     );
-    // The Sharpening sections of Settings follow the module, as on Discord.
-    for (const title of [
-      "Bookings",
-      "Announcements",
-      "Ring defaults",
-      "Offers",
-      "Sharpener role",
-      "Organizer role",
-    ])
+    // The Sharpening pages of Settings follow the module: they leave the settings menu.
+    const settingsLink = (title) =>
+      page.locator("nav.settings-menu a", {
+        hasText: new RegExp(`^${title}$`),
+      });
+    for (const title of ["Sharpening", "Offers"])
       assert.equal(
-        await page.getByText(title, { exact: true }).count(),
+        await settingsLink(title).count(),
         0,
         `${name}: ${title} shown with Sharpening off`,
       );
@@ -558,55 +578,64 @@ try {
     assert.equal((await flip("on", "Teams")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);
     await sharpeningOff.waitFor();
-    for (const title of ["Bookings", "Ring defaults"])
+    for (const title of ["Sharpening", "Offers"])
       assert.equal(
-        await page.getByText(title, { exact: true }).count(),
+        await settingsLink(title).count(),
         1,
         `${name}: ${title} missing with Sharpening on`,
       );
-    await page.locator('[name="slotMinutes"]').fill("6");
-    const zoneField = page.getByLabel("Time zone", { exact: true });
-    await zoneField.selectOption("America/Toronto");
-    assert.equal(
-      await page.locator('[name="timeZone"] option:checked').textContent(),
-      "Toronto · Eastern Time",
-    );
-    await zoneField.evaluate((input) =>
-      input.scrollIntoView({ block: "center" }),
-    );
-    await screenshot("booking-time-zone");
-    const settingsSaved = await written(() =>
-      page.getByRole("button", { name: "Save settings" }).click(),
-    );
+    await page.goto(`${origin}/settings/sharpening`);
+    for (const title of ["Bookings", "Rings"])
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    const save = page
+      .locator("main")
+      .getByRole("button", { name: "Save", exact: true });
+    assert.equal(await save.count(), 1);
+    assert.equal(await save.isDisabled(), true);
+    await page.getByLabel("Slot length").fill("6");
+    const slotsSaved = await written(() => save.click());
     await page
       .getByRole("status")
-      .filter({ hasText: "Settings saved." })
+      .filter({ hasText: "Sharpening saved." })
       .waitFor();
     await assertToastClear(page, `${name} settings toast`);
     await screenshot("settings-toast");
-    assert.equal(settingsSaved.settings.slotMinutes, 6);
-    assert.equal(settingsSaved.settings.timeZone, "America/Toronto");
+    assert.equal(slotsSaved.section, "sharpening");
+    assert.equal(slotsSaved.values.slotMinutes, 6);
+    await page.goto(`${origin}/settings/time`);
     await page
-      .locator('[name="sourceGuildId"]')
-      .selectOption("100000000000000002");
-    await page.getByRole("button", { name: "Save settings" }).click();
+      .getByLabel("Time zone", { exact: true })
+      .selectOption("America/Toronto");
+    await screenshot("booking-time-zone");
+    const zoneSaved = await written(() => save.click());
+    assert.equal(zoneSaved.section, "time");
+    assert.equal(zoneSaved.values.timeZone, "America/Toronto");
+    await page.goto(`${origin}/settings/sharpening`);
+    await page.getByRole("combobox", { name: "Source" }).click();
+    await page
+      .getByRole("option", { name: "North Shore", exact: true })
+      .click();
+    await save.click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Equipment pool saved." })
+      .filter({ hasText: "Sharpening saved." })
       .waitFor();
     const poolSaved = writes.findLast((w) => w.action === "equipment-pool");
     assert.equal(poolSaved.sourceGuildId, "100000000000000002");
-    // The pool is a field of Bookings, not a panel of its own.
+    // The pool is a field of the page, not a panel of its own.
     assert.equal(
       await page.getByRole("button", { name: "Save pool" }).count(),
       0,
     );
 
-    await page.locator('[name="sourceGuildId"]').selectOption("own");
+    await page.getByRole("combobox", { name: "Source" }).click();
+    await page
+      .getByRole("option", { name: "Own equipment", exact: true })
+      .click();
     const poolWrites = () =>
       writes.filter((w) => w.action === "equipment-pool").length;
     const beforeLeave = poolWrites();
-    await page.getByRole("button", { name: "Save settings" }).click();
+    await save.click();
     const leave = page.getByRole("dialog", {
       name: "Permanently leave shared equipment?",
     });
@@ -614,10 +643,12 @@ try {
     await screenshot("equipment-leave");
     await leave.getByRole("button", { name: "Cancel" }).click();
     assert.equal(poolWrites(), beforeLeave);
-    await page.getByRole("button", { name: "Save settings" }).click();
+    await save.click();
     await leave.getByRole("button", { name: "Leave permanently" }).click();
     await page
-      .getByText("Sharing permanently disabled.", { exact: true })
+      .getByRole("status")
+      .filter({ hasText: "Sharpening saved." })
+      .last()
       .waitFor();
     assert.equal(
       writes.findLast((w) => w.action === "equipment-pool").confirmLeavePool,
@@ -689,7 +720,6 @@ try {
     page.on("pageerror", (error) => failures.push(error.message));
     // Each entry point lands on the same screen; the primary action carries the destination.
     for (const [entry, primary] of [
-      ["/", "/profile"],
       ["/signin", "/profile"],
       ["/signin?next=%2Fdashboard", "/dashboard"],
       ["/dashboard", "/dashboard"],
@@ -857,7 +887,7 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.on("pageerror", (error) => failures.push(error.message));
-  await page.goto(origin);
+  await page.goto(`${origin}/signin`);
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(
     await page.getByRole("button", { name: "Menu", exact: true }).count(),
@@ -871,7 +901,7 @@ try {
     .waitFor();
   await page.screenshot({ path: `${output}/error-missing.png` });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(origin);
+  await page.goto(`${origin}/signin`);
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   await page.screenshot({ path: `${output}/phone-sign-in.png` });
   const callback = await page.goto(`${origin}/auth/callback`);

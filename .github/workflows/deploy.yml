@@ -1,43 +1,153 @@
 name: Deploy
 on:
-  workflow_run:
-    workflows: [Check]
-    types: [completed]
+  push:
     branches: [main]
-permissions:
-  contents: read
-concurrency:
-  group: deploy
-  cancel-in-progress: false
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit on main to deploy (rollback)
+        required: true
+        type: string
+permissions: {}
+env:
+  CF_SEND_TELEMETRY: "false"
 jobs:
-  deploy:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      vars.DEPLOY_ENABLED == 'true'
+  checks:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/check.yml
+    permissions:
+      contents: read
+
+  deploy-off:
+    if: github.event_name == 'push' && vars.DEPLOY_ENABLED != 'true'
     runs-on: ubuntu-latest
-    env:
-      CF_SEND_TELEMETRY: "false"
+    timeout-minutes: 2
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - name: Deploy
-        run: npx cf deploy --message "${GITHUB_SHA_DEPLOYED}"
+      - run: |
+          echo "Deploy is off: set the production secrets, then the DEPLOY_ENABLED variable" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: checks
+    # A push deploys only after its checks pass, and only once DEPLOY_ENABLED is 'true'. A manual run redeploys a commit that already passed them on main.
+    if: >-
+      always() && github.repository == 'vladzaharia/sharpen' &&
+      ((github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true' && needs.checks.result == 'success') ||
+       (github.event_name == 'workflow_dispatch' && needs.checks.result == 'skipped'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://sharpen.here
+    concurrency:
+      # Never cancel a running deploy; the next one waits for it.
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - id: commit
+        name: Resolve the commit on main
         env:
-          GITHUB_SHA_DEPLOYED: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$REQUESTED" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::'$REQUESTED' is not a commit sha."
+            exit 1
+          fi
+          sha=$(gh api "repos/$REPO/commits/$REQUESTED" --jq .sha)
+          status=$(gh api "repos/$REPO/compare/$sha...main" --jq .status)
+          if [ "$status" != ahead ] && [ "$status" != identical ]; then
+            echo "::error::$sha is not on main."
+            exit 1
+          fi
+          if [ "$EVENT" = workflow_dispatch ]; then
+            # On main the required check reports as "checks / check" (called from this workflow).
+            passed=$(gh api --paginate "repos/$REPO/commits/$sha/check-runs" \
+              --jq '.check_runs[] | select(.name == "checks / check" and .app.slug == "github-actions" and .conclusion == "success") | .id')
+            if [ -z "$passed" ]; then
+              echo "::error::$sha has no successful check run; only commits that passed checks are redeployed."
+              exit 1
+            fi
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Required secrets
+        env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Verify
+          DISCORD_APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
+          DISCORD_PUBLIC_KEY: ${{ secrets.DISCORD_PUBLIC_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: |
-          for attempt in $(seq 1 10); do
-            status=$(curl -fsS https://sharpen.here/health | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).status))') && [ "$status" = ok ] && exit 0
+          missing=
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DISCORD_APPLICATION_ID DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing secret $name in the production environment"
+              missing=1
+            fi
+          done
+          [ -z "$missing" ]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.commit.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: current
+        name: Still the head of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # Deploys queue one at a time, but their checks finish in any order. A push deploys only if no newer commit is on main.
+          head=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          if [ "$EVENT" = push ] && [ "$head" != "$SHA" ]; then
+            echo "Skipped \`${SHA:0:12}\`: newer commit \`${head:0:12}\` on main supersedes it." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: npm run deploy
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DISCORD_APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
+          DISCORD_PUBLIC_KEY: ${{ secrets.DISCORD_PUBLIC_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          PLATFORM_OPERATORS: ${{ secrets.PLATFORM_OPERATORS }}
+        run: |
+          # An unset optional secret arrives as an empty string; the deploy script would send it and clear the Worker's value.
+          [ -n "$SESSION_SECRET" ] || unset SESSION_SECRET
+          [ -n "$PLATFORM_OPERATORS" ] || unset PLATFORM_OPERATORS
+          npm run deploy
+      - name: Verify https://sharpen.here/health reports this commit
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          for _ in $(seq 1 40); do
+            if health=$(curl -fsS https://sharpen.here/health) &&
+              node -e 'const h = JSON.parse(process.argv[1]); process.exit(h.status === "ok" && h.commit === process.argv[2] ? 0 : 1)' "$health" "$SHA"; then
+              echo "$health"
+              {
+                echo "### Deployed to https://sharpen.here"
+                echo
+                echo "Commit: [\`${SHA:0:12}\`]($SERVER/$REPO/commit/$SHA), confirmed by /health."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             sleep 3
           done
+          echo "::error::https://sharpen.here/health did not report ok for $SHA within two minutes."
           exit 1

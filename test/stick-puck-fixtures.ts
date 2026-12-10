@@ -2,9 +2,11 @@ import { SEATTLE } from "../src/stick-puck/packs";
 import type { ArenaWeek } from "../src/stick-puck/render";
 import { addDays, zonedEpoch } from "../src/stick-puck/time";
 import {
+  type RinkPort,
   type Session,
   type SessionKind,
   sessionKey,
+  type WeekSnapshot,
 } from "../src/stick-puck/types";
 import bondSample from "./fixtures/stick-puck/bond.json";
 import dropInBond from "./fixtures/stick-puck/dropin-bond.json";
@@ -12,6 +14,8 @@ import dropInKraken from "./fixtures/stick-puck/dropin-kraken.json";
 import dropInRectimes from "./fixtures/stick-puck/dropin-rectimes.json";
 import dropInSnoking from "./fixtures/stick-puck/dropin-snoking.json";
 import dropInLocker from "./fixtures/stick-puck/dropin-snoking-locker-child.json";
+import gamesKraken from "./fixtures/stick-puck/games-kraken.json";
+import gamesSnoking from "./fixtures/stick-puck/games-snoking.json";
 import krakenSample from "./fixtures/stick-puck/kraken.json";
 import rectimesSample from "./fixtures/stick-puck/rectimes.json";
 import snokingSample from "./fixtures/stick-puck/snoking.json";
@@ -20,6 +24,9 @@ import snokingSample from "./fixtures/stick-puck/snoking.json";
 const copy = <T>(value: T): T => structuredClone(value);
 export const krakenDoc = () => copy(krakenSample);
 export const snokingDoc = () => copy(snokingSample);
+const onePage = { page: { "current-page": 1, "last-page": 1 } };
+export const gamesKrakenDoc = () => ({ ...copy(gamesKraken), meta: onePage });
+export const gamesSnokingDoc = () => ({ ...copy(gamesSnoking), meta: onePage });
 export const rectimesBookings = () => copy(rectimesSample);
 export const bondSlots = () => copy(bondSample);
 
@@ -181,3 +188,20 @@ export const dropInWeek = (
   more = 0,
   today = WEEK_MONDAY,
 ): ArenaWeek => weekOf("drop-in", rinkId, goersPerSession, more, today);
+
+/** The RinkFeed port, faked: serves the given weeks and no games. */
+export const fakeRinks = ({
+  week,
+}: {
+  week: (from: string) => Promise<WeekSnapshot>;
+}) =>
+  ({
+    feed: () => ({
+      week,
+      games: async () => ({ status: "pending" }),
+      registerTeam: async () => {},
+      unregisterTeam: async () => {},
+      gamesStatus: async () => ({ fetchedAt: null, failing: false }),
+      rinkEvents: async () => [],
+    }),
+  }) satisfies RinkPort;

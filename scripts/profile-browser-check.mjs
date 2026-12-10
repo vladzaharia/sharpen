@@ -46,6 +46,8 @@ const team = {
   label_color: "#E6D3C3",
 };
 let teamsOn = false;
+// Players added by hand in this run, and the ones Remove from team took off.
+let handAdded = [];
 // The Captains thread note of the first team: null, "permission" or "channel".
 let threadNote = null;
 // Who the first team's Captains thread could not add.
@@ -55,8 +57,10 @@ let unadded2 = [];
 let teamsManager = true;
 // Whether Players is in the navigation for the signed-in reader.
 let playersNav = true;
-// The teams the signed-in reader leads, for a Captain who is not an operator.
-let ledTeams = [];
+// A Captain or Alternate who holds Game Day and nothing on the dashboard.
+let captainOnly = false;
+// A manager who holds no Sharpener role still opens Settings and the Team pages.
+let managerSettings = false;
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
   seasons: [
@@ -363,6 +367,131 @@ const teamMembers = [
     reason: "role",
   }),
 ];
+const disciplineFixture = {
+  teamId: "t1",
+  manager: true,
+  csrf: "fixture-csrf",
+  suspensions: [
+    {
+      id: "s1",
+      personId: "p4",
+      name: "Grace Liu",
+      teamId: "t1",
+      leagueTeam: null,
+      source: "league",
+      state: "active",
+      onDate: "2026-12-01",
+      games: 3,
+      openEnded: false,
+      edited: [],
+      note: "",
+      appealSentOn: null,
+      appealDeadline: "2026-12-14",
+      appealable: true,
+      liftReason: null,
+      version: 2,
+      served: [{ gameId: "g1", state: "served", source: "system", version: 1 }],
+    },
+  ],
+  reviews: [],
+  standing: {
+    p4: {
+      owed: 3,
+      served: 1,
+      remaining: 2,
+      openEnded: false,
+      covered: ["g2"],
+      warnings: [],
+    },
+    p2: {
+      owed: 0,
+      served: 0,
+      remaining: 0,
+      openEnded: false,
+      covered: [],
+      warnings: [],
+    },
+  },
+  record: [
+    {
+      personId: "p4",
+      name: "Grace Liu",
+      threePenalty: 2,
+      majors: 1,
+      likely: false,
+    },
+    {
+      personId: "p2",
+      name: "Priya Shah",
+      threePenalty: 1,
+      majors: 0,
+      likely: true,
+    },
+  ],
+  warnings: [
+    {
+      id: "e1",
+      personId: "p2",
+      name: "Priya Shah",
+      kind: "three-penalty",
+      gameId: "g1",
+      teamId: "t1",
+      opponent: "Fog Hawks",
+      startsAt: 1900000000,
+      localDate: "2026-12-05",
+      ordinal: 1,
+      minimum: 1,
+      openEnded: false,
+      leagueDecides: false,
+      penalties: [
+        {
+          period: "2",
+          clock: "10:12",
+          infraction: "Tripping",
+          class: "minor",
+          seconds: 120,
+          source: "league",
+          sheetDiffers: true,
+        },
+      ],
+    },
+  ],
+  games: {
+    g1: {
+      opponent: "Fog Hawks",
+      startsAt: 1900000000,
+      localDate: "2026-12-05",
+      teamId: "t1",
+    },
+    g2: {
+      opponent: "Ice Owls",
+      startsAt: 1900600000,
+      localDate: "2026-12-12",
+      teamId: "t1",
+    },
+  },
+};
+const ownDisciplineFixture = {
+  suspensions: [
+    {
+      id: "s1",
+      version: 2,
+      teamName: "Fog Hawks",
+      left: 2,
+      appealDeadline: "2026-12-14",
+      appealSentOn: null,
+      appealable: true,
+    },
+  ],
+  next: {
+    gameId: "g2",
+    teamName: "Fog Hawks",
+    opponent: "Ice Owls",
+    startsAt: 1900600000,
+  },
+  threePenalty: 2,
+  majors: 1,
+};
 const teamHistory = [
   {
     id: 2,
@@ -710,7 +839,7 @@ try {
   for (const [device, width, height] of [
     ["phone", 390, 844],
     ["tablet", 820, 1180],
-    ["desktop", 1440, 1000],
+    ["desktop", 1280, 900],
   ]) {
     const page = await browser.newPage({
       viewport: { width, height },
@@ -845,7 +974,8 @@ try {
         csrf: "fixture-csrf",
         guildId,
         operator,
-        settings: operator,
+        settings: operator || managerSettings,
+        gameday: captainOnly,
         enabledModules: teamsOn
           ? fixture.enabledModules
           : fixture.enabledModules.filter((id) => id !== "team"),
@@ -934,6 +1064,9 @@ try {
             ],
             teams: [team],
             positions: u.searchParams.has("id") ? undefined : positions,
+            discipline: u.searchParams.has("id")
+              ? undefined
+              : ownDisciplineFixture,
             hollows: fixture.hollows,
           },
         });
@@ -966,6 +1099,15 @@ try {
             ? {
                 ...fixture,
                 scope: "manager",
+                access: {
+                  tier: "administrator",
+                  administrator: true,
+                  manager: true,
+                  sharpener: true,
+                  organizer: true,
+                  captain: false,
+                  alternate: false,
+                },
                 panels: [],
                 equipment: {
                   id: "fixture-pool",
@@ -1039,32 +1181,33 @@ try {
                         count: 2,
                         teams: [{ id: "blue", name: "Blue Team", count: 2 }],
                       },
-                      players: playersFixture.players.map((p) =>
-                        p.name === "Jane Doe"
-                          ? { ...p, suspended: true }
-                          : p.key === "px" && playersMerged
-                            ? {
-                                ...p,
-                                status: null,
-                                discord: {
-                                  id: "100000000000000407",
-                                  name: "Jamie H",
-                                  avatar: null,
-                                },
-                                merge: {
-                                  discordId: "100000000000000407",
-                                  name: "Jamie H",
-                                },
-                                history: [
-                                  {
-                                    at: Date.now(),
-                                    before: null,
-                                    after: "{}",
-                                    subject: "merge",
+                      players: [...playersFixture.players, ...handAdded].map(
+                        (p) =>
+                          p.name === "Jane Doe"
+                            ? { ...p, suspended: true }
+                            : p.key === "px" && playersMerged
+                              ? {
+                                  ...p,
+                                  status: null,
+                                  discord: {
+                                    id: "100000000000000407",
+                                    name: "Jamie H",
+                                    avatar: null,
                                   },
-                                ],
-                              }
-                            : p,
+                                  merge: {
+                                    discordId: "100000000000000407",
+                                    name: "Jamie H",
+                                  },
+                                  history: [
+                                    {
+                                      at: Date.now(),
+                                      before: null,
+                                      after: "{}",
+                                      subject: "merge",
+                                    },
+                                  ],
+                                }
+                              : p,
                       ),
                     }),
                 csrf: "fixture-csrf",
@@ -1076,19 +1219,35 @@ try {
               json: { error: "Teams are off." },
             });
       if (u.pathname === "/api/team/overview")
-        return teamsOn
+        return !teamsManager
           ? route.fulfill({
-              json: {
-                teams: ledTeams,
-                manager: teamsManager,
-                players: playersNav,
-                games: ledTeams.length > 0 || teamsManager,
-              },
+              status: 403,
+              json: { error: "Only a manager can see this." },
             })
-          : route.fulfill({
-              status: 400,
-              json: { error: "Teams are off." },
-            });
+          : teamsOn
+            ? route.fulfill({
+                json: {
+                  teams: [],
+                  manager: teamsManager,
+                  players: playersNav,
+                  games: true,
+                  likelySuspensions: 1,
+                },
+              })
+            : route.fulfill({
+                status: 400,
+                json: { error: "Teams are off." },
+              });
+      if (
+        u.pathname === "/api/gameday/game" &&
+        u.searchParams.get("id") === "g-next"
+      )
+        return route.fulfill({ json: {} });
+      if (u.pathname.startsWith("/api/gameday/"))
+        return route.fulfill({
+          status: 403,
+          json: { error: "Not allowed.", code: "not-captain" },
+        });
       if (u.pathname === "/api/team/league")
         return route.fulfill({ json: leagueState });
       if (u.pathname === "/api/team/upload")
@@ -1125,6 +1284,10 @@ try {
             guildId,
           },
         });
+      if (u.pathname === "/api/team/discipline") {
+        assert.equal(u.searchParams.get("team"), team.id);
+        return route.fulfill({ json: { ...disciplineFixture, guildId } });
+      }
       if (u.pathname === "/api/team/team") {
         assert.equal(u.searchParams.get("id"), team.id);
         return route.fulfill({
@@ -1369,6 +1532,59 @@ try {
             kind: payload.positions.kind,
             ranking: payload.positions,
           };
+        if (payload.action === "player-create") {
+          const taken = playersFixture.players.find(
+            (p) => p.number === payload.jersey && payload.jersey,
+          );
+          if (!payload.name.trim())
+            return route.fulfill({
+              status: 400,
+              json: { error: "Enter a name.", field: "name" },
+            });
+          if (taken)
+            return route.fulfill({
+              status: 400,
+              json: {
+                error: `${taken.name} has number ${payload.jersey}.`,
+                field: "jersey",
+              },
+            });
+          const same = playersFixture.players.find(
+            (p) => p.name === payload.name.trim(),
+          );
+          if (same && payload.confirm !== true)
+            return route.fulfill({
+              status: 400,
+              json: {
+                error: `${same.name} is already on the team.`,
+                field: "force",
+              },
+            });
+          handAdded.push({
+            ...playersFixture.players[0],
+            key: `hand${handAdded.length}`,
+            personId: `hand${handAdded.length}`,
+            name: payload.name.trim(),
+            number: payload.jersey,
+            discord: null,
+            links: [],
+            suggestions: [],
+            teams: [payload.teamId],
+            status: null,
+            positions: payload.kind === "goalie" ? "Goalie" : "C, W, D",
+            claims: [],
+            removable: [{ id: payload.teamId, name: "Blue Team" }],
+          });
+          return route.fulfill({
+            json: { saved: true, message: `${payload.name.trim()} added` },
+          });
+        }
+        if (payload.action === "player-remove") {
+          handAdded = handAdded.filter((p) => p.personId !== payload.personId);
+          return route.fulfill({
+            json: { saved: true, message: "Removed" },
+          });
+        }
         if (payload.action === "player-merge") playersMerged = true;
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
@@ -1429,6 +1645,20 @@ try {
           await page.locator(".profile-summary .hollow-value img").count(),
           1,
         );
+        const own = page.locator(".panel", {
+          has: page.getByRole("heading", { name: "Discipline", exact: true }),
+        });
+        await own.waitFor();
+        await own.getByText("2 games left").waitFor();
+        await own.getByText("Fog Hawks vs Ice Owls").waitFor();
+        await own.scrollIntoViewIfNeeded();
+        await screenshot("profile-discipline");
+        const ownAppeal = await written(() =>
+          own.getByRole("button", { name: "Appeal sent" }).click(),
+        );
+        assert.equal(ownAppeal.action, "susp-appeal");
+        assert.equal(ownAppeal.expectedVersion, 2);
+        await page.evaluate(() => window.scrollTo(0, 0));
         if (device === "phone") {
           assert.equal(
             await page
@@ -1747,6 +1977,46 @@ try {
           0,
         );
         await screenshot("team-members");
+        // Discipline: the record, then one person's sheet with its actions.
+        const record = page.getByRole("region", { name: "Discipline" });
+        await record.waitFor();
+        assert.equal(await record.locator("tbody tr").count(), 2);
+        assert.equal(
+          await record.getByText("Likely suspension", { exact: true }).count(),
+          1,
+        );
+        assert.equal(await record.getByText("2 games left").count(), 1);
+        await record.scrollIntoViewIfNeeded();
+        await screenshot("team-discipline");
+        await record.getByRole("button", { name: "Grace Liu" }).click();
+        const sheet = page.getByRole("dialog", { name: "Grace Liu" });
+        await sheet.getByText("Games served").waitFor();
+        await sheet.getByText("Appeal by Dec 14").waitFor();
+        await screenshot("team-discipline-sheet");
+        const appealed = await written(() =>
+          sheet.getByRole("button", { name: "Appeal sent" }).click(),
+        );
+        assert.equal(appealed.action, "susp-appeal");
+        assert.equal(appealed.id, "s1");
+        assert.equal(appealed.expectedVersion, 2);
+        await sheet.getByRole("button", { name: "Lift" }).click();
+        await page
+          .getByRole("dialog", { name: "Lift suspension for Grace Liu?" })
+          .waitFor();
+        await screenshot("team-discipline-lift");
+        const lifted = await written(() =>
+          page
+            .getByRole("dialog", { name: "Lift suspension for Grace Liu?" })
+            .getByRole("button", { name: "Lift" })
+            .click(),
+        );
+        assert.equal(lifted.action, "susp-lift");
+        assert.equal(lifted.reason, "league");
+        await page
+          .getByRole("dialog", { name: "Lift suspension for Grace Liu?" })
+          .waitFor({ state: "hidden" });
+        await sheet.getByRole("button", { name: "Close" }).click();
+        await sheet.waitFor({ state: "hidden" });
         await page.getByRole("combobox", { name: "Rank of Grace Liu" }).click();
         const rankSet = await written(() =>
           page.getByRole("option", { name: "Captain" }).click(),
@@ -1919,6 +2189,72 @@ try {
     await sheet.getByRole("combobox", { name: "Link account" }).waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
+    // Add player: the field errors, Add anyway, the saved row, then Remove from team with its confirmation.
+    handAdded = [];
+    const janes = await players
+      .getByRole("button", { name: "Jane Doe" })
+      .count();
+    await page.getByRole("button", { name: "Add player", exact: true }).click();
+    const addDialog = page.getByRole("dialog", { name: "Add player" });
+    await addDialog.waitFor();
+    await screenshot("players-add");
+    await written(() =>
+      addDialog
+        .getByRole("button", { name: "Add player", exact: true })
+        .click(),
+    );
+    await addDialog.getByText("Enter a name.", { exact: true }).waitFor();
+    await screenshot("players-add-name-error");
+    await addDialog.getByLabel("Name").fill("Bea Marsh");
+    await addDialog.getByLabel("Jersey number").fill("12");
+    await written(() =>
+      addDialog
+        .getByRole("button", { name: "Add player", exact: true })
+        .click(),
+    );
+    await addDialog.getByText("Cara Lind has number 12.").waitFor();
+    await screenshot("players-add-jersey-error");
+    await addDialog.getByLabel("Jersey number").fill("");
+    await addDialog.getByLabel("Name").fill("Jane Doe");
+    await written(() =>
+      addDialog
+        .getByRole("button", { name: "Add player", exact: true })
+        .click(),
+    );
+    await addDialog.getByText("Jane Doe is already on the team.").waitFor();
+    await screenshot("players-add-anyway");
+    const anyway = await written(() =>
+      addDialog
+        .getByRole("button", { name: "Add anyway", exact: true })
+        .click(),
+    );
+    assert.equal(anyway.confirm, true);
+    await addDialog.waitFor({ state: "detached" });
+    await players.getByRole("button", { name: "Jane Doe" }).last().waitFor();
+    await screenshot("players-added");
+    await players.getByRole("button", { name: "Jane Doe" }).last().click();
+    const handSheet = page.getByRole("dialog", { name: "Jane Doe" });
+    await handSheet.waitFor();
+    await handSheet
+      .getByRole("button", { name: "Remove from team", exact: true })
+      .click();
+    const removeDialog = page.getByRole("dialog", {
+      name: "Remove Jane Doe from the team?",
+    });
+    await removeDialog.waitFor();
+    await screenshot("players-remove-confirm");
+    const removed = await written(() =>
+      removeDialog
+        .getByRole("button", { name: "Remove from team", exact: true })
+        .click(),
+    );
+    assert.equal(removed.action, "player-remove");
+    await removeDialog.waitFor({ state: "detached" });
+    await players
+      .getByRole("button", { name: "Jane Doe" })
+      .nth(janes)
+      .waitFor({ state: "detached" });
+    await screenshot("players-removed");
     // Link account on a league-only row asks first, naming the link it replaces.
     await players.getByRole("button", { name: "Sam Ilves" }).first().click();
     const leagueSheet = page.getByRole("dialog", { name: "Sam Ilves" });
@@ -2182,15 +2518,6 @@ try {
     seasonState = seasonStates.running;
     await page.reload();
     await page.getByRole("region", { name: "Teams" }).waitFor();
-    const seasonAuto = await written(() =>
-      page
-        .getByRole("checkbox", { name: "Start next season automatically" })
-        .click(),
-    );
-    assert.deepEqual(
-      [seasonAuto.action, seasonAuto.section, seasonAuto.values],
-      ["settings-section", "teams", { autoRollover: true }],
-    );
     await page.mouse.move(0, 0);
     await page
       .locator(".toast")
@@ -2228,21 +2555,21 @@ try {
     await screenshot("season-archived");
     seasonState = seasonStates.open;
     leagueState = leagueStates.healthy;
-    // An operator who is not a manager has Games and no League.
+    // An operator who is not a manager has no Team pages in the navigation.
     teamsManager = false;
-    await page.goto(`${origin}/games?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
-    assert.equal(
-      (await page.locator(".nav-link", { hasText: "Games" }).count()) > 0,
-      true,
-    );
-    assert.equal(
-      await page.locator(".nav-link", { hasText: "League" }).count(),
-      0,
-    );
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "My profile", exact: true })
+      .waitFor();
+    for (const name of ["Games", "League"])
+      assert.equal(
+        await page.locator(".nav-link", { hasText: name }).count(),
+        0,
+      );
     // Someone who cannot open Players does not see it in navigation.
+    teamsManager = true;
     playersNav = false;
-    await page.reload();
+    await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     assert.equal(
       await page.locator(".nav-link", { hasText: "Players" }).count(),
@@ -2622,77 +2949,8 @@ try {
     );
     assert.equal(usedDefaults.useDefaults, true);
     void messagesPanel;
-    await page.goto(`${origin}/settings?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: "Time and alerts", exact: true })
-      .waitFor({ timeout: 5000 });
-    await page.getByLabel("Quiet from").fill("23:00");
-    const quiet = await written(() =>
-      page
-        .locator("section.panel", {
-          has: page.getByRole("heading", { name: "Time and alerts" }),
-        })
-        .getByRole("button", { name: "Save", exact: true })
-        .click(),
-    );
-    assert.equal(quiet.action, "settings-section");
-    assert.equal(quiet.section, "time");
-    assert.equal(quiet.values.quietStart, "23:00");
-    await page.getByLabel("Alerts channel").selectOption("100000000000000003");
-    const alertsChannel = await written(
-      () =>
-        page
-          .locator("section.panel", {
-            has: page.getByRole("heading", { name: "Time and alerts" }),
-          })
-          .getByRole("button", { name: "Save", exact: true })
-          .click(),
-      (payload) => payload.section === "channels",
-    );
-    assert.equal(alertsChannel.action, "settings-section");
-    assert.equal(alertsChannel.values.alertsChannelId, "100000000000000003");
-    await screenshot("settings-alerts");
-    const defaults = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "Message defaults" }),
-    });
-    await defaults.getByRole("combobox", { name: "Defense pairs" }).waitFor();
-    await defaults.getByRole("combobox", { name: "Forward lines" }).click();
-    await page.getByRole("option", { name: "2", exact: true }).click();
-    await screenshot("settings-messages");
-    const defaultsSaved = await written(() =>
-      defaults.getByRole("button", { name: "Save", exact: true }).click(),
-    );
-    assert.equal(defaultsSaved.action, "settings-section");
-    assert.equal(defaultsSaved.section, "teams");
-    assert.deepEqual(defaultsSaved.values, { messages: { max_lines: 2 } });
-    const connection = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "League connection" }),
-    });
-    await connection.waitFor();
-    assert.equal(
-      await connection
-        .getByRole("button", {
-          name: "Schedule, rosters and results",
-          exact: true,
-        })
-        .getAttribute("aria-pressed"),
-      "true",
-    );
-    await screenshot("settings-league");
-    const scoped = await written(() =>
-      connection
-        .getByRole("button", { name: "Schedule only", exact: true })
-        .click(),
-    );
-    assert.equal(scoped.action, "settings-section");
-    assert.equal(scoped.section, "teams");
-    assert.deepEqual(scoped.values, { fetchScope: "schedule" });
-    await page.goto(`${origin}/settings?guild=${guildId}`);
-    const offersPanel = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "Offers", exact: true }),
-    });
-    await offersPanel.waitFor();
-    await offersPanel.scrollIntoViewIfNeeded();
+    await page.goto(`${origin}/settings/offers?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
     await screenshot("settings-offers");
     await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
     await page.getByText("Offers: 3 sent, 1 reserved, 1 open").waitFor();
@@ -3257,37 +3515,60 @@ try {
       );
     }
     await screenshot("member-only");
-    // A Captain who is not an operator reaches Games, Players and their team from the header.
+    // A Captain or Alternate with no dashboard standing has no Team pages in the header: Game Day is one link away.
     teamsOn = true;
     teamsManager = false;
-    ledTeams = [{ id: "blue", name: "Blue Team", rank: "captain", next: null }];
+    captainOnly = true;
     await page.goto(`${origin}/profile?guild=${guildId}`);
     const header = page.locator(".member-header");
-    // At phone width the links live in the Menu sheet.
-    const links = width <= 850 ? page.getByRole("dialog") : header;
-    const openLinks = async () => {
-      if (width <= 850)
-        await header.getByRole("button", { name: "Menu" }).click();
-    };
-    await openLinks();
-    for (const name of ["Games", "Players", "Blue Team"])
-      await links.getByRole("link", { name, exact: true }).waitFor();
-    assert.deepEqual(
-      await links
-        .getByRole("link")
-        .filter({ hasText: /^(Games|Players|Blue Team)$/ })
-        .allTextContents(),
-      ["Games", "Players", "Blue Team"],
-    );
-    await screenshot("member-navigation");
-    await links.getByRole("link", { name: "Players", exact: true }).click();
-    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
-    ledTeams = [];
+    await page
+      .getByRole("heading", { name: "My profile", exact: true })
+      .waitFor();
+    // Apps alone fits the header: no Menu, and no Team or Dashboard links.
+    await header.getByRole("link", { name: "Apps", exact: true }).waitFor();
+    assert.equal(await header.getByRole("button", { name: "Menu" }).count(), 0);
+    for (const name of ["Games", "Players", "Blue Team", "Dashboard"])
+      assert.equal(
+        await header.getByRole("link", { name, exact: true }).count(),
+        0,
+        `${device} Captain header has ${name}`,
+      );
+    await screenshot("captain-navigation");
+    // A dashboard address opens Game Day: the same game when it names one, else the home.
+    for (const [path, landed] of [
+      ["/games/g-next", "/apps/gameday/g-next"],
+      ["/games/g-cancelled", "/apps/gameday"],
+      ["/games", "/apps/gameday"],
+      ["/players", "/apps/gameday"],
+      [`/teams/${team.id}`, "/apps/gameday"],
+    ]) {
+      await page.goto(`${origin}${path}?guild=${guildId}`);
+      await page
+        .waitForURL((url) => url.pathname === landed, { timeout: 10000 })
+        .catch(() => {
+          throw new Error(`${device} ${path} opened ${page.url()}`);
+        });
+    }
+    await page.waitForLoadState("networkidle");
+    await screenshot("captain-gameday");
+    captainOnly = false;
+    // A manager with no Sharpener role keeps Games and Players.
+    managerSettings = true;
+    teamsManager = true;
     await page.goto(`${origin}/profile?guild=${guildId}`);
     await page
       .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
-    assert.equal(await header.getByRole("link", { name: "Games" }).count(), 0);
+    // At phone width the links live in the Menu sheet.
+    const links = width <= 850 ? page.getByRole("dialog") : header;
+    if (width <= 850)
+      await header.getByRole("button", { name: "Menu" }).click();
+    for (const name of ["Games", "Players"])
+      await links.getByRole("link", { name, exact: true }).waitFor();
+    await screenshot("manager-navigation");
+    await links.getByRole("link", { name: "Players", exact: true }).click();
+    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
+    managerSettings = false;
     teamsManager = true;
     teamsOn = false;
     await page.goto(`${origin}/profile?guild=${guildId}`);
@@ -3335,14 +3616,17 @@ try {
     const goalieSaved = await written(() => save.click());
     assert.equal(goalieSaved.positions.kind, "goalie");
     await screenshot("positions-goalie");
-    // A Captain who is not an operator opens the team page, read-only, in the member shell.
+    // A manager with no Sharpener role opens the team pages in the member shell.
+    managerSettings = true;
+    teamsOn = true;
+    teamsManager = true;
     await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
     await page
       .getByRole("heading", { name: team.name, exact: true })
       .waitFor()
       .catch(async (error) => {
         throw new Error(
-          `Captain team page opened ${page.url()}: ${await page.locator("main").textContent()}`,
+          `Manager team page opened ${page.url()}: ${await page.locator("main").textContent()}`,
           { cause: error },
         );
       });
@@ -3353,14 +3637,7 @@ try {
         .count(),
       0,
     );
-    assert.equal(
-      await page.getByRole("combobox", { name: /^Rank of/ }).count(),
-      0,
-    );
-    await screenshot("team-captain");
-    teamsOn = true;
-    teamsManager = false;
-    ledTeams = [{ id: "blue", name: "Blue Team", rank: "captain", next: null }];
+    await screenshot("team-manager");
     for (const path of [
       "/games",
       "/games/g-next",
@@ -3396,6 +3673,7 @@ try {
         .count(),
       0,
     );
+    managerSettings = false;
     await page.close();
   }
   assert.deepEqual(errors, []);
