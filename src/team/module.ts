@@ -25,6 +25,7 @@ import {
 } from "./nudges";
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
+import "./merge-owners";
 import { matchTick } from "./players-discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";

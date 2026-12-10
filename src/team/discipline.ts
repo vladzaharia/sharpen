@@ -22,6 +22,7 @@ import {
 export * from "./evaluate";
 
 import { teamRecord } from "./discipline-record";
+import { onGameMerged } from "./league/game-merged";
 import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
 import { isOnTeam } from "./ranks";
 import { boundSets, ruleValue } from "./rules/store";
@@ -1269,6 +1270,30 @@ export function recountTeamPeople(sql: Sql, teamId: string, now: number) {
     changed += recountTeam(sql, person_id, teamId, now);
   logRecount(changed);
 }
+
+// Served rows: a C/A mark follows the surviving game unless it has one; the recount in onChanged rebuilds the rest.
+// The seats are settled before these rows move, which keeps who is seated as it was.
+onGameMerged(
+  "suspension_games",
+  (sql, from, to) => {
+    sql.exec(
+      "DELETE FROM suspension_games WHERE game_id = ? AND source = 'system'",
+      from,
+    );
+    sql.exec(
+      "DELETE FROM suspension_games WHERE game_id = ? AND source = 'system' AND person_id IN (SELECT person_id FROM suspension_games WHERE game_id = ?)",
+      to,
+      from,
+    );
+    sql.exec(
+      "UPDATE OR IGNORE suspension_games SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    );
+    sql.exec("DELETE FROM suspension_games WHERE game_id = ?", from);
+  },
+  { tables: ["suspension_games"], after: ["seats"] },
+);
 
 /** Recounts the people a game can count for: suspended on its team, or already holding a row for it. */
 export function recountGame(sql: Sql, gameId: string, now: number) {

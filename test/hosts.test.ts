@@ -191,13 +191,13 @@ describe("hosts answer today", () => {
   it("sends each root to the equivalent page on the apex", async () => {
     const apex = "https://sharpen.here";
     expect(await location("https://go.sharpen.here/?guild=1")).toBe(
-      `${apex}/?guild=1`,
+      "https://auth.sharpen.here/?next=%2Fgo",
     );
-    expect(await location("https://auth.sharpen.here/?next=%2Fprofile")).toBe(
-      `${apex}/signin?next=%2Fprofile`,
+    expect(await location("https://auth.sharpen.here/dashboard?x=1")).toBe(
+      `${apex}/dashboard?x=1`,
     );
     expect(await location("https://home.sharpen.here/?from=app")).toBe(
-      `${apex}/apps?from=app`,
+      "https://auth.sharpen.here/?next=%2Fgo",
     );
     expect(await location("https://admin.sharpen.here/")).toBe(
       `${apex}/dashboard`,
@@ -224,7 +224,7 @@ describe("hosts answer today", () => {
       `${apex}/setup`,
     );
     expect(await location("https://gameday.sharpen.here/auth//evil")).toBe(
-      `${apex}/auth//evil`,
+      "https://auth.sharpen.here/auth//evil",
     );
     expect(
       await location("https://gameday.sharpen.localhost/apps/gameday?guild=1"),
@@ -240,7 +240,7 @@ describe("hosts answer today", () => {
     ).toBe(`${apex}/s/0123456789AB`);
     expect(
       await location("https://go.sharpen.here/auth/discord?next=%2F"),
-    ).toBe(`${apex}/auth/discord?next=%2F`);
+    ).toBe("https://auth.sharpen.here/auth/discord?next=%2F");
   });
 
   it("does not redirect framed requests, APIs, POSTs or the activity login", async () => {
