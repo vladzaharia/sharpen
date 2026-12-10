@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { ICE_ARENA_CHOICE, ICE_DATE_RANGE, ICE_KIND_CHOICE } from "../copy";
 import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { InputError } from "../errors";
@@ -58,20 +59,18 @@ export type IceTimes = {
   arenas: IceTimesArena[];
 };
 
-const DATE_RANGE = "Choose a date range.";
 const date = (value: unknown) => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    throw new InputError(DATE_RANGE);
+    throw new InputError(ICE_DATE_RANGE);
   try {
     return Temporal.PlainDate.from(value, { overflow: "reject" }).toString();
   } catch {
-    throw new InputError(DATE_RANGE);
+    throw new InputError(ICE_DATE_RANGE);
   }
 };
 
 /** Longest range, in weeks (Mondays). */
 const MOST_WEEKS = 8;
-const KIND_CHOICE = "Choose Stick and Puck or Drop in.";
 const byStart = (a: IceTimesSession, b: IceTimesSession) =>
   a.startsAt - b.startsAt ||
   a.endsAt - b.endsAt ||
@@ -92,12 +91,12 @@ export function iceTimes(
     Temporal.PlainDate.from(first).until(last, { largestUnit: "days" }).days >=
       MOST_WEEKS * 7
   )
-    throw new InputError(DATE_RANGE);
+    throw new InputError(ICE_DATE_RANGE);
   const { kinds: askedKinds, rinkIds: wanted } = query;
   const isStrings = (x: unknown): x is string[] =>
     Array.isArray(x) && x.every((v) => typeof v === "string");
   if (wanted !== undefined && !isStrings(wanted))
-    throw new InputError("Choose arenas from the list.");
+    throw new InputError(ICE_ARENA_CHOICE);
   if (
     askedKinds !== undefined &&
     !(
@@ -105,7 +104,7 @@ export function iceTimes(
       askedKinds.every((k) => SESSION_KINDS.includes(k as SessionKind))
     )
   )
-    throw new InputError(KIND_CHOICE);
+    throw new InputError(ICE_KIND_CHOICE);
   const asked = askedKinds ?? SESSION_KINDS;
   const settings = spSettings(core.storage.sql);
   const area = settings.area;
