@@ -30,7 +30,7 @@ import { Empty, PageHeading, Panel } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { ownOf, type PageData } from "./data";
 import { LeagueOffNotice, ServicePanel } from "./extras";
-import { ModuleSwitches } from "./modules";
+import { ModulesSection } from "./modules";
 import { SettingsForm } from "./panel";
 
 /** The sections this person may open, in menu order: those with a field they may see while its module is on. Offers is held back until it ships. */
@@ -179,9 +179,7 @@ export function SettingsOverview() {
       {(data) =>
         data.scope === "manager" ? (
           <Shell data={data} title={SECTION_NAMES.switches}>
-            <Panel>
-              <ModuleSwitches data={data as ManagerSettings} />
-            </Panel>
+            <ModulesSection data={data as ManagerSettings} />
           </Shell>
         ) : (
           <FirstSection data={data} />

@@ -11,9 +11,23 @@ import {
   moduleOn,
 } from "../../src/core/module-registry";
 import type { ManagerSettings } from "../client";
-import { Button, ConfirmDialog, Notice, toast } from "../ui";
+import { Button, ConfirmDialog, Notice, Panel, toast } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
+
+/** The switches as a page's panel; a broken Teams module is announced above the panel, not boxed inside it. */
+export function ModulesSection({ data }: { data: ManagerSettings }) {
+  return (
+    <>
+      {data.teamModule.broken && data.actor.canSwitchModules && (
+        <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
+      )}
+      <Panel>
+        <ModuleSwitches data={data} />
+      </Panel>
+    </>
+  );
+}
 
 /** The module switches, in registry order: Turn on and Turn off, for server administrators (settings design 2.1). */
 export function ModuleSwitches({ data }: { data: ManagerSettings }) {
@@ -40,9 +54,6 @@ export function ModuleSwitches({ data }: { data: ManagerSettings }) {
   return (
     <>
       <div className="record-list settings-switches">
-        {status.broken && canSwitch && (
-          <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
-        )}
         {MODULES.map((module) => {
           const moduleIsOn = moduleOn(data, module.id);
           const broken = module.id === "team" && status.broken;

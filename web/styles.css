@@ -3837,7 +3837,7 @@
     block-size: 2.25rem;
   }
   .game-header .game-logos > .team-logo + .team-logo {
-    margin-inline-start: -0.35rem;
+    margin-inline-start: -0.5rem;
     outline: 2px solid var(--background);
   }
   .game-header .game-title {
@@ -4442,6 +4442,10 @@
     }
     .app-shell--member > .utility .menu-trigger {
       display: inline-flex;
+    }
+    /* With no Menu, the bare shell shows no picker either. */
+    .app-shell--bare > .utility .utility-context {
+      display: none;
     }
   }
   .sidebar {
