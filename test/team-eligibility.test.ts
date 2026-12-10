@@ -26,6 +26,7 @@ import {
 } from "../src/team/eligibility";
 import { gamedayHome } from "../src/team/gameday-home";
 import { cancelGame, type Who } from "../src/team/games";
+import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
@@ -1065,6 +1066,42 @@ describe("the waitlist and a suspension, round 3", () => {
     await evictDurableObject(workshop());
     await inServer((sql) => recountTeamPeople(sql, "t1", nowSeconds()));
     expect(await movedUp()).toBe(1);
+  });
+
+  it("a merged game does not seat a suspended player from the absorbed game, and settles the others", async () => {
+    await seed();
+    const [kept, absorbed] = [await game(), await game()] as [string, string];
+    await cap(1);
+    const [a, b, s] = [await person(), await person(), await person()] as [
+      string,
+      string,
+      string,
+    ];
+    await own(a, kept);
+    await own(b, kept);
+    // s answered In on the absorbed game while eligible, then was suspended for the kept one.
+    await own(s, absorbed);
+    await suspend(s, 1);
+    expect((await row(kept, b))?.wait_seq).not.toBeNull();
+    const merge = () =>
+      inServer((sql) => moveDependents(sql, absorbed, kept, nowSeconds()));
+    await merge();
+    expect(await row(kept, s)).toBeDefined();
+    expect(await bench(kept)).toMatchObject({
+      skaters: { in: 1, max: 1 },
+      waitlist: { skaters: 1 },
+    });
+    expect(await inServer((sql) => [...seated(sql, kept)])).toEqual([a]);
+    expect(await inServer((sql) => waitlistPlace(sql, kept, b))).toBe(1);
+    // Delivered again, and after a restart: nobody moves and nobody is told twice.
+    await merge();
+    await evictDurableObject(workshop());
+    await merge();
+    expect(await bench(kept)).toMatchObject({
+      skaters: { in: 1, max: 1 },
+      waitlist: { skaters: 1 },
+    });
+    expect(await movedUp()).toBe(0);
   });
 
   it("holds one set everywhere: Game Day home, the lineup pool and the seat count leave out a suspended and a waiting player", async () => {
