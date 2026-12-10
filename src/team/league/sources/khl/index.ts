@@ -1,5 +1,5 @@
-import type { JobKind, PageKind } from "../../provider";
-import type { JobSpec, LeagueSource, SourceJob } from "../../source";
+import { type JobKind, type PageKind, ROLLING_WINDOW } from "../../provider";
+import type { LeagueSource, SourceJob } from "../../source";
 import { LEAGUE_SOURCES } from "../../sources";
 import { khlFeedRules } from "./feed-rules";
 import {
@@ -10,6 +10,7 @@ import {
 } from "./khl";
 import { parseSuspensions } from "./khl-pages";
 import { khlPenaltyClass } from "./penalty-class";
+import { khlJobsFor } from "./plan";
 import { KHL_LEAGUE_REF } from "./refs";
 
 /** The page a KHL job's request reads. */
@@ -40,43 +41,7 @@ export const khlSource: LeagueSource = {
       ? { leagueRef: KHL_LEAGUE_REF, seasonRef, leagueTeamRef }
       : null;
   },
-  jobsFor(need, ctx) {
-    switch (need.kind) {
-      case "sync":
-        break;
-      default: {
-        const unknown: never = need.kind;
-        void unknown;
-        return [];
-      }
-    }
-    if (ctx.scope === "off") return [];
-    // Sync now: the team's schedule check, the ticker, and at full scope its roster.
-    const key = `${need.link.teamId}:${need.link.seasonRef}`;
-    const jobs: JobSpec[] = [
-      {
-        kind: "schedule-check",
-        key,
-        part: "schedule",
-        cls: 5,
-      },
-      {
-        kind: "results",
-        key,
-        part: "ticker",
-        cls: 5,
-        payload: { step: "ticker" },
-      },
-    ];
-    if (ctx.scope === "full")
-      jobs.push({
-        kind: "roster",
-        key,
-        part: "roster",
-        cls: 5,
-      });
-    return jobs;
-  },
+  jobsFor: khlJobsFor,
   pageOf: (job) => {
     const page = pageOf(job);
     // The ticker and the suspensions list are read for the whole league.
@@ -104,12 +69,17 @@ export const khlSource: LeagueSource = {
   parse({ kind, payload }, response) {
     // The ticker lists the whole league: no one season's coverage, so it never counts a miss (A16).
     if (pageOf({ kind, payload }) === "ticker")
-      return { batch: parseTicker(response.body, { seasonRef: "" }) };
+      return {
+        batch: parseTicker(response.body, { seasonRef: ROLLING_WINDOW }),
+      };
     if (kind === "suspensions") {
       const list = parseSuspensions(response.body);
       return {
         batch: {
-          coverage: { season: "", complete: list.coverage.complete },
+          coverage: {
+            season: ROLLING_WINDOW,
+            complete: list.coverage.complete,
+          },
           suspensions: list.suspensions,
           warnings: list.warnings,
         },

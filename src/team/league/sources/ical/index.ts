@@ -3,7 +3,7 @@
 //    the untouched default, so a later X-WR-TIMEZONE never overrides an admin. That first fetch parses with the
 //    feed's zone (or re-parses) before applying, or the first batch is written in Los Angeles time and moves on
 //    the next sync. A later zone edit re-derives the stored wall clocks or forces a full re-apply.
-// 2. L03a has landed: leagueInstant reads LEAGUE_ZONE (sync.ts), so any other link zone stores wrong instants.
+// 2. Applying reads run.zone (L03a: the team's source row, else the descriptor); that row's zone is set and edited by L10b.
 // 3. The link supplies the team's name (parse gets teamName; without it "at" summaries are never games and the
 //    batch names the team by its ref), and a game whose side is unknown is handled by every reader of games.home.
 // 4. `ical` joins the descriptor and registry so icalSource types as LeagueSource without the Omit wrapper.

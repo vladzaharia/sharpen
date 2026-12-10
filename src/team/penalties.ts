@@ -7,6 +7,7 @@ import {
   type PenaltySource,
   type RuleValues,
 } from "./evaluate";
+import { teamZone } from "./league/active";
 import type { LeagueSheetRecord, Side } from "./league/provider";
 import { leagueSource } from "./league/source";
 import { type Run, review } from "./league/sync";
@@ -333,6 +334,7 @@ const quietRun = (sql: Sql, game: PenaltyGame, now: number): Run => ({
   provider: game.provider,
   league: game.league_ref,
   now,
+  zone: teamZone(sql, game.team_id, game.provider),
   result: {
     applied: true,
     inserted: [],

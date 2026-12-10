@@ -1,6 +1,9 @@
 import { LEAGUE_SOURCE_NAMES } from "../../copy";
 import type { Capability } from "./provider";
 
+/** The zone league times are read in when a link or source names none. */
+export const DEFAULT_ZONE = "America/Los_Angeles";
+
 /** The league sources, one registry. Pure data; look a source up with `sourceOf`, never by a literal id. */
 export type SourceId = keyof typeof LEAGUE_SOURCE_NAMES;
 export type SourceDescriptor = {
@@ -74,7 +77,7 @@ export const LEAGUE_SOURCES: Readonly<Record<SourceId, SourceDescriptor>> = {
       fixed: ["krakenhockeyleague.com", "www.krakenhockeyleague.com"],
       origin: "https://krakenhockeyleague.com",
     },
-    zone: "America/Los_Angeles",
+    zone: DEFAULT_ZONE,
     scopes: {
       schedule: KHL_SCHEDULE,
       full: [
