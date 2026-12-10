@@ -178,6 +178,18 @@ const noOverflow = async (page, label) =>
     `${label}: wider than the viewport`,
   );
 
+/** Waits until every finite animation on the page has finished. */
+const settled = (page) =>
+  page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) =>
+          a.playState === "finished" ||
+          a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY,
+      ),
+  );
+
 export default async function ({ browser, origin, output }) {
   const mineStates = ["skater", "empty", "none", "loading", "failure"];
   const theirStates = ["skater", "goalie"];
@@ -217,7 +229,7 @@ export default async function ({ browser, origin, output }) {
       else if (kind === "loading")
         await page.locator(".player-loading").waitFor();
       else await page.getByRole("button", { name: /retry/i }).waitFor();
-      await page.waitForTimeout(700);
+      await settled(page);
       await noOverflow(page, `profile ${kind} ${width}`);
       await page.screenshot({
         path: `${output}/profile-${kind}-${width}.png`,
@@ -258,7 +270,7 @@ export default async function ({ browser, origin, output }) {
           .waitFor();
         await page.getByText("In", { exact: true }).first().waitFor();
       }
-      await page.waitForTimeout(700);
+      await settled(page);
       await noOverflow(page, `player ${kind} ${width}`);
       await page.screenshot({
         path: `${output}/player-${kind}-${width}.png`,
@@ -304,7 +316,7 @@ export default async function ({ browser, origin, output }) {
     assert.match(roles[1], /^#19$/);
     await page.getByText("Won 5–3").waitFor();
     await page.getByText("Lost 1–2").waitFor();
-    await page.waitForTimeout(700);
+    await settled(page);
     await noOverflow(page, `profile fields ${width}`);
     await page.screenshot({
       path: `${output}/profile-fields-${width}.png`,

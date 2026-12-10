@@ -9,6 +9,7 @@ import {
   REMINDER_LEVELS,
   SUB_REQUESTS,
 } from "../../../src/copy";
+import { Segmented } from "../../team/segmented";
 import { Button, Empty, Failure, Field, Form, Panel, toast } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe } from "./api";
@@ -125,7 +126,8 @@ function PositionsSection({ data }: { data: PlayerMe }) {
   // The server's answer replaces the guess once it has been read back.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh read is the trigger
   useEffect(() => setPending(null), [data]);
-  const kind = pending?.kind ?? data.kind;
+  const kind: Kind =
+    pending?.kind ?? (data.kind === "goalie" ? "goalie" : "skater");
   const order = pending?.order ?? ranking(data);
   const save = async (next: { kind: Kind; order: Position[] }) => {
     setPending(next);
@@ -151,20 +153,20 @@ function PositionsSection({ data }: { data: PlayerMe }) {
   const working = busy === "positions";
   return (
     <Panel title="Positions" className="settings-panel">
-      <fieldset className="settings-segments" disabled={working}>
-        <legend className="sr-only">Plays first</legend>
-        {(["skater", "goalie"] as const).map((value) => (
-          <label key={value}>
-            <input
-              type="radio"
-              name="kind"
-              checked={kind === value}
-              onChange={() => void save({ kind: value, order })}
-            />
-            <span>{value === "skater" ? "Skater" : POSITION_NAMES.G}</span>
-          </label>
-        ))}
-      </fieldset>
+      <div className="settings-segments">
+        <Segmented label="Plays first" hideLabel>
+          {(["skater", "goalie"] as const).map((value) => (
+            <Button
+              key={value}
+              aria-pressed={kind === value}
+              disabled={working}
+              onClick={() => void save({ kind: value, order })}
+            >
+              {value === "skater" ? "Skater" : POSITION_NAMES.G}
+            </Button>
+          ))}
+        </Segmented>
+      </div>
       {kind === "skater" ? (
         <ol className="settings-list settings-ranks">
           {order.map((position, at) => (
@@ -384,6 +386,7 @@ function DutiesSection({ data }: { data: PlayerMe }) {
             <ul className="settings-list">
               {DUTIES.map((duty) => {
                 const key = `${team.id}:${duty}`;
+                const writeKey = `duty:${key}`;
                 const label = DUTY_NAMES[duty];
                 return (
                   <li key={duty} className="settings-row">
@@ -397,7 +400,7 @@ function DutiesSection({ data }: { data: PlayerMe }) {
                         role="switch"
                         aria-checked={on(duty)}
                         checked={on(duty)}
-                        disabled={busy === key}
+                        disabled={busy === writeKey}
                         onChange={async (event) => {
                           const next = event.target.checked;
                           setPending((was) => ({ ...was, [key]: next }));
@@ -405,7 +408,7 @@ function DutiesSection({ data }: { data: PlayerMe }) {
                             d === duty ? next : on(d),
                           );
                           const outcome = await write(
-                            `duty:${key}`,
+                            writeKey,
                             "settings-save",
                             {
                               dutyOptIns: [{ teamId: team.id, duties }],

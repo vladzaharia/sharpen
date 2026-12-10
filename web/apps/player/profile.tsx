@@ -195,8 +195,8 @@ function LastGames({ person }: { person: Person }) {
   const zone = person.timeZone ?? ZONE;
   if (!person.lastGames.length) return null;
   return (
-    <Panel title="Last five games" className="profile-panel">
-      <ol className="profile-list" aria-label="Last five games">
+    <Panel title="Last games" className="profile-panel">
+      <ol className="profile-list" aria-label="Last games">
         {person.lastGames.map((game: Last) => (
           <li key={game.gameId}>
             <Link
