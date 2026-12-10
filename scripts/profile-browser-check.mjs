@@ -624,11 +624,13 @@ const people = [
   ["p11", "Jo Kim", "14", "W", "waiting"],
   ["p12", "Dee Wolfe", "100", "C", "none"],
   ["p13", "Pip Moss", "6", "D", "none"],
+  ["p14", "Cal Ward", "31", "G", "waiting"],
+  ["p15", "Sid Park", "55", null, "in"],
 ].map(([personId, name, number, position, answer], index) => ({
   personId,
   name,
   number,
-  kind: "member",
+  kind: personId === "p15" ? "sub" : "member",
   position,
   mark: index === 1 ? "captain" : null,
   answer,
@@ -652,8 +654,12 @@ const countsOf = (roster, extra = {}) => ({
     max: 2,
   },
   waitlist: {
-    skaters: roster.filter((row) => row.answer === "waiting").length,
-    goalies: 0,
+    skaters: roster.filter(
+      (row) => row.answer === "waiting" && row.position !== "G",
+    ).length,
+    goalies: roster.filter(
+      (row) => row.answer === "waiting" && row.position === "G",
+    ).length,
   },
   minDressed: 8,
   maxDressed: null,
@@ -2935,19 +2941,20 @@ try {
     assert.equal(await whosIn.locator(".nr-headcount__bar > i").count(), 5);
     assert.match(
       (await whosIn.locator(".nr-headcount__legend").textContent()) ?? "",
-      /In\s*8.*Waitlist\s*1.*Maybe\s*1.*Out\s*1.*No reply\s*2/,
+      /In\s*9.*Waitlist\s*2.*Maybe\s*1.*Out\s*1.*No reply\s*2/,
     );
     assert.deepEqual(
       (await whosIn.locator(".game-group > h3").allTextContents()).map((text) =>
         text.replace(/\s*\d+$/, ""),
       ),
-      ["In", "Waitlist", "Maybe", "Out", "No reply"],
+      ["In", "Waitlist", "Goalie waitlist", "Maybe", "Out", "No reply"],
     );
-    assert.equal(await whosIn.locator(".game-person").count(), 13);
+    assert.equal(await whosIn.locator(".game-person").count(), 15);
     await whosIn.getByText("Skaters", { exact: false }).first().waitFor();
-    assert.equal(await whosIn.locator(".jersey-disc").count(), 13);
+    assert.equal(await whosIn.locator(".jersey-disc").count(), 15);
     assert.deepEqual(await whosIn.locator(".badge").allTextContents(), [
-      "1 of 1",
+      "1st",
+      "1st",
       "Suspended",
     ]);
     // The lineup by line and pair, with the open place shown.
@@ -2974,7 +2981,7 @@ try {
     else assert.ok(boxes[0].y < boxes[1].y && boxes[1].y < boxes[2].y);
     // Nobody has answered: one group, no In, a dimmed bar of No reply.
     await page.goto(`${origin}/games/g-held?guild=${guildId}`);
-    await page.getByRole("heading", { name: /^No reply 13$/ }).waitFor();
+    await page.getByRole("heading", { name: /^No reply 15$/ }).waitFor();
     assert.equal(await page.locator(".game-group").count(), 1);
     assert.equal(await page.locator(".game-lineup").count(), 0);
     await page.getByText("No lineup yet.").waitFor();

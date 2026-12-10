@@ -1,5 +1,8 @@
 import {
+  APP_PLAYER,
+  GOALIE_WAITLIST,
   NO_GOALIE,
+  ordinal,
   POSITION_NAMES,
   SCRATCH,
   SUB,
@@ -17,32 +20,45 @@ type Counts = Read["counts"];
 const GROUPS = [
   ["in", "In"],
   ["waiting", WAITLIST],
+  ["waiting-goalie", GOALIE_WAITLIST],
   ["maybe", "Maybe"],
   ["out", "Out"],
   ["none", "No reply"],
 ] as const;
 
+/** Places are numbered per seat: skaters and goalies each have a first in line. */
+const goalieWaiter = (row: RosterRow) => row.position === "G";
+
 /** People grouped by answer in the order the bar reads. A group nobody is in is left out. */
 export function answerGroups(roster: readonly RosterRow[]) {
   return GROUPS.flatMap(([answer, label]) => {
-    const rows = roster.filter((row) => row.answer === answer);
-    // The waitlist reads in the order people are waiting.
-    if (answer === "waiting")
+    const rows = roster.filter((row) =>
+      answer === "waiting"
+        ? row.answer === "waiting" && !goalieWaiter(row)
+        : answer === "waiting-goalie"
+          ? row.answer === "waiting" && goalieWaiter(row)
+          : row.answer === answer,
+    );
+    // A waitlist reads in the order people are waiting.
+    if (answer.startsWith("waiting"))
       rows.sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
     return rows.length > 0 ? [{ answer, label, rows }] : [];
   });
 }
 
-/** The bar's counts come from the rows the list shows, so the two cannot disagree. */
-export function headcountOf(roster: readonly RosterRow[]) {
+/** The bar's counts: In, Waitlist and No reply are the read's own counts (what Game Day's Home shows); Maybe and Out come from the rows. A player waiting to reconfirm a moved game has no standing answer, so reads as No reply here and as In on the seat line. */
+export function headcountOf(
+  roster: readonly RosterRow[],
+  counts: Pick<Counts, "in" | "noReply" | "waitlist">,
+) {
   const count = (answer: RosterRow["answer"]) =>
     roster.filter((row) => row.answer === answer).length;
   return {
-    in: count("in"),
-    waitlist: count("waiting"),
+    in: counts.in,
+    waitlist: counts.waitlist.skaters + counts.waitlist.goalies,
     maybe: count("maybe"),
     out: count("out"),
-    noReply: count("none"),
+    noReply: counts.noReply,
   };
 }
 
@@ -54,7 +70,7 @@ const roleOf = (row: RosterRow) =>
     .filter(Boolean)
     .join(" · ");
 
-function PersonRow({ row, of }: { row: RosterRow; of: number }) {
+function PersonRow({ row }: { row: RosterRow }) {
   const role = roleOf(row);
   return (
     <li className="game-person">
@@ -69,7 +85,7 @@ function PersonRow({ row, of }: { row: RosterRow; of: number }) {
       </span>
       {row.suspended && <Badge tone="warning">Suspended</Badge>}
       {row.answer === "waiting" && row.place !== null && (
-        <Badge>{`${row.place} of ${of}`}</Badge>
+        <Badge>{ordinal(row.place)}</Badge>
       )}
     </li>
   );
@@ -87,7 +103,6 @@ export function WhosIn({
   open: boolean;
 }) {
   const groups = answerGroups(roster);
-  const waiting = counts.waitlist.skaters + counts.waitlist.goalies;
   return (
     <Panel
       title="Who's in"
@@ -102,17 +117,17 @@ export function WhosIn({
         <Empty>Nobody on the roster.</Empty>
       ) : (
         <>
-          <HeadcountBar counts={headcountOf(roster)} />
-          {(counts.skaters.max || counts.goalies.max) && (
+          <HeadcountBar counts={headcountOf(roster, counts)} />
+          {(counts.skaters.max !== null || counts.goalies.max !== null) && (
             <div className="game-capacity">
-              {counts.skaters.max ? (
+              {counts.skaters.max !== null ? (
                 <CapacityTicks
                   label="Skaters"
                   filled={counts.skaters.in}
                   capacity={counts.skaters.max}
                 />
               ) : null}
-              {counts.goalies.max ? (
+              {counts.goalies.max !== null ? (
                 <CapacityTicks
                   label="Goalies"
                   filled={counts.goalies.in}
@@ -128,7 +143,7 @@ export function WhosIn({
               </h3>
               <ul>
                 {group.rows.map((row) => (
-                  <PersonRow key={row.personId} row={row} of={waiting} />
+                  <PersonRow key={row.personId} row={row} />
                 ))}
               </ul>
             </section>
@@ -217,7 +232,13 @@ export function LineupSheet({
           <h3>{group.title}</h3>
           <ul>
             {group.places.map((place) => {
-              const person = place.personId ? people.get(place.personId) : null;
+              // A place with someone in it who is no longer on the roster is still filled.
+              const person = place.personId
+                ? (people.get(place.personId) ?? {
+                    name: APP_PLAYER,
+                    number: "",
+                  })
+                : null;
               return (
                 <li
                   key={place.slot}

@@ -28,64 +28,115 @@ const row = (personId: string, answer: string, extra: object = {}) => ({
 });
 const roster = [
   row("a", "none"),
-  row("b", "out"),
+  row("b", "out", { suspended: true }),
   row("c", "in"),
   row("d", "waiting", { place: 2 }),
   row("e", "waiting", { place: 1 }),
-  row("f", "in", { suspended: true }),
+  row("g", "waiting", { place: 1, position: "G" }),
+  row("s", "in", { kind: "sub", position: null }),
+  row("x", "in", { kind: "guest", position: null }),
 ] as never[];
-const counts = {
-  in: 2,
-  noReply: 1,
-  hasGoalie: false,
-  lineup: null,
-  skaters: { in: 2, max: 12 },
-  goalies: { in: 0, max: null },
-  waitlist: { skaters: 2, goalies: 0 },
-  minDressed: 8,
-  maxDressed: null,
-} as never;
+const counts = (extra: object = {}) =>
+  ({
+    in: 3,
+    noReply: 1,
+    hasGoalie: false,
+    lineup: null,
+    skaters: { in: 3, max: 12 },
+    goalies: { in: 0, max: 2 },
+    waitlist: { skaters: 2, goalies: 1 },
+    minDressed: 8,
+    maxDressed: null,
+    ...extra,
+  }) as never;
+const show = (extra: object = {}, open = true) =>
+  renderToStaticMarkup(
+    <WhosIn roster={roster} counts={counts(extra)} open={open} />,
+  );
+const badges = (html: string) =>
+  [...html.matchAll(/class="badge [^"]*">([^<]*)</g)].map((m) => m[1]);
 
 describe("who's in", () => {
   it("groups by answer in bar order and leaves empty groups out", () => {
     expect(answerGroups(roster).map((group) => group.answer)).toEqual([
       "in",
       "waiting",
+      "waiting-goalie",
       "out",
       "none",
     ]);
   });
-  it("orders the waitlist by place", () => {
-    const waiting = answerGroups(roster).find((g) => g.answer === "waiting");
-    expect(waiting?.rows.map((r) => r.personId)).toEqual(["e", "d"]);
+  it("orders each waitlist by its own seat's place", () => {
+    const groups = answerGroups(roster);
+    expect(
+      groups.find((g) => g.answer === "waiting")?.rows.map((r) => r.personId),
+    ).toEqual(["e", "d"]);
+    expect(
+      groups
+        .find((g) => g.answer === "waiting-goalie")
+        ?.rows.map((r) => r.personId),
+    ).toEqual(["g"]);
   });
-  it("counts the bar from the rows", () => {
-    expect(headcountOf(roster)).toEqual({
-      in: 2,
-      waitlist: 2,
+  it("takes In, Waitlist and No reply from the read, so the bar matches Game Day", () => {
+    expect(headcountOf(roster, counts())).toEqual({
+      in: 3,
+      waitlist: 3,
       maybe: 0,
       out: 1,
       noReply: 1,
     });
   });
-  it("shows a waitlist place and a suspension as the only badges", () => {
-    const html = renderToStaticMarkup(
-      <WhosIn roster={roster} counts={counts} open />,
+  it("counts a player reconfirming a moved game as No reply, as Game Day does", () => {
+    // The read has no answer row for them, so they are a No reply row and not In.
+    const reconfirming = [row("r", "none"), row("c", "in")] as never[];
+    expect(
+      headcountOf(
+        reconfirming,
+        counts({ in: 1, noReply: 1, waitlist: { skaters: 0, goalies: 0 } }),
+      ),
+    ).toMatchObject({ in: 1, noReply: 1 });
+  });
+  it("puts the suspension on the Out row and a place in words on each waiter", () => {
+    const html = show();
+    expect(badges(html)).toEqual([
+      "No goalie",
+      "1st",
+      "2nd",
+      "1st",
+      "Suspended",
+    ]);
+    expect(html.indexOf("Suspended")).toBeGreaterThan(html.indexOf("Out <"));
+    expect(html).not.toContain(" of 3");
+  });
+  it("names subs and guests", () => {
+    const html = show();
+    expect(html).toContain("Sub");
+    expect(html).toContain("Guest");
+  });
+  it("shows a Goalie waitlist apart from the Waitlist", () => {
+    expect(show()).toContain("Goalie waitlist");
+  });
+  it("shows no seat line without a maximum, and 0 when the maximum is 0", () => {
+    const none = show({
+      skaters: { in: 3, max: null },
+      goalies: { in: 0, max: null },
+    });
+    expect(none).not.toContain("Skaters");
+    expect(none).not.toContain("Goalies <b>");
+    const zero = show({
+      skaters: { in: 0, max: 0 },
+      goalies: { in: 0, max: null },
+    });
+    expect(zero).toContain("Skaters <b>0</b> of 0");
+    expect(zero).not.toContain("Goalies <b>");
+  });
+  it("shows an over-full seat line as it is", () => {
+    expect(show({ skaters: { in: 14, max: 12 } })).toContain(
+      "Skaters <b>14</b> of 12",
     );
-    expect(html.match(/class="badge /g)?.length).toBe(4);
-    expect(html).toContain("1 of 2");
-    expect(html).toContain("Suspended");
-    expect(html).toContain("No goalie");
-    expect(html).toContain("Skaters");
-    expect(html).not.toContain("Goalies <b>");
-    expect(html).not.toContain("Maybe <span");
   });
   it("does not warn about a goalie once the game is over", () => {
-    expect(
-      renderToStaticMarkup(
-        <WhosIn roster={roster} counts={counts} open={false} />,
-      ),
-    ).not.toContain("No goalie");
+    expect(show({}, false)).not.toContain("No goalie");
   });
 });
 
@@ -128,6 +179,27 @@ describe("lineup", () => {
     ]);
     expect(groups[0]?.places.map((p) => p.personId)).toEqual(["a", "b", null]);
     expect(groups[1]?.places.map((p) => p.personId)).toEqual([null, "c"]);
+  });
+  it("shows a place whose person left the roster as filled, not Open", () => {
+    const html = renderToStaticMarkup(
+      <LineupSheet
+        lineup={
+          {
+            at: 1,
+            lines: [
+              {
+                kind: "line",
+                number: 1,
+                slots: [{ slot: "L1C", label: "x", personId: "gone" }],
+              },
+            ],
+          } as never
+        }
+        roster={roster}
+      />,
+    );
+    expect(html).toContain("Player");
+    expect(html.match(/game-seat--open/g)?.length).toBe(2);
   });
   it("names each seated person and marks the open places", () => {
     const html = renderToStaticMarkup(
