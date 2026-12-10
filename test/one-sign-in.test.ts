@@ -1,0 +1,408 @@
+import { env, SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { signCookie } from "../src/auth";
+import {
+  type HostRole,
+  OAUTH_START,
+  oauthStartHost,
+  startHostFor,
+} from "../src/hosts";
+import { sessionCookie } from "./helpers";
+import { outbound } from "./setup";
+
+const secret = "test-session-secret-at-least-32-characters";
+const HOSTS = [
+  "sharpen.here",
+  "go.sharpen.here",
+  "auth.sharpen.here",
+  "home.sharpen.here",
+  "admin.sharpen.here",
+  "gameday.sharpen.here",
+  "player.sharpen.here",
+  "sharpening.sharpen.here",
+];
+const at = (host: string, path: string) => `https://${host}${path}`;
+const USER = "100000000000000041";
+const discordOk = () =>
+  outbound.mockImplementation(async (input) =>
+    String(input).endsWith("/oauth2/token")
+      ? Response.json({ access_token: "t" })
+      : Response.json({
+          id: USER,
+          username: "Skater",
+          avatar: "a".repeat(32),
+        }),
+  );
+// RFC 6265 domain-match: the cookie reaches a host equal to its Domain or beneath it.
+const domainMatches = (domain: string, host: string) =>
+  host === domain || host.endsWith(`.${domain}`);
+const cookies = (response: Response) => response.headers.getSetCookie();
+
+/** The browser sign-in: start, Discord answers, callback. */
+async function signIn(host: string, next: string) {
+  let start = await SELF.fetch(
+    at(host, `/auth/discord?next=${encodeURIComponent(next)}`),
+    { redirect: "manual" },
+  );
+  // A host that does not start sign-in sends the browser to the one that does.
+  if (
+    new URL(start.headers.get("Location") ?? "", "https://x.invalid").host !==
+    "discord.com"
+  )
+    start = await SELF.fetch(start.headers.get("Location") ?? "", {
+      redirect: "manual",
+    });
+  expect(start.status).toBe(302);
+  const target = new URL(start.headers.get("Location") ?? "");
+  expect(target.host).toBe("discord.com");
+  const login = cookies(start)[0] ?? "";
+  const callbackOrigin = new URL(target.searchParams.get("redirect_uri") ?? "")
+    .origin;
+  discordOk();
+  const done = await SELF.fetch(
+    `${callbackOrigin}/auth/callback?code=c&state=${target.searchParams.get("state")}`,
+    { headers: { Cookie: login.split(";")[0] ?? "" }, redirect: "manual" },
+  );
+  return { start, login, done, callbackOrigin };
+}
+const sessionOf = (response: Response) =>
+  cookies(response)
+    .find(
+      (c) =>
+        c.startsWith("__Secure-sharpen_session=") && !c.includes("Max-Age=0"),
+    )
+    ?.split(";")[0]
+    ?.split("=")
+    .slice(1)
+    .join("=") ?? "";
+
+describe("one sign-in on every host", () => {
+  it("sets one Domain cookie at the callback and clears the legacy one", async () => {
+    const { start, login, done, callbackOrigin } = await signIn(
+      "sharpen.here",
+      "/apps/gameday",
+    );
+    expect(
+      new URL(start.headers.get("Location") ?? "").searchParams.get(
+        "redirect_uri",
+      ),
+    ).toBe("https://sharpen.here/auth/callback");
+    expect(callbackOrigin).toBe("https://sharpen.here");
+    expect(login).toBe(
+      `__Host-sharpen_login=${login.split(";")[0]?.split("=").slice(1).join("=")}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`,
+    );
+    const token = sessionOf(done);
+    expect(token).not.toBe("");
+    expect(cookies(done)).toEqual([
+      `__Secure-sharpen_session=${token}; Domain=sharpen.here; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax`,
+      "sharpen_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+      "__Host-sharpen_login=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+    ]);
+    expect(done.headers.get("Location")).toBe(
+      "https://sharpen.here/apps/gameday",
+    );
+  });
+
+  it("starts on the apex from every host, query kept", async () => {
+    for (const host of HOSTS.filter((h) => h !== "sharpen.here")) {
+      const response = await SELF.fetch(
+        at(host, "/auth/discord?next=%2Fapps%2Fgameday"),
+        { redirect: "manual" },
+      );
+      expect(response.status, host).toBe(302);
+      expect(response.headers.get("Location"), host).toBe(
+        "https://sharpen.here/auth/discord?next=%2Fapps%2Fgameday",
+      );
+      expect(cookies(response), host).toEqual([]);
+    }
+  });
+
+  it("is accepted on all eight hosts, then ended on all by one sign-out", async () => {
+    const { done } = await signIn("gameday.sharpen.here", "/apps/gameday");
+    const token = sessionOf(done);
+    const cookie = sessionCookie(token);
+    const domain = /Domain=([^;]+)/.exec(cookies(done)[0] ?? "")?.[1] ?? "";
+    let csrf = "";
+    for (const host of HOSTS) {
+      expect(domainMatches(domain, host), host).toBe(true);
+      const response = await SELF.fetch(at(host, "/api/session"), {
+        headers: { Cookie: cookie },
+      });
+      expect(response.status, host).toBe(200);
+      csrf = ((await response.json()) as { csrf: string }).csrf;
+    }
+    const out = await SELF.fetch(at("gameday.sharpen.here", "/api/logout"), {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: "https://gameday.sharpen.here",
+        "Sec-Fetch-Site": "same-origin",
+        "X-CSRF-Token": csrf,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    expect(out.status).toBe(200);
+    expect(cookies(out)).toEqual([
+      "__Secure-sharpen_session=; Domain=sharpen.here; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+      "sharpen_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+    ]);
+    for (const host of HOSTS) {
+      const response = await SELF.fetch(at(host, "/api/session"), {
+        headers: { Cookie: cookie },
+      });
+      expect(response.status, host).toBe(401);
+    }
+  });
+
+  it("signs out from the form on any host too", async () => {
+    const { done } = await signIn("sharpen.here", "/profile");
+    const cookie = sessionCookie(sessionOf(done));
+    const session = await SELF.fetch(at("home.sharpen.here", "/api/session"), {
+      headers: { Cookie: cookie },
+    });
+    const { csrf } = (await session.json()) as { csrf: string };
+    const out = await SELF.fetch(at("home.sharpen.here", "/auth/logout"), {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: "https://home.sharpen.here",
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ csrf }),
+      redirect: "manual",
+    });
+    expect(out.status).toBe(303);
+    expect(cookies(out)[0]).toBe(
+      "__Secure-sharpen_session=; Domain=sharpen.here; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+    );
+    const after = await SELF.fetch(at("admin.sharpen.here", "/api/session"), {
+      headers: { Cookie: cookie },
+    });
+    expect(after.status).toBe(401);
+  });
+
+  it("never reads the legacy cookie", async () => {
+    const legacy = await signCookie(
+      { id: USER, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
+      secret,
+    );
+    for (const host of HOSTS) {
+      const response = await SELF.fetch(at(host, "/api/session"), {
+        headers: { Cookie: `sharpen_session=${legacy}` },
+      });
+      expect(response.status, host).toBe(401);
+    }
+  });
+
+  it("keeps no Domain in single-host mode and Domain=sharpen.localhost in dev", async () => {
+    const single = await signIn("sharpen.example", "/profile");
+    expect(cookies(single.done)[0]).toBe(
+      `__Secure-sharpen_session=${sessionOf(single.done)}; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax`,
+    );
+    expect(single.done.headers.get("Location")).toBe("/profile");
+    const dev = await signIn("sharpen.localhost", "/apps/gameday");
+    expect(cookies(dev.done)[0]).toBe(
+      `__Secure-sharpen_session=${sessionOf(dev.done)}; Domain=sharpen.localhost; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax`,
+    );
+    expect(dev.done.headers.get("Location")).toBe(
+      "https://sharpen.localhost/apps/gameday",
+    );
+  });
+});
+
+describe("writes must be same-origin", () => {
+  let serial = 0;
+  const post = async (
+    host: string,
+    headers: Record<string, string>,
+    csrf = `c${serial++}`,
+  ) => {
+    const token = await signCookie(
+      { id: USER, name: "Skater", csrf, expires: Date.now() + 600000 },
+      secret,
+    );
+    return {
+      token,
+      response: await SELF.fetch(at(host, "/api/logout"), {
+        method: "POST",
+        headers: {
+          Cookie: sessionCookie(token),
+          "X-CSRF-Token": csrf,
+          "Content-Type": "application/json",
+          ...headers,
+        },
+        body: "{}",
+      }),
+    };
+  };
+  it("refuses a wrong, missing, sibling or cross-site request on every host", async () => {
+    for (const host of HOSTS) {
+      const sibling = HOSTS.find((h) => h !== host) ?? "";
+      const cases: Record<string, string>[] = [
+        { Origin: "https://evil.example" },
+        { Origin: at(sibling, "") },
+        { Origin: at(`x.${host}`, "") },
+        { Origin: at(host, ""), "Sec-Fetch-Site": "same-site" },
+        { Origin: at(host, ""), "Sec-Fetch-Site": "cross-site" },
+        { Origin: at(host, ""), "Sec-Fetch-Site": "none" },
+        { "Sec-Fetch-Site": "cross-site" },
+        {},
+      ];
+      for (const headers of cases) {
+        const { response } = await post(host, headers, `refused-${host}`);
+        expect(response.status, `${host} ${JSON.stringify(headers)}`).toBe(403);
+        expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+        expect(cookies(response)).toEqual([]);
+      }
+    }
+  });
+  it("accepts a same-origin write, with or without the fetch metadata header", async () => {
+    for (const host of HOSTS) {
+      for (const site of [{}, { "Sec-Fetch-Site": "same-origin" }]) {
+        const { response } = await post(host, {
+          Origin: at(host, ""),
+          ...site,
+        });
+        expect(response.status, host).toBe(200);
+        expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+      }
+    }
+  });
+  it("refuses a cross-origin form sign-out", async () => {
+    const token = await signCookie(
+      { id: USER, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
+      secret,
+    );
+    for (const headers of [
+      { Origin: "https://home.sharpen.here" },
+      { Origin: "https://gameday.sharpen.here", "Sec-Fetch-Site": "same-site" },
+    ]) {
+      const response = await SELF.fetch(
+        at("gameday.sharpen.here", "/auth/logout"),
+        {
+          method: "POST",
+          headers: {
+            Cookie: sessionCookie(token),
+            "Content-Type": "application/x-www-form-urlencoded",
+            ...headers,
+          },
+          body: new URLSearchParams({ csrf: "c" }),
+          redirect: "manual",
+        },
+      );
+      expect(response.status).toBe(403);
+    }
+  });
+  it("sends no CORS header on any host", async () => {
+    for (const host of HOSTS) {
+      const response = await SELF.fetch(at(host, "/api/session"), {
+        headers: { Origin: "https://evil.example" },
+      });
+      expect(
+        response.headers.get("Access-Control-Allow-Origin"),
+        host,
+      ).toBeNull();
+    }
+  });
+});
+
+describe("next never leaves the host table", () => {
+  const hostile = [
+    "https://evil.example/",
+    "https://gameday.sharpen.here/x",
+    "//evil.example",
+    "//home.sharpen.here/x",
+    "/\\evil.example",
+    "\\\\evil.example",
+    "/%2F%2Fevil.example",
+    "%2F%2Fevil.example",
+    "https%3A%2F%2Fevil.example",
+    "https://sharpen.here.evil.example/",
+    "https://sharpen.here@evil.example/",
+    "//sharpen.here@evil.example/",
+    "/@evil.example",
+    "https://evil.sharpen.here/",
+    "javascript:alert(1)",
+    "/\tevil",
+  ];
+  it("lands on the default page of the same fixed host for every hostile value", async () => {
+    for (const next of hostile) {
+      const { done } = await signIn("sharpen.here", next);
+      expect(done.status, next).toBe(302);
+      expect(done.headers.get("Location"), next).toBe(
+        "https://sharpen.here/profile",
+      );
+    }
+  });
+  it("carries a valid destination, query and all", async () => {
+    const next = "/apps/gameday?guild=100000000000000001";
+    const { done } = await signIn("sharpen.here", next);
+    expect(done.headers.get("Location")).toBe(`https://sharpen.here${next}`);
+  });
+});
+
+describe("a signed-out visit to an app host returns to the exact page", () => {
+  it("goes through sign-in and comes back to the page asked for", async () => {
+    const asked = "/apps/gameday?guild=100000000000000001";
+    for (const host of ["gameday.sharpen.here", "sharpen.here"]) {
+      const first = await SELF.fetch(
+        at(host, "/signin?next=" + encodeURIComponent(asked)),
+        {
+          redirect: "manual",
+        },
+      );
+      const page =
+        first.status === 302
+          ? await SELF.fetch(first.headers.get("Location") ?? "", {
+              redirect: "manual",
+            })
+          : first;
+      expect(page.status, host).toBe(200);
+      const link = /href="(\/auth\/discord\?next=[^"]+)"/.exec(
+        await page.text(),
+      )?.[1];
+      expect(link, host).toBe(
+        `/auth/discord?next=${encodeURIComponent(asked)}`,
+      );
+      const { done } = await signIn(host, asked);
+      expect(done.headers.get("Location"), host).toBe(
+        `https://sharpen.here${asked}`,
+      );
+    }
+  });
+  it("sends an app host's own address to the page it stands for", async () => {
+    const response = await SELF.fetch(at("gameday.sharpen.here", "/"), {
+      redirect: "manual",
+    });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe(
+      "https://sharpen.here/apps/gameday",
+    );
+  });
+});
+
+describe("where a sign-in starts", () => {
+  const roles = Object.keys(OAUTH_START) as HostRole[];
+  it("the plan's table: own origin on the OAuth hosts, auth for the rest", () => {
+    expect(OAUTH_START).toEqual({
+      apex: "apex",
+      auth: "auth",
+      gameday: "gameday",
+      player: "player",
+      sharpening: "sharpening",
+      go: "auth",
+      home: "auth",
+      admin: "auth",
+    });
+    for (const role of roles)
+      expect(startHostFor(role)).toBe(OAUTH_START[role]);
+  });
+  it("starts on the apex for every host until the other redirect URIs are registered", () => {
+    for (const role of roles) expect(oauthStartHost(role), role).toBe("apex");
+  });
+  it("has the Discord application configured", () => {
+    expect(env.DISCORD_APPLICATION_ID).toBeTruthy();
+  });
+});

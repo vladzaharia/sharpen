@@ -9,13 +9,23 @@ import {
 } from "../src/auth";
 import type { Env } from "../src/env";
 import { signServer } from "../src/server-link";
-import { namespace } from "./helpers";
+import { namespace, sessionCookie } from "./helpers";
 import { outbound } from "./setup";
 
 const secret = "test-session-secret-at-least-32-characters";
 const origin = "https://sharpen.example";
 const session = async () =>
-  `sharpen_session=${await signCookie({ id: "100000000000000041", name: "Skater", csrf: "c", expires: Date.now() + 600000 }, secret)}`;
+  sessionCookie(
+    await signCookie(
+      {
+        id: "100000000000000041",
+        name: "Skater",
+        csrf: "c",
+        expires: Date.now() + 600000,
+      },
+      secret,
+    ),
+  );
 const begin = async (next: string) => {
   const response = await SELF.fetch(`${origin}/auth/discord?next=${next}`, {
     redirect: "manual",
@@ -38,7 +48,7 @@ const carried = async (next: string) => {
 
 // A login cookie signed directly, as a stale or leaked one would be.
 const forged = async (next: string, silent = false) =>
-  `sharpen_login=${await signCookie({ verifier: "v".repeat(43), state: "s1", silent, next, expires: Date.now() + 600000 }, secret)}`;
+  `__Host-sharpen_login=${await signCookie({ verifier: "v".repeat(43), state: "s1", silent, next, expires: Date.now() + 600000 }, secret)}`;
 const hostileNext = [
   "//evil.example",
   "/\\evil",
@@ -97,7 +107,7 @@ describe("callback re-validates the stored destination", () => {
   it("clears the login cookie when sign-in fails or is cancelled", async () => {
     const cleared = (response: Response) =>
       expect(response.headers.get("Set-Cookie")).toContain(
-        "sharpen_login=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
+        "__Host-sharpen_login=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
       );
     cleared(
       await SELF.fetch(`${origin}/auth/callback?state=s1`, {
@@ -156,6 +166,14 @@ describe("return destination", () => {
       "/%5cevil.example",
       "/apps%0d%0aX:y",
       `/dashboard?${"a".repeat(300)}`,
+      "https://gameday.sharpen.here/x",
+      "//home.sharpen.here/x",
+      "https://sharpen.here.evil.example/",
+      "/%2F%2Fevil.example",
+      "/\tevil",
+      "/apps/gameday/..%2F..%2F/evil",
+      "//user@sharpen.here/x",
+      "/@evil.example",
     ];
     for (const value of hostile)
       expect(safeReturnPath(value), String(value)).toBe("/profile");

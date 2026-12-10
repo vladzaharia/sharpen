@@ -1,7 +1,14 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
-import { admin, guildId, interaction, userId, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  interaction,
+  sessionCookie,
+  userId,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 
 const appId = "100000000000000001";
@@ -131,7 +138,7 @@ describe("Discord Activities", () => {
     expect(
       (
         await SELF.fetch("https://sharpen.example/api/dashboard", {
-          headers: { Cookie: `sharpen_session=${auth.session}` },
+          headers: { Cookie: sessionCookie(auth.session) },
         })
       ).status,
     ).toBe(401);

@@ -9,7 +9,14 @@ import {
 } from "../src/core/team-logos";
 import type { Env } from "../src/env";
 import { storeImage } from "../src/team/league/images";
-import { admin, failure, guildId, userId, workshop } from "./helpers";
+import {
+  admin,
+  failure,
+  guildId,
+  sessionCookie,
+  userId,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 
 const csrf = "test-logo-csrf";
@@ -97,7 +104,12 @@ async function discord() {
     items.push(emoji);
     return Response.json(emoji);
   });
-  const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+  const cookie = sessionCookie(
+    await signCookie(
+      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+      "test-session-secret-at-least-32-characters",
+    ),
+  );
   const headers = {
     Cookie: cookie,
     Origin: "https://sharpen.example",

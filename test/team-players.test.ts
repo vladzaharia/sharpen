@@ -32,6 +32,7 @@ import {
   guildId,
   interaction,
   namespace,
+  sessionCookie,
   teamsOff,
   userId,
   workshop,
@@ -940,7 +941,12 @@ describe("/api/team/players and the team action route", () => {
     await liveServer();
     await teamsOff();
     const csrf = "players-csrf";
-    const cookie = `sharpen_session=${await signCookie({ id: USER_B, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+    const cookie = sessionCookie(
+      await signCookie(
+        { id: USER_B, name: "Skater", csrf, expires: Date.now() + 600000 },
+        "test-session-secret-at-least-32-characters",
+      ),
+    );
     const get = () =>
       SELF.fetch(`https://sharpen.example/api/team/players?guild=${guildId}`, {
         headers: { Cookie: cookie },
