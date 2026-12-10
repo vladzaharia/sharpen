@@ -585,10 +585,12 @@ async function route(
         for (const field of SECTION_REGISTRY[payload.section].fields) {
           const value = (values as Record<string, unknown>)[field.id];
           if (value === undefined || !field.slot) continue;
-          const held = [valueAt(stored, field.path ?? field.id)].flat();
+          const held = [
+            valueAt(stored, field.path ?? `own.${payload.section}.${field.id}`),
+          ].flat();
           const added = [value]
             .flat()
-            .filter((id) => id !== "" && !held.includes(id));
+            .filter((id) => id != null && id !== "" && !held.includes(id));
           if (!added.length) continue;
           if (
             field.kind === "channel" &&

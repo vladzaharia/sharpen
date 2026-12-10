@@ -108,7 +108,9 @@ import {
   recordSummary,
   unchangedServers,
 } from "./core/platform";
+import { SECTION_STORES } from "./core/section-stores";
 import {
+  isSectionId,
   mayEdit,
   SECTIONS,
   type SectionId,
@@ -130,6 +132,7 @@ import {
   recordVerified,
   resolveChannel,
   snapshotPending,
+  teamPostChannel,
   verifiedChannels,
 } from "./core/slots";
 import { TeamLogos } from "./core/team-logos";
@@ -271,6 +274,7 @@ import {
 } from "./team/gameday";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
+import { applyPenaltyOp, isPenaltyAction } from "./team/gameday-penalties";
 import {
   addGame,
   allow,
@@ -341,7 +345,7 @@ import {
   savePositions,
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
-import { turnOnCounts } from "./team/posts";
+import { followChannels, turnOnCounts } from "./team/posts";
 import { effectiveRank } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { registerRosterStorage } from "./team/roster";
@@ -403,6 +407,8 @@ type EquipmentJob = {
   next_attempt: number;
   attempts: number;
 };
+/** Tries to take down a stray message before giving up on it. */
+const STRAY_ATTEMPTS = 20;
 // About 15 minutes of backoff before an unpublished post is dead-lettered.
 const POST_ATTEMPTS = 20;
 const deferredPrivate = { type: 5, data: { flags: 64 } };
@@ -497,25 +503,14 @@ const settingsOnDashboard = (admin: boolean) =>
 function channelTarget(i: Interaction): unknown {
   return (
     i.data?.options?.find((option) => option.name === "channel")?.value ??
-    /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1] ??
-    (i.data?.custom_id === "sharpen:settings-submit:stick-puck"
-      ? modalValue(i, "channel")?.values?.[0]
-      : undefined)
+    /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1]
   );
 }
 // The channel an interaction names that Discord must confirm, with its slot.
 function channelChecks(i: Interaction): [SlotId, unknown][] {
-  const custom = i.data?.custom_id ?? "";
   const destination = channelTarget(i);
   return destination !== undefined && destination !== i.channel_id
-    ? [
-        [
-          /stick-puck$/.test(custom)
-            ? "stick-puck.schedule"
-            : "sharpening.sessions",
-          destination,
-        ],
-      ]
+    ? [["sharpening.sessions", destination]]
     : [];
 }
 
@@ -523,6 +518,11 @@ type SessionSeries = RepeatSchedule & {
   base: SessionConfig;
   days: number;
 };
+/** A section's own stored values as the settings read carries them: plain values, so they cross the RPC boundary. */
+type OwnValues = Record<
+  string,
+  Record<string, string | number | boolean | string[] | null>
+>;
 type Assignable = Set<string> | "failed" | null;
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
@@ -1137,6 +1137,8 @@ export class Workshop extends DurableObject<Env> {
       links: result.links.map((link) => ({
         ...link,
         thread: on ? (caThreadNote(core, link.id) ?? null) : null,
+        // The same resolver the sender uses, so the page and the posts agree.
+        effective: on ? (teamPostChannel(core, link.id) ?? null) : null,
         // Names of Captains and Alternates are for managers only.
         unadded: on && access.manager ? caUnadded(core, link.id) : [],
       })),
@@ -1235,6 +1237,8 @@ export class Workshop extends DurableObject<Env> {
       id,
       Math.floor(Date.now() / 1000),
       settings.team.autoRollover,
+      (teamId) =>
+        teamPostChannel({ storage: this.ctx.storage }, teamId)?.channelId,
     );
   }
   /** `/api/team/upload`: a schedule or roster file for a linked team, applied like a fetched page (5.8). */
@@ -1449,6 +1453,17 @@ export class Workshop extends DurableObject<Env> {
             now,
             payload,
           );
+        if (isPenaltyAction(payload.action))
+          return applyPenaltyOp(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            payload,
+          );
         if (!isLineupAction(payload.action))
           return applyGamedayOp(
             this.ctx.storage.sql,
@@ -1569,6 +1584,7 @@ export class Workshop extends DurableObject<Env> {
       // The route found it among this server's channels.
       if (state && state !== "missing")
         recordVerified(this.ctx.storage, [payload.channelId]);
+      followChannels({ storage: this.ctx.storage });
     } else if (payload.action === "team-link-check" && state)
       recordChannelCheck(sql, access, String(payload.teamId ?? ""), state);
     else throw new InputError("Choose a team link.");
@@ -3995,7 +4011,7 @@ export class Workshop extends DurableObject<Env> {
     // Old settings and module controls on posted messages: settings are on the dashboard.
     if (
       (i.type === 3 || i.type === 5) &&
-      /^sharpen:settings(?:-submit)?(?::(?!stick-puck(?::|$))|$)/.test(custom)
+      /^sharpen:settings(?:-submit)?(?::|$)/.test(custom)
     )
       return privateMessage(
         settingsOnDashboard(
@@ -5777,7 +5793,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The stored settings, so a save checks in Discord only the values it changes. */
   async storedSettings(): Promise<Record<string, unknown>> {
-    return this.settings();
+    return { ...this.settings(), own: this.ownValues() };
   }
   /** `POST /api/settings`: the module switch or a section save, one mutation through `runMutation`'s transaction. */
   async submitSettings(
@@ -5799,27 +5815,28 @@ export class Workshop extends DurableObject<Env> {
     )
       return { error: "This request is out of date." };
     try {
-      return {
-        result: runMutation(
-          this.ctx.storage,
-          "mutations",
-          `section:${actor.id}:${payload.requestId}`,
-          () => {
-            recordVerified(this.ctx.storage, verified);
-            this.saveSections(
-              actor,
-              guildId,
-              [[payload.section, payload.values]],
-              payload.base &&
-                typeof payload.base === "object" &&
-                !Array.isArray(payload.base)
-                ? (payload.base as Record<string, unknown>)
-                : undefined,
-            );
-            return { saved: true as const };
-          },
-        ),
-      };
+      const result = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `section:${actor.id}:${payload.requestId}`,
+        () => {
+          recordVerified(this.ctx.storage, verified);
+          this.saveSections(
+            actor,
+            guildId,
+            [[payload.section, payload.values]],
+            payload.base &&
+              typeof payload.base === "object" &&
+              !Array.isArray(payload.base)
+              ? (payload.base as Record<string, unknown>)
+              : undefined,
+          );
+          return { saved: true as const };
+        },
+      );
+      // The posts a save created are sent when they are due.
+      await this.schedule();
+      return { result };
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, field: error.field };
@@ -5849,12 +5866,30 @@ export class Workshop extends DurableObject<Env> {
     };
     let settings = before;
     const messages: Record<string, unknown>[] = [];
+    const core = this.leagueCore();
+    const owned: [SectionId, Record<string, unknown>][] = [];
     for (const [section, values] of entries) {
-      const result = validateSection(section, values, settings, ctx, base);
+      const result = validateSection(
+        section,
+        values,
+        settings,
+        {
+          ...ctx,
+          own: isSectionId(section) ? this.ownRead(section, core) : undefined,
+        },
+        base,
+      );
       settings = result.settings;
       if (result.messages) messages.push(result.messages);
+      for (const [id, own] of Object.entries(result.own ?? {}))
+        owned.push([id as SectionId, own]);
     }
     this.saveSettings(settings);
+    for (const [id, own] of owned) {
+      const store = SECTION_STORES[id];
+      if (!store) throw new Error(`Section ${id} has values but no store.`);
+      store.save(core, own, actor.id);
+    }
     for (const patch of messages)
       saveGameSettings(this.ctx.storage.sql, "*", patch);
     if (settings.team.fetchScope !== before.team.fetchScope)
@@ -5882,11 +5917,55 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   /** The part of the snapshot that Settings reads, which needs no sharpening data. */
+  /** A section's own stored values for a save; a store decides for itself what it refuses when it cannot be read. */
+  private ownRead(section: SectionId, core: Core) {
+    return SECTION_STORES[section]?.read(core);
+  }
+  /**
+   * Each section's own stored values (`SectionStore.read`), keyed by section id. With an actor,
+   * only the fields that person may see and edit, and what the store says about them.
+   */
+  private ownValues(actor?: { access: Access }): OwnValues {
+    const core = this.leagueCore();
+    const modules = modulesOf(this.ctx.storage);
+    return Object.fromEntries(
+      Object.entries(SECTION_STORES).flatMap(([id, store]) => {
+        try {
+          const values = store.read(core);
+          if (!actor) return [[id, values]];
+          const ids = viewableFields(actor.access, modules)
+            .filter(
+              ({ section, field }) =>
+                section === id &&
+                !field.path &&
+                mayEdit(field.editor, actor.access),
+            )
+            .map(({ field }) => field.id);
+          if (!ids.length) return [];
+          return [
+            [
+              id,
+              {
+                ...Object.fromEntries(
+                  Object.entries(values).filter(([key]) => ids.includes(key)),
+                ),
+                ...store.describe?.(core, Date.now()),
+              },
+            ],
+          ];
+        } catch {
+          // A module that failed to start has no store to read.
+          return [];
+        }
+      }),
+    ) as OwnValues;
+  }
   private settingsFields(
     actor: Actor,
     settings: Settings,
     assignable: Assignable,
   ) {
+    const access = computeAccess(actor, settings, this.sharpeningOn());
     return {
       equipment: {
         ...this.equipmentPolicy(),
@@ -5895,6 +5974,8 @@ export class Workshop extends DurableObject<Env> {
         epoch: this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
       },
       settings,
+      /** The values of sections that keep their own (`SectionStore`), keyed by section id. */
+      own: this.ownValues({ access }),
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       teamModule: this.teamModuleStatus(assignable),
       /** The server's message defaults, for Settings; null while teams are off. */
@@ -6847,6 +6928,7 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
+    await this.sweepStrays();
     // A channel the scrub has not verified yet waits for it; the scrub ran first in this pass.
     const waiting = heldChannels(this.ctx.storage);
     for (const post of this.ctx.storage.sql
@@ -7126,10 +7208,13 @@ export class Workshop extends DurableObject<Env> {
             Math.floor(Date.now() / 1000),
           ),
       noChannel: this.ctx.storage.sql
-        .exec<{ name: string }>(
-          "SELECT name FROM teams WHERE archived_at IS NULL AND channel_id IS NULL AND id IN (SELECT team_id FROM team_roles) ORDER BY name",
+        .exec<{ id: string; name: string }>(
+          "SELECT id, name FROM teams WHERE archived_at IS NULL AND id IN (SELECT team_id FROM team_roles) ORDER BY name",
         )
         .toArray()
+        .filter(
+          (row) => !teamPostChannel({ storage: this.ctx.storage }, row.id),
+        )
         .map((row) => row.name),
     };
   }
@@ -7190,6 +7275,83 @@ export class Workshop extends DurableObject<Env> {
     const kind = this.kinds.get(post.kind);
     if (!kind) throw new Error(`Unknown post kind ${post.kind}`);
     return kind;
+  }
+  /** A first message may have gone out to a channel the post has since left, with no id stored: one read of that channel finds it by its nonce and queues it as a stray. Best effort; a failed read never touches the post. */
+  private async recoverSent(post: Post): Promise<void> {
+    const sentTo = post.send_channel;
+    if (!sentTo || sentTo === post.channel_id) return;
+    this.ctx.storage.sql.exec(
+      "UPDATE posts SET send_channel = NULL WHERE id = ?",
+      post.id,
+    );
+    try {
+      const nonce =
+        post.module === "sharpening"
+          ? post.id.slice(-25)
+          : await postNonce(post.id, post.generation);
+      const recent = await discordRequest<{ id: string; nonce?: string }[]>(
+        "GET",
+        `/channels/${sentTo}/messages?limit=20`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+      );
+      const found = recent?.find((message) => message.nonce === nonce);
+      if (found)
+        this.ctx.storage.sql.exec(
+          "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
+          found.id,
+          sentTo,
+          post.id,
+        );
+    } catch {
+      // The channel may be gone or closed to the bot: nothing more to do for it.
+    }
+  }
+  /** Takes down each message a post sent to a channel it had left. Gone already counts as done; any other failure keeps the row and tries again later. Never touches the post. */
+  private async sweepStrays(): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    for (const stray of sql
+      .exec<{
+        message_id: string;
+        channel_id: string;
+        attempts: number;
+      }>(
+        "SELECT message_id, channel_id, attempts FROM post_strays WHERE next_attempt <= ? ORDER BY rowid",
+        Date.now(),
+      )
+      .toArray()) {
+      try {
+        await discordRequest(
+          "DELETE",
+          `/channels/${stray.channel_id}/messages/${stray.message_id}`,
+          undefined,
+          this.env.DISCORD_BOT_TOKEN,
+        );
+      } catch (error) {
+        const gone = error instanceof DiscordError && error.status === 404;
+        const permanent =
+          error instanceof DiscordError && PERMANENT.includes(error.status);
+        if (!gone && (permanent || stray.attempts + 1 >= STRAY_ATTEMPTS))
+          console.error(
+            JSON.stringify({
+              event: "post_stray_dropped",
+              status: error instanceof DiscordError ? error.status : 0,
+            }),
+          );
+        else if (!gone) {
+          sql.exec(
+            "UPDATE post_strays SET next_attempt = ?, attempts = attempts + 1 WHERE message_id = ?",
+            Date.now() + this.retry(error, stray.attempts),
+            stray.message_id,
+          );
+          continue;
+        }
+      }
+      sql.exec(
+        "DELETE FROM post_strays WHERE message_id = ?",
+        stray.message_id,
+      );
+    }
   }
   private async publish(queued: Post): Promise<void> {
     let post = queued;
@@ -7300,6 +7462,16 @@ export class Workshop extends DurableObject<Env> {
                 token: string;
               })
             : null;
+        if (!post.message_id && !original) {
+          await this.recoverSent(post);
+          // Intent first: a restart between the POST and its write still knows where it went.
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET send_channel = ? WHERE id = ? AND channel_id = ?",
+            post.channel_id,
+            post.id,
+            post.channel_id,
+          );
+        }
         const path = post.message_id
           ? `/channels/${post.channel_id}/messages/${post.message_id}`
           : original
@@ -7327,13 +7499,30 @@ export class Workshop extends DurableObject<Env> {
         );
         messageId = result?.id ?? null;
         if (!messageId) throw new Error("Missing Discord message ID");
-        this.ctx.storage.sql.exec(
-          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0, last_error = NULL WHERE id = ?",
+        const wrote = this.ctx.storage.sql.exec(
+          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0, last_error = NULL, send_channel = NULL WHERE id = ? AND channel_id = ?",
           messageId,
           post.revision,
           currentPhase,
           post.id,
-        );
+          post.channel_id,
+        ).rowsWritten;
+        if (!wrote) {
+          // The post moved to another channel while this message was on its way: the message
+          // does not belong to it. Record it in this same step; the alarm takes it down, and
+          // the next tick posts in the new channel.
+          this.ctx.storage.sql.exec(
+            "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
+            messageId,
+            post.channel_id,
+            post.id,
+          );
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET send_channel = NULL WHERE id = ?",
+            post.id,
+          );
+          return;
+        }
       }
       if (post.pin === 1 && messageId) {
         try {
@@ -7474,6 +7663,13 @@ export class Workshop extends DurableObject<Env> {
       .one();
     if (equipment.next !== null)
       times.push(Math.max(now + 100, equipment.next));
+    const strays = this.ctx.storage.sql
+      .exec<{ next: number | null }>(
+        "SELECT MIN(next_attempt) AS next FROM post_strays",
+      )
+      .one();
+    if (strays.next !== null)
+      times.push(Math.max(now + 100, strays.next, this.discordHold()));
     const enabled = this.enabledModules();
     const held = heldChannels(this.ctx.storage);
     for (const post of this.ctx.storage.sql

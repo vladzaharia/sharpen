@@ -65,7 +65,7 @@ export function qrSvg(
           `<rect x="${x}" y="${y}" width="1" height="1"${qr.types[y]?.[x] === QrCodeDataType.Data ? ' rx="0.12"' : ""}/>`,
         );
   const center = qr.size / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${qr.size} ${qr.size}" width="480" height="480"><rect width="${qr.size}" height="${qr.size}" fill="${paper}"/><g fill="${dots}">${modules.join("")}</g><rect x="${center - 3.5}" y="${center - 3.5}" width="7" height="7" rx="1" fill="${paper}"/><image x="${center - 2.5}" y="${center - 2.5}" width="5" height="5" href="data:image/png;base64,${icon.data}"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${qr.size} ${qr.size}" width="480" height="480"><rect width="${qr.size}" height="${qr.size}" fill="${paper}"/><g fill="${dots}">${modules.join("")}</g><rect x="${center - 3.5}" y="${center - 3.5}" width="7" height="7" rx="1" fill="${paper}"/><image x="${center - 2.5}" y="${center - 2.5}" width="5" height="5" href="data:image/png;base64,${theme === "light" ? icon.light : icon.data}"/></svg>`;
 }
 
 function svgText(

@@ -462,7 +462,7 @@ export function PlatformApp() {
       </a>
       <header className="utility member-header">
         <a className="brand" href="/platform">
-          <img src="/icon.svg" width="28" height="28" alt="" />
+          <img src="/brand/four-reverse.svg" width="28" height="28" alt="" />
           <span className="sr-only">Sharpen</span>
         </a>
         <nav className="member-links" aria-label="Pages">

@@ -1137,6 +1137,24 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0027-penalty-revision",
+    run(sql) {
+      // A penalty or a held difference of a game moves its Game Day revision, from any surface, so a poll sees it.
+      sql.exec(`
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_penalty_in AFTER INSERT ON penalties
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_penalty_up AFTER UPDATE ON penalties
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_penalty_del AFTER DELETE ON penalties
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = OLD.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_review_in AFTER INSERT ON league_review WHEN NEW.kind = 'penalties' AND NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_review_up AFTER UPDATE ON league_review WHEN NEW.kind = 'penalties' AND NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+      `);
+    },
+  },
+  {
     // Reserved as team-0021: the waitlist. `wait_seq` NULL is not waitlisted; both maximums start NULL (no maximum). Appended after
     // team-0026; migrations are applied by name, so a database already past it still gets this one.
     name: "team-0021-waitlist",
