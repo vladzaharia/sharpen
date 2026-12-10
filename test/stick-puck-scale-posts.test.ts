@@ -621,7 +621,10 @@ describe("a server following many rinks", () => {
   it("posts nothing twice after a restart in the middle of the burst", async () => {
     await follow(firstRinks(8));
     await start();
-    await passes(3);
+    await passes(2);
+    // The restart lands mid-burst: some messages are out, some are still waiting.
+    expect(posted().length).toBeGreaterThan(0);
+    expect(posted().length).toBeLessThan(total());
     await evictDurableObject(workshop());
     installDiscord();
     await settle();
