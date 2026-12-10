@@ -11,6 +11,8 @@ import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName } from "./card";
+import type { Duty } from "./duties";
+import { dutyWord } from "./duties-discord";
 import { myGamesId } from "./my-games";
 import { placeLine } from "./place";
 import { reminderIds } from "./reminders";
@@ -62,10 +64,10 @@ export const offerGameMessage = (
     cardLink(cardUrl),
   );
 
-/** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`), Lineup changed (`lc:`); the id of the game follows. */
-export const DM_KINDS = ["gd", "af", "mv", "mr", "mg", "lc"] as const;
+/** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`), Lineup changed (`lc:`), the duty handover (`du:`); the id of the game follows. */
+export const DM_KINDS = ["gd", "af", "mv", "mr", "mg", "lc", "du"] as const;
 export const dmSubject = (subject: string) => {
-  const [, kind, id] = /^(gd|af|mv|mr|mg|lc):(.+)$/.exec(subject) ?? [];
+  const [, kind, id] = /^(gd|af|mv|mr|mg|lc|du):(.+)$/.exec(subject) ?? [];
   return {
     kind: kind as (typeof DM_KINDS)[number] | undefined,
     id: id ?? subject,
@@ -371,19 +373,46 @@ export function movedUpMessage(
 export function dutyMessage(
   game: DmGame,
   guildId: string,
-  duty: string,
+  duty: Duty,
   cardUrl: string | undefined,
+  /** What became of the duty after a press: the DM keeps the game and shows this in place of the offer. */
+  outcome?: string,
 ): Message {
   return richMessage(
     title(game),
     [
-      `${duty} duty is yours · <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+      outcome ??
+        `${dutyWord(duty)} duty is yours · <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
     ],
     keepOrder([
-      { type: 1, components: [myGamesButton(guildId)] },
+      {
+        type: 1,
+        components: [
+          ...(outcome
+            ? []
+            : [
+                {
+                  type: 2 as const,
+                  style: 2 as const,
+                  label: "Can't do it",
+                  custom_id: dmId(
+                    guildId,
+                    withKind("du", game.id),
+                    dutyDmAction(duty),
+                  ),
+                },
+              ]),
+          myGamesButton(guildId),
+        ],
+      },
       ...cardLink(cardUrl),
     ]),
   );
+}
+
+/** The action of a duty's Can't do it in the DM: the duty rides in it, as the id has room for no more. */
+export function dutyDmAction(duty: Duty) {
+  return `cant-${duty}`;
 }
 
 /** The Cancelled DM (design 8.7): what was called off and when it was, with the player's own games. */

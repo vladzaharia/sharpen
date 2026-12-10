@@ -142,10 +142,15 @@ export const EMOJI_MEANING = {
   elig_restricted: "Eligible with restrictions",
   elig_playoff: "Eligible for the playoffs",
   elig_division: "Eligible in the division",
+  duty_beer: "Beer duty",
+  duty_pucks: "Pucks duty",
+  duty_water: "Water duty",
+  duty_snacks: "Snacks duty",
+  duty_laundry: "Laundry duty",
+  duty_scorekeeper: "Scorekeeper duty",
 } as const;
 /** The families named by prefix (hollow sizes, jersey digits); each has one meaning too. */
 export const EMOJI_FAMILY_MEANING = {
-  duty_: "A game duty, by what the player brings or does",
   hollow_: "A hollow's size",
   number_: "A jersey number or score digit",
 } as const;

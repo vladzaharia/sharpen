@@ -448,6 +448,21 @@ export function finalCard(core: Core, game: CardGame): Message | null {
   );
 }
 
+/** The MVP's name for each of these games that has one, from one read. */
+export function mvpNames(sql: Sql, gameIds: readonly string[]) {
+  const names = new Map<string, string>();
+  if (gameIds.length === 0) return names;
+  for (const row of sql
+    .exec<{ game_id: string; name: string }>(
+      `SELECT game_awards.game_id, people.name FROM game_awards JOIN people ON people.id = game_awards.person_id
+       WHERE game_awards.award = 'mvp' AND game_awards.game_id IN (${gameIds.map(() => "?").join(",")}) ORDER BY game_awards.rowid DESC`,
+      ...gameIds,
+    )
+    .toArray())
+    names.set(row.game_id, row.name);
+  return names;
+}
+
 /** What the Game page's Result panel lists beside the score: the MVP and our goals, in plain words (no mentions). */
 export function resultSummary(sql: Sql, gameId: string) {
   const game = resultGame(sql, gameId);

@@ -1,0 +1,599 @@
+{
+  "kraken|stick-puck": [
+    {
+      "rinkId": "kraken",
+      "ref": "405263",
+      "kind": "stick-puck",
+      "startsAt": 1796306400,
+      "endsAt": 1796310900,
+      "surface": "Rink 1"
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "405553",
+      "kind": "stick-puck",
+      "startsAt": 1796331600,
+      "endsAt": 1796337000,
+      "surface": "Rink 2"
+    }
+  ],
+  "kraken|drop-in": [],
+  "snoking|stick-puck": [
+    {
+      "rinkId": "snoking-renton",
+      "ref": "485213",
+      "kind": "stick-puck",
+      "startsAt": 1796911200,
+      "endsAt": 1796915700,
+      "surface": "Small Ice",
+      "spots": {
+        "left": 20,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "snoking-renton",
+      "ref": "485097",
+      "kind": "stick-puck",
+      "startsAt": 1796824800,
+      "endsAt": 1796829300,
+      "surface": "Small Ice"
+    },
+    {
+      "rinkId": "snoking-kirkland",
+      "ref": "479416",
+      "kind": "stick-puck",
+      "startsAt": 1796845500,
+      "endsAt": 1796850000,
+      "surface": "Kirkland Ice"
+    }
+  ],
+  "snoking|drop-in": [],
+  "krakenDropIn|stick-puck": [
+    {
+      "rinkId": "kraken",
+      "ref": "398760",
+      "kind": "stick-puck",
+      "startsAt": 1796934600,
+      "endsAt": 1796939100,
+      "surface": "Rink 2",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "398792",
+      "kind": "stick-puck",
+      "startsAt": 1796934600,
+      "endsAt": 1796939100,
+      "surface": "Rink 2",
+      "spots": {
+        "left": 0,
+        "capacity": 2
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "398835",
+      "kind": "stick-puck",
+      "startsAt": 1797084000,
+      "endsAt": 1797088500,
+      "surface": "Rink 1",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "398851",
+      "kind": "stick-puck",
+      "startsAt": 1797084000,
+      "endsAt": 1797088500,
+      "surface": "Rink 1",
+      "spots": {
+        "left": 0,
+        "capacity": 2
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "398812",
+      "kind": "stick-puck",
+      "startsAt": 1797627600,
+      "endsAt": 1797632100,
+      "surface": "Rink 1",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "398818",
+      "kind": "stick-puck",
+      "startsAt": 1797627600,
+      "endsAt": 1797632100,
+      "surface": "Rink 1",
+      "spots": {
+        "left": 0,
+        "capacity": 2
+      }
+    }
+  ],
+  "krakenDropIn|drop-in": [
+    {
+      "rinkId": "kraken",
+      "ref": "398760",
+      "kind": "drop-in",
+      "startsAt": 1796934600,
+      "endsAt": 1796939100,
+      "surface": "Rink 2",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      },
+      "goalies": {
+        "left": 0,
+        "capacity": 2
+      },
+      "name": "Novice"
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "398835",
+      "kind": "drop-in",
+      "startsAt": 1797084000,
+      "endsAt": 1797088500,
+      "surface": "Rink 1",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      },
+      "goalies": {
+        "left": 0,
+        "capacity": 2
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "398812",
+      "kind": "drop-in",
+      "startsAt": 1797627600,
+      "endsAt": 1797632100,
+      "surface": "Rink 1",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      },
+      "goalies": {
+        "left": 0,
+        "capacity": 2
+      }
+    }
+  ],
+  "snokingDropIn|stick-puck": [
+    {
+      "rinkId": "kraken",
+      "ref": "475172",
+      "kind": "stick-puck",
+      "startsAt": 1796945400,
+      "endsAt": 1796949900,
+      "surface": "Rink A",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475187",
+      "kind": "stick-puck",
+      "startsAt": 1796945400,
+      "endsAt": 1796949900,
+      "surface": "Rink A",
+      "spots": {
+        "left": 1,
+        "capacity": 2
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475420",
+      "kind": "stick-puck",
+      "startsAt": 1797012900,
+      "endsAt": 1797017400,
+      "surface": "Renton Small Ice",
+      "spots": {
+        "left": 3,
+        "capacity": 18
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475278",
+      "kind": "stick-puck",
+      "startsAt": 1797017400,
+      "endsAt": 1797022800,
+      "surface": "Kirkland Ice",
+      "spots": {
+        "left": 16,
+        "capacity": 18
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475449",
+      "kind": "stick-puck",
+      "startsAt": 1797054300,
+      "endsAt": 1797058800,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475464",
+      "kind": "stick-puck",
+      "startsAt": 1797054300,
+      "endsAt": 1797058800,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 0,
+        "capacity": 2
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475494",
+      "kind": "stick-puck",
+      "startsAt": 1797084000,
+      "endsAt": 1797088500,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 9,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475509",
+      "kind": "stick-puck",
+      "startsAt": 1797084000,
+      "endsAt": 1797088500,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 1,
+        "capacity": 2
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "498662",
+      "kind": "stick-puck",
+      "startsAt": 1797213000,
+      "endsAt": 1797231600,
+      "surface": "Registrations"
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "526079",
+      "kind": "stick-puck",
+      "startsAt": 1797999300,
+      "endsAt": 1798002900,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 10,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "526080",
+      "kind": "stick-puck",
+      "startsAt": 1797999300,
+      "endsAt": 1798002900,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 2,
+        "capacity": 2
+      }
+    }
+  ],
+  "snokingDropIn|drop-in": [
+    {
+      "rinkId": "snoking-snoqualmie",
+      "ref": "475172",
+      "kind": "drop-in",
+      "startsAt": 1796945400,
+      "endsAt": 1796949900,
+      "surface": "Rink A",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      },
+      "goalies": {
+        "left": 1,
+        "capacity": 2
+      },
+      "group": "45-plus",
+      "name": "SOG 45+"
+    },
+    {
+      "rinkId": "snoking-renton",
+      "ref": "475420",
+      "kind": "drop-in",
+      "startsAt": 1797012900,
+      "endsAt": 1797017400,
+      "surface": "Small Ice",
+      "spots": {
+        "left": 3,
+        "capacity": 18
+      },
+      "group": "named",
+      "name": "MH's chill"
+    },
+    {
+      "rinkId": "snoking-kirkland",
+      "ref": "475278",
+      "kind": "drop-in",
+      "startsAt": 1797017400,
+      "endsAt": 1797022800,
+      "surface": "Kirkland Ice",
+      "spots": {
+        "left": 16,
+        "capacity": 18
+      },
+      "name": "Lunch hockey"
+    },
+    {
+      "rinkId": "snoking-renton",
+      "ref": "475449",
+      "kind": "drop-in",
+      "startsAt": 1797054300,
+      "endsAt": 1797058800,
+      "surface": "Large Ice",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      },
+      "goalies": {
+        "left": 0,
+        "capacity": 2
+      },
+      "group": "named",
+      "name": "SKAHL beginner"
+    },
+    {
+      "rinkId": "snoking-renton",
+      "ref": "475494",
+      "kind": "drop-in",
+      "startsAt": 1797084000,
+      "endsAt": 1797088500,
+      "surface": "Large Ice",
+      "spots": {
+        "left": 9,
+        "capacity": 20
+      },
+      "goalies": {
+        "left": 1,
+        "capacity": 2
+      }
+    }
+  ],
+  "snokingDropInWithLocker|stick-puck": [
+    {
+      "rinkId": "kraken",
+      "ref": "475172",
+      "kind": "stick-puck",
+      "startsAt": 1796945400,
+      "endsAt": 1796949900,
+      "surface": "Rink A",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475187",
+      "kind": "stick-puck",
+      "startsAt": 1796945400,
+      "endsAt": 1796949900,
+      "surface": "Rink A",
+      "spots": {
+        "left": 1,
+        "capacity": 2
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475420",
+      "kind": "stick-puck",
+      "startsAt": 1797012900,
+      "endsAt": 1797017400,
+      "surface": "Renton Small Ice",
+      "spots": {
+        "left": 3,
+        "capacity": 18
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475278",
+      "kind": "stick-puck",
+      "startsAt": 1797017400,
+      "endsAt": 1797022800,
+      "surface": "Kirkland Ice",
+      "spots": {
+        "left": 16,
+        "capacity": 18
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475449",
+      "kind": "stick-puck",
+      "startsAt": 1797054300,
+      "endsAt": 1797058800,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475464",
+      "kind": "stick-puck",
+      "startsAt": 1797054300,
+      "endsAt": 1797058800,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 0,
+        "capacity": 2
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475494",
+      "kind": "stick-puck",
+      "startsAt": 1797084000,
+      "endsAt": 1797088500,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 9,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "475509",
+      "kind": "stick-puck",
+      "startsAt": 1797084000,
+      "endsAt": 1797088500,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 1,
+        "capacity": 2
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "498662",
+      "kind": "stick-puck",
+      "startsAt": 1797213000,
+      "endsAt": 1797231600,
+      "surface": "Registrations"
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "526079",
+      "kind": "stick-puck",
+      "startsAt": 1797999300,
+      "endsAt": 1798002900,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 10,
+        "capacity": 20
+      }
+    },
+    {
+      "rinkId": "kraken",
+      "ref": "526080",
+      "kind": "stick-puck",
+      "startsAt": 1797999300,
+      "endsAt": 1798002900,
+      "surface": "Renton Large Ice",
+      "spots": {
+        "left": 2,
+        "capacity": 2
+      }
+    }
+  ],
+  "snokingDropInWithLocker|drop-in": [
+    {
+      "rinkId": "snoking-snoqualmie",
+      "ref": "475172",
+      "kind": "drop-in",
+      "startsAt": 1796945400,
+      "endsAt": 1796949900,
+      "surface": "Rink A",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      },
+      "goalies": {
+        "left": 1,
+        "capacity": 2
+      },
+      "group": "45-plus",
+      "name": "SOG 45+"
+    },
+    {
+      "rinkId": "snoking-renton",
+      "ref": "475420",
+      "kind": "drop-in",
+      "startsAt": 1797012900,
+      "endsAt": 1797017400,
+      "surface": "Small Ice",
+      "spots": {
+        "left": 3,
+        "capacity": 18
+      },
+      "group": "named",
+      "name": "MH's chill"
+    },
+    {
+      "rinkId": "snoking-kirkland",
+      "ref": "475278",
+      "kind": "drop-in",
+      "startsAt": 1797017400,
+      "endsAt": 1797022800,
+      "surface": "Kirkland Ice",
+      "spots": {
+        "left": 16,
+        "capacity": 18
+      },
+      "name": "Lunch hockey"
+    },
+    {
+      "rinkId": "snoking-renton",
+      "ref": "475449",
+      "kind": "drop-in",
+      "startsAt": 1797054300,
+      "endsAt": 1797058800,
+      "surface": "Large Ice",
+      "spots": {
+        "left": 0,
+        "capacity": 20
+      },
+      "goalies": {
+        "left": 0,
+        "capacity": 2
+      },
+      "group": "named",
+      "name": "SKAHL beginner"
+    },
+    {
+      "rinkId": "snoking-renton",
+      "ref": "475494",
+      "kind": "drop-in",
+      "startsAt": 1797084000,
+      "endsAt": 1797088500,
+      "surface": "Large Ice",
+      "spots": {
+        "left": 9,
+        "capacity": 20
+      },
+      "goalies": {
+        "left": 1,
+        "capacity": 2
+      }
+    }
+  ]
+}

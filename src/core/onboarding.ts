@@ -212,6 +212,13 @@ export type SetupView = {
   /** The steps to show now: all of them while setup is offered, else only those of a module turned on later. */
   steps: StepView[];
   init: ({ step: InitStep } & InitState)[];
+  /** The equipment pool: which servers share it, for the Equipment step. */
+  equipment: {
+    id: string;
+    members: string[];
+    exclusive: boolean;
+    shared: boolean;
+  };
 };
 
 export type SetupSource = {
@@ -222,6 +229,7 @@ export type SetupSource = {
   own: Partial<Record<SectionId, Record<string, unknown>>>;
   teams: StepFacts["teams"];
   pooled: boolean;
+  equipment: SetupView["equipment"];
   init: Partial<Record<InitStep, InitState>>;
 };
 
@@ -280,6 +288,7 @@ export function setupView(source: SetupSource): SetupView {
           : {}),
       };
     }),
+    equipment: source.equipment,
     init: INIT_STEPS.flatMap((step) => {
       const init = source.init[step];
       return init ? [{ step, ...init }] : [];

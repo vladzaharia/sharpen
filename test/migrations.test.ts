@@ -324,6 +324,7 @@ describe("migrations", () => {
       "team-0031-player-prefs",
       "team-0024-max-skaters",
       "team-0023-events",
+      "team-0034-duty-own",
     ];
     await runInDurableObject(workshop(), async (_, state) => {
       const sql = state.storage.sql;
@@ -331,10 +332,8 @@ describe("migrations", () => {
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const names = () => applied(state.storage, "team").map((r) => r.name);
       const listed = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
-      // They are listed together and in order; later migrations may follow.
-      const start = listed.indexOf(added[0] ?? "");
-      expect(start).toBeGreaterThanOrEqual(0);
-      expect(listed.slice(start, start + added.length)).toEqual(added);
+      // They are listed in this order; other sessions' migrations may sit between or after them.
+      expect(listed.filter((name) => added.includes(name))).toEqual(added);
       // Take the snapshot back to team-0026.
       for (const table of [
         "team_duties",
@@ -346,6 +345,7 @@ describe("migrations", () => {
         "person_phones",
         "player_prefs",
         "team_events",
+        "team_duty_own",
       ])
         sql.exec(`DROP TABLE ${table}`);
       sql.exec("ALTER TABLE availability DROP COLUMN wait_seq");
@@ -383,6 +383,97 @@ describe("migrations", () => {
           "INSERT INTO team_events (id, team_id, title, starts_at, ends_at, created_by, created_at, updated_by, updated_at) VALUES ('e', 't', 'x', 5, 5, 'p', 0, 'p', 0)",
         ),
       ).toThrow();
+    });
+  });
+
+  describe("team-0034-duty-own", () => {
+    /** Takes the server back to before the migration and seeds the rows the old save path wrote. */
+    const old = async (
+      teams: string[],
+      rows: [string, string][],
+      run: (sql: SqlStorage, storage: DurableObjectStorage) => void,
+    ) => {
+      await workshop().profileDirectory(admin);
+      await runInDurableObject(workshop(), async (_, state) => {
+        const sql = state.storage.sql;
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        sql.exec("DROP TABLE team_duty_own");
+        sql.exec("DELETE FROM team_duties");
+        sql.exec("DELETE FROM teams");
+        sql.exec("DELETE FROM _migrations WHERE name = 'team-0034-duty-own'");
+        for (const id of teams)
+          sql.exec("INSERT INTO teams (id, name) VALUES (?, ?)", id, id);
+        for (const [team, duty] of rows)
+          sql.exec(
+            "INSERT INTO team_duties (team_id, duty) VALUES (?, ?)",
+            team,
+            duty,
+          );
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        run(sql, state.storage);
+      });
+    };
+    const dutiesOf = (sql: SqlStorage, team: string) =>
+      sql
+        .exec<{ duty: string }>(
+          "SELECT duty FROM team_duties WHERE team_id = ? ORDER BY duty",
+          team,
+        )
+        .toArray()
+        .map((r) => r.duty);
+    const marked = (sql: SqlStorage) =>
+      sql
+        .exec<{ team_id: string }>(
+          "SELECT team_id FROM team_duty_own ORDER BY team_id",
+        )
+        .toArray()
+        .map((r) => r.team_id);
+
+    it("fills the default with the duties on in every team and marks the teams that have rows", async () => {
+      await old(
+        ["a", "b", "c"],
+        [
+          ["a", "beer"],
+          ["a", "pucks"],
+          ["b", "beer"],
+          ["b", "water"],
+        ],
+        (sql) => {
+          // Team c had no rows, so no duty was on in every team.
+          expect(dutiesOf(sql, "*")).toEqual([]);
+          expect(marked(sql)).toEqual(["a", "b"]);
+        },
+      );
+      await old(
+        ["a", "b"],
+        [
+          ["a", "beer"],
+          ["a", "pucks"],
+          ["b", "beer"],
+          ["b", "water"],
+        ],
+        (sql) => {
+          expect(dutiesOf(sql, "*")).toEqual(["beer"]);
+          expect(marked(sql)).toEqual(["a", "b"]);
+        },
+      );
+    });
+
+    it("leaves a server with no teams, or a default already set, as it is", async () => {
+      await old([], [["gone", "beer"]], (sql) => {
+        expect(dutiesOf(sql, "*")).toEqual([]);
+        expect(marked(sql)).toEqual(["gone"]);
+      });
+      await old(
+        ["a"],
+        [
+          ["a", "beer"],
+          ["*", "water"],
+        ],
+        (sql) => {
+          expect(dutiesOf(sql, "*")).toEqual(["water"]);
+        },
+      );
     });
   });
 });

@@ -37,6 +37,7 @@ import {
   pairs,
   passesPerBlade,
   REQUEST_OUT_OF_DATE,
+  RINK_UNAVAILABLE,
   SCHEDULE_REFUSED,
   SERVER_PAUSED,
   SERVER_PAUSED_OPEN,
@@ -237,7 +238,15 @@ import {
   type SessionConfig,
 } from "./model";
 import {
+  type PlayerEnv,
+  parsePlayerAction,
+  runPlayerAction,
+} from "./player/actions";
+import { playerRead } from "./player/home";
+import type { PlayerReply, PlayerView } from "./player/views";
+import {
   type GuildMember,
+  managerView,
   newLabelCode,
   Profiles,
   type SkateLabel,
@@ -310,6 +319,7 @@ import {
   type RefusalCode,
   touchGame,
 } from "./team/gameday";
+import * as bench from "./team/gameday-bench";
 import {
   applyCaptainOp,
   gamedayDiscipline,
@@ -372,6 +382,7 @@ import {
   withdrawMisfitOffers,
 } from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
+import { forgetPhone, phoneDigest, setPhone } from "./team/phone";
 import {
   applyPlayerAction,
   type ClaimOutcome,
@@ -389,9 +400,23 @@ import {
   savePositions,
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
-import { followChannels, turnOnCounts } from "./team/posts";
+import { followChannels, quietTimes, turnOnCounts } from "./team/posts";
 import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
+import {
+  confirmRinkTeam,
+  forgetTeamRinks,
+  linkedCompanies,
+  lookupRinkTeam,
+  pickRinkGame,
+  type RinkStatus,
+  rinkFeed,
+  rinkView,
+  rinkWake,
+  settleRinks,
+  syncRinks,
+  unlinkRinkTeam,
+} from "./team/rink/link";
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
@@ -1010,6 +1035,8 @@ export class Workshop extends DurableObject<Env> {
       );
       // A maximum saved while paused moved nobody; the seats settle now.
       if (!on) this.ctx.storage.transactionSync(() => this.settleTeams());
+      // A paused server is let go at the rink feed; a resumed one is told again.
+      await this.tellRinks();
       await this.schedule();
     }
     return { suspended: on };
@@ -1038,6 +1065,7 @@ export class Workshop extends DurableObject<Env> {
     });
     if (outcome === "unknown") throw new InputError("Choose a Discord server.");
     if (outcome === "busy") return false;
+    await this.tellRinks();
     await this.schedule();
     return true;
   }
@@ -1136,8 +1164,12 @@ export class Workshop extends DurableObject<Env> {
       const profile = code
         ? this.profiles.byCode(code)
         : this.profiles.read(id);
-      if (profile.discord_id !== actor.id) this.operator(actor);
-      return profile;
+      if (profile.discord_id === actor.id) return profile;
+      if (isOperator(actor, this.settings(), this.sharpeningOn()))
+        return profile;
+      // A manager who is not an operator reads a person to fill in their phone number, and nothing of sharpening.
+      if (code || !this.managerReads(actor)) this.operator(actor);
+      return managerView(profile);
     });
     return profile;
   }
@@ -1154,12 +1186,22 @@ export class Workshop extends DurableObject<Env> {
     };
   }
   async profileDirectory(actor: Actor, query = "", offset = 0) {
-    this.operator(actor);
+    const operator = isOperator(actor, this.settings(), this.sharpeningOn());
+    if (!operator && !this.managerReads(actor)) this.operator(actor);
+    const list = this.profiles.list(query, offset);
     return {
-      ...this.profiles.list(query, offset),
+      ...list,
+      profiles: operator ? list.profiles : list.profiles.map(managerView),
       teams: this.profiles.teams(),
-      sync: this.ctx.storage.kv.get("member-sync") ?? null,
+      sync: operator ? (this.ctx.storage.kv.get("member-sync") ?? null) : null,
     };
+  }
+  /** A manager of a server with Teams on: the phone number is theirs to fill in, so they open people. */
+  private managerReads(actor: Actor): boolean {
+    return (
+      this.teamOff() === null &&
+      computeAccess(actor, this.settings(), this.sharpeningOn()).manager
+    );
   }
   async teams(actor: Actor) {
     this.teamReader(actor);
@@ -1445,6 +1487,117 @@ export class Workshop extends DurableObject<Env> {
   ): Promise<{ error: string } | { result: object }> {
     return this.teamLeagueSourceSet(actor, { ...payload, source: "none" });
   }
+  /** The rink row of a team's page (league cadence design 4.1): managers only; the feed's state is read before the synchronous part. */
+  async teamRink(actor: Actor, teamId: string) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.manager) return null;
+    const core = this.leagueCore();
+    const status: RinkStatus = {};
+    for (const company of linkedCompanies(core, teamId))
+      try {
+        const answer = await rinkFeed(core, company)?.gamesStatus({ company });
+        if (answer) status[company] = answer;
+      } catch {
+        // The row shows no state for a company the feed cannot answer for.
+      }
+    return rinkView(core, teamId, status, Math.floor(Date.now() / 1000));
+  }
+  /** Looks a team up on its rink's schedule, confirms a candidate, unlinks it or picks a game for an event (design 4.1); managers only. Safe to send twice. */
+  async teamRinkSet(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string } | { result: object }> {
+    try {
+      this.pauseRefusal();
+      const off = this.teamOff();
+      if (off) throw new InputError(off);
+      if (
+        typeof payload.requestId !== "string" ||
+        !/^[a-f\d-]{36}$/i.test(payload.requestId)
+      )
+        throw new InputError("This request is out of date.");
+      if (!computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
+        throw new InputError("Only a manager can change this.");
+      const core = this.leagueCore();
+      const teamId = String(payload.teamId ?? "");
+      const company = String(payload.company ?? "");
+      const now = Math.floor(Date.now() / 1000);
+      let result: object;
+      if (payload.op === "look") {
+        const season =
+          typeof payload.season === "string" && payload.season
+            ? payload.season
+            : undefined;
+        if (!core.league?.guildId) throw new InputError(RINK_UNAVAILABLE);
+        const answer = await lookupRinkTeam(
+          core,
+          {
+            serverId: core.league.guildId,
+            teamId,
+            company,
+            ...(season ? { seasonHint: season } : {}),
+          },
+          now,
+        );
+        result = answer;
+      } else {
+        result = runMutation(
+          this.ctx.storage,
+          "mutations",
+          `team-rink:${actor.id}:${payload.requestId}`,
+          () => {
+            if (payload.op === "confirm")
+              return {
+                changed: confirmRinkTeam(
+                  core,
+                  {
+                    teamId,
+                    company,
+                    rinkTeamId: Number(payload.rinkTeamId),
+                    by: actor.id,
+                  },
+                  now,
+                ),
+              };
+            if (payload.op === "unlink")
+              return {
+                changed: unlinkRinkTeam(core, {
+                  teamId,
+                  ...(company ? { company } : {}),
+                }),
+              };
+            if (payload.op === "pick")
+              return {
+                changed: pickRinkGame(core, {
+                  teamId,
+                  eventId: String(payload.eventId ?? ""),
+                  gameId: String(payload.gameId ?? ""),
+                }),
+              };
+            throw new InputError("Choose what to do.");
+          },
+        );
+      }
+      // The change is committed; a feed that cannot be read now is read again at the next wake.
+      try {
+        await syncRinks(core, Date.now(), payload.op !== "look");
+      } catch (error) {
+        console.warn(
+          JSON.stringify({
+            event: "rink_sync_failed",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+      await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
   private teamGamesWho(actor: Actor): Who {
     const off = this.teamOff();
     if (off) throw new InputError(off);
@@ -1464,6 +1617,29 @@ export class Workshop extends DurableObject<Env> {
       personOf(this.ctx.storage.sql, actor.id),
       who.rank,
       Math.floor(Date.now() / 1000),
+    );
+  }
+  /** `/api/player/*`: the Player app's reads, the same for everyone. Null when what the caller asked for is not theirs to read. */
+  async player(
+    actor: Actor,
+    view: PlayerView,
+    params: Record<string, string | undefined> = {},
+  ): Promise<PlayerReply | null> {
+    const who = this.teamGamesWho(actor);
+    const sql = this.ctx.storage.sql;
+    return playerRead(
+      {
+        core: this.leagueCore(),
+        sql,
+        actorId: actor.id,
+        actorName: actor.name,
+        personId: personOf(sql, actor.id),
+        rank: who.rank,
+        now: Math.floor(Date.now() / 1000),
+        zone: this.settings().timeZone,
+      },
+      view,
+      params,
     );
   }
   /** `/api/gameday/today`: null when the caller may open no team's Game Day. */
@@ -1507,6 +1683,116 @@ export class Workshop extends DurableObject<Env> {
         )
         .toArray()[0]?.person_id ?? null;
     return { discordId: actor.id, personId };
+  }
+  // P14 Player API writes: everything a player does in the Player app.
+  /**
+   * `POST /api/player/action`: the actor is the session's, never the body's.
+   * A request id applies once; the same domain functions as Discord do the work.
+   */
+  async playerAction(
+    actor: Actor,
+    body: Record<string, unknown>,
+  ): Promise<{ error: string; field?: string } | { result: object }> {
+    try {
+      this.pauseRefusal();
+      const requestId = body?.requestId;
+      if (typeof requestId !== "string" || !/^[a-f\d-]{36}$/i.test(requestId))
+        throw new InputError(REQUEST_OUT_OF_DATE);
+      const action = parsePlayerAction(body);
+      // I'm going keeps its own request ledger and refusals.
+      if (action.action === "ice-pick") {
+        const { action: _name, ...pick } = action;
+        return await this.icePick(actor, {
+          requestId,
+          ...pick,
+          kind: pick.kind as SessionKind,
+        });
+      }
+      // The ledger never keeps a phone number: it keeps a digest of it.
+      const sent = JSON.stringify(
+        action.action === "phone-save"
+          ? {
+              ...action,
+              phone: await phoneDigest(
+                this.env.SESSION_SECRET,
+                requestId,
+                action.phone,
+              ),
+            }
+          : action,
+      );
+      const key = `player:${actor.id}:${requestId}`;
+      const stored = runMutation(this.ctx.storage, "mutations", key, () => {
+        this.writeRefusal(
+          action.action === "reserve" ? "player-reserve" : "player-action",
+        );
+        const result =
+          action.action === "reserve"
+            ? this.playerReserve(actor, action)
+            : runPlayerAction(this.playerEnv(actor), action);
+        return { sent, result };
+      });
+      if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
+      await this.schedule();
+      return { result: stored.result };
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, field: error.field };
+      throw error;
+    }
+  }
+  private playerEnv(actor: Actor): PlayerEnv {
+    const sql = this.ctx.storage.sql;
+    const who = this.teamGamesWho(actor);
+    const roles = this.settings();
+    const personId = personOf(sql, actor.id);
+    if (!personId) throw new InputError("Profile not found.");
+    this.profiles.ensure(actor);
+    return {
+      storage: this.ctx.storage,
+      actorId: actor.id,
+      personId,
+      rank: who.rank,
+      onTeam: (teamId, id) => isOnTeam(sql, roles, id, teamId),
+      roles,
+      quiet: quietTimes(this.leagueCore()),
+      teamOff: this.teamOff(),
+      now: Math.floor(Date.now() / 1000),
+    };
+  }
+  /** The hollow comes from the submitted form; a reservation is never ring usage. */
+  private playerReserve(
+    actor: Actor,
+    action: Extract<
+      ReturnType<typeof parsePlayerAction>,
+      { action: "reserve" }
+    >,
+  ) {
+    const config = this.config(action.sessionId);
+    if (!config || config.guildId !== this.serverIdOrNull())
+      throw new InputError("Session not found.");
+    this.profiles.ensure(actor);
+    this.canBook(config, actor, true);
+    if (!this.profiles.read(actor.id).registered_at)
+      throw new InputError("Register first.");
+    if (!this.stock().some((h) => h.id === action.hollow && bookable(h)))
+      throw new InputError("Choose an available hollow.", "hollow");
+    this.reserve(
+      config,
+      actor,
+      action.hollow,
+      action.currentHollow,
+      action.changeConfirmed,
+      true,
+    );
+    const mine = this.bookings(config.id).find((r) => r.user_id === actor.id);
+    return {
+      reserved: {
+        sessionId: config.id,
+        slot: mine?.slot ?? null,
+        hollow: action.hollow,
+      },
+    };
   }
   /** `/api/gameday/game`: a refusal with its code for a missing game or anyone but its team's C/A. */
   async gamedayGame(actor: Actor, id: string, since: number | null) {
@@ -1709,6 +1995,179 @@ export class Workshop extends DurableObject<Env> {
         };
       throw error;
     }
+  }
+  // P09b: Game Day's readers and actions for duties, subs, the waitlist, phones, reliability and team events.
+  // Each names its team and opens it through gamedayAccess (see src/team/gameday-bench.ts).
+  private benchRead<T>(
+    actor: Actor,
+    read: (caller: bench.BenchCaller, now: number, zone: string) => T,
+  ) {
+    const sql = this.ctx.storage.sql;
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      read(
+        {
+          ...caller,
+          personId:
+            sql
+              .exec<{ person_id: string }>(
+                "SELECT person_id FROM profiles WHERE discord_id = ?",
+                actor.id,
+              )
+              .toArray()[0]?.person_id ?? "",
+        },
+        now,
+        zone,
+      ),
+    );
+  }
+  /** A duty per row: its holder, and whether the actor may set it. */
+  async gamedayDuties(actor: Actor, input: { team: unknown; game: unknown }) {
+    return this.benchRead(actor, (caller, now) =>
+      bench.duties(this.ctx.storage.sql, caller, input, now),
+    );
+  }
+  /** The team's sub list, the candidates for a spot and the game's asks. */
+  async gamedaySubs(actor: Actor, input: { team: unknown; game: unknown }) {
+    return this.benchRead(actor, (caller, now) =>
+      bench.subs(this.ctx.storage.sql, caller, input, now),
+    );
+  }
+  /** Who is in, the waitlist, and what a Captain may do to each row. */
+  async gamedayWaitlist(actor: Actor, input: { team: unknown; game: unknown }) {
+    return this.benchRead(actor, (caller, now) =>
+      bench.waitlist(this.ctx.storage.sql, caller, input, now),
+    );
+  }
+  /** A player's number, or `{ phone: null }` for no number and for a caller who may not see it alike. */
+  async playerPhone(actor: Actor, input: { team: unknown; person: unknown }) {
+    try {
+      const read = this.benchRead(actor, (caller) =>
+        bench.phone(this.ctx.storage.sql, caller, input),
+      );
+      return read.view ?? { phone: null };
+    } catch (error) {
+      if (error instanceof InputError) return { phone: null };
+      throw error;
+    }
+  }
+  async playerReliability(
+    actor: Actor,
+    input: { team: unknown; person: unknown },
+  ) {
+    return this.benchRead(actor, (caller) =>
+      bench.playerReliability(this.ctx.storage.sql, caller, input),
+    );
+  }
+  /** The team's events starting in [from, to), in epoch seconds. */
+  async gamedayEvents(
+    actor: Actor,
+    input: { team: unknown; from: unknown; to: unknown },
+  ) {
+    return this.benchRead(actor, (caller) =>
+      bench.events(this.ctx.storage.sql, caller, input),
+    );
+  }
+  /**
+   * One Game Day write of the bench, replayed by `requestId`. A paused server refuses before the input
+   * is read; a refusal rolls back, so it can be sent again.
+   */
+  private async benchWrite(
+    actor: Actor,
+    family: string,
+    input: Record<string, unknown>,
+    apply: (
+      caller: bench.BenchCaller,
+      now: number,
+      requestId: string,
+    ) => bench.BenchResult,
+  ): Promise<
+    | { error: string; code: RefusalCode; field?: string }
+    | { result: bench.BenchResult }
+  > {
+    try {
+      this.pauseRefusal();
+      const off = this.teamOff();
+      if (off) throw new GamedayRefusal(off, "teams-off");
+      const requestId = input?.requestId;
+      if (
+        typeof requestId !== "string" ||
+        !/^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(
+          requestId,
+        )
+      )
+        throw new GamedayRefusal(REQUEST_OUT_OF_DATE, "bad-input");
+      const { requestId: _, ...rest } = input;
+      const sent = JSON.stringify(rest);
+      const stored = runMutation(
+        this.ctx.storage,
+        "gameday_ops",
+        `gameday-${family}:${actor.id}:${requestId}`,
+        () => {
+          this.profiles.ensure(actor);
+          const who = this.teamGamesWho(actor);
+          const sql = this.ctx.storage.sql;
+          const personId = personOf(sql, actor.id) ?? "";
+          return {
+            sent,
+            result: bench.refusing(() =>
+              apply(
+                {
+                  discordId: actor.id,
+                  rank: who.rank,
+                  manager: who.access.manager,
+                  personId,
+                },
+                Math.floor(Date.now() / 1000),
+                requestId,
+              ),
+            ),
+          };
+        },
+      );
+      if (stored.sent !== sent)
+        throw new GamedayRefusal(REQUEST_OUT_OF_DATE, "bad-input");
+      await this.schedule();
+      return { result: stored.result };
+    } catch (error) {
+      if (error instanceof InputError)
+        return {
+          error: error.message,
+          code: error instanceof GamedayRefusal ? error.code : "bad-input",
+          ...(error.field ? { field: error.field } : {}),
+        };
+      throw error;
+    }
+  }
+  /** Waitlist moves and duties: move-in, to-waitlist, move-up, move-down, set-duty, clear-duty. */
+  async gamedayBenchAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "bench", input, (caller, now) =>
+      bench.benchAction(this.ctx.storage.sql, caller, now, input),
+    );
+  }
+  /** The sub list and the asks: sub-list-save, ask-start, ask-stop. */
+  async gamedaySubAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "subs", input, (caller, now) =>
+      bench.subAction(
+        this.ctx.storage.sql,
+        caller,
+        now,
+        input,
+        quietTimes(this.leagueCore()),
+      ),
+    );
+  }
+  /** Team events: event-add, event-edit, event-cancel. */
+  async gamedayEventAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "events", input, (caller, now, requestId) =>
+      bench.eventAction(
+        this.ctx.storage.sql,
+        caller,
+        now,
+        input,
+        this.settings().timeZone,
+        requestId,
+      ),
+    );
   }
   async teamOverview(actor: Actor) {
     const who = this.teamGamesWho(actor);
@@ -2123,6 +2582,7 @@ export class Workshop extends DurableObject<Env> {
       else if (payload.action === "team-delete") {
         // Before the team row goes, which takes its thread row with it; a refused delete rolls both back.
         forgetTeamThreads(this.ctx.storage, String(payload.id));
+        forgetTeamRinks(this.leagueCore(), String(payload.id));
         this.profiles.deleteTeam(String(payload.id));
       } else if (
         payload.action === "team-rank-set" ||
@@ -2236,6 +2696,7 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.batch(result.batchId),
         this.serverId(),
       );
+    if (payload.action === "team-delete") await this.tellRinks();
     try {
       await this.flushEquipment();
     } finally {
@@ -2507,6 +2968,7 @@ export class Workshop extends DurableObject<Env> {
       next: number;
       completedAt: number | null;
       error: string | null;
+      full?: boolean;
     }>("member-sync");
     if (!job || job.next > Date.now()) return;
     try {
@@ -2518,6 +2980,10 @@ export class Workshop extends DurableObject<Env> {
       );
       if (!Array.isArray(members)) throw new Error("Invalid member list");
       this.ctx.storage.transactionSync(() => {
+        // Only a pass that began at the start with an empty seen list may forget anyone; one already under way
+        // when this shipped has a partial list.
+        const full = job.full ?? job.after === "0";
+        if (job.full === undefined && full) this.profiles.beginMemberPass();
         const count = job.count + this.profiles.importMembers(members);
         this.memberSyncAnswered({ status: "done", at: Date.now() });
         const last = members.at(-1)?.user.id;
@@ -2529,12 +2995,25 @@ export class Workshop extends DurableObject<Env> {
         )
           this.ctx.storage.kv.put("member-sync", {
             ...job,
+            full,
             after: last,
             count,
             next: Date.now() + 1000,
             error: null,
           });
-        else
+        else {
+          // The bot hears no leave event: whoever a whole pass did not list has left, and their number goes.
+          const gone = this.profiles.finishMemberPass(full);
+          if (
+            gone.length &&
+            this.ctx.storage.sql
+              .exec(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'person_phones'",
+              )
+              .toArray().length
+          )
+            for (const personId of gone)
+              forgetPhone(this.ctx.storage.sql, personId);
           this.ctx.storage.kv.put("member-sync", {
             after: "0",
             count: 0,
@@ -2543,6 +3022,7 @@ export class Workshop extends DurableObject<Env> {
             completedAt: Date.now(),
             error: null,
           });
+        }
       });
     } catch (error) {
       this.memberSyncAnswered({
@@ -6157,6 +6637,82 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
+  // P09a: a person's phone number on the People page; managers and administrators only.
+  /** The number a manager or administrator may edit for a person; null for anyone else, so the form is theirs alone. */
+  async personPhone(
+    actor: Actor,
+    personId: string,
+  ): Promise<{ phone: string | null } | null> {
+    if (this.teamOff() !== null || typeof personId !== "string") return null;
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.manager) return null;
+    return {
+      phone:
+        this.ctx.storage.sql
+          .exec<{ phone: string }>(
+            "SELECT phone FROM person_phones WHERE person_id = ?",
+            personId,
+          )
+          .toArray()[0]?.phone ?? null,
+    };
+  }
+  /** A manager or administrator sets or, with an empty number, clears a person's phone; a repeated request id replays. */
+  async savePlayerPhone(
+    actor: Actor,
+    payload: { requestId: string; personId: string; phone: string },
+  ): Promise<{ error: string } | { result: { saved: true } }> {
+    // A paused server refuses before it reads the request.
+    if (this.suspended()) return { error: `${SERVER_PAUSED}.` };
+    if (
+      typeof payload?.requestId !== "string" ||
+      !/^[a-f\d-]{36}$/i.test(payload.requestId)
+    )
+      return { error: REQUEST_OUT_OF_DATE };
+    try {
+      const digest = await phoneDigest(
+        this.env.SESSION_SECRET,
+        payload.requestId,
+        typeof payload.phone === "string" ? payload.phone : "",
+      );
+      const stored = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `phone-save:${actor.id}:${payload.requestId}`,
+        () => {
+          this.writeRefusal("phone-save");
+          const settings = this.settings();
+          if (!computeAccess(actor, settings, this.sharpeningOn()).manager)
+            throw new InputError(EDITOR_REFUSED.manager);
+          const sql = this.ctx.storage.sql;
+          if (
+            typeof payload.personId !== "string" ||
+            !sql
+              .exec("SELECT 1 FROM people WHERE id = ?", payload.personId)
+              .toArray().length
+          )
+            throw new InputError("Player not found.");
+          if (typeof payload.phone !== "string")
+            throw new InputError("Enter a valid phone number.");
+          setPhone(
+            sql,
+            personOf(sql, actor.id) ?? actor.id,
+            payload.personId,
+            payload.phone,
+            Math.floor(Date.now() / 1000),
+            { roles: settings, manager: true },
+          );
+          // The number is never kept in the ledger: a replay compares a digest of it.
+          return { personId: payload.personId, digest, saved: true as const };
+        },
+      );
+      if (stored.personId !== payload.personId || stored.digest !== digest)
+        return { error: REQUEST_OUT_OF_DATE };
+      return { result: { saved: true } };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
   /** The stored settings, so a save checks in Discord only the values it changes. */
   async storedSettings(): Promise<Record<string, unknown>> {
     return { ...this.settings(), own: this.ownValues() };
@@ -6238,6 +6794,11 @@ export class Workshop extends DurableObject<Env> {
       own: this.ownValues(),
       teams,
       pooled: this.equipmentPolicy().shared,
+      equipment: {
+        ...this.equipmentPolicy(),
+        id: this.equipmentId(),
+        members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [],
+      },
       init: Object.fromEntries(
         INIT_STEPS.flatMap((step) => {
           const state = readInit(storage, step);
@@ -7501,8 +8062,11 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    // A paused server does no ticks and has no alarm until it is resumed.
-    if (this.suspended()) return this.ctx.storage.deleteAlarm();
+    // A paused server does no ticks; its alarm only lets the rink feed go, until that is done.
+    if (this.suspended()) {
+      await this.tellRinks();
+      return this.schedule();
+    }
     if (!this.flushing)
       this.flushing = this.deliver().finally(() => {
         this.flushing = undefined;
@@ -7534,6 +8098,8 @@ export class Workshop extends DurableObject<Env> {
         this.env.DISCORD_BOT_TOKEN,
       );
     const enabled = this.enabledModules();
+    // With Teams off or broken its tick does not run, and the rink feed is still let go.
+    if (!enabled.has("team")) await this.tellRinks();
     // Sharpening's tick runs first, so a session it adds publishes in this pass; while it is off, series and requests wait.
     const sharpening = this.modules.find(({ id }) => id === "sharpening");
     if (sharpening && enabled.has("sharpening"))
@@ -7850,9 +8416,22 @@ export class Workshop extends DurableObject<Env> {
         });
   }
   /** Teams off: the league feed refuses whatever this server still has queued (5.1), and nothing new is planned. */
+  private async tellRinks() {
+    try {
+      await settleRinks(this.leagueCore());
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          event: "rink_settle_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
   private async afterModuleSwitch(guildId: string) {
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
+    await this.tellRinks();
     await Promise.all(
       LEAGUE_SOURCE_IDS.map((source) =>
         this.env.LEAGUE_FEEDS.getByName(source)
@@ -8369,7 +8948,14 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   private async schedule(): Promise<void> {
-    if (this.suspended()) return this.ctx.storage.deleteAlarm();
+    if (this.suspended()) {
+      const wake = rinkWake({ storage: this.ctx.storage });
+      if (wake.length)
+        return this.ctx.storage.setAlarm(
+          Math.max(Date.now() + 100, Math.min(...wake)),
+        );
+      return this.ctx.storage.deleteAlarm();
+    }
     const now = Date.now();
     const times: number[] = [];
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");
@@ -8431,6 +9017,10 @@ export class Workshop extends DurableObject<Env> {
       if (enabled.has(module.id))
         for (const time of moduleWake(this.ctx.storage, module))
           times.push(Math.max(now + 100, time));
+    // The rink feed is let go while Teams is off or broken, which no module wake covers.
+    if (!enabled.has("team"))
+      for (const time of rinkWake({ storage: this.ctx.storage }))
+        times.push(Math.max(now + 100, time));
     // An overdue sweep runs now; one that threw waits for its backoff, not a spin.
     const sweep = enabled.has("team") ? teamWake(this.ctx.storage.sql) : null;
     if (sweep !== null)

@@ -23,9 +23,16 @@ export function packIdOf(id: unknown): PackId | undefined {
     : undefined;
 }
 
+/** Packs a test registered (`registerForTests`); empty in production, and never offered as an area. */
+export const extraPacks = new Map<string, Pack>();
+
 export function packOf(id: unknown): (typeof PACKS)[PackId] | undefined {
   const packId = packIdOf(id);
-  return packId ? PACKS[packId] : undefined;
+  if (packId) return PACKS[packId];
+  // Production types stay Seattle's; only a test registers another pack.
+  return typeof id === "string"
+    ? (extraPacks.get(id) as (typeof PACKS)[PackId] | undefined)
+    : undefined;
 }
 
 /** The rink's source for a kind; undefined when it lists none. */
