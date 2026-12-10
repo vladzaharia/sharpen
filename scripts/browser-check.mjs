@@ -106,6 +106,35 @@ try {
             json: { error: "Teams are off." },
           }),
     );
+    // Overview (DB2): the games the date-following panels read.
+    const overviewGame = (id, teamId, opponent, date, time, extra = {}) => ({
+      id,
+      teamId,
+      startsAt: 0,
+      date,
+      time,
+      opponent,
+      rink: "Kirkland · Rink 2",
+      lockerRoom: "3",
+      jersey: "dark",
+      kind: "game",
+      counts: { in: 12, maybe: 1, out: 3, noReply: 4 },
+      lineup: null,
+      postFailed: false,
+      ...extra,
+    });
+    const overviewTeams = [
+      { id: "t1", name: "Ice Owls", logo: null },
+      { id: "t2", name: "Night Owls", logo: null },
+    ];
+    let overviewGames = {
+      today: "2030-01-01",
+      teams: overviewTeams,
+      games: [overviewGame("g1", "t1", "Northshore", "2030-01-07", "21:30")],
+    };
+    await page.route(`${origin}/api/team/overview-games**`, (route) =>
+      route.fulfill({ json: overviewGames }),
+    );
     // Settings and the menu read the modules from /api/settings; the switch posts there too.
     const act = async (route) => {
       if (route.request().method() === "GET") {
@@ -171,6 +200,103 @@ try {
       .nth(metrics - 1)
       .waitFor();
     assert.equal(await page.locator(".metric").count(), metrics);
+    // Overview follows the date: next game, game today (two teams) and no game.
+    if (enabledModules.includes("team")) {
+      const phoneTablet = name === "tablet";
+      if (phoneTablet) await page.setViewportSize({ width: 820, height: 1024 });
+      const days = [
+        [
+          "next",
+          overviewGames,
+          async () => {
+            await page
+              .getByRole("heading", { name: "Ice Owls vs Northshore" })
+              .waitFor();
+            await page.getByText("in 6 days").waitFor();
+            assert.equal(await page.locator(".nr-seg").count(), 0);
+          },
+        ],
+        [
+          "today",
+          {
+            ...overviewGames,
+            games: [
+              overviewGame("g1", "t1", "Northshore", "2030-01-01", "21:30"),
+              overviewGame("g2", "t2", "Wolves", "2030-01-01", "20:15", {
+                lineup: "published",
+                postFailed: true,
+              }),
+            ],
+          },
+          async () => {
+            await page
+              .locator("strong", { hasText: "Night Owls vs Wolves" })
+              .waitFor();
+            assert.equal(
+              (await page
+                .locator("section.panel", { hasText: "Ice Owls vs Northshore" })
+                .count()) >= 1,
+              true,
+            );
+          },
+        ],
+        [
+          "single",
+          {
+            ...overviewGames,
+            games: [
+              overviewGame("g1", "t1", "Northshore", "2030-01-01", "21:30"),
+            ],
+          },
+          async () => {
+            await page.locator(".nr-seg").waitFor();
+            await page.getByText("Locker room 3").waitFor();
+          },
+        ],
+        [
+          "empty",
+          { ...overviewGames, games: [] },
+          async () => {
+            await page.getByText("No game scheduled.").waitFor();
+          },
+        ],
+      ];
+      for (const [state, data, assertState] of days) {
+        overviewGames = data;
+        await page.reload();
+        await page
+          .getByRole("heading", { name: "Overview", exact: true })
+          .waitFor();
+        await assertState();
+        if (state !== "empty")
+          await page
+            .getByText("No lineup published", { exact: false })
+            .first()
+            .waitFor();
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          true,
+          `${name}: overview ${state} overflow`,
+        );
+        await page.screenshot({
+          path: `${output}/overview-${state}-${name}.png`,
+          fullPage: true,
+        });
+      }
+      overviewGames = {
+        today: "2030-01-01",
+        teams: overviewTeams,
+        games: [overviewGame("g1", "t1", "Northshore", "2030-01-07", "21:30")],
+      };
+      await page.reload();
+      await page
+        .locator(".metric")
+        .nth(metrics - 1)
+        .waitFor();
+      if (phoneTablet) await page.setViewportSize({ width: 768, height: 1024 });
+    }
     // The brand faces are served by the app itself, never by a third party.
     const faces = await page.evaluate(async () => {
       await document.fonts.ready;

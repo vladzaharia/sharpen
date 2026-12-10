@@ -460,6 +460,7 @@ const CALLS: Record<string, Owner> = {
     "teamPlayers",
     "teamPage",
     "teamOverview",
+    "teamOverviewGames",
     "teamMe",
     "teamLogos",
     "teamLeague",

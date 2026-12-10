@@ -1,4 +1,7 @@
 @layer tokens, base, components, layout, features, print;
+@import "./brand/css/core.css";
+@import "./brand/css/data.css";
+@import "./brand/css/motion.css";
 
 @font-face {
   font-family: "Public Sans";
@@ -4617,3 +4620,59 @@
     min-inline-size: 0;
   }
 }
+
+/* overview: date-following panels (DB2) */
+@layer features {
+  .overview-day,
+  .overview-next {
+    gap: var(--space);
+  }
+  .overview-day > .panel-heading,
+  .overview-next > .panel-heading {
+    justify-content: flex-end;
+  }
+  .overview-next > .panel-heading {
+    justify-content: space-between;
+  }
+  .overview-next__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--font-display);
+  }
+  .overview-list,
+  .overview-todo {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .overview-list > li,
+  .overview-todo > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space);
+    padding-block: 0.7rem;
+    border-block-start: 1px solid var(--line);
+  }
+  .overview-list > li:first-child,
+  .overview-todo > li:first-child {
+    border-block-start: 0;
+    padding-block-start: 0;
+  }
+  .overview-list > li:last-child,
+  .overview-todo > li:last-child {
+    padding-block-end: 0;
+  }
+  .overview-list__game {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .overview-list .facts-row {
+    justify-content: flex-start;
+  }
+}
+/* end overview */
