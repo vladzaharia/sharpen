@@ -170,9 +170,10 @@ function namer(sql: Sql, game: ResultGame, sheet: Sheet | null) {
         used.add(id);
         return `<@${id}>`;
       }
+      // A sheet name never renders as a mention.
       const name = escapeMarkdown(
         player?.name ?? ref.replace(/^name:/, "") ?? "Player",
-      );
+      ).replace(/<@/g, "<\u200b@");
       return player?.number ? `${numberEmoji(player.number)} ${name}` : name;
     },
   };

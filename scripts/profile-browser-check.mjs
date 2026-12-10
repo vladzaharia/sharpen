@@ -432,7 +432,7 @@ const gamesFixture = [
     goals_for: 1,
     goals_against: 3,
     result: "L",
-    result_source: "manual",
+    result_source: "ca",
     opponent: "Wolves",
     opponent_team_id: null,
     source: "manual",
@@ -489,8 +489,21 @@ const gameDetail = (id) => {
         ? "/league-logos/kraken/0000000000000000000000000000000000000000000000000000000000000000.png"
         : null,
     deletable: row.source === "manual",
-    resultInfo:
-      id === "g-old"
+    // The server's own words for the score; a Captain or Alternate may enter a started game the league has not reported.
+    mayEnterResult:
+      row.result_source !== "league" &&
+      row.starts_at * 1000 <= Date.now() &&
+      row.kind !== "practice",
+    resultInfo: {
+      // What scoreWords gives: the words, and unofficial only for a Captain's or Alternate's score ("ca").
+      score:
+        row.goals_for === null
+          ? null
+          : {
+              text: id === "g-old" ? "Won 4–2 in overtime" : "Lost 1–3",
+              unofficial: row.result_source === "ca",
+            },
+      ...(id === "g-old"
         ? {
             mvp: "Jane Doe",
             goals: [
@@ -498,7 +511,8 @@ const gameDetail = (id) => {
               "Overtime 2:01 Sam Roe",
             ],
           }
-        : { mvp: null, goals: [] },
+        : { mvp: null, goals: [] }),
+    },
     changes: [],
     posts: [
       {
@@ -2354,6 +2368,10 @@ try {
     await screenshot("game-opponent-logo");
     // A scrimmage with a score and no league result: Edit result sends the score as the app does.
     await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
+    // Scrimmage score in words; Unofficial only because the shared isUnofficial says so.
+    await page.getByText("Lost 1–3", { exact: false }).waitFor();
+    await page.getByText("Unofficial", { exact: true }).waitFor();
+    assert.equal(await page.getByText(/^(W|L|OT|SO)$/).count(), 0);
     const resulted = await written(async () => {
       await page.getByRole("button", { name: "Edit result" }).click();
       const entering = page.getByRole("dialog");
@@ -2370,6 +2388,11 @@ try {
     await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
     await page.getByText("Jane Doe", { exact: true }).first().waitFor();
     await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
+    await page.getByText("Won 4–2 in overtime").waitFor();
+    assert.equal(
+      await page.getByText("Unofficial", { exact: true }).count(),
+      0,
+    );
     assert.equal(
       await page.getByRole("button", { name: /result$/i }).count(),
       0,

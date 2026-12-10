@@ -73,6 +73,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   attendance rows, `conflict.current` and mark results carry `byId`: the
  *     Discord id that recorded the mark, or "league"; mvp carries `byId` too.
  *   `rollCall.byId`: the Discord id that confirmed roll call, or null.
+ *   `mvpCandidates`: person ids who may be MVP (mvpCandidates below), the one list Discord and the app offer.
  *   `team.logo`: the team's logo URL (/team-logos/<id>.png), or null.
  *   `opponentLogo`: the opponent's league logo URL, or null.
  *   `cardUrl`: the Discord link to the game's card message, or null before it is posted.
@@ -915,6 +916,7 @@ export function gamedaySnapshot(
       byId: game.roll_call_confirmed_by,
       at: game.roll_call_confirmed_at,
     },
+    mvpCandidates: mvpCandidates(sql, gameId),
     people,
     roster: roster && {
       state: roster.state,

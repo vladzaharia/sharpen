@@ -189,7 +189,6 @@ function GameView({ data }: { data: Game }) {
             )}
           </dl>
         </Panel>
-        <ResultPanel data={data} cancelled={cancelled} />
         <Panel title="Posts">
           {visible.length === 0 ? (
             <p className="empty">No posts.</p>
@@ -246,6 +245,7 @@ function GameView({ data }: { data: Game }) {
             </div>
           )}
         </Panel>
+        <ResultPanel data={data} cancelled={cancelled} />
       </div>
       {dialog === "edit" && (
         <EditGame
@@ -317,6 +317,7 @@ function ResultPanel({ data, cancelled }: { data: Game; cancelled: boolean }) {
     <>
       <Panel
         title="Result"
+        className="panel--wide"
         actions={
           mayEnter && (
             <Button onClick={() => setOpen(true)}>
