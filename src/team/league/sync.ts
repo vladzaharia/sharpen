@@ -8,20 +8,17 @@ import {
   type GameRow,
   isFinalStatus,
   onChanged,
-  tableExists,
   type Who,
 } from "../games";
 import { withdrawGameOffers } from "../offer-store";
 import {
   evaluateGame,
-  moveGamePenalties,
   takeLeaguePenalties,
   takeStoredPenalties,
 } from "../penalties";
-import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
-import { settleSeats } from "../waitlist";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
+import { onGameMerged, runGameMerged } from "./game-merged";
 import {
   leagueDate,
   planLink,
@@ -1417,118 +1414,67 @@ function takeLeagueField(
   onChanged(sql, game.id, game, now);
 }
 
-/** Answers, their log, nudges, roll call, MVP and notices follow the game that survives; where both have an answer for a person, the one set last stays. */
+/** Every table that follows a game follows it through a handler its owner registered (`onGameMerged`); they run in the caller's transaction. */
 export function moveDependents(
   sql: Sql,
   from: string,
   to: string,
   now = Math.floor(Date.now() / 1000),
 ) {
-  moveGamePenalties(sql, from, to);
-  sql.exec(
-    "DELETE FROM availability WHERE game_id = ? AND EXISTS (SELECT 1 FROM availability l WHERE l.game_id = ? AND l.person_id = availability.person_id AND l.set_at > availability.set_at)",
-    to,
-    from,
-  );
-  sql.exec(
-    "DELETE FROM availability WHERE game_id = ? AND person_id IN (SELECT person_id FROM availability WHERE game_id = ?)",
-    from,
-    to,
-  );
-  sql.exec("UPDATE availability SET game_id = ? WHERE game_id = ?", to, from);
-  // The merged game may hold two places in a line or more players than its maximum; settling queues the moved-up notices (their ids repeat, so a second run adds none).
-  settleSeats(sql, to, now);
-  if (tableExists(sql, "sub_asks"))
-    sql.exec("UPDATE sub_asks SET game_id = ? WHERE game_id = ?", to, from);
-  sql.exec(
-    "UPDATE availability_log SET game_id = ? WHERE game_id = ?",
-    to,
-    from,
-  );
-  sql.exec(
-    "UPDATE OR IGNORE nudges SET game_id = ? WHERE game_id = ?",
-    to,
-    from,
-  );
-  sql.exec("DELETE FROM nudges WHERE game_id = ?", from);
-  moveRoster(sql, from, to);
-  sql.exec("UPDATE ca_alerts SET game_id = ? WHERE game_id = ?", to, from);
-  // A rink event matched to the absorbed game follows the survivor, and its pick with it; where the survivor holds a live event already, the absorbed one is freed for the next match.
-  if (tableExists(sql, "game_rink_events")) {
-    sql.exec(
-      "UPDATE game_rink_events SET game_id = NULL, matched = NULL WHERE game_id = ?1 AND gone_at IS NULL AND EXISTS (SELECT 1 FROM game_rink_events k WHERE k.team_id = game_rink_events.team_id AND k.game_id = ?2 AND k.gone_at IS NULL)",
-      from,
-      to,
-    );
-    sql.exec(
-      "UPDATE game_rink_events SET game_id = ? WHERE game_id = ?",
-      to,
-      from,
-    );
-  }
-  // Where both games have a row, a real mark beats a cleared one whichever side it is on, then the higher version; a tie keeps the surviving game's.
-  for (const [table, key, value] of [
-    ["attendance", "person_id", "status"],
-    ["game_awards", "award", "person_id"],
-  ]) {
-    sql.exec(
-      `DELETE FROM ${table} WHERE game_id = ?1 AND EXISTS (
-         SELECT 1 FROM ${table} f WHERE f.game_id = ?2 AND f.${key} = ${table}.${key}
-           AND (((${table}.${value} IS NULL) AND (f.${value} IS NOT NULL))
-             OR (((${table}.${value} IS NULL) = (f.${value} IS NULL)) AND f.version > ${table}.version)))`,
-      to,
-      from,
-    );
-    sql.exec(
-      `UPDATE OR IGNORE ${table} SET game_id = ? WHERE game_id = ?`,
-      to,
-      from,
-    );
-    sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, from);
-  }
-  // Served rows: a C/A mark follows the surviving game unless it has one; the recount in onChanged rebuilds the rest.
-  sql.exec(
-    "DELETE FROM suspension_games WHERE game_id = ? AND source = 'system'",
-    from,
-  );
-  sql.exec(
-    "DELETE FROM suspension_games WHERE game_id = ? AND source = 'system' AND person_id IN (SELECT person_id FROM suspension_games WHERE game_id = ?)",
-    to,
-    from,
-  );
-  sql.exec(
-    "UPDATE OR IGNORE suspension_games SET game_id = ? WHERE game_id = ?",
-    to,
-    from,
-  );
-  sql.exec("DELETE FROM suspension_games WHERE game_id = ?", from);
-  // Ops a device still has queued for the absorbed id follow the game that survives, for as long as the ledger keeps rows (7 days).
-  sql.exec(
-    "UPDATE gameday_ops SET result = ? WHERE id LIKE 'redirect:%' AND result = ?",
-    JSON.stringify({ to }),
-    JSON.stringify({ to: from }),
-  );
-  sql.exec(
-    "INSERT OR REPLACE INTO gameday_ops (id, result, created_at) VALUES (?, ?, ?)",
-    `redirect:${from}`,
-    JSON.stringify({ to }),
-    Date.now(),
-  );
-  sql.exec(
-    "UPDATE OR IGNORE sharpen_offers SET game_id = ? WHERE game_id = ?",
-    to,
-    from,
-  );
-  for (const prefix of ["game", "lineup", "ca"]) {
-    sql.exec(
-      "UPDATE OR IGNORE notices SET id = ? || substr(id, ?) WHERE id LIKE ?",
-      `${prefix}:${to}`,
-      prefix.length + from.length + 2,
-      `${prefix}:${from}:%`,
-    );
-    sql.exec("DELETE FROM notices WHERE id LIKE ?", `${prefix}:${from}:%`);
-  }
+  runGameMerged(sql, from, to, now);
 }
+
+/** A review subject that names the absorbed game (`game:<id>`, `<id>` or `<id>:<detail>`) names the survivor instead. */
+const reviewSubject = (subject: string, from: string, to: string) =>
+  subject === from
+    ? to
+    : subject === `game:${from}`
+      ? `game:${to}`
+      : subject.startsWith(`${from}:`)
+        ? `${to}:${subject.slice(from.length + 1)}`
+        : subject;
+
+// A change held for the absorbed game is about the survivor now, decided or not. Where the survivor already holds the same open change, it stays and the absorbed one goes, so it is open once.
+onGameMerged(
+  "league_review",
+  (sql, from, to) => {
+    for (const row of sql
+      .exec<{
+        id: string;
+        kind: string;
+        subject: string;
+        field: string;
+        decision: string | null;
+      }>(
+        "SELECT id, kind, subject, field, decision FROM league_review WHERE game_id = ?",
+        from,
+      )
+      .toArray()) {
+      const subject = reviewSubject(row.subject, from, to);
+      if (
+        row.decision === null &&
+        sql
+          .exec(
+            "SELECT 1 FROM league_review WHERE kind = ? AND subject = ? AND field = ? AND decision IS NULL AND id <> ?",
+            row.kind,
+            subject,
+            row.field,
+            row.id,
+          )
+          .toArray().length
+      )
+        sql.exec("DELETE FROM league_review WHERE id = ?", row.id);
+      else
+        sql.exec(
+          "UPDATE league_review SET game_id = ?, subject = ? WHERE id = ?",
+          to,
+          subject,
+          row.id,
+        );
+    }
+  },
+  { tables: ["league_review"] },
+);
 
 /** A manual game takes the league game's identity; the league row goes (Merge, 5.6 step 6). */
 function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
