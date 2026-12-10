@@ -256,6 +256,10 @@ try {
         await page.setViewportSize({ width, height });
       }
       await screenshot("menu");
+      await page.goBack();
+      await sheet.waitFor({ state: "hidden" });
+      await more.tap();
+      await sheet.waitFor();
       await sheet.getByRole("button", { name: "Close" }).tap();
       await sheet.waitFor({ state: "hidden" });
     } else {
@@ -281,6 +285,10 @@ try {
           .click();
         await page.waitForURL((url) => url.searchParams.get("team") === "t2");
         await page.getByRole("link", { name: "Sessions", exact: true }).click();
+        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+        await page.locator("a.brand").click();
+        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+        await page.locator("a.utility-brand").click();
         await page.waitForURL((url) => url.searchParams.get("team") === "t2");
         await teamControl.click();
         await page

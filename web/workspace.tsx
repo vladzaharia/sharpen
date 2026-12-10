@@ -995,7 +995,7 @@ function DashboardShell({
     });
   }
   const [refreshing, setRefreshing] = useState(false);
-  const [more, setMore] = useState(false);
+  const more = menu;
   const { pending: signingOut, signOut } = useSignOut();
   const viewerAccount = useQuery({ ...profileQuery(guild), enabled: operator });
   const user = viewer ?? viewerAccount.data?.profile;
@@ -1021,7 +1021,11 @@ function DashboardShell({
     <Link
       className="brand"
       to={operator || settingsOpen ? "/" : "/profile"}
-      search={scopedSearch(search, guild)}
+      search={scopedSearch(
+        search,
+        guild,
+        search.team ? { team: search.team } : {},
+      )}
     >
       <img src="/brand/four-reverse.svg" width="30" height="30" alt="" />{" "}
       <strong>Sharpen</strong>
@@ -1029,7 +1033,6 @@ function DashboardShell({
   );
   const selectServer = (id: string) => {
     rememberServer(id);
-    setMore(false);
     const destination =
       pathname === "/profile" && search.id ? "/profiles" : pathname;
     void navigate({
@@ -1244,7 +1247,11 @@ function DashboardShell({
         <Link
           className="utility-brand"
           to="/"
-          search={scopedSearch(search, guild)}
+          search={scopedSearch(
+            search,
+            guild,
+            search.team ? { team: search.team } : {},
+          )}
         >
           <img src="/brand/four-reverse.svg" width="28" height="28" alt="" />
           <span className="sr-only">Sharpen</span>
@@ -1287,10 +1294,10 @@ function DashboardShell({
               pathname === item.to || pathname.startsWith(`${item.to}/`),
           ),
         )}
-        onMore={() => setMore(true)}
+        onMore={() => setMenu(true)}
       />
       {more && (
-        <Sheet title="More" onClose={() => setMore(false)}>
+        <Sheet title="More" onClose={() => setMenu(false)}>
           <div className="more-menu">
             <nav aria-label="More" className="menu-links">
               {rest.map((group) => (
@@ -1301,7 +1308,6 @@ function DashboardShell({
                   {(item) => (
                     <NavigationLink
                       item={item}
-                      onClick={() => setMore(false)}
                       profileId={
                         pathname === "/profile"
                           ? search.id || user?.discord_id
@@ -1314,18 +1320,11 @@ function DashboardShell({
               <ul>
                 {appsLink && (
                   <li>
-                    <NavigationLink
-                      item={apps}
-                      onClick={() => setMore(false)}
-                    />
+                    <NavigationLink item={apps} />
                   </li>
                 )}
                 <li>
-                  <NavigationLink
-                    item={profile}
-                    photo={photo}
-                    onClick={() => setMore(false)}
-                  />
+                  <NavigationLink item={profile} photo={photo} />
                 </li>
               </ul>
             </nav>
