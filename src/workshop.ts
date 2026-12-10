@@ -15,7 +15,9 @@ import {
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
+  MODULE_OFF,
   PASSES,
+  POST_DELETED,
   POST_FAILED,
   pairs,
   passesPerBlade,
@@ -1825,7 +1827,7 @@ export class Workshop extends DurableObject<Env> {
       custom_id,
     });
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
-    return privateReply(off === "team" ? TEAMS_OFF : SHARPENING_OFF, [
+    return privateReply(MODULE_OFF[off], [
       {
         type: 1,
         components: [
@@ -6845,7 +6847,7 @@ export class Workshop extends DurableObject<Env> {
               ? "Discord denied access to the channel."
               : error.status === 404
                 ? post.message_id
-                  ? "Announcement was deleted."
+                  ? POST_DELETED
                   : "Discord channel not found."
                 : "Discord rejected the post.",
           post.id,

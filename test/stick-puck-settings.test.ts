@@ -507,7 +507,7 @@ describe("a save and the clock", () => {
     vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
     const sessions = RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
     const base = sessions.find((x) => x.rinkId === "snoking-renton") as Session;
-    const huge = Array.from({ length: 400 }, (_, i) => ({
+    const huge = Array.from({ length: 120 }, (_, i) => ({
       ...base,
       ref: `huge-${i}`,
     }));

@@ -42,6 +42,8 @@ export const RANKS = "Ranks";
 
 /** Shown on a post that could not be rendered. */
 export const POST_FAILED = "Discord kept failing. Repost to try again.";
+/** The error recorded for a post whose message a moderator deleted. */
+export const POST_DELETED = "Announcement was deleted.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
 
 /** The team module's switch and health, in Discord and on Settings. */
@@ -55,6 +57,13 @@ export const MODULE_NAMES = {
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
+export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
+/** The private refusal each module answers while it is off. */
+export const MODULE_OFF = {
+  team: TEAMS_OFF,
+  sharpening: SHARPENING_OFF,
+  "stick-puck": STICK_PUCK_OFF,
+} as const;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
 /** What a module switch changes for people, beside the switch in both directions. */
@@ -138,7 +147,6 @@ export const IM_GOING = "I’m going";
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
 export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
-export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
 /** The private Going message. */
 export const goingTo = (count: number) =>
   `Going to ${counted(count, "session")}`;

@@ -487,26 +487,26 @@ describe("the private Going message", () => {
     expect(JSON.stringify(expired)).toContain("profile:activity");
   });
 
-  it("answers while the module is off with its own refusal, writing nothing", async () => {
+  it("answers while the module is off with the shared refusal, writing nothing", async () => {
     await runInDurableObject(workshop(), (_instance, state) =>
       setModule(state.storage, "stick-puck", false, "test", 0),
     );
     for (const id of [BUTTON("kraken"), DAY("kraken"), PICK("kraken")]) {
-      const reply = await handled(
-        press(id, MAYA, unstarted("kraken").slice(0, 1)),
-      );
-      // A select inside the private picker is updated in place; a control on the arena's message opens a private message.
-      expect(reply.type).toBe(id === BUTTON("kraken") ? 4 : 7);
-      expect(((reply.data.flags as number) & 64) === 64).toBe(reply.type === 4);
-      expectRich(reply.data as never);
-      expect(words(reply)).toMatch(/^## <:\w+:\d+> Stick and Puck is off$/);
-      expect(JSON.stringify(reply)).toContain("profile:activity");
+      for (const manager of [false, true]) {
+        const input = press(id, MAYA, unstarted("kraken").slice(0, 1));
+        if (manager && input.member) input.member.permissions = "32";
+        const reply = await handled(input);
+        // The shared gate: a private message, whichever control was pressed.
+        expect(reply.type).toBe(4);
+        expect((reply.data.flags as number) & 64).toBe(64);
+        expectRich(reply.data as never);
+        expect(words(reply)).toContain("Stick and Puck is off");
+        expect(JSON.stringify(reply)).toContain("profile:view");
+        expect(JSON.stringify(reply).includes("sharpen:settings:modules")).toBe(
+          manager,
+        );
+      }
     }
-    const fromChannel = await handled(
-      press(PICK("kraken"), MAYA, [], nextId(), "public"),
-    );
-    expect(fromChannel.type).toBe(4);
-    expect((fromChannel.data.flags as number) & 64).toBe(64);
     expect(await rows()).toEqual([]);
   });
 
@@ -625,6 +625,30 @@ describe("going end to end", () => {
     const again = await handled(press(PICK("kraken"), THEO, [a, b], fresh));
     expect(again).toEqual(first);
     expect(await rows(THEO)).toEqual([{ session_key: a, user_id: THEO }]);
+  });
+
+  it("prunes stored replies while no area or channel is set", async () => {
+    const old = (
+      (BigInt(Date.now() - 20 * 60_000) - 1_420_070_400_000n) <<
+      22n
+    ).toString();
+    await inCore((core) => {
+      core.storage.sql.exec("DELETE FROM sp_settings");
+      core.storage.sql.exec(
+        "INSERT INTO mutations VALUES (?, '{}'), ('other:1', '{}')",
+        `sp-int:${old}`,
+      );
+    });
+    await pass();
+    const left = await inCore((core) =>
+      core.storage.sql
+        .exec<{ id: string }>(
+          "SELECT id FROM mutations WHERE id LIKE 'sp-int:%' OR id = 'other:1'",
+        )
+        .toArray()
+        .map((r) => r.id),
+    );
+    expect(left).toEqual(["other:1"]);
   });
 
   it("shows three members and +1 more for the fourth", async () => {
