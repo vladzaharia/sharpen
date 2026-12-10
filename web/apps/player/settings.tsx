@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import {
   DUTY_NAMES,
   PHONE,
+  PHONE_CLEARED_LINE,
+  PHONE_SAVED_BY,
   PHONE_WHO,
   POSITION_NAMES,
   REMINDER_LEVELS,
@@ -47,18 +49,35 @@ const phoneValid = (value: string) =>
     ? /^\+[1-9]\d{7,14}$/.test(value)
     : /^\(\d{3}\) \d{3}-\d{4}$/.test(value);
 
-function PhoneSection({ phone }: { phone: string | null }) {
+function PhoneSection({
+  phone,
+  source,
+}: {
+  phone: string | null;
+  source: PlayerMe["phoneSource"];
+}) {
   const { busy, write } = useWrite();
   const [value, setValue] = useState(showPhone(phone));
   const [saved, setSaved] = useState(showPhone(phone));
   const [error, setError] = useState<string | null>(null);
+  const [written, setWritten] = useState(false);
   const dirty = value !== saved;
+  const by =
+    source?.by && source.by !== "self" ? PHONE_SAVED_BY[source.by] : null;
+  const note = written
+    ? null
+    : phone !== null
+      ? by
+      : source?.refused
+        ? PHONE_CLEARED_LINE
+        : null;
   const send = async (next: string) => {
     setError(null);
     const outcome = await write("phone", "phone-save", { phone: next });
     if (outcome.ok) {
       setValue(next);
       setSaved(next);
+      setWritten(true);
       toast(next ? "Phone saved." : "Phone cleared.");
     } else if (outcome.kind === "failed" && outcome.field === "phone")
       setError(outcome.message);
@@ -87,6 +106,7 @@ function PhoneSection({ phone }: { phone: string | null }) {
             }}
           />
         </Field>
+        {note && <p className="settings-who">{note}</p>}
         <p className="settings-who">{PHONE_WHO}</p>
         <div className="settings-actions">
           <Button
@@ -440,7 +460,10 @@ function Body({ data }: { data: PlayerMe }) {
   return (
     <div className="settings">
       <div className="settings__col">
-        <PhoneSection phone={data.phone ?? null} />
+        <PhoneSection
+          phone={data.phone ?? null}
+          source={data.phoneSource ?? null}
+        />
         <PositionsSection data={data} />
         <PreferenceSections data={data} />
       </div>
