@@ -106,7 +106,7 @@ export async function equipmentInteraction(
   ) {
     return privateMessage(
       richMessage(
-        `${textEmoji("pool")} Leave shared equipment for good?`,
+        "Leave shared equipment for good?",
         [
           "This server will use its own rings. It cannot share equipment again. The shared pool keeps its ring counts and history.",
         ],
@@ -205,12 +205,8 @@ export async function equipmentInteraction(
       ],
     });
   const message = richMessage(
-    `${textEmoji("pool")} Equipment pool`,
-    [
-      pool.members.length > 1
-        ? `Shared · ${pool.members.length} servers`
-        : "Own equipment",
-    ],
+    "Equipment pool",
+    pool.members.length > 1 ? [`Shared · ${pool.members.length} servers`] : [],
     rows,
   );
   return i.message?.flags && i.message.flags & 64

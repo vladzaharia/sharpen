@@ -50,9 +50,11 @@ function reservedContainer(
     (config?.startsAt ?? 0) +
     (booking?.slot ?? 0) * (config?.slotMinutes ?? 5) * 60;
   return richMessage(
-    `${textEmoji("reserved")} Reserved${booking ? ` · slot ${booking.slot + 1}` : ""}`,
+    booking
+      ? `Slot ${booking.slot + 1} · ${escapeMarkdown(config?.description ?? "")}`
+      : escapeMarkdown(config?.description ?? "Your reservation"),
     [
-      `${config?.description ? `**${escapeMarkdown(config.description)}** · ` : ""}<t:${at}:F> · <t:${at}:R>`,
+      `<t:${at}:F> · <t:${at}:R>`,
       ...(booking ? [`Hollow · ${hollowWords(booking.hollow_id)}`] : []),
     ],
     dm

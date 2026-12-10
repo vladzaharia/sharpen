@@ -312,7 +312,7 @@ export function historyMessage(profile: Profile, page: number): Message {
       Math.max(0, Math.ceil(profile.history.length / 10) - 1),
     ) * 10;
   return richMessage(
-    `${textEmoji("history")} Sharpening history`,
+    "Sharpening history",
     profile.history.length
       ? profile.history
           .slice(offset, offset + 10)
@@ -398,7 +398,7 @@ export function teamsMessage(teams: Team[]): Message {
       ],
     });
   return richMessage(
-    `${textEmoji("team")} Teams`,
+    "Teams",
     teams.length
       ? teams.map(
           (t) =>

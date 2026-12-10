@@ -331,7 +331,7 @@ export function renderSession(
     );
   const available = stock.filter(bookable);
   return richMessage(
-    `${textEmoji("calendar")} ${description}`,
+    description,
     [
       `Starts <t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
       status === "closed"

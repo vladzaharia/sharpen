@@ -896,7 +896,7 @@ describe("offer messages", () => {
       dmPress(s, player, "reserve-submit", 5, hollowSubmit),
     )) as unknown as { type: number };
     expect(done.type).toBe(7);
-    expect(json(done)).toContain("Reserved");
+    expect(json(done)).toContain("Slot ");
     expect(json(done)).not.toContain("no-thanks");
     expect(await ledger()).toMatchObject({ reservations: [player], usage: 0 });
     expect((await offers())[0]?.outcome).toBe("reserved");
@@ -1020,7 +1020,7 @@ describe("offer messages", () => {
       editEndedOffers({ storage: state.storage }),
     );
     expect(patches).toHaveLength(1);
-    expect(patches[0]).toContain("Reserved");
+    expect(patches[0]).toContain("Slot ");
     expect(patches[0]).not.toContain("no-thanks");
     await runInDurableObject(workshop(), (_, state) =>
       editEndedOffers({ storage: state.storage }),
@@ -1229,7 +1229,7 @@ describe("offer messages", () => {
           .toArray()[0]?.response,
     );
     expect(patched).toContain("## In");
-    expect(patched).toContain("Reserved");
+    expect(patched).toContain("Slot ");
     expect(patched).not.toContain("no-thanks");
   });
 
@@ -1387,7 +1387,7 @@ describe("offer messages", () => {
       ...rest,
       user: { id: player, username: "Skater" },
     } as never);
-    expect(json(done)).toContain("Reserved");
+    expect(json(done)).toContain("Slot ");
     expect((await offers())[0]?.outcome).toBe("reserved");
     expect(
       await inside((storage) =>
@@ -1465,7 +1465,7 @@ describe("offer messages", () => {
     await edits();
     expect(patches).toHaveLength(1);
     expect(patches[0]).toContain("/messages/@original");
-    expect(patches[0]).toContain("Reserved");
+    expect(patches[0]).toContain("Slot ");
     expect(patches[0]).not.toContain("no-thanks");
     vi.setSystemTime(Date.now() + 13 * MINUTE);
     await edits();

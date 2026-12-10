@@ -3332,7 +3332,7 @@ export class Workshop extends DurableObject<Env> {
       });
       return privateMessage(
         richMessage(
-          `${textEmoji("calendar")} Upcoming sessions`,
+          "Upcoming sessions",
           sessions.length
             ? sessions.map((s) => {
                 const config: SessionConfig = JSON.parse(s.config);
@@ -3505,7 +3505,7 @@ export class Workshop extends DurableObject<Env> {
       if (i.type === 3 && action === "replace")
         return privateMessage(
           richMessage(
-            `${textEmoji("cycles")} Replace this ring?`,
+            "Replace this ring?",
             [hollowWords(ring.id), "Ring life resets. Lifetime usage is kept."],
             [
               {
@@ -5883,7 +5883,7 @@ export class Workshop extends DurableObject<Env> {
           outcome === "resolved"
             ? `${textEmoji("complete")} Hollow request done`
             : "Hollow request dismissed",
-          [outcome === "resolved" ? hollowWords(hollow) : hollowSize(hollow)],
+          [hollowWords(hollow)],
           this.noticeLink(
             "Open server",
             `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id") ?? this.env.DISCORD_GUILD_ID}`,

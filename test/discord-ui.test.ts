@@ -512,9 +512,7 @@ describe("player flows in Discord", () => {
     const choose = card("sharpen:choose-session");
     choose.message = { id: nextId() };
     choose.data = { ...choose.data, values: [id] };
-    expect(text(await workshop().handle(choose))).toContain(
-      `${textEmoji("calendar")} Friday game`,
-    );
+    expect(text(await workshop().handle(choose))).toContain("Friday game");
   });
   it("tells a player privately once when their skates are done", async () => {
     const id = await reserved();

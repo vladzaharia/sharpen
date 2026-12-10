@@ -382,7 +382,7 @@ describe("emoji carry meaning", () => {
     const title = (message: ReturnType<typeof renderSession>) =>
       /"## ([^\\"]*)/.exec(JSON.stringify(message))?.[1];
     expect(title(renderSession(config, [], 1_900_000_000))).toBe(
-      `${textEmoji("calendar")} Cancelled ring request`,
+      "Cancelled ring request",
     );
     expect(
       title(renderSession({ ...config, cancelled: true }, [], 1_900_000_000)),

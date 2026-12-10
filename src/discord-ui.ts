@@ -144,7 +144,7 @@ export type SettingsSection =
   | "equipment";
 export function settingsMessage(settings: Settings): Message {
   return richMessage(
-    `${textEmoji("settings")} Settings`,
+    "Settings",
     [
       `Create sessions · ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "everyone"}`,
       `Run equipment · ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "server managers"}`,
