@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { guildActor, guildDetails, type ServerList, SignIns } from "./auth";
+import { guildDetails, type ServerList, SignIns } from "./auth";
 import {
   type ChannelOverwrite,
   canViewChannel,
@@ -15,13 +15,16 @@ import {
   counted,
   cycles as cyclesCount,
   EDITOR_REFUSED,
+  EQUIPMENT_ON_DASHBOARD,
   HOLLOW_CHANGE_DETAIL,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
   MODULE_OFF,
+  OPEN_EQUIPMENT,
   OPEN_SETTINGS,
+  OPEN_TEAMS,
   PASSES,
   POST_DELETED,
   POST_FAILED,
@@ -36,6 +39,7 @@ import {
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
   TEAMS_OFF,
+  TEAMS_ON_DASHBOARD,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
   teamOffRefusal,
@@ -128,7 +132,7 @@ import {
   snapshotPending,
   verifiedChannels,
 } from "./core/slots";
-import { parseLogoEmoji, TeamLogos } from "./core/team-logos";
+import { TeamLogos } from "./core/team-logos";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
   TOURS,
@@ -148,8 +152,6 @@ import {
   historyMessage,
   profileMessage,
   registrationModal,
-  teamModal,
-  teamsMessage,
 } from "./discord-profiles";
 import { requestsMessage } from "./discord-requests";
 import {
@@ -182,7 +184,6 @@ import {
   freshEquipment,
   type RingHistory,
 } from "./equipment";
-import { equipmentInteraction } from "./equipment-controls";
 import {
   bookable,
   commonHollowIds,
@@ -413,19 +414,6 @@ const LEAVE_MS = 60 * 1000;
 // How long a live roster poll may trust an earlier operator check.
 const LIVE_ROSTER_TRUST_MS = 15 * 1000;
 // Every error card offers the way back to what the member was doing.
-const EQUIPMENT_CONTROLS: MessageRows = [
-  {
-    type: 1,
-    components: [
-      {
-        type: 2,
-        style: 2,
-        label: "Equipment pool",
-        custom_id: "sharpen:equipment",
-      },
-    ],
-  },
-];
 export function errorControls(customId = ""): MessageRows {
   const button = (label: string, custom_id: string) => ({
     type: 2 as const,
@@ -439,7 +427,7 @@ export function errorControls(customId = ""): MessageRows {
     )?.[1];
   // A refusal from Manage Game's own controls leads back to Manage Game.
   const game =
-    /^tm:game:([0-9a-z._-]{1,40}):(?:sync|manage|answers|game|back|for|nudge|nudge-send|settings|settings-submit|(?:in|maybe|out):[0-9a-z._-]+)$/.exec(
+    /^tm:game:([0-9a-z._-]{1,40}):(?:sync|manage|answers|game|back|for|nudge|nudge-send|(?:in|maybe|out):[0-9a-z._-]+)$/.exec(
       customId,
     )?.[1];
   const components = session
@@ -461,14 +449,12 @@ export function errorControls(customId = ""): MessageRows {
             ? [button("Hollows", "hollows:list")]
             : /^sharpen:stats/.test(customId)
               ? [button("Stats", "sharpen:stats:overview")]
-              : /^sharpen:equipment/.test(customId)
-                ? [button("Equipment pool", "sharpen:equipment")]
-                : /^sharpen:create/.test(customId)
-                  ? [button("New session", "sharpen:new")]
-                  : [
-                      button("View sessions", "sharpen:upcoming"),
-                      button("My profile", "profile:view"),
-                    ];
+              : /^sharpen:create/.test(customId)
+                ? [button("New session", "sharpen:new")]
+                : [
+                    button("View sessions", "sharpen:upcoming"),
+                    button("My profile", "profile:view"),
+                  ];
   return [{ type: 1, components }];
 }
 /** The one link from Discord to the dashboard's settings page, for someone who may change settings. */
@@ -478,16 +464,21 @@ const settingsLink = () => ({
   label: OPEN_SETTINGS,
   url: webUrl("/settings"),
 });
-/** The private answer to an old settings or module control on a posted message. */
-const settingsOnDashboard = (admin: boolean) =>
+/** The private answer to a control that moved to the dashboard; the link only for someone who may make the change. */
+const movedToDashboard = (
+  title: string,
+  mayChange: boolean,
+  label: string,
+  path: string,
+) =>
   richMessage(
-    SETTINGS_ON_DASHBOARD,
+    title,
     [],
     [
       {
         type: 1,
-        components: admin
-          ? [settingsLink()]
+        components: mayChange
+          ? [{ type: 2 as const, style: 5 as const, label, url: webUrl(path) }]
           : [
               {
                 type: 2 as const,
@@ -499,6 +490,9 @@ const settingsOnDashboard = (admin: boolean) =>
       },
     ],
   );
+/** The private answer to an old settings or module control on a posted message. */
+const settingsOnDashboard = (admin: boolean) =>
+  movedToDashboard(SETTINGS_ON_DASHBOARD, admin, OPEN_SETTINGS, "/settings");
 // The channel an interaction will post in, when it names one.
 function channelTarget(i: Interaction): unknown {
   return (
@@ -3143,44 +3137,22 @@ export class Workshop extends DurableObject<Env> {
     );
   }
 
-  async deferEquipment(interaction: Interaction, origin?: string) {
-    if (this.suspended()) return this.pausedReply(interaction, origin);
-    const member = interaction.member;
-    const refused =
-      member &&
-      this.moduleRefusal(interaction, {
-        id: member.user.id,
-        name: "",
-        roles: member.roles,
-        permissions: member.permissions ?? "0",
-      });
-    if (refused) return refused;
-    if (
-      !interaction.member ||
-      !interaction.guild_id ||
-      !isAdmin({
-        id: interaction.member.user.id,
-        name: "",
-        roles: interaction.member.roles,
-        permissions: interaction.member.permissions ?? "0",
-      })
-    )
-      return privateReply(
-        "Only server managers can connect equipment pools.",
-        errorControls(),
-      );
-    this.ctx.storage.kv.put("guild-id", interaction.guild_id);
-    this.ctx.storage.sql.exec(
-      "INSERT OR IGNORE INTO replies (id,application_id,token,response,expires_at,next_attempt) VALUES (?,?,?,?,?,?)",
-      interaction.id,
-      interaction.application_id,
-      interaction.token,
-      JSON.stringify({ equipmentControl: interaction }),
-      Date.now() + TOKEN_MS,
-      Date.now() + 1000,
+  /** The private answer to an old equipment pool control: connecting and leaving the pool is on the dashboard. */
+  private equipmentOnDashboard(member?: Interaction["member"]) {
+    return privateMessage(
+      movedToDashboard(
+        EQUIPMENT_ON_DASHBOARD,
+        !!member &&
+          isAdmin({
+            id: member.user.id,
+            name: "",
+            roles: member.roles,
+            permissions: member.permissions ?? "0",
+          }),
+        OPEN_EQUIPMENT,
+        "/settings",
+      ),
     );
-    await this.schedule();
-    return deferredPrivate;
   }
   // Channels the member can see, set just before a route lists or opens sessions.
   private viewable?: Set<string>;
@@ -3826,32 +3798,25 @@ export class Workshop extends DurableObject<Env> {
         ? { type: 7, data: message }
         : privateMessage(message);
     }
-    if (i.type === 3 && custom === "teams:list") {
-      this.operator(actor);
-      return privateMessage(teamsMessage(this.profiles.teams()));
-    }
-    if (i.type === 3 && (custom === "teams:new" || custom === "teams:edit")) {
-      this.operator(actor);
-      const team =
-        custom === "teams:edit"
-          ? this.profiles.teams().find((t) => t.id === i.data?.values?.[0])
-          : undefined;
-      if (custom === "teams:edit" && !team)
-        throw new InputError("Team not found.");
-      return teamModal(team);
-    }
-    if (i.type === 5 && custom.startsWith("teams:save:")) {
-      this.operator(actor);
-      const logo = modalValue(i, "logo")?.value?.trim() ?? "";
-      const emoji = parseLogoEmoji(logo);
-      this.profiles.saveTeam({
-        id: custom.slice(11) === "new" ? undefined : custom.slice(11),
-        name: modalValue(i, "name")?.value,
-        logoEmojiId: emoji?.id,
-        logoEmojiName: emoji?.name,
-      });
-      return this.queue(i, teamsMessage(this.profiles.teams()));
-    }
+    // Old team controls on posted profile cards: teams are on the dashboard.
+    if (
+      (i.type === 3 || i.type === 5) &&
+      /^teams:(?:list|new|edit|save(?::.*)?)$/.test(custom)
+    )
+      return privateMessage(
+        movedToDashboard(
+          TEAMS_ON_DASHBOARD,
+          computeAccess(actor, this.settings()).manager,
+          OPEN_TEAMS,
+          "/teams",
+        ),
+      );
+    // Old equipment pool controls on posted messages: sharing is on the dashboard.
+    if (
+      (i.type === 3 || i.type === 5) &&
+      /^sharpen:equipment(?::\d{1,3}|-select|-leave:\d+)?$/.test(custom)
+    )
+      return this.equipmentOnDashboard(i.member);
     const requestStart = i.type === 3 && custom === "hollows:request";
     if (requestStart && !this.profiles.read(actor.id).registered_at)
       return registrationModal(
@@ -6835,51 +6800,9 @@ export class Workshop extends DurableObject<Env> {
       try {
         let message = JSON.parse(reply.response);
         const deferred = message.equipmentControl as Interaction | undefined;
-        // Sharpening may have been turned off since the press was acknowledged.
-        const late =
-          deferred?.member &&
-          (this.moduleRefusal(deferred, {
-            id: deferred.member.user.id,
-            name: "",
-            roles: deferred.member.roles,
-            permissions: deferred.member.permissions ?? "0",
-          }) as { data: Message } | undefined);
-        if (late) {
-          this.ctx.storage.sql.exec(
-            "UPDATE replies SET response=? WHERE id=?",
-            JSON.stringify(late.data),
-            reply.id,
-          );
-          message = late.data;
-        } else if (message.equipmentControl) {
-          const interaction = message.equipmentControl as Interaction;
-          try {
-            const actor = await guildActor(
-              { id: interaction.member?.user.id ?? "" },
-              interaction.guild_id ?? "",
-              this.env,
-            );
-            if (!actor || !isAdmin(actor))
-              throw new InputError(
-                "Only server managers can connect equipment pools.",
-              );
-            if (interaction.member) {
-              interaction.member.roles = actor.roles;
-              interaction.member.permissions = actor.permissions;
-            }
-            const rendered = (await equipmentInteraction(
-              interaction,
-              this.env,
-            )) as { data?: Message } | null;
-            message =
-              rendered?.data ??
-              privateReply("Open the equipment pool again.", EQUIPMENT_CONTROLS)
-                .data;
-          } catch (error) {
-            if (!(error instanceof Error) || error.name !== "InputError")
-              throw error;
-            message = privateReply(error.message, EQUIPMENT_CONTROLS).data;
-          }
+        // A press stored before equipment sharing moved to the dashboard.
+        if (deferred) {
+          message = this.equipmentOnDashboard(deferred.member).data;
           this.ctx.storage.sql.exec(
             "UPDATE replies SET response=? WHERE id=?",
             JSON.stringify(message),
