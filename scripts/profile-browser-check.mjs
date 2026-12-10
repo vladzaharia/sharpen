@@ -725,7 +725,23 @@ try {
         }),
       );
       await trigger();
-      return landed;
+      let timer;
+      const missing = new Promise((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `No write reached the app within 15s of the trigger. Writes seen: ${JSON.stringify(writes.slice(-3))}`,
+              ),
+            ),
+          15000,
+        );
+      });
+      try {
+        return await Promise.race([landed, missing]);
+      } finally {
+        clearTimeout(timer);
+      }
     };
     const profileRequests = [];
     let profileFixture = structuredClone(profile);
@@ -928,6 +944,18 @@ try {
             sync: { completedAt: 1893499200000 },
           },
         });
+      if (
+        u.pathname === "/api/settings" &&
+        route.request().method() === "POST"
+      ) {
+        // Section saves post here, the same as the module switch.
+        const payload = route.request().postDataJSON();
+        writes.push(payload);
+        for (const waiter of [...writeWaiters])
+          if (waiter(payload))
+            writeWaiters.splice(writeWaiters.indexOf(waiter), 1);
+        return route.fulfill({ json: { saved: true } });
+      }
       if (u.pathname === "/api/dashboard" || u.pathname === "/api/settings")
         return route.fulfill({
           json: teamsOn
@@ -2113,7 +2141,10 @@ try {
         .getByRole("checkbox", { name: "Start next season automatically" })
         .click(),
     );
-    assert.deepEqual([seasonAuto.action, seasonAuto.on], ["season-auto", true]);
+    assert.deepEqual(
+      [seasonAuto.action, seasonAuto.section, seasonAuto.values],
+      ["settings-section", "teams", { autoRollover: true }],
+    );
     await page.mouse.move(0, 0);
     await page
       .locator(".toast")
@@ -2557,8 +2588,9 @@ try {
         .getByRole("button", { name: "Save", exact: true })
         .click(),
     );
-    assert.equal(quiet.action, "quiet-hours");
-    assert.equal(quiet.quietStart, "23:00");
+    assert.equal(quiet.action, "settings-section");
+    assert.equal(quiet.section, "time");
+    assert.equal(quiet.values.quietStart, "23:00");
     await page.getByLabel("Alerts channel").selectOption("100000000000000003");
     const alertsChannel = await written(
       () =>
@@ -2568,10 +2600,10 @@ try {
           })
           .getByRole("button", { name: "Save", exact: true })
           .click(),
-      (payload) => payload.action === "alerts-channel",
+      (payload) => payload.section === "channels",
     );
-    assert.equal(alertsChannel.action, "alerts-channel");
-    assert.equal(alertsChannel.channelId, "100000000000000003");
+    assert.equal(alertsChannel.action, "settings-section");
+    assert.equal(alertsChannel.values.alertsChannelId, "100000000000000003");
     await screenshot("settings-alerts");
     const defaults = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Message defaults" }),
@@ -2583,8 +2615,9 @@ try {
     const defaultsSaved = await written(() =>
       defaults.getByRole("button", { name: "Save", exact: true }).click(),
     );
-    assert.equal(defaultsSaved.action, "settings-defaults");
-    assert.deepEqual(defaultsSaved.patch, { max_lines: 2 });
+    assert.equal(defaultsSaved.action, "settings-section");
+    assert.equal(defaultsSaved.section, "teams");
+    assert.deepEqual(defaultsSaved.values, { messages: { max_lines: 2 } });
     const connection = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "League connection" }),
     });
@@ -2604,8 +2637,9 @@ try {
         .getByRole("button", { name: "Schedule only", exact: true })
         .click(),
     );
-    assert.equal(scoped.action, "league-scope");
-    assert.equal(scoped.scope, "schedule");
+    assert.equal(scoped.action, "settings-section");
+    assert.equal(scoped.section, "teams");
+    assert.deepEqual(scoped.values, { fetchScope: "schedule" });
     await page.goto(`${origin}/settings?guild=${guildId}`);
     const offersPanel = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Offers", exact: true }),
