@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import {
   afterAll,
   afterEach,
@@ -18,6 +18,7 @@ import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { answer, answerOf } from "../src/team/availability";
 import { teamModule } from "../src/team/module";
+import { cardPostId } from "../src/team/posts";
 import { saveGameSettings } from "../src/team/settings";
 import { waitingFor } from "../src/team/waitlist";
 import {
@@ -168,6 +169,65 @@ describe("player actions", () => {
         requestId,
       ),
     ).toBe("This request is out of date.");
+    expect((await mine("player", id))?.status).toBe("in");
+  });
+
+  it("two answers from two devices at once end in one row and one card revision per change", async () => {
+    const id = await game();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt, module, subject, active, revision) VALUES (?, 'game-card', 'c', 'm', 0, 0, 0, 'team', ?, 1, 0)",
+        cardPostId(id),
+        id,
+      ),
+    );
+    const results = await Promise.all([
+      act("player", { action: "answer", gameId: id, status: "in" }),
+      act("player", { action: "answer", gameId: id, status: "maybe" }),
+    ]);
+    expect(results.every((r) => !("error" in r))).toBe(true);
+    const state = await inServer((sql) => ({
+      rows: sql
+        .exec<{ status: string }>(
+          "SELECT status FROM availability WHERE game_id = ? AND person_id = 'player'",
+          id,
+        )
+        .toArray(),
+      log: sql
+        .exec<{ status: string }>(
+          "SELECT status FROM availability_log WHERE game_id = ? AND person_id = 'player' ORDER BY rowid",
+          id,
+        )
+        .toArray(),
+      revision: sql
+        .exec<{ revision: number }>(
+          "SELECT revision FROM posts WHERE subject = ?",
+          id,
+        )
+        .one().revision,
+    }));
+    expect(state.rows).toHaveLength(1);
+    expect(state.rows[0]?.status).toBe(state.log.at(-1)?.status);
+    expect(state.revision).toBe(state.log.length);
+  });
+
+  it("an answer replayed after the server restarts returns the stored result and writes nothing more", async () => {
+    const id = await game();
+    const requestId = crypto.randomUUID();
+    const body = { action: "answer", gameId: id, status: "in" };
+    const first = await act("player", body, requestId);
+    const log = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM availability_log WHERE game_id = ?",
+            id,
+          )
+          .one(),
+      );
+    await evictDurableObject(workshop());
+    expect(await act("player", body, requestId)).toEqual(first);
+    expect((await log()).n).toBe(1);
     expect((await mine("player", id))?.status).toBe("in");
   });
 

@@ -339,6 +339,18 @@ describe("the sub-ask DM", () => {
     expect((await seats()).map((row) => row.person_id)).toEqual(["s1"]);
   });
 
+  it("two subs tapping I'm in together: one is subbing, the other's DM says Spot taken", async () => {
+    const askId = await started();
+    const [a, b] = await Promise.all([
+      dm("sub-accept", askId, SUBS[0].discord),
+      dm("sub-accept", askId, SUBS[1].discord),
+    ]);
+    const shown = [text(a), text(b)];
+    expect(shown.filter((t) => t.includes("You're in"))).toHaveLength(1);
+    expect(shown.filter((t) => t.includes(SPOT_TAKEN))).toHaveLength(1);
+    expect(await seats()).toHaveLength(1);
+  });
+
   it("the same delivery twice is answered once", async () => {
     const askId = await started();
     const id = nextId();
