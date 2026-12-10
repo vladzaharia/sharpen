@@ -720,10 +720,10 @@ try {
     page.on("pageerror", (error) => failures.push(error.message));
     // Each entry point lands on the same screen; the primary action carries the destination.
     for (const [entry, primary] of [
-      ["/signin", "/profile"],
+      ["/signin", "/go"],
       ["/signin?next=%2Fdashboard", "/dashboard"],
       ["/dashboard", "/dashboard"],
-      ["/signin?next=%2F%2Fevil.example", "/profile"],
+      ["/signin?next=%2F%2Fevil.example", "/go"],
     ]) {
       await page.goto(origin + entry);
       if (entry === "/dashboard") {
@@ -737,8 +737,6 @@ try {
       const links = page.locator("main a");
       assert.deepEqual(await links.allInnerTexts(), [
         "Continue with Discord",
-        "Home base",
-        "Dashboard",
         "Privacy",
         "Terms",
       ]);
@@ -746,19 +744,6 @@ try {
         await links.nth(0).getAttribute("href"),
         `/auth/discord?next=${encodeURIComponent(primary)}`,
       );
-      assert.equal(
-        await links.nth(1).getAttribute("href"),
-        "/auth/discord?next=%2Fapps",
-      );
-      assert.equal(
-        await links.nth(2).getAttribute("href"),
-        "/auth/discord?next=%2Fdashboard",
-      );
-      const [apps, dashboard] = await Promise.all([
-        links.nth(1).boundingBox(),
-        links.nth(2).boundingBox(),
-      ]);
-      assert.equal(apps.height, dashboard.height);
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -771,53 +756,34 @@ try {
     }
     await page.goto(`${origin}/signin`);
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
-    // Focus order: primary, Home base, Dashboard, Privacy, Terms.
+    // Focus order: primary, Privacy, Terms.
     const order = [];
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < 3; index += 1) {
       await page.keyboard.press("Tab");
       order.push(await page.evaluate(() => document.activeElement.textContent));
     }
-    assert.deepEqual(order, [
-      "Continue with Discord",
-      "Home base",
-      "Dashboard",
-      "Privacy",
-      "Terms",
-    ]);
-    for (const [entry, target] of [
-      ["Continue with Discord", "%2Fprofile"],
-      ["Home base", "%2Fapps"],
-      ["Dashboard", "%2Fdashboard"],
-    ]) {
-      const href = await page
-        .getByRole("link", { name: entry, exact: true })
-        .getAttribute("href");
-      const response = await context.request.get(origin + href, {
-        maxRedirects: 0,
-      });
-      if (response.status() === 302)
-        assert.ok(
-          response.headers().location.startsWith("https://discord.com/"),
-        );
-      assert.ok(href.endsWith(target));
-    }
+    assert.deepEqual(order, ["Continue with Discord", "Privacy", "Terms"]);
+    const primaryHref = await page
+      .getByRole("link", { name: "Continue with Discord", exact: true })
+      .getAttribute("href");
+    const response = await context.request.get(origin + primaryHref, {
+      maxRedirects: 0,
+    });
+    if (response.status() === 302)
+      assert.ok(response.headers().location.startsWith("https://discord.com/"));
+    assert.ok(primaryHref.endsWith("%2Fgo"));
     // A server named by the link goes through sign-in and is shown nowhere before it.
     const server = "100000000000000555";
     const requests = [];
     page.on("request", (request) => requests.push(request.url()));
     await page.goto(`${origin}/signin?guild=${server}`);
     await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
-    for (const [entry, target] of [
-      ["Continue with Discord", "/profile"],
-      ["Home base", "/apps"],
-      ["Dashboard", "/dashboard"],
-    ])
-      assert.equal(
-        await page
-          .getByRole("link", { name: entry, exact: true })
-          .getAttribute("href"),
-        `/auth/discord?next=${encodeURIComponent(`${target}?guild=${server}`)}`,
-      );
+    assert.equal(
+      await page
+        .getByRole("link", { name: "Continue with Discord", exact: true })
+        .getAttribute("href"),
+      `/auth/discord?next=${encodeURIComponent(`/go?guild=${server}`)}`,
+    );
     assert.equal(await page.locator("main img").count(), 1);
     assert.ok(!requests.some((url) => url.includes("guild-icons")));
     assert.ok(
@@ -933,8 +899,6 @@ try {
       .waitFor();
     assert.deepEqual(await page.locator("main a").allInnerTexts(), [
       "Try again",
-      "Home base",
-      "Dashboard",
       "Privacy",
       "Terms",
     ]);
