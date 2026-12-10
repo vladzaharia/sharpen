@@ -183,8 +183,8 @@ export function conflictWords(conflict: Conflict, game: Game) {
   if (conflict.kind === "answer")
     return {
       title: name(conflict.personId),
-      theirs: `${by} answered ${answerWord(conflict.current?.status)}`,
-      mine: `You answered ${answerWord(conflict.mine)}`,
+      theirs: `${by} answered ${answerWord(conflict.current?.status).toLowerCase()}`,
+      mine: `You answered ${answerWord(conflict.mine).toLowerCase()}`,
       keep: "Keep",
       replace: "Replace",
     };
@@ -236,8 +236,8 @@ export function conflictWords(conflict: Conflict, game: Game) {
   }
   return {
     title: name(conflict.personId),
-    theirs: `${by} marked ${markWord(conflict.current.status)}`,
-    mine: `You marked ${markWord(conflict.mine)}`,
+    theirs: `${by} marked ${markWord(conflict.current.status).toLowerCase()}`,
+    mine: `You marked ${markWord(conflict.mine).toLowerCase()}`,
     keep: "Keep",
     replace: "Replace",
   };

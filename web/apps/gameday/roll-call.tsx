@@ -1,27 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import {
   Check,
-  CircleDashed,
   Clock,
-  Ellipsis,
   MessageSquareX,
   Search,
   SlidersHorizontal,
-  Timer,
   X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { JerseyNumber } from "../../player";
 import { clock, plural } from "../../team/format";
-import {
-  Badge,
-  Button,
-  ConfirmDialog,
-  Empty,
-  IconButton,
-  InFlight,
-  Sheet,
-} from "../../ui";
+import { Badge, Button, ConfirmDialog, Empty, InFlight, Sheet } from "../../ui";
 import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
 import { gameTitle, type Held } from "./gameday";
@@ -46,7 +35,7 @@ import { GameLogos, panelProps } from "./tabs";
 
 type Filter = "all" | "missing" | "here" | "late";
 const FILTERS: [Filter, string][] = [
-  ["missing", "Missing"],
+  ["missing", "Not marked"],
   ["here", "Here"],
   ["late", "Late"],
   ["all", "All"],
@@ -213,7 +202,11 @@ export function RollCall({
           : status === "late";
   };
   const shown = lineup
-    .map((group) => ({ ...group, rows: group.rows.filter(visible) }))
+    .map((group) => ({
+      ...group,
+      same: samePosition(group.rows),
+      rows: group.rows.filter(visible),
+    }))
     .filter((group) => group.rows.length);
 
   const rowProps: RowProps = {
@@ -224,7 +217,6 @@ export function RollCall({
     onTap: tap,
     onMore: setMore,
   };
-  const here = count("here");
   const dock = (
     <>
       {receipt && (
@@ -244,18 +236,19 @@ export function RollCall({
           </Button>
         </div>
       )}
-      {ids.length > 0 && (
+      {ids.length > 0 && (confirmed || (missing.length > 0 && first)) && (
         <div className="dock-line" role="status">
-          <span>
-            Here {here} of {ids.length}
-            {!confirmed && missing.length > 0 && first
-              ? ` · Next ${first.person.number ? `#${first.person.number} ` : ""}${first.person.name}`
-              : ""}
-          </span>
-          {confirmed && (
+          {confirmed ? (
             <span>
               Confirmed{game.rollCall.by ? ` by ${game.rollCall.by}` : ""}
             </span>
+          ) : (
+            first && (
+              <span>
+                Next {first.person.number ? `#${first.person.number} ` : ""}
+                {first.person.name}
+              </span>
+            )
           )}
         </div>
       )}
@@ -286,7 +279,7 @@ export function RollCall({
         <div className="scan-primary">
           {!closed && !confirmed && started && missing.length > 0 && (
             <Button variant="primary" onClick={() => setConfirm("noshow")}>
-              Mark {missing.length} no-show
+              Mark {plural(missing.length, "no-show")}
             </Button>
           )}
           {!closed && !confirmed && missing.length === 0 && ids.length > 0 && (
@@ -323,7 +316,6 @@ export function RollCall({
               onClose: () => setOptions(false),
               children: (
                 <>
-                  <p className="game-line">{gameTitle(game)}</p>
                   <Link className="button button--secondary" {...change}>
                     Change game
                   </Link>
@@ -413,7 +405,11 @@ export function RollCall({
                     {shown.map((group) => (
                       <section key={group.title} className="player-section">
                         <h3 className="player-group">{group.title}</h3>
-                        <Rows rows={group.rows} {...rowProps} />
+                        <Rows
+                          rows={group.rows}
+                          same={group.same}
+                          {...rowProps}
+                        />
                       </section>
                     ))}
                     {filter === "all" &&
@@ -422,7 +418,7 @@ export function RollCall({
                           <summary className="player-group">
                             {group.title} · {group.rows.length}
                           </summary>
-                          <Rows rows={group.rows} {...rowProps} />
+                          <Rows rows={group.rows} same={false} {...rowProps} />
                         </details>
                       ))}
                   </div>
@@ -483,7 +479,7 @@ export function RollCall({
       {anyway && (
         <ConfirmDialog
           title="Here anyway?"
-          confirm="Mark Here"
+          confirm="Mark here"
           onClose={() => setAnyway(null)}
           onConfirm={() => {
             const row = anyway;
@@ -491,7 +487,7 @@ export function RollCall({
             mark(row, "here");
           }}
         >
-          <p>{anyway.person.name} answered Out.</p>
+          <p>{anyway.person.name} answered out.</p>
         </ConfirmDialog>
       )}
       {confirm === "all" && (
@@ -513,7 +509,7 @@ export function RollCall({
       )}
       {confirm === "noshow" && (
         <ConfirmDialog
-          title={`Mark ${missing.length} no-show`}
+          title={`Mark ${plural(missing.length, "no-show")}`}
           confirm="Confirm no-show"
           tone="danger"
           onClose={() => setConfirm(null)}
@@ -557,15 +553,20 @@ type RowProps = {
   onMore: (row: RollRow) => void;
 };
 
+/** True when every row of a group has the same position, which its heading already says. */
+export const samePosition = (rows: { position: string | null }[]) =>
+  rows.every((row) => row.position === rows[0]?.position);
+
 function Rows({
   rows,
+  same,
   marks,
   game,
   online,
   viewer,
   onTap,
   onMore,
-}: RowProps & { rows: RollRow[] }) {
+}: RowProps & { rows: RollRow[]; same: boolean }) {
   return (
     <ul className="player-rows">
       {rows.map((row) => {
@@ -576,7 +577,7 @@ function Rows({
         const sync = state?.state ?? "saved";
         const exception =
           sync === "conflict"
-            ? "Not applied"
+            ? "Changed"
             : sync === "held"
               ? "Not saved"
               : null;
@@ -586,18 +587,15 @@ function Rows({
         const note =
           row.runningLateAt && !status
             ? `Running late · ${clock(row.runningLateAt, game.timeZone)}`
-            : waiting
-              ? online
-                ? "Saving"
-                : "Saves when online"
-              : saved?.by && status && !exception && saved.byId !== viewer
-                ? `Marked by ${saved.by}`
-                : undefined;
-        const Icon = status
-          ? MARK_ICON[status]
-          : row.runningLateAt
-            ? Timer
-            : CircleDashed;
+            : !waiting &&
+                saved?.by &&
+                status &&
+                !exception &&
+                saved.byId !== viewer
+              ? `Marked by ${saved.by}`
+              : undefined;
+        const position = same ? null : row.position;
+        const Icon = status ? MARK_ICON[status] : null;
         const noteId = `note-${person.id}`;
         return (
           <li
@@ -615,10 +613,8 @@ function Rows({
               {person.number && <JerseyNumber number={person.number} />}
               <span className="player-name">
                 <strong>{person.name}</strong>
-                {(row.position || note) && (
-                  <small>
-                    {[row.position, note].filter(Boolean).join(" · ")}
-                  </small>
+                {(position || note) && (
+                  <small>{[position, note].filter(Boolean).join(" · ")}</small>
                 )}
               </span>
               <span className="sr-only" id={noteId}>
@@ -632,16 +628,16 @@ function Rows({
                 badge && <Badge tone={badge[1]}>{badge[0]}</Badge>
               )}
               <span className="roll-mark" aria-hidden>
-                <Icon size={20} />
+                {Icon && <Icon size={20} />}
               </span>
             </button>
-            <IconButton
+            <Button
               variant="quiet"
-              label={`More for ${person.name}`}
+              aria-label={`More for ${person.name}`}
               onClick={() => onMore(row)}
             >
-              <Ellipsis size={18} aria-hidden />
-            </IconButton>
+              More
+            </Button>
           </li>
         );
       })}

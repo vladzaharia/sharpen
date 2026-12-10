@@ -217,7 +217,6 @@ export function GameFrame({
               onClose: () => setOptions(false),
               children: (
                 <>
-                  <p className="game-line">{gameTitle(game)}</p>
                   {extra}
                   <Link className="button button--secondary" {...change}>
                     Change game
