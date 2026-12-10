@@ -71,6 +71,10 @@ type AdapterBase<Id extends string, C extends { adapter: Id }> = {
   handshake?: Handshake;
   /** Pack validation: a stored or declared source config of this system, with no key it does not know. */
   isConfig(value: unknown): value is C;
+  /** Days ahead the system lists, counted from today (1 = today only). Absent: it lists the whole range. */
+  listsDays?: number;
+  /** The last date (pack-local ISO) this response lists, when the source says it. Null: no statement. */
+  listedThrough?(body: string, request: SourceRequest): string | null;
   /** Each request carries `adapter: id`. */
   plan(rinks: Rink[], range: DateRange): SourceRequest[];
   /** Throws on an unreadable payload. */

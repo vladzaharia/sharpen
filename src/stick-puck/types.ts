@@ -104,6 +104,8 @@ export type RinkStatus = {
   kind?: SessionKind;
   fetchedAt: number | null;
   stale: boolean;
+  /** Last pack-local date the source lists, when it lists only the next days. */
+  listedTo?: string;
 }; // fetchedAt: epoch ms of last success
 export type WeekSnapshot = {
   from: string;

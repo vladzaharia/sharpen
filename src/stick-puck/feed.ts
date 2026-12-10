@@ -113,6 +113,7 @@ type RinkRow = {
   last_success: number | null;
   next_attempt: number;
   failures: number;
+  listed_to: string | null;
 };
 type SessionRow = {
   rink_id: string;
@@ -190,6 +191,13 @@ export class RinkFeed extends DurableObject<Env> {
         ctx.storage.sql.exec(
           `ALTER TABLE sessions ADD COLUMN ${column} ${type}`,
         );
+    // Tables made before listing horizons lack `listed_to`.
+    const kindColumns = ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(rink_kinds)")
+      .toArray()
+      .map((c) => c.name);
+    if (!kindColumns.includes("listed_to"))
+      ctx.storage.sql.exec("ALTER TABLE rink_kinds ADD COLUMN listed_to TEXT");
     for (const job of this.jobs) job.migrate();
     // The per-rink table of earlier versions moves to per (rink, kind); next_attempt 0 makes every group refresh at once.
     ctx.storage.transactionSync(() => {
@@ -198,7 +206,7 @@ export class RinkFeed extends DurableObject<Env> {
         .toArray();
       if (legacy.length === 0) return;
       ctx.storage.sql.exec(
-        "INSERT OR IGNORE INTO rink_kinds SELECT id, 'stick-puck', last_success, last_attempt, last_error, failures, 0 FROM rinks",
+        "INSERT OR IGNORE INTO rink_kinds (rink_id, kind, last_success, last_attempt, last_error, failures, next_attempt) SELECT id, 'stick-puck', last_success, last_attempt, last_error, failures, 0 FROM rinks",
       );
       ctx.storage.sql.exec("DROP TABLE rinks");
     });
@@ -339,19 +347,21 @@ export class RinkFeed extends DurableObject<Env> {
       }));
     const rows = new Map(
       this.sql
-        .exec<RinkRow>("SELECT rink_id, kind, last_success FROM rink_kinds")
+        .exec<RinkRow>(
+          "SELECT rink_id, kind, last_success, listed_to FROM rink_kinds",
+        )
         .toArray()
-        .map((row) => [`${row.rink_id}:${row.kind}`, row.last_success]),
+        .map((row) => [`${row.rink_id}:${row.kind}`, row]),
     );
     const rinks: RinkStatus[] = this.pairs(pack).map(({ rinkId, kind }) => {
-      const fetchedAt = fetched
-        ? (rows.get(`${rinkId}:${kind}`) ?? null)
-        : null;
+      const row = rows.get(`${rinkId}:${kind}`);
+      const fetchedAt = fetched ? (row?.last_success ?? null) : null;
       return {
         id: rinkId,
         kind,
         fetchedAt,
         stale: fetchedAt !== null && now - fetchedAt > STALE_MS,
+        ...(row?.listed_to ? { listedTo: row.listed_to } : {}),
       };
     });
     const version = sha256Hex(
@@ -369,7 +379,13 @@ export class RinkFeed extends DurableObject<Env> {
             s.group ?? null,
             s.goalies ? [s.goalies.left, s.goalies.capacity] : null,
           ]),
-          rinks.map((r) => [r.id, r.kind, r.fetchedAt !== null, r.stale]),
+          rinks.map((r) => [
+            r.id,
+            r.kind,
+            r.fetchedAt !== null,
+            r.stale,
+            ...(r.listedTo === undefined ? [] : [r.listedTo]),
+          ]),
         ]),
       ),
     );
@@ -1048,7 +1064,7 @@ export class RinkFeed extends DurableObject<Env> {
         pack,
         cursor.request.kinds ?? ["stick-puck"],
       );
-      this.store(pack, cursor, pairs, sessions, now);
+      this.store(pack, cursor, pairs, sessions, adapter, body, now);
     } catch {
       this.dropCursor(key);
       this.failRequest(pack, cursor.request, "unreadable", undefined, now);
@@ -1077,27 +1093,53 @@ export class RinkFeed extends DurableObject<Env> {
     cursor: Cursor,
     pairs: Pair[],
     sessions: Session[],
+    adapter: ReturnType<typeof adapterFor>,
+    body: string,
     now: number,
   ) {
     const lo = dayStart(cursor.from, pack.timeZone);
     const hi = dayStart(addDays(cursor.to, 1), pack.timeZone);
+    const today = localDate(Math.floor(now / 1000), pack.timeZone);
+    const declared =
+      adapter.listsDays !== undefined || adapter.listedThrough !== undefined;
+    const through = adapter.listedThrough?.(body, cursor.request) ?? null;
     this.ctx.storage.transactionSync(() => {
       for (const { rinkId, kind } of pairs) {
+        // The last day the source lists: a day after it is not listed yet, and its rows from an earlier, longer listing stay.
+        const reach = [
+          cursor.to,
+          adapter.listsDays === undefined
+            ? cursor.to
+            : addDays(today, adapter.listsDays - 1),
+          through ?? cursor.to,
+        ].sort()[0] as string;
+        const returned = sessions
+          .filter((s) => s.rinkId === rinkId && s.kind === kind)
+          .map((s) => localDate(s.startsAt, pack.timeZone))
+          .filter((d) => d <= cursor.to)
+          .sort()
+          .at(-1);
+        // A session it returned is listed.
+        const listedTo = returned && returned > reach ? returned : reach;
+        const listedHi = declared
+          ? dayStart(addDays(listedTo, 1), pack.timeZone)
+          : hi;
         this.sql.exec(
           "DELETE FROM sessions WHERE rink_id=? AND kind=? AND starts_at>=? AND starts_at<?",
           rinkId,
           kind,
           lo,
-          hi,
+          listedHi,
         );
         const rink = pack.rinks.find((r) => r.id === rinkId);
         const source = rink && rinkSource(rink, kind);
         const refresh = source ? refreshOf(pack, source) : REFRESH_MS;
         this.sql.exec(
-          "UPDATE rink_kinds SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL WHERE rink_id=? AND kind=?",
+          "UPDATE rink_kinds SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL, listed_to=? WHERE rink_id=? AND kind=?",
           now,
           now,
           now + refresh,
+          declared ? listedTo : null,
           rinkId,
           kind,
         );

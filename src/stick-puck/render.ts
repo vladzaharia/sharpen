@@ -8,6 +8,8 @@ import {
   goalieSpotsLeft,
   IM_GOING,
   KIND_NAMES,
+  listedThrough,
+  NOT_LISTED_YET,
   noDropIn,
   noStickAndPuck,
   SCHEDULE_NOT_AVAILABLE,
@@ -67,9 +69,14 @@ const parts = (date: string) => {
   const [, y = "", m = "", d = ""] = /^(\d+)-(\d+)-(\d+)$/.exec(date) ?? [];
   return { y: Number(y), m: Number(m), d: Number(d) };
 };
-/** "Dec 14 to 20", "Dec 28 to Jan 3"; from (default: monday) starts it later, "Dec 20" on the last day. */
-export function weekRange(monday: string, from = monday): string {
-  const end = addDays(monday, 6);
+/** "Dec 14 to 20", "Dec 28 to Jan 3"; from (default: monday) starts it later, "Dec 20" on the last day; to (default: the week's end) ends it sooner. */
+export function weekRange(
+  monday: string,
+  from = monday,
+  to = addDays(monday, 6),
+): string {
+  const weekEnd = addDays(monday, 6);
+  const end = [to, weekEnd].sort()[0] ?? weekEnd;
   const start = from > monday && from <= end ? from : monday;
   const first = parts(start);
   const last = parts(end);
@@ -149,6 +156,25 @@ function goingLine(users: string[], goalies: string[] = []): string {
   return `-# ${label} · ${parts.join(" · ")}`;
 }
 
+/** What the source lists of the arena's week, for the Discord message and the web read alike: all of it, none of it yet, or the days through `through`. */
+export type Horizon =
+  | { state: "listed" }
+  | { state: "not-listed" }
+  | { state: "partial"; through: string };
+export function horizonOf(
+  status: Pick<RinkStatus, "listedTo">,
+  monday: string,
+  today: string,
+): Horizon {
+  const first = [today, monday].sort().at(-1) ?? monday;
+  const { listedTo } = status;
+  if (listedTo === undefined || listedTo >= addDays(monday, 6))
+    return { state: "listed" };
+  return listedTo < first
+    ? { state: "not-listed" }
+    : { state: "partial", through: listedTo };
+}
+
 /** The shown days, or [] for the empty and unavailable states. */
 export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
   if (!loaded(week)) return [];
@@ -220,6 +246,11 @@ export function arenaMessage(
     return lowest
       ? linkedMessage(name, link, [SCHEDULE_NOT_AVAILABLE], [], AMBER)
       : null;
+  const horizon = horizonOf(week.status, week.monday, week.today);
+  if (horizon.state === "not-listed")
+    return lowest
+      ? linkedMessage(name, link, [NOT_LISTED_YET], [], GREY)
+      : null;
   const blocks = dayBlocks(week);
   if (!blocks.length)
     return lowest
@@ -228,7 +259,11 @@ export function arenaMessage(
           link,
           [
             (week.kind === "drop-in" ? noDropIn : noStickAndPuck)(
-              weekRange(week.monday, week.today),
+              weekRange(
+                week.monday,
+                week.today,
+                horizon.state === "partial" ? horizon.through : undefined,
+              ),
             ),
           ],
           [],
@@ -244,7 +279,12 @@ export function arenaMessage(
   return linkedMessage(
     earlier ? `${name} · ${CONTINUED}` : name,
     link,
-    shown.map((b) => b.text),
+    [
+      ...shown.map((b) => b.text),
+      ...(!later && horizon.state === "partial"
+        ? [listedThrough(dayLabel(horizon.through))]
+        : []),
+    ],
     later
       ? []
       : [

@@ -181,7 +181,12 @@ export function iceTimes(
             localDate(Math.floor((week.status.fetchedAt ?? 0) / 1000), zone),
             FEED_HORIZON_DAYS,
           );
-          through = [reach, addDays(monday, 6)].sort()[0] ?? reach;
+          through =
+            [
+              reach,
+              addDays(monday, 6),
+              week.status.listedTo ?? reach,
+            ].sort()[0] ?? reach;
           const options = new Map(
             arenaOptions(week, now).map((o) => [o.key, o]),
           );

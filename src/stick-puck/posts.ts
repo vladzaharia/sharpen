@@ -353,12 +353,13 @@ const hashed = (s: Session) => ({
 });
 
 /** Everything one arena's message shows from the snapshot: its sessions and whether its rink loaded. */
-function arenaHash(week: ArenaWeek): string {
+export function arenaHash(week: ArenaWeek): string {
   return fnv(
     JSON.stringify([
       week.sessions.map(hashed),
       week.status.fetchedAt !== null,
       week.status.stale,
+      ...(week.status.listedTo === undefined ? [] : [week.status.listedTo]),
     ]),
   );
 }
