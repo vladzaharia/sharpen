@@ -25,11 +25,11 @@ import {
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
-import { registerTeamStub, stubState } from "./team-stub";
+import { registerStubs, stubState } from "./team-stub";
 
 let unregister = () => {};
 beforeAll(() => {
-  unregister = registerTeamStub();
+  unregister = registerStubs();
 });
 afterAll(() => unregister());
 beforeEach(() => {
@@ -205,7 +205,7 @@ describe("failure isolation", () => {
     expect((await teamPosts())[0]?.last_error).toBeTruthy();
   });
 
-  it("a module whose enabled() throws counts as disabled, is logged once and its posts are skipped", async () => {
+  it("a module whose enabled() throws counts as disabled, is logged once per module and its posts are skipped", async () => {
     stubState.enabled = false;
     expectLogs(
       "module_migration_failed",
@@ -230,7 +230,7 @@ describe("failure isolation", () => {
       errors.mock.calls.filter(([line]) =>
         String(line).includes("module_enabled_failed"),
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
   });
 
   it("a failing post is recorded once per due attempt, never by schedule()", async () => {

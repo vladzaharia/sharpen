@@ -141,8 +141,8 @@ function fake(fetch = "full"): Fake {
   };
   const feed = {
     request: async (_guild: string, jobId: string, request: Sent) => {
-      // Logos and previews are covered in league-logos.test.ts; here they are not counted.
-      if (request.page === "preview" || request.page === "logo") return;
+      // Logos and previews are covered in league-logos.test.ts, the suspensions list in team-served.test.ts; here they are not counted.
+      if (["preview", "logo", "suspensions"].includes(request.page)) return;
       sent.push({
         jobId,
         key: request.key,
@@ -208,7 +208,7 @@ async function inServer<T>(
     const jobs = () =>
       sql
         .exec<Job>(
-          "SELECT * FROM league_jobs WHERE kind NOT IN ('logo', 'preview') ORDER BY due_at, id",
+          "SELECT * FROM league_jobs WHERE kind NOT IN ('logo', 'preview', 'suspensions') ORDER BY due_at, id",
         )
         .toArray();
     return run({
@@ -924,7 +924,12 @@ describe("through the Workshop and the league feed", () => {
       { kind: "roster", state: "done" },
       { kind: "season-import", state: "done" },
     ]);
-    expect(calls.filter((url) => !url.endsWith("/robots.txt"))).toHaveLength(2);
+    // The first read of the suspensions list goes out too (team-served.test.ts).
+    expect(
+      calls.filter(
+        (url) => !url.endsWith("/robots.txt") && !url.includes("/suspensions/"),
+      ),
+    ).toHaveLength(2);
     expect(
       await runInDurableObject(
         workshop(),

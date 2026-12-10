@@ -616,3 +616,11 @@ describe("player flows in Discord", () => {
     expect(text(await notices())).not.toContain("Reserve slot");
   });
 });
+
+describe("the session form's time label", () => {
+  it("names the zone as people say it", () => {
+    const labels = JSON.stringify(sessionModal(DEFAULT_SETTINGS));
+    expect(labels).toContain("Time (Pacific)");
+    expect(labels).not.toContain("America/Los_Angeles");
+  });
+});

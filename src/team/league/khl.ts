@@ -226,8 +226,8 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
         ? [
             request(
               job,
-              "suspensions",
-              "/suspensions",
+              `suspensions:${job.pageNumber ?? 1}`,
+              `/suspensions/?page=${job.pageNumber ?? 1}`,
               "suspensions",
               "html",
               HOUR,

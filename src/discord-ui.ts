@@ -16,6 +16,7 @@ import {
   CYCLES_LEFT,
   counted,
   cyclesLeft,
+  MODULE_NAMES,
   PASSES_PER_BLADE,
   pairs,
   passesPerBlade,
@@ -59,6 +60,7 @@ import {
 } from "./protocol";
 import { sessionLifecycle } from "./session-state";
 import type { Settings } from "./settings";
+import { zoneName } from "./zones";
 
 export function privateMessage(message: Message) {
   return { type: 4, data: { ...message, flags: (message.flags ?? 0) | 64 } };
@@ -124,7 +126,7 @@ export function sessionModal(settings: Settings, channelId?: string) {
     .setTitle("Create session")
     .addLabelComponents(
       input("date", "Date", 10, "YYYY-MM-DD"),
-      input("time", `Time (${timeZoneName(settings.timeZone)})`, 5, "18:30"),
+      input("time", `Time (${zoneName(settings.timeZone)})`, 5, "18:30"),
       input("description", "Game, team, or class", 200),
       new LabelBuilder()
         .setLabel("Available slots")
@@ -235,6 +237,12 @@ export function settingsMessage(settings: Settings): Message {
             style: 2,
             label: "Equipment pool",
             custom_id: "sharpen:equipment",
+          },
+          {
+            type: 2,
+            style: 2,
+            label: MODULE_NAMES["stick-puck"],
+            custom_id: "sharpen:settings:stick-puck",
           },
           {
             type: 2,

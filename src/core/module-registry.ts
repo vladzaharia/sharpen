@@ -6,7 +6,7 @@ import { MODULE_NAMES } from "../copy";
  * way any code learns whether a module is on; `scripts/check-module-reads.mjs`
  * keeps it that way.
  */
-export type ModuleId = "sharpening" | "team";
+export type ModuleId = "sharpening" | "team" | "stick-puck";
 
 export type ModuleDescriptor = {
   id: ModuleId;
@@ -14,10 +14,11 @@ export type ModuleDescriptor = {
   default: "on" | "off";
 };
 
-/** Display order: Team management first, then Sharpening. Lists of modules follow this order. */
+/** Display order: Team management, Sharpening, then Stick and Puck. Lists of modules follow this order. */
 export const MODULES: readonly ModuleDescriptor[] = [
   { id: "team", name: MODULE_NAMES.team, default: "on" },
   { id: "sharpening", name: MODULE_NAMES.sharpening, default: "on" },
+  { id: "stick-puck", name: MODULE_NAMES["stick-puck"], default: "on" },
 ];
 export const MODULE_REGISTRY = Object.fromEntries(
   MODULES.map((module) => [module.id, module]),

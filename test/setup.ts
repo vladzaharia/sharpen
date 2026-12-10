@@ -1,10 +1,10 @@
 import { reset } from "cloudflare:test";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { messagesIn, messageViolations } from "./message-rules";
-import { brokenMode, registerTeamStub, STUB_EVENTS } from "./team-stub";
+import { brokenMode, registerStubs, STUB_EVENTS } from "./team-stub";
 
-// Second run of the whole suite (`vitest run --mode broken`): a team module whose migrations and hooks throw is registered for every test, and its isolation events are expected on top of each test's own declaration.
-if (brokenMode) registerTeamStub();
+// Second run of the whole suite (`vitest run --mode broken`): a team and a Stick and Puck module whose migrations and hooks throw is registered for every test, and its isolation events are expected on top of each test's own declaration.
+if (brokenMode) registerStubs();
 const stubEvents = brokenMode ? new Set(STUB_EVENTS) : new Set<string>();
 
 const logged: string[] = [];

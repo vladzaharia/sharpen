@@ -54,6 +54,8 @@ export type SyncJob = {
   file?: string;
   /** rules-file: the link found on the site. */
   url?: string;
+  /** suspensions: which page of the list, from 1. */
+  pageNumber?: number;
   conditional?: { etag?: string; lastModified?: string };
 };
 export type PlanContext = { scope: Scope };
