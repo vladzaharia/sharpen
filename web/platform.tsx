@@ -201,9 +201,9 @@ const COPY: Record<
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="record">
+    <div className="record record--pair">
       <span className="record-label">{label}</span>
-      <span>{children}</span>
+      <span className="record-value">{children}</span>
     </div>
   );
 }
@@ -266,8 +266,11 @@ function DetailView({ detail }: { detail: Detail }) {
       <PageHeading
         title={name}
         leading={<Avatar name={name} src={server.icon} size={32} />}
-      >
+      />
+      <div className="platform-status">
         <Exceptions server={{ ...server, suspendedAt: paused ? 1 : null }} />
+      </div>
+      <div className="platform-actions">
         {paused ? (
           <Button onClick={() => setStep("resume")}>
             <Play size={16} aria-hidden /> Resume
@@ -282,7 +285,7 @@ function DetailView({ detail }: { detail: Detail }) {
             <LogOut size={16} aria-hidden /> Remove
           </Button>
         )}
-      </PageHeading>
+      </div>
       {summary ? (
         <>
           <Panel title="Summary">
@@ -311,40 +314,49 @@ function DetailView({ detail }: { detail: Detail }) {
               </Row>
             </div>
           </Panel>
-          <Panel title="Failed jobs">
-            <div className="record-list">
-              <Row label="Failed posts">
-                <span className="actions">
-                  {summary.failedPosts}
-                  {summary.failedPosts > 0 && (
-                    <Button
-                      disabled={write.isPending}
-                      onClick={() => write.mutate("retry/posts")}
-                    >
-                      <RotateCw size={16} aria-hidden /> Retry
-                    </Button>
-                  )}
-                </span>
-              </Row>
-              <Row label="Notices retrying">
-                <span className="actions">
-                  {summary.noticesRetrying}
-                  {summary.noticesRetrying > 0 && (
-                    <Button
-                      disabled={write.isPending}
-                      onClick={() => write.mutate("retry/notices")}
-                    >
-                      <RotateCw size={16} aria-hidden /> Retry
-                    </Button>
-                  )}
-                </span>
-              </Row>
-              <Row label={SLOT_BADGE["cant-post"]}>{summary.cantPost}</Row>
-              <Row label="Missing channels and roles">
-                {summary.missingSlots}
-              </Row>
-            </div>
-          </Panel>
+          {(summary.failedPosts > 0 ||
+            summary.noticesRetrying > 0 ||
+            summary.cantPost > 0 ||
+            summary.missingSlots > 0) && (
+            <Panel title="Problems">
+              <div className="record-list">
+                {summary.failedPosts > 0 && (
+                  <Row label="Failed posts">
+                    <span className="actions">
+                      {summary.failedPosts}
+                      <Button
+                        disabled={write.isPending}
+                        onClick={() => write.mutate("retry/posts")}
+                      >
+                        <RotateCw size={16} aria-hidden /> Retry
+                      </Button>
+                    </span>
+                  </Row>
+                )}
+                {summary.noticesRetrying > 0 && (
+                  <Row label="Notices retrying">
+                    <span className="actions">
+                      {summary.noticesRetrying}
+                      <Button
+                        disabled={write.isPending}
+                        onClick={() => write.mutate("retry/notices")}
+                      >
+                        <RotateCw size={16} aria-hidden /> Retry
+                      </Button>
+                    </span>
+                  </Row>
+                )}
+                {summary.cantPost > 0 && (
+                  <Row label={SLOT_BADGE["cant-post"]}>{summary.cantPost}</Row>
+                )}
+                {summary.missingSlots > 0 && (
+                  <Row label="Missing channels and roles">
+                    {summary.missingSlots}
+                  </Row>
+                )}
+              </div>
+            </Panel>
+          )}
         </>
       ) : (
         <Empty>Nothing reported yet.</Empty>

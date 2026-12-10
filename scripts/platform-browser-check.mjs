@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { MODULE_NAMES } from "../src/copy.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -55,6 +56,21 @@ const servers = [
     summary: null,
   },
 ];
+// Servers with no problem to show: one running, one paused.
+const calm = (id, name, suspendedAt) => ({
+  id,
+  name,
+  icon: null,
+  installedAt: now - day * 5,
+  removedAt: null,
+  suspendedAt,
+  lastActivityAt: now - hour,
+  summary: summary({ modulesBroken: [] }),
+});
+servers.push(
+  calm("100000000000000005", "Quiet Rink", null),
+  calm("100000000000000006", "Calm Rink", now - 600_000),
+);
 const later = {
   id: "100000000000000004",
   name: "Zulu Rink",
@@ -127,7 +143,7 @@ try {
     await fixtureMedia(page);
     page.on("pageerror", (error) => failures.push(error.message));
     const writes = [];
-    let suspended = false;
+    const paused = new Map();
     // The preview signs nobody in, so the page answers 404 there. Serve the app itself instead.
     const shell = await (await fetch(`${origin}/hollows`)).text();
     await page.route(`${origin}/platform**`, (route) =>
@@ -140,8 +156,9 @@ try {
       const path = new URL(request.url()).pathname;
       if (request.method() === "POST") {
         writes.push({ path, body: request.postDataJSON() });
-        if (path.endsWith("/suspend")) suspended = true;
-        if (path.endsWith("/resume")) suspended = false;
+        const target = path.split("/")[4];
+        if (path.endsWith("/suspend")) paused.set(target, true);
+        if (path.endsWith("/resume")) paused.set(target, false);
         return route.fulfill({ json: { ok: true } });
       }
       if (path === "/api/platform/servers") {
@@ -156,11 +173,12 @@ try {
         return route.fulfill({ json: { csrf: "csrf-token", audit } });
       const id = path.split("/").pop();
       const server = servers.find((candidate) => candidate.id === id);
+      const off = paused.get(id) ?? !!server?.suspendedAt;
       return server
         ? route.fulfill({
             json: detail(
-              { ...server, suspendedAt: suspended ? now : server.suspendedAt },
-              { live: { ...(server.summary ?? summary()), suspended } },
+              { ...server, suspendedAt: off ? now : null },
+              { live: { ...(server.summary ?? summary()), suspended: off } },
             ),
           })
         : route.fulfill({ status: 404, json: { error: "Not found." } });
@@ -180,7 +198,7 @@ try {
       1,
       "Removed shows once",
     );
-    assert.equal(await page.getByText("Paused", { exact: true }).count(), 1);
+    assert.equal(await page.getByText("Paused", { exact: true }).count(), 2);
     await noOverflow("servers");
     // The chevron stays at the row's right edge, whatever the badges do.
     for (const row of await page.locator(".record--server").all()) {
@@ -207,8 +225,35 @@ try {
 
     await page.getByText("Harbor Hockey").first().click();
     await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
-    await page.getByText("Failed jobs").waitFor();
+    await page.getByText("Problems", { exact: true }).waitFor();
     await page.getByText("KHL requests today").waitFor();
+    // Modules on is one row: the label and the names side by side, the names from the registry.
+    const modules = page.locator(".record--pair", { hasText: "Modules on" });
+    await modules
+      .getByText(`${MODULE_NAMES.team}, ${MODULE_NAMES.sharpening}`)
+      .waitFor();
+    const label = await modules.locator(".record-label").boundingBox();
+    const value = await modules.locator(".record-value").boundingBox();
+    assert.ok(label && value);
+    assert.ok(
+      value.y < label.y + label.height && label.y < value.y + value.height,
+      `${name}: Modules on is one row`,
+    );
+    assert.equal(
+      await page.getByRole("heading", { name: "Failed jobs" }).count(),
+      0,
+      "the panel is Problems",
+    );
+    await page.getByRole("heading", { name: "Problems" }).waitFor();
+    // The badges sit above the actions, which share a row at one height.
+    const actions = await page.locator(".platform-actions button").all();
+    assert.equal(actions.length, 2);
+    const [first, second] = await Promise.all(
+      actions.map((button) => button.boundingBox()),
+    );
+    assert.ok(first && second);
+    assert.equal(first.y, second.y, `${name}: Pause and Remove share a row`);
+    assert.equal(first.height, second.height, `${name}: equal heights`);
     assert.equal(
       await page.getByRole("heading", { name: "League" }).count(),
       0,
@@ -217,6 +262,10 @@ try {
     await noOverflow("detail");
     await page.screenshot({ path: `${output}/server-${name}.png` });
 
+    // Pausing moves nothing: the summary stays where it was.
+    const summaryTop = async () =>
+      (await page.getByRole("heading", { name: "Summary" }).boundingBox())?.y;
+    const topBefore = await summaryTop();
     await page.getByRole("button", { name: "Pause" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
@@ -228,6 +277,8 @@ try {
     await dialog.getByRole("textbox").fill(" Harbor Hockey ");
     await dialog.getByRole("button", { name: "Pause" }).click();
     await page.getByRole("button", { name: "Resume" }).waitFor();
+    assert.equal(await summaryTop(), topBefore, `${name}: no layout jump`);
+    await page.screenshot({ path: `${output}/server-paused-${name}.png` });
     assert.deepEqual(
       writes.map((write) => write.path),
       ["/api/platform/servers/100000000000000009/suspend"],
@@ -249,6 +300,28 @@ try {
     await page.screenshot({ path: `${output}/remove-${name}.png` });
     await page.getByRole("button", { name: "Cancel" }).click();
     assert.equal(writes.length, 1, "cancel writes nothing");
+
+    for (const [id, title, shot] of [
+      [
+        "100000000000000002",
+        "North Shore Skaters With A Very Long Name Indeed",
+        "server-problems-paused",
+      ],
+      ["100000000000000005", "Quiet Rink", "server-quiet"],
+      ["100000000000000006", "Calm Rink", "server-quiet-paused"],
+    ]) {
+      await page.goto(`${origin}/platform/servers/${id}`);
+      await page.getByRole("heading", { name: title }).waitFor();
+      await page.getByRole("heading", { name: "Summary" }).waitFor();
+      const calmServer = id !== "100000000000000002";
+      assert.equal(
+        await page.getByRole("heading", { name: "Problems" }).count(),
+        calmServer ? 0 : 1,
+        `${name}: ${title} ${calmServer ? "has no Problems panel" : "shows its problems"}`,
+      );
+      await noOverflow(shot);
+      await page.screenshot({ path: `${output}/${shot}-${name}.png` });
+    }
 
     await page.goto(`${origin}/platform/audit`);
     await page.getByText("Paused").first().waitFor();
