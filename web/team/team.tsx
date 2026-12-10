@@ -6,6 +6,7 @@ import type { Member, TeamPage as TeamData } from "../../src/team/page";
 import type { Rank } from "../../src/team/ranks";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
+import { useOwnProfilePath } from "../own-profile";
 import {
   Avatar,
   Badge,
@@ -41,6 +42,7 @@ const rankLabel = (rank: Rank | null) =>
 export function TeamPage() {
   const { teamId } = useParams({ from: "/teams/$teamId" });
   const { guild, operator } = useWorkspace();
+  const mine = useOwnProfilePath(guild);
   const search = useSearch({ strict: false });
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team", teamId],
@@ -57,7 +59,7 @@ export function TeamPage() {
         action={
           <Link
             className="button"
-            to={operator ? "/teams" : "/profile"}
+            to={operator ? "/teams" : mine}
             search={scopedSearch(search, guild)}
           >
             {operator ? "Teams" : "My profile"}

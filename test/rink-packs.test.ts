@@ -5,9 +5,11 @@ import {
   PACKS,
   packIdOf,
   SEATTLE,
+  VANCOUVER,
 } from "../src/stick-puck/packs/index";
 import { SESSION_KINDS } from "../src/stick-puck/types";
 import golden from "./fixtures/stick-puck/seattle-plan.json";
+import vancouverGolden from "./fixtures/stick-puck/vancouver-plan.json";
 
 const packs = Object.values(PACKS);
 
@@ -15,6 +17,7 @@ describe("registered packs", () => {
   it("are keyed by their own id", () => {
     for (const [key, pack] of Object.entries(PACKS)) expect(pack.id).toBe(key);
     expect(packIdOf("seattle")).toBe("seattle");
+    expect(packIdOf("vancouver")).toBe("vancouver");
     expect(packIdOf("toString")).toBeUndefined();
     expect(packIdOf(null)).toBeUndefined();
   });
@@ -74,5 +77,12 @@ describe("Seattle plan", () => {
   it("requests what it requested before the registry", () => {
     const plan = planPack(SEATTLE, { from: "2026-12-14", to: "2026-12-27" });
     expect(JSON.parse(JSON.stringify(plan))).toEqual(golden);
+  });
+});
+
+describe("Vancouver plan", () => {
+  it("requests what the stored plan holds", () => {
+    const plan = planPack(VANCOUVER, { from: "2026-12-14", to: "2026-12-27" });
+    expect(JSON.parse(JSON.stringify(plan))).toEqual(vancouverGolden);
   });
 });

@@ -402,7 +402,43 @@ describe("iceTimes", () => {
     await inCore((core) =>
       core.storage.sql.exec("UPDATE sp_settings SET area = NULL"),
     );
-    expect(await read()).toEqual({ area: null, timeZone: null, arenas: [] });
+    expect(await read()).toEqual({
+      area: null,
+      timeZone: null,
+      regions: [],
+      arenas: [],
+    });
+  });
+
+  it("gives a pack with no regions an empty list and arenas with no region", async () => {
+    const result = await read();
+    expect(result.regions).toEqual([]);
+    expect(result.arenas.length).toBeGreaterThan(0);
+    expect(result.arenas.every((a) => !("region" in a))).toBe(true);
+  });
+
+  it("lists the regions with an arena, in pack order, and marks each arena", async () => {
+    await configure({
+      area: "vancouver",
+      follow: {
+        all: false,
+        regions: ["north-shore"],
+        rinks: ["richmond-ice-centre"],
+      },
+    });
+    const result = await read();
+    expect(result.regions).toEqual([
+      { id: "north-shore", name: "North Shore" },
+      { id: "richmond", name: "Richmond" },
+    ]);
+    const byRegion = new Map(result.arenas.map((a) => [a.rinkId, a.region]));
+    expect(byRegion.get("richmond-ice-centre")).toBe("richmond");
+    expect(byRegion.get("canlan-north-shore")).toBe("north-shore");
+    expect(
+      result.arenas.every(
+        (a) => a.region === "north-shore" || a.region === "richmond",
+      ),
+    ).toBe(true);
   });
 
   it("rejects a reversed or malformed range", async () => {
@@ -436,7 +472,12 @@ describe("iceTimes", () => {
     await inCore((core) =>
       setModule(core.storage, "stick-puck", false, "test", 0),
     );
-    expect(await read()).toEqual({ area: null, timeZone: null, arenas: [] });
+    expect(await read()).toEqual({
+      area: null,
+      timeZone: null,
+      regions: [],
+      arenas: [],
+    });
   });
 
   it("keeps the sessions of a fresh week when another stored week is stale", async () => {
