@@ -22,7 +22,6 @@ beforeAll(() => {
 afterAll(() => restore());
 
 const COMPANY = rinkCompanies()[0] as string;
-const OFF = "Rink schedules are off.";
 const PAUSED = "Sharpen is paused on this server.";
 const AGAIN = "Look the team up again.";
 const NOT_MANAGER = "Only a manager can change this.";
@@ -82,24 +81,17 @@ function fakeFeed() {
 }
 let current = fakeFeed();
 
-/** Points the Workshop at the fake feed, with the switch as given. */
-async function install(games: "on" | "off" = "on") {
+/** Points the Workshop at the fake feed. */
+async function install() {
   current = fakeFeed();
   await runInDurableObject(workshop(), (instance) => {
     const target = instance as unknown as { env: Env };
     target.env = {
       ...target.env,
-      RINK_GAMES: games,
       RINK_FEEDS: { getByName: () => current.feed },
     } as unknown as Env;
   });
 }
-const setSwitch = (games: "on" | "off") =>
-  runInDurableObject(workshop(), (instance) => {
-    const target = instance as unknown as { env: Env };
-    target.env = { ...target.env, RINK_GAMES: games };
-  });
-
 async function server(teamsOn = true) {
   await workshop().bootstrap(guildId);
   await runInDurableObject(workshop(), (_, state) => {
@@ -413,17 +405,12 @@ describe("linking a team to its rink schedule", () => {
   });
 });
 
-describe("the switch, Teams and a paused server", () => {
-  it("does nothing while the switch is off", async () => {
+describe("Teams and a paused server", () => {
+  it("fetches and registers nothing for a team no one has linked", async () => {
     await server();
-    await install("off");
-    expect(await said(manager, { op: "look" })).toBe(OFF);
-    expect(await said(manager, { op: "confirm", rinkTeamId: 501 })).toBe(OFF);
-    expect(await said(manager, { op: "pick", eventId: "a", gameId: "b" })).toBe(
-      OFF,
-    );
-    const read = await view();
-    expect(read).toMatchObject({ enabled: false, links: [], candidates: [] });
+    await install();
+    expect(await view()).toMatchObject({ links: [], candidates: [] });
+    await sync();
     await sync();
     expect(current.state).toMatchObject({
       looks: 0,
@@ -431,32 +418,6 @@ describe("the switch, Teams and a paused server", () => {
       registered: [],
       unregistered: [],
     });
-  });
-
-  it("lets the feed go when the switch goes off, and takes the team back when it is on", async () => {
-    await server();
-    await install();
-    await link("t1", BLUE);
-    const reads = current.state.reads;
-    await setSwitch("off");
-    await sync();
-    expect(current.state.unregistered).toHaveLength(1);
-    expect((await links())[0]?.told_at).toBeNull();
-    expect(current.state.reads).toBe(reads);
-    await setSwitch("on");
-    await sync();
-    expect(current.state.registered).toHaveLength(2);
-    expect((await links())[0]?.told_at).not.toBeNull();
-  });
-
-  it("still unlinks while the switch is off", async () => {
-    await server();
-    await install();
-    await link("t1", BLUE);
-    await setSwitch("off");
-    expect(await ok(manager, { op: "unlink" })).toEqual({ changed: true });
-    expect(await links()).toEqual([]);
-    expect(current.state.unregistered).toHaveLength(1);
   });
 
   it("lets the feed go when Teams goes off", async () => {
@@ -779,7 +740,6 @@ describe("the dashboard row over HTTP", () => {
       const read = await route.get();
       expect(read.status).toBe(200);
       expect(await read.json()).toMatchObject({
-        enabled: true,
         teamId: "t1",
         links: [{ company: COMPANY, rinkTeamId: candidate.id }],
         matched: [],
@@ -791,7 +751,7 @@ describe("the dashboard row over HTTP", () => {
     },
   );
 
-  it("answers the same refusals as the Workshop while Teams is off, the switch is off and the server is paused", async () => {
+  it("answers the same refusals as the Workshop while Teams is off and the server is paused", async () => {
     expectLogs("request_failed:input");
     await server(false);
     await install();
@@ -804,10 +764,6 @@ describe("the dashboard row over HTTP", () => {
     const read = await route.get();
     expect(await read.json()).toEqual({ error: "Teams are off." });
     await server(true);
-    await setSwitch("off");
-    const closed = await route.post({ op: "look" });
-    expect(await closed.json()).toEqual({ error: OFF });
-    await setSwitch("on");
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.kv.put("suspended", { at: 0 }),
     );

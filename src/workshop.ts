@@ -364,7 +364,6 @@ import {
   pickRinkGame,
   RINK_PACK,
   type RinkStatus,
-  rinkGamesOn,
   rinkView,
   settleRinks,
   syncRinks,
@@ -1423,7 +1422,7 @@ export class Workshop extends DurableObject<Env> {
     if (!access.manager) return null;
     const core = this.leagueCore();
     const status: RinkStatus = {};
-    if (core.rinks && rinkGamesOn(this.env))
+    if (core.rinks)
       for (const company of linkedCompanies(core, teamId))
         try {
           status[company] = await core.rinks

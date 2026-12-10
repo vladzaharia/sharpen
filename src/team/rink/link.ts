@@ -1,4 +1,4 @@
-import { RINK_GAMES_OFF, RINK_LOOK_AGAIN } from "../../copy";
+import { RINK_LOOK_AGAIN, RINK_UNAVAILABLE } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { rinkSource, SEATTLE } from "../../stick-puck/packs";
@@ -35,8 +35,6 @@ const LOOKUP = (teamId: string, company: string) =>
 const FORGET = "rink-forget";
 const ASKED = "rink-asked";
 const SYNCED = "rink-synced";
-/** What the last settle found `wanted` to be, for `rinkWake`, which has no environment to ask. */
-const ON = "rink-on";
 const CHECKED = "rink-checked";
 const RETRY = "rink-retry";
 
@@ -52,10 +50,6 @@ type LinkRow = {
   confirmed_at: number;
   told_at: number | null;
 };
-
-/** The switch: on only when `RINK_GAMES` is exactly "on". */
-export const rinkGamesOn = (env?: { RINK_GAMES?: string }) =>
-  env?.RINK_GAMES === "on";
 
 /** The DaySmart companies the pack lists: where a team's rink schedule can be found. */
 export const rinkCompanies = (): string[] => {
@@ -75,9 +69,9 @@ const tableReady = (sql: Sql) =>
     )
     .toArray().length > 0;
 
-/** Rink schedules work for this server now: the switch is on and Teams is on and whole. */
-const wanted = (core: Core) =>
-  rinkGamesOn(core.env) && teamOn(core) && !teamBroken(core);
+/** Rink schedules work for this server now: Teams is on and whole. */
+const wanted = (core: Pick<Core, "storage">) =>
+  teamOn(core) && !teamBroken(core);
 
 const links = (sql: Sql, teamId?: string) =>
   sql
@@ -88,7 +82,6 @@ const links = (sql: Sql, teamId?: string) =>
     .toArray();
 
 function need(core: Core, teamId: string, company?: string) {
-  if (!rinkGamesOn(core.env)) throw new InputError(RINK_GAMES_OFF);
   const sql = core.storage.sql;
   if (!sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray().length)
     throw new InputError("Team not found.");
@@ -115,7 +108,7 @@ export async function lookupRinkTeam(
   const name = core.storage.sql
     .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", query.teamId)
     .one().name;
-  if (!core.rinks) throw new InputError(RINK_GAMES_OFF);
+  if (!core.rinks) throw new InputError(RINK_UNAVAILABLE);
   const answer = await core.rinks.feed(RINK_PACK).games({
     serverId: query.serverId,
     company: query.company,
@@ -340,7 +333,6 @@ export async function settleRinks(core: Core, nowMs = Date.now()) {
   if (!core.rinks || !serverId || !tableReady(sql)) return;
   const feed = core.rinks.feed(RINK_PACK);
   const on = wanted(core);
-  if (kv.get<boolean>(ON) !== on) kv.put(ON, on);
   const rows = links(sql);
   const still = (key: Key) =>
     on &&
@@ -457,7 +449,7 @@ export function rinkWake(core: Pick<Core, "storage">): number[] {
   const sql = core.storage.sql;
   if (!tableReady(sql)) return [];
   const kv = core.storage.kv;
-  const on = kv.get<boolean>(ON) === true && teamOn(core) && !teamBroken(core);
+  const on = wanted(core);
   const rows = links(sql);
   const wake: number[] = [];
   const retry = kv.get<number>(RETRY) ?? Date.now();
@@ -520,7 +512,6 @@ export function rinkView(
   now: number,
 ) {
   const sql = core.storage.sql;
-  const enabled = rinkGamesOn(core.env);
   if (!sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray().length)
     throw new InputError("Team not found.");
   const ready = tableReady(sql);
@@ -553,7 +544,6 @@ export function rinkView(
       )
       .toArray()[0];
   return {
-    enabled,
     teamId,
     companies: rinkCompanies(),
     links: ready
@@ -567,7 +557,7 @@ export function rinkView(
           status: status[row.company] ?? null,
         }))
       : [],
-    candidates: enabled ? keptLookups(core, teamId, now) : [],
+    candidates: keptLookups(core, teamId, now),
     matched: events
       .filter((row) => row.game_id)
       .map((row) => ({
