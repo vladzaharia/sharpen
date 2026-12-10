@@ -217,12 +217,24 @@ async function checkActivityAt(
     }
     // A failed forward must not escape as an unhandled rejection that kills the run:
     // abort this one request and record it so the final assertion reports it.
+    // A browser re-sends a read once when a reused connection is reset before any
+    // byte arrives; route.fetch does not, so do the same here and log it.
+    const forward = () =>
+      route.fetch({ url: `${origin}${url.pathname}${url.search}` });
+    const safe = ["GET", "HEAD"].includes(request.method());
     try {
-      return await route.fulfill({
-        response: await route.fetch({
-          url: `${origin}${url.pathname}${url.search}`,
-        }),
-      });
+      let response;
+      try {
+        response = await forward();
+      } catch (error) {
+        if (!safe || !/ECONNRESET|socket hang up/.test(error.message))
+          throw error;
+        console.warn(
+          `re-sent ${request.method()} ${url.pathname} after a reset`,
+        );
+        response = await forward();
+      }
+      return await route.fulfill({ response });
     } catch (error) {
       errors.push(`${request.method()} ${url.pathname}: ${error.message}`);
       return route.abort().catch(() => {});
