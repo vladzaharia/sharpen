@@ -53,6 +53,13 @@ export const MODULE_NAMES = {
   "stick-puck": "Stick and Puck",
 } as const;
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
+/** Rulebook names, one per book (`src/team/rules/books/books.ts`). */
+export const RULEBOOK_NAMES = {
+  usah: "USA Hockey",
+  "hockey-canada": "Hockey Canada",
+  "bc-hockey": "BC Hockey",
+  khl: "Kraken Hockey League",
+} as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
 export const POSITION_NAMES = {
