@@ -225,21 +225,35 @@ html[data-motion=on] [data-scene="bench"].done .s-bench-flash{animation:sc-bench
 @keyframes sc-bench-flash{0%,25%{opacity:1}100%{opacity:0}}
 html[data-motion=on] [data-scene="bench"].done .s-bench-pop{animation:sc-bench-pop .6s var(--land) 2773ms}
 @keyframes sc-bench-pop{0%{transform:none}35%{transform:scale(1.14)}100%{transform:none}}
-.s-said-maybe,.s-pills-before,.s-buzz-lines,.s-tap{opacity:0}
-.ready [data-scene="phone"]:not(.done) .s-note{opacity:0}
-.ready [data-scene="phone"]:not(.done) .s-said-maybe,.ready [data-scene="phone"]:not(.done) .s-pills-before{opacity:1}
-.ready [data-scene="phone"]:not(.done) .s-said-in,.ready [data-scene="phone"]:not(.done) .s-pills-after{opacity:0}
-html[data-motion=on] .scene.done .s-note{animation:sc-arrive .6s var(--glide) .35s both}
-@keyframes sc-arrive{from{opacity:0;transform:translateY(-22px)}}
-html[data-motion=on] .scene.done .s-handset{animation:sc-buzz .5s linear .35s}
-@keyframes sc-buzz{0%,100%{transform:none}10%,50%,90%{transform:translateX(-3px)}30%,70%{transform:translateX(3px)}}
-html[data-motion=on] .scene.done .s-buzz-lines{animation:sc-flash .6s steps(2,jump-none) .35s}
-@keyframes sc-flash{0%,100%{opacity:0}20%,80%{opacity:1}}
-html[data-motion=on] .scene.done .s-said-maybe,html[data-motion=on] .scene.done .s-pills-before{animation:sc-out .2s ease 1.9s both}
-html[data-motion=on] .scene.done .s-said-in,html[data-motion=on] .scene.done .s-pills-after{animation:sc-on .2s ease 1.9s both}
-.s-tap{transform-box:fill-box;transform-origin:center}
-html[data-motion=on] .scene.done .s-tap{animation:sc-tap .5s ease-out 1.7s}
-@keyframes sc-tap{0%{opacity:.55;transform:scale(.4)}100%{opacity:0;transform:scale(1.5)}}
+[data-scene="phone"] .s-ph-was,[data-scene="phone"] .s-ph-ticks,[data-scene="phone"] .s-ph-dent{opacity:0}
+[data-scene="phone"] .s-ph-buzz{transform-origin:0 252px}
+[data-scene="phone"] .s-ph-tape{transform-box:fill-box;transform-origin:50% 100%}
+[data-scene="phone"] .s-ph-note,[data-scene="phone"] .s-ph-in{transform-box:fill-box;transform-origin:center}
+.ready [data-scene="phone"]:not(.done) .s-ph-lock,.ready [data-scene="phone"]:not(.done) .s-ph-note,.ready [data-scene="phone"]:not(.done) .s-ph-now{opacity:0}
+.ready [data-scene="phone"]:not(.done) .s-ph-was{opacity:1}
+html[data-motion=on] [data-scene="phone"].done .s-ph-lock{animation:sc-on .16s steps(2,jump-none) .3s both}
+html[data-motion=on] [data-scene="phone"].done .s-ph-buzz{animation:sc-phone-buzz .72s linear .3s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-ticks{animation:sc-phone-ticks .72s linear .3s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-tape{animation:sc-phone-shiver .8s linear .34s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-note{animation:sc-phone-arrive .62s var(--land) .4s both}
+html[data-motion=on] [data-scene="phone"].done .s-ph-in{animation:sc-phone-press .56s var(--hinge) 1.34s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-dent{animation:sc-phone-dent .56s linear 1.34s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-was{animation:sc-out .06s linear 1.58s both}
+html[data-motion=on] [data-scene="phone"].done .s-ph-now{animation:sc-on .06s linear 1.58s both}
+@keyframes sc-phone-buzz{
+  0%,40%,56%,100%{transform:none}
+  4%,12%,20%,28%,36%,60%,68%,76%,84%,92%{transform:translateX(1.6px) rotate(.8deg)}
+  8%,16%,24%,32%,64%,72%,80%,88%,96%{transform:translateX(-1.6px) rotate(-.5deg)}
+}
+@keyframes sc-phone-ticks{0%,40%,56%,100%{opacity:0}3%,37%,59%,97%{opacity:1}}
+@keyframes sc-phone-shiver{
+  0%,38%,54%,100%{transform:none}
+  6%,18%,30%,62%,74%,86%{transform:rotate(1.6deg)}
+  12%,24%,68%,80%,92%{transform:rotate(-1.6deg)}
+}
+@keyframes sc-phone-arrive{from{opacity:0;transform:translateY(30px) scale(.9)}40%{opacity:1}}
+@keyframes sc-phone-press{0%{transform:none}38%,52%{transform:scale(.9)}80%{transform:scale(1.04)}100%{transform:none}}
+@keyframes sc-phone-dent{0%,44%,100%{opacity:0}10%,42%{opacity:1}}
 .s-t-was{opacity:0}
 .s-night{position:absolute;left:0;right:0;top:19.59%;bottom:0;background:var(--rafters);opacity:0;pointer-events:none}
 .s-bin-door{position:absolute;left:41.667%;top:52.58%;width:18.75%;height:23.71%;transform-origin:0 50%;transform:perspective(500px) rotateY(-72deg)}
@@ -939,34 +953,84 @@ main{overflow-x:clip}
           <p>Two days out, everyone who hasn't answered, and every Maybe still dangling, gets a DM with the same buttons, unless they turned reminders down. A Captain can send it sooner from Manage game.</p>
         </div>
         <figure class="fig scene" data-scene="phone" data-once>
-          <div role="img" aria-label="A phone on a locker stall shelf buzzes with a DM from Sharpen for the Northshore game. It says You said Maybe; the In button is tapped and it changes to You said In."><svg class="scene-svg" viewBox="0 0 480 320" aria-hidden="true" focusable="false">
-<rect width="480" height="252" fill="#DCE3E5"/>
-<path d="M64 0v252M144 0v252M336 0v252M416 0v252" stroke="#C5CFD2" stroke-width="2"/>
-<rect width="24" height="320" fill="#2C353F"/><rect x="456" width="24" height="320" fill="#2C353F"/>
-<rect x="24" y="250" width="432" height="12" fill="#46515C"/>
-<rect x="24" y="262" width="432" height="58" fill="#1F262E"/>
-<path d="M24 274H456" stroke="#2C353F" stroke-width="2"/>
-<rect x="66" y="230" width="58" height="20" rx="5" fill="#0F161C"/><path d="M70 235h50" stroke="#2C353F" stroke-width="2"/>
-<circle cx="382" cy="226" r="24" fill="#0F161C"/><circle cx="382" cy="226" r="13" fill="#2C353F"/><circle cx="382" cy="226" r="8" fill="#8E9AA5"/>
-<g class="s-buzz-lines" fill="none" stroke="#8E9AA5" stroke-width="3" stroke-linecap="round"><path d="M120 88q-10 20 0 40M106 78q-16 30 0 60"/><path d="M360 88q10 20 0 40M374 78q16 30 0 60"/></g>
-<g class="s-handset">
-<rect x="130" y="14" width="220" height="236" rx="18" fill="#1F262E"/>
-<rect x="138" y="24" width="204" height="218" rx="10" fill="#0F161C"/>
-<rect x="224" y="30" width="32" height="6" rx="3" fill="#1F262E"/>
-<text x="240" y="72" class="s-ps" font-size="18" text-anchor="middle" fill="#8E9AA5">9:30 PM</text>
-<g class="s-note">
-<rect x="146" y="82" width="188" height="146" rx="6" fill="#2C353F"/>
-<rect x="146" y="82" width="4" height="146" fill="#169B88"/>
-<circle cx="168" cy="102" r="11" fill="#0F161C"/><svg x="161.5" y="95.5" width="13" height="13" viewBox="0 0 15 15"><use href="#sharpen-mark"/></svg>
-<text x="186" y="109" class="s-ps" font-size="18" fill="#F2F5F4">Sharpen</text>
-<text x="160" y="138" class="s-ps" font-size="18" fill="#F2F5F4">vs Northshore</text>
-<g class="s-said-maybe"><circle cx="166" cy="162" r="6" fill="#F3B642"/><path d="M166 156a6 6 0 0 0 0 12z" fill="#2C353F"/><text x="180" y="168" class="s-pt" font-size="18" fill="#C3CCD3">You said Maybe</text></g>
-<g class="s-said-in"><circle cx="166" cy="162" r="6" fill="#169B88"/><path d="M163 162l2.4 2.4 4-4.6" fill="none" stroke="#0F161C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><text x="180" y="168" class="s-pt" font-size="18" fill="#C3CCD3">You said In</text></g>
-<g class="s-pills-before"><rect x="156" y="182" width="44" height="36" rx="5" fill="#46515C"/><rect x="204" y="182" width="72" height="36" rx="5" fill="#F3B642"/><rect x="280" y="182" width="42" height="36" rx="5" fill="#46515C"/>
-<text x="178" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#F2F5F4">In</text><text x="240" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#0F161C">Maybe</text><text x="301" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#F2F5F4">Out</text></g>
-<g class="s-pills-after"><rect x="156" y="182" width="44" height="36" rx="5" fill="#169B88"/><rect x="204" y="182" width="72" height="36" rx="5" fill="#46515C"/><rect x="280" y="182" width="42" height="36" rx="5" fill="#46515C"/>
-<text x="178" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#0F161C">In</text><text x="240" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#F2F5F4">Maybe</text><text x="301" y="207" class="s-ps" font-size="18" text-anchor="middle" fill="#F2F5F4">Out</text></g>
-<circle class="s-tap" cx="178" cy="200" r="22" fill="#F2F5F4"/>
+          <div role="img" aria-label="A phone leans against a caged helmet on a locker stall shelf, beside a glove, a roll of stick tape and a puck. It buzzes, a DM from Sharpen for Thursday's game against Northshore lights the screen with Maybe picked, and the In button is pressed and turns green."><svg class="scene-svg" viewBox="0 0 480 400" aria-hidden="true" focusable="false">
+<defs><clipPath id="sc-ph-screen-clip"><rect x="5" y="5" width="106" height="242" rx="13"/></clipPath></defs>
+<rect width="480" height="400" fill="#DCE3E5"/>
+<path d="M62 0v298M102 0v298M142 0v298M182 0v298M222 0v298M262 0v298M302 0v298M342 0v298M382 0v298M422 0v298M62 326v74M102 326v74M142 326v74M182 326v74M222 326v74M262 326v74M302 326v74M342 326v74M382 326v74M422 326v74" stroke="#C5CFD2" stroke-width="2"/>
+<rect width="22" height="400" fill="#2C353F"/><rect x="18" width="4" height="400" fill="#46515C"/><path d="M9 0v400" stroke="#1F262E" stroke-width="1.5"/>
+<rect x="458" width="22" height="400" fill="#2C353F"/><rect x="458" width="4" height="400" fill="#46515C"/><path d="M471 0v400" stroke="#1F262E" stroke-width="1.5"/>
+<g fill="#8E9AA5"><circle cx="13" cy="40" r="2"/><circle cx="13" cy="360" r="2"/><circle cx="467" cy="40" r="2"/><circle cx="467" cy="360" r="2"/></g>
+<rect x="22" y="298" width="436" height="8" fill="#46515C"/>
+<rect x="22" y="306" width="436" height="20" fill="#2C353F"/>
+<path d="M22 314c70-2 120 2 190 0s110-3 160 0 60 1 86 0M22 321c90 1 150-2 230 0s150 1 206-1" stroke="#1F262E" stroke-width="1.5" fill="none"/>
+<g fill="#8E9AA5"><circle cx="38" cy="316" r="2.5"/><circle cx="442" cy="316" r="2.5"/></g>
+<path d="M214 309.5l52-1 1.5 2.5-1 2.5 1.5 2.5-1 2.5 1 2.5-52 1-1.5-2.5 1-2.5-1-2.5 1.5-2.5z" fill="#F2F5F4"/>
+<text x="240" y="321" class="s-pt" font-size="12" text-anchor="middle" fill="#1F262E">Lu</text>
+<g fill="#8E9AA5"><rect x="66" y="334" width="8" height="18" rx="2"/><rect x="406" y="334" width="8" height="18" rx="2"/><rect x="236" y="334" width="8" height="14" rx="2"/></g>
+<g fill="none" stroke="#8E9AA5" stroke-width="4" stroke-linecap="round"><path d="M70 350v14"/><path d="M410 350v14"/></g>
+<g fill="#C3CCD3"><circle cx="70" cy="366" r="4"/><circle cx="410" cy="366" r="4"/></g>
+<path d="M240 346c0-6 8-6 8 0 0 5-8 6-8 12" fill="none" stroke="#8E9AA5" stroke-width="3" stroke-linecap="round"/>
+<g class="s-ph-jersey">
+<path d="M222 362l-82 18-34 20h272l-34-20-82-18z" fill="#1F262E"/>
+<path d="M222 362l-82 18-24 14 14 6h220l14-6-24-14-82-18z" fill="#2C353F"/>
+<path d="M222 362l18 30 18-30z" fill="#0F161C"/>
+<path d="M222 362l18 30 18-30" fill="none" stroke="#46515C" stroke-width="4" stroke-linejoin="round"/>
+<path d="M230 370l20 6M250 370l-20 6M234 380l12 4M246 380l-12 4" stroke="#C3CCD3" stroke-width="1.5"/>
+</g>
+<g class="s-ph-helmet" transform="translate(47 132)">
+<path d="M8 104C6 44 36 6 75 6s69 38 67 98l-8 14h-16l-2-42H36l-2 42H16z" fill="#46515C"/>
+<path d="M66 7c3-1 6-1 9-1s6 0 9 1l3 61H63z" fill="#2C353F"/><path d="M14 60c18-8 38-12 61-12s43 4 61 12" fill="none" stroke="#2C353F" stroke-width="1.5"/>
+<g fill="#0F161C"><rect x="40" y="20" width="14" height="7" rx="3.5" transform="rotate(-24 47 23.5)"/><rect x="96" y="20" width="14" height="7" rx="3.5" transform="rotate(24 103 23.5)"/><rect x="22" y="42" width="12" height="6" rx="3" transform="rotate(-48 28 45)"/><rect x="116" y="42" width="12" height="6" rx="3" transform="rotate(48 122 45)"/><rect x="71" y="22" width="8" height="14" rx="3"/></g>
+<rect x="30" y="68" width="90" height="10" rx="3" fill="#2C353F"/>
+<path d="M36 78h78v40c0 30-18 50-39 50s-39-20-39-50z" fill="#1F262E"/>
+<g fill="#1F262E"><path d="M8 88h22v36h-14c-5 0-8-4-8-8z"/><path d="M142 88h-22v36h14c5 0 8-4 8-8z"/></g>
+<g fill="#0F161C"><circle cx="16" cy="98" r="2.2"/><circle cx="24" cy="98" r="2.2"/><circle cx="20" cy="107" r="2.2"/><circle cx="134" cy="98" r="2.2"/><circle cx="126" cy="98" r="2.2"/><circle cx="130" cy="107" r="2.2"/></g>
+<path d="M30 102c0 74 90 74 90 0" fill="none" stroke="#2C353F" stroke-width="3"/>
+<g fill="none" stroke="#8E9AA5" stroke-width="2"><path d="M52 80v82M98 80v82M75 80v90"/><path d="M42 112v38M63 112v56M87 112v56M108 112v38"/></g>
+<g fill="none" stroke="#C3CCD3" stroke-width="2.5" stroke-linecap="round"><path d="M30 92h90M32 112h86M35 130h80M42 148h66"/><path d="M28 78v44c0 30 20 50 47 50s47-20 47-50V78"/></g>
+<path d="M58 156h34v8c0 6-4 10-10 10H68c-6 0-10-4-10-10z" fill="#1F262E"/>
+<g fill="#1F262E"><rect x="38" y="66" width="10" height="14" rx="2"/><rect x="102" y="66" width="10" height="14" rx="2"/><circle cx="29" cy="104" r="5"/><circle cx="121" cy="104" r="5"/></g>
+<g fill="#8E9AA5"><circle cx="29" cy="104" r="1.8"/><circle cx="121" cy="104" r="1.8"/></g>
+</g>
+<g class="s-ph-glove" transform="translate(368 180)">
+<path d="M4 124l5-40h68l5 40z" fill="#46515C"/><path d="M7 102h72" stroke="#2C353F" stroke-width="1.5"/>
+<path d="M10 86V54c0-8 6-12 14-12h42c6 0 10 4 10 12v32z" fill="#1F262E"/>
+<rect x="10" y="58" width="66" height="12" fill="#2C353F"/>
+<g fill="#2C353F"><rect x="13" y="14" width="14" height="36" rx="7"/><rect x="28" y="4" width="15" height="46" rx="7.5"/><rect x="44" y="8" width="15" height="42" rx="7.5"/><rect x="60" y="18" width="14" height="32" rx="7"/></g>
+<path d="M13 32h14M28 26h15M44 28h15M60 34h14" stroke="#1F262E" stroke-width="1.5"/>
+<path d="M10 84C2 78 0 60 4 46c2-6 10-6 12 0l2 28z" fill="#2C353F"/><path d="M3 60h11" stroke="#1F262E" stroke-width="1.5"/>
+</g>
+<g class="s-ph-tape">
+<circle cx="352" cy="276" r="28" fill="#F2F5F4"/>
+<g fill="none" stroke="#C5CFD2" stroke-width="1.5"><circle cx="352" cy="276" r="23.5"/><circle cx="352" cy="276" r="19"/></g>
+<circle cx="352" cy="276" r="14" fill="#8E9AA5"/><circle cx="352" cy="276" r="10" fill="#DCE3E5"/>
+<path d="M327 288c-4 7-6 12-8 16h7c2-5 4-9 8-13z" fill="#F2F5F4"/>
+</g>
+<g class="s-ph-puck"><rect x="388" y="284" width="62" height="20" rx="3" fill="#0F161C"/><rect x="388" y="281" width="62" height="6" rx="3" fill="#2C353F"/><path d="M393 290v9M398 290v9M403 290v9M408 290v9M413 290v9M418 290v9M423 290v9M428 290v9M433 290v9M438 290v9M443 290v9" stroke="#2C353F" stroke-width="1.5"/></g>
+<g class="s-ph-ticks" fill="none" stroke="#8E9AA5" stroke-width="3" stroke-linecap="round"><path d="M300 72q7 11 0 22M309 64q11 19 0 38"/><path d="M162 74q-7 11 0 22M153 66q-11 19 0 38"/></g>
+<g transform="translate(196 54) rotate(-5 0 252)"><g class="s-ph-buzz">
+<g fill="#2C353F"><rect x="-2.5" y="54" width="3" height="14" rx="1"/><rect x="-2.5" y="76" width="3" height="26" rx="1"/><rect x="115.5" y="72" width="3" height="34" rx="1"/></g>
+<rect width="116" height="252" rx="17" fill="#0F161C"/>
+<g class="s-ph-lock">
+<rect x="5" y="5" width="106" height="242" rx="13" fill="#1F262E"/>
+<text x="58" y="42" class="s-pt" font-size="12" text-anchor="middle" fill="#C3CCD3">Tue, Dec 15</text>
+<text x="58" y="78" class="s-bs" font-size="38" text-anchor="middle" fill="#F2F5F4">9:30</text>
+<rect x="40" y="238" width="36" height="3" rx="1.5" fill="#8E9AA5"/>
+</g>
+<rect x="41" y="12" width="34" height="11" rx="5.5" fill="#0F161C"/><circle cx="68.5" cy="17.5" r="2.5" fill="#2C353F"/>
+<g clip-path="url(#sc-ph-screen-clip)"><g class="s-ph-note">
+<rect x="10" y="88" width="96" height="148" rx="8" fill="#2C353F"/>
+<rect x="17" y="96" width="16" height="16" rx="4" fill="#0F161C"/><svg x="20" y="99" width="10" height="10" viewBox="0 0 15 15"><use href="#sharpen-mark"/></svg>
+<text x="38" y="108.5" class="s-ps" font-size="12" fill="#F2F5F4">Sharpen</text>
+<text x="17" y="132" class="s-ps" font-size="12" fill="#F2F5F4">vs Northshore</text>
+<text x="17" y="148" class="s-pt" font-size="12" fill="#C3CCD3">Thu 9:30 PM</text>
+<g class="s-ph-in"><rect x="16" y="158" width="84" height="21" rx="4" fill="#46515C"/><text x="58" y="173" class="s-ps" font-size="12" text-anchor="middle" fill="#F2F5F4">In</text>
+<g class="s-ph-now"><rect x="16" y="158" width="84" height="21" rx="4" fill="#169B88"/><text x="58" y="173" class="s-ps" font-size="12" text-anchor="middle" fill="#0F161C">In</text></g>
+<g class="s-ph-dent"><rect x="16" y="158" width="84" height="21" rx="4" fill="#2C353F"/><text x="58" y="173" class="s-ps" font-size="12" text-anchor="middle" fill="#C3CCD3">In</text></g></g>
+<rect x="16" y="183" width="84" height="21" rx="4" fill="#46515C"/><text x="58" y="198" class="s-ps" font-size="12" text-anchor="middle" fill="#F2F5F4">Maybe</text>
+<g class="s-ph-was"><rect x="16" y="183" width="84" height="21" rx="4" fill="#F3B642"/><text x="58" y="198" class="s-ps" font-size="12" text-anchor="middle" fill="#0F161C">Maybe</text></g>
+<rect x="16" y="208" width="84" height="21" rx="4" fill="#46515C"/><text x="58" y="223" class="s-ps" font-size="12" text-anchor="middle" fill="#F2F5F4">Out</text>
+</g></g>
 </g></g>
 </svg></div>
           </figure>
