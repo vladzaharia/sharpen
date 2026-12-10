@@ -656,6 +656,7 @@ const GAME_DEPENDENTS = [
   "discipline_events",
   "penalties",
   "gameday_dms",
+  "game_rink_events",
   "game_duties",
 ];
 export const tableExists = (sql: Sql, name: string) =>

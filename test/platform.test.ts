@@ -590,6 +590,7 @@ describe("a paused server", () => {
     teamOverviewGames: "read",
     teamGames: "read",
     teamGamesView: "read",
+    teamRink: "read",
     teamGame: "read",
     teamDiscipline: "read",
     profileDiscipline: "read",
