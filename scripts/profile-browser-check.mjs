@@ -48,6 +48,8 @@ const team = {
 let teamsOn = false;
 // The Captains thread note of the first team: null, "permission" or "channel".
 let threadNote = null;
+// Who the first team's Captains thread could not add.
+let unadded = [];
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let teamsManager = true;
 // Whether Players is in the navigation for the signed-in reader.
@@ -1161,6 +1163,7 @@ try {
                 stamp: "s1",
                 posts: 0,
                 thread: threadNote,
+                unadded,
               },
               {
                 id: team2.id,
@@ -1169,6 +1172,8 @@ try {
                 roles: [],
                 stamp: "s2",
                 posts: 0,
+                thread: null,
+                unadded: [],
               },
             ],
             suggestions: [
@@ -1648,6 +1653,23 @@ try {
         assert.equal(threadCheck.action, "thread-check");
         assert.equal(threadCheck.teamId, team.id);
         threadNote = null;
+        // A Captain the thread could not add: named in the badge, with Check again.
+        unadded = ["Raj"];
+        await page.goto(`${origin}/teams?guild=${guildId}`);
+        await page.getByText("Can't add Raj", { exact: true }).waitFor();
+        assert.equal(
+          await page.getByRole("link", { name: "Reinstall" }).count(),
+          0,
+        );
+        await screenshot("teams-cant-add");
+        const addCheck = await written(() =>
+          page
+            .locator(".problem-cell")
+            .getByRole("button", { name: "Check again", exact: true })
+            .click(),
+        );
+        assert.equal(addCheck.action, "thread-check");
+        unadded = [];
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page
           .getByRole("link", { name: "Open", exact: true })

@@ -144,6 +144,12 @@ export const MODULE_ON_EFFECT = {
 } as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
+/** A Captain or Alternate the Captains thread could not add: a badge on the Teams page, followed by their names. */
+export const CANT_ADD = "Can't add";
+/** The last post in a Captains thread that moved. */
+export const CA_MOVED = "Moved";
+export const CA_MOVED_LINE = "New alerts for this team go to the new thread";
+export const OPEN_THREAD = "Open thread";
 export const POSITION_NAMES = {
   C: "Center",
   W: "Wing",

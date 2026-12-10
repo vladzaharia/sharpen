@@ -3,11 +3,11 @@ import {
   channelPermissions,
   hasThreadPermissions,
 } from "../channel-permissions";
-import { CA_ONLY } from "../copy";
+import { CA_MOVED, CA_MOVED_LINE, CA_ONLY, OPEN_THREAD } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
-import { teamChannel, verifiedChannels } from "../core/slots";
+import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
 import {
   escapeMarkdown,
@@ -81,6 +81,7 @@ export type AlertKind = (typeof ALERT_KINDS)[number];
 
 const ALERT_POST = "ca-alert";
 const STATUS_POST = "ca-status";
+const MOVED_POST = "ca-moved";
 const HOUR = 3600;
 const DAY = 86400;
 const AMBER = 0xdb8e3c;
@@ -793,9 +794,42 @@ const statusPost: PostKind = {
       : [];
   },
 };
+
+/** The last post in a Captains thread that moved: a link to the new one. The id is `camoved:<team>:<new thread>`. */
+const movedPost: PostKind = {
+  render(core, post) {
+    const guild = core.storage.kv.get<string>("guild-id");
+    if (!guild) return null;
+    const thread = post.id.slice(post.id.lastIndexOf(":") + 1);
+    return richMessage(
+      CA_MOVED,
+      [CA_MOVED_LINE],
+      [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 5,
+              label: OPEN_THREAD,
+              url: `https://discord.com/channels/${guild}/${thread}`,
+            },
+          ],
+        },
+      ],
+      [],
+      GREY,
+    );
+  },
+  phase: () => "moved",
+  edges: () => [],
+  mentions: (): AllowedMentions => ({ parse: [] }),
+};
+
 export const ALERT_POSTS = {
   [ALERT_POST]: alertPost,
   [STATUS_POST]: statusPost,
+  [MOVED_POST]: movedPost,
 };
 
 // ---- Detection of the alerts whose triggers exist today ----
@@ -1134,8 +1168,30 @@ type TeamRoute = {
   name: string;
   channel_id: string | null;
 };
-type RouteState = { note: "permission" | "channel"; at: number };
+type RouteState = {
+  note: "permission" | "channel";
+  at: number;
+  /** The places tried, so a changed Captains channel is tried at once. */
+  for?: string;
+};
 const stateKey = (teamId: string) => `ca-thread-state:${teamId}`;
+/** A thread move, kept until it is done so a restart carries on from `step`; `asked` is when the new thread was last requested. */
+type Move = {
+  from: string | null;
+  to: string;
+  old: string | null;
+  thread?: string;
+  step: "create" | "members" | "switch" | "notice";
+  asked?: number;
+};
+const moveKey = (teamId: string) => `ca-move:${teamId}`;
+/** The parent channel of the team's thread as last seen. */
+const parentKey = (teamId: string) => `ca-parent:${teamId}`;
+/** A parent that failed its check or refused a thread: left alone for an hour. */
+const skipKey = (teamId: string, parent: string) =>
+  `ca-skip:${teamId}:${parent}`;
+/** A thread request still in flight this long is not asked for again. */
+const ASK_WINDOW = 120;
 const dmKey = (subject: string) => `ca-dm:${subject}`;
 const retryKey = (postId: string) => `ca-retry:${postId}`;
 /** A person who could not be added to a team's thread: tried this many times, an hour apart, then left to DMs until their role changes. */
@@ -1154,13 +1210,6 @@ const failUntil = (core: Core, teamId: string) => {
   return state ? state.at + Math.min(HOUR, 60 * 2 ** (state.n - 1)) : 0;
 };
 
-/** Why a team has no Captains thread, for the manager; undefined while the thread works or has not been needed. */
-export const caThreadNote = (
-  core: Core,
-  teamId: string,
-): RouteState["note"] | undefined =>
-  core.storage.kv.get<RouteState>(stateKey(teamId))?.note;
-
 const threadRow = (core: Core, teamId: string) =>
   core.storage.sql
     .exec<{ thread_id: string }>(
@@ -1168,6 +1217,15 @@ const threadRow = (core: Core, teamId: string) =>
       teamId,
     )
     .toArray()[0]?.thread_id;
+
+/** Why a team has no Captains thread, for the manager; undefined while a thread works or has not been needed. */
+export const caThreadNote = (
+  core: Core,
+  teamId: string,
+): RouteState["note"] | undefined =>
+  threadRow(core, teamId)
+    ? undefined
+    : core.storage.kv.get<RouteState>(stateKey(teamId))?.note;
 
 const confirmedTeam = (core: Core, teamId: string): TeamRoute | undefined => {
   const team = core.storage.sql
@@ -1197,71 +1255,48 @@ type ThreadInfo = {
   id: string;
   guild_id?: string;
   owner_id?: string;
+  parent_id?: string;
   thread_metadata?: { archived?: boolean };
 };
 
-/**
- * The team's Captains thread, or null when the DM fallback applies. Creation is idempotent: an
- * existing thread is checked (and unarchived), a deleted one is forgotten and made again. Only
- * the stored thread id is ever used, and only while the bot is the thread's owner: a thread that
- * merely has the right name, or that someone else made, is never adopted. A missing permission is
- * remembered, so it is looked at again after an hour or on Check again, never in a loop.
- */
-async function ensureThread(
+/** Where the team's thread may live, best first: the Captains channel, then the team's own channel. Channels of other servers and unchecked ones are never listed. */
+const parentChoices = (core: Core, teamId: string) =>
+  candidates(core, "team.captains", teamId).flatMap((place) =>
+    "channelId" in place ? [place.channelId] : [],
+  );
+
+const freshSkip = (core: Core, teamId: string, parent: string, now: number) => {
+  const skip = core.storage.kv.get<RouteState>(skipKey(teamId, parent));
+  return skip && now - skip.at < RECHECK ? skip : undefined;
+};
+
+/** The places ahead of where the thread is now (all of them when it is somewhere else), less those that failed a check within the hour. */
+const betterParents = (
   core: Core,
-  team: TeamRoute,
+  teamId: string,
   now: number,
-): Promise<string | null> {
+  current: string | undefined,
+) => {
+  const choices = parentChoices(core, teamId);
+  const at = current ? choices.indexOf(current) : -1;
+  return (at < 0 ? choices : choices.slice(0, at)).filter(
+    (parent) => !freshSkip(core, teamId, parent, now),
+  );
+};
+
+/** What stops the bot making private threads in a channel, or null when it can; a failure is remembered for an hour. */
+async function checkParent(
+  core: Core,
+  teamId: string,
+  parent: string,
+  now: number,
+): Promise<RouteState["note"] | null> {
   const { env, league } = core;
-  if (
-    !env ||
-    !league ||
-    !team.channel_id ||
-    !verifiedChannels(core.storage).has(team.channel_id)
-  )
-    return null;
+  if (!env || !league) return "channel";
   const token = env.DISCORD_BOT_TOKEN;
-  const sql = core.storage.sql;
-  const existing = threadRow(core, team.id);
-  if (existing) {
-    try {
-      const thread = await discordRequest<ThreadInfo>(
-        "GET",
-        `/channels/${existing}`,
-        undefined,
-        token,
-      );
-      if (
-        thread?.owner_id !== env.DISCORD_APPLICATION_ID ||
-        thread.guild_id !== league.guildId
-      ) {
-        sql.exec("DELETE FROM ca_threads WHERE team_id = ?", team.id);
-        sql.exec("DELETE FROM ca_thread_members WHERE team_id = ?", team.id);
-      } else {
-        if (thread.thread_metadata?.archived)
-          await discordRequest(
-            "PATCH",
-            `/channels/${existing}`,
-            { archived: false },
-            token,
-          );
-        return existing;
-      }
-    } catch (error) {
-      if (
-        !(error instanceof DiscordError) ||
-        (error.status !== 404 && error.status !== 403)
-      )
-        throw error;
-      sql.exec("DELETE FROM ca_threads WHERE team_id = ?", team.id);
-      sql.exec("DELETE FROM ca_thread_members WHERE team_id = ?", team.id);
-    }
-  }
-  const state = core.storage.kv.get<RouteState>(stateKey(team.id));
-  if (state && now - state.at < RECHECK) return null;
   const guildId = league.guildId;
   const botId = env.DISCORD_APPLICATION_ID;
-  let granted: bigint;
+  let note: RouteState["note"] | null = null;
   try {
     const [member, roles, channel] = await Promise.all([
       discordRequest<{ roles: string[] }>(
@@ -1279,79 +1314,249 @@ async function ensureThread(
       discordRequest<{
         guild_id?: string;
         permission_overwrites?: ChannelOverwrite[];
-      }>("GET", `/channels/${team.channel_id}`, undefined, token),
+      }>("GET", `/channels/${parent}`, undefined, token),
     ]);
     // A channel of another server gets no thread and no member, whatever is stored.
-    if (channel?.guild_id !== guildId) {
-      core.storage.kv.put<RouteState>(stateKey(team.id), {
-        note: "channel",
-        at: now,
-      });
-      return null;
-    }
-    granted = channelPermissions(
-      guildId,
-      botId,
-      member?.roles ?? [],
-      roles ?? [],
-      channel?.permission_overwrites ?? [],
-    );
+    if (channel?.guild_id !== guildId) note = "channel";
+    else if (
+      !hasThreadPermissions(
+        channelPermissions(
+          guildId,
+          botId,
+          member?.roles ?? [],
+          roles ?? [],
+          channel?.permission_overwrites ?? [],
+        ),
+      )
+    )
+      note = "permission";
   } catch (error) {
     if (
-      error instanceof DiscordError &&
-      (error.status === 403 || error.status === 404)
-    ) {
-      core.storage.kv.put<RouteState>(stateKey(team.id), {
-        note: "channel",
-        at: now,
-      });
-      return null;
-    }
-    throw error;
-  }
-  if (!hasThreadPermissions(granted)) {
-    core.storage.kv.put<RouteState>(stateKey(team.id), {
-      note: "permission",
-      at: now,
-    });
-    return null;
-  }
-  const name = `${team.name} C/A`.slice(0, 100);
-  let thread: string | undefined;
-  try {
-    thread = (
-      await discordRequest<{ id: string }>(
-        "POST",
-        `/channels/${team.channel_id}/threads`,
-        {
-          name,
-          type: 12,
-          invitable: false,
-          auto_archive_duration: 10080,
-        },
-        token,
+      !(
+        error instanceof DiscordError &&
+        (error.status === 403 || error.status === 404)
       )
-    )?.id;
-  } catch (error) {
-    if (error instanceof DiscordError && error.status === 403) {
-      core.storage.kv.put<RouteState>(stateKey(team.id), {
+    )
+      throw error;
+    note = "channel";
+  }
+  if (note)
+    core.storage.kv.put<RouteState>(skipKey(teamId, parent), { note, at: now });
+  return note;
+}
+
+/** The thread is gone or is not the bot's: its rows go, and a move in progress has nothing to leave a note in. */
+function forgetThread(core: Core, teamId: string) {
+  const sql = core.storage.sql;
+  sql.exec("DELETE FROM ca_threads WHERE team_id = ?", teamId);
+  sql.exec("DELETE FROM ca_thread_members WHERE team_id = ?", teamId);
+  const move = core.storage.kv.get<Move>(moveKey(teamId));
+  if (move?.old)
+    core.storage.kv.put<Move>(moveKey(teamId), { ...move, old: null });
+}
+
+/**
+ * The team's Captains thread, or null when the DM fallback applies. It lives in the first place
+ * that works: the server's Captains channel, else the team's own channel, else there is none and
+ * DMs carry the work. A thread elsewhere than the best place is moved (see `resumeMove`). Only the
+ * stored thread id is ever used, and only while the bot is the thread's owner: a thread that
+ * merely has the right name, or that someone else made, is never adopted. A missing permission is
+ * remembered, so it is looked at again after an hour or on Check again, never in a loop.
+ */
+async function ensureThread(
+  core: Core,
+  team: TeamRoute,
+  now: number,
+): Promise<string | null> {
+  const { env, league } = core;
+  if (!env || !league) return null;
+  const token = env.DISCORD_BOT_TOKEN;
+  const choices = parentChoices(core, team.id);
+  const stored = core.storage.kv.get<Move>(moveKey(team.id));
+  // A thread not yet made for a place that is no longer usable is not made.
+  if (stored?.step === "create" && !choices.includes(stored.to))
+    core.storage.kv.delete(moveKey(team.id));
+  if (!core.storage.kv.get(moveKey(team.id)) && !choices.length) return null;
+  const existing = threadRow(core, team.id);
+  let info: ThreadInfo | null | undefined;
+  if (existing) {
+    try {
+      info = await discordRequest<ThreadInfo>(
+        "GET",
+        `/channels/${existing}`,
+        undefined,
+        token,
+      );
+      if (
+        info?.owner_id !== env.DISCORD_APPLICATION_ID ||
+        info.guild_id !== league.guildId
+      ) {
+        forgetThread(core, team.id);
+        info = null;
+      }
+    } catch (error) {
+      if (
+        !(error instanceof DiscordError) ||
+        (error.status !== 404 && error.status !== 403)
+      )
+        throw error;
+      forgetThread(core, team.id);
+    }
+  }
+  const move = core.storage.kv.get<Move>(moveKey(team.id));
+  if (move) return resumeMove(core, team, move, now);
+  if (existing && info) {
+    // A thread on Discord always has a parent; one reported without is left where it is.
+    const parent = info.parent_id ?? choices[0] ?? "";
+    core.storage.kv.put(parentKey(team.id), parent);
+    for (const to of betterParents(core, team.id, now, parent))
+      if (!(await checkParent(core, team.id, to, now)))
+        return startMove(
+          core,
+          team,
+          { from: parent, to, old: existing, step: "create" },
+          now,
+        );
+    if (info.thread_metadata?.archived)
+      await discordRequest(
+        "PATCH",
+        `/channels/${existing}`,
+        { archived: false },
+        token,
+      );
+    return existing;
+  }
+  const signature = choices.join();
+  const state = core.storage.kv.get<RouteState>(stateKey(team.id));
+  if (
+    state &&
+    now - state.at < RECHECK &&
+    (state.for === undefined || state.for === signature)
+  )
+    return null;
+  let first: RouteState["note"] | undefined;
+  for (const to of choices) {
+    const skipped = freshSkip(core, team.id, to, now);
+    const note = skipped?.note ?? (await checkParent(core, team.id, to, now));
+    if (!note)
+      return startMove(
+        core,
+        team,
+        { from: null, to, old: null, step: "create" },
+        now,
+      );
+    first ??= note;
+  }
+  if (first)
+    core.storage.kv.put<RouteState>(stateKey(team.id), {
+      note: first,
+      at: now,
+      for: signature,
+    });
+  return null;
+}
+
+/** Begins a move unless another tick got there first: the thread row and the record are read again after the checks' waits. */
+function startMove(core: Core, team: TeamRoute, move: Move, now: number) {
+  const current = core.storage.kv.get<Move>(moveKey(team.id));
+  if (current) return resumeMove(core, team, current, now);
+  const placed = threadRow(core, team.id) ?? null;
+  if (placed !== move.old) return Promise.resolve(placed);
+  core.storage.kv.put(moveKey(team.id), move);
+  return resumeMove(core, team, move, now);
+}
+
+/**
+ * Carries a move through its steps, each saved in `ca-move:<team>` when it is done:
+ * create the new thread; add the Captains and Alternates to it; switch the team to it (the open
+ * alerts and the status cards are posted again there, once); leave a "Moved" post in the old one.
+ * A crash continues from the saved step. The new thread's request is stamped, so a second tick
+ * waits instead of making another.
+ */
+async function resumeMove(
+  core: Core,
+  team: TeamRoute,
+  start: Move,
+  now: number,
+): Promise<string | null> {
+  const token = core.env?.DISCORD_BOT_TOKEN;
+  const kv = core.storage.kv;
+  const sql = core.storage.sql;
+  let move = start;
+  const save = (next: Move) => {
+    move = next;
+    kv.put(moveKey(team.id), next);
+  };
+  if (move.step === "create") {
+    if (move.asked !== undefined && now - move.asked < ASK_WINDOW)
+      throw new Error("The Captains thread is being made");
+    save({ ...move, asked: now });
+    let id: string | undefined;
+    try {
+      id = (
+        await discordRequest<{ id: string }>(
+          "POST",
+          `/channels/${move.to}/threads`,
+          {
+            name: `${team.name} C/A`.slice(0, 100),
+            type: 12,
+            invitable: false,
+            auto_archive_duration: 10080,
+          },
+          token,
+        )
+      )?.id;
+    } catch (error) {
+      if (!(error instanceof DiscordError && error.status === 403)) throw error;
+      kv.delete(moveKey(team.id));
+      kv.put<RouteState>(skipKey(team.id, move.to), {
         note: "permission",
         at: now,
       });
-      return null;
+      return threadRow(core, team.id) ?? null;
     }
-    throw error;
+    if (!id) throw new Error("Discord returned no thread");
+    const thread = id;
+    core.storage.transactionSync(() => {
+      // The members recorded were the old thread's.
+      sql.exec("DELETE FROM ca_thread_members WHERE team_id = ?", team.id);
+      for (const [key] of kv.list({ prefix: `ca-add:${team.id}:` }))
+        kv.delete(key);
+      save({ ...move, thread, step: "members" });
+    });
   }
-  if (!thread) throw new Error("Discord returned no thread");
-  sql.exec(
-    "INSERT OR REPLACE INTO ca_threads (team_id, thread_id, created_at) VALUES (?, ?, ?)",
-    team.id,
-    thread,
-    now,
-  );
-  core.storage.kv.delete(stateKey(team.id));
-  rehome(core, team.id, thread);
-  return thread;
+  const thread = move.thread as string;
+  if (move.step === "members") {
+    await syncMembers(core, team.id, thread, now);
+    save({ ...move, step: "switch" });
+  }
+  if (move.step === "switch") {
+    core.storage.transactionSync(() => {
+      sql.exec(
+        "INSERT OR REPLACE INTO ca_threads (team_id, thread_id, created_at) VALUES (?, ?, ?)",
+        team.id,
+        thread,
+        now,
+      );
+      rehome(core, team.id, thread);
+      kv.put(parentKey(team.id), move.to);
+      kv.delete(stateKey(team.id));
+      save({ ...move, step: "notice" });
+    });
+  }
+  core.storage.transactionSync(() => {
+    if (move.old && move.old !== thread)
+      addPost(
+        core,
+        `camoved:${team.id}:${thread}`,
+        MOVED_POST,
+        move.old,
+        now,
+        now + DAY,
+      );
+    kv.delete(moveKey(team.id));
+  });
+  return threadRow(core, team.id) ?? null;
 }
 
 /**
@@ -1495,9 +1700,24 @@ function pending(core: Core, now: number): Map<string, Work> {
             .toArray()[0]?.team_id;
     if (teamId) of(teamId).failed.push(post.id);
   }
+  const moving = [...core.storage.kv.list({ prefix: "ca-move:" })].map(
+    ([key]) => key.slice("ca-move:".length),
+  );
+  for (const teamId of moving) of(teamId).members = true;
   for (const row of sql
     .exec<{ team_id: string }>("SELECT team_id FROM ca_threads")
     .toArray()) {
+    // A thread with no place to be moved to and no channel to be kept in is left to DMs.
+    if (!parentChoices(core, row.team_id).length) continue;
+    if (
+      betterParents(
+        core,
+        row.team_id,
+        now,
+        core.storage.kv.get<string>(parentKey(row.team_id)),
+      ).length
+    )
+      of(row.team_id).members = true;
     const want = currentCa(core, row.team_id)
       .map((c) => c.discordId)
       .filter(
@@ -1657,6 +1877,10 @@ export async function checkThreadAgain(
   core.storage.kv.put(`ca-check:${teamId}`, now);
   const before = core.storage.kv.get<RouteState>(stateKey(teamId));
   core.storage.kv.delete(stateKey(teamId));
+  // Look at every place and every person again, not only the thread.
+  for (const prefix of [`ca-skip:${teamId}:`, `ca-add:${teamId}:`])
+    for (const [key] of core.storage.kv.list({ prefix }))
+      core.storage.kv.delete(key);
   try {
     await ensureThread(core, team, now);
   } catch {
@@ -1668,6 +1892,15 @@ export async function checkThreadAgain(
     !threadRow(core, teamId)
   )
     core.storage.kv.put(stateKey(teamId), before);
+}
+
+/** Who among the team's Captains and Alternates the thread could not add, by name: they get their alerts by DM, and the team page says so. */
+export function caUnadded(core: Core, teamId: string): string[] {
+  if (!threadRow(core, teamId)) return [];
+  return currentCa(core, teamId)
+    .filter((ca) => core.storage.kv.get(addKey(teamId, ca.discordId)))
+    .map((ca) => ca.name)
+    .sort();
 }
 
 /** Sends what is pending: posts in the Captains thread, DMs where the thread cannot be used. */
@@ -1821,6 +2054,14 @@ export function alertWakes(core: Core, now: number): number[] {
     times.push(failUntil(core, key.slice("ca-fail:".length)) * 1000);
   for (const [, state] of core.storage.kv.list<AddState>({ prefix: "ca-add:" }))
     if (state.n < ADD_TRIES) times.push((state.at + RECHECK) * 1000);
+  // A place that failed its check is looked at again when the hour ends, for a thread that could move there.
+  for (const [key, skip] of core.storage.kv.list<RouteState>({
+    prefix: "ca-skip:",
+  })) {
+    const teamId = key.slice("ca-skip:".length, key.lastIndexOf(":"));
+    if (threadRow(core, teamId) && skip.at + RECHECK > now)
+      times.push((skip.at + RECHECK) * 1000);
+  }
   for (const game of upcoming(core, now)) {
     if (game.status !== "scheduled" || game.card_message === null) continue;
     for (const edge of [72, 48, 12])

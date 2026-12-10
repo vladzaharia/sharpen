@@ -9,7 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { NO_THREAD } from "../src/copy";
+import { CANT_ADD, NO_THREAD } from "../src/copy";
 import type { Team } from "../src/profiles";
 import {
   type Choice,
@@ -32,6 +32,7 @@ import {
   type Suggestion,
   type Link as TeamLink,
   teamProblem,
+  unaddedNames,
   useLinkAction,
 } from "./team-links";
 import {
@@ -230,6 +231,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
       stamp: "",
       posts: 0,
       thread: null,
+      unadded: [],
     };
   const taken = (item: Suggestion) =>
     item.kind === "team-role"
@@ -456,7 +458,9 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                                   problem === "Can't post" ? "error" : "warning"
                                 }
                               >
-                                {problem}
+                                {problem === CANT_ADD
+                                  ? `${CANT_ADD} ${unaddedNames(link)}`
+                                  : problem}
                               </Badge>
                               {problem === "Can't post" && data.manager && (
                                 <Button
@@ -471,35 +475,38 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                                   Check again
                                 </Button>
                               )}
-                              {problem === NO_THREAD && data.manager && (
-                                <>
-                                  {data.reinstallUrl && (
-                                    <ExternalLink
-                                      className="button"
-                                      href={data.reinstallUrl}
+                              {(problem === NO_THREAD ||
+                                problem === CANT_ADD) &&
+                                data.manager && (
+                                  <>
+                                    {problem === NO_THREAD &&
+                                      data.reinstallUrl && (
+                                        <ExternalLink
+                                          className="button"
+                                          href={data.reinstallUrl}
+                                        >
+                                          Reinstall
+                                        </ExternalLink>
+                                      )}
+                                    <Button
+                                      disabled={threadCheck.isPending}
+                                      onClick={() =>
+                                        threadCheck.mutate(
+                                          {
+                                            action: "thread-check",
+                                            teamId: team.id,
+                                          },
+                                          {
+                                            onError: (error) =>
+                                              toast(error.message, "error"),
+                                          },
+                                        )
+                                      }
                                     >
-                                      Reinstall
-                                    </ExternalLink>
-                                  )}
-                                  <Button
-                                    disabled={threadCheck.isPending}
-                                    onClick={() =>
-                                      threadCheck.mutate(
-                                        {
-                                          action: "thread-check",
-                                          teamId: team.id,
-                                        },
-                                        {
-                                          onError: (error) =>
-                                            toast(error.message, "error"),
-                                        },
-                                      )
-                                    }
-                                  >
-                                    Check again
-                                  </Button>
-                                </>
-                              )}
+                                      Check again
+                                    </Button>
+                                  </>
+                                )}
                             </span>
                           ) : null,
                         ]),

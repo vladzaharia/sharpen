@@ -233,7 +233,7 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
-import { caThreadNote, checkThreadAgain } from "./team/alerts";
+import { caThreadNote, caUnadded, checkThreadAgain } from "./team/alerts";
 import { opponentLogoPath } from "./team/card";
 import {
   applyDisciplineAction,
@@ -1020,12 +1020,13 @@ export class Workshop extends DurableObject<Env> {
     );
     const on = this.enabledModules().has("team");
     const core = { storage: this.ctx.storage };
-    // Why a team has no Captains thread, for the No thread badge; none while Teams is off.
+    // Why a team has no Captains thread, and who it could not add, for the badges; none while Teams is off.
     return {
       ...result,
       links: result.links.map((link) => ({
         ...link,
         thread: on ? (caThreadNote(core, link.id) ?? null) : null,
+        unadded: on ? caUnadded(core, link.id) : [],
       })),
     };
   }
