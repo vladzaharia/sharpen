@@ -185,6 +185,15 @@ try {
                 json: { error: "Teams are off." },
               }),
       );
+      // The games read shares the overview's prefix, so it has its own answer.
+      await page.route(`${origin}/api/team/overview-games**`, (r) =>
+        who.manager && enabledModules.includes("team")
+          ? r.fulfill({ json: { today: "2026-01-01", teams: [], games: [] } })
+          : r.fulfill({
+              status: 403,
+              json: { error: "Only a manager can see this." },
+            }),
+      );
       await page.route(`${origin}/api/label?*`, (r) =>
         r.fulfill({ json: { guildId: guild } }),
       );
@@ -278,7 +287,10 @@ try {
     await scenario("manager-home", "manager", ALL, async ({ page }) => {
       await page.goto(`${origin}/profile?guild=${guild}`);
       await page.locator(".brand").first().dispatchEvent("click");
-      await page.waitForURL((url) => url.pathname === "/games");
+      await page.waitForURL((url) => url.pathname === "/");
+      await page
+        .getByRole("heading", { name: "Overview", exact: true })
+        .waitFor();
     });
     await scenario(
       "manager-home-teams-off",

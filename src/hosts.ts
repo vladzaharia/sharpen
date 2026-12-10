@@ -90,7 +90,7 @@ const HOST_ROOT: Partial<Record<HostRole, string>> = {
   home: "/apps",
   admin: "/dashboard",
   gameday: "/apps/gameday",
-  player: "/profile",
+  player: "/apps/player",
   sharpening: "/apps/sharpening",
 };
 
@@ -118,7 +118,8 @@ export function ownerOf(full: string): HostRole {
   if (/^\/apps\/gameday(?:\/|$)/.test(path)) return "gameday";
   if (/^\/apps\/sharpening(?:\/|$)/.test(path) || /^\/s\//i.test(path))
     return "sharpening";
-  if (path === "/profile") return "player";
+  if (/^\/apps\/player(?:\/|$)/.test(path) || path === "/profile")
+    return "player";
   if (path === "/apps") return "home";
   if (path === "/signin") return "auth";
   if (path === "/go") return "go";
@@ -161,7 +162,17 @@ export function publicUrl(
   if (!hosts.has(role)) return `${originOf(origin, "apex")}${full}`;
   const root = HOST_ROOT[role];
   const local = root && path === root ? "/" : path;
-  return `${originOf(origin, role)}${role === "gameday" && local !== "/" ? path.slice(root?.length ?? 0) : local}${rest}`;
+  // Only a game id drops the app's prefix; any other sub-path keeps its internal form, which `internalPath` reads as it is.
+  const sub = root ? path.slice(root.length) : "";
+  const shown = role === "gameday" && GAME_ID.test(sub) ? sub : local;
+  return `${originOf(origin, role)}${shown}${rest}`;
+}
+
+/** An app's old path on the apex (`/apps/<app>/...`): the role that owns it once it serves pages, else null. */
+export function legacyAppRole(path: string): HostRole | null {
+  if (!pathOnly(path).startsWith("/apps/")) return null;
+  const role = ownerOf(path);
+  return role === "apex" ? null : role;
 }
 
 /** Where a person signs in and comes back from: the auth host's page, or /signin where one origin serves everything. `next` is already a checked path; `server` is a validated guild id and signature, so the sign-in page keeps the server's brand. */
