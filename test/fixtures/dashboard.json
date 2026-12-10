@@ -23,7 +23,7 @@
       "quietStart": "22:00",
       "quietEnd": "08:00",
       "fetchScope": "full",
-      "alertsChannelId": null,
+      "alertsChannelId": "",
       "autoRollover": false
     }
   },

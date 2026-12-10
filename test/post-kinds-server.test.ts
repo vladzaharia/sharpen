@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { PostKind } from "../src/core/module";
 import { richMessage, webUrl } from "../src/discord-layout";
 import { signServer } from "../src/server-link";
-import { guildId, namespace } from "./helpers";
+import { guildId, namespace, verifyPosted } from "./helpers";
 import { outbound } from "./setup";
 
 type Probe = {
@@ -53,6 +53,7 @@ const linksOf = async (name: string) => {
           kind,
           Date.now() + 600000,
         );
+        verifyPosted(state.storage);
         const post = state.storage.sql
           .exec("SELECT * FROM posts WHERE id = ?", `probe:${kind}`)
           .toArray()[0];

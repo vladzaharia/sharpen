@@ -40,11 +40,16 @@ const submit = (custom: string, fields: Record<string, string | string[]>) =>
 describe("shared Discord and web controls", () => {
   it("routes sessions to the configured announcement channel and honors a per-session override", async () => {
     const destination = nextId();
-    await workshop().mutate(admin, guildId, {
-      requestId: crypto.randomUUID(),
-      action: "settings",
-      settings: { announcementChannelId: destination },
-    });
+    await workshop().mutate(
+      admin,
+      guildId,
+      {
+        requestId: crypto.randomUUID(),
+        action: "settings",
+        settings: { announcementChannelId: destination },
+      },
+      [destination],
+    );
     const first = creation();
     expect(await workshop().handle(first)).toMatchObject({
       type: 5,

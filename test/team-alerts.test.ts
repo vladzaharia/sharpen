@@ -14,6 +14,7 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { recordVerified } from "../src/core/slots";
 import { textEmoji } from "../src/emojis";
 import { signServer } from "../src/server-link";
 import {
@@ -77,8 +78,8 @@ beforeEach(() => {
 });
 
 /** Team t1 with a confirmed channel, a Captain (Kim), an Alternate (Raj) and a player (Pat). */
-const seed = (options: { channel?: boolean } = {}) =>
-  inServer((_, sql) => {
+const seed = (options: { channel?: boolean; verified?: boolean } = {}) =>
+  inServer((core, sql) => {
     sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
     sql.exec(
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
@@ -89,6 +90,7 @@ const seed = (options: { channel?: boolean } = {}) =>
         "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
         channel,
       );
+    if (options.verified !== false) recordVerified(core.storage, [channel]);
     for (const [id, name, discord, roles] of [
       ["kim", "Kim", kim, [role, captainRole]],
       ["raj", "Raj", raj, [role, alternateRole]],
@@ -186,6 +188,7 @@ type Behaviour = {
   archived?: boolean;
   active?: { id: string; parent_id: string; name: string; type: number }[];
   postStatus?: number;
+  channelGuild?: string;
 };
 let behaviour: Behaviour = {};
 const discord = (next: Behaviour = {}) => {
@@ -206,12 +209,16 @@ const discord = (next: Behaviour = {}) => {
         { id: guildId, permissions: String(behaviour.permissions ?? NEEDED) },
       ]);
     if (method === "GET" && target === `/channels/${channel}`)
-      return Response.json({ permission_overwrites: [] });
+      return Response.json({
+        guild_id: behaviour.channelGuild ?? guildId,
+        permission_overwrites: [],
+      });
     if (method === "GET" && target === `/channels/${thread}`)
       return behaviour.threadStatus
         ? new Response("{}", { status: behaviour.threadStatus })
         : Response.json({
             id: thread,
+            guild_id: guildId,
             owner_id: behaviour.threadOwner ?? env.DISCORD_APPLICATION_ID,
             thread_metadata: { archived: behaviour.archived ?? false },
           });
@@ -269,7 +276,12 @@ const alerts = () =>
       .toArray(),
   );
 const alarm = async () => {
-  await inServer((core) => core.storage.setAlarm(Date.now()));
+  await inServer((core) => {
+    // The Captains thread is a channel the loop already checked.
+    const known = core.storage.kv.get<string[]>("slot-verified") ?? [];
+    core.storage.kv.put("slot-verified", [...new Set([...known, thread])]);
+    return core.storage.setAlarm(Date.now());
+  });
   await runDurableObjectAlarm(workshop());
 };
 const dispatch = () => inServer((core) => dispatchAlerts(core, nowSeconds()));
@@ -577,6 +589,40 @@ describe("the Captains thread", () => {
     return { g, id };
   };
 
+  it("creates no thread under a stored team channel that was never verified", async () => {
+    await seed({ verified: false });
+    await raiseOne();
+    discord();
+    await dispatch();
+    expect(path(`/channels/${channel}/threads`, "POST")).toEqual([]);
+  });
+
+  const noThreadWrites = () => {
+    expect(path(`/channels/${channel}/threads`, "POST")).toEqual([]);
+    expect(path("/thread-members/")).toEqual([]);
+    expect(path("", "PATCH")).toEqual([]);
+  };
+
+  it("makes no thread, adds no one and patches nothing in a team channel not yet verified, for a due alert and Check again; Captains get DMs", async () => {
+    await seed({ verified: false });
+    const { id } = await raiseOne();
+    discord();
+    await dispatch();
+    await inServer((core) => checkThreadAgain(core, "t1", nowSeconds()));
+    noThreadWrites();
+    expect((await notices()).map((n) => n.id)).toContain(`ca:${id}:${kim}`);
+  });
+
+  it("makes no thread and adds no one when Discord says the stored channel is in another server", async () => {
+    await seed();
+    const { id } = await raiseOne();
+    discord({ channelGuild: "100000000000000999" });
+    await dispatch();
+    await inServer((core) => checkThreadAgain(core, "t1", nowSeconds() + 3600));
+    noThreadWrites();
+    expect((await notices()).map((n) => n.id)).toContain(`ca:${id}:${kim}`);
+  });
+
   it("creates one private thread, adds the Captain and the Alternate, and posts into it", async () => {
     await seed();
     const { id, g } = await raiseOne();
@@ -709,10 +755,11 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel}`)
-        return Response.json({ permission_overwrites: [] });
+        return Response.json({ guild_id: guildId, permission_overwrites: [] });
       if (target === `/channels/${thread}`)
         return Response.json({
           id: thread,
+          guild_id: guildId,
           owner_id: env.DISCORD_APPLICATION_ID,
           thread_metadata: { archived: false },
         });
@@ -756,6 +803,7 @@ describe("the Captains thread", () => {
       if (method === "DELETE") return new Response("{}", { status: 403 });
       return Response.json({
         id: thread,
+        guild_id: guildId,
         owner_id: env.DISCORD_APPLICATION_ID,
         thread_metadata: { archived: false },
       });
@@ -771,7 +819,7 @@ describe("the Captains thread", () => {
     const channel2 = "100000000000000004";
     const thread2 = "200000000000000002";
     const role2 = "100000000000000032";
-    await inServer((_, sql) => {
+    await inServer((core, sql) => {
       sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
       sql.exec(
         "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t2', ?, 'test', 0)",
@@ -781,6 +829,7 @@ describe("the Captains thread", () => {
         "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't2'",
         channel2,
       );
+      recordVerified(core.storage, [channel2]);
       sql.exec("INSERT INTO people (id, name) VALUES ('zed', 'Zed')");
       sql.exec(
         "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000064', 'zed', ?)",
@@ -824,7 +873,7 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel2}`)
-        return Response.json({ permission_overwrites: [] });
+        return Response.json({ guild_id: guildId, permission_overwrites: [] });
       if (target === `/channels/${channel2}/threads`)
         return Response.json({ id: thread2 });
       return new Response(null, { status: 204 });
@@ -856,7 +905,7 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel}`)
-        return Response.json({ permission_overwrites: [] });
+        return Response.json({ guild_id: guildId, permission_overwrites: [] });
       if (target.endsWith("/threads/active"))
         return Response.json({ threads: [] });
       if (target === `/channels/${channel}/threads`)
@@ -952,7 +1001,7 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel}`)
-        return Response.json({ permission_overwrites: [] });
+        return Response.json({ guild_id: guildId, permission_overwrites: [] });
       if (target.endsWith("/threads/active"))
         return Response.json({ threads: [] });
       if (target === `/channels/${channel}/threads`)

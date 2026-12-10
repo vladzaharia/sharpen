@@ -1,5 +1,6 @@
 import type { Core, Post, PostKind } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
+import { teamChannel } from "../core/slots";
 import type { AllowedMentions } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
@@ -84,7 +85,6 @@ export function candidates(core: Core, now: number): Candidate[] {
   return core.storage.sql
     .exec<Candidate>(
       `SELECT g.id, g.team_id, g.starts_at,
-         CASE WHEN t.channel_id IS NOT NULL AND t.channel_confirmed_at IS NOT NULL AND t.channel_conflict IS NULL THEN t.channel_id END AS channel_id,
          EXISTS (SELECT 1 FROM posts WHERE posts.id = 'game:' || g.id || ':card') AS planned
        FROM games g JOIN teams t ON t.id = g.team_id
        WHERE g.status = 'scheduled' AND g.archived_at IS NULL AND g.time_issue IS NULL
@@ -92,7 +92,11 @@ export function candidates(core: Core, now: number): Candidate[] {
          AND ${SEASON_STARTED}`,
       now,
     )
-    .toArray();
+    .toArray()
+    .map((game) => ({
+      ...game,
+      channel_id: teamChannel(core, game.team_id) || null,
+    }));
 }
 
 /** The end of the team's previous game that is not called off, the planner's rule. */

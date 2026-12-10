@@ -2,6 +2,7 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
+import { recordVerified } from "../src/core/slots";
 import { Profiles } from "../src/profiles";
 import type { Actor } from "../src/settings";
 import type { FeedStatus, LeagueFeed } from "../src/team/league/feed";
@@ -131,7 +132,7 @@ function inServer<T>(run: (ctx: Ctx) => Promise<T> | T): Promise<T> {
     >;
     const port: LeaguePort = { guildId: "g", fetch: "full", feed: () => feed };
     const core: Core = { storage: state.storage, league: port };
-    const settings = (team: Record<string, unknown> = {}) =>
+    const settings = (team: Record<string, unknown> = {}) => {
       state.storage.kv.put("settings", {
         timeZone: "America/Los_Angeles",
         team: {
@@ -140,6 +141,8 @@ function inServer<T>(run: (ctx: Ctx) => Promise<T> | T): Promise<T> {
           ...team,
         },
       });
+      recordVerified(state.storage, [CHANNEL, "100000000000000888"]);
+    };
     settings();
     sql.exec(
       "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', ?, 'auto')",
