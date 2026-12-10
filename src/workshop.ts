@@ -354,6 +354,7 @@ import {
   gameSettings,
   saveGameSettings,
 } from "./team/settings";
+import { runTeamSweeps, teamWake } from "./team/sweeps";
 import {
   acceptSuggestions,
   type ChannelState,
@@ -6986,6 +6987,11 @@ export class Workshop extends DurableObject<Env> {
         async () =>
           this.ctx.storage.transactionSync(() => this.fulfilRequests()),
       );
+    // Before delivery, so a sub ask's DM queued now goes out in this pass.
+    if (enabled.has("team"))
+      await runModuleStep(this.ctx.storage, "team", "sweeps", async () =>
+        runTeamSweeps(this.leagueCore(), Math.floor(Date.now() / 1000)),
+      );
     await this.deliverNotices();
     // Module ticks come after every sharpening step; a throwing one is isolated and backed off.
     for (const module of this.modules)
@@ -7586,6 +7592,10 @@ export class Workshop extends DurableObject<Env> {
       if (enabled.has(module.id))
         for (const time of moduleWake(this.ctx.storage, module))
           times.push(Math.max(now + 100, time));
+    // An overdue sweep is one that failed and is backed off; retry it after a minute, not in a spin.
+    const sweep = enabled.has("team") ? teamWake(this.ctx.storage.sql) : null;
+    if (sweep !== null)
+      times.push(sweep * 1000 > now ? sweep * 1000 : now + 60_000);
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
         `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
