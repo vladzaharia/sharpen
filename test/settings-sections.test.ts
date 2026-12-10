@@ -404,7 +404,7 @@ describe("one set of rules", () => {
             `${who.id} ${section.id}.${field.id}: ${answer}`,
           ).toBe(visible && mayEdit(field.editor, access));
         }
-  }, 60_000);
+  });
 });
 
 describe("what a rank sees", () => {
