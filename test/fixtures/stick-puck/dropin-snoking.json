@@ -1,0 +1,574 @@
+{
+ "events": [
+  {
+   "id": "475172",
+   "attributes": {
+    "resource_id": 13,
+    "event_type_id": "9",
+    "start": "2026-12-10T15:30:00",
+    "end": "2026-12-10T16:45:00",
+    "start_gmt": "2026-12-10T23:30:00",
+    "hteam_id": 26127,
+    "register_capacity": 20,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "475187",
+   "attributes": {
+    "resource_id": 13,
+    "event_type_id": "9",
+    "start": "2026-12-10T15:30:00",
+    "end": "2026-12-10T16:45:00",
+    "start_gmt": "2026-12-10T23:30:00",
+    "hteam_id": 26125,
+    "register_capacity": 2,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "475420",
+   "attributes": {
+    "resource_id": 12,
+    "event_type_id": "9",
+    "start": "2026-12-11T10:15:00",
+    "end": "2026-12-11T11:30:00",
+    "start_gmt": "2026-12-11T18:15:00",
+    "hteam_id": 26144,
+    "register_capacity": 18,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "475278",
+   "attributes": {
+    "resource_id": 1,
+    "event_type_id": "9",
+    "start": "2026-12-11T11:30:00",
+    "end": "2026-12-11T13:00:00",
+    "start_gmt": "2026-12-11T19:30:00",
+    "hteam_id": 26133,
+    "register_capacity": 18,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "475449",
+   "attributes": {
+    "resource_id": 11,
+    "event_type_id": "9",
+    "start": "2026-12-11T21:45:00",
+    "end": "2026-12-11T23:00:00",
+    "start_gmt": "2026-12-12T05:45:00",
+    "hteam_id": 26143,
+    "register_capacity": 20,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "475464",
+   "attributes": {
+    "resource_id": 11,
+    "event_type_id": "9",
+    "start": "2026-12-11T21:45:00",
+    "end": "2026-12-11T23:00:00",
+    "start_gmt": "2026-12-12T05:45:00",
+    "hteam_id": 26142,
+    "register_capacity": 2,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "475494",
+   "attributes": {
+    "resource_id": 11,
+    "event_type_id": "9",
+    "start": "2026-12-12T06:00:00",
+    "end": "2026-12-12T07:15:00",
+    "start_gmt": "2026-12-12T14:00:00",
+    "hteam_id": 26139,
+    "register_capacity": 20,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "475509",
+   "attributes": {
+    "resource_id": 11,
+    "event_type_id": "9",
+    "start": "2026-12-12T06:00:00",
+    "end": "2026-12-12T07:15:00",
+    "start_gmt": "2026-12-12T14:00:00",
+    "hteam_id": 26138,
+    "register_capacity": 2,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "498662",
+   "attributes": {
+    "resource_id": 67,
+    "event_type_id": "9",
+    "start": "2026-12-13T17:50:00",
+    "end": "2026-12-13T23:00:00",
+    "start_gmt": "2026-12-14T01:50:00",
+    "hteam_id": 26303,
+    "register_capacity": 0,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "526079",
+   "attributes": {
+    "resource_id": 11,
+    "event_type_id": "9",
+    "start": "2026-12-22T20:15:00",
+    "end": "2026-12-22T21:15:00",
+    "start_gmt": "2026-12-23T04:15:00",
+    "hteam_id": 26141,
+    "register_capacity": 20,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "526080",
+   "attributes": {
+    "resource_id": 11,
+    "event_type_id": "9",
+    "start": "2026-12-22T20:15:00",
+    "end": "2026-12-22T21:15:00",
+    "start_gmt": "2026-12-23T04:15:00",
+    "hteam_id": 26140,
+    "register_capacity": 2,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  }
+ ],
+ "included": [
+  {
+   "type": "teams",
+   "id": "26127",
+   "attributes": {
+    "name": "Skater - SOG 45+ (Invite Only) - Thu 3:30pm",
+    "facility_id": 3,
+    "is_private": false,
+    "product_id": 934,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "resources",
+   "id": "13",
+   "attributes": {
+    "name": "Rink A",
+    "facility_id": 3
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "475172",
+   "attributes": {
+    "registered_count": 20,
+    "remaining_registration_slots": 0,
+    "open_slots": 0,
+    "composite_capacity": 20,
+    "registration_status": "full",
+    "start_date": "2026-12-10T15:30:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "934",
+   "attributes": {
+    "name": "SOG Drop-In Hockey (Skater)",
+    "price": 25
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26125",
+   "attributes": {
+    "name": "Goalie - SOG 45+ (Invite Only) - Thu 3:30pm",
+    "facility_id": 3,
+    "is_private": false,
+    "product_id": 1100,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "475187",
+   "attributes": {
+    "registered_count": 1,
+    "remaining_registration_slots": 1,
+    "open_slots": 1,
+    "composite_capacity": 2,
+    "registration_status": "open",
+    "start_date": "2026-12-10T15:30:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "1100",
+   "attributes": {
+    "name": "SOG Drop-In Hockey (Goalie)",
+    "price": 0
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26144",
+   "attributes": {
+    "name": "MH's Chill Drop-In",
+    "facility_id": 2,
+    "is_private": false,
+    "product_id": 1116,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "resources",
+   "id": "12",
+   "attributes": {
+    "name": "Renton Small Ice ",
+    "facility_id": 2
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "475420",
+   "attributes": {
+    "registered_count": 15,
+    "remaining_registration_slots": 3,
+    "open_slots": 3,
+    "composite_capacity": 18,
+    "registration_status": "open",
+    "start_date": "2026-12-11T10:15:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "1116",
+   "attributes": {
+    "name": "MH's Chill Drop-In",
+    "price": 20
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26133",
+   "attributes": {
+    "name": "Skater - Adult (18+) Lunch Hockey",
+    "facility_id": 1,
+    "is_private": false,
+    "product_id": 935,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "resources",
+   "id": "1",
+   "attributes": {
+    "name": "Kirkland Ice",
+    "facility_id": 1
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "475278",
+   "attributes": {
+    "registered_count": 2,
+    "remaining_registration_slots": 16,
+    "open_slots": 16,
+    "composite_capacity": 18,
+    "registration_status": "open",
+    "start_date": "2026-12-11T11:30:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "935",
+   "attributes": {
+    "name": "Lunch Hockey (Skater)",
+    "price": 25
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26143",
+   "attributes": {
+    "name": "Skater - SKAHL Beginner Drop-In",
+    "facility_id": 2,
+    "is_private": false,
+    "product_id": 939,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "resources",
+   "id": "11",
+   "attributes": {
+    "name": "Renton Large Ice",
+    "facility_id": 2
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "475449",
+   "attributes": {
+    "registered_count": 20,
+    "remaining_registration_slots": 0,
+    "open_slots": 0,
+    "composite_capacity": 20,
+    "registration_status": "full",
+    "start_date": "2026-12-11T21:45:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "939",
+   "attributes": {
+    "name": "SKAHL Beginner Drop-In (Skater)",
+    "price": 25
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26142",
+   "attributes": {
+    "name": "Goalie - SKAHL Beginner Drop-In",
+    "facility_id": 2,
+    "is_private": false,
+    "product_id": 940,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "475464",
+   "attributes": {
+    "registered_count": 2,
+    "remaining_registration_slots": 0,
+    "open_slots": 0,
+    "composite_capacity": 2,
+    "registration_status": "full",
+    "start_date": "2026-12-11T21:45:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "940",
+   "attributes": {
+    "name": "SKAHL Beginner Drop-In (Goalie)",
+    "price": 0
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26139",
+   "attributes": {
+    "name": "Skater - Adult Weekend Drop-In",
+    "facility_id": 2,
+    "is_private": false,
+    "product_id": 938,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "475494",
+   "attributes": {
+    "registered_count": 11,
+    "remaining_registration_slots": 9,
+    "open_slots": 9,
+    "composite_capacity": 20,
+    "registration_status": "open",
+    "start_date": "2026-12-12T06:00:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "938",
+   "attributes": {
+    "name": "Adult Weekend Drop-In Hockey (Skater)",
+    "price": 25
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26138",
+   "attributes": {
+    "name": "Goalie - Adult Weekend Drop-In",
+    "facility_id": 2,
+    "is_private": false,
+    "product_id": 1096,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "475509",
+   "attributes": {
+    "registered_count": 1,
+    "remaining_registration_slots": 1,
+    "open_slots": 1,
+    "composite_capacity": 2,
+    "registration_status": "open",
+    "start_date": "2026-12-12T06:00:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "1096",
+   "attributes": {
+    "name": "Adult Weekend Drop-In Hockey (Goalie)",
+    "price": 0
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26303",
+   "attributes": {
+    "name": "BEHL Sub Goalie Registration",
+    "facility_id": 1,
+    "is_private": false,
+    "product_id": 1057,
+    "team_type": "h",
+    "is_registration_open": false
+   }
+  },
+  {
+   "type": "resources",
+   "id": "67",
+   "attributes": {
+    "name": "Registrations",
+    "facility_id": 1
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "498662",
+   "attributes": {
+    "registered_count": 0,
+    "remaining_registration_slots": -1,
+    "open_slots": -1,
+    "composite_capacity": 0,
+    "registration_status": "closed",
+    "start_date": "2026-12-13T17:50:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "1057",
+   "attributes": {
+    "name": "Adult - Individual Goalie Fee",
+    "price": 0
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26141",
+   "attributes": {
+    "name": "DBHL Skater",
+    "facility_id": 2,
+    "is_private": false,
+    "product_id": 1103,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "526079",
+   "attributes": {
+    "registered_count": 10,
+    "remaining_registration_slots": 10,
+    "open_slots": 10,
+    "composite_capacity": 20,
+    "registration_status": "open",
+    "start_date": "2026-12-22T20:15:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "1103",
+   "attributes": {
+    "name": "DBHL Scrimmage (Skater)",
+    "price": 25
+   }
+  },
+  {
+   "type": "teams",
+   "id": "26140",
+   "attributes": {
+    "name": "DBHL Goalie",
+    "facility_id": 2,
+    "is_private": false,
+    "product_id": 1101,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "526080",
+   "attributes": {
+    "registered_count": 0,
+    "remaining_registration_slots": 2,
+    "open_slots": 2,
+    "composite_capacity": 2,
+    "registration_status": "open",
+    "start_date": "2026-12-22T20:15:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "1101",
+   "attributes": {
+    "name": "DBHL Scrimmage (Goalie)",
+    "price": 0
+   }
+  }
+ ]
+}
