@@ -1,8 +1,6 @@
-import { answersFor } from "./availability";
 import { teamMemberIds } from "./card";
 import { todayIn } from "./discipline";
-import { readableTeams, type Who } from "./games";
-import { readRoster } from "./roster";
+import { failedGamePosts, readableTeams, type Who } from "./games";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -48,15 +46,32 @@ export function overviewGames(sql: Sql, who: Who, now: number, zone: string) {
         .toArray()
     : [];
   const failed = new Set(
-    rows.length
-      ? sql
-          .exec<{ id: string }>(
-            "SELECT DISTINCT substr(id, 6, 36) AS id FROM posts WHERE module = 'team' AND id LIKE 'game:%' AND message_id IS NULL AND active = 1 AND attempts > 0",
-          )
-          .toArray()
-          .map((row) => row.id)
-      : [],
+    rows.length ? failedGamePosts(sql).map((row) => row.id) : [],
   );
+  // One read each for every game's answers and lineup state, in the same Durable Object turn.
+  const marks = rows.map(() => "?").join(",");
+  const gameIds = rows.map((row) => row.id);
+  const answers = new Map<string, { person_id: string; status: string }[]>();
+  const lineups = new Map<string, "draft" | "published">();
+  if (rows.length) {
+    for (const answer of sql
+      .exec<{ game_id: string; person_id: string; status: string }>(
+        `SELECT game_id, person_id, status FROM availability WHERE game_id IN (${marks}) AND reconfirm = 0`,
+        ...gameIds,
+      )
+      .toArray())
+      answers.set(answer.game_id, [
+        ...(answers.get(answer.game_id) ?? []),
+        answer,
+      ]);
+    for (const roster of sql
+      .exec<{ game_id: string; state: "draft" | "published" }>(
+        `SELECT game_id, state FROM rosters WHERE game_id IN (${marks})`,
+        ...gameIds,
+      )
+      .toArray())
+      lineups.set(roster.game_id, roster.state);
+  }
   const members = new Map(
     teams.map((team) => [team.id, teamMemberIds(sql, team.id)]),
   );
@@ -68,10 +83,10 @@ export function overviewGames(sql: Sql, who: Who, now: number, zone: string) {
       logo: team.logo_emoji_id,
     })),
     games: rows.map((row) => {
-      const answers = answersFor(sql, row.id);
-      const answered = new Set(answers.map((answer) => answer.person_id));
+      const given = answers.get(row.id) ?? [];
+      const answered = new Set(given.map((answer) => answer.person_id));
       const count = (status: string) =>
-        answers.filter((answer) => answer.status === status).length;
+        given.filter((answer) => answer.status === status).length;
       return {
         id: row.id,
         teamId: row.team_id,
@@ -91,7 +106,7 @@ export function overviewGames(sql: Sql, who: Who, now: number, zone: string) {
             (id) => !answered.has(id),
           ).length,
         },
-        lineup: readRoster(sql, row.id)?.state ?? null,
+        lineup: lineups.get(row.id) ?? null,
         postFailed: failed.has(row.id),
       };
     }),

@@ -35,11 +35,11 @@ const html = (data: ManagerSettings) =>
   renderToStaticMarkup(<ModulesSection data={data} />);
 
 describe("module switches", () => {
-  it("says what turning a module on brings back, only beside an off switch", () => {
+  it("puts what a switch changes in the confirmation, not beside the row", () => {
     const out = html(settings(["team", "sharpening"]));
-    expect(out).toContain(MODULE_ON_EFFECT["stick-puck"]);
-    expect(out).not.toContain(MODULE_ON_EFFECT.team);
-    expect(out).not.toContain(MODULE_ON_EFFECT.sharpening);
+    for (const text of Object.values(MODULE_ON_EFFECT))
+      expect(out).not.toContain(text);
+    expect(Object.values(MODULE_ON_EFFECT).join(" ")).not.toContain("again");
   });
 
   it("announces unavailable Teams above the panel, not inside it", () => {

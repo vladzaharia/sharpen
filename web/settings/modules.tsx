@@ -61,7 +61,6 @@ export function ModuleSwitches({ data }: { data: ManagerSettings }) {
             <div className="record" key={module.id}>
               <div className="record-label">
                 <strong>{module.name}</strong>
-                {!moduleIsOn && <span>{MODULE_ON_EFFECT[module.id]}</span>}
               </div>
               <Button
                 variant={moduleIsOn ? "secondary" : "primary"}

@@ -434,9 +434,26 @@ try {
           .getByRole("option", { name: "Night Owls", exact: true })
           .click();
         await page.waitForURL((url) => url.searchParams.get("team") === "t2");
-        await page.getByRole("link", { name: "Sessions", exact: true }).click();
+        // The Overview's own links keep the team; a page that does not use it neither carries it nor shows the control.
+        await page.getByRole("link", { name: "Overview", exact: true }).click();
         await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+        await page.getByRole("link", { name: "Sessions", exact: true }).click();
+        await page.waitForURL(
+          (url) =>
+            url.pathname === "/sessions" && !url.searchParams.has("team"),
+        );
+        assert.equal(
+          await teamControl.count(),
+          0,
+          `${name}: no team control on Sessions`,
+        );
         await page.locator("a.brand").click();
+        await page.waitForURL((url) => url.pathname === "/");
+        await teamControl.waitFor();
+        await teamControl.click();
+        await page
+          .getByRole("option", { name: "Night Owls", exact: true })
+          .click();
         await page.waitForURL((url) => url.searchParams.get("team") === "t2");
         await teamControl.click();
         await page
@@ -449,7 +466,16 @@ try {
           .waitFor();
       }
     }
-    if (compact) await more.tap();
+    if (compact) {
+      assert.equal(
+        await page
+          .getByRole("combobox", { name: "Server", exact: true })
+          .count(),
+        0,
+        `${name}: the Server picker is in More, not on the phone page`,
+      );
+      await more.tap();
+    }
     const serverPicker = page.getByRole("combobox", {
       name: "Server",
       exact: true,

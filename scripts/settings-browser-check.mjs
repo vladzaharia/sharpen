@@ -75,6 +75,7 @@ try {
   for (const [size, width, height] of [
     ["phone", 390, 844],
     ["tablet", 820, 1180],
+    ["laptop", 1280, 900],
     ["desktop", 1440, 900],
   ]) {
     if (process.env.SETTINGS_SIZE && process.env.SETTINGS_SIZE !== size)

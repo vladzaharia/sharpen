@@ -246,16 +246,16 @@ export const OPEN_SHARPEN = "Open Sharpen";
 export const SERVER_PAUSED_OPEN = OPEN_SHARPEN;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
-/** What a module switch changes for people, beside the switch in both directions. */
+/** What a module switch changes for people, said in the confirmation where they choose. */
 export const MODULE_OFF_EFFECT = {
   team: "Cards, reminders and alerts stop. Posted messages stay.",
   sharpening: "Session posts, requests and DMs stop. Bookings stay.",
   "stick-puck": "Weekly posts and Going stop. Posted messages stay.",
 } as const;
 export const MODULE_ON_EFFECT = {
-  team: "Cards, reminders and alerts start again.",
-  sharpening: "Session posts, requests and DMs start again.",
-  "stick-puck": "Weekly posts and Going start again.",
+  team: "Cards, reminders and alerts start.",
+  sharpening: "Session posts, requests and DMs start.",
+  "stick-puck": "Weekly posts and Going start.",
 } as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
