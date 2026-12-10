@@ -3808,7 +3808,7 @@
     padding: 0;
     list-style: none;
   }
-  .player-row {
+  .player-list .player-row {
     display: grid;
     grid-template-columns: 1.1rem 32px minmax(0, 1fr) minmax(0, 1.5fr) 8rem;
     align-items: center;
@@ -3818,12 +3818,12 @@
     padding: var(--space-sm);
     border-block-start: 1px solid var(--line);
   }
-  .player-row,
+  .player-list .player-row,
   .player-league {
     justify-content: flex-start;
     text-align: start;
   }
-  .player-row {
+  .player-list .player-row {
     position: relative;
   }
   /* The name opens the row, and so does everything to the right of the checkbox. */
@@ -3837,7 +3837,7 @@
   .selection-bar > input:focus-visible {
     outline-offset: 2px;
   }
-  .player-row:first-child {
+  .player-list .player-row:first-child {
     border-block-start: 0;
   }
   .player-list--team .player-row {
@@ -3911,7 +3911,7 @@
     }
   }
   @media (max-width: 960px) {
-    .player-row,
+    .player-list .player-row,
     .player-list--team .player-row,
     .player-list--ranked .player-row,
     .player-list--team.player-list--ranked .player-row {
