@@ -184,8 +184,9 @@ export async function run(h, size) {
   {
     const t = await open(size);
     await t.page.goto(url());
-    await t.page.getByRole("link", { name: /Wolves/ }).waitFor();
+    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.equal(await t.page.locator(".gd-team-chip").count(), 0);
+    assert.equal(await t.page.locator(".gd-chooser").count(), 0);
     await t.context.close();
   }
   {
@@ -202,23 +203,21 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(url());
-    const chip = t.page.getByRole("button", { name: "Team: Blue Team" });
-    await chip.waitFor();
-    assert.equal(await t.page.locator(".gd-game-row").count(), 1);
+    const choice = (name) => t.page.locator(".gd-choice", { hasText: name });
+    await choice("Blue Team").waitFor();
+    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     await noOverflow(t, "team switch");
     await shot(t, "team-blue");
-    await chip.click();
-    await t.page.getByRole("dialog", { name: "Team" }).waitFor();
-    assert.equal(await t.page.getByRole("radio").count(), 2);
-    await shot(t, "team-sheet");
-    await t.page.getByRole("radio", { name: /Red Team/ }).click();
-    await t.page.getByRole("button", { name: "Team: Red Team" }).waitFor();
+    await choice("Red Team").click();
     assert.match(t.page.url(), /team=t2/);
-    await t.page.getByRole("link", { name: /Hawks/ }).waitFor();
-    assert.equal(await t.page.locator(".gd-game-row").count(), 1);
+    await t.page.getByText("Hawks", { exact: true }).waitFor();
     await shot(t, "team-red");
     await t.page.goto(url());
-    await t.page.getByRole("button", { name: "Team: Red Team" }).waitFor();
+    assert.equal(
+      await choice("Red Team").getAttribute("aria-pressed"),
+      "true",
+      "the pick is remembered",
+    );
     await t.context.close();
   }
   assert.ok(origin && guildId);

@@ -1,6 +1,9 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { clock, dayLabel, plural } from "../../team/format";
 import {
@@ -9,10 +12,8 @@ import {
   type ScheduleError,
 } from "../../team/game-form";
 import {
-  Badge,
   Button,
   ConfirmDialog,
-  Empty,
   Failure,
   Pending,
   Sheet,
@@ -65,11 +66,14 @@ export function AddGameSheet({
   guild,
   teamId,
   onClose,
+  stay = false,
 }: {
   guild: string;
   /** The team the form starts on. */
   teamId?: string;
   onClose: () => void;
+  /** Stay on the page that opened the form instead of opening the new game. */
+  stay?: boolean;
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
@@ -113,17 +117,18 @@ export function AddGameSheet({
       toast("Game added.");
       void client.invalidateQueries({ queryKey: todayKey(guild) });
       onClose();
-      void navigate({
-        to: "/apps/gameday/$gameId",
-        params: { gameId: result.current.gameId },
-        search: scopedSearch(search, guild),
-      });
+      if (!stay)
+        void navigate({
+          to: "/apps/gameday/$gameId",
+          params: { gameId: result.current.gameId },
+          search: scopedSearch(search, guild),
+        });
     },
   });
   const teams = list.data?.teams ?? [];
   return (
     <Sheet
-      title="New game"
+      title="Add game"
       onClose={onClose}
       busy={write.isPending}
       footer={
@@ -172,65 +177,186 @@ export function useListSend(guild: string) {
   };
 }
 
-/** Games a Captain called off, to bring back from the list. */
-export function CalledOffList({
-  games,
-  guild,
-  timeZone,
+type SendOp = (payload: GamePayload) => Promise<unknown>;
+type EditableGame = Game;
+
+/** The edit form of one game, with Save changes and, when given, the way to call the game off. */
+export function EditGameSheet({
+  game,
+  send,
+  onClose,
+  onCancel,
 }: {
-  games: {
-    id: string;
-    status: string;
-    startsAt: number;
-    opponent: unknown;
-    team: { name: string } | null;
-    restorable: boolean;
-  }[];
-  guild: string;
-  timeZone: string;
+  game: EditableGame;
+  send: SendOp;
+  onClose: () => void;
+  onCancel?: () => void;
 }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const client = useQueryClient();
-  const send = useListSend(guild);
+  const op = useGameOp(send);
   return (
-    <section className="called-off-section">
-      <h3 className="player-group">Called off</h3>
-      <ul className="called-off">
-        {games.map((game) => (
-          <li className="called-off-row" key={game.id}>
-            <span className="work-option-label">
-              <strong>{gameTitle(game)}</strong>
-              <small>
-                {dayLabel(game.startsAt, timeZone)},{" "}
-                {clock(game.startsAt, timeZone)}
-              </small>
-            </span>
-            <Badge>
-              {game.status === "postponed" ? "Postponed" : "Cancelled"}
-            </Badge>
-            {game.restorable && (
-              <Button
-                disabled={busy !== null}
-                onClick={() => {
-                  setBusy(game.id);
-                  send({ action: "game-restore", gameId: game.id })
-                    .then(() => {
-                      toast("Game restored.");
-                      void client.invalidateQueries({
-                        queryKey: todayKey(guild),
-                      });
-                    })
-                    .catch((error: Error) => toast(error.message, "error"))
-                    .finally(() => setBusy(null));
-                }}
-              >
-                Restore
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Sheet
+      title="Edit game"
+      onClose={onClose}
+      busy={op.pending}
+      footer={
+        <>
+          <Button
+            type="submit"
+            form="edit-game"
+            variant="primary"
+            disabled={op.pending}
+          >
+            Save changes
+          </Button>
+          {onCancel && (
+            <Button variant="danger" disabled={op.pending} onClick={onCancel}>
+              Cancel game
+            </Button>
+          )}
+        </>
+      }
+    >
+      <EditGameForm
+        id="edit-game"
+        game={{
+          kind: String(game.kind),
+          source: String(game.source),
+          date: game.date,
+          time: String(game.time),
+          rink: String(game.rink ?? ""),
+          lockerRoom: String(game.lockerRoom ?? ""),
+          opponent: game.opponent ? String(game.opponent) : "",
+          opponentIsTeam: Boolean(game.opponentTeamId),
+          minutes: game.minutes,
+        }}
+        timeZone={game.timeZone}
+        error={op.error as ScheduleError}
+        pending={op.pending}
+        onSubmit={(fields) => {
+          if (!fields) {
+            onClose();
+            return;
+          }
+          void op.run(
+            { action: "game-edit", gameId: game.id, ...fields },
+            () => {
+              toast("Game saved.");
+              onClose();
+            },
+          );
+        }}
+      />
+    </Sheet>
+  );
+}
+
+/** Whether to call a game off: which game, and that the players are told. */
+export function CancelGameDialog({
+  game,
+  send,
+  onClose,
+  onDone,
+}: {
+  game: Pick<
+    Game,
+    "id" | "team" | "opponent" | "startsAt" | "rink" | "timeZone"
+  >;
+  send: SendOp;
+  onClose: () => void;
+  onDone?: () => void;
+}) {
+  const op = useGameOp(send);
+  const zoned = Temporal.Instant.fromEpochMilliseconds(
+    game.startsAt * 1000,
+  ).toZonedDateTimeISO(game.timeZone);
+  return (
+    <ConfirmDialog
+      title="Cancel this game?"
+      confirm="Cancel game"
+      cancel="Keep game"
+      tone="danger"
+      busy={op.pending}
+      error={op.error}
+      onClose={onClose}
+      onConfirm={() =>
+        void op.run({ action: "game-cancel", gameId: game.id }, () => {
+          onClose();
+          onDone?.();
+        })
+      }
+    >
+      <div className="gd-cancel-game">
+        <DayBlock
+          weekday={dayLabel(game.startsAt, game.timeZone).slice(0, 3)}
+          date={zoned.day}
+        />
+        <span>
+          <strong>{gameTitle(game)}</strong>
+          <small>
+            {[clock(game.startsAt, game.timeZone), game.rink]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
+        </span>
+      </div>
+      <p className="gd-told">
+        <Users size={16} aria-hidden /> Players are told it's cancelled
+      </p>
+    </ConfirmDialog>
+  );
+}
+
+/** Edit or Cancel for a game on Home's list: the game is read first, and each op goes out at once. */
+export function GameLayer({
+  kind,
+  id,
+  guild,
+  onKind,
+  onClose,
+}: {
+  kind: "edit" | "cancel";
+  id: string;
+  guild: string;
+  onKind: (kind: "edit" | "cancel") => void;
+  onClose: () => void;
+}) {
+  const send = useListSend(guild);
+  const read = useQuery({
+    queryKey: [...workspaceKey(guild), "gameday-home-game", id],
+    queryFn: ({ signal }) =>
+      get<Game>("/api/gameday/game", { guild, values: { id }, signal }),
+    gcTime: 0,
+    staleTime: 0,
+  });
+  if (!read.data)
+    return (
+      <Sheet title="Edit game" onClose={onClose}>
+        {read.error ? (
+          <Failure error={read.error} retry={() => void read.refetch()} />
+        ) : (
+          <Pending />
+        )}
+      </Sheet>
+    );
+  const game = read.data;
+  return kind === "edit" ? (
+    <EditGameSheet
+      game={game}
+      send={send}
+      onClose={onClose}
+      onCancel={() => onKind("cancel")}
+    />
+  ) : (
+    <CancelGameDialog
+      game={game}
+      send={send}
+      onClose={onClose}
+      onDone={() =>
+        toast(
+          `${dayLabel(game.startsAt, game.timeZone)} cancelled. Players told.`,
+        )
+      }
+    />
   );
 }
 
@@ -300,64 +426,10 @@ export function useGameActions({
   const layers = (
     <>
       {layer === "edit" && (
-        <Sheet
-          title="Edit game"
-          onClose={close}
-          busy={op.pending}
-          footer={
-            <Button
-              type="submit"
-              form="edit-game"
-              variant="primary"
-              disabled={op.pending}
-            >
-              Save
-            </Button>
-          }
-        >
-          <EditGameForm
-            id="edit-game"
-            game={{
-              kind: String(game.kind),
-              source: String(game.source),
-              date: game.date,
-              time: String(game.time),
-              rink: String(game.rink ?? ""),
-              lockerRoom: String(game.lockerRoom ?? ""),
-              opponent: game.opponent ? String(game.opponent) : "",
-              opponentIsTeam: Boolean(game.opponentTeamId),
-              minutes: game.minutes,
-            }}
-            timeZone={game.timeZone}
-            error={op.error as ScheduleError}
-            pending={op.pending}
-            onSubmit={(fields) => {
-              if (!fields) {
-                close();
-                return;
-              }
-              void op.run(
-                { action: "game-edit", gameId: game.id, ...fields },
-                () => {
-                  toast("Game saved.");
-                  close();
-                },
-              );
-            }}
-          />
-        </Sheet>
+        <EditGameSheet game={game} send={sendInOrder} onClose={close} />
       )}
       {layer === "cancel" && (
-        <ConfirmDialog
-          title={`Cancel ${gameTitle(game)}?`}
-          confirm="Cancel game"
-          cancel="Keep game"
-          tone="danger"
-          busy={op.pending}
-          error={op.error}
-          onClose={close}
-          onConfirm={() => act("game-cancel")}
-        />
+        <CancelGameDialog game={game} send={sendInOrder} onClose={close} />
       )}
       {layer === "restore" && (
         <ConfirmDialog
@@ -419,7 +491,67 @@ export function NudgeButton({
   );
 }
 
-/** What the chooser shows when no game is upcoming, with Add game beside the way out. */
-export function NoGames({ action }: { action: ReactNode }) {
-  return <Empty action={action}>No upcoming games.</Empty>;
+/** Nudge from Home: the button says how many players get a message, and the answer is toasted. */
+export function ListNudge({
+  gameId,
+  count,
+  guild,
+  timeZone,
+  online,
+}: {
+  gameId: string;
+  count: number;
+  guild: string;
+  timeZone: string;
+  online: boolean;
+}) {
+  const send = useListSend(guild);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      disabled={!online || busy}
+      onClick={() => {
+        setBusy(true);
+        send({ action: "game-nudge", gameId })
+          .then((result) =>
+            toast(
+              nudgeWords(result, timeZone),
+              nudgeSent(result) ? "success" : "neutral",
+            ),
+          )
+          .catch((error: Error) => toast(error.message, "error"))
+          .finally(() => setBusy(false));
+      }}
+    >
+      Nudge {count}
+    </Button>
+  );
+}
+
+/** Bring a called-off game back from Home's list. */
+export function RestoreButton({
+  gameId,
+  guild,
+  online,
+}: {
+  gameId: string;
+  guild: string;
+  online: boolean;
+}) {
+  const send = useListSend(guild);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      disabled={!online || busy}
+      onClick={() => {
+        setBusy(true);
+        send({ action: "game-restore", gameId })
+          .then(() => toast("Game restored."))
+          .catch((error: Error) => toast(error.message, "error"))
+          .finally(() => setBusy(false));
+      }}
+    >
+      Restore
+    </Button>
+  );
 }
