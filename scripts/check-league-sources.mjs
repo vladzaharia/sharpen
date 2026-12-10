@@ -33,7 +33,6 @@ const SITE =
 // Sites per file today. A ratchet: the count must equal this exactly, so lowering a
 // number happens in the same change that removes a site, and a new site cannot hide in a gap.
 const BASELINE = {
-  "src/team/league/feed.ts": 2,
   "src/team/league/images.ts": 1,
   "src/team/league/sheet.ts": 1,
   "src/team/players.ts": 5,

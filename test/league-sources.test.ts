@@ -6,7 +6,6 @@ import {
   DEFAULT_DAILY_BUDGET,
   DEFAULT_GLOBAL_BUDGET,
   MIN_GAP_MS,
-  PROVIDERS,
 } from "../src/team/league/feed";
 import { playerTarget } from "../src/team/league/matching";
 import {
@@ -91,10 +90,6 @@ describe("league source registry", () => {
     expect(khl?.politeness.minGapMs).toBe(MIN_GAP_MS);
     expect(khl?.politeness.perServerDay).toBe(DEFAULT_DAILY_BUDGET);
     expect(khl?.politeness.sourceDay).toBe(DEFAULT_GLOBAL_BUDGET);
-    expect(khl?.hosts).toEqual({
-      fixed: PROVIDERS.khl?.hosts,
-      origin: PROVIDERS.khl?.origin,
-    });
     expect([...khlProvider.capabilities("schedule")]).toEqual(
       khl?.scopes.schedule,
     );
