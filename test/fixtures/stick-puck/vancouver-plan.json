@@ -1,0 +1,559 @@
+[
+  {
+    "key": "daysmart:canlan:56::f8",
+    "adapter": "daysmart",
+    "rinkIds": [
+      "canlan-north-shore"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=canlan&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id__in%5D=56&filter%5Bresource.facility_id%5D=8&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:canlan:13,56::f1",
+    "adapter": "daysmart",
+    "rinkIds": [
+      "canlan-scotia-barn"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=canlan&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id__in%5D=13%2C56&filter%5Bresource.facility_id%5D=1&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:planetice:54::f3",
+    "adapter": "daysmart",
+    "rinkIds": [
+      "planet-ice-coquitlam"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=planetice&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id%5D=54&filter%5Bresource.facility_id%5D=3&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:planetice:54::f4",
+    "adapter": "daysmart",
+    "rinkIds": [
+      "planet-ice-maple-ridge"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=planetice&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id%5D=54&filter%5Bresource.facility_id%5D=4&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:planetice:54::f5",
+    "adapter": "daysmart",
+    "rinkIds": [
+      "planet-ice-delta"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=planetice&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id%5D=54&filter%5Bresource.facility_id%5D=5&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:canlan:56::f2",
+    "adapter": "daysmart",
+    "rinkIds": [
+      "canlan-langley"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=canlan&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id__in%5D=56&filter%5Bresource.facility_id%5D=2&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:drop-in:canlan:56::f8",
+    "adapter": "daysmart",
+    "rinkIds": [
+      "canlan-north-shore"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=canlan&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id__in%5D=56&filter%5Bresource.facility_id%5D=8&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:drop-in:canlan:56::f2",
+    "adapter": "daysmart",
+    "rinkIds": [
+      "canlan-langley"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=canlan&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id__in%5D=56&filter%5Bresource.facility_id%5D=2&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "ubc",
+    "adapter": "ubc",
+    "rinkIds": [
+      "ubc-thunderbird"
+    ],
+    "kinds": [
+      "stick-puck",
+      "drop-in"
+    ],
+    "method": "GET",
+    "url": "https://recreation.ubc.ca/pm-feed/?calendarname=Ice&eventlocation=Null&services=Null&closuresonly=N&teams=&exclude=&keywords=&facilitytype=&start=2026-12-14&end=2026-12-28",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "showpass:stick puck arenas",
+    "adapter": "showpass",
+    "rinkIds": [
+      "langley-events-centre"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "GET",
+    "url": "https://www.showpass.com/api/public/events/?q=stick+puck+arenas&starts_on__gte=2026-12-14T00%3A00%3A00Z&starts_on__lte=2026-12-28T08%3A00%3A00Z&page_size=50&ordering=starts_on",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "showpass:langley events centre hockey",
+    "adapter": "showpass",
+    "rinkIds": [
+      "langley-events-centre"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "GET",
+    "url": "https://www.showpass.com/api/public/events/?q=langley+events+centre+hockey&starts_on__gte=2026-12-14T00%3A00%3A00Z&starts_on__lte=2026-12-28T08%3A00%3A00Z&page_size=50&ordering=starts_on",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "perfectmind:nvrc:a1213731-2476-4eb7-9546-31627d57fd70:1bde64a3-89e3-40dd-acf5-6de7faacb795",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "karen-magnussen-arena",
+      "harry-jerome-arena"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "POST",
+    "url": "https://nvrc.perfectmind.com/23734/Clients/BookMe4BookingPagesV2/CoursesV2",
+    "body": "calendarId=a1213731-2476-4eb7-9546-31627d57fd70&widgetId=a28b2c65-61af-407f-80d1-eaa58f30a94a&page=0&bookingMode=0&values%5B0%5D%5BName%5D=Services&values%5B0%5D%5BValueKind%5D=Program&values%5B0%5D%5BValue%5D=1bde64a3-89e3-40dd-acf5-6de7faacb795",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://nvrc.perfectmind.com",
+      "referer": "https://nvrc.perfectmind.com/23734/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=a1213731-2476-4eb7-9546-31627d57fd70&widgetId=a28b2c65-61af-407f-80d1-eaa58f30a94a&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:nvrc:a1213731-2476-4eb7-9546-31627d57fd70:5e3e7376-e943-43c3-96ba-c46cc62eb89d",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "karen-magnussen-arena"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://nvrc.perfectmind.com/23734/Clients/BookMe4BookingPagesV2/CoursesV2",
+    "body": "calendarId=a1213731-2476-4eb7-9546-31627d57fd70&widgetId=a28b2c65-61af-407f-80d1-eaa58f30a94a&page=0&bookingMode=0&values%5B0%5D%5BName%5D=Services&values%5B0%5D%5BValueKind%5D=Program&values%5B0%5D%5BValue%5D=5e3e7376-e943-43c3-96ba-c46cc62eb89d",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://nvrc.perfectmind.com",
+      "referer": "https://nvrc.perfectmind.com/23734/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=a1213731-2476-4eb7-9546-31627d57fd70&widgetId=a28b2c65-61af-407f-80d1-eaa58f30a94a&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:cityofnewwestminster:8008f9e0-3515-4bfd-8e14-b56cc27c5341:7e1e0c81-0008-40fc-8206-c1c52b49ad6d",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "queens-park-arena"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "POST",
+    "url": "https://cityofnewwestminster.perfectmind.com/23693/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=8008f9e0-3515-4bfd-8e14-b56cc27c5341&widgetId=2edd14d7-7dee-4a06-85e1-e211553c48d5&page=0&values%5B0%5D%5BName%5D=Stick+%26+Puck+-+Adult&values%5B0%5D%5BValueKind%5D=2&values%5B0%5D%5BValue%5D=7e1e0c81-0008-40fc-8206-c1c52b49ad6d",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://cityofnewwestminster.perfectmind.com",
+      "referer": "https://cityofnewwestminster.perfectmind.com/23693/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=8008f9e0-3515-4bfd-8e14-b56cc27c5341&widgetId=2edd14d7-7dee-4a06-85e1-e211553c48d5&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:cityofnewwestminster:8008f9e0-3515-4bfd-8e14-b56cc27c5341:ac8a5836-e562-4388-9c90-4b25572d2460",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "queens-park-arena"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://cityofnewwestminster.perfectmind.com/23693/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=8008f9e0-3515-4bfd-8e14-b56cc27c5341&widgetId=2edd14d7-7dee-4a06-85e1-e211553c48d5&page=0&values%5B0%5D%5BName%5D=Ice+Hockey+-+Adult&values%5B0%5D%5BValueKind%5D=2&values%5B0%5D%5BValue%5D=ac8a5836-e562-4388-9c90-4b25572d2460",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://cityofnewwestminster.perfectmind.com",
+      "referer": "https://cityofnewwestminster.perfectmind.com/23693/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=8008f9e0-3515-4bfd-8e14-b56cc27c5341&widgetId=2edd14d7-7dee-4a06-85e1-e211553c48d5&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:cityofnewwestminster:8008f9e0-3515-4bfd-8e14-b56cc27c5341:4664a36e-8e3a-4b31-be45-4eea35e131c4",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "moody-park-arena"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "POST",
+    "url": "https://cityofnewwestminster.perfectmind.com/23693/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=8008f9e0-3515-4bfd-8e14-b56cc27c5341&widgetId=2edd14d7-7dee-4a06-85e1-e211553c48d5&page=0&values%5B0%5D%5BName%5D=Stick%2C+Puck+%26+Ring&values%5B0%5D%5BValueKind%5D=2&values%5B0%5D%5BValue%5D=4664a36e-8e3a-4b31-be45-4eea35e131c4",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://cityofnewwestminster.perfectmind.com",
+      "referer": "https://cityofnewwestminster.perfectmind.com/23693/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=8008f9e0-3515-4bfd-8e14-b56cc27c5341&widgetId=2edd14d7-7dee-4a06-85e1-e211553c48d5&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:cityofcoquitlam:4f07c977-74de-46ab-9d0a-2397f83f254f:de538195-bc6f-4de8-95c0-f38c64f42488",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "poirier-complex"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "POST",
+    "url": "https://cityofcoquitlam.perfectmind.com/23902/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=4f07c977-74de-46ab-9d0a-2397f83f254f&widgetId=15f6af07-39c5-473e-b053-96653f77a406&page=0&values%5B0%5D%5BName%5D=Drop+In+Stick%2C+Ring%2C+Puck&values%5B0%5D%5BValueKind%5D=2&values%5B0%5D%5BValue%5D=de538195-bc6f-4de8-95c0-f38c64f42488",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://cityofcoquitlam.perfectmind.com",
+      "referer": "https://cityofcoquitlam.perfectmind.com/23902/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=4f07c977-74de-46ab-9d0a-2397f83f254f&widgetId=15f6af07-39c5-473e-b053-96653f77a406&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:cityofcoquitlam:4f07c977-74de-46ab-9d0a-2397f83f254f:68601afe-db4d-47a0-b055-205dd1059d0b",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "poirier-complex"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://cityofcoquitlam.perfectmind.com/23902/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=4f07c977-74de-46ab-9d0a-2397f83f254f&widgetId=15f6af07-39c5-473e-b053-96653f77a406&page=0&values%5B0%5D%5BName%5D=Drop+In+Hockey&values%5B0%5D%5BValueKind%5D=2&values%5B0%5D%5BValue%5D=68601afe-db4d-47a0-b055-205dd1059d0b",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://cityofcoquitlam.perfectmind.com",
+      "referer": "https://cityofcoquitlam.perfectmind.com/23902/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=4f07c977-74de-46ab-9d0a-2397f83f254f&widgetId=15f6af07-39c5-473e-b053-96653f77a406&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:cityofportmoody:da287199-756a-422e-8fbc-b2e5063b77f8:d8f9f80c-257c-478c-8fe3-53a7799cee0f",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "port-moody-rec-complex"
+    ],
+    "kinds": [
+      "stick-puck",
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://cityofportmoody.perfectmind.com/23909/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=da287199-756a-422e-8fbc-b2e5063b77f8&widgetId=15f6af07-39c5-473e-b053-96653f77a406&page=0&values%5B0%5D%5BName%5D=Drop-in+Stick+%26+Puck+%26+Hockey&values%5B0%5D%5BValueKind%5D=2&values%5B0%5D%5BValue%5D=d8f9f80c-257c-478c-8fe3-53a7799cee0f",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://cityofportmoody.perfectmind.com",
+      "referer": "https://cityofportmoody.perfectmind.com/23909/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=da287199-756a-422e-8fbc-b2e5063b77f8&widgetId=15f6af07-39c5-473e-b053-96653f77a406&embed=False&singleCalendarWidget=true"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:richmondcity:8bd697eb-ee1e-4067-b6bb-be1901a7753d",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "richmond-ice-centre"
+    ],
+    "kinds": [
+      "stick-puck",
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://richmondcity.perfectmind.com/23650/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=8bd697eb-ee1e-4067-b6bb-be1901a7753d&widgetId=15f6af07-39c5-473e-b053-96653f77a406&page=0&dateString=2026-12-14",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://richmondcity.perfectmind.com",
+      "referer": "https://richmondcity.perfectmind.com/23650/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=8bd697eb-ee1e-4067-b6bb-be1901a7753d&widgetId=15f6af07-39c5-473e-b053-96653f77a406&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:cityofdelta:c9b7ca71-56dc-43e3-aec7-d976239a5660",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "sungod-rec-centre",
+      "ladner-leisure-centre",
+      "south-delta-rec-centre",
+      "north-delta-rec-centre"
+    ],
+    "kinds": [
+      "stick-puck",
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://cityofdelta.perfectmind.com/24140/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=c9b7ca71-56dc-43e3-aec7-d976239a5660&widgetId=0da93182-93fb-4314-87bd-a8ba4ee9a4c9&page=0&dateString=2026-12-14",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://cityofdelta.perfectmind.com",
+      "referer": "https://cityofdelta.perfectmind.com/24140/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=c9b7ca71-56dc-43e3-aec7-d976239a5660&widgetId=0da93182-93fb-4314-87bd-a8ba4ee9a4c9&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:cityofsurrey:7333623a-774c-4e63-aaac-b85a2cfbd17d",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "surrey-sport-leisure-complex",
+      "north-surrey-sport-ice-complex",
+      "cloverdale-sport-ice-complex",
+      "cloverdale-arena",
+      "newton-arena",
+      "south-surrey-arena"
+    ],
+    "kinds": [
+      "stick-puck",
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://cityofsurrey.perfectmind.com/23615/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=7333623a-774c-4e63-aaac-b85a2cfbd17d&widgetId=b4059e75-9755-401f-a7b5-d7c75361420d&page=0&dateString=2026-12-14",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://cityofsurrey.perfectmind.com",
+      "referer": "https://cityofsurrey.perfectmind.com/23615/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=7333623a-774c-4e63-aaac-b85a2cfbd17d&widgetId=b4059e75-9755-401f-a7b5-d7c75361420d&embed=False"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "perfectmind:tol:cf49c042-3bfa-4624-bcc9-2151e004d44a",
+    "adapter": "perfectmind",
+    "rinkIds": [
+      "george-preston-rec-centre"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "POST",
+    "url": "https://tol.perfectmind.com/23784/Clients/BookMe4BookingPagesV2/ClassesV2",
+    "body": "calendarId=cf49c042-3bfa-4624-bcc9-2151e004d44a&widgetId=9df8cfdc-4bb7-44ef-9675-f52f350f8251&page=0&dateString=2026-12-14",
+    "headers": {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "accept": "application/json, text/javascript, */*; q=0.01",
+      "x-requested-with": "XMLHttpRequest",
+      "origin": "https://tol.perfectmind.com",
+      "referer": "https://tol.perfectmind.com/23784/Clients/BookMe4BookingPages/BookingCoursesPage?calendarId=cf49c042-3bfa-4624-bcc9-2151e004d44a&widgetId=9df8cfdc-4bb7-44ef-9675-f52f350f8251&embed=False&singleCalendarWidget=true"
+    },
+    "maxBytes": 2000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "activenet:vancouver:stick-puck",
+    "adapter": "activenet",
+    "rinkIds": [
+      "britannia-arena",
+      "hillcrest-arena",
+      "killarney-arena",
+      "kitsilano-arena",
+      "kerrisdale-arena",
+      "sunset-arena",
+      "trout-lake-arena",
+      "west-end-arena"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "POST",
+    "url": "https://anc.ca.apm.activecommunities.com/vancouver/rest/activities/list?locale=en-US",
+    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"activity_keyword\":\"puck\",\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[],\"center_ids\":[],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
+    "headers": {
+      "content-type": "application/json;charset=utf-8",
+      "accept": "application/json",
+      "page_info": "{\"order_by\":\"Date range\",\"page_number\":1,\"total_records_per_page\":50}"
+    },
+    "maxBytes": 1000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "activenet:westvanrec:stick-puck",
+    "adapter": "activenet",
+    "rinkIds": [
+      "west-vancouver-ice-arena"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "POST",
+    "url": "https://anc.ca.apm.activecommunities.com/westvanrec/rest/activities/list?locale=en-US",
+    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"activity_keyword\":\"puck\",\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[],\"center_ids\":[],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
+    "headers": {
+      "content-type": "application/json;charset=utf-8",
+      "accept": "application/json",
+      "page_info": "{\"order_by\":\"Date range\",\"page_number\":1,\"total_records_per_page\":50}"
+    },
+    "maxBytes": 1000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "activenet:burnaby",
+    "adapter": "activenet",
+    "rinkIds": [
+      "bill-copeland-sports-centre",
+      "kensington-complex",
+      "rosemary-brown-rec-centre"
+    ],
+    "kinds": [
+      "stick-puck",
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://anc.ca.apm.activecommunities.com/burnaby/rest/activities/list?locale=en-US",
+    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[28],\"center_ids\":[56,147,180],\"site_ids\":[],\"activity_type_ids\":[7],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
+    "headers": {
+      "content-type": "application/json;charset=utf-8",
+      "accept": "application/json",
+      "page_info": "{\"order_by\":\"Date range\",\"page_number\":1,\"total_records_per_page\":50}"
+    },
+    "maxBytes": 1000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "activenet:cityofportcoquitlam",
+    "adapter": "activenet",
+    "rinkIds": [
+      "port-coquitlam-cc"
+    ],
+    "kinds": [
+      "stick-puck",
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://anc.ca.apm.activecommunities.com/cityofportcoquitlam/rest/activities/list?locale=en-US",
+    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[49],\"center_ids\":[],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
+    "headers": {
+      "content-type": "application/json;charset=utf-8",
+      "accept": "application/json",
+      "page_info": "{\"order_by\":\"Date range\",\"page_number\":1,\"total_records_per_page\":50}"
+    },
+    "maxBytes": 1000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "activenet:vancouver:drop-in",
+    "adapter": "activenet",
+    "rinkIds": [
+      "britannia-arena",
+      "hillcrest-arena",
+      "kitsilano-arena",
+      "sunset-arena",
+      "trout-lake-arena",
+      "west-end-arena"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://anc.ca.apm.activecommunities.com/vancouver/rest/activities/list?locale=en-US",
+    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"activity_keyword\":\"hockey\",\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[],\"center_ids\":[],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
+    "headers": {
+      "content-type": "application/json;charset=utf-8",
+      "accept": "application/json",
+      "page_info": "{\"order_by\":\"Date range\",\"page_number\":1,\"total_records_per_page\":50}"
+    },
+    "maxBytes": 1000000,
+    "until": "2026-12-27"
+  },
+  {
+    "key": "activenet:westvanrec:drop-in",
+    "adapter": "activenet",
+    "rinkIds": [
+      "west-vancouver-ice-arena"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://anc.ca.apm.activecommunities.com/westvanrec/rest/activities/list?locale=en-US",
+    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"activity_keyword\":\"hockey\",\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[],\"center_ids\":[],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
+    "headers": {
+      "content-type": "application/json;charset=utf-8",
+      "accept": "application/json",
+      "page_info": "{\"order_by\":\"Date range\",\"page_number\":1,\"total_records_per_page\":50}"
+    },
+    "maxBytes": 1000000,
+    "until": "2026-12-27"
+  }
+]
