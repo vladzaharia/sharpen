@@ -719,7 +719,7 @@ export function peopleAction(
       team,
     )
     .one().n;
-  if (byHand >= MANUAL_PLAYERS_MAX) throw bad(MANUAL_PLAYERS_FULL, "name");
+  if (byHand >= MANUAL_PLAYERS_MAX) throw bad(MANUAL_PLAYERS_FULL);
   const added: Added = refusing(() =>
     addManualPlayer(sql, who, now, {
       teamId: team,
