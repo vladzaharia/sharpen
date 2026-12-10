@@ -61,7 +61,15 @@ export function spSnapshot(
       monday,
     )
     .one();
-  const snapshot = JSON.parse(stored.snapshot) as WeekSnapshot;
+  const full = JSON.parse(stored.snapshot) as WeekSnapshot;
+  // Interim: only plain Stick and Puck reaches Discord until drop-ins have their own posts.
+  const snapshot: WeekSnapshot = {
+    ...full,
+    sessions: full.sessions.filter(
+      (s) => (s.kind ?? "stick-puck") === "stick-puck" && !s.group,
+    ),
+    rinks: full.rinks.filter((r) => (r.kind ?? "stick-puck") === "stick-puck"),
+  };
   if (cache.size >= KEPT) cache.delete(cache.keys().next().value as string);
   cache.set(key, snapshot);
   return snapshot;
