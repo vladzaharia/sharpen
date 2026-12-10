@@ -1,8 +1,9 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import four from "../assets/brand/four-reverse.svg?raw";
+import source from "../assets/brand/four-reverse.svg?raw";
 import icon from "../assets/icon.svg?raw";
 import index from "../index.html?raw";
+import four from "../public/brand/four-reverse.svg?raw";
 import labelIcon from "../src/label-icon.json";
 import { qrSvg } from "../src/labels";
 import { signInPage } from "../src/web-routes";
@@ -12,6 +13,16 @@ import privacy from "../web/privacy.html?raw";
 import terms from "../web/terms.html?raw";
 
 describe("brand mark", () => {
+  it("the served mark is the source mark", () => {
+    expect(four).toBe(source);
+  });
+  it("the three static pages set the theme colour and preload the fonts", () => {
+    for (const html of [bot, privacy, terms]) {
+      expect(html).toContain('content="#0f161c"');
+      expect(html).toContain('href="/fonts/public-sans-latin.woff2"');
+      expect(html).toContain('href="/fonts/big-shoulders-latin.woff2"');
+    }
+  });
   it("every static page links the favicon pair and draws the new mark", () => {
     for (const html of [bot, emojis, privacy, terms]) {
       expect(html).toContain('href="/brand/four-favicon-32.svg"');

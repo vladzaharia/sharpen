@@ -336,23 +336,21 @@ describe("season import", () => {
           row.cls,
         ]),
       ).toEqual([
-        // The daily check at 06:00 league time.
-        ["schedule-check:T:77:d2030-01-02", s(at("2030-01-02T14:00:00Z")), 5],
         // Six hours before tomorrow's 3:00 PM game.
         [
           `schedule-check:T:77:pre:G:${tomorrow.starts_at}`,
           tomorrow.starts_at - 6 * 3600,
           5,
         ],
-        // The ticker 30 minutes after it ends.
-        [`results:G:${tomorrow.ends_at}:t1`, tomorrow.ends_at + 1800, 5],
-        // The weekly roster on Monday at 06:00.
+        // The weekly roster and the weekly refresh of the season, on Monday at 06:00. The after-game rounds are planned
+        // when they come, at 3, 12, 24 and 48 hours after the game ends.
         ["roster:T:77:w2030-01-07", s(at("2030-01-07T14:00:00Z")), 3],
+        ["schedule-check:T:77:w2030-01-07", s(at("2030-01-07T14:00:00Z")), 5],
       ]);
       // A tick before anything is due fetches nothing.
       expect(await ctx.run(NOW + 10 * MINUTE)).toEqual([]);
       expect(leagueWake(ctx.core, NOW + 10 * MINUTE)).toContain(
-        at("2030-01-02T14:00:00Z"),
+        tomorrow.starts_at * 1000 - 6 * HOUR,
       );
     });
   });
@@ -449,7 +447,9 @@ describe("scope and robots.txt", () => {
       expect(await ctx.run(NOW + MINUTE)).toEqual([]);
       expect(ctx.feed.scopes).toEqual(["schedule"]);
       // The weekly roster is gone before it was due.
-      expect(ctx.jobs().some((row) => row.id.includes(":w2030"))).toBe(false);
+      expect(ctx.jobs().some((row) => /^roster:.*:w2030/.test(row.id))).toBe(
+        false,
+      );
       ctx.core.storage.kv.put("settings", { team: { fetchScope: "off" } });
       expect(await ctx.run(at("2030-01-02T14:00:00Z"))).toEqual([]);
       expect(ctx.feed.scopes).toEqual(["schedule", "off"]);
@@ -496,60 +496,178 @@ describe("scope and robots.txt", () => {
 });
 
 describe("results", () => {
-  it("reads the ticker after the game, then the CSV, then the CSV again 48 hours later", async () => {
+  it("reads the ticker at 3 and 12 hours after the game, then the CSV at 24, until the score is in", async () => {
     await inServer(async (ctx) => {
       await imported(ctx);
       const game = gameId(ctx, "880001");
       const end = game.ends_at * 1000;
-      // Before the end nothing about results is sent.
-      const checks = await ctx.run(game.starts_at * 1000 - 6 * HOUR);
-      // The daily and the pre-game check: one page, which the feed fetches once.
-      expect(kinds(checks)).toEqual([
-        "schedule-check:schedule:5",
-        "schedule-check:schedule:5",
-      ]);
-      expect(new Set(checks.map((one) => one.key)).size).toBe(1);
+      // Before the game only the pre-game check is sent: the weekly refresh is on Monday.
+      const pre = await ctx.run(game.starts_at * 1000 - 6 * HOUR);
+      expect(kinds(pre)).toEqual(["schedule-check:schedule:5"]);
       ctx.answer(
-        checks[0] as Sent,
+        pre[0] as Sent,
         exportOf(SEASON_ROWS),
         game.starts_at * 1000 - 6 * HOUR,
       );
-      const t1 = await ctx.run(end + 30 * MINUTE);
-      expect(kinds(t1)).toEqual(["results:ticker:5"]);
-      // The ticker does not show it final: the next step 90 minutes after the end.
-      ctx.answer(t1[0] as Sent, ticker, end + 30 * MINUTE);
-      expect(ctx.job(`results:${game.id}:${game.ends_at}:t2`)?.due_at).toBe(
-        game.ends_at + 90 * 60,
-      );
-      const t2 = await ctx.run(end + 90 * MINUTE);
-      ctx.answer(t2[0] as Sent, ticker, end + 90 * MINUTE);
-      const t3 = await ctx.run(end + 3 * HOUR);
-      expect(kinds(t3)).toEqual(["results:ticker:5"]);
-      ctx.answer(t3[0] as Sent, ticker, end + 3 * HOUR);
-      // After the last ticker step, the CSV at once.
-      const csv = await ctx.run(end + 3 * HOUR + SECOND);
-      expect(kinds(csv)).toEqual(["results:schedule:5"]);
+      // Nothing between the end and the first round.
+      expect(await ctx.run(end + 2 * HOUR)).toEqual([]);
+      const h3 = await ctx.run(end + 3 * HOUR);
+      expect(kinds(h3)).toEqual(["results:ticker:5"]);
+      expect(ctx.job(`results:${game.id}:${game.ends_at}:h3`)).toMatchObject({
+        cls: 5,
+      });
+      // The ticker does not show it final: the next round is at 12 hours.
+      ctx.answer(h3[0] as Sent, ticker, end + 3 * HOUR);
+      expect(await ctx.run(end + 6 * HOUR)).toEqual([]);
+      const h12 = await ctx.run(end + 12 * HOUR);
+      expect(kinds(h12)).toEqual(["results:ticker:4"]);
+      ctx.answer(h12[0] as Sent, ticker, end + 12 * HOUR);
+      // From 24 hours the ticker has rolled off: the schedule file.
+      const h24 = await ctx.run(end + 24 * HOUR);
+      expect(kinds(h24)).toEqual(["results:schedule:2"]);
       ctx.answer(
-        csv[0] as Sent,
+        h24[0] as Sent,
         exportOf([
           { ...(SEASON_ROWS[0] as Row), score: [4, 2] },
           SEASON_ROWS[1] as Row,
         ]),
-        end + 3 * HOUR + SECOND,
+        end + 24 * HOUR,
       );
       expect(gameId(ctx, "880001").status).toBe("final");
-      const late = ctx.job(`results:${game.id}:${game.ends_at}:late`);
-      expect(late).toMatchObject({ cls: 2, due_at: game.ends_at + 48 * 3600 });
-      // With the day's check for the game still to come. The game sheet has its own plan (league-sheet tests).
-      expect(
-        kinds(await ctx.run(end + 48 * HOUR)).filter(
-          (kind) => !kind.startsWith("game-sheet"),
-        ),
-      ).toEqual(["schedule-check:schedule:5", "results:schedule:2"]);
+      // The score is in: the sheet pages are next, and no score read at 48 hours.
+      const h48 = await ctx.run(end + 48 * HOUR);
+      expect(h48.filter((one) => one.jobId.startsWith("results:"))).toEqual([]);
+      expect(h48.every((one) => one.jobId.startsWith("game-sheet:"))).toBe(
+        true,
+      );
+      // Nothing after the last round: no late daily check, and the weekly refresh is on Monday.
+      expect(await ctx.run(end + 4 * DAY)).toEqual([]);
     });
   });
 
-  it("keeps a daily check for a result still missing after 48 hours, and stops 14 days after the game", async () => {
+  it("counts no miss for a game a round did not ask about, however many rounds run in a week", async () => {
+    await inServer(async (ctx) => {
+      ctx.link();
+      const sent = await ctx.run(NOW);
+      ctx.answer(
+        sent[0] as Sent,
+        exportOf([...SEASON_ROWS, { ref: "880003", date: "Jan 3, 2030" }]),
+        NOW,
+      );
+      ctx.answer(sent[1] as Sent, rosterHtml, NOW);
+      const first = gameId(ctx, "880001");
+      const second = gameId(ctx, "880003");
+      const untouched = () => {
+        expect(
+          ctx.sql
+            .exec(
+              "SELECT game_ref FROM games WHERE missing_syncs > 0 OR status != 'scheduled'",
+            )
+            .toArray(),
+        ).toEqual([]);
+        expect(ctx.sql.exec("SELECT 1 FROM league_review").toArray()).toEqual(
+          [],
+        );
+      };
+      untouched();
+      // Two rounds for one game (3 hours, then 12), and the 3-hour round of another game, each answered by the ticker.
+      for (const [game, hours] of [
+        [first, 3],
+        [first, 12],
+        [second, 3],
+      ] as const) {
+        const at = game.ends_at * 1000 + hours * HOUR;
+        const rounds = (await ctx.run(at)).filter((one) =>
+          one.jobId.startsWith(`results:${game.id}:`),
+        );
+        expect(rounds).toHaveLength(1);
+        ctx.answer(rounds[0] as Sent, ticker, at);
+        untouched();
+      }
+    });
+  });
+
+  it("sends the old-shaped jobs already due or retrying once each and plans none of their shapes again", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const game = gameId(ctx, "880001");
+      const base = {
+        provider: "khl",
+        leagueRef: LEAGUE,
+        seasonRef: SEASON,
+        leagueTeamRef: OURS,
+      };
+      const insert = (
+        id: string,
+        kind: string,
+        payload: object,
+        attempts: number,
+      ) =>
+        ctx.sql.exec(
+          "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, attempts, updated_at) VALUES (?, ?, ?, ?, ?, 2, 'due', ?, 0)",
+          id,
+          ctx.team,
+          kind,
+          JSON.stringify({ ...base, ...payload }),
+          s(NOW),
+          attempts,
+        );
+      // Already due, never sent; retrying after two attempts; and a settle read.
+      const due = `schedule-check:${ctx.team}:${SEASON}:d2030-01-01`;
+      const retrying = `results:${game.id}:${game.ends_at}:t1`;
+      const settle = `results:${game.id}:${game.ends_at}:csv`;
+      insert(due, "schedule-check", {}, 0);
+      insert(retrying, "results", { step: "ticker", gameId: game.id }, 2);
+      insert(settle, "results", { step: "csv", gameId: game.id }, 0);
+      const sent = await ctx.run(NOW + MINUTE);
+      for (const id of [due, retrying, settle])
+        expect(sent.filter((one) => one.jobId === id)).toHaveLength(1);
+      for (const one of sent)
+        ctx.answer(
+          one,
+          one.page === "ticker" ? ticker : exportOf(SEASON_ROWS),
+          NOW + MINUTE,
+        );
+      for (const id of [due, retrying, settle])
+        expect(ctx.job(id)?.state).toBe("done");
+      // Nothing sends them again, and the planner makes none of the old shapes.
+      const later = [] as Sent[];
+      for (let hour = 1; hour <= 7 * 24; hour++) {
+        const batch = await ctx.run(NOW + hour * HOUR);
+        later.push(...batch);
+        for (const one of batch)
+          ctx.answer(
+            one,
+            one.page === "ticker" ? ticker : exportOf(SEASON_ROWS),
+            NOW + hour * HOUR,
+          );
+      }
+      expect(
+        later.filter((one) => [due, retrying, settle].includes(one.jobId)),
+      ).toEqual([]);
+      expect(
+        ctx
+          .jobs()
+          .filter(
+            (row) =>
+              ![due, retrying, settle].includes(row.id) &&
+              /:(t1|t2|t3|csv|late|final|r12|r48)$|:d\d{4}-/.test(row.id),
+          ),
+      ).toEqual([]);
+    });
+  });
+
+  it("leaves a result still missing after the rounds to the weekly refresh, with no daily check", async () => {
+    const weekly = (ctx: Ctx) =>
+      ctx
+        .jobs()
+        .filter(
+          (row) =>
+            row.state === "due" &&
+            row.kind !== "season-probe" &&
+            row.kind !== "sheet-backfill",
+        )
+        .map((row) => row.id.replace(ctx.team, "T"));
     await inServer(async (ctx) => {
       ctx.link();
       const sent = await ctx.run(NOW);
@@ -560,37 +678,21 @@ describe("results", () => {
         exportOf([{ ref: "880004", date: "Dec 28, 2029" }]),
         NOW,
       );
-      const check = `schedule-check:${ctx.team}:77:d2030-01-02`;
-      expect(ctx.job(check)).toMatchObject({ cls: 2 });
-      // Three days on, the CSV now carries the result.
-      const day3 = at("2030-01-04T14:00:00Z");
-      for (const day of ["2030-01-02", "2030-01-03"]) {
-        const [one] = await ctx.run(at(`${day}T14:00:00Z`));
-        ctx.answer(
-          one as Sent,
-          exportOf([{ ref: "880004", date: "Dec 28, 2029" }]),
-          at(`${day}T14:00:00Z`),
-        );
-      }
-      const [third] = await ctx.run(day3);
-      expect(kinds([third as Sent])).toEqual(["schedule-check:schedule:2"]);
+      // No round for it (its rounds are long past), no daily check: the weekly refresh is all that is planned.
+      expect(weekly(ctx)).toEqual(["schedule-check:T:77:w2030-01-07"]);
+      expect(await ctx.run(at("2030-01-06T14:00:00Z"))).toEqual([]);
+      const monday = at("2030-01-07T14:00:00Z");
+      const [refresh] = await ctx.run(monday);
+      expect(kinds([refresh as Sent])).toEqual(["schedule-check:schedule:2"]);
       ctx.answer(
-        third as Sent,
+        refresh as Sent,
         exportOf([{ ref: "880004", date: "Dec 28, 2029", score: [3, 1] }]),
-        day3,
+        monday,
       );
       expect(gameId(ctx, "880004").status).toBe("final");
-      // No future game and no missing result: no more checks, only the probe for the next season and the sheet, backfilled as the game is from before the link.
-      expect(
-        ctx
-          .jobs()
-          .filter(
-            (row) =>
-              row.state === "due" &&
-              row.kind !== "season-probe" &&
-              row.kind !== "sheet-backfill",
-          ),
-      ).toEqual([]);
+      // No game left to wait for: no more refreshes.
+      await ctx.run(monday + HOUR);
+      expect(weekly(ctx)).toEqual([]);
     });
     await inServer(async (ctx) => {
       ctx.link();
@@ -600,17 +702,8 @@ describe("results", () => {
         exportOf([{ ref: "880005", date: "Dec 10, 2029" }]),
         NOW,
       );
-      // A game before the link only gets its sheet backfilled.
-      expect(
-        ctx
-          .jobs()
-          .filter(
-            (row) =>
-              row.state === "due" &&
-              row.kind !== "season-probe" &&
-              row.kind !== "sheet-backfill",
-          ),
-      ).toEqual([]);
+      // A game before the link, past the late window, only gets its sheet backfilled: no refresh waits on it.
+      expect(weekly(ctx)).toEqual([]);
     });
   });
 });
@@ -674,9 +767,10 @@ describe("reserve", () => {
         ["2030-01-01", 1],
         ["2030-01-01", 0],
       ]);
-      // Tomorrow: the daily and pre-game checks and the game's result CSV.
+      // Tomorrow: the pre-game check. The game's first round after it ends is the league-wide ticker at 3 hours,
+      // which is charged to the global ceiling only, whether or not its job exists yet.
       const tomorrow = at("2030-01-02T08:30:00Z");
-      expect(leagueReserve(ctx.core, s(tomorrow))).toBe(3);
+      expect(leagueReserve(ctx.core, s(tomorrow))).toBe(1);
     });
   });
 });
@@ -1176,49 +1270,70 @@ describe("review fixes", () => {
     });
   });
 
-  it("lets the results CSV go on after a failed ticker step", async () => {
+  it("wakes the alarm at each round after a game ends, and runs the round when the alarm fires", async () => {
     await inServer(async (ctx) => {
       await imported(ctx);
       const game = gameId(ctx, "880001");
       const end = game.ends_at * 1000;
-      const t1 = (await ctx.run(end + 30 * MINUTE)).find((one) =>
-        one.jobId.startsWith("results"),
+      const wakes = (now: number) => leagueWake(ctx.core, now);
+      expect(wakes(NOW + MINUTE)).toContain(end + 3 * HOUR);
+      // The 12 hour round is the next wake once the 3 hour round has passed.
+      expect(wakes(end + 3 * HOUR + MINUTE)).toContain(end + 12 * HOUR);
+      expect(wakes(end + 12 * HOUR + MINUTE)).toContain(end + 24 * HOUR);
+      expect(wakes(end + 24 * HOUR + MINUTE)).toContain(end + 48 * HOUR);
+      expect(wakes(end + 48 * HOUR + MINUTE)).not.toContain(end + 72 * HOUR);
+      // Waking at the round sends it.
+      expect(kinds(await ctx.run(end + 3 * HOUR)).at(-1)).toBe(
+        "results:ticker:5",
       );
-      ctx.answer(t1 as Sent, "", end + 30 * MINUTE, 503);
-      ctx.sql.exec(
-        "UPDATE league_jobs SET state = 'failed' WHERE id = ?",
-        (t1 as Sent).jobId,
-      );
-      ctx.sql.exec("UPDATE games SET status = 'final' WHERE id = ?", game.id);
-      await ctx.run(end + 31 * MINUTE);
-      expect(ctx.job(`results:${game.id}:${game.ends_at}:csv`)).toBeDefined();
     });
   });
 
-  it("plans one results chain a day for a game whose time is edited again and again", async () => {
+  it("goes on to the next round after a failed ticker read", async () => {
     await inServer(async (ctx) => {
       await imported(ctx);
       const game = gameId(ctx, "880001");
       const end = game.ends_at * 1000;
-      const t1 = (await ctx.run(end + 30 * MINUTE)).find((one) =>
+      const h3 = (await ctx.run(end + 3 * HOUR)).find((one) =>
         one.jobId.startsWith("results"),
       );
-      ctx.answer(t1 as Sent, ticker, end + 30 * MINUTE);
+      ctx.answer(h3 as Sent, "", end + 3 * HOUR, 503);
+      ctx.sql.exec(
+        "UPDATE league_jobs SET state = 'failed' WHERE id = ?",
+        (h3 as Sent).jobId,
+      );
+      const h12 = await ctx.run(end + 12 * HOUR);
+      expect(kinds(h12)).toEqual(["results:ticker:4"]);
+      expect(ctx.job(`results:${game.id}:${game.ends_at}:h12`)).toBeDefined();
+    });
+  });
+
+  it("plans one set of rounds for a game whose time is edited again and again", async () => {
+    await inServer(async (ctx) => {
+      await imported(ctx);
+      const game = gameId(ctx, "880001");
+      const end = game.ends_at * 1000;
       for (const shift of [600, 1200]) {
         ctx.sql.exec(
           "UPDATE games SET starts_at = starts_at + 600, ends_at = ends_at + 600 WHERE id = ?",
           game.id,
         );
-        await ctx.run(end + 31 * MINUTE + shift * SECOND);
-        void shift;
+        const sent = await ctx.run(end + 2 * HOUR + shift * SECOND);
+        expect(sent.filter((one) => one.jobId.startsWith("results"))).toEqual(
+          [],
+        );
       }
+      const sent = await ctx.run(end + 1200 * SECOND + 3 * HOUR);
+      expect(
+        kinds(sent.filter((one) => one.jobId.startsWith("results"))),
+      ).toEqual(["results:ticker:5"]);
       const chains = new Set(
         ctx
           .jobs()
           .filter((row) => row.id.startsWith(`results:${game.id}:`))
           .map((row) => row.id.split(":")[2]),
       );
-      expect(chains.size).toBe(1);
+      expect([...chains]).toEqual([`${game.ends_at + 1200}`]);
     });
   });
 
@@ -1317,14 +1432,14 @@ describe("review fixes", () => {
       expect(games().filter((game) => game.status === "cancelled")).toEqual([]);
       const [uploaded] = games().filter((game) => game.source === "manual");
       // The league's export then carries the game: it adopts the typed one.
-      const [check] = await ctx.run(at("2030-01-02T14:00:00Z"));
+      const [check] = await ctx.run(at("2030-01-02T17:00:00Z"));
       ctx.answer(
         check as Sent,
         exportOf([
           ...SEASON_ROWS,
           { ref: "880003", date: "Jan 9, 2030", time: "7:00 PM" },
         ]),
-        at("2030-01-02T14:00:00Z"),
+        at("2030-01-02T17:00:00Z"),
       );
       expect(games()).toHaveLength(4);
       expect(games().find((game) => game.id === uploaded?.id)).toMatchObject({

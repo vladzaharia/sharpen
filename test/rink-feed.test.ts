@@ -50,22 +50,30 @@ const alarmAt = () =>
       ? null
       : (state.storage.kv.get<number>("alarmAt") ?? null),
   );
-/** Runs the feed's alarm at each time it asks for, up to `until`. An alarm that sends nothing must not re-arm within the request gap. */
-async function drain(until = Date.now() + DAY) {
-  for (let i = 0; i < 400; i++) {
-    const at = await alarmAt();
-    if (at === null || at > until) return;
-    if (at > Date.now()) vi.setSystemTime(at);
-    const before = site.calls.length;
-    await runDurableObjectAlarm(feed());
-    if (site.calls.length === before) {
-      const next = await alarmAt();
-      if (next !== null)
-        expect(next - Date.now()).toBeGreaterThanOrEqual(10 * SECOND);
+/** Runs the feed's alarm at each time it asks for, up to `until`, in one pass inside the object. An alarm that sends nothing must not re-arm within the request gap. */
+const drain = (until = Date.now() + DAY) =>
+  runInDurableObject(feed(), async (instance, state) => {
+    for (let i = 0; i < 400; i++) {
+      const at =
+        (await state.storage.getAlarm()) === null
+          ? null
+          : (state.storage.kv.get<number>("alarmAt") ?? null);
+      if (at === null || at > until) return;
+      if (at > Date.now()) vi.setSystemTime(at);
+      const before = site.calls.length;
+      await state.storage.deleteAlarm();
+      await instance.alarm();
+      if (site.calls.length === before) {
+        const next =
+          (await state.storage.getAlarm()) === null
+            ? null
+            : (state.storage.kv.get<number>("alarmAt") ?? null);
+        if (next !== null)
+          expect(next - Date.now()).toBeGreaterThanOrEqual(10 * SECOND);
+      }
     }
-  }
-  throw new Error("The feed never settled");
-}
+    throw new Error("The feed never settled");
+  });
 /** The default daily limit and the share of it a day may use. */
 const DAILY_LIMIT = RINK_DEFAULT_BUDGET;
 const DAY_CEILING = DAILY_LIMIT * 0.7;
