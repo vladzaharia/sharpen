@@ -5,7 +5,7 @@ import { InputError } from "../errors";
 import { noMentions } from "../protocol";
 import type { Answerer } from "./availability";
 import { teamMembership } from "./league/matching";
-import { seated } from "./waitlist";
+import { seated, seatHolders } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -182,6 +182,13 @@ const horizon = (game: Game, now: number) =>
     .startOfDay()
     .add({ days: DUTY_ASSIGN_BEFORE + 1 }).epochMilliseconds / 1000;
 
+/** The moment a game enters the assignment window: midnight in its zone, `DUTY_ASSIGN_BEFORE` calendar days before its own date. The same edge `horizon` draws. */
+const opensAt = (game: Pick<Game, "starts_at" | "time_zone">) =>
+  Temporal.Instant.fromEpochMilliseconds(game.starts_at * 1000)
+    .toZonedDateTimeISO(game.time_zone ?? ZONE)
+    .startOfDay()
+    .subtract({ days: DUTY_ASSIGN_BEFORE }).epochMilliseconds / 1000;
+
 const heldRows = (sql: Sql, gameId: string): Held[] =>
   sql
     .exec<Held>(
@@ -214,7 +221,9 @@ export const dutyOf = (
 
 const PASS = "pass:";
 const ROTATION = "rotation";
-/** Who has passed a duty for this game, kept in the row's `set_by`. */
+/** Marks a passer who left (Out, Maybe, the waitlist) rather than pressing Can't do it. */
+const LEFT = "~";
+/** Who has passed a duty for this game, kept in the row's `set_by`; one who left is marked, and may take it again if nobody else can. */
 const passers = (setBy: string) =>
   setBy.startsWith(PASS) ? setBy.slice(PASS.length).split(",") : [];
 /** A row the rotation may fill: nobody set it by hand. */
@@ -223,31 +232,32 @@ const rotating = (row: Held) =>
 
 /**
  * The next holder: an opted-in member who is seated, has not passed, and has the fewest counted turns on this team,
- * then the oldest last turn (never held first), then the name.
+ * then the oldest last turn (never held first), then the name. A turn is any other game of the team that was not
+ * cancelled or postponed and whose holder it counted for, played or not, earlier or later. Someone who left (Out)
+ * and is In again is chosen only when nobody else qualifies; one who pressed Can't do it never is.
  */
 function nextHolder(
   sql: Sql,
   game: Game,
   duty: Duty,
   skip: string[],
-  now: number,
 ): string | null {
   const seats = seated(sql, game.id);
+  const hard = skip.filter((id) => !id.startsWith(LEFT));
+  const left = skip
+    .filter((id) => id.startsWith(LEFT))
+    .map((id) => id.slice(1));
   const turns = new Map(
     sql
       .exec<{ person_id: string; turns: number; last: number }>(
         `SELECT d.person_id, COUNT(*) AS turns, MAX(g.starts_at) AS last
            FROM game_duties d JOIN games g ON g.id = d.game_id
            WHERE g.team_id = ? AND d.duty = ? AND d.counted = 1 AND d.person_id IS NOT NULL
-             AND (g.status IN ('final', 'forfeit')
-               OR (g.status = 'scheduled' AND g.archived_at IS NULL AND g.starts_at > ? AND (g.starts_at, g.id) < (?, ?)))
+             AND g.status NOT IN ('cancelled', 'postponed')
              AND d.game_id <> ?
            GROUP BY d.person_id`,
         game.team_id,
         duty,
-        now,
-        game.starts_at,
-        game.id,
         game.id,
       )
       .toArray()
@@ -260,8 +270,10 @@ function nextHolder(
       duty,
     )
     .toArray()
-    .filter((c) => seats.has(c.person_id) && !skip.includes(c.person_id));
-  candidates.sort(
+    .filter((c) => seats.has(c.person_id) && !hard.includes(c.person_id));
+  const fresh = candidates.filter((c) => !left.includes(c.person_id));
+  const pool = fresh.length ? fresh : candidates;
+  pool.sort(
     (a, b) =>
       (turns.get(a.person_id)?.turns ?? 0) -
         (turns.get(b.person_id)?.turns ?? 0) ||
@@ -270,7 +282,7 @@ function nextHolder(
       a.name.localeCompare(b.name) ||
       a.person_id.localeCompare(b.person_id),
   );
-  return candidates[0]?.person_id ?? null;
+  return pool[0]?.person_id ?? null;
 }
 
 /** Held until the team tick sets a send time, like the other change DMs. */
@@ -341,16 +353,22 @@ function give(
 }
 
 /** The holder gives the duty to the next in the rotation without costing their turn: they hold no row, so none counts for them. */
-function pass(sql: Sql, game: Game, row: Held, now: number) {
+function pass(
+  sql: Sql,
+  game: Game,
+  row: Held,
+  now: number,
+  why: "cant" | "left",
+) {
   const skip = [
     ...passers(row.set_by),
-    ...(row.person_id ? [row.person_id] : []),
+    ...(row.person_id ? [`${why === "left" ? LEFT : ""}${row.person_id}`] : []),
   ];
   give(
     sql,
     game,
     row.duty,
-    nextHolder(sql, game, row.duty, skip, now),
+    nextHolder(sql, game, row.duty, skip),
     `${PASS}${skip.join(",")}`,
     now,
   );
@@ -363,24 +381,25 @@ function pass(sql: Sql, game: Game, row: Held, now: number) {
  */
 export function assignDuties(sql: Sql, gameId: string, now: number) {
   const game = findGame(sql, gameId);
-  if (!open(game, now) || game.starts_at >= horizon(game, now)) return;
+  const duties = dutiesOn(sql, game.team_id);
+  // The zone is read before anything is written, so a game that cannot be placed leaves its duties alone.
+  if (
+    !duties.length ||
+    !open(game, now) ||
+    game.starts_at >= horizon(game, now)
+  )
+    return;
   const rows = new Map(heldRows(sql, gameId).map((row) => [row.duty, row]));
-  const seats = seated(sql, gameId);
-  for (const duty of dutiesOn(sql, game.team_id)) {
+  // A holder whose game date changed is still In and keeps the duty; only one who left it passes it on.
+  const holding = seatHolders(sql, gameId);
+  for (const duty of duties) {
     const row = rows.get(duty);
     if (!row) {
-      give(
-        sql,
-        game,
-        duty,
-        nextHolder(sql, game, duty, [], now),
-        ROTATION,
-        now,
-      );
-    } else if (row.person_id && !seats.has(row.person_id)) {
-      pass(sql, game, row, now);
+      give(sql, game, duty, nextHolder(sql, game, duty, []), ROTATION, now);
+    } else if (row.person_id && !holding.has(row.person_id)) {
+      pass(sql, game, row, now, "left");
     } else if (!row.person_id && rotating(row)) {
-      const next = nextHolder(sql, game, duty, passers(row.set_by), now);
+      const next = nextHolder(sql, game, duty, passers(row.set_by));
       if (next) give(sql, game, duty, next, row.set_by, now);
     }
   }
@@ -404,6 +423,37 @@ export function dutyGames(sql: Sql, now: number): string[] {
     )
     .toArray()
     .map((row) => row.id);
+}
+
+/**
+ * The next moment a game of a team with a duty on enters the assignment window while it has no duty rows yet, epoch
+ * seconds; null when none will. A game already in the window is overdue until the sweep gives it rows, which it does
+ * even when nobody can take a duty, so a game that was tried (or whose zone cannot be read) wakes nothing.
+ */
+export function nextDutyWake(sql: Sql, now: number): number | null {
+  const tables = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('games', 'team_duties', 'game_duties')",
+    )
+    .one().n;
+  if (tables < 3) return null;
+  let next: number | null = null;
+  for (const game of sql
+    .exec<Pick<Game, "starts_at" | "time_zone">>(
+      `SELECT starts_at, time_zone FROM games
+         WHERE status = 'scheduled' AND archived_at IS NULL AND starts_at > ?
+           AND EXISTS (SELECT 1 FROM team_duties td WHERE td.team_id = games.team_id
+             AND NOT EXISTS (SELECT 1 FROM game_duties gd WHERE gd.game_id = games.id AND gd.duty = td.duty))`,
+      now,
+    )
+    .toArray())
+    try {
+      const at = opensAt(game);
+      if (next === null || at < next) next = at;
+    } catch {
+      // An unreadable zone cannot be assigned either; it is not woken for.
+    }
+  return next;
 }
 
 /** Gives duties for every game in the window, in the caller's transaction. Safe to run again. */
@@ -450,5 +500,5 @@ export function cantDoIt(
   if (!open(game, now)) throw new InputError("This game has started.");
   const row = heldRows(sql, gameId).find((r) => r.duty === duty);
   if (!row || row.person_id !== personId) return;
-  pass(sql, game, row, now);
+  pass(sql, game, row, now, "cant");
 }

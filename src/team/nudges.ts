@@ -381,11 +381,11 @@ export function gameDayDueAt(
   );
 }
 
-/** A Moved or Cancelled DM waits at this time until the team tick, which knows the quiet hours, sets its send time. */
+/** A Moved, Cancelled, Moved up or duty DM waits at this time until the team tick, which knows the quiet hours, sets its send time. */
 const HOLD = 4_102_444_800_000;
 
 /**
- * Sets the send time of the Moved and Cancelled DMs a change queued (design 8.4). Inside quiet
+ * Sets the send time of the Moved, Cancelled, Moved up and duty DMs a change queued (design 8.4). Inside quiet
  * hours they wait for the end of them, unless the game starts before that: a change to a game
  * that begins before quiet hours end goes at once, or waiting would make it useless.
  */
@@ -398,7 +398,11 @@ function releaseChanges(core: Core, now: number) {
       HOLD,
     )
     .toArray()) {
-    const match = MOVED.exec(id) ?? CANCELLED.exec(id) ?? MOVED_UP.exec(id);
+    const match =
+      MOVED.exec(id) ??
+      CANCELLED.exec(id) ??
+      MOVED_UP.exec(id) ??
+      DUTY_ID.exec(id);
     const game = match ? findGame(sql, match[1] ?? "") : undefined;
     let at = now;
     if (time && game) {
@@ -931,7 +935,11 @@ function dutyReady(
       Number(version),
     )
     .toArray();
-  if (!holder.some((row) => row.discord_id === discordId)) return "drop";
+  if (
+    !holder.some((row) => row.discord_id === discordId) ||
+    blocked(sql, discordId)
+  )
+    return "drop";
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(

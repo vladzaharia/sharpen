@@ -21,5 +21,17 @@ export function afterAnswer(
   else leaveSeat(sql, game.id, personId);
   rosterAnswered(sql, game.id, personId, now);
   settleSeats(sql, game.id, now);
-  assignDuties(sql, game.id, now);
+  // The answer is committed first; a duty that cannot be settled now is left for the sweep.
+  try {
+    assignDuties(sql, game.id, now);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "answer_duties_failed",
+        module: "team",
+        game: game.id,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  }
 }

@@ -122,6 +122,14 @@ export function benchCount(sql: Sql, gameId: string) {
 export const seated = (sql: Sql, gameId: string): Set<string> =>
   new Set(registeredFor(sql, gameId));
 
+/** Everyone In and holding a seat (not waiting), a reconfirming player included: those who are still playing though their answer awaits a second look. */
+export const seatHolders = (sql: Sql, gameId: string): Set<string> =>
+  new Set(
+    held(sql, findGame(sql, gameId))
+      .filter(holdsSeat)
+      .map((row) => row.person_id),
+  );
+
 /** The waitlist in place order; `kind` or `position` narrows it (`S` is any skater, `G` a goalie). */
 export function waitingFor(
   sql: Sql,

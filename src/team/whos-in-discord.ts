@@ -54,11 +54,7 @@ export function whosInLines(
   const lines: string[] = [];
   const entry = (row: WhosInRow) =>
     [mark(row.personId), ...flags(row)].join(" ");
-  const maybe = who.gap?.maybe
-    ? who.groups
-        .find((group) => group.key === "maybe")
-        ?.rows.find((row) => row.personId === who.gap?.maybe)?.name
-    : undefined;
+  const maybe = who.gap?.maybe ? mark(who.gap.maybe) : undefined;
   if (who.gap)
     lines.push(
       `${textEmoji("warning")} ${NO_GOALIE}${maybe ? ` · ${maybe} is a maybe` : ""}`,

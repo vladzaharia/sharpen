@@ -377,7 +377,7 @@ export function dutyMessage(
   return richMessage(
     title(game),
     [
-      `${textEmoji("game")} ${duty} duty is yours · <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+      `${duty} duty is yours · <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
     ],
     keepOrder([
       { type: 1, components: [myGamesButton(guildId)] },

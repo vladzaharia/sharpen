@@ -1,15 +1,33 @@
 import type { Core } from "../core/module";
-import { assignDuties, dutyGames } from "./duties";
+import { assignDuties, dutyGames, nextDutyWake } from "./duties";
 import { quietTimes } from "./posts";
 import { advanceAsks, nextAskWake } from "./sub-asks";
 
-/** The next moment a team sweep is due, epoch seconds; null when none is. Never throws, so the alarm always gets a time. */
-export function teamWake(sql: SqlStorage): number | null {
-  try {
-    return nextAskWake(sql);
-  } catch {
-    return null;
-  }
+/** The earlier of the wakes that are set; each is read apart, so one that throws costs only itself. */
+const earliest = (...reads: (() => number | null)[]) => {
+  let next: number | null = null;
+  for (const read of reads)
+    try {
+      const at = read();
+      if (at !== null && (next === null || at < next)) next = at;
+    } catch {
+      // This wake is skipped.
+    }
+  return next;
+};
+
+/**
+ * The next moment a team sweep is due, epoch seconds: a sub ask moving on, or a game entering the duty window. Null when
+ * none is. Never throws, so the alarm always gets a time. `now` is the alarm's clock.
+ */
+export function teamWake(
+  sql: SqlStorage,
+  now = Math.floor(Date.now() / 1000),
+): number | null {
+  return earliest(
+    () => nextAskWake(sql),
+    () => nextDutyWake(sql, now),
+  );
 }
 
 const logFailure = (event: string, error: unknown, game?: string) =>

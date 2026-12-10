@@ -1,4 +1,5 @@
-import { counted } from "../copy";
+import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
+import { counted, GAME_STATS, MY_STATS, PLAYER_STATS } from "../copy";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -18,29 +19,19 @@ import { effectiveRank } from "./ranks";
 import { reliability } from "./reliability";
 import { gameStats, myStats, playerStats, type StatLine } from "./stats";
 
-export const myStatsButton = () =>
-  ({
-    type: 2,
-    style: 2,
-    label: "My stats",
-    custom_id: "tm:me:-:stats",
-  }) as const;
-/** A player's stats from their profile post, private to whoever presses it (their own stats when it is their own post). */
+const statsButton = (label: string, customId: string) =>
+  new ButtonBuilder()
+    .setStyle(2)
+    .setLabel(label)
+    .setCustomId(customId)
+    .toJSON();
+export const myStatsButton = () => statsButton(MY_STATS, "tm:me:-:stats");
+/** Another player's stats from their profile, private to whoever presses it. */
 export const playerStatsButton = (personId: string) =>
-  ({
-    type: 2,
-    style: 2,
-    label: "Player stats",
-    custom_id: `tm:me:${personId}:stats`,
-  }) as const;
+  statsButton(PLAYER_STATS, `tm:me:${personId}:stats`);
 /** The box score under a finished game. */
 export const gameStatsButton = (gameId: string) =>
-  ({
-    type: 2,
-    style: 2,
-    label: "Game stats",
-    custom_id: `tm:game:${gameId}:game-stats`,
-  }) as const;
+  statsButton(GAME_STATS, `tm:game:${gameId}:game-stats`);
 
 const SELECT_MAX = 25;
 
@@ -117,7 +108,7 @@ export function statsHandler(context: TeamContext) {
   if (subject === viewer) {
     const line = myStats(sql, viewer);
     message = richMessage(
-      "My stats",
+      MY_STATS,
       [...lineFacts(line), ...reliabilityLine(sql, viewer)],
       [{ type: 1, components: [myGamesRow().components[0] as never] }],
     );
@@ -166,15 +157,16 @@ export function gameStatsHandler(context: TeamContext) {
     rows.push({
       type: 1,
       components: [
-        {
-          type: 3,
-          custom_id: "tm:me:-:stats",
-          placeholder: "Player stats",
-          options: linked.slice(0, SELECT_MAX).map((row) => ({
-            label: row.name.slice(0, 100),
-            value: row.personId,
-          })),
-        },
+        new StringSelectMenuBuilder()
+          .setCustomId("tm:me:-:stats")
+          .setPlaceholder(PLAYER_STATS)
+          .addOptions(
+            linked.slice(0, SELECT_MAX).map((row) => ({
+              label: row.name.slice(0, 100),
+              value: row.personId,
+            })),
+          )
+          .toJSON(),
       ],
     });
   rows.push(myGamesRow());

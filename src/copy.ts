@@ -575,3 +575,6 @@ export const SUB_REQUESTS = {
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
 export const NO_GOALIE = "No goalie";
+export const MY_STATS = "My stats";
+export const PLAYER_STATS = "Player stats";
+export const GAME_STATS = "Game stats";

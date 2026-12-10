@@ -4,7 +4,7 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
-import { ANSWERS_CLOSED, ordinal } from "../copy";
+import { ANSWERS_CLOSED, GOALIE_WAITLIST, ordinal, WAITLIST } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { escapeMarkdown, richMessage } from "../discord-layout";
@@ -114,7 +114,7 @@ function confirmation(
   const place = status === "in" ? waitlistPlace(sql, game.id, personId) : null;
   if (place)
     lines.push(
-      `${textEmoji("waitlist")} ${ordinal(place)} on the ${seatOf(sql, personId, game.team_id)} waitlist${place === 1 ? " · Next one out, you're in" : place === 2 ? " · Bag by the door" : ""}`,
+      `${textEmoji("waitlist")} ${seatOf(sql, personId, game.team_id) === "goalie" ? GOALIE_WAITLIST : WAITLIST} · ${ordinal(place)}${place === 1 ? " · Next one out, you're in" : place === 2 ? " · Bag by the door" : ""}`,
     );
   const roster = status === "in" ? readRoster(sql, game.id) : null;
   if (

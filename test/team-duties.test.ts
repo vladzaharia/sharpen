@@ -2,7 +2,13 @@ import { runInDurableObject } from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
-import { type Answer, type Answerer, answer } from "../src/team/availability";
+import { textEmoji } from "../src/emojis";
+import {
+  type Answer,
+  type Answerer,
+  answer,
+  requestReconfirm,
+} from "../src/team/availability";
 import {
   assignDuties,
   cantDoIt,
@@ -20,10 +26,12 @@ import {
 } from "../src/team/duties";
 import { deleteGame, type Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
-import { noticeReady } from "../src/team/nudges";
+import { noticeReady, planNotices } from "../src/team/nudges";
 import type { Rank } from "../src/team/ranks";
 import { saveGameSettings } from "../src/team/settings";
+import { runTeamSweeps, teamWake } from "../src/team/sweeps";
 import { guildId, workshop } from "./helpers";
+import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -107,6 +115,7 @@ const putIn = (sql: SqlStorage, gameId: string, personId: string) =>
 const seed = (duties: Duty[] = ["beer"]) =>
   inServer(({ sql, storage }) => {
     storage.kv.put("guild-id", guildId);
+    storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
     sql.exec("INSERT INTO teams (id, name) VALUES ('blue', 'Blue Team')");
     sql.exec(
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('blue', ?, 'test', 0)",
@@ -233,15 +242,15 @@ describe("duties", () => {
     });
   });
 
-  it("fewest turns first, then the oldest, then the name; only final counted turns count", async () => {
+  it("fewest turns first, then the oldest, then the name; cancelled games and passed turns do not count", async () => {
     await seed();
     await inServer(({ sql }) => {
       turn(sql, "h1", at("2026-11-01", "20:00"), "ann");
       turn(sql, "h2", at("2026-11-08", "20:00"), "ann");
       turn(sql, "h3", at("2026-11-15", "20:00"), "bob");
       turn(sql, "h4", at("2026-11-22", "20:00"), "cy");
-      // Not counted: a game not final, a turn that was passed.
-      turn(sql, "h5", at("2026-11-29", "20:00"), "bob", "scheduled");
+      // Not counted: a cancelled game, a turn that was passed.
+      turn(sql, "h5", at("2026-11-29", "20:00"), "bob", "cancelled");
       turn(sql, "h6", at("2026-12-01", "20:00"), "bob", "final", 0);
       for (const id of ["ann", "bob", "cy"]) putIn(sql, "g1", id);
       assignDuties(sql, "g1", NOW);
@@ -323,6 +332,132 @@ describe("duties", () => {
         sql.exec("SELECT message FROM notices WHERE id = ?", current).one()
           .message,
       ).toContain("duty is yours");
+      expect(
+        sql.exec("SELECT message FROM notices WHERE id = ?", current).one()
+          .message,
+      ).not.toContain(textEmoji("game"));
+    });
+  });
+
+  it("a handover DM is dropped for a blocked account", async () => {
+    await seed();
+    await inServer(({ sql, core }) => {
+      for (const id of ["ann", "bob", "cy"]) say(sql, id, "in");
+      sql.exec(
+        "INSERT INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+        accounts.get("ann"),
+      );
+      expect(noticeReady(core, noticeFor(1, "ann"), NOW * 1000)).toBe("drop");
+    });
+  });
+
+  it("a duty handed over at 2 AM goes out when quiet hours end", async () => {
+    await seed();
+    const night = at("2026-12-10", "02:00");
+    await inServer(({ sql, core }) => {
+      for (const id of ["ann", "bob", "cy"]) putIn(sql, "g1", id);
+      settleDuties(sql, night);
+      const id = noticeFor(1, "ann");
+      expect(notices(sql)).toEqual([id]);
+      planNotices(core, night);
+      expect(
+        sql.exec("SELECT next_attempt FROM notices WHERE id = ?", id).one()
+          .next_attempt,
+      ).toBe(at("2026-12-10", "08:00") * 1000);
+    });
+  });
+
+  it("assigning a later game before an earlier one gives two different people", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      addGame(sql, "g2", at("2026-12-13", "20:00"));
+      for (const id of ["ann", "bob", "cy"]) {
+        putIn(sql, "g1", id);
+        putIn(sql, "g2", id);
+      }
+      assignDuties(sql, "g2", NOW);
+      assignDuties(sql, "g1", NOW);
+      expect(holder(sql, "g2")).toBe("ann");
+      expect(holder(sql, "g1")).toBe("bob");
+    });
+  });
+
+  it("a played game left scheduled still counts a turn", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      turn(sql, "played", at("2026-12-05", "20:00"), "ann", "scheduled");
+      for (const id of ["ann", "bob", "cy"]) putIn(sql, "g1", id);
+      assignDuties(sql, "g1", NOW);
+      expect(holder(sql)).toBe("bob");
+    });
+  });
+
+  it("a holder whose game date changed keeps the duty untouched", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      for (const id of ["ann", "bob", "cy"]) say(sql, id, "in");
+      expect(holder(sql)).toBe("ann");
+      requestReconfirm(sql, "g1");
+      settleDuties(sql, NOW + 60);
+      assignDuties(sql, "g1", NOW + 61);
+      expect(holder(sql)).toBe("ann");
+      expect(notices(sql)).toEqual([noticeFor(1, "ann")]);
+      expect(
+        sql.exec("SELECT set_by FROM game_duties WHERE game_id = 'g1'").one()
+          .set_by,
+      ).toBe("rotation");
+    });
+  });
+
+  it("the only opted-in player keeps the duty through a date change and gets it back after Out then In", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      for (const id of ["bob", "cy"]) saveDutyOptIns(sql, id, "blue", [], NOW);
+      say(sql, "ann", "in");
+      expect(holder(sql)).toBe("ann");
+      requestReconfirm(sql, "g1");
+      settleDuties(sql, NOW + 60);
+      expect(holder(sql)).toBe("ann");
+      expect(notices(sql)).toEqual([noticeFor(1, "ann")]);
+      say(sql, "ann", "in", NOW + 70);
+      expect(holder(sql)).toBe("ann");
+      say(sql, "ann", "out", NOW + 80);
+      expect(holder(sql)).toBeNull();
+      say(sql, "ann", "in", NOW + 90);
+      expect(holder(sql)).toBe("ann");
+      // Can't do it stays respected for the game.
+      cantDoIt(sql, "ann", "g1", "beer", NOW + 100);
+      assignDuties(sql, "g1", NOW + 110);
+      expect(holder(sql)).toBeNull();
+    });
+  });
+
+  it("an Out then In mis-tap does not move the duty back and forth", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      for (const id of ["ann", "bob", "cy"]) say(sql, id, "in");
+      say(sql, "ann", "out", NOW + 60);
+      expect(holder(sql)).toBe("bob");
+      say(sql, "ann", "in", NOW + 70);
+      expect(holder(sql)).toBe("bob");
+    });
+  });
+
+  it("answering on a team with no duties does no duty work, and a duties failure never fails an answer", async () => {
+    expectLogs("answer_duties_failed");
+    await seed([]);
+    await inServer(({ sql }) => {
+      sql.exec("UPDATE games SET time_zone = 'Not/AZone' WHERE id = 'g1'");
+      expect(fails(() => say(sql, "ann", "in"))).toBe("");
+      expect(count(sql, "g1")).toBe(0);
+      saveDutiesOn(sql, "blue", ["beer"]);
+      expect(fails(() => say(sql, "bob", "in", NOW + 1))).toBe("");
+      expect(
+        sql
+          .exec("SELECT status FROM availability WHERE person_id = 'bob'")
+          .one().status,
+      ).toBe("in");
+      expect(count(sql, "g1")).toBe(0);
     });
   });
 
@@ -334,26 +469,62 @@ describe("duties", () => {
     });
     // A sweep that fails after its writes leaves nothing behind.
     await expect(
-      inServer(({ sql }) => {
-        settleDuties(sql, NOW + 60);
+      inServer(({ sql, storage }) => {
+        runTeamSweeps({ storage }, NOW + 60);
         expect(holder(sql)).toBe("ann");
         throw new Error("after the write");
       }),
     ).rejects.toThrow("after the write");
-    await inServer(({ sql }) => {
+    await inServer(({ sql, storage }) => {
       expect(holder(sql)).toBeNull();
       expect(notices(sql)).toEqual([]);
-      settleDuties(sql, NOW + 70);
+      runTeamSweeps({ storage }, NOW + 70);
     });
-    await inServer(({ sql }) => {
-      settleDuties(sql, NOW + 80);
-      settleDuties(sql, NOW + 90);
+    await inServer(({ sql, storage }) => {
+      runTeamSweeps({ storage }, NOW + 80);
+      runTeamSweeps({ storage }, NOW + 90);
       expect(holder(sql)).toBe("ann");
       expect(notices(sql)).toEqual([noticeFor(1, "ann")]);
       expect(
         sql.exec("SELECT version FROM game_duties WHERE game_id = 'g1'").one()
           .version,
       ).toBe(1);
+    });
+  });
+
+  it("the sweep wakes for the moment a game enters the assignment window, once", async () => {
+    await seed();
+    const far = at("2026-12-16", "20:00");
+    // The game opens at midnight Los Angeles, 7 days before its own date.
+    const opens = at("2026-12-09", "00:00");
+    await inServer(({ sql, storage }) => {
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'g1'");
+      addGame(sql, "far", far);
+      for (const id of ["ann", "bob", "cy"]) putIn(sql, "far", id);
+      const before = at("2026-12-08", "12:00");
+      expect(teamWake(sql, before)).toBe(opens);
+      runTeamSweeps({ storage }, opens - 1);
+      expect(count(sql, "far")).toBe(0);
+      runTeamSweeps({ storage }, opens);
+      expect(holder(sql, "far")).toBe("ann");
+      // Assigned: no wake, not even a past one.
+      expect(teamWake(sql, opens + 1)).toBeNull();
+    });
+  });
+
+  it("a game nobody can take stops waking the sweep once it has been tried", async () => {
+    await seed();
+    await inServer(({ sql, storage }) => {
+      for (const id of ["ann", "bob", "cy"])
+        saveDutyOptIns(sql, id, "blue", [], NOW);
+      const now = at("2026-12-10", "12:00");
+      expect(teamWake(sql, now)).toBe(at("2026-12-05", "00:00"));
+      runTeamSweeps({ storage }, now);
+      expect(holder(sql)).toBeNull();
+      expect(teamWake(sql, now)).toBeNull();
+      // A game already started never wakes it.
+      addGame(sql, "past", at("2026-12-01", "20:00"));
+      expect(teamWake(sql, now)).toBeNull();
     });
   });
 

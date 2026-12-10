@@ -1,9 +1,9 @@
-import { answersFor, isLate, leavesEarly, noReply } from "./availability";
+import { heldAnswersFor, isLate, leavesEarly, noReply } from "./availability";
 import { teamMembership } from "./league/matching";
 import type { Position } from "./positions";
 import { isOnTeam } from "./ranks";
 import { gameSettings } from "./settings";
-import { benchCount, waitingFor } from "./waitlist";
+import { benchCount, seatIn, waitingFor } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -93,6 +93,8 @@ export type WhosInRow = {
   sub: boolean;
   late: boolean;
   leavesEarly: boolean;
+  /** The game's date changed and this In has not been asked again; it still holds its seat or place. */
+  reconfirm?: true;
   /** Set by the duties package; nothing reads it yet. */
   duty?: string;
   /** One-based place on the waitlist of the row's seat, on a waitlist row: skaters and goalies each count from 1. */
@@ -117,7 +119,10 @@ export type WhosIn = {
  */
 export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
   const game = sql
-    .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", gameId)
+    .exec<{ id: string; team_id: string }>(
+      "SELECT id, team_id FROM games WHERE id = ?",
+      gameId,
+    )
     .one();
   const bench = benchCount(sql, gameId);
   const header = {
@@ -130,7 +135,10 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
       (m) => m.personId === viewerId && (m.discord || m.league || m.manual),
     );
   const names = people(sql);
-  const answers = answersFor(sql, gameId);
+  // A reconfirming In still holds a seat or a place, so it stays in its group; any other reconfirming answer is No reply.
+  const answers = heldAnswersFor(sql, gameId).filter(
+    (answer) => !answer.reconfirm || answer.status === "in",
+  );
   const waiting = new Map(waitingFor(sql, gameId).map((w) => [w.personId, w]));
   // One read each for every person's kind and first position, not one per row.
   const kinds = new Map<string, string>();
@@ -159,6 +167,7 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
     sub: answer.guest === 1,
     late: isLate(answer.timing),
     leavesEarly: leavesEarly(answer.timing),
+    ...(answer.reconfirm ? { reconfirm: true as const } : {}),
     ...(waiting.has(answer.person_id)
       ? { place: waiting.get(answer.person_id)?.place }
       : {}),
@@ -170,12 +179,21 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
     byKey.set(key, [...(byKey.get(key) ?? []), value]);
   let maybeGoalie: string | null = null;
   for (const answer of answers) {
-    const position = first(answer.person_id);
+    // An In sits by the seat it holds (a sub takes the kind of the ask they accepted), anyone else by their own kind.
+    const seat =
+      answer.status === "in"
+        ? seatIn(sql, game, answer.person_id, answer.guest === 1)
+        : null;
+    const position = seat
+      ? seat === "goalie"
+        ? "G"
+        : (ranked.get(answer.person_id) ?? "S")
+      : first(answer.person_id);
     const shown = row(answer, position);
     if (answer.status === "in")
       put(
         answer.wait_seq !== null
-          ? waiting.get(answer.person_id)?.kind === "goalie"
+          ? seat === "goalie"
             ? "goalieWaitlist"
             : "waitlist"
           : position === "G"
@@ -190,7 +208,12 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
       if (position === "G") maybeGoalie ??= answer.person_id;
     } else put("out", shown);
   }
-  for (const personId of noReply(sql, gameId, teamMemberIds(sql, game.team_id)))
+  const listed = new Set(answers.map((answer) => answer.person_id));
+  for (const personId of noReply(
+    sql,
+    gameId,
+    teamMemberIds(sql, game.team_id),
+  ).filter((id) => !listed.has(id)))
     put("none", {
       personId,
       numeral: names.get(personId)?.number ?? "",

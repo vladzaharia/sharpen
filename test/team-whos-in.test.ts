@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
-import { answer } from "../src/team/availability";
+import { answer, requestReconfirm } from "../src/team/availability";
 import { cardMessage, GAME_SQL } from "../src/team/card";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
@@ -31,7 +31,9 @@ const member = (id: string, name: string, captain = false) => ({
 });
 const captain = member(userId, "Skater", true);
 const text = (response: unknown) => JSON.stringify(response);
-const nowSeconds = () => Math.floor(Date.now() / 1000);
+// A fixed instant (2030-01-01 12:00 UTC), so nothing here reads the clock.
+const NOW = 1_893_499_200;
+const nowSeconds = () => NOW;
 const inServer = <T>(run: (sql: SqlStorage, core: Core) => T) =>
   runInDurableObject(workshop(), async (_, state) =>
     run(state.storage.sql, { storage: state.storage } as Core),
@@ -235,22 +237,123 @@ describe("who is in", () => {
       );
     expect(await press(ids[0] as string)).not.toContain("waitlist");
     const first = await press(ids[1] as string);
-    expect(first).toContain("1st on the skater waitlist");
+    expect(first).toContain("Waitlist · 1st");
     expect(first).toContain("Next one out, you're in");
     const second = await press(ids[2] as string);
-    expect(second).toContain("2nd on the skater waitlist");
+    expect(second).toContain("Waitlist · 2nd");
     expect(second).toContain("Bag by the door");
     const third = await press(ids[3] as string);
-    expect(third).toContain("3rd on the skater waitlist");
+    expect(third).toContain("Waitlist · 3rd");
     expect(third).not.toContain("Next one out");
     expect(third).not.toContain("Bag by the door");
   });
 
-  it("a profile carries a Player stats button for its player", async () => {
+  it("a reconfirming In keeps its group and place, and the groups sum to the header", async () => {
+    await seed();
+    await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
+    const g = await game();
+    const ids = [await person(), await person(), await person()];
+    for (const id of ids) await reply(g, id, "in");
+    await inServer((sql) => requestReconfirm(sql, g));
+    const who = await inServer((sql) => whoIsIn(sql, g, ""));
+    const rows = (key: string) =>
+      who.groups.find((group) => group.key === key)?.rows ?? [];
+    expect(rows("C").map((r) => [r.personId, r.reconfirm])).toEqual([
+      [ids[0], true],
+    ]);
+    expect(rows("waitlist").map((r) => [r.personId, r.place])).toEqual([
+      [ids[1], 1],
+      [ids[2], 2],
+    ]);
+    expect(rows("none").some((r) => ids.includes(r.personId))).toBe(false);
+    const listed = ["C", "waitlist"].flatMap((key) => rows(key)).length;
+    const bench = await inServer((sql) => benchCount(sql, g));
+    expect(listed).toBe(
+      bench.skaters.in + bench.waitlist.skaters + bench.goalies.in,
+    );
+  });
+
+  it("a sub who accepted a goalie ask is listed with the goalies", async () => {
+    await seed();
+    const g = await game();
+    const sub = await person();
+    await reply(g, sub, "in");
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES ('ga', ?, 'goalie', NULL, 'order', 'filled', 'cap', ?)",
+        g,
+        NOW,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, answered_at) VALUES ('ga', ?, 1, 'accepted', ?)",
+        sub,
+        NOW,
+      );
+      sql.exec(
+        "UPDATE availability SET guest = 1 WHERE game_id = ? AND person_id = ?",
+        g,
+        sub,
+      );
+    });
+    const who = await inServer((sql) => whoIsIn(sql, g, ""));
+    expect(who.header.goalies).toBe(1);
+    expect(
+      who.groups.find((group) => group.key === "goalies")?.rows[0]?.personId,
+    ).toBe(sub);
+    expect(who.groups.some((group) => group.key === "C")).toBe(false);
+  });
+
+  it("the Maybe goalie's name is escaped", async () => {
+    await seed();
+    const g = await game();
+    const maybeGoalie = await person("goalie");
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE people SET name = 'Gus *the* wall' WHERE id = ?",
+        maybeGoalie,
+      );
+      answer(
+        sql,
+        { personId: maybeGoalie, rank: () => "player", onTeam: () => true },
+        nowSeconds(),
+        { gameId: g, status: "maybe" },
+      );
+    });
+    const shown = await card(g);
+    expect(shown).toContain("Gus \\\\*the\\\\* wall is a maybe");
+    expect(shown).not.toContain("Gus *the* wall is a maybe");
+  });
+
+  it("the In reply names the goalie waitlist for a goalie", async () => {
+    await seed();
+    await inServer((sql) => saveGameSettings(sql, "t1", { max_goalies: 1 }));
+    const g = await game();
+    const goalies = [await person("goalie"), await person("goalie")];
+    const press = async (id: string) =>
+      text(
+        await workshop().handle(
+          click(`tm:game:${g}:in`, member(discordOf(id), id)),
+        ),
+      );
+    await press(goalies[0] as string);
+    expect(await press(goalies[1] as string)).toContain(
+      "Goalie waitlist · 1st",
+    );
+  });
+
+  it("a profile carries My stats on its own card and Player stats on another's", async () => {
     await seed();
     const id = await person();
-    const section = await inServer((_, core) => teamProfileSection(core, id));
-    expect(text(section.buttons)).toContain(`tm:me:${id}:stats`);
+    const other = await person();
+    const own = await inServer((_, core) => teamProfileSection(core, id));
+    expect(text(own.buttons)).toContain("tm:me:-:stats");
+    expect(text(own.buttons)).not.toContain("Player stats");
+    const seen = await inServer((_, core) =>
+      teamProfileSection(core, id, other),
+    );
+    expect(text(seen.buttons)).toContain(`tm:me:${id}:stats`);
+    expect(text(seen.buttons)).toContain("Player stats");
+    expect(text(seen.buttons)).not.toContain("My stats");
   });
 
   it("groups goalies first, names the gap, and gives a sub counts only", async () => {
