@@ -18,15 +18,13 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 
 import { useTeamScope } from "../web/workspace";
 
+function Probe() {
+  return <>{useTeamScope()}</>;
+}
+
 function scopeFor(search: Record<string, string>) {
   state.search = search;
-  let scope = "";
-  function Probe() {
-    scope = useTeamScope();
-    return null;
-  }
-  renderToStaticMarkup(<Probe />);
-  return scope;
+  return renderToStaticMarkup(<Probe />);
 }
 
 describe("useTeamScope", () => {

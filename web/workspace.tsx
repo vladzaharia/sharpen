@@ -57,7 +57,6 @@ import {
 import {
   games,
   isCurrent,
-  league,
   type NavGroup,
   type NavItem,
   operatorGroups,
