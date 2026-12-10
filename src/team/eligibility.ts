@@ -219,8 +219,22 @@ export function suspendedAmong(
   ids: Iterable<string>,
 ): Set<string> {
   const out = new Set<string>();
-  for (const id of new Set(ids))
-    if (standing(sql, id).covered.includes(gameId)) out.add(id);
+  const wanted = new Set(ids);
+  if (!wanted.size) return out;
+  // One query names who owes games to this game's team; only they need their standing read.
+  const owing = sql
+    .exec<{ person_id: string }>(
+      `SELECT DISTINCT person_id FROM suspensions
+       WHERE state = 'active' AND team_id = (SELECT team_id FROM games WHERE id = ?)`,
+      gameId,
+    )
+    .toArray();
+  for (const { person_id } of owing)
+    if (
+      wanted.has(person_id) &&
+      standing(sql, person_id).covered.includes(gameId)
+    )
+      out.add(person_id);
   return out;
 }
 

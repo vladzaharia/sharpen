@@ -10,6 +10,9 @@ import { gameSettings } from "./settings";
 
 type Sql = Pick<SqlStorage, "exec">;
 
+/** Who among these people is suspended for the game: the one filter every seat, count and lineup reads. */
+export { suspendedAmong };
+
 /** Which maximum a player counts against: Goalie when Goalie is their first position on that team. */
 export type Seat = "skater" | "goalie";
 /** Goalies settle first: a goalie spot is the one a game cannot do without. */
@@ -88,8 +91,11 @@ export function maximums(
   return { skaters: settings.max_skaters, goalies: settings.max_goalies };
 }
 
-/** Every In held for the game, a reconfirm included (it keeps its place), playing first, then the waitlist in order. A player suspended for the game holds no seat and no place (18.7). */
-const held = (sql: Sql, game: Game): HeldRow[] => {
+/** Every In held for the game, a reconfirm included (it keeps its place), playing first, then the waitlist in order; `suspended` marks a player the gate excludes. */
+const heldAll = (
+  sql: Sql,
+  game: Game,
+): (HeldRow & { suspended: boolean })[] => {
   const rows = sql
     .exec<Omit<HeldRow, "seat">>(
       "SELECT person_id, wait_seq, guest, reconfirm FROM availability WHERE game_id = ? AND status = 'in' ORDER BY wait_seq, first_set_at, person_id",
@@ -101,13 +107,16 @@ const held = (sql: Sql, game: Game): HeldRow[] => {
     game.id,
     rows.map((row) => row.person_id),
   );
-  return rows
-    .filter((row) => !out.has(row.person_id))
-    .map((row) => ({
-      ...row,
-      seat: seatIn(sql, game, row.person_id, row.guest === 1),
-    }));
+  return rows.map((row) => ({
+    ...row,
+    suspended: out.has(row.person_id),
+    seat: seatIn(sql, game, row.person_id, row.guest === 1),
+  }));
 };
+
+/** The In rows that count: a player suspended for the game holds no seat and no place (18.7); a stored place or seat comes back when the suspension ends, and nobody is removed to make room. */
+const held = (sql: Sql, game: Game): HeldRow[] =>
+  heldAll(sql, game).filter((row) => !row.suspended);
 
 /** In and not waiting. A reconfirm row (the game's date changed) keeps its seat, or its place if waiting, but does not move up. */
 const holdsSeat = (row: HeldRow) => row.wait_seq === null;
@@ -128,8 +137,11 @@ export function benchCount(sql: Sql, gameId: string) {
 }
 
 /** Who the lineup is built from: holding a seat and not reconfirming. Narrower than the seat count, which keeps a reconfirming player's seat. */
-export const seated = (sql: Sql, gameId: string): Set<string> =>
-  new Set(registeredFor(sql, gameId));
+export const seated = (sql: Sql, gameId: string): Set<string> => {
+  const ids = registeredFor(sql, gameId);
+  const out = suspendedAmong(sql, gameId, ids);
+  return new Set(ids.filter((id) => !out.has(id)));
+};
 
 /** The waitlist in place order; `kind` or `position` narrows it (`S` is any skater, `G` a goalie). */
 export function waitingFor(
@@ -184,13 +196,15 @@ export function waitlistPlace(
  */
 export function joinSeat(sql: Sql, gameId: string, personId: string) {
   const game = findGame(sql, gameId);
-  const rows = held(sql, game);
+  const rows = heldAll(sql, game);
   const mine = rows.find((row) => row.person_id === personId);
   if (!mine || mine.guest || mine.wait_seq !== null) return;
   const max = maximums(sql, game.team_id)[KEY[mine.seat]];
   if (max === null) return;
+  // A suspended player answered In anyway takes the normal rule: a free seat, else a place.
   const others = rows.filter(
-    (row) => row.seat === mine.seat && row.person_id !== personId,
+    (row) =>
+      row.seat === mine.seat && row.person_id !== personId && !row.suspended,
   );
   const playing = others.filter(holdsSeat).length;
   if (playing < max && !others.some((row) => row.wait_seq !== null)) return;

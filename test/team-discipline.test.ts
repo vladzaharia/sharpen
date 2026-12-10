@@ -200,7 +200,8 @@ const snapshot = (sql: SqlStorage) => ({
 function listen() {
   const changes: SuspensionChange[] = [];
   const stop = onSuspensionChanged((_, change) => {
-    changes.push(change);
+    // A recount only tells the cards to settle; it changes no suspension.
+    if (change.kind !== "recounted") changes.push(change);
   });
   return { changes, stop };
 }

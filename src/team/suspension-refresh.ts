@@ -11,7 +11,11 @@ import { settleSeats } from "./waitlist";
 onSuspensionChanged((sql, change) => {
   if (change.kind === "served") return;
   const personId = change.suspension.person_id;
-  const at = change.suspension.updated_at ?? change.suspension.created_at;
+  // A recount has no time of its own: it follows a game write, so the games from now on are the ones it can change.
+  const at =
+    change.kind === "recounted"
+      ? Math.floor(Date.now() / 1000)
+      : (change.suspension.updated_at ?? change.suspension.created_at);
   const rosters =
     sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'rosters'").toArray()
       .length > 0;
@@ -37,7 +41,7 @@ onSuspensionChanged((sql, change) => {
         "UPDATE posts SET revision = revision + 1 WHERE id = ?",
         cardPostId(game.id),
       );
-      // A suspended player gives up their seat to the first waiting; a lifted one may need to wait.
+      // A suspended player gives up the seat to the first waiting. A lifted one takes it back, even over the maximum: nobody is removed.
       settleSeats(sql, game.id, at);
       if (game.draft) rosterAnswered(sql, game.id, personId, at);
     }

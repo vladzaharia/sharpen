@@ -9,7 +9,10 @@ import {
   answerOf,
   shownAnswers,
 } from "../src/team/availability";
-import { applyDisciplineAction } from "../src/team/discipline";
+import {
+  applyDisciplineAction,
+  recountTeamPeople,
+} from "../src/team/discipline";
 import {
   AnswerAnywayError,
   applyApprovalAction,
@@ -21,13 +24,14 @@ import {
   SuspendedError,
   suspendedAmong,
 } from "../src/team/eligibility";
-import type { Who } from "../src/team/games";
+import { gamedayHome } from "../src/team/gameday-home";
+import { cancelGame, type Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import {
   ensureRoster,
-  publishFill,
+  overMaximum,
   publishRoster,
   readRoster,
 } from "../src/team/roster";
@@ -35,7 +39,13 @@ import { applyRuleAction } from "../src/team/rules/actions";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { saveGameSettings } from "../src/team/settings";
-import { benchCount, waitlistPlace } from "../src/team/waitlist";
+import {
+  benchCount,
+  seated,
+  settleSeats,
+  waitlistPlace,
+  suspendedAmong as waitlistSuspendedAmong,
+} from "../src/team/waitlist";
 import { channelId, guildId, workshop } from "./helpers";
 import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -813,6 +823,284 @@ describe("the waitlist and the eligibility gate", () => {
     expect(await inServer((sql) => benchCount(sql, g))).toMatchObject({
       skaters: { in: 1, max: 1 },
       waitlist: { skaters: 1 },
+    });
+  });
+});
+
+describe("the waitlist and a suspension, round 3", () => {
+  const cap = (max: number) =>
+    inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: max }));
+  const own = (personId: string, gameId: string) =>
+    reply({ personId, rank: "player" }, { gameId, status: "in" });
+  const row = (g: string, p: string) =>
+    inServer(
+      (sql) =>
+        sql
+          .exec<{ wait_seq: number | null }>(
+            "SELECT wait_seq FROM availability WHERE game_id = ? AND person_id = ?",
+            g,
+            p,
+          )
+          .toArray()[0],
+    );
+  const movedUp = () =>
+    inServer(
+      (sql) =>
+        sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) n FROM notices WHERE id LIKE '%:movedup:%'",
+          )
+          .one().n,
+    );
+  const revision = (g: string) =>
+    inServer(
+      (sql) =>
+        sql
+          .exec<{ revision: number }>(
+            "SELECT revision FROM posts WHERE id = ?",
+            cardPostId(g),
+          )
+          .one().revision,
+    );
+  const bench = (g: string) => inServer((sql) => benchCount(sql, g));
+  /** The manager lifts a suspension through the server, so the request can be delivered twice. */
+  const liftThrough = async (id: string, requestId: string) => {
+    await workshop().profileMutation(manager, {
+      requestId: crypto.randomUUID(),
+      action: "profile-save",
+      name: manager.name,
+      number: "9",
+      team: "Independent",
+      preferredHollow: "radius-1_2",
+      currentHollow: "radius-1_2",
+      currentHollowConfirmed: true,
+    });
+    return workshop().submitTeam(manager, {
+      requestId,
+      action: "susp-lift",
+      id,
+      expectedVersion: 0,
+      reason: "league",
+    });
+  };
+  /** Cap 1, A holds the seat and B waits behind; A is then suspended so B moves up. */
+  async function fullGame() {
+    await seed();
+    const g = await game();
+    await cap(1);
+    const [a, b] = [await person(), await person()] as [string, string];
+    await own(a, g);
+    await own(b, g);
+    const { suspensionId } = await suspend(a, 1);
+    return { g, a, b, suspensionId };
+  }
+
+  it("suspension lifted on a full game leaves it over the maximum and removes nobody", async () => {
+    const { g, a, b, suspensionId } = await fullGame();
+    expect((await row(g, b))?.wait_seq).toBeNull();
+    expect(await bench(g)).toMatchObject({
+      skaters: { in: 1, max: 1 },
+      waitlist: { skaters: 0 },
+    });
+    await inServer((sql) => ensureRoster(sql, g, "cap", nowSeconds()));
+    const id = crypto.randomUUID();
+    const first = await liftThrough(suspensionId, id);
+    expect(first).toHaveProperty("result");
+    // The same request delivered again, and after a restart, writes nothing more.
+    expect(await liftThrough(suspensionId, id)).toEqual(first);
+    await evictDurableObject(workshop());
+    expect(await liftThrough(suspensionId, id)).toEqual(first);
+    for (const p of [a, b]) expect((await row(g, p))?.wait_seq).toBeNull();
+    expect(await bench(g)).toMatchObject({
+      skaters: { in: 2, max: 1 },
+      waitlist: { skaters: 0 },
+    });
+    await inServer((sql) => {
+      settleSeats(sql, g, nowSeconds());
+      const roster = readRoster(sql, g);
+      expect(roster?.slots.map((slot) => slot.personId)).toEqual(
+        expect.arrayContaining([a, b]),
+      );
+      expect(
+        overMaximum(sql, roster as NonNullable<typeof roster>),
+      ).toMatchObject({ limit: 1, over: 1 });
+    });
+    expect(await bench(g)).toMatchObject({ skaters: { in: 2, max: 1 } });
+  });
+
+  it("a waiter moved up only because a suspended player dropped out keeps the seat and the one moved-up notice when the suspension is lifted soon after", async () => {
+    const { g, a, b, suspensionId } = await fullGame();
+    expect(await movedUp()).toBe(1);
+    const before = await revision(g);
+    await lift(suspensionId);
+    expect(await movedUp()).toBe(1);
+    expect((await row(g, b))?.wait_seq).toBeNull();
+    expect((await row(g, a))?.wait_seq).toBeNull();
+    expect(await revision(g)).toBeGreaterThan(before);
+    // A later settle neither moves anyone nor tells anyone again.
+    await inServer((sql) => settleSeats(sql, g, nowSeconds() + 60));
+    expect(await movedUp()).toBe(1);
+    await evictDurableObject(workshop());
+    expect(await movedUp()).toBe(1);
+    expect((await row(g, b))?.wait_seq).toBeNull();
+  });
+
+  it("answers In anyway while suspended by the seat rule: a free seat, else a place", async () => {
+    await seed();
+    const g = await game();
+    await cap(1);
+    const [a, b, c] = [await person(), await person(), await person()] as [
+      string,
+      string,
+      string,
+    ];
+    const keeper = await person();
+    await suspend(b, 1);
+    await suspend(c, 1);
+    const anyway = async (target: string) => {
+      const asked = await reply(
+        { personId: keeper, rank: "captain" },
+        { gameId: g, personId: target, status: "in" },
+      );
+      expect(asked).toBeInstanceOf(AnswerAnywayError);
+      expect(
+        await reply(
+          { personId: keeper, rank: "captain" },
+          {
+            gameId: g,
+            personId: target,
+            status: "in",
+            anyway: true,
+            hash: (asked as AnswerAnywayError).hash,
+          },
+        ),
+      ).not.toBeInstanceOf(Error);
+    };
+    // The seat is free, so the first In anyway takes it; it stays hidden while suspended.
+    await anyway(b);
+    expect((await row(g, b))?.wait_seq).toBeNull();
+    expect(await bench(g)).toMatchObject({
+      skaters: { in: 0, max: 1 },
+      waitlist: { skaters: 0 },
+    });
+    // A regular player takes the free seat; the next In anyway then waits.
+    expect(await own(a, g)).not.toBeInstanceOf(Error);
+    expect((await row(g, a))?.wait_seq).toBeNull();
+    await anyway(c);
+    expect((await row(g, c))?.wait_seq).not.toBeNull();
+    expect(await bench(g)).toMatchObject({
+      skaters: { in: 1, max: 1 },
+      waitlist: { skaters: 0 },
+    });
+  });
+
+  it("keeps a waiting player's place through a suspension and gives it back when it is lifted", async () => {
+    await seed();
+    const g = await game();
+    await cap(1);
+    const [a, b, c] = [await person(), await person(), await person()] as [
+      string,
+      string,
+      string,
+    ];
+    for (const id of [a, b, c]) await own(id, g);
+    expect(await inServer((sql) => waitlistPlace(sql, g, b))).toBe(1);
+    expect(await inServer((sql) => waitlistPlace(sql, g, c))).toBe(2);
+    const { suspensionId } = await suspend(b, 1);
+    expect(await inServer((sql) => waitlistPlace(sql, g, b))).toBeNull();
+    expect(await inServer((sql) => waitlistPlace(sql, g, c))).toBe(1);
+    await lift(suspensionId);
+    expect(await inServer((sql) => waitlistPlace(sql, g, b))).toBe(1);
+    expect(await inServer((sql) => waitlistPlace(sql, g, c))).toBe(2);
+  });
+
+  it("settles seats and refreshes the card in the same transaction when a cancelled game moves the coverage", async () => {
+    await seed();
+    const [first, second] = [await game(), await game()] as [string, string];
+    await cap(1);
+    const [a, b] = [await person(), await person()] as [string, string];
+    await own(a, second);
+    await own(b, second);
+    await suspend(a, 1);
+    // The suspension covers the first game, so the second is untouched.
+    expect((await row(second, b))?.wait_seq).toBe(1);
+    const before = await revision(second);
+    const cancel = () =>
+      inServer((sql) => cancelGame(sql, asManager, nowSeconds(), first));
+    await cancel();
+    // The next game is now the covered one: the waiter moved up and the card was bumped, with no tick.
+    expect((await row(second, b))?.wait_seq).toBeNull();
+    expect(await bench(second)).toMatchObject({
+      skaters: { in: 1, max: 1 },
+      waitlist: { skaters: 0 },
+    });
+    expect(await revision(second)).toBeGreaterThan(before);
+    expect(await movedUp()).toBe(1);
+    // Delivered again, and after a restart: nothing more happens.
+    const settled = await revision(second);
+    await cancel();
+    await evictDurableObject(workshop());
+    await cancel();
+    expect(await revision(second)).toBe(settled);
+    expect(await movedUp()).toBe(1);
+    expect((await row(second, b))?.wait_seq).toBeNull();
+  });
+
+  it("settles seats and refreshes the card when a served recount shifts the coverage", async () => {
+    await seed();
+    const [first, second] = [await game(), await game()] as [string, string];
+    await cap(1);
+    const [a, b] = [await person(), await person()] as [string, string];
+    await own(a, second);
+    await own(b, second);
+    await suspend(a, 1);
+    const before = await revision(second);
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", first);
+      recountTeamPeople(sql, "t1", nowSeconds());
+    });
+    expect((await row(second, b))?.wait_seq).toBeNull();
+    expect(await revision(second)).toBeGreaterThan(before);
+    expect(await movedUp()).toBe(1);
+    await evictDurableObject(workshop());
+    await inServer((sql) => recountTeamPeople(sql, "t1", nowSeconds()));
+    expect(await movedUp()).toBe(1);
+  });
+
+  it("holds one set everywhere: Game Day home, the lineup pool and the seat count leave out a suspended and a waiting player", async () => {
+    await seed();
+    const g = await game();
+    await cap(2);
+    const [a, b, c, d] = [
+      await person(),
+      await person(),
+      await person(),
+      await person(),
+    ] as [string, string, string, string];
+    for (const id of [a, b, c, d]) await own(id, g);
+    // Two play and two wait (c, then d); suspending b gives the seat to c.
+    expect(await inServer((sql) => waitlistPlace(sql, g, c))).toBe(1);
+    const home = () =>
+      inServer(
+        (sql) =>
+          gamedayHome(
+            sql,
+            { rank: () => "captain", manager: false },
+            "t1",
+            nowSeconds(),
+            ZONE,
+          ).upcoming.find((line) => line.id === g)?.standing.in,
+      );
+    expect(await home()).toBe(2);
+    await suspend(b, 1);
+    expect(await home()).toBe(2);
+    await inServer((sql) => {
+      expect([...seated(sql, g)].sort()).toEqual([a, c].sort());
+      expect(waitlistSuspendedAmong(sql, g, [a, b, c, d])).toEqual(
+        new Set([b]),
+      );
+      // Nobody asked about is suspended: nobody comes back.
+      expect(waitlistSuspendedAmong(sql, g, [a, c])).toEqual(new Set());
     });
   });
 });

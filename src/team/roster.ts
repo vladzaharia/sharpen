@@ -1167,10 +1167,18 @@ export function overMaximum(
 ): { limit: number; over: number; suggested: string[] } | null {
   const game = findGame(sql, roster.gameId);
   const bench = benchCount(sql, roster.gameId);
-  // Everyone holding a seat, as `benchCount` counts them: a reconfirming player keeps theirs.
+  // Everyone holding a seat, as `benchCount` counts them: a reconfirming player keeps theirs; a waiting or suspended player holds none, so they never count toward the maximum.
+  const holding = heldAnswersFor(sql, roster.gameId).filter(
+    (row) => row.status === "in" && row.wait_seq === null,
+  );
+  const suspended = suspendedAmong(
+    sql,
+    roster.gameId,
+    holding.map((row) => row.person_id),
+  );
   const answers = new Map(
-    heldAnswersFor(sql, roster.gameId)
-      .filter((row) => row.status === "in" && row.wait_seq === null)
+    holding
+      .filter((row) => !suspended.has(row.person_id))
       .map((row) => [row.person_id, row]),
   );
   const seat = (personId: string) =>

@@ -81,7 +81,9 @@ export type SuspensionChange = {
     | "replaced"
     | "appeal"
     | "marked"
-    | "served";
+    | "served"
+    /** The games a suspension covers may have moved (a game cancelled, merged or recounted): the card and the seats follow. */
+    | "recounted";
   suspension: SuspensionRow;
   before: SuspensionRow | null;
   actorId: string;
@@ -1202,6 +1204,15 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
     );
     tell(row.suspensionId, row.gameId, before?.state ?? null, row.state);
   }
+  // Coverage is read from the schedule, so a cancelled or merged game moves it with no row written: the seats and the card settle here.
+  const active = suspensions.find((row) => row.state === "active");
+  if (active)
+    emit(sql, {
+      kind: "recounted",
+      suspension: active,
+      before: null,
+      actorId: "system",
+    });
   return changed;
 }
 
@@ -1299,7 +1310,7 @@ export function recountAll(sql: Sql, now: number) {
 function recounting<T>(sql: Sql, now: number, write: () => T): T {
   const people = new Set<string>();
   const stop = onSuspensionChanged((_, change) => {
-    if (change.kind === "served") return;
+    if (change.kind === "served" || change.kind === "recounted") return;
     people.add(change.suspension.person_id);
     if (change.before) people.add(change.before.person_id);
   });
