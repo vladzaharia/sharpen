@@ -783,5 +783,7 @@ export const eventTimeFold = (day: string) =>
   `That time happens twice on ${day}. Choose another.`;
 export const eventChanged = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Your changes are still here.`;
+export const eventCancelledElsewhere = (by: string | null) =>
+  `${by ?? "Someone"} cancelled this event.`;
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;

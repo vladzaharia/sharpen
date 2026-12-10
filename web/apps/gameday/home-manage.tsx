@@ -115,7 +115,9 @@ export function GamesSection({
         <header className="gd-panel-head">
           <h3 id="games-head">Games</h3>
           <span className="gd-panel-actions">
-            <Button onClick={events.add}>{EVENT_ADD}</Button>
+            <Button onClick={events.add}>
+              <Plus size={16} aria-hidden /> {EVENT_ADD}
+            </Button>
             <Button disabled={!online} onClick={() => setAdding(true)}>
               <Plus size={16} aria-hidden /> Add game
             </Button>

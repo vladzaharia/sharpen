@@ -4,20 +4,27 @@ import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import {
   EVENT_ADD,
   EVENT_ADDED,
+  EVENT_BAD_DATE,
   EVENT_CANCEL,
   EVENT_CANCEL_TITLE,
   EVENT_CANCELLED,
+  EVENT_CANCELLED_BADGE,
+  EVENT_DATE_LABEL,
   EVENT_EDIT,
+  EVENT_EDIT_ROW,
   EVENT_END_AFTER,
+  EVENT_END_LABEL,
   EVENT_KEEP,
   EVENT_KIND,
   EVENT_NO_MESSAGE,
   EVENT_PLACE_LABEL,
   EVENT_SAVE,
   EVENT_SAVED,
+  EVENT_START_LABEL,
   EVENT_TITLE_LABEL,
   EVENT_TO_SEND,
   EVENT_WHO,
+  eventCancelledElsewhere,
   eventChanged,
   eventChangedCancel,
   eventTimeFold,
@@ -130,7 +137,7 @@ function instantOf(
       overflow: "reject",
     });
   } catch {
-    return { ok: false, field: "date", message: "That date doesn't exist." };
+    return { ok: false, field: "date", message: EVENT_BAD_DATE };
   }
   try {
     return {
@@ -277,14 +284,14 @@ export function EventItem({
       </span>
       <span className="gd-game-end">
         {pending && <Badge>{EVENT_TO_SEND}</Badge>}
-        {event.cancelled && !pending && <Badge>Cancelled</Badge>}
+        {event.cancelled && !pending && <Badge>{EVENT_CANCELLED_BADGE}</Badge>}
         {!event.cancelled && (
           <Button
             disabled={pending}
             aria-label={`${EVENT_EDIT} ${event.title}`}
             onClick={onEdit}
           >
-            Edit
+            {EVENT_EDIT_ROW}
           </Button>
         )}
       </span>
@@ -381,7 +388,7 @@ function EventSheet({
           />
         </Field>
         <div className="gd-event-times">
-          <Field label="Date" error={on("date")}>
+          <Field label={EVENT_DATE_LABEL} error={on("date")}>
             <input
               type="date"
               required
@@ -390,7 +397,7 @@ function EventSheet({
             />
           </Field>
           <Field
-            label="Start"
+            label={EVENT_START_LABEL}
             error={on("start")}
             suffix={zoneLabel(zone, fields.date || undefined)}
           >
@@ -401,7 +408,7 @@ function EventSheet({
               onChange={set("start")}
             />
           </Field>
-          <Field label="End" error={on("end")}>
+          <Field label={EVENT_END_LABEL} error={on("end")}>
             <input
               type="time"
               required
@@ -515,6 +522,8 @@ export function useTeamEvents({
   if (token) csrf.current = token;
   const viewer = today.data?.viewer?.discordId ?? "";
   const [layer, setLayer] = useState<Layer | null>(null);
+  const layerRef = useRef<Layer | null>(null);
+  layerRef.current = layer;
   /** Saves waiting on an answer here; a conflict then goes to the sheet that sent it. */
   const active = useRef(0);
 
@@ -549,7 +558,11 @@ export function useTeamEvents({
           client.setQueryData<Read>(key, (before) => put(before, current));
           // Nothing is waiting on this answer (it was queued): bring back what was typed on the server's version.
           if (active.current === 0) {
-            if (payload.action === "event-edit")
+            if (current.cancelled) toast(eventCancelledElsewhere(by), "error");
+            else if (payload.action !== "event-edit")
+              toast(eventChangedCancel(by), "error");
+            else if (layerRef.current) toast(eventChanged(by), "error");
+            else
               setLayer({
                 kind: "edit",
                 id: payload.eventId,
@@ -557,7 +570,6 @@ export function useTeamEvents({
                 version: current.version,
                 notice: eventChanged(by),
               });
-            else toast(eventChangedCancel(by), "error");
           }
           return;
         }

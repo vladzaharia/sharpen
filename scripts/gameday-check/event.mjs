@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Temporal } from "@js-temporal/polyfill";
 
 const at = (iso) => Math.floor(Date.parse(iso) / 1000);
 const seed = (id, title, start, end, place = "", version = 1) => ({
@@ -35,25 +36,41 @@ export async function run(h, size) {
         });
       const body = request.postDataJSON();
       t.posts.push(body);
+      if (body.team !== "t1")
+        return route.fulfill({
+          status: 403,
+          json: { error: "Captains and Alternates only.", code: "not-captain" },
+        });
+      if (state.drop) {
+        state.drop = false;
+        return route.abort();
+      }
       const found = state.events.find((item) => item.id === body.eventId);
       if (body.action === "event-add") {
-        state.events.push(
+        const when = (time) =>
+          Temporal.PlainDateTime.from(`${body.date}T${time}`)
+            .toZonedDateTime("America/Los_Angeles")
+            .toInstant()
+            .toString();
+        const made =
+          state.events.find((item) => item.id === body.requestId) ??
           seed(
             body.requestId,
             body.title,
-            `${body.date}T${body.start}:00-07:00`,
-            `${body.date}T${body.end}:00-07:00`,
+            when(body.start),
+            when(body.end),
             body.place,
-          ),
-        );
+          );
+        if (!state.events.includes(made)) state.events.push(made);
         return route.fulfill({
-          json: { saved: true, changed: true, current: state.events.at(-1) },
+          json: { saved: true, changed: true, current: made },
         });
       }
       if (state.conflict && found) {
         state.conflict = false;
         found.version += 1;
         found.place = "Rink 9";
+        found.cancelled = Boolean(state.conflictCancelled);
         return route.fulfill({
           json: { conflict: { current: found, by: "Sam", at: h.now } },
         });
@@ -144,7 +161,7 @@ export async function run(h, size) {
   await dialog.getByLabel("End").fill("03:30");
   const submit = dialog.getByRole("button", { name: "Add event" });
   await submit.click();
-  await dialog.getByText("That time doesn't exist on Mar 14.").waitFor();
+  await dialog.getByText("That time doesn’t exist on Mar 14.").waitFor();
   await shot(t, "event-form-errors");
   await dialog.getByLabel("Date").fill("2027-11-07");
   await dialog.getByLabel("Start").fill("01:30");
@@ -265,5 +282,62 @@ export async function run(h, size) {
   await t.context.setOffline(false);
   await replayed;
   await waiting.getByText("To send").waitFor({ state: "hidden" });
+
+  // A queued edit that meets a change: the form comes back with what was typed.
+  await t.context.setOffline(true);
+  await t.page.getByRole("button", { name: "Edit event Team dinner" }).click();
+  await edit.getByLabel("Title").fill("Queued edit");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.waitFor({ state: "hidden" });
+  await t.page
+    .locator(".gd-event", { hasText: "Queued edit" })
+    .getByText("To send")
+    .waitFor();
+  state.conflict = true;
+  await t.context.setOffline(false);
+  await edit
+    .getByText("Sam changed this event. Your changes are still here.")
+    .waitFor();
+  assert.equal(await edit.getByLabel("Title").inputValue(), "Queued edit");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.waitFor({ state: "hidden" });
+
+  // A queued edit of an event cancelled elsewhere: a message, and no form.
+  await t.context.setOffline(true);
+  await t.page.getByRole("button", { name: "Edit event Queued edit" }).click();
+  await edit.getByLabel("Title").fill("Too late");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.waitFor({ state: "hidden" });
+  state.conflict = true;
+  state.conflictCancelled = true;
+  await t.context.setOffline(false);
+  await t.page.getByText("Sam cancelled this event.").first().waitFor();
+  assert.equal(
+    await t.page.getByRole("dialog").count(),
+    0,
+    "a sheet opened on a cancelled event",
+  );
+
+  // An add sent twice (the first answer lost) is one event.
+  state.drop = true;
+  await t.page.getByRole("button", { name: "Add event" }).click();
+  const twice = t.page.getByRole("dialog", { name: "Add event" });
+  await twice.getByLabel("Title").fill("Twice");
+  await twice.getByLabel("Date").fill("2027-04-02");
+  await twice.getByLabel("Start").fill("18:00");
+  await twice.getByLabel("End").fill("19:00");
+  await twice.getByRole("button", { name: "Add event" }).click();
+  await twice.waitFor({ state: "hidden" });
+  await t.page
+    .locator(".gd-event", { hasText: "Twice" })
+    .getByText("To send")
+    .waitFor({ state: "hidden", timeout: 20_000 });
+  const sends = t.posts.filter((p) => p.title === "Twice");
+  assert.ok(sends.length >= 2, "the add was not sent again");
+  assert.equal(new Set(sends.map((p) => p.requestId)).size, 1);
+  assert.equal(
+    await t.page.locator(".gd-event", { hasText: "Twice" }).count(),
+    1,
+  );
   await t.context.close();
 }
