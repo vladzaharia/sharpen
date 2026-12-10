@@ -198,7 +198,7 @@ export function sectionSelect(
   } as MessageRows[number];
 }
 
-/** Whether the reader may open Stick and Puck's settings: its slot's editor. */
+/** Whether the reader may open Ice times settings: its slot's editor. */
 export const mayEditStickPuck = (ctx: CardContext) =>
   moduleOn(ctx.modules, "stick-puck") &&
   mayEdit(SLOT_REGISTRY["stick-puck.schedule"].editor, ctx.access);
@@ -233,7 +233,7 @@ export function settingsMessage(
       `sharpen:settings:${group}`,
     ),
   );
-  // Stick and Puck keeps its own card (its own session owns it); the button opens it from any other section.
+  // Ice times keeps its own card (its own session owns it); the button opens it from any other section.
   const tools =
     sectionId === "sharpening"
       ? ctx.access.sharpener

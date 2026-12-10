@@ -170,7 +170,7 @@ const channelRows = (storage: Storage, sql: string, ...bindings: string[]) => {
   }
 };
 
-/** Every channel id a slot stores: the settings slots, each team's channel and Stick and Puck's. */
+/** Every channel id a slot stores: the settings slots, each team's channel and Ice times'. */
 export function storedChannels(storage: Storage): Set<string> {
   const settings = storage.kv.get<Record<string, unknown>>("settings");
   const ids = [
@@ -283,7 +283,7 @@ export function forgetVerified(storage: Storage, channelId: string) {
 
 /**
  * Unsets a channel wherever it is stored: the settings slots, a team's channel (with its
- * confirmation), Stick and Puck's and a session's, and turns off every post queued or sent
+ * confirmation), Ice times' and a session's, and turns off every post queued or sent
  * there. Run it in one transaction.
  */
 export function clearStoredChannel(storage: Storage, channelId: string) {

@@ -39,7 +39,7 @@ export type ChannelSlot = {
   /** "core" slots never switch off. */
   module: ModuleId | "core";
   scope: "server" | "team";
-  /** A dotted path into the stored settings, or a table column (a team's own channel, the Stick and Puck channel). */
+  /** A dotted path into the stored settings, or a table column (a team's own channel, the Ice times channels). */
   stored:
     | { settings: string }
     | {
@@ -52,7 +52,7 @@ export type ChannelSlot = {
   fallback: readonly SlotId[];
   end: SlotEnd;
   needs: SlotNeeds;
-  /** Who may change it, on the web and in Discord; Stick and Puck's own save holds it to administrators. */
+  /** Who may change it, on the web and in Discord; the Ice times save holds it to administrators. */
   editor: "admin" | "manager";
 };
 

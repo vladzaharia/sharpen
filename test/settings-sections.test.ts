@@ -526,7 +526,7 @@ describe("what a rank sees", () => {
         .sort(),
     );
   });
-  it("shows tools and the dashboard only to sharpeners, and Stick and Puck only to its editor", async () => {
+  it("shows tools and the dashboard only to sharpeners, and Ice times only to its editor", async () => {
     await server(workshop());
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.kv.put("modules", {
@@ -606,7 +606,7 @@ describe("a stale save", () => {
 });
 
 describe("Discord cards", () => {
-  it("carries the section select on Modules, Stick and Puck and every section", async () => {
+  it("carries the section select on Modules, Ice times and every section", async () => {
     await server(workshop());
     for (const value of ["switches", ...SECTIONS.map(({ id }) => id)])
       expect(

@@ -13,9 +13,11 @@ import type { Core, Post } from "../src/core/module";
 import {
   CHANNEL_SLOTS,
   ROLE_SLOTS,
+  SLOT_REGISTRY,
   type SlotId,
   setModule,
 } from "../src/core/module-registry";
+import { mayEdit } from "../src/core/sections";
 import {
   candidates,
   channelOf,
@@ -626,6 +628,29 @@ describe("Ice times slots", () => {
       core.storage.sql.exec("DELETE FROM sp_settings");
       expect(spChannel(core)).toBeNull();
     });
+  });
+
+  it("both channels are for administrators: a manager who is not one may not set either", () => {
+    const manager = {
+      tier: "manager",
+      administrator: false,
+      manager: true,
+      sharpener: false,
+      organizer: false,
+      captain: false,
+      alternate: false,
+    } as const;
+    for (const id of ["stick-puck.schedule", "stick-puck.dropIn"] as const) {
+      expect(SLOT_REGISTRY[id].editor).toBe("admin");
+      expect(mayEdit(SLOT_REGISTRY[id].editor, manager)).toBe(false);
+      expect(
+        mayEdit(SLOT_REGISTRY[id].editor, {
+          ...manager,
+          tier: "administrator",
+          administrator: true,
+        }),
+      ).toBe(true);
+    }
   });
 
   it("Drop in never uses the Stick and Puck channel", async () => {

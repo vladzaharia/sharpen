@@ -825,6 +825,84 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     await configure({ dropInChannelId: OTHER_CHANNEL });
   });
 
+  // The phases the code before drop-ins stored for these posts, computed by that code at commit f83aa0d~1 for these fixtures at this time (kraken has one pick).
+  const LEGACY_PHASES: Record<string, string> = {
+    "sp:2026-12-07:everett": "940db740:0:1:2026-12-13:0",
+    "sp:2026-12-07:kraken": "940db740:0:1:2026-12-13:0",
+    "sp:2026-12-07:lynnwood": "940db740:0:1:2026-12-13:0",
+    "sp:2026-12-07:olympicview": "940db740:0:1:2026-12-13:0",
+    "sp:2026-12-07:snoking-kirkland": "940db740:0:1:2026-12-13:0",
+    "sp:2026-12-07:snoking-renton": "940db740:0:1:2026-12-13:0",
+    "sp:2026-12-07:snoking-snoqualmie": "940db740:0:1:2026-12-13:0",
+    "sp:2026-12-14:everett": "a4c4d9b4:0:1:2026-12-14:0",
+    "sp:2026-12-14:kraken": "fba608b1:1:1:2026-12-14:0",
+    "sp:2026-12-14:lynnwood": "f2348bc6:0:1:2026-12-14:0",
+    "sp:2026-12-14:olympicview": "e1136854:0:1:2026-12-14:0",
+    "sp:2026-12-14:snoking-kirkland": "721104d7:0:1:2026-12-14:0",
+    "sp:2026-12-14:snoking-renton": "bb26436f:0:1:2026-12-14:0",
+    "sp:2026-12-14:snoking-snoqualmie": "bbe620de:0:1:2026-12-14:0",
+  };
+
+  it("an upgraded server keeps its messages when the feed already holds new-format weeks and serves a new version", async () => {
+    await configure({ dropInChannelId: null });
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    const kraken = fixtureSessions().find(
+      (s) => s.rinkId === "kraken",
+    ) as Session;
+    await runInDurableObject(workshop(), (_instance, state) =>
+      setPicks(
+        { storage: state.storage },
+        WEEK,
+        "kraken",
+        "900000000000000001",
+        [sessionKey(kraken)],
+        [sessionKey(kraken)],
+        Date.now(),
+      ),
+    );
+    await pass();
+    // Published by the code before drop-ins: its phases, the new-format week stored beside them.
+    await sql((db) => {
+      for (const [id, phase] of Object.entries(LEGACY_PHASES))
+        db.exec("UPDATE posts SET published_phase = ? WHERE id = ?", phase, id);
+    });
+    const before = (await spPosts()).map((p) => [p.id, p.message_id]);
+    const grouped: Session = {
+      ...kraken,
+      ref: "g-new",
+      startsAt: kraken.startsAt + 60,
+      endsAt: kraken.endsAt + 60,
+      group: "female",
+    };
+    // A new feed version: drop-in sessions and rinks, a grouped session, the same plain Stick and Puck sessions.
+    serve("new", [grouped]);
+    await evictDurableObject(workshop());
+    calls.length = 0;
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    await pass();
+    expect(
+      await sql((db) =>
+        db
+          .exec<{ version: string }>(
+            "SELECT version FROM sp_weeks WHERE week_start = ?",
+            WEEK,
+          )
+          .one(),
+      ),
+    ).toEqual({ version: `new-${WEEK}` });
+    expect([
+      sent("POST").length,
+      sent("PATCH").length,
+      sent("DELETE").length,
+    ]).toEqual([0, 0, 0]);
+    expect((await spPosts()).map((p) => [p.id, p.message_id])).toEqual(before);
+    expect(
+      await sql((db) => db.exec("SELECT user_id FROM sp_going").toArray()),
+    ).toEqual([{ user_id: "900000000000000001" }]);
+  });
+
   it("an upgraded server keeps its Stick and Puck messages and picks", async () => {
     await configure({ dropInChannelId: null });
     now("2026-12-14T02:00:00Z");
@@ -866,24 +944,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
           week,
         );
       }
-      // The phases the code before drop-ins stored for these posts, computed by that code at commit f83aa0d~1 for these fixtures at this time (kraken has one pick).
-      const legacy: Record<string, string> = {
-        "sp:2026-12-07:everett": "940db740:0:1:2026-12-13:0",
-        "sp:2026-12-07:kraken": "940db740:0:1:2026-12-13:0",
-        "sp:2026-12-07:lynnwood": "940db740:0:1:2026-12-13:0",
-        "sp:2026-12-07:olympicview": "940db740:0:1:2026-12-13:0",
-        "sp:2026-12-07:snoking-kirkland": "940db740:0:1:2026-12-13:0",
-        "sp:2026-12-07:snoking-renton": "940db740:0:1:2026-12-13:0",
-        "sp:2026-12-07:snoking-snoqualmie": "940db740:0:1:2026-12-13:0",
-        "sp:2026-12-14:everett": "a4c4d9b4:0:1:2026-12-14:0",
-        "sp:2026-12-14:kraken": "fba608b1:1:1:2026-12-14:0",
-        "sp:2026-12-14:lynnwood": "f2348bc6:0:1:2026-12-14:0",
-        "sp:2026-12-14:olympicview": "e1136854:0:1:2026-12-14:0",
-        "sp:2026-12-14:snoking-kirkland": "721104d7:0:1:2026-12-14:0",
-        "sp:2026-12-14:snoking-renton": "bb26436f:0:1:2026-12-14:0",
-        "sp:2026-12-14:snoking-snoqualmie": "bbe620de:0:1:2026-12-14:0",
-      };
-      for (const [id, phase] of Object.entries(legacy))
+      for (const [id, phase] of Object.entries(LEGACY_PHASES))
         db.exec("UPDATE posts SET published_phase = ? WHERE id = ?", phase, id);
     });
     await evictDurableObject(workshop());
