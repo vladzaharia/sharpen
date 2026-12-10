@@ -8,7 +8,11 @@ import {
   ANSWERS_CLOSED,
   DUTY_NAMES,
   GOALIE_WAITLIST,
+  LATE_CHOICES,
+  lateMinutesWords,
+  ON_TIME,
   ordinal,
+  RUNNING_LATE,
   WAITLIST,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
@@ -310,6 +314,7 @@ type Change = {
   requires?: Answer;
   late?: boolean;
   early?: boolean;
+  lateMinutes?: number | null;
   note?: string;
   /** The player already confirmed leaving a published lineup (Drop out?). */
   confirmed?: boolean;
@@ -578,6 +583,77 @@ function submitNote(context: TeamContext) {
   });
 }
 
+/** Running late: a native select of how late, with On time to take it back. */
+function openLate(context: TeamContext) {
+  const { core, target } = context;
+  const checked = check(context, gameOf(context), Date.now() / 1000);
+  if ("error" in checked) return checked.error;
+  const { game, seat } = checked;
+  const mine = answerOf(core.storage.sql, game.id, seat.personId);
+  if (mine?.status !== "in")
+    return refuse(
+      "Answer in first",
+      context.dm
+        ? [
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 2,
+                  label: "In",
+                  custom_id: `tm:dm:${guildOf(context)}:${target.subject}:in`,
+                },
+              ],
+            },
+          ]
+        : dmRows(),
+    );
+  const current = isLate(mine.timing)
+    ? String(mine.running_late_minutes ?? "")
+    : "0";
+  return {
+    type: 9,
+    data: new ModalBuilder()
+      .setCustomId(`tm:dm:${guildOf(context)}:${target.subject}:late-submit`)
+      .setTitle(`${RUNNING_LATE} ${versus(game)}`.slice(0, 45))
+      .addLabelComponents(
+        new LabelBuilder().setLabel("How late").setStringSelectMenuComponent(
+          new StringSelectMenuBuilder()
+            .setCustomId("minutes")
+            .setRequired(true)
+            .addOptions(
+              [...LATE_CHOICES, 0].map((minutes) => ({
+                label: minutes === 0 ? ON_TIME : lateMinutesWords(minutes),
+                value: String(minutes),
+                default: String(minutes) === current,
+              })),
+            ),
+        ),
+      )
+      .toJSON(),
+  };
+}
+
+function submitLate(context: TeamContext) {
+  const minutes = Number(modalValue(context.i, "minutes")?.values?.[0]);
+  if (minutes === 0)
+    return record(context, gameOf(context), {
+      status: "in",
+      late: false,
+      lateMinutes: null,
+      requires: "in",
+    });
+  if (!(LATE_CHOICES as readonly number[]).includes(minutes))
+    throw new InputError("Choose how late.", "minutes");
+  return record(context, gameOf(context), {
+    status: "in",
+    late: true,
+    lateMinutes: minutes,
+    requires: "in",
+  });
+}
+
 const ids = (context: TeamContext) => ({
   skip: context.dm
     ? `tm:dm:${guildOf(context)}:-:away-submit`
@@ -799,12 +875,8 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
           ? "maybe"
           : "in",
     }),
-  late: (context) =>
-    record(context, gameOf(context), {
-      status: "in",
-      late: true,
-      requires: "in",
-    }),
+  late: openLate,
+  "late-submit": submitLate,
   drop: (context) =>
     record(context, gameOf(context), { status: "out", confirmed: true }),
   "drop-maybe": (context) =>

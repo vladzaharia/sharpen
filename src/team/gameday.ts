@@ -1018,6 +1018,7 @@ type AnswerViewRow = {
   timing: string;
   note: string;
   running_late_at: number | null;
+  running_late_minutes: number | null;
   by_name: string | null;
   set_at: number;
   version: number;
@@ -1030,6 +1031,7 @@ const answerView = (row: AnswerViewRow) => ({
   timing: row.timing,
   note: row.note,
   runningLateAt: row.running_late_at,
+  runningLateMinutes: row.running_late_minutes,
   by: row.by_name || null,
   at: row.set_at,
   version: row.version,

@@ -705,8 +705,13 @@ describe("DM answer buttons", () => {
     inServer(
       (_, sql) =>
         sql
-          .exec<{ status: string; timing: string; version: number }>(
-            "SELECT status, timing, version FROM availability WHERE game_id = ? AND person_id = ?",
+          .exec<{
+            status: string;
+            timing: string;
+            version: number;
+            running_late_minutes: number | null;
+          }>(
+            "SELECT status, timing, version, running_late_minutes FROM availability WHERE game_id = ? AND person_id = ?",
             g,
             p,
           )
@@ -785,8 +790,52 @@ describe("DM answer buttons", () => {
     await workshop().handleDm(press("late", g));
     expect(await status(g, pa.id)).toBeUndefined();
     await workshop().handleDm(press("in", g));
-    await workshop().handleDm(press("late", g));
-    expect((await status(g, pa.id))?.timing).toMatch(/late/);
+    const modal = text(await workshop().handleDm(press("late", g)));
+    expect(modal).toContain(`tm:dm:${guildId}:${g}:late-submit`);
+    for (const label of [
+      "5 minutes",
+      "10 minutes",
+      "15 minutes",
+      "20 minutes",
+      "30 minutes or more",
+      "On time",
+    ])
+      expect(modal).toContain(label);
+    expect((await status(g, pa.id))?.timing).toBe("on_time");
+    const submit = (minutes: string) => {
+      const {
+        guild_id: _g,
+        member: _m,
+        ...rest
+      } = interaction({
+        type: 5,
+        data: {
+          custom_id: `tm:dm:${guildId}:${g}:late-submit`,
+          components: [
+            {
+              type: 18,
+              component: { type: 3, custom_id: "minutes", values: [minutes] },
+            },
+          ],
+        },
+      } as never);
+      return { ...rest, user: { id: pa.discord, username: "Skater" } };
+    };
+    await workshop().handleDm(submit("20"));
+    expect(await status(g, pa.id)).toMatchObject({
+      timing: "late",
+      running_late_minutes: 20,
+    });
+    await workshop().handleDm(submit("0"));
+    expect(await status(g, pa.id)).toMatchObject({
+      timing: "on_time",
+      running_late_minutes: null,
+    });
+    // A value outside the choices writes nothing.
+    await workshop()
+      .handleDm(submit("7"))
+      .catch(() => undefined);
+    expect((await status(g, pa.id))?.timing).toBe("on_time");
   });
 
   it("tells Out players to answer In first, with the In button on the refusal", async () => {
@@ -805,7 +854,30 @@ describe("DM answer buttons", () => {
     const g = await game(nowSeconds() + 86400);
     await answer(g, pa.id, "in");
     member([role]);
-    const late = text(await workshop().handleDm(press(`late`, `gd:${g}`)));
+    const lateModal = text(await workshop().handleDm(press(`late`, `gd:${g}`)));
+    expect(lateModal).toContain(`tm:dm:${guildId}:gd:${g}:late-submit`);
+    const {
+      guild_id: _g,
+      member: _m,
+      ...picked
+    } = interaction({
+      type: 5,
+      data: {
+        custom_id: `tm:dm:${guildId}:gd:${g}:late-submit`,
+        components: [
+          {
+            type: 18,
+            component: { type: 3, custom_id: "minutes", values: ["10"] },
+          },
+        ],
+      },
+    } as never);
+    const late = text(
+      await workshop().handleDm({
+        ...picked,
+        user: { id: pa.discord, username: "Skater" },
+      }),
+    );
     for (const kept of ["Game today", "Lineup not out yet", "Running late"])
       expect(late).toContain(kept);
     expect(late).not.toContain("You haven't answered");

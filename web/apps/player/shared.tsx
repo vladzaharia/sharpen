@@ -12,9 +12,13 @@ import {
 import {
   DUTY_NAMES,
   HOLLOW_CHANGE_PASSES,
+  LATE_CHOICES,
+  lateMinutesWords,
   NO_SHOW,
+  ON_TIME,
   passesPerBlade,
   RUNNING_LATE,
+  runningLateWords,
   STILL_IN,
   TIME_CHANGED,
 } from "../../../src/copy";
@@ -406,11 +410,18 @@ export function useAnswerer(row: PlayerGameRow) {
       toast(`${next.fact} ${next.chirp}`);
     }
   };
-  const runningLate = async () => {
+  const runningLate = async (minutes?: number) => {
     const outcome = await write("running-late", "running-late", {
       gameId: row.id,
+      ...(minutes === undefined ? {} : { minutes }),
     });
-    if (outcome.ok) toast(`${RUNNING_LATE}.`);
+    if (outcome.ok) toast(`${runningLateWords(minutes ?? null)}.`);
+    return outcome.ok;
+  };
+  const onTime = async () => {
+    const outcome = await write("running-late", "on-time", { gameId: row.id });
+    if (outcome.ok) toast(`${ON_TIME}.`);
+    return outcome.ok;
   };
   const dialog = asking ? (
     <ConfirmDialog
@@ -433,8 +444,74 @@ export function useAnswerer(row: PlayerGameRow) {
     answer,
     stillIn,
     runningLate,
+    onTime,
     dialog,
   };
+}
+
+/** Running late: one button that says how late once set; it opens the choices, and On time takes it back. */
+export function LateControl({
+  row,
+  busy,
+  runningLate,
+  onTime,
+}: {
+  row: PlayerGameRow;
+  busy: boolean;
+  runningLate: (minutes?: number) => Promise<boolean>;
+  onTime: () => Promise<boolean>;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const minutes = row.mine?.runningLate?.minutes ?? null;
+  const set = row.mine?.runningLate != null;
+  return (
+    <>
+      <Button
+        className="player-late"
+        disabled={busy}
+        aria-haspopup="dialog"
+        onClick={() => setChoosing(true)}
+      >
+        {set ? runningLateWords(minutes) : RUNNING_LATE}
+      </Button>
+      {choosing ? (
+        <Sheet
+          title={RUNNING_LATE}
+          busy={busy}
+          onClose={() => setChoosing(false)}
+          footer={
+            set ? (
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  if (await onTime()) setChoosing(false);
+                }}
+              >
+                {ON_TIME}
+              </Button>
+            ) : undefined
+          }
+        >
+          <fieldset className="player-late__choices">
+            <legend className="sr-only">How late</legend>
+            {LATE_CHOICES.map((choice) => (
+              <Button
+                key={choice}
+                variant={set && minutes === choice ? "primary" : "secondary"}
+                aria-pressed={set && minutes === choice}
+                disabled={busy}
+                onClick={async () => {
+                  if (await runningLate(choice)) setChoosing(false);
+                }}
+              >
+                {lateMinutesWords(choice)}
+              </Button>
+            ))}
+          </fieldset>
+        </Sheet>
+      ) : null}
+    </>
+  );
 }
 
 /** The In / Maybe / Out control for a game; only the control in flight is disabled. */

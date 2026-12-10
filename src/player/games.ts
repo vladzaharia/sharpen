@@ -165,6 +165,12 @@ function myAnswer(row: AnswerRow): MyAnswer {
   return {
     status: row.status,
     late: isLate(row.timing),
+    runningLate: isLate(row.timing)
+      ? {
+          at: row.running_late_at ?? row.set_at,
+          minutes: row.running_late_minutes,
+        }
+      : null,
     leavesEarly: leavesEarly(row.timing),
     note: row.note,
     away: row.source === "away",

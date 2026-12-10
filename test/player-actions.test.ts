@@ -354,6 +354,118 @@ describe("player actions", () => {
     expect((await mine("player", id))?.status).toBe("maybe");
   });
 
+  describe("running late says how late", () => {
+    const state = async (id: string) => {
+      const row = await inServer((sql) =>
+        sql
+          .exec<{
+            timing: string;
+            running_late_at: number | null;
+            running_late_minutes: number | null;
+          }>(
+            "SELECT timing, running_late_at, running_late_minutes FROM availability WHERE game_id = ? AND person_id = 'player'",
+            id,
+          )
+          .one(),
+      );
+      return row;
+    };
+    it.each([5, 10, 15, 20, 30])("takes %i minutes", async (minutes) => {
+      const id = await game();
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      const out = await act("player", {
+        action: "running-late",
+        gameId: id,
+        minutes,
+      });
+      expect("error" in out).toBe(false);
+      expect(await state(id)).toMatchObject({
+        timing: "late",
+        running_late_minutes: minutes,
+      });
+      expect((await state(id)).running_late_at).toBeGreaterThan(0);
+    });
+
+    it.each([0, 1, 7, 25, 31, 60, -5, 10.5, "10", null])(
+      "refuses %s",
+      async (minutes) => {
+        const id = await game();
+        await act("player", { action: "answer", gameId: id, status: "in" });
+        expect(
+          await refusal("player", {
+            action: "running-late",
+            gameId: id,
+            minutes,
+          }),
+        ).toBe("Choose how late.");
+        expect((await state(id)).timing).toBe("on_time");
+      },
+    );
+
+    it("without minutes behaves as before", async () => {
+      const id = await game();
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      await act("player", { action: "running-late", gameId: id });
+      expect(await state(id)).toMatchObject({
+        timing: "late",
+        running_late_minutes: null,
+      });
+    });
+
+    it("updates when pressed again with another value, and keeps it through a note", async () => {
+      const id = await game();
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      await act("player", { action: "running-late", gameId: id, minutes: 10 });
+      const first = await state(id);
+      const version = (await mine("player", id))?.version;
+      await act("player", { action: "running-late", gameId: id, minutes: 20 });
+      expect((await state(id)).running_late_minutes).toBe(20);
+      expect((await mine("player", id))?.version).toBe((version ?? 0) + 1);
+      await act("player", { action: "note", gameId: id, note: "Traffic" });
+      expect((await state(id)).running_late_minutes).toBe(20);
+      expect(first.running_late_minutes).toBe(10);
+    });
+
+    it("on-time clears both and leaves the answer alone", async () => {
+      const id = await game();
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      await act("player", { action: "running-late", gameId: id, minutes: 15 });
+      await act("player", { action: "on-time", gameId: id });
+      expect(await state(id)).toEqual({
+        timing: "on_time",
+        running_late_at: null,
+        running_late_minutes: null,
+      });
+      expect((await mine("player", id))?.status).toBe("in");
+      expect(
+        await refusal("player", { action: "on-time", gameId: "nope" }),
+      ).not.toBe("");
+    });
+
+    it("answering Out clears it", async () => {
+      const id = await game();
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      await act("player", { action: "running-late", gameId: id, minutes: 15 });
+      await act("player", { action: "answer", gameId: id, status: "out" });
+      expect(await state(id)).toMatchObject({
+        running_late_at: null,
+        running_late_minutes: null,
+      });
+    });
+
+    it("a replayed request id writes once", async () => {
+      const id = await game();
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      const requestId = crypto.randomUUID();
+      const body = { action: "running-late", gameId: id, minutes: 10 };
+      await act("player", body, requestId);
+      const version = (await mine("player", id))?.version;
+      await act("player", { ...body, minutes: 30 }, requestId);
+      expect((await mine("player", id))?.version).toBe(version);
+      expect((await state(id)).running_late_minutes).toBe(10);
+    });
+  });
+
   it("skip-games answers a range out as an away answer, for the player's own games only", async () => {
     const id = await game();
     const out = await act("player", { action: "skip-games", gameIds: [id] });

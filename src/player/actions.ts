@@ -7,6 +7,7 @@ import {
   type Answerer,
   answerOf,
   isLate,
+  LATE_MINUTES,
   leavesEarly,
   type Timing,
 } from "../team/availability";
@@ -35,6 +36,7 @@ export const PLAYER_ACTIONS = [
   "still-in",
   "note",
   "running-late",
+  "on-time",
   "skip-games",
   "cant-do-it",
   "sub-reply",
@@ -71,7 +73,8 @@ export type PlayerAction =
     }
   | { action: "still-in"; gameId: string }
   | { action: "note"; gameId: string; note: string }
-  | { action: "running-late"; gameId: string }
+  | { action: "running-late"; gameId: string; minutes?: number }
+  | { action: "on-time"; gameId: string }
   | {
       action: "skip-games";
       gameIds?: string[];
@@ -157,8 +160,21 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         confirmed: body.confirmed === true,
       } as PlayerAction;
     }
+    case "running-late": {
+      const minutes = body.minutes;
+      if (
+        minutes !== undefined &&
+        !(LATE_MINUTES as readonly unknown[]).includes(minutes)
+      )
+        throw new InputError("Choose how late.", "minutes");
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+        ...(minutes === undefined ? {} : { minutes: minutes as number }),
+      };
+    }
+    case "on-time":
     case "still-in":
-    case "running-late":
       return {
         action: name,
         gameId: text(body.gameId, "gameId"),
@@ -340,6 +356,7 @@ function answerGame(
     status: Answer;
     late?: boolean;
     early?: boolean;
+    lateMinutes?: number | null;
     note?: string;
     expectedVersion?: number | null;
     confirmed?: boolean;
@@ -418,7 +435,23 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       const game = gameOf(env, action.gameId);
       if (answerOf(sql, game.id, env.personId)?.status !== "in")
         throw new InputError("Answer in first", "gameId");
-      return answerGame(env, game, { status: "in", late: true });
+      return answerGame(env, game, {
+        status: "in",
+        late: true,
+        ...(action.minutes === undefined
+          ? {}
+          : { lateMinutes: action.minutes }),
+      });
+    }
+    case "on-time": {
+      const game = gameOf(env, action.gameId);
+      if (answerOf(sql, game.id, env.personId)?.status !== "in")
+        throw new InputError("Answer in first", "gameId");
+      return answerGame(env, game, {
+        status: "in",
+        late: false,
+        lateMinutes: null,
+      });
     }
     case "skip-games": {
       const games = upcomingGames(sql, env.rank, env.now, 1000);
