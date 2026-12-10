@@ -17,6 +17,7 @@ import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { mayEnterResult, resultSummary } from "./result";
 import { gameSettings } from "./settings";
+import { forgetGameAsks } from "./sub-asks";
 import { localInstant, quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -635,7 +636,7 @@ const GAME_DEPENDENTS = [
   "penalties",
   "gameday_dms",
 ];
-const tableExists = (sql: Sql, name: string) =>
+export const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
     .length > 0;
 
@@ -672,6 +673,7 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
     `ca:${id}:%`,
   );
   const people = penaltyPeople(sql, [id]);
+  if (tableExists(sql, "sub_asks")) forgetGameAsks(sql, id);
   for (const table of GAME_DEPENDENTS)
     if (tableExists(sql, table))
       sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
@@ -723,6 +725,7 @@ export function removeTeamGames(sql: Sql, teamId: string) {
       `lineup:${id}:%`,
       `ca:${id}:%`,
     );
+    if (tableExists(sql, "sub_asks")) forgetGameAsks(sql, id);
     for (const table of GAME_DEPENDENTS)
       if (tableExists(sql, table))
         sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);

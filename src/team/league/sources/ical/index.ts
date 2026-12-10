@@ -41,6 +41,12 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
     minIntervalMs: 6 * HOUR,
   },
   auth: { kind: "none" },
+  // A calendar has no results or sheets: the schedule only, once a day.
+  cadence: {
+    refresh: { every: "day", hour: 6 },
+    preGame: null,
+    postGame: null,
+  },
   parserVersion: 1,
   botLine:
     "SharpenBot reads the calendar feed a team supplies, to keep its schedule current.",
@@ -69,7 +75,7 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
           },
         ];
       case "season":
-      case "results":
+      case "post":
       case "roster":
       case "logo":
       case "preview":

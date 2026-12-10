@@ -6,7 +6,11 @@ import {
   EDITOR_REFUSED,
   MODULE_OFF,
   SERVER_PAUSED,
+  SETTINGS_STALE,
   SETTINGS_UNKNOWN,
+  SETUP_PANEL_CHANGED,
+  SETUP_RUNNING,
+  SETUP_STEPS_OPEN,
   SLOT_CHANNEL_REFUSED,
   SLOT_ROLE_REFUSED,
 } from "../src/copy";
@@ -31,6 +35,7 @@ const [managerRole, sharpenerRole, captainRole, adminRole, otherRole] = [
   "100000000000000604",
   "100000000000000605",
 ];
+const otherGuild = "100000000000000077";
 const botRole = "100000000000000606";
 const panelChannel = "100000000000000611";
 const gamesChannel = "100000000000000612";
@@ -60,6 +65,8 @@ function answer(roles: string[] = []) {
     const url = String(input);
     if (url.includes("/users/@me/guilds"))
       return Response.json([{ id: guildId, name: "First team" }]);
+    if (url.includes(`/guilds/${otherGuild}`))
+      return new Response("{}", { status: 404 });
     if (url.includes("/members?limit="))
       return discord.memberSync === 200
         ? Response.json([])
@@ -107,8 +114,8 @@ function answer(roles: string[] = []) {
 }
 const cookie = async () =>
   `sharpen_session=${await signCookie({ id: who, name: "Someone", csrf, expires: Date.now() + 600000 }, secret)}`;
-const get = async () =>
-  SELF.fetch("https://sharpen.example/api/setup", {
+const get = async (lists = false) =>
+  SELF.fetch(`https://sharpen.example/api/setup${lists ? "?lists=1" : ""}`, {
     headers: { Cookie: await cookie(), "X-Sharpen-Guild": guildId },
   });
 const post = async (body: object) =>
@@ -187,6 +194,15 @@ const syncMembers = () =>
       instance as unknown as { syncMemberPage(): Promise<void> }
     ).syncMemberPage(),
   );
+const finish = (requestId = crypto.randomUUID()) =>
+  workshop().submitSetup(admin, guildId, { requestId, action: "setup-finish" });
+/** Skips every step still to do, runs initialise, and lets the member sync answer. */
+const settle = async () => {
+  for (const one of (await view()).steps)
+    if (one.status === "todo") await skip(one.module, one.id);
+  await initialise();
+  await syncMembers();
+};
 /** Setup is under way: a step was skipped, so the whole of it is offered. */
 const begin = () => skip("core", "modules");
 beforeEach(() => workshop().bootstrap(guildId));
@@ -390,6 +406,7 @@ describe("saving a step", () => {
   });
 
   it("switches modules in the Modules step, for an administrator only", async () => {
+    await begin();
     await configure();
     expect(
       rejected(
@@ -438,6 +455,7 @@ describe("initialise", () => {
     expect(first).toMatchObject({ result: { saved: true, failed: ["panel"] } });
     const failed = await view();
     expect(failed.finishedAt).toBeNull();
+    expect(failed.offered).toBe(true);
     expect(
       Object.fromEntries(
         failed.init.map((entry) => [entry.step, entry.status]),
@@ -448,20 +466,32 @@ describe("initialise", () => {
     );
     expect(await panelPosts()).toBe(0);
     // The check reports the slot as one the bot cannot pin in.
-    expect(failed.init.find((entry) => entry.step === "check")?.slots).toEqual({
+    // Every slot a chosen module needs is there: unset ones, roles included, are missing.
+    expect(
+      failed.init.find((entry) => entry.step === "check")?.slots,
+    ).toMatchObject({
       "sharpening.panel": "cant-post",
+      "sharpening.sessions": "missing",
+      "core.announcements": "missing",
+      "core.managers": "missing",
+      "sharpening.sharpeners": "missing",
     });
 
     discord.botPermissions = VIEW | SEND | PIN;
     const second = await initialise(true);
     expect(second).toMatchObject({ result: { saved: true, failed: [] } });
     const done = await view();
-    expect(done.finishedAt).toBe(Date.now());
+    // Initialise never finishes setup by itself.
+    expect(done.finishedAt).toBeNull();
+    expect(done.steps.length).toBeGreaterThan(0);
     expect(done.init.find((entry) => entry.step === "panel")?.status).toBe(
       "done",
     );
-    expect(done.init.find((entry) => entry.step === "check")?.slots).toEqual({
+    expect(
+      done.init.find((entry) => entry.step === "check")?.slots,
+    ).toMatchObject({
       "sharpening.panel": "ok",
+      "core.managers": "missing",
     });
     expect(await panelPosts()).toBe(1);
   });
@@ -535,7 +565,8 @@ describe("initialise", () => {
       ...(brokenMode ? [] : ["league"]),
       "check",
     ]);
-    expect(after.finishedAt).toBe(Date.now());
+    expect(after.finishedAt).toBeNull();
+    expect(after.offered).toBe(true);
   });
 });
 
@@ -543,7 +574,10 @@ describe("a module turned on later", () => {
   it("offers only its own steps, and not again once it is finished", async () => {
     answer();
     await save("core", "modules", { "stick-puck": false });
-    await initialise();
+    await settle();
+    expect((await finish()) as object).toMatchObject({
+      result: { saved: true },
+    });
     const finished = await view();
     expect(finished.offered).toBe(false);
     expect(finished.steps).toEqual([]);
@@ -564,8 +598,15 @@ describe("a module turned on later", () => {
     ).toEqual(["stick-puck"]);
     await skip("stick-puck", "channels");
     expect((await statuses())["stick-puck.channels"]).toBe("skipped");
+    // Finishing waits for every step of the module.
+    expect(rejected(await finish())).toBe(SETUP_STEPS_OPEN);
+    await skip("stick-puck", "schedule");
 
     await initialise();
+    await syncMembers();
+    expect((await finish()) as object).toMatchObject({
+      result: { saved: true },
+    });
     const again = await view();
     expect(again.steps).toEqual([]);
     expect(again.modules.every((entry) => !entry.offered)).toBe(true);
@@ -603,8 +644,190 @@ describe("a module turned on later", () => {
     await save("core", "basics", { timeZone: "America/Chicago" });
     // Setup is under way: every step of every module that is on is offered.
     expect((await view()).offered).toBe(true);
-    await initialise();
+    await settle();
+    await finish();
     expect((await view()).offered).toBe(false);
+  });
+});
+
+describe("finishing setup", () => {
+  it("refuses while a step is to do, then while the member step waits or failed", async () => {
+    answer();
+    expect(rejected(await finish())).toBe(SETUP_STEPS_OPEN);
+    for (const one of (await view()).steps)
+      if (one.status === "todo") await skip(one.module, one.id);
+    await initialise();
+    expect(rejected(await finish())).toBe(SETUP_RUNNING);
+    discord.memberSync = 500;
+    await syncMembers();
+    expect(rejected(await finish())).toBe(SETUP_RUNNING);
+    expect((await view()).finishedAt).toBeNull();
+    discord.memberSync = 200;
+    await initialise();
+    await syncMembers();
+    expect(await finish()).toMatchObject({ result: { saved: true } });
+  });
+
+  it("ends the offer, and the same request again answers the first", async () => {
+    answer();
+    await settle();
+    const requestId = crypto.randomUUID();
+    const done = await finish(requestId);
+    expect(done).toMatchObject({ result: { saved: true } });
+    const finished = await view();
+    expect(finished.offered).toBe(false);
+    expect(finished.steps).toEqual([]);
+    expect(finished.finishedAt).toBe(Date.now());
+    const after = await kept();
+    expect(await finish(requestId)).toEqual(done);
+    expect(await kept()).toBe(after);
+    await evictDurableObject(workshop());
+    expect((await view()).offered).toBe(false);
+    // With nothing offered there is nothing to finish.
+    expect(rejected(await finish())).toBe(SETTINGS_UNKNOWN);
+  });
+
+  it("finishes once for two requests at the same time", async () => {
+    answer();
+    await settle();
+    const both = await Promise.all([finish(), finish()]);
+    expect(both.filter((one) => !rejected(one))).toHaveLength(1);
+    expect((await view()).offered).toBe(false);
+  });
+});
+
+describe("a server set up before onboarding", () => {
+  it("is not reopened by a step save, a skip or initialise", async () => {
+    await configure();
+    const after = await kept();
+    expect(rejected(await skip("core", "basics"))).toBe(SETTINGS_UNKNOWN);
+    expect(
+      rejected(await save("core", "basics", { timeZone: "America/Denver" })),
+    ).toBe(SETTINGS_UNKNOWN);
+    expect(rejected(await initialise())).toBe(SETTINGS_UNKNOWN);
+    expect(rejected(await finish())).toBe(SETTINGS_UNKNOWN);
+    expect(await kept()).toBe(after);
+    expect((await view()).offered).toBe(false);
+  });
+});
+
+describe("a stale step save", () => {
+  const withBase = (zone: string, base: Record<string, string>) =>
+    workshop().submitSetup(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "setup-step",
+      module: "core",
+      step: "basics",
+      values: { timeZone: zone },
+      base,
+    });
+
+  it("is refused when the value changed since the page opened, and saves when it did not", async () => {
+    await save("core", "basics", { timeZone: "America/Denver" });
+    expect(
+      await withBase("America/Chicago", { timeZone: "America/Los_Angeles" }),
+    ).toEqual({ error: SETTINGS_STALE, field: "timeZone" });
+    expect(
+      (await workshop().settingsRead(admin, guildId)).settings.timeZone,
+    ).toBe("America/Denver");
+    expect(
+      await withBase("America/Chicago", { timeZone: "America/Denver" }),
+    ).toMatchObject({ result: { saved: true } });
+  });
+});
+
+describe("the panel step", () => {
+  const withPanel = () =>
+    save(
+      "sharpening",
+      "channels",
+      { panelChannelId: panelChannel },
+      { verified: [panelChannel] },
+    );
+  const panelRow = () =>
+    runInDurableObject(
+      workshop(),
+      (_, state) =>
+        state.storage.sql
+          .exec<{ active: number; message_id: string | null }>(
+            "SELECT active, message_id FROM posts WHERE kind = 'panel'",
+          )
+          .toArray()[0],
+    );
+  /** Sets the panel row as a withdrawn or earlier one, and lets initialise run the panel step again. */
+  const reopenPanelStep = (sets: string) =>
+    runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(`UPDATE posts SET ${sets} WHERE kind = 'panel'`);
+      state.storage.kv.delete("init:panel");
+    });
+
+  it("posts once for two initialises at the same time", async () => {
+    answer();
+    await withPanel();
+    const both = await Promise.all([initialise(true), initialise(true)]);
+    expect(both.map(rejected)).toEqual([undefined, undefined]);
+    expect(await panelPosts()).toBe(1);
+    const same = crypto.randomUUID();
+    const twice = await Promise.all([
+      initialise(true, same),
+      initialise(true, same),
+    ]);
+    expect(twice[0]).toEqual(twice[1]);
+    expect(await panelPosts()).toBe(1);
+  });
+
+  it("queues the panel again when its row is inactive, as the panel action does", async () => {
+    answer();
+    await withPanel();
+    await initialise(true);
+    await reopenPanelStep("active = 0, message_id = '100000000000000999'");
+    await initialise(true);
+    expect(await panelPosts()).toBe(1);
+    expect(await panelRow()).toEqual({ active: 1, message_id: null });
+    expect(
+      (await view()).init.find((entry) => entry.step === "panel")?.status,
+    ).toBe("done");
+  });
+
+  it("refreshes an active panel instead of posting another", async () => {
+    answer();
+    await withPanel();
+    await initialise(true);
+    await reopenPanelStep("message_id = '100000000000000999'");
+    await initialise(true);
+    expect(await panelPosts()).toBe(1);
+    expect(await panelRow()).toEqual({
+      active: 1,
+      message_id: "100000000000000999",
+    });
+  });
+
+  it("fails when the panel channel changed while it was checked", async () => {
+    answer();
+    await withPanel();
+    const reads = outbound.getMockImplementation() as (
+      input: string,
+    ) => Promise<Response>;
+    let changed = false;
+    outbound.mockImplementation(async (input) => {
+      if (!changed && String(input).endsWith(`/channels/${panelChannel}`)) {
+        changed = true;
+        await save(
+          "sharpening",
+          "channels",
+          { panelChannelId: gamesChannel },
+          { verified: [gamesChannel] },
+        );
+      }
+      return reads(String(input));
+    });
+    expect(await initialise(true)).toMatchObject({
+      result: { failed: ["panel"] },
+    });
+    expect(
+      (await view()).init.find((entry) => entry.step === "panel"),
+    ).toMatchObject({ status: "failed", error: SETUP_PANEL_CHANGED });
+    expect(await panelPosts()).toBe(0);
   });
 });
 
@@ -633,7 +856,7 @@ describe("POST and GET /api/setup", () => {
   it("reads for an administrator, with the server's channels and roles", async () => {
     await ready();
     member([adminRole]);
-    const asAdmin = await get();
+    const asAdmin = await get(true);
     expect(asAdmin.status).toBe(200);
     const body = (await asAdmin.json()) as {
       csrf: string;
@@ -643,6 +866,19 @@ describe("POST and GET /api/setup", () => {
     };
     expect(body.csrf).toBe(csrf);
     expect(body.channels).toHaveLength(3);
+    // A poll without `lists` makes no read of the server's channels or roles.
+    const before = outbound.mock.calls.length;
+    member([adminRole]);
+    const poll = (await (await get()).json()) as Record<string, unknown>;
+    expect(poll).not.toHaveProperty("channels");
+    expect(poll).not.toHaveProperty("roles");
+    expect(
+      outbound.mock.calls
+        .slice(before)
+        .some(([input]) =>
+          /\/guilds\/\d+\/(channels|roles)$/.test(String(input)),
+        ),
+    ).toBe(false);
     expect(body.roles.map((role) => role.id)).not.toContain(botRole);
     expect(body.steps.length).toBeGreaterThan(0);
   });
@@ -716,6 +952,19 @@ describe("POST and GET /api/setup", () => {
       expect(refused.status).toBe(403);
       expect(await refused.json()).toEqual(refusal);
     }
+  });
+
+  it("refuses a manager of another server", async () => {
+    await ready();
+    member([managerRole]);
+    expect((await get()).status).toBe(200);
+    const other = await SELF.fetch("https://sharpen.example/api/setup", {
+      headers: { Cookie: await cookie(), "X-Sharpen-Guild": otherGuild },
+    });
+    expect(other.status).toBe(403);
+    expect(await other.json()).toEqual({
+      error: "Discord server access required.",
+    });
   });
 
   it("refuses a role or a channel that is not in the server, and saves nothing", async () => {
@@ -805,13 +1054,12 @@ describe("POST and GET /api/setup", () => {
     );
   const paused = { error: `${SERVER_PAUSED}.` };
 
-  it("refuses a read while the server is paused", async () => {
-    expectLogs("request_failed:input");
+  it("reads while the server is paused, as Settings does", async () => {
     await pause();
     member([adminRole]);
     const read = await get();
-    expect(read.status).toBe(400);
-    expect(await read.json()).toEqual(paused);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({ offered: true });
   });
 
   it("refuses a write while the server is paused, and saves nothing", async () => {

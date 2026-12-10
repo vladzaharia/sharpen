@@ -243,6 +243,8 @@ export class ApiError extends Error {
     readonly field?: string,
     /** The refusal code of an endpoint that names one (Game Day), for a client queue to decide on. */
     readonly code?: string,
+    /** What stands in the way of a gate (publish, answer for), and the hash to send back to go ahead. */
+    readonly gate?: { hash: string; lines: string[] },
   ) {
     super(message);
   }
@@ -282,7 +284,13 @@ export async function request(
   const response = await fetch(url, { cache: "no-store", ...options, headers });
   if (!response.ok) {
     const body = await response
-      .json<{ error?: string; field?: string; code?: string }>()
+      .json<{
+        error?: string;
+        field?: string;
+        code?: string;
+        hash?: string;
+        lines?: string[];
+      }>()
       .catch(() => null);
     throw new ApiError(
       body?.error || "Request failed.",
@@ -290,6 +298,9 @@ export async function request(
       retryAfter(response.headers.get("Retry-After")),
       body?.field,
       body?.code,
+      body?.hash && body.lines
+        ? { hash: body.hash, lines: body.lines }
+        : undefined,
     );
   }
   return response;

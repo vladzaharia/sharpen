@@ -5,6 +5,7 @@ import emojiPage from "../web/emojis.html?raw";
 import emojiScript from "../web/emojis.js?raw";
 import activity from "../web/generated/activity.js?raw";
 import sitePage from "../web/generated/site.html?raw";
+import siteHashes from "../web/generated/site-csp.json";
 import privacy from "../web/privacy.html?raw";
 import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
@@ -87,24 +88,23 @@ import { errorControls } from "./workshop";
 
 export { Workshop } from "./workshop";
 
-/** The marketing page. Its own inline script and style run under a per-request nonce; style attributes are allowed because the page's drawings set them. */
+/** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
+const ownPolicy = new WeakSet<Response>();
+
+/** The marketing page. Its inline script and style blocks are admitted by hash, so nothing injected at the edge runs; style attributes are allowed because the page's drawings and animations set them. */
 function marketingPage(env: Env) {
-  const nonce = btoa(
-    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
-  );
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
-  const html = sitePage
-    .replaceAll("{{install}}", install)
-    .replaceAll("<script>", `<script nonce="${nonce}">`)
-    .replaceAll("<style>", `<style nonce="${nonce}">`);
-  return new Response(html, {
+  const html = sitePage.replaceAll("{{install}}", install);
+  const page = new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'self'; script-src 'nonce-${nonce}'; style-src-elem 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      "Content-Security-Policy": `default-src 'self'; script-src ${siteHashes.script}; style-src-elem ${siteHashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
+  ownPolicy.add(page);
+  return page;
 }
 
 const security = {
@@ -566,6 +566,9 @@ async function route(
           { error: "Operator access required." },
           { status: 403 },
         );
+      // Setting a server up is for managers; the one rank check, before any check in Discord.
+      if (setupRoute && !tiers.manager)
+        throw new InputError(EDITOR_REFUSED.manager);
     }
     // Members who may create sessions may post the schedule action (mutate applies that gate);
     // holders of a configured organizer role also get the schedule form's data.
@@ -615,9 +618,10 @@ async function route(
       });
     }
     if (request.method === "GET" && setupRoute) {
-      if (!(await workshop.accessTiers(auth.actor)).manager)
-        throw new InputError(EDITOR_REFUSED.manager);
       const view = await workshop.setupRead(auth.actor);
+      // The page polls while it initialises; the channel and role lists are read only when asked for.
+      if (url.searchParams.get("lists") !== "1")
+        return Response.json({ ...view, csrf: auth.csrf });
       const [channels, roles] = await Promise.all([
         discordRequest<{ id: string; name: string; type: number }[]>(
           "GET",
@@ -701,9 +705,6 @@ async function route(
     if (!payload || typeof payload !== "object" || Array.isArray(payload))
       return Response.json({ error: "Invalid request." }, { status: 400 });
     if (setupRoute) {
-      // A sharpener may not set a server up; this runs before any check in Discord.
-      if (!(await workshop.accessTiers(auth.actor)).manager)
-        throw new InputError(EDITOR_REFUSED.manager);
       const entry = stepOf(payload.module, payload.step);
       const verified: string[] = [];
       if (
@@ -991,7 +992,7 @@ export default {
     for (const [name, value] of Object.entries(security))
       if (
         !(immutable && name === "Cache-Control") &&
-        !(name === "Content-Security-Policy" && response.headers.has(name))
+        !(name === "Content-Security-Policy" && ownPolicy.has(response))
       )
         secured.headers.set(name, value);
     if (secured.headers.get("Content-Type") === "image/svg+xml")

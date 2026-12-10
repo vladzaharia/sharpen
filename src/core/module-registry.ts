@@ -360,6 +360,7 @@ const WRITES: Record<string, Owner> = {
     "settings-section",
     "setup-step",
     "setup-init",
+    "setup-finish",
     "module-state",
     "profile-save",
     "profile-preference",
@@ -468,6 +469,8 @@ const CALLS: Record<string, Owner> = {
     "submitGameday",
     "gamedayToday",
     "gamedayGame",
+    "gamedayHome",
+    "gamedayPlayers",
     "gamedayDuties",
     "gamedaySubs",
     "player",
@@ -641,7 +644,8 @@ export const ONBOARDING: readonly OnboardingStep[] = [
     "core",
     "basics",
     ["timeZone", "managerRoleIds", "announcementsChannelId"],
-    { set: ["managerRoleIds"] },
+    // The time zone has a default, so it never tells; either of the others does.
+    { set: ["managerRoleIds", "announcementsChannelId"], any: true },
   ),
   step("team", "roles", ["captainRoleId", "alternateRoleId"], {
     set: ["captainRoleId"],
