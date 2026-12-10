@@ -12,7 +12,7 @@ import { SETTING_INVALID } from "../src/copy";
 import { SECTIONS } from "../src/core/sections";
 import { classify } from "../src/stick-puck/groups";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { groupWords, PACKS, SEATTLE } from "../src/stick-puck/packs";
+import { groupWords, PACKS, SEATTLE } from "../src/stick-puck/packs/index";
 import { groupOn, spSettings } from "../src/stick-puck/settings";
 import type { Pack, PackId } from "../src/stick-puck/types";
 import { admin, channelId, guildId, workshop } from "./helpers";
@@ -21,10 +21,11 @@ import { swapModule } from "./team-stub";
 const OTHER = "100000000000000777";
 
 /** A second area, for tests only: its own groups, its own rules, its own never-posted titles. */
-const HARBOR: Pack = {
+const HARBOR: Pack<PackId> = {
   id: "harbor" as PackId,
   name: "Harbor",
   timeZone: "America/Vancouver",
+  dailyBudget: 50,
   rinks: SEATTLE.rinks.slice(0, 1),
   groups: [
     { kind: "stick-puck", group: "women", name: "Women" },

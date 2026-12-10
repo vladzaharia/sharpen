@@ -9,7 +9,7 @@ import {
 } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { PACKS } from "./packs";
+import { PACKS } from "./packs/index";
 import { arenaWeekOf, goaliesFor, goingFor, syncArenaPosts } from "./posts";
 import {
   type ArenaWeek,

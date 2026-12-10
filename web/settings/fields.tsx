@@ -22,7 +22,7 @@ import {
   type SectionField,
   valueAt,
 } from "../../src/core/sections";
-import { PACKS } from "../../src/stick-puck/packs";
+import { PACKS } from "../../src/stick-puck/packs/index";
 import type { GameSettings } from "../../src/team/settings";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
 import type { Choice } from "../client";

@@ -16,7 +16,7 @@ import { InputError } from "../errors";
 import type { Settings } from "../settings";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { NAME_MAX, nameKey } from "./groups";
-import { groupKey, groupWords, packOf } from "./packs";
+import { groupKey, groupWords, packIdOf, packOf } from "./packs/index";
 import { localDate, mondayOf } from "./time";
 import {
   DI_KIND,
@@ -104,7 +104,7 @@ export function spSettings(sql: Pick<SqlStorage, "exec">): SpSettings {
       "SELECT area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys FROM sp_settings WHERE id = 1",
     )
     .toArray()[0];
-  const area = packOf(row?.area)?.id ?? null;
+  const area = packIdOf(row?.area) ?? null;
   const stored = parseGroups(area, row?.group_keys);
   return {
     area,
@@ -123,7 +123,7 @@ export function spGroupNames(
   const row = sql
     .exec<Row>("SELECT area, group_keys FROM sp_settings WHERE id = 1")
     .toArray()[0];
-  const stored = parseGroups(packOf(row?.area)?.id, row?.group_keys);
+  const stored = parseGroups(packIdOf(row?.area), row?.group_keys);
   return namesOn(stored.groups, stored.names);
 }
 
