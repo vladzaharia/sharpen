@@ -106,9 +106,13 @@ export function clearPlantedSession(headers: Headers, request: Request) {
     return;
   const domain = cookieDomain(url.hostname);
   const parts = url.pathname.split("/").filter(Boolean);
+  // Cookie paths match exactly, so each parent and the path itself go with and without a trailing slash.
   const paths = [
     "/",
-    ...parts.map((_, i) => `/${parts.slice(0, i + 1).join("/")}`),
+    ...parts.flatMap((_, i) => {
+      const path = `/${parts.slice(0, i + 1).join("/")}`;
+      return [path, `${path}/`];
+    }),
   ];
   // Never write a path that could end the attribute or inject a header.
   for (const path of new Set(

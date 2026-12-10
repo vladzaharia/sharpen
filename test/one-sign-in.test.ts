@@ -444,10 +444,15 @@ describe("a planted second session cookie", () => {
     );
     const domain = "Domain=sharpen.here; ";
     expect(cookies(planted)).toEqual(
-      ["/", "/api", "/api/team", "/api/team/game"].flatMap((path) => [
-        clear(domain, path),
-        clear("", path),
-      ]),
+      [
+        "/",
+        "/api",
+        "/api/",
+        "/api/team",
+        "/api/team/",
+        "/api/team/game",
+        "/api/team/game/",
+      ].flatMap((path) => [clear(domain, path), clear("", path)]),
     );
   });
   it("writes no path that could end the attribute", async () => {
