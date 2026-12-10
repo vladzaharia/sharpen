@@ -1988,29 +1988,60 @@ main{overflow-x:clip}
 
   /* ---------- Skaters: the pack over Sharpening and the plays at the end of the page ---------- */
 
-  // Flat figures drawn facing right with the skates at 0,0; the stick blade sits at about x 22.
+  // Flat figures drawn facing right with the skates at 0,0; the stick blade runs from x 19 to 26 on the ice.
   const TEAM = {
     w: { jersey: "#F2F5F4", trim: "#169B88", line: "#8E9AA5", pants: "#2C353F", helmet: "#F2F5F4" },
     d: { jersey: "#46515C", trim: "#8E9AA5", line: "#1F262E", pants: "#1F262E", helmet: "#2C353F" },
   };
-  const leg = (t) => `<g class="lg"><path d="M0 0L-2 9.5L0 18" fill="none" stroke="${t.pants}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-5 20.6h10" stroke="#8E9AA5" stroke-width="1.6" stroke-linecap="round"/><path d="M-3 19h6" stroke="#0F161C" stroke-width="3" stroke-linecap="round"/></g>`;
-  const skaterArt = (team) => {
+  // A limb: a hairline in the team's line tone under a round-capped fill.
+  const limb = (d, c, w, t) => `<path d="${d}" fill="none" stroke="${t.line}" stroke-width="${w + 1}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const skate = `<path d="M-3.6 2.6V-1.6L-4.4 -3.4Q-3.4 -4.2 -2 -2.6L1.6 -2.4Q2 -0.4 3.2 0.2Q5 .8 4.9 2.6Z" fill="#1F262E"/><path d="M-3.4 2.6H4.2L3.4 4.2H-2.8Z" fill="#8E9AA5"/><path d="M-4 4.6H4.4Q5.3 4.6 5.2 3.6" fill="none" stroke="#2C353F" stroke-width="1"/>`;
+  // A leg hangs from the hip: the thigh turns at the hip (.lg), the shin and skate at the knee (.kn).
+  // Rest angles give the still frame a stride: one leg pushing back, one recovering under the body.
+  const leg = (t, a, b, still) => `<g transform="translate(-3 -22)"><g${still ? "" : ' class="lg"'} transform="rotate(${a})"><g transform="translate(6 8)"><g${still ? "" : ' class="kn"'} transform="rotate(${b})"><g transform="translate(-3.5 9)">${skate}</g>${limb("M0 0L-2.9 7.4", t.jersey, 4.2, t)}<path d="M-1.1 2.9L-1.7 4.4" stroke="${t.trim}" stroke-width="4.2"/></g></g>${limb("M6 8L4.5 6", t.jersey, 4.2, t)}<path d="M2 -4.6L7.4 2.8Q7.6 3.6 6.8 4.2L1.6 7.6Q.8 8 .2 7.4Q-3 4.8 -4.8 1Q-4 -4 2 -4.6Z" fill="${t.pants}" stroke="${t.line}" stroke-width=".8"/></g></g>`;
+  // The stride: [offset, hip, knee] in degrees, a push back with the knee opening, then a low recovery.
+  const STRIDE = [[0, -13, 0], [0.22, 25, -8], [0.45, 67, -43], [0.65, 37, -3], [0.85, -3, 7], [1, -13, 0]];
+  // A scorer celebrates in a glide: skates flat under the body, torso up, arms raised in a V. The stick is held
+  // up in one glove, the near one (hand 0) or the far one (hand 1), and the other glove is a raised fist.
+  const skaterArt = (team, hand = 0) => {
     const t = TEAM[team];
-    return `<g transform="translate(0 -21)">${leg(t)}${leg(t)}
-      <g transform="rotate(16)"><rect x="-6.5" y="-18" width="13" height="20" rx="4" fill="${t.jersey}" stroke="${t.line}" stroke-width="1.2"/><rect x="-6" y="-6" width="12" height="3" fill="${t.trim}"/></g>
-      <circle cx="7" cy="-20" r="4.6" fill="${t.helmet}" stroke="${t.line}" stroke-width="1.2"/><path d="M9 -21.5h3" stroke="${t.trim}" stroke-width="2"/>
-      <g class="arm"><path d="M4 -12L11 -4" stroke="${t.line}" stroke-width="5" stroke-linecap="round"/><path d="M4 -12L11 -4" stroke="${t.jersey}" stroke-width="3" stroke-linecap="round"/><path d="M9 -7L21 19.5" stroke="#1F262E" stroke-width="2"/><path d="M20 20h7" stroke="#1F262E" stroke-width="2.6" stroke-linecap="round"/><circle cx="11" cy="-4" r="2.5" fill="#0F161C"/></g>
-      <g class="up" opacity="0"><path d="M4 -13L6 -29" stroke="${t.line}" stroke-width="5" stroke-linecap="round"/><path d="M4 -13L6 -29" stroke="${t.jersey}" stroke-width="3" stroke-linecap="round"/><path d="M4 -27L17 -52" stroke="#1F262E" stroke-width="2"/><path d="M17 -52h6" stroke="#1F262E" stroke-width="2.6" stroke-linecap="round"/><circle cx="6" cy="-29" r="2.5" fill="#0F161C"/></g></g>`;
+    const glove = (x, y, r) => `<rect x="-2" y="-1.7" width="4" height="3.4" rx="1.2" fill="${t.pants}" stroke="${t.line}" stroke-width=".6" transform="translate(${x} ${y}) rotate(${r})"/>`;
+    const stick = (d, blade) => `<path d="${d}" stroke="#1F262E" stroke-width="1.5" stroke-linecap="round"/><path d="${blade}" fill="#1F262E"/>`;
+    const raised = (x, y, dir) => stick(`M${x - dir * 2.4} ${y + 3}L${x + dir * 13.6} ${y - 16.4}`, `M${x + dir * 13.2} ${y - 17.4}L${x + dir * 18.2} ${y - 16.4}L${x + dir * 17.8} ${y - 14.8}L${x + dir * 13.6} ${y - 15.4}Z`);
+    // The upper body leans about 40 degrees from the hip; the helmet sits up on the shoulders, cage looking ahead.
+    const torso = `<path d="M-5.1 -25.9Q-5.4 -32.4 2.4 -36Q5 -38.2 8.6 -36.2Q10.4 -34.6 9.5 -32.9Q8.6 -27.4 7.6 -27.2Q5.6 -23.6 .7 -20.7Q-3 -22.2 -5.1 -25.9Z" fill="${t.jersey}" stroke="${t.line}" stroke-width=".8"/><path d="M-4.6 -26.5L1.2 -21.3L2.1 -22.3L-3.6 -27.5Z" fill="${t.trim}"/>`;
+    const helmet = `<path d="M7.4 -37.4C6.8 -42.6 11 -44.8 14 -43.2Q15.4 -42.4 15.4 -40.6L11.8 -40L11.4 -37Q9 -36.2 7.4 -37.4Z" fill="${t.helmet}" stroke="${t.line}" stroke-width=".8"/><path d="M15.4 -40.6Q15.8 -37.2 14 -35.8Q12.4 -35.4 11.4 -37L11.8 -40Z" fill="#1F262E"/><path d="M15.4 -40.6Q15.8 -37.2 14 -35.8M13.6 -40.4L13.2 -35.6" fill="none" stroke="#C3CCD3" stroke-width=".7"/>`;
+    const far = "M-.8 -36.6L-5 -41.2L-5.6 -48";
+    return `<g class="arm">${leg(t, -8, 2)}<path d="M-8.6 -21.6Q-9 -27.4 -3 -27.6L2.6 -25.4L2.2 -19.6Q-4 -16.2 -8.6 -21.6Z" fill="${t.pants}" stroke="${t.line}" stroke-width=".8"/>${leg(t, 45, -28)}</g>
+      <g class="up" opacity="0"><g transform="translate(-1 -.4)">${leg(t, 6, -4, 1)}</g><path d="M-8.6 -21.6Q-9 -27.4 -3 -27.6L2.6 -25.4L2.2 -19.6Q-4 -16.2 -8.6 -21.6Z" fill="${t.pants}" stroke="${t.line}" stroke-width=".8"/><g transform="translate(1 .7)">${leg(t, -4, 8, 1)}</g></g>
+      <g class="arm">${limb("M5.6 -33L1.6 -28.4L2.8 -22", t.jersey, 3.8, t)}${torso}${helmet}${stick("M1.2 -23L18.6 -1.6", "M17.8 -2.6Q18.2 -.1 20.4 -.1H25.6Q26.4 -.2 26.1 -1.3L25.7 -1.9H20.8Z")}${glove(2.6, -21.4, 52)}${limb("M7 -32.4L10 -23.8L8.9 -16.2", t.jersey, 3.8, t)}${glove(8.5, -13.8, 52)}</g>
+      <g class="up" opacity="0">${hand ? raised(-5.6, -48, -1) : ""}${limb(far, t.jersey, 3.8, t)}${glove(-5.6, -48, hand ? 40 : -10)}<g transform="rotate(-32 -3 -22)">${torso}</g><g transform="translate(-9 -5.6)">${helmet}</g>${limb("M0 -36.4L6 -40L8.4 -47", t.jersey, 3.8, t)}${hand ? "" : raised(8.4, -47, 1)}${glove(8.4, -47, hand ? 10 : -40)}</g>`;
   };
+  // The goalie in his stance: pads stacked at the knee, blocker and paddle in front, the trapper open.
   const goalieArt = (team) => {
     const t = TEAM[team];
-    return `<g transform="translate(0 -18)"><rect x="-8" y="1" width="7" height="17" rx="2" fill="${t.jersey}" stroke="${t.line}" stroke-width="1.2"/><rect x="1" y="1" width="7" height="17" rx="2" fill="${t.jersey}" stroke="${t.line}" stroke-width="1.2"/>
-      <rect x="-9" y="-15" width="18" height="18" rx="5" fill="${t.jersey}" stroke="${t.line}" stroke-width="1.2"/><rect x="-8.5" y="-4" width="17" height="3" fill="${t.trim}"/>
-      <circle cx="2" cy="-19" r="5.4" fill="${t.helmet}" stroke="${t.line}" stroke-width="1.2"/><path d="M4.5 -21h3.5M4.5 -18h3.5" stroke="${t.line}" stroke-width="1"/>
-      <circle cx="-9" cy="-6" r="4" fill="${t.trim}"/><rect x="7" y="-7" width="5" height="7" rx="1" fill="${t.trim}"/><path d="M11 0L13 17.5h11" fill="none" stroke="#1F262E" stroke-width="2.6"/></g>`;
+    const o = `stroke="${t.line}" stroke-width=".8"`;
+    const pad = `<path d="M-2.6 -.4H6.6Q8.4 -.6 8.3 -2.6L9.4 -11.4Q11.6 -12.4 11.4 -15Q11.2 -17.4 9.4 -17.8L8.6 -22Q4.4 -23.2 1.4 -21.4L.4 -15L-2.8 -3Z" fill="${t.jersey}" ${o}/><path d="M-.6 -9.6H9.2M.6 -15.4H9.4" stroke="${t.trim}" stroke-width="1.4"/><path d="M9.4 -11.4Q8 -13.6 9.4 -17.8" fill="none" ${o}/>`;
+    return `<path d="M-4.8 .2H5.4" stroke="#2C353F" stroke-width="1"/><g transform="translate(-3 -.6)">${pad}</g>
+      <path d="M-9.4 -19.6Q-10.4 -26.6 -3.4 -27.4L4.6 -26L6.4 -19.4Q-1.6 -15.2 -9.4 -19.6Z" fill="${t.pants}" ${o}/>
+      ${pad}
+      ${limb("M2.6 -33L10.8 -26", t.jersey, 5, t)}
+      <path d="M11.4 -21.4L11.4 -28.6Q12.8 -32.4 17 -31.4Q19.8 -30.2 19 -26.4L18 -21.4Q14.4 -19.2 11.4 -21.4Z" fill="${t.jersey}" ${o}/><path d="M11.4 -23.6Q14.6 -22.6 18.4 -24" fill="none" stroke="${t.trim}" stroke-width="1.6"/><path d="M15.4 -31.2Q17.6 -28.4 16.4 -25.2" fill="none" ${o}/>
+      <path d="M-7.8 -24.4Q-9.4 -34.4 -3 -38.4Q3 -41 8.4 -37Q10.4 -35 9.6 -31.2L8.4 -23.6Q0 -21.4 -7.8 -24.4Z" fill="${t.jersey}" ${o}/><path d="M-7.6 -26.6Q0 -23.6 8.6 -25.6" fill="none" stroke="${t.trim}" stroke-width="1.6"/>
+      <path d="M1 -38.2C.4 -43.2 4.8 -45.4 8 -43.6Q10 -42.6 10.2 -40.4L9.6 -36.2Q8.4 -34.2 6.4 -34.4L3.6 -35.6Q1.4 -36 1 -38.2Z" fill="${t.helmet}" ${o}/><path d="M6.8 -41.4L10.2 -40.4L9.6 -36.2Q8.4 -34.2 6.4 -34.4Z" fill="#1F262E"/><path d="M6.8 -41.4L10.2 -40.4L9.6 -36.2Q8.4 -34.2 6.4 -34.4M8.6 -40.9L8 -34.6M6.8 -38H9.9" fill="none" stroke="#C3CCD3" stroke-width=".7"/><path d="M6.4 -34.4L8.2 -34.6L7.8 -32.2L6.4 -32.4Z" fill="#C3CCD3"/>
+      ${limb("M3.6 -32.8L7 -26.6L9.6 -20", t.jersey, 5, t)}
+      <path d="M12.4 -18L15.4 -6.4L15.6 -1.4Q15.8 0 17.4 0H24.6Q25.6 -.2 25.2 -1.6L24.6 -2.6H18.4L17.4 -7.2L14 -18.4Z" fill="#1F262E"/>
+      <rect x="-2.6" y="-4" width="5.2" height="8" rx="1" fill="${t.jersey}" ${o} transform="translate(11.4 -19.6) rotate(-14)"/><path d="M-2.6 -1.2H2.6" stroke="${t.trim}" stroke-width="1.2" transform="translate(11.4 -19.6) rotate(-14)"/>`;
   };
-  const netArt = `<path d="M0 0V-19H14L23 0Z" fill="#F2F5F4" stroke="#C3CCD3" stroke-width="1"/><path d="M5 -19L6 0M10 -19L12 0M15 -16L18 0M0 -13H17M0 -6.5H20" stroke="#C3CCD3" stroke-width="1"/><path d="M0 0V-19H14" fill="none" stroke="#8E9AA5" stroke-width="2.5"/>`;
-  const puckArt = `<ellipse rx="4.2" ry="1.9" fill="#0F161C"/>`;
+  // A net from the side: the post and the crossbar's end at the mouth, the top shelf running back,
+  // the frame curving down to the base, mesh between. The mouth is at x 0 and the net runs back along +x.
+  const netArt = (() => {
+    const back = (y) => 8 + 17 * Math.sqrt(1 - (y / 30) ** 2);
+    const mesh = [5, 10, 14, 18, 22].map((x) => `M${x} ${x <= 8 ? -30 : (-30 * Math.sqrt(1 - ((x - 8) / 17) ** 2)).toFixed(1)}V0`).join("") + [-7, -14, -21, -27].map((y) => `M0 ${y}H${back(y).toFixed(1)}`).join("");
+    return `<path d="M0 0V-30H8A17 30 0 0 1 25 0Z" fill="#F2F5F4" fill-opacity=".7"/><path d="${mesh}" stroke="#C3CCD3" stroke-width=".8"/><path d="M1 -1.4H22" stroke="#DCE3E5" stroke-width="2.4"/><path d="M0 -30H8A17 30 0 0 1 25 0H0" fill="none" stroke="#8E9AA5" stroke-width="1.6"/><path d="M0 0V-30" stroke="#8E9AA5" stroke-width="2.6"/><circle cy="-30" r="1.7" fill="#8E9AA5"/>`;
+  })();
+  // A puck from the side: a short black cylinder, its top face catching the light.
+  const puckArt = (edge = "") => `<path d="M-3.4 -1.2V.4A3.4 1 0 0 0 3.4 .4V-1.2Z" fill="#0F161C" ${edge}/><ellipse cy="-1.2" rx="3.4" ry="1" fill="#2C353F" ${edge}/>`;
   const svgEl = (parent, html, cls) => {
     const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
     if (cls) g.setAttribute("class", cls);
@@ -2019,8 +2050,12 @@ main{overflow-x:clip}
     return g;
   };
   const anims = (set, el, frames, opts) => { const a = el.animate(frames, opts); set.push(a); return a; };
-  // Strides alternate: the second leg runs half a stride behind the first.
-  const stride = (set, g, ms, ph = 0) => g.querySelectorAll(".lg").forEach((l, i) => anims(set, l, [{ transform: "rotate(24deg)" }, { transform: "rotate(-26deg)" }], { duration: ms, iterations: Infinity, direction: "alternate", easing: "ease-in-out", delay: -(i * ms + ph) }));
+  // Strides alternate: the second leg runs half a stride behind the first. A stride takes two beats of ms.
+  const stride = (set, g, ms, ph = 0) => g.querySelectorAll(".lg").forEach((l, i) => {
+    const opts = { duration: 2 * ms, iterations: Infinity, easing: "linear", delay: -(i * ms + ph) };
+    anims(set, l, STRIDE.map(([offset, a]) => ({ offset, transform: `rotate(${a}deg)` })), opts);
+    anims(set, l.querySelector(".kn"), STRIDE.map(([offset, , b]) => ({ offset, transform: `rotate(${b}deg)` })), opts);
+  });
 
   // ---- The pack crossing the Sharpening line ----
   const strip = document.querySelector(".crossing svg");
@@ -2033,7 +2068,7 @@ main{overflow-x:clip}
     g.setAttribute("transform", `translate(${x} ${y}) scale(${f * k} ${k})`);
     return g;
   });
-  const packPuck = svgEl(pack, `<ellipse rx="4.2" ry="1.9" fill="#0F161C" stroke="#C3CCD3" stroke-width="1.2"/>`);
+  const packPuck = svgEl(pack, puckArt('stroke="#C3CCD3" stroke-width=".8"'));
   // Each white skater's blade: carrier, winger, trailer.
   const bladeAt = (i) => [crew[i][1] + 22 * crew[i][4], crew[i][2] - 1];
   const blades = { c: bladeAt(3), w: bladeAt(2), t: bladeAt(1) };
@@ -2141,8 +2176,8 @@ main{overflow-x:clip}
   const lamp = svgEl(play, `<rect x="-7" y="-7" width="14" height="7" rx="2" fill="#46515C"/><rect class="goal-lamp" x="-7" y="-7" width="14" height="7" rx="2" fill="#169B88"/>`);
   lamp.setAttribute("transform", `translate(${X(1262)} 202)`);
   const order = ["ww", "dd", "wg", "dg", "wc", "dc", "wd", "dw"];
-  for (const name of order) figures[name] = svgEl(play, name.endsWith("g") ? goalieArt(name[0]) : skaterArt(name[0]));
-  const thePuck = svgEl(play, puckArt);
+  for (const name of order) figures[name] = svgEl(play, name.endsWith("g") ? goalieArt(name[0]) : skaterArt(name[0], name === "ww" ? 1 : 0));
+  const thePuck = svgEl(play, puckArt());
   const pose = (x, y, f) => `translate(${X(x).toFixed(1)}px, ${y.toFixed(1)}px) scale(${(Math.sign(f) * depth(y)).toFixed(3)}, ${depth(y).toFixed(3)})`;
   for (const name of order) figures[name].style.transform = pose(...R[name]);
   thePuck.style.transform = `translate(${X(C[0])}px, ${C[1]}px)`;
@@ -2181,8 +2216,8 @@ main{overflow-x:clip}
       const c = cheer[name];
       if (c) {
         const sw = (on) => [[0, on ? 0 : 1], [c[0] - 0.01, on ? 0 : 1], [c[0], on ? 1 : 0], [c[1], on ? 1 : 0], [c[1] + 0.01, on ? 0 : 1], [T, on ? 0 : 1]].map(([t, o]) => ({ offset: t / T, opacity: o }));
-        anims(playSet, figures[name].querySelector(".up"), sw(true), opts);
-        anims(playSet, figures[name].querySelector(".arm"), sw(false), opts);
+        for (const el of figures[name].querySelectorAll(".up")) anims(playSet, el, sw(true), opts);
+        for (const el of figures[name].querySelectorAll(".arm")) anims(playSet, el, sw(false), opts);
       }
     }
     const pk = [...puckKeys(puckA, playA), ...puckKeys(puckB, playB).map(([t, ...r]) => [t + A, ...r])];
@@ -2192,7 +2227,7 @@ main{overflow-x:clip}
     blink.push([T, 0]);
     anims(playSet, lamp.querySelector(".goal-lamp"), blink.map(([t, o]) => ({ offset: t / T, opacity: o })), opts);
     // Strides run in both phases, so they keep one clock; the intro plays once per page view.
-    const legs = playSet.filter((a) => a.effect.target.classList?.contains("lg"));
+    const legs = playSet.filter((a) => a.effect.target.closest?.(".lg"));
     const cycle = playSet.filter((a) => !legs.includes(a));
     const introSet = [];
     const once = { duration: INTRO * 1000, easing: "linear", fill: "forwards" };
