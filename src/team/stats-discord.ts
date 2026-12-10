@@ -1,6 +1,6 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { counted, GAME_STATS, MY_STATS, PLAYER_STATS } from "../copy";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import type { Message, MessageRows } from "../protocol";
@@ -150,6 +150,7 @@ export function gameStatsHandler(context: TeamContext) {
     ownPim: personOf(sql, actor.id) ?? undefined,
   });
   const rows: MessageRows = [];
+  const open = playerGameLink(game.id, context.i.guild_id);
   const linked = [...sheet.goalies, ...sheet.skaters].filter(
     (row): row is typeof row & { personId: string } => row.personId !== null,
   );
@@ -170,6 +171,7 @@ export function gameStatsHandler(context: TeamContext) {
       ],
     });
   rows.push(myGamesRow());
+  if (open) rows.push({ type: 1, components: [open] });
   const count = sheet.goalies.length + sheet.skaters.length;
   if (!count)
     return privateMessage(
