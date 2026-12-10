@@ -54,7 +54,7 @@ type Person = {
   hollow_id?: string | null;
 };
 
-function Name({ person }: { person: Person }) {
+function Name({ person, note }: { person: Person; note?: string }) {
   return (
     <span className="person-name">
       <Avatar
@@ -67,7 +67,8 @@ function Name({ person }: { person: Person }) {
         }
       />
       {person.number && <JerseyDisc number={String(person.number)} size={24} />}
-      <span>{person.name}</span>
+      <span className="person-name__text">{person.name}</span>
+      {note && <span className="person-name__note">{note}</span>}
     </span>
   );
 }
@@ -122,9 +123,7 @@ export function ReservationRows({
       {event.walkups.map((w) => (
         <li key={`walkup:${w.user_id}`}>
           <ReservationRow
-            slot="+"
-            name={<Name person={w} />}
-            meta={WALK_IN}
+            name={<Name person={w} note={WALK_IN} />}
             hollow={<HollowValue id={w.hollow_id} catalog={HOLLOW_CATALOG} />}
             status={<StatusBadge status="sharpened" />}
             onClick={() => onSelect(w.user_id)}
