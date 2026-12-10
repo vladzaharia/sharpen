@@ -506,11 +506,13 @@ export async function profileRoute(
       );
     }
     if (url.pathname === "/api/profile") {
+      // A manager opens a person by id to fill in their phone number; the server trims what they read.
       if (
         !operator &&
         (url.searchParams.get("code") ||
           (url.searchParams.get("id") &&
-            url.searchParams.get("id") !== auth.actor.id))
+            url.searchParams.get("id") !== auth.actor.id &&
+            !(await workshop.accessTiers(auth.actor)).manager))
       )
         return jsonError("Operator access required.", 403);
       const profile = await workshop.profile(
@@ -556,6 +558,10 @@ export async function profileRoute(
     if (url.pathname === "/api/teams") {
       if (!(await workshop.accessTiers(auth.actor)).manager)
         return jsonError("Only a manager can see this.", 403);
+    } else if (url.pathname === "/api/profiles") {
+      // The people list is a manager's too, to open a person for their phone number.
+      if (!operator && !(await workshop.accessTiers(auth.actor)).manager)
+        return jsonError("Operator access required.", 403);
     } else if (!operator) return jsonError("Operator access required.", 403);
     if (url.pathname === "/api/event-roster")
       return Response.json(

@@ -59,6 +59,7 @@ import {
   type NavItem,
   operatorGroups,
   overview,
+  people,
   players,
   scan,
   sessions,
@@ -640,6 +641,7 @@ function WorkspaceScope() {
     !gameday &&
     !pathname.startsWith("/teams/") &&
     !teamGames(pathname) &&
+    !(settingsOpen && peoplePages(pathname)) &&
     !(settingsOpen && pathname.startsWith("/settings")) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
@@ -691,10 +693,16 @@ const teamGames = (pathname: string) =>
   pathname === "/games" ||
   pathname === "/players" ||
   pathname.startsWith("/games/");
+// People is a manager's too: they open a person to fill in a phone number.
+const peoplePages = (pathname: string) =>
+  pathname === "/profiles" || pathname === "/profile";
 /** Whether the page shows its own content to this person, rather than their profile. */
 const pageOpen = (pathname: string, operator: boolean, manager: boolean) =>
   operator ||
-  (manager && (pathname.startsWith("/teams/") || teamGames(pathname)));
+  (manager &&
+    (pathname.startsWith("/teams/") ||
+      teamGames(pathname) ||
+      peoplePages(pathname)));
 
 /** A running tour stays mounted across the pages it visits. */
 function Tours({
@@ -982,7 +990,10 @@ function DashboardShell({
   if (!operator) {
     // Home base alone fits the header; more links than that move into the Menu at phone width.
     const hasLinks =
-      !!teamsOn.data?.games || !!teamsOn.data?.players || settingsOpen;
+      !!teamsOn.data?.games ||
+      !!teamsOn.data?.players ||
+      !!teamsOn.data?.manager ||
+      settingsOpen;
     return (
       <Dialog.Root open={menu} onOpenChange={setMenu}>
         <div
@@ -1004,6 +1015,9 @@ function DashboardShell({
               )}
               {teamsOn.data?.players && (
                 <NavigationLink item={players} className="member-apps" />
+              )}
+              {teamsOn.data?.manager && (
+                <NavigationLink item={people} className="member-apps" />
               )}
               {appsLink && (
                 <NavigationLink item={apps} className="member-apps" />
@@ -1046,6 +1060,11 @@ function DashboardShell({
                     {teamsOn.data?.players && (
                       <li>
                         <NavigationLink item={players} />
+                      </li>
+                    )}
+                    {teamsOn.data?.manager && (
+                      <li>
+                        <NavigationLink item={people} />
                       </li>
                     )}
                     {appsLink && (

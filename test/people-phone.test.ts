@@ -2,7 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PHONE_WHO, PHONE_WHO_THEIRS, REQUEST_OUT_OF_DATE } from "../src/copy";
 import { teamModule } from "../src/team/module";
-import { admin, guildId, workshop } from "./helpers";
+import { admin, failure, guildId, registerPlayer, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -226,5 +226,91 @@ describe("a number is forgotten when its owner is gone from the server", () => {
     });
     await sync([]);
     expect(await phones()).toEqual(["x0"]);
+  });
+});
+
+// Keys of the operator's person read before the manager variant existed.
+const OPERATOR_PROFILE_KEYS = [
+  "avatar",
+  "codes",
+  "current_hollow",
+  "discord_id",
+  "discord_name",
+  "history",
+  "person",
+  "preferred_hollow",
+  "registered_at",
+  "reservations",
+  "team",
+  "team_name",
+  "used_hollows",
+];
+
+describe("a manager's People reads", () => {
+  const target = "200000000000000009";
+  const prepare = async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    await registerPlayer(target);
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO skate_labels (id, code, label, profile_id, created_at, batch_id) VALUES ('l1', 'ABCDEFGH', 'Pair', ?, 1, 'b1')",
+        target,
+      );
+      sql.exec(
+        "INSERT INTO events (kind, session_id, user_id, hollow_id, created_at) VALUES ('completed', 's1', ?, 'radius-1_2', 1)",
+        target,
+      );
+    });
+  };
+
+  it("manager reads a person without codes, history or hollows", async () => {
+    await prepare();
+    const read = await workshop().profile(manager, target);
+    expect(read.person.name).toBe(`Skater ${target.slice(-3)}`);
+    expect(read.person.number).toBe("87");
+    expect(read.codes).toEqual([]);
+    expect(read.reservations).toEqual([]);
+    expect(read.history).toEqual([]);
+    expect(read.used_hollows).toEqual([]);
+    expect(read.preferred_hollow).toBeNull();
+    expect(read.current_hollow).toBeNull();
+  });
+
+  it("operator person read is unchanged", async () => {
+    await prepare();
+    const read = await workshop().profile(admin, target);
+    expect(Object.keys(read).sort()).toEqual(OPERATOR_PROFILE_KEYS);
+    expect(read.codes).toHaveLength(1);
+    expect(read.used_hollows).toHaveLength(1);
+    expect(read.preferred_hollow).toBe("radius-1_2");
+  });
+
+  it("manager lists people by name, number and team only", async () => {
+    await prepare();
+    const list = await workshop().profileDirectory(manager);
+    expect(list.profiles.map((p) => p.discord_id)).toContain(target);
+    for (const profile of list.profiles) {
+      expect(profile.codes).toEqual([]);
+      expect(profile.preferred_hollow).toBeNull();
+      expect(profile.used_hollows).toEqual([]);
+    }
+    expect(list.sync).toBeNull();
+    const operatorList = await workshop().profileDirectory(admin);
+    expect(
+      operatorList.profiles.find((p) => p.discord_id === target)?.codes,
+    ).toHaveLength(1);
+  });
+
+  it("a player and a Captain still cannot read another person or the list", async () => {
+    await prepare();
+    for (const actor of [player, captain]) {
+      expect(await failure((w) => w.profile(actor, target))).toContain(
+        "Only server managers",
+      );
+      expect(await failure((w) => w.profileDirectory(actor))).toContain(
+        "Only server managers",
+      );
+    }
   });
 });

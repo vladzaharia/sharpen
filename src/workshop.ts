@@ -245,6 +245,7 @@ import { playerRead } from "./player/home";
 import type { PlayerReply, PlayerView } from "./player/views";
 import {
   type GuildMember,
+  managerView,
   newLabelCode,
   Profiles,
   type SkateLabel,
@@ -1145,8 +1146,12 @@ export class Workshop extends DurableObject<Env> {
       const profile = code
         ? this.profiles.byCode(code)
         : this.profiles.read(id);
-      if (profile.discord_id !== actor.id) this.operator(actor);
-      return profile;
+      if (profile.discord_id === actor.id) return profile;
+      if (isOperator(actor, this.settings(), this.sharpeningOn()))
+        return profile;
+      // A manager who is not an operator reads a person to fill in their phone number, and nothing of sharpening.
+      if (code || !this.managerReads(actor)) this.operator(actor);
+      return managerView(profile);
     });
     return profile;
   }
@@ -1163,12 +1168,22 @@ export class Workshop extends DurableObject<Env> {
     };
   }
   async profileDirectory(actor: Actor, query = "", offset = 0) {
-    this.operator(actor);
+    const operator = isOperator(actor, this.settings(), this.sharpeningOn());
+    if (!operator && !this.managerReads(actor)) this.operator(actor);
+    const list = this.profiles.list(query, offset);
     return {
-      ...this.profiles.list(query, offset),
+      ...list,
+      profiles: operator ? list.profiles : list.profiles.map(managerView),
       teams: this.profiles.teams(),
-      sync: this.ctx.storage.kv.get("member-sync") ?? null,
+      sync: operator ? (this.ctx.storage.kv.get("member-sync") ?? null) : null,
     };
+  }
+  /** A manager of a server with Teams on: the phone number is theirs to fill in, so they open people. */
+  private managerReads(actor: Actor): boolean {
+    return (
+      this.teamOff() === null &&
+      computeAccess(actor, this.settings(), this.sharpeningOn()).manager
+    );
   }
   async teams(actor: Actor) {
     this.teamReader(actor);

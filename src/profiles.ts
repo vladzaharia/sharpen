@@ -14,6 +14,18 @@ export type Team = {
   logo_emoji_name: string | null;
   label_color: string;
 };
+/** What a manager who is not an operator may read of a person: no label codes, bookings, sharpening history or hollows. */
+export function managerView<T extends Profile>(profile: T): T {
+  return {
+    ...profile,
+    preferred_hollow: null,
+    current_hollow: null,
+    codes: [],
+    reservations: [],
+    history: [],
+    used_hollows: [],
+  };
+}
 export type Person = {
   id: string;
   name: string;
