@@ -113,6 +113,27 @@ try {
     }
     // The card sits inside the viewport, above the toast lane, off its anchor; no motion.
     async function placed(label, anchor) {
+      // Wait until the card and its anchor hold still across two animation frames (bounded).
+      await page.evaluate(async (anchor) => {
+        const rects = () =>
+          [
+            document.querySelector(".coach"),
+            document.querySelector(`[data-tour="${anchor}"]`),
+          ]
+            .map((node) => {
+              const r = node?.getBoundingClientRect();
+              return r ? [r.left, r.top, r.width, r.height].join() : "none";
+            })
+            .join("|");
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        let last = rects();
+        for (let i = 0; i < 120; i++) {
+          await frame();
+          const now = rects();
+          if (now === last) return;
+          last = now;
+        }
+      }, anchor);
       const problems = await page.evaluate((anchor) => {
         const card = document.querySelector(".coach")?.getBoundingClientRect();
         const target = document

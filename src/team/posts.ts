@@ -8,6 +8,7 @@ import {
   cardMessage,
   MOVED_SECONDS,
 } from "./card";
+import { finalCard } from "./result";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
 
@@ -246,12 +247,16 @@ export const gameCard: PostKind = {
     const game = gameOf(core, post);
     if (!game) return null;
     if (calledOff(game)) return calledOffCard(game);
+    if (game.status === "final" || game.status === "forfeit")
+      return finalCard(core, game);
     if (game.status !== "scheduled") return null;
     return cardMessage(core, game, Date.now() / 1000);
   },
   phase(core, post) {
     const game = gameOf(core, post);
     if (game && calledOff(game)) return "called-off";
+    if (game && (game.status === "final" || game.status === "forfeit"))
+      return "final";
     const now = Date.now() / 1000;
     const moved = game ? movedLineUntil(game) > now : false;
     return `${game && now >= game.starts_at ? "closed" : "open"}${moved ? ":moved" : ""}`;

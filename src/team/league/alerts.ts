@@ -178,11 +178,13 @@ function failedMessage(core: Core, teamId: string): Message | null {
     )
     .one().at;
   const still = stillFailed(core, teamId);
-  const title = `${textEmoji(still ? "sync_failed" : "sync")} ${team.name}${still ? " sync failed" : ""}`;
+  const title = still
+    ? `${textEmoji("sync_failed")} ${team.name} sync failed`
+    : team.name;
   if (!still)
     return richMessage(
       title,
-      ["League sync is back"],
+      [`${textEmoji("sync")} League sync is back`],
       [{ type: 1, components: [dashboard()] }],
     );
   return richMessage(

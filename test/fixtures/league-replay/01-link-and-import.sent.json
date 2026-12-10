@@ -1,0 +1,156 @@
+{
+  "step": "link-and-import",
+  "now": "2030-01-01T20:00:00.100Z",
+  "alarms": {
+    "shop": "2030-01-01T21:00:00.000Z",
+    "feed": "2030-01-01T20:00:00.100Z"
+  },
+  "jobs": [
+    {
+      "id": "roster:t1:2132:1893528000",
+      "team_id": "t1",
+      "kind": "roster",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1893528000,
+      "cls": 3,
+      "state": "waiting",
+      "request_key": "khl:roster:9939:2132",
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
+      "id": "season-import:t1:2132:1893528000",
+      "team_id": "t1",
+      "kind": "season-import",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1893528000,
+      "cls": 5,
+      "state": "waiting",
+      "request_key": "khl:schedule:2132:9939",
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    }
+  ],
+  "kv": {
+    "league-plan": {
+      "scope": "full",
+      "disallowed": [],
+      "day": "2030-01-01"
+    },
+    "league-reserve": "2030-01-01:1"
+  },
+  "domain": {
+    "teams": [
+      {
+        "id": "t1",
+        "name": "Pucks",
+        "role_id": null,
+        "logo_emoji_id": null,
+        "logo_emoji_name": null,
+        "label_color": "#C3E8DE",
+        "channel_id": null,
+        "channel_confirmed_by": null,
+        "channel_confirmed_at": null,
+        "channel_conflict": null,
+        "archived_at": null,
+        "upload_image": null,
+        "league_image": null,
+        "logo_source": "league"
+      }
+    ],
+    "league_seasons": [],
+    "league_teams": [],
+    "league_players": [],
+    "league_roster": [],
+    "player_league_links": [],
+    "link_suggestions": [],
+    "games": [],
+    "game_changes": [],
+    "game_player_stats": [],
+    "game_goals": [],
+    "league_review": [],
+    "league_suspension_rows": [],
+    "suspensions": [],
+    "suspension_games": [],
+    "league_sync_log": [],
+    "logo_images": []
+  },
+  "alerts": [],
+  "discord": [
+    "GET guilds/100000000000000002/members?limit=1000&after=0"
+  ],
+  "feed": {
+    "kv": {},
+    "queue": [
+      {
+        "guild_id": "100000000000000002",
+        "key": "khl:roster:9939:2132",
+        "job_id": "roster:t1:2132:1893528000",
+        "request": {
+          "key": "khl:roster:9939:2132",
+          "url": "https://krakenhockeyleague.com/team/9939/roster/?season=2132",
+          "page": "roster",
+          "accept": "html",
+          "ttlMs": 86400000,
+          "maxBytes": 1000000,
+          "cls": 3
+        },
+        "cls": 3,
+        "due_at": 1893528000100,
+        "enqueued_at": 1893528000100,
+        "held": 0
+      },
+      {
+        "guild_id": "100000000000000002",
+        "key": "khl:schedule:2132:9939",
+        "job_id": "season-import:t1:2132:1893528000",
+        "request": {
+          "key": "khl:schedule:2132:9939",
+          "url": "https://krakenhockeyleague.com/hlm/schedule_export.asp?season=2132&team=9939",
+          "page": "schedule",
+          "accept": "csv",
+          "ttlMs": 3600000,
+          "maxBytes": 1000000,
+          "cls": 5
+        },
+        "cls": 5,
+        "due_at": 1893528000100,
+        "enqueued_at": 1893528000100,
+        "held": 0
+      }
+    ],
+    "responses": [],
+    "deliveries": [],
+    "budget": [],
+    "reserves": [
+      {
+        "day": "2030-01-01",
+        "guild_id": "100000000000000002",
+        "count": 1
+      }
+    ],
+    "servers": [
+      {
+        "guild_id": "100000000000000002",
+        "scope": "full",
+        "served_at": 0
+      }
+    ],
+    "delivered": [],
+    "robots": 0,
+    "fetched": [],
+    "unrouted": []
+  }
+}

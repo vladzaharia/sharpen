@@ -2,7 +2,13 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { recountGame, recountOnce } from "../discipline";
-import { type GameRow, onChanged, type Who } from "../games";
+import {
+  finalAt,
+  type GameRow,
+  isFinalStatus,
+  onChanged,
+  type Who,
+} from "../games";
 import { withdrawGameOffers } from "../offer-store";
 import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
@@ -956,6 +962,8 @@ function addLeagueGame(
     created_at: run.now,
     updated_at: run.now,
   };
+  if (isFinalStatus(league.status))
+    row.final_at = finalAt(run.now, row.ends_at as number);
   const keys = Object.keys(row);
   run.sql.exec(
     `INSERT INTO games (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`,

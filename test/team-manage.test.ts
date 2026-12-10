@@ -599,3 +599,202 @@ describe("custom ids", () => {
     expect(() => customId("a".repeat(101))).toThrow("too long");
   });
 });
+
+describe("After tab", () => {
+  const admin = { ...player, permissions: "8" };
+  const form = (id: string, values: Record<string, string>, who = captain) =>
+    interaction({
+      member: who,
+      type: 5,
+      message: { id: "100000000000000050", flags: 64 },
+      data: {
+        custom_id: `tm:game:${id}:result-submit`,
+        components: Object.entries(values).map(([custom_id, value]) => ({
+          type: 18,
+          component:
+            custom_id === "decidedIn"
+              ? { type: 3, custom_id, values: [value] }
+              : { type: 4, custom_id, value },
+        })),
+      },
+    });
+  const row = (id: string) =>
+    inServer((sql) =>
+      sql
+        .exec<{
+          status: string;
+          result_source: string | null;
+          goals_for: number | null;
+        }>(
+          "SELECT status, result_source, goals_for FROM games WHERE id = ?",
+          id,
+        )
+        .one(),
+    );
+
+  it("opens for a Captain and is refused to a player and to a manager with no rank", async () => {
+    await seed();
+    const id = await game(nowSeconds() - 2 * 3600);
+    const tab = text(await send(click(`tm:game:${id}:after`)));
+    expect(tab).toContain("Enter result");
+    expect(tab).toContain("Confirm attendance");
+    expect(tab).toContain("No MVP yet");
+    // A player is refused as on the web; a manager with no rank keeps the Game tab and never the After tab's controls.
+    for (const action of ["after", "result"])
+      expect(
+        text(await send(click(`tm:game:${id}:${action}`, player))),
+      ).toContain(said);
+    expect(
+      text(
+        await send(click(`tm:game:${id}:mvp:-`, player, { values: ["pl"] })),
+      ),
+    ).toContain(said);
+    const managed = text(await send(click(`tm:game:${id}:after`, admin)));
+    expect(managed).not.toContain("Enter result");
+    expect(managed).not.toContain("Confirm attendance");
+    expect(text(await send(click(`tm:game:${id}:result`, admin)))).toContain(
+      "Captains and alternates only",
+    );
+    expect(
+      text(await send(click(`tm:game:${id}:mvp:-`, admin, { values: ["pl"] }))),
+    ).toContain("Captains and alternates only");
+  });
+
+  it("saves an unofficial result once, even when the interaction is delivered twice", async () => {
+    await seed();
+    const id = await game(nowSeconds() - 2 * 3600);
+    const modal = text(await send(click(`tm:game:${id}:result`)));
+    expect(modal).toContain(`tm:game:${id}:result-submit`);
+    const submit = form(id, {
+      goalsFor: "4",
+      goalsAgainst: "2",
+      decidedIn: "REG",
+    });
+    const first = text(await send(submit));
+    expect(text(await send(submit))).toBe(first);
+    expect(first).toContain("unofficial");
+    expect(await row(id)).toEqual({
+      status: "final",
+      result_source: "ca",
+      goals_for: 4,
+    });
+    const changes = await inServer(
+      (sql) =>
+        sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM game_changes WHERE game_id = ? AND field = 'result'",
+            id,
+          )
+          .one().n,
+    );
+    expect(changes).toBe(1);
+    // A finished game keeps the After tab, whichever tab was asked for.
+    expect(text(await send(click(`tm:game:${id}:answers`)))).toContain(
+      "Edit result",
+    );
+  });
+
+  it("refuses a result before the game starts and a score that is not a number", async () => {
+    await seed();
+    const early = await game(nowSeconds() + 3600);
+    expect(
+      text(
+        await send(
+          form(early, { goalsFor: "1", goalsAgainst: "0", decidedIn: "REG" }),
+        ),
+      ),
+    ).toContain("hasn't started");
+    const id = await game(nowSeconds() - 3600);
+    expect(
+      text(
+        await send(
+          form(id, { goalsFor: "x", goalsAgainst: "0", decidedIn: "REG" }),
+        ),
+      ),
+    ).toContain("number");
+    expect((await row(id)).status).toBe("scheduled");
+  });
+
+  it("sets the MVP, and a stale select says who changed it instead of overwriting", async () => {
+    await seed();
+    const id = await game(nowSeconds() - 3600);
+    const mvp = () =>
+      inServer(
+        (sql) =>
+          sql
+            .exec<{ person_id: string | null; version: number }>(
+              "SELECT person_id, version FROM game_awards WHERE game_id = ?",
+              id,
+            )
+            .toArray()[0],
+      );
+    await send(click(`tm:game:${id}:mvp:-`, captain, { values: ["pl"] }));
+    expect(await mvp()).toEqual({ person_id: "pl", version: 0 });
+    const stale = text(
+      await send(click(`tm:game:${id}:mvp:-`, captain, { values: ["cap"] })),
+    );
+    expect(stale).toContain("just made");
+    expect((await mvp())?.person_id).toBe("pl");
+    await send(click(`tm:game:${id}:mvp:0`, captain, { values: ["cap"] }));
+    expect(await mvp()).toEqual({ person_id: "cap", version: 1 });
+  });
+
+  it("keeps the MVP select within 25 options for a team with more than 24 candidates", async () => {
+    await seed();
+    const id = await game(nowSeconds() - 3600);
+    await inServer((sql) => {
+      for (let n = 0; n < 30; n++) {
+        sql.exec(
+          "INSERT INTO people (id, name, number) VALUES (?, ?, '')",
+          `bulk${n}`,
+          `Bulk ${n}`,
+        );
+        sql.exec(
+          "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', ?, 'test', 0)",
+          `bulk${n}`,
+        );
+      }
+      sql.exec(
+        "INSERT INTO game_awards (game_id, award, person_id, set_by, set_at, version) VALUES (?, 'mvp', 'bulk29', 'x', 0, 0)",
+        id,
+      );
+    });
+    const tab = (await send(click(`tm:game:${id}:after`))) as unknown;
+    const selects: { options: { value: string }[] }[] = [];
+    const walk = (node: unknown) => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (node && typeof node === "object") {
+        const value = node as { type?: number; options?: never };
+        if (value.type === 3 && value.options) selects.push(value as never);
+        Object.values(node).forEach(walk);
+      }
+    };
+    walk(tab);
+    expect(selects).toHaveLength(1);
+    const values = selects[0]?.options.map((option) => option.value) ?? [];
+    expect(values.length).toBeLessThanOrEqual(25);
+    expect(values).toContain("bulk29");
+    expect(values).toContain("none");
+  });
+
+  it("confirms attendance once", async () => {
+    await seed();
+    const id = await game(nowSeconds() - 3600);
+    const confirmed = () =>
+      inServer(
+        (sql) =>
+          sql
+            .exec<{ at: number | null }>(
+              "SELECT roll_call_confirmed_at AS at FROM games WHERE id = ?",
+              id,
+            )
+            .one().at,
+      );
+    expect(await confirmed()).toBeNull();
+    await send(click(`tm:game:${id}:confirm-roll`));
+    expect(await confirmed()).not.toBeNull();
+    expect(text(await send(click(`tm:game:${id}:after`)))).not.toContain(
+      "Confirm attendance",
+    );
+  });
+});

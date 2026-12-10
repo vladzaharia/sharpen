@@ -73,6 +73,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   attendance rows, `conflict.current` and mark results carry `byId`: the
  *     Discord id that recorded the mark, or "league"; mvp carries `byId` too.
  *   `rollCall.byId`: the Discord id that confirmed roll call, or null.
+ *   `mvpCandidates`: person ids who may be MVP (mvpCandidates below), the one list Discord and the app offer.
  *   `team.logo`: the team's logo URL (/team-logos/<id>.png), or null.
  *   `opponentLogo`: the opponent's league logo URL, or null.
  *   `cardUrl`: the Discord link to the game's card message, or null before it is posted.
@@ -480,6 +481,36 @@ function lineupPeople(sql: Sql, gameId: string): string[] {
     .map((row) => row.person_id);
 }
 
+/** Who may be MVP, the one rule for Discord, the web and the app: those marked here or late, or the lineup while nobody is; never a no-show. */
+export function mvpCandidates(sql: Sql, gameId: string): string[] {
+  const marks = new Map(
+    sql
+      .exec<{ person_id: string; status: string | null }>(
+        "SELECT person_id, status FROM attendance WHERE game_id = ?",
+        gameId,
+      )
+      .toArray()
+      .map((row) => [row.person_id, row.status]),
+  );
+  const attended = [...marks].flatMap(([id, status]) =>
+    status === "here" || status === "late" ? [id] : [],
+  );
+  if (attended.length) return attended;
+  const lineup = lineupPeople(sql, gameId);
+  const game = findGame(sql, gameId) as Game;
+  // No lineup and no answers: the team and anyone the game lists.
+  return (lineup.length ? lineup : gamePeople(sql, game)).filter(
+    (id) => marks.get(id) !== "no_show",
+  );
+}
+
+/** Lineup players with no attendance mark: attendance is confirmed only once there are none (All Showed marks them). */
+export function unmarkedLineup(sql: Sql, gameId: string): string[] {
+  return lineupPeople(sql, gameId).filter(
+    (id) => !attendanceOf(sql, gameId, id)?.status,
+  );
+}
+
 function allShowed(
   sql: Sql,
   caller: GamedayCaller,
@@ -545,6 +576,8 @@ function setMvp(
   const game = opGame(sql, caller, now, payload.gameId);
   const personId =
     payload.personId === null ? null : inGame(sql, game, payload.personId);
+  if (personId !== null && !mvpCandidates(sql, game.id).includes(personId))
+    throw new GamedayRefusal("Pick someone who played.", "bad-input");
   const version = expected(payload);
   const before = awardOf(sql, game.id);
   const same = (before?.person_id ?? null) === personId;
@@ -566,6 +599,13 @@ function setMvp(
       personId,
       caller.discordId,
       now,
+    );
+  // The result post and the finished card name the MVP: both edit in place.
+  if (!same)
+    sql.exec(
+      "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id IN (?, ?)",
+      `game:${game.id}:result`,
+      `game:${game.id}:card`,
     );
   const after = awardOf(sql, game.id);
   return {
@@ -621,6 +661,8 @@ function applyOp(
   if (action === "mvp-set") return setMvp(sql, caller, now, payload);
   if (action === "attendance-confirm") {
     const game = opGame(sql, caller, now, payload.gameId);
+    if (unmarkedLineup(sql, game.id).length)
+      throw new GamedayRefusal("Mark everyone first.", "bad-input");
     const changed = confirm(sql, game, caller.discordId, now);
     return {
       saved: true,
@@ -874,6 +916,7 @@ export function gamedaySnapshot(
       byId: game.roll_call_confirmed_by,
       at: game.roll_call_confirmed_at,
     },
+    mvpCandidates: mvpCandidates(sql, gameId),
     people,
     roster: roster && {
       state: roster.state,

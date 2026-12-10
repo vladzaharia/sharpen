@@ -8,6 +8,7 @@ import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
 import { effectiveRank, type Rank, type RankRoles } from "./ranks";
+import { mayEnterResult, resultSummary } from "./result";
 import { gameSettings } from "./settings";
 import { localInstant, quietAdjust } from "./timing";
 
@@ -56,6 +57,7 @@ export type GameRow = {
   time_issue: string | null;
   roll_call_confirmed_by: string | null;
   roll_call_confirmed_at: number | null;
+  final_at: number | null;
   revision: number;
   gameday_revision: number;
   created_at: number;
@@ -170,6 +172,16 @@ function stopUnposted(sql: Sql, gameId: string) {
 
 export const CALLED_OFF = ["cancelled", "postponed"];
 
+const DAY = 86400;
+export const isFinalStatus = (status: string) =>
+  status === "final" || status === "forfeit";
+/**
+ * When a game became final, recorded once: now, unless the game ended more than a day before anyone learned its
+ * result (an import of past games, a late link), when it is the game's own end.
+ */
+export const finalAt = (now: number, endsAt: number) =>
+  endsAt + DAY < now ? endsAt : now;
+
 /** What a subscriber to a game change is told. `before` is the row as it was. */
 export type GameChange = {
   sql: Sql;
@@ -234,6 +246,14 @@ export function onChanged(
 ) {
   const game = one(sql, gameId);
   if (!game) return;
+  if (isFinalStatus(game.status) && game.final_at === null) {
+    game.final_at = finalAt(now, game.ends_at);
+    sql.exec(
+      "UPDATE games SET final_at = ? WHERE id = ?",
+      game.final_at,
+      gameId,
+    );
+  }
   recountGame(sql, gameId, now);
   const told = game.starts_at > now && seasonStarted(sql, game);
   const live = game.status === "scheduled";
@@ -897,6 +917,15 @@ export function readGame(sql: Sql, who: Who, id: string, time?: TimeSettings) {
     opponentTeam: opponent,
     season,
     posts: time ? gamePosts(sql, game, time) : [],
+    /** The Result panel: the MVP and our goals from the sheet. */
+    resultInfo: resultSummary(sql, id),
+    /** Enter result is offered only where it would be accepted. */
+    mayEnterResult: mayEnterResult(
+      sql,
+      { discordId: who.actorId, rank: who.rank },
+      Math.floor(Date.now() / 1000),
+      id,
+    ),
     /** A manual game with nothing posted can be deleted. */
     deletable: game.source === "manual" && !posted,
     changes: sql
