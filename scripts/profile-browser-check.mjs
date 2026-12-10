@@ -89,6 +89,9 @@ let managerSettings = false;
 let managerPhone = false;
 // What the team page read says of the reader; null follows the operator.
 let teamAccess = null;
+/** "empty", "loading" or "error" makes the Team page read fail that way. */
+let teamState = null;
+let teamRelease = null;
 let managerPhoneSaved = "";
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
@@ -383,6 +386,7 @@ const teamMembers = [
     fromRoles: "player",
   }),
   member("p4", "Grace Liu", "31", "player"),
+  member("p8", "Tess Wu", "12", null),
   member("p5", "Mia Tran", "6", null, { eligible: false, reason: "role" }),
   member("p6", "Sol Park", "16", null, {
     discordId: null,
@@ -1471,6 +1475,15 @@ try {
       }
       if (u.pathname === "/api/team/team") {
         assert.equal(u.searchParams.get("id"), team.id);
+        if (teamState === "error")
+          return route.fulfill({
+            status: 500,
+            json: { error: "Something went wrong." },
+          });
+        if (teamState === "loading")
+          await new Promise((resolve) => {
+            teamRelease = resolve;
+          });
         return route.fulfill({
           json: {
             ...common,
@@ -1483,7 +1496,7 @@ try {
             manager: teamAccess ? teamAccess.manager : operator,
             method: "smart",
             timeZone: "America/Los_Angeles",
-            members: teamMembers,
+            members: teamState === "empty" ? [] : teamMembers,
             history: teamHistory,
             messages: messagesFixture,
           },
@@ -2161,16 +2174,16 @@ try {
         await page
           .getByRole("heading", { name: "Ice Owls", exact: true })
           .waitFor();
-        await page.getByRole("region", { name: "Members" }).waitFor();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         assert.equal(
           await currentDestination(page, device === "phone"),
           "Teams",
         );
-        // The select is offered only on rows of members who are on the team with an account.
-        assert.equal(await page.getByRole("combobox").count(), 5);
+        // The rank menu is offered only on rows of members who are on the team with an account.
+        assert.equal(await page.getByRole("combobox").count(), 1);
         assert.equal(
           await page
-            .getByRole("combobox", { name: "Rank of Mia Tran" })
+            .getByRole("button", { name: "Change rank: Mia Tran" })
             .count(),
           0,
         );
@@ -2193,17 +2206,40 @@ try {
         // A manager who is not an administrator sets the method but not ranks; anyone else has no select.
         teamAccess = { administrator: false, manager: true };
         await page.reload();
-        await page.getByRole("region", { name: "Members" }).waitFor();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         await method.waitFor();
         assert.equal(await page.getByRole("combobox").count(), 1);
         teamAccess = { administrator: false, manager: false };
         await page.reload();
-        await page.getByRole("region", { name: "Members" }).waitFor();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         assert.equal(await method.count(), 0);
         teamAccess = null;
         await page.reload();
-        await page.getByRole("region", { name: "Members" }).waitFor();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         await screenshot("team-members");
+        // The rank menu, then the page with no members, while loading and when the read fails.
+        await page
+          .getByRole("button", { name: "Change rank: Nadia Okafor" })
+          .click();
+        await page.getByRole("menuitem", { name: "Use roles" }).waitFor();
+        await screenshot("team-members-menu");
+        await page.keyboard.press("Escape");
+        teamState = "empty";
+        await page.reload();
+        await page.getByText("No members.").waitFor();
+        await screenshot("team-state-empty");
+        teamState = "loading";
+        await page.reload();
+        await page.waitForTimeout(400);
+        await screenshot("team-state-loading");
+        teamRelease?.();
+        teamState = "error";
+        await page.reload();
+        await page.getByRole("alert").waitFor({ timeout: 15000 });
+        await screenshot("team-state-error");
+        teamState = null;
+        await page.reload();
+        await page.getByRole("list", { name: "Members" }).waitFor();
         // Discipline: the record, then one person's sheet with its actions.
         const record = page.getByRole("region", { name: "Discipline" });
         await record.waitFor();
@@ -2244,23 +2280,38 @@ try {
           .waitFor({ state: "hidden" });
         await sheet.getByRole("button", { name: "Close" }).click();
         await sheet.waitFor({ state: "hidden" });
-        await page.getByRole("combobox", { name: "Rank of Grace Liu" }).click();
+        // A member with no rank can be set to any of the three, Player included.
+        await page
+          .getByRole("button", { name: "Change rank: Tess Wu" })
+          .click();
+        await page.getByRole("menuitem").first().waitFor();
+        assert.deepEqual(await page.getByRole("menuitem").allTextContents(), [
+          "Captain",
+          "Alternate",
+          "Player",
+        ]);
+        await page.keyboard.press("Escape");
+        await page
+          .getByRole("button", { name: "Change rank: Grace Liu" })
+          .click();
         const rankSet = await written(() =>
-          page.getByRole("option", { name: "Captain" }).click(),
+          page.getByRole("menuitem", { name: "Captain" }).click(),
         );
         assert.equal(rankSet.action, "rank-set");
         assert.equal(rankSet.personId, "p4");
         assert.equal(rankSet.rank, "captain");
+        await page
+          .getByRole("button", { name: "Change rank: Nadia Okafor" })
+          .click();
         const rankUse = await written(() =>
-          page
-            .getByRole("button", { name: "Use roles for Nadia Okafor" })
-            .click(),
+          page.getByRole("menuitem", { name: "Use roles" }).click(),
         );
         assert.equal(rankUse.action, "rank-clear");
+        await page
+          .getByRole("button", { name: "Change rank: Ivan Petrov" })
+          .click();
         const rankClear = await written(() =>
-          page
-            .getByRole("button", { name: "Clear rank of Ivan Petrov" })
-            .click(),
+          page.getByRole("menuitem", { name: "Clear rank" }).click(),
         );
         assert.equal(rankClear.personId, "p7");
         await page.getByText("History", { exact: true }).click();
@@ -3318,7 +3369,9 @@ try {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const messages = page.getByRole("dialog", { name: "Messages · Ice Owls" });
     await messages.waitFor();
-    await messages.getByRole("combobox", { name: "Who's in" }).click();
+    await messages
+      .getByRole("combobox", { name: "Players get the Who's in card" })
+      .click();
     await page.getByRole("option", { name: "3 days before" }).click();
     await screenshot("team-messages-edit");
     const teamSettings = await written(() =>
