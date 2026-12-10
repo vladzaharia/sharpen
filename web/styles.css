@@ -4757,7 +4757,7 @@
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-areas: "crest text meta menu";
   }
-  .league-row--team > :first-child {
+  .league-row--team > .league-row__crest {
     grid-area: crest;
   }
   .league-row--team > .league-row__text {
@@ -4766,7 +4766,7 @@
   .league-row--team > .league-row__meta {
     grid-area: meta;
   }
-  .league-row--team > :last-child {
+  .league-row--team > .league-row__menu {
     grid-area: menu;
   }
   .league-row__text {
@@ -4781,6 +4781,9 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-sm);
+    font-size: var(--text-sm);
+  }
+  .league-row__ended {
     font-size: var(--text-sm);
   }
   .league-row__current {
@@ -4814,7 +4817,7 @@
   }
 }
 
-/* row menu (shared, from DB9) */
+/* row menu (shared) */
 @layer features {
   .row-menu-positioner {
     z-index: 40;
@@ -4845,7 +4848,10 @@
     background: var(--raised);
   }
   .row-menu-item:focus-visible {
-    outline: 2px solid var(--focus, currentColor);
+    outline: 2px solid var(--accent);
     outline-offset: -2px;
+  }
+  .row-menu-item[data-destructive] {
+    color: var(--danger);
   }
 }

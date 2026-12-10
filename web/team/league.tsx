@@ -49,7 +49,8 @@ const sortSeasons = (seasons: View["seasons"]) => {
       ? rank(one.status) - rank(two.status)
       : rank(one.status) === 2
         ? (two.last ?? 0) - (one.last ?? 0)
-        : (one.first ?? 0) - (two.first ?? 0),
+        : (one.first ?? Number.POSITIVE_INFINITY) -
+          (two.first ?? Number.POSITIVE_INFINITY),
   );
 };
 
@@ -178,16 +179,18 @@ function League({ data }: { data: View }) {
               <ul className="record-list league-list" aria-label="Teams">
                 {(data.teams as LeagueTeam[]).map((team) => (
                   <li key={team.id} className="league-row league-row--team">
-                    <Crest
-                      team={{
-                        name: team.name,
-                        logoUrl: team.logo_emoji_id
-                          ? `/team-logos/${team.logo_emoji_id}.png`
-                          : null,
-                      }}
-                      size={48}
-                      decorative
-                    />
+                    <span className="league-row__crest">
+                      <Crest
+                        team={{
+                          name: team.name,
+                          logoUrl: team.logo_emoji_id
+                            ? `/team-logos/${team.logo_emoji_id}.png`
+                            : null,
+                        }}
+                        size={48}
+                        decorative
+                      />
+                    </span>
                     <span className="league-row__text">
                       <strong>{team.name}</strong>
                       <span className="muted">
@@ -203,28 +206,30 @@ function League({ data }: { data: View }) {
                     </span>
                     <span className="league-row__meta muted">
                       <Problem team={team} data={data} />
-                      {team.lastSync
-                        ? `${LEAGUE_UPDATED} ${stamp(team.lastSync, data.timeZone)}`
-                        : ""}
+                      {cooling(team) && team.syncOpensAt !== null
+                        ? `Next update ${clock(team.syncOpensAt, data.timeZone)}`
+                        : team.lastSync
+                          ? `${LEAGUE_UPDATED} ${stamp(team.lastSync, data.timeZone)}`
+                          : ""}
                     </span>
-                    <RowMenu label={`Actions for ${team.name}`}>
-                      <RowMenuItem
-                        disabled={
-                          write.isPending || syncing || blocked || cooling(team)
-                        }
-                        onClick={() => syncOne(team)}
-                      >
-                        {LEAGUE_UPDATE_NOW}
-                      </RowMenuItem>
-                      <RowMenuItem
-                        disabled={
-                          !data.uploadTeams.some((item) => item.id === team.id)
-                        }
-                        onClick={() => setUploading(team.id)}
-                      >
-                        Upload file
-                      </RowMenuItem>
-                    </RowMenu>
+                    <span className="league-row__menu">
+                      <RowMenu label={`Actions for ${team.name}`}>
+                        <RowMenuItem
+                          disabled={
+                            write.isPending ||
+                            syncing ||
+                            blocked ||
+                            cooling(team)
+                          }
+                          onClick={() => syncOne(team)}
+                        >
+                          {LEAGUE_UPDATE_NOW}
+                        </RowMenuItem>
+                        <RowMenuItem onClick={() => setUploading(team.id)}>
+                          Upload file
+                        </RowMenuItem>
+                      </RowMenu>
+                    </span>
                   </li>
                 ))}
               </ul>

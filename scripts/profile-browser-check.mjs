@@ -2536,10 +2536,7 @@ try {
       release = resolve;
     });
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: "League", exact: true })
-      .waitFor({ state: "hidden" })
-      .catch(() => {});
+    await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
     await screenshot("league-loading");
     release();
     leagueHold = null;
