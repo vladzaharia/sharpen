@@ -178,7 +178,14 @@ export function CalledOffList({
   guild,
   timeZone,
 }: {
-  games: Today["calledOff"];
+  games: {
+    id: string;
+    status: string;
+    startsAt: number;
+    opponent: unknown;
+    team: { name: string } | null;
+    restorable: boolean;
+  }[];
   guild: string;
   timeZone: string;
 }) {

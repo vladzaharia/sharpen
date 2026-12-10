@@ -41,11 +41,14 @@ describe("registered packs", () => {
           if (url !== undefined) expect(new URL(url).protocol).toBe("https:");
   });
 
-  it("name a known adapter in every source", () => {
+  it("give every source a config its adapter accepts", () => {
     for (const pack of packs)
       for (const rink of pack.rinks)
         for (const config of [rink.source, rink.dropIn])
-          if (config) expect(Object.keys(ADAPTERS)).toContain(config.adapter);
+          if (config) {
+            expect(Object.keys(ADAPTERS)).toContain(config.adapter);
+            expect(ADAPTERS[config.adapter].isConfig(config)).toBe(true);
+          }
   });
 
   it("keep group keys unique per kind", () => {

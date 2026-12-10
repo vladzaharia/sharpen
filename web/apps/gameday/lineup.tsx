@@ -1,8 +1,9 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { JerseyNumber } from "../../player";
 import { clock } from "../../team/format";
-import { Badge, Button, Empty, Sheet, toast } from "../../ui";
+import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
+import type { DockLine } from "./dock";
+import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
 import {
   type AnswerState,
@@ -24,8 +25,8 @@ import {
   type Person,
   type RollRow,
 } from "./ops";
+import { Jersey } from "./parts";
 import { FindPlayer, samePosition } from "./roll-call";
-import { GameFrame, type ScreenProps } from "./tabs";
 
 type Chip = "in" | "short" | "none" | "out";
 const answerChip = (status: string | undefined): Chip | null =>
@@ -211,11 +212,7 @@ export function Lineup(props: ScreenProps) {
             person ? setSheet({ person, slot: row.slot }) : setFill(row.slot)
           }
         >
-          {person?.number ? (
-            <JerseyNumber number={person.number} />
-          ) : (
-            <span className="jersey-number-gap" aria-hidden />
-          )}
+          <Jersey number={person?.number} />
           <span className="player-name">
             <strong>{person?.name ?? "Open"}</strong>
             {note && <small>{note}</small>}
@@ -234,36 +231,30 @@ export function Lineup(props: ScreenProps) {
         )
       : [];
 
-  const status = (
-    <>
-      {receipt && (
-        <div className="dock-line" role="status">
-          <span>{receipt.text}</span>
-          {receipt.undo && (
-            <Button
-              variant="quiet"
-              onClick={() => {
-                const { person, undo } = receipt;
-                answer(person, undo as AnswerStatus);
-                setReceipt(null);
-              }}
-            >
-              Undo
-            </Button>
-          )}
-        </div>
-      )}
-      <div className="dock-line" role="status">
-        <span>
-          {!roster
-            ? `In ${count("in")}`
-            : isPublished
-              ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
-              : `In ${count("in")} · Draft`}
-        </span>
-      </div>
-    </>
-  );
+  const status: DockLine = receipt
+    ? {
+        now: true,
+        text: receipt.text,
+        action: receipt.undo ? (
+          <Button
+            variant="quiet"
+            onClick={() => {
+              const { person, undo } = receipt;
+              answer(person, undo as AnswerStatus);
+              setReceipt(null);
+            }}
+          >
+            Undo
+          </Button>
+        ) : undefined,
+      }
+    : {
+        text: !roster
+          ? `In ${count("in")}`
+          : isPublished
+            ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
+            : `In ${count("in")} · Draft`,
+      };
 
   const disabled = !online || frozen || busy || lineupHeld;
   const actions = !roster ? (
@@ -275,23 +266,18 @@ export function Lineup(props: ScreenProps) {
       Build lineup
     </Button>
   ) : (
-    <>
-      <Button
-        variant="primary"
-        disabled={disabled || (isPublished && staged === 0)}
-        onClick={() =>
-          void run(
-            isPublished ? "roster-update" : "roster-publish",
-            isPublished ? "Lineup updated" : "Lineup published",
-          )
-        }
-      >
-        {isPublished ? "Update lineup" : "Publish lineup"}
-      </Button>
-      <Button onClick={() => setFind(true)}>
-        <Search size={17} aria-hidden /> Find player
-      </Button>
-    </>
+    <Button
+      variant="primary"
+      disabled={disabled || (isPublished && staged === 0)}
+      onClick={() =>
+        void run(
+          isPublished ? "roster-update" : "roster-publish",
+          isPublished ? "Lineup updated" : "Lineup published",
+        )
+      }
+    >
+      {isPublished ? "Update lineup" : "Publish lineup"}
+    </Button>
   );
 
   const findRows: RollRow[] = game.people.map((person) => ({
@@ -306,6 +292,13 @@ export function Lineup(props: ScreenProps) {
       props={props}
       status={status}
       actions={actions}
+      tools={
+        roster && (
+          <IconButton label="Find player" onClick={() => setFind(true)}>
+            <Search size={17} aria-hidden />
+          </IconButton>
+        )
+      }
       options={
         roster &&
         !isPublished && (
@@ -359,11 +352,7 @@ export function Lineup(props: ScreenProps) {
                               setFill(null);
                             }}
                           >
-                            {person?.number ? (
-                              <JerseyNumber number={person.number} />
-                            ) : (
-                              <span className="jersey-number-gap" aria-hidden />
-                            )}
+                            <Jersey number={person?.number} />
                             <span className="player-name">
                               <strong>{person?.name}</strong>
                               <small>{slotTitle(row.slot)}</small>
@@ -423,7 +412,7 @@ export function Lineup(props: ScreenProps) {
                   setActed((before) => new Map(before).set(alert.id, alert));
                   return send(payload);
                 }}
-                onTab={props.onTab}
+                onStep={props.onStep}
                 onDismiss={() => dismiss(alert)}
               />
             </li>
@@ -446,11 +435,7 @@ export function Lineup(props: ScreenProps) {
                     className="player-row-label"
                     onClick={() => setSheet({ person, slot: null })}
                   >
-                    {person.number ? (
-                      <JerseyNumber number={person.number} />
-                    ) : (
-                      <span className="jersey-number-gap" aria-hidden />
-                    )}
+                    <Jersey number={person.number} />
                     <span className="player-name">
                       <strong>{person.name}</strong>
                       {placed.get(person.id) && (
@@ -505,11 +490,7 @@ export function Lineup(props: ScreenProps) {
                           className="player-row-label"
                           onClick={() => setSheet({ person, slot: null })}
                         >
-                          {person.number ? (
-                            <JerseyNumber number={person.number} />
-                          ) : (
-                            <span className="jersey-number-gap" aria-hidden />
-                          )}
+                          <Jersey number={person.number} />
                           <span className="player-name">
                             <strong>{person.name}</strong>
                             {!person.discordId && <small>(no Discord)</small>}
@@ -539,7 +520,7 @@ export function AlertBanner({
   people,
   dealt,
   send,
-  onTab,
+  onStep,
   onDismiss,
 }: {
   alert: GameAlert;
@@ -548,7 +529,7 @@ export function AlertBanner({
   people: Map<string, Person>;
   dealt: boolean;
   send: ScreenProps["send"];
-  onTab: ScreenProps["onTab"];
+  onStep: ScreenProps["onStep"];
   onDismiss: () => void;
 }) {
   const name = alert.personId ? people.get(alert.personId)?.name : undefined;
@@ -621,7 +602,7 @@ export function AlertBanner({
           </>
         )}
         {alert.kind === "sheet-differs" && (
-          <Button disabled={dealt} onClick={() => onTab("after")}>
+          <Button disabled={dealt} onClick={() => onStep("after")}>
             Review
           </Button>
         )}
@@ -675,10 +656,12 @@ function PlayerSheet({
       : place;
   };
   return (
-    <Sheet
-      title={`${person.number ? `#${person.number} ` : ""}${person.name}`}
-      onClose={onClose}
-    >
+    <Sheet title={person.name} onClose={onClose}>
+      {person.number && (
+        <div className="gd-sheet-jersey">
+          <Jersey number={person.number} size={48} />
+        </div>
+      )}
       <p className="game-line">
         {[
           saved?.by && !answer?.queued ? `Answered by ${saved.by}` : null,

@@ -75,6 +75,7 @@ import { platformRoute } from "./platform-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
+import { botLines } from "./stick-puck/adapters/index";
 import { RINK_DEFAULT_BUDGET } from "./stick-puck/feed";
 import { dmGuild } from "./team/dm";
 import { USER_AGENT } from "./team/league/feed";
@@ -488,6 +489,7 @@ async function route(
     const limits = botLimits(env);
     const fill: Record<string, string> = {
       agent: USER_AGENT,
+      ...botLines(),
       gap: String(limits.gap),
       daily: limits.daily.toLocaleString("en-US"),
       global: limits.global.toLocaleString("en-US"),
