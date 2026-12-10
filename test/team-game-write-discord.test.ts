@@ -1,5 +1,13 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { CA_ONLY, GAME_CANCEL_TELLS, WRITE_REFUSAL } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { parseTeamId } from "../src/team/discord";
@@ -226,6 +234,7 @@ describe("Add game from Discord", () => {
 
   it("a duplicate delivery adds one game and answers the same", async () => {
     await seed();
+    await send(click("tm:game:t1:add"));
     const request = submit("tm:game:t1:add-submit", FORM, captain, "7001");
     const first = text(await send(request));
     expect(text(await send(request))).toBe(first);
@@ -277,7 +286,7 @@ describe("Add game from Discord", () => {
     );
     expect(await count()).toBe(2);
     expect(text(await send(click("tm:game:t1:add-anyway")))).toContain(
-      "Add game again",
+      "tm:game:t1:add-kind",
     );
   });
 });
@@ -741,5 +750,85 @@ describe("Add game against a server team", () => {
     expect(text(await send(click(`tm:game:${id}:edit`)))).not.toContain(
       '"Opponent"',
     );
+  });
+});
+
+describe("Add game state", () => {
+  afterEach(() => vi.useRealTimers());
+  const later = () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+  };
+
+  it("shows the first step again when the step is 16 minutes old", async () => {
+    await seed();
+    await inServer((sql) =>
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')"),
+    );
+    await send(click("tm:game:t1:add"));
+    await send(click("tm:game:t1:add-opponent", captain, ["t2"]));
+    later();
+    const reply = text(await send(submit("tm:game:t1:add-submit", FORM)));
+    expect(reply).toContain("tm:game:t1:add-kind");
+    expect(reply).toContain("tm:game:t1:add-next");
+    expect(await count()).toBe(0);
+    // The expired choice is gone: the step starts again with Another team.
+    expect(text(await send(click("tm:game:t1:add-next")))).toContain(
+      "tm:game:t1:add-kind",
+    );
+  });
+
+  it("forgets a draft after 16 minutes, and Add anyway shows the first step", async () => {
+    await seed();
+    await added();
+    await inServer((sql) => sql.exec("UPDATE games SET source = 'league'"));
+    await added({ time: "19:30" });
+    later();
+    expect(text(await send(click("tm:game:t1:add-next")))).toContain(
+      "tm:game:t1:add-kind",
+    );
+    const reply = text(await send(click("tm:game:t1:add-anyway")));
+    expect(reply).toContain("tm:game:t1:add-kind");
+    expect(await count()).toBe(1);
+  });
+
+  it("keeps a choice that is only a few minutes old", async () => {
+    await seed();
+    await send(click("tm:game:t1:add"));
+    await send(click("tm:game:t1:add-kind", captain, ["practice"]));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    expect(text(await send(click("tm:game:t1:add-next")))).toContain(
+      "tm:game:t1:add-submit",
+    );
+  });
+
+  it("ignores an opponent that is forged or archived", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
+      sql.exec(
+        "INSERT INTO teams (id, name, archived_at) VALUES ('t3', 'Old Team', 5)",
+      );
+    });
+    await send(click("tm:game:t1:add"));
+    await send(click("tm:game:t1:add-opponent", captain, ["t2"]));
+    for (const forged of ["t3", "t1", "nope"]) {
+      const reply = text(
+        await send(click("tm:game:t1:add-opponent", captain, [forged])),
+      );
+      expect(reply).not.toContain("Old Team");
+    }
+    // The choice of t2 stands: the modal has no Opponent text and the game pairs with Red Team.
+    await send(click("tm:game:t1:add-next"));
+    await send(
+      submit("tm:game:t1:add-submit", {
+        date: "2030-01-15",
+        time: "19:00",
+        rink: "Rink 1",
+      }),
+    );
+    const names = (await games()).map((game) => game.opponent).sort();
+    expect(names).toEqual(["Blue Team", "Red Team"]);
   });
 });

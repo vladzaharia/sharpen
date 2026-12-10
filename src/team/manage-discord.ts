@@ -1598,10 +1598,24 @@ const draftKey = (teamId: string, actorId: string) =>
   `tm-add:${teamId}:${actorId}`;
 const stepKey = (teamId: string, actorId: string) =>
   `tm-add-step:${teamId}:${actorId}`;
+const FIRST_STEP: Step = { kind: "scrimmage" };
+/** The step and the draft are forgotten after this many seconds. */
+const ADD_KEPT = 15 * 60;
+const remember = (core: Core, key: string, value: Step | Draft) =>
+  core.storage.kv.put(key, { at: nowSeconds(), value });
+/** What was remembered, unless it is older than ADD_KEPT; an expired entry is deleted. */
+function recall<T>(core: Core, key: string): T | undefined {
+  const kept = core.storage.kv.get<{ at?: number; value: T }>(key);
+  if (!kept) return undefined;
+  if (typeof kept.at === "number" && nowSeconds() - kept.at <= ADD_KEPT)
+    return kept.value;
+  core.storage.kv.delete(key);
+  return undefined;
+}
 const stepOf = (context: TeamContext, teamId: string) =>
-  context.core.storage.kv.get<Step>(stepKey(teamId, context.actor.id)) ?? {
-    kind: "scrimmage",
-  };
+  recall<Step>(context.core, stepKey(teamId, context.actor.id));
+const draftOf = (context: TeamContext, teamId: string) =>
+  recall<Draft>(context.core, draftKey(teamId, context.actor.id));
 
 /** The team and the caller when they are its Captain or Alternate; otherwise the card that says why not. */
 function allowedTeam(
@@ -1688,9 +1702,13 @@ function addStep(context: TeamContext, teamId: string, step: Step) {
 }
 
 /** Add game, second step: the web form's text fields. The opponent is typed only for Another team. */
-function addModal(context: TeamContext, teamId: string, draft?: Draft) {
+function addModal(
+  context: TeamContext,
+  teamId: string,
+  step: Step,
+  draft?: Draft,
+) {
   const zone = zoneOf(context.core);
-  const step = stepOf(context, teamId);
   return {
     type: 9,
     data: new ModalBuilder()
@@ -1727,8 +1745,16 @@ const openAdd: TeamHandler = (context) => {
   if ("error" in checked) return checked.error;
   core.storage.kv.delete(draftKey(target.subject, actor.id));
   core.storage.kv.delete(stepKey(target.subject, actor.id));
-  return addStep(context, target.subject, stepOf(context, target.subject));
+  remember(core, stepKey(target.subject, actor.id), FIRST_STEP);
+  return addStep(context, target.subject, FIRST_STEP);
 };
+
+/** Whether the value is the id of a team of this server, not archived and not the game's own. */
+const otherTeam = (context: TeamContext, teamId: string, id: string) =>
+  id !== teamId &&
+  context.core.storage.sql
+    .exec("SELECT 1 FROM teams WHERE id = ? AND archived_at IS NULL", id)
+    .toArray().length > 0;
 
 /** The type or the opponent chosen in the step. */
 const chooseStep =
@@ -1739,7 +1765,7 @@ const chooseStep =
     if ("error" in checked) return checked.error;
     const value =
       (i.data as { values?: string[] } | undefined)?.values?.[0] ?? "";
-    const step = stepOf(context, target.subject);
+    const step = stepOf(context, target.subject) ?? FIRST_STEP;
     const next: Step =
       field === "kind"
         ? KINDS.some(([kind]) => kind === value)
@@ -1750,23 +1776,27 @@ const chooseStep =
                 : {}),
             }
           : step
-        : {
-            kind: step.kind,
-            ...(value && value !== OTHER_TEAM ? { opponentTeamId: value } : {}),
-          };
-    core.storage.kv.put(stepKey(target.subject, actor.id), next);
+        : value === OTHER_TEAM || otherTeam(context, target.subject, value)
+          ? {
+              kind: step.kind,
+              ...(value === OTHER_TEAM ? {} : { opponentTeamId: value }),
+            }
+          : step;
+    remember(core, stepKey(target.subject, actor.id), next);
     return addStep(context, target.subject, next);
   };
 
 /** Next, or Add game after a refusal: the modal, with the last draft in it. */
 const openAddForm: TeamHandler = (context) => {
-  const { core, actor, target } = context;
-  const checked = allowedTeam(context, target.subject);
+  const checked = allowedTeam(context, context.target.subject);
   if ("error" in checked) return checked.error;
+  const step = stepOf(context, context.target.subject);
+  if (!step) return addStep(context, context.target.subject, FIRST_STEP);
   return addModal(
     context,
-    target.subject,
-    core.storage.kv.get<Draft>(draftKey(target.subject, actor.id)),
+    context.target.subject,
+    step,
+    draftOf(context, context.target.subject),
   );
 };
 
@@ -1811,7 +1841,7 @@ const addFromDraft = (
     if ("error" in checked) return checked.error;
     const key = draftKey(teamId, actor.id);
     const draft = read();
-    if (!draft) return refuse("Add game again");
+    if (!draft) return addStep(context, teamId, FIRST_STEP);
     const minutes = draft.minutes.trim();
     try {
       const added = addGame(sql, checked.who, zoneOf(core), nowSeconds(), {
@@ -1834,7 +1864,7 @@ const addFromDraft = (
       return addedPanel(context, added.id);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      core.storage.kv.put(key, draft);
+      remember(core, key, draft);
       return update(
         richMessage(
           error.message.replace(/\.$/, ""),
@@ -1861,27 +1891,25 @@ const addFromDraft = (
 const submitAdd: TeamHandler = (context) =>
   addFromDraft(
     context,
-    () => ({
-      ...stepOf(context, context.target.subject),
-      date: textOf(context, "date"),
-      ...clockOf(context),
-      opponent: textOf(context, "opponent"),
-      rink: textOf(context, "rink"),
-      minutes: textOf(context, "minutes"),
-    }),
+    () => {
+      const step = stepOf(context, context.target.subject);
+      return step
+        ? {
+            ...step,
+            date: textOf(context, "date"),
+            ...clockOf(context),
+            opponent: textOf(context, "opponent"),
+            rink: textOf(context, "rink"),
+            minutes: textOf(context, "minutes"),
+          }
+        : undefined;
+    },
     false,
   );
 
 /** Add anyway, after the refusal that a league game is near: the same draft with the warning accepted. */
 const addAnyway: TeamHandler = (context) =>
-  addFromDraft(
-    context,
-    () =>
-      context.core.storage.kv.get<Draft>(
-        draftKey(context.target.subject, context.actor.id),
-      ),
-    true,
-  );
+  addFromDraft(context, () => draftOf(context, context.target.subject), true);
 
 const rowOf = (context: TeamContext, id: string) =>
   context.core.storage.sql
