@@ -71,6 +71,14 @@ describe("message rules", () => {
       "plural",
     );
     expect(messageViolations(message("1 pair, 2 pairs")).join()).toBe("");
+    expect(messageViolations(message("2 skater left")).join()).toContain(
+      "plural",
+    );
+    expect(
+      messageViolations(
+        message("12 skater spots left · 1 goalie spot left"),
+      ).join(),
+    ).toBe("");
   });
   it("rejects a position shown in the middle of a label", () => {
     expect(titleCase("Line 1 Center")).toBe(true);

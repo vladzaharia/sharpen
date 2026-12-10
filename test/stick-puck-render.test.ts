@@ -6,9 +6,11 @@ import { BUDGET, LIMITS, partsFor, splitDays } from "../src/stick-puck/layout";
 import { SEATTLE } from "../src/stick-puck/packs";
 import {
   type ArenaWeek,
+  arenaHeading,
   arenaMessage,
   dayBlocks,
   dayLabel,
+  dropInSpotsLabel,
   goingButtonId,
   spotsLabel,
   weekRange,
@@ -17,7 +19,9 @@ import { localDate, zonedEpoch } from "../src/stick-puck/time";
 import { type Session, sessionKey } from "../src/stick-puck/types";
 import { expectRich } from "./discord-expect";
 import {
+  ARENA_SESSIONS,
   arenaWeek,
+  dropInWeek,
   goerIds,
   krakenDoc,
   WEEK_MONDAY,
@@ -71,6 +75,8 @@ describe("one arena's message", () => {
     return {
       pack: SEATTLE,
       rink,
+      kind: "stick-puck",
+      titled: false,
       monday: "2026-11-30",
       today: "2026-11-30",
       now: 0,
@@ -591,5 +597,188 @@ describe("continuation split", () => {
     };
     for (const s of huge.sessions) huge.going.set(sessionKey(s), goerIds(3));
     expect(() => partsFor(huge, 1)).toThrow("stick-puck arena does not fit");
+  });
+});
+
+describe("drop-in lines", () => {
+  const S = zonedEpoch("2026-12-14", "10:00:00", LA) ?? 0;
+  const E = S + 3600;
+  const one = (
+    week: ArenaWeek,
+    extra: Partial<Session>,
+    sessions = 1,
+  ): ArenaWeek => ({
+    ...week,
+    sessions: week.sessions.slice(0, sessions).map((s) => ({
+      ...s,
+      startsAt: S,
+      endsAt: E,
+      ...extra,
+    })),
+  });
+  const day = (week: ArenaWeek) => dayBlocks(week)[0]?.text.split("\n") ?? [];
+  const base = () => ({
+    ...dropInWeek("kraken", 0),
+    now: 0,
+    today: "2026-12-14",
+  });
+  const clean = (extra: Partial<Session>) => {
+    const week = one(base(), extra);
+    const [s] = week.sessions;
+    if (s) {
+      s.surface = undefined;
+      s.spots = undefined;
+      s.goalies = undefined;
+      s.name = undefined;
+      Object.assign(s, extra);
+    }
+    return week;
+  };
+
+  it("a drop-in line names the sheet and the variant", () => {
+    const week = {
+      ...one(base(), { surface: "Rink 2", name: "Novice" }, 2),
+    };
+    week.sessions[1] = {
+      ...(week.sessions[1] as Session),
+      surface: "Rink 1",
+      name: "*Lunch*",
+      ref: "b",
+    };
+    const lines = day(week);
+    expect(lines).toContain(`<t:${S}:t> to <t:${E}:t> · Rink 2 · Novice`);
+    expect(lines.join("\n")).toContain("· Rink 1 · \\*Lunch\\*");
+  });
+
+  it("labels spots and goalies", () => {
+    const row = (
+      spots: [number, number] | undefined,
+      goalies: [number, number] | undefined,
+    ) =>
+      dropInSpotsLabel({
+        ...(spots && { spots: { left: spots[0], capacity: spots[1] } }),
+        ...(goalies && { goalies: { left: goalies[0], capacity: goalies[1] } }),
+      });
+    expect(row([12, 20], [1, 2])).toBe(
+      "12 skater spots left · 1 goalie spot left",
+    );
+    expect(row([0, 20], [1, 2])).toBe("Skaters full · 1 goalie spot left");
+    expect(row([12, 20], [0, 2])).toBe("12 skater spots left · Goalies full");
+    expect(row([0, 20], [0, 2])).toBe("Full");
+    expect(row([12, 20], undefined)).toBe("12 skater spots left");
+    expect(row([1, 20], undefined)).toBe("1 skater spot left");
+    expect(row([0, 20], undefined)).toBe("Skaters full");
+    expect(row(undefined, [1, 2])).toBe("1 goalie spot left");
+    expect(row(undefined, undefined)).toBeNull();
+  });
+
+  it("the spots line sits beneath the session and above going", () => {
+    const week = one(base(), { name: "DBHL" });
+    week.going.set(sessionKey(week.sessions[0] as Session), ["9"]);
+    const lines = day(week);
+    expect(lines[1]).toBe(`<t:${S}:t> to <t:${E}:t> · DBHL`);
+    expect(lines[2]).toBe("-# 12 skater spots left · 1 goalie spot left");
+    expect(lines[3]).toMatch(/^-# .*Going 1/);
+    const started = { ...week, now: (S + 1) * 1000 };
+    expect(day(started).join("\n")).not.toContain("spot");
+    const bare = clean({});
+    expect(day(bare)).toHaveLength(2);
+  });
+
+  it("a group session names itself", () => {
+    const named = one(base(), { group: "named", name: "DBHL" });
+    expect(day(named)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · DBHL`);
+    const unnamed = clean({ group: "female" });
+    expect(day(unnamed)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · Female only`);
+    const sp = {
+      ...arenaWeek("kraken", 0),
+      now: 0,
+      today: "2026-12-14",
+    };
+    const grouped = one(sp, {
+      group: "female",
+      spots: { left: 17, capacity: 20 },
+    });
+    expect(day(grouped)[1]).toBe(
+      `<t:${S}:t> to <t:${E}:t> · Female only · 17 spots left`,
+    );
+  });
+
+  it("headings", () => {
+    const sp = arenaWeek("kraken", 0);
+    const di = dropInWeek("kraken", 0);
+    expect(arenaHeading(sp)).toBe("Kraken Community Iceplex");
+    expect(arenaHeading({ ...di, titled: true })).toBe(
+      "Drop in · Kraken Community Iceplex",
+    );
+    expect(arenaHeading({ ...sp, titled: true })).toBe(
+      "Stick and Puck · Kraken Community Iceplex",
+    );
+    for (const week of [sp, di])
+      expect(texts(all(week))[0]).toBe("### Kraken Community Iceplex");
+    const titled = { ...arenaWeek("snoking-renton", 3, 97), titled: true };
+    const count = partsFor(titled, 1);
+    expect(count).toBeGreaterThan(1);
+    const out = parted(titled, count);
+    expect(texts(out[0] as Message)[0]).toBe(
+      "### Stick and Puck · Sno-King Renton",
+    );
+    expect(texts(out[1] as Message)[0]).toBe(
+      "### Stick and Puck · Sno-King Renton · continued",
+    );
+  });
+
+  it("no drop-ins this week", () => {
+    const week = { ...dropInWeek("olympicview", 0), sessions: [] };
+    expect(texts(all(week))).toEqual([
+      "### Olympicview Arena",
+      "No drop in Dec 14 to 20",
+    ]);
+    const sp = { ...arenaWeek("olympicview", 0), sessions: [] };
+    expect(texts(all(sp)).at(-1)).toBe("No Stick and Puck Dec 14 to 20");
+  });
+
+  it("the drop-in button", () => {
+    const message = all(dropInWeek("kraken", 0));
+    expect(json(message)).toContain(
+      '"custom_id":"sp:dropin:2026-12-14:kraken"',
+    );
+    expect(json(message)).toContain("I’m going");
+    expect(goingButtonId("2026-12-14", "kraken")).toBe(
+      "sp:going:2026-12-14:kraken",
+    );
+  });
+
+  it("Sno-King drop-in links its drop-in calendar", () => {
+    const week = dropInWeek("snoking-renton", 0);
+    const rink = week.rink;
+    expect(rink.dropInUrl).toBeTruthy();
+    expect(json(all(week))).toContain(`"url":"${rink.dropInUrl}"`);
+    expect(json(all(arenaWeek("snoking-renton", 0)))).toContain(
+      `"url":"${rink.url}"`,
+    );
+    const kraken = dropInWeek("kraken", 0);
+    expect(json(all(kraken))).toContain(`"url":"${kraken.rink.url}"`);
+  });
+
+  it("a full drop-in week fits", () => {
+    for (const rinkId of Object.keys(ARENA_SESSIONS))
+      for (const goers of [
+        [0, 0],
+        [3, 0],
+        [3, 97],
+      ] as const) {
+        const week = dropInWeek(rinkId, goers[0], goers[1]);
+        const count = partsFor(week, 1);
+        if (rinkId === "snoking-renton" && goers[1] === 97)
+          expect(count).toBe(3);
+        expect(count).toBeLessThanOrEqual(dayBlocks(week).length);
+        for (const message of parted(week, count)) {
+          expectRich(message);
+          const size = messageSize(message);
+          expect(size.text).toBeLessThanOrEqual(BUDGET.text);
+          expect(size.components).toBeLessThanOrEqual(BUDGET.components);
+        }
+      }
   });
 });
