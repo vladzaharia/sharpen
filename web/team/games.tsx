@@ -95,6 +95,7 @@ function Games({ data }: { data: View }) {
       (game.status === "scheduled" || game.status === "postponed"),
   )?.id;
   const nextGame = shown.find((game) => game.id === nextId);
+  const nextTeam = nextGame && logo.get(nextGame.team_id);
   const months = useMemo(() => {
     const groups = new Map<string, Game[]>();
     for (const game of shown) {
@@ -178,10 +179,10 @@ function Games({ data }: { data: View }) {
         </Field>
       </div>
       <div className="stack" ref={root}>
-        {upcoming && nextGame && (
+        {upcoming && nextGame && nextTeam && (
           <NextGame
             game={nextGame}
-            team={logo.get(nextGame.team_id)}
+            team={nextTeam}
             opponent={
               nextGame.opponent_team_id
                 ? logo.get(nextGame.opponent_team_id)
@@ -329,15 +330,19 @@ function NextGame({
   timeZone,
 }: {
   game: Game;
-  team?: TeamRef;
+  team: TeamRef;
   opponent?: TeamRef;
   timeZone: string;
 }) {
   const { guild } = useWorkspace();
   const [time = "", period] = clock(game.starts_at, timeZone).split("\u00a0");
   const home = game.home !== 0;
-  const us = { ...crestOf(team, team?.name ?? ""), name: team?.name ?? "" };
-  const them = crestOf(opponent, game.opponent || (KIND_NOTE[game.kind] ?? ""));
+  const us = { ...crestOf(team, team.name), name: team.name };
+  const themName =
+    game.opponent ||
+    KIND_NOTE[game.kind] ||
+    game.kind.charAt(0).toUpperCase() + game.kind.slice(1);
+  const them = crestOf(opponent, themName);
   const [left, right] = home ? [us, them] : [them, us];
   const facts = [
     ...(game.locker_room.trim()
@@ -380,7 +385,7 @@ function NextGame({
   );
 }
 
-export function Opponent({
+function Opponent({
   game,
   opponent,
   crest = false,

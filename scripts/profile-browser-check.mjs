@@ -2680,7 +2680,6 @@ try {
     // Games, the game page, Add game, team Messages and the settings panels.
     await page.goto(`${origin}/games?guild=${guildId}`);
     await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
-
     await page
       .getByRole("list", { name: /^[A-Z][a-z]+ \d{4}$/ })
       .first()
@@ -2693,11 +2692,8 @@ try {
       "Games",
     );
     assert.equal((await page.locator(".game-row__team").count()) > 0, true);
-    // A missing logo shows nothing: no placeholder shield.
-    assert.equal(
-      await page.locator(".logo-placeholder, .team-logo svg").count(),
-      0,
-    );
+    // A missing logo shows the Crest's initial plate.
+    assert.equal((await page.locator(".game-row .crest").count()) > 0, true);
     assert.equal(await page.locator(".row--next").count(), 1);
     assert.equal(await page.getByText("Postponed", { exact: true }).count(), 1);
     assert.equal(
