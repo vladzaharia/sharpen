@@ -1439,7 +1439,7 @@ function seatPanel(
   personId: string,
   panel: Panel & { ask?: string } = {},
 ) {
-  const { core, actor } = context;
+  const { core } = context;
   const sql = core.storage.sql;
   const row = seatRow(sql, game.id, personId);
   const label = names(sql, [personId]).get(personId)?.label ?? "Player";

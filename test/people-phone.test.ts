@@ -1,6 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PHONE_WHO, REQUEST_OUT_OF_DATE, PHONE_WHO_THEIRS } from "../src/copy";
+import { PHONE_WHO, PHONE_WHO_THEIRS, REQUEST_OUT_OF_DATE } from "../src/copy";
 import { teamModule } from "../src/team/module";
 import { admin, guildId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -150,7 +150,9 @@ describe("a manager's phone field", () => {
 describe("who sees a phone number", () => {
   it("names whose Captains and Alternates see it", () => {
     expect(PHONE_WHO).toBe("Your Captains, Alternates and managers see it.");
-    expect(PHONE_WHO_THEIRS).toBe("Their Captains, Alternates and managers see it.");
+    expect(PHONE_WHO_THEIRS).toBe(
+      "Their Captains, Alternates and managers see it.",
+    );
   });
 });
 
