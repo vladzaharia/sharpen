@@ -167,6 +167,9 @@ async function seed() {
   return ids;
 }
 
+/** What the contact read answers when there is nothing to show or the caller may not see it. */
+const NOBODY = { phone: null, discordId: null, discordName: null };
+
 type Result = {
   error: string | null;
   code: string | null;
@@ -342,7 +345,7 @@ describe("who may open a team", () => {
     ).toBe("unknown-game");
     expect(
       await workshop().playerPhone(rival, { team: "t2", person: "p1" }),
-    ).toEqual({ phone: null });
+    ).toEqual(NOBODY);
     // Its own team, its own game: allowed.
     expect(
       asRead(await workshop().gamedayDuties(rival, { team: "t2", game: g2 }))
@@ -362,11 +365,49 @@ describe("who may open a team", () => {
     for (const out of await both.actions()) expect("result" in out).toBe(true);
     expect(
       await workshop().playerPhone(manager, { team: "t1", person: "p1" }),
-    ).toEqual({ phone: "+14035550100" });
+    ).toMatchObject({ phone: "+14035550100" });
     // Not a player of the team it named.
     expect(
       await workshop().playerPhone(manager, { team: "t2", person: "p1" }),
-    ).toEqual({ phone: null });
+    ).toEqual(NOBODY);
+  });
+
+  it("the contact read names the linked Discord account, and nothing for an unlinked or blocked one", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT OR REPLACE INTO members (id, name) VALUES ('100000000000000900', 'Pat')",
+      );
+      // p2 has no Discord account.
+      sql.exec("DELETE FROM profiles WHERE person_id = 'p2'");
+      sql.exec(
+        "INSERT OR REPLACE INTO people (id, name, number) VALUES ('p2', 'p2', '')",
+      );
+    });
+    const linked = {
+      phone: "+14035550100",
+      discordId: "100000000000000900",
+      discordName: "Pat",
+    };
+    for (const who of [captain, alternate, manager])
+      expect(
+        await workshop().playerPhone(who, { team: "t1", person: "p1" }),
+      ).toEqual(linked);
+    expect(
+      await workshop().playerPhone(captain, { team: "t1", person: "p2" }),
+    ).toEqual(NOBODY);
+    for (const who of [player, rival])
+      expect(
+        await workshop().playerPhone(who, { team: "t1", person: "p1" }),
+      ).toEqual(NOBODY);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO dm_channels (user_id, channel_id, checked_at, blocked_at) VALUES ('100000000000000900', 'c', 0, 1)",
+      ),
+    );
+    expect(
+      await workshop().playerPhone(captain, { team: "t1", person: "p1" }),
+    ).toEqual({ phone: "+14035550100", discordId: null, discordName: null });
   });
 
   it("gives a Captain and an Alternate the number, and anyone else null in the same shape", async () => {
@@ -374,12 +415,12 @@ describe("who may open a team", () => {
     const number = { phone: "+14035550100" };
     expect(
       await workshop().playerPhone(captain, { team: "t1", person: "p1" }),
-    ).toEqual(number);
+    ).toMatchObject(number);
     expect(
       await workshop().playerPhone(alternate, { team: "t1", person: "p1" }),
-    ).toEqual(number);
+    ).toMatchObject(number);
     // A player, a Captain of another team, an unknown team and a person with no number.
-    const none = { phone: null };
+    const none = NOBODY;
     expect(
       await workshop().playerPhone(player, { team: "t1", person: "p1" }),
     ).toEqual(none);
@@ -391,7 +432,7 @@ describe("who may open a team", () => {
     ).toEqual(none);
     expect(
       await workshop().playerPhone(captain, { team: "t1", person: "p2" }),
-    ).toEqual(none);
+    ).toMatchObject({ phone: null });
   });
 });
 
@@ -903,7 +944,7 @@ describe("the routes", () => {
     expect(await denied.json()).toMatchObject({ code: "not-captain" });
     const noPhone = await call("/api/gameday/bench/phone?team=t1&person=p1");
     expect(noPhone.status).toBe(200);
-    expect(await noPhone.json()).toEqual({ phone: null });
+    expect(await noPhone.json()).toEqual(NOBODY);
     const refused = await call("/api/gameday/bench/action", {
       requestId: uuid(),
       team: "t1",
@@ -919,7 +960,7 @@ describe("the routes", () => {
       bench: { skaters: { in: 1, max: 1 } },
     });
     const phone = await call("/api/gameday/bench/phone?team=t1&person=p1");
-    expect(await phone.json()).toEqual({ phone: "+14035550100" });
+    expect(await phone.json()).toMatchObject({ phone: "+14035550100" });
     const moved = await call("/api/gameday/bench/action", {
       requestId: uuid(),
       team: "t1",

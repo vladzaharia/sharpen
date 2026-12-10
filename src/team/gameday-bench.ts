@@ -237,24 +237,38 @@ export function waitlist(
 }
 
 /**
- * A player's number: for a Captain or Alternate of a team the player is on. A manager or administrator
- * acting for the team sees none until the owner decides. The answer is the same shape whether there is no
- * number or the caller may not see it.
+ * How to reach a player: their number and their Discord account. For a Captain or Alternate of a team the player is
+ * on, or a manager or administrator acting for the team. The answer is the same shape, all null, whether there is
+ * nothing to show or the caller may not see it. A Discord account the bot is blocked by counts as none, as in the
+ * players list's `hasContact`.
  */
 export function phone(
   sql: Sql,
   caller: BenchCaller,
   input: { team: unknown; person: unknown },
-): { phone: string | null } {
+): {
+  phone: string | null;
+  discordId: string | null;
+  discordName: string | null;
+} {
+  const none = { phone: null, discordId: null, discordName: null };
   const access = gamedayAccess(sql, caller, input.team);
-  if (!access || (access === "manager" && !managerSeesPhone()))
-    return { phone: null };
+  if (!access || (access === "manager" && !managerSeesPhone())) return none;
   const team = input.team as string;
   const onTeam = teamMembership(sql, team).some(
     (m) => m.personId === input.person && (m.discord || m.league || m.manual),
   );
-  if (!onTeam || typeof input.person !== "string") return { phone: null };
-  // Access to the named team is settled above, so the number is read directly.
+  if (!onTeam || typeof input.person !== "string") return none;
+  // Access to the named team is settled above, so the contact is read directly.
+  const account = sql
+    .exec<{ discord_id: string; name: string | null }>(
+      `SELECT profiles.discord_id, members.name FROM profiles
+         LEFT JOIN members ON members.id = profiles.discord_id
+        WHERE profiles.person_id = ?
+          AND profiles.discord_id NOT IN (SELECT user_id FROM dm_channels WHERE blocked_at IS NOT NULL)`,
+      input.person,
+    )
+    .toArray()[0];
   return {
     phone:
       sql
@@ -263,6 +277,8 @@ export function phone(
           input.person,
         )
         .toArray()[0]?.phone ?? null,
+    discordId: account?.discord_id ?? null,
+    discordName: account?.name ?? null,
   };
 }
 
