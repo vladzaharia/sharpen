@@ -215,6 +215,13 @@ function history(sql: Sql, ids: string[]) {
   for (let n = 0; n < 6; n++)
     played(sql, ids, 6 * 7 - n * 7, n % 2, (index) => line(index));
   recompute(sql, "t1", nowSeconds());
+  // Counts that are plain integers are made distinctive, so a leaked one cannot pass for a harmless small number.
+  sql.exec(
+    "UPDATE lineup_ratings SET n_eff = 5003 + rowid * 13 WHERE team_id = 't1'",
+  );
+  sql.exec(
+    "UPDATE lineup_pairs SET together = 7001 + rowid * 17 WHERE team_id = 't1'",
+  );
 }
 
 type Rating = { mu: number; n_eff: number };
@@ -236,7 +243,7 @@ const secretNumbers = (sql: Sql) => {
       [
         ...ratings.flatMap((row) => [row.mu, row.n_eff]),
         ...pairs.flatMap((row) => [row.score, row.together]),
-      ].filter((value) => !Number.isInteger(value)),
+      ].filter((value) => !Number.isInteger(value) || value > 9),
     ),
   ];
 };
@@ -445,6 +452,16 @@ async function readsOf(server: Workshop, gameId: string): Promise<Output[]> {
     ]);
     add("team game", await safe(() => server.teamGame(who, gameId)));
     add("team games", await safe(() => server.teamGames(who, {} as never)));
+    add(
+      "team games view",
+      await safe(() => server.teamGamesView(who, {} as never)),
+    );
+    add("teams", await safe(() => server.teams(who)));
+    add(
+      "gameday discipline",
+      await safe(() => server.gamedayDiscipline(who, "t1")),
+    );
+    add("team league", await safe(() => server.teamLeague(who)));
     add("team overview", await safe(() => server.teamOverview(who)));
     add("team overview games", await safe(() => server.teamOverviewGames(who)));
     add("team players", await safe(() => server.teamPlayers(who, {} as never)));
@@ -722,6 +739,10 @@ describe.each(["smart", "traditional"] as const)(
     it("carries no rating, band, level, tier, model, generator, reason or method name to the wrong reader", async () => {
       const { collected, secrets } = await lifeUnder(start);
       expect(collected.length).toBeGreaterThan(400);
+      expect(
+        secrets.filter((n) => !Number.isInteger(n)).length,
+      ).toBeGreaterThan(8);
+      expect(secrets.some((n) => Number.isInteger(n))).toBe(true);
       const problems = [
         ...new Set(
           collected.flatMap((output) =>
@@ -736,7 +757,7 @@ describe.each(["smart", "traditional"] as const)(
     });
 
     it("tells the method to a Captain, an Alternate and a manager, and to no one else", async () => {
-      const { collected, g } = await lifeUnder(start);
+      const { collected } = await lifeUnder(start);
       const named = (output: Output) =>
         /"method":"(smart|traditional)"/.test(text(output.value));
       for (const output of collected) {
@@ -763,7 +784,7 @@ describe.each(["smart", "traditional"] as const)(
           MAY_KNOW_METHOD.includes(o.kind),
       );
       expect(pages.some((o) => named(o))).toBe(true);
-      expect(g).toBeTruthy();
+      expect(pages.length).toBe(3);
     });
   },
 );
