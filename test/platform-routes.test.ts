@@ -869,9 +869,29 @@ describe("an operator's writes", () => {
       expect(await auditRows()).toEqual([
         { operator_id: operator, action: "forget", guild_id: A },
       ]);
+      expect(
+        await rows<{ detail: string }>("SELECT detail FROM platform_audit"),
+      ).toEqual([{ detail: "p1" }]);
       expect(await stored()).toEqual(["p2"]);
     } finally {
       restore();
     }
+  });
+
+  it("refuses a forget, and records nothing, where the server holds no lineup tables", async () => {
+    await seed();
+    const headers = await asOperator();
+    expectLogs("request_failed:input");
+    await runInDurableObject(namespace().getByName(A), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO people (id, name) VALUES ('p1', 'P')",
+      );
+      state.storage.sql.exec("DROP TABLE IF EXISTS lineup_dirty");
+    });
+    const response = await post(`/api/platform/servers/${A}/forget`, headers, {
+      personId: "p1",
+    });
+    expect(response.status).toBe(400);
+    expect(await auditRows()).toEqual([]);
   });
 });

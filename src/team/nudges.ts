@@ -502,15 +502,22 @@ export function draftLineups(core: Core, now: number): number {
     const game = findGame(sql, id);
     if (!game || hasRoster(sql, id) || draftDueAt(sql, game, time, now) > now)
       continue;
-    started += core.storage.transactionSync(() => {
-      try {
-        ensureRoster(sql, id, "auto", now);
-        return 1;
-      } catch (error) {
-        if (error instanceof InputError) return 0;
-        throw error;
-      }
-    });
+    try {
+      started += core.storage.transactionSync(() => {
+        try {
+          ensureRoster(sql, id, "auto", now);
+          return 1;
+        } catch (error) {
+          if (error instanceof InputError) return 0;
+          throw error;
+        }
+      });
+    } catch {
+      // One game's draft failing must not stop the others, or the publishes after them. The log names the game only.
+      console.error(
+        JSON.stringify({ event: "lineup_draft_failed", gameId: id }),
+      );
+    }
   }
   return started;
 }
