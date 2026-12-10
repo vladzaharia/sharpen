@@ -293,8 +293,16 @@ describe("penalties from a league sheet", () => {
       const rows = c.rows();
       const events = c.events();
       expect(events).toHaveLength(1);
+      const revision = () =>
+        c.sql
+          .exec<{ r: number }>(
+            "SELECT gameday_revision AS r FROM games WHERE id = 'g1'",
+          )
+          .one().r;
+      const moved = revision();
       c.apply(g, "league", THREE, NOW + 60);
       c.apply(g, "league", THREE, NOW + 120);
+      expect(revision()).toBe(moved);
       expect(c.rows()).toEqual(rows);
       expect(c.events()).toEqual(events);
     });
