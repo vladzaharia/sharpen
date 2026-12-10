@@ -64,7 +64,8 @@ export type PlayerGameRow = {
   mine: MyAnswer | null;
   /** My place on a waitlist, one-based, with its seat. */
   waitlist: { place: number; seat: "skater" | "goalie" } | null;
-  duty: string | null;
+  /** Every duty I hold for this game, in duty order. */
+  duties: string[];
   /** My spot in the lineup in words, once the lineup is out. */
   spot: string | null;
   /** Another game I am In for within three hours. */

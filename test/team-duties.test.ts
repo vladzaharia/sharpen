@@ -15,9 +15,9 @@ import {
   DUTIES,
   DUTY_RETRY,
   type Duty,
+  dutiesOf,
   dutiesOn,
   dutyNoticeId,
-  dutyOf,
   dutyOptIns,
   gameDuties,
   saveDutiesOn,
@@ -284,10 +284,10 @@ describe("duties", () => {
       for (const id of ["ann", "bob", "cy"]) say(sql, id, "in");
       // Ties on turns go to the name.
       expect(holder(sql)).toBe("ann");
-      expect(dutyOf(sql, "g1", "ann")).toBe("beer");
+      expect(dutiesOf(sql, "g1", "ann")).toEqual(["beer"]);
       cantDoIt(sql, "ann", "g1", "beer", NOW + 60);
       expect(holder(sql)).toBe("bob");
-      expect(dutyOf(sql, "g1", "ann")).toBeNull();
+      expect(dutiesOf(sql, "g1", "ann")).toEqual([]);
       // The game is played: only bob's turn counts, so ann is first again for the next game.
       sql.exec("UPDATE games SET status = 'final' WHERE id = 'g1'");
       addGame(sql, "g2", at("2026-12-13", "20:00"));

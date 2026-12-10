@@ -277,14 +277,11 @@ export function gameDuties(
   }));
 }
 
-/** The duty a person holds for a game; null when none. Several holds give the first in the fixed order. */
-export const dutyOf = (
-  sql: Sql,
-  gameId: string,
-  personId: string,
-): Duty | null =>
-  gameDuties(sql, gameId).find((row) => row.personId === personId)?.duty ??
-  null;
+/** Every duty a person holds for a game, in the fixed duty order; empty when none. */
+export const dutiesOf = (sql: Sql, gameId: string, personId: string): Duty[] =>
+  gameDuties(sql, gameId)
+    .filter((row) => row.personId === personId)
+    .map((row) => row.duty);
 
 const PASS = "pass:";
 const ROTATION = "rotation";

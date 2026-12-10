@@ -60,7 +60,7 @@ import {
 import {
   DUTIES,
   type Duty,
-  dutyOf,
+  dutiesOf,
   gameDuties,
   cantDoIt as passOnDuty,
 } from "./duties";
@@ -170,13 +170,13 @@ function confirmation(
       ),
     );
   // The player who holds a duty for this game can hand it on; the version they were shown rides in the id.
-  const duty = status === "in" ? dutyOf(sql, game.id, personId) : null;
-  if (duty)
+  const held = status === "in" ? dutiesOf(sql, game.id, personId) : [];
+  for (const duty of held)
     row.push(
       gameButton(
         game.id,
         `cant-do-it:${duty}.${dutyVersion(sql, game.id, duty)}`,
-        "Can't do it",
+        held.length > 1 ? `Can't do ${DUTY_NAMES[duty]}` : "Can't do it",
       ),
     );
   if (manage) row.push(gameButton(game.id, "manage", "Manage game"));

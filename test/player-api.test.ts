@@ -551,6 +551,22 @@ describe("Player API reads", () => {
     expect(rows.find((g) => g.id === played)?.mark).toBeNull();
   });
 
+  it("the Games divider is local midnight 30 days on, across a clock change", async () => {
+    await seed();
+    const upcoming = async (now: number) =>
+      (
+        (await read("games", now, undefined, {
+          segment: "upcoming",
+        })) as PlayerGames
+      ).divider;
+    expect(await upcoming(la("2026-12-15", "23:30"))).toBe(
+      la("2027-01-14", "00:00"),
+    );
+    expect(await upcoming(la("2027-03-01", "09:00"))).toBe(
+      la("2027-03-31", "00:00"),
+    );
+  });
+
   it("the game view lists duties with holders and lets the holder pass their own", async () => {
     await seed();
     const id = await addGame(la("2026-12-21", "19:00"), "t1");

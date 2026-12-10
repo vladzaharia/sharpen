@@ -10,7 +10,7 @@ import {
   opponentLogoPath,
 } from "../team/card";
 import { spotLine } from "../team/dm-messages";
-import { gameDuties } from "../team/duties";
+import { dutiesOf, gameDuties } from "../team/duties";
 import { answersOf, clashWith } from "../team/my-games";
 import { placeLine } from "../team/place";
 import type { Rank } from "../team/ranks";
@@ -157,10 +157,7 @@ export function gameRow(ctx: PlayerCtx, row: Row): PlayerGameRow {
     : undefined;
   const reconfirm = mine?.reconfirm === 1;
   const place = waitlistFor(sql, row.id, personId);
-  const duty = personId
-    ? (gameDuties(sql, row.id).find((d) => d.personId === personId)?.duty ??
-      null)
-    : null;
+  const duties = personId ? dutiesOf(sql, row.id, personId) : [];
   const spot =
     personId && mine?.status === "in" && !reconfirm
       ? publishedSpot(sql, row.id, personId)
@@ -189,7 +186,7 @@ export function gameRow(ctx: PlayerCtx, row: Row): PlayerGameRow {
     place: placeLine(row),
     mine: mine && !reconfirm ? myAnswer(mine) : null,
     waitlist: place,
-    duty,
+    duties,
     spot: spot === undefined ? null : spotLine(spot),
     clash:
       !!personId &&
@@ -345,6 +342,17 @@ function currentSeason(sql: Sql, teamId: string): string {
   return row ? `${row.provider}:${row.league_ref}:${row.season_ref}` : "";
 }
 
+/** Local midnight today in the team zone, plus the divider's days. */
+function dividerAt(ctx: PlayerCtx): number {
+  const today = Temporal.Instant.fromEpochMilliseconds(ctx.now * 1000)
+    .toZonedDateTimeISO(ctx.zone)
+    .toPlainDate();
+  return Math.floor(
+    today.add({ days: DIVIDER_DAYS }).toZonedDateTime(ctx.zone)
+      .epochMilliseconds / 1000,
+  );
+}
+
 export function gamesView(
   ctx: PlayerCtx,
   params: { team?: string; segment?: string; season?: string },
@@ -388,7 +396,7 @@ export function gamesView(
     return {
       ...base,
       games: rows.map((r) => gameRow(ctx, r)),
-      divider: ctx.now + DIVIDER_DAYS * DAY,
+      divider: dividerAt(ctx),
     };
   }
   const rows = gamesOf(
