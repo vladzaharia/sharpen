@@ -128,17 +128,6 @@ export function GameFrame({
                 <>
                   {extra}
                   {gameActions.menu(() => setOptions(false))}
-                  <Link
-                    className="button button--secondary"
-                    to="/apps/gameday/team/$view"
-                    params={{ view: "players" }}
-                    search={{
-                      ...change.search,
-                      ...(game.team ? { team: game.team.id } : {}),
-                    }}
-                  >
-                    Players
-                  </Link>
                   <Link className="button button--secondary" {...change}>
                     Change game
                   </Link>

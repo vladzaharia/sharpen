@@ -8,6 +8,11 @@ const player = (id, name, number, positions, over = {}) => ({
   positions,
   hasContact: true,
   suspended: false,
+  // Fields the real read never sends; if the page ever drew them the checks below would fail.
+  phone: "+12065550117",
+  level: "L1",
+  tier: "A",
+  rating: 4,
   ...over,
 });
 const GROUPS = { C: "skater", W: "skater", D: "skater", G: "goalie" };
@@ -24,6 +29,7 @@ const read = (players) => {
     teams: [],
     count: players.length,
     groups,
+    viewer: { discordId: "200000000000000001", personId: "a4" },
   };
 };
 const full = [
@@ -47,21 +53,31 @@ export async function run(h, size) {
     t.page.route(`${origin}/api/gameday/players**`, (route) =>
       route.fulfill({
         json: {
-          ...body,
+          viewer: { discordId: "200000000000000001", personId: null },
           timeZone: "America/Los_Angeles",
           csrf: "csrf",
-          viewer: { discordId: "200000000000000001", personId: null },
+          ...body,
         },
       }),
     );
   const t = await open(size);
   await serve(t, read(full));
   await t.page.goto(url("/team/players"));
-  await t.page.getByRole("heading", { name: "Players", level: 3 }).waitFor();
+  await t.page.getByRole("heading", { name: /Blue Team/, level: 2 }).waitFor();
+  for (const word of ["Skaters", "Goalies", "No position"])
+    await t.page
+      .getByRole("heading", { name: new RegExp(word), level: 3 })
+      .waitFor();
   const rows = t.page.locator(".gd-players .player-row");
   assert.equal(await rows.count(), full.length);
-  for (const word of ["Centers", "Wings", "Defense", "Goalies", "No position"])
-    await t.page.locator(".gd-group", { hasText: word }).waitFor();
+  for (const word of ["Centers", "Wings", "Defense"])
+    await t.page
+      .getByRole("heading", { name: new RegExp(word), level: 4 })
+      .waitFor();
+  assert.equal(await t.page.locator("[data-me]").count(), 1);
+  assert.match(await t.page.locator("[data-me]").textContent(), /Sam/);
+  assert.equal(await t.page.getByRole("button", { name: /Ned/ }).count(), 0);
+  assert.equal(await t.page.getByText(/L1|Tier|Rating|\+1206/).count(), 0);
   assert.equal(await t.page.getByText("Suspended").count(), 2);
   assert.equal(await t.page.getByText("No contact").count(), 2);
   assert.equal(await t.page.getByText("Captain").count(), 1);
@@ -74,18 +90,18 @@ export async function run(h, size) {
   await noOverflow(t, "players");
   await shot(t, "players");
 
-  await t.page.getByRole("button", { name: "Lee", exact: true }).click();
+  await t.page.getByRole("button", { name: /Lee/ }).click();
   const sheet = t.page.getByRole("dialog", { name: "Lee" });
   await sheet.waitFor();
   await sheet.getByText("Suspended").waitFor();
   await sheet.getByText("Defense").waitFor();
-  for (const word of ["Call", "Text", "Discord", /\d{3}.\d{4}/])
+  for (const word of ["Call", "Text", "Discord", "L1", /\d{3}.\d{4}/])
     assert.equal(await sheet.getByText(word).count(), 0, `sheet shows ${word}`);
   await shot(t, "players-suspended");
   await t.page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
 
-  await t.page.getByRole("button", { name: "Wes", exact: true }).click();
+  await t.page.getByRole("button", { name: /Wes/ }).click();
   const quiet = t.page.getByRole("dialog", { name: "Wes" });
   await quiet.getByText("No contact").waitFor();
   await shot(t, "players-no-contact");
