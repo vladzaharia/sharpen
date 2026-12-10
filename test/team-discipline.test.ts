@@ -16,8 +16,8 @@ import {
   standing,
 } from "../src/team/discipline";
 import { addGame, type Who } from "../src/team/games";
-import { parseSuspensions } from "../src/team/league/khl-pages";
 import type { LeagueSuspensionRecord } from "../src/team/league/provider";
+import { parseSuspensions } from "../src/team/league/sources/khl/khl-pages";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import fixture from "./fixtures/khl/suspensions.html?raw";

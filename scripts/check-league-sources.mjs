@@ -15,14 +15,11 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 
-// The registry, its names, and the KHL source's own files (they move to sources/khl/ in L02a).
-// refs.ts holds the stored league references the migrations rewrite: stored-value history.
+// The registry, its names, and the KHL source's own files (under sources/khl/).
+// sources/khl/refs.ts holds the stored league references the migrations rewrite: stored-value history.
 const OWN = [
   join("src", "copy.ts"),
   join("src", "team", "league", "sources.ts"),
-  join("src", "team", "league", "refs.ts"),
-  join("src", "team", "league", "khl.ts"),
-  join("src", "team", "league", "khl-pages.ts"),
 ];
 const OWN_DIRS = [join("src", "team", "league", "sources") + sep];
 // Migration bodies hold the literals of data already stored; a landed migration can never lose them.
@@ -42,12 +39,13 @@ const BASELINE = {
   "src/team/league/provider.ts": 1,
   "src/team/league/sheet.ts": 1,
   "src/team/league/upload.ts": 4,
-  "src/team/players.ts": 4,
+  "src/team/players.ts": 5,
   "src/team/rules/books/books.ts": 3,
-  // One is the rulebook id; the other names the league that suggests it, until R05b moves that to the source.
-  "src/team/rules/books/team.ts": 2,
-  "src/team/rules/seed/khl-2026-09-15.ts": 3,
+  // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path.
+  "src/team/rules/books/team.ts": 3,
+  "src/team/rules/seed/khl-2026-09-15.ts": 4,
   "src/team/rules/store.ts": 1,
+  "src/team/season.ts": 1,
 };
 const PLANTED = [
   ['const id = "khl";', 1],

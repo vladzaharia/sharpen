@@ -1,4 +1,4 @@
-import { KHL_LEAGUE_REF } from "../../league/refs";
+import { KHL_LEAGUE_REF } from "../../league/sources/khl/refs";
 import { KHL_VALUES } from "./khl-values";
 import type { SeedSet } from "./types";
 

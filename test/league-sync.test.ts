@@ -11,12 +11,12 @@ import {
   type GameRow,
   type Who,
 } from "../src/team/games";
+import type { SyncBatch } from "../src/team/league/provider";
 import {
   parseRoster,
   parseScheduleCsv,
   parseTicker,
-} from "../src/team/league/khl";
-import type { SyncBatch } from "../src/team/league/provider";
+} from "../src/team/league/sources/khl/khl";
 import {
   type ApplyJob,
   applyBatch,

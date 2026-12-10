@@ -6,7 +6,6 @@ const DECLINED = "declined:player-league";
 import { InputError } from "../errors";
 import { leagueLinkConfirmed, suspensionShownTo } from "./discipline";
 import type { Who } from "./games";
-import { khlProvider } from "./league/khl";
 import {
   currentRoster,
   isStrongMatch,
@@ -16,8 +15,9 @@ import {
   type RosterRow,
   teamMembership,
 } from "./league/matching";
-import { KHL_LEAGUE_REF } from "./league/refs";
 import { sourceOf } from "./league/sources";
+import { khlProvider } from "./league/sources/khl/khl";
+import { KHL_LEAGUE_REF } from "./league/sources/khl/refs";
 import { activeMerges, teamText } from "./merge";
 import { rankedPositions, readRanking } from "./positions";
 
