@@ -459,6 +459,7 @@ export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
+export const NO_AREA_NO_POSTS = "Nothing posts without an area";
 export const kindPosts = (
   kind: string,
   day: string,
