@@ -20,6 +20,7 @@
   "include": ["src", "test", "scripts", "*.ts", ".cloudflare/types/index.d.ts"],
   "exclude": [
     "test/brand-kit.test.tsx",
+    "test/toast-order.test.tsx",
     "test/web-states.test.tsx",
     "test/team-scope.test.tsx",
     "test/settings-modules.test.tsx",

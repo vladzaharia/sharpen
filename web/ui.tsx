@@ -37,11 +37,17 @@ export type Tone = "neutral" | "warning" | "success" | "error";
 const toastManager = Toast.createToastManager();
 
 /** `neutral` is for an answer where nothing was done. */
+let toastCalls = 0;
+
 export function toast(
   title: string,
   tone: "success" | "error" | "neutral" = "success",
 ) {
+  const call = ++toastCalls;
   const add = () => {
+    // Toasts are ordered by when toast() was called, not by when a frame ran:
+    // a refusal overtaken by a newer toast is stale and never shown over it.
+    if (call !== toastCalls) return;
     // A failure already shown inline is not repeated here, or announced twice.
     if (tone === "error" && inline.has(title)) return;
     toastManager.add({

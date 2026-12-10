@@ -2215,7 +2215,7 @@
     padding: max(0.5rem, env(safe-area-inset-top))
       max(0.65rem, env(safe-area-inset-right)) 0.5rem
       max(0.65rem, env(safe-area-inset-left));
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    background: var(--surface);
     border-block-end: 1px solid var(--line);
   }
   .app-header h1 {
