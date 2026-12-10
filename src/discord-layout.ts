@@ -219,6 +219,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "add-walkin",
   ]),
   ...anyOf("mvp", ["mvp"]),
+  ...anyOf("game_final", ["result"]),
   ...anyOf("roll_here", ["confirm-roll", "use-sheet"]),
   ...anyOf("roll_noshow", ["keep-mine"]),
   ...anyOf("sync", ["sync", "retry"]),

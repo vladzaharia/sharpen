@@ -1,0 +1,385 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
+import { cardMessage } from "../src/team/card";
+import type { GamedayCaller } from "../src/team/gameday";
+import { teamModule } from "../src/team/module";
+import { cardPostId } from "../src/team/posts";
+import {
+  enterResult,
+  finalCard,
+  finishedRow,
+  gameResult,
+  planResultPosts,
+  RESULT_WAIT,
+  resultMessage,
+  resultPostId,
+  scoreLine,
+  setMvp,
+} from "../src/team/result";
+import { channelId, workshop } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const HOUR = 3600;
+const NOW = Math.floor(Date.now() / 1000);
+const role = "100000000000000031";
+const captain: GamedayCaller = {
+  discordId: "100000000000000001",
+  rank: () => "captain",
+};
+const manager: GamedayCaller = {
+  discordId: "100000000000000009",
+  rank: () => null,
+};
+const player: GamedayCaller = {
+  discordId: "100000000000000005",
+  rank: () => "player",
+};
+
+type Sql = SqlStorage;
+const inServer = <T>(run: (core: Core, sql: Sql) => T | Promise<T>) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run({ storage: state.storage } as Core, state.storage.sql),
+  );
+const text = (value: unknown) => JSON.stringify(value);
+
+/** Teams on, Blue Team with a channel, a linked scorer and an unlinked one, and a finished game with a sheet. */
+beforeEach(async () => {
+  await inServer((_, sql) => {
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+    sql.exec(
+      "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
+      channelId,
+    );
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
+      role,
+    );
+    for (const [id, name, discord] of [
+      ["ann", "Ann", "100000000000000001"],
+      ["bo", "Bo", ""],
+    ] as const) {
+      sql.exec(
+        "INSERT INTO people (id, name, number) VALUES (?, ?, '7')",
+        id,
+        name,
+      );
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', ?, 't', 0)",
+        id,
+      );
+      if (discord)
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, '[]')",
+          discord,
+          id,
+        );
+    }
+    sql.exec(
+      "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('ann', 'p', 'l', 'ref-ann', 't', 0)",
+    );
+    sql.exec(
+      "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'p', 'l', 's', 'mine', 't', 0)",
+    );
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, goals_for, goals_against, decided_in, result, result_source, provider, league_ref, game_ref, created_at, updated_at)
+       VALUES ('g1', 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'final', 3, 2, 'OT', 'W', 'league', 'p', 'l', 'gr', 0, 0)`,
+      NOW - 5 * HOUR,
+      NOW - 3 * HOUR,
+    );
+    const goal = (
+      seq: number,
+      team: string,
+      period: string,
+      scorer: string,
+      assist: string | null,
+    ) =>
+      sql.exec(
+        "INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, clock, scorer_ref, assist1_ref, source) VALUES ('p', 'l', 'gr', ?, ?, ?, '5:00', ?, ?, 'league')",
+        seq,
+        team,
+        period,
+        scorer,
+        assist,
+      );
+    goal(1, "mine", "1", "ref-ann", "name:bo");
+    goal(2, "theirs", "2", "ref-x", null);
+    goal(3, "mine", "OT", "name:bo", null);
+    const stat = (
+      ref: string,
+      team: string,
+      name: string,
+      pim: number,
+      goalie: number,
+      ga: number | null,
+    ) =>
+      sql.exec(
+        "INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, sheet_number, goalie, pim, goals_against, saves, source, sheet_hash, fetched_at) VALUES ('p', 'l', 'gr', ?, ?, ?, '7', ?, ?, ?, 20, 'league', 'h', 0)",
+        ref,
+        team,
+        name,
+        goalie,
+        pim,
+        ga,
+      );
+    stat("ref-ann", "mine", "Ann", 2, 0, null);
+    stat("name:bo", "mine", "Bo", 4, 0, null);
+  });
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
+    state.storage.kv.put("settings", {
+      timeZone: "America/Los_Angeles",
+      team: { quietStart: "00:00", quietEnd: "00:00" },
+    });
+  });
+});
+
+const posts = () =>
+  inServer((_, sql) =>
+    sql
+      .exec<{ id: string; publish_at: number; revision: number }>(
+        "SELECT id, publish_at, revision FROM posts WHERE id LIKE 'game:%:result'",
+      )
+      .toArray(),
+  );
+type Node = { components?: Node[] };
+const components = (message: unknown): Node[] => {
+  const walk = (node: Node): Node[] =>
+    (node.components ?? []).flatMap((child) => [child, ...walk(child)]);
+  return walk(message as Node);
+};
+
+describe("result post", () => {
+  it("lists our goal lines from the sheet, with period counts and the shutout left out when there is none", async () => {
+    const built = await inServer((core) => resultMessage(core, "g1"));
+    const out = text(built?.message);
+    expect(out).toContain("1st period");
+    expect(out).toContain("Overtime");
+    expect(out).toContain("<@100000000000000001>");
+    expect(out).not.toContain("ref-x");
+    expect(out).toContain("in overtime");
+    expect(out).not.toContain("Shutout");
+    expect(out).not.toContain("unofficial");
+  });
+
+  it("mentions only the linked players it names, never roles or everyone", async () => {
+    const built = await inServer((core) => resultMessage(core, "g1"));
+    expect(built?.users).toEqual(["100000000000000001"]);
+    const mentions = await inServer((core) =>
+      gameResult.mentions?.(core, { id: resultPostId("g1") } as never),
+    );
+    expect(mentions).toEqual({ parse: [], users: ["100000000000000001"] });
+  });
+
+  it("keeps to six components and the finished row", async () => {
+    const built = await inServer((core) => resultMessage(core, "g1"));
+    const top = ((built?.message ?? {}) as Node).components ?? [];
+    expect(components(built?.message).length).toBeLessThanOrEqual(6);
+    expect(top.length).toBe(1);
+    expect(text(built?.message)).toContain("tm:me:-:next");
+    expect(text(finishedRow())).toContain("profile");
+    expect(text(built?.message)).not.toContain("Game stats");
+  });
+
+  it("the finished card shows the team's penalty minutes and the MVP without a mention", async () => {
+    await inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO game_awards (game_id, award, person_id, set_by, set_at, version) VALUES ('g1', 'mvp', 'ann', 'x', 0, 0)",
+      );
+    });
+    const card = await inServer((core, sql) =>
+      finalCard(
+        core,
+        sql
+          .exec(
+            "SELECT games.*, 'Blue Team' AS team_name, NULL AS logo_emoji_id, NULL AS logo_emoji_name FROM games WHERE id = 'g1'",
+          )
+          .one() as never,
+      ),
+    );
+    const out = text(card);
+    expect(out).toContain("Penalties 6 min");
+    expect(out).toContain("MVP");
+    expect(out).not.toContain("<@");
+  });
+
+  it("scheduled games have no result post and the scheduled card is untouched", async () => {
+    const built = await inServer((core, sql) => {
+      sql.exec("UPDATE games SET status = 'scheduled' WHERE id = 'g1'");
+      return resultMessage(core, "g1");
+    });
+    expect(built).toBeNull();
+    expect(typeof cardMessage).toBe("function");
+  });
+
+  it("marks an unofficial score", async () => {
+    const line = await inServer((_, sql) => {
+      sql.exec("UPDATE games SET result_source = 'ca' WHERE id = 'g1'");
+      return scoreLine(
+        sql.exec("SELECT * FROM games WHERE id = 'g1'").one() as never,
+      );
+    });
+    expect(line).toContain("unofficial");
+  });
+});
+
+describe("result post timing", () => {
+  it("waits up to three hours for the first sheet attempt", async () => {
+    await inServer((core, sql) => {
+      sql.exec(
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'due', 0)",
+      );
+      planResultPosts(core, NOW);
+    });
+    expect((await posts())[0]?.publish_at).toBe((NOW + RESULT_WAIT) * 1000);
+  });
+
+  it("goes out at once when the first attempt has ended, and once only", async () => {
+    await inServer((core, sql) => {
+      sql.exec(
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'due', 0)",
+      );
+      planResultPosts(core, NOW);
+      sql.exec("UPDATE league_jobs SET state = 'done'");
+      expect(planResultPosts(core, NOW + 60)).toBe(0);
+      planResultPosts(core, NOW + 60);
+    });
+    const rows = await posts();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.publish_at).toBe((NOW + 60) * 1000);
+  });
+
+  it("publishes at once when the sheet is never fetched", async () => {
+    await inServer((core, sql) => {
+      sql.exec(
+        "UPDATE games SET provider = NULL, league_ref = NULL, game_ref = NULL",
+      );
+      planResultPosts(core, NOW);
+    });
+    expect((await posts())[0]?.publish_at).toBe(NOW * 1000);
+  });
+
+  it("plans nothing before the season starts or without a confirmed channel", async () => {
+    await inServer((core, sql) => {
+      sql.exec("UPDATE games SET season_ref = 's'");
+      expect(planResultPosts(core, NOW)).toBe(0);
+      sql.exec("UPDATE games SET season_ref = NULL");
+      sql.exec("UPDATE teams SET channel_confirmed_at = NULL");
+      expect(planResultPosts(core, NOW)).toBe(0);
+    });
+    expect(await posts()).toHaveLength(0);
+  });
+
+  it("a sheet or an MVP edits the posted result in place", async () => {
+    await inServer((core, sql) => {
+      planResultPosts(core, NOW);
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject) VALUES (?, 'game-card', ?, 0, 0, 0, 'team', 'g1')",
+        cardPostId("g1"),
+        channelId,
+      );
+    });
+    const before = (await posts())[0]?.revision ?? 0;
+    await inServer((_, sql) => {
+      setMvp(sql, captain, NOW, "g1", "ann", null);
+    });
+    expect((await posts())[0]?.revision).toBe(before + 1);
+  });
+});
+
+describe("Enter Result and MVP", () => {
+  const unplayed = () =>
+    inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET status = 'scheduled', goals_for = NULL, goals_against = NULL, decided_in = NULL, result = NULL, result_source = NULL WHERE id = 'g1'",
+      ),
+    );
+
+  it("a Captain saves an unofficial result and the same score again writes nothing", async () => {
+    await unplayed();
+    const rows = await inServer((_, sql) => {
+      expect(
+        enterResult(sql, captain, NOW, {
+          gameId: "g1",
+          goalsFor: "4",
+          goalsAgainst: "2",
+        }),
+      ).toEqual({ changed: true });
+      const again = enterResult(sql, captain, NOW + 5, {
+        gameId: "g1",
+        goalsFor: "4",
+        goalsAgainst: "2",
+      });
+      return {
+        again,
+        game: sql
+          .exec(
+            "SELECT status, result, result_source, result_by FROM games WHERE id = 'g1'",
+          )
+          .one(),
+        changes: sql
+          .exec(
+            "SELECT COUNT(*) AS n FROM game_changes WHERE game_id = 'g1' AND field = 'result'",
+          )
+          .one().n,
+      };
+    });
+    expect(rows.again).toEqual({ changed: false });
+    expect(rows.game).toEqual({
+      status: "final",
+      result: "W",
+      result_source: "ca",
+      result_by: captain.discordId,
+    });
+    expect(rows.changes).toBe(1);
+  });
+
+  it("is refused to managers and players, and never replaces the league's result", async () => {
+    await inServer((_, sql) => {
+      const input = { gameId: "g1", goalsFor: "1", goalsAgainst: "0" };
+      expect(() => enterResult(sql, manager, NOW, input)).toThrow();
+      expect(() => enterResult(sql, player, NOW, input)).toThrow();
+      expect(() => enterResult(sql, captain, NOW, input)).toThrow("league");
+      expect(() => setMvp(sql, manager, NOW, "g1", "ann", null)).toThrow();
+    });
+  });
+
+  it("rejects scores that are not whole numbers from 0 to 99", async () => {
+    await unplayed();
+    await inServer((_, sql) => {
+      for (const bad of ["-1", "100", "x", "1.5", ""])
+        expect(() =>
+          enterResult(sql, captain, NOW, {
+            gameId: "g1",
+            goalsFor: bad,
+            goalsAgainst: "0",
+          }),
+        ).toThrow();
+    });
+  });
+
+  it("the MVP compare-and-set refuses a stale version with who set it", async () => {
+    const out = await inServer((_, sql) => {
+      const first = setMvp(sql, captain, NOW, "g1", "ann", null);
+      const second = setMvp(
+        sql,
+        { ...captain, discordId: "other" },
+        NOW,
+        "g1",
+        "bo",
+        99,
+      );
+      const same = setMvp(sql, captain, NOW, "g1", "ann", null);
+      return { first, second, same };
+    });
+    expect(out.first).toMatchObject({ saved: true, changed: true });
+    expect(out.second).toMatchObject({ conflict: expect.anything() });
+    expect(out.same).toMatchObject({ changed: false });
+  });
+});

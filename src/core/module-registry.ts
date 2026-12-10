@@ -244,7 +244,13 @@ const CALLS: Record<string, Owner> = {
 const POSTS: Record<string, Owner> = {
   ...owned("sharpening", ["session", "panel"]),
   ...owned("stick-puck", ["sp-week"]),
-  ...owned("team", ["game-card", "league-alert", "ca-alert", "ca-status"]),
+  ...owned("team", [
+    "game-card",
+    "game-result",
+    "league-alert",
+    "ca-alert",
+    "ca-status",
+  ]),
 };
 
 /** Every entry point, by kind. */

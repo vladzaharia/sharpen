@@ -567,6 +567,13 @@ function setMvp(
       caller.discordId,
       now,
     );
+  // The result post and the finished card name the MVP: both edit in place.
+  if (!same)
+    sql.exec(
+      "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id IN (?, ?)",
+      `game:${game.id}:result`,
+      `game:${game.id}:card`,
+    );
   const after = awardOf(sql, game.id);
   return {
     saved: true,
