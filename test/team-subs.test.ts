@@ -14,6 +14,7 @@ import { ensureRoster, overMaximum } from "../src/team/roster";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { saveGameSettings } from "../src/team/settings";
 import {
+  acceptedSpot,
   advanceAsks,
   askStatus,
   nextAskWake,
@@ -1056,6 +1057,53 @@ describe("sub asks", () => {
         { state: "subbing" },
       );
       expect(seated(sql, gameId).has("s3")).toBe(true);
+    });
+  });
+
+  it("acceptedSpot names the seat a sub accepted, and nothing for anyone else", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const wing = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", position: "W", mode: "all", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      replyAsk(sql, wing.id, "s1", "accept", now + 1, QUIET);
+      replyAsk(sql, wing.id, "s2", "decline", now + 2, QUIET);
+      expect(acceptedSpot(sql, gameId, "s1")).toEqual({
+        kind: "skater",
+        position: "W",
+      });
+      expect(acceptedSpot(sql, gameId, "s2")).toBeNull();
+      expect(acceptedSpot(sql, gameId, "p1")).toBeNull();
+      expect(acceptedSpot(sql, "other-game", "s1")).toBeNull();
+    });
+    const fresh = await server();
+    await fresh.inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const any = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s3", "g1"] },
+        now,
+        QUIET,
+      );
+      const until = people(sql, any.id).s3?.until ?? 0;
+      advanceAsks(sql, until, QUIET);
+      expect(people(sql, any.id).s3?.state).toBe("expired");
+      expect(acceptedSpot(sql, gameId, "s3")).toBeNull();
+      expect(replyAsk(sql, any.id, "s3", "accept", until + 1, QUIET)).toEqual({
+        state: "subbing",
+      });
+      expect(acceptedSpot(sql, gameId, "s3")).toEqual({
+        kind: "skater",
+        position: null,
+      });
     });
   });
 

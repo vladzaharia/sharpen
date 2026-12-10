@@ -218,6 +218,7 @@ export async function profileRoute(
   }
   const paths = [
     "/api/profile",
+    "/api/person-phone",
     "/api/sharpening-events",
     "/api/event-roster",
     "/api/profiles",
@@ -229,6 +230,7 @@ export async function profileRoute(
     "/api/team/team",
     "/api/team/discipline",
     "/api/team/league",
+    "/api/team/rink",
     "/api/team/season",
     "/api/team/players",
     "/api/profile-action",
@@ -376,6 +378,11 @@ export async function profileRoute(
           guildId,
         });
       }
+      if (url.pathname === "/api/team/rink") {
+        const view = await workshop.teamRink(auth.actor, team ?? "");
+        if (!view) return jsonError("Only a manager can see this.", 403);
+        return Response.json({ ...view, csrf: auth.csrf, guildId });
+      }
       if (url.pathname === "/api/team/season") {
         const view = await workshop.teamSeason(
           auth.actor,
@@ -494,12 +501,28 @@ export async function profileRoute(
         guildId,
         server: auth.actor.server,
       });
+    // A manager reaches people only while Teams is on, since the phone number is a Teams field.
+    const managesPeople = async () =>
+      (await workshop.accessTiers(auth.actor)).manager &&
+      (await workshop.teamRefusal()) === null;
+    // Managers and administrators read a person's number to edit it; anyone else gets none.
+    if (url.pathname === "/api/person-phone") {
+      const read = await workshop.personPhone(
+        auth.actor,
+        url.searchParams.get("person") ?? "",
+      );
+      return Response.json(
+        read ? { ...read, edit: true } : { phone: null, edit: false },
+      );
+    }
     if (url.pathname === "/api/profile") {
+      // A manager opens a person by id to fill in their phone number; the server trims what they read.
       if (
         !operator &&
         (url.searchParams.get("code") ||
           (url.searchParams.get("id") &&
-            url.searchParams.get("id") !== auth.actor.id))
+            url.searchParams.get("id") !== auth.actor.id &&
+            !(await managesPeople())))
       )
         return jsonError("Operator access required.", 403);
       const profile = await workshop.profile(
@@ -545,6 +568,10 @@ export async function profileRoute(
     if (url.pathname === "/api/teams") {
       if (!(await workshop.accessTiers(auth.actor)).manager)
         return jsonError("Only a manager can see this.", 403);
+    } else if (url.pathname === "/api/profiles") {
+      // The people list is a manager's too, to open a person for their phone number.
+      if (!operator && !(await managesPeople()))
+        return jsonError("Operator access required.", 403);
     } else if (!operator) return jsonError("Operator access required.", 403);
     if (url.pathname === "/api/event-roster")
       return Response.json(
@@ -766,6 +793,11 @@ export async function profileRoute(
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);
   }
+  if (url.pathname === "/api/team/rink") {
+    const outcome = await workshop.teamRinkSet(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error);
+    return Response.json(outcome.result);
+  }
   if (url.pathname === "/api/gameday/action") {
     const outcome = await workshop.submitGameday(auth.actor, payload);
     if ("error" in outcome)
@@ -785,6 +817,15 @@ export async function profileRoute(
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/profile-action") {
+    if (payload.action === "phone-save") {
+      const outcome = await workshop.savePlayerPhone(auth.actor, {
+        requestId: String(payload.requestId ?? ""),
+        personId: String(payload.personId ?? ""),
+        phone: String(payload.phone ?? ""),
+      });
+      if ("error" in outcome) throw new InputError(outcome.error);
+      return Response.json(outcome.result);
+    }
     // Managers own team setup and links, so they need no operator role for them.
     const linking = /^team-(link|suggestion|logo|save|delete)/.test(
       String(payload.action),

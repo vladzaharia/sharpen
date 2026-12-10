@@ -10,7 +10,9 @@ import terms from "../web/terms.html?raw";
 import { expectLogs, outbound } from "./setup";
 
 const origin = "https://sharpen.example";
-const footerText = "Sharpen is operated by Polaris Key LLC.";
+const operator = "Operated by Polaris Key LLC";
+const footerOf = (html: string) =>
+  html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
 
 describe("static and access pages", () => {
   it("serves the not-found page in the brand with one link home", async () => {
@@ -24,7 +26,8 @@ describe("static and access pages", () => {
     expect(main.match(/<a /g)).toHaveLength(1);
     expect(main).toContain('href="/"');
     expect(html).toContain('class="site-top"');
-    expect(html).toContain(footerText);
+    expect(footerOf(html)).toContain('href="/terms"');
+    expect(footerOf(html).toLowerCase()).not.toContain("operated by");
   });
   it("serves a generic error page that names what happened", async () => {
     const response = errorPage();
@@ -59,9 +62,17 @@ describe("static and access pages", () => {
     for (const html of [terms, privacy, bot, emojis, signIn]) {
       expect(html).toContain('<header class="site-top">');
       expect(html).toContain('href="/"><img src="/brand/four-reverse.svg"');
-      expect(html).toContain(footerText);
-      expect(html).toContain('href="mailto:support@sharpen.here"');
+      const footer = footerOf(html);
+      expect(footer).toContain('href="/terms"');
+      expect(footer).toContain('href="/privacy"');
+      expect(footer).toContain('href="mailto:support@sharpen.here"');
+      expect(footer.toLowerCase()).not.toContain("operated by");
+      expect(footer).not.toContain("<p>");
+      expect(footer).not.toContain("site-lockup");
+      expect(html.match(/class="site-lockup"/g)).toHaveLength(1);
     }
+    expect(terms).toContain(operator);
+    expect(privacy).toContain(operator);
     expect(signIn).toContain("button--discord");
   });
   it("adds no colour or font of its own to the shared styles", () => {

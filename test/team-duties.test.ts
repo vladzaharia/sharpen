@@ -15,17 +15,18 @@ import {
   DUTIES,
   DUTY_RETRY,
   type Duty,
+  dutiesOf,
   dutiesOn,
   dutyNoticeId,
-  dutyOf,
   dutyOptIns,
   gameDuties,
+  saveDefaultDuties,
   saveDutiesOn,
   saveDutyOptIns,
   setDuty,
   settleDuties,
 } from "../src/team/duties";
-import { deleteGame, type Who } from "../src/team/games";
+import { deleteGame, removeTeamGames, type Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { noticeReady, planNotices } from "../src/team/nudges";
 import type { Rank } from "../src/team/ranks";
@@ -215,6 +216,55 @@ describe("duties", () => {
     });
   });
 
+  it("a team with every duty off stays off when the default has duties", async () => {
+    await seed(["beer"]);
+    await inServer(({ sql }) => {
+      saveDefaultDuties(sql, ["pucks", "water"]);
+      saveDutiesOn(sql, "blue", []);
+      expect(dutiesOn(sql, "blue")).toEqual([]);
+      expect(dutiesOn(sql, "*")).toEqual(["pucks", "water"]);
+    });
+  });
+
+  it("a deleted team leaves no duty setting for a team made again under its id", async () => {
+    await seed(["beer"]);
+    await inServer(({ sql }) => {
+      saveDefaultDuties(sql, ["pucks"]);
+      saveDutiesOn(sql, "blue", []);
+      sql.exec("UPDATE games SET status = 'final' WHERE team_id = 'blue'");
+      removeTeamGames(sql, "blue");
+      sql.exec("DELETE FROM teams WHERE id = 'blue'");
+      sql.exec("INSERT INTO teams (id, name) VALUES ('blue', 'Blue Team')");
+      expect(dutiesOn(sql, "blue")).toEqual(["pucks"]);
+      expect(
+        sql.exec("SELECT 1 FROM duty_optins WHERE team_id = 'blue'").toArray(),
+      ).toEqual([]);
+    });
+  });
+
+  it("removing a team's last duty leaves it with none", async () => {
+    await seed(["beer"]);
+    await inServer(({ sql }) => {
+      saveDefaultDuties(sql, ["pucks", "water"]);
+      saveDutiesOn(sql, "blue", ["beer"]);
+      saveDefaultDuties(sql, ["pucks", "water", "beer"]);
+      saveDefaultDuties(sql, ["pucks", "water"]);
+      expect(dutiesOn(sql, "blue")).toEqual([]);
+    });
+  });
+
+  it("a team with no setting of its own follows the default", async () => {
+    await seed(["beer"]);
+    await inServer(({ sql }) => {
+      sql.exec("DELETE FROM team_duties");
+      sql.exec("DELETE FROM team_duty_own");
+      saveDefaultDuties(sql, ["pucks"]);
+      expect(dutiesOn(sql, "blue")).toEqual(["pucks"]);
+      saveDefaultDuties(sql, ["pucks", "water"]);
+      expect(dutiesOn(sql, "blue")).toEqual(["pucks", "water"]);
+    });
+  });
+
   it("rotation skips Out and waitlisted", async () => {
     await seed();
     await inServer(({ sql }) => {
@@ -284,10 +334,10 @@ describe("duties", () => {
       for (const id of ["ann", "bob", "cy"]) say(sql, id, "in");
       // Ties on turns go to the name.
       expect(holder(sql)).toBe("ann");
-      expect(dutyOf(sql, "g1", "ann")).toBe("beer");
+      expect(dutiesOf(sql, "g1", "ann")).toEqual(["beer"]);
       cantDoIt(sql, "ann", "g1", "beer", NOW + 60);
       expect(holder(sql)).toBe("bob");
-      expect(dutyOf(sql, "g1", "ann")).toBeNull();
+      expect(dutiesOf(sql, "g1", "ann")).toEqual([]);
       // The game is played: only bob's turn counts, so ann is first again for the next game.
       sql.exec("UPDATE games SET status = 'final' WHERE id = 'g1'");
       addGame(sql, "g2", at("2026-12-13", "20:00"));

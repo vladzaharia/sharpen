@@ -104,6 +104,9 @@ export const FIELD_LABELS = {
   groups: "Also post",
   postDay: "Post day",
   postHour: "Post time",
+  maxSkaters: "Skater maximum",
+  maxGoalies: "Goalie maximum",
+  dutiesOn: "Duties",
   ...OFFER_SETTING_LABELS,
 } as const;
 /** League fetch scope choices, in words. */
@@ -590,21 +593,39 @@ export const DUTY_NAMES = {
 export const WAITLIST = "Waitlist";
 export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
+export const SUB_LIST = "Sub list";
+export const SPOT_TAKEN = "Spot taken";
+/** What a sub-ask DM edits to once its ask is over. */
+export const SUB_ASK_ENDED = {
+  filled: SPOT_TAKEN,
+  stopped: "Ask stopped",
+  ended: "Ask expired",
+} as const;
+/** A tap on an ask that is gone or was never the person's. */
+export const SUB_ASK_GONE = "Ask closed";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
-export const PHONE_WHO = "Only your Captains and Alternates see it.";
+export const PHONE_WHO = "Your Captains, Alternates and managers see it.";
+export const PHONE_WHO_THEIRS =
+  "Their Captains, Alternates and managers see it.";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+/** The rink schedule link: the refusal when the server has no rink area, the one that asks for a fresh look-up, an archived team and a rink team another team holds. */
+export const RINK_UNAVAILABLE = "Rink schedules are not available.";
+export const RINK_LOOK_AGAIN = "Look the team up again.";
+export const RINK_TEAM_ARCHIVED = "This team is archived.";
+export const rinkTaken = (name: string) => `${name} belongs to another team.`;
 export const NO_GOALIE = "No goalie";
 export const MY_STATS = "My stats";
 export const PLAYER_STATS = "Player stats";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";
+export const NO_SHOW = "No-show";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";
@@ -635,3 +656,4 @@ export function issueWords(
     return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
   return null;
 }
+export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";

@@ -4,7 +4,7 @@ import type { Env } from "../env";
 import { budgetValue, MIN_GAP_MS } from "../team/league/feed";
 import { allowed, parseRobots, ROBOTS_AGENT } from "../team/league/robots";
 import { sha256Hex } from "../team/league/util";
-import { ADAPTERS, planPack } from "./adapters";
+import { adapterOf, packHosts, planPack } from "./adapters";
 import { fetchSource } from "./fetch";
 import { createGamesJob, type FeedJob } from "./jobs/daysmart-games";
 import { packOf, rinkKinds, rinkSource } from "./packs/index";
@@ -43,9 +43,16 @@ const DEFAULT_BUDGET = RINK_DEFAULT_BUDGET;
 const CURSOR_TTL_MS = HOUR;
 const WINDOW_WEEKS = 8;
 
+/** The adapter a stored or planned id names; throws on an id no system has. */
+const adapterFor = (id: string) => {
+  const adapter = adapterOf(id);
+  if (!adapter) throw new Error(`unknown adapter ${id}`);
+  return adapter;
+};
+
 /** How long a source waits before it is asked again, from its adapter. */
 const refreshOf = (source: SourceConfig) => {
-  const adapter = ADAPTERS[source.adapter];
+  const adapter = adapterFor(source.adapter);
   return adapter.reportsSpots
     ? adapter.refreshMs.spots
     : adapter.refreshMs.plain;
@@ -399,7 +406,7 @@ export class RinkFeed extends DurableObject<Env> {
       const pages = cursor.pages ?? 0;
       if (
         now - (cursor.startedAt ?? 0) <= CURSOR_TTL_MS &&
-        Object.hasOwn(ADAPTERS, cursor.request.adapter) &&
+        adapterOf(cursor.request.adapter) !== undefined &&
         cursor.rinkIds.every((id) => pack.rinks.some((r) => r.id === id)) &&
         (pages === 0 ||
           this.kv.get(`cpage:${cursor.request.key}:${pages - 1}`) !== undefined)
@@ -422,7 +429,7 @@ export class RinkFeed extends DurableObject<Env> {
     return [...sessions, ...this.jobs.flatMap((job) => job.due(pack, now))];
   }
 
-  /** Whether a request may go out now: its host is the adapter's, and robots.txt for it is read and allows it. "stop" after a robots.txt read; "skip" after a refusal. */
+  /** Whether a request may go out now: its host is one of its rinks' hosts and ends with the adapter's domain, and robots.txt for it is read and allows it. "stop" after a robots.txt read; "skip" after a refusal. */
   private async gate(
     pack: Pack,
     request: SourceRequest,
@@ -430,7 +437,12 @@ export class RinkFeed extends DurableObject<Env> {
     now: number,
   ): Promise<"go" | "skip" | "stop"> {
     const url = new URL(request.url);
-    if (!ADAPTERS[request.adapter].hosts.includes(url.host)) {
+    const adapter = adapterFor(request.adapter);
+    const known = packHosts(pack).get(adapter.id)?.has(url.host);
+    const domain = adapter.domains.some(
+      (d) => url.host === d || url.host.endsWith(`.${d}`),
+    );
+    if (!known || !domain) {
       this.failRequest(pack, request, "host", undefined, now);
       return "skip";
     }
@@ -592,7 +604,7 @@ export class RinkFeed extends DurableObject<Env> {
         return;
       }
       const rinks = pack.rinks.filter((r) => cursor.rinkIds.includes(r.id));
-      const adapter = ADAPTERS[cursor.request.adapter];
+      const adapter = adapterFor(cursor.request.adapter);
       const next = adapter.next?.(cursor.request, result.body) ?? null;
       if (next) {
         if (held + 1 >= (adapter.maxPages ?? 1))
@@ -717,8 +729,8 @@ export class RinkFeed extends DurableObject<Env> {
       const rink = pack.rinks.find((r) => r.id === pair.rinkId);
       const source = rink && rinkSource(rink, pair.kind);
       const floor =
-        source && ADAPTERS[source.adapter].reportsSpots
-          ? ADAPTERS[source.adapter].refreshMs.spots
+        source && adapterFor(source.adapter).reportsSpots
+          ? adapterFor(source.adapter).refreshMs.spots
           : 0;
       const wait = Math.max(
         retryAfterMs ?? 0,

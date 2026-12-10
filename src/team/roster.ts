@@ -971,6 +971,30 @@ export function publishedSpot(
   );
 }
 
+/** `publishedSpot` for several games from one read: games with no lineup out are left out of the map. */
+export function publishedSpots(
+  sql: Sql,
+  gameIds: readonly string[],
+  personId: string,
+): Map<string, Spot> {
+  const spots = new Map<string, Spot>();
+  if (gameIds.length === 0) return spots;
+  for (const row of sql
+    .exec<{ game_id: string; published_slots: string | null }>(
+      `SELECT game_id, published_slots FROM rosters WHERE state = 'published' AND game_id IN (${gameIds.map(() => "?").join(",")})`,
+      ...gameIds,
+    )
+    .toArray())
+    if (row.published_slots)
+      spots.set(
+        row.game_id,
+        publishedFilled(row.published_slots).find(
+          (s) => s.personId === personId,
+        ) ?? null,
+      );
+  return spots;
+}
+
 /** A change to a published lineup that nobody has dealt with: a rostered player went Out, or a player went In after it came out. */
 export type LateChange = {
   kind: "late-out" | "late-in";
