@@ -99,6 +99,7 @@ const pick = (
     rinkId: "kraken",
     key: sessionKey(session),
     going,
+    as: "skater",
     ...over,
   });
 
@@ -177,13 +178,13 @@ describe("icePick", () => {
   it("picks, then unpicks, and returns the session's going list", async () => {
     const key = sessionKey(drop());
     expect(await pick(MAYA, drop(), true)).toEqual({
-      result: { going: [MAYA], mine: true },
+      result: { going: [MAYA], goalies: [], mine: true, as: "skater" },
     });
     expect(await pick(THEO, drop(), true)).toEqual({
-      result: { going: [MAYA, THEO], mine: true },
+      result: { going: [MAYA, THEO], goalies: [], mine: true, as: "skater" },
     });
     expect(await pick(MAYA, drop(), false)).toEqual({
-      result: { going: [THEO], mine: false },
+      result: { going: [THEO], goalies: [], mine: false, as: null },
     });
     expect(await rows()).toEqual([{ session_key: key, user_id: THEO }]);
   });
@@ -235,7 +236,7 @@ describe("icePick", () => {
     const other = dropInWeek("kraken", 0).sessions[1] as Session;
     await workshop().handle(press(PICK, THEO, [sessionKey(other)]));
     expect(await pick(MAYA, other, true)).toEqual({
-      result: { going: [THEO, MAYA], mine: true },
+      result: { going: [THEO, MAYA], goalies: [], mine: true, as: "skater" },
     });
     const times = await runInDurableObject(workshop(), async (instance) => {
       const { iceTimes } = await import("../src/stick-puck/ice-times");
@@ -309,7 +310,7 @@ describe("icePick", () => {
       setModule(state.storage, "sharpening", false, "test", 0);
     });
     expect(await pick(MAYA, drop(), true)).toEqual({
-      result: { going: [MAYA], mine: true },
+      result: { going: [MAYA], goalies: [], mine: true, as: "skater" },
     });
   });
 

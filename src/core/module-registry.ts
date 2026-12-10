@@ -289,6 +289,7 @@ const INTERACTIONS: Record<string, Owner> = {
     "sp:dropin",
     "sp:dropin-day",
     "sp:dropin-pick",
+    "sp:dropin-goalie",
   ]),
   ...owned("team", [
     "/team",
@@ -466,6 +467,7 @@ const CALLS: Record<string, Owner> = {
     "gamedayGame",
     "gamedayHome",
     "gamedayPlayers",
+    "gamedayDiscipline",
     "gamedayDuties",
     "gamedaySubs",
     "player",

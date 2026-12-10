@@ -89,4 +89,14 @@ export const STICK_PUCK_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "sp-0004-going-role",
+    run(sql) {
+      const has = sql
+        .exec<{ name: string }>("PRAGMA table_info(sp_going)")
+        .toArray()
+        .some((row) => row.name === "role");
+      if (!has) sql.exec("ALTER TABLE sp_going ADD COLUMN role TEXT");
+    },
+  },
 ];
