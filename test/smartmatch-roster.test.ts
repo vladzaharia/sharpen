@@ -699,6 +699,89 @@ describe("a game takes the method", () => {
       expect(stagedChanges(after)).toBeGreaterThan(0);
     });
 
+    it("a seat held by an accepted sub stays theirs, and what players were told is unchanged", async () => {
+      await seed();
+      const g = await game();
+      await team(g);
+      const [sub] = (await roster3(W)) as [string];
+      const ask = `ask${++games}`;
+      await inServer((sql) => {
+        sql.exec(
+          "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES (?, ?, 'skater', 'W', 'all', 'filled', 'cap', 0)",
+          ask,
+          g,
+        );
+        sql.exec(
+          "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES (?, ?, 0, 'accepted')",
+          ask,
+          sub,
+        );
+      });
+      await reply(g, sub, "in");
+      const drafted = (await roster(g))?.slots.find((x) => x.personId === sub);
+      const seat = drafted?.slot === "L2W2" ? "L1C" : "L2W2";
+      const was = grid(await roster(g))[seat] as string;
+      expect(was).toBeTruthy();
+      // The sub takes the seat by a Captain's move, whichever place the draft gave them.
+      await inServer((sql) => {
+        const spot = readRoster(sql, g)?.slots.find((x) => x.personId === sub);
+        sql.exec(
+          "UPDATE roster_slots SET person_id = NULL WHERE game_id = ? AND slot IN (?, ?)",
+          g,
+          seat,
+          spot?.slot ?? seat,
+        );
+        if (spot)
+          sql.exec(
+            "UPDATE roster_slots SET person_id = ? WHERE game_id = ? AND slot = ?",
+            was,
+            g,
+            spot.slot,
+          );
+        sql.exec(
+          "UPDATE roster_slots SET person_id = ?, locked = 1, source = 'ca' WHERE game_id = ? AND slot = ?",
+          sub,
+          g,
+          seat,
+        );
+        const r = readRoster(sql, g) as Roster;
+        publishRoster(sql, g, "cap", r.revision, nowSeconds());
+      });
+      const before = (await roster(g)) as Roster;
+      expect(before.state).toBe("published");
+      await ok(setMethod(skater, "traditional", g));
+      const after = (await roster(g)) as Roster;
+      expect(grid(after)[seat]).toBe(sub);
+      expect(after.slots.find((x) => x.slot === seat)?.locked).toBe(true);
+      expect(after.state).toBe("published");
+      expect(after.publishedSlots).toEqual(before.publishedSlots);
+      expect(after.publishedOut).toEqual(before.publishedOut);
+      expect(dressed(after)).toContain(sub);
+    });
+
+    it("a seat vacated by an Out is built again as in a draft, and what players were told is unchanged", async () => {
+      const g = await published();
+      const before = (await roster(g)) as Roster;
+      const left = grid(before).L1C as string;
+      await reply(g, left, "out");
+      const vacated = (await roster(g)) as Roster;
+      expect(vacated.slots.find((x) => x.slot === "L1C")).toMatchObject({
+        personId: null,
+        vacatedBy: left,
+      });
+      await ok(setMethod(skater, "traditional", g));
+      const after = (await roster(g)) as Roster;
+      expect(after.state).toBe("published");
+      expect(after.publishedSlots).toEqual(before.publishedSlots);
+      expect(after.publishedOut).toEqual(before.publishedOut);
+      expect(dressed(after)).not.toContain(left);
+      expect(await generatorOf(g)).toBe("traditional-1");
+      expect(after.slots.filter((x) => x.vacatedBy === left)).toEqual([]);
+      expect(
+        after.slots.filter((x) => x.slot.startsWith("L") && !x.personId),
+      ).toEqual([]);
+    });
+
     it("a game that has started changes nothing", async () => {
       const g = await published();
       await inServer((sql) =>
