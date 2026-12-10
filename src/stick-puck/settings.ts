@@ -157,6 +157,19 @@ export function spSettings(sql: Pick<SqlStorage, "exec">): SpSettings {
   };
 }
 
+/** When what is followed last changed, and when the feed was last told since; null before either. */
+export function followTimes(sql: Pick<SqlStorage, "exec">): {
+  changedAt: number | null;
+  syncedAt: number | null;
+} {
+  const row = sql
+    .exec<{ changed: number | null; synced: number | null }>(
+      "SELECT follow_changed_at AS changed, follow_synced_at AS synced FROM sp_settings WHERE id = 1",
+    )
+    .toArray()[0];
+  return { changedAt: row?.changed ?? null, syncedAt: row?.synced ?? null };
+}
+
 /** The names kept beside the named keys that are on, by key. */
 export function spGroupNames(
   sql: Pick<SqlStorage, "exec">,
@@ -259,13 +272,18 @@ export function saveSpSettings(
     throw new InputError("Choose Thursday through Monday.", "postDay");
   if (patch.postHour !== undefined && !SP_HOURS.includes(patch.postHour))
     throw new InputError("Choose a time from 6 AM to 11 PM.", "postHour");
+  // Only a save that changes what is followed counts as a follow change; a repeated save leaves the time alone.
+  const followChanged =
+    area !== current.area ||
+    JSON.stringify(follow) !== JSON.stringify(current.follow);
   sql.exec(
-    `INSERT INTO sp_settings (id, area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys, follow, updated_by, updated_at)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO sp_settings (id, area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys, follow, updated_by, updated_at, follow_changed_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET area = excluded.area, channel_id = excluded.channel_id,
        drop_in_channel_id = excluded.drop_in_channel_id,
        post_day = excluded.post_day, post_hour = excluded.post_hour, group_keys = excluded.group_keys, follow = excluded.follow,
-       updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+       updated_by = excluded.updated_by, updated_at = excluded.updated_at,
+       follow_changed_at = COALESCE(excluded.follow_changed_at, sp_settings.follow_changed_at)`,
     next.area,
     next.channelId,
     next.dropInChannelId,
@@ -275,6 +293,7 @@ export function saveSpSettings(
     JSON.stringify(next.follow),
     actorId,
     now,
+    followChanged ? now : null,
   );
   return next;
 }

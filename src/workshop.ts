@@ -294,6 +294,7 @@ import {
 } from "./settings";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import { icePick as pickIce } from "./stick-puck/going";
+import { withdrawInterest } from "./stick-puck/tick";
 import type { SessionKind } from "./stick-puck/types";
 import {
   caThreadNote,
@@ -1394,7 +1395,10 @@ export class Workshop extends DurableObject<Env> {
         fetch: String(this.env.LEAGUE_FETCH ?? "full"),
         feed: (provider) => this.env.LEAGUE_FEEDS.getByName(provider),
       },
-      rinks: { feed: (pack) => this.env.RINK_FEEDS.getByName(pack) },
+      rinks: {
+        serverId: this.serverIdOrNull() ?? "",
+        feed: (pack) => this.env.RINK_FEEDS.getByName(pack),
+      },
     };
   }
   /** The League page (design 8.3): managers only; the feed's counts are read here, before the synchronous part. */
@@ -2353,6 +2357,8 @@ export class Workshop extends DurableObject<Env> {
                   rank: who.rank,
                   manager: who.access.manager,
                   personId,
+                  guildId: this.ctx.storage.kv.get<string>("guild-id"),
+                  guildName: this.serverBrand()?.name,
                 },
                 Math.floor(Date.now() / 1000),
                 requestId,
@@ -6971,7 +6977,12 @@ export class Workshop extends DurableObject<Env> {
             payload.personId,
             payload.phone,
             Math.floor(Date.now() / 1000),
-            { roles: settings, manager: true },
+            {
+              roles: settings,
+              manager: true,
+              guildId: this.ctx.storage.kv.get<string>("guild-id"),
+              guildName: this.serverBrand()?.name,
+            },
           );
           // The number is never kept in the ledger: a replay compares a digest of it.
           return { personId: payload.personId, digest, saved: true as const };
@@ -6979,6 +6990,8 @@ export class Workshop extends DurableObject<Env> {
       );
       if (stored.personId !== payload.personId || stored.digest !== digest)
         return { error: REQUEST_OUT_OF_DATE };
+      // The notice that tells the person goes out now, not at the next unrelated alarm.
+      await this.schedule();
       return { result: { saved: true } };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };
@@ -8705,6 +8718,8 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   private async afterModuleSwitch(guildId: string) {
+    if (!this.enabledModules().has("stick-puck"))
+      await withdrawInterest(this.leagueCore()).catch(() => {});
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
     await this.tellRinks();

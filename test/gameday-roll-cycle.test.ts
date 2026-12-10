@@ -27,7 +27,7 @@ import {
   SETTLE_MS,
   submitOp,
 } from "../web/apps/gameday/ops";
-import { createQueue } from "../web/apps/queue-controller";
+import { createQueue, POST_TIMEOUT } from "../web/apps/queue-controller";
 import { memoryStore, type Op, type QueueStore } from "../web/apps/queue-store";
 import { guildId, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -862,8 +862,9 @@ describe("a held mark", () => {
       },
       online: () => online,
       now: () => 5000,
-      setTimer: () => {
-        timers += 1;
+      // Only retry timers count, not the one that bounds each post.
+      setTimer: (_run, ms) => {
+        if (ms !== POST_TIMEOUT) timers += 1;
         return timers;
       },
       clearTimer: () => {},
