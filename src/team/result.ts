@@ -599,7 +599,7 @@ export function planResultPosts(core: Core, now: number): number {
     }
     // A team that had nowhere to post and has one again gets its stopped result post back.
     sql.exec(
-      "UPDATE posts SET active = 1, channel_id = ?, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL AND attempts = 0",
+      "UPDATE posts SET active = 1, channel_id = ?, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL",
       row.channel_id,
       resultPostId(row.id),
     );

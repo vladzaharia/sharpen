@@ -226,6 +226,7 @@ describe("result post", () => {
       profiles.finishMemberPass(true);
     });
     expect(await mentioned()).toEqual([]);
+    // A dashboard action from an old web session does not bring them back.
     await inServer((_, sql) => {
       new Profiles(sql).ensure({
         id: "100000000000000001",
@@ -233,6 +234,12 @@ describe("result post", () => {
         roles: [],
         permissions: "0",
       });
+    });
+    expect(await mentioned()).toEqual([]);
+    await inServer((_, sql) => {
+      new Profiles(sql).importMembers([
+        { user: { id: "100000000000000001", username: "Ann" }, roles: [] },
+      ]);
     });
     expect(await mentioned()).toEqual(["100000000000000001"]);
   });
@@ -436,6 +443,10 @@ describe("result post through the alarm", () => {
       );
     });
     await alarm();
+    // An earlier failed attempt leaves the retired post revivable too.
+    await inServer((_, sql) =>
+      sql.exec("UPDATE posts SET attempts = 2 WHERE id = 'game:g1:result'"),
+    );
     expect(await state()).toMatchObject({ active: 0, message_id: null });
     expect(resultCalls()).toEqual([]);
     // The league makes it final again.

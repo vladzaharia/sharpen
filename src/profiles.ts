@@ -209,7 +209,7 @@ export class Profiles {
 
   ensure(actor: Actor) {
     this.sql.exec(
-      "INSERT INTO members(id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, left_at=NULL",
+      "INSERT INTO members(id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",
       actor.id,
       actor.name,
     );
@@ -252,6 +252,11 @@ export class Profiles {
         avatar: avatarHash(member.user.avatar),
         permissions: "0",
       });
+      // Listed by the server: present again.
+      this.sql.exec(
+        "UPDATE members SET left_at = NULL WHERE id = ?",
+        member.user.id,
+      );
       this.sql.exec(
         "INSERT OR IGNORE INTO member_sync_seen(discord_id) VALUES (?)",
         member.user.id,
