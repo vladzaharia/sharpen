@@ -696,19 +696,21 @@ function cantDoIt(context: TeamContext) {
     if ("error" in checked) return checked.error;
     const { game, seat } = checked;
     const arg = context.target.arg ?? "";
+    // The card edits to what became of the duty, so no live button is left; a repeat shows the current state.
+    const edit = (title: string) => ({
+      type: 7,
+      data: privateMessage(
+        richMessage(title, [`${gameName(game)} · ${WHEN(game)}`], dmRows()),
+      ).data,
+    });
     try {
       passDuty(sql, game.id, seat.personId, arg, now);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return refuse(error.message);
+      return edit(error.message.replace(/\.$/, ""));
     }
-    const duty = DUTY_NAMES[arg.split(".")[0] as keyof typeof DUTY_NAMES];
-    return privateMessage(
-      richMessage(
-        `${duty} duty handed on`,
-        [`${gameName(game)} · ${WHEN(game)}`],
-        dmRows(),
-      ),
+    return edit(
+      `${DUTY_NAMES[arg.split(".")[0] as keyof typeof DUTY_NAMES]} duty handed on`,
     );
   });
 }

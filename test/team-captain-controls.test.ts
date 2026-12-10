@@ -270,6 +270,25 @@ describe("captain controls", () => {
     await inServer((sql) => expect(duties(sql)).toEqual(["pucks:p1"]));
   });
 
+  it("Can't do it from the game card edits the card in place, first tap and second", async () => {
+    await seed(3);
+    await inServer((sql) => {
+      saveDutiesOn(sql, "t1", ["pucks"]);
+      for (let n = 1; n <= 3; n++) sayIn(sql, n);
+      setDuty(sql, captainWho, "g1", "pucks", "p1", nowSeconds());
+    });
+    const v = await inServer((sql) => dutyVersion(sql, "g1", "pucks"));
+    const id = `tm:game:g1:cant-do-it:pucks.${v}`;
+    const first = await click(id, memberOf(1));
+    expect((first as { type: number }).type).toBe(7);
+    expect(text(first)).toContain("duty handed on");
+    expect(JSON.stringify(first)).not.toContain("cant-do-it");
+    const second = await click(id, memberOf(1));
+    expect((second as { type: number }).type).toBe(7);
+    expect(text(second)).toContain("That duty is not yours");
+    expect(JSON.stringify(second)).not.toContain("cant-do-it");
+  });
+
   it("Set duty and Can't do it race: one wins and one handover DM is queued", async () => {
     await seed(3);
     await inServer((sql) => {
