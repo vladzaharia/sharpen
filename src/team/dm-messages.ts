@@ -6,7 +6,9 @@ import {
   PHONE_SAVED,
   PHONE_SET_TITLE,
   PHONE_WHO,
+  TEST_DM,
 } from "../copy";
+import { enqueueNotice } from "../core/delivery";
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import {
   componentEmoji,
@@ -131,10 +133,25 @@ const myGamesButton = (guildId: string) =>
     custom_id: myGamesId({ dm: true, guildId }),
   }) as const;
 
+/** Queues the Test DM for a person: a second press replaces the one waiting, and the blocked mark clears only when Discord accepts it. */
+export function queueTestDm(
+  storage: DurableObjectStorage,
+  userId: string,
+  guildId: string,
+) {
+  enqueueNotice(storage, {
+    id: `test:${userId}`,
+    userId,
+    module: "team",
+    replace: true,
+    message: testDmMessage(guildId),
+  });
+}
+
 /** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
 export function testDmMessage(guildId: string): Message {
   return richMessage(
-    "Test DM",
+    TEST_DM,
     ["DMs from your teams reach you here"],
     keepOrder([
       {

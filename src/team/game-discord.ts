@@ -9,9 +9,9 @@ import {
   DUTY_NAMES,
   GOALIE_WAITLIST,
   ordinal,
+  TEST_DM_SENT,
   WAITLIST,
 } from "../copy";
-import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
@@ -54,8 +54,8 @@ import {
   lineupChangedMessage,
   movedMessage,
   nudgeMessage,
+  queueTestDm,
   spotLine,
-  testDmMessage,
 } from "./dm-messages";
 import {
   DUTIES,
@@ -648,16 +648,10 @@ function testDm(context: TeamContext) {
     if (!personOf(sql, actor.id))
       return refuse("Profile not found", refusalRows(context.dm));
     const guildId = i.guild_id ?? guildOf(context);
-    enqueueNotice(core.storage, {
-      id: `test:${actor.id}`,
-      userId: actor.id,
-      module: "team",
-      replace: true,
-      message: testDmMessage(guildId),
-    });
+    queueTestDm(core.storage, actor.id, guildId);
     return privateMessage(
       richMessage(
-        "Test DM sent",
+        TEST_DM_SENT,
         [],
         [
           {

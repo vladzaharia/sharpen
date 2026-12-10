@@ -232,6 +232,7 @@ export type Actions = {
     body: { hollow: string };
     result: { withdrawn: { hollow: string } };
   };
+  "test-dm": { body: Record<string, never>; result: { sent: true } };
   "offer-decline": {
     body: { sessionId: string };
     result: { declined: { sessionId: string } };

@@ -1878,6 +1878,7 @@ export class Workshop extends DurableObject<Env> {
     return {
       storage: this.ctx.storage,
       actorId: actor.id,
+      guildId: this.serverId(),
       personId,
       rank: who.rank,
       onTeam: (teamId, id) => isOnTeam(sql, roles, id, teamId),

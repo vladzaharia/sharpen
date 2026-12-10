@@ -11,6 +11,7 @@ import {
   type Timing,
 } from "../team/availability";
 import { type CardGame, GAME_SQL } from "../team/card";
+import { queueTestDm } from "../team/dm-messages";
 import { cantDoIt, gameDuties, saveDutyOptIns } from "../team/duties";
 import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
 import {
@@ -46,6 +47,7 @@ export const PLAYER_ACTIONS = [
   "request-hollow",
   "withdraw-request",
   "offer-decline",
+  "test-dm",
   "register",
   "appeal",
 ] as const;
@@ -70,6 +72,7 @@ export type PlayerAction =
       expectedVersion?: number | null;
       confirmed: boolean;
     }
+  | { action: "test-dm" }
   | { action: "still-in"; gameId: string }
   | { action: "note"; gameId: string; note: string }
   | { action: "running-late"; gameId: string }
@@ -285,6 +288,8 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
     case "request-hollow":
     case "withdraw-request":
       return parseSharpening(name, body);
+    case "test-dm":
+      return { action: name };
     case "offer-decline":
       return { action: name, sessionId: text(body.sessionId, "sessionId") };
     case "register": {
@@ -307,6 +312,8 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
 export type PlayerEnv = {
   storage: DurableObjectStorage;
   actorId: string;
+  /** The server the DM is queued for. */
+  guildId: string;
   personId: string;
   /** The actor's rank on a team; null when not on it. */
   rank: Answerer["rank"];
@@ -385,6 +392,9 @@ const localDate = (game: CardGame) =>
 export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
   const sql = env.storage.sql;
   switch (action.action) {
+    case "test-dm":
+      queueTestDm(env.storage, env.actorId, env.guildId);
+      return { sent: true };
     case "answer": {
       const timing = action.timing;
       return answerGame(env, gameOf(env, action.gameId), {

@@ -802,6 +802,50 @@ describe("player rules read", () => {
   });
 });
 
+describe("player test DM", () => {
+  beforeEach(seed);
+  const queued = (who: Name) =>
+    inServer((sql) =>
+      sql
+        .exec<{ id: string; user_id: string }>(
+          "SELECT id, user_id FROM notices WHERE id LIKE 'test:%'",
+        )
+        .toArray()
+        .filter((row) => row.user_id === people[who].id),
+    );
+
+  it("queues one Test DM for the session's own account, once per request id", async () => {
+    const requestId = crypto.randomUUID();
+    expect(await act("player", { action: "test-dm" }, requestId)).toEqual({
+      result: { sent: true },
+    });
+    expect(await queued("player")).toHaveLength(1);
+    expect(await queued("stranger")).toEqual([]);
+    // A replay answers from the ledger: with the notice gone, nothing is queued again.
+    await inServer((sql) => sql.exec("DELETE FROM notices"));
+    expect(await act("player", { action: "test-dm" }, requestId)).toEqual({
+      result: { sent: true },
+    });
+    expect(await queued("player")).toEqual([]);
+    // A second press with a new id replaces the waiting DM, never adds one.
+    await act("player", { action: "test-dm" });
+    await act("player", { action: "test-dm" });
+    expect(await queued("player")).toHaveLength(1);
+  });
+
+  it("is refused while Teams is off", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(await refusal("player", { action: "test-dm" })).toBe(
+      "Teams are off.",
+    );
+    expect(await queued("player")).toEqual([]);
+  });
+});
+
 describe("player action route", () => {
   it("refuses a signed-out request", async () => {
     const { SELF } = await import("cloudflare:test");
