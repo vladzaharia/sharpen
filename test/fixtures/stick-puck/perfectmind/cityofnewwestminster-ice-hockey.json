@@ -1,0 +1,45 @@
+{
+  "classes": [
+    {
+      "EventId": "e50a62c5-d9fd-4c1d-9df6-2d87d3d6157b",
+      "CourseId": "257285",
+      "EventName": "Ice Hockey - Adult - Goalie",
+      "Spots": "2 spots left",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "12:30 PM",
+      "FormattedEndTime": "1:45 PM",
+      "DurationInMinutes": 75,
+      "Facility": "Ice",
+      "Location": "Queen's Park Arena"
+    },
+    {
+      "EventId": "c19de496-0978-45eb-98ae-28334dbac966",
+      "CourseId": "257284",
+      "EventName": "Ice Hockey - Adult - Player",
+      "Spots": "20 spots left",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "12:30 PM",
+      "FormattedEndTime": "1:45 PM",
+      "DurationInMinutes": 75,
+      "Facility": "Ice",
+      "Location": "Queen's Park Arena"
+    },
+    {
+      "EventId": "e50a62c5-d9fd-4c1d-9df6-2d87d3d6157b",
+      "CourseId": "257285",
+      "EventName": "Ice Hockey - Adult - Goalie",
+      "Spots": "",
+      "OccurrenceDate": "20261218",
+      "FormattedStartDate": "Fri, Dec 18th, 2026",
+      "FormattedStartTime": "12:30 PM",
+      "FormattedEndTime": "1:45 PM",
+      "DurationInMinutes": 75,
+      "Facility": "Ice",
+      "Location": "Queen's Park Arena"
+    }
+  ],
+  "classesMaxEndDateString": "18-Dec-2026 1:45 PM",
+  "nextKey": "2026-12-18"
+}

@@ -19,8 +19,10 @@ import {
   platformRoute,
   requirePlatformOperator,
 } from "../src/platform-routes";
+import { teamModule } from "../src/team/module";
 import { namespace, sessionCookie } from "./helpers";
 import { expectLogs, outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
 
 const secret = "test-session-secret-at-least-32-characters";
 const operator = "100000000000000900";
@@ -830,5 +832,66 @@ describe("an operator's writes", () => {
       "retry-posts",
       "retry-notices",
     ]);
+  });
+
+  it("forgets a player on request, audited, and refuses a missing or unknown one", async () => {
+    await seed();
+    const headers = await asOperator();
+    const path = `/api/platform/servers/${A}/forget`;
+    expectLogs("request_failed:input");
+    const restore = useTeamModule(teamModule);
+    try {
+      const stored = () =>
+        runInDurableObject(namespace().getByName(A), (_, state) =>
+          state.storage.sql
+            .exec("SELECT person_id FROM lineup_ratings")
+            .toArray()
+            .map((row) => row.person_id),
+        );
+      await runInDurableObject(namespace().getByName(A), (_, state) => {
+        const sql = state.storage.sql;
+        sql.exec(
+          "INSERT INTO people (id, name) VALUES ('p1', 'P'), ('p2', 'Q')",
+        );
+        sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+        sql.exec(
+          "INSERT INTO lineup_ratings (team_id, person_id, role, mu, n_eff) VALUES ('t1', 'p1', 'F', 0.1, 9), ('t1', 'p2', 'F', 0.1, 9)",
+        );
+      });
+      for (const body of [{}, { personId: 7 }, { personId: "nobody" }]) {
+        expect((await post(path, headers, body)).status).toBe(400);
+      }
+      expect(await auditRows()).toEqual([]);
+      expect(await stored()).toEqual(["p1", "p2"]);
+      const response = await post(path, headers, { personId: "p1" });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ forgotten: true });
+      expect(await auditRows()).toEqual([
+        { operator_id: operator, action: "forget", guild_id: A },
+      ]);
+      expect(
+        await rows<{ detail: string }>("SELECT detail FROM platform_audit"),
+      ).toEqual([{ detail: "p1" }]);
+      expect(await stored()).toEqual(["p2"]);
+    } finally {
+      restore();
+    }
+  });
+
+  it("refuses a forget, and records nothing, where the server holds no lineup tables", async () => {
+    await seed();
+    const headers = await asOperator();
+    expectLogs("request_failed:input");
+    await runInDurableObject(namespace().getByName(A), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO people (id, name) VALUES ('p1', 'P')",
+      );
+      state.storage.sql.exec("DROP TABLE IF EXISTS lineup_dirty");
+    });
+    const response = await post(`/api/platform/servers/${A}/forget`, headers, {
+      personId: "p1",
+    });
+    expect(response.status).toBe(400);
+    expect(await auditRows()).toEqual([]);
   });
 });

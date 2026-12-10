@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { LINEUP_METHOD_FAILED } from "../../../src/copy";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { dayLabel, plural } from "../../team/format";
 import {
@@ -51,6 +52,7 @@ import {
   type Conflict,
   classifyGameday,
   conflictRows,
+  createSettle,
   deniedBy,
   type Game,
   type GamePayload,
@@ -65,6 +67,7 @@ import {
   sendFresh,
   shownConflict,
   stampMark,
+  submitOp,
   type Today,
   type Viewer,
   volatileWarning,
@@ -189,7 +192,7 @@ function TeamView({ view }: { view: string }) {
     );
   if (list.data && !team)
     return frame(<Empty action={<ToHome />}>No teams.</Empty>);
-  if (!View || !list.data || !team) return frame(<Pending />);
+  if (!View || !list.data || !team) return frame(<Pending page />);
   return frame(
     <View team={team} guild={guild} today={list.data} />,
     loaded.data?.title,
@@ -302,6 +305,7 @@ function GameScreen({ id }: { id: string }) {
     [guild, query],
   );
 
+  const settle = useRef(createSettle(() => Date.now())).current;
   const wiring = useMemo(
     () =>
       gamedayWiring({
@@ -319,10 +323,11 @@ function GameScreen({ id }: { id: string }) {
           await loadConflicts(store);
         },
         notice: (message) => toast_error(message),
+        refresh: () => query.refetch(),
         now: () => Date.now(),
         counts: counts.current,
       }),
-    [client, guild, loadConflicts, reviewName],
+    [client, guild, loadConflicts, query, reviewName],
   );
 
   const offline = useOfflineQueue<unknown>(
@@ -333,6 +338,7 @@ function GameScreen({ id }: { id: string }) {
       classify: classifyGameday,
       blocked: wiring.blocked,
       prepare: wiring.prepare,
+      wait: settle.wait,
       async onResult(op, result) {
         setHeld(null);
         await wiring.onResult(op, result);
@@ -348,6 +354,8 @@ function GameScreen({ id }: { id: string }) {
       onDrop(op, error) {
         const ask = anywayOf(op.payload as Payload, error);
         if (ask) setAnyway(ask);
+        else if ((op.payload as Payload).action === "lineup-method")
+          toast_error(LINEUP_METHOD_FAILED);
         else toast_error((error as Error).message);
       },
       onHold(_op, error) {
@@ -393,22 +401,47 @@ function GameScreen({ id }: { id: string }) {
   }, [offline.ops.length]);
 
   const send = useCallback(
-    async (payload: Payload) => {
-      const body = stampMark(
-        payload,
-        client.getQueryData<Game>(gameKey(guild, payload.gameId)),
-        queue.ops(),
-      );
+    async (payload: Payload, options?: { settle?: boolean }) => {
       try {
-        await queue.enqueue(body);
+        await submitOp(
+          {
+            queue,
+            blocked: wiring.blocked,
+            settle,
+            stamp: (body, ops) =>
+              stampMark(
+                body,
+                client.getQueryData<Game>(gameKey(guild, body.gameId)),
+                ops,
+              ),
+            newId: () => crypto.randomUUID(),
+          },
+          payload,
+          Boolean(options?.settle),
+        );
       } catch (error) {
         toast_error((error as Error).message);
         return;
       }
       warnVolatile(offline.store);
     },
-    [client, guild, offline.store, queue],
+    [client, guild, offline.store, queue, settle, wiring.blocked],
   );
+  // A page that is leaving sends what waits to settle.
+  useEffect(() => {
+    const flush = () => {
+      if (document.visibilityState === "hidden") {
+        settle.flush();
+        void queue.replay();
+      }
+    };
+    document.addEventListener("visibilitychange", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [queue, settle]);
 
   const [discarding, setDiscarding] = useState(false);
   const discard = useCallback(async () => setDiscarding(true), []);
@@ -468,6 +501,7 @@ function GameScreen({ id }: { id: string }) {
   /** Rebuild, Publish and Update go out in turn behind every change queued before them. */
   const sendInOrder = useCallback(
     async (payload: RosterPayload | GamePayload) => {
+      settle.flush();
       try {
         return await queue.send(
           stampMark(
@@ -483,7 +517,7 @@ function GameScreen({ id }: { id: string }) {
         return undefined;
       }
     },
-    [client, guild, queue],
+    [client, guild, queue, settle],
   );
 
   const exit = {
@@ -517,7 +551,7 @@ function GameScreen({ id }: { id: string }) {
               />
             )
           ) : (
-            <Pending />
+            <Pending page />
           )}
         </Page>
       </HomeFrame>

@@ -446,6 +446,25 @@
     box-shadow: var(--shadow-overlay);
     outline: 0;
   }
+  .popover-positioner {
+    z-index: 40;
+    outline: 0;
+  }
+  .popover-popup {
+    display: grid;
+    gap: 0.4rem;
+    max-inline-size: min(20rem, var(--available-width));
+    padding: 0.75rem 0.9rem;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-overlay);
+    font-size: var(--text-sm);
+    outline: 0;
+  }
+  .popover-popup p {
+    margin: 0;
+  }
   .select-item {
     display: flex;
     align-items: center;
@@ -1551,10 +1570,6 @@
     background: var(--raised);
     color: var(--ink);
   }
-  .nav-link[aria-current="page"],
-  .nav-link[data-status="active"] {
-    box-shadow: inset 2px 0 var(--accent);
-  }
   .nav-link[aria-current="page"] svg {
     color: var(--accent);
   }
@@ -1610,6 +1625,20 @@
   .settings-wide {
     grid-column: 1 / -1;
   }
+  /* Settings (DB3): module switches are rows, label left and the control right at control height. */
+  .settings-switches .record {
+    flex-wrap: nowrap;
+    min-block-size: calc(var(--control-height) + 1.3rem);
+  }
+  .settings-switches .record > .button {
+    flex: none;
+    min-block-size: var(--control-height);
+    white-space: nowrap;
+  }
+  .settings-menu .nav-group + .nav-group {
+    margin-block-start: 0.25rem;
+  }
+  /* End of Settings (DB3) */
   .settings-layout--section .settings-menu,
   .settings-layout:not(.settings-layout--section) .settings-back {
     display: none;
@@ -1819,23 +1848,6 @@
     gap: 0 0.5rem;
   }
   @media (max-width: 850px) {
-    .app-shell {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "utility" "page";
-    }
-    .sidebar,
-    .utility-context,
-    .utility-actions {
-      display: none;
-    }
-    .utility {
-      min-block-size: 3.5rem;
-      justify-content: flex-end;
-      padding-inline: 0.8rem;
-    }
-    .utility .menu-trigger {
-      display: inline-flex;
-    }
     .desktop-only {
       display: none;
     }
@@ -2016,13 +2028,7 @@
     flex: 1;
     min-inline-size: 3rem;
   }
-  .profile-summary > .identity .record-label {
-    flex: 0 1 auto;
-  }
-  .profile-summary > .identity strong {
-    font-size: var(--text-lg);
-  }
-  :where(.profile-summary > .identity, .scan-identity) .avatar {
+  .scan-identity .avatar {
     inline-size: 3.4rem;
     block-size: 3.4rem;
   }
@@ -2222,7 +2228,7 @@
     padding: max(0.5rem, env(safe-area-inset-top))
       max(0.65rem, env(safe-area-inset-right)) 0.5rem
       max(0.65rem, env(safe-area-inset-left));
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    background: var(--surface);
     border-block-end: 1px solid var(--line);
   }
   .app-header h1 {
@@ -3020,14 +3026,6 @@
     inline-size: 100%;
     justify-content: flex-start;
   }
-  .profile-summary > .identity strong {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-  }
   .history-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto 5rem;
@@ -3060,9 +3058,6 @@
     }
   }
   @media (max-width: 850px) {
-    .utility-brand {
-      display: inline-flex;
-    }
     .utility.member-header {
       justify-content: space-between;
     }
@@ -3644,6 +3639,15 @@
   }
   .segmented > .button {
     white-space: nowrap;
+  }
+  .segmented--fill {
+    display: flex;
+    flex-wrap: nowrap;
+    inline-size: 100%;
+  }
+  .segmented--fill > .button {
+    flex: 1 1 0;
+    min-inline-size: 0;
   }
   .segmented > .button[aria-pressed="true"] {
     background: var(--raised);
@@ -4276,6 +4280,287 @@
   }
 }
 
+/* dashboard shell: team control, rail nav, phone tab bar */
+@layer features {
+  .app-shell {
+    --tab-bar-height: calc(var(--control-height) + 0.5rem);
+  }
+  /* The member shell keeps its own header and Menu, from 850 px down. */
+  @media (max-width: 850px) {
+    .app-shell--member {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "utility" "page";
+    }
+    .app-shell--member > .utility {
+      min-block-size: 3.5rem;
+      justify-content: flex-end;
+      padding-inline: 0.8rem;
+    }
+    .app-shell--member > .utility .menu-trigger {
+      display: inline-flex;
+    }
+    /* With no Menu, the bare shell shows no picker either. */
+    .app-shell--bare > .utility .utility-context {
+      display: none;
+    }
+  }
+  .sidebar {
+    position: sticky;
+    inset-block-start: 0;
+    align-self: start;
+    block-size: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sidebar .brand {
+    block-size: calc(var(--control-height) + 0.25rem);
+  }
+  .sidebar .brand strong {
+    letter-spacing: 0.005em;
+  }
+  .sidebar .nav-group {
+    border-block-start: 0;
+  }
+  .sidebar .nav-heading {
+    padding-block-start: 1rem;
+  }
+  .nav-link {
+    position: relative;
+  }
+  .nav-link:focus-visible,
+  .tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  /* The current page: the rail utility's edge, in the accent. */
+  .nav-link[aria-current="page"]::before,
+  .nav-link[data-status="active"]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0.4rem;
+    inset-inline-start: 0;
+    inline-size: var(--rail-width);
+    border-radius: 0 var(--rail-width) var(--rail-width) 0;
+    background: var(--accent);
+  }
+  .team-control {
+    min-inline-size: 0;
+  }
+  .team-control .select-trigger {
+    min-inline-size: 11rem;
+    background: var(--surface);
+    font-weight: var(--weight-strong);
+  }
+  .utility .select-trigger .actions {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .utility-actions {
+    flex: none;
+  }
+  /* Tablet: the header gives its room to the pickers. */
+  @media (min-width: 721px) and (max-width: 1000px) {
+    .utility {
+      padding-inline: 1rem;
+    }
+    .utility-context .select-trigger,
+    .team-control .select-trigger {
+      min-inline-size: 0;
+    }
+    .utility-profile > span {
+      position: absolute;
+      clip-path: inset(50%);
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+    }
+  }
+  .crest-stack {
+    display: inline-flex;
+  }
+  .crest-stack > .crest + .crest {
+    margin-inline-start: -0.35rem;
+  }
+  .tab-bar {
+    display: none;
+  }
+  /* Tablet and desktop keep the sidebar; the phone gets the tab bar. */
+  @media (max-width: 720px) {
+    .app-shell:not(.app-shell--member) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "utility" "page";
+    }
+    .app-shell:not(.app-shell--member) > .sidebar,
+    .app-shell:not(.app-shell--member) > .utility .utility-context,
+    .app-shell:not(.app-shell--member) > .utility .utility-actions {
+      display: none;
+    }
+    .app-shell:not(.app-shell--member) > .utility {
+      min-block-size: 3.5rem;
+      padding-inline: 0.8rem;
+    }
+    .app-shell:not(.app-shell--member) > .utility .utility-brand {
+      display: inline-flex;
+    }
+    .app-shell:not(.app-shell--member) > .utility .team-control {
+      flex: 0 1 12rem;
+    }
+    .app-shell:not(.app-shell--member)
+      > .utility
+      .team-control
+      .select-trigger {
+      min-inline-size: 0;
+    }
+    .app-shell:not(.app-shell--member) .page {
+      padding-block-end: calc(
+        var(--tab-bar-height) +
+        2rem +
+        env(safe-area-inset-bottom)
+      );
+    }
+    .tab-bar {
+      position: fixed;
+      z-index: 20;
+      inset: auto 0 0;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      padding: 0.25rem max(0.25rem, env(safe-area-inset-right))
+        calc(0.25rem + env(safe-area-inset-bottom))
+        max(0.25rem, env(safe-area-inset-left));
+      background: var(--sidebar);
+      border-block-start: 1px solid var(--line);
+    }
+    .tab {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.1rem;
+      min-block-size: var(--control-height);
+      min-inline-size: 2.75rem;
+      padding: 0.25rem;
+      border: 0;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: var(--text-xs);
+      font-weight: var(--weight-strong);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .tab > span {
+      max-inline-size: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tab[aria-current="page"],
+    .tab[data-status="active"] {
+      background: transparent;
+      color: var(--accent);
+    }
+    .tab[aria-current="page"]::before,
+    .tab[data-status="active"]::before {
+      inset-block: auto 0;
+      inset-inline: 25% 25%;
+      inline-size: auto;
+      block-size: var(--rail-width);
+      border-radius: var(--rail-width) var(--rail-width) 0 0;
+    }
+  }
+  .more-menu {
+    display: grid;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+}
+
+/* overview: date-following panels (DB2) */
+@layer features {
+  .overview-day,
+  .overview-next {
+    gap: var(--space);
+  }
+  .overview-day > .panel-heading,
+  .overview-next > .panel-heading {
+    justify-content: flex-end;
+  }
+  .overview-next > .panel-heading {
+    justify-content: space-between;
+  }
+  .overview-next__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--font-display);
+  }
+  .overview-list,
+  .overview-todo {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .overview-list > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space);
+  }
+  .overview-list > li,
+  .overview-todo > li {
+    padding-block: 0.7rem;
+    border-block-start: 1px solid var(--line);
+  }
+  /* To do: each row is one link to where it is resolved. */
+  .overview-todo > li {
+    padding-block: 0;
+  }
+  /* The hover bleeds outward, so the text keeps the heading's left edge. */
+  .overview-todo__row {
+    display: block;
+    padding: 0.7rem 0.4rem;
+    margin-inline: -0.4rem;
+    border-radius: var(--radius-control);
+    color: inherit;
+    text-decoration: none;
+  }
+  .overview-todo__row:hover {
+    background: var(--raised);
+  }
+  .overview-list > li:first-child,
+  .overview-todo > li:first-child {
+    border-block-start: 0;
+    padding-block-start: 0;
+  }
+  .overview-list > li:last-child,
+  .overview-todo > li:last-child {
+    padding-block-end: 0;
+  }
+  .overview-list__game {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .overview-list .facts-row {
+    justify-content: flex-start;
+  }
+  /* Wide: each column lines up from one game to the next. */
+  @media (min-width: 1000px) {
+    .overview-list > li {
+      display: grid;
+      grid-template-columns:
+        minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.9fr)
+        auto;
+    }
+  }
+}
+/* end overview */
+
 /* Setup: the steps of a new server */
 @layer features {
   .setup {
@@ -4379,5 +4664,81 @@
     .setup-actions .button {
       inline-size: 100%;
     }
+  }
+}
+
+/* people: the directory and the person's header (DB8) */
+@layer features {
+  .people {
+    gap: var(--space);
+  }
+  .people-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .people-list > li {
+    border-block-start: 1px solid var(--line);
+  }
+  .people-list > li:first-child {
+    border-block-start: 0;
+  }
+  /* The whole row is the link; the hover bleeds outward so the text keeps the panel's edge. */
+  .people-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space);
+    min-block-size: var(--control-height);
+    padding: var(--space-sm);
+    margin-inline: calc(var(--space-sm) * -1);
+    border-radius: var(--radius-control);
+    color: inherit;
+    text-decoration: none;
+  }
+  .people-row:hover {
+    background: var(--raised);
+  }
+  .people-row:focus-visible {
+    outline-offset: -2px;
+  }
+  .person-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .people-row > .person-line {
+    flex: 1 1 14rem;
+  }
+  .person-line__text {
+    display: grid;
+    gap: calc(var(--space-sm) / 4);
+    min-inline-size: 0;
+  }
+  .person-line__text > strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .person-line__team {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .profile-summary > .person-line strong {
+    font-size: var(--text-lg);
+  }
+  .history-hollow {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-inline-end: var(--space);
   }
 }

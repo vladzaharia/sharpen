@@ -1,4 +1,10 @@
-export type Op = { opId: string; at: number; payload: object };
+export type Op = {
+  opId: string;
+  at: number;
+  payload: object;
+  /** Set in the store before the first post, by any tab; the body is final from then on. */
+  sent?: boolean;
+};
 
 /**
  * Where queued operations live between page loads. Each operation is its own
@@ -9,8 +15,16 @@ export type QueueStore = {
   append(name: string, op: Op): Promise<void>;
   list(name: string): Promise<Op[]>;
   remove(name: string, opId: string): Promise<void>;
-  /** Rewrites a stored operation in place, keeping its position; a missing one is ignored. */
-  update(name: string, op: Op): Promise<void>;
+  /**
+   * Rewrites a stored operation in place, keeping its position, in one step that
+   * reads it first. False, with nothing written, when it is gone or was sent.
+   */
+  update(name: string, op: Op): Promise<boolean>;
+  /**
+   * Marks the stored operation sent and returns it as stored, in one step, just
+   * before it is posted; undefined when it is gone. Its body never changes after this.
+   */
+  markSent(name: string, op: Op): Promise<Op | undefined>;
   /** Removes every queue (sign-out). */
   clearAll(): Promise<void>;
   /** False once operations only live as long as the page. */
@@ -30,13 +44,22 @@ export function memoryStore(): QueueStore {
         name,
         (data.get(name) ?? []).filter((op) => op.opId !== opId),
       ),
-    update: async (name, op) =>
-      void data.set(
+    update: async (name, { sent: _sent, ...op }) => {
+      const ops = data.get(name) ?? [];
+      const found = ops.find((item) => item.opId === op.opId);
+      if (!found || found.sent) return false;
+      data.set(
         name,
-        (data.get(name) ?? []).map((item) =>
-          item.opId === op.opId ? structuredClone(op) : item,
-        ),
-      ),
+        ops.map((item) => (item === found ? structuredClone(op) : item)),
+      );
+      return true;
+    },
+    markSent: async (name, op) => {
+      const found = data.get(name)?.find((item) => item.opId === op.opId);
+      if (!found) return undefined;
+      found.sent = true;
+      return structuredClone(found);
+    },
     clearAll: async () => data.clear(),
     durable: () => false,
   };
@@ -127,6 +150,18 @@ export function indexedDbStore(): QueueStore {
       if (request.result !== undefined) found(request.result);
     };
   };
+  /** The stored record and its key, read inside the caller's transaction. */
+  const recordOf = (
+    store: IDBObjectStore,
+    opId: string,
+    found: (record: Record, key: IDBValidKey) => void,
+  ) =>
+    keyOf(store, opId, (key) => {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        if (request.result) found(request.result as Record, key);
+      };
+    });
   return {
     async append(name, op) {
       try {
@@ -146,11 +181,14 @@ export function indexedDbStore(): QueueStore {
             const request = store.index("name").getAll(name);
             request.onsuccess = () =>
               done(
-                (request.result as Record[]).map(({ opId, at, payload }) => ({
-                  opId,
-                  at,
-                  payload,
-                })),
+                (request.result as Record[]).map(
+                  ({ opId, at, payload, sent }) => ({
+                    opId,
+                    at,
+                    payload,
+                    ...(sent ? { sent } : {}),
+                  }),
+                ),
               );
           }),
         )) ?? [];
@@ -165,13 +203,37 @@ export function indexedDbStore(): QueueStore {
         ),
       );
     },
-    async update(name, op) {
-      await fallback.update(name, op);
-      await reach(() =>
-        transact<void>("readwrite", (store) =>
-          keyOf(store, op.opId, (key) => store.put({ name, ...op }, key)),
-        ),
+    async update(name, { sent: _sent, ...op }) {
+      if (await fallback.update(name, op)) return true;
+      // A failed write refuses too: the change then goes in as a new operation.
+      const kept = await reach(() =>
+        transact<boolean>("readwrite", (store, done) => {
+          done(false);
+          recordOf(store, op.opId, (record, key) => {
+            if (record.sent) return;
+            store.put({ name, ...op }, key);
+            done(true);
+          });
+        }),
       );
+      return kept ?? false;
+    },
+    async markSent(name, op) {
+      const local = await fallback.markSent(name, op);
+      if (local || typeof indexedDB === "undefined") return local;
+      try {
+        return await transact<Op | undefined>("readwrite", (store, done) => {
+          done(undefined);
+          recordOf(store, op.opId, ({ name: _name, ...stored }, key) => {
+            const sent = { ...stored, sent: true };
+            store.put({ name, ...sent }, key);
+            done(sent);
+          });
+        });
+      } catch {
+        // A database that can no longer be written still sends what it holds.
+        return op;
+      }
     },
     async clearAll() {
       await fallback.clearAll();

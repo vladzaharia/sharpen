@@ -1,0 +1,284 @@
+{
+  "meta": {
+    "page": {
+      "current-page": 1,
+      "per-page": 100,
+      "from": 1,
+      "to": 5,
+      "total": 5,
+      "last-page": 1
+    }
+  },
+  "data": [
+    {
+      "type": "events",
+      "id": "901822",
+      "attributes": {
+        "event_type_id": "54",
+        "start": "2026-12-21T13:15:00",
+        "start_gmt": "2026-12-21T20:15:00",
+        "end": "2026-12-21T14:45:00",
+        "end_gmt": "2026-12-21T21:45:00",
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null,
+        "resource_id": 9,
+        "hteam_id": 1680
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "1680"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "901822"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "9"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "901824",
+      "attributes": {
+        "event_type_id": "54",
+        "start": "2026-12-23T11:00:00",
+        "start_gmt": "2026-12-23T18:00:00",
+        "end": "2026-12-23T12:30:00",
+        "end_gmt": "2026-12-23T19:30:00",
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null,
+        "resource_id": 6,
+        "hteam_id": 1680
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "1680"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "901824"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "6"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "901826",
+      "attributes": {
+        "event_type_id": "54",
+        "start": "2026-12-28T13:00:00",
+        "start_gmt": "2026-12-28T20:00:00",
+        "end": "2026-12-28T14:30:00",
+        "end_gmt": "2026-12-28T21:30:00",
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null,
+        "resource_id": 6,
+        "hteam_id": 1680
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "1680"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "901826"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "6"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "901828",
+      "attributes": {
+        "event_type_id": "54",
+        "start": "2026-12-29T12:45:00",
+        "start_gmt": "2026-12-29T19:45:00",
+        "end": "2026-12-29T14:15:00",
+        "end_gmt": "2026-12-29T21:15:00",
+        "publish": true,
+        "register_capacity": 25,
+        "parent_event_id": null,
+        "resource_id": 6,
+        "hteam_id": 1680
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "1680"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "901828"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "6"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "901830",
+      "attributes": {
+        "event_type_id": "54",
+        "start": "2026-12-30T14:30:00",
+        "start_gmt": "2026-12-30T21:30:00",
+        "end": "2026-12-30T16:00:00",
+        "end_gmt": "2026-12-30T23:00:00",
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null,
+        "resource_id": 6,
+        "hteam_id": 1680
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "1680"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "901830"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "6"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "teams",
+      "id": "1680",
+      "attributes": {
+        "name": "Stick & Puck (All Ages)"
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "901822",
+      "attributes": {
+        "name": "Stick & Puck (All Ages)",
+        "code": "54",
+        "registered_count": 0,
+        "remaining_registration_slots": 20,
+        "open_slots": 20,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    },
+    {
+      "type": "resources",
+      "id": "9",
+      "attributes": {
+        "name": "Legends Rink",
+        "facility_id": 5
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "901824",
+      "attributes": {
+        "name": "Stick & Puck (All Ages)",
+        "code": "54",
+        "registered_count": 0,
+        "remaining_registration_slots": 20,
+        "open_slots": 20,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    },
+    {
+      "type": "resources",
+      "id": "6",
+      "attributes": {
+        "name": "American Rink",
+        "facility_id": 5
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "901826",
+      "attributes": {
+        "name": "Stick & Puck (All Ages)",
+        "code": "54",
+        "registered_count": 3,
+        "remaining_registration_slots": 17,
+        "open_slots": 17,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "901828",
+      "attributes": {
+        "name": "Stick & Puck (All Ages)",
+        "code": "54",
+        "registered_count": 2,
+        "remaining_registration_slots": 23,
+        "open_slots": 23,
+        "registration_status": "open",
+        "composite_capacity": 25
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "901830",
+      "attributes": {
+        "name": "Stick & Puck (All Ages)",
+        "code": "54",
+        "registered_count": 3,
+        "remaining_registration_slots": 17,
+        "open_slots": 17,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    }
+  ]
+}

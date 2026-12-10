@@ -1,13 +1,20 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
 import type { Env } from "../env";
-import { budgetValue, MIN_GAP_MS } from "../team/league/feed";
+import { MIN_GAP_MS } from "../team/league/feed";
 import { allowed, parseRobots, ROBOTS_AGENT } from "../team/league/robots";
 import { sha256Hex } from "../team/league/util";
 import { adapterOf, packHosts, planPack } from "./adapters";
-import { fetchSource } from "./fetch";
+import type { Credential, Handshake } from "./adapters/types";
+import { COOKIE_MAX, cookieJar, type Fetched, fetchSource } from "./fetch";
 import { createGamesJob, type FeedJob } from "./jobs/daysmart-games";
-import { packOf, rinkKinds, rinkSource } from "./packs/index";
+import {
+  hostCap,
+  packBudget,
+  packOf,
+  rinkKinds,
+  rinkSource,
+} from "./packs/index";
 import {
   addDays,
   dayStart,
@@ -39,9 +46,17 @@ const ROBOTS_TTL_MS = 24 * HOUR;
 const BACKOFF_FIRST_MS = 15 * MINUTE;
 /** Requests a day for a pack: worst case 70 percent of it, rounded up to a multiple of 50. */
 export const RINK_DEFAULT_BUDGET = 450;
-const DEFAULT_BUDGET = RINK_DEFAULT_BUDGET;
 const CURSOR_TTL_MS = HOUR;
+/** Why a source was not read: its host has no requests left today, or is held for longer than a paged read lasts. */
+const HOST_LIMIT = "host limit";
 const WINDOW_WEEKS = 8;
+/** Redirects a robots.txt read follows, across hosts (RFC 9309). */
+const ROBOTS_HOPS = 5;
+/** Redirects a handshake follows, on its own host. */
+const HANDSHAKE_HOPS = 2;
+const HANDSHAKE_HOP_TTL_MS = 10 * MINUTE;
+/** Statuses of a data response that mean the session is gone. */
+const AUTH_STATUSES = new Set([401, 403, 419, 440]);
 
 /** The adapter a stored or planned id names; throws on an id no system has. */
 const adapterFor = (id: string) => {
@@ -50,24 +65,48 @@ const adapterFor = (id: string) => {
   return adapter;
 };
 
-/** How long a source waits before it is asked again, from its adapter. */
-const refreshOf = (source: SourceConfig) => {
+/** How long a source waits before it is asked again: the pack's own period, else its adapter's. */
+const refreshOf = (pack: Pack, source: SourceConfig) => {
   const adapter = adapterFor(source.adapter);
-  return adapter.reportsSpots
-    ? adapter.refreshMs.spots
-    : adapter.refreshMs.plain;
+  const refresh = pack.refreshMs ?? adapter.refreshMs;
+  return adapter.reportsSpots ? refresh.spots : refresh.plain;
 };
 
 type Robots = { text: string; readAt: number };
+/** The robots.txt redirect to read next, and the redirects followed so far. */
+type RobotsHop = { url: string; hops: number };
+/** A session credential with its expiry, under kv `cred:<scope>`. */
+type StoredCredential = Credential & { expiresAt: number };
+/** The handshake page to read next after a redirect, with the cookies so far; kv `hsNext:<scope>`. */
+type HandshakeHop = {
+  url: string;
+  cookie: string;
+  hops: number;
+  expiresAt: number;
+};
+/** What a data request is sent with when its adapter opens a session. */
+type Opened = {
+  handshake: Handshake;
+  scope: string;
+  credential: StoredCredential;
+};
 type Budget = { day: string; sent: number; logged?: boolean };
+/** Requests sent to one host on a pack-local day; kv `hostDay:<host>`. */
+type HostDay = { day: string; sent: number; logged?: boolean };
 type Cursor = {
   request: SourceRequest;
+  /** The first page's request, kept once paging moves `request` on: it is the one that defines the range. */
+  first?: SourceRequest;
   rinkIds: string[];
   /** Pages already read; their bodies are held under `cpage:` keys. */
   pages?: number;
   from: string;
   to: string;
   startedAt?: number;
+  /** The session was refused once and re-opened; a second refusal fails the request. Kept for the cursor's whole life. */
+  reauthed?: boolean;
+  /** A handshake just succeeded and no page has been sent since; a second one before a page goes out fails the request. */
+  shook?: boolean;
 };
 type Pair = { rinkId: string; kind: SessionKind };
 type RinkRow = {
@@ -76,6 +115,7 @@ type RinkRow = {
   last_success: number | null;
   next_attempt: number;
   failures: number;
+  listed_to: string | null;
 };
 type SessionRow = {
   rink_id: string;
@@ -91,6 +131,22 @@ type SessionRow = {
   goalies_left: number | null;
   goalies_capacity: number | null;
 };
+
+const BODY_HEADERS = new Set([
+  "content-type",
+  "content-length",
+  "content-encoding",
+  "content-language",
+  "content-location",
+  "transfer-encoding",
+]);
+/** The headers a request keeps once it has no body. */
+const withoutBodyHeaders = (headers: Record<string, string> | undefined) =>
+  Object.fromEntries(
+    Object.entries(headers ?? {}).filter(
+      ([name]) => !BODY_HEADERS.has(name.toLowerCase()),
+    ),
+  );
 
 const log = (event: string, fields: Record<string, unknown>) =>
   console.warn(JSON.stringify({ event, ...fields }));
@@ -137,6 +193,13 @@ export class RinkFeed extends DurableObject<Env> {
         ctx.storage.sql.exec(
           `ALTER TABLE sessions ADD COLUMN ${column} ${type}`,
         );
+    // Tables made before listing horizons lack `listed_to`.
+    const kindColumns = ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(rink_kinds)")
+      .toArray()
+      .map((c) => c.name);
+    if (!kindColumns.includes("listed_to"))
+      ctx.storage.sql.exec("ALTER TABLE rink_kinds ADD COLUMN listed_to TEXT");
     for (const job of this.jobs) job.migrate();
     // The per-rink table of earlier versions moves to per (rink, kind); next_attempt 0 makes every group refresh at once.
     ctx.storage.transactionSync(() => {
@@ -145,7 +208,7 @@ export class RinkFeed extends DurableObject<Env> {
         .toArray();
       if (legacy.length === 0) return;
       ctx.storage.sql.exec(
-        "INSERT OR IGNORE INTO rink_kinds SELECT id, 'stick-puck', last_success, last_attempt, last_error, failures, 0 FROM rinks",
+        "INSERT OR IGNORE INTO rink_kinds (rink_id, kind, last_success, last_attempt, last_error, failures, next_attempt) SELECT id, 'stick-puck', last_success, last_attempt, last_error, failures, 0 FROM rinks",
       );
       ctx.storage.sql.exec("DROP TABLE rinks");
     });
@@ -173,9 +236,40 @@ export class RinkFeed extends DurableObject<Env> {
     return Math.max(this.gap, delay);
   }
 
-  /** When the host may be sent to again. */
+  /** When the host may be sent to again: after its spacing and after any Retry-After hold (kv `hold:<host>`). */
   private hostReady(host: string) {
-    return (this.kv.get<number>(`sentAt:${host}`) ?? 0) + this.hostGap(host);
+    const hold = this.kv.get<number>(`hold:${host}`);
+    if (hold !== undefined && hold <= Date.now())
+      this.kv.delete(`hold:${host}`);
+    return Math.max(
+      (this.kv.get<number>(`sentAt:${host}`) ?? 0) + this.hostGap(host),
+      hold ?? 0,
+    );
+  }
+
+  /** Holds the host after a response with a usable Retry-After; one without keeps only the source's own backoff. */
+  private holdHost(url: string, result: Fetched, now: number) {
+    if (result.ok || result.holdMs === undefined) return;
+    const host = new URL(url).host;
+    this.kv.put(
+      `hold:${host}`,
+      Math.max(this.kv.get<number>(`hold:${host}`) ?? 0, now + result.holdMs),
+    );
+  }
+
+  /** When the host's daily cap lets it be sent to again: 0 while under the cap, else the next local midnight. Logs a capped host once a day. */
+  private hostOpens(pack: Pack, host: string, now: number): number {
+    const cap = hostCap(pack, host);
+    if (cap === undefined) return 0;
+    const day = this.budget(pack, now).day;
+    const stored = this.kv.get<HostDay>(`hostDay:${host}`);
+    if (stored && stored.day !== day) this.kv.delete(`hostDay:${host}`);
+    if (stored?.day !== day || stored.sent < cap) return 0;
+    if (!stored.logged) {
+      this.kv.put<HostDay>(`hostDay:${host}`, { ...stored, logged: true });
+      log("rink_host_capped", { pack: pack.id, host });
+    }
+    return dayStart(addDays(day, 1), pack.timeZone) * 1000;
   }
 
   /** Every (rink, kind) the pack lists, in pack order then SESSION_KINDS order. */
@@ -239,15 +333,24 @@ export class RinkFeed extends DurableObject<Env> {
         startsAt: row.starts_at,
         endsAt: row.ends_at,
         ...(row.surface === null ? {} : { surface: row.surface }),
-        ...(row.spots_left === null || row.spots_capacity === null
+        ...(row.spots_left === null
           ? {}
-          : { spots: { left: row.spots_left, capacity: row.spots_capacity } }),
-        ...(row.goalies_left === null || row.goalies_capacity === null
+          : {
+              spots: {
+                left: row.spots_left,
+                ...(row.spots_capacity === null
+                  ? {}
+                  : { capacity: row.spots_capacity }),
+              },
+            }),
+        ...(row.goalies_left === null
           ? {}
           : {
               goalies: {
                 left: row.goalies_left,
-                capacity: row.goalies_capacity,
+                ...(row.goalies_capacity === null
+                  ? {}
+                  : { capacity: row.goalies_capacity }),
               },
             }),
         ...(row.name === null ? {} : { name: row.name }),
@@ -255,19 +358,21 @@ export class RinkFeed extends DurableObject<Env> {
       }));
     const rows = new Map(
       this.sql
-        .exec<RinkRow>("SELECT rink_id, kind, last_success FROM rink_kinds")
+        .exec<RinkRow>(
+          "SELECT rink_id, kind, last_success, listed_to FROM rink_kinds",
+        )
         .toArray()
-        .map((row) => [`${row.rink_id}:${row.kind}`, row.last_success]),
+        .map((row) => [`${row.rink_id}:${row.kind}`, row]),
     );
     const rinks: RinkStatus[] = this.pairs(pack).map(({ rinkId, kind }) => {
-      const fetchedAt = fetched
-        ? (rows.get(`${rinkId}:${kind}`) ?? null)
-        : null;
+      const row = rows.get(`${rinkId}:${kind}`);
+      const fetchedAt = fetched ? (row?.last_success ?? null) : null;
       return {
         id: rinkId,
         kind,
         fetchedAt,
         stale: fetchedAt !== null && now - fetchedAt > STALE_MS,
+        ...(row?.listed_to ? { listedTo: row.listed_to } : {}),
       };
     });
     const version = sha256Hex(
@@ -279,13 +384,19 @@ export class RinkFeed extends DurableObject<Env> {
             s.startsAt,
             s.endsAt,
             s.surface ?? null,
-            s.spots ? [s.spots.left, s.spots.capacity] : null,
+            s.spots ? [s.spots.left, s.spots.capacity ?? null] : null,
             s.kind,
             s.name ?? null,
             s.group ?? null,
-            s.goalies ? [s.goalies.left, s.goalies.capacity] : null,
+            s.goalies ? [s.goalies.left, s.goalies.capacity ?? null] : null,
           ]),
-          rinks.map((r) => [r.id, r.kind, r.fetchedAt !== null, r.stale]),
+          rinks.map((r) => [
+            r.id,
+            r.kind,
+            r.fetchedAt !== null,
+            r.stale,
+            ...(r.listedTo === undefined ? [] : [r.listedTo]),
+          ]),
         ]),
       ),
     );
@@ -333,6 +444,7 @@ export class RinkFeed extends DurableObject<Env> {
     const now = Date.now();
     const before = this.lastSent();
     try {
+      this.pruneSession(pack, now);
       if (!this.spent(pack, now) && before + this.gap <= now)
         await this.step(pack, now);
       this.sql.exec(
@@ -343,6 +455,31 @@ export class RinkFeed extends DurableObject<Env> {
     } finally {
       await this.arm(pack, this.lastSent() === before ? now + this.gap : 0);
     }
+  }
+
+  /** Deletes credentials of scopes, and robots.txt redirects, holds, spacing and daily counts of hosts, no source of the pack uses; at most once an hour. */
+  private pruneSession(pack: Pack, now: number) {
+    const prunedAt = this.kv.get<number>("prunedAt");
+    if (prunedAt !== undefined && now - prunedAt < HOUR) return;
+    this.kv.put("prunedAt", now);
+    const scopes = new Set<string>();
+    try {
+      for (const request of planPack(pack, this.range(pack, now))) {
+        const scope = adapterOf(request.adapter)?.handshake?.scope(request);
+        if (scope !== undefined) scopes.add(scope);
+      }
+    } catch {
+      // A plan that cannot be read fails on its own turn; nothing is pruned from a partial list.
+      return;
+    }
+    const hosts = new Set(
+      [...packHosts(pack).values()].flatMap((set) => [...set]),
+    );
+    for (const [key] of [...this.kv.list({ prefix: "cred:" })])
+      if (!scopes.has(key.slice("cred:".length))) this.kv.delete(key);
+    for (const prefix of ["robotsRedirect:", "hold:", "hostDay:", "sentAt:"])
+      for (const [key] of [...this.kv.list({ prefix })])
+        if (!hosts.has(key.slice(prefix.length))) this.kv.delete(key);
   }
 
   private lastSent() {
@@ -362,7 +499,7 @@ export class RinkFeed extends DurableObject<Env> {
 
   private spent(pack: Pack, now: number): boolean {
     const budget = this.budget(pack, now);
-    const limit = budgetValue(this.env.RINK_DAILY_BUDGET, DEFAULT_BUDGET);
+    const limit = packBudget(pack, this.env.RINK_DAILY_BUDGET);
     if (budget.sent < limit) return false;
     if (!budget.logged) {
       this.kv.put("budget", { ...budget, logged: true });
@@ -377,6 +514,13 @@ export class RinkFeed extends DurableObject<Env> {
     this.kv.put("budget", { ...budget, sent: budget.sent + 1 });
     this.kv.put("lastSent", now);
     this.kv.put(`sentAt:${host}`, now);
+    const stored = this.kv.get<HostDay>(`hostDay:${host}`);
+    this.kv.put<HostDay>(
+      `hostDay:${host}`,
+      stored?.day === budget.day
+        ? { ...stored, sent: stored.sent + 1 }
+        : { day: budget.day, sent: 1 },
+    );
   }
 
   /** The (rink, kind) pairs a request covers. */
@@ -417,24 +561,40 @@ export class RinkFeed extends DurableObject<Env> {
     return undefined;
   }
 
-  /** Each request group with the earliest time it can be sent: when its latest (rink, kind) is due and its host has had its spacing. */
+  /** Each request group with `due`, when its latest (rink, kind) came due, and `at`, the earliest time it can be sent: also after its host's spacing and hold, and not before the day its host's cap is spent. */
   private groups(pack: Pack, now: number) {
-    const sessions = planPack(pack, this.range(pack, now)).map((group) => ({
-      group,
-      at: Math.max(
+    const sessions = planPack(pack, this.range(pack, now)).map((group) => {
+      const due = Math.max(
         ...this.covered(pack, group).map((p) => this.row(p).next_attempt),
-        this.hostReady(new URL(group.url).host),
-      ),
-    }));
-    return [...sessions, ...this.jobs.flatMap((job) => job.due(pack, now))];
+      );
+      const host = new URL(group.url).host;
+      return {
+        group,
+        due,
+        at: Math.max(
+          due,
+          this.hostReady(host),
+          this.hostOpens(pack, host, now),
+        ),
+      };
+    });
+    const jobs = this.jobs
+      .flatMap((job) => job.due(pack, now))
+      .map(({ group, at }) => ({
+        group,
+        due: at,
+        at: Math.max(at, this.hostOpens(pack, new URL(group.url).host, now)),
+      }));
+    return [...sessions, ...jobs];
   }
 
-  /** Whether a request may go out now: its host is one of its rinks' hosts and ends with the adapter's domain, and robots.txt for it is read and allows it. "stop" after a robots.txt read; "skip" after a refusal. */
+  /** Whether a request may go out now (a failure lands on `owner`, the data request a handshake page belongs to): its host is one of its rinks' hosts and ends with the adapter's domain, and robots.txt for it is read and allows it. "stop" after a robots.txt read; "skip" after a refusal. */
   private async gate(
     pack: Pack,
     request: SourceRequest,
     due: SourceRequest[],
     now: number,
+    owner: SourceRequest = request,
   ): Promise<"go" | "skip" | "stop"> {
     const url = new URL(request.url);
     const adapter = adapterFor(request.adapter);
@@ -443,7 +603,7 @@ export class RinkFeed extends DurableObject<Env> {
       (d) => url.host === d || url.host.endsWith(`.${d}`),
     );
     if (!known || !domain) {
-      this.failRequest(pack, request, "host", undefined, now);
+      this.failRequest(pack, owner, "host", undefined, now);
       return "skip";
     }
     const robots = this.kv.get<Robots>(`robots:${url.host}`);
@@ -457,16 +617,66 @@ export class RinkFeed extends DurableObject<Env> {
         url.pathname + url.search,
       )
     ) {
-      this.failRequest(pack, request, "robots", undefined, now);
+      this.failRequest(pack, owner, "robots", undefined, now);
       return "skip";
     }
     return "go";
   }
 
+  /** A pending cursor that cannot continue: its host is capped for the day, or on a hold that outlasts the cursor. */
+  private stalled(pack: Pack, cursor: Cursor, now: number): boolean {
+    const host = new URL(cursor.request.url).host;
+    return (
+      this.hostOpens(pack, host, now) > 0 ||
+      this.hostReady(host) > (cursor.startedAt ?? now) + CURSOR_TTL_MS
+    );
+  }
+
+  /** Whether a source that pages cannot get its first page, with the handshake and robots read it needs first, inside what is left of its host's cap today. */
+  private noRoom(pack: Pack, group: SourceRequest, now: number): boolean {
+    const adapter = adapterOf(group.adapter);
+    if (!adapter?.next || this.jobs.some((job) => job.owns(group)))
+      return false;
+    const host = new URL(group.url).host;
+    const cap = hostCap(pack, host);
+    if (cap === undefined) return false;
+    const stored = this.kv.get<HostDay>(`hostDay:${host}`);
+    const left =
+      cap - (stored?.day === this.budget(pack, now).day ? stored.sent : 0);
+    const robots = this.kv.get<Robots>(`robots:${host}`);
+    let needed = 1;
+    if (!robots || now - robots.readAt > ROBOTS_TTL_MS) needed += 1;
+    try {
+      const scope = adapter.handshake?.scope(group);
+      if (scope !== undefined && !this.credential(scope, now)) needed += 1;
+    } catch {
+      // An unreadable request fails on its own turn.
+    }
+    return left < needed;
+  }
+
+  /** Fails a source that cannot be started today, and keeps it from being tried again before its host opens. */
+  private deferToOpening(pack: Pack, group: SourceRequest, now: number) {
+    this.failRequest(pack, group, HOST_LIMIT, undefined, now);
+    const opens =
+      dayStart(addDays(this.budget(pack, now).day, 1), pack.timeZone) * 1000;
+    for (const { rinkId, kind } of this.covered(pack, group))
+      this.sql.exec(
+        "UPDATE rink_kinds SET next_attempt=MAX(next_attempt, ?) WHERE rink_id=? AND kind=?",
+        opens,
+        rinkId,
+        kind,
+      );
+  }
+
   /** At most one request: a pending cursor, else the first due group. */
   private async step(pack: Pack, now: number): Promise<void> {
     const pending = this.cursor(pack, now);
-    if (pending) {
+    if (pending && this.stalled(pack, pending, now)) {
+      // A cursor that cannot continue never holds up the other hosts: it fails like any source and the due groups carry on.
+      this.dropCursor(pending.request.key);
+      this.failRequest(pack, pending.request, HOST_LIMIT, undefined, now);
+    } else if (pending) {
       const verdict = await this.gate(
         pack,
         pending.request,
@@ -482,17 +692,23 @@ export class RinkFeed extends DurableObject<Env> {
       )
         this.dropCursor(pending.request.key);
       if (verdict !== "go") return;
-      return this.send(pack, pending, now);
+      return this.proceed(pack, pending, [pending.request], now);
     }
     const range = this.range(pack, now);
+    // Oldest due first; Array.sort is stable, so ties keep plan order.
     const due = this.groups(pack, now)
       .filter(({ at }) => at <= now)
+      .sort((a, b) => a.due - b.due)
       .map(({ group }) => group);
     for (const group of due) {
+      if (this.noRoom(pack, group, now)) {
+        this.deferToOpening(pack, group, now);
+        continue;
+      }
       const verdict = await this.gate(pack, group, due, now);
       if (verdict === "stop") return;
       if (verdict === "skip") continue;
-      return this.send(
+      return this.proceed(
         pack,
         {
           request: group,
@@ -500,9 +716,150 @@ export class RinkFeed extends DurableObject<Env> {
           startedAt: now,
           ...range,
         },
+        due,
         now,
       );
     }
+  }
+
+  /** The stored credential of a scope while it is fresh; an expired one is deleted. */
+  private credential(scope: string, now: number): StoredCredential | undefined {
+    const stored = this.kv.get<StoredCredential>(`cred:${scope}`);
+    if (stored && stored.expiresAt > now) return stored;
+    if (stored) this.kv.delete(`cred:${scope}`);
+    return undefined;
+  }
+
+  /** The request's data step, or the handshake step that comes first when its adapter opens a session and no fresh credential is stored. */
+  private async proceed(
+    pack: Pack,
+    cursor: Cursor,
+    due: SourceRequest[],
+    now: number,
+  ): Promise<void> {
+    const handshake = adapterFor(cursor.request.adapter).handshake;
+    if (!handshake) return this.send(pack, cursor, now);
+    let scope: string;
+    try {
+      scope = handshake.scope(cursor.request);
+    } catch {
+      this.dropCursor(cursor.request.key);
+      return this.failRequest(
+        pack,
+        cursor.request,
+        "unreadable",
+        undefined,
+        now,
+      );
+    }
+    const credential = this.credential(scope, now);
+    if (!credential) {
+      if (cursor.shook) {
+        this.dropCursor(cursor.request.key);
+        return this.failRequest(
+          pack,
+          cursor.request,
+          "session expired",
+          undefined,
+          now,
+        );
+      }
+      return this.shake(pack, cursor, handshake, scope, due, now);
+    }
+    return this.send(pack, cursor, now, { handshake, scope, credential });
+  }
+
+  /** One handshake request: the page that opens the session, or the next hop of its redirects. Stores the credential; a failure fails the data request with "session <reason>". */
+  private async shake(
+    pack: Pack,
+    cursor: Cursor,
+    handshake: Handshake,
+    scope: string,
+    due: SourceRequest[],
+    now: number,
+  ): Promise<void> {
+    const fail = (reason: string, retryAfterMs?: number) => {
+      this.kv.delete(`hsNext:${scope}`);
+      this.dropCursor(cursor.request.key);
+      this.failRequest(pack, cursor.request, reason, retryAfterMs, now);
+    };
+    const failed = (reason: string, retryAfterMs?: number) =>
+      fail(`session ${reason}`, retryAfterMs);
+    const hop = this.kv.get<HandshakeHop>(`hsNext:${scope}`);
+    if (hop && hop.expiresAt <= now) return failed("redirect");
+    let page: SourceRequest;
+    try {
+      page = handshake.request(cursor.request);
+    } catch {
+      return failed("unreadable");
+    }
+    // A hop is a plain GET of the redirect target: no body, the first request's headers and the cookies so far.
+    const { body: _body, ...plain } = page;
+    const request: SourceRequest = hop
+      ? {
+          ...plain,
+          method: "GET",
+          url: hop.url,
+          headers: { ...withoutBodyHeaders(page.headers), cookie: hop.cookie },
+        }
+      : page;
+    if (new URL(request.url).host !== new URL(cursor.request.url).host)
+      return fail("host");
+    const verdict = await this.gate(pack, request, due, now, cursor.request);
+    if (
+      verdict === "skip" ||
+      (verdict === "stop" &&
+        this.kv.get<Robots>(`robots:${new URL(request.url).host}`)?.readAt !==
+          now)
+    )
+      this.dropCursor(cursor.request.key);
+    if (verdict !== "go") return;
+    const url = new URL(request.url);
+    this.count(pack, now, url.host);
+    const result = await fetchSource({
+      ...request,
+      credentialed: hop !== undefined,
+    });
+    this.holdHost(request.url, result, now);
+    const cookie = cookieJar(hop?.cookie ?? "", result.setCookie ?? [], now);
+    if (!result.ok) {
+      if (result.location && (result.status ?? 0) < 400) {
+        const target = this.redirectTarget(url, result.location, true);
+        const hops = (hop?.hops ?? 0) + 1;
+        if (!target || hops > HANDSHAKE_HOPS || cookie.length > COOKIE_MAX)
+          return failed("redirect");
+        this.kv.put<HandshakeHop>(`hsNext:${scope}`, {
+          url: target,
+          cookie,
+          hops,
+          expiresAt: now + HANDSHAKE_HOP_TTL_MS,
+        });
+        return;
+      }
+      return failed(result.reason, result.retryAfterMs);
+    }
+    let token: string | null;
+    try {
+      token = handshake.read({
+        status: 200,
+        setCookie: result.setCookie ?? [],
+        body: result.body,
+      }).token;
+    } catch {
+      return failed("unreadable");
+    }
+    if (cookie.length > COOKIE_MAX) return failed("unreadable");
+    this.kv.delete(`hsNext:${scope}`);
+    this.kv.put<StoredCredential>(`cred:${scope}`, {
+      cookie,
+      token,
+      at: now,
+      expiresAt: now + handshake.ttlMs,
+    });
+    this.kv.put<Cursor>(`cursor:${cursor.request.key}`, {
+      ...cursor,
+      shook: true,
+    });
   }
 
   private row({ rinkId, kind }: Pair): RinkRow {
@@ -521,14 +878,18 @@ export class RinkFeed extends DurableObject<Env> {
     due: SourceRequest[],
     now: number,
   ): Promise<void> {
-    this.count(pack, now, url.host);
-    const followed = this.kv.get<string>(`robotsRedirect:${url.host}`);
+    const stored = this.kv.get<RobotsHop>(`robotsRedirect:${url.host}`);
+    const followed = typeof stored === "object" ? stored : undefined;
     this.kv.delete(`robotsRedirect:${url.host}`);
+    const from = followed?.url ?? `${url.origin}/robots.txt`;
+    // Each hop counts and spaces against the host it asks, whichever host the gated request is for.
+    this.count(pack, now, new URL(from).host);
     const result = await fetchSource({
       method: "GET",
-      url: followed ?? `${url.origin}/robots.txt`,
+      url: from,
       maxBytes: 500_000,
     });
+    this.holdHost(from, result, now);
     if (result.ok) {
       this.kv.put<Robots>(`robots:${url.host}`, {
         text: result.body,
@@ -537,12 +898,16 @@ export class RinkFeed extends DurableObject<Env> {
       return;
     }
     if (result.location) {
-      const target = this.sameHost(url, result.location);
-      if (target && !followed) {
-        this.kv.put(`robotsRedirect:${url.host}`, target);
+      const target = this.redirectTarget(new URL(from), result.location, false);
+      const hops = (followed?.hops ?? 0) + 1;
+      if (target && hops <= ROBOTS_HOPS) {
+        this.kv.put<RobotsHop>(`robotsRedirect:${url.host}`, {
+          url: target,
+          hops,
+        });
         return;
       }
-      // Any other redirect blocks the host until the next robots check.
+      // A non-https redirect, a loop or more than five hops blocks the host until the next robots check.
       this.kv.put<Robots>(`robots:${url.host}`, {
         text: "User-agent: *\nDisallow: /\n",
         readAt: now,
@@ -565,12 +930,16 @@ export class RinkFeed extends DurableObject<Env> {
         );
   }
 
-  /** The redirect target when it is https on the same host, else null. */
-  private sameHost(url: URL, location: string): string | null {
+  /** The redirect target when it is https (and on the same host when `sameHost`), else null. */
+  private redirectTarget(
+    url: URL,
+    location: string,
+    sameHost: boolean,
+  ): string | null {
     try {
       const target = new URL(location, url);
       return target.protocol === "https:" &&
-        target.host === url.host &&
+        (!sameHost || target.host === url.host) &&
         !target.username &&
         !target.password
         ? target.href
@@ -580,14 +949,78 @@ export class RinkFeed extends DurableObject<Env> {
     }
   }
 
-  private async send(pack: Pack, cursor: Cursor, now: number): Promise<void> {
+  private async send(
+    pack: Pack,
+    cursor: Cursor,
+    now: number,
+    opened?: Opened,
+  ): Promise<void> {
     const key = cursor.request.key;
+    const unreadable = () => {
+      this.dropCursor(key);
+      this.failRequest(pack, cursor.request, "unreadable", undefined, now);
+    };
     const pairs = this.covered(pack, cursor.request);
+    let outgoing: Parameters<typeof fetchSource>[0];
+    try {
+      outgoing = opened
+        ? {
+            ...opened.handshake.apply(cursor.request, opened.credential),
+            credentialed: true,
+          }
+        : cursor.request;
+    } catch {
+      return unreadable();
+    }
     this.count(pack, now, new URL(cursor.request.url).host);
     const job = this.jobs.find((j) => j.owns(cursor.request));
     job?.sent(pack, cursor.request, now);
     const held = cursor.pages ?? 0;
-    const result = await fetchSource(cursor.request);
+    const result = await fetchSource(outgoing);
+    this.holdHost(cursor.request.url, result, now);
+    if (opened) {
+      let refused: boolean;
+      try {
+        refused = result.ok
+          ? opened.handshake.expired?.(result.body) === true
+          : result.status !== undefined &&
+            (AUTH_STATUSES.has(result.status) ||
+              (result.status >= 300 && result.status < 400));
+      } catch {
+        return unreadable();
+      }
+      if (refused) {
+        this.kv.delete(`cred:${opened.scope}`);
+        // The first refusal re-opens the session and retries this page; the second is the normal failure.
+        if (!cursor.reauthed) {
+          const { shook: _shook, ...rest } = cursor;
+          this.kv.put<Cursor>(`cursor:${key}`, { ...rest, reauthed: true });
+          return;
+        }
+        this.dropCursor(key);
+        return this.failRequest(
+          pack,
+          cursor.request,
+          "session expired",
+          undefined,
+          now,
+        );
+      }
+      const cookie = cookieJar(
+        opened.credential.cookie,
+        result.setCookie ?? [],
+        now,
+      );
+      if (cookie.length > COOKIE_MAX) {
+        this.kv.delete(`cred:${opened.scope}`);
+        return unreadable();
+      }
+      if (cookie !== opened.credential.cookie)
+        this.kv.put<StoredCredential>(`cred:${opened.scope}`, {
+          ...opened.credential,
+          cookie,
+        });
+    }
     if (!result.ok) {
       this.dropCursor(key);
       return this.failRequest(
@@ -614,9 +1047,11 @@ export class RinkFeed extends DurableObject<Env> {
         if (bytes.byteLength > cursor.request.maxBytes)
           throw new Error("page too large");
         this.kv.put(`cpage:${key}:${held}`, bytes);
+        const { shook: _shook, ...rest } = cursor;
         this.kv.put<Cursor>(`cursor:${key}`, {
-          ...cursor,
+          ...rest,
           request: next,
+          first: cursor.first ?? cursor.request,
           pages: held + 1,
         });
         return;
@@ -641,7 +1076,7 @@ export class RinkFeed extends DurableObject<Env> {
         pack,
         cursor.request.kinds ?? ["stick-puck"],
       );
-      this.store(pack, cursor, pairs, sessions, now);
+      this.store(pack, cursor, pairs, sessions, adapter, body, now);
     } catch {
       this.dropCursor(key);
       this.failRequest(pack, cursor.request, "unreadable", undefined, now);
@@ -670,27 +1105,54 @@ export class RinkFeed extends DurableObject<Env> {
     cursor: Cursor,
     pairs: Pair[],
     sessions: Session[],
+    adapter: ReturnType<typeof adapterFor>,
+    body: string,
     now: number,
   ) {
     const lo = dayStart(cursor.from, pack.timeZone);
     const hi = dayStart(addDays(cursor.to, 1), pack.timeZone);
+    const today = localDate(Math.floor(now / 1000), pack.timeZone);
+    const declared =
+      adapter.listsDays !== undefined || adapter.listedThrough !== undefined;
+    const through =
+      adapter.listedThrough?.(body, cursor.first ?? cursor.request) ?? null;
     this.ctx.storage.transactionSync(() => {
       for (const { rinkId, kind } of pairs) {
+        // The last day the source lists: a day after it is not listed yet, and its rows from an earlier, longer listing stay.
+        const reach = [
+          cursor.to,
+          adapter.listsDays === undefined
+            ? cursor.to
+            : addDays(today, adapter.listsDays - 1),
+          through ?? cursor.to,
+        ].sort()[0] as string;
+        const returned = sessions
+          .filter((s) => s.rinkId === rinkId && s.kind === kind)
+          .map((s) => localDate(s.startsAt, pack.timeZone))
+          .filter((d) => d <= cursor.to)
+          .sort()
+          .at(-1);
+        // A session it returned is listed.
+        const listedTo = returned && returned > reach ? returned : reach;
+        const listedHi = declared
+          ? dayStart(addDays(listedTo, 1), pack.timeZone)
+          : hi;
         this.sql.exec(
           "DELETE FROM sessions WHERE rink_id=? AND kind=? AND starts_at>=? AND starts_at<?",
           rinkId,
           kind,
           lo,
-          hi,
+          listedHi,
         );
         const rink = pack.rinks.find((r) => r.id === rinkId);
         const source = rink && rinkSource(rink, kind);
-        const refresh = source ? refreshOf(source) : REFRESH_MS;
+        const refresh = source ? refreshOf(pack, source) : REFRESH_MS;
         this.sql.exec(
-          "UPDATE rink_kinds SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL WHERE rink_id=? AND kind=?",
+          "UPDATE rink_kinds SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL, listed_to=? WHERE rink_id=? AND kind=?",
           now,
           now,
           now + refresh,
+          declared ? listedTo : null,
           rinkId,
           kind,
         );
@@ -761,9 +1223,14 @@ export class RinkFeed extends DurableObject<Env> {
     let at = turn;
     try {
       const pending = this.cursor(pack, now);
-      if (pending)
-        at = Math.max(turn, this.hostReady(new URL(pending.request.url).host));
-      else
+      if (pending && !this.stalled(pack, pending, now)) {
+        const host = new URL(pending.request.url).host;
+        at = Math.max(
+          turn,
+          this.hostReady(host),
+          this.hostOpens(pack, host, now),
+        );
+      } else
         at = Math.max(
           turn,
           Math.min(...this.groups(pack, now).map((entry) => entry.at)),

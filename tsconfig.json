@@ -20,7 +20,11 @@
   "include": ["src", "test", "scripts", "*.ts", ".cloudflare/types/index.d.ts"],
   "exclude": [
     "test/brand-kit.test.tsx",
+    "test/toast-order.test.tsx",
     "test/web-states.test.tsx",
+    "test/team-scope.test.tsx",
+    "test/settings-modules.test.tsx",
+    "test/overview.test.tsx",
     "test/team-game-hero.test.tsx",
     "test/team-game-roster.test.tsx",
     "test/jersey-number.test.ts",
@@ -30,6 +34,7 @@
     "test/gameday-device.test.ts",
     "test/gameday-steps.test.ts",
     "test/gameday-dock.test.ts",
-    "test/settings-fields.test.ts"
+    "test/settings-fields.test.ts",
+    "test/queue-store-globals.d.ts"
   ]
 }

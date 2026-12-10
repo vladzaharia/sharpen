@@ -249,16 +249,16 @@ export const OPEN_SHARPEN = "Open Sharpen";
 export const SERVER_PAUSED_OPEN = OPEN_SHARPEN;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
-/** What a module switch changes for people, beside the switch in both directions. */
+/** What a module switch changes for people, said in the confirmation where they choose. */
 export const MODULE_OFF_EFFECT = {
   team: "Cards, reminders and alerts stop. Posted messages stay.",
   sharpening: "Session posts, requests and DMs stop. Bookings stay.",
   "stick-puck": "Weekly posts and Going stop. Posted messages stay.",
 } as const;
 export const MODULE_ON_EFFECT = {
-  team: "Cards, reminders and alerts start again.",
-  sharpening: "Session posts, requests and DMs start again.",
-  "stick-puck": "Weekly posts and Going start again.",
+  team: "Cards, reminders and alerts start.",
+  sharpening: "Session posts, requests and DMs start.",
+  "stick-puck": "Weekly posts and Going start.",
 } as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
@@ -303,6 +303,7 @@ export const PLAYER_KIND_NAMES = {
   goalie: "Goalie",
 } as const;
 export const CHOOSE_KIND = "Choose Skater or Goalie";
+export const CHOOSE_POSITION = "Choose a position";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
 /** Refusals shared by Discord and the web, one per rule. */
@@ -328,6 +329,10 @@ export const A_MANAGER = "a manager";
 
 /** Refusals for answering a game. */
 export const PLAYER_NAME_MAX = 60;
+/** Players a team may add by hand. */
+export const MANUAL_PLAYERS_MAX = 60;
+export const MANUAL_PLAYERS_FULL =
+  "This team has the most players it can add by hand.";
 export const PLAYER_ADDED = "Player added";
 export const playerAdded = (name: string) => `${name} added`;
 /** Add and remove a player by hand: one name per word, on Discord and the web. */
@@ -403,6 +408,8 @@ export const TOUR_COPY = {
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
+export const NOT_LISTED_YET = "Not listed yet";
+export const listedThrough = (day: string) => `Listed through ${day}`;
 export const GOING = "Going";
 /** A web request that does not match what the server expects. */
 export const REQUEST_OUT_OF_DATE = "This request is out of date.";
@@ -679,3 +686,19 @@ export function issueWords(
   return null;
 }
 export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
+
+/** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
+export const LINEUP_METHOD_LABEL = "Lineup method";
+export const LINEUP_METHODS = [
+  { value: "smart", label: "SmartMatch" },
+  { value: "traditional", label: "Traditional" },
+] as const;
+export const LINEUP_METHOD_INFO = [
+  {
+    label: "SmartMatch",
+    text: "spreads stronger and newer players across every line.",
+  },
+  { label: "Traditional", text: "puts the strongest line first." },
+] as const;
+export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
+export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";

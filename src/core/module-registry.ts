@@ -447,6 +447,7 @@ const CALLS: Record<string, Owner> = {
     // An operator's pause and retry answer whatever the server has switched on.
     "platformSuspend",
     "platformRetry",
+    "platformForget",
     "platformLeave",
     "platformLeaveEnded",
   ]),
@@ -462,6 +463,7 @@ const CALLS: Record<string, Owner> = {
     "teamPlayers",
     "teamPage",
     "teamOverview",
+    "teamOverviewGames",
     "teamMe",
     "teamLogos",
     "teamLeague",
@@ -484,6 +486,7 @@ const CALLS: Record<string, Owner> = {
     "gamedayEvents",
     "gamedayBenchAction",
     "gamedaySubAction",
+    "gamedayPeopleAction",
     "gamedayEventAction",
     "player",
     "playerPhone",
