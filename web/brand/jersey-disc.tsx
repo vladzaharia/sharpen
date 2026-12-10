@@ -44,7 +44,7 @@ export function JerseyDisc({
       : `jersey-disc--${variant}`;
   return (
     <span
-      className={`jersey-disc jersey-disc--${size} ${kind}`}
+      className={`jersey-disc jersey-disc--${size} ${kind}${number.length > 2 ? " jersey-disc--long" : ""}`}
       role="img"
       aria-label={label}
     >

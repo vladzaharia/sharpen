@@ -10,26 +10,25 @@ const apps = [
 
 const browser = await chromium.launch();
 try {
+  // A phone reads the head from the document as served, so the page's own script stays off here (a signed-out page would move to sign-in).
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
+    javaScriptEnabled: false,
   });
   for (const { id, name } of apps) {
     const page = await context.newPage();
-    await page.goto(`${origin}/apps/${id}`, { waitUntil: "load" });
-    const manifest = await page
-      .locator('link[rel="manifest"]')
-      .getAttribute("href");
+    await page.goto(`${origin}/apps/${id}`, { waitUntil: "commit" });
+    const attribute = (selector, name) =>
+      page.locator(selector).getAttribute(name, { timeout: 5000 });
+    const manifest = await attribute('link[rel="manifest"]', "href");
     assert.equal(manifest, `/apps/${id}/manifest.webmanifest`, `${id}: link`);
     assert.equal(
-      await page.locator('link[rel="apple-touch-icon"]').getAttribute("href"),
+      await attribute('link[rel="apple-touch-icon"]', "href"),
       `/app-icons/${id}/180.png`,
       `${id}: apple-touch-icon`,
     );
-    // The page sets its own document title once it runs; the name a phone uses is this one.
     assert.equal(
-      await page
-        .locator('meta[name="apple-mobile-web-app-title"]')
-        .getAttribute("content"),
+      await attribute('meta[name="apple-mobile-web-app-title"]', "content"),
       name,
       `${id}: title`,
     );

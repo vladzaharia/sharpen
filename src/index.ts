@@ -16,6 +16,8 @@ import {
   activityLogin,
   authenticate,
   authRoute,
+  clearPlantedSession,
+  endSession,
   forgetServers,
   loginSession,
   managedServers,
@@ -59,7 +61,13 @@ import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
-import { hostRole, internalPath, originOf, ownerOf } from "./hosts";
+import {
+  hostRole,
+  internalPath,
+  oauthStartHost,
+  originOf,
+  ownerOf,
+} from "./hosts";
 import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
@@ -93,10 +101,14 @@ import { errorControls } from "./workshop";
 
 export { Workshop } from "./workshop";
 
+/** The two origins Cloudflare Web Analytics needs: its beacon script, and where the beacon reports. */
+const beaconScript = "https://static.cloudflareinsights.com";
+const beaconConnect = "https://cloudflareinsights.com";
+
 /** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
 const ownPolicy = new WeakSet<Response>();
 
-/** The marketing page. Its inline script and style blocks are admitted by hash, so nothing injected at the edge runs; style attributes are allowed because the page's drawings and animations set them. */
+/** The marketing page. Its inline script and style blocks are admitted by hash, so nothing injected at the edge runs except the Cloudflare Web Analytics beacon; style attributes are allowed because the page's drawings and animations set them. */
 function marketingPage(env: Env) {
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
@@ -105,7 +117,7 @@ function marketingPage(env: Env) {
   const page = new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'self'; script-src ${siteHashes.script}; style-src-elem ${siteHashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      "Content-Security-Policy": `default-src 'self'; script-src ${siteHashes.script} ${beaconScript}; style-src-elem ${siteHashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
   ownPolicy.add(page);
@@ -113,8 +125,7 @@ function marketingPage(env: Env) {
 }
 
 const security = {
-  "Content-Security-Policy":
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  "Content-Security-Policy": `default-src 'self'; script-src 'self' ${beaconScript}; style-src 'self'; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self' ${beaconConnect}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
@@ -269,8 +280,12 @@ function hostRedirect(request: Request, url: URL): Response | null {
     ownerOf(path) === "admin" ||
     dashboardPage(path);
   if (!page) return null;
+  // Sign-in runs where it starts; a host that starts its own needs no redirect.
+  const auth = path.startsWith("/auth/");
+  const start = auth ? oauthStartHost(role) : "apex";
+  if (auth && start === role) return null;
   return Response.redirect(
-    `${originOf(url.origin, "apex")}${path}${url.search}`,
+    `${originOf(url.origin, start)}${path}${url.search}`,
     302,
   );
 }
@@ -513,15 +528,9 @@ async function route(
       } catch {
         return unavailable();
       }
-      return Response.json(
-        { signedOut: true },
-        {
-          headers: {
-            "Set-Cookie":
-              "sharpen_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
-          },
-        },
-      );
+      const headers = new Headers();
+      endSession(headers, url);
+      return Response.json({ signedOut: true }, { headers });
     }
     if (url.pathname === "/api/session" && request.method === "GET") {
       const session = await loginSession(request, env).catch(() => undefined);
@@ -1030,6 +1039,7 @@ export default {
       );
     }
     const secured = new Response(head ? null : response.body, response);
+    clearPlantedSession(secured.headers, request);
     const immutable =
       response.ok &&
       ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(

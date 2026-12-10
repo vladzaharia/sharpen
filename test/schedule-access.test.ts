@@ -10,6 +10,7 @@ import {
   interaction,
   nextId,
   registeredHandle,
+  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
@@ -98,7 +99,12 @@ async function web(who: Who) {
       return Response.json({ guild_id: guildId, type: 0 });
     throw new Error("Unexpected network request");
   });
-  const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, secret)}`;
+  const cookie = sessionCookie(
+    await signCookie(
+      { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+      secret,
+    ),
+  );
   const schedule = await SELF.fetch("https://sharpen.example/api/action", {
     method: "POST",
     headers: {
