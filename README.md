@@ -79,7 +79,7 @@ Each completed reservation counts two skates. Operators confirm the actual hollo
 
 Sharpen can be installed in multiple servers. The dashboard’s server selector lists the servers you can operate, and current Discord roles are checked for every request. Reservations, people, requests, schedules, and settings are separate for each server.
 
-Each server can use its own equipment or share another server’s ring inventory and remaining life. Managers must manage both servers to connect them, using **Equipment Pool** in Discord settings or the dashboard. Shared usage and replacements update every connected server. Leaving a shared pool for **Own equipment** requires confirmation and permanently disables sharing for that server. The shared pool retains its history and counts. The departing server recovers its private inventory when available, or starts with an empty one.
+Each server can use its own equipment or share another server’s ring inventory and remaining life. Managers must manage both servers to connect them, on the dashboard. Shared usage and replacements update every connected server. Leaving a shared pool for **Own equipment** requires confirmation and permanently disables sharing for that server. The shared pool retains its history and counts. The departing server recovers its private inventory when available, or starts with an empty one.
 
 Server managers can allow all members to create sessions or restrict creation to an organizer role using `/sharpen-settings` or the dashboard. An independent operator role controls equipment, scheduling, and dashboard access. Only server managers may change permission settings.
 

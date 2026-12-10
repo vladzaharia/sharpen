@@ -1,11 +1,20 @@
 import type { Capability, Scope } from "../../provider";
-import type { JobSpec, Need, PlanCtx } from "../../source";
+import type { JobSpec, Need, PlanCtx, SeasonRule } from "../../source";
 import { LEAGUE_SOURCES } from "../../sources";
 
 /** Whether the scope reaches a capability: schedule scope has the schedule pages, full scope the rest. */
 const allows = (scope: Scope, capability: Capability) =>
   scope !== "off" &&
   (LEAGUE_SOURCES.khl.scopes[scope] ?? []).includes(capability);
+
+/** The pages of a game sheet, in the order they are asked for. */
+const SHEET_PAGES = ["summary", "scoresheet", "team-stats"] as const;
+
+/** KHL seasons are numbered: three after the link's are probed, and a season's place is its leading number (a name with none is 0). */
+export const khlSeasons: SeasonRule = {
+  probes: 3,
+  order: (seasonRef) => Number.parseInt(seasonRef, 10) || 0,
+};
 
 /** The Kraken Hockey League's jobs for each need: which jobs it takes and how each is named. When each is due is the engine's (plan.ts). */
 export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
@@ -87,6 +96,42 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
               key: need.game.id,
               cls: 1,
               payload: { gameId: need.game.id, gameRef: need.game.ref },
+            },
+          ]
+        : [];
+    case "sheet": {
+      if (!allows(ctx.scope, "sheet") || !need.game.ref) return [];
+      const { id: gameId, ref: gameRef } = need.game;
+      const { round } = need;
+      // The final round reads every page, the corrections only the summary, and a backfill is the final round's pages at class 0.
+      const pages =
+        round === "final" || round === "backfill"
+          ? SHEET_PAGES
+          : ["summary" as const];
+      return pages.map((page) => ({
+        kind: round === "backfill" ? "sheet-backfill" : "game-sheet",
+        key: gameId,
+        part: page,
+        cls:
+          round === "backfill"
+            ? 0
+            : round !== "final"
+              ? 2
+              : page === "team-stats"
+                ? 4
+                : 5,
+        payload: { gameId, gameRef, page, round },
+      }));
+    }
+    case "suspensions":
+      return allows(ctx.scope, "suspensions")
+        ? [
+            {
+              kind: "suspensions",
+              key: `${need.link.provider}:${need.link.leagueRef}`,
+              part: `p${need.page}`,
+              cls: need.run === "first" ? 0 : need.run === "warning" ? 2 : 5,
+              payload: { pageNumber: need.page, round: need.round },
             },
           ]
         : [];
