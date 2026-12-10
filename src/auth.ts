@@ -83,6 +83,33 @@ export function cookie(request: Request, name: string): string | undefined {
     .find((v) => v.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 }
+/** The session token, or undefined when the name arrives more than once: a planted copy with a narrower Path must not win, so such a request is signed out. */
+export function sessionToken(request: Request): string | undefined {
+  const found = (request.headers.get("Cookie") ?? "")
+    .split(";")
+    .map((v) => v.trim())
+    .filter((v) => v.startsWith(`${SESSION_COOKIE}=`));
+  return found.length === 1
+    ? found[0]?.slice(SESSION_COOKIE.length + 1)
+    : undefined;
+}
+/** Expires every copy a request could have carried: at / with and without the Domain, and at the request's own path. */
+export function clearPlantedSession(headers: Headers, request: Request) {
+  const url = new URL(request.url);
+  if (
+    (request.headers.get("Cookie") ?? "")
+      .split(";")
+      .filter((v) => v.trim().startsWith(`${SESSION_COOKIE}=`)).length < 2
+  )
+    return;
+  const domain = cookieDomain(url.hostname);
+  for (const path of new Set(["/", url.pathname]))
+    for (const scope of domain ? [`Domain=${domain}; `, ""] : [""])
+      headers.append(
+        "Set-Cookie",
+        `${SESSION_COOKIE}=; ${scope}Path=${path}; Max-Age=0; Secure; HttpOnly; SameSite=Lax`,
+      );
+}
 /** One session for every host: the cookie carries the shared Domain where the host has one. */
 export const SESSION_COOKIE = "__Secure-sharpen_session";
 /** The old host-only cookie. Never read; cleared whenever a session starts or ends. */
@@ -221,7 +248,7 @@ export async function loginSession(
   const bearer = request.headers
     .get("Authorization")
     ?.match(/^Bearer (\S+)$/)?.[1];
-  const token = bearer || cookie(request, SESSION_COOKIE);
+  const token = bearer || sessionToken(request);
   const session = await readCookie<LoginSession>(token, env.SESSION_SECRET);
   if (
     !token ||
@@ -567,7 +594,7 @@ export async function accessPage(
   status: number,
   next?: string,
 ) {
-  const session = cookie(request, SESSION_COOKIE)
+  const session = sessionToken(request)
     ? await loginSession(request, env).catch(() => null)
     : null;
   return accessError(kind, status, next, session?.csrf);

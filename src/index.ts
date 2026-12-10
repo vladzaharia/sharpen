@@ -15,6 +15,7 @@ import {
   activityLogin,
   authenticate,
   authRoute,
+  clearPlantedSession,
   endSession,
   forgetServers,
   loginSession,
@@ -1023,6 +1024,7 @@ export default {
       );
     }
     const secured = new Response(head ? null : response.body, response);
+    clearPlantedSession(secured.headers, request);
     const immutable =
       response.ok &&
       response.headers.get("Cache-Control") ===

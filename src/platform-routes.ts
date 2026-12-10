@@ -1,9 +1,8 @@
 import {
-  cookie,
   type LoginSession,
   loginSession,
   readCookie,
-  SESSION_COOKIE,
+  sessionToken,
   validCsrf,
   validOrigin,
 } from "./auth";
@@ -38,7 +37,7 @@ export async function requirePlatformOperator(request: Request, env: Env) {
   // who is not an operator costs nothing more than an unknown path does.
   if (/^Bearer /.test(request.headers.get("Authorization") ?? "")) return null;
   const peek = await readCookie<LoginSession>(
-    cookie(request, SESSION_COOKIE),
+    sessionToken(request),
     env.SESSION_SECRET,
   );
   if (!peek || peek.audience || !operators.has(peek.id)) return null;

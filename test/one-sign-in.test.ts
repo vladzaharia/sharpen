@@ -409,3 +409,51 @@ describe("where a sign-in starts", () => {
     expect(env.DISCORD_APPLICATION_ID).toBeTruthy();
   });
 });
+
+describe("a planted second session cookie", () => {
+  it("signs the request out and expires every copy", async () => {
+    const real = await signCookie(
+      { id: USER, name: "Skater", csrf: "dup", expires: Date.now() + 600000 },
+      secret,
+    );
+    const good = await SELF.fetch(at("gameday.sharpen.here", "/api/session"), {
+      headers: { Cookie: sessionCookie(real) },
+    });
+    expect(good.status).toBe(200);
+    const planted = await SELF.fetch(
+      at("gameday.sharpen.here", "/api/session"),
+      {
+        headers: { Cookie: `${sessionCookie("junk")}; ${sessionCookie(real)}` },
+      },
+    );
+    expect(planted.status).toBe(401);
+    expect(cookies(planted)).toEqual([
+      "__Secure-sharpen_session=; Domain=sharpen.here; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+      "__Secure-sharpen_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+      "__Secure-sharpen_session=; Domain=sharpen.here; Path=/api/session; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+      "__Secure-sharpen_session=; Path=/api/session; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+    ]);
+  });
+});
+
+describe("a write the way the Discord Activity proxy sends it", () => {
+  const activity = (site?: string) =>
+    SELF.fetch("https://sharpen.example/auth/activity", {
+      method: "POST",
+      headers: {
+        Origin: `https://${env.DISCORD_APPLICATION_ID}.discordsays.com`,
+        "Content-Type": "application/json",
+        ...(site ? { "Sec-Fetch-Site": site } : {}),
+      },
+      body: "not json",
+    });
+  it("passes the origin check when the browser says same-origin, or says nothing", async () => {
+    // The Activity page and its proxied requests share the discordsays origin, so the browser reports same-origin: 400 is the body check, after the origin check passed.
+    expect((await activity("same-origin")).status).toBe(400);
+    expect((await activity()).status).toBe(400);
+  });
+  it("refuses it when the browser reports any other relation", async () => {
+    for (const site of ["same-site", "cross-site", "none"])
+      expect((await activity(site)).status, site).toBe(403);
+  });
+});
