@@ -1,7 +1,14 @@
-import { env, runInDurableObject, SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import { signCookie } from "../src/auth";
 import {
+  env,
+  runDurableObjectAlarm,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { signCookie, signIns } from "../src/auth";
+import {
+  listServers,
+  markRemoved,
   openGeneration,
   recordPage,
   recordSummary,
@@ -35,6 +42,11 @@ const auditRows = () =>
   rows<{ operator_id: string; action: string; guild_id: string }>(
     "SELECT operator_id, action, guild_id FROM platform_audit ORDER BY id",
   );
+const kvSuspended = (id: string) =>
+  runInDurableObject(
+    namespace().getByName(id),
+    (_, state) => state.storage.kv.get("suspended") !== undefined,
+  );
 const server = (id: string) =>
   rows<{ removed_at: number | null; suspended_at: number | null }>(
     "SELECT removed_at, suspended_at FROM platform_servers WHERE guild_id = ?",
@@ -50,6 +62,12 @@ const cookie = async (id: string) => ({
   Cookie: `sharpen_session=${await session(id)}`,
 });
 const asOperator = () => cookie(operator);
+const names: Record<string, string> = {
+  [A]: "North Shore",
+  [B]: "Harbor Hockey",
+};
+/** The body Pause and Remove need: the server's name, as typed. */
+const named = (id: string) => ({ name: names[id] });
 
 const seed = () =>
   runInDurableObject(directory(), (_, state) => {
@@ -149,26 +167,35 @@ describe("platform routes answer only operators", () => {
     }
   });
 
-  it("answers 404 on every API path and method, before it looks at the origin or the token", async () => {
+  it("answers every API path and method exactly as an unknown API path, before it looks at the origin or the token", async () => {
     await seed();
+    const same = async (a: Response, b: Response) => {
+      expect(a.status).toBe(b.status);
+      expect(await a.text()).toBe(await b.text());
+      expect([...a.headers].sort()).toEqual([...b.headers].sort());
+    };
     for (const [, headers] of await visitors()) {
-      for (const path of apiPaths) {
-        const response = await get(path, headers);
-        expect(response.status).toBe(404);
-        expect(await response.json()).toEqual({ error: "Not found." });
-      }
+      for (const path of apiPaths)
+        await same(
+          await get(path, headers),
+          await get("/api/nothing-here", headers),
+        );
       for (const action of ["suspend", "resume", "remove", "retry/posts"]) {
         // A valid origin and token do not change the answer; nor does a missing one.
-        for (const write of [
-          await post(`/api/platform/servers/${A}/${action}`, headers),
+        await same(
+          await post(`/api/platform/servers/${A}/${action}`, headers, named(A)),
+          await post("/api/nothing-here", headers, named(A)),
+        );
+        await same(
           await SELF.fetch(`${origin}/api/platform/servers/${A}/${action}`, {
             method: "POST",
             headers,
           }),
-        ]) {
-          expect(write.status).toBe(404);
-          expect(await write.json()).toEqual({ error: "Not found." });
-        }
+          await SELF.fetch(`${origin}/api/nothing-here`, {
+            method: "POST",
+            headers,
+          }),
+        );
       }
     }
     expect(await auditRows()).toEqual([]);
@@ -189,8 +216,28 @@ describe("platform routes answer only operators", () => {
       expect(
         await requirePlatformOperator(await request(), withOperators(value)),
       ).toBeNull();
-    const gone = await platformRoute(await request(), withOperators(admin));
-    expect(gone?.status).toBe(404);
+    expect(
+      await platformRoute(await request(), withOperators(admin)),
+    ).toBeNull();
+  });
+
+  it("looks up no revocation for a signed-in visitor who is not an operator", async () => {
+    let touched = 0;
+    const spy = Object.defineProperty({ ...env }, "WORKSHOPS", {
+      get() {
+        touched++;
+        return env.WORKSHOPS;
+      },
+      enumerable: true,
+    }) as unknown as Env;
+    const request = async (id: string) =>
+      new Request(`${origin}/platform`, { headers: await cookie(id) });
+    expect(await requirePlatformOperator(await request(admin), spy)).toBeNull();
+    expect(touched).toBe(0);
+    expect(
+      await requirePlatformOperator(await request(operator), spy),
+    ).toMatchObject({ id: operator });
+    expect(touched).toBeGreaterThan(0);
   });
 
   it("reads a list of Discord ids and nothing else", () => {
@@ -207,12 +254,83 @@ describe("platform routes answer only operators", () => {
     const headers = await asOperator();
     expect((await get("/api/platform/servers", headers)).status).toBe(200);
     expect((await post("/api/logout", headers, {})).status).toBe(200);
-    expect((await get("/api/platform/servers", headers)).status).toBe(404);
+    // The cookie is revoked: the answer is the one an unknown path gives.
+    expect((await get("/api/platform/servers", headers)).status).toBe(
+      (await get("/api/nothing-here", headers)).status,
+    );
     expect((await get("/platform", headers)).status).toBe(404);
   });
 });
 
 describe("an operator's pages and API", () => {
+  it("drops a session another isolate signed out, without waiting for this one's cache", async () => {
+    const token = await session(operator);
+    const headers = { Cookie: `sharpen_session=${token}` };
+    expect((await get("/api/platform/servers", headers)).status).toBe(200);
+    // The sign-out happens beside this isolate: its own cache is not told.
+    const key = [
+      ...new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
+      ),
+    ]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    await signIns(env as unknown as Env, key).revokeSession(
+      key,
+      Date.now() + 600000,
+    );
+    // The platform check looks the revocation up fresh: the operator is out, and is answered as
+    // any other visitor to an unknown path is, never with the list.
+    const unknown = await get("/api/nothing-here", headers);
+    const platform = await get("/api/platform/servers", headers);
+    expect(platform.status).not.toBe(200);
+    expect(platform.status).toBe(unknown.status);
+    expect(await platform.text()).toBe(await unknown.text());
+    expect((await get("/platform", headers)).status).toBe(404);
+  });
+
+  it("answers an id that is not a Discord id with a 404 and wakes no server's object", async () => {
+    await seed();
+    const woken: string[] = [];
+    const spy = {
+      ...env,
+      WORKSHOPS: new Proxy(env.WORKSHOPS, {
+        get: (target, key) =>
+          key === "getByName"
+            ? (name: string) => {
+                woken.push(name);
+                return target.getByName(name);
+              }
+            : Reflect.get(target, key).bind(target),
+      }),
+    } as unknown as Env;
+    const headers = await asOperator();
+    for (const id of ["12", "abc", "1".repeat(16), "1".repeat(21), `${A}x`])
+      for (const action of ["", "/suspend", "/remove", "/retry/posts"]) {
+        const url = `${origin}/api/platform/servers/${id}${action}`;
+        const response = await platformRoute(
+          new Request(url, {
+            method: action ? "POST" : "GET",
+            headers: {
+              ...headers,
+              Origin: origin,
+              "X-CSRF-Token": csrf,
+              "Content-Type": "application/json",
+            },
+            body: action ? JSON.stringify({ name: "x" }) : undefined,
+          }),
+          spy,
+        );
+        expect(response?.status, url).toBe(404);
+      }
+    expect(
+      woken.filter(
+        (name) => name !== "member-directory" && !name.startsWith("session-"),
+      ),
+    ).toEqual([]);
+    expect(await auditRows()).toEqual([]);
+  });
+
   it("serves the app at the platform pages and nowhere else under them", async () => {
     const headers = await asOperator();
     for (const path of pagePaths) {
@@ -275,7 +393,14 @@ describe("an operator's pages and API", () => {
       "live",
       "server",
     ]);
-    expect(detail.league).toEqual({ sent: 0, budget: expect.any(Number) });
+    expect(detail.league).toEqual([
+      {
+        id: "khl",
+        name: expect.any(String),
+        sent: 0,
+        budget: expect.any(Number),
+      },
+    ]);
     expect(detail.live).toMatchObject({ suspended: false, teams: 0 });
     expect(
       (await get(`/api/platform/servers/100000000000000077`, headers)).status,
@@ -336,7 +461,8 @@ describe("an operator's writes", () => {
       "X-Sharpen-Operator": admin,
       "X-Platform-Operators": admin,
     };
-    const named = {
+    const decoyBody = {
+      name: "North Shore",
       operator: admin,
       operatorId: admin,
       operators: [admin],
@@ -348,29 +474,29 @@ describe("an operator's writes", () => {
         await post(
           `${base}/suspend?operator=${admin}&operatorId=${admin}`,
           headers,
-          named,
+          decoyBody,
           decoys,
         )
       ).json(),
     ).toEqual({ suspended: true });
     expect((await server(A))?.suspended_at).toBeGreaterThan(0);
     expect(
-      await (await post(`${base}/resume`, headers, named, decoys)).json(),
+      await (await post(`${base}/resume`, headers, decoyBody, decoys)).json(),
     ).toEqual({ suspended: false });
     expect((await server(A))?.suspended_at).toBeNull();
     expect(await auditRows()).toEqual([
       { operator_id: operator, action: "suspend", guild_id: A },
       { operator_id: operator, action: "resume", guild_id: A },
     ]);
-    // A decoy does not make a server admin an operator either.
-    expect(
-      (
-        await get(`/api/platform/servers?operator=${admin}`, {
-          ...(await cookie(admin)),
-          ...decoys,
-        })
-      ).status,
-    ).toBe(404);
+    // A decoy does not make a server admin an operator either: the answer is an unknown path's.
+    const asAdmin = { ...(await cookie(admin)), ...decoys };
+    const decoyed = await get(
+      `/api/platform/servers?operator=${admin}`,
+      asAdmin,
+    );
+    const unknown = await get("/api/nothing-here", asAdmin);
+    expect(decoyed.status).toBe(unknown.status);
+    expect(await decoyed.text()).toBe(await unknown.text());
   });
 
   it("refuses a server the directory does not list, and writes nothing", async () => {
@@ -380,6 +506,7 @@ describe("an operator's writes", () => {
       const response = await post(
         `/api/platform/servers/100000000000000077/${action}`,
         headers,
+        { name: "Nobody" },
       );
       expect(response.status).toBe(404);
     }
@@ -403,6 +530,7 @@ describe("an operator's writes", () => {
     const response = await post(
       `/api/platform/servers/${A}/remove`,
       await asOperator(),
+      named(A),
     );
     expect(await response.json()).toEqual({ removed: true });
     expect(calls).toEqual([
@@ -435,12 +563,15 @@ describe("an operator's writes", () => {
     const response = await post(
       `/api/platform/servers/${A}/remove`,
       await asOperator(),
+      named(A),
     );
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
-      error: "Couldn’t remove Sharpen from this server.",
+      error: "Couldn’t remove Sharpen from this server. It stays paused.",
     });
     expect((await server(A))?.removed_at).toBeNull();
+    expect((await server(A))?.suspended_at).toBeGreaterThan(0);
+    expect(await kvSuspended(A)).toBe(true);
     expect((await auditRows()).map((row) => row.action)).toEqual([
       "remove",
       "remove-failed",
@@ -455,6 +586,7 @@ describe("an operator's writes", () => {
     const response = await post(
       `/api/platform/servers/${B}/remove`,
       await asOperator(),
+      named(B),
     );
     expect(await response.json()).toEqual({ removed: true });
     expect((await server(B))?.removed_at).toBeGreaterThan(0);
@@ -463,7 +595,7 @@ describe("an operator's writes", () => {
   it("lists the audit with operator ids and server names only", async () => {
     await seed();
     const headers = await asOperator();
-    await post(`/api/platform/servers/${B}/suspend`, headers);
+    await post(`/api/platform/servers/${B}/suspend`, headers, named(B));
     const { audit } = (await (
       await get("/api/platform/audit", headers)
     ).json()) as { audit: Record<string, unknown>[] };
@@ -477,6 +609,211 @@ describe("an operator's writes", () => {
         name: "Harbor Hockey",
       },
     ]);
+  });
+
+  it("needs the server's name from the request for a pause and a remove, and nothing for a resume", async () => {
+    await seed();
+    const headers = await asOperator();
+    const base = `/api/platform/servers/${A}`;
+    for (const action of ["suspend", "remove"])
+      for (const body of [{}, { name: "north shore" }, { name: 7 }, null]) {
+        const response = await post(`${base}/${action}`, headers, body);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({
+          error: "Type the server name.",
+        });
+      }
+    expect(await auditRows()).toEqual([]);
+    expect((await server(A))?.suspended_at).toBeNull();
+    expect((await post(`${base}/suspend`, headers, named(A))).status).toBe(200);
+    expect((await post(`${base}/resume`, headers, {})).status).toBe(200);
+    expect((await post(`${base}/retry/posts`, headers, {})).status).toBe(200);
+  });
+
+  it("changes nothing and records nothing when the server is already in the state asked for", async () => {
+    await seed();
+    const headers = await asOperator();
+    const base = `/api/platform/servers/${A}`;
+    await post(`${base}/resume`, headers, {});
+    await post(`${base}/suspend`, headers, named(A));
+    const paused = (await server(A))?.suspended_at;
+    await post(`${base}/suspend`, headers, named(A));
+    expect((await server(A))?.suspended_at).toBe(paused);
+    await post(`${base}/resume`, headers, {});
+    await post(`${base}/resume`, headers, {});
+    expect((await auditRows()).map((row) => row.action)).toEqual([
+      "suspend",
+      "resume",
+    ]);
+  });
+
+  it("records one pause for two that arrive together, and ends with the directory and the server agreeing after a pause and a resume race", async () => {
+    await seed();
+    const headers = await asOperator();
+    const base = `/api/platform/servers/${A}`;
+    await Promise.all([
+      post(`${base}/suspend`, headers, named(A)),
+      post(`${base}/suspend`, headers, named(A)),
+      post(`${base}/suspend`, headers, named(A)),
+    ]);
+    expect((await auditRows()).map((row) => row.action)).toEqual(["suspend"]);
+    for (let round = 0; round < 5; round++) {
+      await Promise.all([
+        post(`${base}/resume`, headers, {}),
+        post(`${base}/suspend`, headers, named(A)),
+        post(`${base}/resume`, headers, {}),
+        post(`${base}/suspend`, headers, named(A)),
+      ]);
+      expect((await server(A))?.suspended_at !== null).toBe(
+        await kvSuspended(A),
+      );
+    }
+    const actions = (await auditRows()).map((row) => row.action);
+    // Every row after the first changes the state: the rows alternate.
+    expect(actions).toEqual(
+      actions.map((_, index) => (index % 2 ? "resume" : "suspend")),
+    );
+  });
+
+  it("pauses the server before Sharpen leaves, so it does no more work", async () => {
+    await seed();
+    const mark: { paused?: boolean; marked?: boolean } = {};
+    outbound.mockImplementation(async (_input, init) => {
+      if (init?.method === "DELETE") {
+        mark.paused = await kvSuspended(A);
+        mark.marked = (await server(A))?.suspended_at !== null;
+        return new Response(null, { status: 204 });
+      }
+      throw new Error("Unexpected network request");
+    });
+    await runInDurableObject(namespace().getByName(A), (_, state) =>
+      state.storage.sql.exec(
+        "INSERT INTO notices (id, user_id, message, next_attempt, attempts) VALUES ('n1', ?, '{}', 0, 0)",
+        operator,
+      ),
+    );
+    const response = await post(
+      `/api/platform/servers/${A}/remove`,
+      await asOperator(),
+      named(A),
+    );
+    expect(await response.json()).toEqual({ removed: true });
+    expect(mark).toEqual({ paused: true, marked: true });
+    // A tick after Remove sends nothing: the queued notice stays queued.
+    outbound.mockClear();
+    await runInDurableObject(namespace().getByName(A), (_, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
+    await runDurableObjectAlarm(namespace().getByName(A));
+    expect(outbound).not.toHaveBeenCalled();
+    expect(
+      await runInDurableObject(namespace().getByName(A), (_, state) =>
+        state.storage.sql
+          .exec<{ id: string }>("SELECT id FROM notices")
+          .toArray(),
+      ),
+    ).toEqual([{ id: "n1" }]);
+  });
+
+  it("removes a server once: a second remove records and sends nothing", async () => {
+    await seed();
+    outbound.mockImplementation(
+      async () => new Response(null, { status: 204 }),
+    );
+    const headers = await asOperator();
+    const path = `/api/platform/servers/${A}/remove`;
+    expect(await (await post(path, headers, named(A))).json()).toEqual({
+      removed: true,
+    });
+    outbound.mockClear();
+    expect(await (await post(path, headers, named(A))).json()).toEqual({
+      removed: true,
+    });
+    expect(outbound).not.toHaveBeenCalled();
+    expect((await auditRows()).map((row) => row.action)).toEqual(["remove"]);
+  });
+
+  it("sends one leave for removes that arrive together", async () => {
+    await seed();
+    outbound.mockImplementation(
+      async () => new Response(null, { status: 204 }),
+    );
+    const headers = await asOperator();
+    const path = `/api/platform/servers/${A}/remove`;
+    await Promise.all([
+      post(path, headers, named(A)),
+      post(path, headers, named(A)),
+      post(path, headers, named(A)),
+    ]);
+    expect(
+      outbound.mock.calls.filter(([, init]) => init?.method === "DELETE"),
+    ).toHaveLength(1);
+    expect((await auditRows()).map((row) => row.action)).toEqual(["remove"]);
+  });
+
+  it("lists servers a page at a time, in the same order, and stops at the end", async () => {
+    await runInDurableObject(directory(), (_, state) => {
+      const gen = openGeneration(state.storage, 1000);
+      recordPage(
+        state.storage,
+        gen,
+        [
+          { id: "100000000000000021", name: "beta", icon: null },
+          { id: "100000000000000022", name: "Alpha", icon: null },
+          { id: "100000000000000023", name: "gamma", icon: null },
+          { id: "100000000000000024", name: "Alpha", icon: null },
+          { id: "100000000000000025", name: "delta", icon: null },
+          { id: "100000000000000026", name: "Echo", icon: null },
+          { id: "100000000000000027", name: "zulu", icon: null },
+        ],
+        1000,
+      );
+      markRemoved(state.storage, "100000000000000023", 2000);
+      const all = listServers(state.storage, null, 100);
+      expect(all.servers.map((row) => row.name)).toEqual([
+        "Alpha",
+        "Alpha",
+        "beta",
+        "delta",
+        "Echo",
+        "zulu",
+        "gamma",
+      ]);
+      expect(all.next).toBeNull();
+      for (const limit of [1, 2, 3, 6, 7, 8]) {
+        const seen: string[] = [];
+        let after: string | null = null;
+        let pages = 0;
+        do {
+          const page: ReturnType<typeof listServers> = listServers(
+            state.storage,
+            after,
+            limit,
+          );
+          expect(page.servers.length).toBeLessThanOrEqual(limit);
+          seen.push(...page.servers.map((row) => row.id));
+          after = page.next;
+          pages++;
+        } while (after);
+        expect(seen).toEqual(all.servers.map((row) => row.id));
+        expect(pages).toBe(Math.ceil(7 / limit));
+      }
+      expect(() => listServers(state.storage, "nonsense", 3)).toThrow();
+    });
+  });
+
+  it("pages the server list over the API", async () => {
+    await seed();
+    const headers = await asOperator();
+    const first = (await (
+      await get("/api/platform/servers?limit=1", headers)
+    ).json()) as { servers: { id: string }[]; next: string | null };
+    // The page size belongs to the server: a query cannot widen it.
+    expect(first.servers.length).toBe(2);
+    expect(first.next).toBeNull();
+    expect(
+      (await get("/api/platform/servers?after=nonsense", headers)).status,
+    ).toBe(400);
   });
 
   it("queues failed posts and notices again, audited", async () => {

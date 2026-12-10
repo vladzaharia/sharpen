@@ -1,3 +1,4 @@
+import { InputError } from "../model";
 import { MODULE_IDS } from "./module-registry";
 
 /**
@@ -236,14 +237,75 @@ const asServer = (row: ServerRow): PlatformServer => ({
   summary: row.summary ? cleanSummary(JSON.parse(row.summary)) : null,
 });
 
-/** Every server the directory knows, installed ones first. */
-export function listServers(storage: DurableObjectStorage) {
-  return storage.sql
-    .exec<ServerRow>(
-      `SELECT ${SERVER_COLUMNS} FROM platform_servers ORDER BY removed_at IS NOT NULL, name COLLATE NOCASE, guild_id LIMIT 1000`,
+/** How many servers one page of the list holds. */
+export const SERVER_PAGE = 200;
+
+const SERVER_ORDER =
+  "(removed_at IS NOT NULL), COALESCE(name, '') COLLATE NOCASE, guild_id";
+
+/** A cursor is the sort key of the last row of a page: gone, name, id. Anything else is refused. */
+export function readCursor(after: string) {
+  try {
+    const bytes = Uint8Array.from(
+      atob(after.replace(/-/g, "+").replace(/_/g, "/")),
+      (char) => char.charCodeAt(0),
+    );
+    const key: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (
+      Array.isArray(key) &&
+      key.length === 3 &&
+      (key[0] === 0 || key[0] === 1) &&
+      typeof key[1] === "string" &&
+      typeof key[2] === "string" &&
+      key[1].length <= 200 &&
+      /^\d{17,20}$/.test(key[2])
     )
-    .toArray()
-    .map(asServer);
+      return key as [0 | 1, string, string];
+  } catch {
+    // falls through to the refusal
+  }
+  throw new InputError("Choose a page of servers.");
+}
+const writeCursor = (row: ServerRow) =>
+  btoa(
+    String.fromCharCode(
+      ...new TextEncoder().encode(
+        JSON.stringify([
+          row.removed_at === null ? 0 : 1,
+          row.name ?? "",
+          row.guild_id,
+        ]),
+      ),
+    ),
+  )
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+
+/**
+ * Servers the directory knows, installed ones first, one page after the cursor. `next` is the
+ * cursor of the page after this one, or null at the end.
+ */
+export function listServers(
+  storage: DurableObjectStorage,
+  after: string | null = null,
+  limit = SERVER_PAGE,
+) {
+  const key = after === null ? null : readCursor(after);
+  const found = storage.sql
+    .exec<ServerRow>(
+      `SELECT ${SERVER_COLUMNS} FROM platform_servers
+       ${key ? `WHERE ((removed_at IS NOT NULL), COALESCE(name, '') COLLATE NOCASE, guild_id) > (?, ?, ?)` : ""}
+       ORDER BY ${SERVER_ORDER} LIMIT ?`,
+      ...(key ?? []),
+      limit + 1,
+    )
+    .toArray();
+  const page = found.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    servers: page.map(asServer),
+    next: found.length > limit && last ? writeCursor(last) : null,
+  };
 }
 
 /** One server, or null for an id the directory does not know. */

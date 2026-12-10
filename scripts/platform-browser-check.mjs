@@ -55,6 +55,16 @@ const servers = [
     summary: null,
   },
 ];
+const later = {
+  id: "100000000000000004",
+  name: "Zulu Rink",
+  icon: null,
+  installedAt: now - day,
+  removedAt: null,
+  suspendedAt: null,
+  lastActivityAt: now - hour,
+  summary: summary(),
+};
 const audit = [
   {
     id: 3,
@@ -77,9 +87,28 @@ const detail = (server, patch = {}) => ({
   csrf: "csrf-token",
   server,
   live: { ...(server.summary ?? summary()), suspended: !!server.suspendedAt },
-  league: { sent: 41, budget: 150 },
+  league: [{ id: "khl", name: "KHL", sent: 41, budget: 150 }],
   ...patch,
 });
+
+// The real preview, with nobody signed in: the platform answers exactly as an unknown path does.
+for (const [platform, unknown] of [
+  ["/platform", "/nothing-here"],
+  ["/platform/audit", "/nothing-here"],
+  ["/api/platform/servers", "/api/nothing-here"],
+]) {
+  const [a, b] = await Promise.all([
+    fetch(`${origin}${platform}`, { redirect: "manual" }),
+    fetch(`${origin}${unknown}`, { redirect: "manual" }),
+  ]);
+  assert.equal(a.status, b.status, `${platform}: same status as ${unknown}`);
+  assert.equal(await a.text(), await b.text(), `${platform}: same body`);
+  assert.equal(
+    a.headers.get("content-type"),
+    b.headers.get("content-type"),
+    `${platform}: same content type`,
+  );
+}
 
 const browser = await chromium.launch({ headless: true });
 const failures = [];
@@ -115,8 +144,14 @@ try {
         if (path.endsWith("/resume")) suspended = false;
         return route.fulfill({ json: { ok: true } });
       }
-      if (path === "/api/platform/servers")
-        return route.fulfill({ json: { csrf: "csrf-token", servers } });
+      if (path === "/api/platform/servers") {
+        const after = new URL(request.url()).searchParams.get("after");
+        return route.fulfill({
+          json: after
+            ? { csrf: "csrf-token", servers: [later], next: null }
+            : { csrf: "csrf-token", servers, next: "second-page" },
+        });
+      }
       if (path === "/api/platform/audit")
         return route.fulfill({ json: { csrf: "csrf-token", audit } });
       const id = path.split("/").pop();
@@ -147,39 +182,81 @@ try {
     );
     assert.equal(await page.getByText("Paused", { exact: true }).count(), 1);
     await noOverflow("servers");
+    // The chevron stays at the row's right edge, whatever the badges do.
+    for (const row of await page.locator(".record--server").all()) {
+      const box = await row.boundingBox();
+      const chevron = await row.locator("svg").last().boundingBox();
+      assert.ok(box && chevron);
+      assert.ok(
+        box.x + box.width - (chevron.x + chevron.width) < 16,
+        `${name}: the chevron is at the row's right edge`,
+      );
+      assert.ok(
+        chevron.y >= box.y && chevron.y + chevron.height <= box.y + box.height,
+        `${name}: the chevron is inside its row`,
+      );
+    }
     await page.screenshot({ path: `${output}/servers-${name}.png` });
+    await page.getByRole("button", { name: "Load more" }).click();
+    await page.getByText("Zulu Rink").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Load more" }).count(),
+      0,
+      "the last page has no Load more",
+    );
 
     await page.getByText("Harbor Hockey").first().click();
     await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
     await page.getByText("Failed jobs").waitFor();
+    await page.getByText("KHL requests today").waitFor();
+    assert.equal(
+      await page.getByRole("heading", { name: "League" }).count(),
+      0,
+      "league use sits in the summary, not a panel of one row",
+    );
     await noOverflow("detail");
     await page.screenshot({ path: `${output}/server-${name}.png` });
 
-    await page.getByRole("button", { name: "Suspend" }).click();
+    await page.getByRole("button", { name: "Pause" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
-    await dialog.getByRole("button", { name: "Suspend" }).click();
+    await dialog.getByRole("button", { name: "Pause" }).click();
     await dialog.getByText("Type the server name.").waitFor();
     assert.equal(writes.length, 0, "a wrong name writes nothing");
     await noOverflow("suspend dialog");
-    await page.screenshot({ path: `${output}/suspend-${name}.png` });
-    await dialog.getByRole("textbox").fill("Harbor Hockey");
-    await dialog.getByRole("button", { name: "Suspend" }).click();
+    await page.screenshot({ path: `${output}/pause-${name}.png` });
+    await dialog.getByRole("textbox").fill(" Harbor Hockey ");
+    await dialog.getByRole("button", { name: "Pause" }).click();
     await page.getByRole("button", { name: "Resume" }).waitFor();
     assert.deepEqual(
       writes.map((write) => write.path),
       ["/api/platform/servers/100000000000000009/suspend"],
     );
+    assert.deepEqual(
+      writes[0].body,
+      { name: "Harbor Hockey" },
+      "the typed name goes with the request",
+    );
 
     await page.getByRole("button", { name: "Remove" }).click();
     await page.getByRole("dialog").waitFor();
+    await page
+      .getByText(
+        "The server is paused and Sharpen leaves. Its data is kept. Add Sharpen again, then resume.",
+      )
+      .waitFor();
     await noOverflow("remove dialog");
     await page.screenshot({ path: `${output}/remove-${name}.png` });
     await page.getByRole("button", { name: "Cancel" }).click();
     assert.equal(writes.length, 1, "cancel writes nothing");
 
     await page.goto(`${origin}/platform/audit`);
-    await page.getByText("Suspended").first().waitFor();
+    await page.getByText("Paused").first().waitFor();
+    assert.equal(
+      await page.getByText(/suspend/i).count(),
+      0,
+      "no one reads Suspend or Suspended",
+    );
     await noOverflow("audit");
     await page.screenshot({ path: `${output}/audit-${name}.png` });
 

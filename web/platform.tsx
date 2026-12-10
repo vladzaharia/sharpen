@@ -1,5 +1,5 @@
 import {
-  type UseQueryResult,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -34,18 +34,29 @@ import {
 const moduleName = (id: string) =>
   (MODULE_NAMES as Record<string, string>)[id] ?? id;
 
-type Servers = { csrf: string; servers: PlatformServer[] };
+type Servers = {
+  csrf: string;
+  servers: PlatformServer[];
+  next: string | null;
+};
 type Audit = { csrf: string; audit: PlatformAudit[] };
 type Detail = {
   csrf: string;
   server: PlatformServer;
   live: (PlatformSummary & { suspended: boolean }) | null;
-  league: { sent: number; budget: number } | null;
+  league: { id: string; name: string; sent: number; budget: number }[];
 };
 
 const serversQuery = () => ({
   queryKey: ["platform", "servers"],
-  queryFn: () => get<Servers>("/api/platform/servers"),
+  queryFn: ({ pageParam }: { pageParam: string | null }) =>
+    get<Servers>(
+      pageParam
+        ? `/api/platform/servers?after=${encodeURIComponent(pageParam)}`
+        : "/api/platform/servers",
+    ),
+  initialPageParam: null as string | null,
+  getNextPageParam: (last: Servers) => last.next,
 });
 const auditQuery = () => ({
   queryKey: ["platform", "audit"],
@@ -63,12 +74,23 @@ function Query<T>({
   query,
   children,
 }: {
-  query: UseQueryResult<T, Error>;
+  query: {
+    isPending: boolean;
+    isError: boolean;
+    data: T | undefined;
+    error: Error | null;
+    refetch: () => unknown;
+  };
   children: (data: T) => ReactNode;
 }) {
   if (query.isPending) return <Pending />;
   if (query.isError && query.data === undefined)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
+    return (
+      <Failure
+        error={query.error ?? new Error("Unable to load.")}
+        retry={() => void query.refetch()}
+      />
+    );
   return <>{children(query.data as T)}</>;
 }
 
@@ -95,43 +117,55 @@ function Exceptions({ server }: { server: PlatformServer }) {
 }
 
 function ServerList() {
-  const query = useQuery(serversQuery());
+  const query = useInfiniteQuery(serversQuery());
+  const servers = query.data?.pages.flatMap((page) => page.servers) ?? [];
   return (
     <>
       <PageHeading title="Servers" />
       <Query query={query}>
-        {({ servers }) =>
+        {() =>
           servers.length === 0 ? (
             <Empty>No servers yet.</Empty>
           ) : (
-            <Panel>
-              <div className="record-list">
-                {servers.map((server) => (
-                  <a
-                    key={server.id}
-                    className="record record--link"
-                    href={`/platform/servers/${server.id}`}
-                  >
-                    <Avatar name={nameOf(server)} src={server.icon} />
-                    <span className="record-label">
-                      <strong>{nameOf(server)}</strong>
-                      {server.summary && (
-                        <span>
-                          {plural(server.summary.modulesOn.length, "module")} on
-                          {server.lastActivityAt
-                            ? `, active ${when(server.lastActivityAt / 1000)}`
-                            : ""}
+            <>
+              <Panel>
+                <div className="record-list">
+                  {servers.map((server) => (
+                    <a
+                      key={server.id}
+                      className="record record--link record--server"
+                      href={`/platform/servers/${server.id}`}
+                    >
+                      <Avatar name={nameOf(server)} src={server.icon} />
+                      <span className="record-label">
+                        <strong>{nameOf(server)}</strong>
+                        {server.summary && (
+                          <span>
+                            {plural(server.summary.modulesOn.length, "module")}{" "}
+                            on
+                            {server.lastActivityAt
+                              ? `, active ${when(server.lastActivityAt / 1000)}`
+                              : ""}
+                          </span>
+                        )}
+                        <span className="actions">
+                          <Exceptions server={server} />
                         </span>
-                      )}
-                    </span>
-                    <span className="actions">
-                      <Exceptions server={server} />
-                    </span>
-                    <ChevronRight size={17} aria-hidden />
-                  </a>
-                ))}
-              </div>
-            </Panel>
+                      </span>
+                      <ChevronRight size={17} aria-hidden />
+                    </a>
+                  ))}
+                </div>
+              </Panel>
+              {query.hasNextPage && (
+                <Button
+                  disabled={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
+                >
+                  Load more
+                </Button>
+              )}
+            </>
           )
         }
       </Query>
@@ -146,9 +180,9 @@ const COPY: Record<
   { title: string; body: string; confirm: string; done: string }
 > = {
   suspend: {
-    title: "Suspend",
+    title: "Pause",
     body: "Sharpen stops answering and posting here until you resume.",
-    confirm: "Suspend",
+    confirm: "Pause",
     done: "Paused.",
   },
   resume: {
@@ -159,7 +193,7 @@ const COPY: Record<
   },
   remove: {
     title: "Remove Sharpen from",
-    body: "Sharpen leaves this server. Its data is kept, and adding Sharpen again brings it back.",
+    body: "The server is paused and Sharpen leaves. Its data is kept. Add Sharpen again, then resume.",
     confirm: "Remove",
     done: "Removed.",
   },
@@ -196,7 +230,9 @@ function DetailView({ detail }: { detail: Detail }) {
         `/api/platform/servers/${server.id}/${action}`,
         "",
         csrf,
-        {},
+        action === "suspend" || action === "remove"
+          ? { name: typed.trim() }
+          : {},
       ),
     onSuccess: (_, action) => {
       void queryClient.invalidateQueries({ queryKey: ["platform"] });
@@ -238,7 +274,7 @@ function DetailView({ detail }: { detail: Detail }) {
           </Button>
         ) : (
           <Button onClick={() => setStep("suspend")}>
-            <Pause size={16} aria-hidden /> Suspend
+            <Pause size={16} aria-hidden /> Pause
           </Button>
         )}
         {!server.removedAt && (
@@ -258,6 +294,11 @@ function DetailView({ detail }: { detail: Detail }) {
                   ? when(summary.lastInteractionAt / 1000)
                   : "—"}
               </Row>
+              {league.map((source) => (
+                <Row key={source.id} label={`${source.name} requests today`}>
+                  {source.sent} of {source.budget}
+                </Row>
+              ))}
               <Row label="Modules on">
                 <span className="actions">
                   {summary.modulesOn.map((id) => moduleName(id)).join(", ")}
@@ -308,13 +349,6 @@ function DetailView({ detail }: { detail: Detail }) {
       ) : (
         <Empty>Nothing reported yet.</Empty>
       )}
-      {league && (
-        <Panel title="League">
-          <Row label="Requests today">
-            {league.sent} of {league.budget}
-          </Row>
-        </Panel>
-      )}
       {text && step && (
         <ConfirmDialog
           title={`${text.title} ${name}?`}
@@ -345,7 +379,7 @@ function DetailView({ detail }: { detail: Detail }) {
 }
 
 const ACTIONS: Record<string, string> = {
-  suspend: "Suspended",
+  suspend: "Paused",
   resume: "Resumed",
   remove: "Removed",
   "remove-failed": "Remove failed",

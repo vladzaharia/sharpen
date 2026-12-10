@@ -783,6 +783,13 @@
   .record--link:hover {
     background: var(--raised);
   }
+  /* The chevron stays at the row's right edge: badges wrap inside the label, not after it. */
+  .record--server {
+    flex-wrap: nowrap;
+  }
+  .record--server > svg {
+    flex: none;
+  }
   .reservation-rows {
     list-style: none;
     padding: 0;
