@@ -277,7 +277,8 @@ describe("discipline through the routes", () => {
     expect(
       view.suspensions.map((row) => [row.id, row.state, row.games]),
     ).toEqual([[id, "active", 3]]);
-  });
+    // 36 sequential requests plus a seed: about 3s alone, so the 5s default is too tight under a full parallel run.
+  }, 30_000);
 
   it("answers a repeated delivery of every manager write with the same body and applies it once", async () => {
     await server();
