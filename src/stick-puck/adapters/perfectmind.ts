@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { classify } from "../groups";
 import { rinkSource } from "../packs/index";
 import { addDays, assertUniqueRefs, logRejected, zonedEpoch } from "../time";
@@ -110,7 +111,8 @@ function docOf(body: string): Doc {
 
 /** The last date (YYYY-MM-DD) a response says it lists, from `classesMaxEndDateString`; null when it says none or in a form not read. The samples write it as "20-Dec-2026 08:00 PM" (day, month name, year: Delta, New Westminster, Port Moody, Surrey) and "12/18/26 03:30 PM" (Richmond). A numeric date is read only when one part is above 12, which proves the order; otherwise there is no horizon. */
 export function listedThrough(body: string): string | null {
-  const text = docOf(body).classesMaxEndDateString;
+  const doc = docOf(body);
+  const text = doc.classesMaxEndDateString;
   if (typeof text !== "string") return null;
   const named = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})\b/.exec(text.trim());
   if (named) {
@@ -122,15 +124,40 @@ export function listedThrough(body: string): string | null {
   const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/.exec(text.trim());
   if (!slash) return null;
   const [a, b] = [+(slash[1] as string), +(slash[2] as string)];
-  const year = +(slash[3] as string) + (slash[3]?.length === 2 ? 2000 : 0);
+  let year = +(slash[3] as string);
+  if (slash[3]?.length === 2) {
+    // A two-digit year is read only within a year of the response's own sessions.
+    const reference = sessionYear(doc.list);
+    year += 2000;
+    if (reference === null || Math.abs(year - reference) > 1) return null;
+  }
   if (a > 12 && b <= 12) return isoDate(year, b, a);
   if (b > 12 && a <= 12) return isoDate(year, a, b);
   return null;
 }
 
+function sessionYear(list: unknown[]): number | null {
+  for (const item of list) {
+    const e = recordOf(item);
+    if (!e) continue;
+    try {
+      return +dateOf(e).slice(0, 4);
+    } catch {
+      // try the next entry
+    }
+  }
+  return null;
+}
+
 function isoDate(year: number, month: number, day: number): string | null {
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  try {
+    return Temporal.PlainDate.from(
+      { year, month, day },
+      { overflow: "reject" },
+    ).toString();
+  } catch {
+    return null;
+  }
 }
 
 /** The entry's local date: its occurrence date, else its long start date. */
@@ -275,7 +302,8 @@ export const perfectmind: AdapterDescriptor<"perfectmind", PerfectMindConfig> =
         throw new Error("perfectmind: no token");
       },
       apply(request, credential) {
-        const token = credential.token ?? "";
+        const token = credential.token;
+        if (!token) throw new Error("perfectmind: no token");
         const form = new URLSearchParams(request.body);
         form.set("__RequestVerificationToken", token);
         return {

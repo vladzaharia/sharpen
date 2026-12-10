@@ -281,6 +281,12 @@ describe("handshake", () => {
     ).toThrow();
   });
 
+  it("throws when the credential has no token", () => {
+    expect(() =>
+      handshake.apply(data, { cookie: "PMSessionId=1", at: 0 }),
+    ).toThrow();
+  });
+
   it("adds the token as a field and as headers, and the cookie, without changing its input", () => {
     const before = structuredClone(data);
     const applied = handshake.apply(data, {
@@ -403,7 +409,12 @@ describe("paging", () => {
 
 describe("listedThrough", () => {
   const through = (text: unknown) =>
-    listedThrough(json({ classes: [], classesMaxEndDateString: text }));
+    listedThrough(
+      json({
+        classes: [{ OccurrenceDate: "20261214" }],
+        classesMaxEndDateString: text,
+      }),
+    );
 
   it("reads the day-month-name form of Delta, New Westminster, Port Moody and Surrey", () => {
     expect(through("20-Dec-2026 08:00 PM")).toBe("2026-12-20");
@@ -432,6 +443,32 @@ describe("listedThrough", () => {
     expect(through("soon")).toBeNull();
     expect(through("31-Foo-2026")).toBeNull();
     expect(through("13/13/26 03:30 PM")).toBeNull();
+  });
+
+  it("says nothing for an impossible calendar date", () => {
+    expect(through("31-Feb-2026 08:00 PM")).toBeNull();
+    expect(through("30-Feb-2026 08:00 PM")).toBeNull();
+    expect(through("29-Feb-2027 08:00 PM")).toBeNull();
+    expect(through("31/02/2026 03:30 PM")).toBeNull();
+  });
+
+  it("reads a two-digit year only within a year of the sessions in the response", () => {
+    const withSession = (text: string) =>
+      listedThrough(
+        json({
+          classes: [{ OccurrenceDate: "20261214" }],
+          classesMaxEndDateString: text,
+        }),
+      );
+    expect(withSession("12/18/26 03:30 PM")).toBe("2026-12-18");
+    expect(withSession("12/18/27 03:30 PM")).toBe("2027-12-18");
+    expect(withSession("12/18/99 03:30 PM")).toBeNull();
+    expect(withSession("12/18/30 03:30 PM")).toBeNull();
+    expect(
+      listedThrough(
+        json({ classes: [], classesMaxEndDateString: "12/18/26 03:30 PM" }),
+      ),
+    ).toBeNull();
   });
 
   it("reads the horizon of each sample", () => {
