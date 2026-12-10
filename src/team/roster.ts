@@ -23,6 +23,7 @@ import {
 } from "./smartmatch/build";
 import { methodOf } from "./smartmatch/method";
 import { levelsFor, modelVersion, pairsFor } from "./smartmatch/store";
+import { acceptedSpot } from "./sub-seat";
 import { benchCount, type Seat, seatIn } from "./waitlist";
 
 /**
@@ -254,9 +255,39 @@ const findGame = (sql: Sql, gameId: string) => {
   return game;
 };
 
-/** A player's ranks on the game's team, from `playerKind` and `skaterPositions`. */
-const ranksOf = (sql: Sql, personId: string, teamId: string) =>
-  lineupRanks(sql, personId, teamId);
+/**
+ * A player's ranks on the game's team, from `playerKind` and `skaterPositions`. A sub or guest who accepted a seat is
+ * placed by it: a goalie seat is goal only; a skater seat reads the seat's position, then their first ranked
+ * position, then forward.
+ */
+const ranksOf = (
+  sql: Sql,
+  personId: string,
+  teamId: string,
+  gameId: string,
+): ReturnType<typeof lineupRanks> => {
+  const own = lineupRanks(sql, personId, teamId);
+  const spot = acceptedSpot(sql, gameId, personId);
+  if (!spot) return own;
+  if (spot.kind === "goalie") return { C: null, W: null, D: null, G: 1 };
+  const first = (["C", "W", "D"] as const)
+    .filter((p) => own[p])
+    .sort((a, b) => (own[a] as number) - (own[b] as number))[0];
+  const order = [
+    ...new Set(
+      [spot.position, first, "C", "W"].filter(
+        (p): p is "C" | "W" | "D" => p === "C" || p === "W" || p === "D",
+      ),
+    ),
+  ].slice(0, 3);
+  return {
+    C: null,
+    W: null,
+    D: null,
+    ...Object.fromEntries(order.map((p, at) => [p, (at + 1) as 1 | 2 | 3])),
+    G: null,
+  };
+};
 
 /** The people In, earliest answer first, with their ranked positions. */
 const pool = (sql: Sql, gameId: string, teamId: string): LineupPlayer[] => {
@@ -271,7 +302,7 @@ const pool = (sql: Sql, gameId: string, teamId: string): LineupPlayer[] => {
     .filter((row) => !out.has(row.person_id))
     .map((row) => ({
       personId: row.person_id,
-      ranks: ranksOf(sql, row.person_id, teamId),
+      ranks: ranksOf(sql, row.person_id, teamId, gameId),
       answeredAt: row.first_set_at,
       debt: 0,
     }));
@@ -898,7 +929,7 @@ export function moveSlot(
     locked: true,
     vacatedBy: null,
     rankUsed: rankAt(
-      ranksOf(sql, personId, findGame(sql, gameId).team_id),
+      ranksOf(sql, personId, findGame(sql, gameId).team_id, gameId),
       s.position,
     ),
   });
@@ -1193,7 +1224,10 @@ export function fillCandidates(
   if (!open || open.personId || open.position === "X") return [];
   const teamId = findGame(sql, roster.gameId).team_id;
   const cost = (s: RosterSlot) =>
-    rankAt(ranksOf(sql, s.personId as string, teamId), open.position) ?? 9;
+    rankAt(
+      ranksOf(sql, s.personId as string, teamId, roster.gameId),
+      open.position,
+    ) ?? 9;
   return (["spare", "unplaced"] as const).flatMap((kind) =>
     roster.slots
       .filter(

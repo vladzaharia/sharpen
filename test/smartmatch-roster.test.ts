@@ -141,19 +141,20 @@ const roster3 = (...ranks: Ranks[]) =>
         id,
         JSON.stringify([teamRole]),
       );
-      savePositions(
-        sql,
-        id,
-        {
-          kind: rank.G === 1 ? "goalie" : "skater",
-          C: null,
-          W: null,
-          D: null,
-          ...rank,
-        },
-        "self",
-        id,
-      );
+      if (Object.keys(rank).length)
+        savePositions(
+          sql,
+          id,
+          {
+            kind: rank.G === 1 ? "goalie" : "skater",
+            C: null,
+            W: null,
+            D: null,
+            ...rank,
+          },
+          "self",
+          id,
+        );
       return id;
     }),
   );
@@ -232,7 +233,8 @@ const setMethod = async (
   gameId?: string,
   opId?: string,
 ) => op(who, { action: "lineup-method", teamId: "t1", method, gameId }, opId);
-const ok = async (outcome: ReturnType<typeof op>) => {
+type Outcome = Awaited<ReturnType<typeof op>>;
+const ok = async (outcome: PromiseLike<Outcome>) => {
   const value = await outcome;
   if ("error" in value) throw new Error(`${value.code}: ${value.error}`);
   return value.result as {
@@ -242,7 +244,7 @@ const ok = async (outcome: ReturnType<typeof op>) => {
     revision: number;
   };
 };
-const refusal = async (outcome: ReturnType<typeof op>) => {
+const refusal = async (outcome: PromiseLike<Outcome>) => {
   const value = await outcome;
   if (!("error" in value)) throw new Error("expected a refusal");
   return value as { error: string; code: string };
@@ -341,7 +343,7 @@ describe("when the lineup is drafted", () => {
     const soon = await game("t1", nowSeconds() + 2 * 3600);
     const later = await game("t1", nowSeconds() + 5 * DAY);
     await roster3(C, W);
-    const first = await inServer((sql, core) =>
+    const first = await inServer((_sql, core) =>
       draftLineups(core, nowSeconds()),
     );
     expect(first).toBe(1);
@@ -349,7 +351,7 @@ describe("when the lineup is drafted", () => {
     expect(await roster(later)).toBeNull();
     // Nothing is drafted twice.
     expect(
-      await inServer((sql, core) => draftLineups(core, nowSeconds())),
+      await inServer((_sql, core) => draftLineups(core, nowSeconds())),
     ).toBe(0);
   });
 
@@ -736,5 +738,78 @@ describe("a game takes the method", () => {
     const [one] = (await roster3(C)) as [string];
     await reply(next, one, "in");
     expect(await generatorOf(next)).toBe("traditional-1");
+  });
+});
+
+describe("a sub or guest who accepted a seat", () => {
+  /** A sub with the ranks given, seated by an accepted ask for the kind and position, In with a full bench of regulars. */
+  async function seated(
+    own: Ranks,
+    ask: { kind: "skater" | "goalie"; position: string | null } | null,
+    withGoalie = true,
+  ) {
+    const g = await game();
+    const regulars = await roster3(
+      ...[C, W, C, W, C, W, C, W, D, D, ...(withGoalie ? [G] : [])],
+    );
+    const [sub] = (await roster3(own)) as [string];
+    if (ask) {
+      const id = `ask${++games}`;
+      await inServer((sql) => {
+        sql.exec(
+          "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES (?, ?, ?, ?, 'all', 'filled', 'cap', 0)",
+          id,
+          g,
+          ask.kind,
+          ask.position,
+        );
+        sql.exec(
+          "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES (?, ?, 0, 'accepted')",
+          id,
+          sub,
+        );
+      });
+    }
+    for (const id of [...regulars, sub]) await reply(g, id, "in");
+    const slot = (await roster(g))?.slots.find((s) => s.personId === sub);
+    return { slot: slot?.slot, position: slot?.position, rank: slot?.rankUsed };
+  }
+
+  it("takes the seat's position first", async () => {
+    await seed();
+    // A forward by their own ranks, asked for a defence seat: they are a defender for this game.
+    const found = await seated(
+      { C: 1, W: 2 },
+      { kind: "skater", position: "D" },
+    );
+    expect(found).toMatchObject({ position: "D", rank: 1 });
+  });
+
+  it("then their own first ranked position when the ask named none", async () => {
+    await seed();
+    const found = await seated({ D: 1 }, { kind: "skater", position: null });
+    expect(found).toMatchObject({ position: "D", rank: 1 });
+  });
+
+  it("then forward when they ranked nothing", async () => {
+    await seed();
+    const found = await seated({}, { kind: "skater", position: null });
+    expect(["C", "W"]).toContain(found.position);
+  });
+
+  it("a goalie seat is goal, whatever their own kind", async () => {
+    await seed();
+    const found = await seated(
+      { C: 1 },
+      { kind: "goalie", position: null },
+      false,
+    );
+    expect(found.slot).toMatch(/^G/);
+  });
+
+  it("is not changed for a player with no accepted ask", async () => {
+    await seed();
+    const found = await seated({ D: 1 }, null);
+    expect(found).toMatchObject({ position: "D", rank: 1 });
   });
 });
