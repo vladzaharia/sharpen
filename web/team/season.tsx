@@ -100,47 +100,19 @@ function Season({ data }: { data: View }) {
         <Panel
           title="Teams"
           actions={
-            <>
-              {data.rules.options.length > 0 && (
-                <SelectField
-                  label="Rules"
-                  hideLabel
-                  empty="No rules"
-                  value={data.rules.value ?? ""}
-                  disabled={write.isPending || data.status === "archived"}
-                  options={[
-                    { value: "", label: "No rules" },
-                    ...data.rules.options.map((set) => ({
-                      value: set.id,
-                      label: set.name,
-                    })),
-                  ]}
-                  onValueChange={(value) =>
-                    send(
-                      {
-                        action: "season-rules",
-                        season: data.key,
-                        setId: value || null,
-                      },
-                      "Rules saved.",
-                    )
-                  }
-                />
-              )}
-              {open && suggestions > 0 && (
-                <Button
-                  disabled={write.isPending}
-                  onClick={() =>
-                    send(
-                      { action: "season-link", season: data.id },
-                      `${plural(suggestions, "team")} linked.`,
-                    )
-                  }
-                >
-                  {acceptMatches(suggestions)}
-                </Button>
-              )}
-            </>
+            open && suggestions > 0 ? (
+              <Button
+                disabled={write.isPending}
+                onClick={() =>
+                  send(
+                    { action: "season-link", season: data.id },
+                    `${plural(suggestions, "team")} linked.`,
+                  )
+                }
+              >
+                {acceptMatches(suggestions)}
+              </Button>
+            ) : undefined
           }
         >
           {data.teams.length === 0 ? (
@@ -165,14 +137,13 @@ function Season({ data }: { data: View }) {
                           ? `${team.suggestion} suggested`
                           : team.previous
                             ? `${team.previous} in ${before}`
-                            : "None"}
+                            : null}
                     </span>
                   </span>
                   <span className="season-row__end">
-                    {!team.current && team.suggestion && (
+                    {team.suggestion ? (
                       <Badge tone="warning">Not linked</Badge>
-                    )}
-                    {team.missing && (
+                    ) : team.missing ? (
                       <>
                         <Badge tone="warning">Not in {data.name}</Badge>
                         <Link
@@ -184,14 +155,44 @@ function Season({ data }: { data: View }) {
                           Link
                         </Link>
                       </>
-                    )}
+                    ) : null}
                   </span>
                 </li>
               ))}
             </ul>
           )}
         </Panel>
-        <Panel title="Schedule">
+        <Panel
+          title="Schedule"
+          actions={
+            data.rules.options.length > 0 ? (
+              <SelectField
+                label="Rules"
+                hideLabel
+                empty="No rules"
+                value={data.rules.value ?? ""}
+                disabled={write.isPending || data.status === "archived"}
+                options={[
+                  { value: "", label: "No rules" },
+                  ...data.rules.options.map((set) => ({
+                    value: set.id,
+                    label: set.name,
+                  })),
+                ]}
+                onValueChange={(value) =>
+                  send(
+                    {
+                      action: "season-rules",
+                      season: data.key,
+                      setId: value || null,
+                    },
+                    "Rules saved.",
+                  )
+                }
+              />
+            ) : undefined
+          }
+        >
           {data.schedule.length === 0 ? (
             <Empty>No games yet.</Empty>
           ) : (
@@ -226,85 +227,84 @@ function Season({ data }: { data: View }) {
           )}
         </Panel>
       </div>
-      {renaming && (
-        <Modal
-          title="Rename season"
-          onClose={() => setRenaming(false)}
-          busy={write.isPending}
-          footer={
-            <Button
-              type="submit"
-              form="rename-season"
-              variant="primary"
-              disabled={write.isPending}
-            >
-              Save
-            </Button>
-          }
-        >
-          <Form
-            id="rename-season"
-            className="stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const name = String(
-                new FormData(event.currentTarget).get("name") ?? "",
-              ).trim();
-              send(
-                { action: "season-name", season: data.id, name },
-                "Season renamed.",
-                () => setRenaming(false),
-              );
-            }}
+      renaming && (
+      <Modal
+        title="Rename season"
+        onClose={() => setRenaming(false)}
+        busy={write.isPending}
+        footer={
+          <Button
+            type="submit"
+            form="rename-season"
+            variant="primary"
+            disabled={write.isPending}
           >
-            <Field
-              label="Name"
-              error={write.error instanceof Error ? write.error.message : null}
-            >
-              <input
-                name="name"
-                required
-                maxLength={40}
-                defaultValue={data.name}
-              />
-            </Field>
-          </Form>
-        </Modal>
-      )}
-      {confirming && (
-        <ConfirmDialog
-          title={`Start ${data.name}?`}
-          confirm="Start season"
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => setConfirming(false)}
-          onConfirm={() =>
+            Save
+          </Button>
+        }
+      >
+        <Form
+          id="rename-season"
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const name = String(
+              new FormData(event.currentTarget).get("name") ?? "",
+            ).trim();
             send(
-              { action: "season-start", season: data.id },
-              (saved) =>
-                saved.started === false
-                  ? "Already started."
-                  : `${data.name} started.`,
-              () => setConfirming(false),
-            )
-          }
+              { action: "season-name", season: data.id, name },
+              "Season renamed.",
+              () => setRenaming(false),
+            );
+          }}
         >
+          <Field
+            label="Name"
+            error={write.error instanceof Error ? write.error.message : null}
+          >
+            <input
+              name="name"
+              required
+              maxLength={40}
+              defaultValue={data.name}
+            />
+          </Field>
+        </Form>
+      </Modal>
+      )confirming && (
+      <ConfirmDialog
+        title={`Start ${data.name}?`}
+        confirm="Start season"
+        busy={write.isPending}
+        error={write.error}
+        onClose={() => setConfirming(false)}
+        onConfirm={() =>
+          send(
+            { action: "season-start", season: data.id },
+            (saved) =>
+              saved.started === false
+                ? "Already started."
+                : `${data.name} started.`,
+            () => setConfirming(false),
+          )
+        }
+      >
+        <p>
+          {plural(data.start.games, "game")} ·{" "}
+          {plural(data.start.teams, "team")}
+        </p>
+        <p>
+          {plural(data.start.posts, "post")} in{" "}
+          {plural(data.start.channels, "channel")}
+        </p>
+        {data.start.previousLeft && (
           <p>
-            {plural(data.start.games, "game")} ·{" "}
-            {plural(data.start.teams, "team")}
+            {data.start.previousLeft.name}:{" "}
+            {plural(data.start.previousLeft.games, "game")} left
           </p>
-          <p>
-            {plural(data.start.posts, "post")} in{" "}
-            {plural(data.start.channels, "channel")}
-          </p>
-          {data.start.previousLeft && (
-            <p>
-              {data.start.previousLeft.name}:{" "}
-              {plural(data.start.previousLeft.games, "game")} left
-            </p>
-          )}
-        </ConfirmDialog>
-      )}
+        )}
+      </ConfirmDialog>
+      )
     </>
   );
 }

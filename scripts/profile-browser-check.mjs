@@ -2795,6 +2795,11 @@ try {
       [decided.action, decided.id, decided.decision],
       ["league-decide", "r1", "apply"],
     );
+    const setupRowOf = (name) =>
+      page
+        .getByRole("list", { name: "Teams" })
+        .locator("li")
+        .filter({ hasText: name });
     // A found season: the League page links to its Season page.
     leagueState = {
       ...leagueStates.healthy,
@@ -2820,6 +2825,15 @@ try {
       1,
     );
     await page.getByRole("list", { name: "Schedule" }).waitFor();
+    // A missing team shows one badge and Link; a linked team shows neither.
+    const missingRow = setupRowOf("Purple Team");
+    await missingRow.getByText("Not in Spring 2030", { exact: true }).waitFor();
+    await missingRow.getByRole("link", { name: "Link", exact: true }).waitFor();
+    assert.equal(await missingRow.getByText("None").count(), 0);
+    assert.equal(
+      await setupRowOf("Red Team").getByText("Not linked").count(),
+      0,
+    );
     // Setup and schedule are separate lists: link state in the first, overlaps in the second.
     const setupRows = page.getByRole("list", { name: "Teams" }).locator("li");
     assert.equal(await setupRows.count(), 3);
