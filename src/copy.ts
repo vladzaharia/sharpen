@@ -420,6 +420,9 @@ export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
 export const GOING_EXPIRED = "This has expired";
+export const ICE_DATE_RANGE = "Choose a date range.";
+export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
+export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
