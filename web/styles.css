@@ -4291,3 +4291,17 @@
     inline-size: 10.5rem;
   }
 }
+
+/* game page */
+@layer features {
+  .game-summary {
+    gap: var(--space);
+    padding-block: var(--space);
+  }
+  .game-summary .facts-row {
+    padding-block-start: var(--space-sm);
+  }
+  .game-summary--off .nr-seg {
+    opacity: 0.45;
+  }
+}
