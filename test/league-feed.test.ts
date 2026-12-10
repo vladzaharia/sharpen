@@ -835,6 +835,9 @@ describe("pages", () => {
     );
     expect(html).toContain("150 requests for each server");
     expect(html).toContain("2,000 requests for all servers together");
+    expect(html).toContain(
+      "450 requests for ice rink schedule sites in each city",
+    );
     expect(html).not.toMatch(/\{\{\w+\}\}/);
   });
 

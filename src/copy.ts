@@ -219,7 +219,8 @@ export const MODULE_OFF = {
 } as const;
 /** The private answer while a platform operator has paused the server. */
 export const SERVER_PAUSED = "Sharpen is paused on this server";
-export const SERVER_PAUSED_OPEN = "Open Sharpen";
+export const OPEN_SHARPEN = "Open Sharpen";
+export const SERVER_PAUSED_OPEN = OPEN_SHARPEN;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
 /** What a module switch changes for people, beside the switch in both directions. */
@@ -247,6 +248,15 @@ export const POSITION_NAMES = {
   G: "Goalie",
 } as const;
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
+/** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
+export const ordinal = (n: number) => {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13
+      ? "th"
+      : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th");
+  return `${n}${suffix}`;
+};
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const PLAYER_KIND_NAMES = {
@@ -420,6 +430,9 @@ export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
 export const GOING_EXPIRED = "This has expired";
+export const ICE_DATE_RANGE = "Choose a date range.";
+export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
+export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
@@ -475,3 +488,40 @@ export const placeWords = (
     .join(" · ");
 /** The toast for a nudge that quiet hours left no time to send. */
 export const NUDGE_QUIET = "Too late to nudge";
+
+/** The penalty classes, written out once for Discord and the web: never a code or an abbreviation. */
+export const PENALTY_CLASS_NAMES = {
+  minor: "Minor",
+  double: "Double minor",
+  major: "Major",
+  misconduct: "Misconduct",
+  game: "Game misconduct",
+  match: "Match",
+  shot: "Penalty shot",
+  bench: "Bench minor",
+  unknown: "Class unknown",
+} as const;
+/** The two answers to a difference between the league's penalties and a person's. */
+export const USE_LEAGUE = "Use league";
+export const KEEP_OURS = "Keep ours";
+
+/** The Player app and what it offers a player. */
+export const DUTY_NAMES = {
+  beer: "Beer",
+  pucks: "Pucks",
+  water: "Water",
+  snacks: "Snacks",
+  laundry: "Laundry",
+  scorekeeper: "Scorekeeper",
+} as const;
+export const WAITLIST = "Waitlist";
+export const SUB = "Sub";
+export const APP_PLAYER = "Player";
+export const PHONE = "Phone";
+export const PHONE_WHO = "Only your Captains and Alternates see it.";
+export const SUB_REQUESTS = {
+  off: "Off",
+  teams: "My teams",
+  any: "Any team",
+} as const;
+export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;

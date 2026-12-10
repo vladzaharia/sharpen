@@ -5,7 +5,7 @@
 //     pen_, susp_, elig_; singletons as sharpen_<key>, like generate-profile-emojis.mjs);
 //   - the jersey numbers number_00 ... number_99 and the score digits number_0 ... number_9;
 //   - the keyline retrofit (T39) of the shipped glyphs the team messages reuse, read from assets/emojis.
-// House style: 64-unit viewBox, white body, brand green accent, navy keyline (a 2.5-unit dilation of the whole
+// House style: 64-unit viewBox, white body, Clock accent, Rafters keyline (a 2.5-unit dilation of the whole
 // glyph) so one artwork works on Discord's dark and light themes, amber for caution, red only for negative facts.
 // Shape carries the meaning and colour confirms it; a dashed outline means missing or not yet known.
 // All lettering is Anton (SIL OFL 1.1) outlined to paths in anton.json by outline-anton.mjs: no font ships or is read.
@@ -15,8 +15,8 @@ import { Resvg } from "@resvg/resvg-js";
 const out = new URL("../assets/emojis/", import.meta.url);
 
 const W = "#fff"; // body
-const G = "#28a07c"; // accent (brand green)
-const N = "#102236"; // keyline and dark ink
+const G = "#169B88"; // accent (Clock)
+const N = "#0F161C"; // keyline and dark ink (Rafters)
 const A = "#f3b642"; // caution
 const P = "#ffcd8e"; // soft orange
 const R = "#e46b70"; // negative facts only
@@ -218,7 +218,11 @@ for (const [key, name] of [
   add(`pos_${key}`, name, board({ [key]: 1 }));
   add(`pos_${key}_alt`, `${name}, not first choice`, board({ [key]: 2 }));
 }
-add("pos_s", "Skater", board({ c: 1, w: 1, d: 1, crease: true }));
+add(
+  "pos_s",
+  "Skater",
+  `<path d="M32 4 55 27 32 50 9 27Z" fill="${W}" stroke="${W}" stroke-width="4" stroke-linejoin="round"/><path d="M18.5 13.5 45.5 40.5M45.5 13.5 18.5 40.5" stroke="${G}" stroke-width="3.2"/><path d="M9 58H49Q57 58 57 50" fill="none" stroke="${G}" stroke-width="5.5" ${round}/>`,
+);
 add("pos_any", "No positions ranked", board({}));
 // The ranking (the Positions button): the board holding a ranking, the first choice green, two lower choices navy,
 // the last unlit.
@@ -557,7 +561,11 @@ const singles = {
   ],
   locker: [
     "Locker room",
-    `<rect x="12" y="4" width="40" height="56" rx="5" fill="${W}"/><path d="M20 13h24M20 19h24M20 25h24" stroke="${N}" stroke-width="3" stroke-linecap="round"/><rect x="38" y="34" width="7" height="12" rx="3" fill="${G}"/>`,
+    `<rect x="6" y="6" width="23" height="52" rx="3.5" fill="${W}"/><rect x="35" y="6" width="23" height="52" rx="3.5" fill="${W}"/><path d="M11 14h13M11 19.5h13M11 25h13M40 14h13M40 19.5h13M40 25h13" stroke="${N}" stroke-width="2.6" ${round}/><rect x="22" y="35" width="3.6" height="11" rx="1.8" fill="${G}"/><rect x="39" y="35" width="3.6" height="11" rx="1.8" fill="${G}"/>`,
+  ],
+  venue: [
+    "Venue",
+    `<path d="M6 27Q32 5 58 27V57H6Z" fill="${W}" stroke="${W}" stroke-width="2" stroke-linejoin="round"/><path d="M11 32Q32 15 53 32" fill="none" stroke="${G}" stroke-width="4.2" ${round}/><rect x="24.5" y="39" width="15" height="18" rx="2.5" fill="${N}"/>`,
   ],
   lineup_draft: [
     "Lineup draft",
@@ -647,6 +655,18 @@ for (const [key, [title, body]] of Object.entries(singles))
   add(`sharpen_${key}`, title, body);
 
 // ---------------------------------------------------------------------------------------------------------------
+// The app's own emoji: the final mark (four bars) on the set's grid.
+const MARK = [
+  "M3.897 0.103A0.351 0.351 0 0 1 4.145 0L14.649 0A0.351 0.351 0 0 1 15 0.351L15 2.649A0.351 0.351 0 0 1 14.649 3L1.847 3A0.351 0.351 0 0 1 1.599 2.401ZM0 4.351A0.351 0.351 0 0 1 0.351 4L3.855 4A0.351 0.351 0 0 1 4.103 4.103L6.401 6.401A0.351 0.351 0 0 1 6.153 7L0.351 7A0.351 0.351 0 0 1 0 6.649ZM15 10.649A0.351 0.351 0 0 1 14.649 11L11.145 11A0.351 0.351 0 0 1 10.897 10.897L8.599 8.599A0.351 0.351 0 0 1 8.847 8L14.649 8A0.351 0.351 0 0 1 15 8.351Z",
+  "M11.103 14.897A0.351 0.351 0 0 1 10.855 15L0.351 15A0.351 0.351 0 0 1 0 14.649L0 12.351A0.351 0.351 0 0 1 0.351 12L13.153 12A0.351 0.351 0 0 1 13.401 12.599Z",
+];
+add(
+  "sharpen",
+  "Sharpen",
+  `<g transform="translate(5.5 5.5) scale(3.4)"><path d="${MARK[0]}" fill="${W}"/><path d="${MARK[1]}" fill="${G}"/></g>`,
+);
+
+// ---------------------------------------------------------------------------------------------------------------
 // Keyline retrofit (T39): the shipped glyphs the team messages reuse, wrapped in the same keyline so their white
 // parts survive the light theme. Same names, same art; the few that reach the edge shrink a little to fit the line.
 // ---------------------------------------------------------------------------------------------------------------
@@ -681,7 +701,6 @@ const RETROFIT = {
   settings: 1,
   scan: 1,
   waitlist: 1,
-  sharpen: 1,
   hollow_change: 1,
 };
 for (const [key, k] of Object.entries(RETROFIT)) {
@@ -781,6 +800,8 @@ const extent = (body) => {
   return [x0 / 8 - 16, y0 / 8 - 16, x1 / 8 - 16, y1 / 8 - 16];
 };
 const familyOf = (name) => {
+  // The redrawn skater fits on its own, so the position boards keep their shared fit.
+  if (name === "pos_s") return "pos_s";
   if (/^number_\d$/.test(name)) return "score";
   if (/^number_\d\d$/.test(name)) return "jersey_number";
   const m = name.match(/^sharpen_(game|stat|roster|reminder|sync|lineup|link)/);

@@ -50,10 +50,16 @@ import { platformRoute } from "./platform-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
+import { RINK_DEFAULT_BUDGET } from "./stick-puck/feed";
 import { dmGuild } from "./team/dm";
 import { USER_AGENT } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import { botLimits, sourceOf, unknownSourcesOff } from "./team/league/sources";
+import {
+  botLimits,
+  budgetValue,
+  sourceOf,
+  unknownSourcesOff,
+} from "./team/league/sources";
 import {
   dashboardPage,
   type ServerBrand,
@@ -294,6 +300,10 @@ async function route(
       gap: String(limits.gap),
       daily: limits.daily.toLocaleString("en-US"),
       global: limits.global.toLocaleString("en-US"),
+      rinks: budgetValue(
+        env.RINK_DAILY_BUDGET,
+        RINK_DEFAULT_BUDGET,
+      ).toLocaleString("en-US"),
     };
     return new Response(
       botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),
@@ -337,6 +347,7 @@ async function route(
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
       version: "0.7.0",
+      commit: env.COMMIT,
     });
   }
   const platform = await platformRoute(request, env);

@@ -4015,6 +4015,80 @@
   .called-off .work-option-label {
     flex: 1;
   }
+  /* Penalties: a heading with its one action, then one panel of rows with dividers. */
+  .penalty-section {
+    margin-block-start: var(--space-md);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xs, 0.25rem);
+  }
+  .penalty-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .penalty-heading .player-group {
+    padding-inline: 0;
+    background: none;
+  }
+  .penalty-row {
+    flex-wrap: wrap;
+    padding-inline-end: 0.5rem;
+  }
+  .penalty-row .penalty-label {
+    flex: 1 1 12rem;
+  }
+  .penalty-label {
+    cursor: default;
+  }
+  .penalty-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+  }
+  .penalty-held {
+    display: grid;
+    gap: var(--space-sm);
+    padding: var(--space-sm) 0.85rem;
+    border-block-end: 1px solid var(--line);
+  }
+  .penalty-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-md);
+  }
+  .penalty-compare h4 {
+    margin: 0 0 0.25rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .penalty-compare ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+  .penalty-item {
+    display: grid;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .penalty-detail,
+  .penalty-none {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .penalty-none {
+    margin: 0;
+  }
+  .penalty-decision {
+    display: flex;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+  }
   .nudge {
     display: grid;
     gap: var(--space-xs, 0.25rem);
