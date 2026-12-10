@@ -794,7 +794,7 @@ html[data-motion=on] .row:has(.smart.done) .hlock .b{animation:hbar .5s var(--gl
 .ready .steps li:not(.on) .num::after{opacity:1;transition:none}
 /* A puck is passed from step to step, and each number lights as it arrives */
 .track{position:relative}
-.puck{position:absolute;left:0;top:0;width:36px;height:17px;display:none;transition:transform .42s cubic-bezier(.15,.75,.3,1);pointer-events:none}
+.puck{position:absolute;left:0;top:0;width:36px;height:20.4px;display:none;transition:transform .42s cubic-bezier(.15,.75,.3,1);pointer-events:none}
 .ready .puck{display:block}
 .puck.parked{transition:none}
 .steps h3{font-size:1.5rem}
@@ -1770,7 +1770,7 @@ main{overflow-x:clip}
         <li><span class="num" data-n="3" style="--n:2" aria-hidden="true">3</span><h3>Set up your team</h3><p>Sign in on the web with Discord. Add your team, pick the role your teammates hold and the channel for game posts, then add your next game.</p></li>
         <li><span class="num" data-n="4" style="--n:3" aria-hidden="true">4</span><h3>First card goes up</h3><p>A week before puck drop, the card posts in that channel and pings the role. Your team takes it from there.</p></li>
       </ol>
-      <svg class="puck" viewBox="0 0 30 14" aria-hidden="true" focusable="false"><path d="M1 6v3c0 2.8 6.3 5 14 5s14-2.2 14-5V6z" fill="#1F262E"/><ellipse cx="15" cy="6" rx="14" ry="5" fill="#46515C" stroke="#8E9AA5" stroke-width="1"/></svg>
+      <svg class="puck" viewBox="0 0 30 17" aria-hidden="true" focusable="false"><path d="M1 4.6v7.2c0 2.9 6.3 5.2 14 5.2s14-2.3 14-5.2V4.6z" fill="#2C353F"/><path d="M3.5 7.2v6.2M5.5 7.9v6.6M7.5 8.4v6.8M9.5 8.8v6.9M11.5 9v7M13.5 9.2v7M15.5 9.2v7M17.5 9.1v7M19.5 8.9v7M21.5 8.5v6.9M23.5 8v6.7M25.5 7.4v6.4M27.3 6.6v5.8" stroke="#46515C" stroke-width=".9"/><path d="M1 11.8c0 2.9 6.3 5.2 14 5.2s14-2.3 14-5.2" fill="none" stroke="#0F161C" stroke-width="1.6" opacity=".55"/><ellipse cx="15" cy="4.6" rx="14" ry="4.1" fill="#46515C"/><path d="M1 4.6c0 2.3 6.3 4.1 14 4.1s14-1.8 14-4.1" fill="none" stroke="#8E9AA5" stroke-width=".9"/></svg>
     </div>
     <div class="cta start-cta">
       <a class="add" href="{{install}}">Add to Discord</a>
@@ -2333,7 +2333,7 @@ main{overflow-x:clip}
     const base = track.getBoundingClientRect();
     const li = items[at].getBoundingClientRect();
     const num = items[at].querySelector(".num").getBoundingClientRect();
-    puck.style.transform = `translate(${num.left - base.left}px, ${li.top - base.top - 16}px)`;
+    puck.style.transform = `translate(${num.left - base.left}px, ${li.top - base.top - 19}px)`;
   };
   puck.classList.add("parked");
   new ResizeObserver(() => {
