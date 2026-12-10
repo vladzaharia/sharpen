@@ -1666,8 +1666,8 @@ try {
               .count(),
             0,
           );
-          await page.getByRole("button", { name: "Menu", exact: true }).click();
-          const menu = page.getByRole("dialog", { name: "Menu" });
+          await page.getByRole("button", { name: "More", exact: true }).click();
+          const menu = page.getByRole("dialog", { name: "More" });
           const target = await menu
             .getByRole("link", { name: "Labels", exact: true })
             .getAttribute("href");
@@ -1675,7 +1675,9 @@ try {
             new URL(target, origin).searchParams.get("id"),
             profile.discord_id,
           );
-          await menu.getByRole("button", { name: "Close menu" }).click();
+          await menu
+            .getByRole("button", { name: "Close", exact: true })
+            .click();
           await menu.waitFor({ state: "hidden" });
         }
       }
@@ -1963,7 +1965,7 @@ try {
         await page.getByRole("region", { name: "Members" }).waitFor();
         assert.equal(
           await page
-            .locator(".nav-link[aria-current=page]")
+            .locator(".sidebar a.nav-link[aria-current=page]")
             .textContent()
             .then((t) => t.trim()),
           "Teams",
@@ -2288,7 +2290,7 @@ try {
     await page.getByRole("region", { name: "Teams" }).waitFor();
     assert.equal(
       await page
-        .locator(".nav-link[aria-current=page]")
+        .locator(".sidebar a.nav-link[aria-current=page]")
         .textContent()
         .then((t) => t.trim()),
       "League",
@@ -2473,7 +2475,7 @@ try {
       .waitFor();
     assert.equal(
       await page
-        .locator(".nav-link[aria-current=page]")
+        .locator(".sidebar a.nav-link[aria-current=page]")
         .textContent()
         .then((t) => t.trim()),
       "League",
@@ -2582,11 +2584,9 @@ try {
     {
       await page.reload();
       await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+      // The phone splits the menu into a tab bar and More; the whole menu is read at sidebar width.
       const openNavigation = async () => {
-        if (width <= 850) {
-          await page.getByRole("button", { name: "Menu", exact: true }).click();
-          return page.getByRole("dialog", { name: "Menu" });
-        }
+        if (width <= 720) await page.setViewportSize({ width: 1024, height });
         return page.locator(".sidebar");
       };
       const groupLinks = async (nav, name) =>
@@ -2594,11 +2594,8 @@ try {
           .getByRole("group", { name, exact: true })
           .getByRole("link")
           .allTextContents();
-      const closeNavigation = async (nav) => {
-        if (width <= 850) {
-          await nav.getByRole("button", { name: "Close menu" }).click();
-          await nav.waitFor({ state: "hidden" });
-        }
+      const closeNavigation = async () => {
+        if (width <= 720) await page.setViewportSize({ width, height });
       };
       let nav = await openNavigation();
       const dashboard = nav.getByRole("navigation", {
@@ -2613,7 +2610,6 @@ try {
         "League",
       ]);
       assert.deepEqual(await groupLinks(dashboard, "Sharpening"), [
-        "Overview",
         "Scan",
         "Sessions",
         "Hollows",
@@ -2628,8 +2624,10 @@ try {
       const order = await dashboard
         .locator(".nav-heading, a")
         .allTextContents();
-      assert.equal(order.at(0), "Teams");
-      assert.ok(order.indexOf("Overview") > order.indexOf("Sharpening"));
+      // Overview leads on its own, then Team management, then Sharpening.
+      assert.equal(order.at(0), "Overview");
+      assert.equal(order.at(1), "Teams");
+      assert.ok(order.indexOf("Scan") > order.indexOf("Sharpening"));
       assert.ok(order.indexOf("Settings") > order.indexOf("Labels"));
       assert.equal(
         await dashboard
@@ -2645,13 +2643,13 @@ try {
       );
       assert.equal(
         await dashboard
-          .locator(".nav-link[aria-current=page]")
+          .locator("a.nav-link[aria-current=page]")
           .allTextContents()
           .then((names) => names.join()),
         "Games",
       );
       await screenshot("navigation");
-      await closeNavigation(nav);
+      await closeNavigation();
       // With Teams off the Teams group goes, heading and all.
       teamsOn = false;
       await page.goto(`${origin}/dashboard?guild=${guildId}`);
@@ -2674,7 +2672,7 @@ try {
       );
       assert.equal(await off.getByRole("link", { name: "Games" }).count(), 0);
       await screenshot("navigation-teams-off");
-      await closeNavigation(nav);
+      await closeNavigation();
       teamsOn = true;
     }
     // Games, the game page, Add game, team Messages and the settings panels.
@@ -2686,7 +2684,7 @@ try {
       .waitFor();
     assert.equal(
       await page
-        .locator(".nav-link[aria-current=page]")
+        .locator(".sidebar a.nav-link[aria-current=page]")
         .textContent()
         .then((t) => t.trim()),
       "Games",

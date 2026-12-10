@@ -114,7 +114,6 @@ export function operatorGroups({
   ];
   // With Teams off, People still serves Sharpening and keeps its place there.
   const sharpeningItems: NavItem[] = [
-    overview,
     scan,
     sessions,
     hollows,
@@ -123,6 +122,8 @@ export function operatorGroups({
     ...(teamGroup ? [] : [people]),
   ];
   const groups: NavGroup[] = [];
+  // Overview leads the menu on its own, above the modules.
+  if (sharpening) groups.push({ module: "server", items: [overview] });
   if (teamGroup)
     groups.push({
       module: "team",
@@ -137,6 +138,48 @@ export function operatorGroups({
     });
   groups.push({ module: "server", items: [settings] });
   return groups;
+}
+
+/** Destinations in the order a phone's tab bar prefers them: Team management before Sharpening. */
+const TAB_ORDER: readonly NavItem[] = [
+  games,
+  players,
+  overview,
+  scan,
+  sessions,
+  hollows,
+];
+/** How many destinations get a tab; More is the last one. */
+export const PHONE_TABS = 4;
+
+/** Splits a menu for a phone: the top destinations for the tab bar and the groups left for More. */
+export function phoneTabs(groups: readonly NavGroup[]): {
+  tabs: NavItem[];
+  rest: NavGroup[];
+} {
+  const present = new Set(groups.flatMap((group) => group.items));
+  const tabs = TAB_ORDER.filter((item) => present.has(item)).slice(
+    0,
+    PHONE_TABS,
+  );
+  const rest = groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !tabs.includes(item)),
+    }))
+    .filter((group) => group.items.length > 0);
+  return { tabs, rest };
+}
+
+/** A team in the control: only what the scope needs. */
+export type ScopeTeam = { id: string };
+
+/** The `team` search parameter as a scope: a team of this server, else every team. */
+export function resolveTeamScope(
+  param: string | undefined,
+  teams: readonly ScopeTeam[] | undefined,
+): "all" | string {
+  return param && teams?.some((team) => team.id === param) ? param : "all";
 }
 
 /** Where `/` lands while Sharpening is off: the first module that is on and has a page, else Settings. */
