@@ -1432,16 +1432,22 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       sql.exec(`
         CREATE TABLE IF NOT EXISTS division_skaters (
           provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
-          league_team_ref TEXT NOT NULL, player_ref TEXT NOT NULL,
+          league_team_ref TEXT NOT NULL, player_ref TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
           games INTEGER NOT NULL, goals INTEGER NOT NULL, assists INTEGER NOT NULL, points INTEGER NOT NULL,
-          fetched_at INTEGER NOT NULL,
+          pim INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, league_ref, season_ref, division_ref, league_team_ref, player_ref)
+        );
+        CREATE TABLE IF NOT EXISTS division_goalies (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
+          league_team_ref TEXT NOT NULL, player_ref TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+          games INTEGER NOT NULL, save_pct REAL, goals_against INTEGER NOT NULL, fetched_at INTEGER NOT NULL,
           PRIMARY KEY (provider, league_ref, season_ref, division_ref, league_team_ref, player_ref)
         );
         CREATE TABLE IF NOT EXISTS division_results (
           provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
           game_ref TEXT NOT NULL, home_ref TEXT NOT NULL, away_ref TEXT NOT NULL,
           home_score INTEGER NOT NULL, away_score INTEGER NOT NULL, fetched_at INTEGER NOT NULL,
-          PRIMARY KEY (provider, league_ref, season_ref, game_ref)
+          PRIMARY KEY (provider, league_ref, season_ref, division_ref, game_ref)
         );
         CREATE TABLE IF NOT EXISTS division_reads (
           provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,

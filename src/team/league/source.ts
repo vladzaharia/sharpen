@@ -88,8 +88,9 @@ export type Need =
       page: number;
     }
   /**
-   * The weekly read of one division of the link's season: `divisionRef` is the league's own reference for it and `week`
-   * names the week (the Monday's date). The source says which pages it takes; a division of a season is read once a week.
+   * The weekly read of one division of the link's season: `divisionRef` is the league's own label for it (as its teams
+   * store it) and `week` names the week (the Monday's date). The source says which pages it takes; the engine sets
+   * `divisionRef` and `week` in the job's payload and decides when a division is read.
    */
   | { kind: "division"; link: SourceLink; divisionRef: string; week: string }
   | { kind: "sync"; link: SourceLink };
@@ -249,10 +250,10 @@ export interface LeagueSource extends SourceDescriptor {
    */
   divisionStats?: true;
   /**
-   * The divisions of a season, strongest first, from the divisions known for it (the stored teams' own). Pure, no fetch;
-   * [] when `divisionRef` is not among them. Absent: the source has no ladder, so no division is borrowed from.
+   * The divisions whose players say most about `division`, nearest first, in the source's own order of preference. Pure, no
+   * fetch; the engine keeps those the season has and walks them a few at a time while a division is thin. Absent: none is borrowed.
    */
-  divisionLadder?(divisionRef: string, known: readonly string[]): string[];
+  divisionNeighbours?(division: string): string[];
   /** The class of a penalty from what the source prints, for a source that publishes penalties; without it a row reads as unknown. */
   penaltyClass?(row: {
     infraction: string;

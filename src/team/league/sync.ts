@@ -1696,8 +1696,10 @@ export type JobPayload = {
   /** suspensions: the page of the list, from 1, and the newest Date stored when the run began. */
   pageNumber?: number;
   newest?: string;
-  /** division-stats: the league's reference for the division. */
+  /** division-stats: the league's label for the division, the week (the Monday's date) and whether the job is a later page of the read. */
   divisionRef?: string;
+  week?: string;
+  next?: true;
 };
 /** Consecutive failures after which a job is failed until a person or the daily retry asks again. */
 export const FAILED_AFTER = 5;

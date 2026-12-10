@@ -229,18 +229,30 @@ export type LeagueSheetRecord = {
   }[];
 };
 /**
- * What one page of a division read holds. `skaterTeams` are the teams whose skater rows this page lists whole: their stored
- * rows are replaced by `skaters`. Results are final games only and are kept by game, never removed.
+ * What one page of a division read holds. `teams` are the teams whose player rows this page lists whole: their stored
+ * skaters and goalies are replaced by `skaters` and `goalies`. Results are final games only and are kept by game, never removed.
+ * `divisionRef` is the league's own label for the division, as stored with its teams.
  */
 export type LeagueDivisionRecord = {
   divisionRef: string;
-  skaterTeams?: string[];
+  teams?: string[];
   skaters?: {
     leagueTeamRef: string;
     playerRef: string;
+    name: string;
     games: number;
     goals: number;
     assists: number;
+    pim: number;
+  }[];
+  goalies?: {
+    leagueTeamRef: string;
+    playerRef: string;
+    name: string;
+    games: number;
+    /** Saves over shots against, 0 to 1; null when the page lists none. */
+    savePct: number | null;
+    goalsAgainst: number;
   }[];
   results?: {
     gameRef: string;
