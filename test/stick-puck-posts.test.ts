@@ -294,7 +294,7 @@ describe("weekly posts", () => {
         list
           .map(text)
           .join("")
-          .match(/9 spots left/g) ?? []
+          .match(/ 9 left/g) ?? []
       ).length;
     const before = count(sent("POST").filter((c) => named(c) === "kraken"));
     expect(before).toBeGreaterThan(0);

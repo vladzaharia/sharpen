@@ -353,7 +353,7 @@ export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
 export const IM_GOING = "I’m going";
 export const FULL = "Full";
-export const spotsLeft = (count: number) => `${counted(count, "spot")} left`;
+export const spotsLeftShort = (count: number) => `${count} left`;
 export const CONTINUED = "continued";
 export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",

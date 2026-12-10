@@ -27,12 +27,18 @@ const older = (title: string) =>
   [...title.matchAll(AGE_PLUS)].some((m) => m[1] !== "18") ||
   AGE_OVER.test(title);
 
-/** Table-driven, first rule wins. */
+/** Table-driven, first rule wins. An age-limited invite-only drop-in is "45 and over"; other invite-only wins over the rest. */
 const RULES: {
   kinds: readonly SessionKind[];
   group: (kind: SessionKind) => SessionGroup;
   test: (title: string, flags?: { inviteOnly?: boolean }) => boolean;
 }[] = [
+  {
+    kinds: ["drop-in"],
+    group: () => "45-plus",
+    test: (title, flags) =>
+      (INVITE_ONLY.test(title) || !!flags?.inviteOnly) && older(title),
+  },
   {
     kinds: ["drop-in"],
     group: () => "invite-only",
