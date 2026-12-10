@@ -3969,6 +3969,7 @@
   .penalty-section {
     margin-block-start: var(--space-md);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xs, 0.25rem);
   }
   .penalty-heading {
@@ -3982,7 +3983,11 @@
     background: none;
   }
   .penalty-row {
+    flex-wrap: wrap;
     padding-inline-end: 0.5rem;
+  }
+  .penalty-row .penalty-label {
+    flex: 1 1 12rem;
   }
   .penalty-label {
     cursor: default;
