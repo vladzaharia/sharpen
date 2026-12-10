@@ -348,6 +348,27 @@ html[data-motion=on] .scene.done .s-bd-land{animation:sc-board-land 90ms cubic-b
 html[data-motion=on] .scene.done .s-bd-lit{animation:sc-out .24s steps(3,jump-none) var(--t) both}
 @keyframes sc-board-fall{from{transform:scaleY(1)}to{transform:scaleY(0)}}
 @keyframes sc-board-land{0%{transform:scaleY(0)}70%{transform:scaleY(1)}85%{transform:scaleY(.93)}100%{transform:scaleY(1)}}
+.s-sharpener-ring{transform-box:fill-box;transform-origin:center}
+.s-sharpener-sparks{opacity:0}
+.s-sharpener-spark{opacity:0;transform-box:fill-box;transform-origin:0 50%}
+.s-sharpener-edge{stroke-dasharray:232}
+.ready [data-scene="sharpener"]:not(.done) .s-sharpener-edge{stroke-dashoffset:232}
+.ready [data-scene="sharpener"]:not(.done) .s-sharpener-pip{opacity:0}
+html[data-motion=on] .scene.done .s-sharpener-ring{animation:sc-sharpener-spin 2.85s linear .15s both}
+@keyframes sc-sharpener-spin{0%{transform:rotate(0deg);animation-timing-function:cubic-bezier(.33,0,.67,.33)}10.53%{transform:rotate(181deg);animation-timing-function:linear}88.56%{transform:rotate(2864deg);animation-timing-function:cubic-bezier(.33,.67,.67,1)}100%{transform:rotate(3060deg)}}
+html[data-motion=on] .scene.done .s-sharpener-carriage{animation:sc-sharpener-passes 2.224s linear .45s both}
+@keyframes sc-sharpener-passes{0%{transform:none;animation-timing-function:cubic-bezier(.33,0,.67,.33)}7.46%{transform:translateX(48px);animation-timing-function:linear}24.55%{transform:translateX(268px);animation-timing-function:cubic-bezier(.33,.67,.67,1)}27.34%{transform:translateX(286px);animation-timing-function:cubic-bezier(.33,0,.67,.33)}30.13%{transform:translateX(268px);animation-timing-function:linear}47.21%{transform:translateX(48px);animation-timing-function:cubic-bezier(.33,.67,.67,1)}50%{transform:translateX(30px);animation-timing-function:cubic-bezier(.33,0,.67,.33)}52.79%{transform:translateX(48px);animation-timing-function:linear}69.87%{transform:translateX(268px);animation-timing-function:cubic-bezier(.33,.67,.67,1)}72.66%{transform:translateX(286px);animation-timing-function:cubic-bezier(.33,0,.67,.33)}75.45%{transform:translateX(268px);animation-timing-function:linear}92.54%{transform:translateX(48px);animation-timing-function:cubic-bezier(.33,.67,.67,1)}100%{transform:none}}
+html[data-motion=on] .scene.done .s-sharpener-sparks{animation:sc-sharpener-contact 2.224s linear .45s both}
+@keyframes sc-sharpener-contact{0%,7.45%,24.56%,30.12%,47.22%,52.78%,69.88%,75.44%,92.55%,100%{opacity:0}7.46%,24.55%,30.13%,47.21%,52.79%,69.87%,75.45%,92.54%{opacity:1}}
+html[data-motion=on] .scene.done .s-sharpener-spark{animation:sc-sharpener-spark .28s cubic-bezier(.25,.6,.45,1) 7 both;animation-delay:calc(616ms + var(--j) * 28ms)}
+@keyframes sc-sharpener-spark{0%{opacity:1;transform:scaleX(.6)}55%{opacity:1}100%{opacity:0;transform:translateX(var(--l)) scaleX(1.3)}}
+html[data-motion=on] .scene.done .s-sharpener-pip{animation:sc-on .12s steps(2,jump-none) both;animation-delay:var(--d)}
+html[data-motion=on] .scene.done .s-sharpener-edge{animation:sc-sharpener-edge .32s cubic-bezier(.6,0,.2,1) 2.74s both}
+@keyframes sc-sharpener-edge{from{stroke-dashoffset:232}to{stroke-dashoffset:0}}
+@media (max-width:600px){
+  [data-scene="phone"]>div{overflow:hidden}
+  [data-scene="phone"] .scene-svg{width:150%;max-width:none;margin:-4% 0 -4% -25%}
+}
 /* end scenes */
 
 /* Discord drawings */
@@ -765,23 +786,10 @@ html[data-motion=on] .row:has(.smart.done) .hlock .b{animation:hbar .5s var(--gl
 @container (max-width:420px){.seg{width:100%}.seg span{flex:1;justify-content:center}}
 
 /* Sharpening */
-.sharp{display:grid;gap:40px 56px;align-items:start}
+.sharp{display:grid;gap:40px 56px;align-items:center}
 @media (min-width:1024px){.sharp{grid-template-columns:minmax(0,6fr) minmax(0,5fr)}}
 .sharp .copy{display:grid;gap:0}
 .sharp .lede + p{margin-top:16px}
-.skate{width:100%;max-width:440px;height:auto;margin-top:40px;overflow:visible}
-/* The label is scanned once, the edge is ground heel to toe, and it throws one burst of sparks */
-.skate .scan{opacity:0}
-.skate.done .scan{animation:sweep 1.1s var(--glide) .3s}
-@keyframes sweep{0%{opacity:0;transform:none}12%,80%{opacity:1}100%{opacity:0;transform:translateY(86px)}}
-.skate .edge{transform-box:fill-box;transform-origin:0 50%;transition:transform 1s cubic-bezier(.55,0,.35,1) 1.2s}
-.ready .skate:not(.done) .edge{transform:scaleX(0);transition:none}
-.grind{transform-box:view-box;transform-origin:266px -2043.25px;opacity:0}
-.skate.done .grind{animation:grind 1s cubic-bezier(.55,0,.35,1) 1.2s}
-@keyframes grind{0%{opacity:1;transform:rotate(7.35deg)}92%{opacity:1}100%{opacity:0;transform:none}}
-.sp{opacity:0;transform-box:fill-box;transform-origin:0 50%}
-.skate.done .sp{animation:spark .65s cubic-bezier(.15,.7,.35,1) both;animation-delay:calc(2.12s + var(--j,0) * 30ms)}
-@keyframes spark{0%{opacity:0;transform:none}8%{opacity:1;transform:scaleX(1.4)}70%{opacity:1}100%{opacity:0;transform:translateX(var(--l,40px)) scaleX(.3)}}
 
 /* Start */
 .steps{position:relative;display:grid;margin-top:clamp(40px,6vw,64px);border-top:1px solid var(--glass)}
@@ -1227,7 +1235,7 @@ main{overflow-x:clip}
 <g clip-path="url(#sc-lk-tape-clip)"><g class="s-lk-tape">
 <rect x="298" y="146" width="52" height="20" fill="#F2F5F4"/>
 <path d="M298 146l-2 4 2 3-2 4 2 4-2 5M350 146l2 4-2 3 2 4-2 4 2 5" fill="none" stroke="#C5CFD2" stroke-width="1"/>
-<text class="s-bs" x="324" y="162" font-size="17" text-anchor="middle" fill="#0F161C">Sam</text>
+<text class="s-bs" x="324" y="162" font-size="18" text-anchor="middle" fill="#0F161C">Sam</text>
 </g></g>
 <!-- coat hook -->
 <rect x="337" y="168" width="10" height="5" rx="2" fill="#8E9AA5"/>
@@ -1276,7 +1284,7 @@ main{overflow-x:clip}
 <rect x="226" y="341" width="188" height="5" fill="#8E9AA5"/>
 
 <rect x="434" y="144" width="76" height="96" rx="4" fill="#169B88"/>
-<text class="s-ps" x="472" y="166" font-size="14" text-anchor="middle" fill="#0F161C">Room</text>
+<text class="s-ps" x="472" y="166" font-size="18" text-anchor="middle" fill="#0F161C">Room</text>
 <text class="s-bs" x="472" y="228" font-size="68" text-anchor="middle" fill="#0F161C">3</text>
 <path d="M440 150h3v3h-3zM501 150h3v3h-3zM440 231h3v3h-3zM501 231h3v3h-3z" fill="#0B6E60"/>
 
@@ -1597,7 +1605,7 @@ main{overflow-x:clip}
 <rect x="154" y="36" width="172" height="74" rx="2" fill="#F3B642"/>
 <text x="240" y="70" class="s-bs" font-size="34" text-anchor="middle" fill="#0F161C">Goalie out</text>
 <path d="M178 77H302" stroke="#0F161C" stroke-width="2"/>
-<text x="240" y="104" text-anchor="middle" fill="#0F161C"><tspan class="s-jn" font-size="24">31</tspan><tspan class="s-ps" font-size="18" dx="8">Dee</tspan></text>
+<text x="240" y="104" text-anchor="middle" fill="#0F161C"><tspan class="s-jn" font-size="24">31</tspan><tspan class="s-ps" font-size="19" dx="8">Dee</tspan></text>
 </g></g>
 <rect width="480" height="10" fill="#1F262E"/>
 <path d="M0 10H480" stroke="#2C353F" stroke-width="2"/>
@@ -1694,103 +1702,67 @@ main{overflow-x:clip}
       <h2 id="sharp-h">Skate sharpening</h2>
       <p class="lede" style="margin-top:20px">Got a sharpener in your server? Sharpen runs that too. Sessions post in Discord, players pick a hollow to reserve a slot, and a QR label on each skate keeps the work straight.</p>
       <p>Players due a sharpen get offered a slot when they tap In, so nobody finds out about dull edges on the first crossover.</p>
-      <svg class="skate" data-once viewBox="0 0 480 290" role="img" aria-label="A skate with a QR label for 14 Jo on the boot">
-        <path d="M84 206C72 206 64 198 64 186C64 164 69 144 73 124C76 108 76 92 72 76L58 24C56 17 60 12 67 12H86C92 12 96 16 97 22L106 62C134 70 166 70 194 60L200 22C201 15 206 11 212 11H230C237 11 241 16 240 23L236 60C266 78 318 104 366 128C400 144 428 160 432 184C434 198 430 206 420 206Z" fill="#2C353F"/>
-        <path d="M66 168C120 152 210 160 300 186L306 206H84C72 206 64 198 64 186Z" fill="#46515C"/>
-        <path d="M66 168C120 152 210 160 300 186" fill="none" stroke="#169B88" stroke-width="2.5"/>
-        <path d="M58 24C56 17 60 12 67 12H86C92 12 96 16 97 22L106 62C97 68 86 70 76 69C76 54 69 40 58 24Z" fill="#46515C"/>
-        <path d="M104 64C134 72 166 72 196 62" fill="none" stroke="#46515C" stroke-width="7" stroke-linecap="round"/>
-        <path d="M200 22C201 15 206 11 212 11H230C237 11 241 16 240 23L236 60C226 64 210 66 197 63Z" fill="#46515C"/>
-        <use href="#sharpen-mark" x="211" y="22" width="18" height="18" color="#C3CCD3"/>
-        <path d="M366 128C400 144 428 160 432 184C434 198 430 206 420 206H374C364 184 360 152 366 128Z" fill="#46515C"/>
-        <path d="M242 73l14-2.5M260 83l14-3M278 92l14-2.7M296 101l14-2.3M314 111l14-2.9M332 120l14-2.5M350 130l12-4.5" stroke="#C3CCD3" stroke-width="3.5" stroke-linecap="round"/>
-        <path d="M242 73h.01M260 83h.01M278 92h.01M296 101h.01M314 111h.01M332 120h.01M350 130h.01" stroke="#8E9AA5" stroke-width="6" stroke-linecap="round"/>
-        <rect x="72" y="198" width="362" height="11" rx="4" fill="#1F262E"/>
-        <path d="M100 203.5h.01M124 203.5h.01M390 203.5h.01M412 203.5h.01" stroke="#8E9AA5" stroke-width="4.5" stroke-linecap="round"/>
-        <path d="M92 209H416L420 216Q414 234 404 246H114Q102 232 94 216ZM148 218H236Q242 218 239 224L230 238H158Q151 238 150 232ZM264 218H366Q372 218 369 224L360 238H277Q270 238 269 232Z" fill="#46515C" fill-rule="evenodd"/>
-        <path d="M100 245H422Q434 246 433 254Q431 262 414 262A2310 2310 0 0 1 118 262Q101 262 98 254Q97 246 100 245Z" fill="#C3CCD3"/>
-        <path d="M108 250H424" stroke="#F2F5F4" stroke-width="2" stroke-linecap="round"/>
-        <path class="edge" d="M118 262A2310 2310 0 0 0 414 262" fill="none" stroke="#169B88" stroke-width="3.5" stroke-linecap="round"/>
-        <circle class="grind" cx="414" cy="262" r="4.5" fill="#F2F5F4"/>
-        <g transform="translate(418 262) rotate(-80)"><path class="sp" d="M6 0h15" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:0;--l:58px"/></g>
-        <g transform="translate(418 262) rotate(-66)"><path class="sp" d="M6 0h12" stroke="#7FD3C2" stroke-width="3" stroke-linecap="round" style="--j:1;--l:74px"/></g>
-        <g transform="translate(418 262) rotate(-55)"><path class="sp" d="M6 0h17" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:2;--l:84px"/></g>
-        <g transform="translate(418 262) rotate(-44)"><path class="sp" d="M6 0h11" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:3;--l:62px"/></g>
-        <g transform="translate(418 262) rotate(-34)"><path class="sp" d="M6 0h16" stroke="#7FD3C2" stroke-width="3" stroke-linecap="round" style="--j:4;--l:90px"/></g>
-        <g transform="translate(418 262) rotate(-25)"><path class="sp" d="M6 0h13" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:5;--l:70px"/></g>
-        <g transform="translate(418 262) rotate(-16)"><path class="sp" d="M6 0h18" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:0;--l:80px"/></g>
-        <g transform="translate(418 262) rotate(-8)"><path class="sp" d="M6 0h10" stroke="#7FD3C2" stroke-width="3" stroke-linecap="round" style="--j:1;--l:52px"/></g>
-        <g transform="translate(418 262) rotate(0)"><path class="sp" d="M6 0h14" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:2;--l:66px"/></g>
-        <g transform="translate(418 262) rotate(9)"><path class="sp" d="M6 0h10" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:3;--l:44px"/></g>
-        <g transform="translate(418 262) rotate(-50)"><path class="sp" d="M6 0h8" stroke="#7FD3C2" stroke-width="3" stroke-linecap="round" style="--j:4;--l:40px"/></g>
-        <g transform="translate(418 262) rotate(-20)"><path class="sp" d="M6 0h8" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:5;--l:36px"/></g>
-        <g transform="translate(12 -14)">
-          <rect x="92" y="96" width="72" height="92" rx="8" fill="#F2F5F4"/>
-          <path d="M100 104h16v16h-16zM140 104h16v16h-16zM100 144h16v16h-16z" fill="#0F161C"/>
-          <path d="M103 107h10v10h-10zM143 107h10v10h-10zM103 147h10v10h-10z" fill="#F2F5F4"/>
-          <path d="M105 109h6v6h-6zM145 109h6v6h-6zM105 149h6v6h-6zM120 104h4v4h-4zM128 104h4v4h-4zM124 112h4v4h-4zM120 120h4v4h-4zM132 116h4v4h-4zM100 124h4v4h-4zM108 128h4v4h-4zM116 128h4v4h-4zM128 124h4v4h-4zM140 124h4v4h-4zM148 128h4v4h-4zM124 132h4v4h-4zM132 132h4v4h-4zM144 136h4v4h-4zM152 140h4v4h-4zM120 140h4v4h-4zM128 144h4v4h-4zM136 148h4v4h-4zM148 148h4v4h-4zM120 152h4v4h-4zM140 156h4v4h-4zM152 156h4v4h-4zM128 156h4v4h-4zM104 136h4v4h-4zM112 120h4v4h-4zM136 108h4v4h-4z" fill="#0F161C"/>
-          <rect class="scan" x="92" y="96" width="72" height="3" fill="#169B88"/>
-          <text x="102" y="182" font-family="Big Shoulders, Arial Narrow, sans-serif" font-size="19" fill="#0F161C">14</text>
-          <text x="124" y="181" font-family="Public Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#0F161C">Jo</text>
-        </g>
-      </svg>
     </div>
-    <figure class="fig offer" data-once data-enter="slide-right">
-      <figcaption class="sr">A private offer in Discord after answering In: Sharpen before the game? Rink-side sharpening, Thursday, December 17, 2026 at 7:30 PM, in 7 days. Hollow 1/2 inch, 3 slots left. Try Reserve slot or No thanks.</figcaption>
-      <div class="dc">
-        <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
-        <div class="dc-body">
-          <div class="msg">
-            <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
-            <div class="mb">
-              <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:41 PM</span></p>
-              <div class="states" data-offer>
-                <div class="card on" data-state="offer">
-                  <div aria-hidden="true">
-                    <p class="title">Sharpen before the game?</p>
-                    <p><b>Rink-side sharpening</b> · Thursday, December 17, 2026 at 7:30 PM · in 7 days</p>
-                    <p>Hollow · {{e:hollow_1_2}} 1/2″</p>
-                    <p>3 slots left</p>
-                  </div>
-                  <div class="btns"><button type="button" class="btn blurple" data-reserve>{{e:reserved}}Reserve slot</button><button type="button" class="btn" data-decline>No thanks</button></div>
-                </div>
-                <div class="card" data-state="reserved">
-                  <div aria-hidden="true">
-                    <p class="title">Slot 10 · Rink-side sharpening</p>
-                    <p>Thursday, December 17, 2026 at 8:15 PM · in 7 days</p>
-                    <p class="hline">Hollow · {{e:hollow_1_2}} 1/2″</p>
-                  </div>
-                  <div class="btns"><button type="button" class="btn red" data-cancel>{{e:cancel}}Cancel reservation</button></div>
-                </div>
-                <div class="card" data-state="cancelled">
-                  <div aria-hidden="true">
-                    <p class="title">{{e:cancel}} Reservation cancelled</p>
-                    <p>Rink-side sharpening</p>
-                    <p>Slot 10 is open again</p>
-                  </div>
-                  <div class="btns"><button type="button" class="btn blurple" data-reserve>{{e:reserved}}Reserve again</button><span class="btn" aria-hidden="true">{{e:calendar}}View session</span></div>
-                </div>
-                <div class="card declined" data-state="declined">
-                  <p class="title" aria-hidden="true">Offer declined</p>
-                  <div class="btns"><button type="button" class="btn blurple" data-reserve>{{e:reserved}}Reserve slot</button><span class="btn" aria-hidden="true">{{e:game}}My games</span></div>
-                </div>
-              </div>
-              <p class="eph" aria-hidden="true">Only you can see this · <span>Dismiss message</span></p>
-              <p class="sr" aria-live="polite" data-live></p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </figure>
-    <dialog class="modal dlg" id="reserve" aria-labelledby="reserve-h">
-      <form method="dialog">
-        <div class="mh"><h2 class="mt" id="reserve-h">Reserve slot</h2><button class="x" value="cancel" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div>
-        <div class="mbd">
-          <div><label class="fl" for="hollow">Hollow</label><div class="sel"><span class="face">{{e:hollow_1_2}}1/2"</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg><select id="hollow" autofocus><option value="hollow_3_8">3/8"</option><option value="hollow_7_16">7/16"</option><option value="hollow_1_2" selected>1/2"</option><option value="hollow_5_8">5/8"</option><option value="hollow_3_4">3/4"</option></select></div></div>
-        </div>
-        <div class="mf"><button class="fb" value="cancel">Cancel</button><button class="fb submit" value="submit">Submit</button></div>
-      </form>
-    </dialog>
+    <figure class="fig scene" data-scene="sharpener" data-once>
+      <div role="img" aria-label="Jo's skate, number 14, sits clamped in a ring sharpener. The ring runs four passes along the blade, heel to toe and back, throwing sparks, then parks and the edge comes up green."><svg class="scene-svg" viewBox="0 0 520 364" aria-hidden="true" focusable="false">
+<defs><clipPath id="sc-sharpener-win"><rect x="66" y="232" width="340" height="60"/></clipPath></defs>
+<rect y="330" width="520" height="10" fill="#46515C"/>
+<rect y="340" width="520" height="24" fill="#171D23"/>
+<rect x="66" y="232" width="340" height="60" fill="#0F161C"/>
+<rect x="112" y="225" width="286" height="7" fill="#0F161C"/>
+<rect x="66" y="288" width="340" height="3" fill="#2C353F"/>
+<path d="M124 216H380Q388 216 387 224Q385 234 370 237.5Q254 239.5 138 237.5Q123 236 121 226Q120 216 124 216Z" fill="#C3CCD3"/>
+<path d="M126 228H382" stroke="#F2F5F4" stroke-width="1.5" stroke-linecap="round"/>
+<path class="s-sharpener-edge" d="M140 237.6Q254 239.4 366 237.6" fill="none" stroke="#169B88" stroke-width="4" stroke-linecap="round"/>
+<g clip-path="url(#sc-sharpener-win)"><g class="s-sharpener-carriage">
+<rect x="80" y="252" width="28" height="22" fill="#2C353F"/>
+<rect x="64" y="270" width="60" height="16" rx="2" fill="#46515C"/>
+<path d="M70 278h4M114 278h4" stroke="#1F262E" stroke-width="3" stroke-linecap="round"/>
+<circle cx="74" cy="287" r="3" fill="#8E9AA5"/><circle cx="114" cy="287" r="3" fill="#8E9AA5"/>
+<g class="s-sharpener-ring"><circle cx="94" cy="260" r="22" fill="#8E9AA5"/><circle cx="94" cy="260" r="19.5" fill="none" stroke="#C3CCD3" stroke-width="1.5"/><circle cx="94" cy="260" r="13" fill="#46515C"/>
+<circle cx="94" cy="252" r="2" fill="#1F262E"/><circle cx="101.4" cy="264.8" r="2" fill="#1F262E"/><circle cx="86.6" cy="264.8" r="2" fill="#1F262E"/><circle cx="94" cy="260" r="4.5" fill="#C3CCD3"/>
+<path d="M94 238v4" stroke="#46515C" stroke-width="3"/></g>
+<g class="s-sharpener-sparks"><circle cx="94.5" cy="238.8" r="2.5" fill="#F2F5F4"/>
+<g transform="translate(95 238.8) rotate(1)"><path class="s-sharpener-spark" d="M0 0h13" stroke="#F2F5F4" stroke-width="2" stroke-linecap="round" style="--j:0;--l:54px"/></g>
+<g transform="translate(95 238.8) rotate(4)"><path class="s-sharpener-spark" d="M0 0h10" stroke="#7FD3C2" stroke-width="2" stroke-linecap="round" style="--j:1;--l:78px"/></g>
+<g transform="translate(95 238.8) rotate(2)"><path class="s-sharpener-spark" d="M0 0h16" stroke="#7FD3C2" stroke-width="1.5" stroke-linecap="round" style="--j:2;--l:130px"/></g>
+<g transform="translate(95 238.8) rotate(7)"><path class="s-sharpener-spark" d="M0 0h11" stroke="#7FD3C2" stroke-width="2" stroke-linecap="round" style="--j:3;--l:70px"/></g>
+<g transform="translate(95 238.8) rotate(3)"><path class="s-sharpener-spark" d="M0 0h9" stroke="#F2F5F4" stroke-width="2" stroke-linecap="round" style="--j:4;--l:46px"/></g>
+<g transform="translate(95 238.8) rotate(10)"><path class="s-sharpener-spark" d="M0 0h12" stroke="#7FD3C2" stroke-width="1.5" stroke-linecap="round" style="--j:5;--l:100px"/></g>
+<g transform="translate(95 238.8) rotate(5)"><path class="s-sharpener-spark" d="M0 0h15" stroke="#7FD3C2" stroke-width="1.5" stroke-linecap="round" style="--j:6;--l:146px"/></g>
+<g transform="translate(95 238.8) rotate(12)"><path class="s-sharpener-spark" d="M0 0h10" stroke="#7FD3C2" stroke-width="2" stroke-linecap="round" style="--j:7;--l:62px"/></g>
+<g transform="translate(95 238.8) rotate(6)"><path class="s-sharpener-spark" d="M0 0h13" stroke="#7FD3C2" stroke-width="1.5" stroke-linecap="round" style="--j:8;--l:113px"/></g>
+<g transform="translate(95 238.8) rotate(8)"><path class="s-sharpener-spark" d="M0 0h8" stroke="#F2F5F4" stroke-width="2" stroke-linecap="round" style="--j:9;--l:40px"/></g></g>
+</g></g>
+<path d="M50 232H480V326Q480 330 476 330H54Q50 330 50 326ZM66 232V292H406V232Z" fill="#2C353F" fill-rule="evenodd"/>
+<path d="M66 292H406" stroke="#46515C" stroke-width="2"/>
+<rect x="46" y="225" width="72" height="7" rx="2" fill="#46515C"/><rect x="392" y="225" width="92" height="7" rx="2" fill="#46515C"/>
+<circle cx="57" cy="323" r="2" fill="#1F262E"/><circle cx="473" cy="323" r="2" fill="#1F262E"/>
+<path d="M50 300H406" stroke="#1F262E" stroke-width="1.5"/>
+<path d="M74 310h40M74 317h40M128 310h40M128 317h40" stroke="#1F262E" stroke-width="3" stroke-linecap="round"/>
+<rect x="414" y="240" width="56" height="82" rx="3" fill="#1F262E"/>
+<rect x="420" y="246" width="44" height="22" rx="2" fill="#0F161C"/>
+<text x="442" y="262" class="s-bs" font-size="18" fill="#7FD3C2" text-anchor="middle">1/2"</text>
+<path d="M420 280h8M432 280h8M444 280h8M456 280h8" stroke="#46515C" stroke-width="8"/>
+<path class="s-sharpener-pip" d="M420 280h8" stroke="#7FD3C2" stroke-width="8" style="--d:996ms"/><path class="s-sharpener-pip" d="M432 280h8" stroke="#7FD3C2" stroke-width="8" style="--d:1500ms"/><path class="s-sharpener-pip" d="M444 280h8" stroke="#7FD3C2" stroke-width="8" style="--d:2004ms"/><path class="s-sharpener-pip" d="M456 280h8" stroke="#7FD3C2" stroke-width="8" style="--d:2508ms"/>
+<circle cx="442" cy="304" r="9" fill="#46515C"/><circle cx="442" cy="304" r="5.5" fill="#8E9AA5"/>
+<g transform="translate(40 24) scale(.8)"><path d="M84 206C72 206 64 198 64 186C64 164 69 144 73 124C76 108 76 92 72 76L58 24C56 17 60 12 67 12H86C92 12 96 16 97 22L106 62C134 70 166 70 194 60L200 22C201 15 206 11 212 11H230C237 11 241 16 240 23L236 60C266 78 318 104 366 128C400 144 428 160 432 184C434 198 430 206 420 206Z" fill="#2C353F"/>
+<path d="M66 168C120 152 210 160 300 186L306 206H84C72 206 64 198 64 186Z" fill="#46515C"/>
+<path d="M66 168C120 152 210 160 300 186" fill="none" stroke="#1F262E" stroke-width="2"/>
+<path d="M58 24C56 17 60 12 67 12H86C92 12 96 16 97 22L106 62C97 68 86 70 76 69C76 54 69 40 58 24Z" fill="#46515C"/>
+<path d="M200 22C201 15 206 11 212 11H230C237 11 241 16 240 23L236 60C226 64 210 66 197 63Z" fill="#46515C"/>
+<path d="M366 128C400 144 428 160 432 184C434 198 430 206 420 206H374C364 184 360 152 366 128Z" fill="#46515C"/>
+<path d="M242 73l14-2.5M260 83l14-3M278 92l14-2.7M296 101l14-2.3M314 111l14-2.9M332 120l14-2.5M350 130l12-4.5" stroke="#C3CCD3" stroke-width="3.5" stroke-linecap="round"/>
+<rect x="72" y="198" width="362" height="11" rx="4" fill="#1F262E"/>
+<path d="M92 209H416L420 216Q414 234 404 246H114Q102 232 94 216ZM148 218H236Q242 218 239 224L230 238H158Q151 238 150 232ZM264 218H366Q372 218 369 224L360 238H277Q270 238 269 232Z" fill="#46515C" fill-rule="evenodd"/></g>
+<rect x="148" y="217" width="30" height="14" fill="#8E9AA5"/><rect x="148" y="217" width="30" height="2" fill="#C3CCD3"/><circle cx="163" cy="221.5" r="2" fill="#46515C"/>
+<rect x="330" y="217" width="30" height="14" fill="#8E9AA5"/><rect x="330" y="217" width="30" height="2" fill="#C3CCD3"/><circle cx="345" cy="221.5" r="2" fill="#46515C"/>
+<g><rect x="114" y="80" width="64" height="84" rx="5" fill="#F2F5F4"/>
+<g transform="translate(126 86) scale(.72) translate(-100 -104)"><path d="M100 104h16v16h-16zM140 104h16v16h-16zM100 144h16v16h-16z" fill="#0F161C"/><path d="M103 107h10v10h-10zM143 107h10v10h-10zM103 147h10v10h-10z" fill="#F2F5F4"/>
+<path d="M105 109h6v6h-6zM145 109h6v6h-6zM105 149h6v6h-6zM120 104h4v4h-4zM128 104h4v4h-4zM124 112h4v4h-4zM120 120h4v4h-4zM132 116h4v4h-4zM100 124h4v4h-4zM108 128h4v4h-4zM116 128h4v4h-4zM128 124h4v4h-4zM140 124h4v4h-4zM148 128h4v4h-4zM124 132h4v4h-4zM132 132h4v4h-4zM144 136h4v4h-4zM152 140h4v4h-4zM120 140h4v4h-4zM128 144h4v4h-4zM136 148h4v4h-4zM148 148h4v4h-4zM120 152h4v4h-4zM140 156h4v4h-4zM152 156h4v4h-4zM128 156h4v4h-4z" fill="#0F161C"/></g>
+<text x="120" y="156" class="s-jn" font-size="26" fill="#0F161C">14</text><text x="150" y="155" class="s-ps" font-size="18" fill="#0F161C">Jo</text></g>
+</svg></div>
+      </figure>
   </div>
 </section>
 
@@ -2021,37 +1993,6 @@ main{overflow-x:clip}
     back.focus();
     posLive.textContent = `Positions saved. ${words}.`;
   });
-
-  // Sharpening: Reserve slot asks for a hollow, then the offer becomes the reservation.
-  const offer = document.querySelector("[data-offer]");
-  const offerLive = offer.parentElement.querySelector("[data-live]");
-  const reserveForm = document.getElementById("reserve");
-  const hollow = document.getElementById("hollow");
-  const hollowFace = () => faceOf(hollow).replaceChildren(emo(hollow.value), hollow.selectedOptions[0].textContent);
-  hollow.addEventListener("change", hollowFace);
-  for (const button of offer.querySelectorAll("[data-reserve]")) button.addEventListener("click", () => reserveForm.showModal());
-  reserveForm.addEventListener("close", () => {
-    const how = reserveForm.returnValue;
-    reserveForm.returnValue = "";
-    if (how !== "submit") return;
-    const size = hollow.selectedOptions[0].textContent.replace('"', "");
-    offer.querySelector(".hline").replaceChildren("Hollow · ", emo(hollow.value), ` ${size}″`);
-    show(offer, "reserved");
-    offer.querySelector("[data-cancel]").focus();
-    offerLive.textContent = `Reserved slot 10 at 8:15 PM, hollow ${size} inch.`;
-  });
-  const cancel = offer.querySelector("[data-cancel]");
-  cancel.addEventListener("click", () => press(cancel, () => {
-    show(offer, "cancelled");
-    offer.querySelector('[data-state="cancelled"] [data-reserve]').focus();
-    offerLive.textContent = "Reservation cancelled. Slot 10 is open again.";
-  }));
-  const decline = offer.querySelector("[data-decline]");
-  decline.addEventListener("click", () => press(decline, () => {
-    show(offer, "declined");
-    offer.querySelector('[data-state="declined"] [data-reserve]').focus();
-    offerLive.textContent = "Offer declined.";
-  }));
 
   /* ---------- Skaters: the pack over Sharpening and the plays at the end of the page ---------- */
 
