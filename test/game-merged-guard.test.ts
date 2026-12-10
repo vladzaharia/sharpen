@@ -4,6 +4,7 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import {
   gameMergedHandlers,
   gameMergedTables,
+  onGameMerged,
 } from "../src/team/league/game-merged";
 // Loading the sync loads the owners of the tables that follow a merged game, which register their handlers.
 import "../src/team/league/sync";
@@ -19,12 +20,6 @@ type Sql = SqlStorage;
 const NOT_MOVED: Record<string, string> = {
   game_changes:
     "deleted with the absorbed game by `merge` itself: the league row's change history ends with it",
-  league_review:
-    "known gap (issue 188): review rows stay on the absorbed id today; a handler would change what a Captain sees, so it is its own change",
-  league_approvals:
-    "known gap (issue 188): a game-scoped approval stays on the absorbed id today; a handler would change who may play, so it is its own change",
-  gameday_dms:
-    "known gap (issue 188): a sent game-day message stays on the absorbed id today, so a later edit of it is not found; its own change",
 };
 
 /** Names every table with a `game_id` column that no handler moves and the list above does not excuse. */
@@ -101,7 +96,10 @@ describe("tables that follow a merged game", () => {
         "ca_alerts",
         "game_awards",
         "game_duties",
+        "gameday_dms",
         "gameday_redirect",
+        "league_approvals",
+        "league_review",
         "notices",
         "nudges",
         "penalties",
@@ -125,5 +123,46 @@ describe("tables that follow a merged game", () => {
       ["game_duties", "availability", "seats", "sub_asks", "suspension_games"],
     ] as const)
       for (const first of after) expect(at(first)).toBeLessThan(at(name));
+  });
+});
+
+describe("the handler registry", () => {
+  const nothing = () => {};
+
+  it("refuses handlers that wait on each other", () => {
+    const off = [
+      onGameMerged("test-a", nothing, { after: ["test-b"] }),
+      onGameMerged("test-b", nothing, { after: ["test-a"] }),
+    ];
+    try {
+      expect(() => gameMergedHandlers()).toThrow(/in a circle/);
+    } finally {
+      for (const remove of off) remove();
+    }
+    expect(() => gameMergedHandlers()).not.toThrow();
+  });
+
+  it("names a handler that waits on one that is not registered", () => {
+    const off = onGameMerged("test-c", nothing, { after: ["test-missing"] });
+    try {
+      expect(() => gameMergedHandlers()).toThrow(
+        'Game-merged handler "test-c" runs after "test-missing", which is not registered.',
+      );
+    } finally {
+      off();
+    }
+  });
+
+  it("refuses a name registered twice, and removing a handler twice is safe", () => {
+    const off = onGameMerged("test-d", nothing);
+    try {
+      expect(() => onGameMerged("test-d", nothing)).toThrow(
+        'Game-merged handler "test-d" is already registered.',
+      );
+    } finally {
+      off();
+    }
+    expect(() => off()).not.toThrow();
+    expect(gameMergedHandlers()).not.toContain("test-d");
   });
 });

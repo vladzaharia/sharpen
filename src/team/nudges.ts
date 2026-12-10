@@ -1143,6 +1143,19 @@ onGameMerged(
   },
   { tables: ["nudges"] },
 );
+// A game-day message already sent stays editable under the surviving game; where both games sent one to a person, the survivor's stays.
+onGameMerged(
+  "gameday_dms",
+  (sql, from, to) => {
+    sql.exec(
+      "UPDATE OR IGNORE gameday_dms SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    );
+    sql.exec("DELETE FROM gameday_dms WHERE game_id = ?", from);
+  },
+  { tables: ["gameday_dms"] },
+);
 // Queued messages for the absorbed game are renamed to the survivor's id; where that id is already queued, the survivor's stays.
 onGameMerged("notices", (sql, from, to) => {
   for (const prefix of ["game", "lineup", "ca"]) {

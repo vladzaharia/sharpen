@@ -5,7 +5,7 @@ import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import { onSuspensionChanged, recountAll } from "../src/team/discipline";
 import { saveDutiesOn, saveDutyOptIns } from "../src/team/duties";
-import { suspendedAmong } from "../src/team/eligibility";
+import { eligibility, suspendedAmong } from "../src/team/eligibility";
 import {
   addGame,
   cancelGame,
@@ -27,6 +27,7 @@ import {
   type ReviewRow,
 } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
+import { gameDayEditTarget } from "../src/team/nudges";
 import type { Rank } from "../src/team/ranks";
 import { ensureRoster, readRoster } from "../src/team/roster";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -1326,6 +1327,178 @@ describe("a merge runs every table's handler", () => {
           )
           .toArray(),
       ).toEqual([{ wait_seq: 1 }]);
+    });
+  });
+
+  /** p1 is not on the league roster, so the game raises an issue until someone approves them. */
+  const offRoster = (sql: SqlStorage) => {
+    sql.exec(
+      "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', ?, ?, ?, '900999', 0, 0)",
+      LEAGUE,
+      SEASON,
+      OURS,
+    );
+    sql.exec(
+      "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('p1', 'khl', ?, '900001', 'm', 0)",
+      LEAGUE,
+    );
+  };
+  const approve = (sql: SqlStorage, blue: string, game: string, note: string) =>
+    sql.exec(
+      "INSERT INTO league_approvals (team_id, person_id, season_ref, game_id, note, noted_by, noted_at) VALUES (?, 'p1', ?, ?, ?, 'm', 1)",
+      blue,
+      SEASON,
+      game,
+      note,
+    );
+  const approvals = (sql: SqlStorage) =>
+    sql
+      .exec<{ game_id: string; note: string }>(
+        "SELECT game_id, note FROM league_approvals ORDER BY game_id",
+      )
+      .toArray();
+
+  it("a game's approval still applies to the surviving game", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      offRoster(sql);
+      approve(sql, blue, lid, "Subbing in");
+      merge();
+      expect(approvals(sql)).toEqual([
+        { game_id: late.id, note: "Subbing in" },
+      ]);
+      expect(eligibility(sql, late.id, "p1")).toMatchObject([
+        { kind: "approved", note: "Subbing in", scope: "game" },
+      ]);
+    });
+  });
+
+  it("keeps the surviving game's approval where both games have one", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      offRoster(sql);
+      approve(sql, blue, lid, "League's");
+      approve(sql, blue, late.id, "Survivor's");
+      merge();
+      expect(approvals(sql)).toEqual([
+        { game_id: late.id, note: "Survivor's" },
+      ]);
+    });
+  });
+
+  const reviewRows = (sql: SqlStorage, kind: string) =>
+    sql
+      .exec<{
+        game_id: string | null;
+        subject: string;
+        decision: string | null;
+      }>(
+        "SELECT game_id, subject, decision FROM league_review WHERE kind = ? ORDER BY created_at, rowid",
+        kind,
+      )
+      .toArray();
+  const hold = (
+    sql: SqlStorage,
+    game: string,
+    blue: string,
+    subject: string,
+    kind = "edited",
+  ) =>
+    sql.exec(
+      "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'time', '{}', 1, 1)",
+      crypto.randomUUID(),
+      game,
+      blue,
+      kind,
+      subject,
+    );
+
+  it("an open review of the absorbed game follows to the surviving game", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      hold(sql, lid, blue, `game:${lid}`);
+      merge();
+      expect(reviewRows(sql, "edited")).toEqual([
+        { game_id: late.id, subject: `game:${late.id}`, decision: null },
+      ]);
+    });
+  });
+
+  it("an open review the surviving game already holds stays open once", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      hold(sql, lid, blue, `game:${lid}`);
+      hold(sql, late.id, blue, `game:${late.id}`);
+      merge();
+      expect(reviewRows(sql, "edited")).toEqual([
+        { game_id: late.id, subject: `game:${late.id}`, decision: null },
+      ]);
+    });
+  });
+
+  it("a decided review of the absorbed game keeps its decision under the surviving game", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      hold(sql, lid, blue, `game:${lid}`);
+      sql.exec(
+        "UPDATE league_review SET decision = 'keep', decided_by = 'm', decided_at = 2 WHERE kind = 'edited'",
+      );
+      hold(sql, late.id, blue, `game:${late.id}`);
+      merge();
+      expect(reviewRows(sql, "edited")).toEqual([
+        { game_id: late.id, subject: `game:${late.id}`, decision: "keep" },
+        { game_id: late.id, subject: `game:${late.id}`, decision: null },
+      ]);
+    });
+  });
+
+  it("a game-day DM already sent stays with the surviving game and is not sent again", async () => {
+    await inServer((ctx) => {
+      const { sql, core } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      const sent = (game: string, user: string, message: string) =>
+        sql.exec(
+          "INSERT INTO gameday_dms (game_id, user_id, channel_id, message_id, place, starts_at) VALUES (?, ?, 'c', ?, 'Rink A', 1)",
+          game,
+          user,
+          message,
+        );
+      sent(lid, "d1", "league-d1");
+      sent(lid, "d2", "league-d2");
+      sent(late.id, "d2", "survivor-d2");
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, 'p1', ?, 'gameday')",
+        lid,
+        NOW,
+      );
+      merge();
+      expect(
+        sql
+          .exec(
+            "SELECT game_id, user_id, message_id FROM gameday_dms ORDER BY user_id",
+          )
+          .toArray(),
+      ).toEqual([
+        { game_id: late.id, user_id: "d1", message_id: "league-d1" },
+        { game_id: late.id, user_id: "d2", message_id: "survivor-d2" },
+      ]);
+      expect(gameDayEditTarget(core, `game:${late.id}:gdedit:d1`)).toEqual({
+        channelId: "c",
+        messageId: "league-d1",
+      });
+      // The record that p1 was messaged moved too, so the game-day send skips them.
+      expect(
+        sql
+          .exec(
+            "SELECT game_id FROM nudges WHERE person_id = 'p1' AND by = 'gameday'",
+          )
+          .toArray(),
+      ).toEqual([{ game_id: late.id }]);
     });
   });
 });

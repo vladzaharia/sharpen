@@ -37,7 +37,8 @@ export function onGameMerged(
   };
   entries.push(entry);
   return () => {
-    entries.splice(entries.indexOf(entry), 1);
+    const at = entries.indexOf(entry);
+    if (at >= 0) entries.splice(at, 1);
   };
 }
 

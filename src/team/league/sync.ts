@@ -25,7 +25,7 @@ import "../gameday";
 import "../nudges";
 import "../sub-asks";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
-import { runGameMerged } from "./game-merged";
+import { onGameMerged, runGameMerged } from "./game-merged";
 import {
   leagueDate,
   planLink,
@@ -1430,6 +1430,58 @@ export function moveDependents(
 ) {
   runGameMerged(sql, from, to, now);
 }
+
+/** A review subject that names the absorbed game (`game:<id>`, `<id>` or `<id>:<detail>`) names the survivor instead. */
+const reviewSubject = (subject: string, from: string, to: string) =>
+  subject === from
+    ? to
+    : subject === `game:${from}`
+      ? `game:${to}`
+      : subject.startsWith(`${from}:`)
+        ? `${to}:${subject.slice(from.length + 1)}`
+        : subject;
+
+// A change held for the absorbed game is about the survivor now, decided or not. Where the survivor already holds the same open change, it stays and the absorbed one goes, so it is open once.
+onGameMerged(
+  "league_review",
+  (sql, from, to) => {
+    for (const row of sql
+      .exec<{
+        id: string;
+        kind: string;
+        subject: string;
+        field: string;
+        decision: string | null;
+      }>(
+        "SELECT id, kind, subject, field, decision FROM league_review WHERE game_id = ?",
+        from,
+      )
+      .toArray()) {
+      const subject = reviewSubject(row.subject, from, to);
+      if (
+        row.decision === null &&
+        sql
+          .exec(
+            "SELECT 1 FROM league_review WHERE kind = ? AND subject = ? AND field = ? AND decision IS NULL AND id <> ?",
+            row.kind,
+            subject,
+            row.field,
+            row.id,
+          )
+          .toArray().length
+      )
+        sql.exec("DELETE FROM league_review WHERE id = ?", row.id);
+      else
+        sql.exec(
+          "UPDATE league_review SET game_id = ?, subject = ? WHERE id = ?",
+          to,
+          subject,
+          row.id,
+        );
+    }
+  },
+  { tables: ["league_review"] },
+);
 
 /** A manual game takes the league game's identity; the league row goes (Merge, 5.6 step 6). */
 function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
