@@ -757,7 +757,8 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     },
     whoIsIn: who,
     duties,
-    sharpening: openOffers(ctx, id)[0] ?? null,
+    sharpening:
+      ctx.sharpeningOn === false ? null : (openOffers(ctx, id)[0] ?? null),
     statsFor: final ? id : null,
     ask: asks,
     runningLate:

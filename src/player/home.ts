@@ -100,7 +100,7 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
     hero,
     stream,
     lastGame: last ? gameRow(ctx, last) : null,
-    sharpening: openOffers(ctx),
+    sharpening: ctx.sharpeningOn === false ? [] : openOffers(ctx),
     teams,
     timeZone: ctx.zone,
     now,

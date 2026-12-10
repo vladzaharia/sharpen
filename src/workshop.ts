@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { Temporal } from "@js-temporal/polyfill";
 import { guildDetails, type ServerList, SignIns } from "./auth";
 import {
   type ChannelOverwrite,
@@ -1777,11 +1778,16 @@ export class Workshop extends DurableObject<Env> {
           : action,
       );
       // The channels this member can see are asked of Discord before the transaction opens.
+      const key = `player:${actor.id}:${requestId}`;
+      // A replayed request does no fetch: its stored answer is returned as it was.
+      const replayed =
+        this.ctx.storage.sql
+          .exec("SELECT 1 FROM mutations WHERE id = ?", key)
+          .toArray().length > 0;
       const viewable =
-        action.action === "reserve" && this.serverIdOrNull()
+        action.action === "reserve" && this.serverIdOrNull() && !replayed
           ? await this.visibleChannelsIn(this.serverId(), actor)
           : new Set<string>();
-      const key = `player:${actor.id}:${requestId}`;
       const stored = runMutation(this.ctx.storage, "mutations", key, () => {
         this.writeRefusal(
           action.action === "register"
@@ -1809,9 +1815,46 @@ export class Workshop extends DurableObject<Env> {
       return { result: stored.result };
     } catch (error) {
       if (error instanceof InputError)
-        return { error: error.message, field: error.field };
+        return {
+          error: await this.plainText(error.message),
+          field: error.field,
+        };
       throw error;
     }
+  }
+  /** Discord markup in a refusal as the web shows it: a role's name and a time in the server's zone. */
+  private async plainText(text: string): Promise<string> {
+    let out = text;
+    const roleIds = [...text.matchAll(/<@&(\d+)>/g)].map((m) => m[1] ?? "");
+    if (roleIds.length) {
+      const guildId = this.serverIdOrNull();
+      const named = guildId
+        ? await discordRequest<{ id: string; name: string }[]>(
+            "GET",
+            `/guilds/${guildId}/roles`,
+            undefined,
+            this.env.DISCORD_BOT_TOKEN,
+          ).catch(() => null)
+        : null;
+      for (const id of roleIds)
+        out = out.replaceAll(
+          `<@&${id}>`,
+          named?.find((r) => r.id === id)?.name ?? "a role",
+        );
+    }
+    const zone = this.settings().timeZone;
+    return out.replace(/<t:(\d+)(?::[a-zA-Z])?>/g, (_, at: string) => {
+      const when = Temporal.Instant.fromEpochMilliseconds(
+        Number(at) * 1000,
+      ).toZonedDateTimeISO(zone);
+      return when.toLocaleString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+    });
   }
   private playerEnv(actor: Actor): PlayerEnv {
     const sql = this.ctx.storage.sql;
@@ -1874,7 +1917,17 @@ export class Workshop extends DurableObject<Env> {
         config.id,
       )
       .toArray()[0];
-    if (!sessionListed(post, config.channelId, viewable))
+    // An offer or a reservation already held is a way in that Discord honours without the list.
+    const involved =
+      this.ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
+          config.id,
+          actor.id,
+        )
+        .toArray().length > 0 ||
+      this.bookings(config.id).some((r) => r.user_id === actor.id);
+    if (!involved && !sessionListed(post, config.channelId, viewable))
       throw new InputError("This session is no longer available.");
     this.profiles.ensure(actor);
     this.canBook(config, actor, true);
