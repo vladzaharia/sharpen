@@ -1,26 +1,37 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { HOME_BASE } from "../../../src/copy";
+import { Crest } from "../../brand";
 import { ApiError } from "../../client";
-import { clock, dayLabel } from "../../team/format";
+import { stamp } from "../../team/format";
 import { Button, Empty, Failure, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppShell } from "../shell";
 import { useHome, useToday } from "./data";
 import { GameHeader } from "./frame";
-import { AddGameSheet, CalledOffList, NoGames } from "./game-actions";
-import { gameTitle, useOnline } from "./gameday";
-import { relativeDay } from "./hero";
-import { TeamSwitch, useTeam } from "./team";
+import { useOnline } from "./gameday";
+import { HomeGame, HomeGameDock } from "./home-game";
+import { HomeManage } from "./home-manage";
+import type { Today } from "./ops";
+import { useTeam } from "./team";
 
 const offlineError = (error: unknown) =>
   !(error instanceof ApiError) || error.status === 0;
 
 /** A message in the page's column, below the header. */
-export function Page({ children }: { children: ReactNode }) {
+export function Page({
+  children,
+  wide = false,
+}: {
+  children: ReactNode;
+  /** Home on a game day uses the width of a desktop. */
+  wide?: boolean;
+}) {
   return (
     <div className="app-page gd-page">
-      <div className="gd-home">{children}</div>
+      <div className={wide ? "gd-home gd-home--wide" : "gd-home"}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -65,11 +76,17 @@ export const refusal = (error: ApiError) =>
  */
 export function HomeFrame({
   title,
+  lead,
   back,
   end,
+  dock,
   children,
 }: {
   title: string;
+  /** Beside the title: the team's crest. */
+  lead?: ReactNode;
+  /** What stays at the bottom of the screen. */
+  dock?: ReactNode;
   /** Home leaves for the launcher; a game or a view comes back to Home. */
   back?: {
     to: "/apps" | "/apps/gameday";
@@ -85,9 +102,11 @@ export function HomeFrame({
       app="gameday"
       title="Game Day"
       label="Game Day"
+      dock={dock}
       header={
         <GameHeader
           title={title}
+          lead={lead}
           back={
             back ?? {
               to: "/apps",
@@ -132,7 +151,55 @@ export function ListFailure({
   );
 }
 
-/** Home, for now a plain list of the team's games. The Home package replaces this file's list. */
+/** Which team Home shows, as a row of choices with each team's next game. Only for a person with more than one team. */
+function TeamChooser({
+  teams,
+  current,
+  games,
+  timeZone,
+  onSelect,
+}: {
+  teams: Today["teams"];
+  current: string;
+  games: Today["games"];
+  timeZone: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <fieldset className="gd-chooser">
+      <legend className="sr-only">Team</legend>
+      {teams.map((team) => {
+        const next = games
+          .filter(
+            (game) =>
+              game.teamId === team.id &&
+              game.status !== "cancelled" &&
+              game.status !== "postponed",
+          )
+          .sort((a, b) => a.startsAt - b.startsAt)[0];
+        return (
+          <button
+            type="button"
+            key={team.id}
+            className="gd-choice"
+            aria-pressed={team.id === current}
+            onClick={() => onSelect(team.id)}
+          >
+            <Crest
+              team={{ name: team.name, logoUrl: team.logo }}
+              size={22}
+              decorative
+            />
+            <strong>{team.name}</strong>
+            <small>{next ? stamp(next.startsAt, timeZone) : "No games"}</small>
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/** Home: the team's game when there is one today, else its games and who has not replied. */
 export function Home() {
   const { guild } = useWorkspace();
   const online = useOnline();
@@ -142,113 +209,74 @@ export function Home() {
     guild,
     list.data?.timeZone,
   );
-  const [adding, setAdding] = useState(false);
   const home = useHome(guild, team?.id);
-  const zone = list.data?.timeZone;
-  const title = dayLabel(Date.now() / 1000, zone);
-  const frame = (children: ReactNode) => (
+  const today = home.data?.today ?? null;
+  const frame = (children: ReactNode, wide = false, dock?: ReactNode) => (
     <HomeFrame
-      title={title}
-      end={<TeamSwitch team={team} teams={teams} onSelect={select} />}
+      title={team?.name ?? "Game Day"}
+      lead={
+        team && (
+          <Crest
+            team={{ name: team.name, logoUrl: team.logo }}
+            size={22}
+            decorative
+          />
+        )
+      }
+      dock={dock}
     >
-      {children}
+      <Page wide={wide}>{children}</Page>
     </HomeFrame>
   );
 
   if (list.error)
     return frame(
-      <Page>
-        <ListFailure
-          error={list.error}
-          online={online}
-          retry={() => void list.refetch()}
-        />
-      </Page>,
+      <ListFailure
+        error={list.error}
+        online={online}
+        retry={() => void list.refetch()}
+      />,
     );
-  if (!list.data)
-    return frame(
-      <Page>
-        <Pending />
-      </Page>,
-    );
-
+  if (!list.data) return frame(<Pending page />);
   if (home.error)
     return frame(
-      <Page>
-        <ListFailure
-          error={home.error}
-          online={online}
-          retry={() => void home.refetch()}
-        />
-      </Page>,
+      <ListFailure
+        error={home.error}
+        online={online}
+        retry={() => void home.refetch()}
+      />,
     );
-  if (team && !home.data)
-    return frame(
-      <Page>
-        <Pending />
-      </Page>,
-    );
+  if (!team || !home.data) return frame(<Pending page />);
 
-  const today = list.data;
-  const ours = home.data?.team ?? null;
-  const games = home.data
-    ? [...(home.data.today ? [home.data.today] : []), ...home.data.upcoming]
-    : [];
-  const calledOff = (home.data?.calledOff ?? []).map((game) => ({
-    ...game,
-    team: ours,
-  }));
-  const addGame = (
-    <Button disabled={!online} onClick={() => setAdding(true)}>
-      Add game
-    </Button>
+  const chooser = teams.length > 1 && (
+    <TeamChooser
+      teams={teams}
+      current={team.id}
+      games={list.data.games}
+      timeZone={list.data.timeZone}
+      onSelect={select}
+    />
   );
   return frame(
-    <Page>
-      {games.length ? (
-        <>
-          <ul className="player-panel gd-games">
-            {games.map((game) => (
-              <li key={game.id}>
-                <Link
-                  className="gd-game-row"
-                  to="/apps/gameday/$gameId"
-                  params={{ gameId: game.id }}
-                  search={scopedSearch({}, guild)}
-                >
-                  <strong>
-                    {gameTitle({ team: ours, opponent: game.opponent })}
-                  </strong>
-                  <small>
-                    {relativeDay(
-                      { startsAt: game.startsAt, timeZone: today.timeZone },
-                      Date.now(),
-                    )}
-                    , {clock(game.startsAt, today.timeZone)}
-                  </small>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <div className="actions">{addGame}</div>
-        </>
+    <>
+      {chooser}
+      {today ? (
+        <HomeGame
+          home={home.data}
+          today={today}
+          guild={guild}
+          online={online}
+        />
       ) : (
-        <NoGames action={addGame} />
+        <HomeManage home={home.data} guild={guild} online={online} />
       )}
-      {calledOff.length > 0 && (
-        <CalledOffList
-          games={calledOff}
-          guild={guild}
-          timeZone={today.timeZone}
-        />
-      )}
-      {adding && (
-        <AddGameSheet
-          guild={guild}
-          teamId={team?.id}
-          onClose={() => setAdding(false)}
-        />
-      )}
-    </Page>,
+    </>,
+    Boolean(today),
+    today && (
+      <HomeGameDock
+        game={{ ...today, timeZone: home.data.timeZone }}
+        guild={guild}
+      />
+    ),
   );
 }

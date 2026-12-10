@@ -210,18 +210,37 @@ export async function open(size, setup) {
         .filter((item) => (item.teamId ?? server.teams[0].id) === team.id)
         .sort((a, b) => a.startsAt - b.startsAt);
       const live = mine.filter((item) => !calledOff(item));
+      // Today is the first game when it starts within the day; the rest are upcoming.
+      const isToday = live[0] && live[0].startsAt < now + 20 * 3600;
+      const standing = (item) => ({
+        in: item.answers?.filter((a) => a.status === "in").length ?? 0,
+        noReply: item.nudgeable?.length ?? 2,
+        lineup: item.roster ? "published" : null,
+        hasGoalie: true,
+        nudge: {
+          count: item.nudgeable?.length ?? 2,
+          people: (item.nudgeable ?? ["p1", "p2"]).slice(0, 4).map((id) => {
+            const who = item.people.find((p) => p.id === id);
+            return { id, name: who?.name ?? id, number: who?.number ?? null };
+          }),
+        },
+      });
+      const upcoming = live.slice(isToday ? 1 : 0);
       return route.fulfill({
         json: {
           date: "2026-12-09",
           team: { ...team, minDressed: 6 },
           teams: server.teams,
-          today: live[0] ?? null,
-          upcoming: live.slice(1),
+          today: isToday ? { ...live[0], standing: standing(live[0]) } : null,
+          upcoming: upcoming.map((item) => ({
+            ...item,
+            standing: standing(item),
+          })),
           calledOff: mine.filter(calledOff).map((item) => ({
             ...item,
             restorable: item.restorable ?? true,
           })),
-          played: [],
+          played: server.played ?? [],
           players: 12,
           attention: [],
           timeZone: "America/Los_Angeles",
