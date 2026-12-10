@@ -4268,6 +4268,9 @@
     }
     .game-seat {
       border-block-end: 0;
+    }
+  }
+}
 
 /* Setup: the steps of a new server */
 @layer features {
