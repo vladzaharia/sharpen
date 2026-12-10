@@ -64,14 +64,21 @@ if (missing.length) {
     const commit = await promisify(execFile)("git", ["rev-parse", "HEAD"])
       .then(({ stdout }) => stdout.trim())
       .catch(() => process.env.GITHUB_SHA || "dev");
-    const child = spawn("cf", ["deploy", "--secrets-file", file], {
-      stdio: "inherit",
-      env: { ...process.env, SHARPEN_COMMIT: commit },
-    });
-    process.exitCode = await new Promise((resolve, reject) => {
-      child.once("error", reject);
-      child.once("exit", (code) => resolve(code ?? 1));
-    });
+    const env = { ...process.env, SHARPEN_COMMIT: commit };
+    const run = (command, args) =>
+      new Promise((resolve, reject) => {
+        const child = spawn(command, args, { stdio: "inherit", env });
+        child.once("error", reject);
+        child.once("exit", (code) => resolve(code ?? 1));
+      });
+    // The build, then the live build's hashed files added to it (see scripts/asset-generations.ts), then the upload.
+    process.exitCode =
+      (await run("cf", ["build"])) ||
+      (await run("node", [
+        "scripts/carry-assets.ts",
+        ".cloudflare/output/v1/workers/default/assets",
+      ])) ||
+      (await run("cf", ["deploy", "--prebuilt", "--secrets-file", file]));
   } finally {
     await fs.rm(temporary, { recursive: true, force: true });
   }
