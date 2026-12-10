@@ -313,6 +313,29 @@ html[data-motion=on] .scene.done .s-lk-jersey{animation:sc-locker-sway 1.4s ease
 @keyframes sc-locker-sway{0%,100%{transform:none}22%{transform:rotate(3.5deg)}50%{transform:rotate(-2deg)}76%{transform:rotate(.8deg)}}
 html[data-motion=on] .scene.done .s-lk-tape{animation:sc-locker-pull .6s cubic-bezier(.45,0,.2,1) 2.7s both}
 @keyframes sc-locker-pull{from{transform:translateX(-62px)}}
+.s-net-go,.s-net-lean,.s-net-push,.s-net-swing{transform-box:view-box}
+.s-net-go{transform:translateX(420px)}
+.s-net-lean{transform-origin:240px 296px}
+.s-net-push{transform-origin:220px 212px}
+.s-net-swing{transform-origin:240px 10px}
+.s-net-trail{stroke-dasharray:300}
+.ready [data-scene="net"]:not(.done) .s-net-go{transform:none}
+.ready [data-scene="net"]:not(.done) .s-net-trail{stroke-dashoffset:300}
+.ready [data-scene="net"]:not(.done) .s-net-scrape{opacity:0}
+.ready [data-scene="net"]:not(.done) .s-net-sign{transform:translateY(-122px)}
+html[data-motion=on] .scene.done .s-net-go{animation:sc-net-go 1.25s .25s both}
+@keyframes sc-net-go{0%{transform:none;animation-timing-function:cubic-bezier(.4,0,.6,1)}22%{transform:translateX(-8px);animation-timing-function:cubic-bezier(.45,0,.75,.75)}100%{transform:translateX(420px)}}
+html[data-motion=on] .scene.done .s-net-lean{animation:sc-net-lean 1.25s ease-in-out .25s both}
+@keyframes sc-net-lean{0%{transform:none}22%{transform:translateY(3px) rotate(-3deg)}45%{transform:translateY(-6px) rotate(8deg)}100%{transform:translateY(-6px) rotate(6deg)}}
+html[data-motion=on] .scene.done .s-net-push{animation:sc-net-push 1.25s ease-in-out .25s both}
+@keyframes sc-net-push{0%,20%{transform:none}36%{transform:rotate(16deg)}60%,100%{transform:rotate(3deg)}}
+html[data-motion=on] .scene.done .s-net-scrape{animation:sc-on .2s ease .5s both}
+html[data-motion=on] .scene.done .s-net-trail{animation:sc-net-trail .85s cubic-bezier(.45,0,.75,.75) .55s both}
+@keyframes sc-net-trail{from{stroke-dashoffset:300}to{stroke-dashoffset:0}}
+html[data-motion=on] .scene.done .s-net-sign{animation:sc-net-drop .62s 1.48s both}
+@keyframes sc-net-drop{0%{transform:translateY(-122px);animation-timing-function:cubic-bezier(.55,0,1,.45)}62%{transform:translateY(7px);animation-timing-function:ease-out}82%{transform:translateY(-3px);animation-timing-function:ease-in-out}100%{transform:none}}
+html[data-motion=on] .scene.done .s-net-swing{animation:sc-net-swing .95s ease-in-out 1.86s both}
+@keyframes sc-net-swing{0%{transform:none}28%{transform:rotate(1.8deg)}60%{transform:rotate(-1deg)}84%{transform:rotate(.35deg)}100%{transform:none}}
 /* end scenes */
 
 /* Discord drawings */
@@ -651,24 +674,6 @@ html[data-motion=on] .row:has(.smart.done) .hlock .b{animation:hbar .5s var(--gl
   100%{transform:scale(1.05,.95)}
 }
 @keyframes facet{from{opacity:0}35%{opacity:.35}to{opacity:.8}}
-/* Goalie out: 31 drops off the crease, then the alert lands */
-.gstack{display:grid;gap:16px;align-content:start}
-.crease{position:relative;overflow:hidden;border-radius:clamp(16px,2.4vw,24px);background:var(--boards)}
-.crease svg{width:100%;height:auto}
-.crease .slot{--d:0}
-.crease .jn{opacity:0;transform:translateY(28px);transition:opacity .3s ease-in .25s,transform .45s cubic-bezier(.55,0,.8,.2) .25s}
-.crease .disc::before{opacity:1;transition:opacity .3s ease .6s}
-.crease .nm>span:first-child{opacity:1;transition:opacity .3s ease .6s}
-.crease .nm>span:last-child{opacity:0;transition:opacity .25s ease .3s}
-.ready .gstack:not(.done) .crease .jn{opacity:1;transform:none;transition:none}
-.ready .gstack:not(.done) .crease .disc::before,.ready .gstack:not(.done) .crease .nm>span:first-child{opacity:0;transition:none}
-.ready .gstack:not(.done) .crease .nm>span:last-child{opacity:1;transition:none}
-.thread .msg{transition:opacity .5s ease-out .9s,transform .55s var(--glide) .9s}
-.thread .msg + .msg{transition-delay:.15s}
-.ready .gstack:not(.done) .thread .msg:first-child,.ready [data-late]:not(.done){opacity:0;transform:translateY(20px);transition:none}
-.glide{transition:opacity .4s ease .35s,transform .65s var(--glide) .35s}
-.ready .jo:not(.done) .glide{opacity:0;transform:translateX(-28px);transition:none}
-
 /* Web */
 .appwrap{container-type:inline-size;margin-top:clamp(40px,6vw,72px)}
 .web-copy{display:grid;gap:12px}
@@ -1476,91 +1481,117 @@ main{overflow-x:clip}
       </div>
 
       <div class="row half">
-        <div class="side">
-          <div class="copy">
-            <h3>Goalie out</h3>
-            <p>If your last goalie drops out in the final 72 hours, your Captains hear it in their private thread, not from an empty net at warmups.</p>
-            <p>Goalies, that's one tap on Can't make it. No twelve texts, no explaining.</p>
-            <h3>Late outs and spares</h3>
-            <p>Someone drops after the Lineup is out? The alert names the spare and the slot. One tap moves them in, and they get a DM with their new line. Spares, keep your gloves warm.</p>
-          </div>
-          <figure class="fig jo" data-once role="img" aria-label="A direct message to Jo: Lineup changed for Ice Owls vs Northshore. You're now on Line 1, Wing. The line: wing 7 Sam, center 19 Kim, wing 14 Jo. Game today 9:30 PM. Buttons: Can't make it, Game card.">
-            <div class="dc">
-              <div class="dc-body">
-                <div class="msg">
-                  <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
-                  <div class="mb">
-                    <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 7:41 PM</span></p>
-                    <div class="card">
-                      <p class="title">{{e:lineup_published}} Lineup changed</p>
-                      <p>Ice Owls vs Northshore</p>
-                      <p>{{e:line_1}} You're now on Line 1 · {{e:pos_w}} Wing</p>
-                      <p>{{e:pos_w}} {{n:7 Sam}}</p>
-                      <p>{{e:pos_c}} {{n:19 Kim rank_c}}</p>
-                      <p class="glide">{{e:pos_w}} {{n:14 Jo}}</p>
-                      <p>{{e:game_day}} Game today 9:30 PM</p>
-                      <div class="btns"><span class="btn">{{e:answer_out}}Can't make it</span></div>
-                      <div class="btns"><span class="btn">{{e:servers}}Game card<svg class="ic" viewBox="0 0 24 24"><use href="#i-link"/></svg></span></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+        <div class="copy">
+          <h3>Goalie out</h3>
+          <p>If your last goalie drops out in the final 72 hours, your Captains hear it in their private thread, not from an empty net at warmups.</p>
+          <p>Goalies, that's one tap on Can't make it. No twelve texts, no explaining.</p>
+          <h3>Late outs and spares</h3>
+          <p>Someone drops after the Lineup is out? The alert names the spare and the slot. One tap moves them in, and they get a DM with their new line. Spares, keep your gloves warm.</p>
+        </div>
+        <figure class="fig scene" data-scene="net" data-once>
+          <div role="img" aria-label="Goalie 31 skates out of the crease, leaving an empty net, and an amber sign drops in: Goalie out, 31 Dee."><svg class="scene-svg" viewBox="0 0 480 330" aria-hidden="true" focusable="false">
+<defs>
+<clipPath id="sc-net-clip"><rect width="480" height="330"/></clipPath>
+<pattern id="sc-net-mesh" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 .5H8M.5 0V8" stroke="#8E9AA5" stroke-width="1" fill="none"/></pattern>
+<pattern id="sc-net-mesh-far" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 .5H6M.5 0V6" stroke="#8E9AA5" stroke-width="1" fill="none"/></pattern>
+</defs>
+<g clip-path="url(#sc-net-clip)">
+<rect y="10" width="480" height="108" fill="#171D23"/>
+<path d="M14 112L52 40M24 112L62 40M134 112L172 40M144 112L182 40M254 112L292 40M264 112L302 40M374 112L412 40M384 112L422 40" stroke="#1F262E" stroke-width="5"/>
+<path d="M0 37H480" stroke="#2C353F" stroke-width="2"/>
+<path d="M60 36v82M180 36v82M300 36v82M420 36v82" stroke="#2C353F" stroke-width="7"/>
+<path d="M58.5 36v82M178.5 36v82M298.5 36v82M418.5 36v82" stroke="#46515C" stroke-width="2"/>
+<rect y="118" width="480" height="8" fill="#C3CCD3"/>
+<rect y="126" width="480" height="2" fill="#8E9AA5"/>
+<rect y="128" width="480" height="42" fill="#DCE3E5"/>
+<path d="M60 128v42M180 128v42M300 128v42M420 128v42" stroke="#C5CFD2" stroke-width="2"/>
+<rect y="170" width="480" height="16" fill="#8E9AA5"/>
+<path d="M0 171H480" stroke="#C3CCD3" stroke-width="1.5"/>
+<path d="M20 178h1M50 178h1M80 178h1M110 178h1M140 178h1M170 178h1M200 178h1M230 178h1M260 178h1M290 178h1M320 178h1M350 178h1M380 178h1M410 178h1M440 178h1M470 178h1" stroke="#46515C" stroke-width="3" stroke-linecap="round"/>
+<rect y="186" width="480" height="144" fill="#F2F5F4"/>
+<path d="M72 262A168 44 0 0 0 408 262Z" fill="#D3E0E6"/>
+<path d="M72 262A168 44 0 0 0 408 262" fill="none" stroke="#8E9AA5" stroke-width="3"/>
+<path d="M122 290l7 -5M358 290l-7 -5" stroke="#8E9AA5" stroke-width="3"/>
+<path d="M150 274q18 4 34 2M172 288q22 6 44 4M262 278q20 4 38 0M296 292q18 2 34 -4M226 300q16 3 30 1M120 270q10 3 22 3M338 272q12 2 24 -2" stroke="#C5CFD2" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M164 262L178 236H302L316 262Z" fill="#DCE3E5"/>
+<rect x="178" y="158" width="124" height="70" fill="#F2F5F4"/>
+<rect x="178" y="158" width="124" height="70" fill="url(#sc-net-mesh-far)"/>
+<path d="M164 158H178V236L164 262Z" fill="#DCE3E5"/>
+<path d="M316 158H302V236L316 262Z" fill="#DCE3E5"/>
+<path d="M164 172L178 168M164 188L178 180M164 204L178 192M164 220L178 204M164 236L178 216M164 252L178 228M169 158v96M173.5 158v82M316 172L302 168M316 188L302 180M316 204L302 192M316 220L302 204M316 236L302 216M316 252L302 228M311 158v96M306.5 158v82" stroke="#8E9AA5" stroke-width="1"/>
+<rect x="176" y="226" width="128" height="12" rx="3" fill="#F2F5F4"/>
+<path d="M188 227v10M200 227v10M212 227v10M224 227v10M236 227v10M248 227v10M260 227v10M272 227v10M284 227v10M296 227v10" stroke="#C5CFD2" stroke-width="1.5"/>
+<path d="M164 256L178 232V238L166 262Z M316 256L302 232V238L314 262Z" fill="#F2F5F4"/>
+<path d="M156 222Q138 248 144 262H156ZM324 222Q342 248 336 262H324Z" fill="url(#sc-net-mesh)"/>
+<path d="M156 222Q138 248 144 262M324 222Q342 248 336 262" fill="none" stroke="#8E9AA5" stroke-width="2.5"/>
+<path d="M159 151Q163 142 174 142H306Q317 142 321 151Z" fill="url(#sc-net-mesh)"/>
+<path d="M159 151Q163 142 174 142H306Q317 142 321 151" fill="none" stroke="#8E9AA5" stroke-width="3"/>
+<rect y="260" width="480" height="4" fill="#8E9AA5"/>
+<path d="M164 262q7 -7 16 0zM316 262q-7 -7 -16 0zM144 262q-6 -5 -14 0z" fill="#DCE3E5"/>
+<path d="M156 262V156Q156 150 162 150H318Q324 150 324 156V262H316V158H164V262Z" fill="#46515C"/>
+<path d="M158.5 262V156M318.5 262V156M162 152.5H318" stroke="#8E9AA5" stroke-width="2"/>
+<path d="M157 262h6v5h-6zM317 262h6v5h-6z" fill="#2C353F"/>
+<path class="s-net-scrape" d="M184 298q10 4 26 4" stroke="#C3CCD3" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path class="s-net-trail" d="M212 299C270 302 330 300 480 290M262 297C310 299 370 294 480 284" stroke="#C3CCD3" stroke-width="2" fill="none" stroke-linecap="round"/>
+<g class="s-net-go"><g class="s-net-lean">
+<rect x="204" y="204" width="72" height="16" fill="#2C353F"/>
+<path d="M240 206v14" stroke="#1F262E" stroke-width="1.5"/>
+<g class="s-net-push">
+<path d="M201 220Q201 208 213 208H232Q238 208 238 214L234 288H194Q190 288 192 282Z" fill="#46515C"/>
+<path d="M201 220Q201 208 207 208L198 288H194Q190 288 192 282Z" fill="#2C353F"/>
+<path d="M212 212v14M220 212v14M228 212v14M211 246l-1 36M219 246l-1 36M227 246l-1 36" stroke="#2C353F" stroke-width="1.5"/>
+<path d="M203 226H236V246H201Z" fill="#8E9AA5"/>
+<path d="M203 232.5H236M202 239.5H236" stroke="#46515C" stroke-width="1.5"/>
+<path d="M192 286H234V294H192Q188 294 189 290Z" fill="#2C353F"/>
+<rect x="200" y="294" width="28" height="3" fill="#8E9AA5"/>
+</g>
+<path d="M279 220Q279 208 267 208H248Q242 208 242 214L246 288H286Q290 288 288 282Z" fill="#46515C"/>
+<path d="M279 220Q279 208 273 208L282 288H286Q290 288 288 282Z" fill="#2C353F"/>
+<path d="M268 212v14M260 212v14M252 212v14M269 246l1 36M261 246l1 36M253 246l1 36" stroke="#2C353F" stroke-width="1.5"/>
+<path d="M277 226H244V246H279Z" fill="#8E9AA5"/>
+<path d="M244 232.5H277M244 239.5H278" stroke="#46515C" stroke-width="1.5"/>
+<path d="M288 286H246V294H288Q292 294 291 290Z" fill="#2C353F"/>
+<rect x="252" y="294" width="28" height="3" fill="#8E9AA5"/>
+<path d="M192 160L178 166L170 206H187L192 186ZM288 160L302 166L314 192L299 198L288 186Z" fill="#1F262E"/>
+<path d="M171 198H188M302 188L313 183" stroke="#169B88" stroke-width="4"/>
+<path d="M188 174Q188 160 202 158H278Q292 160 292 174L288 208H192Z" fill="#1F262E"/>
+<rect x="191" y="200" width="98" height="4" fill="#169B88"/>
+<path d="M193 174q7 -11 21 -14M287 174q-7 -11 -21 -14" stroke="#2C353F" stroke-width="2" fill="none"/>
+<text x="240" y="197" class="s-jn" font-size="24" text-anchor="middle" fill="#F2F5F4">31</text>
+<path d="M224 160V146Q224 126 240 126Q256 126 256 146V160Q256 168 248 170H232Q224 168 224 160Z" fill="#8E9AA5"/>
+<path d="M227 146Q227 130 240 128Q231 132 230 146V160Q230 166 234 169Q227 167 227 160Z" fill="#C3CCD3"/>
+<rect x="229" y="141" width="22" height="25" rx="3" fill="#0F161C"/>
+<path d="M235 141v25M240 141v25M245 141v25M229 148h22M229 155h22M229 162h22" stroke="#C3CCD3" stroke-width="1.5"/>
+<rect x="235" y="168" width="10" height="7" rx="2" fill="#C3CCD3"/>
+<path d="M174 236H184L216 285L206 287Z" fill="#1F262E"/>
+<path d="M179 238L210 285" stroke="#2C353F" stroke-width="1.5"/>
+<rect x="200" y="284" width="64" height="10" rx="2" fill="#1F262E"/>
+<rect x="210" y="285.5" width="50" height="7" fill="#C3CCD3"/>
+<path d="M216 285.5l-2 7M222 285.5l-2 7M228 285.5l-2 7M234 285.5l-2 7M240 285.5l-2 7M246 285.5l-2 7M252 285.5l-2 7" stroke="#8E9AA5" stroke-width="1"/>
+<rect x="184" y="206" width="10" height="26" rx="2" fill="#2C353F"/>
+<rect x="160" y="200" width="28" height="42" rx="3" fill="#46515C"/>
+<rect x="164" y="204" width="20" height="34" rx="1" fill="none" stroke="#2C353F" stroke-width="1.5" stroke-dasharray="3 2"/>
+<path d="M160 214h28" stroke="#2C353F" stroke-width="2"/>
+<rect x="296" y="196" width="24" height="18" rx="2" fill="#2C353F"/>
+<path d="M294 206V178Q294 162 309 162H318Q331 162 331 177V196Q331 205 322 207Z" fill="#46515C"/>
+<path d="M288 186Q288 180 294 180H298V206H292Q288 206 288 200Z" fill="#2C353F"/>
+<path d="M303 168H324M313.5 168V186" stroke="#2C353F" stroke-width="4"/>
+<path d="M306 172l3 2M306 176l3 2M318 172l3 2M318 176l3 2M300 192h26M300 198h26" stroke="#2C353F" stroke-width="1.5"/>
+</g></g>
+<g class="s-net-sign"><g class="s-net-swing">
+<path d="M186 -200V32M294 -200V32" stroke="#8E9AA5" stroke-width="2"/>
+<path d="M183 22h6v8h-6zM291 22h6v8h-6z" fill="#46515C"/>
+<rect x="148" y="30" width="184" height="86" rx="3" fill="#2C353F"/>
+<rect x="154" y="36" width="172" height="74" rx="2" fill="#F3B642"/>
+<text x="240" y="70" class="s-bs" font-size="34" text-anchor="middle" fill="#0F161C">Goalie out</text>
+<path d="M178 77H302" stroke="#0F161C" stroke-width="2"/>
+<text x="240" y="104" text-anchor="middle" fill="#0F161C"><tspan class="s-jn" font-size="24">31</tspan><tspan class="s-ps" font-size="18" dx="8">Dee</tspan></text>
+</g></g>
+<rect width="480" height="10" fill="#1F262E"/>
+<path d="M0 10H480" stroke="#2C353F" stroke-width="2"/>
+</g>
+</svg></div>
           </figure>
-        </div>
-
-        <div class="fig gstack">
-        <figure class="crease" role="img" aria-label="The Lineup's goalie slot: 31 Dee drops out and the crease is open.">
-          <svg viewBox="0 0 560 168" aria-hidden="true" focusable="false">
-            <path d="M560 0H60A60 60 0 0 0 0 60v48a60 60 0 0 0 60 60h500z" fill="#DCE3E5"/>
-            <circle cx="300" cy="0" r="62" fill="none" stroke="#C5CFD2" stroke-width="3"/>
-            <circle cx="300" cy="168" r="62" fill="none" stroke="#C5CFD2" stroke-width="3"/>
-            <circle cx="300" cy="22" r="5" fill="#BAC5C9"/><circle cx="300" cy="146" r="5" fill="#BAC5C9"/>
-            <path d="M70 2v164" stroke="#BAC5C9" stroke-width="4"/>
-            <path d="M70 30a54 54 0 0 1 0 108z" fill="#CDD7DA" stroke="#BAC5C9" stroke-width="3"/>
-            <path d="M70 66H52a10 10 0 0 0-10 10v16a10 10 0 0 0 10 10h18" fill="#D0D9DC" stroke="#AEBAC0" stroke-width="3"/>
-            <rect x="466" y="0" width="10" height="168" fill="#C2CFD8"/>
-          </svg>
-          <span class="tag" style="--x:17.5%;--y:10%">Goalie</span>
-          <span class="slot" style="--x:17.5%;--y:46%"><span class="disc"><b class="jn">31</b></span><span class="nm"><span>Open</span><span>Dee</span></span></span>
-        </figure>
-        <figure class="thread" role="img" aria-label="The private Ice Owls C/A thread. 7:12 PM, to Kim and Nik: Goalie out, vs Northshore, 31 Dee dropped out, with a Manage game button. 7:40 PM: Late out, vs Northshore, 88 Moe dropped out; Spare 14 Jo moves to Line 1 wing with 7 Sam and 19 Kim, with Move Jo in and Manage game buttons.">
-          <div class="dc">
-            <div class="dc-head"><span class="crumb">ice-owls</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-right"/></svg>Ice Owls C/A</div>
-            <div class="dc-body">
-              <div class="msg">
-                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
-                <div class="mb">
-                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 7:12 PM</span></p>
-                  <p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p>
-                  <div class="card amber">
-                    <p class="title">{{e:warning}} Goalie out · vs Northshore</p>
-                    <p>{{e:goalie_start}} {{n:31 Dee}} dropped out · 7:12 PM</p>
-                    <div class="btns"><span class="btn">{{e:game_manage}}Manage game</span></div>
-                  </div>
-                </div>
-              </div>
-              <div class="msg" data-late>
-                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
-                <div class="mb">
-                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 7:40 PM</span></p>
-                  <p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p>
-                  <div class="card amber">
-                    <p class="title">{{e:warning}} Late out · vs Northshore</p>
-                    <p>{{e:answer_out}} {{n:88 Moe}}</p>
-                    <p>Dropped out · 7:40 PM</p>
-                    <p>{{e:roster_spare}} Spare {{n:14 Jo}}</p>
-                    <p>Moves to {{e:line_1}} Line 1 wing</p>
-                    <p>with {{n:7 Sam}}</p>
-                    <p>and {{n:19 Kim rank_c}}</p>
-                    <div class="btns"><span class="btn blurple">{{e:line_1}}Move Jo in</span><span class="btn">{{e:game_manage}}Manage game</span></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </figure>
-        </div>
       </div>
 
       <div class="row half">
@@ -1844,8 +1875,6 @@ main{overflow-x:clip}
   const all = (selector) => [...document.querySelectorAll(selector)];
   const stage = document.querySelector(".stage");
   const steps = all(".week .step");
-  const gstack = document.querySelector(".gstack");
-  const late = document.querySelector("[data-late]");
   const io = "IntersectionObserver" in window;
   const motion = root.dataset.motion === "on";
   const bank = document.getElementById("emo-bank").content;
@@ -2285,7 +2314,7 @@ main{overflow-x:clip}
 
   // Without motion every drawing shows its end state.
   if (!motion || !io) {
-    for (const el of [...all("[data-once]"), gstack, late]) el.classList.add("done");
+    for (const el of all("[data-once]")) el.classList.add("done");
     for (const el of [...steps, stage]) el.classList.add("lit");
     stage.dataset.step = "4";
     return;
@@ -2372,18 +2401,6 @@ main{overflow-x:clip}
   // The clock turns to 9:30 once the rail has reached puck drop.
   seen(board, 0.6, () => setTimeout(() => board.classList.add("drop"), 400), "0px 0px -40% 0px");
 
-  // Goalie out: 31 drops off the crease and the alert lands. Then the late out,
-  // and where Jo's DM sits beside the thread, Jo glides onto his line after it.
-  const jo = document.querySelector(".jo");
-  const beside = jo.getBoundingClientRect().left !== gstack.getBoundingClientRect().left;
-  seen(gstack.querySelector(".crease"), 1, () => {
-    gstack.classList.add("done");
-    setTimeout(() => seen(late, 0.5, () => {
-      late.classList.add("done");
-      setTimeout(() => jo.classList.add("done"), 450);
-    }), 1500);
-  }, "0px 0px -35% 0px");
-
   // Start: a puck is passed along the steps and each number lights as it arrives.
   const track = document.querySelector(".track");
   const puck = track.querySelector(".puck");
@@ -2418,7 +2435,7 @@ main{overflow-x:clip}
   // Sharpening: the pack crosses the section line once, when the line is well into view.
   seen(document.querySelector(".crossing"), 1, crossOn, "0px 0px -20% 0px");
 
-  for (const el of all("[data-once]")) if (el !== jo || !beside) seen(el, 0.35, () => el.classList.add("done"));
+  for (const el of all("[data-once]")) seen(el, 0.35, () => el.classList.add("done"));
   // Reveals hide their content only once this script has run to the end.
   root.classList.add("ready");
 })();
