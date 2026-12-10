@@ -95,6 +95,15 @@ export const hasDashboardShell = (who: {
   manager: boolean;
 }) => who.operator || who.manager;
 
+/** The pages a manager opens on the dashboard, with or without a Sharpener role: the Teams group. The route guard reads this list too. */
+const MANAGER_PAGES: readonly NavItem[] = [games, players, teams, league];
+
+/** Whether the path is one of the manager's pages (or under one). */
+export const managerOpens = (pathname: string) =>
+  MANAGER_PAGES.some(
+    (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
+  );
+
 /** An operator's menu: Teams before Sharpening; a module that is off drops its whole group. */
 export function operatorGroups({
   scheduler,

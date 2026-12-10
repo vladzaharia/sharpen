@@ -3,6 +3,7 @@ import { TEAM_MANAGEMENT } from "../src/copy";
 import {
   hasDashboardShell,
   isCurrent,
+  managerOpens,
   operatorGroups,
   phoneTabs,
   resolveTeamScope,
@@ -229,6 +230,19 @@ describe("who has the dashboard shell", () => {
       [TEAM_MANAGEMENT, ["Games", "Players", "Teams", "League"]],
       [null, ["Settings"]],
     ]);
+  });
+
+  it("opens every page a manager's menu lists, Teams and League included, in the route guard", () => {
+    const groups = operatorGroups({
+      scheduler: false,
+      operator: false,
+      teams: on,
+    });
+    for (const item of groups.flatMap((group) => group.items))
+      if (item.to !== "/settings")
+        expect(managerOpens(item.to), item.to).toBe(true);
+    expect(managerOpens("/teams/abc")).toBe(true);
+    expect(managerOpens("/profiles")).toBe(false);
   });
 
   it("gives a Sharpener who is not a manager Sharpening and Settings, no Teams group", () => {

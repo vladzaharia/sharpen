@@ -101,8 +101,7 @@ function facts(game: OverviewGame, when?: string): Fact[] {
 export type Todo = {
   key: string;
   text: string;
-  /** Absent when the page already offers the way in, as a game in the hero does. */
-  action?: {
+  action: {
     to: string;
     label: string;
     search?: Record<string, string>;
@@ -136,13 +135,11 @@ export function todoRows(
         {
           key: `game:${g.id}`,
           text: `${why.join(" · ")} · ${name(g)}`,
-          action: state.focus.includes(g)
-            ? undefined
-            : {
-                to: "/games/$gameId",
-                params: { gameId: g.id },
-                label: "Open game",
-              },
+          action: {
+            to: "/games/$gameId",
+            params: { gameId: g.id },
+            label: "Open game",
+          },
         },
       ];
     }),
@@ -220,13 +217,11 @@ function GameDay({
   const { digits, period } = clock(game.time);
   return (
     <Panel className={`overview-day ${motionClass.enter}`}>
-      <header className="panel-heading">
-        <OpenGame game={game} link={link} />
-      </header>
       <GameHero
         left={left}
         right={right}
         top={{ icon: CalendarDays, text: "Today" }}
+        under={<OpenGame game={game} link={link} />}
       >
         <SegmentTime time={digits} period={period} />
       </GameHero>
@@ -341,16 +336,14 @@ export function OverviewDay({
             {todo.map((row) => (
               <li key={row.key}>
                 <span>{row.text}</span>
-                {row.action && (
-                  <Link
-                    className="button"
-                    to={row.action.to}
-                    params={row.action.params}
-                    search={link(row.action.to, row.action.search)}
-                  >
-                    {row.action.label}
-                  </Link>
-                )}
+                <Link
+                  className="button"
+                  to={row.action.to}
+                  params={row.action.params}
+                  search={link(row.action.to, row.action.search)}
+                >
+                  {row.action.label}
+                </Link>
               </li>
             ))}
           </ul>

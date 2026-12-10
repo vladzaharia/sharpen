@@ -58,6 +58,7 @@ import {
   games,
   hasDashboardShell,
   isCurrent,
+  managerOpens,
   type NavGroup,
   type NavItem,
   operatorGroups,
@@ -670,8 +671,7 @@ function WorkspaceScope() {
   if (
     pathname !== "/apps" &&
     !gameday &&
-    !pathname.startsWith("/teams/") &&
-    !teamGames(pathname) &&
+    !managerOpens(pathname) &&
     !(settingsOpen && managerPage(pathname)) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
@@ -718,18 +718,12 @@ function WorkspaceScope() {
   );
 }
 
-// The games, players and team pages are the dashboard's, for managers: a Captain or Alternate works in Discord and Game Day.
-const teamGames = (pathname: string) =>
-  pathname === "/games" ||
-  pathname === "/players" ||
-  pathname.startsWith("/games/");
 /** Settings and setup open for anyone who manages the server. */
 const managerPage = (pathname: string) =>
   pathname.startsWith("/settings") || pathname === "/setup";
 /** Whether the page shows its own content to this person, rather than their profile. */
 const pageOpen = (pathname: string, operator: boolean, manager: boolean) =>
-  operator ||
-  (manager && (pathname.startsWith("/teams/") || teamGames(pathname)));
+  operator || (manager && managerOpens(pathname));
 
 /** A running tour stays mounted across the pages it visits. */
 function Tours({

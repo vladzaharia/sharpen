@@ -157,10 +157,11 @@ describe("To do", () => {
     const out = render(data, "all", { lowRings: 2, requests: 1, likely: 3 });
     expect(out).toContain("To do");
     expect(out).toContain('href="/hollows"');
-    // The hero opens tonight's game; its row adds no second way in. A later game's row has one.
-    expect(out.match(/href="\/games\/g1"/g)).toHaveLength(1);
+    // Every row has its way in: tonight's game in the hero and its row, a later game in its row.
+    expect(rows.every((row) => row.action.to)).toBe(true);
+    expect(out.match(/href="\/games\/g1"/g)).toHaveLength(2);
     expect(out.match(/href="\/games\/g2"/g)).toHaveLength(1);
-    expect(out.match(/Open game/g)).toHaveLength(2);
+    expect(out.match(/Open game/g)).toHaveLength(3);
   });
 
   it("has no panel when nothing needs doing", () => {
