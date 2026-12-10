@@ -136,6 +136,12 @@ export function originOf(origin: string, role: HostRole): string {
   return url.origin;
 }
 
+/** The redirect URI for a sign-in that runs on `origin`: the apex callback when it started on the apex, else the auth one. The host comes from the fixed table, never from the request. */
+export function callbackUrl(origin: string): string {
+  const role = hostRole(new URL(origin).hostname) === "apex" ? "apex" : "auth";
+  return `${originOf(origin, role)}/auth/callback`;
+}
+
 /** The public address of an internal path, with its query and fragment kept. Single-host mode stays relative. A host that does not serve its own pages (not in `hosts`) leaves its paths on the apex. */
 export function publicUrl(
   full: string,
@@ -152,11 +158,18 @@ export function publicUrl(
   return `${originOf(origin, role)}${role === "gameday" && local !== "/" ? path.slice(root?.length ?? 0) : local}${rest}`;
 }
 
-/** Where a person signs in and comes back from: the auth host's page, or /signin where one origin serves everything. `next` is already a checked path. */
-export function authUrl(origin: string, next: string): string {
+/** Where a person signs in and comes back from: the auth host's page, or /signin where one origin serves everything. `next` is already a checked path; `server` is a validated guild id and signature, so the sign-in page keeps the server's brand. */
+export function authUrl(
+  origin: string,
+  next: string,
+  server?: { guild: string; sig?: string },
+): string {
   const path =
     hostMode(new URL(origin).hostname) === "single" ? "/signin" : "/";
-  return `${originOf(origin, "auth")}${path}?next=${encodeURIComponent(next)}`;
+  const named = server
+    ? `&guild=${server.guild}${server.sig ? `&sig=${server.sig}` : ""}`
+    : "";
+  return `${originOf(origin, "auth")}${path}?next=${encodeURIComponent(next)}${named}`;
 }
 
 /** The address an app opens at, in one server when `guild` is given. Apps are served where `publicUrl` puts them; when an app moves to its own host, this is the one place that follows. */

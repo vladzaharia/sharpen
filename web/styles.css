@@ -1719,10 +1719,30 @@
     font-size: calc(var(--text-xl) * var(--display-scale));
     overflow-wrap: anywhere;
   }
-  .entry-card > .entry-avatar {
-    inline-size: 4rem;
-    block-size: 4rem;
+  .entry-lead {
+    color: var(--muted);
+    font-size: var(--text-md);
+    font-weight: 400;
+    margin-block-end: calc(var(--space-sm) * -1);
+  }
+  .entry-person {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .entry-person > .entry-avatar {
+    flex: none;
+    inline-size: var(--control-height);
+    block-size: var(--control-height);
     border-radius: 50%;
+  }
+  .entry-person h1 {
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
   }
   .entry-server {
     display: flex;
@@ -2213,9 +2233,14 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .app-row > svg {
+  .app-row > .app-icon {
     flex: none;
-    color: var(--accent);
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: var(--radius-control);
+  }
+  .app-row:focus-visible {
+    outline-offset: -2px;
   }
   .app-row > span {
     display: grid;

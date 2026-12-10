@@ -1,6 +1,6 @@
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
-import { cookieDomain, publicUrl } from "./hosts";
+import { callbackUrl, cookieDomain, publicUrl } from "./hosts";
 import { avatarHash, isSnowflake } from "./protocol";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
@@ -664,7 +664,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       client_id: env.DISCORD_APPLICATION_ID,
       response_type: "code",
       scope: "identify",
-      redirect_uri: `${url.origin}/auth/callback`,
+      redirect_uri: callbackUrl(url.origin),
       state,
       code_challenge: challenge,
       code_challenge_method: "S256",
@@ -731,7 +731,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
         grant_type: "authorization_code",
         code: url.searchParams.get("code") ?? "",
         code_verifier: login.verifier,
-        redirect_uri: `${url.origin}/auth/callback`,
+        redirect_uri: callbackUrl(url.origin),
       }),
       signal: AbortSignal.timeout(5000),
     });

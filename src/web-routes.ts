@@ -69,9 +69,14 @@ const entryServer = (server: ServerBrand | undefined) => {
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
-const shell = (title: string, body: string, status: number) =>
+const shell = (
+  title: string,
+  body: string,
+  status: number,
+  heading = `<h1>${title}</h1>`,
+) =>
   new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css"><main id="main" class="entry"><section class="panel entry-card"><img src="/brand/four-reverse.svg" width="46" height="46" alt="Sharpen"><h1>${title}</h1>${body}<nav class="legal" aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section></main></html>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css"><main id="main" class="entry"><section class="panel entry-card"><img src="/brand/four-reverse.svg" width="46" height="46" alt="Sharpen">${heading}${body}<nav class="legal" aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section></main></html>`,
     {
       status,
       headers: {
@@ -114,8 +119,9 @@ export function signedInPage(session: {
 }) {
   return shell(
     `Signed in as ${escapeHtml(session.name)}`,
-    `<img class="entry-avatar" src="${avatarUrl(session.id, session.avatar)}" width="64" height="64" alt="">${signOut(session.csrf)}`,
+    signOut(session.csrf),
     200,
+    `<p class="entry-lead">Signed in as</p><div class="entry-person"><img class="entry-avatar" src="${avatarUrl(session.id, session.avatar)}" width="40" height="40" alt=""><h1>${escapeHtml(session.name)}</h1></div>`,
   );
 }
 export function accessError(

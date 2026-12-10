@@ -261,9 +261,11 @@ function hostRedirect(request: Request, url: URL): Response | null {
   if (role === "apex") return null;
   if (!role) return new Response("Not found", { status: 404 });
   if (request.method !== "GET") return null;
+  // The auth host is never framed: frame_id means nothing there.
   if (
-    url.searchParams.has("frame_id") ||
-    request.headers.get("Sec-Fetch-Dest") === "iframe"
+    role !== "auth" &&
+    (url.searchParams.has("frame_id") ||
+      request.headers.get("Sec-Fetch-Dest") === "iframe")
   )
     return null;
   // The apex root answers a go visit, and /index.html is the host's own root.
@@ -322,6 +324,13 @@ async function route(
     (url.pathname === "/" || url.pathname === "/signin")
   ) {
     const session = await loginSession(request, env, true).catch(() => null);
+    // An old /signin?next= link goes on to its page; without one the page says who is signed in.
+    if (session && url.searchParams.has("next"))
+      return Response.redirect(
+        new URL(publicUrl(signInDestination(url.searchParams), url.origin), url)
+          .href,
+        302,
+      );
     if (session) return signedInPage(session);
     const next = signInDestination(url.searchParams);
     return signInPage(next, await signedServer(env, next));
@@ -1094,7 +1103,12 @@ export default {
     // The sign-in page at / is not the activity root: only /?frame_id is framed.
     const activityRoot =
       pathname !== "/" || new URL(request.url).searchParams.has("frame_id");
-    if ((dashboardPage(pathname) && activityRoot) || pathname === "/emojis")
+    // The auth host is never framed, by Discord or anyone.
+    const framable = hostRole(new URL(request.url).hostname) !== "auth";
+    if (
+      framable &&
+      ((dashboardPage(pathname) && activityRoot) || pathname === "/emojis")
+    )
       secured.headers.set(
         "Content-Security-Policy",
         security["Content-Security-Policy"].replace(

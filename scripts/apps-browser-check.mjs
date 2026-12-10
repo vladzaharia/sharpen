@@ -65,7 +65,10 @@ const cases = {
         server(first, "North Shore", "Walk-in"),
         server(second, "Harbor Hockey", "Session 7:00 PM", true),
       ),
-      dashboard(server(first, "North Shore", "Manager")),
+      dashboard(
+        server(first, "North Shore", "Manager"),
+        server(second, "Harbor Hockey", "Manager"),
+      ),
     ],
   },
 };
@@ -95,11 +98,18 @@ try {
           ? route.fallback()
           : route.fulfill({ status: 503, json: { error: "Offline." } }),
       );
+      // A signed-out visit to /apps goes to sign-in, so the page is served as a signed-in visit would get it.
+      await page.route(`${origin}/apps`, async (route) =>
+        route.fulfill({
+          response: await route.fetch({ url: `${origin}/apps?from=app` }),
+        }),
+      );
       await page.goto(`${origin}/apps`);
       if (name.startsWith("one-app")) {
         // A single app opens straight away, in the remembered server or else the one with a session today.
         const wanted = name === "one-app-two-servers" ? second : first;
         await page.waitForURL(`${origin}/apps/sharpening?guild=${wanted}`);
+        await page.unroute(`${origin}/apps`);
         await page.goto(`${origin}/apps?from=app`);
       }
       await page
@@ -151,6 +161,11 @@ try {
     page.on("pageerror", (error) => failures.push(error.message));
     await page.route(`${origin}/api/apps`, (route) =>
       route.fulfill({ status: 503, json: { error: "Sharpen is unavailable" } }),
+    );
+    await page.route(`${origin}/apps`, async (route) =>
+      route.fulfill({
+        response: await route.fetch({ url: `${origin}/apps?from=app` }),
+      }),
     );
     await page.goto(`${origin}/apps`);
     await page.getByRole("alert").getByText("Sharpen is unavailable").waitFor();

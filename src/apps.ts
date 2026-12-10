@@ -11,6 +11,7 @@ import { APPS, type AppId, type AppTeam } from "./core/apps";
 import type { Env } from "./env";
 import { appUrl, authUrl, publicUrl } from "./hosts";
 import { isSnowflake } from "./protocol";
+import { SERVER_SIGNATURE } from "./server-link";
 import { withGuild } from "./web-routes";
 
 export type AppServer = {
@@ -112,7 +113,14 @@ export async function landing(
       request.headers.get("Sec-Fetch-Dest") === "iframe"
     )
       return null;
-    return authUrl(url.origin, next ?? safeReturnPath(withGuild(page, guild)));
+    const sig = url.searchParams.get("sig");
+    return authUrl(
+      url.origin,
+      next ?? safeReturnPath(withGuild(page, guild)),
+      guild
+        ? { guild, sig: sig && SERVER_SIGNATURE.test(sig) ? sig : undefined }
+        : undefined,
+    );
   }
   if (next) return publicUrl(next, url.origin);
   const list = await listApps(session, env).catch(() => null);

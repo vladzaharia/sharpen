@@ -139,10 +139,16 @@ export function Launcher() {
               )}
               <ul className="app-list">
                 {rows.map(({ app, server }) => {
-                  const { icon: Icon, preload } = APP_REGISTRY[app.id];
+                  const { preload } = APP_REGISTRY[app.id];
                   const content = (
                     <>
-                      <Icon size={24} aria-hidden />
+                      <img
+                        className="app-icon"
+                        src={`/app-icons/${app.id}/192.png`}
+                        width={40}
+                        height={40}
+                        alt=""
+                      />
                       <span>
                         <strong>{app.name}</strong>
                         <small>{server.context}</small>
