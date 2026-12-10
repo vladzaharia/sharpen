@@ -32,7 +32,10 @@ import { fakeRinks } from "./stick-puck-fixtures";
 import { SCALE, useScale } from "./support/rink-scale";
 import { swapModule } from "./team-stub";
 
-const WEEK = "2027-03-01";
+/** A Thursday evening: the week it lies in starts on the Monday three days before. */
+const PINNED = "2027-03-04T20:00:00Z";
+const TODAY = PINNED.slice(0, 10);
+const WEEK = addDays(TODAY, -3);
 const CHANNELS: Record<SessionKind, string> = {
   "stick-puck": "100000000000000777",
   "drop-in": "100000000000000778",
@@ -238,21 +241,55 @@ const alarmAt = () =>
   runInDurableObject(workshop(), (_instance, state) =>
     state.storage.getAlarm(),
   );
-/** One alarm pass at the time the object asked for; false when it asked for none. */
-const pass = async (): Promise<boolean> => {
-  const at = await alarmAt();
-  if (at === null) return false;
-  if (at > Date.now()) vi.setSystemTime(at);
+/** The fake clock owns time: the stored alarm is on the real clock, so it is only ever set to now and never read to move the clock. */
+const alarm = async () => {
+  await runInDurableObject(workshop(), (_instance, state) =>
+    state.storage.setAlarm(Date.now()),
+  );
   discord.pass++;
   await runDurableObjectAlarm(workshop());
-  return true;
 };
-/** Passes until the next wake is not a send waiting on a hold or backoff: the feed's own wake is far off. */
+/** When the Workshop's own records say the next send may happen: null when no post is waiting. */
+const pendingAt = () =>
+  runInDurableObject(workshop(), (_instance, state) => {
+    const holds = new Map<string, number>();
+    const hold = (channel: string, until: number) =>
+      holds.set(channel, Math.max(holds.get(channel) ?? 0, until));
+    for (const [key, until] of state.storage.kv.list<number>({
+      prefix: "channelHold:",
+    }))
+      hold(key.slice("channelHold:".length), until);
+    for (const [key, refusal] of state.storage.kv.list<{ until: number }>({
+      prefix: "channelRefusal:",
+    }))
+      hold(key.slice("channelRefusal:".length), refusal.until);
+    const waiting = state.storage.sql
+      .exec<{ channel_id: string; at: number }>(
+        "SELECT channel_id, MAX(next_attempt, publish_at) AS at FROM posts WHERE active = 1 AND (message_id IS NULL OR revision != published_revision)",
+      )
+      .toArray()
+      .map((p) => Math.max(p.at, holds.get(p.channel_id) ?? 0));
+    return waiting.length ? Math.min(...waiting) : null;
+  });
+/** One alarm pass at the time the stored records say a send may happen next. */
+const pass = async () => {
+  const at = await pendingAt();
+  if (at !== null && at > Date.now()) vi.setSystemTime(at);
+  await alarm();
+};
+/** Passes until nothing is waiting on a hold or backoff: the feed's own wake is far off. */
 const settle = async (max = 80) => {
+  let quiet = 0;
   for (let i = 0; i < max; i++) {
-    const at = await alarmAt();
-    if (at === null || at - Date.now() > QUIET_MS) return;
+    const before = calls.length;
     await pass();
+    const at = await pendingAt();
+    // A pass that sent nothing may only have fetched the feed: one more shows whether it queued work.
+    quiet =
+      (at === null || at - Date.now() > QUIET_MS) && calls.length === before
+        ? quiet + 1
+        : 0;
+    if (quiet === 2) return;
   }
   throw new Error("The Workshop never settled");
 };
@@ -306,7 +343,7 @@ describe("a server following 50 rinks", () => {
   beforeEach(async () => {
     reset();
     feed.snapshot = snapshotOf("v1");
-    vi.setSystemTime(Date.parse("2027-03-04T20:00:00Z"));
+    vi.setSystemTime(Date.parse(PINNED));
     installDiscord();
     await configure();
   });
@@ -327,7 +364,7 @@ describe("a server following 50 rinks", () => {
     }
     expect(Math.max(...perPass())).toBeLessThanOrEqual(PER_PASS);
     // Nothing is waiting for a later pass.
-    const next = await alarmAt();
+    const next = await pendingAt();
     expect(next === null || next - Date.now() > QUIET_MS).toBe(true);
   });
 
@@ -348,8 +385,18 @@ describe("a server following 50 rinks", () => {
     expect(sent).toBeLessThanOrEqual(2 * BUCKET);
     const hold = await holdOf(CHANNELS["stick-puck"]);
     expect(hold).toBeGreaterThan(Date.now());
-    // The pass did not wait: the clock is where it was, and the alarm is at the hold's end.
-    expect(await alarmAt()).toBe(hold);
+    // The pass did not wait: the clock is where it was, and the Workshop has asked to wake.
+    expect(await alarmAt()).not.toBeNull();
+    const held = () =>
+      calls.filter((c) => c.channel === CHANNELS["stick-puck"]).length;
+    const before = held();
+    // A pass just before the hold ends sends nothing to the channel; one at its end does.
+    vi.setSystemTime(hold - 1);
+    await alarm();
+    expect(held()).toBe(before);
+    vi.setSystemTime(hold);
+    await alarm();
+    expect(held()).toBeGreaterThan(before);
     await settle();
     expect(posted()).toHaveLength(100);
     expect(rejected()).toHaveLength(0);
@@ -409,7 +456,12 @@ describe("a server following 50 rinks", () => {
       channelId: CHANNELS["stick-puck"],
       daysBefore: 0,
       sessions: [
-        { date: "2030-01-08", time: "18:00", description: "Game", slots: 3 },
+        {
+          date: addDays(TODAY, 365),
+          time: "18:00",
+          description: "Game",
+          slots: 3,
+        },
       ],
     });
     await verifyStored();
@@ -430,7 +482,7 @@ describe("a server following 50 rinks", () => {
     discord.limit = false;
     await gamePostDue(1000);
     await start();
-    await pass();
+    await alarm();
     // The posts of the channel have failed many times already.
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql.exec(
