@@ -40,13 +40,20 @@ describe("the marketing page at /", () => {
     expect(external).toEqual([]);
     expect(html).not.toContain("fonts.googleapis");
     expect(html).not.toContain("Jersey 93");
-    // The page's own inline script and style run under a per-request nonce.
-    const nonce = /<script nonce="([^"]+)"/.exec(html)?.[1];
-    expect(nonce).toBeTruthy();
+    // The page's inline script runs by hash, so an injected script is blocked.
     const policy = response.headers.get("Content-Security-Policy") ?? "";
-    expect(policy).toContain(`script-src 'nonce-${nonce}'`);
+    expect(policy).not.toContain("nonce-");
+    const scriptSrc = /script-src ([^;]+)/.exec(policy)?.[1] ?? "";
+    expect(scriptSrc).toContain("'sha256-");
+    expect(scriptSrc).not.toContain("'self'");
+    const inline = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(inline),
+    );
+    const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+    expect(scriptSrc).toContain(`'sha256-${hash}'`);
     expect(policy).toContain("frame-ancestors 'none'");
-    expect(html).not.toMatch(/<(?:script|style)>/);
     expect(outbound).not.toHaveBeenCalled();
   });
 
@@ -88,7 +95,7 @@ describe("the marketing page at /", () => {
     }
     const home = await SELF.fetch(`${origin}/`);
     await home.arrayBuffer();
-    expect(home.headers.get("Content-Security-Policy")).toContain("nonce-");
+    expect(home.headers.get("Content-Security-Policy")).toContain("sha256-");
   });
 
   it("replaces a policy a non-marketing response sets itself with the strict default", async () => {

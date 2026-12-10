@@ -220,6 +220,13 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
+const isOrigin = (url) => {
+  try {
+    return new URL(url).origin === origin;
+  } catch {
+    return false;
+  }
+};
 
 await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
@@ -240,13 +247,11 @@ try {
     tab.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     const external = [];
     tab.on("request", (r) => {
-      if (!r.url().startsWith(origin) && !/^(data|blob):/.test(r.url()))
+      if (!isOrigin(r.url()) && !/^(data|blob):/.test(r.url()))
         external.push(r.url());
     });
     await tab.route("**/*", (route) =>
-      route.request().url().startsWith(origin)
-        ? route.continue()
-        : route.abort(),
+      isOrigin(route.request().url()) ? route.continue() : route.abort(),
     );
     await tab.goto(origin);
     await tab.waitForSelector("[data-section]");

@@ -51,6 +51,12 @@ try {
         await page.locator("#top .stage.lit").count(),
         `${label}: hero card lit`,
       );
+      const running = () =>
+        page.evaluate(
+          () =>
+            document.getAnimations().filter((a) => a.playState === "running")
+              .length,
+        );
       if (reduce) {
         const end = await page.evaluate(() => {
           const bench = document.querySelector(".benchview");
@@ -70,7 +76,8 @@ try {
       for (const id of sections) {
         const section = page.locator(`#${id}`);
         await section.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(reduce ? 100 : 1500);
+        await page.waitForTimeout(reduce ? 400 : 1500);
+        if (reduce) assert.equal(await running(), 0, `${label}: ${id} still`);
         await section.screenshot({
           path: `${output}/${reduce ? "reduced-" : ""}${width}-${id}.png`,
         });
