@@ -178,6 +178,180 @@ export const scalePlain = {
   },
 } satisfies AdapterDescriptor<"scaleplain", ScalePlainConfig>;
 
+export type ScaleTokenConfig = { adapter: "scaletoken"; host: string };
+/** Days one scaleToken page covers. */
+const TOKEN_PAGE_DAYS = 4;
+const TOKEN_TTL_MS = 15 * 60 * SECOND;
+
+type TokenDoc = {
+  nextKey: string | null;
+  maxDate: string;
+  items: {
+    id: string;
+    rink: string;
+    kind: SessionKind;
+    entry: "Player" | "Goalie";
+    title: string;
+    start: string;
+    end: string;
+    left: number;
+    capacity: number;
+  }[];
+};
+
+const tokenConfigOf = (
+  rink: Rink,
+  kind: SessionKind,
+): ScaleTokenConfig | null => {
+  const source = rinkSource(rink, kind) as unknown as
+    | { adapter: string }
+    | undefined;
+  return source?.adapter === "scaletoken" ? (source as ScaleTokenConfig) : null;
+};
+
+/** The test-only session adapter: a GET /session page opens a cookie and a form token, data is a form POST paged by `nextKey`, and the Player and Goalie entries of a session are separate items. */
+export const scaleToken = {
+  id: "scaletoken",
+  name: "Scale token",
+  domains: ["scale.test"],
+  hostsOf: (config) => [config.host],
+  refreshMs: REFRESH,
+  reportsSpots: true,
+  maxPages: 5,
+
+  isConfig(value): value is ScaleTokenConfig {
+    const v = recordOf(value);
+    return (
+      v?.adapter === "scaletoken" &&
+      hasOnly(v, ["adapter", "host"]) &&
+      typeof v.host === "string" &&
+      v.host !== ""
+    );
+  },
+
+  handshake: {
+    scope: (request) => `scaletoken:${new URL(request.url).host}`,
+    request: (request) => ({
+      key: `${request.key}:session`,
+      adapter: request.adapter,
+      rinkIds: request.rinkIds,
+      kinds: request.kinds,
+      method: "GET",
+      url: `https://${new URL(request.url).host}/session`,
+      maxBytes: 100_000,
+    }),
+    read(response) {
+      const token = /<input[^>]*name="__token"[^>]*value="([^"]+)"/.exec(
+        response.body,
+      )?.[1];
+      if (!token) throw new Error("scaletoken: no token");
+      return { token };
+    },
+    apply(request, credential) {
+      const body = new URLSearchParams(request.body);
+      body.set("__token", credential.token ?? "");
+      return {
+        ...request,
+        body: body.toString(),
+        headers: { ...request.headers, cookie: credential.cookie },
+      };
+    },
+    expired: (body) => body.includes('"response_code":"session expired"'),
+    ttlMs: TOKEN_TTL_MS,
+  },
+
+  plan(rinks, range) {
+    const byKey = new Map<string, SourceRequest>();
+    for (const rink of rinks)
+      for (const kind of SESSION_KINDS) {
+        const config = tokenConfigOf(rink, kind);
+        if (!config) continue;
+        const key = `scaletoken:${config.host}:${kind}`;
+        const planned = byKey.get(key);
+        if (planned) {
+          if (!planned.rinkIds.includes(rink.id)) planned.rinkIds.push(rink.id);
+          continue;
+        }
+        byKey.set(key, {
+          key,
+          adapter: "scaletoken" as SourceConfig["adapter"],
+          rinkIds: [rink.id],
+          kinds: [kind],
+          method: "POST",
+          url: `https://${config.host}/data/${kind}`,
+          body: new URLSearchParams({
+            from: range.from,
+            maxDate: range.to,
+            nextKey: range.from,
+          }).toString(),
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          maxBytes: 2_000_000,
+          until: range.to,
+        });
+      }
+    return [...byKey.values()];
+  },
+
+  parse(rinks, body, pack, kinds) {
+    const doc = JSON.parse(body) as TokenDoc;
+    if (!Array.isArray(doc.items)) throw new Error("scaletoken: no items");
+    const goalies = new Map(
+      doc.items
+        .filter((item) => item.entry === "Goalie")
+        .map((item) => [item.id, item]),
+    );
+    const sessions: Session[] = [];
+    for (const item of doc.items) {
+      if (item.entry !== "Player" || !kinds.includes(item.kind)) continue;
+      const rink = rinks.find((r) => r.id === item.rink);
+      const c = classify(pack, item.kind, item.title);
+      if (!rink || !c) continue;
+      const [startDate, startTime] = splitLocal(item.start);
+      const [endDate, endTime] = splitLocal(item.end);
+      const startsAt = zonedEpoch(startDate, startTime, pack.timeZone);
+      const endsAt = zonedEpoch(endDate, endTime, pack.timeZone);
+      if (startsAt === null || endsAt === null || endsAt <= startsAt) {
+        logRejected(rink.id, item.id);
+        continue;
+      }
+      const goalie = item.kind === "drop-in" ? goalies.get(item.id) : undefined;
+      sessions.push({
+        rinkId: rink.id,
+        ref: item.id,
+        kind: item.kind,
+        startsAt,
+        endsAt,
+        spots: { left: item.left, capacity: item.capacity },
+        ...(goalie
+          ? { goalies: { left: goalie.left, capacity: goalie.capacity } }
+          : {}),
+        ...c,
+      });
+    }
+    assertUniqueRefs(sessions);
+    return sessions;
+  },
+
+  next(request, body) {
+    const { nextKey } = JSON.parse(body) as Partial<TokenDoc>;
+    if (nextKey === null) return null;
+    if (typeof nextKey !== "string") throw new Error("scaletoken: no nextKey");
+    if (nextKey > (request.until ?? "")) return null;
+    const form = new URLSearchParams(request.body);
+    form.set("nextKey", nextKey);
+    return { ...request, body: form.toString() };
+  },
+
+  merge(bodies) {
+    const docs = bodies.map((b) => JSON.parse(b) as TokenDoc);
+    return JSON.stringify({
+      nextKey: null,
+      maxDate: docs[0]?.maxDate ?? "",
+      items: docs.flatMap((d) => d.items),
+    });
+  },
+} satisfies AdapterDescriptor<"scaletoken", ScaleTokenConfig>;
+
 const REGIONS = [
   { id: "north", name: "North" },
   { id: "south", name: "South" },
@@ -186,10 +360,15 @@ const REGIONS = [
   { id: "central", name: "Central" },
 ] as const;
 
+/** Rinks r31 to r50 are on scaleToken hosts: t01 carries eight rinks, t02 to t05 three each. */
+const TOKEN_HOSTS = Array.from(
+  { length: 5 },
+  (_, i) => `t${String(i + 1).padStart(2, "0")}.scale.test`,
+);
 const hostOfRink = (n: number) =>
   n <= 30
     ? (PLAIN_HOSTS[Math.floor((n - 1) / 3)] as string)
-    : `t${String(Math.floor((n - 31) / 4) + 1).padStart(2, "0")}.scale.test`;
+    : (TOKEN_HOSTS[n <= 38 ? 0 : Math.floor((n - 39) / 3) + 1] as string);
 
 const rinks: Rink[] = Array.from({ length: 50 }, (_, i) => {
   const n = i + 1;
@@ -224,6 +403,8 @@ export const SCALE: Pack<"scale"> = {
   name: "Scale",
   timeZone: "America/Los_Angeles",
   dailyBudget: 600,
+  hostDaily: { default: 40, hosts: { "t01.scale.test": 120 } },
+  refreshMs: { spots: 6 * HOUR, plain: 6 * HOUR },
   regions: REGIONS,
   rinks,
   groups: GROUPS,
@@ -232,19 +413,59 @@ export const SCALE: Pack<"scale"> = {
 };
 
 export const SCALE_PLAIN_HOSTS: readonly string[] = PLAIN_HOSTS;
+export const SCALE_TOKEN_HOSTS: readonly string[] = TOKEN_HOSTS;
 
 type Switches = {
-  fail: Map<string, { status: number; times: number }>;
+  fail: Map<string, { status: number; times: number; retryAfter?: string }>;
   robots: Map<string, string | { redirect: string }>;
+  expire: Map<string, { status: number; times: number }>;
+  hops: Map<string, number | { to: string }>;
+  page: Map<string, string>;
+  cookie: Map<string, { page: "session" | "data"; line: string }[]>;
 };
-const switches: Switches = { fail: new Map(), robots: new Map() };
+const switches: Switches = {
+  fail: new Map(),
+  robots: new Map(),
+  expire: new Map(),
+  hops: new Map(),
+  page: new Map(),
+  cookie: new Map(),
+};
+/** Sessions a token host opened: sid to token. */
+const sessions = new Map<string, Map<string, string>>();
+let opened = 0;
 
-/** The next `times` data requests to the host answer `status`. */
-export const failNext = (host: string, status: number, times = 1) =>
-  switches.fail.set(host, { status, times });
+/** The next `times` data requests to the host answer `status`, with a Retry-After header when `retryAfter` is given. */
+export const failNext = (
+  host: string,
+  status: number,
+  times = 1,
+  retryAfter?: string,
+) => switches.fail.set(host, { status, times, retryAfter });
 /** What the host's robots.txt answers: its text, or a redirect to the URL. */
 export const robots = (host: string, answer: string | { redirect: string }) =>
   switches.robots.set(host, answer);
+
+/** The next `times` data requests to the host answer `status` (401 by default; 200 answers an expired-session body) and end every session the host opened. */
+export const expireTokens = (host: string, status = 401, times = 1) =>
+  switches.expire.set(host, { status, times });
+/** The host's /session page redirects `hops` times on its own host (each hop sets a cookie), or once to the URL. */
+export const sessionHops = (host: string, hops: number | { to: string }) =>
+  switches.hops.set(host, hops);
+/** What the host's /session page answers instead of its token page. */
+export const sessionPage = (host: string, html: string) =>
+  switches.page.set(host, html);
+
+/** An extra Set-Cookie line on every `/session` or `/data/` answer of the host. */
+export const setCookieOn = (
+  host: string,
+  page: "session" | "data",
+  line: string,
+) =>
+  switches.cookie.set(host, [
+    ...(switches.cookie.get(host) ?? []),
+    { page, line },
+  ]);
 
 const plainDoc = (url: URL, kind: SessionKind): PlainDoc => {
   const from = url.searchParams.get("from") ?? "";
@@ -272,10 +493,93 @@ const plainDoc = (url: URL, kind: SessionKind): PlainDoc => {
   };
 };
 
+const tokenDoc = (url: URL, form: URLSearchParams, kind: SessionKind) => {
+  const maxDate = form.get("maxDate") ?? "";
+  const start = form.get("nextKey") ?? form.get("from") ?? "";
+  const mine = rinks.filter(
+    (r) => tokenConfigOf(r, kind)?.host === url.hostname,
+  );
+  const items: TokenDoc["items"] = [];
+  let day = start;
+  for (let i = 0; i < TOKEN_PAGE_DAYS; i++, day = addDays(day, 1))
+    for (const rink of mine) {
+      const base = {
+        id: `${rink.id}-${day}-${kind}`,
+        rink: rink.id,
+        kind,
+        title: kind === "drop-in" ? "Adult drop-in" : "Adult stick and puck",
+        start: `${day}T19:00:00`,
+        end: `${day}T20:30:00`,
+      };
+      items.push({ ...base, entry: "Player", left: 8, capacity: 20 });
+      items.push({ ...base, entry: "Goalie", left: 1, capacity: 2 });
+    }
+  return { nextKey: day, maxDate, items } satisfies TokenDoc;
+};
+
+/** The session page, the redirects before it, and the data POST of a token host. */
+function tokenSite(url: URL, init?: RequestInit): Response | null {
+  if (!TOKEN_HOSTS.includes(url.hostname)) return null;
+  if (url.pathname === "/session") {
+    const hops = switches.hops.get(url.hostname) ?? 0;
+    const at = Number(url.searchParams.get("h") ?? 0);
+    if (typeof hops === "object" && at === 0)
+      return new Response(null, {
+        status: 302,
+        headers: { location: hops.to },
+      });
+    if (typeof hops === "number" && at < hops)
+      return new Response(null, {
+        status: 302,
+        headers: {
+          location: `https://${url.hostname}/session?h=${at + 1}`,
+          "set-cookie": `hop${at + 1}=1; Path=/`,
+        },
+      });
+    const token = `tok-${++opened}`;
+    const sid = `sid-${opened}`;
+    const known = sessions.get(url.hostname) ?? new Map<string, string>();
+    known.set(sid, token);
+    sessions.set(url.hostname, known);
+    const headers = new Headers({ "content-type": "text/html" });
+    headers.append("set-cookie", `sid=${sid}; Path=/; HttpOnly; Secure`);
+    headers.append("set-cookie", "theme=dark; Path=/; Max-Age=3600");
+    for (const extra of switches.cookie.get(url.hostname) ?? [])
+      if (extra.page === "session") headers.append("set-cookie", extra.line);
+    return new Response(
+      switches.page.get(url.hostname) ??
+        `<html><form><input type="hidden" name="__token" value="${token}"></form></html>`,
+      { headers },
+    );
+  }
+  const kind = url.pathname.replace("/data/", "") as SessionKind;
+  if (!url.pathname.startsWith("/data/") || !SESSION_KINDS.includes(kind))
+    return null;
+  const expiring = switches.expire.get(url.hostname);
+  if (expiring && expiring.times > 0) {
+    expiring.times -= 1;
+    sessions.delete(url.hostname);
+    return expiring.status === 200
+      ? Response.json({ response_code: "session expired" })
+      : new Response("expired", { status: expiring.status });
+  }
+  const form = new URLSearchParams(String(init?.body ?? ""));
+  const sid = /(?:^|;\s*)sid=([^;]+)/.exec(
+    new Headers(init?.headers).get("cookie") ?? "",
+  )?.[1];
+  const token = sid ? sessions.get(url.hostname)?.get(sid) : undefined;
+  if (!token || form.get("__token") !== token)
+    return new Response("no session", { status: 401 });
+  const headers = new Headers();
+  for (const extra of switches.cookie.get(url.hostname) ?? [])
+    if (extra.page === "data") headers.append("set-cookie", extra.line);
+  return Response.json(tokenDoc(url, form, kind), { headers });
+}
+
 /** A deterministic router for the scale hosts; answers like the sites a feed would read. */
 export function scaleSite(
   input: Parameters<typeof fetch>[0],
-  _init?: RequestInit,
+  init?: RequestInit,
 ): Response {
   const url = new URL(String(input instanceof Request ? input.url : input));
   if (url.pathname === "/robots.txt") {
@@ -290,8 +594,13 @@ export function scaleSite(
   const failing = switches.fail.get(url.hostname);
   if (failing && failing.times > 0) {
     failing.times -= 1;
-    return new Response("down", { status: failing.status });
+    return new Response("down", {
+      status: failing.status,
+      headers: failing.retryAfter ? { "retry-after": failing.retryAfter } : {},
+    });
   }
+  const token = tokenSite(url, init);
+  if (token) return token;
   const kind = url.pathname.slice(1) as SessionKind;
   if (PLAIN_HOSTS.includes(url.hostname) && SESSION_KINDS.includes(kind))
     return Response.json(plainDoc(url, kind));
@@ -304,19 +613,27 @@ export type ScaleCall = {
   path: string;
   at: number;
   method: string;
+  /** The cookie header and the body the request carried. */
+  cookie: string | null;
+  contentType: string | null;
+  /** The `x-page` header, which a test sets to see which headers a request keeps. */
+  xPage: string | null;
+  body: string | null;
 };
 /** Every request the scale hosts received, in order. Emptied before each test. */
 export const scaleCalls: ScaleCall[] = [];
 export const scaleData = () =>
   scaleCalls.filter((c) => c.path !== "/robots.txt");
 
-/** Registers the scale pack and adapters for the file, and routes outbound requests to `scaleSite` in each test. */
-export function useScale() {
+/** Registers the scale pack and adapters for the file, and routes outbound requests to `scaleSite` in each test. The token adapter joins only with `{ token: true }`, so a file that counts plain requests sees plain rinks only. */
+export function useScale({ token = false } = {}) {
   let unregister = () => {};
   beforeAll(() => {
     unregister = registerForTests({
       packs: [SCALE],
-      adapters: [scalePlain as never],
+      adapters: token
+        ? [scalePlain as never, scaleToken as never]
+        : [scalePlain as never],
     });
   });
   afterAll(() => unregister());
@@ -324,6 +641,12 @@ export function useScale() {
     scaleCalls.length = 0;
     switches.fail.clear();
     switches.robots.clear();
+    switches.expire.clear();
+    switches.hops.clear();
+    switches.page.clear();
+    switches.cookie.clear();
+    sessions.clear();
+    opened = 0;
     vi.setSystemTime(Date.parse("2026-12-01T16:00:00Z"));
     outbound.mockImplementation(async (input, init) => {
       const url = new URL(String(input instanceof Request ? input.url : input));
@@ -333,6 +656,10 @@ export function useScale() {
         path: url.pathname,
         at: Date.now(),
         method: init?.method ?? "GET",
+        cookie: new Headers(init?.headers).get("cookie"),
+        contentType: new Headers(init?.headers).get("content-type"),
+        xPage: new Headers(init?.headers).get("x-page"),
+        body: typeof init?.body === "string" ? init.body : null,
       });
       return scaleSite(input, init);
     });

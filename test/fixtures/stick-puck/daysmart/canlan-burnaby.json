@@ -1,0 +1,185 @@
+{
+  "data": [
+    {
+      "type": "events",
+      "id": "5675690",
+      "attributes": {
+        "resource_id": 583,
+        "desc": "Stick & Puck",
+        "event_type_id": "56",
+        "start": "2026-12-10T12:00:00",
+        "start_gmt": "2026-12-10T20:00:00",
+        "end": "2026-12-10T13:05:00",
+        "end_gmt": "2026-12-10T21:05:00",
+        "hteam_id": 91542,
+        "vteam_id": null,
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "91542"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "5675690"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "583"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "5676661",
+      "attributes": {
+        "resource_id": 583,
+        "desc": "Stick & Puck",
+        "event_type_id": "56",
+        "start": "2026-12-10T13:15:00",
+        "start_gmt": "2026-12-10T21:15:00",
+        "end": "2026-12-10T14:20:00",
+        "end_gmt": "2026-12-10T22:20:00",
+        "hteam_id": 91542,
+        "vteam_id": null,
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "91542"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "5676661"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "583"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "5675692",
+      "attributes": {
+        "resource_id": 593,
+        "desc": "Stick & Puck",
+        "event_type_id": "56",
+        "start": "2026-12-11T12:00:00",
+        "start_gmt": "2026-12-11T20:00:00",
+        "end": "2026-12-11T13:05:00",
+        "end_gmt": "2026-12-11T21:05:00",
+        "hteam_id": 91542,
+        "vteam_id": null,
+        "publish": true,
+        "register_capacity": 20,
+        "parent_event_id": null
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "91542"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "5675692"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "593"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "teams",
+      "id": "91542",
+      "attributes": {
+        "name": "Stick & Puck",
+        "facility_id": 1,
+        "season_id": 3093,
+        "status": "active"
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "5675690",
+      "attributes": {
+        "name": "Stick & Puck",
+        "code": "56",
+        "registered_count": 0,
+        "remaining_registration_slots": 20,
+        "open_slots": 20,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    },
+    {
+      "type": "resources",
+      "id": "583",
+      "attributes": {
+        "name": "Rink 4",
+        "facility_id": 1
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "5676661",
+      "attributes": {
+        "name": "Stick & Puck",
+        "code": "56",
+        "registered_count": 0,
+        "remaining_registration_slots": 20,
+        "open_slots": 20,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "5675692",
+      "attributes": {
+        "name": "Stick & Puck",
+        "code": "56",
+        "registered_count": 0,
+        "remaining_registration_slots": 20,
+        "open_slots": 20,
+        "registration_status": "open",
+        "composite_capacity": 20
+      }
+    },
+    {
+      "type": "resources",
+      "id": "593",
+      "attributes": {
+        "name": "Rink 6",
+        "facility_id": 1
+      }
+    }
+  ]
+}

@@ -22,7 +22,9 @@ import {
   refusing,
 } from "./gameday-games";
 import { retryGamePost } from "./games";
+import { adoptMethod } from "./roster";
 import { seedRules } from "./rules/store";
+import { methodFromWire, storeMethod, wireOf } from "./smartmatch/method";
 
 /**
  * The Captain and Alternate actions that have no dashboard path: retry a failed post, decide a league change, and the
@@ -35,6 +37,7 @@ export const CAPTAIN_ACTIONS = [
   "league-decide",
   "susp-game-mark",
   "susp-appeal",
+  "lineup-method",
 ] as const;
 export type CaptainAction = (typeof CAPTAIN_ACTIONS)[number];
 export const isCaptainAction = (action: unknown): action is CaptainAction =>
@@ -190,6 +193,57 @@ function appeal(
   };
 }
 
+/**
+ * Sets the team's lineup method: Captain, Alternate and a manager acting for the team (`gamedayTeam`); a player and
+ * another team's Captain get the not-captain refusal. From a game it also rebuilds that game's draft with the method,
+ * keeping its locks; other drafts keep the generator they were built with until their next Rebuild. The dashboard calls
+ * this too, without a game.
+ */
+export function chooseMethod(
+  caller: GameCaller,
+  now: number,
+  teamId: unknown,
+  wire: unknown,
+  gameId?: unknown,
+) {
+  const sql = caller.core.storage.sql;
+  const id = gamedayTeam(sql, caller, teamId);
+  const method = methodFromWire(wire);
+  if (!method)
+    throw new GamedayRefusal("This request is out of date.", "bad-input");
+  const game = gameId === undefined ? null : ownGame(caller, gameId);
+  if (game && game.team_id !== id) throw unseenGame();
+  const changed = storeMethod(sql, id, method, caller.discordId, now);
+  if (game && game.status === "scheduled" && game.starts_at > now)
+    adoptMethod(sql, game.id, now);
+  if (game && changed) touchGame(sql, game.id);
+  return { teamId: id, method: wireOf(method), changed, gameId: game?.id };
+}
+
+function lineupMethod(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const done = chooseMethod(
+    caller,
+    now,
+    payload.teamId ??
+      (payload.gameId === undefined
+        ? undefined
+        : resolveGame(sql, payload.gameId)?.team_id),
+    payload.method,
+    payload.gameId,
+  );
+  return {
+    saved: true,
+    changed: done.changed,
+    current: { method: done.method, teamId: done.teamId, gameId: done.gameId },
+    revision: done.gameId ? revisionOf(sql, done.gameId) : 0,
+  };
+}
+
 /** Applies one Captain action inside the caller's `runMutation` transaction; rank is read here, when the op is applied. */
 export function applyCaptainOp(
   caller: GameCaller,
@@ -205,6 +259,8 @@ export function applyCaptainOp(
       return mark(caller, now, payload);
     case "susp-appeal":
       return appeal(caller, now, payload);
+    case "lineup-method":
+      return lineupMethod(caller, now, payload);
     default:
       throw new GamedayRefusal("Unknown action.", "unknown-action");
   }

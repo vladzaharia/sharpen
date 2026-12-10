@@ -45,7 +45,14 @@ export function relativeDay(
 const COUNTDOWN = 3 * 3600;
 
 /** The game at a glance, from the kit: both crests, the day, the start on the scoreboard and where. */
-export function Hero({ game }: { game: Game }) {
+export function Hero({
+  game,
+}: {
+  game: Pick<
+    Game,
+    "team" | "opponent" | "opponentLogo" | "startsAt" | "timeZone" | "rink"
+  >;
+}) {
   const now = useNow();
   const left = game.startsAt - now / 1000;
   const [time = "", period] = clock(game.startsAt, game.timeZone).split(
@@ -75,7 +82,7 @@ export function Hero({ game }: { game: Game }) {
 }
 
 /** Where to dress and which jersey, in words. */
-export function Facts({ game }: { game: Game }) {
+export function Facts({ game }: { game: Pick<Game, "lockerRoom" | "jersey"> }) {
   const items: Fact[] = [];
   if (game.lockerRoom)
     items.push({ icon: DoorOpen, text: lockerRoomName(game.lockerRoom) });

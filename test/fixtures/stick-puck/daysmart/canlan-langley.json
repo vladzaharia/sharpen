@@ -1,0 +1,298 @@
+{
+  "data": [
+    {
+      "type": "events",
+      "id": "5936791",
+      "attributes": {
+        "event_type_id": "56",
+        "start": "2026-12-12T06:00:00",
+        "start_gmt": "2026-12-12T14:00:00",
+        "end": "2026-12-12T07:05:00",
+        "end_gmt": "2026-12-12T15:05:00",
+        "publish": true,
+        "register_capacity": 24,
+        "parent_event_id": null,
+        "resource_id": 203,
+        "hteam_id": 93269
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "93269"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "5936791"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "203"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "5936778",
+      "attributes": {
+        "event_type_id": "56",
+        "start": "2026-12-14T07:15:00",
+        "start_gmt": "2026-12-14T15:15:00",
+        "end": "2026-12-14T08:35:00",
+        "end_gmt": "2026-12-14T16:35:00",
+        "publish": true,
+        "register_capacity": 30,
+        "parent_event_id": null,
+        "resource_id": 203,
+        "hteam_id": 93268
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "93268"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "5936778"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "203"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "6024936",
+      "attributes": {
+        "event_type_id": "56",
+        "start": "2026-12-14T11:30:00",
+        "start_gmt": "2026-12-14T18:30:00",
+        "end": "2026-12-14T12:35:00",
+        "end_gmt": "2026-12-14T19:35:00",
+        "publish": true,
+        "register_capacity": 24,
+        "parent_event_id": null,
+        "resource_id": 202,
+        "hteam_id": 93269
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "93269"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "6024936"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "202"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "5967399",
+      "attributes": {
+        "event_type_id": "56",
+        "start": "2026-12-19T10:00:00",
+        "start_gmt": "2026-12-19T18:00:00",
+        "end": "2026-12-19T11:45:00",
+        "end_gmt": "2026-12-19T19:45:00",
+        "publish": true,
+        "register_capacity": 200,
+        "parent_event_id": null,
+        "resource_id": 203,
+        "hteam_id": 93593
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "93593"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "5967399"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "203"
+          }
+        }
+      }
+    },
+    {
+      "type": "events",
+      "id": "5936780",
+      "attributes": {
+        "event_type_id": "56",
+        "start": "2026-12-21T07:15:00",
+        "start_gmt": "2026-12-21T15:15:00",
+        "end": "2026-12-21T08:35:00",
+        "end_gmt": "2026-12-21T16:35:00",
+        "publish": true,
+        "register_capacity": 30,
+        "parent_event_id": null,
+        "resource_id": 202,
+        "hteam_id": 93268
+      },
+      "relationships": {
+        "homeTeam": {
+          "data": {
+            "type": "teams",
+            "id": "93268"
+          }
+        },
+        "summary": {
+          "data": {
+            "type": "event-summaries",
+            "id": "5936780"
+          }
+        },
+        "resource": {
+          "data": {
+            "type": "resources",
+            "id": "202"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "resources",
+      "id": "202",
+      "attributes": {
+        "name": "Rink 1",
+        "facility_id": 2
+      }
+    },
+    {
+      "type": "teams",
+      "id": "93269",
+      "attributes": {
+        "name": "Adult Stick & Puck"
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "5936791",
+      "attributes": {
+        "name": "Adult Stick & Puck",
+        "code": "56",
+        "registered_count": 1,
+        "remaining_registration_slots": 23,
+        "open_slots": 23,
+        "registration_status": "open",
+        "composite_capacity": 24
+      }
+    },
+    {
+      "type": "resources",
+      "id": "203",
+      "attributes": {
+        "name": "Rink 2",
+        "facility_id": 2
+      }
+    },
+    {
+      "type": "teams",
+      "id": "93268",
+      "attributes": {
+        "name": "Shinny"
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "5936778",
+      "attributes": {
+        "name": "Shinny",
+        "code": "56",
+        "registered_count": 0,
+        "remaining_registration_slots": 30,
+        "open_slots": 30,
+        "registration_status": "open",
+        "composite_capacity": 30
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "6024936",
+      "attributes": {
+        "name": "Adult Stick & Puck",
+        "code": "56",
+        "registered_count": 0,
+        "remaining_registration_slots": 24,
+        "open_slots": 24,
+        "registration_status": "open",
+        "composite_capacity": 24
+      }
+    },
+    {
+      "type": "teams",
+      "id": "93593",
+      "attributes": {
+        "name": "Holiday Skate"
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "5967399",
+      "attributes": {
+        "name": "Holiday Skate",
+        "code": "56",
+        "registered_count": 6,
+        "remaining_registration_slots": 194,
+        "open_slots": 189,
+        "registration_status": "open",
+        "composite_capacity": 200
+      }
+    },
+    {
+      "type": "event-summaries",
+      "id": "5936780",
+      "attributes": {
+        "name": "Shinny",
+        "code": "56",
+        "registered_count": 0,
+        "remaining_registration_slots": 30,
+        "open_slots": 30,
+        "registration_status": "open",
+        "composite_capacity": 30
+      }
+    }
+  ],
+  "meta": {
+    "page": {
+      "current-page": 1,
+      "per-page": 200,
+      "from": 1,
+      "to": 46,
+      "total": 46,
+      "last-page": 1
+    }
+  }
+}

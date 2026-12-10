@@ -14,13 +14,25 @@ import {
   type SourceRequest,
   type TeamCandidate,
 } from "../types";
-import { baseTitle, DAYSMART_ROLES, pairRoles, roleOf } from "./pairing";
+import {
+  baseTitle,
+  DAYSMART_PLURAL_ROLES,
+  DAYSMART_ROLES,
+  pairRoles,
+  roleOf,
+} from "./pairing";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 export type DaysmartConfig = {
   adapter: "daysmart";
   company: string;
   eventTypeId?: string;
+  /** Several event types, sent as one `__in` filter; exclusive with `eventTypeId`. */
+  eventTypes?: string[];
+  /** Sent as `filter[resource.facility_id]`, and the facility a rink serves. Exclusive with `facilityId`. */
+  facility?: number;
+  /** The role words the titles use; absent for "Goalie", "plural" for "Goalies". */
+  roles?: "plural";
   teamNameLike?: string;
   facilityId?: number;
   /** Filters by event type in code only; never sent in the request. */
@@ -33,8 +45,16 @@ const sourceOf = (rink: Rink, kind: SessionKind): Source | null => {
   const source = rinkSource(rink, kind);
   return source?.adapter === "daysmart" ? source : null;
 };
+/** The event types of `eventTypes`, de-duplicated and in numeric order, so one set is one request. */
+const sortedTypes = (types: string[]) =>
+  [...new Set(types)].sort((a, b) => Number(a) - Number(b));
 const keyOf = (s: Source, kind: SessionKind) =>
-  `daysmart:${kind === "drop-in" ? "drop-in:" : ""}${s.company}:${s.eventTypeId ?? ""}:${s.teamNameLike ?? ""}`;
+  `daysmart:${kind === "drop-in" ? "drop-in:" : ""}${s.company}:${(s.eventTypes && sortedTypes(s.eventTypes).join(",")) ?? s.eventTypeId ?? ""}:${s.teamNameLike ?? ""}${s.facility === undefined ? "" : `:f${s.facility}`}`;
+/** The event types a source keeps; undefined for any. */
+const typesOf = (s: Source) =>
+  s.eventTypes ?? (s.eventTypeId === undefined ? undefined : [s.eventTypeId]);
+/** The facility a source serves, by either field. */
+const facilityOf = (s: Source | null) => s?.facility ?? s?.facilityId;
 const LOCKER = /^LR\d+|^locker room/i;
 
 type Resource = { name: string; facilityId: number | null };
@@ -103,6 +123,9 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         "adapter",
         "company",
         "eventTypeId",
+        "eventTypes",
+        "facility",
+        "roles",
         "teamNameLike",
         "facilityId",
         "keepEventType",
@@ -111,6 +134,19 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
       typeof v.company === "string" &&
       v.company !== "" &&
       optional("eventTypeId", "string") &&
+      (v.eventTypes === undefined ||
+        (v.eventTypeId === undefined &&
+          Array.isArray(v.eventTypes) &&
+          v.eventTypes.length > 0 &&
+          v.eventTypes.every(
+            (t) => typeof t === "string" && /^\d+$/.test(t),
+          ))) &&
+      optional("facility", "number") &&
+      (v.facility === undefined ||
+        (Number.isInteger(v.facility) &&
+          (v.facility as number) > 0 &&
+          v.facilityId === undefined)) &&
+      (v.roles === undefined || v.roles === "plural") &&
       optional("teamNameLike", "string") &&
       optional("facilityId", "number") &&
       (v.facilityId === undefined || Number.isInteger(v.facilityId)) &&
@@ -134,8 +170,15 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         const params = new URLSearchParams({ company: source.company });
         params.set("filter[start_date__gte]", range.from);
         params.set("filter[start_date__lte]", range.to);
-        if (source.eventTypeId)
+        if (source.eventTypes)
+          params.set(
+            "filter[event_type_id__in]",
+            sortedTypes(source.eventTypes).join(","),
+          );
+        else if (source.eventTypeId)
           params.set("filter[event_type_id]", source.eventTypeId);
+        if (source.facility !== undefined)
+          params.set("filter[resource.facility_id]", String(source.facility));
         if (source.teamNameLike)
           params.set("filter[homeTeam.name__like]", source.teamNameLike);
         params.set("include", "resource,homeTeam,summary");
@@ -207,26 +250,29 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         // and a rink without a facility serves the rest only when all eligible rinks share one company.
         const eligible = candidates.filter((r) => {
           const source = sourceOf(r, kind);
-          const type = source?.eventTypeId;
+          const types = source ? typesOf(source) : undefined;
           return (
-            (type === undefined || type === String(a.event_type_id)) &&
+            (types === undefined || types.includes(String(a.event_type_id))) &&
             (source?.keepEventType === undefined ||
               source.keepEventType === String(a.event_type_id))
           );
         });
         const rink =
           eligible.find((r) => {
-            const facility = sourceOf(r, kind)?.facilityId;
+            const facility = facilityOf(sourceOf(r, kind));
             return facility !== undefined && facility === resource.facilityId;
           }) ??
           (new Set(eligible.map((r) => sourceOf(r, kind)?.company)).size === 1
-            ? eligible.find((r) => sourceOf(r, kind)?.facilityId === undefined)
+            ? eligible.find((r) => facilityOf(sourceOf(r, kind)) === undefined)
             : undefined);
         if (!rink) continue;
+        const source = sourceOf(rink, kind);
+        const words =
+          source?.roles === "plural" ? DAYSMART_PLURAL_ROLES : DAYSMART_ROLES;
         const role =
           kind === "drop-in"
-            ? (roleOf(title, DAYSMART_ROLES) ??
-              (sourceOf(rink, kind)?.needsRole ? undefined : "skater"))
+            ? (roleOf(title, words) ??
+              (source?.needsRole ? undefined : "skater"))
             : "skater";
         if (!role) continue;
         const startsAt = zonedEpoch(startDate, startTime, pack.timeZone);
@@ -247,7 +293,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
           summary: summaries.get(
             String(event.relationships?.summary?.data?.id),
           ),
-          pair: `${a.resource_id}|${a.start}|${baseTitle(title, DAYSMART_ROLES)}`,
+          pair: `${a.resource_id}|${a.start}|${baseTitle(title, words)}`,
         });
       }
       if (kind === "stick-puck") {
@@ -514,8 +560,8 @@ export function parseGames(
     const rink = mine.find((r) => {
       const source = sourceOf(r, "stick-puck");
       return (
-        (source?.facilityId !== undefined &&
-          source.facilityId === sheet.facilityId) ||
+        (facilityOf(source) !== undefined &&
+          facilityOf(source) === sheet.facilityId) ||
         (r.surfaces !== undefined && Object.hasOwn(r.surfaces, sheet.name))
       );
     });

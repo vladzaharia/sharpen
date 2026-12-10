@@ -1,0 +1,333 @@
+/* Game Day Home: the game day grid, the team chooser and the Games rows. */
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .gd-home--wide {
+    inline-size: min(78rem, 100%);
+  }
+
+  /* A game day: one column on a phone, two on a tablet, three on a desktop. */
+  .gd-day {
+    display: grid;
+    gap: var(--space);
+    align-content: start;
+  }
+  .gd-day > * {
+    min-inline-size: 0;
+  }
+  .gd-day-hero {
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .gd-day-hero > .gd-hero {
+    grid-area: auto;
+  }
+  @media (min-width: 720px) {
+    .gd-day {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+    .gd-day-hero,
+    .gd-day-steps,
+    .gd-day > .gd-lineup {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (min-width: 1100px) {
+    .gd-day {
+      grid-template-columns: minmax(0, 24rem) minmax(0, 1fr) minmax(0, 22rem);
+      grid-template-areas:
+        "hero lineup needs"
+        "steps lineup needs"
+        "nav lineup needs";
+    }
+    .gd-day-hero {
+      grid-area: hero;
+      grid-column: auto;
+    }
+    .gd-day-steps {
+      grid-area: steps;
+      grid-column: auto;
+    }
+    .gd-day > .gd-lineup {
+      grid-area: lineup;
+      grid-column: auto;
+    }
+    .gd-day > .gd-needs {
+      grid-area: needs;
+    }
+    .gd-day > .gd-nav {
+      grid-area: nav;
+    }
+  }
+
+  /* The lineup, to read: a label, then the players on that line. */
+  .gd-lines,
+  .gd-need-rows,
+  .gd-game-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .gd-line {
+    display: grid;
+    grid-template-columns: 4rem repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: 0.25rem var(--space-sm);
+    padding: 0.5rem 0.85rem;
+    min-block-size: 3rem;
+  }
+  .gd-line + .gd-line,
+  .gd-game-list > li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-line[data-kind="D"] .gd-cell[data-pair="l"] {
+    grid-column: 2;
+  }
+  .gd-line[data-kind="D"] .gd-cell[data-pair="r"] {
+    grid-column: 4;
+  }
+  .gd-line-label {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .gd-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-inline-size: 0;
+  }
+  .gd-cell > span:last-child {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gd-cell > .gd-open {
+    color: var(--dim);
+  }
+  .gd-cells {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem var(--space-sm);
+    min-inline-size: 0;
+  }
+  .gd-more {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 719px) {
+    .gd-line {
+      grid-template-columns: 4rem repeat(2, minmax(0, 1fr));
+    }
+    .gd-line .gd-cell:nth-of-type(3) {
+      grid-column: 2;
+    }
+    .gd-line[data-kind="D"] .gd-cell[data-pair="r"] {
+      grid-column: 3;
+    }
+  }
+
+  /* Needs you: an amber bar on each row. */
+  .gd-need {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.3rem var(--space-sm);
+    padding: 0.55rem 0.35rem 0.55rem 0.85rem;
+    border-inline-start: 3px solid var(--warning);
+  }
+  .gd-need + .gd-need {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-need > .gd-line-label {
+    grid-column: 1 / -1;
+  }
+  .gd-need > .gd-cells {
+    grid-column: 1;
+  }
+
+  /* The links under the game: one panel, rows with dividers. */
+  .gd-nav {
+    display: grid;
+  }
+  .gd-nav-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: 3.25rem;
+    padding-inline: 0.85rem 0.6rem;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .gd-nav-row > strong {
+    flex: 1;
+  }
+  .gd-nav-row > svg {
+    color: var(--dim);
+  }
+  .gd-nav-row:hover {
+    background: var(--raised);
+  }
+  .gd-nav-row + .gd-nav-row,
+  .gd-nav-row--foot {
+    border-block-start: 1px solid var(--line);
+  }
+
+  /* No game today. */
+  .gd-quiet h2 {
+    margin: 0;
+    font-size: var(--text-lg, 1.25rem);
+  }
+  .gd-quiet p {
+    margin: 0.25rem 0 0;
+    color: var(--muted);
+  }
+  .gd-quiet p strong {
+    color: var(--text);
+  }
+
+  /* Games: date, game, then the row's own actions. */
+  .gd-game {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: 4rem;
+    padding-inline-end: 0.5rem;
+  }
+  .gd-game-main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    padding: 0.5rem 0 0.5rem 0.85rem;
+    color: inherit;
+    text-decoration: none;
+  }
+  a.gd-game-main {
+    cursor: pointer;
+  }
+  a.gd-game-main:hover strong {
+    text-decoration: underline;
+  }
+  .gd-game-body {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .gd-game-body small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-game-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .gd-game[data-off] .gd-game-body {
+    color: var(--muted);
+  }
+  .gd-versus {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-inline-size: 0;
+  }
+  .gd-sublabel {
+    margin: 0;
+    padding: 0.35rem 0.85rem;
+    border-block-start: 1px solid var(--line);
+    background: var(--raised);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  /* Cancel game: what is being called off, and who hears about it. */
+  .gd-cancel-game {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+  .gd-cancel-game > span:last-child {
+    display: grid;
+  }
+  .gd-cancel-game small {
+    color: var(--muted);
+  }
+  .gd-told {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: var(--space-sm) 0 0;
+    color: var(--muted);
+  }
+
+  /* The team chooser: one choice per team, the next game under its name. */
+  .gd-chooser {
+    display: grid;
+    gap: var(--space-sm);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  @media (min-width: 720px) {
+    .gd-chooser {
+      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    }
+  }
+  .gd-choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: 3.5rem;
+    padding: 0.5rem 0.85rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .gd-choice small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-choice[aria-pressed="true"] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-choice {
+      transition: border-color 0.15s;
+    }
+  }
+}
+
+@layer features {
+  /* The status line and the way into the game: in the dock below desktop width, in the header from it. */
+  .gd-head-open {
+    display: none;
+  }
+  @media (min-width: 1100px) {
+    .gd-head-open {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .gd-head-words {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--muted);
+    }
+    .app-dock:has([data-home]) {
+      display: none;
+    }
+  }
+}

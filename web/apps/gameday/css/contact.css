@@ -1,0 +1,100 @@
+/* The contact block of a player sheet: Call, Text and Discord, one dim line, and the number's own small form. */
+@layer features {
+  .gd-contact {
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .gd-contact-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-sm);
+  }
+  .gd-contact-action {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-inline-size: 0;
+    block-size: calc(var(--control-height) * 1.45);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--raised);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .gd-contact-action:disabled {
+    cursor: not-allowed;
+  }
+  .gd-contact-action svg {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+  .gd-contact-action:not(:disabled):hover {
+    border-color: var(--line-strong);
+    background: var(--input);
+  }
+  .gd-contact-line {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    min-block-size: 1.75rem;
+    margin: 0;
+    color: var(--dim);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-contact-line > span:empty {
+    display: none;
+  }
+  .gd-contact-edit {
+    block-size: 1.75rem;
+    min-block-size: 1.75rem;
+    padding-inline: 0.5rem;
+    font-size: var(--text-sm);
+  }
+  .gd-contact-form {
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .gd-contact-who {
+    margin: 0;
+    color: var(--dim);
+    font-size: var(--text-sm);
+  }
+  .gd-contact-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-sm);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-contact-action {
+      transition:
+        background var(--gd-fast, 120ms) var(--gd-ease, ease),
+        border-color var(--gd-fast, 120ms) var(--gd-ease, ease);
+    }
+  }
+  .gd-phone-field {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .gd-choice {
+    display: grid;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    gap: 0.25rem;
+  }
+  .gd-empty-add {
+    display: flex;
+    justify-content: center;
+  }
+}

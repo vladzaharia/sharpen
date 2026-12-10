@@ -303,6 +303,7 @@ export const PLAYER_KIND_NAMES = {
   goalie: "Goalie",
 } as const;
 export const CHOOSE_KIND = "Choose Skater or Goalie";
+export const CHOOSE_POSITION = "Choose a position";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
 /** Refusals shared by Discord and the web, one per rule. */
@@ -328,6 +329,10 @@ export const A_MANAGER = "a manager";
 
 /** Refusals for answering a game. */
 export const PLAYER_NAME_MAX = 60;
+/** Players a team may add by hand. */
+export const MANUAL_PLAYERS_MAX = 60;
+export const MANUAL_PLAYERS_FULL =
+  "This team has the most players it can add by hand.";
 export const PLAYER_ADDED = "Player added";
 export const playerAdded = (name: string) => `${name} added`;
 /** Add and remove a player by hand: one name per word, on Discord and the web. */

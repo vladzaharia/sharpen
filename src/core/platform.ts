@@ -14,6 +14,7 @@ export const DIRECTORY_ACTIONS: readonly string[] = [
   "resume",
   "retry-posts",
   "retry-notices",
+  "forget",
   "remove",
   "remove-failed",
 ];
