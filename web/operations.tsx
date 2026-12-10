@@ -8,6 +8,7 @@ import {
   HOLLOW_CHANGE_BADGE,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
+  OPEN_IN_DISCORD,
 } from "../src/copy";
 import { postDelivery } from "../src/core/post-state";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
@@ -18,7 +19,6 @@ import { DashboardContent, download } from "./dashboard";
 import { RepeatFields } from "./repeat";
 import { useSessionClock } from "./session-clock";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -60,7 +60,7 @@ function OverviewContent({ data }: { data: Dashboard }) {
     .at(-1);
   function exportPeople() {
     const rows = [
-      ["Person", "Discord ID", "Reservations", "Cancellations", "Completed"],
+      ["Person", "Discord ID", "Reservations", "Cancellations", "Sharpened"],
       ...data.people.map((p) => [
         p.name,
         p.id,
@@ -95,7 +95,7 @@ function OverviewContent({ data }: { data: Dashboard }) {
             value: data.stats.reservations,
             to: "/sessions",
           },
-          { label: "Completed", value: data.stats.completed, to: "/sessions" },
+          { label: "Sharpened", value: data.stats.completed, to: "/sessions" },
           {
             label: "Rings running low",
             value: data.stats.lowRings,
@@ -126,11 +126,11 @@ function OverviewContent({ data }: { data: Dashboard }) {
         >
           <span className="record-label">
             <strong>{next.description}</strong>
-            <span>{when(next.startsAt, data.settings.timeZone)}</span>
+            <span>
+              {when(next.startsAt, data.settings.timeZone)} · {booked(next)}
+            </span>
           </span>
-          <Badge>
-            {next.reservations.length}/{next.capacity} booked
-          </Badge>
+          {isFull(next) && <StatusBadge status="full" />}
           <ChevronRight size={16} aria-hidden />
         </Link>
       ) : (
@@ -152,7 +152,7 @@ function OverviewContent({ data }: { data: Dashboard }) {
         <Panel title="Usage by hollow">
           <Table
             label="Usage by hollow"
-            headers={["Hollow", "Reserved", "Completed", CYCLES_LEFT]}
+            headers={["Hollow", "Reserved", "Sharpened", CYCLES_LEFT]}
             numeric={[1, 2, 3]}
             rows={data.hollows
               .filter((h) => h.enabled || h.uses || h.reserved)
@@ -170,7 +170,7 @@ function OverviewContent({ data }: { data: Dashboard }) {
         <Panel title="Reservations by person">
           <Table
             label="Reservations by person"
-            headers={["Person", "Reserved", "Cancelled", "Completed"]}
+            headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
             numeric={[1, 2, 3]}
             rows={data.people.map((p) => ({
               key: p.id,
@@ -223,29 +223,32 @@ const day = (seconds: number, timeZone: string) =>
     day: "numeric",
   }).format(seconds * 1000);
 
-function SessionState({
-  session,
-  now,
-  zone,
-}: {
-  session: Session;
-  now: number;
-  zone: string;
-}) {
-  if (session.cancelled) return <Badge tone="error">Cancelled</Badge>;
+const booked = (session: Pick<Session, "reservations" | "capacity">) =>
+  `${session.reservations.length}/${session.capacity} booked`;
+const isFull = (session: Pick<Session, "reservations" | "capacity">) =>
+  session.capacity > 0 && session.reservations.length >= session.capacity;
+
+/** A session's post that has not gone out yet: still waiting for its date, retrying or failed. */
+function pendingPost(session: Session, now: number) {
+  if (session.cancelled) return undefined;
   if (sessionStatus(session, now) === "complete" || session.messageId)
-    return null;
-  const delivery = postDelivery({
-    error: session.deliveryError,
-    active: session.deliveryActive,
-    attempts: session.deliveryAttempts,
-  });
-  if (delivery === "failed") return <Badge tone="error">Post failed</Badge>;
-  if (delivery === "retrying")
-    return <Badge tone="warning">Retrying · {session.deliveryAttempts}</Badge>;
+    return undefined;
   return (
-    <Badge>Posts {day(session.publishAt ?? session.startsAt, zone)}</Badge>
+    postDelivery({
+      error: session.deliveryError,
+      active: session.deliveryActive,
+      attempts: session.deliveryAttempts,
+    }) ?? "waiting"
   );
+}
+
+/** Badges only for exceptions: Cancelled, Post failed, Retrying, Full. */
+function SessionState({ session, now }: { session: Session; now: number }) {
+  if (session.cancelled) return <StatusBadge status="cancelled" />;
+  const delivery = pendingPost(session, now);
+  if (delivery === "failed") return <StatusBadge status="post-failed" />;
+  if (delivery === "retrying") return <StatusBadge status="retrying" />;
+  return isFull(session) ? <StatusBadge status="full" /> : null;
 }
 
 function SessionsContent({ data }: { data: Dashboard }) {
@@ -288,16 +291,14 @@ function SessionsContent({ data }: { data: Dashboard }) {
         <summary>
           <span className="record-label">
             <strong>{session.description}</strong>
-            <span className="session-when">{when(session.startsAt, zone)}</span>
+            <span className="session-when">
+              {when(session.startsAt, zone)}
+              {!session.cancelled && ` · ${booked(session)}`}
+              {pendingPost(session, now) === "waiting" &&
+                ` · Posts ${day(session.publishAt ?? session.startsAt, zone)}`}
+            </span>
           </span>
-          <span className="session-badges">
-            {!session.cancelled && (
-              <Badge>
-                {session.reservations.length}/{session.capacity} booked
-              </Badge>
-            )}
-            <SessionState session={session} now={now} zone={zone} />
-          </span>
+          <SessionState session={session} now={now} />
           <ChevronRight size={19} className="disclosure-icon" aria-hidden />
         </summary>
         <div className="session-body stack">
@@ -439,7 +440,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
                   className="button button--secondary"
                   href={`https://discord.com/channels/${session.guildId}/${session.channelId}/${session.messageId}`}
                 >
-                  View in Discord
+                  {OPEN_IN_DISCORD}
                 </ExternalLink>
               )}
               {scheduled && (

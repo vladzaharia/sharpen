@@ -36,9 +36,10 @@ type Settings = {
 /** Why fetching stopped, in the words managers read. */
 export type StopReason = "refused" | "budget" | "pages";
 export const STOP_COPY: Record<StopReason, string> = {
-  refused: "League site refused Sharpen",
-  budget: "League sync paused for today",
-  pages: "League site disallows game pages",
+  refused: "Couldn’t read the league site. Upload the schedule instead.",
+  budget: "League updates are paused until tomorrow",
+  pages:
+    "The league site doesn’t allow reading game pages. Upload the schedule instead.",
 };
 
 /** One active alert per subject, in the Alerts channel, deferred to the end of quiet hours; none without that channel. */

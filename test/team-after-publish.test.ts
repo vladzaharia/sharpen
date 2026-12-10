@@ -694,7 +694,7 @@ describe("late alerts", () => {
     const spare = (await suggestion(offered))?.personId;
     // A player is refused.
     expect(await pressId(stale, playerOf(ids[3] as string))).toContain(
-      "Captains and Alternates only",
+      "Captains and alternates only",
     );
     await reply(g, ids[0] as string, "out");
     const body = await pressId(stale);
@@ -905,7 +905,7 @@ describe("late alerts", () => {
           `tm:alert:${alertRef(alert?.id as string)}:${action}`,
           player,
         ),
-      ).toContain("Captains and Alternates only");
+      ).toContain("Captains and alternates only");
     const rev = (await roster(g))?.revision;
     expect(await press(g, `scratch:${rev}`, player)).not.toContain(
       "Not playing",

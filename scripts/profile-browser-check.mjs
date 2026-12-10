@@ -160,8 +160,14 @@ const leagueStates = {
   stopped: {
     ...leagueBase,
     notices: [
-      { tone: "error", text: "League site refused Sharpen" },
-      { tone: "warning", text: "League site disallows game pages" },
+      {
+        tone: "error",
+        text: "Couldn’t read the league site. Upload the schedule instead.",
+      },
+      {
+        tone: "warning",
+        text: "The league site doesn’t allow reading game pages. Upload the schedule instead.",
+      },
     ],
   },
   review: {
@@ -201,7 +207,7 @@ const leagueStates = {
     notices: [
       {
         tone: "warning",
-        text: "League sync paused for today. Resumes at 12:00 AM",
+        text: "League updates are paused until tomorrow. Upload the schedule to add games now.",
       },
     ],
     requests: {
@@ -1303,7 +1309,7 @@ try {
     }
     for (const [path, heading] of [
       ["profiles", "People"],
-      ["profile", "My Profile"],
+      ["profile", "My profile"],
       ["teams", "Teams"],
       ["labels", "Labels"],
     ]) {
@@ -1655,14 +1661,14 @@ try {
     );
     await screenshot("players");
     await page
-      .getByRole("button", { name: "Confirm 2 matches", exact: true })
+      .getByRole("button", { name: "Accept 2 matches", exact: true })
       .click();
     await page.getByRole("dialog").getByText("Blue Team 2").waitFor();
     await screenshot("players-confirm");
     const confirmed = await written(() =>
       page
         .getByRole("dialog")
-        .getByRole("button", { name: "Confirm", exact: true })
+        .getByRole("button", { name: "Accept", exact: true })
         .click(),
     );
     assert.equal(confirmed.action, "player-confirm-strong");
@@ -1824,7 +1830,10 @@ try {
     );
     assert.equal(await page.getByText("41 of 150").count(), 0);
     assert.equal(
-      await page.getByRole("button", { name: "Sync now" }).first().isEnabled(),
+      await page
+        .getByRole("button", { name: "Update now" })
+        .first()
+        .isEnabled(),
       true,
     );
     // The nav shows League only to a manager.
@@ -1833,15 +1842,19 @@ try {
       true,
     );
     await screenshot("league");
-    await page.getByText("Runs", { exact: true }).click();
-    assert.equal(
-      await page.getByRole("columnheader", { name: "Result" }).count(),
-      0,
+    // The page speaks in tasks: no fetcher words, no run log, no quota.
+    const leagueText = await page.locator("main").textContent();
+    assert.doesNotMatch(
+      leagueText,
+      /Fetch|Runs|Last sync|Sync now|requests today/,
     );
-    await screenshot("league-runs");
+    assert.equal(
+      await page.getByRole("columnheader", { name: "Updated" }).count(),
+      1,
+    );
     // Sync Now shows the cooldown refusal as it is.
     writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
-    await page.getByRole("button", { name: "Sync now" }).first().click();
+    await page.getByRole("button", { name: "Update now" }).first().click();
     await page.getByText("Try again after 7:25 AM.").first().waitFor();
     await screenshot("league-cooldown");
     // A team on cooldown keeps its label and looks disabled.
@@ -1849,40 +1862,50 @@ try {
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page.getByRole("region", { name: "Teams" }).waitFor();
     assert.equal(
-      await page.getByRole("button", { name: "Sync now" }).first().isDisabled(),
+      await page
+        .getByRole("button", { name: "Update now" })
+        .first()
+        .isDisabled(),
       true,
     );
     assert.equal(
-      await page.getByRole("button", { name: "Sync now" }).last().isEnabled(),
+      await page.getByRole("button", { name: "Update now" }).last().isEnabled(),
       true,
     );
     leagueState = leagueStates.paused;
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page
-      .getByText("League sync paused for today. Resumes at 12:00 AM", {
-        exact: true,
-      })
+      .getByText(
+        "League updates are paused until tomorrow. Upload the schedule to add games now.",
+        {
+          exact: true,
+        },
+      )
       .waitFor();
-    await page
-      .getByText("This server has used 150 of 150 requests today")
-      .waitFor();
+    assert.equal(await page.getByText(/requests today/).count(), 0);
     for (const button of await page
-      .getByRole("button", { name: /^Sync (now|all)$/ })
+      .getByRole("button", { name: /^Update (now|all)$/ })
       .all())
       assert.equal(await button.isDisabled(), true);
     await screenshot("league-budget");
     leagueState = leagueStates.failed;
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByText("Failed", { exact: true }).first().waitFor();
+    await page.getByText("Update failed", { exact: true }).first().waitFor();
     assert.equal((await page.getByText(/^Retrying \d/).count()) > 0, true);
     await screenshot("league-failed");
     leagueState = leagueStates.stopped;
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page
-      .getByText("League site refused Sharpen", { exact: true })
+      .getByText(
+        "Couldn’t read the league site. Upload the schedule instead.",
+        { exact: true },
+      )
       .waitFor();
     await page
-      .getByText("League site disallows game pages", { exact: true })
+      .getByText(
+        "The league site doesn’t allow reading game pages. Upload the schedule instead.",
+        { exact: true },
+      )
       .waitFor();
     await screenshot("league-stopped");
     leagueState = leagueStates.review;
@@ -1962,7 +1985,7 @@ try {
     await page.getByRole("region", { name: "Schedule" }).waitFor();
     await screenshot("season-not-started");
     const seasonLinked = await written(() =>
-      page.getByRole("button", { name: "Accept suggestions (1)" }).click(),
+      page.getByRole("button", { name: "Accept 1 match" }).click(),
     );
     assert.deepEqual(
       [seasonLinked.action, seasonLinked.season],
@@ -2171,9 +2194,17 @@ try {
       (await page.getByRole("columnheader", { name: "Team" }).count()) > 0,
       true,
     );
+    // A missing logo shows nothing: no placeholder shield.
+    assert.equal(
+      await page.locator(".logo-placeholder, .team-logo svg").count(),
+      0,
+    );
     assert.equal(await page.locator(".row--next").count(), 1);
     assert.equal(await page.getByText("Postponed", { exact: true }).count(), 1);
-    assert.equal(await page.getByText("Failed", { exact: true }).count(), 1);
+    assert.equal(
+      await page.getByText("Post failed", { exact: true }).count(),
+      1,
+    );
     assert.equal(await page.getByText("Held", { exact: true }).count(), 1);
     assert.equal(
       await page.getByText("No channel", { exact: true }).count(),
@@ -2197,10 +2228,12 @@ try {
     assert.equal(await pastButton.getAttribute("aria-pressed"), "true");
     assert.equal(await upcomingButton.getAttribute("aria-pressed"), "false");
     assert.equal(await page.locator(".row--next").count(), 0);
+    // A scrimmage says so once; it is not also "Unofficial".
     assert.equal(
       await page.getByText("Unofficial", { exact: true }).count(),
-      1,
+      0,
     );
+    assert.equal((await page.getByText("Scrimmage").count()) > 0, true);
     assert.equal((await page.getByText("Wolves").count()) > 0, true);
     await upcomingButton.click();
     assert.equal(await page.locator(".row--next").count(), 1);
@@ -2290,6 +2323,21 @@ try {
     );
     await cancelling.waitFor({ state: "hidden" });
     assert.equal(gameCancelled.action, "game-cancel");
+    await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
+    // One label and one tone per state: Cancelled is neutral, Post failed is an error.
+    assert.match(
+      (await page
+        .locator(".badge", { hasText: /^Cancelled$/ })
+        .getAttribute("class")) ?? "",
+      /badge--neutral/,
+    );
+    await page.goto(`${origin}/games?guild=${guildId}`);
+    assert.match(
+      (await page
+        .locator(".badge", { hasText: /^Post failed$/ })
+        .getAttribute("class")) ?? "",
+      /badge--error/,
+    );
     await page.goto(`${origin}/games/g-cancelled?guild=${guildId}`);
     await page
       .getByRole("button", { name: "Restore game", exact: true })
@@ -2979,7 +3027,7 @@ try {
     ]) {
       await page.goto(origin + entry);
       await page
-        .getByRole("heading", { name: "My Profile", exact: true })
+        .getByRole("heading", { name: "My profile", exact: true })
         .waitFor()
         .catch(async (error) => {
           throw new Error(
@@ -3027,7 +3075,7 @@ try {
     ledTeams = [];
     await page.goto(`${origin}/profile?guild=${guildId}`);
     await page
-      .getByRole("heading", { name: "My Profile", exact: true })
+      .getByRole("heading", { name: "My profile", exact: true })
       .waitFor();
     assert.equal(await header.getByRole("link", { name: "Games" }).count(), 0);
     teamsManager = true;

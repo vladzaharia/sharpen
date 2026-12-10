@@ -395,7 +395,7 @@ describe("who may act", () => {
     const g = await game(nowSeconds());
     for (const who of [player, rival, manager])
       expect(await refusal(op(who, mark(g, "me", "here", null)))).toBe(
-        "Captains and Alternates only.",
+        "Captains and alternates only.",
       );
     expect(await rows("attendance")).toEqual([]);
     expect(await rows("gameday_ops")).toEqual([]);
@@ -408,7 +408,7 @@ describe("who may act", () => {
     const demoted = { ...captain, roles: [teamRole] };
     expect(
       await refusal(op(demoted, mark(g, "me", "here", null), queued)),
-    ).toBe("Captains and Alternates only.");
+    ).toBe("Captains and alternates only.");
     expect(await rows("attendance")).toEqual([]);
     expect(await rows("gameday_ops")).toEqual([]);
   });
@@ -589,7 +589,7 @@ describe("the game", () => {
     const now = await revision(g);
     expect(await read(now)).toMatchObject({ game: { unchanged: true } });
     expect(await workshop().gamedayGame(player, g, null)).toEqual({
-      error: "Captains and Alternates only.",
+      error: "Captains and alternates only.",
       code: "not-captain",
       game: null,
     });
@@ -773,7 +773,7 @@ describe("/api/gameday", () => {
     });
     expect(action.status).toBe(403);
     expect(await action.json()).toEqual({
-      error: "Captains and Alternates only.",
+      error: "Captains and alternates only.",
       code: "not-captain",
     });
   });

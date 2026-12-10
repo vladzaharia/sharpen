@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { ExternalLink, Pencil, X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { OPEN_IN_DISCORD } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { TeamLogo } from "../teams";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Failure,
@@ -16,11 +16,12 @@ import {
   Modal,
   PageHeading,
   Panel,
+  StatusBadge,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { calledOffWord, clock, dayLabel, stamp, zoneLabel } from "./format";
+import { calledOffKey, clock, dayLabel, stamp, zoneLabel } from "./format";
 import { pickOf, type ScheduleError, ScheduleErrors } from "./games";
 import { Segmented } from "./segmented";
 
@@ -81,11 +82,17 @@ function GameView({ data }: { data: Game }) {
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, "team");
   const [dialog, setDialog] = useState<"edit" | "cancel" | "restore">();
-  const calledOff = calledOffWord(data.status);
-  const cancelled = calledOff !== null;
+  const calledOffStatus = calledOffKey(data.status);
+  const cancelled = calledOffStatus !== null;
   const postponed = data.status === "postponed";
   const restorable =
     cancelled && (data.source === "manual" || data.edited.includes("status"));
+  const gameNote = [
+    ...(data.kind === "scrimmage" || data.kind === "playoff"
+      ? [KINDS[data.kind]]
+      : []),
+    ...(data.home === null ? [] : [data.home ? "Home" : "Away"]),
+  ];
   const live = !cancelled && data.status !== "final";
   const title =
     data.kind === "practice"
@@ -131,7 +138,7 @@ function GameView({ data }: { data: Game }) {
           ) : undefined
         }
       >
-        {calledOff && <Badge tone="neutral">{calledOff}</Badge>}
+        {calledOffStatus && <StatusBadge status={calledOffStatus} />}
         <div className="game-actions">
           {live && (
             <>
@@ -171,19 +178,21 @@ function GameView({ data }: { data: Game }) {
                 <dd>{data.rink}</dd>
               </>
             )}
-            <dt>Kind</dt>
-            <dd>
-              {KINDS[data.kind] ?? data.kind}
-              {data.home !== null && ` · ${data.home ? "Home" : "Away"}`}
-            </dd>
+            {gameNote.length > 0 && (
+              <>
+                <dt>Game</dt>
+                <dd>{gameNote.join(" · ")}</dd>
+              </>
+            )}
             {data.goals_for !== null && data.goals_against !== null && (
               <>
                 <dt>Result</dt>
                 <dd>
                   {data.result ?? ""} {data.goals_for}–{data.goals_against}
-                  {data.result_source !== "league" && (
-                    <span className="muted"> Unofficial</span>
-                  )}
+                  {data.result_source !== "league" &&
+                    data.kind !== "scrimmage" && (
+                      <span className="muted"> Unofficial</span>
+                    )}
                 </dd>
               </>
             )}
@@ -214,7 +223,7 @@ function GameView({ data }: { data: Game }) {
                   </span>
                   {post.state === "failed" && (
                     <span className="actions">
-                      <Badge tone="error">Post failed</Badge>
+                      <StatusBadge status="post-failed" />
                       {mayRetry && (
                         <Button
                           disabled={write.isPending}
@@ -232,7 +241,7 @@ function GameView({ data }: { data: Game }) {
                     </span>
                   )}
                   {post.state === "retrying" && (
-                    <Badge tone="warning">Retrying</Badge>
+                    <StatusBadge status="retrying" />
                   )}
                   {post.state === "posted" &&
                     post.channelId &&
@@ -243,8 +252,7 @@ function GameView({ data }: { data: Game }) {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        <ExternalLink size={16} aria-hidden />
-                        Open in Discord
+                        {OPEN_IN_DISCORD}
                       </a>
                     )}
                 </div>
@@ -396,7 +404,7 @@ function EditGame({
           }}
         >
           {manual && (
-            <Segmented label="Kind">
+            <Segmented label="Game type" hideLabel>
               {SIDES.map(([value, label]) => (
                 <Button
                   key={value}

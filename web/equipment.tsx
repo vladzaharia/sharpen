@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { CYCLES, cyclesLeft, OFFER_SETTING_LABELS } from "../src/copy";
 import { offersEnabled } from "../src/core/module-registry";
 import { OFFERS_LIVE } from "../src/core/offers";
@@ -569,36 +569,35 @@ function NumberField({
   );
 }
 
-const ZONES = new Set([
-  DEFAULT_TIMEZONE,
-  "UTC",
-  ...Intl.supportedValuesOf("timeZone"),
-]);
+const zoneName = (id: string) => {
+  const city = id.split("/").pop()?.replaceAll("_", " ") ?? id;
+  if (id === "UTC") return "UTC";
+  const part = new Intl.DateTimeFormat("en-US", {
+    timeZone: id,
+    timeZoneName: "longGeneric",
+  })
+    .formatToParts(0)
+    .find((item) => item.type === "timeZoneName")?.value;
+  return part ? `${city} · ${part}` : city;
+};
+
+const ZONES = [
+  ...new Set([DEFAULT_TIMEZONE, "UTC", ...Intl.supportedValuesOf("timeZone")]),
+]
+  .map((id) => ({ id, name: zoneName(id) }))
+  .sort((a, b) => a.name.localeCompare(b.name));
 
 function ZoneField({ defaultValue }: { defaultValue: string }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [value, setValue] = useState(defaultValue);
-  const [touched, setTouched] = useState(false);
-  const unknown = !ZONES.has(value.trim());
-  useEffect(() => {
-    input.current?.setCustomValidity(unknown ? "Unknown time zone." : "");
-  }, [unknown]);
+  const known = ZONES.some((zone) => zone.id === defaultValue);
   return (
-    <Field
-      label="Time zone"
-      className="zone-field"
-      error={touched && unknown ? "Unknown time zone." : null}
-    >
-      <input
-        ref={input}
+    <Field label="Time zone" className="zone-field">
+      <Options
         name="timeZone"
-        list="server-time-zones"
         required
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        onBlur={() => setTouched(true)}
-        autoComplete="off"
-        maxLength={64}
+        defaultValue={defaultValue}
+        options={
+          known ? ZONES : [{ id: defaultValue, name: defaultValue }, ...ZONES]
+        }
       />
     </Field>
   );
@@ -617,6 +616,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
     (server) => server.id !== guild && server.manager !== false,
   );
   const source = sources.find((server) => members.includes(server.id));
+  const poolValue = source?.id ?? (members.length > 1 ? "" : "own");
   const numeric = (slice: (typeof numbers)[number][]) =>
     slice.map(([name, label, suffix, min, max]) => (
       <NumberField
@@ -679,6 +679,8 @@ function SettingsContent({ data }: { data: Dashboard }) {
             );
             const offers = offerNumbers.filter(([name]) => form.has(name));
             for (const [name] of offerNumbers) delete values[name];
+            delete values.sourceGuildId;
+            const chosen = form.get("sourceGuildId");
             save.mutate(
               {
                 action: "settings",
@@ -698,6 +700,17 @@ function SettingsContent({ data }: { data: Dashboard }) {
                 onError: (error) => toast(error.message, "error"),
               },
             );
+            if (typeof chosen !== "string" || chosen === poolValue) return;
+            if (chosen === "own" && data.equipment.shared)
+              setLeavePool(data.equipment.id);
+            else
+              pool.mutate(
+                { action: "equipment-pool", sourceGuildId: chosen },
+                {
+                  onSuccess: () => toast("Equipment pool saved."),
+                  onError: (error) => toast(error.message, "error"),
+                },
+              );
           }}
         >
           <AccessPanel
@@ -730,14 +743,28 @@ function SettingsContent({ data }: { data: Dashboard }) {
                 </Field>
               ))}
               {numeric(numbers.slice(0, 4))}
+              {data.equipment && !data.equipment.exclusive && (
+                <Field label="Equipment">
+                  <Options
+                    disabled={!admin}
+                    options={[
+                      { id: "own", name: "Own equipment" },
+                      ...sources.map((server) => ({
+                        id: server.id,
+                        name: server.name,
+                      })),
+                    ]}
+                    name="sourceGuildId"
+                    empty="Choose equipment"
+                    key={data.equipment.epoch}
+                    defaultValue={poolValue}
+                    required
+                  />
+                </Field>
+              )}
               <ZoneField
                 defaultValue={data.settings.timeZone ?? DEFAULT_TIMEZONE}
               />
-              <datalist id="server-time-zones">
-                {[...ZONES].map((zone) => (
-                  <option value={zone} key={zone} />
-                ))}
-              </datalist>
             </fieldset>
           </Panel>
           <Panel
@@ -777,7 +804,7 @@ function SettingsContent({ data }: { data: Dashboard }) {
                       {post.last_error && <span>{post.last_error}</span>}
                     </span>
                     {post.last_error ? (
-                      <Badge tone="error">Post failed</Badge>
+                      <StatusBadge status="post-failed" />
                     ) : !post.message_id ? (
                       <Badge>Posting</Badge>
                     ) : post.pin === -1 ? (
@@ -811,60 +838,6 @@ function SettingsContent({ data }: { data: Dashboard }) {
             </Panel>
           )}
         </Form>
-        <Panel title="Equipment pool" className="panel--wide">
-          {data.equipment.exclusive && (
-            <div className="record">
-              <strong>Own equipment</strong>
-              <span className="muted">Permanent</span>
-            </div>
-          )}
-          {!data.equipment.exclusive && (
-            <Form
-              className="inline-form"
-              key={data.equipment?.epoch}
-              onSubmit={(e) => {
-                const fields = formData(e);
-                if (
-                  fields.get("sourceGuildId") === "own" &&
-                  data.equipment.shared
-                ) {
-                  setLeavePool(data.equipment.id);
-                  return;
-                }
-                pool.mutate(
-                  {
-                    action: "equipment-pool",
-                    sourceGuildId: fields.get("sourceGuildId"),
-                  },
-                  { onSuccess: () => toast("Equipment pool saved.") },
-                );
-              }}
-            >
-              <Field label="Equipment">
-                <Options
-                  disabled={!admin || pool.isPending}
-                  options={[
-                    { id: "own", name: "Own equipment" },
-                    ...sources.map((server) => ({
-                      id: server.id,
-                      name: server.name,
-                    })),
-                  ]}
-                  name="sourceGuildId"
-                  empty="Choose equipment"
-                  defaultValue={source?.id ?? (members.length > 1 ? "" : "own")}
-                  required
-                />
-              </Field>
-              <Button type="submit" disabled={!admin || pool.isPending}>
-                Save pool
-              </Button>
-            </Form>
-          )}
-          {!leavePool && pool.error && (
-            <Notice tone="error">{pool.error.message}</Notice>
-          )}
-        </Panel>
       </div>
       {leavePool && (
         <ConfirmDialog
