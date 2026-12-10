@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
+import type { Actor } from "../src/settings";
 import {
   applyDisciplineAction,
   applySuspensions,
@@ -40,7 +41,8 @@ import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { seasonTick } from "../src/team/season";
-import { guildId, namespace, turnTeamsOff, workshop } from "./helpers";
+import { admin, guildId, namespace, workshop } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -851,6 +853,32 @@ describe("served counting in the Workshop", () => {
       expect(brief(sql)).toEqual(["px g1 served"]);
     }));
 
+  it("Unlink recounts the person the rows go back to: a game the placeholder was marked at is served for them again", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g1", 2, { confirmed: true });
+      addGame(sql, blue, "g2", 3, { confirmed: true });
+      sql.exec("INSERT INTO people (id, name) VALUES ('px', 'Placeholder')");
+      sql.exec(
+        "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at) VALUES ('g1', 'px', 'here', 'roll-call', 'px', 1)",
+      );
+      enter(sql, blue, "p1", 1, 1);
+      expect(brief(sql)).toEqual(["p1 g1 served"]);
+      const account = "100000000000000401";
+      linkAccount(
+        sql,
+        account,
+        "px",
+        { name: "account", number: "account", team: "account" },
+        "m",
+        NOW,
+      );
+      // The placeholder was Here at g1: the suspension, now theirs, is served at g2.
+      expect(brief(sql)).toEqual(["px g1 not-served", "px g2 served"]);
+      unlinkAccount(sql, account, "m", NOW);
+      // The suspension is p1's again, and p1 was not at g1.
+      expect(brief(sql)).toEqual(["p1 g1 served"]);
+    }));
+
   it("deleting a game recounts: the next game takes its place", () =>
     inServer(({ sql, blue }) => {
       for (const [id, n] of [
@@ -864,6 +892,21 @@ describe("served counting in the Workshop", () => {
       deleteGame(sql, manager, "g1");
       expect(brief(sql)).toEqual(["p1 g2 served"]);
       sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'g3'");
+      removeTeamGames(sql, blue);
+      expect(brief(sql)).toEqual([]);
+    }));
+
+  it("removing a team's games drops the served rows its suspension still holds", () =>
+    inServer(({ sql, blue, red }) => {
+      addGame(sql, blue, "g1", 2, { confirmed: true });
+      enter(sql, blue, "p1", 1, 2);
+      expect(brief(sql)).toEqual(["p1 g1 served"]);
+      // A row of the suspension for a game that is not the team's: nothing the team's games keep alive.
+      addGame(sql, red, "r1", 3, { confirmed: true });
+      sql.exec(
+        "INSERT INTO suspension_games (person_id, game_id, suspension_id, state, source, reason, marked_by, marked_at) SELECT 'p1', 'r1', id, 'served', 'system', 'stale', 'system', 0 FROM suspensions",
+      );
+      expect(brief(sql)).toEqual(["p1 g1 served", "p1 r1 served"]);
       removeTeamGames(sql, blue);
       expect(brief(sql)).toEqual([]);
     }));
@@ -1194,6 +1237,39 @@ describe("the suspensions job", () => {
       ]);
     }));
 
+  it("a first run of full pages stops after page 20 in all, across a resume", () =>
+    withFeed(async ({ run, answer, sent, jobs }) => {
+      let at = JAN1;
+      const keys = () =>
+        sent
+          .filter((one) => one.jobId.startsWith("suspensions:"))
+          .map((one) => one.key);
+      for (let page = 1; page <= 20; page++) {
+        const one = only(await run(at));
+        expect(one.key).toBe(`khl:suspensions:${page}`);
+        if (page === 7) {
+          // Refused in the middle: the run resumes at this page an hour later.
+          answer(one, "", at, { status: 0, refused: "budget" });
+          at += HOUR;
+          const again = only(await run(at));
+          expect(again.jobId).toBe(one.jobId);
+          answer(again, listPage(page * 100, 25, "2030-01-01"), at);
+        } else answer(one, listPage(page * 100, 25, "2030-01-01"), at);
+        at += 1000;
+      }
+      expect(await run(at)).toEqual([]);
+      expect(keys()).toHaveLength(21);
+      expect(new Set(keys()).size).toBe(20);
+      expect(
+        jobs().filter(
+          (job) => job.id.includes(":first:") && job.state !== "done",
+        ),
+      ).toEqual([]);
+      expect(jobs().map((job) => job.id)).not.toContain(
+        "suspensions:khl:9941:first:p21",
+      );
+    }));
+
   it("a first run whose page failed five times resumes at that page the next daily time", () =>
     withFeed(async ({ run, answer, sent }) => {
       answer(only(await run(JAN1)), listPage(1000, 25, "2030-01-01"), JAN1);
@@ -1312,42 +1388,173 @@ describe("the suspensions job", () => {
 });
 
 describe("Teams off", () => {
-  it("counts nothing more and plans no suspensions job", async () => {
+  const TEAM_ROLE = "100000000000000031";
+  const CAPTAIN_ROLE = "100000000000000041";
+  const captain: Actor = {
+    id: "100000000000000201",
+    name: "Cap",
+    roles: [TEAM_ROLE, CAPTAIN_ROLE],
+    permissions: "0",
+  };
+  const asked = {
+    add: {
+      action: "game-add",
+      teamId: "t1",
+      date: "2030-01-05",
+      time: "20:30",
+      opponent: "Wolves",
+    },
+    edit: { action: "game-edit", id: "gF", teamId: "t1", opponent: "Orcas" },
+    suspend: {
+      action: "susp-add",
+      teamId: "t1",
+      personId: "p1",
+      date: "2030-01-01",
+      games: 1,
+    },
+  };
+  const request = (payload: Record<string, unknown>) =>
+    workshop().submitTeam(admin, {
+      requestId: crypto.randomUUID(),
+      ...payload,
+    });
+  const here = () =>
+    workshop().submitGameday(captain, {
+      opId: crypto.randomUUID(),
+      action: "attendance-mark",
+      gameId: "gA",
+      personId: "p1",
+      status: "here",
+      expectedVersion: null,
+    });
+  const inShop = <T>(
+    run: (sql: SqlStorage, storage: DurableObjectStorage) => T,
+  ) =>
+    runInDurableObject(workshop(), (_, state) =>
+      run(state.storage.sql, state.storage),
+    );
+  const state = () =>
+    inShop((sql) => ({
+      served: sql
+        .exec("SELECT * FROM suspension_games ORDER BY game_id")
+        .toArray(),
+      suspensions: sql
+        .exec("SELECT id, person_id, games FROM suspensions ORDER BY id")
+        .toArray(),
+      games: sql.exec("SELECT id, opponent FROM games ORDER BY id").toArray(),
+      jobs: sql
+        .exec("SELECT id FROM league_jobs WHERE kind = 'suspensions'")
+        .toArray(),
+    }));
+  async function server(on: boolean) {
     await workshop().bootstrap(guildId);
-    const rows = () =>
-      runInDurableObject(workshop(), (_, state) =>
-        state.storage.sql
-          .exec(
-            "SELECT game_id, state FROM suspension_games UNION ALL SELECT id, kind FROM league_jobs WHERE kind = 'suspensions'",
-          )
-          .toArray(),
-      );
-    await runInDurableObject(workshop(), (_, state) => {
-      const sql = state.storage.sql;
-      sql.exec("INSERT OR IGNORE INTO teams (id, name) VALUES ('t9', 'Owls')");
+    await inShop((sql, storage) => {
       sql.exec(
-        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t9', 'khl', '9941', '2143', '11260', 'm', 0)",
-      );
-      sql.exec("INSERT OR IGNORE INTO people (id, name) VALUES ('p9', 'Pat')");
-      sql.exec(
-        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t9', ?, 'test', 0)",
-        BLUE_ROLE,
+        "INSERT OR IGNORE INTO teams (id, name) VALUES ('t1', 'Ice Owls')",
       );
       sql.exec(
-        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000009', 'p9', ?)",
-        JSON.stringify([BLUE_ROLE]),
+        "INSERT OR IGNORE INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t1', ?, 'test', 0)",
+        TEAM_ROLE,
       );
-      addGame(sql, "t9", "g77", 2, { confirmed: true });
-      enter(sql, "t9", "p9", 1, 2);
+      for (const [id, discord, roles] of [
+        ["cap", captain.id, captain.roles],
+        ["p1", "100000000000000301", [TEAM_ROLE]],
+      ] as const) {
+        sql.exec(
+          "INSERT OR IGNORE INTO people (id, name) VALUES (?, ?)",
+          id,
+          id,
+        );
+        sql.exec(
+          "INSERT OR IGNORE INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+          discord,
+          id,
+          JSON.stringify(roles),
+        );
+      }
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES ('t1', 'khl', '9941', '2143', '11260', 'm', ?, 'auto')",
+        Math.floor(Date.now() / 1000),
+      );
+      storage.kv.put("guild-id", guildId);
+      storage.kv.put("settings", {
+        ...(storage.kv.get<object>("settings") ?? {}),
+        timeZone: ZONE,
+        captainRoleId: CAPTAIN_ROLE,
+        team: {},
+      });
+      const now = Math.floor(Date.now() / 1000);
+      // Two played games, one coming up; one suspended game owed from before the first.
+      for (const [id, at, status, confirmed] of [
+        ["gA", now - 7200, "final", now - 3600],
+        ["gB", now - 3600, "final", now - 1800],
+        ["gF", now + 86_400, "scheduled", null],
+      ] as const)
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, roll_call_confirmed_at, created_at, updated_at)
+           VALUES (?, 't1', ?, ?, ?, '2030-01-01', '12:00', 'Wolves', 'manual', ?, ?, 0, 0)`,
+          id,
+          at,
+          at + 3600,
+          ZONE,
+          status,
+          confirmed,
+        );
+      // The league game that makes the link active, so the suspensions list is planned.
+      sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+         VALUES ('gL', 't1', 'khl', '9941', '2143', '53470', ?, ?, ?, '2030-02-01', '12:00', 'Orcas', 'league', 'scheduled', 0, 0)`,
+        now + 30 * 86_400,
+        now + 30 * 86_400 + 3600,
+        ZONE,
+      );
+      storage.kv.put("modules", { team: { on, at: 0, by: "test" } });
     });
-    const counted = await rows();
-    expect(counted).toEqual([{ game_id: "g77", state: "served" }]);
-    await runInDurableObject(workshop(), (_, state) => {
-      turnTeamsOff(state.storage);
-      addGame(state.storage.sql, "t9", "g78", 3, { confirmed: true });
-      state.storage.setAlarm(Date.now());
+    // The suspension and its served rows are entered while Teams is on, as a manager would.
+    await inShop((sql) => {
+      sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('s0', 'p1', 't1', 'entered', 'active', '2029-12-31', 1, 'm', 0)",
+      );
+      recountPerson(sql, "p1", Math.floor(Date.now() / 1000));
     });
+  }
+
+  it("with Teams on, each of those entry points changes something", async () => {
+    await server(true);
+    expect(await state()).toMatchObject({
+      served: [{ person_id: "p1", game_id: "gA", state: "served" }],
+    });
+    const before = await state();
+    expect(await request(asked.add)).toHaveProperty("result");
+    expect(await request(asked.edit)).toHaveProperty("result");
+    expect(await here()).toHaveProperty("result");
+    expect(await request(asked.suspend)).toHaveProperty("result");
     await runDurableObjectAlarm(workshop());
-    expect(await rows()).toEqual(counted);
+    const after = await state();
+    expect(after.games).toHaveLength(before.games.length + 1);
+    expect(after.games).toContainEqual({ id: "gF", opponent: "Orcas" });
+    expect(after.served).not.toEqual(before.served);
+    expect(after.suspensions).toHaveLength(2);
+    expect(after.jobs).not.toEqual([]);
+  });
+
+  it("refuses a game added or changed, a Game Day mark and a suspension, and the alarm plans and sends nothing", async () => {
+    await server(false);
+    const before = await state();
+    expect(before.served).toHaveLength(1);
+    const off = { error: "Team management is off." };
+    expect(await request(asked.add)).toEqual(off);
+    expect(await request(asked.edit)).toEqual(off);
+    expect(await here()).toEqual({ ...off, code: "teams-off" });
+    expect(await request(asked.suspend)).toEqual(off);
+    outbound.mockClear();
+    await runDurableObjectAlarm(workshop());
+    expect(await state()).toEqual(before);
+    // The server's member sync still reads Discord; no league page is asked for and no message is written.
+    const sent = outbound.mock.calls.filter(([input, init]) => {
+      const url = String(input instanceof Request ? input.url : input);
+      return !url.includes("/members?") || (init?.method ?? "GET") !== "GET";
+    });
+    expect(sent).toEqual([]);
   });
 });
