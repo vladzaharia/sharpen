@@ -28,9 +28,9 @@ const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../web"));
 const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
 
 /** The `data-tour` values a file's JSX sets, literal or chosen by a condition. */
-function anchorsIn(source) {
+function anchorsIn(source, loader) {
   const { code } = transformSync(source, {
-    loader: "tsx",
+    loader,
     jsx: "automatic",
     legalComments: "none",
   });
@@ -49,7 +49,10 @@ for (const entry of await readdir(root, {
   const path = join(entry.parentPath, entry.name);
   anchors.set(
     relative(root, path).split(sep).join("/"),
-    anchorsIn(await readFile(path, "utf8")),
+    anchorsIn(
+      await readFile(path, "utf8"),
+      entry.name.endsWith(".tsx") ? "tsx" : "ts",
+    ),
   );
 }
 const router = await readFile(join(root, "router.tsx"), "utf8").catch(() => "");
