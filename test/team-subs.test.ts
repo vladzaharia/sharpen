@@ -5,7 +5,7 @@ import { CA_ONLY } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import { type Answerer, answer } from "../src/team/availability";
-import { addGame, deleteGame } from "../src/team/games";
+import { addGame, deleteGame, removeTeamGames } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -951,17 +951,18 @@ describe("sub asks", () => {
     });
   });
 
-  it("deleting a game takes its asks with it", async () => {
+  it("deleting a game takes its asks, their people and their unsent DMs with it", async () => {
     const { inside } = await server();
     await inside(({ sql, gameId, startsAt }) => {
       startAsk(
         sql,
         as("cap"),
         gameId,
-        { kind: "skater", mode: "order", personIds: ["s1"] },
+        { kind: "skater", mode: "all", personIds: ["s1", "s2"] },
         startsAt - 86400,
         QUIET,
       );
+      expect(notices(sql)).toHaveLength(2);
       deleteGame(
         sql,
         { access: { manager: true }, actorId: "m", rank: () => null },
@@ -970,7 +971,32 @@ describe("sub asks", () => {
       expect(
         sql.exec("SELECT id FROM sub_asks WHERE game_id = ?", gameId).toArray(),
       ).toEqual([]);
+      expect(sql.exec("SELECT ask_id FROM sub_ask_people").toArray()).toEqual(
+        [],
+      );
+      expect(notices(sql)).toEqual([]);
       expect(nextAskWake(sql)).toBeNull();
+    });
+  });
+
+  it("deleting a team takes its games' asks and their people with it", async () => {
+    const { inside } = await server();
+    await inside(({ sql, teamId, gameId, startsAt }) => {
+      startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1"] },
+        startsAt - 86400,
+        QUIET,
+      );
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", gameId);
+      removeTeamGames(sql, teamId);
+      expect(sql.exec("SELECT id FROM sub_asks").toArray()).toEqual([]);
+      expect(sql.exec("SELECT ask_id FROM sub_ask_people").toArray()).toEqual(
+        [],
+      );
+      expect(notices(sql)).toEqual([]);
     });
   });
 });

@@ -1227,7 +1227,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           started_by TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER
         );
         CREATE TABLE IF NOT EXISTS sub_ask_people (
-          ask_id TEXT NOT NULL REFERENCES sub_asks(id) ON DELETE CASCADE,
+          ask_id TEXT NOT NULL REFERENCES sub_asks(id),
           person_id TEXT NOT NULL REFERENCES people(id),
           seq INTEGER NOT NULL,
           state TEXT NOT NULL CHECK (state IN ('waiting','asked','accepted','declined','expired','taken')),

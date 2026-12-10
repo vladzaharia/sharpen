@@ -98,8 +98,20 @@ const canManage = (who: Who, teamId: string) => {
 const noticePrefix = (askId: string) => `sub:${askId}:`;
 
 /** Unsent DMs of an ask; a sent one has left the outbox. */
-const dropNotices = (sql: Sql, askId: string) =>
+const dropNotices = (sql: Pick<SqlStorage, "exec">, askId: string) =>
   sql.exec("DELETE FROM notices WHERE id LIKE ? || '%'", noticePrefix(askId));
+
+/** A deleted game's asks go with it: their unsent DMs, their people, then the asks. Runs in the caller's transaction. */
+export function forgetGameAsks(sql: Pick<SqlStorage, "exec">, gameId: string) {
+  const asks = sql
+    .exec<{ id: string }>("SELECT id FROM sub_asks WHERE game_id = ?", gameId)
+    .toArray();
+  for (const { id } of asks) {
+    dropNotices(sql, id);
+    sql.exec("DELETE FROM sub_ask_people WHERE ask_id = ?", id);
+  }
+  sql.exec("DELETE FROM sub_asks WHERE game_id = ?", gameId);
+}
 
 function endAsk(sql: Sql, askId: string, state: AskState, now: number) {
   sql.exec(
