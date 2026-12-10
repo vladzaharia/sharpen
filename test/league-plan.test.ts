@@ -26,6 +26,7 @@ const answers: { skip: Set<string>; failAt: number } = {
 const fake = {
   id: "planfake",
   name: "Plan fake",
+  seasons: { probes: 3, order: (ref: string) => Number.parseInt(ref, 10) || 0 },
   jobsFor(need: Need) {
     asked.push(need);
     if (answers.failAt && asked.length === answers.failAt)
