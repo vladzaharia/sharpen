@@ -233,7 +233,7 @@ const rotating = (row: Held) =>
 /**
  * The next holder: an opted-in member who is seated, has not passed, and has the fewest counted turns on this team,
  * then the oldest last turn (never held first), then the name. A turn is any other game of the team that was not
- * cancelled or postponed and whose holder it counted for, played or not, earlier or later. Someone who left (Out)
+ * cancelled or postponed, nor archived without being played, and whose holder it counted for, played or not, earlier or later. Someone who left (Out)
  * and is In again is chosen only when nobody else qualifies; one who pressed Can't do it never is.
  */
 function nextHolder(
@@ -254,6 +254,7 @@ function nextHolder(
            FROM game_duties d JOIN games g ON g.id = d.game_id
            WHERE g.team_id = ? AND d.duty = ? AND d.counted = 1 AND d.person_id IS NOT NULL
              AND g.status NOT IN ('cancelled', 'postponed')
+             AND (g.archived_at IS NULL OR g.status IN ('final', 'forfeit'))
              AND d.game_id <> ?
            GROUP BY d.person_id`,
         game.team_id,

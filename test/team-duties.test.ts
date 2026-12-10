@@ -260,6 +260,23 @@ describe("duties", () => {
     });
   });
 
+  it("a turn on an archived game that was never played does not count", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      turn(sql, "h1", at("2026-11-01", "20:00"), "bob");
+      turn(sql, "h2", at("2026-11-08", "20:00"), "cy");
+      turn(sql, "h3", at("2026-11-15", "20:00"), "ann", "scheduled");
+      turn(sql, "h4", at("2026-11-22", "20:00"), "ann", "scheduled");
+      sql.exec("UPDATE games SET archived_at = 1 WHERE id IN ('h3', 'h4')");
+      // An archived game that was played still counts.
+      turn(sql, "h5", at("2026-11-29", "20:00"), "bob");
+      sql.exec("UPDATE games SET archived_at = 1 WHERE id = 'h5'");
+      for (const id of ["ann", "bob", "cy"]) putIn(sql, "g1", id);
+      assignDuties(sql, "g1", NOW);
+      expect(holder(sql)).toBe("ann");
+    });
+  });
+
   it("Can't do it keeps the passer's place", async () => {
     await seed();
     await inServer(({ sql }) => {
@@ -459,6 +476,45 @@ describe("duties", () => {
       ).toBe("in");
       expect(count(sql, "g1")).toBe(0);
     });
+  });
+
+  it("duty work that fails partway leaves no duty rows and the answer stands", async () => {
+    expectLogs("answer_duties_failed");
+    await seed(["beer", "pucks"]);
+    await inServer(({ sql }) => {
+      sql.exec(
+        "CREATE TRIGGER boom BEFORE INSERT ON game_duties WHEN NEW.duty = 'pucks' BEGIN SELECT RAISE(ABORT, 'boom'); END",
+      );
+      expect(fails(() => say(sql, "ann", "in"))).toBe("");
+      expect(count(sql, "g1")).toBe(0);
+      expect(
+        sql
+          .exec("SELECT status FROM availability WHERE person_id = 'ann'")
+          .one().status,
+      ).toBe("in");
+    });
+  });
+
+  it("a sweep with a failed game throws once the other games are given their duties", async () => {
+    expectLogs("team_duties_failed");
+    await seed();
+    await expect(
+      inServer(({ sql, storage }) => {
+        addGame(sql, "bad", at("2026-12-11", "20:00"));
+        sql.exec("UPDATE games SET time_zone = 'Not/AZone' WHERE id = 'bad'");
+        for (const id of ["ann", "bob", "cy"]) {
+          putIn(sql, "g1", id);
+          putIn(sql, "bad", id);
+        }
+        try {
+          runTeamSweeps({ storage }, NOW + 60);
+        } catch (error) {
+          // The good game was assigned before the sweep gave up.
+          expect(holder(sql)).toBe("ann");
+          throw error;
+        }
+      }),
+    ).rejects.toThrow("1 of 2 games");
   });
 
   it("restart mid-sweep assigns once", async () => {

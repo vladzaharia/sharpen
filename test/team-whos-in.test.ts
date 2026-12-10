@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { answer, requestReconfirm } from "../src/team/availability";
 import { cardMessage, GAME_SQL } from "../src/team/card";
+import { applyDisciplineAction } from "../src/team/discipline";
+import type { Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
 import { teamProfileSection } from "../src/team/profile";
@@ -145,6 +147,44 @@ const click = (customId: string, who = captain) =>
   });
 
 describe("who is in", () => {
+  it("a suspended In is listed Out, so the groups sum to the header", async () => {
+    await seed();
+    const g = await game();
+    // A suspension from today covers games on later dates.
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET local_date = '2030-01-02' WHERE id = ?", g),
+    );
+    const ids = [await person(), await person(), await person()];
+    for (const id of ids) await reply(g, id, "in");
+    await inServer((sql) =>
+      applyDisciplineAction(
+        {
+          sql,
+          who: {
+            access: { manager: true },
+            actorId: "m",
+            rank: () => null,
+          } as Who,
+          personId: undefined,
+          now: nowSeconds(),
+          zone: "America/Los_Angeles",
+        },
+        { action: "susp-add", teamId: "t1", personId: ids[0], games: 2 },
+      ),
+    );
+    const who = await inServer((sql) => whoIsIn(sql, g, ""));
+    const inGroups = who.groups
+      .filter((group) => group.key !== "out" && group.key !== "none")
+      .flatMap((group) => group.rows);
+    expect(inGroups.length).toBe(who.header.skaters.in + who.header.goalies);
+    expect(inGroups.map((row) => row.personId)).not.toContain(ids[0]);
+    expect(
+      who.groups
+        .find((group) => group.key === "out")
+        ?.rows.map((row) => row.personId),
+    ).toContain(ids[0]);
+  });
+
   it("card counts match benchCount", async () => {
     await seed();
     await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 2 }));
@@ -345,7 +385,7 @@ describe("who is in", () => {
     await seed();
     const id = await person();
     const other = await person();
-    const own = await inServer((_, core) => teamProfileSection(core, id));
+    const own = await inServer((_, core) => teamProfileSection(core, id, id));
     expect(text(own.buttons)).toContain("tm:me:-:stats");
     expect(text(own.buttons)).not.toContain("Player stats");
     const seen = await inServer((_, core) =>
@@ -354,6 +394,23 @@ describe("who is in", () => {
     expect(text(seen.buttons)).toContain(`tm:me:${id}:stats`);
     expect(text(seen.buttons)).toContain("Player stats");
     expect(text(seen.buttons)).not.toContain("My stats");
+  });
+
+  it("the /profile card the member opens carries My stats and never Player stats", async () => {
+    await seed();
+    const shown = text(
+      await workshop().handle(
+        interaction({
+          member: captain,
+          channel_id: channelId,
+          type: 2,
+          data: { name: "profile" },
+        }),
+      ),
+    );
+    expect(shown).toContain("tm:me:-:stats");
+    expect(shown).toContain("My stats");
+    expect(shown).not.toContain("Player stats");
   });
 
   it("groups goalies first, names the gap, and gives a sub counts only", async () => {

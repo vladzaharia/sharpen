@@ -1,5 +1,5 @@
 import { assignDuties } from "./duties";
-import { rosterAnswered } from "./roster";
+import { inNestedTransaction, rosterAnswered } from "./roster";
 import { joinSeat, leaveSeat, settleSeats } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -21,9 +21,9 @@ export function afterAnswer(
   else leaveSeat(sql, game.id, personId);
   rosterAnswered(sql, game.id, personId, now);
   settleSeats(sql, game.id, now);
-  // The answer is committed first; a duty that cannot be settled now is left for the sweep.
+  // The answer stands; a duty that cannot be settled now undoes only its own writes and is left for the sweep.
   try {
-    assignDuties(sql, game.id, now);
+    inNestedTransaction(sql, () => assignDuties(sql, game.id, now));
   } catch (error) {
     console.error(
       JSON.stringify({

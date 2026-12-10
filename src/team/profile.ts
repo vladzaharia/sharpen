@@ -80,7 +80,7 @@ export function disciplineLines(core: Core, personId: string): string[] {
 export function teamProfileSection(
   core: Core,
   personId: string,
-  viewerId = personId,
+  viewerId: string,
 ): ProfileSection {
   const sql = core.storage.sql;
   const blocked = dmBlocked(sql, personId);

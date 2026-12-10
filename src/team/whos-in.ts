@@ -3,7 +3,7 @@ import { teamMembership } from "./league/matching";
 import type { Position } from "./positions";
 import { isOnTeam } from "./ranks";
 import { gameSettings } from "./settings";
-import { benchCount, seatIn, waitingFor } from "./waitlist";
+import { benchCount, seatIn, suspendedAmong, waitingFor } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -136,8 +136,19 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
     );
   const names = people(sql);
   // A reconfirming In still holds a seat or a place, so it stays in its group; any other reconfirming answer is No reply.
-  const answers = heldAnswersFor(sql, gameId).filter(
+  const held = heldAnswersFor(sql, gameId).filter(
     (answer) => !answer.reconfirm || answer.status === "in",
+  );
+  // An In from a player suspended for the game is listed Out, with no mark, as the header counts it.
+  const suspended = suspendedAmong(
+    sql,
+    gameId,
+    held.filter((answer) => answer.status === "in").map((a) => a.person_id),
+  );
+  const answers = held.map((answer) =>
+    suspended.has(answer.person_id)
+      ? { ...answer, status: "out" as const }
+      : answer,
   );
   const waiting = new Map(waitingFor(sql, gameId).map((w) => [w.personId, w]));
   // One read each for every person's kind and first position, not one per row.
