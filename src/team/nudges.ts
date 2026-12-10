@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
+import type { Message } from "../protocol";
 import {
   type Answer,
   answerOf,
@@ -19,6 +20,7 @@ import {
   movedMessage,
   nudgeMessage,
 } from "./dm-messages";
+import { placeLine } from "./place";
 import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
 import { type PublishedSlot, publishedSpot, slotKind } from "./roster";
@@ -481,6 +483,7 @@ const MOVED = /^game:([^:]+):moved:(\d+):([rs]):(.+)$/;
 const CANCELLED = /^game:([^:]+):cancelled:\d+:(.+)$/;
 const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
 const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
+const GAME_DAY_EDIT = /^game:([^:]+):gdedit:(.+)$/;
 const ANSWERED_ID = /^game:([^:]+):answered:/;
 
 /** `kv` key of the games one person's single Moved DM of an upload names, with the times as the upload wrote them. */
@@ -619,6 +622,8 @@ export function noticeReady(
       gameSeasonStarted(core.storage.sql, answered[1] ?? "")
       ? "send"
       : "drop";
+  const edit = GAME_DAY_EDIT.exec(noticeId);
+  if (edit) return gameDayEditReady(core, edit, nowMs);
   const nudge = NUDGE.exec(noticeId);
   const match = nudge ?? GAME_DAY_ID.exec(noticeId);
   if (!match) return "send";
@@ -645,6 +650,8 @@ export function noticeReady(
   const by = sentBy(sql, game, who.personId, kind);
   if (kind === "nudge" && by === AUTO && !settings.nudge) return "drop";
   if (kind === "gameday" && settings.gameday === "off") return "drop";
+  if (kind === "gameday")
+    core.storage.kv.put(`gdplace:${noticeId}`, placeLine(game));
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
@@ -883,4 +890,134 @@ export function queueAnsweredFor(
     message: answeredForMessage(game, guildId, status, by),
   });
   return true;
+}
+
+const gameDayEditId = (gameId: string, discordId: string) =>
+  `game:${gameId}:gdedit:${discordId}`;
+/** Wait this long after a change before editing, so a burst of changes is one edit. */
+const EDIT_DEBOUNCE_MS = 20_000;
+
+/** A game-day DM reached a person (or was edited): its message is kept with the place line it shows, so a later change of the place edits it. */
+export function recordGameDayDm(
+  core: Core,
+  noticeId: string,
+  userId: string,
+  sent: { channelId: string; messageId: string },
+) {
+  const sql = core.storage.sql;
+  const place = core.storage.kv.get<string>(`gdplace:${noticeId}`) ?? "";
+  core.storage.kv.delete(`gdplace:${noticeId}`);
+  const edit = GAME_DAY_EDIT.exec(noticeId);
+  if (edit) {
+    sql.exec(
+      "UPDATE gameday_dms SET place = ? WHERE game_id = ? AND user_id = ?",
+      place,
+      edit[1],
+      userId,
+    );
+    return;
+  }
+  const sentDay = GAME_DAY_ID.exec(noticeId);
+  if (!sentDay) return;
+  const game = findGame(sql, sentDay[1] ?? "");
+  if (!game) return;
+  sql.exec(
+    `INSERT INTO gameday_dms (game_id, user_id, channel_id, message_id, place, starts_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(game_id, user_id) DO UPDATE SET channel_id = excluded.channel_id, message_id = excluded.message_id, place = excluded.place, starts_at = excluded.starts_at`,
+    game.id,
+    userId,
+    sent.channelId,
+    sent.messageId,
+    place,
+    game.starts_at,
+  );
+}
+
+/** Where an edit of a sent game-day DM goes; undefined for any other notice. */
+export function gameDayEditTarget(core: Core, noticeId: string) {
+  const edit = GAME_DAY_EDIT.exec(noticeId);
+  if (!edit) return undefined;
+  const row = core.storage.sql
+    .exec<{ channel_id: string; message_id: string }>(
+      "SELECT channel_id, message_id FROM gameday_dms WHERE game_id = ? AND user_id = ?",
+      edit[1] ?? "",
+      edit[2] ?? "",
+    )
+    .toArray()[0];
+  return row
+    ? { channelId: row.channel_id, messageId: row.message_id }
+    : ("drop" as const);
+}
+
+/**
+ * The rink or locker room of a game changed: each person whose game-day DM shows another place gets one edit
+ * queued. The same id again rewrites the one waiting edit, so a burst of changes is a single edit with the last value.
+ */
+export function queueGameDayEdits(sql: Sql, gameId: string) {
+  const game = findGame(sql, gameId);
+  if (game?.status !== "scheduled") return;
+  const place = placeLine(game);
+  for (const row of sql
+    .exec<{ user_id: string }>(
+      "SELECT user_id FROM gameday_dms WHERE game_id = ? AND place != ? AND starts_at = ?",
+      gameId,
+      place,
+      game.starts_at,
+    )
+    .toArray())
+    enqueueNotice(
+      { sql },
+      {
+        id: gameDayEditId(gameId, row.user_id),
+        userId: row.user_id,
+        module: "team",
+        replace: true,
+        at: Date.now() + EDIT_DEBOUNCE_MS,
+        // Rebuilt from the stored game just before the edit (`noticeReady`).
+        message: {} as Message,
+      },
+    );
+}
+
+function gameDayEditReady(
+  core: Core,
+  [, gameId = "", discordId = ""]: RegExpExecArray,
+  nowMs: number,
+): "send" | "drop" {
+  const sql = core.storage.sql;
+  const now = Math.floor(nowMs / 1000);
+  const game = findGame(sql, gameId);
+  const guildId = guildOf(core);
+  if (!game || !guildId || !live(game, now)) return "drop";
+  const sent = sql
+    .exec<{ place: string; starts_at: number }>(
+      "SELECT place, starts_at FROM gameday_dms WHERE game_id = ? AND user_id = ?",
+      gameId,
+      discordId,
+    )
+    .toArray()[0];
+  const place = placeLine(game);
+  if (!sent || sent.starts_at !== game.starts_at || sent.place === place)
+    return "drop";
+  const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
+  if (!who) return "drop";
+  const mine =
+    answersFor(sql, game.id).find((row) => row.person_id === who.personId) ??
+    null;
+  const noticeId = gameDayEditId(gameId, discordId);
+  core.storage.kv.put(`gdplace:${noticeId}`, place);
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(
+      gameDayMessage(
+        game,
+        guildId,
+        cardUrl(core, guildId, game.id),
+        mine,
+        publishedSpot(sql, game.id, who.personId),
+      ),
+    ),
+    noticeId,
+  );
+  return "send";
 }

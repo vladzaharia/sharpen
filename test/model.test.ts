@@ -4,6 +4,7 @@ import { COMPONENTS_V2 } from "../src/discord-layout";
 import { textEmoji } from "../src/emojis";
 import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
 import { parseLocalTime, parseSession, renderSession } from "../src/model";
+import { retiredCommands } from "../src/registration";
 import { creation } from "./helpers";
 
 describe("Pacific times and Discord contracts", () => {
@@ -109,13 +110,28 @@ describe("Pacific times and Discord contracts", () => {
     const actions = container.components.find((c) => c.type === 1);
     expect(actions?.components[0]).toMatchObject({ disabled: true });
     expect(commands.map((c) => c.name)).toEqual([
-      "sharpen-profile",
       "profile",
       "sharpen",
-      "sharpen-setup",
-      "sharpen-settings",
       "team",
       "rules",
     ]);
+    // A command with no handler is deleted from Discord, never left registered.
+    for (const name of [
+      "register",
+      "teams",
+      "sharpen-panel",
+      "hollow-request",
+      "hollows",
+      "sharpen-stats",
+      "sharpen-profile",
+      "sharpen-setup",
+      "sharpen-settings",
+    ]) {
+      expect(retiredCommands, name).toContain(name);
+      expect(
+        commands.map((c) => c.name),
+        name,
+      ).not.toContain(name);
+    }
   });
 });

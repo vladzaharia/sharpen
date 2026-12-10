@@ -314,7 +314,7 @@ describe("Positions in Discord", () => {
     expect(card).not.toContain("Positions");
     expect(card).not.toContain("tm:me");
     expect(text(await workshop().handle(press("tm:me:-:ranks")))).toContain(
-      "Team management is off",
+      "Teams are off",
     );
   });
 
@@ -325,7 +325,7 @@ describe("Positions in Discord", () => {
       press("tm:me:-:ranks-skater"),
     )) as unknown as { type: number };
     expect(reply.type).not.toBe(9);
-    expect(text(reply as never)).toContain("Team management is off");
+    expect(text(reply as never)).toContain("Teams are off");
   });
 
   it("gives no select option an emoji", () => {

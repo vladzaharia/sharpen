@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { placeWords } from "../../src/copy";
 import type { gamesView } from "../../src/team/games";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
@@ -247,7 +248,7 @@ function Games({ data }: { data: View }) {
                           : undefined
                       }
                     />,
-                    game.rink,
+                    placeWords(game.rink, game.locker_room),
                     !calledOffKey(game.status) && game.problem ? (
                       <StatusBadge
                         key="posts"

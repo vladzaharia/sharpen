@@ -184,18 +184,6 @@ describe("signed Discord HTTP interactions", () => {
       publishAt: Date.parse("2030-01-06T02:00:00Z") / 1000,
     });
   });
-  it("allows any member to open /hollows request without operator access", async () => {
-    const command = interaction({
-      data: { name: "hollows", options: [{ name: "request", type: 1 }] },
-    });
-    expect(
-      await (await SELF.fetch(await signed(command))).json(),
-    ).toMatchObject({
-      type: 9,
-      data: { custom_id: "profile:register:request", title: "Register" },
-    });
-    expect(outbound).not.toHaveBeenCalled();
-  });
   it("answers a genuine ping and rejects altered or stale signed requests", async () => {
     const ping = await SELF.fetch(await signed({ type: 1 }));
     expect(await ping.json()).toEqual({ type: 1 });

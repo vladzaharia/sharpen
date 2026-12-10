@@ -32,15 +32,14 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const PRUNE_MS = 14 * DAY;
 const REFRESH_MS = 6 * HOUR;
-/** A source whose sessions carry spots is asked every 2 hours, every 4 hours when a refresh took more than one page. */
-const SPOTS_REFRESH_MS = 2 * HOUR;
-const SPOTS_PAGED_REFRESH_MS = 4 * HOUR;
+/** A source whose sessions carry spots is asked every hour, however many pages it runs to. */
+const SPOTS_REFRESH_MS = HOUR;
 /** A paged request holds its earlier pages until the last one arrives; more than this many pages is a failure. */
 const PAGE_CAP = 5;
 const STALE_MS = 24 * HOUR;
 const ROBOTS_TTL_MS = 24 * HOUR;
 const BACKOFF_FIRST_MS = 15 * MINUTE;
-const DEFAULT_BUDGET = 100;
+const DEFAULT_BUDGET = 300;
 const CURSOR_TTL_MS = HOUR;
 const WINDOW_WEEKS = 8;
 
@@ -498,14 +497,7 @@ export class RinkFeed extends DurableObject<Env> {
     const result = await fetchSource(cursor.request);
     if (!result.ok) {
       this.dropCursor(key);
-      return this.fail(
-        pack,
-        pairs,
-        result.reason,
-        result.retryAfterMs,
-        now,
-        held > 0,
-      );
+      return this.fail(pack, pairs, result.reason, result.retryAfterMs, now);
     }
     try {
       const rinks = pack.rinks.filter((r) => cursor.rinkIds.includes(r.id));
@@ -548,10 +540,10 @@ export class RinkFeed extends DurableObject<Env> {
         pack,
         cursor.request.kinds ?? ["stick-puck"],
       );
-      this.store(pack, cursor, pairs, held + 1, sessions, now);
+      this.store(pack, cursor, pairs, sessions, now);
     } catch {
       this.dropCursor(key);
-      this.fail(pack, pairs, "unreadable", undefined, now, held > 0);
+      this.fail(pack, pairs, "unreadable", undefined, now);
     }
   }
 
@@ -559,7 +551,6 @@ export class RinkFeed extends DurableObject<Env> {
     pack: Pack,
     cursor: Cursor,
     pairs: Pair[],
-    pages: number,
     sessions: Session[],
     now: number,
   ) {
@@ -578,9 +569,7 @@ export class RinkFeed extends DurableObject<Env> {
         const source = rink && rinkSource(rink, kind);
         const refresh =
           source && ADAPTERS[source.adapter].reportsSpots
-            ? pages > 1
-              ? SPOTS_PAGED_REFRESH_MS
-              : SPOTS_REFRESH_MS
+            ? SPOTS_REFRESH_MS
             : REFRESH_MS;
         this.sql.exec(
           "UPDATE rink_kinds SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL WHERE rink_id=? AND kind=?",
@@ -612,25 +601,20 @@ export class RinkFeed extends DurableObject<Env> {
     });
   }
 
-  /** Keeps the rows; the next try waits 15 min, doubling to 6 h, or the source's Retry-After. A spots source waits at least its 2 hours, 4 when the request failed after its first page, so failures never make it busier than success. */
+  /** Keeps the rows; the next try waits 15 min, doubling to 6 h, or the source's Retry-After. A spots source waits at least its 1 hour, so failures never make it busier than success. */
   private fail(
     pack: Pack,
     pairs: Pair[],
     reason: string,
     retryAfterMs: number | undefined,
     now: number,
-    paged = false,
   ) {
     for (const pair of pairs) {
       const failures = this.row(pair).failures + 1;
       const rink = pack.rinks.find((r) => r.id === pair.rinkId);
       const source = rink && rinkSource(rink, pair.kind);
       const floor =
-        source && ADAPTERS[source.adapter].reportsSpots
-          ? paged
-            ? SPOTS_PAGED_REFRESH_MS
-            : SPOTS_REFRESH_MS
-          : 0;
+        source && ADAPTERS[source.adapter].reportsSpots ? SPOTS_REFRESH_MS : 0;
       const wait = Math.max(
         retryAfterMs ?? 0,
         floor,

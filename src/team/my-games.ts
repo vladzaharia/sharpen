@@ -21,6 +21,7 @@ import {
 import { type CardGame, GAME_SQL, gameName, versus } from "./card";
 import { refusalRows } from "./dm";
 import { spotLine } from "./dm-messages";
+import { placeLine } from "./place";
 import { cardPostId } from "./posts";
 import { dmBlocked } from "./profile";
 import type { Rank } from "./ranks";
@@ -148,8 +149,10 @@ export function myGamesMessage(
     // A player placed in the published lineup sees the spot in place of the answer word.
     const spot =
       row?.status === "out" ? null : publishedSpot(sql, game.id, personId);
+    const place = placeLine(game);
     const lines = [
       `**${gameName(game)}** · <t:${game.starts_at}:f>`,
+      ...(place ? [place] : []),
       [
         spot ? spotLine(spot) : `${textEmoji(emoji as never)} ${word}`,
         ...flags,

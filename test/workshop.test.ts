@@ -2,7 +2,6 @@ import {
   evictDurableObject,
   runDurableObjectAlarm,
   runInDurableObject,
-  SELF,
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { workEndsAt } from "../src/session-state";
@@ -452,7 +451,7 @@ const channelPosts = () =>
   );
 const bytes = (hex: string) =>
   Uint8Array.from(hex.match(/../g) ?? [], (part) => Number.parseInt(part, 16));
-async function signed(payload: object) {
+async function _signed(payload: object) {
   // RFC 8032 test vector. This key is used only by the isolated test Worker.
   const key = await crypto.subtle.importKey(
     "pkcs8",
@@ -486,12 +485,11 @@ async function signed(payload: object) {
 }
 
 describe("Discord delivery", () => {
-  const settingsCommand = () =>
+  // Any press that answers through a queued reply.
+  const queuedReply = () =>
     interaction({
-      data: {
-        name: "sharpen-settings",
-        options: [{ name: "everyone_can_create", type: 5, value: true }],
-      },
+      type: 3,
+      data: { custom_id: "hollows:withdraw:radius-1_2" },
       member: {
         user: { id: userId, username: "Operator" },
         roles: [],
@@ -500,7 +498,7 @@ describe("Discord delivery", () => {
     });
   it("delivers queued replies and posts when the equipment pool is down, then retries the sync", async () => {
     await registeredHandle(creation());
-    await workshop().handle(settingsCommand());
+    await workshop().handle(queuedReply());
     await runInDurableObject(workshop(), (instance) => {
       (
         instance as unknown as { syncEquipment: () => Promise<void> }
@@ -529,52 +527,10 @@ describe("Discord delivery", () => {
       ]),
     ).toEqual([expect.any(Number), expect.any(Number)]);
   });
-  it("rejects @everyone as an access role on the Discord and dashboard paths", async () => {
-    const command = interaction({
-      data: {
-        name: "sharpen-settings",
-        options: [{ name: "organizer_role", type: 8, value: guildId }],
-      },
-      member: {
-        user: { id: userId, username: "Operator" },
-        roles: [],
-        permissions: "32",
-      },
-    });
-    expect(JSON.stringify(await workshop().handle(command))).toContain(
-      "other than @everyone",
-    );
+  it("rejects @everyone as an access role on the dashboard path", async () => {
     expect(() => validateSettings({ bookingRoleId: guildId }, guildId)).toThrow(
       "other than @everyone",
     );
-    const manager = {
-      user: { id: userId, username: "Operator" },
-      roles: [],
-      permissions: "32",
-    };
-    expect(
-      JSON.stringify(
-        await workshop().handle(
-          interaction({
-            type: 5,
-            data: {
-              custom_id: "sharpen:settings-submit:access",
-              components: [
-                {
-                  type: 18,
-                  component: {
-                    type: 6,
-                    custom_id: "operator",
-                    values: [guildId],
-                  },
-                },
-              ],
-            },
-            member: manager,
-          }),
-        ),
-      ),
-    ).toContain("other than @everyone");
     expect(
       JSON.stringify(
         await workshop().submit(admin, guildId, {
@@ -616,30 +572,11 @@ describe("Discord delivery", () => {
     });
     await registeredHandle(action(create.id, "book"));
     expect(await reservations(create.id)).toHaveLength(1);
-    const saved = await workshop().handle(
-      interaction({
-        type: 5,
-        data: {
-          custom_id: "sharpen:settings-submit:equipment",
-          components: [
-            {
-              type: 18,
-              component: { type: 3, custom_id: "cycles", values: ["5"] },
-            },
-            {
-              type: 18,
-              component: { type: 4, custom_id: "lowRingPercent", value: "20" },
-            },
-          ],
-        },
-        member: {
-          user: { id: userId, username: "Operator" },
-          roles: [],
-          permissions: "32",
-        },
-      }),
-    );
-    expect(JSON.stringify(saved)).not.toContain("@everyone");
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { cyclesPerBlade: 5, lowRingPercent: 20 },
+    });
     const settings = (await workshop().dashboard(admin)).settings;
     expect(settings).toMatchObject({
       cyclesPerBlade: 5,
@@ -661,7 +598,7 @@ describe("Discord delivery", () => {
   });
   it("replaces a rejected reply with an error card instead of retrying", async () => {
     expectLogs("reply_rejected");
-    await workshop().handle(settingsCommand());
+    await workshop().handle(queuedReply());
     outbound.mockImplementation(async (url, init) =>
       String(url).includes("/webhooks/") &&
       !String(init?.body).includes("Couldn’t")
@@ -726,7 +663,7 @@ describe("Discord delivery", () => {
   });
   it("dead-letters a reply that keeps failing once its token expires", async () => {
     expectLogs("discord_delivery_retry");
-    await workshop().handle(settingsCommand());
+    await workshop().handle(queuedReply());
     outbound.mockImplementation(
       async () => new Response("{}", { status: 500 }),
     );
@@ -744,7 +681,7 @@ describe("Discord delivery", () => {
     expect(await rows("SELECT id FROM replies")).toHaveLength(0);
   });
   it("delivers a queued reply once across duplicate alarms and a restart", async () => {
-    await workshop().handle(settingsCommand());
+    await workshop().handle(queuedReply());
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await evictDurableObject(workshop());
     await due();
@@ -760,8 +697,8 @@ describe("Discord delivery", () => {
   });
   it("honours a non-JSON global 429 and stops sending to other routes", async () => {
     expectLogs("discord_delivery_retry");
-    await workshop().handle(settingsCommand());
-    await workshop().handle(settingsCommand());
+    await workshop().handle(queuedReply());
+    await workshop().handle(queuedReply());
     outbound.mockImplementation(
       async () =>
         new Response("<html>banned</html>", {
@@ -779,7 +716,7 @@ describe("Discord delivery", () => {
   });
   it("waits a second on a global 429 that gives no delay", async () => {
     expectLogs("discord_delivery_retry");
-    await workshop().handle(settingsCommand());
+    await workshop().handle(queuedReply());
     outbound.mockImplementation(async () =>
       Response.json({ global: true }, { status: 429 }),
     );
@@ -790,32 +727,6 @@ describe("Discord delivery", () => {
         state.storage.kv.get<number>("discord-hold"),
       ),
     ).toBe(Date.now() + 1000);
-  });
-  it("acknowledges another channel before checking it, then answers a channel the bot cannot see", async () => {
-    outbound.mockImplementation(async (url) =>
-      String(url).includes("/webhooks/")
-        ? Response.json({ id: nextId() })
-        : new Response("{}", { status: 403 }),
-    );
-    const response = await SELF.fetch(
-      await signed(
-        interaction({
-          data: {
-            name: "sharpen-setup",
-            options: [{ name: "channel", type: 7, value: nextId() }],
-          },
-        }),
-      ),
-    );
-    expect(await response.json()).toEqual({ type: 5, data: { flags: 64 } });
-    expect(outbound).not.toHaveBeenCalled();
-    await due();
-    await runDurableObjectAlarm(workshop());
-    expect(webhooks()).toHaveLength(1);
-    expect(String(webhooks()[0]?.[1]?.body)).toContain(
-      "Choose a text channel in this server",
-    );
-    expect(String(webhooks()[0]?.[1]?.body)).toContain("sharpen:upcoming");
   });
   it("routes a checked channel once across duplicate delivery, concurrent alarms and a restart", async () => {
     const other = nextId();
@@ -964,17 +875,23 @@ describe("Discord delivery", () => {
       ),
     ).toEqual([{ active: 0, last_error: expect.stringContaining("Repost") }]);
     outbound.mockReset();
-    await workshop().handle(
-      interaction({
-        data: { name: "sharpen-setup" },
-        app_permissions: String(1n << 51n),
-        member: {
-          user: { id: userId, username: "Operator" },
-          roles: [],
-          permissions: "32",
-        },
-      }),
-    );
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/members/")) return Response.json({ roles: [] });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          {
+            id: guildId,
+            permissions: String((1n << 11n) | (1n << 10n) | (1n << 51n)),
+          },
+        ]);
+      return Response.json({ guild_id: guildId, permission_overwrites: [] });
+    });
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "panel",
+      channelId,
+    });
     outbound.mockImplementation(async (url) =>
       String(url).includes("/pins/")
         ? new Response('{"code":30003}', { status: 400 })

@@ -1021,51 +1021,6 @@ describe("a channel from another server is refused where a slot is saved", () =>
     await runDurableObjectAlarm(workshop());
     expect(await slotOf("sharpening.sessions")).not.toBe(foreign);
   });
-  it("on the Discord channels form: one foreign channel refuses the whole save", async () => {
-    discord();
-    const submit = interaction({
-      id: nextId(),
-      type: 5,
-      data: {
-        custom_id: "sharpen:settings-submit:channels",
-        components: [
-          {
-            type: 18,
-            component: { type: 8, custom_id: "announcements", values: [own] },
-          },
-          {
-            type: 18,
-            component: { type: 8, custom_id: "sessions", values: [foreign] },
-          },
-        ],
-      },
-    } as never);
-    if (submit.member) submit.member.permissions = "8";
-    await workshop().handle(submit);
-    await due();
-    await runDurableObjectAlarm(workshop());
-    expect(await slotOf("sharpening.sessions")).not.toBe(foreign);
-    expect(await slotOf("core.announcements")).not.toBe(own);
-    // The same form with only this server's channel saves once Discord confirms it.
-    const again = interaction({
-      id: nextId(),
-      type: 5,
-      data: {
-        custom_id: "sharpen:settings-submit:channels",
-        components: [
-          {
-            type: 18,
-            component: { type: 8, custom_id: "announcements", values: [own] },
-          },
-        ],
-      },
-    } as never);
-    if (again.member) again.member.permissions = "8";
-    await workshop().handle(again);
-    await due();
-    await runDurableObjectAlarm(workshop());
-    expect(await slotOf("core.announcements")).toBe(own);
-  });
 });
 
 describe("channels stored before saves were checked", () => {

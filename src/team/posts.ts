@@ -248,7 +248,7 @@ export type TurnOnCounts = {
   now: number;
 };
 
-/** What Turn on team management will start (design 7.2, step 5), counted from the planner's own rules. */
+/** What Turn on Teams will start (design 7.2, step 5), counted from the planner's own rules. */
 export function turnOnCounts(core: Core, now: number): TurnOnCounts {
   const all = candidates(core, now);
   const teams = new Set(all.map((game) => game.team_id));

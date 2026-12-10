@@ -52,7 +52,7 @@ describe("operator menu groups", () => {
     ]);
   });
 
-  it("drops Sharpening and keeps Teams under Team management while Sharpening is off", () => {
+  it("drops Sharpening and keeps Teams while Sharpening is off", () => {
     const groups = operatorGroups({
       scheduler: false,
       sharpening: false,

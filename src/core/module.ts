@@ -90,6 +90,18 @@ export interface Module {
   noticeReady?(core: Core, noticeId: string): "send" | "drop";
   /** A notice of this module was sent, or given up as undeliverable: it is never tried again. */
   noticeDone?(core: Core, noticeId: string): void;
+  /** A notice of this module reached Discord as this message (a sent DM, or an edit of one). */
+  noticeSent?(
+    core: Core,
+    noticeId: string,
+    userId: string,
+    sent: { channelId: string; messageId: string },
+  ): void;
+  /** Where a notice that edits a sent message goes: "drop" when that message is not known; undefined for a notice that sends a new one. */
+  noticeEdit?(
+    core: Core,
+    noticeId: string,
+  ): { channelId: string; messageId: string } | "drop" | undefined;
   /** Lines and buttons for one person's profile card; null adds nothing. Isolated: a throw leaves the card as it was. */
   profileSection?(
     core: Core,

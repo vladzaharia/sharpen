@@ -43,6 +43,9 @@ export const retiredCommands = [
   "hollow-request",
   "hollows",
   "sharpen-stats",
+  "sharpen-profile",
+  "sharpen-setup",
+  "sharpen-settings",
 ];
 
 export async function registerCommands(
