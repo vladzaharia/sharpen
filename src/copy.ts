@@ -179,11 +179,11 @@ export const SLOT_COPY = {
     receives: "Season and schedule problems",
   },
   "stick-puck.schedule": {
-    label: "Stick and Puck",
+    label: "Stick and Puck channel",
     receives: "The weekly Stick and Puck post",
   },
   "stick-puck.dropIn": {
-    label: "Drop in",
+    label: "Drop in channel",
     receives: "The weekly Drop in post",
   },
 } as const;
@@ -295,6 +295,9 @@ export const GAME_ADDED = "Game added";
 export const GAME_SAVED = "Game saved";
 export const GAME_CANCEL_TELLS =
   "The card shows Cancelled and players who are In or Maybe get a message";
+
+/** How a message names a manager who acted for a player. */
+export const A_MANAGER = "a manager";
 
 /** Refusals for answering a game. */
 export const PLAYER_NAME_MAX = 60;
@@ -463,6 +466,7 @@ export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
+export const NO_AREA_NO_POSTS = "Nothing posts without an area";
 export const kindPosts = (
   kind: string,
   day: string,
