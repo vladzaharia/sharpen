@@ -158,8 +158,11 @@ try {
     // The brand faces are served by the app itself, never by a third party.
     const faces = await page.evaluate(async () => {
       await document.fonts.ready;
-      return ["400 1rem 'Public Sans'", "700 1rem 'Big Shoulders'"].map(
-        (face) => document.fonts.check(face),
+      const loaded = [...document.fonts]
+        .filter((face) => face.status === "loaded")
+        .map((face) => face.family.replaceAll('"', ""));
+      return ["Public Sans", "Big Shoulders"].map((family) =>
+        loaded.includes(family),
       );
     });
     assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
