@@ -69,8 +69,6 @@ export type SectionField = {
   unit?: string;
   /** The ISO weekdays (1 Monday to 7 Sunday) a `weekday` field accepts, in display order. */
   days?: readonly number[];
-  /** The whole numbers an `integer` field of a section's own store accepts, both ends included. */
-  range?: readonly [number, number];
   /** The field may be unset: "" or null is stored as null. */
   optional?: true;
 };
@@ -342,7 +340,8 @@ export const SECTIONS: readonly SectionDescriptor[] = [
       ),
       ownField(
         f("postHour", "ice-times", "integer", "admin", {
-          range: [SP_HOURS[0] ?? 6, SP_HOURS.at(-1) ?? 23],
+          min: SP_HOURS[0] ?? 6,
+          max: SP_HOURS.at(-1) ?? 23,
         }),
       ),
     ],
@@ -516,7 +515,8 @@ function checkOwn(field: SectionField, value: unknown): unknown {
       if (
         typeof value !== "number" ||
         !Number.isInteger(value) ||
-        (field.range && (value < field.range[0] || value > field.range[1]))
+        (field.min !== undefined && value < field.min) ||
+        (field.max !== undefined && value > field.max)
       )
         throw bad(SETTING_INVALID);
       return value;

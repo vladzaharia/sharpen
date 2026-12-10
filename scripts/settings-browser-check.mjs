@@ -81,6 +81,22 @@ try {
       put(stored, "team.gamesChannelId", CHANNELS[0].id);
       put(stored, "team.alertsChannelId", options.alerts ?? "");
       put(stored, "team.autoRollover", false);
+      // A section's own store, as the read carries it: values and the lines its store describes.
+      const own = {
+        "ice-times": {
+          area: "seattle",
+          channelId: CHANNELS[1].id,
+          dropInChannelId: "",
+          groups: ["stick-puck:female"],
+          postDay: 4,
+          postHour: 18,
+          receives: [
+            `Stick and Puck posts Thursday at 6 PM in <#${CHANNELS[1].id}>`,
+            "Drop in · No channel",
+          ],
+          postTimeLabel: "Post time (Pacific Time)",
+        },
+      };
       const enabled = [...modules];
       const writes = [];
       const behaviour = { fail: false, stale: null, delay: 0 };
@@ -191,6 +207,7 @@ try {
               access,
               actor,
               settings: stored,
+              own,
               enabledModules: enabled,
               channels: CHANNELS,
               csrf: "fixture-csrf",
@@ -234,7 +251,10 @@ try {
           const field = section.fields.find((item) => item.id === id);
           if (
             field.kind !== "messages" &&
-            !same(base, at(stored, field.path ?? id))
+            !same(
+              base,
+              field.path ? at(stored, field.path) : own[section.id]?.[id],
+            )
           )
             return route.fulfill({
               status: 409,
@@ -243,7 +263,9 @@ try {
         }
         for (const [id, value] of Object.entries(payload.values)) {
           const field = section.fields.find((item) => item.id === id);
-          if (field.kind !== "messages") put(stored, field.path ?? id, value);
+          if (field.kind === "messages") continue;
+          if (field.path) put(stored, field.path, value);
+          else own[section.id][id] = value;
         }
         return route.fulfill({ json: { saved: true } });
       });
@@ -450,6 +472,27 @@ try {
         ["settings-section", "equipment-pool"],
       );
       assert.equal(writes.at(-1).sourceGuildId, OTHER);
+
+      await open("/ice-times");
+      const ice = panel();
+      await ice.waitFor();
+      await shot("ice-times");
+      await layout("ice-times");
+      assert.equal(await save.count(), 1);
+      assert.equal(await save.isDisabled(), true);
+      await pick(ice, "Post time (Pacific Time)", "8 PM");
+      await pick(ice, "Post day", "Friday");
+      await ice.getByLabel("Drop in · Youth", { exact: true }).check();
+      saved = await written(() => save.click());
+      assert.equal(saved.section, "ice-times");
+      assert.deepEqual(saved.values, {
+        groups: ["stick-puck:female", "drop-in:youth"],
+        postDay: 5,
+        postHour: 20,
+      });
+      await page.getByText("Ice times saved.").waitFor();
+      await save.waitFor();
+      assert.equal(await save.isDisabled(), true);
 
       await open("/offers");
       const offers = panel();

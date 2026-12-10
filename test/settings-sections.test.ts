@@ -569,6 +569,40 @@ describe("a stale save", () => {
   });
 });
 
+describe("an Ice times save from the web", () => {
+  it("is read back as saved, in the same read that says what people receive", async () => {
+    await server(workshop());
+    const values = {
+      area: "seattle",
+      channelId,
+      groups: ["drop-in:youth", "stick-puck:female"],
+      postDay: 5,
+      postHour: 9,
+    };
+    expect(await web(workshop(), admin, "ice-times", values)).toBe("");
+    const read = await workshop().settingsRead(admin, guildId);
+    const own = (read as { own: Record<string, Record<string, unknown>> }).own[
+      "ice-times"
+    ];
+    expect(own).toMatchObject({ ...values, groups: expect.any(Array) });
+    expect([...((own?.groups ?? []) as string[])].sort()).toEqual(
+      [...values.groups].sort(),
+    );
+    expect(own?.receives).toEqual(expect.any(Array));
+    expect(own?.postTimeLabel).toEqual(expect.any(String));
+    // Clearing an optional field saves it as unset.
+    expect(await web(workshop(), admin, "ice-times", { channelId: "" })).toBe(
+      "",
+    );
+    const after = await workshop().settingsRead(admin, guildId);
+    expect(
+      (after as { own: Record<string, Record<string, unknown>> }).own[
+        "ice-times"
+      ]?.channelId,
+    ).toBeNull();
+  });
+});
+
 describe("a page save", () => {
   const across = { maxSlots: 8, announcementDaysBefore: 5, cyclesPerBlade: 7 };
   it("writes the fields of every group of the page in one request", async () => {

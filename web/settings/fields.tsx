@@ -3,11 +3,15 @@ import { type ReactNode, useState } from "react";
 import {
   FETCH_SCOPE_NAMES,
   FIELD_LABELS,
+  GROUP_NAMES,
+  hourName,
+  KIND_NAMES,
   ROLE_SLOT_COPY,
   ROLE_UNSET,
   SLOT_COPY,
   UNKNOWN_CHANNEL,
   UNKNOWN_ROLE,
+  WEEKDAY_NAMES,
 } from "../../src/copy";
 import {
   ROLE_REGISTRY,
@@ -19,6 +23,7 @@ import {
   type SectionField,
   valueAt,
 } from "../../src/core/sections";
+import { PACKS } from "../../src/stick-puck/packs";
 import type { GameSettings } from "../../src/team/settings";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
 import type { Choice } from "../client";
@@ -75,8 +80,12 @@ export const fieldLabel = (field: SectionField): string | undefined =>
 /** Words for the values of a `choice` field, by field. */
 const CHOICES: Record<string, Record<string, string>> = {
   fetchScope: FETCH_SCOPE_NAMES,
+  area: Object.fromEntries(
+    Object.entries(PACKS).map(([id, pack]) => [id, pack.name]),
+  ),
 };
 
+const UNKNOWN_CHOICE = "Unknown";
 const asText = (value: unknown) => (typeof value === "string" ? value : "");
 const asList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id) => typeof id === "string") : [];
@@ -275,6 +284,40 @@ function IntegerControl({
   );
 }
 
+/** An hour of the day, said as a time: the select lists the field's own range. */
+function HourControl({
+  field,
+  label,
+  draft,
+  onChange,
+  disabled,
+  error,
+}: ControlProps) {
+  const { min = 0, max = 23 } = field;
+  return (
+    <div className="stack">
+      <SelectField
+        label={label}
+        name={field.id}
+        value={String(draft ?? "")}
+        onValueChange={onChange}
+        options={Array.from({ length: max - min + 1 }, (_, i) => ({
+          value: String(min + i),
+          label: hourName(min + i),
+        }))}
+        required
+        disabled={disabled}
+      />
+      <Problem error={error} />
+    </div>
+  );
+}
+
+/** An integer field edited by something other than a number input, by field. */
+const INTEGER_CONTROLS: Record<string, (props: ControlProps) => ReactNode> = {
+  postHour: HourControl,
+};
+
 function BooleanControl({
   field,
   label,
@@ -413,7 +456,85 @@ function ChoiceControl({
           value,
           label: names[value] ?? value,
         }))}
-        required
+        required={!field.optional}
+        empty="None"
+        disabled={disabled}
+      />
+      <Problem error={error} />
+    </div>
+  );
+}
+
+/** A choice of a `choices` field in words: a group is named with the kind of session it belongs to. */
+export const choiceName = (value: string) => {
+  const [kind = "", group = ""] = value.split(":");
+  const words = GROUP_NAMES[group as keyof typeof GROUP_NAMES];
+  const place = KIND_NAMES[kind as keyof typeof KIND_NAMES];
+  return words && place ? `${place} · ${words}` : UNKNOWN_CHOICE;
+};
+
+/** Several of a list: a checkbox for each, in the field's order, named in words. */
+function ChoicesControl({
+  field,
+  label,
+  draft,
+  onChange,
+  disabled,
+  error,
+}: ControlProps) {
+  const chosen = asList(draft);
+  return (
+    <fieldset disabled={disabled} className="fieldset-plain">
+      <legend className="field-label">{label}</legend>
+      <div>
+        {(field.choices ?? []).map((value) => (
+          <label key={value} className="check-row">
+            <input
+              type="checkbox"
+              name={field.id}
+              value={value}
+              checked={chosen.includes(value)}
+              onChange={(event) =>
+                onChange(
+                  (field.choices ?? []).filter((item) =>
+                    item === value
+                      ? event.target.checked
+                      : chosen.includes(item),
+                  ),
+                )
+              }
+            />
+            {choiceName(value)}
+          </label>
+        ))}
+      </div>
+      <Problem error={error} />
+    </fieldset>
+  );
+}
+
+/** One of the days the field allows, by name, in its order. */
+function WeekdayControl({
+  field,
+  label,
+  draft,
+  onChange,
+  disabled,
+  error,
+}: ControlProps) {
+  return (
+    <div className="stack">
+      <SelectField
+        label={label}
+        name={field.id}
+        value={String(draft ?? "")}
+        onValueChange={onChange}
+        options={(field.days ?? []).map((day) => ({
+          value: String(day),
+          label: WEEKDAY_NAMES[day] ?? String(day),
+        }))}
+        required={!field.optional}
+        empty="None"
         disabled={disabled}
       />
       <Problem error={error} />
@@ -446,7 +567,8 @@ export const RENDERERS: Partial<Record<FieldKind, Renderer>> = {
   role: { Control: RoleControl, toDraft: asText },
   roles: { Control: RolesControl, toDraft: asList },
   integer: {
-    Control: IntegerControl,
+    Control: (props) =>
+      (INTEGER_CONTROLS[props.field.id] ?? IntegerControl)(props),
     toDraft: (stored) => String(stored ?? ""),
     toValue: (draft) => (draft === "" ? Number.NaN : Number(draft)),
   },
@@ -460,6 +582,16 @@ export const RENDERERS: Partial<Record<FieldKind, Renderer>> = {
     toDraft: asText,
   },
   choice: { Control: ChoiceControl, toDraft: asText, wide: true },
+  choices: {
+    Control: ChoicesControl,
+    toDraft: asList,
+    wide: true,
+  },
+  weekday: {
+    Control: WeekdayControl,
+    toDraft: (stored) => (typeof stored === "number" ? String(stored) : ""),
+    toValue: (draft) => (draft === "" ? null : Number(draft)),
+  },
   messages: {
     Control: MessagesControl,
     wide: true,
@@ -483,12 +615,15 @@ export const unrenderable = (fields: readonly SectionField[]) =>
 /** The stored value of a field in the settings read. */
 export function storedValue(
   field: SectionField,
-  settings: unknown,
+  source: { settings: unknown; own?: Record<string, Record<string, unknown>> },
+  sectionId: string,
   renderer: Renderer,
 ) {
   return renderer.stored
     ? renderer.stored(undefined)
-    : valueAt(settings, field.path ?? field.id);
+    : field.path
+      ? valueAt(source.settings, field.path)
+      : source.own?.[sectionId]?.[field.id];
 }
 export const draftOf = (stored: unknown, renderer: Renderer, env: FieldEnv) =>
   renderer.toDraft ? renderer.toDraft(stored, env) : stored;
@@ -507,7 +642,8 @@ export const isChanged = (
 ) => {
   if (draft === undefined) return false;
   const value = valueOfDraft(draft, renderer, env);
-  return field.kind === "messages"
-    ? Object.keys(value as object).length > 0
-    : !same(value, stored);
+  if (field.kind === "messages") return Object.keys(value as object).length > 0;
+  const canon = (item: unknown) =>
+    field.kind === "choices" && Array.isArray(item) ? [...item].sort() : item;
+  return !same(canon(value), canon(stored));
 };

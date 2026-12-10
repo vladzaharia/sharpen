@@ -11,6 +11,7 @@ import {
   SECTION_NAMES,
   SETTING_GROUP_NAMES,
   SETTINGS_SERVER,
+  UNKNOWN_CHANNEL,
 } from "../../src/copy";
 import { OFFERS_LIVE } from "../../src/core/offers";
 import {
@@ -27,7 +28,7 @@ import type { ManagerSettings } from "../client";
 import { SettingsReadContent } from "../dashboard";
 import { Empty, PageHeading, Panel } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
-import type { PageData } from "./data";
+import { ownOf, type PageData } from "./data";
 import { LeagueOffNotice, ServicePanel } from "./extras";
 import { ModuleSwitches } from "./modules";
 import { SettingsForm } from "./panel";
@@ -198,6 +199,25 @@ export function SettingsSection() {
   );
 }
 
+/** What a section's store says people receive, one line each, with Discord's channel mentions as names. */
+function Receives({ data, id }: { data: PageData; id: SectionId }) {
+  const lines = ownOf(data)[id]?.receives;
+  if (!Array.isArray(lines) || !lines.length) return null;
+  const named = (line: string) =>
+    line.replace(
+      /<#(\d+)>/g,
+      (_, channel: string) =>
+        `#${data.channels.find((item) => item.id === channel)?.name ?? UNKNOWN_CHANNEL}`,
+    );
+  return (
+    <div className="stack muted">
+      {lines.map((line) => (
+        <p key={String(line)}>{named(String(line))}</p>
+      ))}
+    </div>
+  );
+}
+
 function SectionPage({ data, id }: { data: PageData; id?: string }) {
   const section =
     isSectionId(id) && openSections(data).find((item) => item.id === id);
@@ -252,6 +272,8 @@ function SectionPage({ data, id }: { data: PageData; id?: string }) {
                 />
               ) : group === "teams" ? (
                 <LeagueOffNotice />
+              ) : group === groups.at(-1) ? (
+                <Receives data={data} id={section.id} />
               ) : undefined,
           }))}
         />

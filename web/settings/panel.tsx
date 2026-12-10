@@ -7,7 +7,7 @@ import { Button, ConfirmDialog, Failure, Form, toast } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import type { PageData } from "./data";
-import { envOf } from "./data";
+import { envOf, ownOf } from "./data";
 import { EquipmentPoolGroup, useEquipmentPool } from "./extras";
 import {
   draftOf,
@@ -17,6 +17,9 @@ import {
   storedValue,
   valueOfDraft,
 } from "./fields";
+
+/** A field a section's store labels itself (`SectionStore.describe`), by the line that carries the label. */
+const LABEL_LINES: Record<string, string> = { postHour: "postTimeLabel" };
 
 export type GroupView = {
   id: string;
@@ -65,9 +68,17 @@ export function SettingsForm({
     ...group,
     rows: group.fields.flatMap((field) => {
       const renderer = rendererOf(field);
-      const label = fieldLabel(field);
+      const said = LABEL_LINES[field.id]
+        ? ownOf(data)[section.id]?.[LABEL_LINES[field.id] ?? ""]
+        : undefined;
+      const label = typeof said === "string" ? said : fieldLabel(field);
       if (!renderer || !label) return [];
-      const stored = storedValue(field, data.settings, renderer);
+      const stored = storedValue(
+        field,
+        { settings: data.settings, own: ownOf(data) },
+        section.id,
+        renderer,
+      );
       const draft = Object.hasOwn(touched, field.id)
         ? touched[field.id]
         : draftOf(stored, renderer, env);
