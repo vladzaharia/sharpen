@@ -179,11 +179,11 @@ export const SLOT_COPY = {
     receives: "Season and schedule problems",
   },
   "stick-puck.schedule": {
-    label: "Stick and Puck",
+    label: "Stick and Puck channel",
     receives: "The weekly Stick and Puck post",
   },
   "stick-puck.dropIn": {
-    label: "Drop in",
+    label: "Drop in channel",
     receives: "The weekly Drop in post",
   },
 } as const;
@@ -295,6 +295,9 @@ export const GAME_ADDED = "Game added";
 export const GAME_SAVED = "Game saved";
 export const GAME_CANCEL_TELLS =
   "The card shows Cancelled and players who are In or Maybe get a message";
+
+/** How a message names a manager who acted for a player. */
+export const A_MANAGER = "a manager";
 
 /** Refusals for answering a game. */
 export const PLAYER_NAME_MAX = 60;
@@ -463,6 +466,7 @@ export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
+export const NO_AREA_NO_POSTS = "Nothing posts without an area";
 export const kindPosts = (
   kind: string,
   day: string,
@@ -569,3 +573,33 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+
+/** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
+export const PUBLISH_ANYWAY = "Publish anyway";
+export const PUBLISH_ANYWAY_ASK = "Publish anyway?";
+export const ANSWER_IN_ANYWAY = "In anyway";
+export const ANSWER_IN_ANYWAY_ASK = "Answer in anyway?";
+export const ISSUES_CHANGED = "Issues changed";
+export const APPLY_ANYWAY = "Move in anyway";
+
+/** One hard issue in words, for the name it concerns: "Lee is suspended · game 1 of 2". Soft issues have no line here. */
+export function issueWords(
+  issue: {
+    kind: string;
+    game?: number;
+    of?: number | null;
+    count?: number;
+    minimum?: number;
+  },
+  name: string,
+): string | null {
+  if (issue.kind === "suspended")
+    return `${name} is suspended · ${
+      issue.of == null
+        ? "until the league rules"
+        : `game ${issue.game ?? 1} of ${issue.of}`
+    }`;
+  if (issue.kind === "below-start")
+    return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
+  return null;
+}

@@ -317,7 +317,7 @@ describe("result post through the alarm", () => {
         at,
       );
       sql.exec(
-        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'done', 0)",
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:h3:summary', 'game-sheet', 0, 'done', 0)",
       );
     });
     discord();
@@ -399,7 +399,7 @@ describe("result post through the alarm", () => {
         goalsAgainst: "1",
       });
       sql.exec(
-        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'due', 0)",
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:h3:summary', 'game-sheet', 0, 'due', 0)",
       );
       planResultPosts(core, NOW);
     });
@@ -449,7 +449,7 @@ describe("result post timing", () => {
   it("waits up to three hours for the first sheet attempt", async () => {
     await inServer((core, sql) => {
       sql.exec(
-        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'due', 0)",
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:h3:summary', 'game-sheet', 0, 'due', 0)",
       );
       planResultPosts(core, NOW);
     });
@@ -459,7 +459,7 @@ describe("result post timing", () => {
   it("a failed first attempt ends the wait", async () => {
     await inServer((core, sql) => {
       sql.exec(
-        "INSERT INTO league_jobs (id, kind, due_at, state, attempts, last_error, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'due', 1, 'timeout', 0)",
+        "INSERT INTO league_jobs (id, kind, due_at, state, attempts, last_error, updated_at) VALUES ('game-sheet:g1:h3:summary', 'game-sheet', 0, 'due', 1, 'timeout', 0)",
       );
       planResultPosts(core, NOW);
     });
@@ -469,7 +469,7 @@ describe("result post timing", () => {
   it("goes out at once when the first attempt has ended, and once only", async () => {
     await inServer((core, sql) => {
       sql.exec(
-        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'due', 0)",
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:h3:summary', 'game-sheet', 0, 'due', 0)",
       );
       planResultPosts(core, NOW);
       sql.exec("UPDATE league_jobs SET state = 'done'");

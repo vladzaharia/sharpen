@@ -5,11 +5,12 @@ import type { Message } from "../protocol";
 import {
   type Answer,
   answerOf,
-  answersFor,
   heldAnswersFor,
+  shownAnswers,
 } from "./availability";
 import { GAME_SQL, lineupRowFor, teamMemberIds } from "./card";
 import {
+  type AnsweredBy,
   answeredForMessage,
   cancelledMessage,
   type DmGame,
@@ -18,6 +19,7 @@ import {
   type MovedLine,
   movedManyMessage,
   movedMessage,
+  movedUpMessage,
   nudgeMessage,
 } from "./dm-messages";
 import { placeLine } from "./place";
@@ -81,7 +83,7 @@ export function lastNudges(sql: Sql, gameId: string): Map<string, number> {
 /** The team's people a nudge can reach: no reply or Maybe, with a Discord account. */
 export function nudgeable(sql: Sql, gameId: string, teamId: string): string[] {
   const answered = new Map(
-    answersFor(sql, gameId).map((row) => [row.person_id, row.status]),
+    shownAnswers(sql, gameId).map((row) => [row.person_id, row.status]),
   );
   const accounts = new Set(
     sql
@@ -178,7 +180,7 @@ function recipients(
   only?: ReadonlySet<string>,
 ) {
   const answers = new Map(
-    answersFor(sql, game.id).map((row) => [row.person_id, row]),
+    shownAnswers(sql, game.id).map((row) => [row.person_id, row]),
   );
   return members(sql, game.team_id).flatMap((who) => {
     if (only && !only.has(who.personId)) return [];
@@ -394,7 +396,7 @@ function releaseChanges(core: Core, now: number) {
       HOLD,
     )
     .toArray()) {
-    const match = MOVED.exec(id) ?? CANCELLED.exec(id);
+    const match = MOVED.exec(id) ?? CANCELLED.exec(id) ?? MOVED_UP.exec(id);
     const game = match ? findGame(sql, match[1] ?? "") : undefined;
     let at = now;
     if (time && game) {
@@ -485,6 +487,7 @@ const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
 const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
 const GAME_DAY_EDIT = /^game:([^:]+):gdedit:(.+)$/;
 const ANSWERED_ID = /^game:([^:]+):answered:/;
+const MOVED_UP = /^game:([^:]+):movedup:(\d+):(.+)$/;
 
 /** `kv` key of the games one person's single Moved DM of an upload names, with the times as the upload wrote them. */
 export const movedManyKey = (noticeId: string) => `upload-moved:${noticeId}`;
@@ -613,6 +616,8 @@ export function noticeReady(
 ): "send" | "drop" {
   const changed = changeReady(core, noticeId, nowMs);
   if (changed) return changed;
+  const up = MOVED_UP.exec(noticeId);
+  if (up) return movedUpReady(core, noticeId, up, nowMs);
   const lineup = LINEUP_ID.exec(noticeId);
   if (lineup) return lineupReady(core, lineup, nowMs);
   const answered = ANSWERED_ID.exec(noticeId);
@@ -641,7 +646,7 @@ export function noticeReady(
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";
   const mine =
-    answersFor(sql, game.id).find((row) => row.person_id === who.personId) ??
+    shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??
     null;
   if (!wants(kind, mine?.status)) return "drop";
   if (!LEVELS[kind].includes(reminderLevel(sql, who.personId))) return "drop";
@@ -847,6 +852,53 @@ export function queueMoved(sql: Sql, gameId: string, reask: boolean): number {
   return to.length;
 }
 
+/**
+ * The Moved up DM (queued by the waitlist) goes only while the game is on, to a team member whose
+ * DMs are open and whose level hears of changes, and who still plays from that move.
+ */
+function movedUpReady(
+  core: Core,
+  noticeId: string,
+  match: RegExpExecArray,
+  nowMs: number,
+): "send" | "drop" {
+  const [, gameId = "", at, discordId = ""] = match;
+  const sql = core.storage.sql;
+  const game = findGame(sql, gameId);
+  const guildId = guildOf(core);
+  if (
+    !game ||
+    !guildId ||
+    !live(game, Math.floor(nowMs / 1000)) ||
+    !gameSeasonStarted(sql, game.id)
+  )
+    return "drop";
+  const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
+  const mine = who ? answerOf(sql, game.id, who.personId) : null;
+  if (
+    !who ||
+    blocked(sql, discordId) ||
+    !CHANGE_LEVELS.includes(reminderLevel(sql, who.personId)) ||
+    mine?.status !== "in" ||
+    mine.wait_seq !== null ||
+    mine.moved_up_at !== Number(at)
+  )
+    return "drop";
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(
+      movedUpMessage(
+        game,
+        guildId,
+        cardUrl(core, guildId, game.id),
+        publishedSpot(sql, game.id, who.personId),
+      ),
+    ),
+    noticeId,
+  );
+  return "send";
+}
+
 /** Queues the Cancelled DM, one per player and cancellation (the id holds the game's revision). */
 export function queueCancelled(sql: Sql, gameId: string): number {
   const game = findGame(sql, gameId);
@@ -872,7 +924,7 @@ export function queueAnsweredFor(
   gameId: string,
   personId: string,
   status: Answer,
-  by: { name: string; rank: "captain" | "alternate" },
+  by: AnsweredBy,
   now: number,
 ): boolean {
   const sql = core.storage.sql;
@@ -1002,7 +1054,7 @@ function gameDayEditReady(
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";
   const mine =
-    answersFor(sql, game.id).find((row) => row.person_id === who.personId) ??
+    shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??
     null;
   const noticeId = gameDayEditId(gameId, discordId);
   core.storage.kv.put(`gdplace:${noticeId}`, place);

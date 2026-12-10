@@ -1,12 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
 });
 
 import { JerseyNumber } from "../web/player";
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("JerseyNumber", () => {
   it("shows the number exactly as stored", () => {

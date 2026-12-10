@@ -1,9 +1,20 @@
 import { SCRATCH as SCRATCH_WORD } from "../copy";
 import { InputError } from "../errors";
-import { registeredAnswers, registeredFor } from "./availability";
+import {
+  heldAnswersFor,
+  registeredAnswers,
+  registeredFor,
+} from "./availability";
+import {
+  checkPublish,
+  type PublishGate,
+  recordPublish,
+  suspendedAmong,
+} from "./eligibility";
 import { buildLineup, type LineupPlayer, type Position } from "./lineup";
 import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
+import { benchCount, type Seat, seatIn } from "./waitlist";
 
 /**
  * The lineup store (design 9.3): one roster per game, built by `buildLineup` from the people In and
@@ -239,13 +250,23 @@ const ranksOf = (sql: Sql, personId: string, teamId: string) =>
   lineupRanks(sql, personId, teamId);
 
 /** The people In, earliest answer first, with their ranked positions. */
-const pool = (sql: Sql, gameId: string, teamId: string): LineupPlayer[] =>
-  registeredAnswers(sql, gameId).map((row) => ({
-    personId: row.person_id,
-    ranks: ranksOf(sql, row.person_id, teamId),
-    answeredAt: row.first_set_at,
-    debt: 0,
-  }));
+const pool = (sql: Sql, gameId: string, teamId: string): LineupPlayer[] => {
+  const answers = registeredAnswers(sql, gameId);
+  // A player suspended for the game is not offered a place; a Captain can still place them by hand (18.7).
+  const out = suspendedAmong(
+    sql,
+    gameId,
+    answers.map((row) => row.person_id),
+  );
+  return answers
+    .filter((row) => !out.has(row.person_id))
+    .map((row) => ({
+      personId: row.person_id,
+      ranks: ranksOf(sql, row.person_id, teamId),
+      answeredAt: row.first_set_at,
+      debt: 0,
+    }));
+};
 
 const template = (sql: Sql, teamId: string) => {
   const settings = gameSettings(sql, teamId);
@@ -277,7 +298,8 @@ const inputHash = (
 function generate(sql: Sql, game: Game, current: RosterSlot[]) {
   const players = pool(sql, game.id, game.team_id);
   const shape = template(sql, game.team_id);
-  const inIds = new Set(players.map((p) => p.personId));
+  // Everyone In, suspended or not: a Captain's hand placement of a suspended player stays (18.7).
+  const inIds = new Set(registeredFor(sql, game.id));
   const kept: RosterSlot[] = [];
   const held = new Set(
     current.flatMap((s) => (s.locked && s.personId ? [s.personId] : [])),
@@ -850,6 +872,7 @@ export function publishRoster(
   by: string,
   revision: number,
   now: number,
+  gate: PublishGate = {},
 ): PublishResult {
   const roster = required(sql, gameId);
   const snapshot = filled(roster.slots);
@@ -873,6 +896,8 @@ export function publishRoster(
   }
   checkRevision(sql, roster, revision);
   if (!snapshot.length) throw new InputError("Nobody is In yet");
+  // A real write follows: with a hard issue it needs the caller's acknowledgement of exactly these issues (18.7).
+  const hard = checkPublish(sql, gameId, gate);
   // A place left after the last publish and still open stays a late out: publishing does not fill it.
   const told = new Set([
     ...(roster.publishedSlots ?? []).map((s) => s.personId),
@@ -904,6 +929,7 @@ export function publishRoster(
     ),
     gameId,
   );
+  recordPublish(sql, gameId, by, hard, now);
   return {
     roster: readRoster(sql, gameId) as Roster,
     changed: true,
@@ -1016,6 +1042,7 @@ export function publishFill(
   slot: string,
   personId: string,
   now: number,
+  gate: PublishGate = {},
 ): PublishResult {
   const roster = required(sql, gameId);
   checkRevision(sql, roster, revision);
@@ -1030,6 +1057,8 @@ export function publishFill(
     !["spare", "unplaced"].includes(slotKind(from.slot))
   )
     throw new InputError(changedBy(sql, roster));
+  // The filling player's hard issues go through the publish gate; a fill adds nothing the others did not face.
+  const hard = checkPublish(sql, gameId, gate, personId);
   const after = moveSlot(sql, gameId, by, from.slot, slot, revision, now);
   const json = sql
     .exec<{ published_slots: string }>(
@@ -1058,6 +1087,7 @@ export function publishFill(
     text,
     gameId,
   );
+  recordPublish(sql, gameId, by, hard, now, true);
   return {
     roster: readRoster(sql, gameId) as Roster,
     changed: true,
@@ -1066,37 +1096,142 @@ export function publishFill(
   };
 }
 
-/** More people dressed than the team's maximum (D11): how many too many, and who to scratch (subs first, then the latest answers). */
+/**
+ * A player who moved up from the waitlist after the lineup came out: a Spare at once, and only that
+ * row published (as `publishFill` publishes one change). False when no lineup is out.
+ */
+export function publishSpare(
+  sql: Sql,
+  gameId: string,
+  personId: string,
+  now: number,
+): boolean {
+  if (!hasRosters(sql)) return false;
+  const roster = readRoster(sql, gameId);
+  if (roster?.state !== "published") return false;
+  if (roster.slots.some((s) => s.personId === personId)) return true;
+  const used = new Set(roster.slots.map((s) => s.slot));
+  let n = 0;
+  let name: string;
+  do name = `S${++n}`;
+  while (used.has(name));
+  save(
+    sql,
+    roster,
+    [
+      ...roster.slots,
+      {
+        slot: name,
+        personId,
+        position: "X",
+        line: 0,
+        rankUsed: null,
+        source: "auto",
+        locked: false,
+        vacatedBy: null,
+      },
+    ],
+    null,
+    now,
+  );
+  const json = sql
+    .exec<{ published_slots: string }>(
+      "SELECT published_slots FROM rosters WHERE game_id = ?",
+      gameId,
+    )
+    .one().published_slots;
+  const next: Stored[] = [
+    ...stored(json).filter((s) => s.personId !== personId),
+    { slot: name, personId, rankUsed: null },
+  ].sort(
+    (a, b) =>
+      Number(a.personId === null) - Number(b.personId === null) ||
+      slotOrder(a.slot, b.slot),
+  );
+  sql.exec(
+    "UPDATE rosters SET published_slots = ?, publishes = publishes + 1 WHERE game_id = ?",
+    JSON.stringify(next),
+    gameId,
+  );
+  return true;
+}
+
+/**
+ * More players dressed than a seat's maximum (after a Move in or a lowered maximum): how many too
+ * many, the maximums they pass, and who to scratch per seat (subs first, then the latest answers).
+ * Both counts come from the same dressed slots, so N too many always comes with N suggestions.
+ */
 export function overMaximum(
   sql: Sql,
   roster: Roster,
 ): { limit: number; over: number; suggested: string[] } | null {
   const game = findGame(sql, roster.gameId);
-  const limit = gameSettings(sql, game.team_id).max_dressed;
+  const bench = benchCount(sql, roster.gameId);
+  // Everyone holding a seat, as `benchCount` counts them: a reconfirming player keeps theirs; a waiting or suspended player holds none, so they never count toward the maximum.
+  const holding = heldAnswersFor(sql, roster.gameId).filter(
+    (row) => row.status === "in" && row.wait_seq === null,
+  );
+  const suspended = suspendedAmong(
+    sql,
+    roster.gameId,
+    holding.map((row) => row.person_id),
+  );
+  const answers = new Map(
+    holding
+      .filter((row) => !suspended.has(row.person_id))
+      .map((row) => [row.person_id, row]),
+  );
+  const seat = (personId: string) =>
+    seatIn(sql, game, personId, answers.get(personId)?.guest === 1);
+  const sub = (s: RosterSlot) =>
+    answers.get(s.personId as string)?.guest ? 0 : 1;
+  const answered = (s: RosterSlot) =>
+    answers.get(s.personId as string)?.first_set_at ?? 0;
+  const scratchFirst = (a: RosterSlot, b: RosterSlot) =>
+    sub(a) - sub(b) || answered(b) - answered(a) || slotOrder(b.slot, a.slot);
   const dressed = roster.slots.filter(
     (s) => s.personId && slotKind(s.slot) !== "scratch",
   );
-  if (limit === null || dressed.length <= limit) return null;
-  const over = dressed.length - limit;
-  const answers = new Map(
-    registeredAnswers(sql, roster.gameId).map((row) => [row.person_id, row]),
-  );
-  const answered = new Map(
-    [...answers].map(([id, row]) => [id, row.first_set_at]),
-  );
-  const sub = (s: RosterSlot) =>
-    answers.get(s.personId as string)?.guest ? 0 : 1;
-  const suggested = [...dressed]
-    .sort(
-      (a, b) =>
-        sub(a) - sub(b) ||
-        (answered.get(b.personId as string) ?? 0) -
-          (answered.get(a.personId as string) ?? 0) ||
-        slotOrder(b.slot, a.slot),
-    )
-    .slice(0, over)
-    .map((s) => s.slot);
-  return { limit, over, suggested };
+  // Until the old Maximum is converted, a team with only that one counts everyone dressed against it.
+  const old =
+    bench.skaters.max === null && bench.goalies.max === null
+      ? gameSettings(sql, game.team_id).max_dressed
+      : null;
+  if (old !== null) {
+    if (dressed.length <= old) return null;
+    const over = dressed.length - old;
+    const suggested = [...dressed]
+      .sort(scratchFirst)
+      .slice(0, over)
+      .map((s) => s.slot);
+    return { limit: old, over, suggested };
+  }
+  let limit = 0;
+  let over = 0;
+  const suggested: string[] = [];
+  for (const [kind, key] of [
+    ["goalie", "goalies"],
+    ["skater", "skaters"],
+  ] as [Seat, "goalies" | "skaters"][]) {
+    const max = bench[key].max;
+    if (max === null) continue;
+    const seatedHere = dressed.filter(
+      (s) =>
+        answers.has(s.personId as string) &&
+        seat(s.personId as string) === kind,
+    );
+    const extra = seatedHere.length - max;
+    if (extra <= 0) continue;
+    limit += max;
+    over += extra;
+    suggested.push(
+      ...seatedHere
+        .sort(scratchFirst)
+        .slice(0, extra)
+        .map((s) => s.slot),
+    );
+  }
+  return over ? { limit, over, suggested } : null;
 }
 
 /** Scratches the players in the given slots (Apply, or the ones a Captain or Alternate chose), one revision at a time. */

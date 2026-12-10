@@ -3,15 +3,18 @@ import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import { alertById, claimAlert, lateAction, offerToken } from "./alerts";
 import { ANSWERS, type Answer, answer, answerOf } from "./availability";
+import { IssuesError } from "./eligibility";
 import {
   answerRowView,
   type GamedayCaller,
   GamedayRefusal,
+  gamedayAccess,
   type OpResult,
   opGame,
   personNameOf,
   revisionOf,
 } from "./gameday";
+import { issuesDetail } from "./issues-view";
 import { publishLineup } from "./manage-discord";
 import { queueAnsweredFor } from "./nudges";
 import { cardPostId } from "./posts";
@@ -55,6 +58,21 @@ export type LineupCaller = GamedayCaller & {
 type Sql = Core["storage"]["sql"];
 const bad = (message = "This request is out of date.") =>
   new GamedayRefusal(message, "bad-input");
+
+/** What the caller was shown and confirmed: `anyway` with the hash of the issues it was shown, or nothing. */
+const acknowledgedOf = (payload: Record<string, unknown>) =>
+  payload.anyway === true && typeof payload.hash === "string"
+    ? payload.hash
+    : null;
+
+/** A refused gate, with the issues, their words and the hash to send back (a client shows them and resends with `anyway`). */
+const gateRefusal = (sql: Sql, error: IssuesError) =>
+  new GamedayRefusal(
+    error.message,
+    "issues",
+    error.field,
+    issuesDetail(sql, error),
+  );
 
 /** A game still open to lineup work: on, and not yet started (a started game's lineup is fixed). */
 function openGame(caller: LineupCaller, now: number, payload: object) {
@@ -208,6 +226,7 @@ function publishOp(
       caller.personId,
       at.roster.revision,
       now,
+      { acknowledged: acknowledgedOf(payload) },
     );
     const next = readRoster(sql, game.id) as Roster;
     return {
@@ -217,6 +236,7 @@ function publishOp(
       revision: revisionOf(sql, game.id),
     };
   } catch (error) {
+    if (error instanceof IssuesError) throw gateRefusal(sql, error);
     if (error instanceof InputError) throw bad(error.message);
     throw error;
   }
@@ -250,6 +270,7 @@ function answerForOp(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const game = openGame(caller, now, payload);
+  const access = gamedayAccess(sql, caller, game.team_id);
   const personId = text(payload.personId);
   const status = payload.status as Answer;
   if (!ANSWERS.includes(status)) throw bad("Choose In, Maybe or Out.");
@@ -280,13 +301,25 @@ function answerForOp(
         personId: caller.personId,
         rank: caller.rank,
         onTeam: caller.onTeam,
+        actingManager: access === "manager",
       },
       now,
-      { gameId: game.id, personId, status },
+      {
+        gameId: game.id,
+        personId,
+        status,
+        ...(payload.anyway === true
+          ? { anyway: true, hash: String(payload.hash ?? "") }
+          : {}),
+      },
     );
     if (result.changed) {
       const rank =
-        caller.rank(game.team_id) === "captain" ? "captain" : "alternate";
+        access === "manager"
+          ? "manager"
+          : access === "captain"
+            ? "captain"
+            : "alternate";
       queueAnsweredFor(
         caller.core,
         game.id,
@@ -307,6 +340,7 @@ function answerForOp(
       revision: revisionOf(sql, game.id),
     };
   } catch (error) {
+    if (error instanceof IssuesError) throw gateRefusal(sql, error);
     if (error instanceof InputError) {
       if (error.message === ANSWERS_CLOSED)
         throw new GamedayRefusal("The game has started.", "game-closed");
@@ -378,6 +412,7 @@ function alertOp(
       now,
       String(action).slice("alert-".length),
       token,
+      { acknowledged: acknowledgedOf(payload) },
     );
     if (outcome.kind === "started")
       throw new GamedayRefusal("The game has started.", "game-closed");
@@ -404,6 +439,7 @@ function alertOp(
       revision: revisionOf(sql, game.id),
     };
   } catch (error) {
+    if (error instanceof IssuesError) throw gateRefusal(sql, error);
     if (error instanceof InputError && !(error instanceof GamedayRefusal))
       throw bad(error.message);
     throw error;

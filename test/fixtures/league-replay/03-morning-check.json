@@ -84,26 +84,6 @@
       "requested_by": null
     },
     {
-      "id": "results:game-53470#1:1893629700:t1",
-      "team_id": "t1",
-      "kind": "results",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "step": "ticker",
-        "gameId": "game-53470#1"
-      },
-      "due_at": 1893631500,
-      "cls": 5,
-      "state": "due",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
       "id": "roster:t1:2132:1893528000",
       "team_id": "t1",
       "kind": "roster",
@@ -140,42 +120,6 @@
       "requested_by": null
     },
     {
-      "id": "schedule-check:t1:2132:d2030-01-02",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893592800,
-      "cls": 5,
-      "state": "done",
-      "request_key": "khl:schedule:2132:9939",
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
-      "id": "schedule-check:t1:2132:d2030-01-03",
-      "team_id": "t1",
-      "kind": "schedule-check",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939"
-      },
-      "due_at": 1893679200,
-      "cls": 5,
-      "state": "due",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": null,
-      "requested_by": null
-    },
-    {
       "id": "schedule-check:t1:2132:pre:game-53470#1:1893625200",
       "team_id": "t1",
       "kind": "schedule-check",
@@ -186,6 +130,24 @@
         "leagueTeamRef": "9939"
       },
       "due_at": 1893603600,
+      "cls": 5,
+      "state": "due",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": null,
+      "requested_by": null
+    },
+    {
+      "id": "schedule-check:t1:2132:w2030-01-07",
+      "team_id": "t1",
+      "kind": "schedule-check",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1894024800,
       "cls": 5,
       "state": "due",
       "request_key": null,
@@ -309,7 +271,7 @@
         "pageNumber": 2,
         "round": "d2030-01-02"
       },
-      "due_at": 1893592810,
+      "due_at": 1893592800,
       "cls": 5,
       "state": "done",
       "request_key": null,
@@ -391,7 +353,7 @@
       "disallowed": [],
       "day": "2030-01-02"
     },
-    "league-reserve": "2030-01-02:2"
+    "league-reserve": "2030-01-02:1"
   },
   "domain": {
     "teams": [
@@ -454,7 +416,7 @@
         "division": "",
         "logo_file": "McPucks24.png",
         "logo_hash": "1d2300c102503adaa1c661ea39d10f9c84ebc8b6a2775e6da982ee8e5d75d647",
-        "seen_at": 1893592800,
+        "seen_at": 1893528060,
         "division_number": null,
         "division_number_by": null
       }
@@ -845,30 +807,21 @@
       },
       {
         "id": 16,
-        "job_id": "schedule-check:t1:2132:d2030-01-02",
-        "team_id": "t1",
-        "kind": "schedule-check",
-        "outcome": "applied",
-        "detail": "{\"season\":\"2132\",\"complete\":true,\"inserted\":0,\"changed\":0,\"adopted\":0,\"held\":0,\"warnings\":0}",
-        "at": 1893592800
-      },
-      {
-        "id": 17,
         "job_id": "suspensions:khl:9941:d2030-01-02:p1",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":1,\"rows\":25,\"stop\":null}",
-        "at": 1893592810
+        "at": 1893592800
       },
       {
-        "id": 18,
+        "id": 17,
         "job_id": "suspensions:khl:9941:d2030-01-02:p2",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":2,\"rows\":3,\"stop\":\"short\"}",
-        "at": 1893592860
+        "at": 1893592810
       }
     ],
     "logo_images": []
@@ -880,7 +833,7 @@
   ],
   "feed": {
     "kv": {
-      "lastSent": 1893592860100,
+      "lastSent": 1893592810000,
       "robots": {
         "text": "User-agent: *\nAllow: /\n",
         "readAt": 1893528000100,
@@ -942,8 +895,8 @@
         "last_modified": null,
         "body_bytes": 715,
         "body_hash": "8cf7bc010d2515b83f669e6d652b26ce46832f4ba654e5798cf74a4989bb4ffe",
-        "fetched_at": 1893592800000,
-        "expires_at": 1893596400000
+        "fetched_at": 1893528010100,
+        "expires_at": 1893531610100
       },
       {
         "key": "khl:scoresheet:56740",
@@ -975,8 +928,8 @@
         "last_modified": null,
         "body_bytes": 34179,
         "body_hash": "fb0c59fc3694f7c050bb78a0436f1a2d781a11bf84e37c61860282a6362fae2e",
-        "fetched_at": 1893592810000,
-        "expires_at": 1893596410000
+        "fetched_at": 1893592800000,
+        "expires_at": 1893596400000
       },
       {
         "key": "khl:suspensions:2",
@@ -986,8 +939,8 @@
         "last_modified": null,
         "body_bytes": 21423,
         "body_hash": "57bfb692f33f2248e4a7b0211d49097dabf4b40ab8124eb7e2262d9f7aac0c91",
-        "fetched_at": 1893592860100,
-        "expires_at": 1893596460100
+        "fetched_at": 1893592810000,
+        "expires_at": 1893596410000
       },
       {
         "key": "khl:team-stats:56740",
@@ -1050,12 +1003,6 @@
         "guild_id": "100000000000000002",
         "cls": 1,
         "count": 1
-      },
-      {
-        "day": "2030-01-02",
-        "guild_id": "100000000000000002",
-        "cls": 5,
-        "count": 1
       }
     ],
     "reserves": [
@@ -1067,14 +1014,14 @@
       {
         "day": "2030-01-02",
         "guild_id": "100000000000000002",
-        "count": 2
+        "count": 1
       }
     ],
     "servers": [
       {
         "guild_id": "100000000000000002",
         "scope": "full",
-        "served_at": 1893592800000
+        "served_at": 1893571200000
       }
     ],
     "delivered": [
@@ -1091,23 +1038,11 @@
         }
       },
       {
-        "jobId": "schedule-check:t1:2132:d2030-01-02",
-        "response": {
-          "key": "khl:schedule:2132:9939",
-          "status": 200,
-          "fetchedAt": 1893592800000,
-          "fromCache": false,
-          "body": {
-            "chars": 715
-          }
-        }
-      },
-      {
         "jobId": "suspensions:khl:9941:d2030-01-02:p1",
         "response": {
           "key": "khl:suspensions:1",
           "status": 200,
-          "fetchedAt": 1893592810000,
+          "fetchedAt": 1893592800000,
           "fromCache": false,
           "body": {
             "chars": 34179
@@ -1119,7 +1054,7 @@
         "response": {
           "key": "khl:suspensions:2",
           "status": 200,
-          "fetchedAt": 1893592860100,
+          "fetchedAt": 1893592810000,
           "fromCache": false,
           "body": {
             "chars": 21423
@@ -1130,7 +1065,6 @@
     "robots": 1,
     "fetched": [
       "/hockey/images/teamlogos100/Orcas-Logo.png",
-      "/hlm/schedule_export.asp?season=2132&team=9939",
       "/suspensions/?page=1",
       "/suspensions/?page=2"
     ],
