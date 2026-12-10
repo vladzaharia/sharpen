@@ -114,7 +114,7 @@ function Roster({ event }: { event: EventRoster }) {
             </Link>
           ))}
         <Link
-          className="button button--quiet"
+          className="button button--quiet event-actions"
           to="/sessions"
           search={scopedSearch(search, guild, { session: event.id })}
         >
