@@ -26,7 +26,7 @@ import type {
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { rinkCompanies, rinkWake, syncRinks } from "../src/team/rink/link";
-import { guildId, namespace, userId, workshop } from "./helpers";
+import { guildId, namespace, sessionCookie, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
@@ -692,7 +692,12 @@ describe("the dashboard row over HTTP", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+    const cookie = sessionCookie(
+      await signCookie(
+        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+        "test-session-secret-at-least-32-characters",
+      ),
+    );
     const get = () =>
       SELF.fetch(
         `https://sharpen.example/api/team/rink?guild=${guildId}&team=t1`,
@@ -704,6 +709,7 @@ describe("the dashboard row over HTTP", () => {
         headers: {
           Cookie: cookie,
           Origin: "https://sharpen.example",
+          "Sec-Fetch-Site": "same-origin",
           "Content-Type": "application/json",
           "X-CSRF-Token": csrf,
         },
