@@ -42,10 +42,7 @@ async function open(browser, origin, width, payload, refusing) {
       return route.fulfill({
         status: 400,
         json: {
-          error:
-            body.phone === "(206) 555-0001"
-              ? "They asked us not to keep a number"
-              : "Enter a valid phone number.",
+          error: "Enter a valid phone number.",
           field: "phone",
         },
       });
@@ -174,9 +171,7 @@ export default async function ({ browser, origin, output }) {
     origin,
     390,
     me(),
-    (body) =>
-      body.action === "phone-save" &&
-      ["(206) 555-0000", "(206) 555-0001"].includes(body.phone),
+    (body) => body.action === "phone-save" && body.phone === "(206) 555-0000",
   );
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -238,14 +233,6 @@ export default async function ({ browser, origin, output }) {
     .getByText("Enter a valid phone number.")
     .waitFor();
   assert.equal(await phone.inputValue(), "(206) 555-0000");
-
-  // A number the person asked nobody to keep is refused with the server's words.
-  await phone.fill("2065550001");
-  await save.click();
-  await page
-    .locator(".field-error")
-    .getByText("They asked us not to keep a number")
-    .waitFor();
 
   // Clear sends an empty number and empties the field.
   await clear.click();

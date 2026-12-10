@@ -8,6 +8,7 @@ import {
   ThumbnailBuilder,
 } from "@discordjs/builders";
 import { OPEN_SHARPEN } from "./copy";
+import { APPS } from "./core/apps";
 import {
   componentEmoji,
   type EmojiName,
@@ -67,10 +68,12 @@ function playerLink(path: string, guildId = web.guildId) {
     .setURL(webUrl(path, guildId))
     .toJSON();
 }
+// Read when a link is built: the registry and this file import each other.
+const playerRoute = () => APPS.find((app) => app.id === "player")?.route ?? "";
 export const playerProfileLink = (guildId?: string) =>
-  playerLink("/apps/player/profile", guildId);
+  playerLink(`${playerRoute()}/profile`, guildId);
 export const playerGameLink = (gameId: string, guildId?: string) =>
-  playerLink(`/apps/player/games/${encodeURIComponent(gameId)}`, guildId);
+  playerLink(`${playerRoute()}/games/${encodeURIComponent(gameId)}`, guildId);
 declare global {
   // Set only by the test setup, which sees every message a builder returns, also inside a Durable Object.
   var __messageBuilt: ((message: Message) => void) | undefined;

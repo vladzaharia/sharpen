@@ -105,7 +105,7 @@ export const addGameButton = (teamId: string) =>
   gameButton(teamId, "add", "Add game");
 
 /** The private reply after an answer (design 8.6): what was recorded, and the controls that follow from it. */
-function confirmation(
+export function confirmation(
   sql: Sql,
   game: CardGame,
   personId: string,
@@ -172,15 +172,22 @@ function confirmation(
     );
   // The player who holds a duty for this game can hand it on; the version they were shown rides in the id.
   const held = status === "in" ? dutiesOf(sql, game.id, personId) : [];
+  const hand: MessageRows[number]["components"] = [];
   for (const duty of held)
-    row.push(
+    hand.push(
       gameButton(
         game.id,
         `cant-do-it:${duty}.${dutyVersion(sql, game.id, duty)}`,
-        held.length > 1 ? `Can't do ${DUTY_NAMES[duty]}` : "Can't do it",
+        held.length > 1
+          ? `Can't do ${DUTY_NAMES[duty].toLowerCase()}`
+          : "Can't do it",
       ),
     );
-  if (manage) row.push(gameButton(game.id, "manage", "Manage game"));
+  if (manage) hand.push(gameButton(game.id, "manage", "Manage game"));
+  // Discord allows five buttons to a row: the answer controls stay together, then duties and Manage.
+  const rows: MessageRows = [{ type: 1, components: row }];
+  for (let at = 0; at < hand.length; at += 5)
+    rows.push({ type: 1, components: hand.slice(at, at + 5) });
   const open = playerGameLink(game.id, guildId);
   // Green is for what was done for the team; leaving is neutral.
   return privateMessage(
@@ -188,7 +195,7 @@ function confirmation(
       `${textEmoji(emoji)} ${title}`,
       lines,
       [
-        { type: 1, components: row },
+        ...rows,
         ...(open ? [{ type: 1, components: [open] }] : []),
       ] as MessageRows,
       [],
