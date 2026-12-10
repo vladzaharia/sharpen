@@ -1,0 +1,347 @@
+import { runInDurableObject } from "cloudflare:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Core } from "../src/core/module";
+import { setModule } from "../src/core/module-registry";
+import { InputError } from "../src/errors";
+import { arenaOptions, offeredKeys } from "../src/stick-puck/going";
+import { iceTimes } from "../src/stick-puck/ice-times";
+import { stickPuckModule } from "../src/stick-puck/module";
+import { SEATTLE } from "../src/stick-puck/packs";
+import { arenaWeekOf } from "../src/stick-puck/posts";
+import { saveSpSettings } from "../src/stick-puck/settings";
+import {
+  type GroupKey,
+  type Session,
+  type SessionKind,
+  sessionKey,
+} from "../src/stick-puck/types";
+import { admin, verifyStored, workshop } from "./helpers";
+import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
+import { swapModule } from "./team-stub";
+
+const WEEK = "2026-12-14";
+const NEXT = "2026-12-21";
+const SP_CHANNEL = "100000000000000777";
+const DI_CHANNEL = "100000000000000778";
+const MAYA = "100000000000000501";
+const THEO = "100000000000000502";
+const RINKS = SEATTLE.rinks.map((r) => r.id);
+/** Monday 7:00 AM in Seattle. */
+const MONDAY_MORNING = Date.parse("2026-12-14T15:00:00Z");
+const LOADED = Date.parse("2026-12-14T12:00:00Z");
+
+const inCore = <T>(run: (core: Core) => T) =>
+  runInDurableObject(workshop(), (_instance, state) =>
+    run({ storage: state.storage }),
+  );
+const sessions = (rinkId: string): Session[] => [
+  ...arenaWeek(rinkId, 0).sessions,
+  ...dropInWeek(rinkId, 0).sessions,
+];
+type Stored = {
+  monday?: string;
+  sessions?: Session[];
+  fetchedAt?: number | null;
+  stale?: boolean;
+  kinds?: SessionKind[];
+};
+let stamp = 0;
+const store = (
+  { monday = WEEK, fetchedAt = LOADED, stale = false, ...rest }: Stored = {},
+  rinks = RINKS,
+) =>
+  inCore((core) => {
+    stamp += 1;
+    const list = rest.sessions ?? rinks.flatMap(sessions);
+    const snapshot = {
+      from: monday,
+      sessions: monday === WEEK ? list : [],
+      version: `${monday}:${stamp}`,
+      rinks: rinks.flatMap((id) =>
+        (rest.kinds ?? ["stick-puck", "drop-in"]).map((kind) => ({
+          id,
+          kind,
+          fetchedAt,
+          stale,
+        })),
+      ),
+    };
+    core.storage.sql.exec(
+      "INSERT OR REPLACE INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, ?)",
+      monday,
+      JSON.stringify(snapshot),
+      snapshot.version,
+      fetchedAt ?? 0,
+    );
+  });
+const configure = async (patch: Parameters<typeof saveSpSettings>[1] = {}) => {
+  await runInDurableObject(workshop(), (_instance, state) => {
+    saveSpSettings(
+      state.storage.sql,
+      {
+        area: "seattle",
+        channelId: SP_CHANNEL,
+        dropInChannelId: DI_CHANNEL,
+        ...patch,
+      },
+      admin.id,
+      Date.now(),
+    );
+  });
+  await verifyStored();
+};
+const going = (key: string, user: string, at: number) =>
+  inCore((core) =>
+    core.storage.sql.exec(
+      "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle', ?, 'kraken', ?, ?, ?)",
+      WEEK,
+      key,
+      user,
+      at,
+    ),
+  );
+const read = (
+  query: Partial<Parameters<typeof iceTimes>[1]> = {},
+  now = MONDAY_MORNING,
+) =>
+  inCore((core) =>
+    iceTimes(
+      core,
+      { from: WEEK, to: "2026-12-20", userId: MAYA, ...query },
+      now,
+    ),
+  );
+const kraken = (result: Awaited<ReturnType<typeof read>>) =>
+  result.arenas.find((a) => a.rinkId === "kraken");
+
+let restore = () => {};
+beforeAll(() => {
+  restore = swapModule(stickPuckModule);
+});
+afterAll(() => restore());
+beforeEach(async () => {
+  vi.setSystemTime(MONDAY_MORNING);
+  await configure();
+  await store();
+});
+
+describe("iceTimes", () => {
+  it("returns both kinds by arena with going and mine", async () => {
+    const stick = sessions("kraken")[0] as Session;
+    const drop = dropInWeek("kraken", 0).sessions[0] as Session;
+    await going(sessionKey(drop), THEO, 1);
+    await going(sessionKey(drop), MAYA, 2);
+    await going(sessionKey(stick), THEO, 3);
+    const result = await read();
+    expect(result.area).toBe("seattle");
+    expect(result.timeZone).toBe("America/Los_Angeles");
+    expect(result.arenas.map((a) => a.rinkId)).toEqual(RINKS);
+    const arena = kraken(result);
+    expect(new Set(arena?.sessions.map((s) => s.kind))).toEqual(
+      new Set(["stick-puck", "drop-in"]),
+    );
+    const found = arena?.sessions.find((s) => s.key === sessionKey(drop));
+    expect(found).toMatchObject({
+      kind: "drop-in",
+      rinkId: "kraken",
+      monday: WEEK,
+      surface: "Rink 1",
+      name: "Novice",
+      group: null,
+      spots: { left: 12, capacity: 20 },
+      goalies: { left: 1, capacity: 2 },
+      going: [THEO, MAYA],
+      mine: true,
+    });
+    const other = arena?.sessions.find((s) => s.key === sessionKey(stick));
+    expect(other).toMatchObject({ going: [THEO], mine: false, spots: null });
+    expect(arena?.urls["stick-puck"]).toBe(
+      SEATTLE.rinks.find((r) => r.id === "kraken")?.url,
+    );
+    expect(arena?.stale).toBe(false);
+  });
+
+  it("filters by kinds and by rink ids", async () => {
+    const drops = await read({
+      kinds: ["drop-in"],
+      rinkIds: ["kraken", "nowhere"],
+    });
+    expect(drops.arenas.map((a) => a.rinkId)).toEqual(["kraken"]);
+    const list = kraken(drops)?.sessions ?? [];
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.every((s) => s.kind === "drop-in")).toBe(true);
+    const sticks = await read({ kinds: ["stick-puck"], rinkIds: ["lynnwood"] });
+    expect(sticks.arenas.map((a) => a.rinkId)).toEqual(["lynnwood"]);
+    expect(
+      sticks.arenas[0]?.sessions.every((s) => s.kind === "stick-puck"),
+    ).toBe(true);
+    await expect(read({ kinds: ["x" as SessionKind] })).rejects.toThrow(
+      "Choose Stick and Puck or Drop in.",
+    );
+  });
+
+  it("never returns a session outside the range, and spans two stored weeks", async () => {
+    const wednesday = "2026-12-16";
+    const one = await read({ from: wednesday, to: wednesday });
+    const dates = one.arenas.flatMap((a) => a.sessions);
+    expect(dates.length).toBeGreaterThan(0);
+    for (const s of dates)
+      expect(
+        new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/Los_Angeles",
+        }).format(s.startsAt * 1000),
+      ).toBe(wednesday);
+    await store({ monday: NEXT, sessions: [] });
+    const two = await read({ from: "2026-12-20", to: NEXT });
+    const sunday = kraken(two)?.sessions ?? [];
+    expect(sunday.length).toBeGreaterThan(0);
+    expect(sunday.every((s) => s.monday === WEEK)).toBe(true);
+    expect(kraken(two)?.knownThrough).toBe("2026-12-27");
+  });
+
+  it("returns only what the server posts", async () => {
+    const group = (key: GroupKey) => ({ groups: [key] });
+    const base = dropInWeek("kraken", 0).sessions[0] as Session;
+    const grouped: Session = {
+      ...base,
+      ref: "g",
+      name: "Moms",
+      group: "female",
+    };
+    await store({ sessions: [...RINKS.flatMap(sessions), grouped] });
+    const key = sessionKey(grouped);
+    const keys = async () =>
+      (await read()).arenas.flatMap((a) => a.sessions).map((s) => s.key);
+    expect(await keys()).not.toContain(key);
+    await configure(group("drop-in:female"));
+    const on = (await read()).arenas.flatMap((a) => a.sessions);
+    expect(on.find((s) => s.key === key)?.group).toBe("female");
+    await configure({ dropInChannelId: null });
+    const none = (await read()).arenas.flatMap((a) => a.sessions);
+    expect(none.every((s) => s.kind === "stick-puck")).toBe(true);
+    expect(
+      (await read({ kinds: ["drop-in"] })).arenas.every(
+        (a) => !a.sessions.length,
+      ),
+    ).toBe(true);
+  });
+
+  it("reports state the way the picker does: open, started and full", async () => {
+    const drops = dropInWeek("kraken", 0).sessions;
+    const full = drops.at(-1) as Session;
+    const spots = { left: 0, capacity: 20 };
+    await store({
+      sessions: [
+        ...RINKS.flatMap(sessions).map((s) =>
+          s.kind === "drop-in" && s.ref === full.ref ? { ...s, spots } : s,
+        ),
+      ],
+    });
+    const now = Date.parse("2026-12-15T15:00:00Z");
+    const result = await read({}, now);
+    const arena = kraken(result)?.sessions ?? [];
+    expect(new Set(arena.map((s) => s.state))).toEqual(
+      new Set(["open", "started", "full"]),
+    );
+    const { picked, offered } = await inCore((core) => ({
+      picked: ["stick-puck", "drop-in"].flatMap((kind) => {
+        const week = arenaWeekOf(
+          core,
+          "seattle",
+          WEEK,
+          "kraken",
+          now,
+          kind as SessionKind,
+        );
+        return week ? arenaOptions(week, now).map((o) => o.key) : [];
+      }),
+      offered: (["stick-puck", "drop-in"] as const).flatMap((kind) =>
+        offeredKeys(core, WEEK, "kraken", kind, now),
+      ),
+    }));
+    expect(offered).toEqual(picked);
+    for (const s of arena) {
+      expect(s.state === "started").toBe(!offered.includes(s.key));
+      if (s.state === "full") expect(offered).toContain(s.key);
+    }
+    expect(arena.find((s) => s.key === sessionKey(full))?.state).toBe("full");
+  });
+
+  it("omits the sessions of a stale arena and says so", async () => {
+    await store({ stale: true });
+    const arena = kraken(await read());
+    expect(arena?.stale).toBe(true);
+    expect(arena?.sessions).toEqual([]);
+    expect(arena?.knownThrough).toBeNull();
+  });
+
+  it("knownThrough is the earlier of the week's Sunday and the load plus 14 days", async () => {
+    expect(kraken(await read())?.knownThrough).toBe("2026-12-20");
+    await store({ fetchedAt: Date.parse("2026-12-10T12:00:00Z") });
+    expect(kraken(await read())?.knownThrough).toBe("2026-12-20");
+    await store({
+      monday: NEXT,
+      sessions: [],
+      fetchedAt: Date.parse("2026-12-14T12:00:00Z"),
+    });
+    expect(kraken(await read({ to: NEXT }))?.knownThrough).toBe("2026-12-27");
+    await store({ fetchedAt: null });
+    expect(kraken(await read())?.knownThrough).toBeNull();
+  });
+
+  it("answers nothing without an area", async () => {
+    await inCore((core) =>
+      core.storage.sql.exec("UPDATE sp_settings SET area = NULL"),
+    );
+    expect(await read()).toEqual({ area: null, timeZone: null, arenas: [] });
+  });
+
+  it("rejects a reversed or malformed range", async () => {
+    for (const range of [
+      { from: "2026-12-20", to: WEEK },
+      { from: "2026-12-32", to: "2026-12-33" },
+      { from: "soon", to: WEEK },
+    ])
+      await expect(read(range)).rejects.toThrow(
+        new InputError("Choose a date range."),
+      );
+  });
+
+  it("rejects a range of more than eight weeks and accepts eight", async () => {
+    await expect(read({ from: WEEK, to: "2027-02-14" })).rejects.toThrow(
+      "Choose a date range.",
+    );
+    await expect(read({ from: WEEK, to: "2027-02-07" })).resolves.toBeDefined();
+  });
+
+  it("rejects kinds and rink ids of the wrong shape", async () => {
+    await expect(
+      read({ rinkIds: "kraken" as unknown as string[] }),
+    ).rejects.toThrow(InputError);
+    await expect(
+      read({ kinds: "drop-in" as unknown as SessionKind[] }),
+    ).rejects.toThrow("Choose Stick and Puck or Drop in.");
+  });
+
+  it("answers nothing while the module is off", async () => {
+    await inCore((core) =>
+      setModule(core.storage, "stick-puck", false, "test", 0),
+    );
+    expect(await read()).toEqual({ area: null, timeZone: null, arenas: [] });
+  });
+
+  it("keeps the sessions of a fresh week when another stored week is stale", async () => {
+    await store({ monday: NEXT, sessions: [], stale: true });
+    const result = kraken(await read({ to: NEXT }));
+    expect(result?.stale).toBe(true);
+    expect(result?.sessions.length).toBeGreaterThan(0);
+  });
+});

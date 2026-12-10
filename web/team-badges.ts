@@ -23,6 +23,10 @@ export function channelBroken(data: Teams, link: Link) {
   return live ? live.state === "no-access" : !!link.channelConflict;
 }
 
+/** Whether the team posts to the Game posts or Announcements channel instead of its own. */
+export const diverted = (link: Link) =>
+  !!link.effective && link.effective.via !== "team.channel";
+
 /** The worst problem of a team, or none. One function for every surface that shows it. */
 export function teamProblem(
   data: Teams,
@@ -34,8 +38,10 @@ export function teamProblem(
   | typeof NO_THREAD
   | typeof CANT_ADD
   | undefined {
-  if (link.channelId && channelBroken(data, link)) return "Can't post";
-  if (!link.channelId) return "No channel";
+  // A broken own channel is no problem while the posts divert to a working fallback.
+  if (link.channelId && !diverted(link) && channelBroken(data, link))
+    return "Can't post";
+  if (!link.channelId && !link.effective) return "No channel";
   if (!link.roles.some((role) => !roleGone(data, role))) return "No roles";
   if (link.thread) return NO_THREAD;
   if (link.unadded.length) return CANT_ADD;

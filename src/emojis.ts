@@ -34,7 +34,6 @@ export const EMOJI_MEANING = {
   denied: "Not allowed or closed",
   waitlist: "Waiting list",
   help: "Help",
-  pool: "Equipment pool",
   servers: "Discord servers",
   radius_ring: "A radius ring",
   fire_ring: "A fire ring",

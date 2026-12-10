@@ -337,6 +337,7 @@ async function route(
       status: configured ? "ok" : "setup_required",
       service: "sharpen",
       version: "0.7.0",
+      commit: env.COMMIT,
     });
   }
   const platform = await platformRoute(request, env);
@@ -585,10 +586,12 @@ async function route(
         for (const field of SECTION_REGISTRY[payload.section].fields) {
           const value = (values as Record<string, unknown>)[field.id];
           if (value === undefined || !field.slot) continue;
-          const held = [valueAt(stored, field.path ?? field.id)].flat();
+          const held = [
+            valueAt(stored, field.path ?? `own.${payload.section}.${field.id}`),
+          ].flat();
           const added = [value]
             .flat()
-            .filter((id) => id !== "" && !held.includes(id));
+            .filter((id) => id != null && id !== "" && !held.includes(id));
           if (!added.length) continue;
           if (
             field.kind === "channel" &&
@@ -789,18 +792,6 @@ async function route(
       privateReply("Use Sharpen in a server channel", openSharpen(url.origin)),
     );
   try {
-    if (
-      interaction.type === 3 &&
-      /^sharpen:equipment(?::\d{1,3}|-select|-leave:\d+)?$/.test(
-        interaction.data?.custom_id ?? "",
-      )
-    )
-      return Response.json(
-        await env.WORKSHOPS.getByName(interaction.guild_id).deferEquipment(
-          interaction,
-          url.origin,
-        ),
-      );
     return Response.json(
       await env.WORKSHOPS.getByName(interaction.guild_id).handle(
         interaction,

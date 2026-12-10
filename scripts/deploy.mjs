@@ -60,8 +60,13 @@ if (missing.length) {
       }),
       { mode: 0o600 },
     );
+    // The checked-out commit; a manual redeploy checks out an older commit than GITHUB_SHA.
+    const commit = await promisify(execFile)("git", ["rev-parse", "HEAD"])
+      .then(({ stdout }) => stdout.trim())
+      .catch(() => process.env.GITHUB_SHA || "dev");
     const child = spawn("cf", ["deploy", "--secrets-file", file], {
       stdio: "inherit",
+      env: { ...process.env, SHARPEN_COMMIT: commit },
     });
     process.exitCode = await new Promise((resolve, reject) => {
       child.once("error", reject);

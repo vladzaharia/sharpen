@@ -116,11 +116,6 @@
       "name": "hollow_9_16",
       "animated": false
     },
-    "pool": {
-      "id": "1580242975974236170",
-      "name": "sharpen_pool",
-      "animated": false
-    },
     "radius_ring": {
       "id": "1579821686797238357",
       "name": "radius_ring",

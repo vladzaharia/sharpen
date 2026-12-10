@@ -1,3 +1,13 @@
+import {
+  alsoPosts,
+  GROUP_NAMES,
+  hourName,
+  KIND_NAMES,
+  kindPosts,
+  NO_CHANNEL,
+  postFailedIn,
+  WEEKDAY_NAMES,
+} from "../copy";
 import type { Core } from "../core/module";
 import type { SlotId } from "../core/module-registry";
 import { channelOf, resolveChannel } from "../core/slots";
@@ -5,12 +15,18 @@ import { InputError } from "../errors";
 import type { Settings } from "../settings";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { packOf } from "./packs";
+import { localDate, mondayOf } from "./time";
 import {
+  DI_KIND,
   GROUP_KEYS,
   type GroupKey,
   type PackId,
+  SESSION_KINDS,
   type SessionGroup,
   type SessionKind,
+  SP_DAYS,
+  SP_HOURS,
+  SP_KIND,
 } from "./types";
 
 export type SpSettings = {
@@ -21,13 +37,7 @@ export type SpSettings = {
   postHour: number;
   groups: GroupKey[];
 };
-/** The hours a post can go out: a US clock change never lands in them, so a stored choice stays valid. */
-export const SP_HOURS: readonly number[] = Array.from(
-  { length: 18 },
-  (_, i) => i + 6,
-);
-/** ISO weekdays the post can go out on, in the order the form lists them: Thursday through Monday. */
-export const SP_DAYS: readonly number[] = [4, 5, 6, 7, 1];
+export { SP_DAYS, SP_HOURS };
 
 type Row = {
   area: string | null;
@@ -79,11 +89,11 @@ export function saveSpSettings(
       (patch.groups ?? current.groups).includes(key),
     ),
   };
-  if (patch.area !== undefined && !packOf(patch.area))
+  if (patch.area !== undefined && patch.area !== null && !packOf(patch.area))
     throw new InputError("Choose an area from the list.", "area");
   for (const [value, field] of [
-    [patch.channelId, "channel"],
-    [patch.dropInChannelId, "dropInChannel"],
+    [patch.channelId, "channelId"],
+    [patch.dropInChannelId, "dropInChannelId"],
   ] as const)
     if (
       value !== undefined &&
@@ -142,3 +152,61 @@ export const groupOn = (
 /** The server's zone, for the post day and time. */
 export const serverZone = (core: Core): string =>
   core.storage.kv.get<Settings>("settings")?.timeZone ?? DEFAULT_TIMEZONE;
+
+/** Whether this kind's post of this week or later has given up: inactive with its error kept. A transient error is still being retried and does not count. */
+function weekFailing(
+  core: Core,
+  s: SpSettings,
+  kind: SessionKind,
+  now: number,
+) {
+  const pack = packOf(s.area);
+  const channel = kindChannel(core, kind);
+  if (!pack || !channel) return false;
+  const monday = mondayOf(localDate(Math.floor(now / 1000), pack.timeZone));
+  return (
+    core.storage.sql
+      .exec(
+        "SELECT 1 FROM posts WHERE module = 'stick-puck' AND kind = ? AND channel_id = ? AND subject >= ? AND active = 0 AND last_error IS NOT NULL LIMIT 1",
+        kind === "drop-in" ? DI_KIND : SP_KIND,
+        channel,
+        monday,
+      )
+      .toArray().length > 0
+  );
+}
+
+/** What the server will receive, as the settings read says it: each kind's post, or its missing channel, then the groups that also post. */
+export function iceReceivesLines(core: Core, now: number): string[] {
+  const s = spSettings(core.storage.sql);
+  const channels = SESSION_KINDS.map((kind) => kindChannel(core, kind));
+  const lines: string[] = [];
+  SESSION_KINDS.forEach((kind, i) => {
+    const channel = channels[i];
+    const name = KIND_NAMES[kind];
+    if (!channel) {
+      lines.push(`${name} · ${NO_CHANNEL}`);
+      return;
+    }
+    lines.push(
+      !s.area
+        ? `${name} channel · <#${channel}>`
+        : weekFailing(core, s, kind, now)
+          ? postFailedIn(name, `<#${channel}>`)
+          : kindPosts(
+              name,
+              WEEKDAY_NAMES[s.postDay] ?? "",
+              hourName(s.postHour),
+              `<#${channel}>`,
+            ),
+    );
+    const also = s.groups
+      .filter((key) => key.startsWith(`${kind}:`))
+      .map(
+        (key) =>
+          GROUP_NAMES[key.slice(kind.length + 1) as keyof typeof GROUP_NAMES],
+      );
+    if (also.length) lines.push(alsoPosts(name, also));
+  });
+  return lines;
+}

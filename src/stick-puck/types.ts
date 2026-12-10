@@ -32,6 +32,9 @@ export type Pack = {
   rinks: Rink[];
 };
 export type SessionKind = "stick-puck" | "drop-in";
+/** The post kind of each session kind's week post. */
+export const SP_KIND = "sp-week";
+export const DI_KIND = "di-week";
 export const SESSION_KINDS: readonly SessionKind[] = ["stick-puck", "drop-in"];
 export type SessionGroup =
   | "youth-family"
@@ -45,6 +48,13 @@ export const KIND_GROUPS: Record<SessionKind, readonly SessionGroup[]> = {
   "stick-puck": ["youth-family", "female"],
   "drop-in": ["named", "45-plus", "invite-only", "skills", "female", "youth"],
 };
+/** The hours a post can go out: a US clock change never lands in them, so a stored choice stays valid. */
+export const SP_HOURS: readonly number[] = Array.from(
+  { length: 18 },
+  (_, i) => i + 6,
+);
+/** ISO weekdays the post can go out on, in the order the form lists them: Thursday through Monday. */
+export const SP_DAYS: readonly number[] = [4, 5, 6, 7, 1];
 export type GroupKey = `${SessionKind}:${SessionGroup}`;
 /** Settings order, and the order of the card select's options. */
 export const GROUP_KEYS: readonly GroupKey[] = [
