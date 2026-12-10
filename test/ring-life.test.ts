@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { ringMessage } from "../src/discord-ui";
+import type { HollowStock } from "../src/hollows";
 import {
   action,
   admin,
@@ -118,5 +120,91 @@ describe("replaceable ring life", () => {
     expect(
       await registeredHandle(action(create.id, "book", nextId())),
     ).toMatchObject({ type: 5 });
+  });
+});
+
+describe("low and empty rings are worked out one way", () => {
+  const cases = [
+    { name: "fresh", remaining: 320, low: 20, expected: undefined },
+    {
+      name: "one above the threshold",
+      remaining: 65,
+      low: 20,
+      expected: undefined,
+    },
+    { name: "at the threshold", remaining: 64, low: 20, expected: "low" },
+    { name: "below the threshold", remaining: 63, low: 20, expected: "low" },
+    {
+      name: "5.3 percent left at a 5 percent threshold",
+      remaining: 17,
+      low: 5,
+      expected: undefined,
+    },
+    {
+      name: "5 percent left at a 5 percent threshold",
+      remaining: 16,
+      low: 5,
+      expected: "low",
+    },
+    { name: "empty", remaining: 0, low: 20, expected: "empty" },
+    {
+      name: "with a reservation pending",
+      remaining: 65,
+      low: 20,
+      expected: undefined,
+      reserve: true,
+    },
+    {
+      name: "low with a reservation pending",
+      remaining: 64,
+      low: 20,
+      expected: "low",
+      reserve: true,
+    },
+    {
+      name: "low after completed work",
+      remaining: 64,
+      low: 20,
+      expected: "low",
+      complete: true,
+    },
+  ] as const;
+  it.each(cases)("$name", async (c) => {
+    const create = creation();
+    if ("reserve" in c || "complete" in c) {
+      await registeredHandle(create);
+      await registeredHandle(action(create.id, "book"));
+    }
+    if ("complete" in c) {
+      await workshop().mutate(admin, guildId, {
+        requestId: crypto.randomUUID(),
+        action: "complete",
+        sessionId: create.id,
+        slot: 0,
+      });
+    }
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { lowRingPercent: c.low },
+    });
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "ring-remaining",
+      hollow: "radius-1_2",
+      remaining: c.remaining,
+      generation: 1,
+    });
+    const snapshot = await workshop().dashboard(admin);
+    const ring = snapshot.hollows.find((h) => h.id === "radius-1_2");
+    expect(ring).toBeDefined();
+    if (!ring) return;
+    expect(snapshot.settings.lowRingPercent).toBe(c.low);
+    expect(snapshot.stats.lowRings).toBe(c.expected ? 1 : 0);
+    const text = JSON.stringify(
+      ringMessage([], ring as HollowStock, 3, snapshot.settings.lowRingPercent),
+    );
+    expect(text.includes(" · low")).toBe(c.expected === "low");
+    expect(text.includes(" · empty")).toBe(c.expected === "empty");
   });
 });

@@ -1,6 +1,7 @@
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { CYCLES, cyclesLeft } from "../src/copy";
+import { ringStatus } from "../src/ring-status";
 import type { Dashboard } from "./client";
 import { DashboardContent } from "./dashboard";
 import {
@@ -39,10 +40,7 @@ function remaining(ring: Ring) {
 
 /** Only a ring that needs attention has a status; a healthy ring has none. */
 function lifeStatus(ring: Ring, lowPercent: number): Status | undefined {
-  const left = remaining(ring);
-  const capacity = ring.cycle_capacity ?? 320;
-  if (!left) return "empty";
-  return (left / capacity) * 100 <= lowPercent ? "low" : undefined;
+  return ringStatus(remaining(ring), ring.cycle_capacity ?? 320, lowPercent);
 }
 
 function lifeTone(status?: Status): Tone {
