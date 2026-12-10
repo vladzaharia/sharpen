@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Check, Clock, MessageSquareX, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { JerseyNumber } from "../../player";
 import { clock, plural } from "../../team/format";
 import {
   Badge,
@@ -28,6 +27,7 @@ import {
   rollGroups,
   tapBounced,
 } from "./ops";
+import { Jersey } from "./parts";
 
 type Filter = "all" | "missing" | "here" | "late";
 const FILTERS: [Filter, string][] = [
@@ -502,7 +502,7 @@ function Rows({
               aria-pressed={Boolean(status)}
               onClick={() => onTap(row)}
             >
-              {person.number && <JerseyNumber number={person.number} />}
+              <Jersey number={person.number} />
               <span className="player-name">
                 <strong>{person.name}</strong>
                 {(position || note) && (
@@ -581,9 +581,7 @@ export function FindPlayer({
                   className="player-row-label"
                   onClick={() => onPick(row)}
                 >
-                  {row.person.number && (
-                    <JerseyNumber number={row.person.number} />
-                  )}
+                  <Jersey number={row.person.number} />
                   <span className="player-name">
                     <strong>{row.person.name}</strong>
                     {(row.position || marks.get(row.person.id)?.status) && (

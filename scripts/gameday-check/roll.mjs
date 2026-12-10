@@ -11,11 +11,7 @@ export async function run(h, size) {
     const kim = t.page.locator(".player-row-label", { hasText: "Kim Lee" });
     await kim.waitFor();
     await t.page.getByText("Running late").waitFor();
-    await assertReadable(
-      t.page,
-      ".jersey-number > [aria-hidden]",
-      "jersey number",
-    );
+    await assertReadable(t.page, ".jersey-disc", "jersey number");
     // The rink test: every mark is a named button of at least 44 px.
     for (const name of [
       "Mark Kim Lee here",
@@ -215,7 +211,7 @@ export async function run(h, size) {
         });
     });
     await t.page.goto(url("/g1"));
-    await t.page.locator(".gd-crest").first().waitFor();
+    await t.page.locator(".game-hero .crest").first().waitFor();
     await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
     await t.page
       .locator(".player-row", { hasText: "Kim Lee" })

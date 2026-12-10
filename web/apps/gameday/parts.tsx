@@ -1,23 +1,26 @@
 import type { ReactNode } from "react";
+import { JerseyDisc, type JerseySize } from "../../brand";
 import { Button } from "../../ui";
 
-/** The shared pieces of every Game Day view: the jersey disc, a player row, a panel and an alert. */
+/** The shared pieces of every Game Day view: the jersey, a player row, a panel and an alert. */
 
-/** A jersey number on a disc, in the jersey face. No number leaves a dashed, empty disc. */
-export function JerseyDisc({
+/** A jersey number on the kit's disc; a player without one keeps an empty space of the same size. */
+export function Jersey({
   number,
-  tone = "neutral",
+  size = 32,
 }: {
   number: number | string | null | undefined;
-  /** `accent` for a player who is in, `warning` for one who needs attention. */
-  tone?: "neutral" | "accent" | "warning";
+  size?: JerseySize;
 }) {
-  const has = number !== null && number !== undefined && number !== "";
-  return (
-    <span className="gd-disc" data-tone={tone} data-empty={!has || undefined}>
-      {has && <span className="sr-only">Jersey </span>}
-      <span aria-hidden={has ? true : undefined}>{has ? number : ""}</span>
-    </span>
+  const text = number === null || number === undefined ? "" : String(number);
+  return text ? (
+    <JerseyDisc number={text} size={size} />
+  ) : (
+    <span
+      className="gd-jersey-gap"
+      style={{ inlineSize: size, blockSize: size }}
+      aria-hidden
+    />
   );
 }
 
@@ -29,7 +32,6 @@ export function PlayerRow({
   number,
   name,
   detail,
-  tone,
   trailing,
   onPress,
   pressLabel,
@@ -38,7 +40,6 @@ export function PlayerRow({
   number?: number | string | null;
   name: string;
   detail?: ReactNode;
-  tone?: "neutral" | "accent" | "warning";
   trailing?: ReactNode;
   onPress?: () => void;
   /** What the button says to a screen reader, when the name alone is not enough. */
@@ -47,7 +48,7 @@ export function PlayerRow({
 }) {
   const label = (
     <>
-      <JerseyDisc number={number} tone={tone} />
+      <Jersey number={number} />
       <span className="player-name">
         <strong>{name}</strong>
         {detail && <small>{detail}</small>}

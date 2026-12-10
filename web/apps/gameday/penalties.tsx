@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { KEEP_OURS, PENALTY_CLASS_NAMES, USE_LEAGUE } from "../../../src/copy";
 import type { PenaltyLine } from "../../../src/team/penalty-view";
-import { JerseyNumber } from "../../player";
 import {
   Badge,
   Button,
@@ -14,6 +13,7 @@ import {
 } from "../../ui";
 import type { ScreenProps } from "./frame";
 import type { Game, PenaltyPayload } from "./ops";
+import { Jersey } from "./parts";
 
 const isFinal = (status: string) => status === "final" || status === "forfeit";
 const CLASSES = Object.entries(PENALTY_CLASS_NAMES)
@@ -39,11 +39,7 @@ const detail = (row: PenaltyLine) =>
     .join(" · ");
 
 function Who({ row }: { row: PenaltyLine }) {
-  return row.number ? (
-    <JerseyNumber number={row.number} />
-  ) : (
-    <span className="jersey-number-gap" aria-hidden />
-  );
+  return <Jersey number={row.number} />;
 }
 
 const waitingDecide = (ops: ScreenProps["ops"], gameId: string) =>
@@ -206,11 +202,7 @@ export function Penalties({
                   className="player-row penalty-row is-queued"
                 >
                   <div className="player-row-label penalty-label">
-                    {who?.number ? (
-                      <JerseyNumber number={who.number} />
-                    ) : (
-                      <span className="jersey-number-gap" aria-hidden />
-                    )}
+                    <Jersey number={who?.number} />
                     <span className="player-name">
                       <strong>{who?.name}</strong>
                       <small>

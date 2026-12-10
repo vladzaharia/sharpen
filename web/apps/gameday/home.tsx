@@ -5,7 +5,7 @@ import { clock, dayLabel } from "../../team/format";
 import { Button, Empty, Failure, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppShell } from "../shell";
-import { useToday } from "./data";
+import { useHome, useToday } from "./data";
 import { GameHeader } from "./frame";
 import { AddGameSheet, CalledOffList, NoGames } from "./game-actions";
 import { gameTitle, useOnline } from "./gameday";
@@ -142,6 +142,7 @@ export function Home() {
     list.data?.timeZone,
   );
   const [adding, setAdding] = useState(false);
+  const home = useHome(guild, team?.id);
   const zone = list.data?.timeZone;
   const title = dayLabel(Date.now() / 1000, zone);
   const frame = (children: ReactNode) => (
@@ -170,13 +171,32 @@ export function Home() {
       </Page>,
     );
 
+  if (home.error)
+    return frame(
+      <Page>
+        <ListFailure
+          error={home.error}
+          online={online}
+          retry={() => void home.refetch()}
+        />
+      </Page>,
+    );
+  if (team && !home.data)
+    return frame(
+      <Page>
+        <Pending />
+      </Page>,
+    );
+
   const today = list.data;
-  const games = today.games
-    .filter((game) => !team || game.teamId === team.id)
-    .sort((a, b) => a.startsAt - b.startsAt);
-  const calledOff = today.calledOff.filter(
-    (game) => !team || game.teamId === team.id,
-  );
+  const ours = home.data?.team ?? null;
+  const games = home.data
+    ? [...(home.data.today ? [home.data.today] : []), ...home.data.upcoming]
+    : [];
+  const calledOff = (home.data?.calledOff ?? []).map((game) => ({
+    ...game,
+    team: ours,
+  }));
   const addGame = (
     <Button disabled={!online} onClick={() => setAdding(true)}>
       Add game
@@ -195,7 +215,9 @@ export function Home() {
                   params={{ gameId: game.id }}
                   search={scopedSearch({}, guild)}
                 >
-                  <strong>{gameTitle(game)}</strong>
+                  <strong>
+                    {gameTitle({ team: ours, opponent: game.opponent })}
+                  </strong>
                   <small>
                     {relativeDay(
                       { startsAt: game.startsAt, timeZone: today.timeZone },

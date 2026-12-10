@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { JerseyNumber } from "../../player";
 import { plural } from "../../team/format";
 import { Badge, Button, ConfirmDialog, Empty, Sheet } from "../../ui";
 import type { DockLine } from "./dock";
@@ -15,6 +14,7 @@ import {
   type Person,
   rollGroups,
 } from "./ops";
+import { Jersey } from "./parts";
 import { Penalties } from "./penalties";
 
 type Filter = "here" | "late" | "no_show" | "none";
@@ -284,11 +284,7 @@ export function After(props: ScreenProps) {
                         onClick={() => setSheet(row.person)}
                       >
                         <span className="roll-mark" aria-hidden />
-                        {row.person.number ? (
-                          <JerseyNumber number={row.person.number} />
-                        ) : (
-                          <span className="jersey-number-gap" aria-hidden />
-                        )}
+                        <Jersey number={row.person.number} />
                         <span className="player-name">
                           <strong>{row.person.name}</strong>
                           {note && <small>{note}</small>}
@@ -349,11 +345,7 @@ function MvpPicker({
               checked={pick === person.id}
               onChange={() => setPick(person.id)}
             />
-            {person.number ? (
-              <JerseyNumber number={person.number} />
-            ) : (
-              <span className="jersey-number-gap" aria-hidden />
-            )}
+            <Jersey number={person.number} />
             <span className="work-option-label">
               <strong>{person.name}</strong>
             </span>

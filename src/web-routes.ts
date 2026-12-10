@@ -28,6 +28,7 @@ export function dashboardPage(path: string) {
     /^\/games\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
     /^\/league\/seasons\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
     /^\/apps\/gameday\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
+    /^\/apps\/gameday\/team\/[a-z]+(?:-[a-z]+)*$/.test(path) ||
     /^\/s\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(path)
   );
 }

@@ -24,18 +24,6 @@
     display: flex;
     gap: 0.4rem;
   }
-  .filter-chips .segmented > .button {
-    flex: 1 1 0;
-    flex-direction: column;
-    gap: 0;
-    min-inline-size: 0;
-    block-size: auto;
-    padding-block: 0.2rem;
-    padding-inline: 0.3rem;
-    line-height: 1.2;
-    white-space: normal;
-    text-align: center;
-  }
   .filter-chips .segmented > .button > b {
     font-variant-numeric: tabular-nums;
   }
@@ -105,12 +93,6 @@
   .player-name small {
     color: var(--muted);
     font-size: var(--text-sm);
-  }
-  .player-row--running .player-name small {
-    color: var(--warning);
-  }
-  .player-row.is-exception .player-name small {
-    color: var(--warning);
   }
   /* The mark: filled when saved, an outline with a dashed edge while it is not. */
   .roll-mark {
@@ -296,11 +278,11 @@
     flex-wrap: wrap;
     padding-inline-end: 0.5rem;
   }
-  .penalty-row .penalty-label {
-    flex: 1 1 12rem;
-  }
   .penalty-label {
     cursor: default;
+  }
+  .penalty-row .penalty-label {
+    flex: 1 1 12rem;
   }
   .penalty-title {
     display: flex;
@@ -419,18 +401,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .gd-team-chip .gd-crest {
-    inline-size: 1.75rem;
-    block-size: 1.75rem;
-  }
   .gd-team-option {
     display: flex;
     align-items: center;
     gap: 0.65rem;
-  }
-  .gd-team-option .gd-crest {
-    inline-size: 2rem;
-    block-size: 2rem;
   }
 
   /* The frame: stacked on a phone; the hero beside the steps from tablet width. */
@@ -475,10 +449,6 @@
         "hero rail"
         "main aside";
     }
-    .gd-frame[data-aside] > .gd-main {
-      inline-size: 100%;
-      justify-self: stretch;
-    }
     .gd-hero {
       grid-area: hero;
     }
@@ -489,152 +459,32 @@
     .gd-main {
       grid-area: main;
     }
+    .gd-frame[data-aside] > .gd-main {
+      inline-size: 100%;
+      justify-self: stretch;
+    }
     .gd-aside {
       grid-area: aside;
     }
   }
 
-  /* The hero: both crests either side of the scoreboard. */
+  /* The hero: the kit's game hero in a panel. */
   .gd-hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: var(--space-sm);
     padding: var(--space) var(--space-sm);
     border: 1px solid var(--line);
     border-radius: var(--radius-panel);
     background: var(--surface);
   }
-  .gd-side {
-    display: grid;
-    justify-items: center;
-    gap: 0.4rem;
-    min-inline-size: 0;
-    text-align: center;
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-tight);
-  }
-  .gd-side > span {
-    max-inline-size: 100%;
-    overflow-wrap: anywhere;
-  }
-  .gd-crest {
-    flex: none;
-    inline-size: 3.5rem;
-    block-size: 3.5rem;
-    border-radius: 50%;
-    object-fit: cover;
-    background: var(--raised);
-  }
-  .gd-crest--initials {
-    display: inline-grid;
-    place-items: center;
-    font-family: var(--font-display);
-    font-size: var(--text-lg);
-    font-weight: 700;
-    color: var(--muted);
-  }
-  .gd-mid {
-    display: grid;
-    justify-items: center;
-    gap: 0.15rem;
-    min-inline-size: 0;
-  }
-  .gd-mid > p {
-    margin: 0;
-    min-block-size: 0;
-  }
-  .gd-day {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
-  .gd-clock {
-    display: block;
-  }
-  .gd-clock-face {
-    display: flex;
-    align-items: flex-end;
-    gap: 0.22rem;
-    color: var(--accent);
-  }
-  .gd-digit {
-    inline-size: 1.5rem;
-    block-size: 2.7rem;
-    fill: currentColor;
-  }
-  .gd-digit > path {
-    opacity: 0.12;
-  }
-  .gd-digit > path[data-on] {
-    opacity: 1;
-  }
-  .gd-colon {
-    inline-size: 0.6rem;
-    block-size: 2.7rem;
-    fill: currentColor;
-  }
-  .gd-meridiem {
-    align-self: flex-end;
-    padding-inline-start: 0.2rem;
-    padding-block-end: 0.15rem;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
   /* The line is reserved even when empty, so the hero keeps its height. */
   .gd-countdown {
+    display: block;
     min-block-size: 1.3em;
     color: var(--warning);
-    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-  }
-  .gd-rink {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    text-align: center;
-  }
-  .gd-rink > svg {
-    flex: none;
-  }
-  .gd-facts {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
   }
   @media (min-width: 720px) {
     .gd-hero {
       padding-block: calc(var(--space) * 1.25);
-    }
-    .gd-digit {
-      inline-size: 2rem;
-      block-size: 3.6rem;
-    }
-    .gd-colon {
-      inline-size: 0.8rem;
-      block-size: 3.6rem;
-    }
-    .gd-crest {
-      inline-size: 4.5rem;
-      block-size: 4.5rem;
-    }
-  }
-  @media (max-width: 380px) {
-    .gd-hero {
-      padding-inline: 0.4rem;
-    }
-    .gd-digit {
-      inline-size: 1.2rem;
-      block-size: 2.2rem;
-    }
-    .gd-colon {
-      block-size: 2.2rem;
-    }
-    .gd-crest {
-      inline-size: 2.75rem;
-      block-size: 2.75rem;
     }
   }
 
@@ -669,7 +519,7 @@
       transition: scale var(--gd-slow) var(--gd-ease);
     }
   }
-  .gd-steps li {
+  .gd-steps > ol > li {
     position: relative;
     min-inline-size: 0;
   }
@@ -707,6 +557,9 @@
     color: var(--dim);
     line-height: var(--leading-tight);
   }
+  .gd-steps button:focus-visible {
+    outline-offset: -2px;
+  }
   .gd-steps li[data-state="done"] button::before {
     border-color: var(--accent);
     background: var(--accent);
@@ -720,9 +573,6 @@
     box-shadow: none;
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-  }
-  .gd-steps button:focus-visible {
-    outline-offset: -2px;
   }
 
   /* The dock: one line that keeps its height, then the buttons in one row. */
@@ -771,39 +621,19 @@
     display: grid;
     min-inline-size: 0;
   }
-  .app[data-app="gameday"] .app-dock .scan-primary > .button {
+  .app-dock .scan-primary > .button {
     min-inline-size: 0;
   }
 
   /* Parts every view shares: the jersey disc, the player row, the panel, the alert. */
-  .gd-disc {
+  .gd-sheet-jersey {
+    display: flex;
+    justify-content: center;
+  }
+  .gd-jersey-gap {
     flex: none;
-    display: inline-grid;
-    place-items: center;
-    inline-size: 2.5rem;
-    block-size: 2.5rem;
-    border: 2px solid var(--line-strong);
-    border-radius: 50%;
-    background: var(--raised);
-    font-family: var(--font-jersey);
-    font-size: calc(var(--text-lg) * 1.1);
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-    letter-spacing: 0.02em;
-  }
-  .gd-disc[data-tone="accent"] {
-    border-color: var(--accent);
-    background: var(--tone-success);
-    color: var(--accent);
-  }
-  .gd-disc[data-tone="warning"] {
-    border-color: var(--warning);
-    background: var(--tone-warning);
-    color: var(--warning);
-  }
-  .gd-disc[data-empty] {
-    border-style: dashed;
-    background: none;
+    inline-size: 32px;
+    block-size: 32px;
   }
   .gd-player .player-row-label {
     gap: 0.75rem;
@@ -841,7 +671,7 @@
     display: grid;
     min-inline-size: 0;
   }
-  .gd-alert-text small {
+  span.gd-alert-text small {
     color: var(--muted);
     font-size: var(--text-sm);
   }
@@ -885,11 +715,29 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .gd-game-row small {
+  a.gd-game-row small {
     color: var(--muted);
     font-size: var(--text-sm);
   }
   .gd-game-row:hover strong {
     text-decoration: underline;
+  }
+  .filter-chips .segmented > .button {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0;
+    min-inline-size: 0;
+    block-size: auto;
+    padding-block: 0.2rem;
+    padding-inline: 0.3rem;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
+  .player-row--running .player-name small {
+    color: var(--warning);
+  }
+  .player-row.is-exception .player-name small {
+    color: var(--warning);
   }
 }

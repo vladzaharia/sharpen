@@ -1,8 +1,8 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
+import { Crest } from "../../brand";
 import { Sheet } from "../../ui";
 import { rememberRun, runKey, storedRun } from "../run";
-import { Crest } from "./hero";
 import type { Today } from "./ops";
 
 type Team = Today["teams"][number];
@@ -76,7 +76,11 @@ export function TeamSwitch({
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        <Crest name={team.name} logo={team.logo} />
+        <Crest
+          team={{ name: team.name, logoUrl: team.logo }}
+          size={22}
+          decorative
+        />
         <span aria-hidden>{team.name}</span>
       </button>
       {open && (
@@ -100,7 +104,11 @@ export function TeamSwitch({
                   }}
                 />
                 <span className="work-option-label gd-team-option">
-                  <Crest name={item.name} logo={item.logo} />
+                  <Crest
+                    team={{ name: item.name, logoUrl: item.logo }}
+                    size={48}
+                    decorative
+                  />
                   <strong>{item.name}</strong>
                 </span>
               </label>

@@ -1,6 +1,5 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { JerseyNumber } from "../../player";
 import { clock } from "../../team/format";
 import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
 import type { DockLine } from "./dock";
@@ -26,6 +25,7 @@ import {
   type Person,
   type RollRow,
 } from "./ops";
+import { Jersey } from "./parts";
 import { FindPlayer, samePosition } from "./roll-call";
 
 type Chip = "in" | "short" | "none" | "out";
@@ -212,11 +212,7 @@ export function Lineup(props: ScreenProps) {
             person ? setSheet({ person, slot: row.slot }) : setFill(row.slot)
           }
         >
-          {person?.number ? (
-            <JerseyNumber number={person.number} />
-          ) : (
-            <span className="jersey-number-gap" aria-hidden />
-          )}
+          <Jersey number={person?.number} />
           <span className="player-name">
             <strong>{person?.name ?? "Open"}</strong>
             {note && <small>{note}</small>}
@@ -356,11 +352,7 @@ export function Lineup(props: ScreenProps) {
                               setFill(null);
                             }}
                           >
-                            {person?.number ? (
-                              <JerseyNumber number={person.number} />
-                            ) : (
-                              <span className="jersey-number-gap" aria-hidden />
-                            )}
+                            <Jersey number={person?.number} />
                             <span className="player-name">
                               <strong>{person?.name}</strong>
                               <small>{slotTitle(row.slot)}</small>
@@ -443,11 +435,7 @@ export function Lineup(props: ScreenProps) {
                     className="player-row-label"
                     onClick={() => setSheet({ person, slot: null })}
                   >
-                    {person.number ? (
-                      <JerseyNumber number={person.number} />
-                    ) : (
-                      <span className="jersey-number-gap" aria-hidden />
-                    )}
+                    <Jersey number={person.number} />
                     <span className="player-name">
                       <strong>{person.name}</strong>
                       {placed.get(person.id) && (
@@ -502,11 +490,7 @@ export function Lineup(props: ScreenProps) {
                           className="player-row-label"
                           onClick={() => setSheet({ person, slot: null })}
                         >
-                          {person.number ? (
-                            <JerseyNumber number={person.number} />
-                          ) : (
-                            <span className="jersey-number-gap" aria-hidden />
-                          )}
+                          <Jersey number={person.number} />
                           <span className="player-name">
                             <strong>{person.name}</strong>
                             {!person.discordId && <small>(no Discord)</small>}
@@ -672,10 +656,12 @@ function PlayerSheet({
       : place;
   };
   return (
-    <Sheet
-      title={`${person.number ? `#${person.number} ` : ""}${person.name}`}
-      onClose={onClose}
-    >
+    <Sheet title={person.name} onClose={onClose}>
+      {person.number && (
+        <div className="gd-sheet-jersey">
+          <Jersey number={person.number} size={48} />
+        </div>
+      )}
       <p className="game-line">
         {[
           saved?.by && !answer?.queued ? `Answered by ${saved.by}` : null,

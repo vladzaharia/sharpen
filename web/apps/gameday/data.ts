@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { ApiError } from "../../client";
+import type { GamedayHome } from "../../../src/team/gameday-home";
+import { ApiError, get } from "../../client";
 import { loadToday, todayKey } from "./game-actions";
 
 /**
@@ -11,6 +12,24 @@ export function useToday(guild: string, enabled = true) {
     queryKey: todayKey(guild),
     queryFn: ({ signal }) => loadToday(guild, signal),
     enabled,
+    refetchOnMount: "always",
+    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+  });
+}
+
+export type Home = GamedayHome & { timeZone: string; csrf: string };
+
+/** One team's Home: today's game, the upcoming ones and the games called off. Refreshed with the day's games. */
+export function useHome(guild: string, team: string | undefined) {
+  return useQuery({
+    queryKey: [...todayKey(guild), "home", team],
+    queryFn: ({ signal }) =>
+      get<Home>("/api/gameday/home", {
+        guild,
+        values: { team: team ?? "" },
+        signal,
+      }),
+    enabled: Boolean(team),
     refetchOnMount: "always",
     retry: (count, error) => !(error instanceof ApiError) && count < 1,
   });
