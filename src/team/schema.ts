@@ -1121,4 +1121,22 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    name: "team-0026-penalty-revision",
+    run(sql) {
+      // A penalty or a held difference of a game moves its Game Day revision, from any surface, so a poll sees it.
+      sql.exec(`
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_penalty_in AFTER INSERT ON penalties
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_penalty_up AFTER UPDATE ON penalties
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_penalty_del AFTER DELETE ON penalties
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = OLD.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_review_in AFTER INSERT ON league_review WHEN NEW.kind = 'penalties' AND NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_review_up AFTER UPDATE ON league_review WHEN NEW.kind = 'penalties' AND NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+      `);
+    },
+  },
 ];

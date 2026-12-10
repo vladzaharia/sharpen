@@ -291,6 +291,7 @@ import {
 } from "./team/gameday";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
+import { applyPenaltyOp, isPenaltyAction } from "./team/gameday-penalties";
 import {
   addGame,
   allow,
@@ -1485,6 +1486,17 @@ export class Workshop extends DurableObject<Env> {
         const now = Math.floor(Date.now() / 1000);
         if (isGameAction(payload.action))
           return applyGameOp(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            payload,
+          );
+        if (isPenaltyAction(payload.action))
+          return applyPenaltyOp(
             {
               discordId: actor.id,
               rank: who.rank,

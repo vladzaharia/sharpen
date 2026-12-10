@@ -52,7 +52,7 @@ const pick = <T extends string>(payload: Record<string, unknown>, keys: T[]) =>
   );
 
 /** A domain refusal is a bad-input refusal that keeps the field the form shows it on. */
-function refusing<T>(run: () => T): T {
+export function refusing<T>(run: () => T): T {
   try {
     return run();
   } catch (error) {
@@ -63,7 +63,7 @@ function refusing<T>(run: () => T): T {
 }
 
 /** The game an op is for, refused unless the caller is Captain or Alternate of its team right now. */
-function ownGame(caller: GameCaller, gameId: unknown) {
+export function ownGame(caller: GameCaller, gameId: unknown) {
   const game = resolveGame(caller.core.storage.sql, gameId);
   if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
   if (!isCa(caller.rank(game.team_id))) throw notCaptain();
@@ -82,7 +82,7 @@ const statusNow = (sql: Sql, gameId: string) =>
     .exec<{ status: string }>("SELECT status FROM games WHERE id = ?", gameId)
     .one().status;
 
-function whoOf(caller: GameCaller): Who {
+export function whoOf(caller: GameCaller): Who {
   return {
     access: { manager: false },
     rank: caller.rank,
