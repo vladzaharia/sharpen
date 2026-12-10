@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { recountGame, recountOnce } from "../discipline";
+import { touchGame } from "../gameday";
 import {
   finalAt,
   type GameRow,
@@ -325,6 +326,7 @@ export function closeRow(
     run.now,
     row.id,
   );
+  if (row.game_id) touchGame(run.sql, row.game_id);
 }
 
 /**
@@ -376,6 +378,7 @@ export function review(
         run.now,
         open.id,
       );
+      if (held.gameId) touchGame(run.sql, held.gameId);
       run.result.held.push(open.id);
     }
     return "held";
@@ -395,6 +398,7 @@ export function review(
     run.now,
     run.now,
   );
+  if (held.gameId) touchGame(run.sql, held.gameId);
   run.result.held.push(id);
   return "held";
 }
@@ -1700,6 +1704,7 @@ export function decideReview(
     kept,
     id,
   );
+  if (row.game_id) touchGame(sql, row.game_id);
   return sql
     .exec<ReviewRow>("SELECT * FROM league_review WHERE id = ?", id)
     .toArray()[0] as ReviewRow;

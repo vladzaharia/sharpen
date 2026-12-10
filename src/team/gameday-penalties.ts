@@ -1,4 +1,3 @@
-import { KEEP_OURS, USE_LEAGUE } from "../copy";
 import { PENALTY_CLASSES } from "./evaluate";
 import {
   GamedayRefusal,
@@ -7,14 +6,8 @@ import {
   personNameOf,
   revisionOf,
 } from "./gameday";
-import {
-  captainWho,
-  type GameCaller,
-  ownGame,
-  refusing,
-} from "./gameday-games";
+import { decideOp, type GameCaller, ownGame } from "./gameday-games";
 import { isFinalStatus } from "./games";
-import { decideReview } from "./league/sync";
 import {
   evaluatePeople,
   evaluatePerson,
@@ -175,34 +168,7 @@ function decide(
   now: number,
   payload: Record<string, unknown>,
 ): OpResult {
-  const sql = caller.core.storage.sql;
-  const game = ownGame(caller, payload.gameId);
-  const decision = payload.decision;
-  if (decision !== "apply" && decision !== "keep")
-    throw new GamedayRefusal(
-      `Choose ${USE_LEAGUE} or ${KEEP_OURS}.`,
-      "bad-input",
-      "decision",
-    );
-  const held = sql
-    .exec<{ id: string }>(
-      "SELECT id FROM league_review WHERE id = ? AND kind = 'penalties' AND game_id = ?",
-      String(payload.id ?? ""),
-      game.id,
-    )
-    .toArray()[0];
-  if (!held) throw new GamedayRefusal("Change not found.", "bad-input");
-  const row = refusing(() =>
-    decideReview(
-      sql,
-      captainWho(caller, game.team_id),
-      now,
-      held.id,
-      decision,
-      undefined,
-      caller.core,
-    ),
-  );
+  const { row, decision, game } = decideOp(caller, now, payload, ["penalties"]);
   return done(caller, game.id, { reviewId: row.id, decision });
 }
 

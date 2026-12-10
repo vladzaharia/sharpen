@@ -1,0 +1,141 @@
+/** The one host table. Production is sharpen.here and its subdomains, dev is *.sharpen.localhost, and every other host (127.0.0.1, workers.dev, the Activity proxy, tests) is single-host and behaves as one origin. */
+export type HostMode = "production" | "dev" | "single";
+export type HostRole =
+  | "apex"
+  | "go"
+  | "auth"
+  | "home"
+  | "admin"
+  | "gameday"
+  | "player"
+  | "sharpening";
+
+const APEX = "sharpen.here";
+const DEV_APEX = "sharpen.localhost";
+
+const SUBDOMAINS: Record<Exclude<HostRole, "apex">, string> = {
+  go: "go",
+  auth: "auth",
+  home: "home",
+  admin: "admin",
+  gameday: "gameday",
+  player: "player",
+  sharpening: "sharpening",
+};
+
+export function hostMode(hostname: string): HostMode {
+  const host = hostname.toLowerCase();
+  if (host === APEX || host.endsWith(`.${APEX}`)) return "production";
+  if (host === DEV_APEX || host.endsWith(`.${DEV_APEX}`)) return "dev";
+  return "single";
+}
+
+const rootOf = (mode: HostMode) => (mode === "dev" ? DEV_APEX : APEX);
+
+/** The role a host plays. Single-host mode is always the apex; a name nobody owns is null. */
+export function hostRole(hostname: string): HostRole | null {
+  const mode = hostMode(hostname);
+  if (mode === "single") return "apex";
+  const host = hostname.toLowerCase();
+  const root = rootOf(mode);
+  if (host === root) return "apex";
+  const label = host.slice(0, -root.length - 1);
+  const role = (Object.keys(SUBDOMAINS) as (keyof typeof SUBDOMAINS)[]).find(
+    (key) => SUBDOMAINS[key] === label,
+  );
+  return role ?? null;
+}
+
+/** Hosts that serve their own pages. Every other host sends its pages to the apex. */
+export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex"]);
+
+/** Hosts that run their own OAuth callback. */
+const OAUTH_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>([
+  "apex",
+  "auth",
+  "gameday",
+  "player",
+  "sharpening",
+]);
+export const oauthHost = (role: HostRole) => OAUTH_HOSTS.has(role);
+
+/** The Domain of the session cookie, or undefined where the cookie stays host-only. */
+export function cookieDomain(hostname: string): string | undefined {
+  const mode = hostMode(hostname);
+  return mode === "single" ? undefined : rootOf(mode);
+}
+
+/** The internal path each host's root and sub-paths stand for. */
+const HOST_ROOT: Partial<Record<HostRole, string>> = {
+  go: "/go",
+  auth: "/signin",
+  home: "/apps",
+  admin: "/dashboard",
+  gameday: "/apps/gameday",
+  player: "/profile",
+  sharpening: "/apps/sharpening",
+};
+
+/** Game ids are UUIDs; no other single segment is ever a game. */
+const GAME_ID =
+  /^\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The path the app serves for a public URL: a host-rooted path maps onto its app. The query is not part of the path. */
+export function internalPath(url: URL): string {
+  const role = hostRole(url.hostname);
+  const { pathname } = url;
+  if (!role || role === "apex") return pathname;
+  const root = HOST_ROOT[role];
+  if (!root) return pathname;
+  if (pathname === "/") return root;
+  if (role === "gameday" && GAME_ID.test(pathname)) return `${root}${pathname}`;
+  return pathname;
+}
+
+const pathOnly = (path: string) => path.split(/[?#]/, 1)[0] ?? path;
+
+/** The host that owns an internal path. A query or fragment is ignored. */
+export function ownerOf(full: string): HostRole {
+  const path = pathOnly(full);
+  if (/^\/apps\/gameday(?:\/|$)/.test(path)) return "gameday";
+  if (/^\/apps\/sharpening(?:\/|$)/.test(path) || /^\/s\//i.test(path))
+    return "sharpening";
+  if (path === "/profile") return "player";
+  if (path === "/apps") return "home";
+  if (path === "/signin") return "auth";
+  if (path === "/go") return "go";
+  if (
+    path === "/dashboard" ||
+    /^\/(?:sessions|hollows|requests|settings|profiles|teams|games|players|league|labels|events|platform|setup)(?:\/|$)/.test(
+      path,
+    )
+  )
+    return "admin";
+  return "apex";
+}
+
+/** The origin of a role beside `origin`: same scheme and port, other subdomain. */
+export function originOf(origin: string, role: HostRole): string {
+  const url = new URL(origin);
+  const mode = hostMode(url.hostname);
+  if (mode === "single") return url.origin;
+  const root = rootOf(mode);
+  url.hostname = role === "apex" ? root : `${SUBDOMAINS[role]}.${root}`;
+  return url.origin;
+}
+
+/** The public address of an internal path, with its query and fragment kept. Single-host mode stays relative. A host that does not serve its own pages (not in `hosts`) leaves its paths on the apex. */
+export function publicUrl(
+  full: string,
+  origin: string,
+  hosts: ReadonlySet<HostRole> = PAGE_HOSTS,
+): string {
+  if (hostMode(new URL(origin).hostname) === "single") return full;
+  const path = pathOnly(full);
+  const rest = full.slice(path.length);
+  const role = ownerOf(path);
+  if (!hosts.has(role)) return `${originOf(origin, "apex")}${full}`;
+  const root = HOST_ROOT[role];
+  const local = root && path === root ? "/" : path;
+  return `${originOf(origin, role)}${role === "gameday" && local !== "/" ? path.slice(root?.length ?? 0) : local}${rest}`;
+}

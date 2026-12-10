@@ -83,6 +83,7 @@ describe("one arena's message", () => {
       sessions,
       status: { id: "kraken", fetchedAt: 1, stale: false },
       going: new Map<string, string[]>(),
+      goalies: new Map<string, string[]>(),
     } satisfies ArenaWeek;
   };
 
@@ -849,6 +850,66 @@ describe("drop-in lines", () => {
         "DBHL",
         "Novice",
       ]);
+    }
+  });
+});
+
+describe("the going line on a drop-in", () => {
+  const ids = goerIds(10);
+  const lineWith = (going: string[], goalies: string[]) => {
+    const week = dropInWeek("snoking-renton", 0);
+    const [first] = week.sessions;
+    if (!first) throw new Error("fixture");
+    week.going.set(sessionKey(first), going);
+    week.goalies = new Map([[sessionKey(first), goalies]]);
+    return {
+      week,
+      lines: texts(all(week))
+        .join("\n")
+        .split("\n")
+        .filter((l) => l.startsWith("-# ") && l.includes("Going")),
+    };
+  };
+  const at = (n: number) => `<@${ids[n]}>`;
+
+  it("skaters only: as before", () => {
+    const { lines } = lineWith([ids[0] as string, ids[1] as string], []);
+    expect(lines).toEqual([expect.stringMatching(/Going 2 · <@\d+> <@\d+>$/)]);
+    expect(lines[0]).not.toContain("goalie");
+  });
+
+  it("goalies only: after the word goalie", () => {
+    const { lines } = lineWith([ids[2] as string], [ids[2] as string]);
+    expect(lines).toEqual([expect.stringMatching(/Going 1 · goalie /)]);
+    expect(lines[0]).toContain(`goalie ${at(2)}`);
+  });
+
+  it("both: skaters first, then the goalies; the count is everyone", () => {
+    const { lines } = lineWith(
+      [ids[0], ids[1], ids[2]] as string[],
+      [ids[1]] as string[],
+    );
+    expect(lines[0]).toMatch(/Going 3 · /);
+    expect(lines[0]?.endsWith(`${at(0)} ${at(2)} · goalie ${at(1)}`)).toBe(
+      true,
+    );
+  });
+
+  it("none: no line", () => {
+    expect(lineWith([], []).lines).toEqual([]);
+  });
+
+  it("long lists of both stay within the budget", () => {
+    const week = dropInWeek("snoking-renton", 3, 97);
+    for (const [key, users] of week.going)
+      week.goalies = new Map([
+        ...(week.goalies ?? []),
+        [key, users.slice(0, 40)],
+      ]);
+    const count = partsFor(week, 1);
+    for (const message of parted(week, count)) {
+      expectRich(message);
+      expect(messageSize(message).text).toBeLessThanOrEqual(BUDGET.text);
     }
   });
 });
