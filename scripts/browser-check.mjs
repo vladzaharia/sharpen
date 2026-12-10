@@ -643,7 +643,7 @@ try {
 
     await navigation("Requests");
     await page
-      .getByRole("heading", { name: "Hollow requests", exact: true })
+      .getByRole("heading", { name: "Requests", exact: true })
       .waitFor();
     await screenshot("requests");
     // The menu reads the same module list as Settings.
