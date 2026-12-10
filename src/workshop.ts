@@ -377,7 +377,9 @@ function channelTarget(i: Interaction): unknown {
   return (
     i.data?.options?.find((option) => option.name === "channel")?.value ??
     /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1] ??
-    (i.data?.custom_id === "sharpen:settings-submit:announcements"
+    (/^sharpen:settings-submit:(announcements|stick-puck)$/.test(
+      i.data?.custom_id ?? "",
+    )
       ? modalValue(i, "channel")?.values?.[0]
       : undefined)
   );

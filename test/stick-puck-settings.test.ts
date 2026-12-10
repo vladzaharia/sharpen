@@ -10,16 +10,29 @@ import {
 } from "vitest";
 import type { Core } from "../src/core/module";
 import type { Message, ModalComponent } from "../src/protocol";
+import { DEFAULT_SETTINGS } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings, spSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
+import type { Session } from "../src/stick-puck/types";
 import { expectRich } from "./discord-expect";
-import { admin, interaction, nextId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import {
+  admin,
+  channelId,
+  due,
+  guildId,
+  interaction,
+  nextId,
+  workshop,
+} from "./helpers";
+import { expectLogs, outbound } from "./setup";
+import { arenaWeek } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
-const CHANNEL = "100000000000000777";
+/** The channel the form is submitted in: no channel check is needed. */
+const CHANNEL = channelId;
+const ELSEWHERE = "100000000000000777";
 const RINKS = SEATTLE.rinks.map((r) => r.id);
 
 /** The RinkFeed port, faked: every week has every rink loaded and no sessions. */
@@ -202,5 +215,262 @@ describe("the Stick and Puck settings section", () => {
       (call) => call.startsWith("POST") && call.includes(CHANNEL),
     );
     expect(posts).toHaveLength(7);
+  });
+});
+
+type Call = { method: string; url: string };
+const calls: Call[] = [];
+/** Discord, faked: posts and edits answer `status`, everything else succeeds. */
+function discord(status = 200) {
+  calls.length = 0;
+  outbound.mockImplementation(async (url, init) => {
+    const call = { method: String(init?.method), url: String(url) };
+    calls.push(call);
+    if (
+      call.method === "POST" &&
+      call.url.includes("/messages") &&
+      status !== 200
+    )
+      return new Response("{}", { status });
+    return call.method === "DELETE"
+      ? new Response(null, { status: 204 })
+      : Response.json({ id: nextId() });
+  });
+}
+const pass = async (times = 3) => {
+  for (let i = 0; i < times; i++) {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
+    await runDurableObjectAlarm(workshop());
+  }
+};
+const sql = <T>(run: (sql: SqlStorage) => T) =>
+  runInDurableObject(workshop(), (_instance, state) => run(state.storage.sql));
+const posted = (url: string) => url.includes(`/channels/${CHANNEL}/messages`);
+
+describe("the channel a form names", () => {
+  const reply = () =>
+    outbound.mock.calls.find(([url]) => String(url).includes("/webhooks/"));
+
+  it("is refused when the bot cannot see it", async () => {
+    outbound.mockImplementation(async (url) =>
+      String(url).includes("/webhooks/")
+        ? Response.json({ id: nextId() })
+        : new Response("{}", { status: 403 }),
+    );
+    await handled(submit({ channel: ELSEWHERE }));
+    await due();
+    await runDurableObjectAlarm(workshop());
+    expect(String(reply()?.[1]?.body)).toContain(
+      "Choose a text channel I can see",
+    );
+    expect(await stored()).toMatchObject({ area: null, channelId: null });
+  });
+
+  it("is refused in another server or when it is not a text channel", async () => {
+    for (const body of [
+      { id: ELSEWHERE, guild_id: nextId(), type: 0 },
+      { id: ELSEWHERE, guild_id: guildId, type: 2 },
+    ]) {
+      outbound.mockReset();
+      outbound.mockImplementation(async (url, init) =>
+        init?.method === "GET" && String(url).endsWith(`/channels/${ELSEWHERE}`)
+          ? Response.json(body)
+          : Response.json({ id: nextId() }),
+      );
+      await handled(submit({ channel: ELSEWHERE }, "32", nextId()));
+      await due();
+      await runDurableObjectAlarm(workshop());
+      expect(String(reply()?.[1]?.body)).toContain("Choose a text channel in");
+      expect(await stored()).toMatchObject({ channelId: null });
+    }
+  });
+
+  it("is saved once the bot has checked it", async () => {
+    outbound.mockImplementation(async (url, init) =>
+      init?.method === "GET" && String(url).endsWith(`/channels/${ELSEWHERE}`)
+        ? Response.json({ id: ELSEWHERE, guild_id: guildId, type: 0 })
+        : Response.json({ id: nextId() }),
+    );
+    await handled(submit({ channel: ELSEWHERE }));
+    expect(await stored()).toMatchObject({ channelId: null });
+    await due();
+    await runDurableObjectAlarm(workshop());
+    expect(await stored()).toMatchObject({ channelId: ELSEWHERE });
+  });
+});
+
+describe("the section's lines", () => {
+  const card = async () =>
+    words(await handled(press("sharpen:settings:stick-puck")));
+  const save = (patch: Parameters<typeof saveSpSettings>[1]) =>
+    sql((db) => saveSpSettings(db, patch, admin.id, Date.now()));
+
+  it("shows only what is set when one of area and channel is missing", async () => {
+    await save({ channelId: CHANNEL });
+    let text = await card();
+    expect(text).toContain("Area · Missing");
+    expect(text).toContain(`Channel · <#${CHANNEL}>`);
+    expect(text).not.toContain("Posts ");
+    await sql((db) => db.exec("DELETE FROM sp_settings"));
+    await save({ area: "seattle" });
+    text = await card();
+    expect(text).toContain("Area · Seattle");
+    expect(text).toContain("Channel · Missing");
+    expect(text).not.toContain("Posts ");
+  });
+
+  it("says nothing about posting before the first post and says where after it", async () => {
+    discord();
+    await configure();
+    expect(await card()).toContain(`Posts Sunday at 6 PM in <#${CHANNEL}>`);
+    expect(await card()).not.toContain("Posted this week");
+    await handled(submit());
+    expect(await card()).not.toContain("Posted this week");
+    await pass();
+    expect(await card()).toContain(`Posted this week in <#${CHANNEL}>`);
+  });
+
+  it("names the channel of a week's post that did not go out, until one does, and ignores last week", async () => {
+    expectLogs("post_unavailable");
+    discord(403);
+    await handled(submit());
+    await pass();
+    const failed = await card();
+    expect(failed).toContain(`Couldn’t post in <#${CHANNEL}>`);
+    expect(failed).not.toMatch(/Repost|Announcement|denied/);
+    expect(failed).not.toContain("Posted this week");
+    discord();
+    await handled(submit());
+    await pass();
+    const fixed = await card();
+    expect(fixed).not.toContain("Couldn’t post");
+    expect(fixed).toContain(`Posted this week in <#${CHANNEL}>`);
+    await sql((db) =>
+      db.exec(
+        "UPDATE posts SET last_error = 'Discord denied access to the channel.' WHERE id = (SELECT id FROM posts WHERE module = 'stick-puck' LIMIT 1)",
+      ),
+    );
+    await sql((db) =>
+      db.exec(
+        "UPDATE posts SET subject = '2026-11-30' WHERE last_error IS NOT NULL",
+      ),
+    );
+    expect(await card()).not.toContain("Couldn’t post");
+  });
+
+  it("posts a week a refusal had stopped after the same channel is saved again, and not before", async () => {
+    expectLogs("post_unavailable");
+    discord(403);
+    await handled(submit());
+    await pass();
+    const attempts = calls.filter((c) => c.method === "POST" && posted(c.url));
+    expect(attempts).toHaveLength(7);
+    await pass(3);
+    expect(
+      calls.filter((c) => c.method === "POST" && posted(c.url)),
+    ).toHaveLength(7);
+    expect(
+      await sql((db) =>
+        db
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM posts WHERE module = 'stick-puck' AND active = 0",
+          )
+          .one(),
+      ),
+    ).toEqual({ n: 7 });
+    discord();
+    await handled(submit());
+    await pass();
+    const rows = await sql((db) =>
+      db
+        .exec<{ active: number; message_id: string | null }>(
+          "SELECT active, message_id FROM posts WHERE module = 'stick-puck'",
+        )
+        .toArray(),
+    );
+    expect(rows).toHaveLength(7);
+    expect(rows.every((r) => r.active === 1 && r.message_id)).toBe(true);
+  });
+});
+
+describe("a save and the clock", () => {
+  it("arms the alarm for the posts it creates", async () => {
+    discord();
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.deleteAlarm(),
+    );
+    await handled(submit());
+    const alarm = await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.getAlarm(),
+    );
+    expect(alarm).not.toBeNull();
+    expect(alarm as number).toBeLessThanOrEqual(Date.now() + 1000);
+  });
+
+  it("posts at the post time in a server zone that is not the pack's", async () => {
+    discord();
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("settings", {
+        ...DEFAULT_SETTINGS,
+        timeZone: "America/New_York",
+      }),
+    );
+    await configure();
+    expect(
+      words(await handled(press("sharpen:settings:stick-puck:edit"))),
+    ).toContain("Post time (Eastern time)");
+    // Sunday 6 PM in New York is 23:00 UTC; the week starts Monday in Seattle.
+    vi.setSystemTime(new Date("2026-12-13T22:59:00Z"));
+    await pass(2);
+    const early = calls.filter(
+      (c) => c.method === "POST" && posted(c.url),
+    ).length;
+    expect(early).toBe(7);
+    calls.length = 0;
+    vi.setSystemTime(new Date("2026-12-13T23:00:00Z"));
+    await pass(2);
+    expect(
+      calls.filter((c) => c.method === "POST" && posted(c.url)),
+    ).toHaveLength(7);
+  });
+
+  it("saves when one arena's week cannot be laid out, and posts the others", async () => {
+    expectLogs("sp_arena_sync_failed");
+    discord();
+    vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
+    const sessions = RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
+    const base = sessions.find((x) => x.rinkId === "snoking-renton") as Session;
+    const huge = Array.from({ length: 400 }, (_, i) => ({
+      ...base,
+      ref: `huge-${i}`,
+    }));
+    const snapshot = {
+      from: "2026-12-14",
+      sessions: [...sessions, ...huge],
+      version: "huge",
+      rinks: RINKS.map((id) => ({
+        id,
+        fetchedAt: 1_700_000_000_000,
+        stale: false,
+      })),
+    };
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec(
+        "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', '2026-12-14', ?, 'huge', 0)",
+        JSON.stringify(snapshot),
+      ),
+    );
+    expect((await handled(submit())).type).toBe(7);
+    const rows = await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql
+        .exec<{ id: string }>(
+          "SELECT id FROM posts WHERE module = 'stick-puck' AND subject = '2026-12-14'",
+        )
+        .toArray(),
+    );
+    expect(rows.map((r) => r.id)).not.toContain("sp:2026-12-14:snoking-renton");
+    expect(rows).toHaveLength(6);
   });
 });

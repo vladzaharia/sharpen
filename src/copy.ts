@@ -123,5 +123,8 @@ export const IM_GOING = "I'm going";
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
 export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
+/** The settings card's line for a week's post that did not go out. */
+export const stickPuckPostFailed = (channelId: string) =>
+  `Couldn’t post in <#${channelId}>`;
 /** A setting that is not set yet. */
 export const MISSING = "Missing";

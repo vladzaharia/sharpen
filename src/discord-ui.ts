@@ -59,6 +59,7 @@ import {
 } from "./protocol";
 import { sessionLifecycle } from "./session-state";
 import type { Settings } from "./settings";
+import { zoneLabel } from "./zones";
 
 export function privateMessage(message: Message) {
   return { type: 4, data: { ...message, flags: (message.flags ?? 0) | 64 } };
@@ -124,7 +125,7 @@ export function sessionModal(settings: Settings, channelId?: string) {
     .setTitle("Create session")
     .addLabelComponents(
       input("date", "Date", 10, "YYYY-MM-DD"),
-      input("time", `Time (${settings.timeZone})`, 5, "18:30"),
+      input("time", `Time (${zoneLabel(settings.timeZone)})`, 5, "18:30"),
       input("description", "Game, team, or class", 200),
       new LabelBuilder()
         .setLabel("Available slots")

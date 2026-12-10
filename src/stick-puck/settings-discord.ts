@@ -4,7 +4,7 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { MISSING, MODULE_NAMES } from "../copy";
+import { MISSING, MODULE_NAMES, stickPuckPostFailed } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { modalValue, richMessage } from "../discord-ui";
@@ -12,7 +12,8 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Interaction } from "../protocol";
 import { type Actor, isAdmin } from "../settings";
-import { PACKS } from "./packs";
+import { zoneLabel } from "../zones";
+import { PACKS, packOf } from "./packs";
 import { syncArenaPosts } from "./posts";
 import {
   SP_DAYS,
@@ -22,6 +23,7 @@ import {
   serverZone,
   spSettings,
 } from "./settings";
+import { localDate, mondayOf } from "./time";
 import type { PackId } from "./types";
 
 const GREY = 0x747f8d;
@@ -36,30 +38,50 @@ const hourLabel = (hour: number) =>
   `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
 const warned = (line: string) => `${textEmoji("warning")} ${line}`.trim();
 
-/** The section's lines: what is set, what the server will receive, and a failed post's reason. */
-export function sectionLines(core: Core, s: SpSettings): string[] {
-  const failed = core.storage.sql
-    .exec<{ last_error: string }>(
-      "SELECT last_error FROM posts WHERE module = 'stick-puck' AND last_error IS NOT NULL LIMIT 1",
+/** This week's posts in the channel, from the first of this week on: whether one has not gone out, and whether one is on Discord. */
+function weekPosts(core: Core, s: SpSettings) {
+  const pack = packOf(s.area);
+  if (!pack || !s.channelId) return { failing: false, posted: false };
+  const monday = mondayOf(
+    localDate(Math.floor(Date.now() / 1000), pack.timeZone),
+  );
+  const row = core.storage.sql
+    .exec<{ failing: number; posted: number }>(
+      `SELECT COALESCE(MAX(last_error IS NOT NULL), 0) AS failing,
+              COALESCE(MAX(message_id IS NOT NULL AND subject = ?), 0) AS posted
+       FROM posts WHERE module = 'stick-puck' AND channel_id = ? AND subject >= ?`,
+      monday,
+      s.channelId,
+      monday,
     )
-    .toArray()[0]?.last_error;
+    .one();
+  return { failing: row.failing === 1, posted: row.posted === 1 };
+}
+
+/** The section's lines: what is set, what the server will receive, and a post that has not gone out. */
+export function sectionLines(core: Core, s: SpSettings): string[] {
+  const { failing } = weekPosts(core, s);
   return [
     s.area ? `Area · ${PACKS[s.area].name}` : warned(`Area · ${MISSING}`),
-    s.channelId
+    s.area && s.channelId
       ? `Posts ${DAYS[s.postDay]} at ${hourLabel(s.postHour)} in <#${s.channelId}>`
-      : warned(`Channel · ${MISSING}`),
-    ...(failed ? [warned(failed)] : []),
+      : s.channelId
+        ? `Channel · <#${s.channelId}>`
+        : warned(`Channel · ${MISSING}`),
+    ...(failing && s.channelId
+      ? [warned(stickPuckPostFailed(s.channelId))]
+      : []),
   ];
 }
 
-/** The settings card's Stick and Puck section; `posted` adds the line for a save that posted the week at once. */
-export function stickPuckCard(core: Core, posted = false) {
+/** The settings card's Stick and Puck section. */
+export function stickPuckCard(core: Core) {
   const s = spSettings(core.storage.sql);
   return richMessage(
     MODULE_NAMES["stick-puck"],
     [
       ...sectionLines(core, s),
-      ...(posted && s.channelId
+      ...(s.channelId && weekPosts(core, s).posted
         ? [`Posted this week in <#${s.channelId}>`]
         : []),
     ],
@@ -131,18 +153,11 @@ function editModal(core: Core) {
         .setChannelSelectMenuComponent(channel),
       new LabelBuilder().setLabel("Post day").setStringSelectMenuComponent(day),
       new LabelBuilder()
-        .setLabel(`Post time (${serverZone(core)})`)
+        .setLabel(`Post time (${zoneLabel(serverZone(core))})`)
         .setStringSelectMenuComponent(hour),
     );
   return { type: 9, data: modal.toJSON() };
 }
-
-const postCount = (core: Core) =>
-  core.storage.sql
-    .exec<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM posts WHERE module = 'stick-puck'",
-    )
-    .one().n;
 
 /** The three ids of the section: show the card, open the form, save it. Administrators only. */
 export function routeSettings(
@@ -165,7 +180,6 @@ export function routeSettings(
     );
   const value = (key: string) => modalValue(i, key)?.values?.[0];
   return runMutation(core.storage, "mutations", `sp-int:${i.id}`, () => {
-    const before = postCount(core);
     saveSpSettings(
       core.storage.sql,
       {
@@ -177,7 +191,7 @@ export function routeSettings(
       actor.id,
       Date.now(),
     );
-    syncArenaPosts(core, Date.now());
-    return { type: 7, data: stickPuckCard(core, postCount(core) > before) };
+    syncArenaPosts(core, Date.now(), true);
+    return { type: 7, data: stickPuckCard(core) };
   });
 }
