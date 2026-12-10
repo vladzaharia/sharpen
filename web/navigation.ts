@@ -111,6 +111,18 @@ export const managerOpens = (pathname: string) =>
     (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
   );
 
+// The games and players pages are the dashboard's, for managers: a Captain or Alternate works in Discord and Game Day.
+const teamGames = (pathname: string) =>
+  pathname === "/games" ||
+  pathname === "/players" ||
+  pathname.startsWith("/games/");
+
+/** Whether someone with no Sharpener standing keeps the page instead of being sent to their profile: a team page and the games pages are left to the server, and the manager's pages open for anyone who may open Settings. */
+export const staysOnPage = (pathname: string, settingsOpen: boolean) =>
+  pathname.startsWith("/teams/") ||
+  teamGames(pathname) ||
+  (settingsOpen && managerOpens(pathname));
+
 /** An operator's menu: Teams before Sharpening; a module that is off drops its whole group. */
 export function operatorGroups({
   scheduler,
@@ -130,13 +142,9 @@ export function operatorGroups({
     return sharpening ? [{ module: "server", items: [sessions] }] : [];
   // Games, players and teams are the dashboard's pages for managers: everyone else works in Discord and Game Day.
   const teamGroup = state.on && state.manager;
-  const teamItems: NavItem[] = [
-    games,
-    ...(state.players ? [players] : []),
-    people,
-    teams,
-    league,
-  ];
+  const teamItems = MANAGER_PAGES.filter(
+    (item) => item !== players || state.players,
+  );
   // With Teams off, People still serves Sharpening and keeps its place there.
   const sharpeningItems: NavItem[] = [
     scan,

@@ -68,6 +68,7 @@ import {
   resolveTeamScope,
   scan,
   settings,
+  staysOnPage,
   teamScoped,
 } from "./navigation";
 import type { Search } from "./router";
@@ -672,7 +673,7 @@ function WorkspaceScope() {
   if (
     pathname !== "/apps" &&
     !gameday &&
-    !managerOpens(pathname) &&
+    !staysOnPage(pathname, settingsOpen) &&
     !(settingsOpen && managerPage(pathname)) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )

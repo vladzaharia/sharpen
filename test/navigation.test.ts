@@ -7,6 +7,7 @@ import {
   operatorGroups,
   phoneTabs,
   resolveTeamScope,
+  staysOnPage,
   teamScoped,
 } from "../web/navigation";
 
@@ -243,6 +244,15 @@ describe("who has the dashboard shell", () => {
         expect(managerOpens(item.to), item.to).toBe(true);
     expect(managerOpens("/teams/abc")).toBe(true);
     expect(managerOpens("/hollows")).toBe(false);
+  });
+
+  it("sends a plain member on a manager's page to their profile, as before", () => {
+    for (const path of ["/teams", "/league", "/profiles", "/profile"])
+      expect(staysOnPage(path, false), path).toBe(false);
+    for (const path of ["/teams", "/league", "/profiles", "/profile"])
+      expect(staysOnPage(path, true), path).toBe(true);
+    expect(staysOnPage("/teams/abc", false)).toBe(true);
+    expect(staysOnPage("/games/g1", false)).toBe(true);
   });
 
   it("gives a Sharpener who is not a manager Sharpening and Settings, no Teams group", () => {

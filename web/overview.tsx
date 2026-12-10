@@ -103,7 +103,6 @@ export type Todo = {
   text: string;
   action: {
     to: string;
-    label: string;
     search?: Record<string, string>;
     params?: Record<string, string>;
   };
@@ -138,7 +137,6 @@ export function todoRows(
           action: {
             to: "/games/$gameId",
             params: { gameId: g.id },
-            label: "Open game",
           },
         },
       ];
@@ -148,7 +146,7 @@ export function todoRows(
           {
             key: "rings",
             text: `${counted(extra.lowRings, "ring")} running low`,
-            action: { to: "/hollows", label: "Hollows" },
+            action: { to: "/hollows" },
           },
         ]
       : []),
@@ -157,7 +155,7 @@ export function todoRows(
           {
             key: "requests",
             text: counted(extra.requests, "hollow request"),
-            action: { to: "/requests", label: "Requests" },
+            action: { to: "/requests" },
           },
         ]
       : []),
@@ -168,7 +166,6 @@ export function todoRows(
             text: counted(extra.likely, "likely suspension"),
             action: {
               to: "/players",
-              label: "Players",
               search: { status: "likely" },
             },
           },
