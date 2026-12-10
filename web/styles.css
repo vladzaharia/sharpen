@@ -3574,6 +3574,8 @@
   .coach[data-side="above"] > .coach-arrow {
     bottom: -0.5rem;
     transform: rotate(225deg);
+  }
+}
 
 /* game day */
 @layer features {

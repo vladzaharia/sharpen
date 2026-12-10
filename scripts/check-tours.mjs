@@ -28,7 +28,7 @@ const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../web"));
 const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
 
 /** The `data-tour` values a file's JSX sets, literal or chosen by a condition. */
-function anchorsIn(source, loader) {
+function anchorsIn(source, loader = "tsx") {
   const { code } = transformSync(source, {
     loader,
     jsx: "automatic",
