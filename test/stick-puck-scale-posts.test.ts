@@ -13,6 +13,7 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { discordRequest } from "../src/discord";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { snapshotIndexBuilds } from "../src/stick-puck/posts";
@@ -25,13 +26,13 @@ import {
   type SessionKind,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, nextId, verifyStored, workshop } from "./helpers";
+import { admin, guildId, nextId, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
 import { SCALE, useScale } from "./support/rink-scale";
 import { swapModule } from "./team-stub";
 
-const WEEK = "2026-12-07";
+const WEEK = "2027-03-01";
 const CHANNELS: Record<SessionKind, string> = {
   "stick-puck": "100000000000000777",
   "drop-in": "100000000000000778",
@@ -105,6 +106,10 @@ const discord = {
   limit: true,
   /** The next request to this channel answers 429 with this Retry-After (seconds). */
   retry: new Map<string, number>(),
+  /** The next pin in any channel answers 429 with this Retry-After (seconds). */
+  pinRetry: undefined as number | undefined,
+  /** Successful writes report an empty bucket that refills after this many seconds. */
+  emptyFor: undefined as number | undefined,
   pass: 0,
   rinkOf: new Map<string, string>(),
 };
@@ -113,6 +118,8 @@ const reset = () => {
   bucket.clear();
   discord.limit = true;
   discord.retry.clear();
+  discord.pinRetry = undefined;
+  discord.emptyFor = undefined;
   discord.pass = 0;
   discord.rinkOf.clear();
 };
@@ -121,6 +128,25 @@ function installDiscord() {
     const method = String(init?.method);
     const path = new URL(String(url)).pathname;
     const channel = /channels\/(\d+)\/messages/.exec(path)?.[1] ?? "";
+    if (method === "GET")
+      return Response.json({ id: nextId(), guild_id: guildId, type: 0 });
+    if (method === "PUT" && discord.pinRetry !== undefined) {
+      const wait = discord.pinRetry;
+      discord.pinRetry = undefined;
+      calls.push({
+        method,
+        channel,
+        at: Date.now(),
+        status: 429,
+        id: "",
+        pass: discord.pass,
+        rink: "",
+      });
+      return Response.json(
+        { retry_after: wait, global: false },
+        { status: 429, headers: { "Retry-After": String(wait) } },
+      );
+    }
     if (!channel || (method !== "POST" && method !== "PATCH"))
       return method === "DELETE"
         ? new Response(null, { status: 204 })
@@ -171,16 +197,23 @@ function installDiscord() {
     discord.rinkOf.set(id, made.rink);
     return Response.json(
       { id },
-      discord.limit
+      discord.emptyFor !== undefined
         ? {
             headers: {
-              "X-RateLimit-Remaining": String(BUCKET - state.count),
-              "X-RateLimit-Reset-After": String(
-                (state.start + WINDOW_MS - now) / 1000,
-              ),
+              "X-RateLimit-Remaining": "0",
+              "X-RateLimit-Reset-After": String(discord.emptyFor),
             },
           }
-        : {},
+        : discord.limit
+          ? {
+              headers: {
+                "X-RateLimit-Remaining": String(BUCKET - state.count),
+                "X-RateLimit-Reset-After": String(
+                  (state.start + WINDOW_MS - now) / 1000,
+                ),
+              },
+            }
+          : {},
     );
   });
 }
@@ -273,7 +306,7 @@ describe("a server following 50 rinks", () => {
   beforeEach(async () => {
     reset();
     feed.snapshot = snapshotOf("v1");
-    vi.setSystemTime(Date.parse("2026-12-10T20:00:00Z"));
+    vi.setSystemTime(Date.parse("2027-03-04T20:00:00Z"));
     installDiscord();
     await configure();
   });
@@ -366,6 +399,140 @@ describe("a server following 50 rinks", () => {
     ).toBe(true);
     expect(posted()).toHaveLength(100);
     expect(rinkNumbers(CHANNELS["stick-puck"])).toEqual(PACK_ORDER);
+  });
+
+  /** A Game post due `after` ms from now in the stick-puck channel, from another module. */
+  const gamePostDue = async (after: number) => {
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "schedule",
+      channelId: CHANNELS["stick-puck"],
+      daysBefore: 0,
+      sessions: [
+        { date: "2030-01-08", time: "18:00", description: "Game", slots: 3 },
+      ],
+    });
+    await verifyStored();
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec(
+        "UPDATE posts SET publish_at = ? WHERE module = 'sharpening'",
+        Date.now() + after,
+      ),
+    );
+  };
+  const gameCalls = () =>
+    calls.filter(
+      (c) => c.method === "POST" && c.rink === "" && c.status === 200,
+    );
+
+  it("holds a channel for Discord's wait alone on a 429, whatever the failed post's own backoff, and lets another module's post through right after", async () => {
+    expectLogs("discord_delivery_retry");
+    discord.limit = false;
+    await gamePostDue(1000);
+    await start();
+    await pass();
+    // The posts of the channel have failed many times already.
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec(
+        "UPDATE posts SET attempts = 12, next_attempt = 0 WHERE module = 'stick-puck'",
+      ),
+    );
+    discord.retry.set(CHANNELS["stick-puck"], 2);
+    await start();
+    await pass();
+    const failed = rejected().at(-1) as Call;
+    const own = await runInDurableObject(
+      workshop(),
+      (_instance, state) =>
+        state.storage.sql
+          .exec<{ next_attempt: number }>(
+            "SELECT MAX(next_attempt) AS next_attempt FROM posts WHERE attempts = 13",
+          )
+          .one().next_attempt,
+    );
+    // The failed post keeps its own backoff; the channel does not.
+    expect(own).toBeGreaterThanOrEqual(failed.at + 60_000);
+    // The error text is not what holds the channel.
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec("UPDATE posts SET last_error = 'Try again later'"),
+    );
+    for (let i = 0; i < 6 && !gameCalls().length; i++) await pass();
+    const game = gameCalls()[0] as Call;
+    expect(game.at).toBe(failed.at + 2000);
+    expect(
+      calls.filter(
+        (c) =>
+          c.channel === failed.channel &&
+          c.status === 200 &&
+          c.at > failed.at &&
+          c.at < failed.at + 2000,
+      ),
+    ).toEqual([]);
+  });
+
+  it("holds a channel no longer than a minute, whatever the reset header says", async () => {
+    discord.emptyFor = 3600;
+    await start();
+    await pass();
+    await pass();
+    const hold = await holdOf(CHANNELS["stick-puck"]);
+    expect(hold).toBe(Date.now() + 60_000);
+  });
+
+  it("does not hold message creates after a 429 on a pin", async () => {
+    expectLogs("discord_delivery_retry");
+    discord.limit = false;
+    await start();
+    await pass();
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec(
+        "UPDATE posts SET pin = 1 WHERE id = (SELECT id FROM posts WHERE message_id IS NULL AND channel_id = ? ORDER BY rowid LIMIT 1)",
+        CHANNELS["stick-puck"],
+      ),
+    );
+    discord.pinRetry = 30;
+    await start();
+    await pass();
+    const at = rejected().at(-1) as Call;
+    expect(at.method).toBe("PUT");
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "POST" &&
+          c.channel === at.channel &&
+          c.status === 200 &&
+          c.at >= at.at &&
+          c.at < at.at + 30_000 &&
+          calls.indexOf(c) > calls.indexOf(at),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not fail or repeat a send when the rate listener throws", async () => {
+    outbound.mockClear();
+    outbound.mockImplementation(async () =>
+      Response.json(
+        { id: "1" },
+        {
+          headers: {
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset-After": "1",
+          },
+        },
+      ),
+    );
+    const result = await discordRequest<{ id: string }>(
+      "POST",
+      "/channels/1/messages",
+      {},
+      "token",
+      undefined,
+      () => {
+        throw new Error("listener");
+      },
+    );
+    expect(result).toEqual({ id: "1" });
+    expect(outbound).toHaveBeenCalledTimes(1);
   });
 
   it("posts nothing twice after a restart in the middle of the burst", async () => {

@@ -36,7 +36,8 @@ export function rateInfo(headers: Headers): RateInfo | null {
   if (remaining === null || reset === null) return null;
   const left = Number(remaining);
   const seconds = Number(reset);
-  if (!Number.isFinite(left) || !Number.isFinite(seconds)) return null;
+  if (!Number.isFinite(left) || !Number.isFinite(seconds) || seconds < 0)
+    return null;
   return { remaining: left, resetAfterMs: Math.ceil(seconds * 1000) };
 }
 
@@ -94,7 +95,7 @@ export async function discordRequest<T>(
         if (!Number.isFinite(seconds) && header) seconds = Number(header);
         if (response.headers.get("X-RateLimit-Global")) global = true;
         retryAfterMs = Math.ceil(
-          (Number.isFinite(seconds) ? seconds : 1) * 1000,
+          (Number.isFinite(seconds) && seconds >= 0 ? seconds : 1) * 1000,
         );
       } else {
         await response.body?.cancel();
@@ -102,7 +103,11 @@ export async function discordRequest<T>(
       throw new DiscordError(response.status, retryAfterMs, global);
     }
     const rate = onRate ? rateInfo(response.headers) : null;
-    if (rate) onRate?.(rate);
+    try {
+      if (rate) onRate?.(rate);
+    } catch {
+      // A listener's failure is not the request's: Discord has accepted it.
+    }
     if (response.status === 204) return null;
     return (await response.json()) as T;
   } finally {
