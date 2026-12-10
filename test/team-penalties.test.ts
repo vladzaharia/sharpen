@@ -300,6 +300,25 @@ describe("penalties from a league sheet", () => {
     });
   });
 
+  it("a class someone picked survives the same sheet again, and a class the league states replaces it", async () => {
+    await inServer((c) => {
+      const g = c.game("g1", "2030-01-05");
+      const odd = [{ player: "900029", infraction: "Zzz", seconds: null }];
+      c.apply(g, "league", odd);
+      expect(c.rows("g1")).toMatchObject([{ class: "unknown" }]);
+      c.sql.exec("UPDATE penalties SET class = 'major' WHERE game_id = 'g1'");
+      c.apply(g, "league", odd, NOW + 60);
+      expect(c.rows("g1")).toMatchObject([{ class: "major" }]);
+      c.apply(
+        g,
+        "league",
+        [{ player: "900029", infraction: "Hooking", seconds: 120 }],
+        NOW + 120,
+      );
+      expect(c.rows("g1")).toMatchObject([{ class: "minor" }]);
+    });
+  });
+
   it("a corrected sheet replaces the rows and drops an event it no longer supports", async () => {
     await inServer((c) => {
       const g = c.game("g1", "2030-01-05");

@@ -1,3 +1,4 @@
+import { KEEP_OURS, USE_LEAGUE } from "../copy";
 import { PENALTY_CLASSES } from "./evaluate";
 import {
   GamedayRefusal,
@@ -7,6 +8,7 @@ import {
   revisionOf,
 } from "./gameday";
 import { type GameCaller, ownGame, refusing, whoOf } from "./gameday-games";
+import { isFinalStatus } from "./games";
 import { decideReview } from "./league/sync";
 import {
   evaluatePeople,
@@ -53,6 +55,11 @@ function add(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const game = ownGame(caller, payload.gameId);
+  if (!isFinalStatus(game.status))
+    throw new GamedayRefusal(
+      "Penalties are added once the game is final.",
+      "bad-input",
+    );
   const personId = payload.personId;
   if (typeof personId !== "string" || !gamePeople(sql, game).includes(personId))
     throw new GamedayRefusal(
@@ -63,17 +70,24 @@ function add(
     new GamedayRefusal(message, "bad-input", field);
   const infraction =
     typeof payload.infraction === "string" ? payload.infraction.trim() : "";
-  if (!infraction || infraction.length > INFRACTION_MAX)
-    throw bad(`Use 1 to ${INFRACTION_MAX} characters.`, "infraction");
+  if (infraction.length > INFRACTION_MAX)
+    throw bad(`Use up to ${INFRACTION_MAX} characters.`, "infraction");
+  const klass = CLASSES.find((value) => value === payload.class);
+  if (!klass) throw bad("Choose a class.", "class");
+  // A penalty shot counts no minutes; every other class counts 1 to 99.
+  const least = klass === "shot" ? 0 : 1;
   const minutes = payload.minutes;
   if (
     !Number.isInteger(minutes) ||
-    (minutes as number) < 1 ||
-    (minutes as number) > 99
+    (minutes as number) < least ||
+    (minutes as number) > (klass === "shot" ? 0 : 99)
   )
-    throw bad("Use 1 to 99 minutes.", "minutes");
-  const klass = CLASSES.find((value) => value === payload.class);
-  if (!klass) throw bad("Choose a class.", "class");
+    throw bad(
+      klass === "shot"
+        ? "A penalty shot has no minutes."
+        : "Use 1 to 99 minutes.",
+      "minutes",
+    );
   const period = payload.period ?? "";
   if (typeof period !== "string" || (period && !PERIODS.includes(period)))
     throw bad("Choose a period.", "period");
@@ -161,7 +175,7 @@ function decide(
   const decision = payload.decision;
   if (decision !== "apply" && decision !== "keep")
     throw new GamedayRefusal(
-      "Choose Use league or Keep mine.",
+      `Choose ${USE_LEAGUE} or ${KEEP_OURS}.`,
       "bad-input",
       "decision",
     );

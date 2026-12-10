@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { KEEP_MINE, PENALTY_CLASS_NAMES, USE_LEAGUE } from "../../../src/copy";
+import { KEEP_OURS, PENALTY_CLASS_NAMES, USE_LEAGUE } from "../../../src/copy";
 import type { PenaltyLine } from "../../../src/team/penalty-view";
 import { JerseyNumber } from "../../player";
 import {
+  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -14,6 +15,7 @@ import {
 import type { Game, PenaltyPayload } from "./ops";
 import type { ScreenProps } from "./tabs";
 
+const isFinal = (status: string) => status === "final" || status === "forfeit";
 const CLASSES = Object.entries(PENALTY_CLASS_NAMES)
   .filter(([id]) => id !== "unknown")
   .map(([value, label]) => ({ value, label }));
@@ -44,6 +46,16 @@ function Who({ row }: { row: PenaltyLine }) {
   );
 }
 
+const waitingDecide = (ops: ScreenProps["ops"], gameId: string) =>
+  ops.some((op) => {
+    const payload = op.payload as PenaltyPayload;
+    return (
+      payload.action === "penalty-decide" &&
+      "gameId" in payload &&
+      payload.gameId === gameId
+    );
+  });
+
 type Queued = Extract<PenaltyPayload, { action: "penalty-add" }>;
 
 /** The Penalties group of the After tab: the game's rows, a held difference to decide, and Add penalty. */
@@ -57,6 +69,10 @@ export function Penalties({
   const [removing, setRemoving] = useState<PenaltyLine | null>(null);
   const closed = game.status === "cancelled" || game.status === "postponed";
   const { rows, held, league } = game.penalties;
+  // The held difference shows once: its rows are not listed again below it.
+  const heldIds = new Set(
+    held && !waitingDecide(ops, game.id) ? held.mine.map((row) => row.id) : [],
+  );
 
   // What this device has queued: new rows not yet saved, and rows it has asked to remove.
   const waiting = ops
@@ -73,9 +89,9 @@ export function Penalties({
   const queued = waiting.filter(
     (payload): payload is Queued => payload.action === "penalty-add",
   );
-  const shown = rows.filter((row) => !gone.has(row.id));
+  const shown = rows.filter((row) => !gone.has(row.id) && !heldIds.has(row.id));
   const person = (id: string) => game.people.find((item) => item.id === id);
-  const canAdd = !closed && !league;
+  const canAdd = !closed && !league && isFinal(game.status);
   const add = (
     <Button disabled={!canAdd} onClick={() => setAdding(true)}>
       Add penalty
@@ -100,7 +116,7 @@ export function Penalties({
                 {(
                   [
                     ["League", held.league],
-                    ["Yours", held.mine],
+                    ["Ours", held.mine],
                   ] as const
                 ).map(([title, lines]) => (
                   <div key={title}>
@@ -149,7 +165,7 @@ export function Penalties({
                     })
                   }
                 >
-                  {KEEP_MINE}
+                  {KEEP_OURS}
                 </Button>
               </div>
             </div>
@@ -160,20 +176,15 @@ export function Penalties({
                 <div className="player-row-label penalty-label">
                   <Who row={row} />
                   <span className="player-name">
-                    <strong>{row.name}</strong>
-                    <small
-                      className={
-                        row.class === "unknown" ? "penalty-unknown" : undefined
-                      }
-                    >
-                      {detail(row)}
+                    <span className="penalty-title">
+                      <strong>{row.name}</strong>
                       {row.class === "unknown" && (
-                        <>
-                          {detail(row) ? " · " : ""}
+                        <Badge tone="warning">
                           {PENALTY_CLASS_NAMES.unknown}
-                        </>
+                        </Badge>
                       )}
-                    </small>
+                    </span>
+                    {detail(row) && <small>{detail(row)}</small>}
                   </span>
                 </div>
                 {row.class === "unknown" && (
@@ -203,11 +214,15 @@ export function Penalties({
                     <span className="player-name">
                       <strong>{who?.name}</strong>
                       <small>
-                        {payload.infraction} ·{" "}
-                        {PENALTY_CLASS_NAMES[
-                          payload.class as keyof typeof PENALTY_CLASS_NAMES
-                        ] ?? payload.class}{" "}
-                        · {payload.minutes} min
+                        {[
+                          payload.infraction,
+                          PENALTY_CLASS_NAMES[
+                            payload.class as keyof typeof PENALTY_CLASS_NAMES
+                          ] ?? payload.class,
+                          `${payload.minutes} min`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </small>
                     </span>
                   </div>
@@ -303,7 +318,7 @@ function AddPenalty({
   }));
   return (
     <Sheet
-      title="Add penalty"
+      title="New penalty"
       onClose={onClose}
       footer={
         <Button type="submit" form="add-penalty" variant="primary">
@@ -339,7 +354,7 @@ function AddPenalty({
           empty="Choose a player"
         />
         <Field label="Infraction">
-          <input name="infraction" required maxLength={40} />
+          <input name="infraction" maxLength={40} />
         </Field>
         <SelectField
           label="Class"
@@ -358,8 +373,8 @@ function AddPenalty({
               type="number"
               inputMode="numeric"
               required
-              min={1}
-              max={99}
+              min={klass === "shot" ? 0 : 1}
+              max={klass === "shot" ? 0 : 99}
               value={minutes}
               onChange={(event) => setMinutes(event.target.value)}
             />
@@ -397,7 +412,7 @@ function PickClass({
   const [pick, setPick] = useState("");
   return (
     <Sheet
-      title="Pick class"
+      title="Class"
       onClose={onClose}
       footer={
         <Button variant="primary" disabled={!pick} onClick={() => onSave(pick)}>
@@ -405,6 +420,10 @@ function PickClass({
         </Button>
       }
     >
+      <p>
+        {row.name}
+        {row.infraction ? ` · ${row.infraction}` : ""}
+      </p>
       <fieldset className="work-choice work-choice--list pick-list">
         <legend className="sr-only">Class</legend>
         {CLASSES.map((item) => (
@@ -422,9 +441,6 @@ function PickClass({
           </label>
         ))}
       </fieldset>
-      <p>
-        {row.name} · {row.infraction}
-      </p>
     </Sheet>
   );
 }

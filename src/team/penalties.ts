@@ -150,7 +150,7 @@ export function incomingOf(
 export const rowsOf = (sql: Sql, gameId: string) =>
   sql
     .exec<Stored>(
-      "SELECT id, seq, player_ref, person_id, sheet_name, period, clock, infraction, seconds, class, source, superseded_at FROM penalties WHERE game_id = ? ORDER BY seq, id",
+      "SELECT id, seq, player_ref, person_id, sheet_name, period, clock, infraction, seconds, class, source, superseded_at FROM penalties WHERE game_id = ? ORDER BY seq, rowid",
       gameId,
     )
     .toArray();
@@ -236,6 +236,14 @@ function writeRows(
   for (const row of rows) {
     keep.add(row.id);
     const before = stored.get(row.id);
+    // A class someone picked survives the same row coming again unclassified; a class the sheet states wins.
+    const klass =
+      row.class === "unknown" &&
+      before &&
+      before.infraction === row.infraction &&
+      before.seconds === row.seconds
+        ? before.class
+        : row.class;
     if (
       before &&
       before.superseded_at === null &&
@@ -259,7 +267,7 @@ function writeRows(
           row.clock,
           row.infraction,
           row.seconds,
-          row.class,
+          klass,
         ])
     )
       continue;
@@ -280,7 +288,7 @@ function writeRows(
       row.clock,
       row.infraction,
       row.seconds,
-      row.class,
+      klass,
       source,
       source === "league" ? "league" : "upload",
       now,

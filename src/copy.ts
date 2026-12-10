@@ -450,4 +450,4 @@ export const PENALTY_CLASS_NAMES = {
 } as const;
 /** The two answers to a difference between the league's penalties and a person's. */
 export const USE_LEAGUE = "Use league";
-export const KEEP_MINE = "Keep mine";
+export const KEEP_OURS = "Keep ours";

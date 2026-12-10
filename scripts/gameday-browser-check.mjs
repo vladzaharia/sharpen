@@ -1306,6 +1306,7 @@ try {
         ...over,
       });
       const penaltiesOf = (extra) => ({
+        status: "final",
         penalties: { league: false, rows: [], held: null, ...extra },
       });
       const settle = (s) =>
@@ -1329,13 +1330,25 @@ try {
         .evaluate((el) => el.scrollIntoView({ block: "start" }));
       await shot(empty, "penalties-empty");
       await empty.page.getByRole("button", { name: "Add penalty" }).click();
-      const sheet = empty.page.getByRole("dialog", { name: "Add penalty" });
+      const sheet = empty.page.getByRole("dialog", { name: "New penalty" });
       await sheet.waitFor();
       await sheet
         .getByRole("button", { name: "Add penalty", exact: true })
         .click();
       await shot(empty, "penalties-add-error");
       await empty.context.close();
+
+      const early = await open(size, (s) => {
+        s.games = [game("g1", { penalties: penaltiesOf({}).penalties })];
+      });
+      await early.page.goto(`${url("/g1")}&tab=after`);
+      await early.page.getByText("No penalties").waitFor();
+      assert.equal(
+        await early.page.getByRole("button", { name: "Add penalty" }).count(),
+        0,
+        "no add before the game is final",
+      );
+      await early.context.close();
 
       const t = await open(size, (s) => {
         s.games = [

@@ -3987,8 +3987,11 @@
   .penalty-label {
     cursor: default;
   }
-  .player-name .penalty-unknown {
-    color: var(--warning);
+  .penalty-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
   }
   .penalty-held {
     display: grid;

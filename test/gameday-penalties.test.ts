@@ -139,7 +139,7 @@ const rows = (gameId: string) =>
   inServer((sql) =>
     sql
       .exec<Record<string, SqlStorageValue>>(
-        "SELECT id, person_id, class, source, seconds, infraction, superseded_at FROM penalties WHERE game_id = ? ORDER BY id",
+        "SELECT id, person_id, class, source, seconds, infraction, superseded_at FROM penalties WHERE game_id = ? ORDER BY rowid",
         gameId,
       )
       .toArray(),
@@ -194,8 +194,31 @@ const setup = async () => {
       "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'mem', 'm', 0)",
     ),
   );
-  return made();
+  const gameId = await made();
+  await inServer((sql) =>
+    sql.exec("UPDATE games SET status = 'final' WHERE id = ?", gameId),
+  );
+  return gameId;
 };
+const revisionOfGame = (gameId: string) =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ gameday_revision: number }>(
+          "SELECT gameday_revision FROM games WHERE id = ?",
+          gameId,
+        )
+        .one().gameday_revision,
+  );
+const unknownRow = (gameId: string, id = "up:1") =>
+  inServer((sql) =>
+    sql.exec(
+      `INSERT INTO penalties (id, game_id, team_id, seq, person_id, sheet_name, period, class, source, entered_by, created_at)
+       VALUES (?, ?, 't1', 1, 'mem', 'Member', '1', 'unknown', 'upload', 'u', 1)`,
+      id,
+      gameId,
+    ),
+  );
 
 describe("Game Day penalties", () => {
   it("adds a penalty for a player of the team, and replays the same op", async () => {
@@ -248,9 +271,9 @@ describe("Game Day penalties", () => {
   it("checks the fields of a new penalty", async () => {
     const gameId = await setup();
     for (const [body, name] of [
-      [{ infraction: "" }, "infraction"],
       [{ infraction: "x".repeat(41) }, "infraction"],
       [{ minutes: 0 }, "minutes"],
+      [{ class: "shot", minutes: 2 }, "minutes"],
       [{ minutes: 2.5 }, "minutes"],
       [{ class: "unknown" }, "class"],
       [{ period: "4" }, "period"],
@@ -317,6 +340,114 @@ describe("Game Day penalties", () => {
     expect(await saved(op(alt, body, opId))).toEqual(result);
     expect((await rows(gameId)).map((row) => row.id)).toEqual(["up:1"]);
     expect((await refused(op(skater, body))).code).toBe("bad-input");
+  });
+
+  it("takes no infraction, and a penalty shot with no minutes", async () => {
+    const gameId = await setup();
+    await saved(add(skater, gameId, { infraction: "" }));
+    await saved(add(skater, gameId, { class: "shot", minutes: 0 }));
+    expect(await rows(gameId)).toMatchObject([
+      { infraction: "", seconds: 300 },
+      { class: "shot", seconds: 0 },
+    ]);
+  });
+
+  it("adds only once the game is final", async () => {
+    const gameId = await setup();
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET status = 'scheduled' WHERE id = ?", gameId),
+    );
+    expect((await refused(add(skater, gameId))).code).toBe("bad-input");
+    expect(await rows(gameId)).toEqual([]);
+  });
+
+  it("refuses class and decide for a player, a rival, another team's game and another game's review", async () => {
+    const gameId = await setup();
+    await unknownRow(gameId);
+    await hold(gameId);
+    const other = await made();
+    for (const who of [member, rival]) {
+      for (const body of [
+        { action: "penalty-class", gameId, penaltyId: "up:1", class: "minor" },
+        { action: "penalty-decide", gameId, id: "rv1", decision: "keep" },
+      ])
+        expect((await refused(op(who, body))).code).toBe("not-captain");
+    }
+    // The rival's own team has no such game for this Captain.
+    expect(
+      (
+        await refused(
+          op(rival, {
+            action: "penalty-decide",
+            gameId,
+            id: "rv1",
+            decision: "keep",
+          }),
+        )
+      ).code,
+    ).toBe("not-captain");
+    // A review of the first game is not decided through another game.
+    expect(
+      (
+        await refused(
+          op(skater, {
+            action: "penalty-decide",
+            gameId: other,
+            id: "rv1",
+            decision: "keep",
+          }),
+        )
+      ).code,
+    ).toBe("bad-input");
+    expect(
+      (
+        await refused(
+          op(skater, {
+            action: "penalty-class",
+            gameId: other,
+            penaltyId: "up:1",
+            class: "minor",
+          }),
+        )
+      ).code,
+    ).toBe("bad-input");
+    expect((await rows(gameId))[0]).toMatchObject({ class: "unknown" });
+  });
+
+  it("replays class and decide by op id, moving the revision once", async () => {
+    const gameId = await setup();
+    await unknownRow(gameId);
+    const klass = {
+      action: "penalty-class",
+      gameId,
+      penaltyId: "up:1",
+      class: "major",
+    };
+    const opId = crypto.randomUUID();
+    const before = await revisionOfGame(gameId);
+    const first = await saved(op(skater, klass, opId));
+    const moved = await revisionOfGame(gameId);
+    expect(moved).toBeGreaterThan(before);
+    const events = await warnings();
+    expect(await saved(op(skater, klass, opId))).toEqual(first);
+    expect(await revisionOfGame(gameId)).toBe(moved);
+    expect(await warnings()).toEqual(events);
+
+    await hold(gameId);
+    const decision = {
+      action: "penalty-decide",
+      gameId,
+      id: "rv1",
+      decision: "keep",
+    };
+    const decideId = crypto.randomUUID();
+    const held = await revisionOfGame(gameId);
+    const decided = await saved(op(skater, decision, decideId));
+    const after = await revisionOfGame(gameId);
+    expect(after).toBeGreaterThan(held);
+    expect(await saved(op(skater, decision, decideId))).toEqual(decided);
+    expect(await revisionOfGame(gameId)).toBe(after);
+    expect(await warnings()).toEqual(events);
   });
 
   it("picks the class of a penalty that has none, once", async () => {
@@ -417,20 +548,18 @@ describe("Game Day penalties", () => {
 
   it("moves the game's revision with every change", async () => {
     const gameId = await setup();
-    const before = (await saved(add(skater, gameId))).revision;
-    const { current } = await saved(
-      add(skater, gameId, { infraction: "Hooking" }),
+    const start = await revisionOfGame(gameId);
+    const { current } = await saved(add(skater, gameId));
+    const added = await revisionOfGame(gameId);
+    expect(added).toBe(start + 1);
+    await saved(
+      op(skater, {
+        action: "penalty-remove",
+        gameId,
+        penaltyId: current?.penaltyId,
+      }),
     );
-    const middle = (
-      await saved(
-        op(skater, {
-          action: "penalty-remove",
-          gameId,
-          penaltyId: current?.penaltyId,
-        }),
-      )
-    ).revision;
-    expect(middle).toBeGreaterThan(before);
+    expect(await revisionOfGame(gameId)).toBe(added + 1);
   });
 
   it("refuses while Teams is off and while the server is paused", async () => {
