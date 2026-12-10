@@ -1,10 +1,22 @@
-import { excludedTitle } from "../exclude";
+import { classify } from "../groups";
+import { rinkSource } from "../packs";
 import { addDays, assertUniqueRefs, logRejected, zonedEpoch } from "../time";
-import type { Adapter, Rink, Session } from "../types";
+import {
+  type Adapter,
+  type Rink,
+  SESSION_KINDS,
+  type Session,
+  type SessionKind,
+  type SourceRequest,
+} from "../types";
 
 type Source = Extract<Rink["source"], { adapter: "bond" }>;
-const sourceOf = (rink: Rink): Source | null =>
-  rink.source.adapter === "bond" ? rink.source : null;
+const sourceOf = (rink: Rink, kind: SessionKind): Source | null => {
+  const source = rinkSource(rink, kind);
+  return source?.adapter === "bond" ? source : null;
+};
+const DROP_IN = /^\W*drop[- ]?in\b/i;
+const BOND_DROP_IN_SPORT = 10;
 
 type Slot = {
   id?: number | string;
@@ -14,6 +26,7 @@ type Slot = {
   startTime?: unknown;
   endTime?: unknown;
   spaceName?: unknown;
+  sportIds?: unknown;
 };
 
 const CHUNK = /self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g;
@@ -61,32 +74,56 @@ function slotsOf(html: string): Slot[] {
 
 export const bond: Adapter = {
   plan(rinks) {
-    return rinks.flatMap((rink) => {
-      const source = sourceOf(rink);
-      return source
-        ? [
-            {
-              key: `bond:${source.slug}`,
-              rinkIds: [rink.id],
-              method: "GET" as const,
-              url: `https://schedule.bondsports.co/schedule/${source.slug}?layout=list`,
-              maxBytes: 8_000_000,
-            },
-          ]
-        : [];
-    });
+    const byKey = new Map<string, SourceRequest>();
+    for (const rink of rinks)
+      for (const kind of SESSION_KINDS) {
+        const source = sourceOf(rink, kind);
+        if (!source) continue;
+        const key = `bond:${source.slug}`;
+        const planned = byKey.get(key);
+        if (planned) {
+          if (!planned.kinds.includes(kind)) planned.kinds.push(kind);
+          continue;
+        }
+        byKey.set(key, {
+          key,
+          rinkIds: [rink.id],
+          kinds: [kind],
+          method: "GET",
+          url: `https://schedule.bondsports.co/schedule/${source.slug}?layout=list`,
+          maxBytes: 8_000_000,
+        });
+      }
+    return [...byKey.values()];
   },
 
-  parse(rinks, body, pack) {
-    const rink = rinks.find((r) => sourceOf(r));
+  parse(rinks, body, pack, kinds) {
+    const rink = rinks.find((r) => SESSION_KINDS.some((k) => sourceOf(r, k)));
     const sessions: Session[] = [];
     const slots = slotsOf(body);
     if (!rink) return sessions;
     for (const slot of slots) {
-      const title = typeof slot.title === "string" ? slot.title : "";
-      const lower = title.toLowerCase();
-      if (!lower.includes("stick") || !lower.includes("puck")) continue;
-      if (slot.slotType === "maintenance" || excludedTitle(title)) continue;
+      const raw = typeof slot.title === "string" ? slot.title : "";
+      const lower = raw.toLowerCase();
+      if (slot.slotType === "maintenance") continue;
+      const kind: SessionKind | undefined =
+        kinds.includes("stick-puck") &&
+        lower.includes("stick") &&
+        lower.includes("puck")
+          ? "stick-puck"
+          : kinds.includes("drop-in") &&
+              DROP_IN.test(raw) &&
+              Array.isArray(slot.sportIds) &&
+              slot.sportIds.includes(BOND_DROP_IN_SPORT)
+            ? "drop-in"
+            : undefined;
+      if (!kind || !sourceOf(rink, kind)) continue;
+      const title = raw
+        .replace(/\(LR[^)]*\)/g, "")
+        .replace(/\s*-\s*pay at desk\b/i, "")
+        .trim();
+      const c = classify(kind, kind === "drop-in" ? title : raw);
+      if (!c) continue;
       const ref = String(slot.id);
       if (
         typeof slot.startDate !== "string" ||
@@ -107,8 +144,10 @@ export const bond: Adapter = {
       sessions.push({
         rinkId: rink.id,
         ref,
+        kind,
         startsAt,
         endsAt,
+        ...c,
         ...(typeof slot.spaceName === "string" && slot.spaceName.trim()
           ? {
               surface:

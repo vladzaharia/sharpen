@@ -1,0 +1,290 @@
+{
+ "events": [
+  {
+   "id": "398760",
+   "attributes": {
+    "resource_id": 2,
+    "event_type_id": "k",
+    "start": "2026-12-10T12:30:00",
+    "end": "2026-12-10T13:45:00",
+    "start_gmt": "2026-12-10T20:30:00",
+    "hteam_id": 14103,
+    "register_capacity": 20,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "398792",
+   "attributes": {
+    "resource_id": 2,
+    "event_type_id": "k",
+    "start": "2026-12-10T12:30:00",
+    "end": "2026-12-10T13:45:00",
+    "start_gmt": "2026-12-10T20:30:00",
+    "hteam_id": 14102,
+    "register_capacity": 2,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "407137",
+   "attributes": {
+    "resource_id": 20,
+    "event_type_id": "L",
+    "start": "2026-12-10T12:30:00",
+    "end": "2026-12-10T13:45:00",
+    "start_gmt": "2026-12-10T20:30:00",
+    "hteam_id": 14103,
+    "register_capacity": 0,
+    "publish": true,
+    "parent_event_id": 398760,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "398835",
+   "attributes": {
+    "resource_id": 1,
+    "event_type_id": "k",
+    "start": "2026-12-12T06:00:00",
+    "end": "2026-12-12T07:15:00",
+    "start_gmt": "2026-12-12T14:00:00",
+    "hteam_id": 14101,
+    "register_capacity": 20,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "398851",
+   "attributes": {
+    "resource_id": 1,
+    "event_type_id": "k",
+    "start": "2026-12-12T06:00:00",
+    "end": "2026-12-12T07:15:00",
+    "start_gmt": "2026-12-12T14:00:00",
+    "hteam_id": 14100,
+    "register_capacity": 2,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "398812",
+   "attributes": {
+    "resource_id": 1,
+    "event_type_id": "k",
+    "start": "2026-12-18T13:00:00",
+    "end": "2026-12-18T14:15:00",
+    "start_gmt": "2026-12-18T21:00:00",
+    "hteam_id": 14101,
+    "register_capacity": 20,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  },
+  {
+   "id": "398818",
+   "attributes": {
+    "resource_id": 1,
+    "event_type_id": "k",
+    "start": "2026-12-18T13:00:00",
+    "end": "2026-12-18T14:15:00",
+    "start_gmt": "2026-12-18T21:00:00",
+    "hteam_id": 14100,
+    "register_capacity": 2,
+    "publish": true,
+    "parent_event_id": null,
+    "sub_type": "regular",
+    "outcome": ""
+   }
+  }
+ ],
+ "included": [
+  {
+   "type": "teams",
+   "id": "14103",
+   "attributes": {
+    "name": "Novice Drop-In Skater",
+    "facility_id": 1,
+    "is_private": false,
+    "product_id": 16,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "resources",
+   "id": "2",
+   "attributes": {
+    "name": "Smartsheet Rink 2",
+    "facility_id": 1
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "398760",
+   "attributes": {
+    "registered_count": 20,
+    "remaining_registration_slots": 0,
+    "open_slots": 0,
+    "composite_capacity": 20,
+    "registration_status": "full",
+    "start_date": "2026-12-10T12:30:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "16",
+   "attributes": {
+    "name": "Drop-In Hockey",
+    "price": 21.8
+   }
+  },
+  {
+   "type": "teams",
+   "id": "14102",
+   "attributes": {
+    "name": "Novice Drop-In Goalie",
+    "facility_id": 1,
+    "is_private": false,
+    "product_id": 17,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "398792",
+   "attributes": {
+    "registered_count": 2,
+    "remaining_registration_slots": 0,
+    "open_slots": 0,
+    "composite_capacity": 2,
+    "registration_status": "full",
+    "start_date": "2026-12-10T12:30:00-08:00"
+   }
+  },
+  {
+   "type": "products",
+   "id": "17",
+   "attributes": {
+    "name": "Drop-In Hockey - Goalie",
+    "price": 9.06
+   }
+  },
+  {
+   "type": "resources",
+   "id": "20",
+   "attributes": {
+    "name": "LR5",
+    "facility_id": 1
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "407137",
+   "attributes": {
+    "registered_count": 0,
+    "remaining_registration_slots": -1,
+    "open_slots": -1,
+    "composite_capacity": 0,
+    "registration_status": "open",
+    "start_date": "2026-12-10T12:30:00-08:00"
+   }
+  },
+  {
+   "type": "teams",
+   "id": "14101",
+   "attributes": {
+    "name": "Drop-In Skater",
+    "facility_id": 1,
+    "is_private": false,
+    "product_id": 16,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "resources",
+   "id": "1",
+   "attributes": {
+    "name": "Starbucks Rink 1",
+    "facility_id": 1
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "398835",
+   "attributes": {
+    "registered_count": 20,
+    "remaining_registration_slots": 0,
+    "open_slots": 0,
+    "composite_capacity": 20,
+    "registration_status": "full",
+    "start_date": "2026-12-12T06:00:00-08:00"
+   }
+  },
+  {
+   "type": "teams",
+   "id": "14100",
+   "attributes": {
+    "name": "Drop-in Goalie",
+    "facility_id": 1,
+    "is_private": false,
+    "product_id": 17,
+    "team_type": "k",
+    "is_registration_open": true
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "398851",
+   "attributes": {
+    "registered_count": 2,
+    "remaining_registration_slots": 0,
+    "open_slots": 0,
+    "composite_capacity": 2,
+    "registration_status": "full",
+    "start_date": "2026-12-12T06:00:00-08:00"
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "398812",
+   "attributes": {
+    "registered_count": 20,
+    "remaining_registration_slots": 0,
+    "open_slots": 0,
+    "composite_capacity": 20,
+    "registration_status": "full",
+    "start_date": "2026-12-18T13:00:00-08:00"
+   }
+  },
+  {
+   "type": "event-summaries",
+   "id": "398818",
+   "attributes": {
+    "registered_count": 2,
+    "remaining_registration_slots": 0,
+    "open_slots": 0,
+    "composite_capacity": 2,
+    "registration_status": "full",
+    "start_date": "2026-12-18T13:00:00-08:00"
+   }
+  }
+ ]
+}
