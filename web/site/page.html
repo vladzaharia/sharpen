@@ -113,6 +113,7 @@ h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.05}
 .copy p{color:var(--frost);max-width:56ch}
 .copy h3 + p{margin-top:12px}
 .copy p + p{margin-top:12px}
+.copy .chirp{color:var(--steel);font-weight:600}
 .copy p + h3{margin-top:36px}
 .copy a{color:var(--clock-light);text-underline-offset:3px}
 
@@ -444,6 +445,18 @@ button.fb.submit:active{background:var(--blurple-a)}
 .ready .lineup:not(.done) .disc::before{opacity:1;transition:none}
 .ready .lineup:not(.done) .nm>span:first-child{opacity:1;transition:none}
 .ready .lineup:not(.done) .nm>span:last-child{opacity:0;transition:none}
+/* SmartMatch: the seats settle into their lines once */
+.smart{display:grid;margin:0;border-radius:clamp(16px,2.4vw,24px);background:var(--boards);overflow:hidden}
+.sline{padding:18px clamp(16px,3vw,28px) 20px}
+.sline + .sline{border-top:1px solid var(--glass)}
+.smart .bp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.seat{display:flex;align-items:center;gap:10px;min-width:0;transition:opacity .35s ease,transform .7s var(--glide);transition-delay:calc(var(--d) * 90ms)}
+.seat .disc{width:40px;height:40px;flex:none;overflow:visible}
+.seat .jn{background:var(--glass);font-size:1.1875rem}
+.seat .ic{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;padding:3px;border-radius:50%;background:var(--clock-light);color:var(--rafters)}
+.seat .nm{color:var(--ice);font-size:.9375rem;font-weight:600;min-width:0}
+.ready .smart:not(.done) .seat{opacity:0;transform:translate(var(--fx),var(--fy));transition:none}
+@media (max-width:599px){.seat{gap:8px}.seat .disc{width:34px;height:34px}.seat .jn{font-size:1rem}.seat .nm{font-size:.875rem}}
 /* Goalie out: 31 drops off the crease, then the alert lands */
 .gstack{display:grid;gap:16px;align-content:start}
 .crease{position:relative;overflow:hidden;border-radius:clamp(16px,2.4vw,24px);background:var(--boards)}
@@ -650,6 +663,7 @@ main{overflow-x:clip}
 <symbol id="i-requests" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></g></symbol>
 <symbol id="i-labels" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></g></symbol>
 <symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></g></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></g></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -1029,6 +1043,20 @@ main{overflow-x:clip}
             </form>
           </dialog>
         </div>
+      </div>
+
+      <div class="row half">
+        <div class="side">
+          <div class="copy">
+            <h3>Lines that learn every game</h3>
+            <p>When players answer In, Sharpen drafts the lines. With your league connected, SmartMatch learns from its game sheets and balances every line, so newer players skate with experienced ones. Move anyone, lock any seat, publish when it looks right.</p>
+            <p class="chirp">The napkin lineup can retire.</p>
+          </div>
+        </div>
+        <figure class="fig smart" data-once role="img" aria-label="Two lines drafted from the players who answered In. Line 1: 7 Sam, 19 Kim with a locked seat, 88 Moe. Line 2: 12 Bo, 9 Rae, 44 Tay.">
+          <div class="sline"><span class="bl">Line 1</span><span class="bp"><span class="seat" style="--d:0;--fx:0px;--fy:76px"><span class="disc"><b class="jn">7</b></span><span class="nm">Sam</span></span><span class="seat" style="--d:1;--fx:0px;--fy:0px"><span class="disc"><b class="jn">19</b><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="nm">Kim</span></span><span class="seat" style="--d:2;--fx:-88px;--fy:76px"><span class="disc"><b class="jn">88</b></span><span class="nm">Moe</span></span></span></div>
+          <div class="sline"><span class="bl">Line 2</span><span class="bp"><span class="seat" style="--d:3;--fx:0px;--fy:-76px"><span class="disc"><b class="jn">12</b></span><span class="nm">Bo</span></span><span class="seat" style="--d:4;--fx:88px;--fy:-76px"><span class="disc"><b class="jn">9</b></span><span class="nm">Rae</span></span><span class="seat" style="--d:5;--fx:0px;--fy:0px"><span class="disc"><b class="jn">44</b></span><span class="nm">Tay</span></span></span></div>
+        </figure>
       </div>
 
       <div class="row half">
