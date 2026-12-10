@@ -467,11 +467,10 @@ export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 export const CHOOSE_SESSIONS = "Choose sessions";
 export const CHOOSE_DAY = "Choose a day";
 /** Skater or goalie on a drop-in: the two selects, the web toggle and the going line. */
-export const SKATING = "Skating";
-export const IN_GOAL = "In goal";
 export const SKATER = "Skater";
 export const GOALIE = "Goalie";
-export const inGoalList = (mentions: string) => `in goal ${mentions}`;
+export const goalieList = (mentions: string, count: number) =>
+  `${count === 1 ? "goalie" : "goalies"} ${mentions}`;
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
 export const NO_AREA_NO_POSTS = "Nothing posts without an area";

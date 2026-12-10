@@ -4,16 +4,16 @@ import {
   CHOOSE_DAY,
   CHOOSE_SESSIONS,
   counted,
+  GOALIE,
   GOING_EXPIRED,
   GOING_GONE,
   GOING_STARTED,
   goingTo,
-  IN_GOAL,
   KIND_NAMES,
   NOT_GOING,
   PICKS_UNCHANGED,
   SCHEDULE_NOT_AVAILABLE,
-  SKATING,
+  SKATER,
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
@@ -130,8 +130,8 @@ export function goingMessage(
       );
     if (kind === "drop-in") {
       rows.push(
-        sessionSelect("pick", SKATING, (k) => mine.has(k) && !goalies.has(k)),
-        sessionSelect("goalie", IN_GOAL, (k) => goalies.has(k)),
+        sessionSelect("pick", SKATER, (k) => mine.has(k) && !goalies.has(k)),
+        sessionSelect("goalie", GOALIE, (k) => goalies.has(k)),
       );
     } else
       rows.push(sessionSelect("pick", CHOOSE_SESSIONS, (k) => mine.has(k)));
@@ -150,8 +150,8 @@ export function goingMessage(
 }
 
 const ROLE_LABELS: Record<string, string> = {
-  pick: SKATING,
-  goalie: IN_GOAL,
+  pick: SKATER,
+  goalie: GOALIE,
 };
 
 /** A select shows its placeholder only while nothing is chosen, so a text display above each role select names it. */

@@ -875,13 +875,13 @@ describe("the going line on a drop-in", () => {
   it("skaters only: as before", () => {
     const { lines } = lineWith([ids[0] as string, ids[1] as string], []);
     expect(lines).toEqual([expect.stringMatching(/Going 2 · <@\d+> <@\d+>$/)]);
-    expect(lines[0]).not.toContain("in goal");
+    expect(lines[0]).not.toContain("goalie");
   });
 
-  it("goalies only: after the words in goal", () => {
+  it("goalies only: after the word goalie", () => {
     const { lines } = lineWith([ids[2] as string], [ids[2] as string]);
-    expect(lines).toEqual([expect.stringMatching(/Going 1 · in goal /)]);
-    expect(lines[0]).toContain(`in goal ${at(2)}`);
+    expect(lines).toEqual([expect.stringMatching(/Going 1 · goalie /)]);
+    expect(lines[0]).toContain(`goalie ${at(2)}`);
   });
 
   it("both: skaters first, then the goalies; the count is everyone", () => {
@@ -890,7 +890,7 @@ describe("the going line on a drop-in", () => {
       [ids[1]] as string[],
     );
     expect(lines[0]).toMatch(/Going 3 · /);
-    expect(lines[0]?.endsWith(`${at(0)} ${at(2)} · in goal ${at(1)}`)).toBe(
+    expect(lines[0]?.endsWith(`${at(0)} ${at(2)} · goalie ${at(1)}`)).toBe(
       true,
     );
   });

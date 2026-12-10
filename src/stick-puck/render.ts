@@ -5,9 +5,9 @@ import {
   GOALIES_FULL,
   GOING,
   GROUP_NAMES,
+  goalieList,
   goalieSpotsLeft,
   IM_GOING,
-  inGoalList,
   KIND_NAMES,
   noDropIn,
   noStickAndPuck,
@@ -136,7 +136,7 @@ const mentionList = (users: string[]) => {
   return `${mentions.join(" ")}${more}`;
 };
 
-/** Everyone going, skaters first, then goalies after "in goal". */
+/** Everyone going, skaters first, then goalies after the word. */
 function goingLine(users: string[], goalies: string[] = []): string {
   const skaters = users.filter((id) => !goalies.includes(id));
   const label = [textEmoji("answer_in"), `${GOING} ${users.length}`]
@@ -144,7 +144,7 @@ function goingLine(users: string[], goalies: string[] = []): string {
     .join(" ");
   const parts = [
     skaters.length ? mentionList(skaters) : "",
-    goalies.length ? inGoalList(mentionList(goalies)) : "",
+    goalies.length ? goalieList(mentionList(goalies), goalies.length) : "",
   ].filter(Boolean);
   return `-# ${label} · ${parts.join(" · ")}`;
 }

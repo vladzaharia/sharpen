@@ -234,7 +234,7 @@ describe("skater or goalie on a drop-in", () => {
     expect(mine).toMatchObject({ mine: true, as: "skater" });
   });
 
-  it("the picker has Skating and In goal selects with the current picks preselected", async () => {
+  it("the picker has Skater and Goalie selects with the current picks preselected", async () => {
     const [a, b, c] = dropInWeek("kraken", 0).sessions.map(sessionKey);
     await pick(MAYA, drop(), true);
     await workshop().handle(press(GOALIE, MAYA, [b as string]));
@@ -242,7 +242,7 @@ describe("skater or goalie on a drop-in", () => {
     expect(selects.map((s) => s.custom_id)).toEqual([PICK, GOALIE]);
     expect(
       selects.map((s) => (s as { placeholder?: string }).placeholder),
-    ).toEqual(["Skating", "In goal"]);
+    ).toEqual(["Skater", "Goalie"]);
     const picked = selects.map((s) =>
       (s.options ?? []).filter((o) => o.default).map((o) => o.value),
     );
@@ -273,7 +273,7 @@ describe("skater or goalie on a drop-in", () => {
     calls.length = 0;
     await pass();
     expect(patches()).toHaveLength(1);
-    // And back: choosing it under Skating moves it again.
+    // And back: choosing it under Skater moves it again.
     const back = await selectsOf(PICK, MAYA, [key]);
     expect(
       back.selects.map(
@@ -298,17 +298,17 @@ describe("skater or goalie on a drop-in", () => {
   it("each role select is named by a text above it, and Stick and Puck keeps one plain select", async () => {
     const { text, selects } = await selectsOf(BUTTON, MAYA);
     const at = (needle: string) => text.indexOf(needle);
-    expect(at('"**Skating**"')).toBeGreaterThan(-1);
-    expect(at('"**Skating**"')).toBeLessThan(at(PICK));
-    expect(at('"**In goal**"')).toBeGreaterThan(at(PICK));
-    expect(at('"**In goal**"')).toBeLessThan(at(GOALIE));
+    expect(at('"**Skater**"')).toBeGreaterThan(-1);
+    expect(at('"**Skater**"')).toBeLessThan(at(PICK));
+    expect(at('"**Goalie**"')).toBeGreaterThan(at(PICK));
+    expect(at('"**Goalie**"')).toBeLessThan(at(GOALIE));
     expect(selects).toHaveLength(2);
     const sp = await selectsOf(`sp:going:${WEEK}:kraken`, MAYA);
     expect(sp.selects.map((x) => x.custom_id)).toEqual([
       `sp:going-pick:${WEEK}:kraken`,
     ]);
-    expect(sp.text).not.toContain("In goal");
-    expect(sp.text).not.toContain("Skating");
+    expect(sp.text).not.toContain("Goalie");
+    expect(sp.text).not.toContain("Skater");
   });
 
   it("a repeated delivery of the same goalie select answers alike and saves once", async () => {
@@ -367,7 +367,7 @@ describe("skater or goalie on a drop-in", () => {
     expect(
       saved.selects[2]?.options?.filter((o) => o.default).map((o) => o.value),
     ).toEqual([one]);
-    expect(saved.text).toContain("**Skating**");
+    expect(saved.text).toContain("**Skater**");
   });
 
   it("a role change keeps the join order, bumps the revision and edits the message", async () => {
@@ -391,7 +391,7 @@ describe("skater or goalie on a drop-in", () => {
     calls.length = 0;
     await pass();
     expect(patches()).toHaveLength(1);
-    expect(JSON.stringify(patches()[0]?.body)).toContain(`in goal <@${MAYA}>`);
+    expect(JSON.stringify(patches()[0]?.body)).toContain(`goalie <@${MAYA}>`);
   });
 
   it("asks for as on a going drop-in pick, and ignores it elsewhere", async () => {
