@@ -9,17 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { KIND_NAMES } from "../../../src/copy";
+import { KIND_NAMES, MODULE_NAMES } from "../../../src/copy";
 import { Crest, DayBlock } from "../../brand";
-import {
-  Badge,
-  Button,
-  Empty,
-  Failure,
-  IconButton,
-  Sheet,
-  toast,
-} from "../../ui";
+import { Segmented } from "../../team/segmented";
+import { Badge, Button, Empty, Failure, IconButton, Sheet } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import {
   type IceSession,
@@ -33,14 +26,12 @@ import { PlayerApp } from "./app";
 import {
   AnswerChip,
   clock,
-  deadline,
+  IceGoing,
   opponentTeam,
   Reconfirm,
   TeamsLine,
   TimeChangedBadge,
   useNow,
-  useWrite,
-  weekdayLong,
 } from "./shared";
 import "./css/schedule.css";
 
@@ -133,7 +124,7 @@ const typeOf = (item: ScheduleItem) =>
         : "event";
 const TYPE_LABELS: Record<string, string> = {
   game: "Games",
-  "stick-puck": KIND_NAMES["stick-puck"],
+  "stick-puck": MODULE_NAMES["stick-puck"],
   "drop-in": KIND_NAMES["drop-in"],
   event: "Events",
   sharpening: "Sharpening",
@@ -145,7 +136,7 @@ const itemKey = (item: ScheduleItem) =>
     : item.type === "ice"
       ? `i-${item.session.kind}-${item.session.monday}-${item.session.rinkId}-${item.session.key}`
       : item.type === "sharpening"
-        ? `s-${item.sessionId}`
+        ? `s-${item.sessionId}-${item.slot}`
         : `e-${item.event.id}`;
 
 function applyFilter(items: ScheduleItem[], prefs: Prefs) {
@@ -172,8 +163,17 @@ function groupByDay(items: ScheduleItem[], timeZone: string) {
 
 /* Rows. */
 
+/** The one badge a game earns: a call-off or a waitlist place. Same name and meaning as the shared function Y1 adds. */
+export function gameStatus(row: PlayerGameRow): string | null {
+  if (row.state === "cancelled") return "Cancelled";
+  if (row.state === "postponed") return "Postponed";
+  if (row.waitlist) return `Waitlist ${row.waitlist.place}`;
+  return null;
+}
+
 function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
   const called = row.state === "cancelled" || row.state === "postponed";
+  const status = gameStatus(row);
   return (
     <>
       <TeamsLine row={row} />
@@ -187,14 +187,9 @@ function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
           <span> · {row.result.score}</span>
         ) : null}
       </p>
-      {called || row.waitlist ? (
+      {status ? (
         <p className="sched-flags">
-          {called ? (
-            <Badge>
-              {row.state === "cancelled" ? "Cancelled" : "Postponed"}
-            </Badge>
-          ) : null}
-          {row.waitlist ? <Badge>Waitlist {row.waitlist.place}</Badge> : null}
+          <Badge>{status}</Badge>
         </p>
       ) : null}
       {row.reconfirm && !called ? (
@@ -207,78 +202,12 @@ function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
   );
 }
 
-/** Going on one ice time; a Drop in asks Skater or Goalie first, a Stick and Puck is one tap. */
-function IceAction({ session, zone }: { session: IceSession; zone: string }) {
-  const { busy, write } = useWrite();
-  const [choosing, setChoosing] = useState(false);
-  const full = session.state === "full" && !session.mine;
-  const send = async (going: boolean, as?: "skater" | "goalie") => {
-    setChoosing(false);
-    const outcome = await write("ice", "ice-pick", {
-      kind: session.kind,
-      monday: session.monday,
-      rinkId: session.rinkId,
-      key: session.key,
-      going,
-      ...(as ? { as } : {}),
-    });
-    if (!outcome.ok) return;
-    const when = deadline(session.startsAt, zone);
-    if (!going) toast(`Off the list for ${when}. The pucks will manage.`);
-    else if (full)
-      toast(`On the ${session.kindName} waitlist, ${when}. Bag stays packed.`);
-    else {
-      const hour = Temporal.Instant.fromEpochMilliseconds(
-        session.startsAt * 1000,
-      ).toZonedDateTimeISO(zone).hour;
-      const midday = hour >= 11 && hour <= 13;
-      const chirp =
-        session.goingCount + 1 >= 10
-          ? " Enough for a scrimmage."
-          : midday
-            ? " Lunch-hour hands."
-            : "";
-      toast(
-        `Going ${weekdayLong(session.startsAt, zone)}, ${clock(session.startsAt, zone)}.${chirp}`,
-      );
-    }
-  };
-  if (!session.canGo && !session.mine) return null;
-  if (choosing)
-    return (
-      <div className="sched-pair">
-        {session.goingAs.map((as) => (
-          <Button
-            key={as}
-            disabled={busy !== null}
-            onClick={() => void send(true, as)}
-          >
-            {as === "skater" ? "Skater" : "Goalie"}
-          </Button>
-        ))}
-      </div>
-    );
-  return (
-    <Button
-      className="sched-go"
-      variant={session.mine ? "primary" : "secondary"}
-      aria-pressed={session.mine}
-      disabled={busy !== null}
-      onClick={() => {
-        if (session.mine) return void send(false);
-        if (session.goingAs.length > 1) return setChoosing(true);
-        void send(true, session.goingAs[0]);
-      }}
-    >
-      {full ? "Waitlist" : "Going"}
-    </Button>
-  );
-}
-
 function IceBody({ session, zone }: { session: IceSession; zone: string }) {
   return (
     <>
-      <p className="sched-title">{session.kindName}</p>
+      <p className="sched-title">
+        {TYPE_LABELS[session.kind] ?? session.kindName}
+      </p>
       <p className="sched-meta">
         <span>{clock(session.startsAt, zone)}</span>
         <span> · {session.rinkName}</span>
@@ -374,7 +303,7 @@ function ItemRow({
         {item.type === "game" && item.game.state === "scheduled" ? (
           <AnswerChip row={item.game} />
         ) : item.type === "ice" ? (
-          <IceAction session={item.session} zone={zone} />
+          <IceGoing session={item.session} />
         ) : null}
       </div>
     </li>
@@ -688,7 +617,9 @@ function MonthView({
       <section className="sched-daysec" key={selected}>
         <h2>{dateWords(chosen)}</h2>
         {dayItems.length || lateArenas.length ? (
-          <ul className="sched-list">
+          <ul
+            className={`sched-list${dayItems.length + lateArenas.length === 1 ? " sched-list--plain" : ""}`}
+          >
             {dayItems.map((item, index) => (
               <ItemRow
                 key={itemKey(item)}
@@ -763,9 +694,9 @@ function Agenda({
       })}
       {more ? (
         <li className="sched-more">
-          <button type="button" onClick={more}>
+          <Button variant="quiet" onClick={more}>
             Next {WEEK} days
-          </button>
+          </Button>
         </li>
       ) : null}
     </ul>
@@ -858,19 +789,22 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
   return (
     <div className="sched">
       <div className="sched-bar">
-        <fieldset className="sched-segments">
-          <legend className="sr-only">View</legend>
-          {(["agenda", "month"] as const).map((view) => (
-            <button
+        <Segmented label="View" hideLabel>
+          {(
+            [
+              ["agenda", "Week"],
+              ["month", "Month"],
+            ] as const
+          ).map(([view, words]) => (
+            <Button
               key={view}
-              type="button"
               aria-pressed={prefs.view === view}
               onClick={() => update({ view })}
             >
-              {view === "agenda" ? "Week" : "Month"}
-            </button>
+              {words}
+            </Button>
           ))}
-        </fieldset>
+        </Segmented>
         {wide ? null : (
           <Button
             className="sched-filter"
@@ -887,9 +821,9 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
       {active && !wide ? (
         <p className="sched-fline">
           <span>{filterWords(prefs, arenas)}</span>
-          <button type="button" onClick={() => update(clear)}>
+          <Button variant="quiet" onClick={() => update(clear)}>
             Clear
-          </button>
+          </Button>
         </p>
       ) : null}
       <div className="sched-layout">
@@ -898,9 +832,9 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
             <header>
               <h2>Filter</h2>
               {active ? (
-                <button type="button" onClick={() => update(clear)}>
+                <Button variant="quiet" onClick={() => update(clear)}>
                   Clear
-                </button>
+                </Button>
               ) : null}
             </header>
             <FilterFields {...filterProps} />
@@ -952,9 +886,9 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
             <span className="sched-sheet-title">
               <span>Filter</span>
               {active ? (
-                <button type="button" onClick={() => update(clear)}>
+                <Button variant="quiet" onClick={() => update(clear)}>
                   Clear
-                </button>
+                </Button>
               ) : null}
             </span>
           }

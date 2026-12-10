@@ -35,7 +35,7 @@ const noOverflow = async (page, label) =>
   );
 
 const shot = async (page, output, name, width) => {
-  await page.waitForTimeout(450);
+  await settled(page);
   await noOverflow(page, `${name} ${width}`);
   await page.screenshot({
     path: `${output}/schedule-${name}-${width}.png`,
@@ -50,6 +50,18 @@ const column = (page, day) =>
     const kids = [...grid.children];
     return kids.indexOf(grid.querySelector(`[data-day="${key}"]`)) % 7;
   }, day);
+
+/** Waits until every finite animation on the page has finished. */
+const settled = (page) =>
+  page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) =>
+          a.playState === "finished" ||
+          a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY,
+      ),
+  );
 
 export default async function ({ browser, origin, output }) {
   // Sharpening reservations sit in the agenda, with the slot and hollow.
@@ -304,11 +316,13 @@ export default async function ({ browser, origin, output }) {
     .filter({ hasText: "Drop in" })
     .first();
   await drop.getByRole("button", { name: "Going" }).click();
+  const picking = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/player/action") &&
+      response.request().method() === "POST",
+  );
   await drop.getByRole("button", { name: "Skater" }).click();
-  await page
-    .getByText(/Going Wednesday, 12:00 PM\./)
-    .first()
-    .waitFor();
+  await picking;
   const picked = state.actions.at(-1);
   assert.equal(picked.action, "ice-pick");
   assert.equal(picked.going, true);
@@ -319,11 +333,14 @@ export default async function ({ browser, origin, output }) {
   const full = page.locator(".sched-row", { hasText: "Iceplex" }).first();
   await full.getByText("Full").waitFor();
   await full.getByRole("button", { name: "Waitlist" }).click();
+  const joining = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/player/action") &&
+      response.request().method() === "POST",
+  );
   await full.getByRole("button", { name: "Skater" }).click();
-  await page
-    .getByText(/waitlist, Fri 9:00 PM/)
-    .first()
-    .waitFor();
+  await joining;
+  assert.equal(state.actions.at(-1).action, "ice-pick");
 
   // A refused write says so and leaves the control usable.
   state.refuse = "fail";

@@ -68,6 +68,18 @@ const noOverflow = async (page, label) =>
     `${label}: wider than the viewport`,
   );
 
+/** Waits until every finite animation on the page has finished. */
+const settled = (page) =>
+  page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) =>
+          a.playState === "finished" ||
+          a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY,
+      ),
+  );
+
 export default async function ({ browser, origin, output }) {
   for (const width of widths) {
     for (const [name, payload] of [
@@ -82,7 +94,7 @@ export default async function ({ browser, origin, output }) {
       await page
         .getByText("Your Captains, Alternates and managers see it.")
         .waitFor();
-      await page.waitForTimeout(500);
+      await settled(page);
       await noOverflow(page, `settings ${name} ${width}`);
       await page.screenshot({
         path: `${output}/settings-${name}-${width}.png`,

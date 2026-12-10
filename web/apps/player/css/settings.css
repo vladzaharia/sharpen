@@ -87,48 +87,20 @@
     cursor: default;
   }
   .settings-icon:focus-visible,
-  .settings-segments label:has(:focus-visible),
   .settings-pick:has(:focus-visible),
   .settings-switch input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   .settings-segments {
-    display: flex;
-    gap: 2px;
     margin: 0.5rem 1rem 0.75rem;
-    padding: 3px;
-    min-inline-size: 0;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-control);
   }
-  .settings-segments:disabled {
-    opacity: 0.55;
-  }
-  .settings-segments label {
-    position: relative;
-    min-block-size: calc(var(--control-height) - 8px);
-    flex: 1;
-    display: grid;
-    place-items: center;
-    border-radius: calc(var(--radius-control) - 2px);
-    font-weight: var(--weight-strong);
-    cursor: pointer;
-    transition:
-      background-color 0.16s,
-      color 0.16s;
-  }
-  .settings-segments input,
   .settings-pick input {
     position: absolute;
     opacity: 0;
     inline-size: 1px;
     block-size: 1px;
     pointer-events: none;
-  }
-  .settings-segments label:has(:checked) {
-    background: var(--ink);
-    color: var(--canvas);
   }
   .settings-pick {
     position: relative;
@@ -197,7 +169,6 @@
   @media (prefers-reduced-motion: reduce) {
     .settings-switch input,
     .settings-switch input::after,
-    .settings-segments label,
     .settings-pick::after {
       transition: none;
     }
