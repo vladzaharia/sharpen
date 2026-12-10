@@ -4057,7 +4057,8 @@
     inline-size: 100%;
     max-inline-size: calc(75rem + 2 * clamp(1rem, 4vw, 3rem));
     margin-inline: auto;
-    padding-inline: clamp(1rem, 4vw, 3rem);
+    padding-inline: max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-left))
+      max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-right));
   }
   .policy {
     max-inline-size: 44rem;
@@ -4122,25 +4123,36 @@
     padding-inline: 0.5rem;
     font-size: var(--text-md);
   }
+  /* Sticky footer: the page is a column at least the viewport tall, and the footer takes the leftover room. */
+  body:has(> .site-foot) {
+    min-block-size: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  @supports (min-block-size: 100dvh) {
+    body:has(> .site-foot) {
+      min-block-size: 100dvh;
+    }
+  }
+  body:has(> .site-foot) > main {
+    inline-size: 100%;
+    margin-block-end: 2rem;
+  }
   .site-foot {
-    margin-block-start: 2rem;
-    padding-block: 2.5rem 3rem;
+    margin-block-start: auto;
+    padding-block: 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
     border-block-start: 1px solid var(--line);
   }
   .site-foot .site-wrap {
     flex-wrap: wrap;
   }
-  .site-foot p {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .site-foot nav {
     display: flex;
     flex-wrap: wrap;
     gap: 0 1.25rem;
-    margin-inline-start: auto;
   }
   .site-foot nav a {
+    justify-content: flex-start;
     font-weight: var(--weight-regular);
   }
   .site-signin:hover,
@@ -4150,14 +4162,6 @@
   .entry {
     min-block-size: 0;
     padding-block-start: max(1rem, 8dvh);
-  }
-  @media (max-width: 719px) {
-    .site-foot nav {
-      margin-inline-start: 0;
-    }
-    .site-foot nav a {
-      justify-content: flex-start;
-    }
   }
 }
 
