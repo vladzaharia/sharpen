@@ -3249,11 +3249,16 @@
   .link-chip--deleted {
     color: var(--muted);
   }
-  .link-suggestion {
+  .player-league .link-suggestion {
     display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 0.35rem;
+  }
+  .jersey-slot {
+    flex: none;
+    inline-size: 32px;
+    block-size: 32px;
   }
   .record-actions {
     display: flex;
@@ -3586,9 +3591,73 @@
   .game-when:hover > :first-child {
     text-decoration: underline;
   }
-  .row--next > :first-child {
-    border-left: 3px solid var(--accent);
-    padding-left: 9px;
+  .game-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .game-row + .game-row {
+    border-block-start: 1px solid var(--line);
+  }
+  .game-row__link {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+    gap: 0.25rem 1rem;
+    align-items: center;
+    padding: 0.75rem 0 0.75rem 0.75rem;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .game-row .game-when > strong {
+    font-weight: var(--weight-strong);
+  }
+  .game-row .game-when > span {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .game-row__link:hover .logo-name strong {
+    text-decoration: underline;
+  }
+  .game-row__teams {
+    display: grid;
+    gap: 0.2rem;
+    min-inline-size: 0;
+  }
+  .game-row__team {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: var(--text-sm);
+  }
+  .game-row__place {
+    font-size: var(--text-sm);
+  }
+  .game-row__state {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    justify-content: flex-end;
+    min-inline-size: 0;
+  }
+  .game-row.row--next {
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .next-game .actions {
+    justify-content: center;
+  }
+  @media (max-width: 520px) {
+    .game-row__link {
+      grid-template-columns: 5.25rem minmax(0, 1fr);
+    }
+    .game-row__state {
+      grid-column: 2;
+      justify-content: flex-start;
+    }
+    .game-row__state:empty {
+      display: none;
+    }
   }
   .game-actions {
     display: flex;
@@ -3698,6 +3767,7 @@
   .row-select > .link-value,
   .player-league .link-value {
     flex-wrap: nowrap;
+    white-space: nowrap;
   }
   .player-pick {
     grid-template-columns: minmax(0, 1fr);

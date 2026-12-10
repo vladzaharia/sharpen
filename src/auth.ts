@@ -93,7 +93,7 @@ export function sessionToken(request: Request): string | undefined {
     ? found[0]?.slice(SESSION_COOKIE.length + 1)
     : undefined;
 }
-/** Expires every copy a request could have carried: at / with and without the Domain, and at the request's own path. */
+/** Expires every copy a request could have carried: at / and at each parent of the request path and the path itself, with and without the Domain. A response that starts a session sets its own cookie instead: at Path=/ with the Domain it replaces the real one, and a planted narrower copy makes the next request a duplicate, which is signed out and cleared here. */
 export function clearPlantedSession(headers: Headers, request: Request) {
   const url = new URL(request.url);
   if (
@@ -102,8 +102,22 @@ export function clearPlantedSession(headers: Headers, request: Request) {
       .filter((v) => v.trim().startsWith(`${SESSION_COOKIE}=`)).length < 2
   )
     return;
+  if (headers.getSetCookie().some((c) => c.startsWith(`${SESSION_COOKIE}=`)))
+    return;
   const domain = cookieDomain(url.hostname);
-  for (const path of new Set(["/", url.pathname]))
+  const parts = url.pathname.split("/").filter(Boolean);
+  // Cookie paths match exactly, so each parent and the path itself go with and without a trailing slash.
+  const paths = [
+    "/",
+    ...parts.flatMap((_, i) => {
+      const path = `/${parts.slice(0, i + 1).join("/")}`;
+      return [path, `${path}/`];
+    }),
+  ];
+  // Never write a path that could end the attribute or inject a header.
+  for (const path of new Set(
+    paths.filter((p) => /^[\w\-.~%/!$&'()*+,=:@]+$/.test(p)),
+  ))
     for (const scope of domain ? [`Domain=${domain}; `, ""] : [""])
       headers.append(
         "Set-Cookie",

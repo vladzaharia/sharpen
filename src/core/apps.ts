@@ -32,6 +32,14 @@ export interface AppDefinition {
   route: string;
   /** How the Activity opens it: in its frame, or in the browser. */
   embedded: "frame" | "browser";
+  /** How the app pins to a phone's home screen. `icons` is the base path of its PNGs. */
+  install: {
+    name: string;
+    shortName: string;
+    icons: string;
+    themeColor: string;
+    backgroundColor: string;
+  };
   allowed(context: AppContext): AppGrant | null;
 }
 
@@ -162,6 +170,13 @@ export const APPS: AppDefinition[] = [
     id: "gameday",
     name: "Game Day",
     route: "/apps/gameday",
+    install: {
+      name: "Game Day",
+      shortName: "Game Day",
+      icons: "/app-icons/gameday",
+      themeColor: "#0f161c",
+      backgroundColor: "#0f161c",
+    },
     embedded: "frame",
     // Administrators and managers without a Captain or Alternate rank get none.
     allowed(context) {
@@ -175,6 +190,13 @@ export const APPS: AppDefinition[] = [
     id: "sharpening",
     name: "Sharpening",
     route: "/apps/sharpening",
+    install: {
+      name: "Sharpening",
+      shortName: "Sharpening",
+      icons: "/app-icons/sharpening",
+      themeColor: "#0f161c",
+      backgroundColor: "#0f161c",
+    },
     embedded: "browser",
     allowed(context) {
       if (!context.modules.has("sharpening") || !context.access.sharpener)
@@ -192,6 +214,13 @@ export const APPS: AppDefinition[] = [
     id: "dashboard",
     name: "Dashboard",
     route: "/dashboard",
+    install: {
+      name: "Dashboard",
+      shortName: "Dashboard",
+      icons: "/app-icons/dashboard",
+      themeColor: "#0f161c",
+      backgroundColor: "#0f161c",
+    },
     embedded: "browser",
     // Every tier above a plain member opens the dashboard, as the pages themselves admit.
     allowed({ access }) {

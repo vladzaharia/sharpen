@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { placeWords } from "../../src/copy";
+import { DoorOpen, Shirt } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { lockerRoomName } from "../../src/copy";
 import type { gamesView } from "../../src/team/games";
+import { Crest, FactsRow, GameHero } from "../brand";
+import { SegmentTime } from "../brand/data";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { TeamLogo } from "../teams";
@@ -16,7 +19,6 @@ import {
   Panel,
   SelectField,
   StatusBadge,
-  Table,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
@@ -72,10 +74,6 @@ function Games({ data }: { data: View }) {
     () => new Map(data.teams.map((item) => [item.id, item])),
     [data.teams],
   );
-  const names = useMemo(
-    () => new Map(data.teams.map((item) => [item.id, item.name])),
-    [data.teams],
-  );
   const needle = search.trim().toLowerCase();
   const shown = useMemo(() => {
     const rows = data.games.filter((game) => {
@@ -96,6 +94,8 @@ function Games({ data }: { data: View }) {
       game.ends_at >= data.now &&
       (game.status === "scheduled" || game.status === "postponed"),
   )?.id;
+  const nextGame = shown.find((game) => game.id === nextId);
+  const nextTeam = nextGame && logo.get(nextGame.team_id);
   const months = useMemo(() => {
     const groups = new Map<string, Game[]>();
     for (const game of shown) {
@@ -179,6 +179,18 @@ function Games({ data }: { data: View }) {
         </Field>
       </div>
       <div className="stack" ref={root}>
+        {upcoming && nextGame && nextTeam && (
+          <NextGame
+            game={nextGame}
+            team={nextTeam}
+            opponent={
+              nextGame.opponent_team_id
+                ? logo.get(nextGame.opponent_team_id)
+                : undefined
+            }
+            timeZone={data.timeZone}
+          />
+        )}
         {months.length === 0 ? (
           <Panel>
             <Empty
@@ -197,68 +209,22 @@ function Games({ data }: { data: View }) {
               key={month}
               title={`${month} · ${plural(games.length, "game")}`}
             >
-              <Table
-                label={month}
-                wide
-                widths={
-                  oneTeam
-                    ? ["20%", "30%", "20%", "14%", "16%"]
-                    : ["14%", "20%", "23%", "15%", "14%", "14%"]
-                }
-                headers={[
-                  "When",
-                  ...(oneTeam ? [] : ["Team"]),
-                  "Opponent",
-                  "Rink",
-                  "Posts",
-                  "Result",
-                ]}
-                numeric={[oneTeam ? 4 : 5]}
-                rows={games.map((game) => ({
-                  key: game.id,
-                  className: [
-                    game.id === nextId ? "row--next" : "",
-                    calledOffKey(game.status) ? "row--cancelled" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" "),
-                  cells: [
-                    <GameWhen
-                      key="when"
-                      game={game}
-                      timeZone={data.timeZone}
-                    />,
-                    ...(oneTeam
-                      ? []
-                      : [
-                          <span className="logo-name" key="team">
-                            <TeamLogo
-                              id={logo.get(game.team_id)?.logo_emoji_id}
-                              size={20}
-                            />
-                            {names.get(game.team_id)}
-                          </span>,
-                        ]),
-                    <Opponent
-                      key="opponent"
-                      game={game}
-                      opponent={
-                        game.opponent_team_id
-                          ? logo.get(game.opponent_team_id)
-                          : undefined
-                      }
-                    />,
-                    placeWords(game.rink, game.locker_room),
-                    !calledOffKey(game.status) && game.problem ? (
-                      <StatusBadge
-                        key="posts"
-                        status={PROBLEMS[game.problem]}
-                      />
-                    ) : null,
-                    <Outcome key="result" game={game} />,
-                  ],
-                }))}
-              />
+              <ul className="game-list" aria-label={month}>
+                {games.map((game) => (
+                  <GameRow
+                    key={game.id}
+                    game={game}
+                    next={game.id === nextId}
+                    timeZone={data.timeZone}
+                    team={oneTeam ? undefined : logo.get(game.team_id)}
+                    opponent={
+                      game.opponent_team_id
+                        ? logo.get(game.opponent_team_id)
+                        : undefined
+                    }
+                  />
+                ))}
+              </ul>
             </Panel>
           ))
         )}
@@ -284,27 +250,149 @@ function TeamName({ team }: { team: TeamRef }) {
   );
 }
 
-function GameWhen({ game, timeZone }: { game: Game; timeZone: string }) {
+const crestOf = (team: TeamRef | undefined, name: string) => ({
+  name,
+  logoUrl: team?.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
+});
+
+function GameLink({ game, children }: { game: Game; children: ReactNode }) {
   const { guild } = useWorkspace();
   return (
     <Link
-      className="game-when"
       to="/games/$gameId"
       params={{ gameId: game.id }}
       search={scopedSearch({}, guild)}
+      className="game-row__link"
     >
-      <span>{dayLabel(game.starts_at, timeZone)}</span>
-      <span className="muted">{clock(game.starts_at, timeZone)}</span>
+      {children}
     </Link>
   );
 }
 
-export function Opponent({
+function GameRow({
+  game,
+  next,
+  timeZone,
+  team,
+  opponent,
+}: {
+  game: Game;
+  next: boolean;
+  timeZone: string;
+  team?: TeamRef;
+  opponent?: TeamRef;
+}) {
+  const calledOff = calledOffKey(game.status);
+  const problem = !calledOff && game.problem ? PROBLEMS[game.problem] : null;
+  const place = [game.rink.trim(), lockerRoomName(game.locker_room)].filter(
+    Boolean,
+  );
+  return (
+    <li
+      className={[
+        "game-row",
+        next ? "row--next" : "",
+        calledOff ? "row--cancelled" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <GameLink game={game}>
+        <span className="game-when">
+          <span>{dayLabel(game.starts_at, timeZone)}</span>
+          <strong>{clock(game.starts_at, timeZone)}</strong>
+        </span>
+        <span className="game-row__teams">
+          {team && (
+            <span className="game-row__team muted">
+              <Crest team={crestOf(team, team.name)} size={22} decorative />
+              {team.name}
+            </span>
+          )}
+          <Opponent game={game} opponent={opponent} crest />
+          {place.length > 0 && (
+            <span className="muted game-row__place">{place.join(" · ")}</span>
+          )}
+        </span>
+        <span className="game-row__state">
+          {problem && <StatusBadge status={problem} />}
+          <Outcome game={game} />
+        </span>
+      </GameLink>
+    </li>
+  );
+}
+
+function NextGame({
+  game,
+  team,
+  opponent,
+  timeZone,
+}: {
+  game: Game;
+  team: TeamRef;
+  opponent?: TeamRef;
+  timeZone: string;
+}) {
+  const { guild } = useWorkspace();
+  const [time = "", period] = clock(game.starts_at, timeZone).split("\u00a0");
+  const home = game.home !== 0;
+  const us = { ...crestOf(team, team.name), name: team.name };
+  const themName =
+    game.opponent ||
+    KIND_NOTE[game.kind] ||
+    game.kind.charAt(0).toUpperCase() + game.kind.slice(1);
+  const them = crestOf(opponent, themName);
+  const [left, right] = home ? [us, them] : [them, us];
+  const facts = [
+    ...(game.locker_room.trim()
+      ? [{ icon: DoorOpen, text: lockerRoomName(game.locker_room) }]
+      : []),
+    ...(game.jersey
+      ? [
+          {
+            icon: Shirt,
+            text: `${game.jersey === "dark" ? "Dark" : "Light"} jersey`,
+          },
+        ]
+      : []),
+  ];
+  return (
+    <Panel title="Next game" className="next-game">
+      <GameHero
+        left={left}
+        right={right}
+        top={{ text: dayLabel(game.starts_at, timeZone) }}
+        rink={game.rink.trim() || undefined}
+      >
+        <SegmentTime
+          time={time}
+          period={period === "AM" || period === "PM" ? period : undefined}
+        />
+      </GameHero>
+      {facts.length > 0 && <FactsRow items={facts} />}
+      <div className="actions">
+        <Link
+          className="button button--primary"
+          to="/games/$gameId"
+          params={{ gameId: game.id }}
+          search={scopedSearch({}, guild)}
+        >
+          Open game
+        </Link>
+      </div>
+    </Panel>
+  );
+}
+
+function Opponent({
   game,
   opponent,
+  crest = false,
 }: {
   game: Pick<Game, "home" | "opponent" | "kind">;
   opponent?: TeamRef | null;
+  crest?: boolean;
 }) {
   const note = KIND_NOTE[game.kind];
   return (
@@ -312,8 +400,16 @@ export function Opponent({
       {game.kind !== "practice" && (
         <span className="muted">{game.home === 0 ? "@" : "vs"}</span>
       )}
-      {opponent && <TeamLogo id={opponent.logo_emoji_id} size={20} />}
-      <span>{game.opponent || (note ?? "")}</span>
+      {crest ? (
+        <Crest
+          team={crestOf(opponent ?? undefined, game.opponent || (note ?? ""))}
+          size={22}
+          decorative
+        />
+      ) : (
+        opponent && <TeamLogo id={opponent.logo_emoji_id} size={20} />
+      )}
+      <strong>{game.opponent || (note ?? "")}</strong>
       {note && game.opponent && <span className="muted">{note}</span>}
     </span>
   );

@@ -14,7 +14,7 @@ import {
   teamsRequest,
 } from "./adapters/daysmart";
 import { fetchSource } from "./fetch";
-import { packOf, rinkKinds, rinkSource } from "./packs";
+import { packOf, rinkKinds, rinkSource } from "./packs/index";
 import {
   addDays,
   FEED_HORIZON_DAYS,

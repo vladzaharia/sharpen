@@ -1,4 +1,4 @@
-import { rinkSource } from "../packs";
+import { rinkSource } from "../packs/index";
 import {
   type Adapter,
   type DateRange,

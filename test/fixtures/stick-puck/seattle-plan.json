@@ -1,0 +1,85 @@
+[
+  {
+    "key": "daysmart:kraken::%Stick%Puck%",
+    "rinkIds": [
+      "kraken"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=kraken&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5BhomeTeam.name__like%5D=%25Stick%25Puck%25&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:snoking:13:",
+    "rinkIds": [
+      "snoking-kirkland",
+      "snoking-renton",
+      "snoking-snoqualmie"
+    ],
+    "kinds": [
+      "stick-puck"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=snoking&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id%5D=13&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:drop-in:kraken::%Drop%",
+    "rinkIds": [
+      "kraken"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=kraken&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5BhomeTeam.name__like%5D=%25Drop%25&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "daysmart:drop-in:snoking:9:",
+    "rinkIds": [
+      "snoking-kirkland",
+      "snoking-renton",
+      "snoking-snoqualmie"
+    ],
+    "kinds": [
+      "drop-in"
+    ],
+    "method": "GET",
+    "url": "https://api.daysmartrecreation.com/v1/events?company=snoking&filter%5Bstart_date__gte%5D=2026-12-14&filter%5Bstart_date__lte%5D=2026-12-27&filter%5Bevent_type_id%5D=9&include=resource%2ChomeTeam%2Csummary&sort=start&page%5Bsize%5D=200&page%5Bnumber%5D=1",
+    "maxBytes": 2000000
+  },
+  {
+    "key": "rectimes:ova",
+    "rinkIds": [
+      "olympicview",
+      "lynnwood"
+    ],
+    "kinds": [
+      "stick-puck",
+      "drop-in"
+    ],
+    "method": "POST",
+    "url": "https://api.rectimes.com/api/v1/facilities/ova/bookings/get_for_calendar",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "maxBytes": 2000000,
+    "body": "{\"venueIds\":[1145,1146],\"startTimeLocal\":\"2026-12-14T00:00:00Z\",\"endTimeLocal\":\"2026-12-28T00:00:00Z\"}"
+  },
+  {
+    "key": "bond:everett-community-ice-rink",
+    "rinkIds": [
+      "everett"
+    ],
+    "kinds": [
+      "stick-puck",
+      "drop-in"
+    ],
+    "method": "GET",
+    "url": "https://schedule.bondsports.co/schedule/everett-community-ice-rink?layout=list",
+    "maxBytes": 8000000
+  }
+]
