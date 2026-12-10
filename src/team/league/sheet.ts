@@ -292,7 +292,7 @@ function writeLines(
       saves: null,
       minutes: null,
     });
-  // Per-goalie lines come from team stats only (5.7): a scoresheet's goalie line can be the team's totals.
+  // Per-goalie lines come from the stats section only (5.7).
   for (const g of sheet.goalies) {
     const line = lines.get(g.playerRef);
     lines.set(g.playerRef, {
@@ -659,7 +659,7 @@ export function applySheet(
   };
   const refs = refsOf(sql, game, sheet.teams);
   const ours = sheet.teams.find((t) => t.side === refs.side)?.leagueTeamRef;
-  // A summary naming the other side as ours would put the team's attendance on the wrong players.
+  // A sheet naming the other side as ours would put the team's attendance on the wrong players.
   if (source === "league" && ours && refs.ours && ours !== refs.ours) {
     result.warnings.push("sheet: the team is not in this game");
     return result;
@@ -833,6 +833,9 @@ export function takeLeagueSheet(
 ) {
   const game = gameOf(core.storage.sql, gameId ?? undefined);
   if (!game) throw new InputError("Game not found.");
+  // A source with no sheet applies nothing, so the row stays open rather than marked decided.
+  if (!leagueSource(game.provider)?.sheet)
+    throw new InputError("That change can't be decided here.");
   applySheet(
     core,
     game,

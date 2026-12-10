@@ -114,6 +114,7 @@ const FOLLOWING = ["scoresheet", "team-stats"] as const;
 
 /** The KHL game sheet: three pages, staged under `sheet-pages:` and composed once the summary and team stats are in. */
 export const khlSheet: SheetCapability = {
+  prefix: "sheet-pages:",
   stage({ staged: stored, page, body, round, sides }) {
     const staged = { ...(stored as Staged) };
     const hash = hashOf(body);
@@ -153,17 +154,17 @@ export const khlSheet: SheetCapability = {
   },
   compose: (gameRef, staged) => composeSheet(gameRef, staged as Staged),
   revive(stored) {
-    const { pages, ...sheet } = stored as LeagueSheetRecord & {
-      pages: { summary: boolean; scoresheet: boolean; teamStats: boolean };
+    const { pages = {}, ...sheet } = stored as LeagueSheetRecord & {
+      pages?: Partial<Record<"summary" | "scoresheet" | "teamStats", boolean>>;
     };
     // Only a complete sheet is ever held for review.
     return {
       ...sheet,
       sections: {
-        goals: pages.summary,
-        dressed: pages.scoresheet,
-        stats: pages.teamStats,
-        penalties: pages.summary,
+        goals: !!pages.summary,
+        dressed: !!pages.scoresheet,
+        stats: !!pages.teamStats,
+        penalties: !!pages.summary,
       },
       complete: true,
     };

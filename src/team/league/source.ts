@@ -114,6 +114,8 @@ export type FeedRules = {
  * record. The engine stores what `stage` returns, applies what `compose` makes and never reads a staged value.
  */
 export type SheetCapability = {
+  /** The KV prefix of the pages staged per game until they compose one record. */
+  prefix: string;
   /**
    * Stages one delivered page. `staged` is the value stored for the game (`{}` before its first page) and `sides`
    * the league refs of the two sides as far as they are known. Throws when the page did not parse whole, which fails
@@ -128,7 +130,12 @@ export type SheetCapability = {
   }): { staged: unknown; ask: string[] };
   /** The sheet the staged pages make: its sections say what arrived and `complete` whether every section the source declares did. */
   compose(gameRef: string, staged: unknown): LeagueSheetRecord;
-  /** A sheet held for review before sections existed, brought to today's record. */
+  /**
+   * Migration hook: brings a sheet held for review before sections existed (a `league_review` row of kind `sheet` or
+   * `penalties` saved with the old `pages` shape) to today's record. Not part of what a new source must model: it
+   * can be removed once no open row has the old shape (a migration rewriting them, or every one decided or closed).
+   * Never throws; a value it does not understand revives with no sections.
+   */
   revive(stored: object): LeagueSheetRecord;
 };
 
@@ -155,8 +162,6 @@ export interface LeagueSource extends SourceDescriptor {
   parse(job: SourceJob, response: FeedResponse, ctx: ParseCtx): SourceResult;
   /** Why a 404 or 410 settles the job as done, or null when it counts as a failure. Asked before a game sheet is staged: a reason skips staging. */
   notFound(job: SourceJob): string | null;
-  /** The KV prefix of pages staged per game until they compose one record. */
-  staging?: { prefix: string };
   /** Absent: the source has no game sheets, and nothing is staged or applied for it. */
   sheet?: SheetCapability;
   uploads?: readonly UploadTemplate[];
@@ -192,15 +197,21 @@ export function stageKey(
   leagueRef: string,
   gameRef: string,
 ): string | null {
-  const prefix = leagueSource(provider)?.staging?.prefix;
+  const prefix = leagueSource(provider)?.sheet?.prefix;
   return prefix ? `${prefix}${provider}:${leagueRef}:${gameRef}` : null;
 }
 
-/** A stored sheet in today's shape: one held for review before sections existed is revived by its source. */
+/** A stored sheet in today's shape: one held for review before sections existed is revived by its source, or has no sections when its source has no sheet. */
 export function reviveSheet(
   provider: string,
   stored: LeagueSheetRecord,
 ): LeagueSheetRecord {
   if (stored.sections) return stored;
-  return leagueSource(provider)?.sheet?.revive(stored) ?? stored;
+  const revive = leagueSource(provider)?.sheet?.revive;
+  if (revive) return revive(stored);
+  return {
+    ...stored,
+    sections: { goals: false, dressed: false, stats: false, penalties: false },
+    complete: true,
+  };
 }

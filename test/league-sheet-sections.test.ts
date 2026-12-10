@@ -7,7 +7,11 @@ import type {
   FeedResponse,
   LeagueSheetRecord,
 } from "../src/team/league/provider";
-import { sheetResponse, uploadSheet } from "../src/team/league/sheet";
+import {
+  sheetResponse,
+  takeLeagueSheet,
+  uploadSheet,
+} from "../src/team/league/sheet";
 import {
   type LeagueSource,
   leagueSource,
@@ -94,8 +98,8 @@ const oneSection = {
   ...descriptor,
   id: "fake-one",
   name: "One section",
-  staging: { prefix: "one-pages:" },
   sheet: {
+    prefix: "one-pages:",
     stage: stagePage,
     compose(gameRef: string, staged: unknown) {
       const totals = (staged as Staged).totals;
@@ -116,8 +120,8 @@ const twoSections = {
   ...descriptor,
   id: "fake-two",
   name: "Two sections",
-  staging: { prefix: "two-pages:" },
   sheet: {
+    prefix: "two-pages:",
     stage: stagePage,
     compose(gameRef: string, staged: unknown) {
       const { goals, stats } = staged as Staged;
@@ -133,18 +137,45 @@ const twoSections = {
   },
 } as unknown as LeagueSource;
 
-/** Stages pages but has no sheet capability. */
+/** One page whose body says which statistics it holds: goals always, the lines only when it says so. */
+const partial = {
+  ...descriptor,
+  id: "fake-part",
+  name: "Partial sections",
+  sheet: {
+    prefix: "part-pages:",
+    stage: stagePage,
+    compose(gameRef: string, staged: unknown) {
+      const totals = (staged as { totals?: { stats?: boolean } & Staged })
+        .totals;
+      const page = totals as unknown as {
+        stats?: boolean;
+        players?: Player[];
+        goals?: Goal[];
+      };
+      return record(
+        gameRef,
+        { goals: !!page, stats: page?.stats === true },
+        !!page,
+        page?.players,
+        page?.goals,
+      );
+    },
+    revive: (stored: object) => stored as LeagueSheetRecord,
+  },
+} as unknown as LeagueSource;
+
+/** Has no sheet capability: nothing is staged for it. */
 const noSheets = {
   ...descriptor,
   id: "fake-none",
   name: "No sheets",
-  staging: { prefix: "none-pages:" },
 } as unknown as LeagueSource;
 
 const added: string[] = [];
 beforeAll(() => {
   const runtimes = SOURCE_RUNTIMES as Record<string, LeagueSource>;
-  for (const source of [oneSection, twoSections, noSheets]) {
+  for (const source of [oneSection, twoSections, partial, noSheets]) {
     runtimes[source.id] = source;
     added.push(source.id);
   }
@@ -318,18 +349,35 @@ describe("a source with two sections", () => {
   });
 });
 
+describe("a source whose sheet lacks a section", () => {
+  it("never replaces what that section stored", async () => {
+    await inServer(stub(), "fake-part", (server) => {
+      server.deliver("totals", { stats: true, players: [A, B], goals: [G1] });
+      const lines = server.stats();
+      expect(lines).toMatchObject([{ goals: 1 }, { goals: 0 }]);
+      // A later whole sheet with goals only: the lines stay, the goals are replaced.
+      server.deliver(
+        "totals",
+        {
+          stats: false,
+          players: [{ ...A, goals: 5 }],
+          goals: [G1, { clock: "9:00", scorer: "name:a" }],
+        },
+        NOW + 600,
+      );
+      expect(server.stats()).toEqual(lines);
+      expect(server.goals()).toHaveLength(2);
+    });
+  });
+});
+
 describe("a source without game sheets", () => {
   it("stages nothing and applies nothing", async () => {
     expect(leagueSource("fake-none")?.sheet).toBeUndefined();
-    expect(stageKey("fake-none", "L1", REF)).toBe(
-      "none-pages:fake-none:L1:game-1",
-    );
+    expect(stageKey("fake-none", "L1", REF)).toBeNull();
     await inServer(stub(), "fake-none", (server) => {
       expect(server.deliver("totals", { ...STATS, ...GOALS })).toBe(
         "no source",
-      );
-      expect(server.core.storage.kv.get("none-pages:fake-none:L1:game-1")).toBe(
-        undefined,
       );
       expect(server.stats()).toEqual([]);
       expect(server.goals()).toEqual([]);
@@ -354,19 +402,21 @@ describe("uploaded game sheets", () => {
       { seasonRef: "77", leagueTeamRef: "T1", gameRef: REF, side: "away" },
     );
 
-  it("sets each section from the rows the file has", () => {
+  it("replaces goals, statistics and penalties whether or not the file has rows for them", () => {
     const sections = (text: string) => parse(text).sheet?.sections;
-    expect(sections(rows("player,Player 29,43,1,0,0"))).toEqual({
-      goals: false,
+    const whole = {
+      goals: true,
       dressed: false,
       stats: true,
-      penalties: false,
-    });
+      penalties: true,
+    };
+    expect(sections(rows("player,Player 29,43,1,0,0"))).toEqual(whole);
+    expect(sections(rows("goal,1,5:00,Player 29"))).toEqual(whole);
     expect(
       sections(
         rows("goal,1,5:00,Player 29", "penalty,Player 30,1,6:00,Hooking,2"),
       ),
-    ).toEqual({ goals: true, dressed: false, stats: false, penalties: true });
+    ).toEqual(whole);
   });
 
   it("is complete only when every row parsed", () => {
@@ -377,7 +427,7 @@ describe("uploaded game sheets", () => {
     expect(bad.sheet?.complete).toBe(false);
   });
 
-  it("applies as an upload, changes nothing while incomplete, and keeps the sections it lacks", async () => {
+  it("applies as an upload, changes nothing while incomplete, and a corrected file clears what it lacks", async () => {
     await inServer(stub(), "fake-two", (server) => {
       const teamId = String(
         server.sql.exec("SELECT team_id FROM games").one().team_id,
@@ -401,33 +451,69 @@ describe("uploaded game sheets", () => {
         NOW + 60,
       );
       expect(server.stats()).toMatchObject([{ goals: 1 }]);
-      // A file with players only leaves the goals as they were.
+      expect(server.goals()).toMatchObject([{ clock: "5:00" }]);
+      // The corrected file has no goal: the wrong goal is gone.
       uploadSheet(
         server.core,
         GAME,
         teamId,
-        sheet(rows("player,Player 29,43,2,0,0")),
+        sheet(rows("player,Player 29,43,0,0,0")),
         NOW + 120,
       );
-      expect(server.stats()).toMatchObject([{ goals: 2 }]);
-      expect(server.goals()).toMatchObject([{ clock: "5:00" }]);
+      expect(server.stats()).toMatchObject([{ goals: 0 }]);
+      expect(server.goals()).toEqual([]);
     });
   });
 });
 
 describe("a sheet held before sections existed", () => {
+  const { sections: _s, complete: _c, ...rest } = record(REF, {}, true);
+  const legacy = (pages?: unknown) =>
+    ({ ...rest, ...(pages ? { pages } : {}) }) as unknown as LeagueSheetRecord;
+
   it("is brought to today's record by its source", () => {
-    const { sections: _s, complete: _c, ...rest } = record(REF, {}, true);
-    const legacy = {
-      ...rest,
-      pages: { summary: true, scoresheet: false, teamStats: true },
-    } as unknown as LeagueSheetRecord;
-    expect(reviveSheet("khl", legacy)).toEqual({
+    expect(
+      reviveSheet(
+        "khl",
+        legacy({ summary: true, scoresheet: false, teamStats: true }),
+      ),
+    ).toEqual({
       ...rest,
       sections: { goals: true, dressed: false, stats: true, penalties: true },
       complete: true,
     });
     const current = record(REF, { stats: true }, false);
     expect(reviveSheet("khl", current)).toBe(current);
+  });
+
+  it("revives a value without pages as a sheet with no sections", () => {
+    expect(reviveSheet("khl", legacy())).toEqual({
+      ...rest,
+      sections: {
+        goals: false,
+        dressed: false,
+        stats: false,
+        penalties: false,
+      },
+      complete: true,
+    });
+  });
+
+  it("revives for a source without a sheet as a sheet with no sections", () => {
+    expect(
+      reviveSheet("fake-none", legacy({ summary: true })).sections,
+    ).toEqual({ goals: false, dressed: false, stats: false, penalties: false });
+    expect(reviveSheet("upload", legacy({ summary: true })).complete).toBe(
+      true,
+    );
+  });
+
+  it("is never decided for a source without a sheet", async () => {
+    await inServer(stub(), "fake-none", (server) => {
+      expect(() =>
+        takeLeagueSheet(server.core, GAME, legacy({ summary: true }), NOW),
+      ).toThrow("That change can't be decided here.");
+      expect(server.stats()).toEqual([]);
+    });
   });
 });
