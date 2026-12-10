@@ -24,6 +24,7 @@ import {
   movedUpMessage,
   nudgeMessage,
 } from "./dm-messages";
+import { onGameMerged } from "./league/game-merged";
 import { placeLine } from "./place";
 import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
@@ -1129,3 +1130,28 @@ function gameDayEditReady(
   );
   return "send";
 }
+
+onGameMerged(
+  "nudges",
+  (sql, from, to) => {
+    sql.exec(
+      "UPDATE OR IGNORE nudges SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    );
+    sql.exec("DELETE FROM nudges WHERE game_id = ?", from);
+  },
+  { tables: ["nudges"] },
+);
+// Queued messages for the absorbed game are renamed to the survivor's id; where that id is already queued, the survivor's stays.
+onGameMerged("notices", (sql, from, to) => {
+  for (const prefix of ["game", "lineup", "ca"]) {
+    sql.exec(
+      "UPDATE OR IGNORE notices SET id = ? || substr(id, ?) WHERE id LIKE ?",
+      `${prefix}:${to}`,
+      prefix.length + from.length + 2,
+      `${prefix}:${from}:%`,
+    );
+    sql.exec("DELETE FROM notices WHERE id LIKE ?", `${prefix}:${from}:%`);
+  }
+});

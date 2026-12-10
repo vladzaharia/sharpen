@@ -4,6 +4,8 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import { onSuspensionChanged, recountAll } from "../src/team/discipline";
+import { saveDutiesOn, saveDutyOptIns } from "../src/team/duties";
+import { suspendedAmong } from "../src/team/eligibility";
 import {
   addGame,
   cancelGame,
@@ -11,6 +13,7 @@ import {
   type GameRow,
   type Who,
 } from "../src/team/games";
+import { onGameMerged } from "../src/team/league/game-merged";
 import type { SyncBatch } from "../src/team/league/provider";
 import {
   parseRoster,
@@ -27,6 +30,8 @@ import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
 import { ensureRoster, readRoster } from "../src/team/roster";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { saveGameSettings } from "../src/team/settings";
+import { seated, seatHolders } from "../src/team/waitlist";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
 import roster from "./fixtures/khl/team_roster.sample.html?raw";
 import ticker from "./fixtures/khl/ticker_api.sample.json?raw";
@@ -1142,6 +1147,185 @@ describe("merge keeps the answers", () => {
       expect(sql.exec("SELECT id FROM notices").toArray()).toEqual([
         { id: `game:${late.id}:gameday:u1` },
       ]);
+    });
+  });
+});
+
+describe("a merge runs every table's handler", () => {
+  const DATE = "2026-12-12";
+  const put = (
+    sql: SqlStorage,
+    game: string,
+    person: string,
+    at: number,
+    wait: number | null = null,
+  ) =>
+    sql.exec(
+      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at, wait_seq) VALUES (?, ?, 'in', 'web', ?, ?, ?, ?)",
+      game,
+      person,
+      person,
+      at,
+      at,
+      wait,
+    );
+  const duty = (sql: SqlStorage, game: string, name: string, person: string) =>
+    sql.exec(
+      "INSERT INTO game_duties (game_id, duty, person_id, counted, set_by, set_at, version) VALUES (?, ?, ?, 1, 'rotation', 1, 1)",
+      game,
+      name,
+      person,
+    );
+  /** A league game and the manual game it is merged into, both with rows in every kind of table that follows a game. */
+  const seeded = (ctx: Ctx) => {
+    const { sql, blue, apply, link, reviews } = ctx;
+    link(blue, OURS);
+    const early = addGame(sql, manager, ZONE, NOW, {
+      teamId: blue,
+      date: DATE,
+      time: "10:00",
+    });
+    const late = addGame(sql, manager, ZONE, NOW, {
+      teamId: blue,
+      date: DATE,
+      time: "20:00",
+      opponent: "Moss Giants",
+    });
+    const [leagueId] = apply(
+      teamBatch([{ ref: "880001", date: "Dec 12, 2026" }]),
+    ).inserted;
+    const lid = leagueId as string;
+    for (const id of ["p1", "p2", "p3", "p4"]) {
+      sql.exec("INSERT INTO people(id, name) VALUES (?, ?)", id, id);
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, ?, 'm', 1)",
+        blue,
+        id,
+      );
+    }
+    saveGameSettings(sql, blue, { max_skaters: 3 });
+    saveDutiesOn(sql, blue, ["beer", "pucks", "water"], NOW);
+    saveDutyOptIns(sql, "p1", blue, ["water"], NOW);
+    // Both games hold a beer duty; the survivor's holder stays. The league game's pucks duty moves.
+    put(sql, late.id, "p1", 100);
+    put(sql, lid, "p3", 100);
+    put(sql, lid, "p4", 100, 1);
+    duty(sql, late.id, "beer", "p1");
+    duty(sql, lid, "beer", "p2");
+    duty(sql, lid, "pucks", "p3");
+    sql.exec(
+      "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES ('a1', ?, 'skater', NULL, 'order', 'asking', 'p1', ?)",
+      lid,
+      NOW,
+    );
+    const merge = (at = NOW + 60) =>
+      decideReview(
+        sql,
+        manager,
+        at,
+        only(reviews("adopt")).id,
+        "apply",
+        late.id,
+      );
+    return { ctx, early, late, lid, merge };
+  };
+  const duties = (sql: SqlStorage, game: string) =>
+    sql
+      .exec<{ duty: string; person_id: string }>(
+        "SELECT duty, person_id FROM game_duties WHERE game_id = ? ORDER BY duty",
+        game,
+      )
+      .toArray();
+
+  it("moves duties, keeping the survivor's holder, then gives the open ones; re-keys asks; settles seats", async () => {
+    await inServer((ctx) => {
+      const { sql } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      merge();
+      expect(duties(sql, lid)).toEqual([]);
+      expect(duties(sql, late.id)).toEqual([
+        { duty: "beer", person_id: "p1" },
+        { duty: "pucks", person_id: "p3" },
+        { duty: "water", person_id: "p1" },
+      ]);
+      expect(
+        sql.exec("SELECT game_id FROM sub_asks WHERE id = 'a1'").toArray(),
+      ).toEqual([{ game_id: late.id }]);
+      expect(
+        sql
+          .exec(
+            "SELECT person_id, wait_seq, moved_up_at FROM availability WHERE game_id = ? ORDER BY person_id",
+            late.id,
+          )
+          .toArray(),
+      ).toEqual([
+        { person_id: "p1", wait_seq: null, moved_up_at: null },
+        { person_id: "p3", wait_seq: null, moved_up_at: null },
+        { person_id: "p4", wait_seq: null, moved_up_at: NOW + 60 },
+      ]);
+      // After the merge, who holds a seat is one answer on every reading of it.
+      const everyone = ["p1", "p2", "p3", "p4"];
+      expect([...seatHolders(sql, late.id)].sort()).toEqual(["p1", "p3", "p4"]);
+      expect([...seated(sql, late.id)].sort()).toEqual(["p1", "p3", "p4"]);
+      expect([...suspendedAmong(sql, late.id, everyone)]).toEqual([]);
+    });
+  });
+
+  it("runs each handler once: a second delivery of the same decision or batch merges nothing again", async () => {
+    await inServer((ctx) => {
+      const { sql, apply } = ctx;
+      const { late, merge } = seeded(ctx);
+      const ran: string[][] = [];
+      const off = onGameMerged("test-count", (_sql, from, to) =>
+        ran.push([from, to]),
+      );
+      try {
+        merge();
+        expect(ran).toHaveLength(1);
+        expect(fails(() => merge(NOW + 120))).toBe("Already decided.");
+        apply(teamBatch([{ ref: "880001", date: "Dec 12, 2026" }]), NOW + 180);
+        expect(ran).toHaveLength(1);
+        expect(ran[0]?.[1]).toBe(late.id);
+        expect(duties(sql, late.id)).toHaveLength(3);
+      } finally {
+        off();
+      }
+    });
+  });
+
+  it("rolls every handler back when one throws", async () => {
+    await inServer((ctx) => {
+      const { sql, core } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      const before = tables(sql);
+      const off = onGameMerged(
+        "test-boom",
+        () => {
+          throw new Error("boom");
+        },
+        { after: ["game_duties", "sub_asks", "seats", "roster"] },
+      );
+      try {
+        expect(fails(() => core.storage.transactionSync(() => merge()))).toBe(
+          "boom",
+        );
+      } finally {
+        off();
+      }
+      expect(tables(sql)).toEqual(before);
+      expect(duties(sql, lid)).toHaveLength(2);
+      expect(duties(sql, late.id)).toEqual([{ duty: "beer", person_id: "p1" }]);
+      expect(
+        sql.exec("SELECT game_id FROM sub_asks WHERE id = 'a1'").toArray(),
+      ).toEqual([{ game_id: lid }]);
+      expect(
+        sql
+          .exec(
+            "SELECT wait_seq FROM availability WHERE game_id = ? AND person_id = 'p4'",
+            lid,
+          )
+          .toArray(),
+      ).toEqual([{ wait_seq: 1 }]);
     });
   });
 });
