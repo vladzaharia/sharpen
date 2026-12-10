@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
+import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
 import { shownAnswers } from "./availability";
 import { recountGame } from "./discipline";
@@ -1118,7 +1119,7 @@ export function gamedaySnapshot(
           id: team.id,
           name: team.name,
           minDressed: gameSettings(sql, game.team_id).min_dressed,
-          logo: team.logo_emoji_id ? `/team-logos/${team.id}.png` : null,
+          logo: teamLogoPath(team.logo_emoji_id),
         }
       : null,
     opponent: game.opponent,
@@ -1329,7 +1330,7 @@ export function teamRef(sql: Sql, id: string) {
   return {
     id,
     name: team.name,
-    logo: team.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
+    logo: teamLogoPath(team.logo_emoji_id),
   };
 }
 
