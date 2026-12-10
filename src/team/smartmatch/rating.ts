@@ -1,0 +1,352 @@
+// Lineup level maths: pure functions, no storage, no clock. Constants and formulas follow design.md sections A and B.
+
+export type Role = "F" | "D";
+
+// B: what counts as a previous working line.
+export const WORKING_LINES: "played" | "scored" = "played";
+
+// A, per-game value weights (Game Score ratios).
+export const GOAL_WEIGHT = 1.0;
+export const ASSIST_1_WEIGHT = 0.7;
+export const ASSIST_2_WEIGHT = 0.5;
+// A, totals-only assist weight.
+export const TOTALS_ASSIST_WEIGHT = 0.6;
+// A, penalty minutes weight and its cap.
+export const PIM_WEIGHT = 0.075;
+export const PIM_CAP = 4;
+// A, situation factors: empty net 0.5, power play 0.8, else 1.0.
+export const SITUATION_FACTOR = { EN: 0.5, PP: 0.8, EV: 1.0 } as const;
+
+// A, linemate correction strength, and the clamp on the corrected value.
+export const LINEMATE_BETA = 0.3;
+export const Y_MIN = -0.3;
+export const Y_MAX = 3.0;
+// A, fixed-point iterations of the linemate correction per recompute.
+export const LINEMATE_ITERATIONS = 3;
+
+// A, evidence half-life in days.
+export const RATING_HALF_LIFE_DAYS = 365;
+// A, prior weight of the team baseline and the per-role baselines b_r.
+export const BASELINE_WEIGHT = 30;
+export const BASELINE_PRIOR: Record<Role, number> = { F: 0.5, D: 0.35 };
+// A, shrinkage strength k_r (k_D is a guess the simulation sets).
+export const SHRINKAGE_K: Record<Role, number> = { F: 12, D: 18 };
+// A, uncertainty scale s_r.
+export const SIGMA_SCALE: Record<Role, number> = { F: 0.7, D: 0.5 };
+
+// A, band width, band range, and the uncertainty factor.
+export const BAND_WIDTH = 0.1;
+export const BAND_MIN = -2;
+export const BAND_MAX = 2;
+export const UNCERTAINTY_FACTOR = 0.5;
+// A, fewer effective games than this means no usable stats.
+export const MIN_USABLE_N_EFF = 1;
+
+// B, pair evidence half-life in days.
+export const PAIR_HALF_LIFE_DAYS = 180;
+// B, familiarity ceiling and saturation, production cap and its shrink.
+export const PAIR_FAMILIARITY_MAX = 0.6;
+export const PAIR_FAMILIARITY_GAMES = 4;
+export const PAIR_PRODUCTION_CAP = 0.15;
+export const PAIR_PRODUCTION_WEIGHT = 0.3;
+export const PAIR_PRODUCTION_PRIOR = 10;
+// B, storage: minimum together to keep a row, and the row cap per unit per team.
+export const PAIR_MIN_TOGETHER = 0.5;
+export const PAIR_MAX_ROWS = 300;
+
+export type Band = -2 | -1 | 0 | 1 | 2;
+export type Level = { band: Band; u: number };
+
+export type GoalCredit = {
+  situation: keyof typeof SITUATION_FACTOR;
+  as: "G" | "A1" | "A2";
+};
+
+// One person in one game on our side. `credits` is null when only totals are known.
+export type GameEvidence = {
+  gameId: string;
+  personId: string;
+  role: Role;
+  day: number; // game day, in days; only differences matter
+  pim: number;
+  credits: GoalCredit[] | null;
+  goals: number; // used when credits is null
+  assists: number; // used when credits is null
+  mates: string[]; // unit-mates who attended, from the published lineup
+};
+
+export type RoleRating = { mu: number; nEff: number; sigma: number };
+
+export type RatedPerson = RoleRating & {
+  personId: string;
+  role: Role;
+  level: Level;
+};
+
+export type TeamRatings = {
+  mu0: Record<Role, number>;
+  people: RatedPerson[]; // sorted by personId, then role
+};
+
+function weightOf(ageDays: number, halfLife: number): number {
+  return 0.5 ** (ageDays / halfLife);
+}
+
+export function ageWeight(ageDays: number): number {
+  return weightOf(ageDays, RATING_HALF_LIFE_DAYS);
+}
+
+export function gameValue(row: GameEvidence): number {
+  const minors = PIM_WEIGHT * Math.min(row.pim, PIM_CAP);
+  if (row.credits === null) {
+    return (
+      GOAL_WEIGHT * row.goals + TOTALS_ASSIST_WEIGHT * row.assists - minors
+    );
+  }
+  let sum = 0;
+  for (const credit of row.credits) {
+    const base =
+      credit.as === "G"
+        ? GOAL_WEIGHT
+        : credit.as === "A1"
+          ? ASSIST_1_WEIGHT
+          : ASSIST_2_WEIGHT;
+    sum += base * SITUATION_FACTOR[credit.situation];
+  }
+  return sum - minors;
+}
+
+export function correctedValue(
+  y: number,
+  mateMean: number,
+  mu0: number,
+): number {
+  return Math.min(Y_MAX, Math.max(Y_MIN, y - LINEMATE_BETA * (mateMean - mu0)));
+}
+
+// Shrunk rating of one person in one role. `games` carry decay weights w and corrected values y'.
+export function rateRole(
+  role: Role,
+  mu0: number,
+  games: readonly { w: number; y: number }[],
+): RoleRating {
+  const k = SHRINKAGE_K[role];
+  let nEff = 0;
+  let sum = 0;
+  for (const g of games) {
+    nEff += g.w;
+    sum += g.w * g.y;
+  }
+  return {
+    mu: (k * mu0 + sum) / (k + nEff),
+    nEff,
+    sigma: SIGMA_SCALE[role] / Math.sqrt(k + nEff),
+  };
+}
+
+export function levelOf(rating: RoleRating, mu0: number): Level {
+  if (rating.nEff < MIN_USABLE_N_EFF)
+    return { band: 0, u: Number.POSITIVE_INFINITY };
+  const raw = Math.round((rating.mu - mu0) / BAND_WIDTH);
+  const band = Math.max(BAND_MIN, Math.min(BAND_MAX, raw)) + 0; // + 0 turns -0 into 0
+  return {
+    band: band as Band,
+    u: (UNCERTAINTY_FACTOR * rating.sigma) / BAND_WIDTH,
+  };
+}
+
+// A person with no evidence at all: either level, wide uncertainty.
+export const NO_EVIDENCE: Level = { band: 0, u: Number.POSITIVE_INFINITY };
+
+function compareRows(a: GameEvidence, b: GameEvidence): number {
+  return (
+    (a.gameId < b.gameId ? -1 : a.gameId > b.gameId ? 1 : 0) ||
+    (a.personId < b.personId ? -1 : a.personId > b.personId ? 1 : 0) ||
+    (a.role < b.role ? -1 : a.role > b.role ? 1 : 0)
+  );
+}
+
+// Whole-team recompute. Age counts from `latestDay`, default the latest row's day.
+export function rateTeam(
+  input: readonly GameEvidence[],
+  latestDay?: number,
+): TeamRatings {
+  const rows = [...input].sort(compareRows);
+  const latest =
+    latestDay ??
+    rows.reduce((m, r) => Math.max(m, r.day), Number.NEGATIVE_INFINITY);
+  const scored = rows.map((r) => ({
+    r,
+    w: ageWeight(latest - r.day),
+    y: gameValue(r),
+  }));
+
+  const mu0 = { F: BASELINE_PRIOR.F, D: BASELINE_PRIOR.D };
+  for (const role of ["F", "D"] as const) {
+    let sw = 0;
+    let swy = 0;
+    for (const { r, w, y } of scored) {
+      if (r.role !== role) continue;
+      sw += w;
+      swy += w * y;
+    }
+    mu0[role] =
+      (swy + BASELINE_WEIGHT * BASELINE_PRIOR[role]) / (sw + BASELINE_WEIGHT);
+  }
+
+  const keyOf = (personId: string, role: Role) => `${role}:${personId}`;
+  let mus = new Map<string, number>();
+  let ratings = new Map<string, RoleRating>();
+  for (let pass = 0; pass <= LINEMATE_ITERATIONS; pass++) {
+    // Pass 0 has no ratings yet, so every mate counts as the baseline.
+    const grouped = new Map<
+      string,
+      { role: Role; id: string; games: { w: number; y: number }[] }
+    >();
+    for (const { r, w, y } of scored) {
+      const base = mu0[r.role];
+      let mateMean = base;
+      if (r.mates.length > 0) {
+        let total = 0;
+        for (const mate of r.mates)
+          total += mus.get(keyOf(mate, r.role)) ?? base;
+        mateMean = total / r.mates.length;
+      }
+      const key = keyOf(r.personId, r.role);
+      let entry = grouped.get(key);
+      if (!entry) {
+        entry = { role: r.role, id: r.personId, games: [] };
+        grouped.set(key, entry);
+      }
+      entry.games.push({
+        w,
+        y: correctedValue(y, mateMean, base),
+      });
+    }
+    ratings = new Map();
+    mus = new Map();
+    for (const [key, e] of grouped) {
+      const rating = rateRole(e.role, mu0[e.role], e.games);
+      ratings.set(key, rating);
+      mus.set(key, rating.mu);
+    }
+  }
+
+  const people: RatedPerson[] = [];
+  for (const [key, rating] of ratings) {
+    const role = key[0] as Role;
+    people.push({
+      ...rating,
+      personId: key.slice(2),
+      role,
+      level: levelOf(rating, mu0[role]),
+    });
+  }
+  people.sort(
+    (a, b) =>
+      (a.personId < b.personId ? -1 : a.personId > b.personId ? 1 : 0) ||
+      (a.role < b.role ? -1 : a.role > b.role ? 1 : 0),
+  );
+  return { mu0, people };
+}
+
+export type PairMember = { personId: string; present: boolean };
+
+// One game on our side: the published units and the goals, for pair scores.
+export type PairGame = {
+  gameId: string;
+  day: number;
+  units: { type: Role; members: PairMember[] }[];
+  goals: { emptyNet: boolean; credited: string[] }[];
+};
+
+export type PairScore = {
+  unit: Role;
+  personId: string; // personId < partnerId
+  partnerId: string;
+  score: number;
+  together: number;
+};
+
+export function pairScore(nIj: number, together: number, cIj: number): number {
+  return (
+    PAIR_FAMILIARITY_MAX * (1 - Math.exp(-nIj / PAIR_FAMILIARITY_GAMES)) +
+    Math.min(
+      PAIR_PRODUCTION_CAP,
+      (PAIR_PRODUCTION_WEIGHT * cIj) / (together + PAIR_PRODUCTION_PRIOR),
+    )
+  );
+}
+
+export function pairKey(unit: Role, a: string, b: string): string {
+  return a < b ? `${unit}:${a}|${b}` : `${unit}:${b}|${a}`;
+}
+
+export function pairScores(
+  games: readonly PairGame[],
+  mode: "played" | "scored" = WORKING_LINES,
+  latestDay?: number,
+): PairScore[] {
+  const sorted = [...games].sort((a, b) =>
+    a.gameId < b.gameId ? -1 : a.gameId > b.gameId ? 1 : 0,
+  );
+  const latest =
+    latestDay ??
+    sorted.reduce((m, g) => Math.max(m, g.day), Number.NEGATIVE_INFINITY);
+  const acc = new Map<
+    string,
+    { unit: Role; a: string; b: string; together: number; n: number; c: number }
+  >();
+  for (const game of sorted) {
+    const w = weightOf(latest - game.day, PAIR_HALF_LIFE_DAYS);
+    for (const unit of game.units) {
+      const here = [
+        ...new Set(
+          unit.members.filter((m) => m.present).map((m) => m.personId),
+        ),
+      ].sort();
+      for (const [i, a] of here.entries()) {
+        for (const b of here.slice(i + 1)) {
+          const key = pairKey(unit.type, a, b);
+          const entry = acc.get(key) ?? {
+            unit: unit.type,
+            a,
+            b,
+            together: 0,
+            n: 0,
+            c: 0,
+          };
+          acc.set(key, entry);
+          entry.together += w;
+          const credited = game.goals.filter(
+            (g) => g.credited.includes(a) && g.credited.includes(b),
+          );
+          if (mode === "played" || credited.length > 0) entry.n += w;
+          entry.c += w * credited.filter((g) => !g.emptyNet).length;
+        }
+      }
+    }
+  }
+  const out: PairScore[] = [];
+  for (const e of acc.values()) {
+    if (e.together < PAIR_MIN_TOGETHER) continue;
+    out.push({
+      unit: e.unit,
+      personId: e.a,
+      partnerId: e.b,
+      score: pairScore(e.n, e.together, e.c),
+      together: e.together,
+    });
+  }
+  const byUnit = (unit: Role) =>
+    out
+      .filter((p) => p.unit === unit)
+      .sort(
+        (x, y) =>
+          y.score - x.score ||
+          (x.personId < y.personId ? -1 : x.personId > y.personId ? 1 : 0) ||
+          (x.partnerId < y.partnerId ? -1 : x.partnerId > y.partnerId ? 1 : 0),
+      )
+      .slice(0, PAIR_MAX_ROWS);
+  return [...byUnit("D"), ...byUnit("F")];
+}

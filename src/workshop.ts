@@ -262,7 +262,10 @@ import {
   applyDisciplineAction,
   disciplineView,
   isDisciplineAction,
+  todayIn,
 } from "./team/discipline";
+import { ownDiscipline } from "./team/discipline-own";
+import { openWarnings } from "./team/discipline-record";
 import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import {
@@ -562,6 +565,15 @@ type OwnValues = Record<
   Record<string, string | number | boolean | string[] | null>
 >;
 type Assignable = Set<string> | "failed" | null;
+/** The discipline writes only the dashboard's managers make; Discord and Game Day reach the domain directly. */
+const DASHBOARD_DISCIPLINE = new Set([
+  "susp-add",
+  "susp-edit",
+  "susp-lift",
+  "susp-restore",
+  "susp-game-mark",
+]);
+
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
   private readonly modules: Module[];
@@ -1547,6 +1559,16 @@ export class Workshop extends DurableObject<Env> {
       ...overview(sql, who, Math.floor(Date.now() / 1000)),
       players: canSeePlayers(sql, who),
       games: readableTeams(sql, who).length > 0,
+      // A count only managers act on (design 11.9); everyone else gets nothing to count.
+      likelySuspensions: who.access.manager
+        ? openWarnings(
+            sql,
+            todayIn(
+              Math.floor(Date.now() / 1000),
+              this.settings().timeZone,
+            ).toString(),
+          )
+        : null,
     };
   }
   async teamGames(actor: Actor, filter: GameFilter) {
@@ -1579,11 +1601,35 @@ export class Workshop extends DurableObject<Env> {
   async teamDiscipline(actor: Actor, teamId: string) {
     const who = this.teamGamesWho(actor);
     seedRules(this.ctx.storage);
-    return disciplineView(this.ctx.storage.sql, who, teamId);
+    return disciplineView(this.ctx.storage.sql, who, teamId, {
+      now: Math.floor(Date.now() / 1000),
+      zone: this.settings().timeZone,
+    });
+  }
+  /** The member's own discipline for the web profile: never anyone else's; undefined while the team module is off (design 18.12). */
+  async profileDiscipline(actor: Actor) {
+    if (!this.enabledModules().has("team")) return undefined;
+    const sql = this.ctx.storage.sql;
+    const personId = personOf(sql, actor.id);
+    if (!personId) return null;
+    return ownDiscipline(
+      sql,
+      personId,
+      Math.floor(Date.now() / 1000),
+      this.settings().timeZone,
+    );
   }
   /** The Players page; null for anyone but managers and C/A (design 11.6). */
   async teamPlayers(actor: Actor, filter: PlayerFilter) {
-    return playersView(this.ctx.storage.sql, this.teamGamesWho(actor), filter);
+    return playersView(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      filter,
+      todayIn(
+        Math.floor(Date.now() / 1000),
+        this.settings().timeZone,
+      ).toString(),
+    );
   }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
@@ -1789,6 +1835,9 @@ export class Workshop extends DurableObject<Env> {
         seedRules(this.ctx.storage);
         extra = applyRuleAction(sql, access, actor.id, payload);
       } else if (isDisciplineAction(action)) {
+        // The dashboard is for managers; appeals stay open to the suspended person's own profile.
+        if (DASHBOARD_DISCIPLINE.has(action))
+          deny(access.manager, "Only a manager can do this.");
         seedRules(this.ctx.storage);
         extra = applyDisciplineAction(
           {

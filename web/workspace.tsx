@@ -820,6 +820,23 @@ function NavigationLink({
   );
 }
 
+/** The team module's overview: what the menu offers and the counts managers act on. */
+export function useTeamOverview(guild: string, enabled = true) {
+  return useQuery({
+    queryKey: [...workspaceKey(guild), "team-overview"],
+    queryFn: ({ signal }) =>
+      get<{
+        manager: boolean;
+        players: boolean;
+        games: boolean;
+        teams: { id: string; name: string; rank: string }[];
+        likelySuspensions: number | null;
+      }>("/api/team/overview", { guild, signal }),
+    enabled,
+    retry: false,
+  });
+}
+
 function DashboardShell({
   servers,
   children,
@@ -836,18 +853,7 @@ function DashboardShell({
   const { guild, operator, server } = useWorkspace();
   // Organizer-only members may schedule and nothing else.
   // Games appear only while Teams is on: the server refuses the read otherwise.
-  const teamsOn = useQuery({
-    queryKey: [...workspaceKey(guild), "team-overview"],
-    queryFn: ({ signal }) =>
-      get<{
-        manager: boolean;
-        players: boolean;
-        games: boolean;
-        teams: { id: string; name: string; rank: string }[];
-      }>("/api/team/overview", { guild, signal }),
-    enabled: operator || settingsOpen,
-    retry: false,
-  });
+  const teamsOn = useTeamOverview(guild, operator || settingsOpen);
   // The menu and Settings read the same modules from the same endpoint.
   const modules = useQuery({
     ...settingsQuery(guild),
