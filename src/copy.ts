@@ -138,6 +138,10 @@ export const POST_FAILED = "Discord kept failing. Repost to try again.";
 /** The error recorded for a post whose message a moderator deleted. */
 export const POST_DELETED = "Announcement was deleted.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
+/** The reasons Discord refused a post for good. */
+export const POST_DENIED = "Discord denied access to the channel.";
+export const POST_NO_CHANNEL = "Discord channel not found.";
+export const POST_REJECTED = "Discord rejected the post.";
 
 /** Settings live on the dashboard: the private answer to an old settings control, and its link. */
 export const SETTINGS_ON_DASHBOARD = "Settings are on the dashboard";
@@ -540,6 +544,11 @@ export const PENALTY_CLASS_NAMES = {
 /** The two answers to a difference between the league's penalties and a person's. */
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
+/** What a league change is about, by its kind (a Captain or Alternate decides these two). */
+export const LEAGUE_CHANGE_WHAT = {
+  result: "Result",
+  sheet: "Game sheet",
+} as const;
 
 /** Discipline words, shared by the Team page and the web profile. */
 export const THREE_PENALTY_GAMES = "3-penalty games";

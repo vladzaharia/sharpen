@@ -559,6 +559,14 @@ export function cancelGame(
   return find(sql, id);
 }
 
+/** Whether a failed post of the game can still be sent: not for a called-off game, nor one whose start is past (the result's is for after). */
+export const postRetryable = (
+  game: Pick<GameRow, "status" | "ends_at">,
+  key: string,
+  now: number,
+) =>
+  !CALLED_OFF.includes(game.status) && (key === "result" || game.ends_at > now);
+
 /** Queues a failed post of a game again, as Repost does for a session. */
 export function retryGamePost(
   sql: Sql,
@@ -582,13 +590,10 @@ export function retryGamePost(
     active: row.active,
     attempts: row.attempts,
   });
-  if (state === "retrying")
+  if (state === "retrying" || (row.active === 1 && row.last_error === null))
     throw new InputError("This post is still retrying.");
   if (state !== "failed") throw new InputError("Post not found.");
-  if (
-    CALLED_OFF.includes(game.status) ||
-    (key !== "result" && game.ends_at <= now)
-  )
+  if (!postRetryable(game, key, now))
     throw new InputError("This post can no longer be sent.");
   sql.exec(
     "UPDATE posts SET active = 1, attempts = 0, last_error = NULL, next_attempt = ?, revision = revision + 1 WHERE id = ?",

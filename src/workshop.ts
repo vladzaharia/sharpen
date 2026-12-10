@@ -28,7 +28,10 @@ import {
   OPEN_TEAMS,
   PASSES,
   POST_DELETED,
+  POST_DENIED,
   POST_FAILED,
+  POST_NO_CHANNEL,
+  POST_REJECTED,
   pairs,
   passesPerBlade,
   REQUEST_OUT_OF_DATE,
@@ -281,7 +284,13 @@ import {
   gamedayToday,
   type OpResult,
   type RefusalCode,
+  touchGame,
 } from "./team/gameday";
+import {
+  applyCaptainOp,
+  gamedayDiscipline,
+  isCaptainAction,
+} from "./team/gameday-captain";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
 import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
@@ -1558,6 +1567,16 @@ export class Workshop extends DurableObject<Env> {
       gamedayPlayers(this.ctx.storage.sql, caller, team, this.settings()),
     );
   }
+  /** `/api/gameday/discipline`: one team's open suspensions and what its Captain may do about them. */
+  async gamedayDiscipline(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayDiscipline(
+        { ...caller, zone, core: this.leagueCore() },
+        team,
+        now,
+      ),
+    );
+  }
   /**
    * `/api/gameday/action`: one Game Day op, replayed by `opId`. Rank is read
    * inside the transaction, so an op queued before a demotion is refused.
@@ -1580,6 +1599,18 @@ export class Workshop extends DurableObject<Env> {
         const now = Math.floor(Date.now() / 1000);
         if (isGameAction(payload.action))
           return applyGameOp(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              manager: who.access.manager,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            payload,
+          );
+        if (isCaptainAction(payload.action))
+          return applyCaptainOp(
             {
               discordId: actor.id,
               rank: who.rank,
@@ -7813,6 +7844,7 @@ export class Workshop extends DurableObject<Env> {
           post.id,
           post.channel_id,
         ).rowsWritten;
+        if (wrote) this.touchGameOfPost(post);
         if (!wrote) {
           // The post moved to another channel while this message was on its way: the message
           // does not belong to it. Record it in this same step; the alarm takes it down, and
@@ -7874,14 +7906,15 @@ export class Workshop extends DurableObject<Env> {
           !(error instanceof DiscordError) || !permanent
             ? POST_FAILED
             : error.status === 403
-              ? "Discord denied access to the channel."
+              ? POST_DENIED
               : error.status === 404
                 ? post.message_id
                   ? POST_DELETED
-                  : "Discord channel not found."
-                : "Discord rejected the post.",
+                  : POST_NO_CHANNEL
+                : POST_REJECTED,
           post.id,
         );
+        this.touchGameOfPost(post);
         console.error(
           JSON.stringify({
             event: "post_unavailable",
@@ -7929,6 +7962,17 @@ export class Workshop extends DurableObject<Env> {
         );
       }
     }
+  }
+  /** A game's post stopped or was sent: the game's Game Day revision moves with it, in the same step as the post's own write. */
+  private touchGameOfPost(post: Pick<Post, "module" | "id">) {
+    if (post.module !== "team" || !post.id.startsWith("game:")) return;
+    const game = this.ctx.storage.sql
+      .exec<{ subject: string | null }>(
+        "SELECT subject FROM posts WHERE id = ?",
+        post.id,
+      )
+      .toArray()[0]?.subject;
+    if (game) touchGame(this.ctx.storage.sql, game);
   }
   private discordHold(): number {
     return this.ctx.storage.kv.get<number>("discord-hold") ?? 0;
