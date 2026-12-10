@@ -1298,4 +1298,26 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Reserved as team-0032: a team with a setting of its own for duties, so one with every duty off is not mistaken for
+    // one with none. Every team that has rows already is marked; the server default gets the duties on in every team,
+    // which is what the old read reported, unless it has rows already.
+    name: "team-0032-duty-own",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_duty_own (team_id TEXT PRIMARY KEY);
+        INSERT OR IGNORE INTO team_duty_own (team_id)
+          SELECT DISTINCT team_id FROM team_duties WHERE team_id <> '*';
+      `);
+      const fresh = !sql
+        .exec("SELECT 1 FROM team_duties WHERE team_id = '*'")
+        .toArray().length;
+      if (fresh)
+        sql.exec(`
+          INSERT INTO team_duties (team_id, duty)
+          SELECT '*', d.duty FROM team_duties d JOIN teams t ON t.id = d.team_id
+          GROUP BY d.duty HAVING COUNT(DISTINCT d.team_id) = (SELECT COUNT(*) FROM teams)
+        `);
+    },
+  },
 ];

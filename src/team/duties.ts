@@ -39,9 +39,15 @@ const checked = (duties: readonly string[]): Duty[] => {
 /** The server default, kept under this team id the way `team_game_settings` keeps its own. */
 const DEFAULT_TEAM = "*";
 
+/** Whether a team has a setting of its own; its rows are then the whole answer, even when there are none. */
+const hasOwn = (sql: Sql, teamId: string) =>
+  sql
+    .exec("SELECT 1 FROM team_duty_own WHERE team_id = ?", teamId)
+    .toArray().length > 0;
+
 /**
- * The duties a team has turned on, in the fixed order: its own rows, or the server default
- * when it has none, so a team made later inherits what the default says.
+ * The duties a team has turned on, in the fixed order: its own rows when it has a setting of its own (even none),
+ * else the server default, so a team made later inherits what the default says.
  */
 export const dutiesOn = (sql: Sql, teamId: string): Duty[] => {
   const rows = (id: string) =>
@@ -52,16 +58,18 @@ export const dutiesOn = (sql: Sql, teamId: string): Duty[] => {
       )
       .toArray()
       .map((row) => row.duty);
-  const own = rows(teamId);
   return inOrder(
-    own.length || teamId === DEFAULT_TEAM ? own : rows(DEFAULT_TEAM),
+    teamId === DEFAULT_TEAM || hasOwn(sql, teamId)
+      ? rows(teamId)
+      : rows(DEFAULT_TEAM),
   );
 };
 
-/** (team_id, duty) of every duty that is on, with the default applied to teams that have no rows of their own. */
+/** (team_id, duty) of every duty that is on, with the default applied to teams that have no setting of their own. */
 export const EFFECTIVE_DUTIES = `(SELECT team_id, duty FROM team_duties WHERE team_id <> '*'
+    AND EXISTS (SELECT 1 FROM team_duty_own o WHERE o.team_id = team_duties.team_id)
   UNION ALL SELECT t.id, d.duty FROM teams t JOIN team_duties d ON d.team_id = '*'
-    WHERE NOT EXISTS (SELECT 1 FROM team_duties o WHERE o.team_id = t.id))`;
+    WHERE NOT EXISTS (SELECT 1 FROM team_duty_own o WHERE o.team_id = t.id))`;
 
 /** A duty off for a team leaves the games that have not started, with its holders and unsent handover DMs. */
 function clearFutureHolders(sql: Sql, teamId: string, duty: Duty, now: number) {
@@ -98,6 +106,10 @@ export function saveDutiesOn(
   for (const duty of dutiesOn(sql, teamId).filter((d) => !next.includes(d)))
     clearFutureHolders(sql, teamId, duty, now);
   sql.exec("DELETE FROM team_duties WHERE team_id = ?", teamId);
+  sql.exec(
+    "INSERT OR IGNORE INTO team_duty_own (team_id) VALUES (?)",
+    teamId,
+  );
   for (const duty of next)
     sql.exec(
       "INSERT INTO team_duties (team_id, duty) VALUES (?, ?)",
@@ -123,9 +135,7 @@ export function saveDefaultDuties(
   for (const { id } of sql
     .exec<{ id: string }>("SELECT id FROM teams")
     .toArray()) {
-    const own = sql
-      .exec("SELECT 1 FROM team_duties WHERE team_id = ?", id)
-      .toArray().length;
+    const own = hasOwn(sql, id);
     for (const duty of removed) {
       if (!dutiesOn(sql, id).includes(duty)) continue;
       clearFutureHolders(sql, id, duty, now);

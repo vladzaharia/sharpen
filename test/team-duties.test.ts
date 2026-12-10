@@ -20,6 +20,7 @@ import {
   dutyNoticeId,
   dutyOptIns,
   gameDuties,
+  saveDefaultDuties,
   saveDutiesOn,
   saveDutyOptIns,
   setDuty,
@@ -212,6 +213,39 @@ describe("duties", () => {
       expect(
         fails(() => saveDutyOptIns(sql, "dee", "red", ["beer"], NOW)),
       ).toBe("That player is not on this team.");
+    });
+  });
+
+  it("a team with every duty off stays off when the default has duties", async () => {
+    await seed(["beer"]);
+    await inServer(({ sql }) => {
+      saveDefaultDuties(sql, ["pucks", "water"]);
+      saveDutiesOn(sql, "blue", []);
+      expect(dutiesOn(sql, "blue")).toEqual([]);
+      expect(dutiesOn(sql, "*")).toEqual(["pucks", "water"]);
+    });
+  });
+
+  it("removing a team's last duty leaves it with none", async () => {
+    await seed(["beer"]);
+    await inServer(({ sql }) => {
+      saveDefaultDuties(sql, ["pucks", "water"]);
+      saveDutiesOn(sql, "blue", ["beer"]);
+      saveDefaultDuties(sql, ["pucks", "water", "beer"]);
+      saveDefaultDuties(sql, ["pucks", "water"]);
+      expect(dutiesOn(sql, "blue")).toEqual([]);
+    });
+  });
+
+  it("a team with no setting of its own follows the default", async () => {
+    await seed(["beer"]);
+    await inServer(({ sql }) => {
+      sql.exec("DELETE FROM team_duties");
+      sql.exec("DELETE FROM team_duty_own");
+      saveDefaultDuties(sql, ["pucks"]);
+      expect(dutiesOn(sql, "blue")).toEqual(["pucks"]);
+      saveDefaultDuties(sql, ["pucks", "water"]);
+      expect(dutiesOn(sql, "blue")).toEqual(["pucks", "water"]);
     });
   });
 

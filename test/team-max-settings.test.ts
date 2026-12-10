@@ -216,6 +216,7 @@ describe("team maximums and duties", () => {
       sql.exec(
         "INSERT INTO team_duties (team_id, duty) VALUES ('blue', 'laundry'), ('blue', 'beer')",
       );
+      sql.exec("INSERT INTO team_duty_own (team_id) VALUES ('blue')");
     });
     expect(await section({ dutiesOn: ["pucks"] })).toBe("");
     expect(await inServer((sql) => dutiesOn(sql, "blue"))).toEqual([
