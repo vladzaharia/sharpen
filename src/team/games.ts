@@ -4,6 +4,7 @@ import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
 import { recountGame, recountTeamPeople } from "./discipline";
+import { forgetTeamEvents } from "./events";
 import { gameCounts, gameRoster, publishedLineup } from "./gameday-home";
 import {
   forgetUnsent,
@@ -763,6 +764,7 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   if (people.length) evaluatePeople(sql, people, now);
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
   forgetTeam(sql, teamId);
+  if (tableExists(sql, "team_events")) forgetTeamEvents(sql, teamId);
 }
 
 /** The teams a caller reads games of: every team for a manager, else those they are Captain or Alternate of. */

@@ -4,7 +4,7 @@ import { bond } from "../src/stick-puck/adapters/bond";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
 import { rectimes } from "../src/stick-puck/adapters/rectimes";
 import { classify } from "../src/stick-puck/groups";
-import { rinkKinds, rinkSource, SEATTLE } from "../src/stick-puck/packs";
+import { rinkKinds, rinkSource, SEATTLE } from "../src/stick-puck/packs/index";
 import { zonedEpoch } from "../src/stick-puck/time";
 import {
   type Session,

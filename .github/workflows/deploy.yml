@@ -134,25 +134,34 @@ jobs:
           [ -n "$SESSION_SECRET" ] || unset SESSION_SECRET
           [ -n "$PLATFORM_OPERATORS" ] || unset PLATFORM_OPERATORS
           npm run deploy
-      - name: Verify https://sharpen.here/health reports this commit
+      - name: Verify /health on every host reports this commit
         if: steps.current.outputs.deploy == 'true'
         env:
           SHA: ${{ steps.commit.outputs.sha }}
           REPO: ${{ github.repository }}
           SERVER: ${{ github.server_url }}
         run: |
-          for _ in $(seq 1 40); do
-            if health=$(curl -fsS https://sharpen.here/health) &&
-              node -e 'const h = JSON.parse(process.argv[1]); process.exit(h.status === "ok" && h.commit === process.argv[2] ? 0 : 1)' "$health" "$SHA"; then
-              echo "$health"
+          # Hosts come from src/hosts.ts, so a new subdomain is checked without touching this file.
+          mapfile -t origins < <(node scripts/deploy-hosts.ts)
+          [ "${#origins[@]}" -gt 0 ] || { echo "::error::No hosts to verify."; exit 1; }
+          while [ "$SECONDS" -lt 150 ]; do
+            pending=()
+            for origin in "${origins[@]}"; do
+              if health=$(curl -fsS --max-time 5 "$origin/health") &&
+                node -e 'const h = JSON.parse(process.argv[1]); process.exit(h.status === "ok" && h.commit === process.argv[2] ? 0 : 1)' "$health" "$SHA"; then
+                continue
+              fi
+              pending+=("$origin")
+            done
+            if [ "${#pending[@]}" -eq 0 ]; then
               {
                 echo "### Deployed to https://sharpen.here"
                 echo
-                echo "Commit: [\`${SHA:0:12}\`]($SERVER/$REPO/commit/$SHA), confirmed by /health."
+                echo "Commit: [\`${SHA:0:12}\`]($SERVER/$REPO/commit/$SHA), confirmed by /health on ${#origins[@]} hosts."
               } >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 3
           done
-          echo "::error::https://sharpen.here/health did not report ok for $SHA within two minutes."
+          echo "::error::/health did not report ok for $SHA within two minutes on: ${pending[*]}"
           exit 1

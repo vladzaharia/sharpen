@@ -323,6 +323,7 @@ describe("migrations", () => {
       "team-0030-phone",
       "team-0031-player-prefs",
       "team-0024-max-skaters",
+      "team-0023-events",
     ];
     await runInDurableObject(workshop(), async (_, state) => {
       const sql = state.storage.sql;
@@ -344,6 +345,7 @@ describe("migrations", () => {
         "sub_asks",
         "person_phones",
         "player_prefs",
+        "team_events",
       ])
         sql.exec(`DROP TABLE ${table}`);
       sql.exec("ALTER TABLE availability DROP COLUMN wait_seq");
@@ -358,7 +360,9 @@ describe("migrations", () => {
       const before = schema(state.storage);
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       expect(schema(state.storage)).toEqual(before);
-      expect(names().filter((n) => added.includes(n))).toHaveLength(6);
+      expect(names().filter((n) => added.includes(n))).toHaveLength(
+        added.length,
+      );
       sql.exec("INSERT INTO people (id, name) VALUES ('pp', 'P')");
       sql.exec("INSERT INTO player_prefs (person_id) VALUES ('pp')");
       expect(
@@ -373,6 +377,11 @@ describe("migrations", () => {
       ).toThrow();
       expect(() =>
         sql.exec("INSERT INTO team_duties (team_id, duty) VALUES ('t', 'tea')"),
+      ).toThrow();
+      expect(() =>
+        sql.exec(
+          "INSERT INTO team_events (id, team_id, title, starts_at, ends_at, created_by, created_at, updated_by, updated_at) VALUES ('e', 't', 'x', 5, 5, 'p', 0, 'p', 0)",
+        ),
       ).toThrow();
     });
   });

@@ -24,17 +24,25 @@
     color: var(--brand);
     line-height: 1;
   }
+  /* The digits are as tall as --seg-height and shrink with their column, keeping their proportions. */
+  .nr-seg {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
   .nr-seg svg {
     display: block;
-    block-size: 100%;
-    inline-size: auto;
+    flex: 0 1 calc(var(--seg-height) * var(--seg-ratio));
+    inline-size: calc(var(--seg-height) * var(--seg-ratio));
+    min-inline-size: 0;
+    block-size: auto;
+    aspect-ratio: var(--seg-ratio);
     fill: currentColor;
   }
   .nr-seg--hero {
-    block-size: 52px;
+    --seg-height: 52px;
   }
   .nr-seg--compact {
-    block-size: 32px;
+    --seg-height: 32px;
   }
   .nr-seg small {
     align-self: flex-end;

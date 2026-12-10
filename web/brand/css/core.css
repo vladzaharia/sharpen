@@ -7,6 +7,9 @@
     display: block;
     flex: none;
   }
+  .crest--logo {
+    object-fit: contain;
+  }
   .crest__initials {
     font-family: var(--font-display);
     font-weight: 800;
@@ -31,39 +34,44 @@
     font-weight: var(--weight-regular);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
+    font-size: var(--jersey-fs);
     line-height: 1;
-    padding-top: 1px;
+    padding-block-end: 0.05em;
     white-space: nowrap;
+  }
+  /* Jersey 93 sits low on the line and runs wide: lift it by 0.05em, and set three digits smaller so "100" clears the rim */
+  .jersey-disc--long {
+    font-size: calc(var(--jersey-fs) * 0.82);
   }
   .jersey-disc--24 {
     inline-size: 24px;
     block-size: 24px;
-    font-size: 12px;
+    --jersey-fs: 12px;
   }
   .jersey-disc--32 {
     inline-size: 32px;
     block-size: 32px;
-    font-size: 17px;
+    --jersey-fs: 17px;
   }
   .jersey-disc--40 {
     inline-size: 40px;
     block-size: 40px;
-    font-size: 21px;
+    --jersey-fs: 21px;
   }
   .jersey-disc--44 {
     inline-size: 44px;
     block-size: 44px;
-    font-size: 23px;
+    --jersey-fs: 23px;
   }
   .jersey-disc--48 {
     inline-size: 48px;
     block-size: 48px;
-    font-size: 25px;
+    --jersey-fs: 25px;
   }
   .jersey-disc--92 {
     inline-size: 92px;
     block-size: 92px;
-    font-size: 48px;
+    --jersey-fs: 48px;
   }
   .jersey-disc--me {
     background: var(--brand);
@@ -131,7 +139,8 @@
   /* GameHero */
   .game-hero {
     display: grid;
-    grid-template-columns: 88px minmax(0, 1fr) 88px;
+    grid-template-columns: 5rem minmax(0, 1fr) 5rem;
+    column-gap: 0.5rem;
     align-items: start;
     text-align: center;
   }
@@ -140,11 +149,21 @@
     flex-direction: column;
     align-items: center;
     gap: 0.4rem;
+    min-inline-size: 0;
     padding-block-start: 0.25rem;
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     line-height: 1.2;
-    overflow-wrap: anywhere;
+  }
+  .game-hero__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
   }
   .game-hero__team:first-child {
     grid-column: 1;
@@ -156,6 +175,7 @@
     flex-direction: column;
     align-items: center;
     gap: 0.4rem;
+    min-inline-size: 0;
     color: var(--muted);
     font-size: var(--text-sm);
   }

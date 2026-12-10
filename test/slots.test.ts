@@ -46,6 +46,7 @@ import {
   guildId,
   interaction,
   nextId,
+  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
@@ -870,7 +871,17 @@ describe("a channel from another server is refused where a slot is saved", () =>
     SELF.fetch(`https://sharpen.example${path}`, {
       method: "POST",
       headers: {
-        Cookie: `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, secret)}`,
+        Cookie: sessionCookie(
+          await signCookie(
+            {
+              id: userId,
+              name: "Operator",
+              csrf,
+              expires: Date.now() + 600000,
+            },
+            secret,
+          ),
+        ),
         "X-Sharpen-Guild": guildId,
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,
@@ -1045,7 +1056,8 @@ describe("a channel from another server is refused where a slot is saved", () =>
       ),
     ).toEqual([ownRole]);
   });
-  it("a stored role or channel Discord no longer has never blocks a save; a new one is refused on its field", async () => {
+  /** Settings as an older save left them: a role and a channel Discord no longer has. */
+  const storedGone = async () => {
     discord();
     const deleted = nextId();
     await runInDurableObject(workshop(), (_i, state) =>
@@ -1055,6 +1067,10 @@ describe("a channel from another server is refused where a slot is saved", () =>
         announcementsChannelId: gone,
       }),
     );
+    return deleted;
+  };
+  it("a stored role or channel Discord no longer has never blocks a save", async () => {
+    const deleted = await storedGone();
     const saved = await post("/api/action", {
       action: "settings",
       settings: {
@@ -1069,6 +1085,9 @@ describe("a channel from another server is refused where a slot is saved", () =>
         resolveRole({ storage: state.storage }, "sharpening.sharpeners"),
       ),
     ).toEqual([ownRole]);
+  });
+  it("a new role Discord does not have is refused on its field, beside a stored one it no longer has", async () => {
+    const deleted = await storedGone();
     const role = await post("/api/action", {
       action: "settings",
       settings: { managerRoleIds: [ownRole, deleted, nextId()] },
@@ -1078,6 +1097,9 @@ describe("a channel from another server is refused where a slot is saved", () =>
       error: SLOT_ROLE_REFUSED,
       field: "managerRoleIds",
     });
+  });
+  it("a new channel Discord does not have is refused on its field", async () => {
+    await storedGone();
     const channel = await post("/api/action", {
       action: "settings",
       settings: { announcementsChannelId: foreign },
@@ -1454,7 +1476,17 @@ describe("channels stored before saves were checked", () => {
     SELF.fetch(`https://sharpen.example${path}`, {
       method: "POST",
       headers: {
-        Cookie: `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`,
+        Cookie: sessionCookie(
+          await signCookie(
+            {
+              id: userId,
+              name: "Operator",
+              csrf,
+              expires: Date.now() + 600000,
+            },
+            "test-session-secret-at-least-32-characters",
+          ),
+        ),
         "X-Sharpen-Guild": guildId,
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,

@@ -15,8 +15,6 @@ const operatorPages = [
   "/league",
   "/labels",
   "/apps",
-  "/apps/sharpening",
-  "/apps/gameday",
 ];
 
 export function dashboardPage(path: string) {
@@ -28,7 +26,7 @@ export function dashboardPage(path: string) {
     /^\/teams\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
     /^\/games\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
     /^\/league\/seasons\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
-    /^\/apps\/gameday\/[A-Za-z0-9_-]{1,100}$/.test(path) ||
+    /^\/apps\/[a-z]+(?:\/[A-Za-z0-9_-]{1,100}){0,3}$/.test(path) ||
     /^\/s\/[0-9A-HJKMNP-TV-Z]{12}$/i.test(path)
   );
 }
@@ -69,9 +67,13 @@ const entryServer = (server: ServerBrand | undefined) => {
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
+const LOCKUP =
+  '<a class="site-lockup" href="/"><img src="/brand/four-reverse.svg" alt="" width="32" height="32"><span>Sharpen</span></a>';
+const SITE_TOP = `<header class="site-top"><div class="site-wrap">${LOCKUP}</div></header>`;
+const SITE_FOOT = `<footer class="site-foot"><div class="site-wrap">${LOCKUP}<p>Sharpen is operated by Polaris Key LLC.</p><nav aria-label="Legal and support"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></div></footer>`;
 const shell = (title: string, body: string, status: number) =>
   new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css"><main id="main" class="entry"><section class="panel entry-card"><img src="/brand/four-reverse.svg" width="46" height="46" alt="Sharpen"><h1>${title}</h1>${body}<nav class="legal" aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section></main></html>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css">${SITE_TOP}<main id="main" class="entry"><section class="panel entry-card"><h1>${title}</h1>${body}</section></main>${SITE_FOOT}</html>`,
     {
       status,
       headers: {
@@ -105,6 +107,14 @@ export function signInPage(next = DEFAULT_RETURN, server?: ServerBrand) {
     "Sign in",
     entryBody("Continue with Discord", next, undefined, server),
     200,
+  );
+}
+/** The page for a failure nobody planned for. */
+export function errorPage() {
+  return shell(
+    "Something went wrong",
+    '<div class="access-actions"><a class="button button--primary" href="/">Home</a></div>',
+    500,
   );
 }
 export function accessError(
