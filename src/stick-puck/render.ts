@@ -2,10 +2,17 @@ import {
   ARENA_SITE,
   CONTINUED,
   FULL,
+  GOALIES_FULL,
   GOING,
+  GROUP_NAMES,
+  goalieSpotsLeft,
   IM_GOING,
+  KIND_NAMES,
+  noDropIn,
   noStickAndPuck,
   SCHEDULE_NOT_AVAILABLE,
+  SKATERS_FULL,
+  skaterSpotsLeft,
   spotsLeft,
 } from "../copy";
 import { escapeMarkdown, linkedMessage } from "../discord-layout";
@@ -17,12 +24,15 @@ import {
   type Rink,
   type RinkStatus,
   type Session,
+  type SessionKind,
   sessionKey,
 } from "./types";
 
 export type ArenaWeek = {
   pack: Pack;
   rink: Rink;
+  kind: SessionKind; // sessions are already this kind and its posted groups
+  titled: boolean; // the heading carries the kind
   monday: string;
   today: string;
   now: number; // epoch ms; a session that has started shows no spots
@@ -73,8 +83,38 @@ export function dayLabel(date: string): string {
   const weekday = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
   return `${WEEKDAYS[weekday]}, ${MONTHS[m - 1]} ${d}`;
 }
-export const goingButtonId = (monday: string, rinkId: string) =>
-  `sp:going:${monday}:${rinkId}`;
+export const goingButtonId = (
+  monday: string,
+  rinkId: string,
+  kind: SessionKind = "stick-puck",
+) =>
+  kind === "drop-in"
+    ? `sp:dropin:${monday}:${rinkId}`
+    : `sp:going:${monday}:${rinkId}`;
+
+/** "12 skater spots left · 1 goalie spot left"; null when the drop-in lists neither. */
+export function dropInSpotsLabel(
+  session: Pick<Session, "spots" | "goalies">,
+): string | null {
+  const { spots, goalies } = session;
+  if (spots && !spots.left && !goalies?.left) return FULL;
+  const skaters = spots
+    ? spots.left
+      ? skaterSpotsLeft(spots.left)
+      : SKATERS_FULL
+    : null;
+  const goalie = goalies
+    ? goalies.left
+      ? goalieSpotsLeft(goalies.left)
+      : GOALIES_FULL
+    : null;
+  if (!spots && !goalies) return null;
+  return [skaters, goalie].filter(Boolean).join(" · ");
+}
+
+/** The arena name, with the kind in front when the server gets both kinds in one channel. */
+export const arenaHeading = (week: ArenaWeek) =>
+  week.titled ? `${KIND_NAMES[week.kind]} · ${week.rink.name}` : week.rink.name;
 
 /** "17 spots left", "1 spot left" or "Full"; null without spots. The one place these words are built. */
 export const spotsLabel = (session: Pick<Session, "spots">): string | null =>
@@ -113,7 +153,8 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
       (a, b) =>
         a.startsAt - b.startsAt ||
         a.endsAt - b.endsAt ||
-        (a.surface ?? "").localeCompare(b.surface ?? ""),
+        (a.surface ?? "").localeCompare(b.surface ?? "") ||
+        (a.name ?? "").localeCompare(b.name ?? ""),
     );
     const surfaces = new Set(sessions.map((s) => s.surface ?? ""));
     const lines = [`**${dayLabel(date)}**`];
@@ -122,13 +163,20 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
         surfaces.size > 1 && session.surface
           ? ` · ${escapeMarkdown(session.surface)}`
           : "";
-      const spots =
-        session.startsAt * 1000 <= week.now ? null : spotsLabel(session);
-      const tail =
-        spots === FULL ? ` · **${FULL}**` : spots ? ` · ${spots}` : "";
-      lines.push(
-        `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}${tail}`,
-      );
+      const started = session.startsAt * 1000 <= week.now;
+      const time = `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}`;
+      const group = session.group ? GROUP_NAMES[session.group] : null;
+      if (week.kind === "drop-in") {
+        const title = session.name ?? group;
+        lines.push(title ? `${time} · ${escapeMarkdown(title)}` : time);
+        const spots = started ? null : dropInSpotsLabel(session);
+        if (spots) lines.push(`-# ${spots}`);
+      } else {
+        const spots = started ? null : spotsLabel(session);
+        const tail =
+          spots === FULL ? ` · **${FULL}**` : spots ? ` · ${spots}` : "";
+        lines.push(`${time}${group ? ` · ${group}` : ""}${tail}`);
+      }
       const users = week.going.get(sessionKey(session)) ?? [];
       if (users.length) lines.push(goingLine(users));
     }
@@ -144,8 +192,14 @@ export function arenaMessage(
   _total: number,
   days: string[],
 ): Message | null {
-  const name = escapeMarkdown(week.rink.name);
-  const link = { label: ARENA_SITE, url: week.rink.url };
+  const name = escapeMarkdown(arenaHeading(week));
+  const link = {
+    label: ARENA_SITE,
+    url:
+      week.kind === "drop-in"
+        ? (week.rink.dropInUrl ?? week.rink.url)
+        : week.rink.url,
+  };
   const lowest = part === 1;
   if (!loaded(week))
     return lowest
@@ -157,7 +211,11 @@ export function arenaMessage(
       ? linkedMessage(
           name,
           link,
-          [noStickAndPuck(weekRange(week.monday, week.today))],
+          [
+            (week.kind === "drop-in" ? noDropIn : noStickAndPuck)(
+              weekRange(week.monday, week.today),
+            ),
+          ],
           [],
           GREY,
         )
@@ -182,7 +240,7 @@ export function arenaMessage(
                 type: 2,
                 style: 3,
                 label: IM_GOING,
-                custom_id: goingButtonId(week.monday, week.rink.id),
+                custom_id: goingButtonId(week.monday, week.rink.id, week.kind),
               },
             ],
           },

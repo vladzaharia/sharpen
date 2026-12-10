@@ -1,7 +1,11 @@
 import { SEATTLE } from "../src/stick-puck/packs";
 import type { ArenaWeek } from "../src/stick-puck/render";
 import { addDays, zonedEpoch } from "../src/stick-puck/time";
-import { type Session, sessionKey } from "../src/stick-puck/types";
+import {
+  type Session,
+  type SessionKind,
+  sessionKey,
+} from "../src/stick-puck/types";
 import bondSample from "./fixtures/stick-puck/bond.json";
 import dropInBond from "./fixtures/stick-puck/dropin-bond.json";
 import dropInKraken from "./fixtures/stick-puck/dropin-kraken.json";
@@ -105,11 +109,12 @@ export const goerIds = (count: number) =>
     { length: count },
     (_, i) => `9000000000000000${String(i).padStart(3, "0")}`,
   );
-export function arenaWeek(
+function weekOf(
+  kind: SessionKind,
   rinkId: string,
   goersPerSession: number,
-  more = 0,
-  today = WEEK_MONDAY,
+  more: number,
+  today: string,
 ): ArenaWeek {
   const rink = SEATTLE.rinks.find((r) => r.id === rinkId);
   const total = ARENA_SESSIONS[rinkId];
@@ -134,10 +139,15 @@ export function arenaWeek(
       sessions.push({
         rinkId,
         ref: `${rinkId}-${day}-${slot}`,
-        kind: "stick-puck",
+        kind,
         startsAt,
         endsAt: startsAt + 105 * 60,
         ...(names && { surface: names[slot % names.length] }),
+        ...(kind === "drop-in" && {
+          name: slot % 2 ? "Lunch hockey" : "Novice",
+          spots: { left: 12, capacity: 20 },
+          goalies: { left: 1, capacity: 2 },
+        }),
       });
     }
   }
@@ -148,6 +158,8 @@ export function arenaWeek(
   return {
     pack: SEATTLE,
     rink,
+    kind,
+    titled: false,
     monday: WEEK_MONDAY,
     today,
     now: (zonedEpoch(today, "00:00:00", SEATTLE.timeZone) ?? 0) * 1000,
@@ -156,3 +168,16 @@ export function arenaWeek(
     going,
   };
 }
+export const arenaWeek = (
+  rinkId: string,
+  goersPerSession: number,
+  more = 0,
+  today = WEEK_MONDAY,
+): ArenaWeek => weekOf("stick-puck", rinkId, goersPerSession, more, today);
+/** The modelled week of drop-ins: every session has a name, skater spots and goalie spots. */
+export const dropInWeek = (
+  rinkId: string,
+  goersPerSession: number,
+  more = 0,
+  today = WEEK_MONDAY,
+): ArenaWeek => weekOf("drop-in", rinkId, goersPerSession, more, today);
