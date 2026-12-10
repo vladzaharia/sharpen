@@ -4,6 +4,7 @@ import { InputError } from "../errors";
 import { noMentions } from "../protocol";
 import { type Answerer, answersOpen, registeredFor } from "./availability";
 import { suspendedAmong } from "./eligibility";
+import { onGameMerged } from "./league/game-merged";
 import { playerKind, skaterPositions } from "./positions";
 import { publishSpare, rosterAnswered } from "./roster";
 import { gameSettings } from "./settings";
@@ -300,6 +301,12 @@ export function settleSeats(sql: Sql, gameId: string, now: number): SeatMove[] {
   }
   return moves;
 }
+
+// The merged game may hold two places in a line or more players than its maximum; settling queues the moved-up notices (their ids repeat, so a second run adds none).
+// It runs once the answers are merged and before the lineup, the sub asks and the suspension rows follow, which keeps who is seated as it was.
+onGameMerged("seats", (sql, _from, to, now) => settleSeats(sql, to, now), {
+  after: ["availability", "penalties"],
+});
 
 /** A Captain's or Alternate's waitlist control: their own team's game, while answers are open. */
 function control(
