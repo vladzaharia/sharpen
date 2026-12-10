@@ -1,7 +1,4 @@
 @layer tokens, base, components, layout, features, print;
-@import "./brand/css/core.css";
-@import "./brand/css/data.css";
-@import "./brand/css/motion.css";
 
 @font-face {
   font-family: "Public Sans";
