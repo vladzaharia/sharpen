@@ -265,6 +265,7 @@ const leagueStates = {
   },
 };
 let leagueState = leagueStates.healthy;
+let leagueHold = null;
 let uploadResult = {};
 const seasonBase = {
   id: "78",
@@ -1414,8 +1415,15 @@ try {
           status: 403,
           json: { error: "Not allowed.", code: "not-captain" },
         });
-      if (u.pathname === "/api/team/league")
+      if (u.pathname === "/api/team/league") {
+        if (leagueHold) await leagueHold;
+        if (leagueState === "error")
+          return route.fulfill({
+            status: 500,
+            json: { error: "Couldn’t load the league." },
+          });
         return route.fulfill({ json: leagueState });
+      }
       if (u.pathname === "/api/team/upload")
         return route.fulfill({ json: uploadResult });
       if (u.pathname === "/api/team/season")
@@ -2515,6 +2523,37 @@ try {
       true,
     );
     await screenshot("league");
+    await page
+      .getByRole("button", { name: /^Actions for / })
+      .first()
+      .click();
+    await page.getByRole("menuitem", { name: "Update now" }).waitFor();
+    await screenshot("league-menu");
+    await page.keyboard.press("Escape");
+    // Loading, no league connected, and a failed read.
+    let release = () => {};
+    leagueHold = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "League", exact: true })
+      .waitFor({ state: "hidden" })
+      .catch(() => {});
+    await screenshot("league-loading");
+    release();
+    leagueHold = null;
+    leagueState = { ...leagueStates.healthy, teams: [], seasons: [] };
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByText("No teams linked to a league.").waitFor();
+    await screenshot("league-empty");
+    leagueState = "error";
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByRole("button", { name: "Retry" }).waitFor();
+    await screenshot("league-error");
+    leagueState = leagueStates.healthy;
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.getByRole("list", { name: "Teams" }).waitFor();
     // The page speaks in tasks: no fetcher words, no run log, no quota.
     const leagueText = await page.locator("main").textContent();
     assert.doesNotMatch(

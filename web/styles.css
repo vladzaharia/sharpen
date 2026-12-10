@@ -4755,6 +4755,23 @@
     padding-block: var(--space-sm);
     min-inline-size: 0;
   }
+  .league-row--team {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "crest text meta menu";
+  }
+  .league-row--team > :first-child {
+    grid-area: crest;
+  }
+  .league-row--team > .league-row__text {
+    grid-area: text;
+  }
+  .league-row--team > .league-row__meta {
+    grid-area: meta;
+  }
+  .league-row--team > :last-child {
+    grid-area: menu;
+  }
   .league-row__text {
     display: grid;
     flex: 1 1 10rem;
@@ -4763,8 +4780,11 @@
     overflow-wrap: anywhere;
   }
   .league-row__meta {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-sm);
     font-size: var(--text-sm);
-    text-align: end;
   }
   .league-row__current {
     color: var(--accent);
@@ -4784,13 +4804,15 @@
     outline-offset: -2px;
   }
   @media (max-width: 600px) {
-    .league-row {
-      flex-wrap: wrap;
+    .league-row--team {
+      align-items: start;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "crest text menu"
+        "meta meta meta";
     }
-    .league-row__meta {
-      order: 5;
-      flex-basis: 100%;
-      text-align: start;
+    .league-row--team > .league-row__meta {
+      justify-content: flex-start;
     }
   }
 }

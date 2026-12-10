@@ -37,6 +37,21 @@ import { Segmented } from "./segmented";
 type View = LeagueView & { timeZone: string; csrf: string; guildId: string };
 type Team = View["teams"][number];
 type Held = View["held"][number];
+/** The server's read may carry a team's logo emoji; without it the lettered crest shows. */
+type LeagueTeam = Team & { logo_emoji_id?: string | null };
+
+/** Current first, then upcoming by start, then ended with the latest first. */
+const sortSeasons = (seasons: View["seasons"]) => {
+  const rank = (status: string) =>
+    status === "running" ? 0 : status === "archived" ? 2 : 1;
+  return [...seasons].sort((one, two) =>
+    rank(one.status) !== rank(two.status)
+      ? rank(one.status) - rank(two.status)
+      : rank(one.status) === 2
+        ? (two.last ?? 0) - (one.last ?? 0)
+        : (one.first ?? 0) - (two.first ?? 0),
+  );
+};
 
 const leagueKey = (guild: string) => [...workspaceKey(guild), "team-league"];
 export const fetchLeague = (guild: string) => ({
@@ -161,23 +176,37 @@ function League({ data }: { data: View }) {
             )}
             <Panel title="Teams">
               <ul className="record-list league-list" aria-label="Teams">
-                {data.teams.map((team) => (
-                  <li key={team.id} className="league-row">
-                    <Crest team={{ name: team.name }} size={48} decorative />
+                {(data.teams as LeagueTeam[]).map((team) => (
+                  <li key={team.id} className="league-row league-row--team">
+                    <Crest
+                      team={{
+                        name: team.name,
+                        logoUrl: team.logo_emoji_id
+                          ? `/team-logos/${team.logo_emoji_id}.png`
+                          : null,
+                      }}
+                      size={48}
+                      decorative
+                    />
                     <span className="league-row__text">
                       <strong>{team.name}</strong>
                       <span className="muted">
-                        {[team.leagueTeam, team.season]
+                        {[
+                          team.leagueTeam === team.name
+                            ? null
+                            : team.leagueTeam,
+                          team.season,
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
                     </span>
                     <span className="league-row__meta muted">
+                      <Problem team={team} data={data} />
                       {team.lastSync
                         ? `${LEAGUE_UPDATED} ${stamp(team.lastSync, data.timeZone)}`
                         : ""}
                     </span>
-                    <Problem team={team} data={data} />
                     <RowMenu label={`Actions for ${team.name}`}>
                       <RowMenuItem
                         disabled={
@@ -203,7 +232,7 @@ function League({ data }: { data: View }) {
             {data.seasons.length > 0 && (
               <Panel title="Seasons">
                 <ul className="record-list league-list" aria-label="Seasons">
-                  {data.seasons.map((season) => (
+                  {sortSeasons(data.seasons).map((season) => (
                     <li key={season.id}>
                       <Link
                         className="league-row league-row--link"
