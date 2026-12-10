@@ -1069,7 +1069,7 @@ function GameBody({ data }: { data: PlayerGame }) {
   const me = useQuery({ ...meQuery(guild), retry: false });
   const meId = me.data?.personId ?? undefined;
   // The server's instant when the read has one; the device clock only moves it on.
-  const serverNow = (data as { now?: number }).now;
+  const serverNow = data.now;
   const now = useNow(serverNow);
   const row = data.game;
   const final = row.state === "final" && data.played !== null;

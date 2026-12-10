@@ -3,6 +3,7 @@ import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
   mockPlayer,
+  PINNED_NOW,
   playerUrl,
   settle,
   sharpeningPayload,
@@ -30,6 +31,47 @@ async function open(browser, origin, width, initial) {
   const state = await mockPlayer(page, origin, initial);
   state.sharpening ??= sharpeningPayload(state.now);
   return { page, state, context };
+}
+
+const secondsIn = (text) =>
+  text
+    .match(/(\d+(?::\d\d)+)/)[1]
+    .split(":")
+    .reduce((total, part) => total * 60 + Number(part), 0);
+
+/** The countdown ticks: read it, then wait on the text changing to a smaller reading. */
+async function assertCountdownRuns(page, label) {
+  const line = page.locator(".player-until", { hasText: "Puck drop in" });
+  const before = secondsIn(await line.textContent());
+  assert.ok(before > 0, `${label}: countdown starts above zero`);
+  await page.waitForFunction(
+    ({ before }) => {
+      const text = document.querySelector(".player-until")?.textContent ?? "";
+      const match = text.match(/(\d+(?::\d\d)+)/);
+      return (
+        match !== null &&
+        match[1].split(":").reduce((t, p) => t * 60 + Number(p), 0) < before
+      );
+    },
+    { before },
+  );
+}
+
+/** A device clock hours off the server's: the countdown follows the server's instant, so it still reads about 3:45. */
+async function assertOffsetCountdown(openPage, label) {
+  for (const hours of [3, -5]) {
+    const { page, context } = await openPage(hours * 3600 * 1000);
+    const left = secondsIn(
+      await page
+        .locator(".player-until", { hasText: "Puck drop in" })
+        .textContent(),
+    );
+    assert.ok(
+      left > 3 * 3600 + 40 * 60 && left <= 3 * 3600 + 45 * 60,
+      `${label}: device ${hours}h off, countdown read ${left}s`,
+    );
+    await context.close();
+  }
 }
 
 const noOverflow = async (page, label) =>
@@ -148,6 +190,16 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await page.locator("h1").textContent(), "Home");
   // The hero shows the game, the facts and the countdown.
   await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
+  await assertCountdownRuns(page, "home");
+  await assertOffsetCountdown(async (shift) => {
+    const opened = await open(browser, origin, 390, { scenario: "day" });
+    await opened.context.clock.setSystemTime(PINNED_NOW * 1000 + shift);
+    await opened.page.goto(playerUrl(origin), {
+      waitUntil: "domcontentloaded",
+    });
+    await opened.page.locator(".player-until").first().waitFor();
+    return opened;
+  }, "home");
   await page.getByText("Locker room 3").waitFor();
   // The line card: my spot with teammates, the goalie, the duty summary, both crests.
   await page.locator(".player-lineup").getByText("Your spot").waitFor();
@@ -274,6 +326,28 @@ export default async function ({ browser, origin, output }) {
     .getByRole("button", { name: "Go back" })
     .click();
   assert.equal(state.actions.length, before, "opening Reserve reserved");
+
+  // A failed sharpening read says so, and Reserve can be pressed again.
+  {
+    const failed = await open(browser, origin, 390, {
+      scenario: "day",
+      sharpeningFail: true,
+    });
+    await failed.page.goto(playerUrl(origin), {
+      waitUntil: "domcontentloaded",
+    });
+    await failed.page.getByRole("button", { name: "Reserve" }).first().click();
+    await failed.page
+      .getByText("Couldn’t load the skate times.")
+      .first()
+      .waitFor();
+    assert.equal(await failed.page.getByRole("dialog").count(), 0);
+    await clearToasts(failed.page);
+    failed.state.sharpeningFail = false;
+    await failed.page.getByRole("button", { name: "Reserve" }).first().click();
+    await failed.page.getByRole("dialog").waitFor();
+    await failed.context.close();
+  }
 
   // Tabs reach the other pages.
   await page.getByRole("link", { name: "Games" }).last().click();

@@ -47,6 +47,7 @@ import {
   type Actions,
   type AnswerStatus,
   act,
+  arrivedAt,
   type IceSession,
   type Outcome,
   type PlayerGameRow,
@@ -166,8 +167,10 @@ export function useNow(serverNow: number | undefined, everyMs = 30_000) {
   );
   useEffect(() => {
     if (serverNow === undefined) return;
-    offset.current = serverNow - Math.floor(Date.now() / 1000);
-    setNow(serverNow);
+    // The offset is the gap at the moment the response arrived, not at mount.
+    const received = arrivedAt(serverNow) ?? Date.now();
+    offset.current = serverNow - Math.floor(received / 1000);
+    setNow(Math.floor(Date.now() / 1000) + offset.current);
   }, [serverNow]);
   useEffect(() => {
     const tick = () => setNow(Math.floor(Date.now() / 1000) + offset.current);
@@ -1041,6 +1044,13 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
   const [open, setOpen] = useState(false);
   const read = useQuery({ ...sharpeningQuery(guild), enabled: open });
   const data = read.data;
+  const failed = open && read.isError && !read.isFetching;
+  // A failed read is said out loud and closes, so Reserve can be pressed again to retry.
+  useEffect(() => {
+    if (!failed) return;
+    toast("Couldn’t load the skate times.", "error");
+    setOpen(false);
+  }, [failed]);
   const available = data
     ? HOLLOW_CATALOG.filter((hollow) =>
         data.hollows.some((entry) => entry.id === hollow.id && entry.available),

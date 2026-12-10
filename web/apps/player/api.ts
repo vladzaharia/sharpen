@@ -20,8 +20,16 @@ export type * from "../../../src/player/views";
 export type Read<T> = T & { csrf: string; guildId: string };
 
 const csrfFor = new Map<string, string>();
+/** When each server instant arrived, by that instant, so a clock offset is measured at the response and not at render. */
+const arrivals = new Map<number, number>();
+export const arrivedAt = (serverNow: number) => arrivals.get(serverNow);
 const remember = <T extends { csrf: string; guildId: string }>(payload: T) => {
   csrfFor.set(payload.guildId, payload.csrf);
+  const now = (payload as { now?: unknown }).now;
+  if (typeof now === "number") {
+    arrivals.set(now, Date.now());
+    if (arrivals.size > 64) arrivals.delete(arrivals.keys().next().value ?? 0);
+  }
   return payload;
 };
 

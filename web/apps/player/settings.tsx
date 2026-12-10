@@ -365,7 +365,7 @@ const DUTY_CHIRP: Record<string, string> = {
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
 function DutiesSection({ data }: { data: PlayerMe }) {
-  const { busy, write } = useWrite();
+  const { isBusy, write } = useWrite();
   const [pending, setPending] = useState<Record<string, boolean>>({});
   // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh read is the trigger
   useEffect(() => setPending({}), [data]);
@@ -400,7 +400,7 @@ function DutiesSection({ data }: { data: PlayerMe }) {
                         role="switch"
                         aria-checked={on(duty)}
                         checked={on(duty)}
-                        disabled={busy === writeKey}
+                        disabled={isBusy(writeKey)}
                         onChange={async (event) => {
                           const next = event.target.checked;
                           setPending((was) => ({ ...was, [key]: next }));

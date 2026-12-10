@@ -5,6 +5,7 @@ import {
   game,
   guildId,
   mockPlayer,
+  PINNED_NOW,
   playerUrl,
   settle,
   sharpeningPayload,
@@ -115,6 +116,7 @@ function payload(name, now) {
       ...o,
     });
   const base = (g, stage, o = {}) => ({
+    now,
     game: g,
     hero: hero(stage, g),
     whoIsIn: who(),
@@ -393,6 +395,47 @@ async function open(browser, origin, width, scenario, extra = {}) {
   return { page, state, context };
 }
 
+const secondsIn = (text) =>
+  text
+    .match(/(\d+(?::\d\d)+)/)[1]
+    .split(":")
+    .reduce((total, part) => total * 60 + Number(part), 0);
+
+/** The countdown ticks: read it, then wait on the text changing to a smaller reading. */
+async function assertCountdownRuns(page, label) {
+  const line = page.locator(".player-until", { hasText: "Puck drop in" });
+  const before = secondsIn(await line.textContent());
+  assert.ok(before > 0, `${label}: countdown starts above zero`);
+  await page.waitForFunction(
+    ({ before }) => {
+      const text = document.querySelector(".player-until")?.textContent ?? "";
+      const match = text.match(/(\d+(?::\d\d)+)/);
+      return (
+        match !== null &&
+        match[1].split(":").reduce((t, p) => t * 60 + Number(p), 0) < before
+      );
+    },
+    { before },
+  );
+}
+
+/** A device clock hours off the server's: the countdown follows the server's instant, so it still reads about 3:45. */
+async function assertOffsetCountdown(openPage, label) {
+  for (const hours of [3, -5]) {
+    const { page, context } = await openPage(hours * 3600 * 1000);
+    const left = secondsIn(
+      await page
+        .locator(".player-until", { hasText: "Puck drop in" })
+        .textContent(),
+    );
+    assert.ok(
+      left > 3 * 3600 + 40 * 60 && left <= 3 * 3600 + 45 * 60,
+      `${label}: device ${hours}h off, countdown read ${left}s`,
+    );
+    await context.close();
+  }
+}
+
 const noOverflow = async (page, label) =>
   assert.ok(
     await page.evaluate(
@@ -454,6 +497,14 @@ export default async function ({ browser, origin, output }) {
   await page.goto(url(origin), { waitUntil: "domcontentloaded" });
   await page.locator(".pgame").waitFor();
   await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
+  await assertCountdownRuns(page, "game");
+  await assertOffsetCountdown(async (shift) => {
+    const opened = await open(browser, origin, 390, "day");
+    await opened.context.clock.setSystemTime(PINNED_NOW * 1000 + shift);
+    await opened.page.goto(url(origin), { waitUntil: "domcontentloaded" });
+    await opened.page.locator(".player-until").first().waitFor();
+    return opened;
+  }, "game");
   await page.getByText("Locker room 3").first().waitFor();
   await page.getByText("Line 2, left wing").waitFor();
   // The shell carries the Game Day link; the page adds none of its own.

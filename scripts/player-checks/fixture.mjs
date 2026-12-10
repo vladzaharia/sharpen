@@ -1135,8 +1135,12 @@ export async function mockPlayer(page, origin, initial = {}) {
         state.onReserve?.(body);
         return route.fulfill({ json: sharpened });
       }
-      if (body.action === "answer" || body.action === "still-in")
-        (state.answers ??= {})[body.gameId] = body.status ?? "in";
+      if (body.action === "answer" || body.action === "still-in") {
+        state.answers = {
+          ...state.answers,
+          [body.gameId]: body.status ?? "in",
+        };
+      }
       if (body.action === "answer")
         return route.fulfill({
           json: {
