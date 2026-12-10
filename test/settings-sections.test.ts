@@ -504,13 +504,49 @@ describe("what a rank sees", () => {
     });
     const read = await workshop().dashboard(sharpener, guildId);
     const own = read.settings as unknown as Record<string, unknown>;
-    expect(own.managerRoleIds).toEqual([]);
-    expect(own.captainRoleId).toBe("");
-    expect(own.organizerRoleId).toBe("");
-    expect(own.bookingRoleId).toBe("");
-    expect(own.announcementsChannelId).toBe("");
-    expect(own.slotMinutes).not.toBe(9);
-    expect(read.messageDefaults).toBeNull();
+    for (const key of [
+      "managerRoleIds",
+      "captainRoleId",
+      "alternateRoleId",
+      "organizerRoleId",
+      "bookingRoleId",
+      "announcementsChannelId",
+      "slotMinutes",
+      "team",
+      "offerHoldDays",
+    ])
+      expect(own).not.toHaveProperty(key);
+    expect(Object.keys(own).sort()).toEqual(
+      [
+        "announcementChannelId",
+        "announcementDaysBefore",
+        "cyclesPerBlade",
+        "lowRingPercent",
+        "maxSlots",
+        "priorityRoleId",
+        "timeZone",
+      ].sort(),
+    );
+    // Nothing of the manager's reads comes with it; the pages' own data does.
+    for (const key of [
+      "messageDefaults",
+      "teamModule",
+      "own",
+      "actor",
+      "panels",
+    ])
+      expect(read).not.toHaveProperty(key);
+    expect(read.equipment).toEqual({ epoch: expect.any(Number) });
+    for (const key of [
+      "hollows",
+      "sessions",
+      "requests",
+      "ringHistory",
+      "people",
+      "stats",
+      "enabledModules",
+    ])
+      expect(read).toHaveProperty(key);
     const settings = await stored(workshop());
     const access = computeAccess(sharpener, settings as Settings, true);
     for (const { field } of viewableFields(access)) {

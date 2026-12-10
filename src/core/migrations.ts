@@ -329,6 +329,20 @@ function postStrays(sql: SqlStorage) {
   addColumns(sql, "posts", [["send_channel", "TEXT"]]);
 }
 
+/** Module switches have their own audit table, so every server records them; earlier rows move over from the team audit. */
+function moduleAudit(sql: SqlStorage) {
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS module_audit (id INTEGER PRIMARY KEY, subject TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, actor_id TEXT NOT NULL, at INTEGER NOT NULL)",
+  );
+  if (
+    sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'team_audit'").toArray()
+      .length
+  )
+    sql.exec(
+      "INSERT INTO module_audit (subject, before, after, actor_id, at) SELECT subject, before, after, actor_id, at FROM team_audit WHERE subject LIKE 'module:%'",
+    );
+}
+
 export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0000-baseline", run: baseline },
   { name: "core-0001-posts", run: posts },
@@ -339,6 +353,7 @@ export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0006-tour-progress", run: tourProgress },
   { name: "core-0007-platform-directory", run: platformDirectory },
   { name: "core-0008-post-strays", run: postStrays },
+  { name: "core-0009-module-audit", run: moduleAudit },
 ];
 
 /**
