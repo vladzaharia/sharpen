@@ -367,6 +367,25 @@ export function movedUpMessage(
   );
 }
 
+/** The duty handover DM: the duty is yours for this game, with the game and its time. */
+export function dutyMessage(
+  game: DmGame,
+  guildId: string,
+  duty: string,
+  cardUrl: string | undefined,
+): Message {
+  return richMessage(
+    title(game),
+    [
+      `${textEmoji("game")} ${duty} duty is yours · <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+    ],
+    keepOrder([
+      { type: 1, components: [myGamesButton(guildId)] },
+      ...cardLink(cardUrl),
+    ]),
+  );
+}
+
 /** The Cancelled DM (design 8.7): what was called off and when it was, with the player's own games. */
 export function cancelledMessage(game: DmGame, guildId: string): Message {
   return richMessage(

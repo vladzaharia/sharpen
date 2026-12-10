@@ -8,6 +8,7 @@ import { ownDiscipline } from "./discipline-own";
 import { linkSection } from "./players-card";
 import { playerKind, rankedPositions, skaterPositions } from "./positions";
 import { settingsOf } from "./posts";
+import { playerStatsButton } from "./stats-discord";
 
 /** The words and glyphs of a player's positions on a team (null: their own answer): "Center 1st · Wing 2nd" or "Goalie". */
 export function positionsLine(
@@ -102,6 +103,7 @@ export function teamProfileSection(
             },
           ]
         : []),
+      ...(onATeam(sql, personId) ? [playerStatsButton(personId)] : []),
       ...(blocked
         ? [
             {

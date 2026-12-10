@@ -562,6 +562,7 @@ export const DUTY_NAMES = {
   scorekeeper: "Scorekeeper",
 } as const;
 export const WAITLIST = "Waitlist";
+export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
@@ -572,3 +573,4 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+export const NO_GOALIE = "No goalie";

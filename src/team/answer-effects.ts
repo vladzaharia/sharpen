@@ -1,3 +1,4 @@
+import { assignDuties } from "./duties";
 import { rosterAnswered } from "./roster";
 import { joinSeat, leaveSeat, settleSeats } from "./waitlist";
 
@@ -6,7 +7,7 @@ type Sql = Pick<SqlStorage, "exec">;
 /**
  * What follows a stored answer, in the answer's transaction: a new In takes a seat or waits,
  * Maybe or Out leaves the waitlist, the lineup hears of it, and a freed seat moves the first
- * waiting player up. `joined` is true only for an In that was not In before; an In to In
+ * waiting player up, and a duty its holder cannot do goes to the next in line. `joined` is true only for an In that was not In before; an In to In
  * (timing, a note, Still in) keeps its place.
  */
 export function afterAnswer(
@@ -20,4 +21,5 @@ export function afterAnswer(
   else leaveSeat(sql, game.id, personId);
   rosterAnswered(sql, game.id, personId, now);
   settleSeats(sql, game.id, now);
+  assignDuties(sql, game.id, now);
 }

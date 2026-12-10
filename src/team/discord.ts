@@ -42,6 +42,7 @@ import {
 import { effectiveRank } from "./ranks";
 import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
+import { statsHandler } from "./stats-discord";
 
 /**
  * Server components: `tm:<scope>:<subject>[:<action>[:<arg>]]` (design 8.9).
@@ -119,6 +120,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "not-me": meNotMe,
   link: meLink,
   "ask-access": meAskAccess,
+  stats: statsHandler,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
