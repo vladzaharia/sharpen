@@ -127,6 +127,17 @@ export const resolveChannel = (
   invoked?: string,
 ): Resolved => candidates(core, slotId, teamId, invoked)[0] ?? { none: true };
 
+/**
+ * A team's own channel through the resolver, without its fallbacks: the games, results and
+ * Captains posters read only this entry (the fallback to Game posts and Announcements is S06's).
+ */
+export const teamChannel = (core: Core, teamId: string) =>
+  channelOf(
+    candidates(core, "team.channel", teamId).find(
+      (entry) => "via" in entry && entry.via === "team.channel",
+    ) ?? { none: true },
+  );
+
 /** The channel ids a slot may resolve to. */
 export const verifiedChannels = (storage: Storage) =>
   new Set(storage.kv.get<string[]>(VERIFIED) ?? []);
@@ -163,6 +174,14 @@ export function storedChannels(storage: Storage): Set<string> {
   return new Set(ids.filter(isChannelId));
 }
 
+/** Channels a slot stores that were never verified: nothing is sent, edited or pinned there. */
+export function heldChannels(storage: Storage): Set<string> {
+  const verified = verifiedChannels(storage);
+  return new Set(
+    [...storedChannels(storage)].filter((id) => !verified.has(id)),
+  );
+}
+
 /**
  * Records channels just read from Discord and found in this server. Call it inside the
  * transaction that stores them; ids no slot stores any more are dropped.
@@ -185,7 +204,8 @@ export function forgetVerified(storage: Storage, channelId: string) {
 
 /**
  * Unsets a channel wherever a slot stores it: the settings slots, a team's channel (with its
- * confirmation) and Stick and Puck's. Run it in one transaction.
+ * confirmation) and Stick and Puck's, and turns off every post queued or sent there. Run it in
+ * one transaction.
  */
 export function clearStoredChannel(storage: Storage, channelId: string) {
   let settings = storage.kv.get<Record<string, unknown>>("settings");
@@ -200,6 +220,7 @@ export function clearStoredChannel(storage: Storage, channelId: string) {
   for (const sql of [
     "UPDATE teams SET channel_id = NULL, channel_confirmed_by = NULL, channel_confirmed_at = NULL, channel_conflict = NULL WHERE channel_id = ?",
     "UPDATE sp_settings SET channel_id = NULL WHERE channel_id = ?",
+    "UPDATE posts SET active = 0 WHERE channel_id = ? AND active = 1",
   ])
     try {
       storage.sql.exec(sql, channelId);

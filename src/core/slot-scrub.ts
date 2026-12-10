@@ -1,11 +1,6 @@
 import { DiscordError, discordRequest } from "../discord";
 import { isSnowflake } from "../protocol";
-import {
-  clearStoredChannel,
-  recordVerified,
-  storedChannels,
-  verifiedChannels,
-} from "./slots";
+import { clearStoredChannel, heldChannels, recordVerified } from "./slots";
 
 /**
  * The one-time check of channels stored before every slot save was checked: each id a slot
@@ -26,10 +21,7 @@ const SCRUB_STEP_MS = 1_000;
 type Storage = DurableObjectStorage;
 type State = "done" | { next: number };
 
-const pending = (storage: Storage) => {
-  const verified = verifiedChannels(storage);
-  return [...storedChannels(storage)].filter((id) => !verified.has(id));
-};
+const pending = (storage: Storage) => [...heldChannels(storage)];
 
 /** When the alarm must run for the scrub, or undefined once it has finished. */
 export function scrubWake(storage: Storage): number | undefined {

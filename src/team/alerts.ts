@@ -7,6 +7,7 @@ import { CA_ONLY } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
+import { teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
 import {
   escapeMarkdown,
@@ -1168,14 +1169,15 @@ const threadRow = (core: Core, teamId: string) =>
     )
     .toArray()[0]?.thread_id;
 
-const confirmedTeam = (core: Core, teamId: string) =>
-  core.storage.sql
-    .exec<TeamRoute>(
-      `SELECT id, name, CASE WHEN channel_id IS NOT NULL AND channel_confirmed_at IS NOT NULL AND channel_conflict IS NULL THEN channel_id END AS channel_id
-       FROM teams WHERE id = ? AND archived_at IS NULL`,
+const confirmedTeam = (core: Core, teamId: string): TeamRoute | undefined => {
+  const team = core.storage.sql
+    .exec<{ id: string; name: string }>(
+      "SELECT id, name FROM teams WHERE id = ? AND archived_at IS NULL",
       teamId,
     )
     .toArray()[0];
+  return team && { ...team, channel_id: teamChannel(core, team.id) || null };
+};
 
 /** The open alerts and the status cards of a team go to a new thread: the old one is gone. Pending ones are posted again; sent ones are posted new; resolved alerts stay behind. */
 function rehome(core: Core, teamId: string, thread: string) {

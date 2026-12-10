@@ -80,7 +80,12 @@ import {
   withdrawSurplus,
 } from "./core/offers";
 import { scrubSlotChannels, scrubWake } from "./core/slot-scrub";
-import { channelOf, recordVerified, resolveChannel } from "./core/slots";
+import {
+  channelOf,
+  heldChannels,
+  recordVerified,
+  resolveChannel,
+} from "./core/slots";
 import { parseLogoEmoji, TeamLogos } from "./core/team-logos";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
@@ -482,6 +487,8 @@ export class Workshop extends DurableObject<Env> {
         ctx.storage.kv.put("messageStyle", "profile-actions-v1");
         await this.schedule();
       }
+      // A server nobody has used since the deploy still runs its scrub, so its posts are not held.
+      else if (scrubWake(ctx.storage) !== undefined) await this.schedule();
     });
   }
 
@@ -5604,6 +5611,10 @@ export class Workshop extends DurableObject<Env> {
     await this.bootstrap(guildId);
   }
   /** `POST /api/settings`: the module switch, one mutation through `runMutation`'s transaction. */
+  /** The stored settings, so a save checks in Discord only the values it changes. */
+  async storedSettings(): Promise<Record<string, unknown>> {
+    return this.settings();
+  }
   async submitSettings(
     actor: Actor,
     guildId: string,
@@ -6623,6 +6634,8 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
+    // A channel the scrub has not verified yet waits for it; the scrub ran first in this pass.
+    const waiting = heldChannels(this.ctx.storage);
     for (const post of this.ctx.storage.sql
       .exec<Post>(
         `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS} ORDER BY module = 'sharpening' DESC, publish_at, rowid`,
@@ -6631,7 +6644,8 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray()
       .filter((post) => {
-        if (!enabled.has(post.module)) return false;
+        if (!enabled.has(post.module) || waiting.has(post.channel_id))
+          return false;
         const current = this.postPhase(post);
         if (!current.ok) {
           recordKindFailure(this.ctx.storage, post, current.error);
@@ -6947,6 +6961,8 @@ export class Workshop extends DurableObject<Env> {
       return;
     }
     const currentPhase = current.value;
+    // Nothing is sent, edited or pinned in a stored channel that is not verified.
+    if (heldChannels(this.ctx.storage).has(post.channel_id)) return;
     if (
       post.revision === post.published_revision &&
       post.published_phase === currentPhase &&
@@ -7220,10 +7236,12 @@ export class Workshop extends DurableObject<Env> {
     if (equipment.next !== null)
       times.push(Math.max(now + 100, equipment.next));
     const enabled = this.enabledModules();
+    const held = heldChannels(this.ctx.storage);
     for (const post of this.ctx.storage.sql
       .exec<Post>(`SELECT * FROM posts WHERE active = 1 AND ${LIVE_POSTS}`)
       .toArray()) {
-      if (!enabled.has(post.module)) continue;
+      // The scrub's own wake covers a post held for its channel.
+      if (!enabled.has(post.module) || held.has(post.channel_id)) continue;
       if (post.publish_at > now) {
         times.push(post.publish_at);
         continue;

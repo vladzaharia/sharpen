@@ -29,6 +29,7 @@ import { validateSettings } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { spChannel } from "../src/stick-puck/settings";
 import { createAlert } from "../src/team/league/alerts";
+import { candidates as gameCandidates } from "../src/team/posts";
 import { teamModule } from "../src/team/module";
 import { validateTeamSettings } from "../src/team/settings";
 import {
@@ -805,7 +806,14 @@ describe("a channel from another server is refused where a slot is saved", () =>
           settings: settings(bad),
         });
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({ error: SLOT_CHANNEL_REFUSED });
+        const body = settings(bad);
+        const nested = Object.values(body)[0];
+        expect(await response.json()).toEqual({
+          error: SLOT_CHANNEL_REFUSED,
+          field: Object.keys(
+            typeof nested === "object" ? (nested as object) : body,
+          )[0],
+        });
         expect(await slotOf(slot)).not.toBe(bad);
       }
       const saved = await post("/api/action", {
@@ -926,7 +934,10 @@ describe("a channel from another server is refused where a slot is saved", () =>
         settings,
       });
       expect(response.status).toBe(400);
-      expect(await response.json()).toEqual({ error: SLOT_ROLE_REFUSED });
+      expect(await response.json()).toEqual({
+        error: SLOT_ROLE_REFUSED,
+        field: Object.keys(settings).at(-1),
+      });
     }
     const saved = await post("/api/action", {
       action: "settings",
@@ -936,6 +947,82 @@ describe("a channel from another server is refused where a slot is saved", () =>
     expect(
       await runInDurableObject(workshop(), (_i, state) =>
         resolveRole({ storage: state.storage }, "sharpening.sharpeners"),
+      ),
+    ).toEqual([ownRole]);
+  });
+  it("a stored role or channel Discord no longer has never blocks a save; a new one is refused on its field", async () => {
+    discord();
+    const deleted = nextId();
+    await runInDurableObject(workshop(), (_i, state) =>
+      state.storage.kv.put("settings", {
+        ...state.storage.kv.get<Record<string, unknown>>("settings"),
+        managerRoleIds: [ownRole, deleted],
+        announcementsChannelId: gone,
+      }),
+    );
+    const saved = await post("/api/action", {
+      action: "settings",
+      settings: {
+        managerRoleIds: [ownRole, deleted],
+        announcementsChannelId: gone,
+        operatorRoleId: ownRole,
+      },
+    });
+    expect(saved.status).toBe(200);
+    expect(
+      await runInDurableObject(workshop(), (_i, state) =>
+        resolveRole({ storage: state.storage }, "sharpening.sharpeners"),
+      ),
+    ).toEqual([ownRole]);
+    const role = await post("/api/action", {
+      action: "settings",
+      settings: { managerRoleIds: [ownRole, deleted, nextId()] },
+    });
+    expect(role.status).toBe(400);
+    expect(await role.json()).toEqual({
+      error: SLOT_ROLE_REFUSED,
+      field: "managerRoleIds",
+    });
+    const channel = await post("/api/action", {
+      action: "settings",
+      settings: { announcementsChannelId: foreign },
+    });
+    expect(channel.status).toBe(400);
+    expect(await channel.json()).toEqual({
+      error: SLOT_CHANNEL_REFUSED,
+      field: "announcementsChannelId",
+    });
+  });
+  it("a stored role Discord no longer has never blocks the Discord ranks form", async () => {
+    discord();
+    const deleted = nextId();
+    await runInDurableObject(workshop(), (_i, state) =>
+      state.storage.kv.put("settings", {
+        ...state.storage.kv.get<Record<string, unknown>>("settings"),
+        managerRoleIds: [ownRole, deleted],
+      }),
+    );
+    const submit = interaction({
+      id: nextId(),
+      type: 5,
+      data: {
+        custom_id: "sharpen:settings-submit:ranks",
+        components: [
+          {
+            type: 18,
+            component: { type: 6, custom_id: "managers", values: [ownRole] },
+          },
+        ],
+      },
+    } as never);
+    if (submit.member) submit.member.permissions = "8";
+    await workshop().handle(submit);
+    expect(
+      await runInDurableObject(
+        workshop(),
+        (_i, state) =>
+          state.storage.kv.get<Record<string, unknown>>("settings")
+            ?.managerRoleIds,
       ),
     ).toEqual([ownRole]);
   });
@@ -970,7 +1057,11 @@ describe("channels stored before saves were checked", () => {
   const foreign = nextId();
   const own = nextId();
   /** Seeds storage as an older Worker left it: nothing recorded as checked. */
-  const legacy = (settings: Record<string, unknown>, teams: string[] = []) =>
+  const legacy = (
+    settings: Record<string, unknown>,
+    teams: string[] = [],
+    alarm = true,
+  ) =>
     runInDurableObject(workshop(), async (_i, state) => {
       state.storage.kv.put("settings", settings);
       state.storage.kv.put("guild-id", guildId);
@@ -983,7 +1074,8 @@ describe("channels stored before saves were checked", () => {
           `t${n}`,
           channel,
         );
-      await state.storage.setAlarm(Date.now());
+      if (alarm) await state.storage.setAlarm(Date.now());
+      else await state.storage.deleteAlarm();
     });
   const channelReads = () =>
     outbound.mock.calls.filter(([input]) =>
@@ -1024,6 +1116,102 @@ describe("channels stored before saves were checked", () => {
       ].sort(),
     }));
 
+  /** League alerts queued (and, with `sent`, one published) for a channel by an older Worker. */
+  const queued = (channel: string, sent = false) =>
+    inside((core) => {
+      core.storage.kv.put("slot-verified", [channel]);
+      createAlert(
+        core,
+        `league:stopped:khl:refused:${nextId()}`,
+        "stopped:khl:refused",
+        Date.now(),
+      );
+      if (sent)
+        createAlert(
+          core,
+          `league:stopped:khl:budget:${nextId()}`,
+          "stopped:khl:budget",
+          Date.now(),
+        );
+      core.storage.kv.delete("slot-verified");
+      core.storage.sql.exec(
+        "UPDATE posts SET publish_at = 0, next_attempt = 0, expires_at = ?",
+        Date.now() + 86_400_000,
+      );
+      if (sent)
+        core.storage.sql.exec(
+          "UPDATE posts SET message_id = ?, published_revision = revision - 1 WHERE rowid = (SELECT MAX(rowid) FROM posts)",
+          nextId(),
+        );
+    });
+  const sends = (channel: string) =>
+    outbound.mock.calls.filter(([input]) =>
+      String(input).includes(`/channels/${channel}/messages`),
+    );
+  const activeIn = (channel: string) =>
+    inside((core) =>
+      core.storage.sql
+        .exec(
+          "SELECT id FROM posts WHERE active = 1 AND channel_id = ?",
+          channel,
+        )
+        .toArray(),
+    );
+  it("a post queued or sent before the scrub in another server's channel is never sent or edited, and the scrub turns it off", async () => {
+    await legacy({ team: { alertsChannelId: foreign } });
+    await queued(foreign, true);
+    expect(await activeIn(foreign)).toHaveLength(2);
+    answer(() => 503);
+    await runDurableObjectAlarm(workshop());
+    expect(sends(foreign)).toEqual([]);
+    answer();
+    vi.setSystemTime(Date.now() + 61_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(await activeIn(foreign)).toEqual([]);
+    expect(sends(foreign)).toEqual([]);
+  });
+  it("a post queued before the scrub in an own channel is sent once it is verified, once", async () => {
+    await legacy({ team: { alertsChannelId: own } });
+    await queued(own);
+    answer(() => 503);
+    await runDurableObjectAlarm(workshop());
+    expect(sends(own)).toEqual([]);
+    answer();
+    vi.setSystemTime(Date.now() + 61_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    await evictDurableObject(workshop());
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(sends(own)).toHaveLength(1);
+  });
+  it("a quiet server checks its channels on its first wake after the deploy, and a due post goes out", async () => {
+    await legacy({ team: { alertsChannelId: own } }, [], false);
+    await queued(own);
+    await evictDurableObject(workshop());
+    answer();
+    expect(await runDurableObjectAlarm(workshop())).toBe(true);
+    expect(sends(own)).toHaveLength(1);
+  });
+  it("game cards and result posts read a team's channel through the resolver", async () => {
+    await legacy({}, [own]);
+    const start = Math.floor(Date.now() / 1000) + 36_000;
+    const channels = () =>
+      inside((core) => {
+        core.storage.sql.exec(
+          `INSERT OR IGNORE INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+           VALUES ('g1', 't0', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+          start,
+          start + 3600,
+        );
+        return gameCandidates(core, Math.floor(Date.now() / 1000)).map(
+          (game) => game.channel_id,
+        );
+      });
+    expect(await channels()).toEqual([null]);
+    answer();
+    await runDurableObjectAlarm(workshop());
+    expect(await channels()).toEqual([own]);
+  });
   it("never posts to another server's alerts channel, and the scrub clears it", async () => {
     await legacy({ team: { alertsChannelId: foreign } });
     await inside((core) => {

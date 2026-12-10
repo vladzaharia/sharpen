@@ -7,6 +7,7 @@ import {
 } from "../copy";
 import { runModuleStep } from "../core/delivery";
 import type { Core, PostKind } from "../core/module";
+import { teamChannel } from "../core/slots";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { numberEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -521,14 +522,15 @@ export function planResultPosts(core: Core, now: number): number {
     );
   let planned = 0;
   for (const row of sql
-    .exec<{ id: string; channel_id: string; final_at: number }>(
-      `SELECT g.id, t.channel_id, g.final_at FROM games g JOIN teams t ON t.id = g.team_id
+    .exec<{ id: string; team_id: string; final_at: number }>(
+      `SELECT g.id, g.team_id, g.final_at FROM games g JOIN teams t ON t.id = g.team_id
        WHERE g.status IN ('final', 'forfeit') AND g.archived_at IS NULL AND t.archived_at IS NULL
-         AND t.channel_id IS NOT NULL AND t.channel_confirmed_at IS NOT NULL AND t.channel_conflict IS NULL
          AND g.final_at > ?`,
       now - POST_WINDOW,
     )
-    .toArray()) {
+    .toArray()
+    .map((row) => ({ ...row, channel_id: teamChannel(core, row.team_id) }))
+    .filter((row) => row.channel_id)) {
     if (!gameSeasonStarted(sql, row.id)) continue;
     const game = resultGame(sql, row.id);
     if (!game) continue;
