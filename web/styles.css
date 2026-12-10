@@ -1580,6 +1580,20 @@
   .settings-wide {
     grid-column: 1 / -1;
   }
+  /* Settings (DB3): module switches are rows, label left and the control right at control height. */
+  .settings-switches .record {
+    flex-wrap: nowrap;
+    min-block-size: calc(var(--control-height) + 1.3rem);
+  }
+  .settings-switches .record > .button {
+    flex: none;
+    min-block-size: var(--control-height);
+    white-space: nowrap;
+  }
+  .settings-menu .nav-group + .nav-group {
+    margin-block-start: 0.25rem;
+  }
+  /* End of Settings (DB3) */
   .settings-layout--section .settings-menu,
   .settings-layout:not(.settings-layout--section) .settings-back {
     display: none;

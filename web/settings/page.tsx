@@ -179,7 +179,9 @@ export function SettingsOverview() {
       {(data) =>
         data.scope === "manager" ? (
           <Shell data={data} title={SECTION_NAMES.switches}>
-            <ModuleSwitches data={data as ManagerSettings} />
+            <Panel>
+              <ModuleSwitches data={data as ManagerSettings} />
+            </Panel>
           </Shell>
         ) : (
           <FirstSection data={data} />
