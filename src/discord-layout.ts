@@ -310,6 +310,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sp:dropin": "answer_in",
   "sp:dropin-day": () => undefined,
   "sp:dropin-pick": () => undefined,
+  "sp:dropin-goalie": () => undefined,
   "sharpen:reserve": "reserved",
   "sharpen:new": "calendar",
   "sharpen:view": "calendar",

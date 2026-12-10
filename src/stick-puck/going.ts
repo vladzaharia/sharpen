@@ -4,12 +4,13 @@ import {
   GOING_NO_SESSIONS,
   GOING_NOT_OFFERED,
   GOING_WEEK_ENDED,
+  REQUEST_OUT_OF_DATE,
   SCHEDULE_NOT_AVAILABLE,
 } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import { PACKS } from "./packs";
-import { arenaWeekOf, goingFor, syncArenaPosts } from "./posts";
+import { arenaWeekOf, goaliesFor, goingFor, syncArenaPosts } from "./posts";
 import {
   type ArenaWeek,
   dayLabel,
@@ -107,8 +108,11 @@ export function offeredKeys(
   return week ? arenaOptions(week, now).map((o) => o.key) : [];
 }
 
-/** Sets the member's picks among `offered` to `picked`, keeping joined_at for kept picks. Bumps sp_arenas.going_rev and
- *  re-syncs the arena posts only on change. InputError when picked is not inside offered. Caller's transaction. */
+export type GoingRole = "skater" | "goalie";
+
+/** Sets the member's picks among `offered` to `picked`, keeping joined_at for kept picks. On a drop-in, `goalies` (a subset
+ *  of `picked`) are the ones in goal and the rest skate; a kept pick whose role changes counts as a change. Bumps
+ *  sp_arenas.going_rev and re-syncs the arena posts only on change. InputError when picked is not inside offered. Caller's transaction. */
 export function setPicks(
   core: Core,
   monday: string,
@@ -118,21 +122,43 @@ export function setPicks(
   picked: string[],
   now: number,
   kind: SessionKind = "stick-puck",
+  goalies: string[] = [],
 ): boolean {
   const sql = core.storage.sql;
   const pack = spSettings(sql).area;
   if (!pack) throw new InputError(GOING_EXPIRED);
   if (!picked.every((key) => offered.includes(key)))
     throw new InputError(GOING_NOT_OFFERED);
-  const mine = new Set(
+  const roleOf = (key: string): GoingRole | null =>
+    kind === "drop-in" ? (goalies.includes(key) ? "goalie" : "skater") : null;
+  const inGoal = goaliesFor(sql, pack, monday, rinkId);
+  const mine = new Map<string, GoingRole | null>(
     [...goingFor(sql, pack, monday, rinkId)]
       .filter(([key, users]) => offered.includes(key) && users.includes(userId))
-      .map(([key]) => key),
+      .map(([key]) => [
+        key,
+        kind !== "drop-in"
+          ? null
+          : inGoal.get(key)?.includes(userId)
+            ? "goalie"
+            : "skater",
+      ]),
   );
   const wanted = new Set(picked);
   const added = [...wanted].filter((key) => !mine.has(key));
-  const dropped = [...mine].filter((key) => !wanted.has(key));
-  if (!added.length && !dropped.length) return false;
+  const dropped = [...mine.keys()].filter((key) => !wanted.has(key));
+  const changed = [...wanted].filter(
+    (key) => mine.has(key) && mine.get(key) !== roleOf(key),
+  );
+  if (!added.length && !dropped.length && !changed.length) return false;
+  for (const key of changed)
+    sql.exec(
+      "UPDATE sp_going SET role = ? WHERE pack_id = ? AND session_key = ? AND user_id = ?",
+      roleOf(key),
+      pack,
+      key,
+      userId,
+    );
   for (const key of dropped)
     sql.exec(
       "DELETE FROM sp_going WHERE pack_id = ? AND session_key = ? AND user_id = ?",
@@ -142,13 +168,14 @@ export function setPicks(
     );
   for (const key of added)
     sql.exec(
-      "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at, role) VALUES (?, ?, ?, ?, ?, ?, ?)",
       pack,
       monday,
       rinkId,
       key,
       userId,
       now,
+      roleOf(key),
     );
   sql.exec(
     "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind, going_rev) VALUES (?, ?, ?, ?, 1) ON CONFLICT(pack_id, week_start, rink_id, kind) DO UPDATE SET going_rev = going_rev + 1",
@@ -204,6 +231,7 @@ export type IcePick = {
   rinkId: string;
   key: string;
   going: boolean;
+  as?: GoingRole; // required for a drop-in pick that is going; ignored otherwise
 };
 
 /** The web's I'm going: marks one session picked or not for the member, through setPicks, so the arena's Discord message follows.
@@ -214,10 +242,17 @@ export function icePick(
   userId: string,
   pick: IcePick,
   now: number,
-): { going: string[]; mine: boolean } {
+): { going: string[]; goalies: string[]; mine: boolean; as: GoingRole | null } {
   const { kind, monday, rinkId, key } = pick;
   if (!SESSION_KINDS.includes(kind) || typeof key !== "string")
     throw new InputError(GOING_EXPIRED);
+  if (
+    kind === "drop-in" &&
+    pick.going &&
+    pick.as !== "skater" &&
+    pick.as !== "goalie"
+  )
+    throw new InputError(REQUEST_OUT_OF_DATE);
   const gate = goingGate(core, monday, rinkId, kind, now);
   if ("refusal" in gate) throw new InputError(gate.refusal);
   if (!gate.options.some((o) => o.key === key))
@@ -231,10 +266,24 @@ export function icePick(
     pick.going ? [key] : [],
     now,
     kind,
+    kind === "drop-in" && pick.going && pick.as === "goalie" ? [key] : [],
   );
   const area = spSettings(core.storage.sql).area as NonNullable<
     ReturnType<typeof spSettings>["area"]
   >;
   const going = goingFor(core.storage.sql, area, monday, rinkId).get(key) ?? [];
-  return { going, mine: going.includes(userId) };
+  const goalies =
+    goaliesFor(core.storage.sql, area, monday, rinkId).get(key) ?? [];
+  const mine = going.includes(userId);
+  return {
+    going,
+    goalies,
+    mine,
+    as:
+      !mine || kind !== "drop-in"
+        ? null
+        : goalies.includes(userId)
+          ? "goalie"
+          : "skater",
+  };
 }

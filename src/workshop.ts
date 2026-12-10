@@ -5999,9 +5999,18 @@ export class Workshop extends DurableObject<Env> {
       rinkId: string;
       key: string;
       going: boolean;
+      as?: "skater" | "goalie";
     },
   ): Promise<
-    { error: string } | { result: { going: string[]; mine: boolean } }
+    | { error: string }
+    | {
+        result: {
+          going: string[];
+          goalies: string[];
+          mine: boolean;
+          as: "skater" | "goalie" | null;
+        };
+      }
   > {
     // A paused server refuses before it reads the request.
     if (this.suspended()) return { error: `${SERVER_PAUSED}.` };
@@ -6016,6 +6025,7 @@ export class Workshop extends DurableObject<Env> {
       payload.rinkId,
       payload.key,
       payload.going === true,
+      payload.kind === "drop-in" && payload.going === true ? payload.as : "",
     ].join("|");
     try {
       const stored = runMutation(
@@ -6039,7 +6049,14 @@ export class Workshop extends DurableObject<Env> {
       if (stored.sent !== sent)
         return { error: "This request is out of date." };
       await this.schedule();
-      return { result: { going: stored.going, mine: stored.mine } };
+      return {
+        result: {
+          going: stored.going,
+          goalies: stored.goalies,
+          mine: stored.mine,
+          as: stored.as,
+        },
+      };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };
       throw error;
