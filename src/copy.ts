@@ -167,6 +167,12 @@ export const REMINDER_LEVEL_REFUSAL = "Choose a reminder level.";
 export const teamOffRefusal = (broken: boolean) =>
   broken ? `${TEAMS_UNAVAILABLE}.` : `${MODULE_OFF.team}.`;
 
+/** What a Captain or Alternate's game write says, in Discord and on the web. */
+export const GAME_ADDED = "Game added";
+export const GAME_SAVED = "Game saved";
+export const GAME_CANCEL_TELLS =
+  "The card shows Cancelled and players who are In or Maybe get a message";
+
 /** Refusals for answering a game. */
 export const CA_ONLY = "Captains and alternates only";
 export const ANSWERS_CLOSED = "Answers closed";

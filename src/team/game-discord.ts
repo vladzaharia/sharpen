@@ -83,6 +83,10 @@ const button = (customId: string, label: string) =>
 const gameButton = (gameId: string, action: string, label: string) =>
   button(`tm:game:${gameId}:${action}`, label);
 
+/** Add game: a Captain or Alternate adds a game for the team; the id carries the team, not a game. */
+export const addGameButton = (teamId: string) =>
+  gameButton(teamId, "add", "Add game");
+
 /** The private reply after an answer (design 8.6): what was recorded, and the controls that follow from it. */
 function confirmation(
   sql: Sql,
@@ -735,7 +739,10 @@ export function nextGame(
         ? [
             {
               type: 1,
-              components: [gameButton(game.id, "manage", "Manage game")],
+              components: [
+                gameButton(game.id, "manage", "Manage game"),
+                addGameButton(teamId),
+              ],
             },
           ]
         : []),
