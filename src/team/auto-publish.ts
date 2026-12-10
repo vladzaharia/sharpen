@@ -50,6 +50,7 @@ export function autoPublish(core: Core, now: number): number {
           AUTO_PUBLISHER,
           roster.revision,
           now,
+          { automatic: true },
         ).changed
           ? 1
           : 0;

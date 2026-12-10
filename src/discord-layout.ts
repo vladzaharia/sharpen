@@ -186,6 +186,14 @@ const anyOf = (emoji: EmojiName, actions: string[]) =>
   actions.map((action) => [action, emoji] as const);
 // Team components are `tm:<scope>:<subject>:<action>[:<arg>]`, and in a DM `tm:dm:<guildId>:<subject>:<action>`.
 // `apply` shows its destination slot: a position, `goalie`, `line-<n>` or `pair-<n>`.
+const applyEmoji = (slot: string[]) => {
+  // An alert's Move In carries a check after a dot: `pair-1.<check>`.
+  const arg = (slot[0] ?? "").split(".")[0] ?? "";
+  const [, kind, number] = /^(line|pair)-(\d)$/.exec(arg) ?? [];
+  if (kind) return (kind === "line" ? lineEmoji : pairEmoji)(Number(number));
+  if (arg === "goalie") return "goalie_start";
+  return /^(?:[cwdgs]|any)$/.test(arg) ? positionEmoji(arg) : undefined;
+};
 const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("answer_in", ["in", "still-in", "stay", "sub-accept"]),
   ...anyOf("answer_maybe", ["maybe"]),
@@ -225,7 +233,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "sub-list",
   ]),
   ...anyOf("cancel", ["stop-asking"]),
-  ...anyOf("answer_in", ["move-in"]),
+  ...anyOf("answer_in", ["move-in", "in-anyway"]),
+  ...anyOf("lineup_published", ["publish-anyway"]),
   ...anyOf("waitlist", ["to-waitlist"]),
   ...anyOf("mvp", ["mvp"]),
   ...anyOf("roll_here", ["confirm-roll"]),
@@ -242,18 +251,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("elig_approved", ["approve"]),
   ...anyOf("appeal", ["appeal-sent"]),
   ...anyOf("reserved", ["reserve", "reserve-confirm"]),
-  [
-    "apply",
-    (slot: string[]) => {
-      // An alert's Move In carries a check after a dot: `pair-1.<check>`.
-      const arg = (slot[0] ?? "").split(".")[0] ?? "";
-      const [, kind, number] = /^(line|pair)-(\d)$/.exec(arg) ?? [];
-      if (kind)
-        return (kind === "line" ? lineEmoji : pairEmoji)(Number(number));
-      if (arg === "goalie") return "goalie_start";
-      return /^(?:[cwdgs]|any)$/.test(arg) ? positionEmoji(arg) : undefined;
-    },
-  ],
+  ["apply", applyEmoji],
+  ["apply-anyway", applyEmoji],
 ]);
 const teamAction =
   (at: number): ActionEmoji =>
@@ -310,6 +309,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sp:dropin": "answer_in",
   "sp:dropin-day": () => undefined,
   "sp:dropin-pick": () => undefined,
+  "sp:dropin-goalie": () => undefined,
   "sharpen:reserve": "reserved",
   "sharpen:new": "calendar",
   "sharpen:view": "calendar",

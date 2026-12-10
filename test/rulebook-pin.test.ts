@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { componentEmoji, textEmoji } from "../src/emojis";
 import { Profiles } from "../src/profiles";
 import { applyDisciplineAction, disciplineView } from "../src/team/discipline";
 import type { Who } from "../src/team/games";
@@ -166,7 +167,9 @@ const CARD_APPEAL = {
           {
             type: 10,
             content:
-              "## Appeals\nOnly suspensions of 3 games or more. The player, or the captain for them, writes to the Discipline Committee within 7 calendar days of the suspension being issued, saying why and naming witnesses. A referee's call is not a basis.\n<:sharpen_rules:1580191645817643008> [KHL rules p.21](https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf#page=21)",
+              "## Appeals\nOnly suspensions of 3 games or more. The player, or the captain for them, writes to the Discipline Committee within 7 calendar days of the suspension being issued, saying why and naming witnesses. A referee's call is not a basis.\n" +
+              textEmoji("rules") +
+              " [KHL rules p.21](https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf#page=21)",
           },
           {
             type: 1,
@@ -198,11 +201,7 @@ const CARD_APPEAL = {
                 style: 5,
                 label: "All rules",
                 url: "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
-                emoji: {
-                  id: "1580191596391964774",
-                  name: "sharpen_league",
-                  animated: false,
-                },
+                emoji: componentEmoji("league"),
               },
             ],
           },
@@ -235,11 +234,7 @@ const CARD_USAH = {
                 style: 5,
                 label: "All rules",
                 url: "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
-                emoji: {
-                  id: "1580191596391964774",
-                  name: "sharpen_league",
-                  animated: false,
-                },
+                emoji: componentEmoji("league"),
               },
             ],
           },
@@ -272,11 +267,7 @@ const CARD_NONE = {
                 style: 5,
                 label: "All rules",
                 url: "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
-                emoji: {
-                  id: "1580191596391964774",
-                  name: "sharpen_league",
-                  animated: false,
-                },
+                emoji: componentEmoji("league"),
               },
             ],
           },
