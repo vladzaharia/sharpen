@@ -1,3 +1,4 @@
+import { SCRATCH } from "../../../src/copy";
 import type { Game, MovePayload, Payload } from "./ops";
 
 type Slot = NonNullable<Game["roster"]>["slots"][number];
@@ -38,7 +39,7 @@ export const slotTitle = (slot: string) => {
         : kind === "spare"
           ? "Spare"
           : kind === "scratch"
-            ? "Not playing"
+            ? SCRATCH
             : "Not placed";
 };
 
@@ -53,8 +54,8 @@ export type LineupGroup = { title: string; rows: LineupRow[] };
 
 /**
  * The lineup as the device sees it: the saved places with every unsent move
- * applied in order. A move writes the next revision, so each queued one is
- * based on the revision after the ones before it.
+ * applied in order. The revision is never guessed: it is the one the server
+ * last answered; a queued move is chained to the change before it instead.
  */
 export function effectiveLineup(game: Game, ops: { payload: object }[]) {
   const slots = new Map<string, Slot & { queued: boolean }>(
@@ -63,11 +64,10 @@ export function effectiveLineup(game: Game, ops: { payload: object }[]) {
       { ...slot, queued: false },
     ]),
   );
-  let revision = game.roster?.revision ?? 0;
+  const revision = game.roster?.revision ?? null;
   for (const { payload } of ops) {
     const op = payload as Payload;
     if (op.action !== "roster-move" || op.gameId !== game.id) continue;
-    revision += 1;
     const from = slots.get(op.from);
     const to = slots.get(op.to);
     if (!from || !to) continue;
@@ -87,7 +87,7 @@ export function effectiveLineup(game: Game, ops: { payload: object }[]) {
   );
   for (const slot of ordered) {
     const kind = kindOf(slot.slot);
-    // Spare, Not placed and Not playing list people only; the open places are for lines, pairs and the goalie.
+    // Spare, Not placed and Scratch list people only; the open places are for lines, pairs and the goalie.
     if (!slot.personId && !["line", "pair", "goal"].includes(kind)) continue;
     const title = slotTitle(slot.slot);
     const group = groups.get(title) ?? { title, rows: [] };
@@ -102,17 +102,13 @@ export function effectiveLineup(game: Game, ops: { payload: object }[]) {
   return { groups: [...groups.values()], revision };
 }
 
-export const moveOp = (
-  game: Game,
-  from: string,
-  to: string,
-  expectedRevision: number,
-): MovePayload => ({
+/** A move as the person asks for it; the queue stamps the revision when it is queued. */
+export const moveOp = (game: Game, from: string, to: string): MovePayload => ({
   action: "roster-move",
   gameId: game.id,
   from,
   to,
-  expectedRevision,
+  expectedRevision: game.roster?.revision ?? null,
 });
 
 export type AnswerState = {
@@ -121,7 +117,7 @@ export type AnswerState = {
   queued: boolean;
 };
 
-/** Each player's answer with the unsent answers made for them applied. */
+/** Each player's answer with the unsent answers made for them applied; the version stays the one the server answered. */
 export function effectiveAnswers(game: Game, ops: { payload: object }[]) {
   const answers = new Map<string, AnswerState>(
     game.answers.map((a) => [
@@ -135,7 +131,7 @@ export function effectiveAnswers(game: Game, ops: { payload: object }[]) {
     const before = answers.get(op.personId);
     answers.set(op.personId, {
       status: op.status,
-      version: before?.version == null ? 0 : before.version + 1,
+      version: before?.version ?? null,
       queued: true,
     });
   }
@@ -164,11 +160,3 @@ export const bannerAlerts = (game: Game) =>
   game.alerts.filter((alert) =>
     (BANNER_KINDS as readonly string[]).includes(alert.kind),
   );
-
-/** Who is using this device, as the snapshot names them; absent until the server sends it. */
-export const viewerOf = (game: Game) =>
-  (
-    game as {
-      viewer?: { discordId: string; personId: string | null };
-    }
-  ).viewer ?? null;

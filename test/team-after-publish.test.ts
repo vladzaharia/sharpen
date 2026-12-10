@@ -907,9 +907,7 @@ describe("late alerts", () => {
         ),
       ).toContain("Captains and Alternates only");
     const rev = (await roster(g))?.revision;
-    expect(await press(g, `scratch:${rev}`, player)).not.toContain(
-      "Not playing",
-    );
+    expect(await press(g, `scratch:${rev}`, player)).not.toContain("Scratch");
     expect((await roster(g))?.slots.some((s) => s.slot.startsWith("SC"))).toBe(
       false,
     );

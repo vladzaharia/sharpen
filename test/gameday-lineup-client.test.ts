@@ -32,19 +32,21 @@ const game = {
 const op = (payload: object) => ({ payload });
 
 describe("Game Day lineup on the device", () => {
-  it("shows unsent moves in order and bases each on the next revision", () => {
-    const first = moveOp(game, "L1C", "L1W1", 3);
-    const second = moveOp(game, "L1W1", "L2C", 4);
+  it("shows unsent moves in order and never guesses the next revision", () => {
+    const first = moveOp(game, "L1C", "L1W1");
+    const second = moveOp(game, "L1W1", "L2C");
+    expect(first.expectedRevision).toBe(3);
+    expect(second.expectedRevision).toBe(3);
     const view = effectiveLineup(game, [op(first), op(second)]);
     const place = (slot: string) =>
       view.groups.flatMap((g) => g.rows).find((r) => r.slot === slot);
     expect(place("L1C")?.personId).toBe("b");
     expect(place("L2C")?.personId).toBe("a");
-    expect(view.revision).toBe(5);
+    expect(view.revision).toBe(3);
     expect(place("L2C")?.queued).toBe(true);
   });
 
-  it("shows an unsent answer with the next version", () => {
+  it("shows an unsent answer on the saved version, never a guessed one", () => {
     const answers = effectiveAnswers(game, [
       op({
         action: "availability-for",
@@ -56,7 +58,7 @@ describe("Game Day lineup on the device", () => {
     ]);
     expect(answers.get("c")).toEqual({
       status: "in",
-      version: 3,
+      version: 2,
       queued: true,
     });
   });
@@ -89,8 +91,8 @@ describe("Game Day lineup on the device", () => {
       onExpired: () => {},
     });
     await queue.send({ action: "alert-claim", gameId: "g1", alertId: "x" });
-    await queue.send(moveOp(game, "L1C", "L1W1", 3));
-    await queue.send(moveOp(game, "L1W1", "L2C", 4));
+    await queue.send(moveOp(game, "L1C", "L1W1"));
+    await queue.send(moveOp(game, "L1W1", "L2C"));
     expect(calls).toEqual([]);
     online = true;
     await queue.replay();

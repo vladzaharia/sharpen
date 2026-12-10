@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { JerseyNumber } from "../../player";
-import { clock, plural } from "../../team/format";
-import { Badge, Button, Empty, InFlight, Sheet, toast } from "../../ui";
+import { clock } from "../../team/format";
+import { Badge, Button, Empty, Sheet, toast } from "../../ui";
 import {
   type AnswerState,
   answerWord,
@@ -12,71 +13,145 @@ import {
   type LineupRow,
   moveOp,
   slotTitle,
-  viewerOf,
 } from "./lineup-model";
-import { effectiveMarks, type Game, markWord, type Person } from "./ops";
-import { GameFrame, type ScreenProps, SyncStatus } from "./tabs";
+import {
+  type AnswerStatus,
+  effectiveMarks,
+  type Game,
+  markWord,
+  type Person,
+  type RollRow,
+} from "./ops";
+import { FindPlayer } from "./roll-call";
+import { GameFrame, type ScreenProps } from "./tabs";
 
-type Chip = "in" | "maybe" | "none" | "out";
-const CHIPS: [Chip, string][] = [
-  ["in", "In"],
-  ["maybe", "Maybe"],
-  ["none", "No reply"],
-  ["out", "Out"],
-];
-const chipOf = (status: string | undefined): Chip =>
+type Chip = "in" | "short" | "none" | "out";
+const answerChip = (status: string | undefined): Chip | null =>
   status === "in"
     ? "in"
-    : status === "maybe"
-      ? "maybe"
-      : status === "out" || status === "scratch"
-        ? "out"
+    : status === "out" || status === "scratch"
+      ? "out"
+      : status
+        ? null
         : "none";
+const ORDINAL = ["", "1st", "2nd", "3rd"];
+const choice = (rank: number | null | undefined) =>
+  rank && rank > 1 ? `${ORDINAL[rank] ?? `${rank}th`} choice` : null;
+const OPEN_KINDS = /^(L|P|G)\d/;
+/** The groups of people with no place tonight, folded under the lineup. */
+const FOLDED: [string, (status: string | undefined) => boolean][] = [
+  ["Maybe", (status) => status === "maybe"],
+  ["No reply", (status) => !status],
+  ["Out", (status) => status === "out" || status === "scratch"],
+];
+
+/** Alerts this device dismissed, per game; the alert stays open for everyone else. */
+const dismissedKey = (gameId: string) => `sharpen-gameday-dismissed:${gameId}`;
+const readDismissed = (gameId: string) => {
+  try {
+    return new Set<string>(
+      JSON.parse(localStorage.getItem(dismissedKey(gameId)) ?? "[]"),
+    );
+  } catch {
+    return new Set<string>();
+  }
+};
 
 export function Lineup(props: ScreenProps) {
-  const { game, online, ops, send, direct } = props;
+  const { game, online, ops, send, sendInOrder, conflicts } = props;
   const [chip, setChip] = useState<Chip | null>(null);
-  const [swap, setSwap] = useState<{ slot: string; name: string } | null>(null);
   const [sheet, setSheet] = useState<{
     person: Person;
     slot: string | null;
   } | null>(null);
-  const [alerts, setAlerts] = useState(false);
+  const [fill, setFill] = useState<string | null>(null);
+  const [find, setFind] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState(() => readDismissed(game.id));
+  /** Alerts acted on here; kept as "Dealt with" until dismissed, so the list never jumps. */
+  const [acted, setActed] = useState(new Map<string, GameAlert>());
+  const [receipt, setReceipt] = useState<{
+    person: Person;
+    text: string;
+    undo: AnswerStatus | null;
+  } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
-  const all = ops;
   const people = useMemo(
     () => new Map(game.people.map((person) => [person.id, person])),
     [game.people],
   );
-  const lineup = useMemo(() => effectiveLineup(game, all), [game, all]);
-  const answers = useMemo(() => effectiveAnswers(game, all), [game, all]);
-  const published = useMemo(
-    () =>
-      new Map(
-        (game.roster?.published?.slots ?? []).map((s) => [s.personId, s.slot]),
-      ),
-    [game.roster?.published],
+  const lineup = useMemo(() => effectiveLineup(game, ops), [game, ops]);
+  const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
+  const placed = new Map<string, LineupRow>();
+  for (const group of lineup.groups)
+    for (const row of group.rows)
+      if (row.personId) placed.set(row.personId, row);
+  const published = new Map(
+    (game.roster?.published?.slots ?? []).map((s) => [s.personId, s.slot]),
   );
-  const banners = bannerAlerts(game);
+  const ranks = new Map(
+    (game.roster?.slots ?? []).map((slot) => [slot.slot, slot.rankUsed]),
+  );
   const roster = game.roster;
-  const closed = game.status === "cancelled" || game.status === "postponed";
+  const closed = game.status !== "scheduled";
   const started = Date.now() >= game.startsAt * 1000;
   const frozen = closed || started;
   const staged = roster?.staged ?? 0;
   const isPublished = roster?.state === "published";
-  const inCount = game.people.filter(
-    (person) => answers.get(person.id)?.status === "in",
-  ).length;
-  const waiting = all.some(
-    (op) => (op.payload as { action?: string }).action === "roster-move",
-  );
+  const lineupHeld = conflicts.some((conflict) => conflict.kind === "roster");
 
-  const run = async (payload: Parameters<typeof direct>[0], done: string) => {
+  const open = lineup.groups.flatMap((group) =>
+    group.rows.filter((row) => !row.personId && OPEN_KINDS.test(row.slot)),
+  );
+  const count = (value: Chip) =>
+    value === "short"
+      ? open.length
+      : game.people.filter(
+          (person) => answerChip(answers.get(person.id)?.status) === value,
+        ).length;
+  const CHIPS: [Chip, string][] = [
+    ["in", "In"],
+    ["short", "Short"],
+    ["none", "No reply"],
+    ["out", "Out"],
+  ];
+
+  const answer = (person: Person, status: AnswerStatus) => {
+    const before = answers.get(person.id)?.status;
+    setReceipt({
+      person,
+      text: `${person.name} · ${answerWord(status)}`,
+      undo:
+        before === "in" || before === "maybe" || before === "out"
+          ? before
+          : null,
+    });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setReceipt(null), 6000);
+    void send({
+      action: "availability-for",
+      gameId: game.id,
+      personId: person.id,
+      status,
+      expectedVersion: answers.get(person.id)?.version ?? null,
+    });
+  };
+  const move = (from: string, to: string) => void send(moveOp(game, from, to));
+
+  const run = async (
+    action: "roster-rebuild" | "roster-publish" | "roster-update",
+    done: string,
+  ) => {
     setBusy(true);
     try {
-      const result = (await direct(payload)) as { conflict?: unknown };
-      toast(result.conflict ? "The lineup changed. Try again." : done);
+      const result = (await sendInOrder({
+        action,
+        gameId: game.id,
+        expectedRevision: game.roster?.revision ?? null,
+      })) as { saved?: boolean } | undefined;
+      if (result?.saved) toast(done);
     } catch (error) {
       toast((error as Error).message, "error");
     } finally {
@@ -84,36 +159,50 @@ export function Lineup(props: ScreenProps) {
     }
   };
 
-  const tapRow = (row: LineupRow) => {
-    const person = row.personId ? people.get(row.personId) : undefined;
-    if (swap) {
-      if (swap.slot !== row.slot)
-        void send(moveOp(game, swap.slot, row.slot, lineup.revision));
-      setSwap(null);
-      return;
-    }
-    if (person) setSheet({ person, slot: row.slot });
+  const shownBanners = [
+    ...bannerAlerts(game),
+    ...[...acted.values()].filter(
+      (alert) => !game.alerts.some((item) => item.id === alert.id),
+    ),
+  ].filter((alert) => !dismissed.has(alert.id));
+  const dismiss = (alert: GameAlert) => {
+    const next = new Set(dismissed).add(alert.id);
+    localStorage.setItem(dismissedKey(game.id), JSON.stringify([...next]));
+    setDismissed(next);
   };
 
   const rowView = (row: LineupRow) => {
     const person = row.personId ? people.get(row.personId) : undefined;
-    const answer = row.personId ? answers.get(row.personId) : undefined;
+    const state = row.personId ? answers.get(row.personId) : undefined;
     const before = row.personId ? published.get(row.personId) : undefined;
-    const note =
+    const note = [
+      row.position,
+      choice(ranks.get(row.slot)),
+      person && !person.discordId ? "(no Discord)" : null,
       isPublished && row.personId && before !== row.slot
         ? "Not published"
-        : null;
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const exception =
+      state?.status === "out" || state?.status === "scratch"
+        ? (["Out", "neutral"] as const)
+        : state?.status === "maybe"
+          ? (["Maybe", "warning"] as const)
+          : null;
     return (
       <li
         key={row.slot}
-        className={`player-row${row.queued || answer?.queued ? " is-queued" : ""}`}
+        className={`player-row${row.queued || state?.queued ? " is-queued" : ""}`}
       >
         <button
           type="button"
           className="player-row-label"
-          aria-pressed={swap?.slot === row.slot}
-          disabled={!person && !swap}
-          onClick={() => tapRow(row)}
+          disabled={frozen && !person}
+          onClick={() =>
+            person ? setSheet({ person, slot: row.slot }) : setFill(row.slot)
+          }
         >
           {person?.number ? (
             <JerseyNumber number={person.number} />
@@ -122,84 +211,59 @@ export function Lineup(props: ScreenProps) {
           )}
           <span className="player-name">
             <strong>{person?.name ?? "Open"}</strong>
-            {(row.position || note) && (
-              <small>{[row.position, note].filter(Boolean).join(" · ")}</small>
-            )}
+            {note && <small>{note}</small>}
           </span>
-          {answer && answer.status !== "in" && (
-            <Badge tone={chipOf(answer.status) === "out" ? "error" : "neutral"}>
-              {answerWord(answer.status)}
-            </Badge>
-          )}
+          {exception && <Badge tone={exception[1]}>{exception[0]}</Badge>}
         </button>
       </li>
     );
   };
 
-  const listed = chip
-    ? game.people.filter(
-        (person) => chipOf(answers.get(person.id)?.status) === chip,
-      )
-    : [];
-  const count = (value: Chip) =>
-    game.people.filter(
-      (person) => chipOf(answers.get(person.id)?.status) === value,
-    ).length;
+  const unplaced = game.people.filter((person) => !placed.has(person.id));
+  const listed =
+    chip && chip !== "short"
+      ? game.people.filter(
+          (person) => answerChip(answers.get(person.id)?.status) === chip,
+        )
+      : [];
 
-  const first = banners[0];
   const status = (
     <>
-      <div className="dock-line" role="status">
-        {swap ? (
-          <>
-            <span>Swap {swap.name} with</span>
-            <Button variant="quiet" onClick={() => setSwap(null)}>
-              Cancel
-            </Button>
-          </>
-        ) : (
-          <span>
-            {!roster
-              ? `In ${inCount}`
-              : isPublished
-                ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} not published` : ""}`
-                : `In ${inCount} · Draft`}
-          </span>
-        )}
-      </div>
-      {first && (
-        <div className="dock-alert">
-          <AlertBanner
-            alert={first}
-            {...props}
-            answers={answers}
-            people={people}
-          />
-          {banners.length > 1 && (
-            <Button variant="quiet" onClick={() => setAlerts(true)}>
-              {plural(banners.length - 1, "more alert")}
+      {receipt && (
+        <div className="dock-line" role="status">
+          <span>{receipt.text}</span>
+          {receipt.undo && (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                const { person, undo } = receipt;
+                answer(person, undo as AnswerStatus);
+                setReceipt(null);
+              }}
+            >
+              Undo
             </Button>
           )}
         </div>
       )}
-      <SyncStatus {...props} />
+      <div className="dock-line" role="status">
+        <span>
+          {!roster
+            ? `In ${count("in")}`
+            : isPublished
+              ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
+              : `In ${count("in")} · Draft`}
+        </span>
+      </div>
     </>
   );
 
+  const disabled = !online || frozen || busy || lineupHeld;
   const actions = !roster ? (
     <Button
       variant="primary"
-      disabled={!online || frozen || busy}
-      onClick={() =>
-        void run(
-          {
-            action: "roster-rebuild",
-            gameId: game.id,
-            expectedRevision: null,
-          },
-          "Lineup built",
-        )
-      }
+      disabled={disabled}
+      onClick={() => void run("roster-rebuild", "Lineup built")}
     >
       Build lineup
     </Button>
@@ -207,332 +271,459 @@ export function Lineup(props: ScreenProps) {
     <>
       <Button
         variant="primary"
-        disabled={
-          !online || frozen || busy || waiting || (isPublished && staged === 0)
-        }
+        disabled={disabled || (isPublished && staged === 0)}
         onClick={() =>
           void run(
-            {
-              action: isPublished ? "roster-update" : "roster-publish",
-              gameId: game.id,
-              expectedRevision: roster.revision,
-            },
+            isPublished ? "roster-update" : "roster-publish",
             isPublished ? "Lineup updated" : "Lineup published",
           )
         }
       >
-        {busy ? (
-          <InFlight>Saving…</InFlight>
-        ) : isPublished ? (
-          "Update lineup"
-        ) : (
-          "Publish lineup"
-        )}
+        {isPublished ? "Update lineup" : "Publish lineup"}
       </Button>
-      {!isPublished && (
-        <Button
-          disabled={!online || frozen || busy || waiting}
-          onClick={() =>
-            void run(
-              {
-                action: "roster-rebuild",
-                gameId: game.id,
-                expectedRevision: roster.revision,
-              },
-              "Lineup rebuilt",
-            )
-          }
-        >
-          Rebuild
-        </Button>
-      )}
+      <Button onClick={() => setFind(true)}>
+        <Search size={17} aria-hidden /> Find player
+      </Button>
     </>
   );
 
+  const findRows: RollRow[] = game.people.map((person) => ({
+    person,
+    position: null,
+    runningLateAt: null,
+    answer: answers.get(person.id)?.status ?? null,
+  }));
+
   return (
     <GameFrame
-      game={game}
-      change={props.change}
+      props={props}
       status={status}
       actions={actions}
+      options={
+        roster &&
+        !isPublished && (
+          <Button
+            disabled={disabled}
+            onClick={() => void run("roster-rebuild", "Lineup rebuilt")}
+          >
+            Rebuild
+          </Button>
+        )
+      }
       layers={
         <>
           {sheet && (
             <PlayerSheet
-              {...props}
+              game={game}
+              ops={ops}
+              lineup={lineup.groups}
+              people={people}
               answers={answers}
               person={sheet.person}
-              slot={sheet.slot}
-              revision={lineup.revision}
-              onSwap={() => {
-                setSwap({
-                  slot: sheet.slot as string,
-                  name: sheet.person.name,
-                });
+              slot={placed.get(sheet.person.id)?.slot ?? sheet.slot}
+              frozen={frozen}
+              onAnswer={(status) => answer(sheet.person, status)}
+              onMove={(from, to) => {
+                move(from, to);
                 setSheet(null);
               }}
               onClose={() => setSheet(null)}
             />
           )}
-          {alerts && (
-            <Sheet title="Alerts" onClose={() => setAlerts(false)}>
-              <ul className="alert-list">
-                {banners.map((alert) => (
-                  <li key={alert.id}>
-                    <AlertBanner
-                      alert={alert}
-                      {...props}
-                      answers={answers}
-                      people={people}
-                    />
-                  </li>
-                ))}
-              </ul>
+          {fill && (
+            <Sheet title={slotTitle(fill)} onClose={() => setFill(null)}>
+              {(() => {
+                const from = lineup.groups
+                  .flatMap((group) => group.rows)
+                  .filter((row) => row.personId && !OPEN_KINDS.test(row.slot));
+                return from.length === 0 ? (
+                  <Empty>Nobody to move in.</Empty>
+                ) : (
+                  <ul className="player-rows">
+                    {from.map((row) => {
+                      const person = people.get(row.personId as string);
+                      return (
+                        <li className="player-row" key={row.slot}>
+                          <button
+                            type="button"
+                            className="player-row-label"
+                            onClick={() => {
+                              move(row.slot, fill);
+                              setFill(null);
+                            }}
+                          >
+                            {person?.number ? (
+                              <JerseyNumber number={person.number} />
+                            ) : (
+                              <span className="jersey-number-gap" aria-hidden />
+                            )}
+                            <span className="player-name">
+                              <strong>{person?.name}</strong>
+                              <small>{slotTitle(row.slot)}</small>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()}
             </Sheet>
+          )}
+          {find && (
+            <FindPlayer
+              rows={findRows}
+              marks={effectiveMarks(game.attendance, ops, game.id, [])}
+              onClose={() => setFind(false)}
+              onPick={(row) => {
+                setFind(false);
+                setSheet({ person: row.person, slot: null });
+              }}
+            />
           )}
         </>
       }
     >
       <fieldset className="filter-chips">
         <legend className="sr-only">Show</legend>
-        {CHIPS.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className="chip"
-            aria-pressed={chip === value}
-            onClick={() => setChip(chip === value ? null : value)}
-          >
-            {label} {count(value)}
-          </button>
-        ))}
+        <div className="segmented">
+          {CHIPS.map(([value, label]) => (
+            <Button
+              key={value}
+              variant="secondary"
+              className={
+                value === "short" && open.length ? "is-warning" : undefined
+              }
+              aria-pressed={chip === value}
+              onClick={() => setChip(chip === value ? null : value)}
+            >
+              {label} <b>{count(value)}</b>
+            </Button>
+          ))}
+        </div>
       </fieldset>
-      {chip ? (
+      {shownBanners.length > 0 && (
+        <ul className="alert-list">
+          {shownBanners.map((alert) => (
+            <li key={alert.id}>
+              <AlertBanner
+                alert={alert}
+                game={game}
+                online={online}
+                people={people}
+                dealt={!game.alerts.some((item) => item.id === alert.id)}
+                send={(payload) => {
+                  setActed((before) => new Map(before).set(alert.id, alert));
+                  return send(payload);
+                }}
+                onTab={props.onTab}
+                onDismiss={() => dismiss(alert)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {chip && chip !== "short" ? (
         listed.length === 0 ? (
           <Empty>Nobody.</Empty>
         ) : (
-          <ul className="player-rows">
-            {listed.map((person) => (
-              <li className="player-row" key={person.id}>
-                <button
-                  type="button"
-                  className="player-row-label"
-                  onClick={() => setSheet({ person, slot: null })}
-                >
-                  {person.number && <JerseyNumber number={person.number} />}
-                  <span className="player-name">
-                    <strong>{person.name}</strong>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="player-panel">
+            <ul className="player-rows">
+              {listed.map((person) => (
+                <li className="player-row" key={person.id}>
+                  <button
+                    type="button"
+                    className="player-row-label"
+                    onClick={() => setSheet({ person, slot: null })}
+                  >
+                    {person.number ? (
+                      <JerseyNumber number={person.number} />
+                    ) : (
+                      <span className="jersey-number-gap" aria-hidden />
+                    )}
+                    <span className="player-name">
+                      <strong>{person.name}</strong>
+                      {placed.get(person.id) && (
+                        <small>
+                          {slotTitle(placed.get(person.id)?.slot as string)}
+                        </small>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )
       ) : !roster ? (
         <Empty>No lineup yet.</Empty>
       ) : (
-        lineup.groups.map((group) => (
-          <section className="roster-group" key={group.title}>
-            <h3>{group.title}</h3>
-            <ul className="player-rows">{group.rows.map(rowView)}</ul>
-          </section>
-        ))
+        <div className="player-panel">
+          {lineup.groups
+            .map((group) => ({
+              ...group,
+              rows:
+                chip === "short"
+                  ? group.rows.filter((row) => !row.personId)
+                  : group.rows,
+            }))
+            .filter((group) => group.rows.length)
+            .map((group) => (
+              <section className="player-section" key={group.title}>
+                <h3 className="player-group">{group.title}</h3>
+                <ul className="player-rows">{group.rows.map(rowView)}</ul>
+              </section>
+            ))}
+          {!chip &&
+            FOLDED.map(([title, test]) => {
+              const rows = unplaced.filter((person) =>
+                test(answers.get(person.id)?.status),
+              );
+              return rows.length ? (
+                <details className="player-section" key={title}>
+                  <summary className="player-group">
+                    {title} · {rows.length}
+                  </summary>
+                  <ul className="player-rows">
+                    {rows.map((person) => (
+                      <li className="player-row" key={person.id}>
+                        <button
+                          type="button"
+                          className="player-row-label"
+                          onClick={() => setSheet({ person, slot: null })}
+                        >
+                          {person.number ? (
+                            <JerseyNumber number={person.number} />
+                          ) : (
+                            <span className="jersey-number-gap" aria-hidden />
+                          )}
+                          <span className="player-name">
+                            <strong>{person.name}</strong>
+                            {!person.discordId && <small>(no Discord)</small>}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null;
+            })}
+        </div>
       )}
     </GameFrame>
   );
 }
 
-const fresh = (game: Game, alert: GameAlert) => {
-  const viewer = viewerOf(game);
-  return {
-    mine: Boolean(viewer?.personId) && alert.claimedById === viewer?.personId,
-    other:
-      Boolean(alert.claimedById) &&
-      Boolean(viewer?.personId) &&
-      alert.claimedById !== viewer?.personId,
-  };
-};
-
-/** One open alert with its own actions; the first Captain to claim it holds it. */
+/**
+ * One open alert with its one fix and Dismiss for this device. Acting claims
+ * it first, so the other Captain or Alternate sees who is on it; a claim never
+ * stops them acting.
+ */
 export function AlertBanner({
   alert,
   game,
-  send,
   online,
-  answers,
   people,
+  dealt,
+  send,
+  onTab,
+  onDismiss,
 }: {
   alert: GameAlert;
   game: Game;
-  send: ScreenProps["send"];
   online: boolean;
-  answers: Map<string, AnswerState>;
   people: Map<string, Person>;
+  dealt: boolean;
+  send: ScreenProps["send"];
+  onTab: ScreenProps["onTab"];
+  onDismiss: () => void;
 }) {
   const name = alert.personId ? people.get(alert.personId)?.name : undefined;
-  const { mine, other } = fresh(game, alert);
   const min = game.team?.minDressed ?? 0;
-  const inCount = game.people.filter(
-    (person) => answers.get(person.id)?.status === "in",
-  ).length;
+  // The count the server alerted on: saved answers only, as the Discord alert counts.
+  const inCount = game.answers.filter((a) => a.status === "in").length;
   const text =
     alert.kind === "late-out"
-      ? `${name ?? "A player"} is out${alert.slot ? ` · ${slotTitle(alert.slot)}` : ""}`
+      ? `Late out · ${name ?? "A player"}${alert.slot ? ` (${slotTitle(alert.slot)})` : ""}`
       : alert.kind === "late-in"
-        ? `${name ?? "A player"} answered In`
+        ? `Late in · ${name ?? "A player"}`
         : alert.kind === "goalie-out"
-          ? "Goalie is out"
+          ? `Goalie out${name ? ` · ${name}` : ""}`
           : alert.kind === "below-min"
-            ? `${inCount} in · minimum ${min}`
-            : "The game sheet differs";
+            ? `In ${inCount} · need ${min}`
+            : "Game sheet differs";
   const base = { gameId: game.id, alertId: alert.id } as const;
+  const act = async (payload: Parameters<ScreenProps["send"]>[0]) => {
+    await send({ action: "alert-claim", ...base });
+    await send(payload);
+  };
   const suggest = alert.suggest;
   const who = suggest ? people.get(suggest.personId)?.name : undefined;
+  const off = !online;
   return (
-    <div className="alert-banner">
+    <div
+      className={`notice notice--warning alert-banner${dealt ? " is-dealt" : ""}`}
+    >
       <span className="alert-text">
         {text}
-        {alert.claimedBy && (
-          <small>
-            {mine ? "You have this" : `${alert.claimedBy} has this`}
-          </small>
+        {dealt ? (
+          <small className="alert-claim">Dealt with</small>
+        ) : (
+          alert.claimedBy && (
+            <small className="alert-claim">{alert.claimedBy} is on it</small>
+          )
         )}
       </span>
-      {!other && online && (
-        <span className="alert-actions">
-          {alert.kind === "late-out" && !alert.claimedById && (
+      <span className="alert-actions">
+        {!dealt && alert.kind === "late-out" && suggest && (
+          <Button
+            disabled={off}
+            onClick={() =>
+              void act({
+                action: "alert-apply",
+                ...base,
+                slot: suggest.slot,
+                personId: suggest.personId,
+                revision: suggest.revision,
+              })
+            }
+          >
+            {who ?? "Player"} → {slotTitle(suggest.slot)}
+          </Button>
+        )}
+        {!dealt && alert.kind === "late-in" && (
+          <>
             <Button
-              onClick={() => void send({ action: "alert-claim", ...base })}
+              disabled={off}
+              onClick={() => void act({ action: "alert-add-spare", ...base })}
             >
-              Claim
+              Add as spare
             </Button>
-          )}
-          {alert.kind === "late-out" && suggest && (
             <Button
-              variant="primary"
-              onClick={() =>
-                void send({
-                  action: "alert-apply",
-                  ...base,
-                  slot: suggest.slot,
-                  personId: suggest.personId,
-                  revision: suggest.revision,
-                })
-              }
+              disabled={off}
+              onClick={() => void act({ action: "alert-keep-off", ...base })}
             >
-              Move in {who ?? "player"}
+              Keep off
             </Button>
-          )}
-          {alert.kind === "late-in" && (
-            <>
-              <Button
-                variant="primary"
-                onClick={() =>
-                  void send({ action: "alert-add-spare", ...base })
-                }
-              >
-                Add as spare
-              </Button>
-              <Button
-                onClick={() => void send({ action: "alert-keep-off", ...base })}
-              >
-                Keep off
-              </Button>
-            </>
-          )}
-        </span>
-      )}
+          </>
+        )}
+        {!dealt && alert.kind === "sheet-differs" && (
+          <Button onClick={() => onTab("after")}>Review</Button>
+        )}
+        <Button variant="quiet" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      </span>
     </div>
   );
 }
 
-/** A player: what they answered, where they play, and the Captain's actions for them. */
+/** A player: their answer, their place tonight, and a message. */
 function PlayerSheet({
-  person,
-  slot,
-  revision,
   game,
   ops,
+  lineup,
+  people,
   answers,
-  send,
-  onSwap,
+  person,
+  slot,
+  frozen,
+  onAnswer,
+  onMove,
   onClose,
-}: ScreenProps & {
+}: {
+  game: Game;
+  ops: ScreenProps["ops"];
+  lineup: ReturnType<typeof effectiveLineup>["groups"];
+  people: Map<string, Person>;
+  answers: Map<string, AnswerState>;
   person: Person;
   slot: string | null;
-  revision: number;
-  answers: Map<string, AnswerState>;
-  onSwap: () => void;
+  frozen: boolean;
+  onAnswer: (status: AnswerStatus) => void;
+  onMove: (from: string, to: string) => void;
   onClose: () => void;
 }) {
   const answer = answers.get(person.id);
-  const marks = effectiveMarks(
-    game.attendance,
-    ops,
-    game.id,
-    [],
-  );
-  const row = game.answers.find((item) => item.personId === person.id);
-  const frozen = Date.now() >= game.startsAt * 1000;
-  const to = (target: string) => {
-    void send(moveOp(game, slot as string, target, revision));
-    onClose();
+  const mark = effectiveMarks(game.attendance, ops, game.id, []).get(person.id);
+  const saved = game.answers.find((item) => item.personId === person.id);
+  const targets = lineup
+    .flatMap((group) => group.rows)
+    .filter((row) => row.slot !== slot && OPEN_KINDS.test(row.slot));
+  const spare = game.roster?.slots.find((item) => item.slot.startsWith("SP"));
+  const scratch = game.roster?.slots.find((item) => item.slot.startsWith("SC"));
+  const label = (row: LineupRow) => {
+    const other = row.personId ? people.get(row.personId) : undefined;
+    const place = `${slotTitle(row.slot)}${row.position ? ` ${row.position}` : ""}`;
+    return other
+      ? `${place} · swap with ${other.number ? `#${other.number} ` : ""}${other.name}`
+      : place;
   };
   return (
-    <Sheet title={person.name} onClose={onClose}>
+    <Sheet
+      title={`${person.number ? `#${person.number} ` : ""}${person.name}`}
+      onClose={onClose}
+    >
       <p className="game-line">
         {[
-          slot ? slotTitle(slot) : null,
-          `Answered ${answerWord(answer?.status)}${row?.by && !answer?.queued ? ` by ${row.by}` : ""}`,
-          `Roll call ${markWord(marks.get(person.id)?.status ?? null)}`,
+          saved?.by && !answer?.queued ? `Answered by ${saved.by}` : null,
+          mark?.status ? `Roll call ${markWord(mark.status)}` : null,
         ]
           .filter(Boolean)
           .join(" · ")}
       </p>
-      <div className="more-actions">
-        {(["in", "maybe", "out"] as const).map((status) => (
-          <Button
-            key={status}
-            variant={
-              chipOf(answer?.status) === chipOf(status)
-                ? "primary"
-                : "secondary"
-            }
+      <fieldset className="filter-chips">
+        <legend>Answer</legend>
+        <div className="segmented">
+          {(["in", "maybe", "out"] as const).map((status) => (
+            <Button
+              key={status}
+              variant="secondary"
+              aria-pressed={
+                answer?.status === status ||
+                (status === "out" && answer?.status === "scratch")
+              }
+              disabled={frozen}
+              onClick={() => onAnswer(status)}
+            >
+              {answerWord(status)}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+      {slot && (
+        <label className="field">
+          <span>Slot</span>
+          <select
+            value={slot}
             disabled={frozen}
-            onClick={() => {
-              void send({
-                action: "availability-for",
-                gameId: game.id,
-                personId: person.id,
-                status,
-                expectedVersion: answer?.version ?? null,
-              });
-              onClose();
-            }}
+            onChange={(event) => onMove(slot, event.target.value)}
           >
-            {answerWord(status)}
-          </Button>
-        ))}
-        {slot && (
-          <>
-            <Button disabled={frozen} onClick={onSwap}>
-              Swap
-            </Button>
-            <Button
-              disabled={frozen || slotTitle(slot) === "Spare"}
-              onClick={() => to("spare")}
-            >
-              Spare
-            </Button>
-            <Button
-              disabled={frozen || slotTitle(slot) === "Not playing"}
-              onClick={() => to("scratch")}
-            >
-              Not playing
-            </Button>
-          </>
-        )}
-      </div>
+            <option value={slot}>{slotTitle(slot)}</option>
+            {targets.map((row) => (
+              <option key={row.slot} value={row.slot}>
+                {label(row)}
+              </option>
+            ))}
+            {spare && !slot.startsWith("SP") && (
+              <option value={spare.slot}>Spare</option>
+            )}
+            {scratch && !slot.startsWith("SC") && (
+              <option value={scratch.slot}>{slotTitle(scratch.slot)}</option>
+            )}
+          </select>
+        </label>
+      )}
+      {person.discordId && (
+        <a
+          className="button button--secondary"
+          href={`https://discord.com/users/${person.discordId}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Message
+        </a>
+      )}
     </Sheet>
   );
 }

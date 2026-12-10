@@ -3480,6 +3480,11 @@
     min-inline-size: 0;
     padding-block-start: var(--space-sm);
   }
+  .game-panel {
+    display: grid;
+    gap: var(--space);
+    min-inline-size: 0;
+  }
   .game-header {
     display: flex;
     align-items: center;
@@ -3665,18 +3670,10 @@
     color: var(--warning);
   }
   .game-tabs {
-    position: fixed;
-    inset: calc(3.3rem + env(safe-area-inset-top)) 0 auto;
-    z-index: 2;
-    border-block-end: 1px solid var(--line);
-    background: var(--surface);
-  }
-  .game-tabs [role="tablist"] {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    max-inline-size: 39rem;
-    margin-inline: auto;
+    border-block-end: 1px solid var(--line);
   }
   .game-tabs [role="tab"] {
     min-block-size: 2.75rem;
@@ -3690,32 +3687,27 @@
   }
   .game-tabs [role="tab"][aria-selected="true"] {
     border-block-end-color: var(--accent);
-    color: inherit;
+    color: var(--ink);
   }
-  .game-tabs ~ .app .app-page {
-    padding-block-start: calc(6.8rem + env(safe-area-inset-top));
-  }
-  .dock-alert {
-    flex: 1 1 100%;
-    display: grid;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
+  /* An alert in the page, with its one fix and Dismiss. */
   .alert-banner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    min-inline-size: 0;
+    padding-block: 0.4rem;
+    padding-inline-end: 0.4rem;
+  }
+  .alert-banner.is-dealt {
+    color: var(--muted);
+    background: var(--raised);
+    border-inline-start-color: var(--line-strong);
   }
   .alert-text {
+    flex: 1 1 10rem;
     display: grid;
     min-inline-size: 0;
     font-weight: var(--weight-strong);
   }
-  .alert-text small {
+  .alert-claim {
     color: var(--muted);
+    font-size: var(--text-sm);
     font-weight: normal;
   }
   .alert-actions {
@@ -3728,7 +3720,10 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: var(--space);
+    gap: var(--space-sm);
+  }
+  .filter-chips .button.is-warning b {
+    color: var(--warning);
   }
   .jersey-number-gap {
     flex: none;

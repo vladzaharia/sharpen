@@ -16,6 +16,7 @@ import { clock, dayLabel, plural } from "../../team/format";
 import {
   Button,
   ConfirmDialog,
+  clearToasts,
   Empty,
   Failure,
   Pending,
@@ -34,20 +35,30 @@ import {
   type Conflict,
   classifyGameday,
   conflictRows,
-  type DirectPayload,
+  deniedBy,
   type Game,
   gamedayWiring,
-  type MarkPayload,
+  gameScreen,
+  isMarkConflict,
+  latestFor,
   type Payload,
-  replacement,
+  type RosterPayload,
+  resolveConflict,
   resultWords,
   sendFresh,
   stampMark,
   type Today,
   type Viewer,
+  volatileWarning,
 } from "./ops";
 import { RollCall } from "./roll-call";
-import { type GameTab, GameTabs } from "./tabs";
+import {
+  defaultTab,
+  type GameTab,
+  GameTabs,
+  isGameTab,
+  type ScreenProps,
+} from "./tabs";
 
 const REVIEW = ":review";
 const today = (guild: string) => [...workspaceKey(guild), "gameday-today"];
@@ -260,12 +271,8 @@ function Chooser({
 
 type Held = { message: string; signedOut: boolean };
 
-/** A 403 on the game read after load: the person lost Captain or Teams went off. */
-const deniedBy = (error: unknown) =>
-  error instanceof ApiError && error.status === 403 ? error : null;
-
 /** Said once per page when the browser keeps no queue on disk. */
-let warnedVolatile = false;
+const warnVolatile = volatileWarning((message) => toast_error(message));
 
 function GameScreen({ id }: { id: string }) {
   const { guild } = useWorkspace();
@@ -306,7 +313,26 @@ function GameScreen({ id }: { id: string }) {
   const viewer = game?.viewer?.discordId ?? "";
   const ready = Boolean(game?.csrf && viewer && !denied);
 
-  const [tab, setTab] = useState<GameTab>("roll");
+  const navigate = useNavigate();
+  const asked = (search as { tab?: unknown }).tab;
+  const [opened] = useState(() => Date.now());
+  const tab: GameTab = isGameTab(asked)
+    ? asked
+    : game
+      ? defaultTab(game, opened)
+      : "roll";
+  const setTab = useCallback(
+    (next: GameTab) => {
+      // A receipt from one tab never covers the next tab's dock.
+      clearToasts();
+      void navigate({
+        to: ".",
+        search: (before: Record<string, unknown>) => ({ ...before, tab: next }),
+        replace: true,
+      } as never);
+    },
+    [navigate],
+  );
   const [held, setHeld] = useState<Held | null>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   /** Rows in conflict; read by the sender before every op. */
@@ -364,6 +390,7 @@ function GameScreen({ id }: { id: string }) {
           await store.append(reviewName, record);
           await loadConflicts(store);
         },
+        notice: (message) => toast_error(message),
         now: () => Date.now(),
         counts: counts.current,
       }),
@@ -445,10 +472,7 @@ function GameScreen({ id }: { id: string }) {
         toast_error((error as Error).message);
         return;
       }
-      if (!warnedVolatile && !offline.store.durable()) {
-        warnedVolatile = true;
-        toast_error("Changes not saved yet are lost if you close the app.");
-      }
+      warnVolatile(offline.store);
     },
     [client, guild, offline.store, queue],
   );
@@ -465,67 +489,57 @@ function GameScreen({ id }: { id: string }) {
     [queue],
   );
 
-  /** The rows' latest intent wins: queued ops for a row in conflict are coalesced into it. */
-  const latestFor = useCallback(
-    (conflict: Conflict) => {
-      const rowOps = offline.ops.filter((op) => {
-        const payload = op.payload as Payload;
-        return (
-          payload.action === "attendance-mark" &&
-          payload.gameId === conflict.gameId &&
-          payload.personId === conflict.personId
-        );
-      });
-      const last = rowOps.at(-1)?.payload as MarkPayload | undefined;
-      return { rowOps, mine: last ? last.status : conflict.mine };
-    },
-    [offline.ops],
-  );
+  /** This game's conflicts, each showing the latest intent: later taps for a held row merge into it. */
   const shownConflicts = useMemo(
     () =>
-      conflicts.map((conflict) => ({
-        ...conflict,
-        mine: latestFor(conflict).mine,
-      })),
-    [conflicts, latestFor],
+      conflicts
+        .filter((conflict) => conflict.gameId === id)
+        .map(
+          (conflict) =>
+            ({
+              ...conflict,
+              mine: latestFor(conflict, offline.ops).mine,
+            }) as Conflict,
+        ),
+    [conflicts, id, offline.ops],
   );
   const resolve = useCallback(
-    async (conflict: Conflict, replace: boolean) => {
-      const { rowOps, mine } = latestFor(conflict);
-      // The row's waiting ops go first, while it is still blocked.
-      await queue.remove(rowOps.map((op) => op.opId));
-      await offline.store.remove(reviewName, `review:${conflict.opId}`);
-      await loadConflicts(offline.store);
-      if (replace) await queue.enqueue(replacement(conflict, mine));
-      else void queue.replay();
-    },
-    [latestFor, loadConflicts, offline.store, queue, reviewName],
+    (conflict: Conflict, replace: boolean) =>
+      resolveConflict(
+        {
+          queue,
+          store: offline.store,
+          reviewName,
+          reload: () => loadConflicts(offline.store),
+        },
+        conflict,
+        replace,
+      ),
+    [loadConflicts, offline.store, queue, reviewName],
   );
 
   const live = useMemo(
     () => ({
       sending: offline.sending,
       held: offline.held,
-      conflicts: conflicts
-        .filter((conflict) => conflict.gameId === id)
+      conflicts: shownConflicts
+        .filter(isMarkConflict)
         .map((conflict) => conflict.personId),
     }),
-    [conflicts, id, offline.held, offline.sending],
+    [shownConflicts, offline.held, offline.sending],
   );
 
-  /** The lineup actions only an online device does: sent now, never queued. */
-  const direct = useCallback(
-    async (payload: DirectPayload) => {
-      const result = await post("/api/gameday/action", guild, csrf.current, {
-        ...payload,
-        opId: crypto.randomUUID(),
-      });
-      await client.invalidateQueries({
-        queryKey: gameKey(guild, payload.gameId),
-      });
-      return result;
-    },
-    [client, guild],
+  /** Rebuild, Publish and Update go out in turn behind every change queued before them. */
+  const sendInOrder = useCallback(
+    async (payload: RosterPayload) =>
+      queue.send(
+        stampMark(
+          payload,
+          client.getQueryData<Game>(gameKey(guild, payload.gameId)),
+          queue.ops(),
+        ),
+      ),
+    [client, guild, queue],
   );
 
   const exit = {
@@ -533,7 +547,7 @@ function GameScreen({ id }: { id: string }) {
     search: scopedSearch(search, guild, { pick: "1" }),
   } as const;
 
-  if (!game || denied) {
+  if (!game || gameScreen(game, query.error) !== "game") {
     const error = query.error;
     return (
       <AppShell app="gameday" title="Game Day" label="Game Day" brand>
@@ -571,9 +585,9 @@ function GameScreen({ id }: { id: string }) {
   }
   const signIn = `/auth/discord?next=${encodeURIComponent(pathname)}`;
   const count = offline.ops.length;
+  const tabs = <GameTabs tab={tab} onTab={setTab} />;
   return (
     <>
-      <GameTabs tab={tab} onTab={setTab} />
       {tab === "roll" ? (
         <RollCall
           game={game}
@@ -588,25 +602,30 @@ function GameScreen({ id }: { id: string }) {
           resolve={resolve}
           change={exit}
           signIn={signIn}
+          tabs={tabs}
         />
       ) : (
         (() => {
           const Screen = tab === "lineup" ? Lineup : After;
-          return (
-            <Screen
-              game={game}
-              guild={guild}
-              online={online}
-              ops={offline.ops}
-              live={live}
-              held={held}
-              send={send}
-              direct={direct}
-              discard={discard}
-              change={exit}
-              signIn={signIn}
-            />
-          );
+          const props: ScreenProps = {
+            game,
+            guild,
+            online,
+            ops: offline.ops,
+            live,
+            held,
+            conflicts: shownConflicts,
+            send,
+            sendInOrder,
+            resolve,
+            discard,
+            change: exit,
+            signIn,
+            tab,
+            tabs,
+            onTab: setTab,
+          };
+          return <Screen {...props} />;
         })()
       )}
       {discarding && (

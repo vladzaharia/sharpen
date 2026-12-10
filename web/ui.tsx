@@ -49,6 +49,9 @@ export function toast(title: string, tone: "success" | "error" = "success") {
   else add();
 }
 
+/** Closes every toast: a receipt never outlives the screen it was about. */
+export const clearToasts = () => toastManager.close();
+
 /* Failures shown inline (Failure, Notice) are not toasted a second time. */
 const inline = new Map<string, number>();
 const inlineListeners = new Set<() => void>();

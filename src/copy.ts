@@ -36,6 +36,8 @@ export const OFFER_SETTING_LABELS = {
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
+/** A rostered player taken out of tonight's lineup, on Discord and the web. */
+export const SCRATCH = "Scratch";
 
 /** The settings section for the Manager, Captain and Alternate roles. */
 export const RANKS = "Ranks";

@@ -10,7 +10,7 @@ import {
   Timer,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { JerseyNumber } from "../../player";
 import { clock, plural } from "../../team/format";
 import {
@@ -40,6 +40,8 @@ import {
   rollGroups,
   tapBounced,
 } from "./ops";
+import { ConflictLine, ConflictReview } from "./review";
+import { GameLogos, panelProps } from "./tabs";
 
 type Filter = "all" | "missing" | "here" | "late";
 const FILTERS: [Filter, string][] = [
@@ -79,6 +81,7 @@ export function RollCall({
   resolve,
   change,
   signIn,
+  tabs,
 }: {
   game: Game;
   guild: string;
@@ -93,6 +96,8 @@ export function RollCall({
   resolve: (conflict: Conflict, replace: boolean) => Promise<void>;
   change: { to: "/apps/gameday"; search: Record<string, string | undefined> };
   signIn: string;
+  /** The Game Day tabs, at the top of the page. */
+  tabs?: ReactNode;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [more, setMore] = useState<RollRow | null>(null);
@@ -282,12 +287,7 @@ export function RollCall({
           </p>
         )
       ) : null}
-      {conflicts.length > 0 && (
-        <div className="dock-line" role="status">
-          <span>{plural(conflicts.length, "change")} not applied</span>
-          <Button onClick={() => setReview(true)}>Review</Button>
-        </div>
-      )}
+      <ConflictLine conflicts={conflicts} onReview={() => setReview(true)} />
       <div className="scan-footer">
         <div className="scan-primary">
           {!closed && !confirmed && started && missing.length > 0 && (
@@ -350,105 +350,92 @@ export function RollCall({
     >
       <div className="app-page game-page">
         <div className="game-body">
-          <header className="game-header">
-            {(game.team?.logo || game.opponentLogo) && (
-              <span className="game-logos">
-                {[game.team?.logo, game.opponentLogo].map(
-                  (src) =>
-                    src && (
-                      <img
-                        key={src}
-                        className="team-logo"
-                        src={src}
-                        width={36}
-                        height={36}
-                        alt=""
-                      />
-                    ),
-                )}
-              </span>
-            )}
-            <div className="game-title">
-              <h2>{gameTitle(game)}</h2>
-              <p>
-                {started ? "Started" : "Starts"}{" "}
-                {clock(game.startsAt, game.timeZone)}
-                {!started && ` · in ${minutes(game.startsAt - now / 1000)}`}
-                {game.rink ? ` · ${game.rink}` : ""}
-              </p>
-            </div>
-          </header>
-          {closed ? (
-            <Empty
-              action={
-                <Link className="button button--secondary" {...change}>
-                  Change game
-                </Link>
-              }
-            >
-              {game.status === "cancelled" ? "Cancelled." : "Postponed."}
-            </Empty>
-          ) : (
-            <>
-              <fieldset className="filter-chips">
-                <legend className="sr-only">Show</legend>
-                <div className="segmented">
-                  {FILTERS.map(([value, label]) => (
-                    <Button
-                      key={value}
-                      variant="secondary"
-                      aria-pressed={filter === value}
-                      onClick={() => setFilter(value)}
-                    >
-                      {label}{" "}
-                      <b>
-                        {value === "missing"
-                          ? missing.length
-                          : value === "all"
-                            ? ids.length
-                            : count(value)}
-                      </b>
-                    </Button>
-                  ))}
-                </div>
-              </fieldset>
-              {ids.length === 0 ? (
-                <Empty
-                  action={
-                    <Link className="button button--secondary" {...change}>
-                      Change game
-                    </Link>
-                  }
-                >
-                  No lineup for this game.
-                </Empty>
-              ) : shown.length === 0 && filter !== "all" ? (
-                <Empty>
-                  {filter === "missing"
-                    ? "Everyone is marked."
-                    : `Nobody ${filter === "here" ? "here" : "late"} yet.`}
-                </Empty>
-              ) : (
-                <div className="player-panel">
-                  {shown.map((group) => (
-                    <section key={group.title} className="player-section">
-                      <h3 className="player-group">{group.title}</h3>
-                      <Rows rows={group.rows} {...rowProps} />
-                    </section>
-                  ))}
-                  {filter === "all" &&
-                    others.map((group) => (
-                      <details className="player-section" key={group.title}>
-                        <summary className="player-group">
-                          {group.title} · {group.rows.length}
-                        </summary>
-                        <Rows rows={group.rows} {...rowProps} />
-                      </details>
+          {tabs}
+          <div className="game-panel" {...panelProps("roll")}>
+            <header className="game-header">
+              <GameLogos game={game} />
+              <div className="game-title">
+                <h2>{gameTitle(game)}</h2>
+                <p>
+                  {started ? "Started" : "Starts"}{" "}
+                  {clock(game.startsAt, game.timeZone)}
+                  {!started && ` · in ${minutes(game.startsAt - now / 1000)}`}
+                  {game.rink ? ` · ${game.rink}` : ""}
+                </p>
+              </div>
+            </header>
+            {closed ? (
+              <Empty
+                action={
+                  <Link className="button button--secondary" {...change}>
+                    Change game
+                  </Link>
+                }
+              >
+                {game.status === "cancelled" ? "Cancelled." : "Postponed."}
+              </Empty>
+            ) : (
+              <>
+                <fieldset className="filter-chips">
+                  <legend className="sr-only">Show</legend>
+                  <div className="segmented">
+                    {FILTERS.map(([value, label]) => (
+                      <Button
+                        key={value}
+                        variant="secondary"
+                        aria-pressed={filter === value}
+                        onClick={() => setFilter(value)}
+                      >
+                        {label}{" "}
+                        <b>
+                          {value === "missing"
+                            ? missing.length
+                            : value === "all"
+                              ? ids.length
+                              : count(value)}
+                        </b>
+                      </Button>
                     ))}
-                </div>
-              )}
-            </>
-          )}
+                  </div>
+                </fieldset>
+                {ids.length === 0 ? (
+                  <Empty
+                    action={
+                      <Link className="button button--secondary" {...change}>
+                        Change game
+                      </Link>
+                    }
+                  >
+                    No lineup for this game.
+                  </Empty>
+                ) : shown.length === 0 && filter !== "all" ? (
+                  <Empty>
+                    {filter === "missing"
+                      ? "Everyone is marked."
+                      : `Nobody ${filter === "here" ? "here" : "late"} yet.`}
+                  </Empty>
+                ) : (
+                  <div className="player-panel">
+                    {shown.map((group) => (
+                      <section key={group.title} className="player-section">
+                        <h3 className="player-group">{group.title}</h3>
+                        <Rows rows={group.rows} {...rowProps} />
+                      </section>
+                    ))}
+                    {filter === "all" &&
+                      others.map((group) => (
+                        <details className="player-section" key={group.title}>
+                          <summary className="player-group">
+                            {group.title} · {group.rows.length}
+                          </summary>
+                          <Rows rows={group.rows} {...rowProps} />
+                        </details>
+                      ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
       {more && (
@@ -492,32 +479,12 @@ export function RollCall({
         />
       )}
       {review && (
-        <Sheet
-          title="Not applied"
+        <ConflictReview
+          game={game}
+          conflicts={conflicts}
+          resolve={resolve}
           onClose={() => setReview(false)}
-          footer={<Button onClick={() => setReview(false)}>Close</Button>}
-        >
-          <ul className="conflict-list">
-            {conflicts.map((conflict) => (
-              <li key={conflict.opId}>
-                <strong>{people.get(conflict.personId)?.name}</strong>
-                <p>
-                  {conflict.by ?? "Someone"} marked{" "}
-                  {markWord(conflict.current.status)}
-                </p>
-                <p>You marked {markWord(conflict.mine)}</p>
-                <div className="actions">
-                  <Button onClick={() => void resolve(conflict, false)}>
-                    Keep
-                  </Button>
-                  <Button onClick={() => void resolve(conflict, true)}>
-                    Replace
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Sheet>
+        />
       )}
       {anyway && (
         <ConfirmDialog
@@ -687,7 +654,7 @@ function Rows({
   );
 }
 
-function FindPlayer({
+export function FindPlayer({
   rows,
   marks,
   onClose,

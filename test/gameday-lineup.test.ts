@@ -380,15 +380,17 @@ describe("roster-move, roster-rebuild and publishing", () => {
       by: "Kim",
       current: { state: "draft" },
     });
-    expect(
-      await code(
-        op(skater, {
-          action: "roster-publish",
-          gameId: g,
-          expectedRevision: seen,
-        }),
-      ),
-    ).toBe("saved");
+    // A publish made before Kim's move reached this device conflicts too, and publishes nothing.
+    const publishStale = await result(
+      op(skater, {
+        action: "roster-publish",
+        gameId: g,
+        expectedRevision: seen,
+      }),
+    );
+    expect(publishStale.conflict).toMatchObject({ by: "Kim" });
+    expect((await roster(g))?.state).toBe("draft");
+    expect((await roster(g))?.publishes).toBe(0);
     const again = await result(
       op(skater, {
         action: "roster-rebuild",
@@ -557,6 +559,11 @@ describe("who may act and when", () => {
         nowSeconds() + DAY,
         g,
       ),
+    );
+    for (const action of actions)
+      expect(await code(op(skater, body(action))), action).toBe("game-closed");
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET status = 'postponed' WHERE id = ?", g),
     );
     for (const action of actions)
       expect(await code(op(skater, body(action))), action).toBe("game-closed");
@@ -822,9 +829,76 @@ describe("alerts", () => {
     );
     expect(stale.conflict).toBeDefined();
     expect((await roster(g))?.publishes).toBe(1);
-    expect(
-      (await snapshot(g)).alerts.find((a) => a.id === alert.id)?.claimedBy,
-    ).toBeNull();
+    const offered = (await snapshot(g)).alerts.find((a) => a.id === alert.id);
+    expect(offered?.claimedBy).toBeNull();
+    // The next read offers it again on the lineup as it is now, and that offer applies.
+    expect(offered?.suggest?.revision).toBe(await rosterRevision(g));
+    const fresh = offered?.suggest as NonNullable<
+      typeof offered
+    >["suggest"] & {};
+    const applied = await result(
+      op(skater, {
+        action: "alert-apply",
+        gameId: g,
+        alertId: alert.id,
+        slot: fresh.slot,
+        personId: fresh.personId,
+        revision: fresh.revision,
+      }),
+    );
+    expect(applied.saved).toBe(true);
+  });
+
+  it("tells nobody of an applied offer before the season starts", async () => {
+    const { g, alert } = await lateOut();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', '1', '7', 0)",
+      );
+      sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '7' WHERE id = ?",
+        g,
+      );
+    });
+    const offer = alert.suggest as NonNullable<typeof alert.suggest>;
+    const done = await result(
+      op(skater, {
+        action: "alert-apply",
+        gameId: g,
+        alertId: alert.id,
+        slot: offer.slot,
+        personId: offer.personId,
+        revision: offer.revision,
+      }),
+    );
+    expect(done).toMatchObject({ saved: true, changed: true });
+    expect(await lineupNotices()).toEqual([]);
+  });
+
+  it("two Captains moving the same place: the second is a conflict and changes nothing", async () => {
+    await seed();
+    const g = await game();
+    await players(g, ...tenth);
+    await build(g);
+    const seen = await rosterRevision(g);
+    const spare = (await roster(g))?.slots.find(
+      (s) => s.slot.startsWith("S") && s.personId,
+    );
+    const place = (await roster(g))?.slots.find(
+      (s) => s.personId && s.position === "W",
+    );
+    const body = {
+      action: "roster-move",
+      gameId: g,
+      from: spare?.slot,
+      to: place?.slot,
+      expectedRevision: seen,
+    };
+    expect((await result(op(kim, body))).saved).toBe(true);
+    const after = await roster(g);
+    const second = await result(op(skater, body));
+    expect(second.conflict).toMatchObject({ by: "Kim" });
+    expect(await roster(g)).toEqual(after);
   });
 
   it("adds a late In as a spare or keeps them off", async () => {
