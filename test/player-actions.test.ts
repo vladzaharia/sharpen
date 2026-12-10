@@ -435,6 +435,171 @@ describe("player actions", () => {
     ).toEqual({ phone: "+12065550147" });
   });
 
+  const REGISTER_WORDS = "Enter your name, team, and number (0–99 or 00).";
+  const registerBody = {
+    action: "register",
+    name: "Rookie Rick",
+    number: "17",
+    teamId: "t1",
+    hollow: "radius-1_2",
+  };
+  const stored = (personId: string) =>
+    inServer((sql) =>
+      sql
+        .exec<{
+          name: string;
+          number: string;
+          team_id: string | null;
+          team_override: string;
+          preferred_hollow: string | null;
+          registered_at: number | null;
+        }>(
+          `SELECT p.name, p.number, p.team_id, p.team_override, f.preferred_hollow, f.registered_at
+           FROM people p JOIN profiles f ON f.person_id = p.id WHERE p.id = ?`,
+          personId,
+        )
+        .one(),
+    );
+  const readMe = async (n: Name) => {
+    const me = await workshop().player(actor(n), "me");
+    return me as import("../src/player/views").PlayerMe;
+  };
+
+  it("register round trip: the profile is saved, the me read says so, an edit keeps the first date", async () => {
+    const before = await readMe("player");
+    expect(before.registered).toBe(false);
+    expect(before.registration.teams).toEqual([
+      { id: "t1", name: "Blue Team" },
+    ]);
+    expect(before.registration.hollows.map((h) => h.id)).toContain(
+      "radius-1_2",
+    );
+    expect(await act("player", registerBody)).toEqual({
+      result: { saved: true },
+    });
+    const first = await stored("player");
+    expect(first).toMatchObject({
+      name: "Rookie Rick",
+      number: "17",
+      team_id: "t1",
+      team_override: "",
+      preferred_hollow: "radius-1_2",
+    });
+    expect(first.registered_at).toBeGreaterThan(0);
+    const after = await readMe("player");
+    expect(after.registered).toBe(true);
+    expect(after.registration).toMatchObject({
+      name: "Rookie Rick",
+      number: "17",
+      teamId: "t1",
+      customTeam: "",
+      hollow: "radius-1_2",
+    });
+    // Edit: same action; a custom team and no hollow, as the Discord form saves them.
+    await act("player", {
+      action: "register",
+      name: "Rick",
+      number: "7",
+      teamId: "custom",
+      customTeam: "Pickup Kings",
+    });
+    expect(await stored("player")).toMatchObject({
+      name: "Rick",
+      number: "7",
+      team_id: null,
+      team_override: "Pickup Kings",
+      preferred_hollow: null,
+      registered_at: first.registered_at,
+    });
+    await act("player", { ...registerBody, teamId: "custom" });
+    expect(await stored("player")).toMatchObject({
+      team_override: "Independent",
+    });
+  });
+
+  it("register applies once for a duplicate delivery and after a restart", async () => {
+    const id = crypto.randomUUID();
+    const first = await act("player", registerBody, id);
+    await act("player", { ...registerBody, name: "Changed", number: "9" });
+    await evictDurableObject(workshop());
+    expect(await act("player", registerBody, id)).toEqual(first);
+    expect(await stored("player")).toMatchObject({
+      name: "Changed",
+      number: "9",
+    });
+    expect(
+      await refusal("player", { ...registerBody, name: "Other" }, id),
+    ).toBe(REQUEST_OUT_OF_DATE);
+  });
+
+  it("register refuses bad input with Discord's words and writes nothing", async () => {
+    const was = await stored("player");
+    for (const bad of [{ name: "" }, { number: "ab" }, { teamId: "nope" }])
+      expect(await refusal("player", { ...registerBody, ...bad })).toBe(
+        REGISTER_WORDS,
+      );
+    expect(await refusal("player", { ...registerBody, number: "123" })).toBe(
+      "Enter a valid name, team, and jersey number.",
+    );
+    expect(await refusal("player", { ...registerBody, hollow: "nope" })).toBe(
+      "Choose a valid hollow.",
+    );
+    expect(await stored("player")).toEqual(was);
+    expect(was.registered_at).toBeNull();
+  });
+
+  it("register writes only the session's own profile", async () => {
+    const was = await stored("other");
+    await act("player", {
+      ...registerBody,
+      personId: "other",
+      profileId: people.other.id,
+      discordId: people.other.id,
+    });
+    expect(await stored("other")).toEqual(was);
+    expect(await stored("player")).toMatchObject({ name: "Rookie Rick" });
+  });
+
+  it("a member the server has not seen yet can register", async () => {
+    const out = await workshop().playerAction(
+      {
+        id: "100000000000000599",
+        name: "Newcomer",
+        roles: [],
+        permissions: "0",
+      },
+      {
+        requestId: crypto.randomUUID(),
+        ...registerBody,
+        teamId: "custom",
+        customTeam: "Walk-ins",
+      },
+    );
+    expect(out).toEqual({ result: { saved: true } });
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec(
+            "SELECT 1 FROM profiles WHERE discord_id = '100000000000000599' AND registered_at IS NOT NULL",
+          )
+          .toArray(),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("register works with Sharpening off", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+        sharpening: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(await act("player", registerBody)).toEqual({
+      result: { saved: true },
+    });
+    expect((await readMe("player")).registered).toBe(true);
+  });
+
   it("ice-pick uses the session actor: a body naming another person changes nothing for them", async () => {
     const week = "2026-12-14";
     vi.setSystemTime(new Date("2026-12-14T15:00:00Z"));

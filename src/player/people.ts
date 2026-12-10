@@ -1,3 +1,5 @@
+import { hollowSize } from "../emojis";
+import { HOLLOW_CATALOG } from "../hollows";
 import { opponentLogoPath } from "../team/card";
 import { dutyOptIns } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
@@ -15,7 +17,13 @@ import {
   type PlayerCtx,
   playerTeams,
 } from "./games";
-import type { MyTeam, PlayerMe, PlayerProfile, StatsLine } from "./views";
+import type {
+  MyTeam,
+  PlayerMe,
+  PlayerProfile,
+  PlayerRegistration,
+  StatsLine,
+} from "./views";
 
 const NO_ROLES = { captainRoleId: "", alternateRoleId: "" };
 
@@ -143,11 +151,53 @@ const nextGame = (ctx: PlayerCtx) => {
 };
 
 /** My own profile: the only payload with my penalty minutes, reliability and my own phone. */
+/** The registration form's saved values and choices: every team and every hollow, as Discord's form lists them. */
+function registrationOf(ctx: PlayerCtx): {
+  registered: boolean;
+  registration: PlayerRegistration;
+} {
+  const row = ctx.sql
+    .exec<{
+      name: string | null;
+      number: string | null;
+      team_id: string | null;
+      team_override: string | null;
+      preferred_hollow: string | null;
+      registered_at: number | null;
+    }>(
+      `SELECT p.name, p.number, p.team_id, p.team_override, f.preferred_hollow, f.registered_at
+       FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ?`,
+      ctx.actorId,
+    )
+    .toArray()[0];
+  return {
+    registered: Boolean(row?.registered_at),
+    registration: {
+      name: row?.name || ctx.actorName,
+      number: row?.number ?? "",
+      teamId: row?.team_override ? null : (row?.team_id ?? null),
+      customTeam: row?.team_override ?? "",
+      hollow: row?.preferred_hollow ?? null,
+      teams: ctx.sql
+        .exec<{ id: string; name: string }>(
+          "SELECT id, name FROM teams ORDER BY name COLLATE NOCASE",
+        )
+        .toArray(),
+      hollows: HOLLOW_CATALOG.map((h) => ({
+        id: h.id,
+        label: hollowSize(h.id),
+      })),
+    },
+  };
+}
+
 export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const me = ctx.personId;
   const teams = playerTeams(ctx);
+  const form = registrationOf(ctx);
   if (!me)
     return {
+      ...form,
       ...gameDayFlag(
         ctx,
         teams.map((t) => t.id),
@@ -167,6 +217,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
   const known = namesOf(ctx.sql).get(me);
   const ids = new Set(teams.map((t) => t.id));
   return {
+    ...form,
     ...gameDayFlag(
       ctx,
       teams.map((t) => t.id),

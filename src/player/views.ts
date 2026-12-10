@@ -382,7 +382,25 @@ export type MyTeam = PlayerTeam & {
   numeral: string;
 };
 
+/** What the registration form needs: my saved values and what to choose from. */
+export type PlayerRegistration = {
+  name: string;
+  /** As stored; "" until set. */
+  number: string;
+  /** The team I chose, or null for Other / Independent. */
+  teamId: string | null;
+  /** The team I typed when it is not one of the server's. */
+  customTeam: string;
+  /** My preferred hollow's id, or null. */
+  hollow: string | null;
+  teams: { id: string; name: string }[];
+  hollows: { id: string; label: string }[];
+};
+
 export type PlayerMe = GameDayFlag & {
+  /** False until I have registered (the one-time form, in Discord or here). */
+  registered: boolean;
+  registration: PlayerRegistration;
   personId: string | null;
   name: string;
   numeral: string;

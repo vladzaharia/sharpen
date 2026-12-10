@@ -45,6 +45,7 @@ export const PLAYER_ACTIONS = [
   "cancel-reservation",
   "request-hollow",
   "withdraw-request",
+  "register",
 ] as const;
 export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
 
@@ -105,7 +106,16 @@ export type PlayerAction =
     }
   | { action: "cancel-reservation"; sessionId: string; slot?: number }
   | { action: "request-hollow"; hollow: string; note: string }
-  | { action: "withdraw-request"; hollow: string };
+  | { action: "withdraw-request"; hollow: string }
+  | {
+      action: "register";
+      name: string;
+      number: string;
+      /** A team's id, or "custom" for Other / Independent. */
+      teamId: string;
+      customTeam: string;
+      hollow: string | null;
+    };
 
 const text = (value: unknown, field: string, max = 200): string => {
   if (typeof value !== "string" || !value || value.length > max)
@@ -263,6 +273,19 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
     case "request-hollow":
     case "withdraw-request":
       return parseSharpening(name, body);
+    case "register": {
+      // The values are the registration form's, checked by the one domain function that saves them.
+      const word = (value: unknown) => (typeof value === "string" ? value : "");
+      return {
+        action: name,
+        name: word(body.name),
+        number: word(body.number),
+        teamId: word(body.teamId),
+        customTeam: word(body.customTeam),
+        hollow:
+          typeof body.hollow === "string" && body.hollow ? body.hollow : null,
+      };
+    }
   }
 }
 

@@ -1732,20 +1732,24 @@ export class Workshop extends DurableObject<Env> {
       const key = `player:${actor.id}:${requestId}`;
       const stored = runMutation(this.ctx.storage, "mutations", key, () => {
         this.writeRefusal(
-          action.action === "reserve"
-            ? "player-reserve"
-            : SHARPENING_ACTIONS.includes(action.action)
-              ? "player-sharpening"
-              : "player-action",
+          action.action === "register"
+            ? "profile-save"
+            : action.action === "reserve"
+              ? "player-reserve"
+              : SHARPENING_ACTIONS.includes(action.action)
+                ? "player-sharpening"
+                : "player-action",
         );
         const result =
-          action.action === "reserve"
-            ? this.playerReserve(actor, action)
-            : action.action === "cancel-reservation" ||
-                action.action === "request-hollow" ||
-                action.action === "withdraw-request"
-              ? this.playerSharpening(actor, action)
-              : runPlayerAction(this.playerEnv(actor), action);
+          action.action === "register"
+            ? this.playerRegister(actor, action)
+            : action.action === "reserve"
+              ? this.playerReserve(actor, action)
+              : action.action === "cancel-reservation" ||
+                  action.action === "request-hollow" ||
+                  action.action === "withdraw-request"
+                ? this.playerSharpening(actor, action)
+                : runPlayerAction(this.playerEnv(actor), action);
         return { sent, result };
       });
       if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
@@ -1775,6 +1779,29 @@ export class Workshop extends DurableObject<Env> {
       teamOff: this.teamOff(),
       now: Math.floor(Date.now() / 1000),
     };
+  }
+  /** Register and edit: the Discord form's values into the same `profiles.register`, for the session's own profile only. */
+  private playerRegister(
+    actor: Actor,
+    action: Extract<
+      ReturnType<typeof parsePlayerAction>,
+      { action: "register" }
+    >,
+  ) {
+    this.profiles.ensure(actor);
+    const override = action.customTeam.trim();
+    this.profiles.register(actor.id, {
+      name: action.name,
+      number: action.number,
+      team:
+        override ||
+        (action.teamId === "custom"
+          ? "Independent"
+          : this.profiles.teams().find((t) => t.id === action.teamId)?.name) ||
+        "",
+      preferredHollow: action.hollow,
+    });
+    return { saved: true };
   }
   /** The hollow comes from the submitted form; a reservation is never ring usage. */
   private playerReserve(
