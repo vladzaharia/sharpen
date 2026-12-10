@@ -1619,6 +1619,10 @@ try {
             json: { error: "Unable to confirm sharpening." },
           });
         }
+        if (payload.action === "team-suggestions-accept")
+          return route.fulfill({
+            json: { saved: true, applied: payload.items.length },
+          });
         if (payload.action === "positions-import") {
           assert.match(payload.csv, /^Name,/);
           const imported = payload.dryRun ? 0 : 3;
@@ -1851,16 +1855,17 @@ try {
         }
       }
       if (path === "teams") {
-        await page.getByRole("region", { name: "Teams" }).waitFor();
+        await page.getByRole("list", { name: "Teams" }).waitFor();
         await screenshot("teams-table");
         const accepted = await written(() =>
-          page.getByRole("button", { name: "Accept @Fog Hawks" }).click(),
+          page.getByRole("button", { name: /^Accept @Fog Hawks/ }).click(),
         );
         await page
           .getByRole("status")
-          .filter({ hasText: "Link saved." })
+          .filter({ hasText: "Saved @Fog Hawks" })
           .waitFor();
         assert.equal(accepted.action, "team-suggestions-accept");
+        assert.equal(accepted.items.length, 1);
         assert.equal(accepted.items[0].teamId, team2.id);
         await page.getByRole("button", { name: "Roles of Ice Owls" }).click();
         const rolesDialog = page.getByRole("dialog", {
@@ -2067,8 +2072,10 @@ try {
         threadNote = "permission";
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page.getByText("No thread", { exact: true }).waitFor();
+        const teamRow = (name) =>
+          page.locator(".team-row").filter({ hasText: name });
         const reinstall = new URL(
-          await page
+          await teamRow(team.name)
             .getByRole("link", { name: "Reinstall", exact: true })
             .getAttribute("href"),
         );
@@ -2078,10 +2085,12 @@ try {
           "2252143411088384",
         );
         await screenshot("teams-no-thread");
+        await teamRow(team.name)
+          .getByRole("button", { name: `Actions for ${team.name}` })
+          .click();
         const threadCheck = await written(() =>
           page
-            .locator(".problem-cell")
-            .getByRole("button", { name: "Check again", exact: true })
+            .getByRole("menuitem", { name: "Check again", exact: true })
             .click(),
         );
         assert.equal(threadCheck.action, "thread-check");
@@ -2097,8 +2106,7 @@ try {
         );
         await screenshot("teams-cant-add");
         const addCheck = await written(() =>
-          page
-            .locator(".problem-cell")
+          teamRow(team.name)
             .getByRole("button", { name: "Check again", exact: true })
             .click(),
         );
@@ -2107,17 +2115,19 @@ try {
         // A team without a channel whose thread lives in the Captains channel: both badges, one Check again.
         unadded2 = ["Kim"];
         await page.goto(`${origin}/teams?guild=${guildId}`);
-        const bothRow = page.getByRole("row").filter({ hasText: team2.name });
+        const bothRow = teamRow(team2.name);
         await bothRow.getByText("Can't add Kim", { exact: true }).waitFor();
         assert.equal(
           await bothRow.getByText("No channel", { exact: true }).count(),
           1,
         );
         await screenshot("teams-no-channel-cant-add");
+        await bothRow
+          .getByRole("button", { name: `Actions for ${team2.name}` })
+          .click();
         const bothCheck = await written(() =>
-          bothRow
-            .locator(".problem-cell")
-            .getByRole("button", { name: "Check again", exact: true })
+          page
+            .getByRole("menuitem", { name: "Check again", exact: true })
             .click(),
         );
         assert.equal(bothCheck.action, "thread-check");
@@ -2238,7 +2248,7 @@ try {
         await screenshot("team-history");
         teamsOn = false;
         await page.goto(`${origin}/teams?guild=${guildId}`);
-        await page.getByRole("region", { name: "Teams" }).waitFor();
+        await page.getByRole("list", { name: "Teams" }).waitFor();
       }
       await screenshot(path);
     }
