@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -6,6 +7,7 @@ const DECLINED = "declined:player-league";
 import { NO_LEAGUE_TO_LINK, playerAdded, playerRemoved } from "../copy";
 import { InputError } from "../errors";
 import { leagueLinkConfirmed, suspensionShownTo } from "./discipline";
+import { openWarningPeople } from "./discipline-record";
 import type { Who } from "./games";
 import { teamSource } from "./league/active";
 import {
@@ -160,7 +162,12 @@ type PersonRow = {
  * The Players page (design 11.6): everyone holding a team role, every league player on a linked team's
  * current roster, and anyone with a league link or an open suggestion. Null for anyone but managers and C/A.
  */
-export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
+export function playersView(
+  sql: Sql,
+  who: Who,
+  filter: PlayerFilter = {},
+  today = Temporal.Now.plainDateISO("UTC").toString(),
+) {
   if (!canSeePlayers(sql, who)) return null;
   const visibleTeams = playerTeams(sql, who);
   const mine = new Set(visibleTeams.map((t) => t.id));
@@ -330,6 +337,25 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
           ),
         ),
     );
+  // Whose open early warnings the caller sees, by the same rule as a suspension (18.12).
+  const warnedIn = new Map<string, (string | null)[]>();
+  for (const r of openWarningPeople(sql, today))
+    warnedIn.set(r.person_id, [
+      ...(warnedIn.get(r.person_id) ?? []),
+      r.team_id,
+    ]);
+  const likelyFor = (personId: string) =>
+    (warnedIn.get(personId) ?? []).some(
+      (origin) =>
+        who.access.manager ||
+        visibleTeams.some((t) =>
+          suspensionShownTo(
+            sql,
+            { person_id: personId, team_id: origin },
+            t.id,
+          ),
+        ),
+    );
   const profileOf = (discordId: string) =>
     sql
       .exec<{ person_id: string }>(
@@ -360,14 +386,6 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
             chosen: display(r.after),
           }))
       : [];
-  const leagueSuspended = new Set(
-    sql
-      .exec<{ ref: string }>(
-        "SELECT DISTINCT provider || ':' || league_ref || ':' || player_ref AS ref FROM league_suspension_rows",
-      )
-      .toArray()
-      .map((r) => r.ref),
-  );
   const merges = activeMerges(sql);
   const history = (personId: string) =>
     sql
@@ -501,7 +519,7 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
           : null,
       status,
       suspended: suspendedFor(p.id),
-      likely: seen.some((s) => leagueSuspended.has(s.ref)),
+      likely: likelyFor(p.id),
       keep,
       history: who.access.manager
         ? history(p.id)
@@ -574,7 +592,7 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
             ? "conflict"
             : "league-only",
       suspended: false,
-      likely: leagueSuspended.has(target),
+      likely: false,
       keep: false,
       history: [],
       passedOver: [],

@@ -1,9 +1,13 @@
-import { POSITION_NAMES, RANK_WORDS } from "../copy";
+import { gamesLeft, POSITION_NAMES, RANK_WORDS } from "../copy";
 import type { Core, ProfileSection } from "../core/module";
+import { escapeMarkdown } from "../discord-layout";
 import { positionEmoji, textEmoji } from "../emojis";
+import { DEFAULT_TIMEZONE } from "../zones";
 import { teamMemberIds } from "./card";
+import { ownDiscipline } from "./discipline-own";
 import { linkSection } from "./players-card";
 import { playerKind, rankedPositions, skaterPositions } from "./positions";
+import { settingsOf } from "./posts";
 
 /** The words and glyphs of a player's positions on a team (null: their own answer): "Center 1st · Wing 2nd" or "Goalie". */
 export function positionsLine(
@@ -50,6 +54,27 @@ const onATeam = (sql: SqlStorage, personId: string) =>
     .toArray()
     .some((team) => teamMemberIds(sql, team.id).includes(personId));
 
+/** The member's own suspension lines: what is left and the next game it covers. The web profile reads the same `ownDiscipline`. */
+export function disciplineLines(core: Core, personId: string): string[] {
+  const own = ownDiscipline(
+    core.storage.sql,
+    personId,
+    Math.floor(Date.now() / 1000),
+    settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE,
+  );
+  if (!own?.suspensions.length) return [];
+  const left = own.suspensions.some((row) => row.left === null)
+    ? null
+    : own.suspensions.reduce((sum, row) => sum + (row.left ?? 0), 0);
+  return [
+    `${textEmoji("susp_active")} Suspended · ${gamesLeft(left)}${
+      own.next
+        ? ` · ${escapeMarkdown(own.next.teamName)} vs ${escapeMarkdown(own.next.opponent)} <t:${own.next.startsAt}:f>`
+        : ""
+    }`,
+  ];
+}
+
 /** What the team module adds to the profile card: the positions line and button, My Games for a member of a team, and the blocked DMs line with Test DM. */
 export function teamProfileSection(
   core: Core,
@@ -63,6 +88,7 @@ export function teamProfileSection(
       positionsLine(sql, personId, null),
       ...(blocked ? [`${textEmoji("dm_blocked")} DMs blocked`] : []),
       ...link.lines,
+      ...disciplineLines(core, personId),
     ],
     buttons: [
       positionsButton(),

@@ -89,7 +89,13 @@ try {
     await page.route(`${origin}/api/team/overview**`, (route) =>
       enabledModules.includes("team")
         ? route.fulfill({
-            json: { manager: true, players: true, games: true, teams: [] },
+            json: {
+              manager: true,
+              players: true,
+              games: true,
+              teams: [],
+              likelySuspensions: 3,
+            },
           })
         : route.fulfill({
             status: 400,
@@ -154,7 +160,13 @@ try {
         console.error(await page.locator("body").textContent());
         throw error;
       });
-    assert.equal(await page.locator(".metric").count(), 4);
+    // The fifth metric, likely suspensions, comes with the team overview.
+    const metrics = enabledModules.includes("team") ? 5 : 4;
+    await page
+      .locator(".metric")
+      .nth(metrics - 1)
+      .waitFor();
+    assert.equal(await page.locator(".metric").count(), metrics);
     // The brand faces are served by the app itself, never by a third party.
     const faces = await page.evaluate(async () => {
       await document.fonts.ready;
@@ -245,6 +257,14 @@ try {
       true,
     );
     assert.equal(await page.getByText("Completed", { exact: true }).count(), 0);
+    // Managers see the count of likely suspensions beside the other metrics, linked to the filtered Players page.
+    if (enabledModules.includes("team"))
+      assert.match(
+        (await page
+          .getByRole("link", { name: "Likely suspensions", exact: true })
+          .getAttribute("href")) ?? "",
+        /\/players\?.*status=likely/,
+      );
     await screenshot("overview");
 
     await navigation("Hollows");
