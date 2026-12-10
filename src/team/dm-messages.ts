@@ -395,6 +395,23 @@ export function movedMessage(
   );
 }
 
+/** One game of the Games moved DM: its name and its old and new time, written in the server's zone. */
+export type MovedLine = { game: CardGame; from: string; to: string };
+
+/** The one DM a person gets when a file upload moves several of the games they answered. */
+export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
+  return richMessage(
+    `${textEmoji("game_moved")} Games moved`,
+    moves.map(
+      ({ game, from, to }) =>
+        `${textEmoji("game")} ${gameName(game)}: ${from} to ${to}`,
+    ),
+    keepOrder([{ type: 1, components: [myGamesButton(guildId)] }]),
+    [],
+    AMBER,
+  );
+}
+
 /**
  * Lineup changed (design 8.7): an update moved, added or removed the player. It shows the player's spot and their
  * line or pair as it stands (`row`). Today's game shows its time; a later one its date. Can't Make It answers Out

@@ -9,9 +9,11 @@ import {
   vi,
 } from "vitest";
 import { runMutation } from "../src/core/ledger";
+import type { Core } from "../src/core/module";
 import { deleteGame } from "../src/team/games";
 import { uploadFile } from "../src/team/league/jobs";
 import { teamModule } from "../src/team/module";
+import { noticeReady } from "../src/team/nudges";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
 import { admin, guildId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -73,6 +75,7 @@ const result = (outcome: Awaited<ReturnType<typeof upload>>) => {
     already: number;
     skipped: number;
     moves: string[];
+    pending: { gameId: string; from: number; to: number }[];
     warnings: string[];
   };
 };
@@ -352,6 +355,17 @@ describe("an upload for a team with no league link", () => {
   });
 });
 
+/** The manager sees the preview, then confirms exactly the moves it listed. */
+const confirm = async (text: string, shown?: unknown) => {
+  const preview = result(await upload("schedule", text));
+  return result(
+    await workshop().teamUpload(admin, {
+      ...file("schedule", text),
+      confirmMoves: shown ?? preview.pending,
+    }),
+  );
+};
+
 const GAME = (date: string, time: string, opponent: string) =>
   `${date},${time},North Rink,${opponent},yes\n`;
 
@@ -385,6 +399,99 @@ describe("matching rows to games", () => {
     expect(await rows("SELECT opponent FROM games ORDER BY starts_at")).toEqual(
       [{ opponent: "" }, { opponent: "Pine Hawks" }],
     );
+  });
+
+  it("tells apart two games of one opponent even when the file moves both close together", async () => {
+    await upload(
+      "schedule",
+      `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}${GAME("2030-01-09", "7:10 PM", "Night Ferns")}`,
+    );
+    const out = result(
+      await upload(
+        "schedule",
+        `${SCHEDULE}${GAME("2030-01-09", "7:30 PM", "Night Ferns")}${GAME("2030-01-09", "7:35 PM", "Night Ferns")}`,
+      ),
+    );
+    expect(out).toMatchObject({ added: 0, updated: 2 });
+    expect(
+      await rows("SELECT local_time FROM games ORDER BY starts_at"),
+    ).toEqual([{ local_time: "19:30" }, { local_time: "19:35" }]);
+  });
+
+  it("does not let a near game of another opponent absorb a row", async () => {
+    await upload(
+      "schedule",
+      `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Pine Hawks")}`,
+    );
+    const out = result(
+      await upload(
+        "schedule",
+        `${SCHEDULE}${GAME("2030-01-09", "7:30 PM", "Night Ferns")}`,
+      ),
+    );
+    expect(out).toMatchObject({ added: 1, updated: 0 });
+    expect(out.warnings).toEqual([
+      "Wed, Jan 9, 7:00 PM vs Pine Hawks: Not in the file.",
+    ]);
+    expect(await rows("SELECT opponent FROM games ORDER BY starts_at")).toEqual(
+      [{ opponent: "Pine Hawks" }, { opponent: "Night Ferns" }],
+    );
+  });
+
+  it("keeps a game that is over, whatever the file says", async () => {
+    await upload(
+      "schedule",
+      `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}`,
+    );
+    vi.setSystemTime(Date.UTC(2030, 0, 10, 12));
+    const out = result(
+      await upload(
+        "schedule",
+        `${SCHEDULE}${GAME("2030-01-09", "8:00 PM", "Night Ferns")}`,
+      ),
+    );
+    expect(out.updated).toBe(0);
+    expect(out.warnings).toEqual([
+      "Wed, Jan 9, 7:00 PM vs Night Ferns: The file has another time. This game keeps its time.",
+    ]);
+    expect(await rows("SELECT local_time FROM games")).toEqual([
+      { local_time: "19:00" },
+    ]);
+  });
+
+  it("names a game whose row moved beyond the match range, and keeps it", async () => {
+    await upload(
+      "schedule",
+      `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}`,
+    );
+    const out = result(
+      await upload(
+        "schedule",
+        `${SCHEDULE}${GAME("2030-01-09", "10:00 PM", "Night Ferns")}`,
+      ),
+    );
+    expect(out.added).toBe(1);
+    expect(out.warnings).toEqual([
+      "Wed, Jan 9, 7:00 PM vs Night Ferns: Not in the file.",
+    ]);
+    expect(await rows("SELECT id FROM games")).toHaveLength(2);
+  });
+
+  it("names a game outside the file's span too", async () => {
+    await upload(
+      "schedule",
+      `${SCHEDULE}${GAME("2030-02-09", "7:00 PM", "Pine Hawks")}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}`,
+    );
+    const out = result(
+      await upload(
+        "schedule",
+        `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Night Ferns")}`,
+      ),
+    );
+    expect(out.warnings).toEqual([
+      "Sat, Feb 9, 7:00 PM vs Pine Hawks: Not in the file.",
+    ]);
+    expect(await rows("SELECT id FROM games")).toHaveLength(2);
   });
 
   it("does not bring back an uploaded game that was deleted", async () => {
@@ -474,14 +581,7 @@ describe("a game people have answered", () => {
 
   it("moves on confirmation and tells each person once for the upload", async () => {
     await answered();
-    const out = result(
-      await workshop()
-        .teamUpload(admin, {
-          ...file("schedule", moved),
-          confirmMoves: true,
-        })
-        .then((outcome) => outcome),
-    );
+    const out = await confirm(moved);
     expect(out).toMatchObject({ updated: 2, moves: [] });
     expect(
       await rows("SELECT local_time FROM games ORDER BY starts_at"),
@@ -491,6 +591,82 @@ describe("a game people have answered", () => {
     ).toHaveLength(1);
   });
 
+  it("tells a person who answered several moved games in one message that names every one", async () => {
+    await answered();
+    await confirm(moved);
+    const [notice] = await rows("SELECT id, message FROM notices");
+    expect(await rows("SELECT id FROM notices")).toHaveLength(1);
+    const sent = await runInDurableObject(workshop(), (_, state) => {
+      const core = { storage: state.storage } as Core;
+      const ready = noticeReady(core, String(notice?.id), NOW);
+      const message = state.storage.sql
+        .exec<{ message: string }>(
+          "SELECT message FROM notices WHERE id = ?",
+          String(notice?.id),
+        )
+        .one().message;
+      return { ready, message };
+    });
+    expect(sent.ready).toBe("send");
+    for (const text of [
+      "Wed, Jan 9, 7:00 PM to Wed, Jan 9, 8:00 PM",
+      "Wed, Jan 16, 7:00 PM to Wed, Jan 16, 8:00 PM",
+      "Night Ferns",
+      "Pine Hawks",
+      "My Games",
+    ])
+      expect(sent.message).toContain(text);
+  });
+
+  it("returns the summary, every skipped row, and the moves with what confirms them", async () => {
+    await answered();
+    const out = result(
+      await upload(
+        "schedule",
+        `${moved}${GAME("2030-03-10", "2:30 AM", "Owls")}${GAME("2030-11-03", "1:30 AM", "Hawks")}`,
+      ),
+    );
+    expect(out.summary).toBe("2 games not added");
+    expect(out.warnings).toHaveLength(2);
+    expect(out.moves).toHaveLength(2);
+    expect(out.pending).toEqual([
+      expect.objectContaining({
+        from: expect.any(Number),
+        to: expect.any(Number),
+      }),
+      expect.objectContaining({
+        from: expect.any(Number),
+        to: expect.any(Number),
+      }),
+    ]);
+  });
+
+  it("moves only what the manager was shown", async () => {
+    await answered();
+    const preview = result(await upload("schedule", moved));
+    expect(preview.pending).toHaveLength(2);
+    // Nothing was confirmed: nothing moves.
+    expect((await confirm(moved, [])).updated).toBe(0);
+    // One game moved by someone else after the preview: it is skipped and named, the other moves.
+    const first = preview.pending[0];
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE games SET starts_at = starts_at + 1800 WHERE id = ?",
+        first?.gameId,
+      ),
+    );
+    const out = result(
+      await workshop().teamUpload(admin, {
+        ...file("schedule", moved),
+        confirmMoves: preview.pending,
+      }),
+    );
+    expect(out.updated).toBe(1);
+    expect(out.warnings).toContainEqual(
+      expect.stringContaining("This changed since you checked"),
+    );
+  });
+
   it("never moves a game with a lineup", async () => {
     await answered();
     await runInDurableObject(workshop(), (_, state) =>
@@ -498,12 +674,7 @@ describe("a game people have answered", () => {
         "INSERT INTO rosters (game_id, updated_at) SELECT id, 1 FROM games WHERE opponent = 'Night Ferns'",
       ),
     );
-    const out = result(
-      await workshop().teamUpload(admin, {
-        ...file("schedule", moved),
-        confirmMoves: true,
-      }),
-    );
+    const out = await confirm(moved);
     expect(out.warnings).toEqual([
       "Wed, Jan 9, 7:00 PM vs Night Ferns: The file has another time. This game keeps its time.",
     ]);

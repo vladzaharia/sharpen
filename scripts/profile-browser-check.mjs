@@ -1941,6 +1941,7 @@ try {
       moves: [
         "Wed, Jan 9, 7:00 PM vs Night Ferns moves to Wed, Jan 9, 8:00 PM vs Night Ferns",
       ],
+      pending: [{ gameId: "g1", from: 1, to: 2 }],
     };
     await uploadDialog.locator('input[type="file"]').setInputFiles({
       name: "schedule.csv",
@@ -1960,6 +1961,7 @@ try {
       .getByText("Sun, Nov 3, 1:30 AM vs Pine Hawks: That time doesn't exist")
       .waitFor();
     await uploadDialog.getByRole("button", { name: "Move 1 game" }).waitFor();
+    await uploadDialog.getByRole("link", { name: "Open games" }).waitFor();
     await screenshot("league-upload-rows");
     await page.keyboard.press("Escape");
     await uploadDialog.waitFor({ state: "hidden" });

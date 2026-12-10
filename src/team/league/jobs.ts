@@ -27,7 +27,7 @@ import {
   planJobs,
 } from "./sync";
 import { uploadProvider } from "./upload";
-import { uploadForTeam } from "./upload-team";
+import { confirmedMoves, uploadForTeam } from "./upload-team";
 
 /** Running the planned league jobs (design 5.3, 5.5): send what is due through `LeagueFeed`, apply what it delivers, Sync Now and uploads. */
 
@@ -993,7 +993,7 @@ export function uploadFile(
       kind,
       batch,
       now,
-      payload.confirmMoves === true,
+      confirmedMoves(payload.confirmMoves),
     );
   }
   const { applied: _applied, ...result } = applyBatch(

@@ -496,7 +496,12 @@ function HeldActions({
   );
 }
 
-type UploadDone = { summary?: string; warnings?: string[]; moves?: string[] };
+type UploadDone = {
+  summary?: string;
+  warnings?: string[];
+  moves?: string[];
+  pending?: { gameId: string; from: number; to: number }[];
+};
 
 function UploadFile({
   data,
@@ -514,7 +519,10 @@ function UploadFile({
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<(Error & { field?: string }) | null>(null);
-  const submit = async (chosen: File | null, confirmMoves = false) => {
+  const submit = async (
+    chosen: File | null,
+    confirmMoves?: UploadDone["pending"],
+  ) => {
     setError(null);
     if (!chosen || chosen.size === 0) {
       setError(Object.assign(new Error("Choose a file."), { field: "file" }));
@@ -561,11 +569,14 @@ function UploadFile({
               <Button
                 variant="primary"
                 disabled={busy}
-                onClick={() => void submit(file, true)}
+                onClick={() => void submit(file, done.pending)}
               >
                 Move {plural(done.moves.length, "game")}
               </Button>
             ) : null}
+            <Link to="/games" search={scopedSearch({}, guild)}>
+              Open games
+            </Link>
             <Button onClick={onClose}>Done</Button>
           </>
         ) : (

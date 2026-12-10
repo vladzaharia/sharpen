@@ -5,6 +5,7 @@ import { moduleOn, modulesOf } from "../../core/module-registry";
 import { InputError } from "../../errors";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { type GameRow, onChanged } from "../games";
+import { type MovedMany, movedManyKey } from "../nudges";
 import {
   type CsvRow,
   indexOf,
@@ -30,6 +31,19 @@ export const GAME_KEY = "upload:";
 /** The number an upload last wrote for a person: a later upload changes the number only while it is still that one. */
 const numberKey = (personId: string) => `upload-number:${personId}`;
 
+/** A move the manager was shown: the game, and its time (epoch seconds) before and after. */
+export type ConfirmedMove = { gameId: string; from: number; to: number };
+
+export function confirmedMoves(value: unknown): ConfirmedMove[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter(
+    (item): item is ConfirmedMove =>
+      typeof item?.gameId === "string" &&
+      Number.isFinite(item.from) &&
+      Number.isFinite(item.to),
+  );
+}
+
 export type TeamUploadResult = {
   inserted: string[];
   changed: string[];
@@ -45,6 +59,8 @@ export type TeamUploadResult = {
   skipped: number;
   /** Moves of games people have answered, waiting for the manager to confirm. */
   moves: string[];
+  /** The same moves, to send back with the confirmation: only these are applied. */
+  pending: ConfirmedMove[];
   warnings: string[];
   complete: boolean;
   summary: string;
@@ -154,32 +170,50 @@ type Row = {
   rink: string;
 };
 
-/** One Moved message per person for the whole upload: the one for the earliest game they were told about. */
-function oneMovedPerPerson(sql: SqlStorage, moved: string[]) {
-  const seen = new Set<string>();
+/** A game the upload moved: its old and new time written in the server's zone. */
+type Move = { id: string; from: string; to: string };
+
+/**
+ * One Moved message per person for the whole upload, naming every game of theirs it moved, earliest first. The
+ * earliest game's notice carries it; the others are dropped, and the stored list is what the message is built from.
+ */
+function oneMovedPerPerson(core: Core, moved: Move[]) {
+  const sql = core.storage.sql;
+  const people = new Map<string, { carrier: string; entries: MovedMany }>();
   const ordered = moved
-    .map((id) => ({
-      id,
+    .map((move) => ({
+      move,
       at:
         sql
           .exec<{ starts_at: number }>(
             "SELECT starts_at FROM games WHERE id = ?",
-            id,
+            move.id,
           )
           .toArray()[0]?.starts_at ?? 0,
     }))
     .sort((a, b) => a.at - b.at);
-  for (const { id } of ordered)
+  for (const { move, at } of ordered)
     for (const notice of sql
       .exec<{ id: string; user_id: string }>(
         "SELECT id, user_id FROM notices WHERE id LIKE ?",
-        `game:${id}:moved:%`,
+        `game:${move.id}:moved:%`,
       )
       .toArray()) {
-      if (seen.has(notice.user_id))
+      const entry = {
+        gameId: move.id,
+        startsAt: at,
+        from: move.from,
+        to: move.to,
+      };
+      const seen = people.get(notice.user_id);
+      if (seen) {
+        seen.entries.push(entry);
         sql.exec("DELETE FROM notices WHERE id = ?", notice.id);
-      else seen.add(notice.user_id);
+      } else
+        people.set(notice.user_id, { carrier: notice.id, entries: [entry] });
     }
+  for (const { carrier, entries } of people.values())
+    if (entries.length > 1) core.storage.kv.put(movedManyKey(carrier), entries);
 }
 
 function uploadGames(
@@ -189,7 +223,7 @@ function uploadGames(
   zone: string,
   records: LeagueGameRecord[],
   now: number,
-  confirmMoves: boolean,
+  confirmMoves: ConfirmedMove[] | undefined,
   out: TeamUploadResult,
   totals: Totals,
 ) {
@@ -278,7 +312,7 @@ function uploadGames(
   pass(
     (row, game) => near(row, game) && game.opponent === "" && !game.archived_at,
   );
-  const moved: string[] = [];
+  const moved: Move[] = [];
   for (const [at, row] of rows.entries()) {
     const game = found[at];
     if (!game) {
@@ -321,10 +355,28 @@ function uploadGames(
     const set: Record<string, string | number> = {};
     if (game.starts_at !== row.startsAt) {
       const state = moveState(sql, game, now);
-      if (state === "ask" && !confirmMoves) {
-        out.moves.push(
-          `${label(game.local_date, game.local_time, game.opponent)} moves to ${label(row.localDate, row.localTime, row.opponent)}`,
-        );
+      const shown = confirmMoves?.some(
+        (move) =>
+          move.gameId === game.id &&
+          move.from === game.starts_at &&
+          move.to === row.startsAt,
+      );
+      if (state === "ask" && !shown) {
+        const was = label(game.local_date, game.local_time, game.opponent);
+        if (confirmMoves) {
+          out.warnings.push(
+            `${was}: This changed since you checked. It was not moved.`,
+          );
+        } else {
+          out.moves.push(
+            `${was} moves to ${label(row.localDate, row.localTime, row.opponent)}`,
+          );
+          out.pending.push({
+            gameId: game.id,
+            from: game.starts_at,
+            to: row.startsAt,
+          });
+        }
         continue;
       }
       if (state === "locked")
@@ -367,21 +419,29 @@ function uploadGames(
         String(set[name]),
       );
     onChanged(sql, game.id, game, now);
-    if ("starts_at" in set) moved.push(game.id);
+    if ("starts_at" in set)
+      moved.push({
+        id: game.id,
+        from: label(game.local_date, game.local_time, ""),
+        to: label(row.localDate, row.localTime, ""),
+      });
     out.changed.push(game.id);
     totals.updated++;
   }
-  oneMovedPerPerson(sql, moved);
-  // A game the file used to have and no longer does is named, never deleted.
-  for (const game of games)
+  oneMovedPerPerson(core, moved);
+  // A game an upload made and the file no longer has is named, wherever it falls, and never deleted.
+  const missing = sql
+    .exec<GameRow>(
+      "SELECT * FROM games WHERE team_id = ? AND starts_at > ? AND archived_at IS NULL AND status = 'scheduled' AND game_ref LIKE ? ORDER BY starts_at, id",
+      teamId,
+      now,
+      `${GAME_KEY}%`,
+    )
+    .toArray();
+  for (const game of missing)
     if (
       !claimed.has(game.id) &&
-      !game.archived_at &&
-      game.starts_at > now &&
-      game.starts_at >= first &&
-      game.starts_at <= last &&
-      game.game_ref?.startsWith(GAME_KEY) &&
-      game.status === "scheduled" &&
+      !out.inserted.includes(game.id) &&
       !hasPersonEdit(sql, game.id)
     )
       out.warnings.push(
@@ -520,7 +580,7 @@ export function uploadForTeam(
   kind: "schedule" | "roster",
   batch: SyncBatch,
   now: number,
-  confirmMoves = false,
+  confirmMoves?: ConfirmedMove[],
 ): TeamUploadResult {
   if (!moduleOn(modulesOf(core.storage), "team"))
     throw new InputError(`${TEAMS_OFF}.`);
@@ -535,6 +595,7 @@ export function uploadForTeam(
     already: 0,
     skipped: 0,
     moves: [],
+    pending: [],
     warnings: [],
     complete: batch.coverage.complete,
     summary: "",
