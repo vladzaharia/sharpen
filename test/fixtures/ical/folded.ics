@@ -1,0 +1,12 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:fold-1@example.test
+DTSTART:20300210T040000Z
+SUMMARY:Pelicans vs The Very Long Named Association Of Visiting Curling
+  And Hockey Players
+LOCATION:Harbor Arena\, Rink 2\; north door\nback lot
+DESCRIPTION:A long note that is folded
+  across lines and ignored
+END:VEVENT
+END:VCALENDAR
