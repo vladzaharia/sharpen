@@ -445,6 +445,7 @@ const CALLS: Record<string, Owner> = {
     // An operator's pause and retry answer whatever the server has switched on.
     "platformSuspend",
     "platformRetry",
+    "platformForget",
     "platformLeave",
     "platformLeaveEnded",
   ]),

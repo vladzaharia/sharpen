@@ -312,6 +312,7 @@ import {
 } from "./team/gameday";
 import {
   applyCaptainOp,
+  chooseMethod,
   gamedayDiscipline,
   isCaptainAction,
 } from "./team/gameday-captain";
@@ -403,6 +404,7 @@ import {
   gameSettings,
   saveGameSettings,
 } from "./team/settings";
+import { forget as forgetLineupRows } from "./team/smartmatch/store";
 import { runTeamSweeps, teamWake } from "./team/sweeps";
 import { rebalanceTeam } from "./team/waitlist";
 import {
@@ -485,7 +487,7 @@ type EquipmentJob = {
 };
 /** Team actions whose Captain and Alternate path is Discord or Game Day: the dashboard route is for managers. */
 const managerTeamAction = (action: string) =>
-  /^(?:game-(?:add|edit|cancel|restore|delete)|result-enter|settings-team|sync-now|rank-(?:set|clear))$/.test(
+  /^(?:game-(?:add|edit|cancel|restore|delete)|result-enter|settings-team|lineup-method|sync-now|rank-(?:set|clear))$/.test(
     action,
   ) ||
   isPlayerAction(action) ||
@@ -1079,6 +1081,33 @@ export class Workshop extends DurableObject<Env> {
     );
     await this.schedule();
     return { retried };
+  }
+  /** An operator's deletion on request: the person's lineup ratings and pair scores go and they count as having no stats from now on. */
+  async platformForget(personId: string, operatorId: string) {
+    if (typeof personId !== "string" || !personId)
+      throw new InputError("Choose a player.");
+    const sql = this.ctx.storage.sql;
+    if (
+      !sql.exec("SELECT 1 FROM people WHERE id = ?", personId).toArray().length
+    )
+      throw new InputError("Player not found.");
+    const guildId = this.serverId();
+    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
+      { operatorId, action: "forget", guildId },
+    );
+    this.ctx.storage.transactionSync(() =>
+      forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000)),
+    );
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: operatorId,
+        action: "forget",
+        guild: guildId,
+      }),
+    );
+    await this.schedule();
+    return { forgotten: true };
   }
   /** A write of a paused server is refused before it reads or stores anything. */
   private pauseRefusal() {
@@ -1969,6 +1998,27 @@ export class Workshop extends DurableObject<Env> {
         // A raised or cleared maximum moves waiters in with the save.
         if (payload.useDefaults === true || changesSeats(patch))
           rebalanceTeam(sql, teamId, now);
+      } else if (action === "lineup-method") {
+        // The same function Game Day calls, for a manager acting for the team; its refusal reads as a dashboard one.
+        try {
+          const done = chooseMethod(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              manager: who.access.manager,
+              zone: settings.timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            teamId,
+            payload.method,
+          );
+          extra = { method: done.method };
+        } catch (error) {
+          if (error instanceof GamedayRefusal)
+            throw new InputError(error.message);
+          throw error;
+        }
       } else if (SEASON_ACTIONS.includes(action)) {
         extra = seasonAction(sql, access, actor.id, payload, now);
         // A newly linked team's games come with the next league plan (the feed keeps one request per page).

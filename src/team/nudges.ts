@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { DUTY_NAMES } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
+import { InputError } from "../errors";
 import type { Message } from "../protocol";
 import {
   type Answer,
@@ -28,7 +29,12 @@ import { onGameMerged } from "./league/game-merged";
 import { placeLine } from "./place";
 import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { reminderLevel } from "./reminders";
-import { type PublishedSlot, publishedSpot, slotKind } from "./roster";
+import {
+  ensureRoster,
+  type PublishedSlot,
+  publishedSpot,
+  slotKind,
+} from "./roster";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
 
@@ -466,6 +472,60 @@ export function noticeWakes(core: Core, now: number): number[] {
       gameDayDueAt(sql, game, time, now),
     ])
       if (at !== undefined && at > now) next = Math.min(next, at);
+  }
+  return Number.isFinite(next) ? [next * 1000] : [];
+}
+
+/** When a game's draft lineup is due: with its game-day DM, or three hours before the start when that DM is off. */
+const draftDueAt = (
+  sql: Sql,
+  game: Game,
+  time: NonNullable<ReturnType<typeof quietTimes>>,
+  now: number,
+) => gameDayDueAt(sql, game, time, now) ?? game.starts_at - GAME_DAY_LEAD;
+
+const hasRoster = (sql: Sql, gameId: string) =>
+  sql.exec("SELECT 1 FROM rosters WHERE game_id = ?", gameId).toArray().length >
+  0;
+
+/**
+ * Starts the draft of every coming game that has none once its time is due, so the lineup exists before the game-day
+ * DM is queued (`tick:lineups` runs before `tick:notices`). The first In starts one sooner (`rosterAnswered`).
+ * Returns how many it started.
+ */
+export function draftLineups(core: Core, now: number): number {
+  const time = quietTimes(core);
+  if (!time) return 0;
+  const sql = core.storage.sql;
+  let started = 0;
+  for (const { id } of candidates(core, now)) {
+    const game = findGame(sql, id);
+    if (!game || hasRoster(sql, id) || draftDueAt(sql, game, time, now) > now)
+      continue;
+    started += core.storage.transactionSync(() => {
+      try {
+        ensureRoster(sql, id, "auto", now);
+        return 1;
+      } catch (error) {
+        if (error instanceof InputError) return 0;
+        throw error;
+      }
+    });
+  }
+  return started;
+}
+
+/** Epoch ms of the next draft still to come. */
+export function draftWakes(core: Core, now: number): number[] {
+  const time = quietTimes(core);
+  if (!time) return [];
+  const sql = core.storage.sql;
+  let next = Infinity;
+  for (const { id } of candidates(core, now)) {
+    const game = findGame(sql, id);
+    if (!game || hasRoster(sql, id)) continue;
+    const at = draftDueAt(sql, game, time, now);
+    if (at > now) next = Math.min(next, at);
   }
   return Number.isFinite(next) ? [next * 1000] : [];
 }

@@ -76,6 +76,7 @@ export function levelsFor(
           SIGMA_SCALE[row.role] / Math.sqrt(SHRINKAGE_K[row.role] + row.n_eff),
       },
       0,
+      row.role,
     );
   }
   return out;

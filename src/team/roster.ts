@@ -12,9 +12,17 @@ import {
   suspendedAmong,
 } from "./eligibility";
 import { onGameMerged } from "./league/game-merged";
-import { buildLineup, type LineupPlayer, type Position } from "./lineup";
+import { buildLineup, fnv1a, type LineupPlayer, type Position } from "./lineup";
 import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
+import {
+  buildSmartLineup,
+  type LineupMethod,
+  SMARTMATCH_GENERATOR,
+  TRADITIONAL_GENERATOR,
+} from "./smartmatch/build";
+import { methodOf } from "./smartmatch/method";
+import { levelsFor, modelVersion, pairsFor } from "./smartmatch/store";
 import { benchCount, type Seat, seatIn } from "./waitlist";
 
 /**
@@ -290,18 +298,69 @@ function fnv(text: string) {
   return hash.toString(36);
 }
 
+/** The generator a roster built with this method carries. A roster from before methods existed keeps `lineup-1`. */
+const generatorOf = (method: LineupMethod) =>
+  method === "smartmatch" ? SMARTMATCH_GENERATOR : TRADITIONAL_GENERATOR;
+
+const methodIn = (generator: string): LineupMethod | null =>
+  generator === SMARTMATCH_GENERATOR
+    ? "smartmatch"
+    : generator === TRADITIONAL_GENERATOR
+      ? "traditional"
+      : null;
+
+const rosterGenerator = (sql: Sql, gameId: string) =>
+  sql
+    .exec<{ generator: string }>(
+      "SELECT generator FROM rosters WHERE game_id = ?",
+      gameId,
+    )
+    .toArray()[0]?.generator ?? GENERATOR;
+
+/**
+ * Everything a build reads, so that the same input is not built twice: who is In and when they answered, their
+ * ranks, the shape, the locked slots, the generator and the version of the team's model. The unlocked slots are
+ * the build's own output and are not part of it.
+ */
 const inputHash = (
+  generator: string,
+  gameId: string,
   players: LineupPlayer[],
   shape: ReturnType<typeof template>,
-) => fnv(JSON.stringify([shape, players.map((p) => [p.personId, p.ranks])]));
+  inIds: Set<string>,
+  kept: RosterSlot[],
+  version: number,
+) =>
+  fnv(
+    JSON.stringify([
+      generator,
+      gameId,
+      shape,
+      players.map((p) => [p.personId, p.ranks, p.answeredAt]),
+      [...inIds].sort(),
+      kept.map((s) => [s.slot, s.personId, s.vacatedBy]),
+      version,
+    ]),
+  );
 
-/** Rebuilds the unlocked slots from who is In. A locked slot whose player left stays open and names them. */
-function generate(sql: Sql, game: Game, current: RosterSlot[]) {
+/**
+ * Rebuilds the unlocked slots from who is In. A locked slot whose player left stays open and names them.
+ * A roster built with a method arranges its lines with that method once the team has a stored model; a team
+ * without one is built as before. `cached` is the hash of the last build: the same input returns the slots as
+ * they stand.
+ */
+function generate(
+  sql: Sql,
+  game: Game,
+  current: RosterSlot[],
+  generator: string,
+  cached: string | null = null,
+) {
   const players = pool(sql, game.id, game.team_id);
   const shape = template(sql, game.team_id);
   // Everyone In, suspended or not: a Captain's hand placement of a suspended player stays (18.7).
   const inIds = new Set(registeredFor(sql, game.id));
-  const kept: RosterSlot[] = [];
+  const keptAll: RosterSlot[] = [];
   const held = new Set(
     current.flatMap((s) => (s.locked && s.personId ? [s.personId] : [])),
   );
@@ -311,7 +370,7 @@ function generate(sql: Sql, game: Game, current: RosterSlot[]) {
       // They answered In again: back to the slot they left, unless a Captain placed them elsewhere since.
       if (!held.has(slot.vacatedBy)) {
         held.add(slot.vacatedBy);
-        kept.push({
+        keptAll.push({
           ...slot,
           personId: slot.vacatedBy,
           vacatedBy: null,
@@ -325,18 +384,38 @@ function generate(sql: Sql, game: Game, current: RosterSlot[]) {
     }
     if (slot.personId && !inIds.has(slot.personId)) {
       if (slot.position !== "X")
-        kept.push({ ...slot, personId: null, vacatedBy: slot.personId });
+        keptAll.push({ ...slot, personId: null, vacatedBy: slot.personId });
       continue;
     }
-    kept.push(slot);
+    keptAll.push(slot);
   }
+  // One lock per person: a second lock on someone already placed (earliest slot wins) opens and is rebuilt.
+  const placed = new Set<string>();
+  const kept = keptAll.filter((s) => {
+    if (!s.personId) return true;
+    if (placed.has(s.personId)) return false;
+    placed.add(s.personId);
+    return true;
+  });
   const aside = new Set(
     kept.filter((s) => s.position === "X" && s.personId).map((s) => s.personId),
   );
   const previous = new Map(
     current.flatMap((s) => (s.personId ? [[s.personId, s.slot] as const] : [])),
   );
-  const result = buildLineup({
+  const method = methodIn(generator);
+  const version = method ? modelVersion(sql, game.team_id) : 0;
+  const hash = inputHash(
+    generator,
+    game.id,
+    players,
+    shape,
+    inIds,
+    kept,
+    version,
+  );
+  if (cached !== null && cached === hash) return { slots: current, hash };
+  const input = {
     gameId: game.id,
     players: players
       .filter((p) => !aside.has(p.personId))
@@ -350,7 +429,25 @@ function generate(sql: Sql, game: Game, current: RosterSlot[]) {
     locked: kept
       .filter((s) => s.position !== "X")
       .map((s) => ({ slot: s.slot, personId: s.personId })),
-  });
+  };
+  const result = (() => {
+    if (!method || !version) return buildLineup(input);
+    const ids = input.players.map((p) => p.personId);
+    try {
+      return buildSmartLineup({
+        ...input,
+        method,
+        levels: levelsFor(sql, game.team_id, ids),
+        pairs: pairsFor(sql, game.team_id, ids),
+      });
+    } catch {
+      // The arrangement failed: the plain ranked lineup stands. The log names the game only.
+      console.error(
+        JSON.stringify({ event: "lineup_rebuild_failed", gameId: game.id }),
+      );
+      return buildLineup({ ...input, continuity: "position" });
+    }
+  })();
   const ranks = new Map(players.map((p) => [p.personId, p.ranks]));
   const byName = new Map(kept.map((s) => [s.slot, s]));
   const slots: RosterSlot[] = result.slots.map((s) => {
@@ -387,7 +484,7 @@ function generate(sql: Sql, game: Game, current: RosterSlot[]) {
       vacatedBy: null,
     });
   }
-  return { slots: [...slots, ...others], hash: inputHash(players, shape) };
+  return { slots: [...slots, ...others], hash };
 }
 
 const nameOf = (sql: Sql, personId: string | null) =>
@@ -531,14 +628,20 @@ export function ensureRoster(
     sql.exec(
       "INSERT INTO rosters (game_id, state, generator, updated_by, updated_at) VALUES (?, 'draft', ?, ?, ?)",
       gameId,
-      GENERATOR,
+      generatorOf(methodOf(sql, game.team_id)),
       by,
       now,
     );
     roster = readRoster(sql, gameId) as Roster;
   }
   if (roster.state === "draft") {
-    const next = generate(sql, game, roster.slots);
+    const next = generate(
+      sql,
+      game,
+      roster.slots,
+      rosterGenerator(sql, gameId),
+      roster.inputHash,
+    );
     if (save(sql, roster, next.slots, null, now, next.hash))
       roster = readRoster(sql, gameId) as Roster;
   }
@@ -609,11 +712,26 @@ export function rosterAnswered(
 ) {
   if (!hasRosters(sql)) return;
   const roster = readRoster(sql, gameId);
-  if (!roster) return;
+  if (!roster) {
+    // The first In on a game still to come starts its draft; a later answer then rebuilds it.
+    if (!registeredFor(sql, gameId).includes(personId)) return;
+    rebuild(sql, gameId, () => {
+      const game = findGame(sql, gameId);
+      if (game.status === "scheduled" && game.starts_at > now)
+        ensureRoster(sql, gameId, "auto", now);
+    });
+    return;
+  }
   rebuild(sql, gameId, () => {
     const game = findGame(sql, gameId);
     if (roster.state === "draft") {
-      const next = generate(sql, game, roster.slots);
+      const next = generate(
+        sql,
+        game,
+        roster.slots,
+        rosterGenerator(sql, gameId),
+        roster.inputHash,
+      );
       save(sql, roster, next.slots, null, now, next.hash);
       return;
     }
@@ -715,7 +833,13 @@ export function rosterRankedMany(
     if (draft)
       rebuild(sql, game_id, () => {
         const roster = readRoster(sql, game_id) as Roster;
-        const next = generate(sql, findGame(sql, game_id), roster.slots);
+        const next = generate(
+          sql,
+          findGame(sql, game_id),
+          roster.slots,
+          rosterGenerator(sql, game_id),
+          roster.inputHash,
+        );
         save(sql, roster, next.slots, null, seconds, next.hash);
       });
   }
@@ -829,6 +953,26 @@ export function moveSlot(
   return readRoster(sql, gameId) as Roster;
 }
 
+/**
+ * The team chose a method while looking at this game: its draft takes the method as it stands now and rebuilds, keeping
+ * its locks. A published lineup, and a game with no draft yet, are left alone.
+ */
+export function adoptMethod(sql: Sql, gameId: string, now: number) {
+  const roster = readRoster(sql, gameId);
+  if (roster?.state !== "draft") return;
+  rebuild(sql, gameId, () => {
+    const game = findGame(sql, gameId);
+    const generator = generatorOf(methodOf(sql, game.team_id));
+    sql.exec(
+      "UPDATE rosters SET generator = ? WHERE game_id = ?",
+      generator,
+      gameId,
+    );
+    const next = generate(sql, game, roster.slots, generator);
+    save(sql, roster, next.slots, null, now, next.hash);
+  });
+}
+
 /** Rebuild (after "Rebuild lineup?"): regenerates the unlocked slots, published or not. */
 export function rebuildRoster(
   sql: Sql,
@@ -839,7 +983,15 @@ export function rebuildRoster(
 ) {
   const roster = required(sql, gameId);
   checkRevision(sql, roster, revision);
-  const next = generate(sql, findGame(sql, gameId), roster.slots);
+  const game = findGame(sql, gameId);
+  // An explicit Rebuild takes the team's method as it stands now, and is never answered from the cache.
+  const generator = generatorOf(methodOf(sql, game.team_id));
+  sql.exec(
+    "UPDATE rosters SET generator = ? WHERE game_id = ?",
+    generator,
+    gameId,
+  );
+  const next = generate(sql, game, roster.slots, generator);
   save(sql, roster, next.slots, by, now, next.hash);
   return readRoster(sql, gameId) as Roster;
 }
@@ -1202,7 +1354,10 @@ export function overMaximum(
   const answered = (s: RosterSlot) =>
     answers.get(s.personId as string)?.first_set_at ?? 0;
   const scratchFirst = (a: RosterSlot, b: RosterSlot) =>
-    sub(a) - sub(b) || answered(b) - answered(a) || slotOrder(b.slot, a.slot);
+    sub(a) - sub(b) ||
+    answered(b) - answered(a) ||
+    fnv1a(`${roster.gameId}:${a.personId}`) -
+      fnv1a(`${roster.gameId}:${b.personId}`);
   const dressed = roster.slots.filter(
     (s) => s.personId && slotKind(s.slot) !== "scratch",
   );

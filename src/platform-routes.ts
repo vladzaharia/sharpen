@@ -16,7 +16,14 @@ import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 const PAGE = /^\/platform(?:\/audit|\/servers\/\d{17,20})?$/;
 const SERVER =
   /^\/api\/platform\/servers\/(\d{17,20})(?:\/([a-z]+(?:\/[a-z]+)?))?$/;
-const WRITES = ["suspend", "resume", "remove", "retry/posts", "retry/notices"];
+const WRITES = [
+  "suspend",
+  "resume",
+  "remove",
+  "retry/posts",
+  "retry/notices",
+  "forget",
+];
 
 /** The Discord user ids in `PLATFORM_OPERATORS`, read from the secret on every request. Empty or absent means nobody. */
 export const platformOperators = (env: Env) =>
@@ -158,8 +165,17 @@ export async function platformRoute(
       ),
     );
   }
-  // A pause and a remove need the server's name, as the dialog asks for it.
   const body: unknown = await request.json().catch(() => null);
+  if (action === "forget")
+    return json(
+      await workshop.platformForget(
+        body && typeof body === "object" && "personId" in body
+          ? String(body.personId)
+          : "",
+        session.id,
+      ),
+    );
+  // A pause and a remove need the server's name, as the dialog asks for it.
   const typed =
     body && typeof body === "object" && "name" in body ? body.name : null;
   if (typeof typed !== "string" || typed.trim() !== (found.name ?? found.id))

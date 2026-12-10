@@ -617,6 +617,7 @@ describe("a paused server", () => {
     platformRemoved: "platform: the directory's write",
     platformSuspend: "platform: an operator must be able to resume",
     platformRetry: "platform: an operator's action",
+    platformForget: "platform: an operator's deletion on request",
     platformLeave: "platform: Remove pauses the server itself",
     platformLeaveEnded: "platform: Remove ends",
     alarm: "answers the pause itself: no ticks and no alarm",
