@@ -4,6 +4,7 @@ import { Pencil, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { OPEN_IN_DISCORD, placeWords, resultAction } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
+import { restorable } from "../../src/team/restorable";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { TeamLogo } from "../teams";
@@ -21,9 +22,8 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { calledOffKey, clock, dayLabel, stamp, zoneLabel } from "./format";
-import { pickOf, type ScheduleError, ScheduleErrors } from "./games";
-import { Segmented } from "./segmented";
+import { calledOffKey, clock, dayLabel, stamp } from "./format";
+import { EditGameForm, type ScheduleError } from "./game-form";
 
 type Game = ReturnType<typeof readGame> & {
   opponentLogo: string | null;
@@ -85,8 +85,7 @@ function GameView({ data }: { data: Game }) {
   const calledOffStatus = calledOffKey(data.status);
   const cancelled = calledOffStatus !== null;
   const postponed = data.status === "postponed";
-  const restorable =
-    cancelled && (data.source === "manual" || data.edited.includes("status"));
+  const canRestore = restorable(data);
   const gameNote = [
     ...(data.kind === "scrimmage" || data.kind === "playoff"
       ? [KINDS[data.kind]]
@@ -152,7 +151,7 @@ function GameView({ data }: { data: Game }) {
               </Button>
             </>
           )}
-          {restorable && (
+          {canRestore && (
             <Button variant="primary" onClick={() => setDialog("restore")}>
               Restore game
             </Button>
@@ -440,12 +439,6 @@ function ResultPanel({ data, cancelled }: { data: Game; cancelled: boolean }) {
   );
 }
 
-const SIDES = Object.entries({
-  scrimmage: "Scrimmage",
-  practice: "Practice",
-  game: "Game",
-});
-
 function EditGame({
   data,
   heading,
@@ -460,44 +453,8 @@ function EditGame({
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "team");
   const remove = useWrite(guild, data.csrf, "team");
-  const [kind, setKind] = useState(data.kind);
-  const [pick, setPick] = useState("");
-  const [time, setTime] = useState(data.local_time);
   const [confirming, setConfirming] = useState(false);
-  const error = write.error as ScheduleError;
   const length = Math.round((data.ends_at - data.starts_at) / 60);
-  const submit = (form: FormData, force = false) => {
-    const text = (name: string) => String(form.get(name) ?? "").trim();
-    const patch: Record<string, unknown> = {};
-    if (text("date") !== data.local_date) patch.date = text("date");
-    if (text("time") !== data.local_time) patch.time = text("time");
-    if (text("rink") !== data.rink) patch.rink = text("rink");
-    if (form.has("opponent") && text("opponent") !== data.opponent)
-      patch.opponent = text("opponent");
-    if (text("minutes") && Number(text("minutes")) !== length)
-      patch.minutes = Number(text("minutes"));
-    if (kind !== data.kind) patch.kind = kind;
-    if (Object.keys(patch).length === 0) {
-      onClose();
-      return;
-    }
-    write.mutate(
-      {
-        action: "game-edit",
-        id: data.id,
-        ...patch,
-        ...(pick && pickOf(error) ? { pick } : {}),
-        ...(force ? { force: true } : {}),
-      },
-      {
-        onSuccess: () => {
-          toast("Game saved.");
-          onClose();
-        },
-      },
-    );
-  };
-  const manual = data.source === "manual";
   return (
     <>
       <Modal
@@ -526,88 +483,38 @@ function EditGame({
           </>
         }
       >
-        <Form
+        <EditGameForm
           id="edit-game"
-          className="stack"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit(new FormData(event.currentTarget));
+          game={{
+            kind: data.kind,
+            source: data.source,
+            date: data.local_date,
+            time: data.local_time,
+            rink: data.rink,
+            lockerRoom: data.locker_room ?? "",
+            opponent: data.opponent,
+            opponentIsTeam: Boolean(data.opponent_team_id),
+            minutes: length,
           }}
-        >
-          {manual && (
-            <Segmented label="Game type" hideLabel>
-              {SIDES.map(([value, label]) => (
-                <Button
-                  key={value}
-                  aria-pressed={kind === value}
-                  onClick={() => setKind(value)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </Segmented>
-          )}
-          <div className="form-grid form-grid--two">
-            <Field label="Date">
-              <input
-                name="date"
-                type="date"
-                required
-                defaultValue={data.local_date}
-              />
-            </Field>
-            <Field
-              label="Time"
-              suffix={zoneLabel(data.timeZone, data.local_date)}
-              error={error?.field === "time" ? error.message : null}
-            >
-              <input
-                name="time"
-                type="time"
-                required
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
-              />
-            </Field>
-            <Field label="Rink">
-              <input name="rink" maxLength={80} defaultValue={data.rink} />
-            </Field>
-            {!data.opponent_team_id && kind !== "practice" && (
-              <Field label="Opponent">
-                <input
-                  name="opponent"
-                  maxLength={80}
-                  defaultValue={data.opponent}
-                />
-              </Field>
-            )}
-            {manual && (
-              <Field label="Length" suffix="min">
-                <input
-                  name="minutes"
-                  type="number"
-                  inputMode="numeric"
-                  min={15}
-                  max={240}
-                  defaultValue={length}
-                />
-              </Field>
-            )}
-          </div>
-          <ScheduleErrors
-            error={error}
-            time={time}
-            pick={pick}
-            setPick={setPick}
-            pending={write.isPending}
-            onForce={() => {
-              const form = document.getElementById(
-                "edit-game",
-              ) as HTMLFormElement | null;
-              if (form) submit(new FormData(form), true);
-            }}
-          />
-        </Form>
+          timeZone={data.timeZone}
+          error={write.error as ScheduleError}
+          pending={write.isPending}
+          onSubmit={(fields) => {
+            if (!fields) {
+              onClose();
+              return;
+            }
+            write.mutate(
+              { action: "game-edit", id: data.id, ...fields },
+              {
+                onSuccess: () => {
+                  toast("Game saved.");
+                  onClose();
+                },
+              },
+            );
+          }}
+        />
       </Modal>
       {confirming && (
         <ConfirmDialog

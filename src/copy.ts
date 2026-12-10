@@ -44,6 +44,75 @@ export const SCRATCH = "Scratch";
 /** The settings section for the Manager, Captain and Alternate roles. */
 export const RANKS = "Ranks";
 
+/** Settings sections (settings design 4.1), each a page on the web and a view of the Discord card. */
+export const SECTION_NAMES = {
+  switches: "Modules",
+  roles: "Roles",
+  channels: "Channels",
+  time: "Time",
+  teams: "Teams",
+  sharpening: "Sharpening",
+  offers: "Offers",
+} as const;
+/** A section's groups: one web panel and one Discord modal each. */
+export const SETTING_GROUP_NAMES = {
+  ranks: RANKS,
+  access: "Sharpening roles",
+  channels: "Channels",
+  "team-channels": "Team channels",
+  time: "Time",
+  teams: "Teams",
+  booking: "Bookings",
+  announcements: "Posts",
+  equipment: "Rings",
+  offers: "Offers",
+} as const;
+/** Settings field labels shared by the web and the Discord modals. */
+export const FIELD_LABELS = {
+  timeZone: "Time zone",
+  quietHours: "Quiet hours",
+  quietStart: "Quiet hours from",
+  quietEnd: "Quiet hours until",
+  slotMinutes: "Slot length",
+  maxSlots: "Maximum slots",
+  bookingCloseMinutes: "Close bookings",
+  cancellationCloseMinutes: "Close cancellations",
+  everyoneCanSchedule: "Every member can create sessions",
+  announcementDaysBefore: "Post days before",
+  cyclesPerBlade: PASSES_PER_BLADE,
+  lowRingPercent: "Low ring threshold",
+  fetchScope: "League",
+  autoRollover: "Start next season automatically",
+  messages: "Messages",
+  ...OFFER_SETTING_LABELS,
+} as const;
+/** League fetch scope choices, in words. */
+export const FETCH_SCOPE_NAMES = {
+  off: "Off",
+  schedule: "Schedule only",
+  full: "Schedule, rosters and results",
+} as const;
+/** A settings change the person's rank does not cover, by the rank it needs. */
+export const EDITOR_REFUSED = {
+  admin: "Only an administrator can change this.",
+  manager: "Only a manager can change this.",
+  sharpener: "Only a sharpener can change this.",
+} as const;
+/** A settings section the person's rank may not open. */
+export const SECTION_REFUSED = "Only a manager can open this.";
+export const SETTINGS_UNKNOWN = "These settings are not recognised.";
+/** A save made from values another editor has changed since they were opened. */
+export const SETTINGS_STALE = "Settings changed. Open them again.";
+/** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
+export const ROLE_UNSET = {
+  administrators: "Administrators only",
+  "sharpeners and administrators": "Sharpeners and administrators",
+  everyone: "Everyone",
+  "no early booking": "No early booking",
+  "rank overrides": "Set per player",
+  "no members": "No members",
+} as const;
+
 /** Shown on a post that could not be rendered. */
 export const POST_FAILED = "Discord kept failing. Repost to try again.";
 /** The error recorded for a post whose message a moderator deleted. */
@@ -144,6 +213,11 @@ export const MODULE_ON_EFFECT = {
 } as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
+/** A Captain or Alternate the Captains thread could not add: a badge on the Teams page, followed by their names. */
+export const CANT_ADD = "Can't add";
+/** The last post in a Captains thread that moved. */
+export const CA_MOVED = "Alerts moved";
+export const OPEN_THREAD = "Open thread";
 export const POSITION_NAMES = {
   C: "Center",
   W: "Wing",
@@ -153,6 +227,11 @@ export const POSITION_NAMES = {
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
+export const PLAYER_KIND_NAMES = {
+  skater: "Skater",
+  goalie: "Goalie",
+} as const;
+export const CHOOSE_KIND = "Choose Skater or Goalie";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
 /** Refusals shared by Discord and the web, one per rule. */
@@ -167,8 +246,14 @@ export const REMINDER_LEVEL_REFUSAL = "Choose a reminder level.";
 export const teamOffRefusal = (broken: boolean) =>
   broken ? `${TEAMS_UNAVAILABLE}.` : `${MODULE_OFF.team}.`;
 
+/** What Discord says after a Captain or Alternate's game write. */
+export const GAME_ADDED = "Game added";
+export const GAME_SAVED = "Game saved";
+export const GAME_CANCEL_TELLS =
+  "The card shows Cancelled and players who are In or Maybe get a message";
+
 /** Refusals for answering a game. */
-export const CA_ONLY = "Captains and alternates only";
+export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
 /**
@@ -236,6 +321,26 @@ export const IM_GOING = "I’m going";
 export const FULL = "Full";
 export const spotsLeft = (count: number) => `${counted(count, "spot")} left`;
 export const CONTINUED = "continued";
+export const KIND_NAMES = {
+  "stick-puck": "Stick and Puck",
+  "drop-in": "Drop in",
+} as const;
+export const GROUP_NAMES = {
+  "youth-family": "Youth and family",
+  female: "Female only",
+  named: "Named groups",
+  "45-plus": "45 and over",
+  "invite-only": "Invite only",
+  skills: "Skills classes",
+  youth: "Youth",
+} as const;
+export const noDropIn = (range: string) => `No drop in ${range}`;
+export const skaterSpotsLeft = (count: number) =>
+  `${counted(count, "skater spot")} left`;
+export const goalieSpotsLeft = (count: number) =>
+  `${counted(count, "goalie spot")} left`;
+export const SKATERS_FULL = "Skaters full";
+export const GOALIES_FULL = "Goalies full";
 export const ARENA_SITE = "Arena site";
 /** A time zone as people say it: "Pacific Time", never the IANA name. */
 export const timeZoneName = (timeZone: string) =>
@@ -326,3 +431,5 @@ export const placeWords = (
   [(rink ?? "").trim(), lockerRoomName(lockerRoom ?? "")]
     .filter(Boolean)
     .join(" · ");
+/** The toast for a nudge that quiet hours left no time to send. */
+export const NUDGE_QUIET = "Too late to nudge";

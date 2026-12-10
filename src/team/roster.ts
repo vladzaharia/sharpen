@@ -2,6 +2,7 @@ import { SCRATCH as SCRATCH_WORD } from "../copy";
 import { InputError } from "../errors";
 import { registeredAnswers, registeredFor } from "./availability";
 import { buildLineup, type LineupPlayer, type Position } from "./lineup";
+import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
 
 /**
@@ -233,22 +234,15 @@ const findGame = (sql: Sql, gameId: string) => {
   return game;
 };
 
-const ranksOf = (sql: Sql, personId: string): LineupPlayer["ranks"] =>
-  Object.fromEntries(
-    sql
-      .exec<{ position: Position; rank: number | null }>(
-        "SELECT position, rank FROM position_ranks WHERE person_id = ?",
-        personId,
-      )
-      .toArray()
-      .map((r) => [r.position, r.rank as 1 | 2 | 3 | 4 | null]),
-  );
+/** A player's ranks on the game's team, from `playerKind` and `skaterPositions`. */
+const ranksOf = (sql: Sql, personId: string, teamId: string) =>
+  lineupRanks(sql, personId, teamId);
 
 /** The people In, earliest answer first, with their ranked positions. */
-const pool = (sql: Sql, gameId: string): LineupPlayer[] =>
+const pool = (sql: Sql, gameId: string, teamId: string): LineupPlayer[] =>
   registeredAnswers(sql, gameId).map((row) => ({
     personId: row.person_id,
-    ranks: ranksOf(sql, row.person_id),
+    ranks: ranksOf(sql, row.person_id, teamId),
     answeredAt: row.first_set_at,
     debt: 0,
   }));
@@ -281,7 +275,7 @@ const inputHash = (
 
 /** Rebuilds the unlocked slots from who is In. A locked slot whose player left stays open and names them. */
 function generate(sql: Sql, game: Game, current: RosterSlot[]) {
-  const players = pool(sql, game.id);
+  const players = pool(sql, game.id, game.team_id);
   const shape = template(sql, game.team_id);
   const inIds = new Set(players.map((p) => p.personId));
   const kept: RosterSlot[] = [];
@@ -743,7 +737,10 @@ export function moveSlot(
     source: "ca",
     locked: true,
     vacatedBy: null,
-    rankUsed: rankAt(ranksOf(sql, personId), s.position),
+    rankUsed: rankAt(
+      ranksOf(sql, personId, findGame(sql, gameId).team_id),
+      s.position,
+    ),
   });
   const empty = (s: RosterSlot): RosterSlot => ({
     ...s,
@@ -978,8 +975,9 @@ export function fillCandidates(
 ): { from: string; personId: string }[] {
   const open = roster.slots.find((s) => s.slot === slot);
   if (!open || open.personId || open.position === "X") return [];
+  const teamId = findGame(sql, roster.gameId).team_id;
   const cost = (s: RosterSlot) =>
-    rankAt(ranksOf(sql, s.personId as string), open.position) ?? 9;
+    rankAt(ranksOf(sql, s.personId as string, teamId), open.position) ?? 9;
   return (["spare", "unplaced"] as const).flatMap((kind) =>
     roster.slots
       .filter(

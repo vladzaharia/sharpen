@@ -25,7 +25,13 @@ import {
 import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
 import { placeLine } from "./place";
-import { POSITIONS, type Position, readRanking } from "./positions";
+import {
+  lineupRanks,
+  POSITIONS,
+  type Position,
+  playerKind,
+  skaterPositions,
+} from "./positions";
 import { effectiveRank } from "./ranks";
 import {
   openSlots,
@@ -250,18 +256,9 @@ export function lineupState(
       tone: "short",
     };
   const players: LineupPlayer[] = inIds.map((row) => {
-    const saved = readRanking(sql, row.person_id)?.ranking;
     return {
       personId: row.person_id,
-      // No ranking saved: unranked, which the lineup treats as a weak fit rather than a No.
-      ranks: saved
-        ? Object.fromEntries(
-            POSITIONS.map((p) => [
-              p,
-              (saved[p] as 1 | 2 | 3 | 4 | null) ?? null,
-            ]),
-          )
-        : {},
+      ranks: lineupRanks(sql, row.person_id, game.team_id),
       answeredAt: row.first_set_at,
       debt: 0,
     };
@@ -523,8 +520,11 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     lines.push(`**${textEmoji("answer_in")} In ${counts.in}** · ${state.text}`);
     const groups = new Map<Position | "any", AnswerRow[]>();
     for (const row of ins) {
-      const first = readRanking(sql, row.person_id)?.ranking;
-      const group = POSITIONS.find((p) => first?.[p] === 1) ?? ("any" as const);
+      const group =
+        playerKind(sql, row.person_id, game.team_id) === "goalie"
+          ? "G"
+          : (skaterPositions(sql, row.person_id, game.team_id)[0] ??
+            ("any" as const));
       groups.set(group, [...(groups.get(group) ?? []), row]);
     }
     for (const group of [...POSITIONS, "any" as const]) {

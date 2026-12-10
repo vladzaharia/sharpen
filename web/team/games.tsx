@@ -11,9 +11,7 @@ import {
   Empty,
   Failure,
   Field,
-  Form,
   Modal,
-  Notice,
   PageHeading,
   Panel,
   SelectField,
@@ -23,15 +21,8 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import {
-  calledOffKey,
-  clock,
-  dayLabel,
-  foldChoices,
-  monthLabel,
-  plural,
-  zoneLabel,
-} from "./format";
+import { calledOffKey, clock, dayLabel, monthLabel, plural } from "./format";
+import { AddGameForm, type ScheduleError } from "./game-form";
 import { Segmented } from "./segmented";
 
 type View = ReturnType<typeof gamesView> & {
@@ -344,12 +335,6 @@ function Outcome({ game }: { game: Game }) {
   );
 }
 
-const KINDS = [
-  { value: "scrimmage", label: "Scrimmage" },
-  { value: "practice", label: "Practice" },
-  { value: "game", label: "Game" },
-];
-
 function AddGame({
   data,
   guild,
@@ -362,42 +347,6 @@ function AddGame({
   onClose: () => void;
 }) {
   const write = useWrite(guild, data.csrf, "team");
-  const [team, setTeam] = useState(initialTeam);
-  const [kind, setKind] = useState("scrimmage");
-  const [opponentTeam, setOpponentTeam] = useState("");
-  const [pick, setPick] = useState("");
-  const [time, setTime] = useState("");
-  const error = write.error as ScheduleError;
-  const abbreviations = pickOf(error);
-  const others = data.teams.filter((item) => item.id !== team);
-  const submit = (form: FormData, force = false) => {
-    const text = (name: string) => String(form.get(name) ?? "").trim();
-    const minutes = text("minutes");
-    write.mutate(
-      {
-        action: "game-add",
-        teamId: team,
-        kind,
-        date: text("date"),
-        time: text("time"),
-        ...(pick && abbreviations ? { pick } : {}),
-        ...(minutes ? { minutes: Number(minutes) } : {}),
-        ...(kind === "practice"
-          ? {}
-          : opponentTeam
-            ? { opponentTeamId: opponentTeam }
-            : { opponent: text("opponent") }),
-        rink: text("rink"),
-        ...(force ? { force: true } : {}),
-      },
-      {
-        onSuccess: () => {
-          toast("Game added.");
-          onClose();
-        },
-      },
-    );
-  };
   return (
     <Modal
       title="Add game"
@@ -414,173 +363,32 @@ function AddGame({
         </Button>
       }
     >
-      <Form
+      <AddGameForm
         id="add-game"
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit(new FormData(event.currentTarget));
-        }}
-      >
-        <SelectField
-          label="Team"
-          required
-          value={team}
-          onValueChange={(next) => {
-            setTeam(next);
-            if (next === opponentTeam) setOpponentTeam("");
-          }}
-          options={data.teams.map((item) => ({
-            value: item.id,
-            label: item.name,
-            content: <TeamName team={item} />,
-          }))}
-          renderValue={(value) => {
-            const picked = data.teams.find((item) => item.id === value);
-            return picked ? <TeamName team={picked} /> : <span>Team</span>;
-          }}
-        />
-        <Segmented label="Game type" hideLabel>
-          {KINDS.map((item) => (
-            <Button
-              key={item.value}
-              aria-pressed={kind === item.value}
-              onClick={() => setKind(item.value)}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </Segmented>
-        {kind !== "practice" && (
-          <div className="form-grid form-grid--two">
-            <SelectField
-              label="Opponent"
-              value={opponentTeam}
-              onValueChange={setOpponentTeam}
-              empty="Other team"
-              options={others.map((item) => ({
-                value: item.id,
-                label: item.name,
-                content: <TeamName team={item} />,
-              }))}
-              renderValue={(value) => {
-                const picked = others.find((item) => item.id === value);
-                return picked ? (
-                  <TeamName team={picked} />
-                ) : (
-                  <span>Other team</span>
-                );
-              }}
-            />
-            {!opponentTeam && (
-              <Field label="Team name">
-                <input name="opponent" required maxLength={80} />
-              </Field>
-            )}
-          </div>
-        )}
-        <div className="form-grid form-grid--two">
-          <Field label="Date">
-            <input name="date" type="date" required />
-          </Field>
-          <Field
-            label="Time"
-            suffix={zoneLabel(data.timeZone)}
-            error={
-              error?.field === "time" || error?.field === "pick"
-                ? error.message
-                : null
-            }
-          >
-            <input
-              name="time"
-              type="time"
-              required
-              value={time}
-              onChange={(event) => setTime(event.target.value)}
-            />
-          </Field>
-          <Field label="Length" suffix="min">
-            <input
-              name="minutes"
-              type="number"
-              inputMode="numeric"
-              min={15}
-              max={240}
-              placeholder="75"
-            />
-          </Field>
-          <Field label="Rink">
-            <input name="rink" maxLength={80} />
-          </Field>
-        </div>
-        <ScheduleErrors
-          error={error}
-          time={time}
-          pick={pick}
-          setPick={setPick}
-          pending={write.isPending}
-          onForce={() => {
-            const form = document.getElementById(
-              "add-game",
-            ) as HTMLFormElement | null;
-            if (form) submit(new FormData(form), true);
-          }}
-        />
-      </Form>
+        teams={data.teams.map((item) => ({
+          id: item.id,
+          name: item.name,
+          logo: item.logo_emoji_id
+            ? `/team-logos/${item.logo_emoji_id}.png`
+            : null,
+        }))}
+        chooseTeam
+        initialTeam={initialTeam}
+        timeZone={data.timeZone}
+        error={write.error as ScheduleError}
+        pending={write.isPending}
+        onSubmit={(fields) =>
+          write.mutate(
+            { action: "game-add", ...fields },
+            {
+              onSuccess: () => {
+                toast("Game added.");
+                onClose();
+              },
+            },
+          )
+        }
+      />
     </Modal>
-  );
-}
-
-export type ScheduleError = (Error & { field?: string }) | null;
-export const pickOf = (error: ScheduleError) =>
-  /Pick (\S+) or (\S+?)\./.exec(error?.message ?? "");
-
-/** What the server says about a time that is ambiguous, near a league game or otherwise refused. */
-export function ScheduleErrors({
-  error,
-  pick,
-  setPick,
-  pending,
-  onForce,
-  time,
-}: {
-  time: string;
-  error: ScheduleError;
-  pick: string;
-  setPick: (value: string) => void;
-  pending: boolean;
-  onForce: () => void;
-}) {
-  const names = pickOf(error);
-  const choices = foldChoices(time, [names?.[1] ?? "", names?.[2] ?? ""]);
-  return (
-    <>
-      {error?.field === "pick" && names && (
-        <SelectField
-          label="Time zone"
-          required
-          value={pick}
-          onValueChange={setPick}
-          options={choices}
-          renderValue={(value) => (
-            <span>
-              {choices.find((choice) => choice.value === value)?.label ?? ""}
-            </span>
-          )}
-        />
-      )}
-      {error?.field === "force" && (
-        <Notice tone="warning">
-          <span>{error.message}</span>
-          <Button disabled={pending} onClick={onForce}>
-            Add anyway
-          </Button>
-        </Notice>
-      )}
-      {error && !["time", "pick", "force"].includes(error.field ?? "") && (
-        <Notice tone="error">{error.message}</Notice>
-      )}
-    </>
   );
 }

@@ -124,8 +124,11 @@ export type LeagueRosterRecord = {
   position: "Goalie" | "Skater";
 };
 
+/** The coverage season of a rolling window (the KHL ticker): never a full season, so it counts no miss. Stored as "". Must stay falsy: `coverage.season || job.seasonRef` and the miss count read it as "no season". */
+export const ROLLING_WINDOW = "";
+
 export type SyncBatch = {
-  /** `complete` is false when a block or a row was missing or dropped; apply never counts a miss on an incomplete batch. A ticker batch has season "": it is a rolling window, never a full season. */
+  /** `complete` is false when a block or a row was missing or dropped; apply never counts a miss on an incomplete batch. A rolling window has season `ROLLING_WINDOW`. */
   coverage: { season: string; team?: string; complete: boolean };
   seasons?: LeagueSeasonRecord[];
   teams?: LeagueTeamRecord[];
@@ -161,7 +164,19 @@ export type Side = "home" | "away";
 export type LeagueSheetRecord = {
   gameRef: string;
   seasonRef?: string;
-  pages: { summary: boolean; scoresheet: boolean; teamStats: boolean };
+  /** What the sheet holds, whatever its source calls its pages: a section that is false never clears what is stored. */
+  sections: {
+    /** `game_goals` are replaced only when true. */
+    goals: boolean;
+    /** `dressed` names who played; otherwise attendance reads the players and goalies. */
+    dressed: boolean;
+    /** `game_player_stats` (players and goalies) are replaced only when true. */
+    stats: boolean;
+    /** The game's penalties are replaced only when true. */
+    penalties: boolean;
+  };
+  /** False while a section the source declares is still to arrive or did not parse whole: nothing is written until it is true. */
+  complete: boolean;
   teams: {
     side: Side;
     leagueTeamRef?: string;

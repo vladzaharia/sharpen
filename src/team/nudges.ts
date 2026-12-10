@@ -170,6 +170,42 @@ const LEVELS: Record<Kind, readonly string[]> = {
 const wants = (kind: Kind, status: Answer | undefined) =>
   kind === "nudge" ? status !== "in" && status !== "out" : status === "in";
 
+/** The players a DM of this kind goes to for the game's current start time, with their answers. */
+function recipients(
+  sql: Sql,
+  game: Game,
+  kind: Kind,
+  only?: ReadonlySet<string>,
+) {
+  const answers = new Map(
+    answersFor(sql, game.id).map((row) => [row.person_id, row]),
+  );
+  return members(sql, game.team_id).flatMap((who) => {
+    if (only && !only.has(who.personId)) return [];
+    const mine = answers.get(who.personId) ?? null;
+    if (!wants(kind, mine?.status)) return [];
+    if (!LEVELS[kind].includes(reminderLevel(sql, who.personId))) return [];
+    if (blocked(sql, who.discordId) || sentFor(sql, game, who.personId, kind))
+      return [];
+    return [{ who, mine }];
+  });
+}
+
+/**
+ * The people a nudge would reach right now, by person id: no reply or Maybe, on the All
+ * level, not blocked, not nudged already for this start time. Empty for a game that is
+ * not live or whose season has not started. A caller leaves out their own person.
+ */
+export function nudgeReach(
+  sql: Sql,
+  gameId: string,
+  now = Math.floor(Date.now() / 1000),
+): string[] {
+  const game = findGame(sql, gameId);
+  if (!game || !live(game, now) || !gameSeasonStarted(sql, gameId)) return [];
+  return recipients(sql, game, "nudge").map(({ who }) => who.personId);
+}
+
 function queue(
   core: Core,
   game: Game,
@@ -182,17 +218,8 @@ function queue(
   const sql = core.storage.sql;
   const guildId = guildOf(core);
   if (!guildId) return 0;
-  const answers = new Map(
-    answersFor(sql, game.id).map((row) => [row.person_id, row]),
-  );
   let queued = 0;
-  for (const who of members(sql, game.team_id)) {
-    if (only && !only.has(who.personId)) continue;
-    const mine = answers.get(who.personId) ?? null;
-    if (!wants(kind, mine?.status)) continue;
-    if (!LEVELS[kind].includes(reminderLevel(sql, who.personId))) continue;
-    if (blocked(sql, who.discordId) || sentFor(sql, game, who.personId, kind))
-      continue;
+  for (const { who, mine } of recipients(sql, game, kind, only)) {
     enqueueNotice(core.storage, {
       id:
         kind === "nudge"

@@ -118,6 +118,12 @@ export const channelFits = (
   channel.guild_id === guildId &&
   slotTypes(slotId).includes(channel.type);
 
+/** The one rule of a role chosen for a role slot: one of this server's roles that members can hold (not @everyone, not a bot's managed role). */
+export const roleFits = (
+  role: { id: string; managed?: boolean } | null | undefined,
+  guildId: string,
+) => !!role && role.id !== guildId && !role.managed;
+
 /**
  * The one check of a channel chosen for a slot, wherever it is saved (web or Discord): it is in
  * this server and is a kind of channel the slot can use. A refusal reads `SLOT_CHANNEL_REFUSED`.
@@ -166,7 +172,10 @@ export async function validateSlotRole(
       token,
     );
     return roleIds.every((id) =>
-      roles?.some((role) => role.id === id && id !== guildId && !role.managed),
+      roleFits(
+        roles?.find((role) => role.id === id),
+        guildId,
+      ),
     );
   } catch (error) {
     if (

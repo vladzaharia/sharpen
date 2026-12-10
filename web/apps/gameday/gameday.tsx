@@ -10,7 +10,14 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { clock, dayLabel, plural } from "../../team/format";
 import {
@@ -29,6 +36,13 @@ import { MAX_AGE, type QueueStore } from "../queue-store";
 import { rememberRun, runKey, storedRun } from "../run";
 import { AppShell } from "../shell";
 import { After } from "./after";
+import {
+  AddGameSheet,
+  CalledOffList,
+  loadToday,
+  NoGames,
+  todayKey,
+} from "./game-actions";
 import { Lineup } from "./lineup";
 import {
   applyPoll,
@@ -37,6 +51,7 @@ import {
   conflictRows,
   deniedBy,
   type Game,
+  type GamePayload,
   gamedayWiring,
   gameScreen,
   isMarkConflict,
@@ -62,7 +77,6 @@ import {
 } from "./tabs";
 
 const REVIEW = ":review";
-const today = (guild: string) => [...workspaceKey(guild), "gameday-today"];
 const gameKey = (guild: string, id: string) => [
   ...workspaceKey(guild),
   "gameday-game",
@@ -101,9 +115,8 @@ export function GameDay() {
   const search = useSearch({ strict: false });
   const online = useOnline();
   const list = useQuery({
-    queryKey: today(guild),
-    queryFn: ({ signal }) =>
-      get<Today>("/api/gameday/today", { guild, signal }),
+    queryKey: todayKey(guild),
+    queryFn: ({ signal }) => loadToday(guild, signal),
     // The game screen needs the list only to change game.
     enabled: !gameId || search.pick === "1",
     refetchOnMount: "always",
@@ -119,6 +132,15 @@ export function GameDay() {
         pick={search.pick === "1"}
       />
     </AppShell>
+  );
+}
+
+/** A message in the page's column, below the header. */
+function Page({ children }: { children: ReactNode }) {
+  return (
+    <div className="app-page">
+      <div className="game-body">{children}</div>
+    </div>
   );
 }
 
@@ -150,6 +172,7 @@ function Chooser({
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
   const [picked, setPicked] = useState("");
+  const [adding, setAdding] = useState(false);
   const key = runKey("gameday", "self", guild);
   const games = list.data?.games ?? [];
   // The soonest game is preselected.
@@ -201,14 +224,16 @@ function Chooser({
     const error = list.error;
     if (error instanceof ApiError && error.status === 403)
       return (
-        <Empty action={<Back />}>
-          {error.code === "teams-off"
-            ? error.message
-            : "Captains and alternates only."}
-        </Empty>
+        <Page>
+          <Empty action={<Back />}>
+            {error.code === "teams-off"
+              ? error.message
+              : "Captains and alternates only."}
+          </Empty>
+        </Page>
       );
     return (
-      <div className="game-body">
+      <Page>
         <Failure
           error={
             offlineError(error) || !online
@@ -223,53 +248,86 @@ function Chooser({
             </>
           }
         />
-      </div>
+      </Page>
     );
   }
   if (!list.data || direct) return <Pending />;
-  if (!games.length)
+  const addGame = (
+    <Button disabled={!online} onClick={() => setAdding(true)}>
+      Add game
+    </Button>
+  );
+  const calledOff = list.data.calledOff;
+  if (!games.length && !calledOff.length)
     return (
-      <div className="game-body">
-        <Empty action={<Back />}>No upcoming games.</Empty>
-      </div>
+      <Page>
+        <NoGames
+          action={
+            <>
+              {addGame}
+              <Back />
+            </>
+          }
+        />
+        {adding && (
+          <AddGameSheet guild={guild} onClose={() => setAdding(false)} />
+        )}
+      </Page>
     );
   return (
-    <Sheet
-      title="Choose a game"
-      onClose={exit}
-      className="sheet--setup"
-      footer={
-        <Button
-          variant="primary"
-          disabled={!chosen}
-          onClick={() => open(chosen)}
-        >
-          Open
-        </Button>
-      }
-    >
-      <fieldset className="work-choice work-choice--list pick-list">
-        <legend className="sr-only">Game</legend>
-        {games.map((game) => (
-          <label className="work-option" key={game.id}>
-            <input
-              type="radio"
-              name="game"
-              value={game.id}
-              checked={chosen === game.id}
-              onChange={() => setPicked(game.id)}
-            />
-            <span className="work-option-label">
-              <strong>{gameTitle(game)}</strong>
-              <small>
-                {dayLabel(game.startsAt, list.data?.timeZone)},{" "}
-                {clock(game.startsAt, list.data?.timeZone)}
-              </small>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-    </Sheet>
+    <>
+      <Sheet
+        title="Choose a game"
+        onClose={exit}
+        className="sheet--setup"
+        footer={
+          <>
+            {addGame}
+            <Button
+              variant="primary"
+              disabled={!chosen}
+              onClick={() => open(chosen)}
+            >
+              Open
+            </Button>
+          </>
+        }
+      >
+        {games.length > 0 && (
+          <fieldset className="work-choice work-choice--list pick-list">
+            <legend className="sr-only">Game</legend>
+            {games.map((game) => (
+              <label className="work-option" key={game.id}>
+                <input
+                  type="radio"
+                  name="game"
+                  value={game.id}
+                  checked={chosen === game.id}
+                  onChange={() => setPicked(game.id)}
+                />
+                <span className="work-option-label">
+                  <strong>{gameTitle(game)}</strong>
+                  <small>
+                    {dayLabel(game.startsAt, list.data?.timeZone)},{" "}
+                    {clock(game.startsAt, list.data?.timeZone)}
+                  </small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {calledOff.length > 0 && (
+          <CalledOffList
+            games={calledOff}
+            guild={guild}
+            timeZone={list.data.timeZone}
+          />
+        )}
+      </Sheet>
+      {adding && (
+        <AddGameSheet guild={guild} onClose={() => setAdding(false)} />
+      )}
+    </>
   );
 }
 
@@ -417,6 +475,9 @@ function GameScreen({ id }: { id: string }) {
           void client.invalidateQueries({
             queryKey: gameKey(guild, payload.gameId),
           });
+        // Cancelling or restoring moves a game between the list and the called-off list.
+        if (payload.action.startsWith("game-"))
+          void client.invalidateQueries({ queryKey: todayKey(guild) });
       },
       onDrop(_op, error) {
         toast_error((error as Error).message);
@@ -538,7 +599,7 @@ function GameScreen({ id }: { id: string }) {
 
   /** Rebuild, Publish and Update go out in turn behind every change queued before them. */
   const sendInOrder = useCallback(
-    async (payload: RosterPayload) =>
+    async (payload: RosterPayload | GamePayload) =>
       queue.send(
         stampMark(
           payload,
@@ -558,7 +619,7 @@ function GameScreen({ id }: { id: string }) {
     const error = query.error;
     return (
       <AppShell app="gameday" title="Game Day" label="Game Day" brand>
-        <div className="game-body">
+        <Page>
           {denied ? (
             <Empty action={<Back />}>
               {denied.code === "teams-off"
@@ -586,7 +647,7 @@ function GameScreen({ id }: { id: string }) {
           ) : (
             <Pending />
           )}
-        </div>
+        </Page>
       </AppShell>
     );
   }
@@ -605,6 +666,7 @@ function GameScreen({ id }: { id: string }) {
           held={held}
           conflicts={shownConflicts}
           send={send}
+          sendInOrder={sendInOrder}
           discard={discard}
           resolve={resolve}
           change={exit}

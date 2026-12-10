@@ -10,9 +10,11 @@ import {
   activeSources,
   activeWhere,
   teamSource,
+  teamZone,
 } from "./active";
 import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
+import { autoPlanned } from "./plan";
 import type {
   FeedRequest,
   FeedResponse,
@@ -38,7 +40,6 @@ import {
   FAILED_AFTER,
   type JobPayload,
   jobStreakKey,
-  LEAGUE_ZONE,
   type PlanGate,
   planJobs,
   syncNowKey as syncKey,
@@ -242,7 +243,7 @@ function parseCtx(core: Core, row: JobRow): ParseCtx {
       leagueRef: payload.leagueRef,
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
-      zone: LEAGUE_ZONE,
+      zone: teamZone(core.storage.sql, row.team_id, payload.provider),
     },
     stage: {
       get<T>(gameRef: string) {
@@ -412,6 +413,7 @@ export function leagueJobResponse(
       gameRef: payload.gameRef,
       provider: payload.provider,
       leagueRef: payload.leagueRef,
+      teamId: row.team_id ?? undefined,
     };
     try {
       const { batch, next, link } = parsed(core, source, row, response);
@@ -750,13 +752,56 @@ export function leagueReserve(core: Core, now: number): number {
     .toArray()
     // A league-wide page is charged to the global ceiling only.
     .filter((row) => !pageOf(row).leagueWide).length;
-  const { games } = sql
-    .exec<{ games: number }>(
-      `SELECT COUNT(*) AS games FROM games g WHERE g.provider IS NOT NULL AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.ends_at < ? AND g.ends_at >= ? AND EXISTS (SELECT 1 FROM ${ACTIVE_FROM} WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND ${activeWhere(core.env)} AND l.sync = 'auto') AND NOT EXISTS (SELECT 1 FROM league_jobs j WHERE j.id = 'results:' || g.id || ':' || g.ends_at || ':csv')`,
+  // Each of today's games whose protected pull has no job yet: the source names the job, the engine counts it.
+  const games = sql
+    .exec<{
+      id: string;
+      ends_at: number;
+      team_id: string;
+      provider: string;
+      league_ref: string;
+      season_ref: string;
+      league_team_ref: string;
+      sync: "auto" | "manual";
+    }>(
+      `SELECT g.id, g.ends_at, g.team_id, g.provider, g.league_ref, g.season_ref, l.league_team_ref, l.sync FROM games g, ${ACTIVE_FROM} WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND g.provider IS NOT NULL AND g.status = 'scheduled' AND g.archived_at IS NULL AND g.ends_at < ? AND g.ends_at >= ? AND ${activeWhere(core.env)}`,
       end,
       now - 3 * HOUR,
     )
-    .one();
+    .toArray()
+    .filter(
+      (game) =>
+        autoPlanned(game) &&
+        leagueSource(game.provider)
+          ?.jobsFor(
+            {
+              kind: "results",
+              step: "settle",
+              link: {
+                teamId: game.team_id,
+                provider: game.provider,
+                leagueRef: game.league_ref,
+                seasonRef: game.season_ref,
+                leagueTeamRef: game.league_team_ref,
+              },
+              game: {
+                id: game.id,
+                endsAt: game.ends_at,
+              },
+            },
+            { scope: planState(core)?.scope ?? "schedule" },
+          )
+          .some(
+            (spec) =>
+              spec.reserve &&
+              !sql
+                .exec(
+                  "SELECT 1 FROM league_jobs WHERE id = ?",
+                  jobId(spec.kind, spec.key, String(game.ends_at), spec.part),
+                )
+                .toArray().length,
+          ),
+    ).length;
   return planned + games;
 }
 
@@ -1118,6 +1163,7 @@ export function uploadFile(
       leagueTeamRef: link.league_team_ref,
       provider: link.provider,
       leagueRef: link.league_ref,
+      teamId,
     },
     batch,
     now,
@@ -1186,7 +1232,6 @@ function uploadGameSheet(
     String(payload.gameId),
     teamId,
     batch.sheet,
-    batch.coverage.complete,
     Math.floor(nowMs / 1000),
   );
   return {

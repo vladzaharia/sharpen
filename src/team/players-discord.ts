@@ -36,7 +36,7 @@ import {
   rosterRow,
   teamOf,
 } from "./players-card";
-import { personOf, readRanking } from "./positions";
+import { personOf } from "./positions";
 import { quietTimes, seasonStarted } from "./posts";
 import { positionsButton, positionsLine, teamProfileSection } from "./profile";
 import { effectiveRank } from "./ranks";
@@ -217,7 +217,7 @@ function welcome(context: TeamContext, personId: string, target: string) {
     [
       ...(team ? [`${logo(team)} ${escapeMarkdown(team.name)}`] : []),
       `${textEmoji("link_linked")} Linked as ${jersey(row?.roster_number ?? "", row?.name ?? "")}`,
-      positionsLine(readRanking(sql, personId)?.ranking ?? null),
+      positionsLine(sql, personId, row?.team_id ?? null),
       ...(next ? next.lines.slice(0, 1) : []),
     ],
     [
@@ -516,7 +516,7 @@ export function meAskAccess(context: TeamContext): Reply {
     sql
       .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
       .toArray()[0]?.name || actor.name;
-  const position = positionsLine(readRanking(sql, personId)?.ranking ?? null);
+  const position = positionsLine(sql, personId, teamId);
   const at = Date.now();
   storage.transactionSync(() => {
     storage.kv.put(marker, at);

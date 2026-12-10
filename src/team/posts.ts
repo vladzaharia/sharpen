@@ -27,7 +27,8 @@ type Settings = {
   timeZone?: string;
   team?: { quietStart?: string; quietEnd?: string };
 };
-const settingsOf = (core: Core) => core.storage.kv.get<Settings>("settings");
+export const settingsOf = (core: Core) =>
+  core.storage.kv.get<Settings>("settings");
 
 type Candidate = {
   id: string;

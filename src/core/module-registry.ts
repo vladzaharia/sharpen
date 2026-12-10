@@ -47,6 +47,7 @@ export type ChannelSlot = {
   fallback: readonly SlotId[];
   end: SlotEnd;
   needs: SlotNeeds;
+  /** Who may change it, on the web and in Discord; Stick and Puck's own save holds it to administrators. */
   editor: "admin" | "manager";
 };
 
@@ -129,7 +130,7 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     fallback: ["core.announcements"],
     end: "none",
     needs: "post",
-    editor: "manager",
+    editor: "admin",
   },
 ];
 export const SLOT_REGISTRY = Object.fromEntries(
@@ -340,6 +341,7 @@ const INTERACTIONS: Record<string, Owner> = {
 const WRITES: Record<string, Owner> = {
   ...owned("core", [
     "settings",
+    "settings-section",
     "module-state",
     "profile-save",
     "profile-preference",
@@ -356,7 +358,6 @@ const WRITES: Record<string, Owner> = {
     "team-link-roles",
     "team-link-channel",
     "team-link-check",
-    "alerts-channel",
   ]),
   ...owned("sharpening", [
     "schedule",
@@ -418,6 +419,11 @@ const CALLS: Record<string, Owner> = {
     "logoUsed",
     // The shared pool keeps syncing while Sharpening is off, so turning it on finds current counts.
     "refreshEquipment",
+    // An operator's pause and retry answer whatever the server has switched on.
+    "platformSuspend",
+    "platformRetry",
+    "platformLeave",
+    "platformLeaveEnded",
   ]),
   ...owned("team", [
     "teamRefusal",
@@ -468,6 +474,7 @@ const POSTS: Record<string, Owner> = {
     "game-result",
     "league-alert",
     "ca-alert",
+    "ca-moved",
     "ca-status",
   ]),
 };

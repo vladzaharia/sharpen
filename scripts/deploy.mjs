@@ -42,6 +42,11 @@ if (missing.length) {
       throw new Error("Set SESSION_SECRET before the first deployment.");
     names.push("SESSION_SECRET");
   }
+  // Optional: who may open /platform. Sent when .env has it; created empty (nobody) the first time so the deploy has every declared secret.
+  const operators = process.env.PLATFORM_OPERATORS;
+  const sendOperators =
+    operators !== undefined ||
+    !existing.some((secret) => secret.name === "PLATFORM_OPERATORS");
   const temporary = await fs.mkdtemp(
     path.join(os.tmpdir(), "sharpen-secrets-"),
   );
@@ -49,9 +54,10 @@ if (missing.length) {
   try {
     await fs.writeFile(
       file,
-      JSON.stringify(
-        Object.fromEntries(names.map((name) => [name, process.env[name]])),
-      ),
+      JSON.stringify({
+        ...Object.fromEntries(names.map((name) => [name, process.env[name]])),
+        ...(sendOperators ? { PLATFORM_OPERATORS: operators ?? "" } : {}),
+      }),
       { mode: 0o600 },
     );
     const child = spawn("cf", ["deploy", "--secrets-file", file], {

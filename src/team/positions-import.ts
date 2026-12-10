@@ -5,10 +5,11 @@ import {
   importMayReplace,
   POSITIONS,
   type Position,
-  type Ranking,
-  readRanking,
-  saveRanking,
-  validateRanking,
+  type Positions,
+  readPositions,
+  SKATER_POSITIONS,
+  savePositions,
+  validatePositions,
 } from "./positions";
 import { rosterRankedMany } from "./roster";
 
@@ -318,9 +319,39 @@ const REASONS: Record<string, string> = {
   [NO_FIRST_CHOICE]: "No first choice",
 };
 
+const samePositions = (a: Positions, b: Positions) =>
+  a.kind === b.kind &&
+  SKATER_POSITIONS.every((p) => a.ranking?.[p] === b.ranking?.[p]);
+
+/**
+ * A file ranks all four columns 1 to 4 or No, each rank once, with a 1st choice. Goalie 1st is a Goalie; anything else
+ * is a Skater whose skating ranks close up without Goalie (Center 1st, Goalie 2nd, Wing 3rd is Center 1st, Wing 2nd).
+ */
+function fromColumns(cells: Record<string, string | null>): Positions {
+  const columns = Object.fromEntries(
+    POSITIONS.map((p) => [p, cells[p] == null ? null : Number(cells[p])]),
+  ) as Record<Position, number | null>;
+  const ranks = POSITIONS.map((p) => columns[p]).filter((r) => r !== null);
+  if (new Set(ranks).size !== ranks.length) throw new InputError(RANK_TWICE);
+  if (!ranks.includes(1)) throw new InputError(NO_FIRST_CHOICE);
+  if (columns.G === 1) return validatePositions({ kind: "goalie" });
+  const order = SKATER_POSITIONS.filter((p) => columns[p] !== null).sort(
+    (a, b) => (columns[a] as number) - (columns[b] as number),
+  );
+  return validatePositions({
+    kind: "skater",
+    ...Object.fromEntries(
+      SKATER_POSITIONS.map((p) => [
+        p,
+        order.includes(p) ? order.indexOf(p) + 1 : null,
+      ]),
+    ),
+  });
+}
+
 /**
  * Reads the file, matches each row to a person and, unless `dryRun`, saves each ranking through the same
- * `saveRanking` the Positions modal uses (source import). A ranking a person or a Captain set is kept. One
+ * `savePositions` the Positions modal uses (source import). A ranking a person or a Captain set is kept. One
  * transaction: the lineups of the people changed are rebuilt once at the end.
  */
 export function importPositions(
@@ -346,16 +377,16 @@ export function importPositions(
       name: row.name || row.discord || "No name",
       reason,
     });
-  const wanted = new Map<string, { row: CsvRow; ranking: Ranking }[]>();
+  const wanted = new Map<string, { row: CsvRow; ranking: Positions }[]>();
   for (const row of parsed) {
     if (!row.name && !row.discord) {
       result.invalid++;
       skip(row, "No name");
       continue;
     }
-    let ranking: Ranking;
+    let ranking: Positions;
     try {
-      ranking = validateRanking(
+      ranking = fromColumns(
         Object.fromEntries(POSITIONS.map((p) => [p, rankOf(row.cells[p])])),
       );
     } catch (error) {
@@ -379,7 +410,7 @@ export function importPositions(
   for (const [id, list] of wanted) {
     const [first, ...rest] = list as [(typeof list)[number], ...typeof list];
     const same = rest.every((other) =>
-      POSITIONS.every((p) => other.ranking[p] === first.ranking[p]),
+      samePositions(other.ranking, first.ranking),
     );
     if (!same) {
       for (const { row } of list) {
@@ -392,16 +423,25 @@ export function importPositions(
       result.unmatched++;
       skip(row, "Listed twice");
     }
-    const saved = readRanking(sql, id);
+    const saved = readPositions(sql, id);
     if (!importMayReplace(saved)) {
       result.kept++;
       continue;
     }
     result.matched++;
     if (dryRun) continue;
-    if (saved && POSITIONS.every((p) => saved.ranking[p] === first.ranking[p]))
-      continue;
-    if (!saveRanking(sql, id, first.ranking, "import", actorId, now, false))
+    if (saved && samePositions(saved, first.ranking)) continue;
+    if (
+      !savePositions(
+        sql,
+        id,
+        { kind: first.ranking.kind, ...first.ranking.ranking },
+        "import",
+        actorId,
+        now,
+        false,
+      )
+    )
       continue;
     result.imported++;
     changed.push(id);
@@ -412,10 +452,13 @@ export function importPositions(
         id,
         PERSON_AUDIT,
         JSON.stringify(
-          saved ? { ranking: saved.ranking, source: saved.source } : null,
+          saved
+            ? { kind: saved.kind, ranking: saved.ranking, source: saved.source }
+            : null,
         ),
         JSON.stringify({
-          ranking: first.ranking,
+          kind: first.ranking.kind,
+          ranking: first.ranking.ranking,
           source: "import",
           line: first.row.line,
         }),

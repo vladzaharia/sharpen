@@ -199,9 +199,11 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "out-other",
   ]),
   ...anyOf("answer_late", ["late"]),
-  ...anyOf("cancel", ["cancel"]),
+  ...anyOf("cancel", ["cancel", "cancel-confirm"]),
   ...anyOf("note", ["note"]),
   ...anyOf("positions", ["ranks"]),
+  ...anyOf("pos_s", ["ranks-skater"]),
+  ...anyOf("pos_g", ["ranks-goalie"]),
   ...anyOf("reminder", ["reminders"]),
   ...anyOf("game_manage", ["manage", "game"]),
   ...anyOf("people", ["answers"]),
@@ -325,8 +327,6 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "teams:list": "team",
   "teams:new": "team",
   "sharpen:stats": ([tab]) => (tab === "overview" ? "stats" : undefined),
-  "sharpen:settings": ([section]) =>
-    section === "access" ? "privacy" : undefined,
   "sharpen:equipment": ([page]) => (page === undefined ? "pool" : undefined),
 };
 export function actionEmoji(customId: string): EmojiName | undefined {

@@ -61,7 +61,7 @@ import {
 import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer } from "./offer-store";
-import { personOf, readRanking } from "./positions";
+import { personOf, playerKind, skaterPositions } from "./positions";
 import { cardPostId } from "./posts";
 import { effectiveRank } from "./ranks";
 import { publishedSpot, readRoster, slotKind } from "./roster";
@@ -82,6 +82,10 @@ const button = (customId: string, label: string) =>
   ({ type: 2, style: 2, label, custom_id: customId }) as const;
 const gameButton = (gameId: string, action: string, label: string) =>
   button(`tm:game:${gameId}:${action}`, label);
+
+/** Add game: a Captain or Alternate adds a game for the team; the id carries the team, not a game. */
+export const addGameButton = (teamId: string) =>
+  gameButton(teamId, "add", "Add game");
 
 /** The private reply after an answer (design 8.6): what was recorded, and the controls that follow from it. */
 function confirmation(
@@ -113,7 +117,10 @@ function confirmation(
     )
   )
     lines.push(`${textEmoji("roster_full")} Lineup is full`);
-  const unranked = status !== "out" && !readRanking(sql, personId);
+  const unranked =
+    status !== "out" &&
+    playerKind(sql, personId, game.team_id) !== "goalie" &&
+    !skaterPositions(sql, personId, game.team_id).length;
   if (unranked) lines.push("No positions set");
   const clash =
     status === "in" ? clashWith(sql, personId, game, now) : undefined;
@@ -735,7 +742,10 @@ export function nextGame(
         ? [
             {
               type: 1,
-              components: [gameButton(game.id, "manage", "Manage game")],
+              components: [
+                gameButton(game.id, "manage", "Manage game"),
+                addGameButton(teamId),
+              ],
             },
           ]
         : []),

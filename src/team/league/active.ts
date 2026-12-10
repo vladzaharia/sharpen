@@ -1,6 +1,6 @@
 import type { Core } from "../../core/module";
 import { leagueSources } from "./source";
-import { sourceOff } from "./sources";
+import { DEFAULT_ZONE, sourceOf, sourceOff } from "./sources";
 
 /**
  * A team's league sources (design 3.1): one row in `team_league_sources`, `none` or no row for a team with no source.
@@ -69,4 +69,22 @@ export function teamSource(
       )
       .toArray()[0]?.source ?? null
   );
+}
+
+/** The zone a team's league times are read in: its source row's zone when that is the link's source, else the source's own, else the default. */
+export function teamZone(
+  sql: Pick<SqlStorage, "exec">,
+  teamId: string | null | undefined,
+  provider: string,
+): string {
+  const stored = teamId
+    ? sql
+        .exec<{ zone: string }>(
+          "SELECT zone FROM team_league_sources WHERE team_id = ? AND source = ?",
+          teamId,
+          provider,
+        )
+        .toArray()[0]?.zone
+    : undefined;
+  return stored ?? sourceOf(provider)?.zone ?? DEFAULT_ZONE;
 }

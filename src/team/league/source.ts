@@ -3,6 +3,7 @@ import type {
   FeedRequest,
   FeedResponse,
   JobKind,
+  LeagueSheetRecord,
   PageKind,
   ParseContext,
   Scope,
@@ -29,8 +30,44 @@ export type SourceLink = {
   leagueTeamRef: string;
 };
 
-/** What the engine asks of a source, in the engine's words. Planning's needs join when planning moves to the source; a source switches on `kind` exhaustively, so a new need is a type error until it answers it. */
-export type Need = { kind: "sync"; link: SourceLink };
+/** One game of a link's season, as a need names it. */
+export type GameRef = {
+  id: string;
+  /** The league's own id for it, when planning has read it. */
+  ref?: string;
+  /** Set when planning has read the game's times; a need that needs none leaves them out. */
+  startsAt?: number;
+  endsAt?: number;
+};
+
+/** The steps of a game's results: early polls after its end (1 to 3), the settled pull, the correction two days on. */
+export type ResultsStep = "poll" | "settle" | "correct";
+
+/**
+ * What the engine asks of a source, in the engine's words: the engine decides when (`plan.ts`), the source which jobs.
+ * A source switches on `kind` exhaustively, so a new need is a type error until it answers it.
+ */
+export type Need =
+  /** The season's import (no `probe`), or the check for the season `probe` after it (1 to 3). */
+  | { kind: "season"; link: SourceLink; probe?: number }
+  /** The schedule: the season's daily or pre-game check; `upcoming` when games are still to come. */
+  | {
+      kind: "schedule";
+      link: SourceLink;
+      window: "rolling" | "season";
+      upcoming: boolean;
+    }
+  | {
+      kind: "results";
+      link: SourceLink;
+      game: GameRef;
+      step: ResultsStep;
+      poll?: number;
+    }
+  | { kind: "roster"; link: SourceLink }
+  | { kind: "logo"; link: SourceLink; teamRef: string; file: string }
+  | { kind: "preview"; link: SourceLink; game: GameRef }
+  | { kind: "sync"; link: SourceLink };
 
 export type PlanCtx = { scope: Scope };
 
@@ -44,6 +81,8 @@ export type JobSpec = {
   cls: BudgetClass;
   /** What the job adds to the link's payload. */
   payload?: Partial<JobPayload>;
+  /** A protected request: the day's reserve counts it until its job exists. */
+  reserve?: true;
 };
 
 /** A stored job, as the source reads it. */
@@ -108,6 +147,36 @@ export type FeedRules = {
   samples: Partial<Record<PageKind, string>>;
 };
 
+/**
+ * A source's game sheet (design 2.4): the pages it delivers per game, staged under its prefix until they make one
+ * record. The engine stores what `stage` returns, applies what `compose` makes and never reads a staged value.
+ */
+export type SheetCapability = {
+  /** The KV prefix of the pages staged per game until they compose one record. */
+  prefix: string;
+  /**
+   * Stages one delivered page. `staged` is the value stored for the game (`{}` before its first page) and `sides`
+   * the league refs of the two sides as far as they are known. Throws when the page did not parse whole, which fails
+   * the job and stages nothing. `ask` names the pages (job parts) to fetch again now, for every game that shares the sheet.
+   */
+  stage(input: {
+    staged: unknown;
+    page: string;
+    body: string;
+    round: string;
+    sides: { home: string; away: string };
+  }): { staged: unknown; ask: string[] };
+  /** The sheet the staged pages make: its sections say what arrived and `complete` whether every section the source declares did. */
+  compose(gameRef: string, staged: unknown): LeagueSheetRecord;
+  /**
+   * Migration hook: brings a sheet held for review before sections existed (a `league_review` row of kind `sheet` or
+   * `penalties` saved with the old `pages` shape) to today's record. Not part of what a new source must model: it
+   * can be removed once no open row has the old shape (a migration rewriting them, or every one decided or closed).
+   * Never throws; a value it does not understand revives with no sections.
+   */
+  revive(stored: object): LeagueSheetRecord;
+};
+
 /** What a pasted link names: the one place a league reference is written is here, from the source. */
 export type LinkTarget = {
   leagueRef: string;
@@ -131,8 +200,8 @@ export interface LeagueSource extends SourceDescriptor {
   parse(job: SourceJob, response: FeedResponse, ctx: ParseCtx): SourceResult;
   /** Why a 404 or 410 settles the job as done, or null when it counts as a failure. Asked before a game sheet is staged: a reason skips staging. */
   notFound(job: SourceJob): string | null;
-  /** The KV prefix of pages staged per game until they compose one record. */
-  staging?: { prefix: string };
+  /** Absent: the source has no game sheets, and nothing is staged or applied for it. */
+  sheet?: SheetCapability;
   uploads?: readonly UploadTemplate[];
   /** The class of a penalty from what the source prints, for a source that publishes penalties; without it a row reads as unknown. */
   penaltyClass?(row: {
@@ -166,6 +235,21 @@ export function stageKey(
   leagueRef: string,
   gameRef: string,
 ): string | null {
-  const prefix = leagueSource(provider)?.staging?.prefix;
+  const prefix = leagueSource(provider)?.sheet?.prefix;
   return prefix ? `${prefix}${provider}:${leagueRef}:${gameRef}` : null;
+}
+
+/** A stored sheet in today's shape: one held for review before sections existed is revived by its source, or has no sections when its source has no sheet. */
+export function reviveSheet(
+  provider: string,
+  stored: LeagueSheetRecord,
+): LeagueSheetRecord {
+  if (stored.sections) return stored;
+  const revive = leagueSource(provider)?.sheet?.revive;
+  if (revive) return revive(stored);
+  return {
+    ...stored,
+    sections: { goals: false, dressed: false, stats: false, penalties: false },
+    complete: true,
+  };
 }

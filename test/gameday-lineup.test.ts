@@ -4,7 +4,7 @@ import type { Core } from "../src/core/module";
 import { alertRef, detectAlerts } from "../src/team/alerts";
 import { answer, requestReconfirm } from "../src/team/availability";
 import { teamModule } from "../src/team/module";
-import { saveRanking } from "../src/team/positions";
+import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import { readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
@@ -113,10 +113,16 @@ const players = (gameId: string, ...ranks: Ranks[]) =>
         id,
         JSON.stringify([teamRole]),
       );
-      saveRanking(
+      savePositions(
         sql,
         id,
-        { C: null, W: null, D: null, G: null, ...rank },
+        {
+          kind: rank.G === 1 ? "goalie" : "skater",
+          C: null,
+          W: null,
+          D: null,
+          ...rank,
+        },
         "self",
         id,
       );

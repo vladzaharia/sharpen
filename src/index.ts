@@ -36,6 +36,7 @@ import {
   SLOT_REGISTRY,
   type SlotId,
 } from "./core/module-registry";
+import { isSectionId, SECTION_REGISTRY, valueAt } from "./core/sections";
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
@@ -45,6 +46,7 @@ import { connectEquipment } from "./equipment-controls";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
+import { platformRoute } from "./platform-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
@@ -337,6 +339,8 @@ async function route(
       version: "0.7.0",
     });
   }
+  const platform = await platformRoute(request, env);
+  if (platform) return platform;
   if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
     const unavailable = () =>
@@ -566,10 +570,54 @@ async function route(
     if (!payload || typeof payload !== "object" || Array.isArray(payload))
       return Response.json({ error: "Invalid request." }, { status: 400 });
     if (settingsRoute) {
+      // A section save checks in this server only the channels and roles it changes.
+      const verified: string[] = [];
+      const values = payload.values;
+      if (
+        payload.action === "settings-section" &&
+        isSectionId(payload.section) &&
+        values &&
+        typeof values === "object"
+      ) {
+        // Read outside the save's transaction: a value changed meanwhile may skip this check,
+        // but only for a value that passed it when it was stored.
+        const stored = await workshop.storedSettings();
+        for (const field of SECTION_REGISTRY[payload.section].fields) {
+          const value = (values as Record<string, unknown>)[field.id];
+          if (value === undefined || !field.slot) continue;
+          const held = [valueAt(stored, field.path ?? field.id)].flat();
+          const added = [value]
+            .flat()
+            .filter((id) => id !== "" && !held.includes(id));
+          if (!added.length) continue;
+          if (
+            field.kind === "channel" &&
+            !(await validateSlotChannel(
+              env.DISCORD_BOT_TOKEN,
+              guildId,
+              field.slot as SlotId,
+              String(added[0]),
+            ))
+          )
+            throw new InputError(SLOT_CHANNEL_REFUSED, field.id);
+          if (
+            field.kind !== "channel" &&
+            (added.some((id) => typeof id !== "string") ||
+              !(await validateSlotRole(
+                env.DISCORD_BOT_TOKEN,
+                guildId,
+                added as string[],
+              )))
+          )
+            throw new InputError(SLOT_ROLE_REFUSED, field.id);
+          if (field.kind === "channel") verified.push(String(added[0]));
+        }
+      }
       const outcome = await workshop.submitSettings(
         auth.actor,
         guildId,
         payload,
+        verified,
       );
       if ("error" in outcome)
         throw new InputError(outcome.error, outcome.field);

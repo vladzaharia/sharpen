@@ -212,6 +212,7 @@ const discord = (next: Behaviour = {}) => {
     if (method === "GET" && target === `/channels/${channel}`)
       return Response.json({
         guild_id: behaviour.channelGuild ?? guildId,
+        type: 0,
         permission_overwrites: [],
       });
     if (method === "GET" && target === `/channels/${thread}`)
@@ -416,7 +417,7 @@ describe("detection", () => {
     const g = await game(nowSeconds() + 30 * HOUR);
     await inServer((_, sql) => {
       sql.exec(
-        "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES ('pat', 'G', 1, 'self', 'pat', 0)",
+        "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('pat', '', 'goalie', 'self', 'pat', 0)",
       );
     });
     await answer(g, "pat", "in");
@@ -579,7 +580,7 @@ describe("claim", () => {
     expect(text(second)).toContain(`tm:game:${g}:answers`);
     expect((await alerts())[0]?.claimed_by).toBe("raj");
     const refused = await press(pat, [role], ref);
-    expect(text(refused)).toContain("Captains and alternates only");
+    expect(text(refused)).toContain("Captains and Alternates only");
     // The same interaction delivered twice: the first reply, nothing written again.
     expect(text(await press(kim, [role, captainRole], ref, "i-1"))).toBe(
       text(won),
@@ -777,7 +778,11 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel}`)
-        return Response.json({ guild_id: guildId, permission_overwrites: [] });
+        return Response.json({
+          guild_id: guildId,
+          type: 0,
+          permission_overwrites: [],
+        });
       if (target === `/channels/${thread}`)
         return Response.json({
           id: thread,
@@ -895,7 +900,11 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel2}`)
-        return Response.json({ guild_id: guildId, permission_overwrites: [] });
+        return Response.json({
+          guild_id: guildId,
+          type: 0,
+          permission_overwrites: [],
+        });
       if (target === `/channels/${channel2}/threads`)
         return Response.json({ id: thread2 });
       return new Response(null, { status: 204 });
@@ -927,7 +936,11 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel}`)
-        return Response.json({ guild_id: guildId, permission_overwrites: [] });
+        return Response.json({
+          guild_id: guildId,
+          type: 0,
+          permission_overwrites: [],
+        });
       if (target.endsWith("/threads/active"))
         return Response.json({ threads: [] });
       if (target === `/channels/${channel}/threads`)
@@ -1023,7 +1036,11 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel}`)
-        return Response.json({ guild_id: guildId, permission_overwrites: [] });
+        return Response.json({
+          guild_id: guildId,
+          type: 0,
+          permission_overwrites: [],
+        });
       if (target.endsWith("/threads/active"))
         return Response.json({ threads: [] });
       if (target === `/channels/${channel}/threads`)

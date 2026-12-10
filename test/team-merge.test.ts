@@ -637,6 +637,63 @@ describe("a whole ranking", () => {
     run("ca", "ca", "G"));
 });
 
+describe("Skater or Goalie on a merge", () => {
+  const kind = (sql: Sql, who: string, k: string, source: string) =>
+    sql.exec(
+      "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES (?, '', ?, ?, 'test', 1)",
+      who,
+      k,
+      source,
+    );
+  const rank = (sql: Sql, who: string, source: string) =>
+    sql.exec(
+      "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES (?, 'C', 1, ?, 'test', 1)",
+      who,
+      source,
+    );
+  const run = (
+    setup: (sql: Sql) => void,
+    expected: { kind: string; ranks: number },
+  ) =>
+    inServer((sql) => {
+      seed(sql);
+      sql.exec("DELETE FROM position_ranks");
+      sql.exec("DELETE FROM player_kinds");
+      setup(sql);
+      const before = snapshot(sql);
+      act(sql, manager, merge());
+      expect(
+        rows(sql, "SELECT person_id, kind FROM player_kinds ORDER BY 1"),
+      ).toEqual([{ person_id: "px", kind: expected.kind }]);
+      expect(
+        rows(
+          sql,
+          "SELECT count(*) AS n FROM position_ranks WHERE person_id = 'px'",
+        ),
+      ).toEqual([{ n: expected.ranks }]);
+      act(sql, manager, unlink);
+      expect(snapshot(sql)).toEqual(before);
+    });
+  it("keeps the account's own Goalie over an imported Skater", () =>
+    run(
+      (sql) => {
+        kind(sql, "pa", "goalie", "self");
+        kind(sql, "px", "skater", "import");
+        rank(sql, "px", "import");
+      },
+      { kind: "goalie", ranks: 0 },
+    ));
+  it("takes the account's own Skater and its ranks over an imported Goalie", () =>
+    run(
+      (sql) => {
+        kind(sql, "pa", "skater", "self");
+        rank(sql, "pa", "self");
+        kind(sql, "px", "goalie", "import");
+      },
+      { kind: "skater", ranks: 1 },
+    ));
+});
+
 describe("Unlink reports what it could not restore", () => {
   it("counts an answer for a deleted game", () =>
     inServer((sql) => {

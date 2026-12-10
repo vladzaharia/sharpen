@@ -909,6 +909,59 @@ describe("uploads", () => {
     });
   });
 
+  it("decides a held sheet saved before sections existed", async () => {
+    await inServer(async (ctx) => {
+      ctx.person("a", "Ann", "900019");
+      ctx.person("b", "Bea", "900003");
+      ctx.sql.exec(
+        "INSERT INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES ('khl', ?, '900019', 'Player 19', 0)",
+        LEAGUE,
+      );
+      ctx.sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', ?, ?, ?, '900019', 0, 0)",
+        LEAGUE,
+        SEASON,
+        OURS,
+      );
+      uploadFile(
+        ctx.core,
+        captain,
+        { teamId: ctx.team, kind: "sheet", gameId: GAME, text: UPLOAD },
+        NOW,
+      );
+      await ctx.night(NOW);
+      const rows = ctx.review("sheet");
+      expect(rows).toHaveLength(1);
+      // Save the row as it was before sections: `pages` in place of `sections` and `complete`.
+      const detail = JSON.parse(rows[0]?.detail ?? "{}") as {
+        sheet: Record<string, unknown>;
+      };
+      const { sections, complete: _complete, ...rest } = detail.sheet;
+      expect(sections).toBeDefined();
+      detail.sheet = {
+        ...rest,
+        pages: { summary: true, scoresheet: true, teamStats: true },
+      };
+      ctx.sql.exec(
+        "UPDATE league_review SET detail = ? WHERE id = ?",
+        JSON.stringify(detail),
+        rows[0]?.id,
+      );
+      decideReview(
+        ctx.sql,
+        captain,
+        s(NOW),
+        rows[0]?.id as string,
+        "apply",
+        undefined,
+        ctx.core,
+      );
+      expect(ctx.stats().every((r) => r.source === "league")).toBe(true);
+      expect(ctx.stats().length).toBeGreaterThan(20);
+      expect(ctx.review("sheet")[0]?.decision).toBe("apply");
+    });
+  });
+
   it("replaces an upload at once when the league's lines agree", async () => {
     await inServer(async (ctx) => {
       // The league's own lines for our side, written as an upload of a second game.

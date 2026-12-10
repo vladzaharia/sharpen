@@ -234,6 +234,48 @@ describe("weekly posts", () => {
     expect(sent("POST")).toHaveLength(0);
   });
 
+  it("shows no drop-in and no grouped session: a snapshot that carries them renders as it did", async () => {
+    // As stored before drop-ins: no kind on sessions or statuses.
+    const stored = snapshotOf(WEEK, fixtureSessions(), "w-old");
+    stored.sessions = stored.sessions.map(
+      ({ kind: _kind, ...rest }) => rest as Session,
+    );
+    feed.weeks.set(WEEK, stored);
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    calls.length = 0;
+    const [plain] = fixtureSessions(RINKS.filter((id) => id !== "kraken"));
+    if (!plain) throw new Error("fixture");
+    const extra: Session[] = [
+      {
+        ...plain,
+        ref: "d1",
+        kind: "drop-in",
+        name: "Novice",
+        spots: { left: 3, capacity: 20 },
+        goalies: { left: 1, capacity: 2 },
+      },
+      { ...plain, ref: "g1", startsAt: plain.startsAt + 60, group: "female" },
+      { ...plain, ref: "g2", kind: "drop-in", group: "youth" },
+    ];
+    const withExtras = snapshotOf(
+      WEEK,
+      [...fixtureSessions(), ...extra],
+      "w-extras",
+    );
+    withExtras.rinks.push({
+      id: "kraken",
+      kind: "drop-in",
+      fetchedAt: null,
+      stale: false,
+    });
+    feed.weeks.set(WEEK, withExtras);
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    expect(sent("PATCH")).toHaveLength(0);
+    expect(sent("POST")).toHaveLength(0);
+  });
+
   it("edits the arena once when a session with spots starts, with no feed change", async () => {
     const sessions = fixtureSessions().map((s) =>
       s.rinkId === "kraken" ? { ...s, spots: { left: 9, capacity: 34 } } : s,
