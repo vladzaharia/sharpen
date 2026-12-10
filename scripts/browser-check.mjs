@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { cleanServerName } from "../src/server-name.ts";
+import { signInPage } from "../src/web-routes.ts";
 import {
   assertToastClear,
   fixtureMedia,
@@ -73,13 +75,39 @@ try {
     );
     let equipment = { ...fixture.equipment };
     let enabledModules = [...fixture.enabledModules];
+    let sessionRunning = true;
     await page.route(`${origin}/api/dashboard**`, (route) =>
       route.fulfill({ json: { ...fixture, equipment, enabledModules } }),
+    );
+    // The menu reads whether Team management is on from the team overview.
+    await page.route(`${origin}/api/team/overview**`, (route) =>
+      enabledModules.includes("team")
+        ? route.fulfill({
+            json: { manager: true, players: true, games: true, teams: [] },
+          })
+        : route.fulfill({
+            status: 400,
+            json: { error: "Team management is off." },
+          }),
     );
     await page.route(`${origin}/api/action**`, async (route) => {
       const payload = route.request().postDataJSON();
       writes.push(payload);
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
+      // The first Sharpening turn-off meets a session in progress.
+      if (
+        payload.action === "module-state" &&
+        payload.module === "sharpening" &&
+        !payload.on &&
+        sessionRunning
+      ) {
+        sessionRunning = false;
+        await route.fulfill({
+          status: 400,
+          json: { error: "A session is in progress. Turn off after it ends." },
+        });
+        return;
+      }
       if (payload.action === "module-state")
         enabledModules = payload.on
           ? [...new Set([...enabledModules, payload.module])]
@@ -317,11 +345,63 @@ try {
     await screenshot("requests");
     await navigation("Settings");
     await page.locator('[name="slotMinutes"]').waitFor();
-    // Teams ships on: the switch turns it off after saying what stops.
-    const teamsOff = page.getByRole("button", {
-      name: "Turn off",
-      exact: true,
-    });
+    // Both modules ship on: each switch says what stops before it turns off.
+    const switchButton = (state, module) =>
+      page.getByRole("button", {
+        name: `Turn ${state} ${module}`,
+        exact: true,
+      });
+    const teamsOff = switchButton("off", "Team management");
+    const teamsOn = switchButton("on", "Team management");
+    const sharpeningOff = switchButton("off", "Sharpening");
+    const sharpeningOn = switchButton("on", "Sharpening");
+    async function flip(state, module) {
+      await switchButton(state, module).click();
+      const dialog = page.getByRole("dialog", {
+        name: `Turn ${state} ${module.toLowerCase()}?`,
+      });
+      const payload = await written(() =>
+        dialog
+          .getByRole("button", { name: `Turn ${state}`, exact: true })
+          .click(),
+      );
+      await page
+        .getByRole("status")
+        .filter({ hasText: `${module} turned ${state}.` })
+        .waitFor();
+      return payload;
+    }
+    // The menu as it stands: shown links checked, then a screenshot of it and of Settings.
+    async function modulesShot(label, shown, hidden) {
+      if (compact) await menu.click();
+      await page.getByRole("link", { name: "Settings", exact: true }).waitFor();
+      for (const link of shown)
+        assert.equal(
+          await page.getByRole("link", { name: link, exact: true }).count(),
+          1,
+          `${name}: ${link} missing with ${label}`,
+        );
+      for (const link of hidden)
+        assert.equal(
+          await page.getByRole("link", { name: link, exact: true }).count(),
+          0,
+          `${name}: ${link} shown with ${label}`,
+        );
+      await screenshot(`${label}-menu`);
+      if (compact)
+        await page
+          .getByRole("button", { name: "Close menu", exact: true })
+          .click();
+      await screenshot(`${label}-settings`, true);
+    }
+    const sharpeningLinks = [
+      "Scan",
+      "Sessions",
+      "Hollows",
+      "Requests",
+      "Labels",
+    ];
+    const teamLinks = ["Games", "Players", "Teams", "League"];
     await teamsOff.waitFor();
     await screenshot("settings", true);
     await teamsOff.click();
@@ -342,17 +422,87 @@ try {
       .getByRole("status")
       .filter({ hasText: "Team management turned off." })
       .waitFor();
-    const teamsOn = page.getByRole("button", { name: "Turn on", exact: true });
     await teamsOn.waitFor();
-    await teamsOn.click();
-    const onDialog = page.getByRole("dialog", {
-      name: "Turn on team management?",
-    });
-    const switchedOn = await written(() =>
-      onDialog.getByRole("button", { name: "Turn on", exact: true }).click(),
+    await modulesShot(
+      "team-off",
+      ["Overview", "People", ...sharpeningLinks],
+      teamLinks,
     );
-    assert.equal(switchedOn.on, true);
+    assert.equal(
+      await page.getByText("Captain role", { exact: true }).count(),
+      0,
+      `${name}: Captain role shown with Team management off`,
+    );
+    assert.equal(
+      await page.getByText("Alternate role", { exact: true }).count(),
+      0,
+      `${name}: Alternate role shown with Team management off`,
+    );
+    assert.equal((await flip("on", "Team management")).on, true);
     await teamsOff.waitFor();
+    // Sharpening is refused while a session runs, then turns off and leaves the nav.
+    await sharpeningOff.click();
+    const sharpeningDialog = page.getByRole("dialog", {
+      name: "Turn off sharpening?",
+    });
+    await sharpeningDialog
+      .getByText("Session posts, requests and DMs stop. Bookings stay.")
+      .waitFor();
+    const refusedOff = await written(() =>
+      sharpeningDialog
+        .getByRole("button", { name: "Turn off", exact: true })
+        .click(),
+    );
+    assert.equal(refusedOff.module, "sharpening");
+    await sharpeningDialog
+      .getByText("A session is in progress. Turn off after it ends.")
+      .waitFor();
+    await screenshot("sharpening-off-refused");
+    await written(() =>
+      sharpeningDialog
+        .getByRole("button", { name: "Turn off", exact: true })
+        .click(),
+    );
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Sharpening turned off." })
+      .waitFor();
+    await sharpeningOn.waitFor();
+    await modulesShot(
+      "sharpening-off",
+      ["Overview", "People", ...teamLinks],
+      sharpeningLinks,
+    );
+    // The Sharpening sections of Settings follow the module, as on Discord.
+    for (const title of [
+      "Bookings",
+      "Announcements",
+      "Ring defaults",
+      "Offers",
+      "Equipment pool",
+      "Sharpener role",
+      "Organizer role",
+    ])
+      assert.equal(
+        await page.getByText(title, { exact: true }).count(),
+        0,
+        `${name}: ${title} shown with Sharpening off`,
+      );
+    await flip("off", "Team management");
+    await modulesShot(
+      "both-off",
+      ["Overview"],
+      ["People", ...sharpeningLinks, ...teamLinks],
+    );
+    assert.equal((await flip("on", "Team management")).on, true);
+    assert.equal((await flip("on", "Sharpening")).on, true);
+    await sharpeningOff.waitFor();
+    for (const title of ["Bookings", "Ring defaults", "Equipment pool"])
+      assert.equal(
+        await page.getByText(title, { exact: true }).count(),
+        1,
+        `${name}: ${title} missing with Sharpening on`,
+      );
     await page.locator('[name="slotMinutes"]').fill("6");
     const zoneField = page.getByLabel("Time zone", { exact: true });
     await zoneField.fill("America/Toronto");
@@ -550,6 +700,87 @@ try {
           response.headers().location.startsWith("https://discord.com/"),
         );
       assert.ok(href.endsWith(target));
+    }
+    // A server named by the link goes through sign-in and is shown nowhere before it.
+    const server = "100000000000000555";
+    const requests = [];
+    page.on("request", (request) => requests.push(request.url()));
+    await page.goto(`${origin}/signin?guild=${server}`);
+    await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
+    for (const [entry, target] of [
+      ["Continue with Discord", "/profile"],
+      ["Apps", "/apps"],
+      ["Dashboard", "/dashboard"],
+    ])
+      assert.equal(
+        await page
+          .getByRole("link", { name: entry, exact: true })
+          .getAttribute("href"),
+        `/auth/discord?next=${encodeURIComponent(`${target}?guild=${server}`)}`,
+      );
+    assert.equal(await page.locator("main img").count(), 1);
+    assert.ok(!requests.some((url) => url.includes("guild-icons")));
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.screenshot({ path: `${output}/sign-in-server-${name}.png` });
+    await context.close();
+  }
+  // A signed link shows the server under the heading. The local preview stores no server, so the document is the one signInPage builds, served at the signed address.
+  const named = "100000000000000555";
+  const proof = "A".repeat(22);
+  const signed = `${origin}/signin?guild=${named}&sig=${proof}`;
+  const longName =
+    `${"Harbor".repeat(12)} Skate Club of the Western Shore`.slice(0, 100);
+  for (const [width, height] of [
+    [390, 844],
+    [820, 1180],
+    [1440, 900],
+  ]) {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await fixtureMedia(page);
+    page.on("pageerror", (error) => failures.push(error.message));
+    for (const [label, brand] of [
+      ["", { name: longName, icon: serverIcon }],
+      ["-no-icon", { name: "Harbor Skate Club", icon: null }],
+    ]) {
+      const body = await signInPage(
+        `/profile?guild=${named}&sig=${proof}`,
+        brand,
+      ).text();
+      await page.route(signed, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "text/html; charset=utf-8",
+          body,
+        }),
+      );
+      await page.goto(signed);
+      await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
+      assert.equal(
+        await page.locator(".entry-server span").textContent(),
+        cleanServerName(brand.name),
+      );
+      assert.equal(await page.locator(".entry-server [title]").count(), 0);
+      assert.equal(
+        await page.locator(".entry-server img").count(),
+        brand.icon ? 1 : 0,
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await page.screenshot({
+        path: `${output}/sign-in-server-named${label}-${width}.png`,
+      });
+      await page.unroute(signed);
     }
     await context.close();
   }

@@ -2056,7 +2056,7 @@ try {
     playersNav = true;
     teamsManager = true;
     leagueState = leagueStates.healthy;
-    // The menu groups by module: Team management before Sharpening, a heading naming each, none for the server's own.
+    // The menu groups by module: Teams before Sharpening, a heading naming each, none for the server's own.
     {
       await page.reload();
       await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
@@ -2083,7 +2083,7 @@ try {
         name: "Dashboard",
         exact: true,
       });
-      assert.deepEqual(await groupLinks(dashboard, "Team management"), [
+      assert.deepEqual(await groupLinks(dashboard, "Teams"), [
         "Games",
         "Players",
         "People",
@@ -2097,16 +2097,23 @@ try {
         "Requests",
         "Labels",
       ]);
+      // The Teams group holds a Teams page, so headings and links are read apart.
+      assert.deepEqual(
+        await dashboard.locator(".nav-heading").allTextContents(),
+        ["Teams", "Sharpening"],
+      );
       const order = await dashboard
         .locator(".nav-heading, a")
         .allTextContents();
-      assert.deepEqual(
-        order.filter((text) =>
-          ["Overview", "Team management", "Sharpening", "Settings"].includes(
-            text,
-          ),
-        ),
-        ["Overview", "Team management", "Sharpening", "Settings"],
+      assert.equal(order.at(0), "Overview");
+      assert.equal(order.at(1), "Teams");
+      assert.ok(order.indexOf("Settings") > order.indexOf("Labels"));
+      assert.equal(
+        await dashboard
+          .locator(".nav-heading")
+          .first()
+          .evaluate((node) => getComputedStyle(node).textTransform),
+        "uppercase",
       );
       assert.equal(await dashboard.locator(".nav-heading").count(), 2);
       assert.equal(
@@ -2122,7 +2129,7 @@ try {
       );
       await screenshot("navigation");
       await closeNavigation(nav);
-      // With Teams off the Team management group goes, heading and all.
+      // With Teams off the Teams group goes, heading and all.
       teamsOn = false;
       await page.goto(`${origin}/dashboard?guild=${guildId}`);
       await page
@@ -2138,7 +2145,10 @@ try {
         1,
       );
       await off.getByRole("group", { name: "Sharpening" }).waitFor();
-      assert.equal(await off.getByText("Team management").count(), 0);
+      assert.equal(
+        await off.getByRole("group", { name: "Teams", exact: true }).count(),
+        0,
+      );
       assert.equal(await off.getByRole("link", { name: "Games" }).count(), 0);
       await screenshot("navigation-teams-off");
       await closeNavigation(nav);

@@ -5,6 +5,7 @@ import { richMessage, webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message } from "../protocol";
+import { recountAll } from "./discipline";
 import { createAlert } from "./league/alerts";
 import { LEAGUE_ZONE } from "./league/sync";
 
@@ -317,6 +318,8 @@ function archive(core: Core, now: number) {
         row.league_ref,
         row.season_ref,
       );
+      // A suspension still owing carries to the next season's games (design 18.6 rule 8).
+      recountAll(sql, now);
       audit(sql, row, row.state, "archived", AUTO, now);
     });
   }

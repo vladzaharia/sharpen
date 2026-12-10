@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { TEAM_MANAGEMENT } from "../src/copy";
 import { operatorGroups } from "../web/navigation";
 
 const names = (groups: ReturnType<typeof operatorGroups>) =>
@@ -9,10 +10,10 @@ const names = (groups: ReturnType<typeof operatorGroups>) =>
 const on = { on: true, players: true, manager: true };
 
 describe("operator menu groups", () => {
-  it("lists Team management before Sharpening", () => {
+  it("lists Teams before Sharpening", () => {
     expect(names(operatorGroups({ scheduler: false, teams: on }))).toEqual([
       [null, ["Overview"]],
-      ["Team management", ["Games", "Players", "People", "Teams", "League"]],
+      ["Teams", ["Games", "Players", "People", "Teams", "League"]],
       ["Sharpening", ["Scan", "Sessions", "Hollows", "Requests", "Labels"]],
       [null, ["Settings"]],
     ]);
@@ -23,13 +24,10 @@ describe("operator menu groups", () => {
       scheduler: false,
       teams: { on: true, players: false, manager: false },
     });
-    expect(names(groups)[1]).toEqual([
-      "Team management",
-      ["Games", "People", "Teams"],
-    ]);
+    expect(names(groups)[1]).toEqual(["Teams", ["Games", "People", "Teams"]]);
   });
 
-  it("drops the whole Team management group while Teams is off", () => {
+  it("drops the whole Teams group while Teams is off", () => {
     const groups = operatorGroups({
       scheduler: false,
       teams: { on: false, players: false, manager: false },
@@ -42,6 +40,35 @@ describe("operator menu groups", () => {
     expect(names(groups)[1]).toEqual([
       "Sharpening",
       ["Scan", "Sessions", "Hollows", "Requests", "Labels", "People"],
+    ]);
+  });
+
+  it("drops Sharpening and keeps Teams under Team management while Sharpening is off", () => {
+    const groups = operatorGroups({
+      scheduler: false,
+      sharpening: false,
+      teams: on,
+    });
+    expect(names(groups)).toEqual([
+      [null, ["Overview"]],
+      [TEAM_MANAGEMENT, ["Games", "Players", "People", "Teams", "League"]],
+      [null, ["Settings"]],
+    ]);
+    expect(
+      groups.flatMap((group) => group.items).find((i) => i.label === "Teams")
+        ?.to,
+    ).toBe("/teams");
+  });
+
+  it("keeps Overview and Settings with both modules off", () => {
+    const groups = operatorGroups({
+      scheduler: false,
+      sharpening: false,
+      teams: { on: false, players: false, manager: false },
+    });
+    expect(names(groups)).toEqual([
+      [null, ["Overview"]],
+      [null, ["Settings"]],
     ]);
   });
 
