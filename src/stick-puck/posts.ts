@@ -132,6 +132,8 @@ export function arenaWeekOf(
   return {
     pack,
     rink,
+    kind: "stick-puck",
+    titled: false,
     monday,
     today: localDate(Math.floor(now / 1000), pack.timeZone),
     now,

@@ -236,6 +236,26 @@ export const IM_GOING = "I’m going";
 export const FULL = "Full";
 export const spotsLeft = (count: number) => `${counted(count, "spot")} left`;
 export const CONTINUED = "continued";
+export const KIND_NAMES = {
+  "stick-puck": "Stick and Puck",
+  "drop-in": "Drop in",
+} as const;
+export const GROUP_NAMES = {
+  "youth-family": "Youth and family",
+  female: "Female only",
+  named: "Named groups",
+  "45-plus": "45 and over",
+  "invite-only": "Invite only",
+  skills: "Skills classes",
+  youth: "Youth",
+} as const;
+export const noDropIn = (range: string) => `No drop in ${range}`;
+export const skaterSpotsLeft = (count: number) =>
+  `${counted(count, "skater spot")} left`;
+export const goalieSpotsLeft = (count: number) =>
+  `${counted(count, "goalie spot")} left`;
+export const SKATERS_FULL = "Skaters full";
+export const GOALIES_FULL = "Goalies full";
 export const ARENA_SITE = "Arena site";
 /** A time zone as people say it: "Pacific Time", never the IANA name. */
 export const timeZoneName = (timeZone: string) =>
