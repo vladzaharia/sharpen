@@ -18,12 +18,21 @@ jobs:
     permissions:
       contents: read
 
+  deploy-off:
+    if: github.event_name == 'push' && vars.DEPLOY_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: |
+          echo "Deploy is off: set the production secrets, then the DEPLOY_ENABLED variable" | tee -a "$GITHUB_STEP_SUMMARY"
+
   deploy:
     needs: checks
-    # A push deploys only after its checks pass. A manual run redeploys a commit that already passed them on main.
+    # A push deploys only after its checks pass, and only once DEPLOY_ENABLED is 'true'. A manual run redeploys a commit that already passed them on main.
     if: >-
       always() && github.repository == 'vladzaharia/sharpen' &&
-      (needs.checks.result == 'success' ||
+      ((github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true' && needs.checks.result == 'success') ||
        (github.event_name == 'workflow_dispatch' && needs.checks.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
