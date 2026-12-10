@@ -85,10 +85,14 @@ import {
   withdrawSurplus,
 } from "./core/offers";
 import {
+  auditRows,
   cleanSummary,
   DIRECTORY_ACTIONS,
+  findServer,
   finishGeneration,
   HEARTBEAT_MS,
+  listServers,
+  markRemoved,
   openGeneration,
   type PlatformSummary,
   recordOperatorAction,
@@ -753,6 +757,27 @@ export class Workshop extends DurableObject<Env> {
     if (!isSnowflake(entry.guildId) || !isSnowflake(entry.operatorId))
       throw new InputError("Choose a Discord server.");
     return recordOperatorAction(this.ctx.storage, entry, Date.now());
+  }
+  /** Directory side: the servers an operator lists. */
+  platformServers() {
+    this.directoryOnly();
+    return listServers(this.ctx.storage);
+  }
+  /** Directory side: one server, or null for an id the directory does not know. */
+  platformServer(guildId: string) {
+    this.directoryOnly();
+    return isSnowflake(guildId) ? findServer(this.ctx.storage, guildId) : null;
+  }
+  /** Directory side: the latest operator writes. */
+  platformAudit() {
+    this.directoryOnly();
+    return auditRows(this.ctx.storage);
+  }
+  /** Directory side: the bot has left this server. */
+  platformRemoved(guildId: string) {
+    this.directoryOnly();
+    if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
+    markRemoved(this.ctx.storage, guildId, Date.now());
   }
   /** The counts and flags this server reports. No member field. */
   private platformCounts(): PlatformSummary {
