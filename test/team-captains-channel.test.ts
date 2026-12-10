@@ -176,6 +176,8 @@ type World = {
   hidden: Set<string>;
   /** `parent:user`: the person cannot see that channel, so Discord refuses to add them. */
   cannotSee: Set<string>;
+  /** Channel types other than text, by id. */
+  kinds: Map<string, number>;
   made: number;
 };
 let world: World;
@@ -185,6 +187,7 @@ const discord = () => {
     otherServer: new Set([foreign]),
     hidden: new Set(),
     cannotSee: new Set(),
+    kinds: new Map(),
     made: 0,
   };
   calls.length = 0;
@@ -215,7 +218,7 @@ const discord = () => {
         guild_id: world.otherServer.has(channelId)
           ? "100000000000000998"
           : guildId,
-        type: 0,
+        type: world.kinds.get(channelId) ?? 0,
         permission_overwrites: world.hidden.has(channelId)
           ? [{ id: guildId, type: 0, allow: "0", deny: String(VIEW) }]
           : [],
@@ -424,7 +427,7 @@ describe("moving the thread", () => {
     // The old thread is told, with a link to the new one, and is not archived.
     const moved = sent(thread1);
     expect(moved).toHaveLength(1);
-    expect(moved[0]).toContain("Moved");
+    expect(moved[0]).toContain("Alerts moved");
     expect(moved[0]).toContain(
       `https://discord.com/channels/${guildId}/${thread2}`,
     );
@@ -449,7 +452,9 @@ describe("moving the thread", () => {
     expect(await threadRows()).toEqual([thread3]);
     expect(world.threads.get(thread3)?.parent).toBe(captainsB);
     expect(await members()).toEqual([kim, raj]);
-    expect(sent(thread2).filter((m) => m.includes("Moved"))).toHaveLength(1);
+    expect(
+      sent(thread2).filter((m) => m.includes("Alerts moved")),
+    ).toHaveLength(1);
     expect(sent(thread3).filter((m) => m.includes("Late out"))).toHaveLength(1);
   });
 
@@ -463,24 +468,51 @@ describe("moving the thread", () => {
     await alarm();
     expect(await threadRows()).toEqual([thread3]);
     expect(world.threads.get(thread3)?.parent).toBe(teamChannel);
-    expect(sent(thread2).filter((m) => m.includes("Moved"))).toHaveLength(1);
+    expect(
+      sent(thread2).filter((m) => m.includes("Alerts moved")),
+    ).toHaveLength(1);
     expect(await members()).toEqual([kim, raj]);
   });
 
-  it("keeps the thread and goes to DMs when the Captains channel is cleared and the team has no channel", async () => {
+  it("empties and forgets the thread when the Captains channel is cleared and the team has no channel", async () => {
     await seed({ channel: false });
     await setCaptains(captainsA);
-    await alertFor();
+    const first = await alertFor();
     discord();
     await dispatch();
+    expect(await members()).toEqual([kim, raj]);
+    // Raj loses Alternate as the Captains channel is cleared.
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'raj'",
+        JSON.stringify([role]),
+      ),
+    );
     await setCaptains("");
-    const second = await alertFor();
     calls.length = 0;
     await dispatch();
-    expect(path("/threads", "POST")).toEqual([]);
-    expect((await notices()).map((n) => n.id)).toContain(
+    expect(
+      path("/thread-members/", "DELETE")
+        .map((c) => c.path)
+        .sort(),
+    ).toEqual([
+      `/channels/${thread1}/thread-members/${kim}`,
+      `/channels/${thread1}/thread-members/${raj}`,
+    ]);
+    expect(await threadRows()).toEqual([]);
+    expect(await members()).toEqual([]);
+    // The alert that was waiting for the thread goes to the Captain by DM; Raj receives nothing.
+    const second = await alertFor();
+    await dispatch();
+    expect((await notices()).map((n) => n.id)).toEqual([
+      `ca:${first.id}:${kim}`,
       `ca:${second.id}:${kim}`,
-    );
+    ]);
+    await alarm();
+    expect(path("/threads", "POST")).toEqual([]);
+    expect(sent(thread1)).toEqual([]);
+    const wakes = await inServer((core) => alertWakes(core, nowSeconds()));
+    expect(wakes.filter((at) => at <= Date.now())).toEqual([]);
   });
 
   it("a duplicate tick makes one thread, also when two run together", async () => {
@@ -495,7 +527,9 @@ describe("moving the thread", () => {
     await dispatch();
     await alarm();
     expect(path(`/channels/${captainsA}/threads`, "POST")).toHaveLength(1);
-    expect(sent(thread1).filter((m) => m.includes("Moved"))).toHaveLength(1);
+    expect(
+      sent(thread1).filter((m) => m.includes("Alerts moved")),
+    ).toHaveLength(1);
   });
 
   it("a thread the bot cannot make is left where it is", async () => {
@@ -565,7 +599,9 @@ describe("a move that was cut short", () => {
       expect(sent(thread2).filter((m) => m.includes("Late out"))).toHaveLength(
         1,
       );
-      expect(sent(thread1).filter((m) => m.includes("Moved"))).toHaveLength(1);
+      expect(
+        sent(thread1).filter((m) => m.includes("Alerts moved")),
+      ).toHaveLength(1);
       if (step === "notice")
         expect((await postsOf("ca-alert"))[0]?.generation).toBe(
           before?.generation,
@@ -646,7 +682,13 @@ describe("who is in the thread", () => {
     expect(path("/thread-members/", "PUT").map((c) => c.path)).toEqual([
       `/channels/${thread2}/thread-members/${pat}`,
     ]);
-    expect(path("/thread-members/", "DELETE").map((c) => c.path)).toEqual([
+    // Raj leaves the new thread, and the old one the team left.
+    expect(
+      path("/thread-members/", "DELETE")
+        .map((c) => c.path)
+        .sort(),
+    ).toEqual([
+      `/channels/${thread1}/thread-members/${raj}`,
       `/channels/${thread2}/thread-members/${raj}`,
     ]);
   });
@@ -698,5 +740,243 @@ describe("who is in the thread", () => {
     await dispatch();
     expect(await members()).toEqual([kim, pat]);
     expect(await unadded()).toEqual(["Raj"]);
+  });
+});
+
+describe("when something goes wrong", () => {
+  const noLoop = async () => {
+    const wakes = await inServer((core) => alertWakes(core, nowSeconds()));
+    expect(wakes.filter((at) => at <= Date.now())).toEqual([]);
+  };
+  const refuse = (
+    match: (method: string, url: string) => boolean,
+    status: number,
+  ) => {
+    const base = outbound.getMockImplementation() as typeof fetch;
+    outbound.mockImplementation(async (url, init) => {
+      if (!match(init?.method ?? "GET", String(url))) return base(url, init);
+      calls.push({
+        method: init?.method ?? "GET",
+        path: String(url).replace("https://discord.com/api/v10", ""),
+        body: undefined,
+      });
+      return new Response("{}", { status });
+    });
+  };
+
+  it("drops a deleted team's thread and move, and the alarm does not spin", async () => {
+    await withThreadInTeamChannel();
+    await setCaptains(captainsA);
+    await inServer((core, sql) => {
+      core.storage.kv.put("ca-move:t1", {
+        from: teamChannel,
+        to: captainsA,
+        old: thread1,
+        step: "create",
+      });
+      core.storage.kv.put(`ca-skip:t1:${teamChannel}`, {
+        note: "channel",
+        at: 0,
+      });
+      core.storage.kv.put("ca-fail:t1", { n: 1, at: 0 });
+      sql.exec("UPDATE teams SET archived_at = 1 WHERE id = 't1'");
+    });
+    await noLoop();
+    await alarm();
+    expect(path("/threads", "POST")).toEqual([]);
+    await noLoop();
+  });
+
+  it("deleting a team drops its thread, move and retry state", async () => {
+    await withThreadInTeamChannel();
+    await inServer((core, sql) => {
+      core.storage.kv.put("ca-move:t1", { to: captainsA, step: "create" });
+      core.storage.kv.put(`ca-skip:t1:${teamChannel}`, {
+        note: "channel",
+        at: 0,
+      });
+      core.storage.kv.put("ca-fail:t1", { n: 1, at: 0 });
+      sql.exec("UPDATE games SET status = 'cancelled'");
+    });
+    await workshop().profileMutation(admin, {
+      requestId: crypto.randomUUID(),
+      action: "team-delete",
+      id: "t1",
+    });
+    expect(await kv("ca-move:t1")).toBeNull();
+    expect(await threadRows()).toEqual([]);
+    expect(await kv("ca-fail:t1")).toBeNull();
+    expect(await kv(`ca-skip:t1:${teamChannel}`)).toBeNull();
+    await noLoop();
+  });
+
+  it.each([400, 403, 404])(
+    "tries the next place in the same tick when the Captains channel refuses with %i",
+    async (status) => {
+      await seed();
+      await setCaptains(captainsA);
+      const { id } = await alertFor();
+      discord();
+      refuse(
+        (m, url) =>
+          m === "POST" && url.endsWith(`/channels/${captainsA}/threads`),
+        status,
+      );
+      await dispatch();
+      expect(path("/threads", "POST").map((c) => c.path)).toEqual([
+        `/channels/${captainsA}/threads`,
+        `/channels/${teamChannel}/threads`,
+      ]);
+      expect(await threadRows()).toEqual([thread1]);
+      expect((await postsOf("ca-alert"))[0]?.channel_id).toBe(thread1);
+      expect((await notices()).map((n) => n.id)).not.toContain(
+        `ca:${id}:${kim}`,
+      );
+      await noLoop();
+    },
+  );
+
+  it("makes no thread in a channel that is not a text channel", async () => {
+    await seed();
+    await alertFor();
+    discord();
+    world.kinds.set(teamChannel, 5);
+    await dispatch();
+    expect(path("/threads", "POST")).toEqual([]);
+    expect((await notices()).map((n) => n.user_id)).toEqual([kim, raj]);
+    expect(await note()).toBe("channel");
+  });
+
+  it("keeps posting in the old thread while adding members keeps failing", async () => {
+    await withThreadInTeamChannel();
+    await setCaptains(captainsA);
+    refuse(
+      (m, url) => m === "PUT" && url.includes(`/channels/${thread2}/`),
+      500,
+    );
+    await dispatch();
+    expect(await threadRows()).toEqual([thread1]);
+    expect(await kv("ca-move:t1")).toMatchObject({ step: "members" });
+    const second = await alertFor();
+    await dispatch();
+    await alarm();
+    expect(sent(thread1).filter((m) => m.includes("Late out"))).toHaveLength(1);
+    expect(
+      (await postsOf("ca-alert")).find((p) => p.id === `ca:${second.id}`)
+        ?.channel_id,
+    ).toBe(thread1);
+    expect(sent(thread2)).toEqual([]);
+    await noLoop();
+  });
+
+  it("removes people from the old thread who are no longer Captain or Alternate, for a week", async () => {
+    await withThreadInTeamChannel();
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'raj'",
+        JSON.stringify([role]),
+      ),
+    );
+    await setCaptains(captainsA);
+    await dispatch();
+    expect(await threadRows()).toEqual([thread2]);
+    expect(
+      path(`/channels/${thread1}/thread-members/`, "DELETE").map((c) => c.path),
+    ).toEqual([`/channels/${thread1}/thread-members/${raj}`]);
+    // Kim loses Captain later: she leaves both threads.
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'kim'",
+        JSON.stringify([role]),
+      ),
+    );
+    calls.length = 0;
+    await dispatch();
+    expect(
+      path("/thread-members/", "DELETE")
+        .map((c) => c.path)
+        .sort(),
+    ).toEqual([
+      `/channels/${thread1}/thread-members/${kim}`,
+      `/channels/${thread2}/thread-members/${kim}`,
+    ]);
+    expect(await kv(`ca-old:t1:${thread1}`)).toBeNull();
+  });
+
+  it("lets the old thread go after a week", async () => {
+    await withThreadInTeamChannel();
+    await setCaptains(captainsA);
+    await dispatch();
+    expect(await kv(`ca-old:t1:${thread1}`)).toMatchObject({
+      members: [kim, raj],
+    });
+    vi.setSystemTime(new Date(Date.now() + 8 * 24 * HOUR * 1000));
+    await dispatch();
+    expect(await kv(`ca-old:t1:${thread1}`)).toBeNull();
+  });
+
+  it("a slow thread request overtaken by a second tick leaves one live thread", async () => {
+    await withThreadInTeamChannel();
+    await setCaptains(captainsA);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let first = true;
+    const base = outbound.getMockImplementation() as typeof fetch;
+    outbound.mockImplementation(async (url, init) => {
+      if (
+        init?.method === "POST" &&
+        String(url).endsWith(`/channels/${captainsA}/threads`) &&
+        first
+      ) {
+        first = false;
+        await held;
+      }
+      return base(url, init);
+    });
+    const slow = dispatch();
+    await vi.waitFor(() => expect(first).toBe(false));
+    vi.setSystemTime(new Date(Date.now() + 5 * 60 * 1000));
+    await dispatch();
+    await alarm();
+    release();
+    await slow;
+    await dispatch();
+    await alarm();
+    const live = await threadRows();
+    expect(live).toHaveLength(1);
+    const spare = [thread2, thread3].find((t) => t !== live[0]) as string;
+    expect(path(`/channels/${spare}/thread-members/`, "PUT")).toEqual([]);
+    expect(sent(spare)).toEqual([]);
+    expect(
+      sent(thread1).filter((m) => m.includes("Alerts moved")),
+    ).toHaveLength(1);
+    expect(await kv("ca-spare:t1")).toMatchObject({ thread: spare });
+  });
+
+  it("moves nothing while the server is paused, and carries on after", async () => {
+    await withThreadInTeamChannel();
+    await setCaptains(captainsA);
+    await inServer((core) => core.storage.kv.put("suspended", Date.now()));
+    await alarm();
+    expect(path("/threads", "POST")).toEqual([]);
+    await inServer((core) => core.storage.kv.delete("suspended"));
+    await alarm();
+    expect(path("/threads", "POST").map((c) => c.path)).toEqual([
+      `/channels/${captainsA}/threads`,
+    ]);
+    expect(await threadRows()).toEqual([thread2]);
+  });
+
+  it("names who could not be added to managers only, also for a team without a channel", async () => {
+    await seed({ channel: false });
+    await setCaptains(captainsA);
+    await alertFor();
+    discord();
+    world.cannotSee.add(`${captainsA}:${raj}`);
+    await dispatch();
+    const link = (await workshop().teamLinks(admin)).links[0];
+    expect(link).toMatchObject({ channelId: null, unadded: ["Raj"] });
   });
 });

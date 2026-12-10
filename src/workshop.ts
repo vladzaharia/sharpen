@@ -233,7 +233,12 @@ import {
   validateSettings,
 } from "./settings";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
-import { caThreadNote, caUnadded, checkThreadAgain } from "./team/alerts";
+import {
+  caThreadNote,
+  caUnadded,
+  checkThreadAgain,
+  forgetTeamThreads,
+} from "./team/alerts";
 import { opponentLogoPath } from "./team/card";
 import {
   applyDisciplineAction,
@@ -1012,9 +1017,10 @@ export class Workshop extends DurableObject<Env> {
   async teamLinks(actor: Actor) {
     this.teamReader(actor);
     const settings = this.settings();
+    const access = computeAccess(actor, settings, this.sharpeningOn());
     const result = teamLinks(
       this.ctx.storage.sql,
-      computeAccess(actor, settings, this.sharpeningOn()),
+      access,
       settings,
       this.modules,
     );
@@ -1026,7 +1032,8 @@ export class Workshop extends DurableObject<Env> {
       links: result.links.map((link) => ({
         ...link,
         thread: on ? (caThreadNote(core, link.id) ?? null) : null,
-        unadded: on ? caUnadded(core, link.id) : [],
+        // Names of Captains and Alternates are for managers only.
+        unadded: on && access.manager ? caUnadded(core, link.id) : [],
       })),
     };
   }
@@ -1745,9 +1752,10 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.revokeLabel(String(payload.code));
       else if (payload.action === "team-save")
         extra = { teamId: this.profiles.saveTeam(payload) };
-      else if (payload.action === "team-delete")
+      else if (payload.action === "team-delete") {
         this.profiles.deleteTeam(String(payload.id));
-      else if (
+        forgetTeamThreads(this.ctx.storage, String(payload.id));
+      } else if (
         payload.action === "team-rank-set" ||
         payload.action === "team-rank-clear"
       ) {

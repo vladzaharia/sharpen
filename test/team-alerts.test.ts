@@ -212,6 +212,7 @@ const discord = (next: Behaviour = {}) => {
     if (method === "GET" && target === `/channels/${channel}`)
       return Response.json({
         guild_id: behaviour.channelGuild ?? guildId,
+        type: 0,
         permission_overwrites: [],
       });
     if (method === "GET" && target === `/channels/${thread}`)
@@ -756,7 +757,11 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel}`)
-        return Response.json({ guild_id: guildId, permission_overwrites: [] });
+        return Response.json({
+          guild_id: guildId,
+          type: 0,
+          permission_overwrites: [],
+        });
       if (target === `/channels/${thread}`)
         return Response.json({
           id: thread,
@@ -874,7 +879,11 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel2}`)
-        return Response.json({ guild_id: guildId, permission_overwrites: [] });
+        return Response.json({
+          guild_id: guildId,
+          type: 0,
+          permission_overwrites: [],
+        });
       if (target === `/channels/${channel2}/threads`)
         return Response.json({ id: thread2 });
       return new Response(null, { status: 204 });
@@ -906,7 +915,11 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel}`)
-        return Response.json({ guild_id: guildId, permission_overwrites: [] });
+        return Response.json({
+          guild_id: guildId,
+          type: 0,
+          permission_overwrites: [],
+        });
       if (target.endsWith("/threads/active"))
         return Response.json({ threads: [] });
       if (target === `/channels/${channel}/threads`)
@@ -1002,7 +1015,11 @@ describe("the Captains thread", () => {
       if (target.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(NEEDED) }]);
       if (target === `/channels/${channel}`)
-        return Response.json({ guild_id: guildId, permission_overwrites: [] });
+        return Response.json({
+          guild_id: guildId,
+          type: 0,
+          permission_overwrites: [],
+        });
       if (target.endsWith("/threads/active"))
         return Response.json({ threads: [] });
       if (target === `/channels/${channel}/threads`)

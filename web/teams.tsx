@@ -462,6 +462,12 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                                   ? `${CANT_ADD} ${unaddedNames(link)}`
                                   : problem}
                               </Badge>
+                              {problem !== CANT_ADD &&
+                                link.unadded.length > 0 && (
+                                  <Badge tone="warning">
+                                    {`${CANT_ADD} ${unaddedNames(link)}`}
+                                  </Badge>
+                                )}
                               {problem === "Can't post" && data.manager && (
                                 <Button
                                   disabled={busy}
@@ -476,7 +482,9 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                                 </Button>
                               )}
                               {(problem === NO_THREAD ||
-                                problem === CANT_ADD) &&
+                                problem === CANT_ADD ||
+                                (problem !== "Can't post" &&
+                                  link.unadded.length > 0)) &&
                                 data.manager && (
                                   <>
                                     {problem === NO_THREAD &&
