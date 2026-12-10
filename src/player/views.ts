@@ -1,3 +1,4 @@
+import type { OwnDiscipline } from "../team/discipline-own";
 import type { PlayerKind, SkaterPosition } from "../team/positions";
 import type { WhosIn } from "../team/whos-in";
 
@@ -419,6 +420,8 @@ export type PlayerMe = GameDayFlag & {
     subPositions: string[];
     reminders: string;
   };
+  /** My own discipline; null when there is nothing to show or the Team module is off. Never anyone else's. */
+  discipline?: OwnDiscipline | null;
   /** My next scheduled game, or null. */
   nextGame?: PlayerGameRow | null;
   timeZone?: string;
