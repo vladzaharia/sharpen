@@ -102,6 +102,18 @@ export function stickPuckWake(core: Core): number[] {
     if (at - HOUR > now) times.push(at - HOUR);
     if (at > now) times.push(at);
   }
+  // The current week is pulled as soon as the area and a channel are set, so the settings can offer its names.
+  const [current = ""] = weekStarts(now, pack);
+  if (
+    !core.storage.sql
+      .exec(
+        "SELECT 1 FROM sp_weeks WHERE pack_id = ? AND week_start = ?",
+        pack.id,
+        current,
+      )
+      .toArray().length
+  )
+    times.push(now);
   for (const monday of dueWeeks(now, s, pack, zone)) {
     const sql = core.storage.sql;
     // Each kind with a channel and a rink listing it has a row per arena once posted.
