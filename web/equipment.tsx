@@ -1,10 +1,13 @@
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { CYCLES, cyclesLeft } from "../src/copy";
+import { ringStatus } from "../src/ring-status";
 import type { Dashboard } from "./client";
 import { DashboardContent } from "./dashboard";
+import { hollows as hollowsPage, requests as requestsPage } from "./navigation";
+import { RowMenu, RowMenuItem } from "./row-menu";
+import { plural } from "./team-badges";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -17,11 +20,11 @@ import {
   Notice,
   PageHeading,
   Panel,
+  SelectField,
   STATUS,
   type Status,
   StatusBadge,
   Table,
-  type Tone,
   toast,
   when,
 } from "./ui";
@@ -39,14 +42,7 @@ function remaining(ring: Ring) {
 
 /** Only a ring that needs attention has a status; a healthy ring has none. */
 function lifeStatus(ring: Ring, lowPercent: number): Status | undefined {
-  const left = remaining(ring);
-  const capacity = ring.cycle_capacity ?? 320;
-  if (!left) return "empty";
-  return (left / capacity) * 100 <= lowPercent ? "low" : undefined;
-}
-
-function lifeTone(status?: Status): Tone {
-  return status ? STATUS[status].tone : "neutral";
+  return ringStatus(remaining(ring), ring.cycle_capacity ?? 320, lowPercent);
 }
 
 const ACTION_TITLES = {
@@ -118,7 +114,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
   }
   return (
     <>
-      <PageHeading title="Hollows">
+      <PageHeading title={hollowsPage.label}>
         <Button
           data-tour="hollows-availability"
           onClick={() => choose({ kind: "availability" })}
@@ -135,18 +131,20 @@ function HollowInventory({ data }: { data: Dashboard }) {
         </Button>
       </PageHeading>
       {!owned.length && (
-        <Empty
-          action={
-            <Button
-              data-tour="hollows-start"
-              onClick={() => choose({ kind: "availability" })}
-            >
-              Manage availability
-            </Button>
-          }
-        >
-          No active rings.
-        </Empty>
+        <Panel>
+          <Empty
+            action={
+              <Button
+                data-tour="hollows-start"
+                onClick={() => choose({ kind: "availability" })}
+              >
+                Manage availability
+              </Button>
+            }
+          >
+            No active rings.
+          </Empty>
+        </Panel>
       )}
       {owned.length > 0 && (
         <Panel>
@@ -163,6 +161,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
                 >
                   <strong className="ring-name">
                     <HollowValue id={ring.id} catalog={data.hollows} />
+                    {status && <StatusBadge status={status} />}
                   </strong>
                   <div className="ring-life">
                     <meter
@@ -178,28 +177,38 @@ function HollowInventory({ data }: { data: Dashboard }) {
                         {left} / {capacity} {CYCLES}
                       </strong>{" "}
                       <span className="muted">
-                        ≈{Math.floor(left / (data.settings.cyclesPerBlade * 2))}{" "}
-                        pairs
+                        ≈
+                        {plural(
+                          Math.floor(left / (data.settings.cyclesPerBlade * 2)),
+                          "pair",
+                        )}
                       </span>
                     </span>
                   </div>
                   <Guide ring={ring} />
-                  <span className="ring-status">
-                    {status && <StatusBadge status={status} />}
-                  </span>
                   <div className="actions ring-actions">
-                    <Button
-                      variant={status === "empty" ? "primary" : "secondary"}
-                      onClick={() => choose({ kind: "replace", ring })}
-                    >
-                      Replace ring
-                    </Button>
-                    <Button
-                      variant={status === "empty" ? "secondary" : "quiet"}
-                      onClick={() => choose({ kind: "remaining", ring })}
-                    >
-                      Set remaining
-                    </Button>
+                    {status === "empty" && (
+                      <Button
+                        variant="primary"
+                        onClick={() => choose({ kind: "replace", ring })}
+                      >
+                        Replace ring
+                      </Button>
+                    )}
+                    <RowMenu label={`${ring.label} actions`}>
+                      {status !== "empty" && (
+                        <RowMenuItem
+                          onClick={() => choose({ kind: "replace", ring })}
+                        >
+                          Replace ring
+                        </RowMenuItem>
+                      )}
+                      <RowMenuItem
+                        onClick={() => choose({ kind: "remaining", ring })}
+                      >
+                        Set remaining
+                      </RowMenuItem>
+                    </RowMenu>
                   </div>
                 </li>
               );
@@ -240,26 +249,20 @@ function HollowInventory({ data }: { data: Dashboard }) {
           title={ACTION_TITLES.replace}
           confirm="Replace ring"
           onConfirm={() => void replace(action.ring)}
-          onClose={choose}
+          onClose={() => choose()}
           busy={write.isPending}
           error={write.error}
         >
           <div className="record">
             <HollowValue id={action.ring.id} catalog={data.hollows} />
-            <Badge
-              tone={lifeTone(
-                lifeStatus(action.ring, data.settings.lowRingPercent),
-              )}
-            >
-              {cyclesLeft(remaining(action.ring))}
-            </Badge>
+            <span className="muted">{cyclesLeft(remaining(action.ring))}</span>
           </div>
         </ConfirmDialog>
       )}
       {action && action.kind !== "replace" && (
         <Modal
           title={ACTION_TITLES[action.kind]}
-          onClose={choose}
+          onClose={() => choose()}
           busy={write.isPending}
           wide={action.kind === "availability"}
           footer={
@@ -357,13 +360,9 @@ function HollowInventory({ data }: { data: Dashboard }) {
               <>
                 <div className="record">
                   <HollowValue id={action.ring.id} catalog={data.hollows} />
-                  <Badge
-                    tone={lifeTone(
-                      lifeStatus(action.ring, data.settings.lowRingPercent),
-                    )}
-                  >
+                  <span className="muted">
                     {cyclesLeft(remaining(action.ring))}
-                  </Badge>
+                  </span>
                 </div>
                 <NumberField
                   name="remaining"
@@ -427,6 +426,14 @@ export function Requests() {
 function RequestList({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const resolve = useWrite(guild, data.csrf);
+  const [picked, setHollow] = useState("");
+  const asked = data.hollows.filter((ring) =>
+    data.requests.some((request) => request.hollow_id === ring.id),
+  );
+  const hollow = asked.some((ring) => ring.id === picked) ? picked : "";
+  const shown = data.requests.filter(
+    (request) => !hollow || request.hollow_id === hollow,
+  );
   const settle =
     (request: (typeof data.requests)[number], outcome: string) => () => {
       void resolve
@@ -450,57 +457,80 @@ function RequestList({ data }: { data: Dashboard }) {
     (resolve.variables as { hollow?: string })?.hollow === request.hollow_id;
   return (
     <>
-      <PageHeading title="Hollow requests" />
-      {data.requests.length > 0 && (
-        <div className="actions">
-          {data.hollows.map((ring) => {
-            const count = data.requests.filter(
-              (request) => request.hollow_id === ring.id,
-            ).length;
-            return count ? (
-              <Badge key={ring.id}>
-                <HollowValue id={ring.id} catalog={data.hollows} /> · {count}{" "}
-                {count === 1 ? "request" : "requests"}
-              </Badge>
-            ) : null;
-          })}
+      <PageHeading title={requestsPage.label} />
+      {asked.length > 1 && (
+        <div className="equipment-filters">
+          <SelectField
+            label="Hollow"
+            value={hollow}
+            onValueChange={setHollow}
+            empty="All hollows"
+            options={asked.map((ring) => ({
+              value: ring.id,
+              label: ring.label,
+              content: <HollowValue id={ring.id} catalog={data.hollows} />,
+            }))}
+            renderValue={(value) =>
+              value ? (
+                <HollowValue id={value} catalog={data.hollows} />
+              ) : (
+                <span>All hollows</span>
+              )
+            }
+          />
         </div>
       )}
       <Panel data-tour="requests-list">
-        <Table
-          label="Hollow requests"
-          headers={["Hollow", "Player", "Note", "Actions"]}
-          empty="No hollow requests."
-          rows={data.requests.map((request) => ({
-            key: `${request.user_id}:${request.hollow_id}`,
-            cells: [
-              <span key="hollow" className="actions">
-                <HollowValue id={request.hollow_id} catalog={data.hollows} />
-                {Boolean(
-                  data.hollows.find((ring) => ring.id === request.hollow_id)
-                    ?.enabled,
-                ) && <Badge tone="success">Available</Badge>}
-              </span>,
-              request.name,
-              request.note || "—",
-              <div key="actions" className="actions">
-                <Button
-                  disabled={settling(request)}
-                  onClick={settle(request, "resolved")}
-                >
-                  Resolve
-                </Button>
-                <Button
-                  variant="quiet"
-                  disabled={settling(request)}
-                  onClick={settle(request, "dismissed")}
-                >
-                  Dismiss
-                </Button>
-              </div>,
-            ],
-          }))}
-        />
+        {shown.length === 0 ? (
+          <Empty
+            action={
+              hollow && (
+                <Button onClick={() => setHollow("")}>Show all hollows</Button>
+              )
+            }
+          >
+            {hollow ? "No requests for this hollow." : "No requests."}
+          </Empty>
+        ) : (
+          <ul className="record-list request-list" aria-label="Requests">
+            {shown.map((request) => (
+              <li
+                key={`${request.user_id}:${request.hollow_id}`}
+                className="request-row"
+              >
+                <span className="request-hollow">
+                  <HollowValue id={request.hollow_id} catalog={data.hollows} />
+                </span>
+                <span className="request-who">
+                  <strong>{request.name}</strong>
+                  {request.note && (
+                    <span className="muted">{request.note}</span>
+                  )}
+                  {data.hollows.some(
+                    (ring) => ring.id === request.hollow_id && ring.enabled,
+                  ) && <span className="muted">Available now</span>}
+                </span>
+                <div className="actions request-actions">
+                  <Button
+                    variant="primary"
+                    disabled={settling(request)}
+                    onClick={settle(request, "resolved")}
+                  >
+                    Resolve
+                  </Button>
+                  <RowMenu label={`${request.name} request actions`}>
+                    <RowMenuItem
+                      disabled={settling(request)}
+                      onClick={settle(request, "dismissed")}
+                    >
+                      Dismiss
+                    </RowMenuItem>
+                  </RowMenu>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </Panel>
     </>
   );
