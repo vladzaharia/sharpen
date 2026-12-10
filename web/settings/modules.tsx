@@ -39,7 +39,7 @@ export function ModuleSwitches({ data }: { data: ManagerSettings }) {
   };
   return (
     <>
-      <div className="record-list panel-grid-row">
+      <div className="record-list settings-switches">
         {status.broken && canSwitch && (
           <Notice tone="error">{TEAMS_UNAVAILABLE_NOTICE}</Notice>
         )}
@@ -50,6 +50,7 @@ export function ModuleSwitches({ data }: { data: ManagerSettings }) {
             <div className="record" key={module.id}>
               <div className="record-label">
                 <strong>{module.name}</strong>
+                {!moduleIsOn && <span>{MODULE_ON_EFFECT[module.id]}</span>}
               </div>
               <Button
                 variant={moduleIsOn ? "secondary" : "primary"}
