@@ -410,14 +410,20 @@ function GamedayRedirect({
     if (redirected.current) return;
     redirected.current = true;
     const scoped = scopedSearch(search, guild);
-    if (gameId)
-      void navigate({
-        to: "/apps/gameday/$gameId",
-        params: { gameId },
-        search: scoped,
-        replace: true,
-      });
-    else void navigate({ to: "/apps/gameday", search: scoped, replace: true });
+    const home = () =>
+      void navigate({ to: "/apps/gameday", search: scoped, replace: true });
+    if (!gameId) return home();
+    // An old link names a game of any team; Game Day opens it only when it is the person's own.
+    get("/api/gameday/game", { guild, values: { id: gameId } }).then(
+      () =>
+        void navigate({
+          to: "/apps/gameday/$gameId",
+          params: { gameId },
+          search: scoped,
+          replace: true,
+        }),
+      home,
+    );
   }, [guild, gameId, navigate, search]);
   return <Pending />;
 }

@@ -320,9 +320,11 @@ export async function profileRoute(
       const off = await workshop.teamRefusal();
       if (off) throw new InputError(off);
       // Captains and Alternates work in Discord and Game Day; these reads are the dashboard's, for managers and administrators.
-      // A team's discipline has no Discord or Game Day screen yet, and `me` is a player's own, so both stay open to their holders.
+      // `me` is a player's own, and discipline has no Discord or Game Day screen yet; `league` and `season` refuse non-managers inside.
+      // The overview is the navigation's own read, so a Sharpener gets it too (and no Teams pages from it).
       if (
         !DASHBOARD_FREE.includes(url.pathname) &&
+        !(operator && url.pathname === "/api/team/overview") &&
         !(await workshop.accessTiers(auth.actor)).manager
       )
         return jsonError("Only a manager can see this.", 403);
@@ -502,15 +504,11 @@ export async function profileRoute(
         server: auth.actor.server,
       });
     }
-    // Managers own team links, so the Teams page opens for them without the operator role.
-    if (
-      !operator &&
-      !(
-        url.pathname === "/api/teams" &&
-        (await workshop.accessTiers(auth.actor)).manager
-      )
-    )
-      return jsonError("Operator access required.", 403);
+    // Team setup is manager and administrator work: a Sharpener who is not a manager has no Teams page.
+    if (url.pathname === "/api/teams") {
+      if (!(await workshop.accessTiers(auth.actor)).manager)
+        return jsonError("Only a manager can see this.", 403);
+    } else if (!operator) return jsonError("Operator access required.", 403);
     if (url.pathname === "/api/event-roster")
       return Response.json(
         await workshop.eventRoster(
@@ -745,7 +743,10 @@ export async function profileRoute(
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/profile-action") {
-    const linking = /^team-(link|suggestion|logo)/.test(String(payload.action));
+    // Managers own team setup and links, so they need no operator role for them.
+    const linking = /^team-(link|suggestion|logo|save|delete)/.test(
+      String(payload.action),
+    );
     if (
       !operator &&
       !(linking && (await workshop.accessTiers(auth.actor)).manager) &&

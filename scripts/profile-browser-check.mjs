@@ -1097,6 +1097,11 @@ try {
                 status: 400,
                 json: { error: "Teams are off." },
               });
+      if (
+        u.pathname === "/api/gameday/game" &&
+        u.searchParams.get("id") === "g-next"
+      )
+        return route.fulfill({ json: {} });
       if (u.pathname.startsWith("/api/gameday/"))
         return route.fulfill({
           status: 403,
@@ -3292,6 +3297,7 @@ try {
     // A dashboard address opens Game Day: the same game when it names one, else the home.
     for (const [path, landed] of [
       ["/games/g-next", "/apps/gameday/g-next"],
+      ["/games/g-cancelled", "/apps/gameday"],
       ["/games", "/apps/gameday"],
       ["/players", "/apps/gameday"],
       [`/teams/${team.id}`, "/apps/gameday"],

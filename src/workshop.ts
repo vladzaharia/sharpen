@@ -15,6 +15,7 @@ import {
   counted,
   cycles as cyclesCount,
   EDITOR_REFUSED,
+  GAME_DAY,
   HOLLOW_CHANGE_DETAIL,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_ORDER,
@@ -433,8 +434,8 @@ const EQUIPMENT_CONTROLS: MessageRows = [
     ],
   },
 ];
-/** `manager`: only a manager is sent to the league page; a Captain or Alternate is sent to Game Day. */
-export function errorControls(customId = "", manager = false): MessageRows {
+/** `manager`: only a manager is sent to the league page; anyone else to Game Day. Unknown (no actor): the generic profile control. */
+export function errorControls(customId = "", manager?: boolean): MessageRows {
   const button = (label: string, custom_id: string) => ({
     type: 2 as const,
     style: 2 as const,
@@ -452,12 +453,12 @@ export function errorControls(customId = "", manager = false): MessageRows {
     )?.[1];
   const components = session
     ? [button("View session", `sharpen:view:${session}`)]
-    : /^tm:alert:/.test(customId)
+    : /^tm:alert:/.test(customId) && manager !== undefined
       ? [
           {
             type: 2 as const,
             style: 5 as const,
-            label: manager ? "Open league" : "Open Game Day",
+            label: manager ? "Open league" : GAME_DAY,
             url: webUrl(manager ? "/league" : "/apps/gameday"),
           },
         ]
@@ -1624,6 +1625,7 @@ export class Workshop extends DurableObject<Env> {
     // Sync Now needs the day's league counts, read before the transaction; a replay never asks.
     const feedStatus =
       action === "sync-now" &&
+      computeAccess(actor, this.settings(), this.sharpeningOn()).manager &&
       this.ctx.storage.sql
         .exec("SELECT 1 FROM mutations WHERE id = ?", key)
         .toArray().length === 0
@@ -1793,8 +1795,9 @@ export class Workshop extends DurableObject<Env> {
       if (
         id !== actor.id ||
         (String(payload.action).startsWith("team-") &&
-          !String(payload.action).startsWith("team-link") &&
-          !String(payload.action).startsWith("team-suggestion")) ||
+          !/^team-(link|suggestion|save|delete)/.test(
+            String(payload.action),
+          )) ||
         String(payload.action).startsWith("label-") ||
         payload.action === "profile-sharpen" ||
         payload.action === "sync-members"
@@ -1814,6 +1817,12 @@ export class Workshop extends DurableObject<Env> {
           teamId?: string;
         };
       this.writeRefusal(payload.action);
+      // Team setup is manager and administrator work, not a Sharpener's.
+      if (
+        (payload.action === "team-save" || payload.action === "team-delete") &&
+        !computeAccess(actor, this.settings(), this.sharpeningOn()).manager
+      )
+        throw new InputError("Only a manager can do this.");
       let extra: {
         batchId?: string;
         teamId?: string;
@@ -3301,7 +3310,7 @@ export class Workshop extends DurableObject<Env> {
       if (checks.some(([, id]) => !isSnowflake(id)))
         return privateReply(
           "Choose a text channel in this server.",
-          errorControls(interaction.data?.custom_id),
+          this.errorControlsFor(interaction.data?.custom_id, actor),
         );
       this.ctx.storage.sql.exec(
         "INSERT OR IGNORE INTO replies (id,application_id,token,response,expires_at,next_attempt) VALUES (?,?,?,?,?,?)",
@@ -3364,7 +3373,7 @@ export class Workshop extends DurableObject<Env> {
       if (!(error instanceof InputError)) throw error;
       response = privateReply(
         error.discord ?? error.message,
-        this.errorControlsFor(custom),
+        this.errorControlsFor(custom, actor),
       );
     }
     await this.schedule();
@@ -3529,7 +3538,7 @@ export class Workshop extends DurableObject<Env> {
             ? result.data
             : privateReply(
                 "Couldn’t complete that",
-                errorControls(interaction.data?.custom_id),
+                this.errorControlsFor(interaction.data?.custom_id, actor),
                 "Try again",
               ).data;
         this.queue(interaction, answer);
@@ -3539,7 +3548,7 @@ export class Workshop extends DurableObject<Env> {
       if (!(error instanceof InputError)) throw error;
       message = privateReply(
         error.discord ?? error.message,
-        this.errorControlsFor(interaction.data?.custom_id),
+        this.errorControlsFor(interaction.data?.custom_id, actor),
       ).data;
     }
     // The interaction token keeps its original lifetime.
@@ -7014,7 +7023,7 @@ export class Workshop extends DurableObject<Env> {
     await this.schedule();
   }
   // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
-  private errorControlsFor(custom = ""): MessageRows {
+  private errorControlsFor(custom = "", actor?: Actor): MessageRows {
     const pending =
       /^sharpen:(?:finish-(?:confirm|back|cancel)|(?:confirm|revise)-hollow):(\d{17,20})$/.exec(
         custom,
@@ -7022,10 +7031,9 @@ export class Workshop extends DurableObject<Env> {
     if (!pending)
       return errorControls(
         custom,
-        Boolean(
-          actor &&
-            computeAccess(actor, this.settings(), this.sharpeningOn()).manager,
-        ),
+        actor
+          ? computeAccess(actor, this.settings(), this.sharpeningOn()).manager
+          : undefined,
       );
     const table = custom.includes("finish-")
       ? "pending_completions"

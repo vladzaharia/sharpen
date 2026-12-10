@@ -10,6 +10,7 @@ import {
   counted,
   GAME_ADDED,
   GAME_CANCEL_TELLS,
+  GAME_DAY,
   GAME_SAVED,
   resultAction,
   WRITE_REFUSAL,
@@ -1238,7 +1239,7 @@ function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
               {
                 type: 2,
                 style: 5,
-                label: "Open game",
+                label: GAME_DAY,
                 url: webUrl(`/apps/gameday/${game.id}`),
               },
             ],

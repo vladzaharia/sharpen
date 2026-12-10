@@ -1,3 +1,4 @@
+import { GAME_DAY } from "../../copy";
 import { richMessage, webUrl } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
@@ -54,7 +55,7 @@ function syncReply(context: TeamContext, teamId: string): object {
           : {
               type: 2,
               style: 5,
-              label: "Game day",
+              label: GAME_DAY,
               url: webUrl("/apps/gameday"),
             },
       ],
