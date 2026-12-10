@@ -1848,7 +1848,7 @@ export class Workshop extends DurableObject<Env> {
     );
     if (off)
       throw new InputError(
-        off === "team" ? (this.teamOff() ?? `${TEAMS_OFF}.`) : SHARPENING_OFF,
+        off === "team" ? (this.teamOff() ?? `${TEAMS_OFF}.`) : MODULE_OFF[off],
       );
   }
   private settings(): Settings {
@@ -2884,7 +2884,7 @@ export class Workshop extends DurableObject<Env> {
           modulesOf(this.ctx.storage),
           interactionAction(interaction),
         );
-        if (off) return reply(off === "team" ? TEAMS_OFF : SHARPENING_OFF);
+        if (off) return reply(MODULE_OFF[off]);
         const owner = this.moduleFor(interaction);
         if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
         const reserving = this.dmReserve(interaction, actor, guildId);

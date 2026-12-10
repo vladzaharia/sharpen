@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { setModule } from "../src/core/module-registry";
 import type { Message, ModalComponent } from "../src/protocol";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
@@ -188,6 +189,18 @@ describe("the Stick and Puck settings section", () => {
       expect(refused.type).not.toBe(7);
       expect(await stored()).toMatchObject({ area: null, channelId: null });
     }
+  });
+
+  it("still opens and saves while the module is off", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      setModule(state.storage, "stick-puck", false, "test", 0),
+    );
+    const card = await handled(press("sharpen:settings:stick-puck"));
+    expect(card.type).toBe(7);
+    expect(words(card)).toContain("Area · Missing");
+    const saved = await handled(submit());
+    expect(saved.type).toBe(7);
+    expect(await stored()).toMatchObject({ area: "seattle" });
   });
 
   it("saves once when Discord delivers a submit twice", async () => {

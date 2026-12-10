@@ -24,7 +24,14 @@ import {
   type WeekSnapshot,
 } from "../src/stick-puck/types";
 import { expectRich } from "./discord-expect";
-import { admin, interaction, nextId, workshop } from "./helpers";
+import {
+  admin,
+  failure,
+  guildId,
+  interaction,
+  nextId,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import { arenaWeek } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
@@ -625,6 +632,20 @@ describe("going end to end", () => {
     const again = await handled(press(PICK("kraken"), THEO, [a, b], fresh));
     expect(again).toEqual(first);
     expect(await rows(THEO)).toEqual([{ session_key: a, user_id: THEO }]);
+  });
+
+  it("names Stick and Puck when it is the only module off and an unlisted web write is refused", async () => {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      setModule(state.storage, "stick-puck", false, "test", 0),
+    );
+    expect(
+      await failure((instance) =>
+        instance.mutate(admin, guildId, {
+          requestId: crypto.randomUUID(),
+          action: "not-a-listed-action",
+        }),
+      ),
+    ).toContain("Stick and Puck is off");
   });
 
   it("prunes stored replies while no area or channel is set", async () => {
