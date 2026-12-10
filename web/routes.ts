@@ -5,3 +5,15 @@ export const routePaths = {
 } as const;
 
 export const labelScanCaseSensitive = false;
+
+/** The Player app's pages, all under one path. */
+export const playerPaths = {
+  home: "/apps/player",
+  schedule: "/apps/player/schedule",
+  games: "/apps/player/games",
+  game: "/apps/player/games/$gameId",
+  sharpening: "/apps/player/sharpening",
+  profile: "/apps/player/profile",
+  person: "/apps/player/players/$personId",
+  settings: "/apps/player/settings",
+} as const;
