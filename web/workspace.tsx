@@ -56,6 +56,7 @@ import {
 } from "./client";
 import {
   games,
+  hasDashboardShell,
   isCurrent,
   type NavGroup,
   type NavItem,
@@ -65,6 +66,7 @@ import {
   resolveTeamScope,
   scan,
   settings,
+  teamScoped,
 } from "./navigation";
 import type { Search } from "./router";
 import { labelFailure } from "./scan-result";
@@ -90,10 +92,16 @@ const MemberProfile = lazy(async () => ({
 type Scope = {
   guild: string;
   operator: boolean;
+  /** A manager or administrator: the dashboard is theirs, with or without a Sharpener role. */
+  manager: boolean;
   server?: Server;
   servers?: Server[];
 };
-const WorkspaceContext = createContext<Scope>({ guild: "", operator: false });
+const WorkspaceContext = createContext<Scope>({
+  guild: "",
+  operator: false,
+  manager: false,
+});
 export const useWorkspace = () => useContext(WorkspaceContext);
 
 export function scopedSearch(
@@ -119,6 +127,24 @@ export function scopedSearch(
       : [],
   );
   return { ...context, guild: guild || undefined, ...values };
+}
+
+/**
+ * The search of a link inside the dashboard: what `scopedSearch` carries, plus the team in view when the
+ * page linked to uses it. `team` is the scope `useTeamScope()` validated, never the raw parameter; every
+ * page builds its in-dashboard links with this.
+ */
+export function linkSearch(
+  search: Search,
+  guild: string,
+  to: string,
+  team: string,
+  values: Search = {},
+) {
+  return scopedSearch(search, guild, {
+    ...(team !== "all" && teamScoped(to) ? { team } : {}),
+    ...values,
+  });
 }
 
 export function ExternalLink({
@@ -524,7 +550,8 @@ function WorkspaceScope() {
   const operator = needOwn
     ? own.data?.operator === true
     : servers.some((item) => item.id === guild);
-  // A manager who holds no Sharpener role still opens Settings.
+  // A manager who holds no Sharpener role still has the dashboard's shell and opens Settings.
+  const manager = needOwn && own.data?.manager === true;
   const settingsOpen = operator || (needOwn && own.data?.settings === true);
   // Holds Game Day and nothing on the dashboard.
   const gamedayOnly = needOwn && !settingsOpen && own.data?.gameday === true;
@@ -581,7 +608,9 @@ function WorkspaceScope() {
     !moduleOn(own.data, "sharpening")
   )
     return (
-      <WorkspaceContext.Provider value={{ guild, operator, server, servers }}>
+      <WorkspaceContext.Provider
+        value={{ guild, operator, manager, server, servers }}
+      >
         <DashboardShell
           key={guild}
           servers={available}
@@ -659,7 +688,7 @@ function WorkspaceScope() {
         search={scopedSearch(search, guild)}
       />
     );
-  const scope = { guild, operator, server, servers };
+  const scope = { guild, operator, manager, server, servers };
   if (scanner)
     return (
       <WorkspaceContext.Provider value={scope}>
@@ -711,11 +740,14 @@ function Tours({
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Search;
+  const { team } = useTeamScope();
   return (
     <TourLauncher
       guild={guild}
       reach={(path) => pageOpen(path, operator, manager)}
-      open={(to) => navigate({ to, search: scopedSearch(search, guild) })}
+      open={(to) =>
+        navigate({ to, search: linkSearch(search, guild, to, team) })
+      }
     />
   );
 }
@@ -773,8 +805,8 @@ function NavigationLink({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const { pathname, hash } = useLocation();
-  // The team in view travels with every shell link.
-  const team = search.team;
+  // The team in view travels only to the pages that use it.
+  const { team } = useTeamScope();
   if (embedded && item === scan)
     return (
       <ExternalLink
@@ -790,14 +822,17 @@ function NavigationLink({
     <Link
       to={item.to}
       replace={hash === "menu"}
-      search={scopedSearch(search, guild, {
-        ...(item === apps
+      search={linkSearch(
+        search,
+        guild,
+        item.to,
+        team,
+        item === apps
           ? { from: "app" }
           : item.to === "/labels" && profileId
             ? { id: profileId }
-            : {}),
-        ...(team ? { team } : {}),
-      })}
+            : {},
+      )}
       activeOptions={{ exact: item !== settings, includeSearch: false }}
       onClick={onClick}
       className={`nav-link ${className}`}
@@ -834,15 +869,24 @@ export function useTeamOverview(guild: string, enabled = true) {
 }
 
 /**
- * The team a manager or administrator is looking at: 'all' (the default) or a team id, held in the `team`
- * search parameter that the shell's team control sets and every shell link keeps. Pages that scope to a
- * team read it here; an id the server does not have reads as 'all'.
+ * The team a manager or administrator is looking at. Returns `{ ready, team }`: `team` is 'all' or the id
+ * of a team of this server (an unknown id reads as 'all'), never the raw `team` parameter; `ready` is
+ * false until the team list has loaded, and true at once for anyone with no team control. A page adopts
+ * the scope by listing itself in `TEAM_SCOPED` (navigation.ts), gating its query with `enabled: ready`,
+ * and building every in-dashboard link with `linkSearch`.
  */
-export function useTeamScope(): "all" | string {
-  const { guild, operator } = useWorkspace();
+export function useTeamScope(): { ready: boolean; team: "all" | string } {
+  const { guild, operator, manager } = useWorkspace();
   const { team } = useSearch({ strict: false });
-  const overview = useTeamOverview(guild, operator);
-  return resolveTeamScope(team, overview.data?.teams);
+  const overview = useTeamOverview(
+    guild,
+    hasDashboardShell({ operator, manager }),
+  );
+  return {
+    // A query that is not running (no dashboard shell) is not one to wait for.
+    ready: !(overview.isPending && overview.fetchStatus !== "idle"),
+    team: resolveTeamScope(team, overview.data?.teams),
+  };
 }
 
 /** All teams, or one team; shown only when the server has more than one. */
@@ -850,7 +894,7 @@ function TeamControl({ teams }: { teams: { id: string; name: string }[] }) {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const scope = useTeamScope();
+  const { team: scope } = useTeamScope();
   if (teams.length < 2) return null;
   const everyone = (
     <span className="actions">
@@ -909,10 +953,12 @@ function TabBar({
   tabs,
   onMore,
   moreCurrent,
+  moreOpen,
 }: {
   tabs: NavItem[];
   onMore: () => void;
   moreCurrent: boolean;
+  moreOpen: boolean;
 }) {
   return (
     <nav className="tab-bar" aria-label="Dashboard">
@@ -922,7 +968,9 @@ function TabBar({
       <button
         type="button"
         className="nav-link tab"
-        aria-current={moreCurrent ? "page" : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={moreOpen}
+        data-status={moreCurrent ? "active" : undefined}
         onClick={onMore}
       >
         <Ellipsis size={18} aria-hidden />
@@ -945,18 +993,22 @@ function DashboardShell({
   gameday?: boolean;
   viewer?: { discord_id: string; discord_name: string; avatar?: string | null };
 }) {
-  const { guild, operator, server } = useWorkspace();
+  const { guild, operator, manager, server } = useWorkspace();
+  // Sharpeners, administrators and managers have the dashboard's shell; everyone else has the member's.
+  const shell = hasDashboardShell({ operator, manager });
+  const { team } = useTeamScope();
   // Organizer-only members may schedule and nothing else.
   // Games appear only while Teams is on: the server refuses the read otherwise.
-  const teamsOn = useTeamOverview(guild, operator || settingsOpen);
+  const teamsOn = useTeamOverview(guild, shell || settingsOpen);
   // The menu and Settings read the same modules from the same endpoint.
   const modules = useQuery({
     ...settingsQuery(guild),
-    enabled: operator && !server?.scheduler,
+    enabled: shell && !server?.scheduler,
   });
   const on = (id: ModuleId) => moduleOn(modules.data, id);
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
+    operator,
     sharpening: on("sharpening"),
     teams: {
       on: on("team"),
@@ -986,8 +1038,10 @@ function DashboardShell({
   }
   const [refreshing, setRefreshing] = useState(false);
   const more = menu;
+  // The sheet opens on its list, not on a destination, so no page looks selected.
+  const moreNav = useRef<HTMLElement>(null);
   const { pending: signingOut, signOut } = useSignOut();
-  const viewerAccount = useQuery({ ...profileQuery(guild), enabled: operator });
+  const viewerAccount = useQuery({ ...profileQuery(guild), enabled: shell });
   const user = viewer ?? viewerAccount.data?.profile;
   // In the Activity the apps are one tap from the navigation, for anyone who has one.
   const appList = useQuery({ ...appsQuery(), enabled: embedded });
@@ -1011,11 +1065,7 @@ function DashboardShell({
     <Link
       className="brand"
       to={operator || settingsOpen ? "/" : "/profile"}
-      search={scopedSearch(
-        search,
-        guild,
-        search.team ? { team: search.team } : {},
-      )}
+      search={linkSearch(search, guild, "/", team)}
     >
       <img src="/brand/four-reverse.svg" width="30" height="30" alt="" />{" "}
       <strong>Sharpen</strong>
@@ -1079,7 +1129,7 @@ function DashboardShell({
       <LogOut size={18} aria-hidden />
     </IconButton>
   );
-  if (!operator) {
+  if (!shell) {
     // Home base alone fits the header; more links than that move into the Menu at phone width.
     const hasLinks =
       !!teamsOn.data?.games || !!teamsOn.data?.players || settingsOpen;
@@ -1181,7 +1231,7 @@ function DashboardShell({
     );
   }
   const { tabs, rest } = phoneTabs(navigation);
-  const teamControl = teamsOn.data?.manager && (
+  const teamControl = teamsOn.data?.manager && teamScoped(pathname) && (
     <TeamControl teams={teamsOn.data.teams} />
   );
   const galleryParams = new URLSearchParams();
@@ -1210,38 +1260,32 @@ function DashboardShell({
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      {operator && (
-        <aside className="sidebar">
-          {brand}
-          <nav aria-label="Dashboard" className="sidebar-nav">
-            {appsLink && (
-              <ul>
-                <li>
-                  <NavigationLink item={apps} />
-                </li>
-              </ul>
-            )}
-            {navigation.map((group) => (
-              <NavigationGroup
-                key={`${group.module}-${group.items[0]?.to}`}
-                group={group}
-              >
-                {(item) => <NavigationLink item={item} />}
-              </NavigationGroup>
-            ))}
-          </nav>
-          {resourceLinks}
-        </aside>
-      )}
+      <aside className="sidebar">
+        {brand}
+        <nav aria-label="Dashboard" className="sidebar-nav">
+          {appsLink && (
+            <ul>
+              <li>
+                <NavigationLink item={apps} />
+              </li>
+            </ul>
+          )}
+          {navigation.map((group) => (
+            <NavigationGroup
+              key={`${group.module}-${group.items[0]?.to}`}
+              group={group}
+            >
+              {(item) => <NavigationLink item={item} />}
+            </NavigationGroup>
+          ))}
+        </nav>
+        {resourceLinks}
+      </aside>
       <header className="utility">
         <Link
           className="utility-brand"
           to="/"
-          search={scopedSearch(
-            search,
-            guild,
-            search.team ? { team: search.team } : {},
-          )}
+          search={linkSearch(search, guild, "/", team)}
         >
           <img src="/brand/four-reverse.svg" width="28" height="28" alt="" />
           <span className="sr-only">Sharpen</span>
@@ -1263,13 +1307,11 @@ function DashboardShell({
           >
             <RotateCw size={18} aria-hidden />
           </IconButton>
-          {operator && (
-            <NavigationLink
-              item={profile}
-              className="utility-profile"
-              photo={photo}
-            />
-          )}
+          <NavigationLink
+            item={profile}
+            className="utility-profile"
+            photo={photo}
+          />
           {signOutButton}
         </div>
       </header>
@@ -1286,12 +1328,22 @@ function DashboardShell({
             isCurrent(profile.to, pathname) ||
             isCurrent(apps.to, pathname))
         }
+        moreOpen={more}
         onMore={() => setMenu(true)}
       />
       {more && (
-        <Sheet title="More" onClose={() => setMenu(false)}>
+        <Sheet
+          title="More"
+          onClose={() => setMenu(false)}
+          initialFocus={moreNav}
+        >
           <div className="more-menu">
-            <nav aria-label="More" className="menu-links">
+            <nav
+              aria-label="More"
+              className="menu-links"
+              ref={moreNav}
+              tabIndex={-1}
+            >
               {rest.map((group) => (
                 <NavigationGroup
                   key={`${group.module}-${group.items[0]?.to}`}

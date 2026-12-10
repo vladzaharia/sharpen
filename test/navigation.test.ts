@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { TEAM_MANAGEMENT } from "../src/copy";
 import {
+  hasDashboardShell,
   isCurrent,
   operatorGroups,
   phoneTabs,
   resolveTeamScope,
+  teamScoped,
 } from "../web/navigation";
 
 const names = (groups: ReturnType<typeof operatorGroups>) =>
@@ -190,5 +192,78 @@ describe("current destination", () => {
     expect(inMore("/teams/t1")).toBe(true);
     expect(inMore("/events/e1")).toBe(true);
     expect(inMore("/games/g1")).toBe(false);
+  });
+});
+
+describe("who has the dashboard shell", () => {
+  const who = {
+    manager: { operator: false, manager: true },
+    sharpener: { operator: true, manager: false },
+    administrator: { operator: true, manager: true },
+    captain: { operator: false, manager: false },
+    player: { operator: false, manager: false },
+  };
+
+  it("is the Sharpener's, the administrator's and the manager's, not a Captain's or a player's", () => {
+    expect(
+      Object.entries(who).map(([rank, access]) => [
+        rank,
+        hasDashboardShell(access),
+      ]),
+    ).toEqual([
+      ["manager", true],
+      ["sharpener", true],
+      ["administrator", true],
+      ["captain", false],
+      ["player", false],
+    ]);
+  });
+
+  it("gives a manager without a Sharpener role the Teams pages the API allows, and Settings", () => {
+    const groups = operatorGroups({
+      scheduler: false,
+      operator: false,
+      teams: on,
+    });
+    expect(names(groups)).toEqual([
+      [TEAM_MANAGEMENT, ["Games", "Players", "Teams", "League"]],
+      [null, ["Settings"]],
+    ]);
+  });
+
+  it("gives a Sharpener who is not a manager Sharpening and Settings, no Teams group", () => {
+    const groups = operatorGroups({
+      scheduler: false,
+      teams: { on: true, players: false, manager: false },
+    });
+    expect(names(groups)).toEqual([
+      [null, ["Overview"]],
+      [
+        "Sharpening",
+        ["Scan", "Sessions", "Hollows", "Requests", "Labels", "People"],
+      ],
+      [null, ["Settings"]],
+    ]);
+  });
+
+  it("gives an administrator every group", () => {
+    expect(
+      operatorGroups({ scheduler: false, teams: on }).map((g) => g.module),
+    ).toEqual(["server", "team", "sharpening", "server"]);
+  });
+});
+
+describe("team-scoped pages", () => {
+  it("are the Overview, at its own path and at home", () => {
+    expect(teamScoped("/dashboard")).toBe(true);
+    expect(teamScoped("/")).toBe(true);
+    for (const path of [
+      "/settings",
+      "/sessions",
+      "/hollows",
+      "/apps",
+      "/games",
+    ])
+      expect(teamScoped(path)).toBe(false);
   });
 });

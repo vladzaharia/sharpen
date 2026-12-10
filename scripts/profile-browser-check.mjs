@@ -68,7 +68,7 @@ async function currentDestination(page, phone) {
   const bar = page.locator(".tab-bar");
   const tab = bar.locator("a[aria-current=page]");
   if (await tab.count()) return (await tab.textContent()).trim();
-  assert.equal(await bar.locator("button[aria-current=page]").count(), 1);
+  assert.equal(await bar.locator("button[data-status=active]").count(), 1);
   await bar.getByRole("button", { name: "More", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "More" });
   const label = (

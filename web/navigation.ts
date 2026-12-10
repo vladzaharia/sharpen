@@ -89,13 +89,22 @@ export type TeamsState = {
   manager: boolean;
 };
 
+/** Whether someone has the dashboard's shell: Sharpeners and administrators (operators) and managers, with or without a Sharpener role. Everyone else has the member's. */
+export const hasDashboardShell = (who: {
+  operator: boolean;
+  manager: boolean;
+}) => who.operator || who.manager;
+
 /** An operator's menu: Teams before Sharpening; a module that is off drops its whole group. */
 export function operatorGroups({
   scheduler,
   sharpening = true,
+  operator = true,
   teams: state,
 }: {
   scheduler: boolean;
+  /** Whether the API treats this person as a Sharpener or administrator; a manager without that gets the Teams pages and Settings only. */
+  operator?: boolean;
   /** Whether Sharpening is on; off, its group is gone and Teams stays. */
   sharpening?: boolean;
   teams: TeamsState;
@@ -105,10 +114,11 @@ export function operatorGroups({
     return sharpening ? [{ module: "server", items: [sessions] }] : [];
   // Games, players and teams are the dashboard's pages for managers: everyone else works in Discord and Game Day.
   const teamGroup = state.on && state.manager;
+  // People is a Sharpener's read: the API refuses it to a manager who is not one.
   const teamItems: NavItem[] = [
     games,
     ...(state.players ? [players] : []),
-    people,
+    ...(operator ? [people] : []),
     teams,
     league,
   ];
@@ -119,18 +129,19 @@ export function operatorGroups({
     hollows,
     requests,
     labels,
-    ...(teamGroup ? [] : [people]),
+    ...(teamGroup || !operator ? [] : [people]),
   ];
   const groups: NavGroup[] = [];
   // Overview leads the menu on its own, above the modules.
-  if (sharpening) groups.push({ module: "server", items: [overview] });
+  if (sharpening && operator)
+    groups.push({ module: "server", items: [overview] });
   if (teamGroup)
     groups.push({
       module: "team",
       heading: TEAM_MANAGEMENT,
       items: teamItems,
     });
-  if (sharpening)
+  if (sharpening && operator)
     groups.push({
       module: "sharpening",
       heading: SHARPENING_MODULE,
@@ -190,6 +201,13 @@ export function isCurrent(to: string, pathname: string): boolean {
         : pathname === path || pathname.startsWith(`${path}/`);
   return owns(to) || (ALSO_UNDER[to] ?? []).some(owns);
 }
+
+/** The pages that read the team in view; the team control and the `team` parameter appear only on them. A page adopts the scope by being listed here and reading `useTeamScope()`. */
+const TEAM_SCOPED: readonly NavItem[] = [overview];
+
+/** Whether the page at this path uses the team in view. */
+export const teamScoped = (pathname: string) =>
+  TEAM_SCOPED.some((item) => isCurrent(item.to, pathname));
 
 /** A team in the control: only what the scope needs. */
 export type ScopeTeam = { id: string };

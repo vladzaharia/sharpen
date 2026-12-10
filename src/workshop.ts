@@ -6082,6 +6082,8 @@ export class Workshop extends DurableObject<Env> {
     return {
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       settings: access.manager || access.sharpener,
+      // A manager works on the dashboard whether or not they hold a Sharpener role.
+      manager: access.manager,
       // Holds Game Day: a Captain or Alternate with no dashboard tier is sent there from a dashboard link.
       gameday: (await this.apps(actor)).apps.some(
         (app) => app.id === "gameday",
