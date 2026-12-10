@@ -495,6 +495,10 @@ export async function profileRoute(
         guildId,
         server: auth.actor.server,
       });
+    // A manager reaches people only while Teams is on, since the phone number is a Teams field.
+    const managesPeople = async () =>
+      (await workshop.accessTiers(auth.actor)).manager &&
+      (await workshop.teamRefusal()) === null;
     // Managers and administrators read a person's number to edit it; anyone else gets none.
     if (url.pathname === "/api/person-phone") {
       const read = await workshop.personPhone(
@@ -512,7 +516,7 @@ export async function profileRoute(
         (url.searchParams.get("code") ||
           (url.searchParams.get("id") &&
             url.searchParams.get("id") !== auth.actor.id &&
-            !(await workshop.accessTiers(auth.actor)).manager))
+            !(await managesPeople())))
       )
         return jsonError("Operator access required.", 403);
       const profile = await workshop.profile(
@@ -560,7 +564,7 @@ export async function profileRoute(
         return jsonError("Only a manager can see this.", 403);
     } else if (url.pathname === "/api/profiles") {
       // The people list is a manager's too, to open a person for their phone number.
-      if (!operator && !(await workshop.accessTiers(auth.actor)).manager)
+      if (!operator && !(await managesPeople()))
         return jsonError("Operator access required.", 403);
     } else if (!operator) return jsonError("Operator access required.", 403);
     if (url.pathname === "/api/event-roster")

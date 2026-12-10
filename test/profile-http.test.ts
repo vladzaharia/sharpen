@@ -652,3 +652,105 @@ describe("profile and label HTTP boundaries", () => {
     });
   });
 });
+
+describe("who the manager phone reads and writes refuse", () => {
+  const operator = "100000000000000041";
+  const manager = "100000000000000042";
+  const captain = "100000000000000043";
+  const alternate = "100000000000000044";
+  const person = "100000000000000077";
+  const setup = async (teamsOn: boolean) => {
+    const restore = useTeamModule(teamModule);
+    onTestFinished(restore);
+    await workshop().bootstrap(guildId);
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: {
+        operatorRoleId: operator,
+        managerRoleIds: [manager],
+        captainRoleId: captain,
+        alternateRoleId: alternate,
+      },
+    });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: teamsOn, at: 0, by: "test" },
+      }),
+    );
+    await registerPlayer(person);
+  };
+  const call = async (
+    roles: string[],
+    path: string,
+    body?: Record<string, unknown>,
+  ) => {
+    vi.setSystemTime(Date.now() + 61_000);
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith(`/members/${userId}`))
+        return Response.json({ roles, user: { username: "Skater" } });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "0" },
+        ]);
+      if (url.endsWith(`/guilds/${guildId}`))
+        return Response.json({ owner_id: "100000000000000099" });
+      throw new Error(`Unexpected network request ${url}`);
+    });
+    const cookie = sessionCookie(
+      await signCookie(
+        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+        "test-session-secret-at-least-32-characters",
+      ),
+    );
+    return SELF.fetch(
+      `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
+      body
+        ? {
+            method: "POST",
+            headers: {
+              Cookie: cookie,
+              "Content-Type": "application/json",
+              "X-CSRF-Token": csrf,
+            },
+            body: JSON.stringify(body),
+          }
+        : { headers: { Cookie: cookie } },
+    );
+  };
+
+  it("a manager on a server with Teams off is refused the people list and a person", async () => {
+    await setup(false);
+    for (const path of ["/api/profiles", `/api/profile?id=${person}`])
+      expect((await call([manager], path)).status).toBe(403);
+  });
+
+  it("an Alternate and a Captain are refused the people list and a person", async () => {
+    await setup(true);
+    for (const role of [alternate, captain])
+      for (const path of ["/api/profiles", `/api/profile?id=${person}`])
+        expect((await call([role], path)).status).toBe(403);
+  });
+
+  it("a manager is refused the label list, a label's details and an event roster", async () => {
+    await setup(true);
+    for (const path of [
+      "/api/labels",
+      "/api/label-details?code=ABCDEFGH",
+      "/api/event-roster?event=e1",
+    ])
+      expect((await call([manager], path)).status).toBe(403);
+  });
+
+  it("a manager saving another person's profile is refused", async () => {
+    await setup(true);
+    const response = await call([manager], "/api/profile-action", {
+      action: "profile-save",
+      requestId: crypto.randomUUID(),
+      profileId: person,
+      preferredHollow: "radius-1_2",
+    });
+    expect(response.status).toBe(403);
+  });
+});
