@@ -1,4 +1,4 @@
-import type { PackId } from "./packs";
+import type { PackId } from "./packs/index";
 
 export type { PackId };
 export type SourceConfig =

@@ -12,7 +12,7 @@ import { SETTING_INVALID } from "../src/copy";
 import { SECTIONS } from "../src/core/sections";
 import { classify } from "../src/stick-puck/groups";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { groupWords, PACKS, SEATTLE } from "../src/stick-puck/packs";
+import { groupWords, PACKS, SEATTLE } from "../src/stick-puck/packs/index";
 import { groupOn, spSettings } from "../src/stick-puck/settings";
 import type { Pack, PackId } from "../src/stick-puck/types";
 import { admin, channelId, guildId, workshop } from "./helpers";

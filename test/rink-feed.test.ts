@@ -9,7 +9,7 @@ import type { Env } from "../src/env";
 import { ADAPTERS } from "../src/stick-puck/adapters";
 import { RINK_DEFAULT_BUDGET, type RinkFeed } from "../src/stick-puck/feed";
 import { fetchSource } from "../src/stick-puck/fetch";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE } from "../src/stick-puck/packs/index";
 import type { WeekSnapshot } from "../src/stick-puck/types";
 import { USER_AGENT } from "../src/team/league/feed";
 import { expectLogs, outbound } from "./setup";

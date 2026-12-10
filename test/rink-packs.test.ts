@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ADAPTERS, planPack } from "../src/stick-puck/adapters";
-import { groupKey, PACKS, packIdOf, SEATTLE } from "../src/stick-puck/packs";
+import {
+  groupKey,
+  PACKS,
+  packIdOf,
+  SEATTLE,
+} from "../src/stick-puck/packs/index";
 import { SESSION_KINDS } from "../src/stick-puck/types";
 import golden from "./fixtures/stick-puck/seattle-plan.json";
 

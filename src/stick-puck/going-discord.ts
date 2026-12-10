@@ -23,7 +23,7 @@ import { componentEmoji, textEmoji } from "../emojis";
 import type { Interaction, Message, MessageRows } from "../protocol";
 import { refusalRows } from "../team/dm";
 import { arenaOptions, goingGate, type SessionOption, setPicks } from "./going";
-import { PACKS } from "./packs";
+import { PACKS } from "./packs/index";
 import { arenaWeekOf } from "./posts";
 import { type ArenaWeek, dayLabel } from "./render";
 import { spSettings } from "./settings";

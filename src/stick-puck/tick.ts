@@ -1,7 +1,7 @@
 import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
-import { packOf, rinkSource } from "./packs";
+import { packOf, rinkSource } from "./packs/index";
 import { DI_KIND, diWeek, spWeek, syncArenaPosts } from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
 import {

@@ -4,7 +4,7 @@ import type { Core, Post, PostKind } from "../core/module";
 import type { Message } from "../protocol";
 import { forgetMessage } from "./cleanup";
 import { partsFor, splitDays } from "./layout";
-import { PACKS, packOf, rinkSource } from "./packs";
+import { PACKS, packOf, rinkSource } from "./packs/index";
 import { type ArenaWeek, arenaMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import {

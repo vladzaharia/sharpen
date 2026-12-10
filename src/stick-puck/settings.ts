@@ -16,7 +16,7 @@ import { InputError } from "../errors";
 import type { Settings } from "../settings";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { NAME_MAX, nameKey } from "./groups";
-import { groupKey, groupWords, packIdOf, packOf } from "./packs";
+import { groupKey, groupWords, packIdOf, packOf } from "./packs/index";
 import { localDate, mondayOf } from "./time";
 import {
   DI_KIND,
