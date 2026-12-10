@@ -15,10 +15,12 @@ import { phase, type SessionConfig } from "../model";
 import type { Message } from "../protocol";
 import { DEFAULT_SETTINGS, type Settings } from "../settings";
 import {
+  type Answer,
   type Answerer,
   type AnswerInput,
   type AnswerResult,
   answer,
+  answerOf,
 } from "./availability";
 import { type CardGame, GAME_SQL } from "./card";
 import { offerGameMessage } from "./dm-messages";
@@ -28,7 +30,8 @@ import {
   rankOffers,
   shareOffers,
 } from "./offers";
-import { gameSeasonStarted } from "./posts";
+import { cardPostId, gameSeasonStarted } from "./posts";
+import { publishedSpot, slotKind } from "./roster";
 import { gameSettings } from "./settings";
 import { localInstant, quietAdjust } from "./timing";
 
@@ -403,6 +406,39 @@ export type ShownOffer = {
   expiresAt: number;
   freeSlots: number;
 };
+
+/** What a player is asked before giving up a published spot. */
+export const DROP_OUT_ASKED = "Drop out of the lineup?";
+
+/** The published spot a player would give up by answering `status` without having confirmed; null when nothing is asked. */
+export function dropOutSpot(
+  sql: Sql,
+  gameId: string,
+  personId: string,
+  status: Answer,
+  confirmed: boolean | undefined,
+) {
+  if (confirmed || status === "in") return null;
+  if (answerOf(sql, gameId, personId)?.status !== "in") return null;
+  const spot = publishedSpot(sql, gameId, personId);
+  return spot && slotKind(spot.slot) !== "scratch" ? spot : null;
+}
+
+/** An answer from a player on any surface: the answer with its offer, and the game card's revision bumped when it changed. */
+export function answerAndRevise(
+  storage: Storage,
+  who: Answerer,
+  now: number,
+  input: AnswerInput,
+) {
+  const result = answerWithOffer(storage, who, now, input);
+  if (result.changed)
+    storage.sql.exec(
+      "UPDATE posts SET revision = revision + 1 WHERE id = ?",
+      cardPostId(input.gameId),
+    );
+  return result;
+}
 
 /**
  * The In path's one call (design 8.10): records the answer and, in the same

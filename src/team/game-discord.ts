@@ -76,9 +76,8 @@ import {
 } from "./my-games";
 import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
-import { answerWithOffer } from "./offer-store";
+import { answerAndRevise, DROP_OUT_ASKED, dropOutSpot } from "./offer-store";
 import { personOf, playerKind, skaterPositions } from "./positions";
-import { cardPostId } from "./posts";
 import { effectiveRank, isOnTeam } from "./ranks";
 import { publishedSpot, readRoster, slotKind } from "./roster";
 import { gameStatsHandler } from "./stats-discord";
@@ -206,7 +205,7 @@ function dropConfirm(
       : `tm:game:${game.id}:${action}${arg}`;
   return privateMessage(
     richMessage(
-      "Drop out of the lineup?",
+      DROP_OUT_ASKED,
       [`${gameName(game)} · <t:${game.starts_at}:R>`, spotLine(spot)],
       [
         {
@@ -343,7 +342,7 @@ function record(
     const checked = check(context, gameId, now);
     if ("error" in checked) return checked.error;
     const { game, seat } = checked;
-    let result: ReturnType<typeof answerWithOffer> | undefined;
+    let result: ReturnType<typeof answerAndRevise> | undefined;
     try {
       // The offer is written in this transaction and shown below the answer.
       const { requires, confirmed, ...answer } = change;
@@ -369,25 +368,19 @@ function record(
               ]
             : dmRows(),
         );
-      const spot = publishedSpot(sql, game.id, seat.personId);
-      if (
-        !confirmed &&
-        change.status !== "in" &&
-        answerOf(sql, game.id, seat.personId)?.status === "in" &&
-        spot &&
-        slotKind(spot.slot) !== "scratch"
-      )
-        return dropConfirm(context, game, spot, change.status);
-      result = answerWithOffer(core.storage, seat.who, now, {
+      const spot = dropOutSpot(
+        sql,
+        game.id,
+        seat.personId,
+        change.status,
+        confirmed,
+      );
+      if (spot) return dropConfirm(context, game, spot, change.status);
+      result = answerAndRevise(core.storage, seat.who, now, {
         gameId,
         ...answer,
         ...(context.dm ? { source: "dm" as const } : {}),
       });
-      if (result.changed)
-        sql.exec(
-          "UPDATE posts SET revision = revision + 1 WHERE id = ?",
-          cardPostId(game.id),
-        );
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
       return refuse(error.message);

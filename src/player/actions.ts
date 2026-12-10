@@ -13,14 +13,16 @@ import {
 import { type CardGame, GAME_SQL } from "../team/card";
 import { cantDoIt, gameDuties, saveDutyOptIns } from "../team/duties";
 import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
-import { answerWithOffer } from "../team/offer-store";
+import {
+  answerAndRevise,
+  DROP_OUT_ASKED,
+  dropOutSpot,
+} from "../team/offer-store";
 import { setPhone } from "../team/phone";
 import { savePlayerPrefs } from "../team/player-prefs";
 import { positionsPerson, savePositions } from "../team/positions";
-import { cardPostId } from "../team/posts";
 import type { RankRoles } from "../team/ranks";
 import { saveReminderLevel } from "../team/reminders";
-import { publishedSpot, slotKind } from "../team/roster";
 import { type Quiet, replyAsk } from "../team/sub-asks";
 
 /**
@@ -302,25 +304,13 @@ function answerGame(
 ) {
   const sql = env.storage.sql;
   const { confirmed, ...input } = change;
-  const spot = publishedSpot(sql, game.id, env.personId);
-  if (
-    !confirmed &&
-    input.status !== "in" &&
-    answerOf(sql, game.id, env.personId)?.status === "in" &&
-    spot &&
-    slotKind(spot.slot) !== "scratch"
-  )
-    throw new InputError("Drop out of the lineup?", "confirmed");
-  const result = answerWithOffer(env.storage, answerer(env), env.now, {
+  if (dropOutSpot(sql, game.id, env.personId, input.status, confirmed))
+    throw new InputError(DROP_OUT_ASKED, "confirmed");
+  const result = answerAndRevise(env.storage, answerer(env), env.now, {
     gameId: game.id,
     ...input,
     source: "web",
   });
-  if (result.changed)
-    sql.exec(
-      "UPDATE posts SET revision = revision + 1 WHERE id = ?",
-      cardPostId(game.id),
-    );
   const mine = answerOf(sql, game.id, env.personId);
   return {
     answer: mine && {
