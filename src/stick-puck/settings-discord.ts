@@ -26,6 +26,7 @@ import {
   type SpSettings,
   saveSpSettings,
   serverZone,
+  spChannel,
   spSettings,
 } from "./settings";
 import { localDate, mondayOf } from "./time";
@@ -46,7 +47,8 @@ const warned = (line: string) => `${textEmoji("warning")} ${line}`.trim();
 /** Whether a post of this week or later in the channel has given up: inactive with its error kept. A transient error is still being retried and does not count. */
 function weekFailing(core: Core, s: SpSettings): boolean {
   const pack = packOf(s.area);
-  if (!pack || !s.channelId) return false;
+  const channel = spChannel(core);
+  if (!pack || !channel) return false;
   const monday = mondayOf(
     localDate(Math.floor(Date.now() / 1000), pack.timeZone),
   );
@@ -54,7 +56,7 @@ function weekFailing(core: Core, s: SpSettings): boolean {
     core.storage.sql
       .exec(
         "SELECT 1 FROM posts WHERE module = 'stick-puck' AND channel_id = ? AND subject >= ? AND active = 0 AND last_error IS NOT NULL LIMIT 1",
-        s.channelId,
+        channel,
         monday,
       )
       .toArray().length > 0
@@ -63,14 +65,15 @@ function weekFailing(core: Core, s: SpSettings): boolean {
 
 /** The section's lines: what is set, and what the server will receive or, in its place, that a post gave up. */
 export function sectionLines(core: Core, s: SpSettings): string[] {
+  const channel = spChannel(core);
   return [
     s.area ? `Area · ${PACKS[s.area].name}` : warned(`Area · ${MISSING}`),
-    s.area && s.channelId
+    s.area && channel
       ? weekFailing(core, s)
-        ? warned(stickPuckPostFailed(s.channelId))
-        : `Posts ${DAYS[s.postDay]} at ${hourLabel(s.postHour)} in <#${s.channelId}>`
-      : s.channelId
-        ? `Channel · <#${s.channelId}>`
+        ? warned(stickPuckPostFailed(channel))
+        : `Posts ${DAYS[s.postDay]} at ${hourLabel(s.postHour)} in <#${channel}>`
+      : channel
+        ? `Channel · <#${channel}>`
         : warned(`Channel · ${MISSING}`),
   ];
 }
