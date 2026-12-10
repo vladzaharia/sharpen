@@ -6,7 +6,9 @@ import type { BookDescriptor } from "./types";
  * (rulebook design 2.1). Values live in each book's revision files; a book's
  * `ruleFormat` and `links` are entered by its drafting package from the edition.
  */
-export type BookId = keyof typeof RULEBOOK_NAMES;
+export const BOOK_IDS = ["usah", "hockey-canada", "bc-hockey", "khl"] as const;
+/** Stored, never renamed. */
+export type BookId = (typeof BOOK_IDS)[number];
 
 /** Readers a gap can wait for (design 2.6). `SUPPORTED` in the resolver lists the ones the app reads. */
 export const FEATURES = [
@@ -53,6 +55,7 @@ export const BOOKS: readonly BookDescriptor[] = [
     ruleFormat: null,
     links: null,
     // Waiting for the league (team-management design 18.4): no USA Hockey value may reach them.
+    // A guard over every edition; each claim's own leagueDecides carries the fact for its date.
     leagueDecides: [
       "served_on_forfeit",
       "served_across_teams",

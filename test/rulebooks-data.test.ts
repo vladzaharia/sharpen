@@ -4,12 +4,18 @@ import type {
   BookDescriptor,
   RevisionFile,
 } from "../src/team/rules/books/types";
-import { validateBooks } from "../src/team/rules/books/validate";
+import {
+  floorInForce,
+  VALIDATOR_RULES,
+  type ValidatorRule,
+  validateBooks,
+} from "../src/team/rules/books/validate";
 import {
   checkValue,
   FLOOR_FIELDS,
   keysOf,
   SCHEMA_VERSION,
+  SCHEMA_VERSIONS,
   VALUE_KEYS,
   validateValue,
 } from "../src/team/rules/values";
@@ -30,10 +36,7 @@ const book = (
     extends: parent,
     name: id.toUpperCase(),
     ruleFormat: "\\d{3}(\\([a-z]\\))?",
-    links: {
-      page: `https://example.test/${id}`,
-      document: `https://example.test/${id}.pdf`,
-    },
+    links: { page: `https://example.test/${id}` },
     leagueDecides: [],
     ...more,
   }) as unknown as BookDescriptor;
@@ -67,11 +70,14 @@ function file(
       revision: Number(revision),
       effectiveFrom: null,
       reviewBy: "2030-01-01",
-      document: {
-        url: `https://example.test/${id}.pdf`,
-        sha256: "a".repeat(64),
-        pageOffset: 2,
-      },
+      documents: [
+        {
+          id: "main",
+          url: `https://example.test/${id}.pdf`,
+          sha256: "a".repeat(64),
+          pageOffset: 2,
+        },
+      ],
       claims: { ...unsetAll(), ...claims },
       entries: [
         {
@@ -122,7 +128,7 @@ const library = () => [
 ];
 
 const run = (files: RevisionFile[], books = TEST_BOOKS) =>
-  validateBooks(books, files);
+  validateBooks(books, files).map((p) => p.text);
 /** Exactly one problem, matching. */
 const one = (files: RevisionFile[], pattern: RegExp, books = TEST_BOOKS) =>
   expect(run(files, books)).toEqual([expect.stringMatching(pattern)]);
@@ -180,7 +186,7 @@ describe("rulebook registry", () => {
     ]);
   });
 
-  it("refuses a chain deeper than three books, a repeated id, a bad pattern and a bad link", () => {
+  it("refuses a repeated id, a league under a league, a bad pattern and a bad link", () => {
     expect(
       run(
         [],
@@ -192,22 +198,20 @@ describe("rulebook registry", () => {
           book("nat", "national", null),
           book("x", "national", null, {
             ruleFormat: "(",
-            links: { page: "http://example.test", document: "nope" },
+            links: { page: "http://example.test" },
           }),
         ],
       ),
     ).toEqual([
       expect.stringMatching(/nat: is registered twice/),
       expect.stringMatching(/lea2\.extends: a league book extends a national/),
-      expect.stringMatching(/lea2\.extends: a chain is at most 3 books/),
       expect.stringMatching(/x\.ruleFormat: needs a valid pattern/),
       expect.stringMatching(/x\.links\.page: needs an https link/),
-      expect.stringMatching(/x\.links\.document: needs an https link/),
     ]);
   });
 
   it("refuses an unknown key among the keys the league decides", () => {
-    one([], /nat\.leagueDecides: unknown or repeated key nope/, [
+    one([], /nat\.leagueDecides: unknown key nope/, [
       book("nat", "national", null, { leagueDecides: ["nope"] }),
     ]);
   });
@@ -405,14 +409,18 @@ describe("revision files", () => {
       run(
         edit("nat/e1-r2.json", (d) => {
           d.effectiveFrom = "2027-02-30";
-          d.document = { url: "ftp://x", sha256: "A", pageOffset: -1 };
+          d.documents = [
+            { id: "main", url: "ftp://x", sha256: "A", pageOffset: 3000 },
+          ];
         }),
       ),
     ).toEqual([
       expect.stringMatching(/effectiveFrom: needs a YYYY-MM-DD date/),
-      expect.stringMatching(/document\.url: needs an https link/),
-      expect.stringMatching(/document\.sha256: needs a lowercase SHA-256/),
-      expect.stringMatching(/document\.pageOffset: needs a whole number/),
+      expect.stringMatching(/documents\[0\]\.url: needs an https link/),
+      expect.stringMatching(
+        /documents\[0\]\.sha256: needs a lowercase SHA-256/,
+      ),
+      expect.stringMatching(/documents\[0\]\.pageOffset: needs a whole number/),
     ]);
     one(
       edit("nat/e1-r2.json", (d) => {
@@ -475,13 +483,7 @@ describe("effective dates", () => {
     );
   });
 
-  it("refuses a book whose link is not its latest file, or a book with files and no links", () => {
-    one(
-      edit("nat/e1-r2.json", (d) => {
-        (d.document as Json).url = "https://example.test/nat-2027.pdf";
-      }),
-      /books\.ts nat\.links\.document: needs the file of nat\/e1-r2\.json/,
-    );
+  it("refuses a book with files and no links", () => {
     one(
       library().filter((f) => f.path.startsWith("nat/")),
       /books\.ts nat\.links: a book with revisions needs links/,
@@ -519,7 +521,7 @@ describe("floors", () => {
       ),
     ).toEqual([
       "lea/e1-r1.json claims.appeal_minimum_games: 2 is below the floor of 3 in nat/e1-r1.json",
-      "lea/e1-r1.json claims.appeal_minimum_games: 2 is below the floor of 4 in nat/e1-r2.json",
+      "lea/e1-r1.json claims.appeal_minimum_games: 2 is below the floor of 4 in nat/e1-r2.json from 2027-06-01: add a revision of lea on that date",
     ]);
   });
 
@@ -537,9 +539,6 @@ describe("floors", () => {
         },
       ),
     );
-    for (const f of files)
-      if (f.path.startsWith("mem/"))
-        (f.data.document as Json).url = "https://example.test/mem.pdf";
     expect(run(files)).toEqual([]);
   });
 
@@ -568,8 +567,9 @@ describe("floors", () => {
 describe("values by schema version", () => {
   it("reads every key in the current version, and no other version", () => {
     expect(SCHEMA_VERSION).toBe(1);
-    expect(keysOf(1)).toEqual(VALUE_KEYS);
-    expect(VALUE_KEYS).toHaveLength(25);
+    expect([...(keysOf(SCHEMA_VERSION) ?? [])].sort()).toEqual(
+      [...VALUE_KEYS].sort(),
+    );
     expect(keysOf(2)).toBeNull();
     expect(keysOf("1")).toBeNull();
     expect(checkValue("major_minimum", { games: 2 }, 1)).toBeNull();
@@ -591,5 +591,374 @@ describe("values by schema version", () => {
     expect(validateValue("major_minimum", { games: 2 })).toBe('{"games":2}');
     expect(validateValue("count_match", null)).toBeNull();
     expect(() => validateValue("nope", 1)).toThrow("Choose a rule value.");
+  });
+});
+
+describe("schema version 1 is frozen", () => {
+  it("lists exactly the 25 keys of design 6, whatever KEYS gains", () => {
+    expect(keysOf(1)).toEqual([
+      "penalty_length",
+      "three_penalty_limit",
+      "three_penalty_ladder",
+      "major_minimum",
+      "second_major_minimum",
+      "third_major_minimum",
+      "game_misconduct_games",
+      "match_minimum",
+      "window_months",
+      "appeal_minimum_games",
+      "appeal_days",
+      "roster_skaters",
+      "roster_goalies",
+      "start_minimum",
+      "forfeit_below",
+      "playoff_minimum_games",
+      "division_gap",
+      "forfeit_playoff_risk",
+      "ineligible_ladder",
+      "reentry_total_games",
+      "served_on_forfeit",
+      "served_across_teams",
+      "count_game_misconduct_with_major",
+      "count_match",
+      "reentry_window",
+    ]);
+    expect(Object.isFrozen(keysOf(1))).toBe(true);
+  });
+
+  it("keeps every key of a version in the next", () => {
+    const versions = Object.keys(SCHEMA_VERSIONS).map(Number);
+    expect(versions).toEqual(versions.map((_, i) => i + 1));
+    for (const v of versions.slice(1))
+      for (const key of keysOf(v - 1) ?? []) expect(keysOf(v)).toContain(key);
+  });
+});
+
+/** A floored game count on one book, for the chain cases. */
+const appeal = (n: number, floor = false) => ({
+  appeal_minimum_games: games(n, floor ? { floor: true } : {}),
+});
+const AT = "claims.appeal_minimum_games";
+
+describe("floors bind every descendant", () => {
+  it("refuses a league that claims unset, with or without leagueDecides, under a floor", () => {
+    for (const unset of [{ unset: true }, { unset: true, leagueDecides: true }])
+      expect(
+        run(
+          edit("lea/e1-r1.json", (d) => {
+            claims(d).appeal_minimum_games = unset;
+          }),
+        ),
+      ).toEqual([
+        `lea/e1-r1.json ${AT}: is unset under the floor of 3 in nat/e1-r1.json; claim inherit or a value of at least 3`,
+        `lea/e1-r1.json ${AT}: is unset under the floor of 4 in nat/e1-r2.json from 2027-06-01: add a revision of lea on that date; claim inherit or a value of at least 4`,
+      ]);
+  });
+
+  it("refuses a league below a national floor past a member's higher value without a floor", () => {
+    const files = [
+      file("nat", "e1-r1", appeal(3, true)),
+      file("mem", "e1-r1", appeal(5)),
+      file("lea", "e1-r1", {
+        ...appeal(1),
+        count_match: { unset: true, leagueDecides: true },
+      }),
+    ];
+    expect(run(files)).toEqual([
+      `lea/e1-r1.json ${AT}: 1 is below the floor of 3 in nat/e1-r1.json`,
+    ]);
+  });
+
+  it("refuses a member's unset and a league below the floor past it", () => {
+    const files = [
+      file("nat", "e1-r1", appeal(3, true)),
+      file("mem", "e1-r1"),
+      file("lea", "e1-r1", {
+        ...appeal(1),
+        count_match: { unset: true, leagueDecides: true },
+      }),
+    ];
+    expect(run(files)).toEqual([
+      `mem/e1-r1.json ${AT}: is unset under the floor of 3 in nat/e1-r1.json; claim inherit or a value of at least 3`,
+      `lea/e1-r1.json ${AT}: 1 is below the floor of 3 in nat/e1-r1.json`,
+    ]);
+  });
+
+  it("refuses a child under a parent floor that starts later, until the child has a revision on that date", () => {
+    const files = [
+      file("nat", "e1-r1", appeal(1)),
+      file("nat", "e1-r2", appeal(4, true), { effectiveFrom: "2027-06-01" }),
+      file("mem", "e1-r1", appeal(3)),
+    ];
+    expect(run(files)).toEqual([
+      `mem/e1-r1.json ${AT}: 3 is below the floor of 4 in nat/e1-r2.json from 2027-06-01: add a revision of mem on that date`,
+    ]);
+    files.push(
+      file("mem", "e1-r2", appeal(4), { effectiveFrom: "2027-06-01" }),
+    );
+    expect(run(files)).toEqual([]);
+  });
+
+  it("lets a child go lower once a later parent revision drops the floor", () => {
+    const files = [
+      file("nat", "e1-r1", appeal(3, true)),
+      file("nat", "e1-r2", appeal(2), { effectiveFrom: "2027-06-01" }),
+      file("mem", "e1-r1", appeal(3)),
+      file("mem", "e1-r2", appeal(2), { effectiveFrom: "2027-06-01" }),
+    ];
+    expect(run(files)).toEqual([]);
+    (files[2] as { data: Json }).data.claims = { ...unsetAll(), ...appeal(2) };
+    expect(run(files)).toEqual([
+      `mem/e1-r1.json ${AT}: 2 is below the floor of 3 in nat/e1-r1.json`,
+    ]);
+  });
+
+  it("answers the floor in force for a book and date from its whole chain", () => {
+    const revisions = library().map((f) => ({
+      book: f.path.split("/")[0] as string,
+      file: f.path,
+      revision: f.data as never,
+    }));
+    const at = (date: string) =>
+      floorInForce(TEST_BOOKS, revisions, "lea", "appeal_minimum_games", date);
+    expect(at("2026-01-01")).toEqual({ value: 3, file: "nat/e1-r1.json" });
+    expect(at("2027-06-01")).toEqual({ value: 4, file: "nat/e1-r2.json" });
+    expect(
+      floorInForce(TEST_BOOKS, revisions, "lea", "major_minimum", "2027-06-01"),
+    ).toBeNull();
+  });
+});
+
+describe("entries, gaps and documents", () => {
+  it("lets a league entry replace an ancestor's entry and mark League decides", () => {
+    const files = edit("lea/e1-r1.json", (d) => {
+      Object.assign((d.entries as Json[])[0] as Json, {
+        overrides: "appeals",
+        leagueDecides: true,
+      });
+    });
+    expect(run(files)).toEqual([]);
+  });
+
+  it("links a gap to the keys it leaves unset", () => {
+    const files = edit("lea/e1-r1.json", (d) => {
+      ((d.gaps as Json[])[0] as Json).keys = ["window_months"];
+    });
+    expect(run(files)).toEqual([]);
+  });
+
+  it("cites a second document, and allows an offset below zero for an excerpt", () => {
+    const files = edit("mem/e1-r1.json", (d) => {
+      (d.documents as Json[]).push({
+        id: "guide",
+        url: "https://example.test/guide.pdf",
+        sha256: "b".repeat(64),
+        pageOffset: -2,
+      });
+      claims(d).major_minimum = games(3, { doc: "guide" });
+    });
+    expect(run(files)).toEqual([]);
+  });
+
+  it("reads only a claim's own fields, never inherited ones", () => {
+    one(
+      edit("mem/e1-r1.json", (d) => {
+        claims(d).major_minimum = Object.create(games(2));
+      }),
+      /claims\.major_minimum: needs a value, inherit or unset claim/,
+    );
+  });
+});
+
+type Case = { books?: BookDescriptor[]; files: RevisionFile[] };
+const registry = (...more: BookDescriptor[]): Case => ({
+  books: [...TEST_BOOKS, ...more],
+  files: [],
+});
+const x = (kind: string, parent: string | null, more: Json = {}) =>
+  book("x", kind, parent, more);
+const change = (path: string, fn: (d: Json) => void): Case => ({
+  files: edit(path, fn),
+});
+const claim = (path: string, key: string, value: unknown) =>
+  change(path, (d) => {
+    claims(d)[key] = value;
+  });
+const entry = (more: Json) =>
+  change("nat/e1-r1.json", (d) => {
+    Object.assign((d.entries as Json[])[0] as Json, more);
+  });
+const gap = (more: Json) =>
+  change("lea/e1-r1.json", (d) => {
+    Object.assign((d.gaps as Json[])[0] as Json, more);
+  });
+const doc = (more: Json) =>
+  change("nat/e1-r1.json", (d) => {
+    Object.assign((d.documents as Json[])[0] as Json, more);
+  });
+const nat = (more: Json) =>
+  change("nat/e1-r1.json", (d) => Object.assign(d, more));
+
+/** For each rule, a case only that rule refuses: removing the rule lets its case pass. */
+const ONLY: Record<ValidatorRule, () => Case> = {
+  "book-id": () => registry(book("Bad", "national", null)),
+  "book-repeated": () => registry(NAT),
+  "book-name": () => registry(x("national", null, { name: "" })),
+  "book-kind": () => registry(x("region", null)),
+  "national-parent": () => registry(x("national", "nat")),
+  "parent-missing": () => registry(x("league", "gone")),
+  "member-parent": () => registry(x("member", "mem")),
+  "league-parent": () => registry(x("league", "lea")),
+  "rule-format-pattern": () =>
+    registry(x("national", null, { ruleFormat: "(" })),
+  "league-decides-unknown": () =>
+    registry(x("national", null, { leagueDecides: ["nope"] })),
+  "league-decides-repeated": () =>
+    registry(
+      x("national", null, { leagueDecides: ["count_match", "count_match"] }),
+    ),
+  "links-required": () => ({
+    books: [book("nat", "national", null, { links: null }), MEM, LEA],
+    files: library(),
+  }),
+  fields: () => nat({ book: "nat" }),
+  link: () => doc({ url: "ftp://example.test" }),
+  number: () => nat({ revision: 0 }),
+  date: () =>
+    change("nat/e1-r2.json", (d) => {
+      d.effectiveFrom = "2027-02-30";
+    }),
+  text: () => nat({ notes: ["y".repeat(301)] }),
+  quote: () => nat({ notes: ["A ‹quoted› note"] }),
+  "control-character": () => nat({ notes: ["A​note"] }),
+  "rule-number": () =>
+    claim("mem/e1-r1.json", "major_minimum", games(2, { rule: "" })),
+  "rule-format": () =>
+    claim("mem/e1-r1.json", "major_minimum", games(2, { rule: "Rule 9" })),
+  "file-name": () => ({ files: [...library(), file("gone", "e1-r1")] }),
+  "file-repeated": () => {
+    const files = library();
+    return { files: [...files, files[0] as RevisionFile] };
+  },
+  "name-mismatch": () =>
+    change("nat/e1-r2.json", (d) => {
+      d.revision = 3;
+    }),
+  "schema-version": () => nat({ schemaVersion: 2 }),
+  edition: () => nat({ edition: "e 1" }),
+  "review-after-start": () =>
+    change("nat/e1-r2.json", (d) => {
+      d.reviewBy = "2027-06-01";
+    }),
+  "documents-list": () => nat({ documents: [] }),
+  "document-id": () =>
+    change("nat/e1-r1.json", (d) => {
+      const [first] = d.documents as Json[];
+      d.documents = [first, first];
+    }),
+  sha256: () => doc({ sha256: "A" }),
+  "doc-unknown": () =>
+    claim("mem/e1-r1.json", "major_minimum", games(2, { doc: "nope" })),
+  "page-offset": () => doc({ pageOffset: -3 }),
+  "no-rule-format": () => ({
+    books: [book("nat", "national", null, { ruleFormat: null }), MEM, LEA],
+    files: library(),
+  }),
+  "claims-object": () => nat({ claims: [] }),
+  "unknown-key": () => claim("nat/e1-r1.json", "nope", { unset: true }),
+  "missing-key": () =>
+    change("nat/e1-r1.json", (d) => {
+      delete claims(d).count_match;
+    }),
+  "claim-kind": () =>
+    claim("mem/e1-r1.json", "count_match", { leagueDecides: true }),
+  "value-shape": () => claim("mem/e1-r1.json", "major_minimum", games(0)),
+  "floor-flag": () =>
+    claim("mem/e1-r1.json", "major_minimum", games(2, { floor: false })),
+  "floor-shape": () =>
+    claim("mem/e1-r1.json", "window_months", {
+      value: { months: 12, rolling: true },
+      rule: "107",
+      page: 8,
+      floor: true,
+    }),
+  "inherit-flag": () =>
+    claim("mem/e1-r1.json", "window_months", { inherit: false }),
+  "national-inherit": () =>
+    claim("nat/e1-r1.json", "count_match", { inherit: true }),
+  "league-decides-inherit": () =>
+    claim("lea/e1-r1.json", "count_match", { inherit: true }),
+  "unset-flag": () =>
+    claim("mem/e1-r1.json", "window_months", { unset: false }),
+  "league-decides-flag": () =>
+    claim("mem/e1-r1.json", "count_match", {
+      unset: true,
+      leagueDecides: false,
+    }),
+  "league-decides-unset": () =>
+    claim("lea/e1-r1.json", "count_match", { unset: true }),
+  "entries-list": () => nat({ entries: {} }),
+  "entry-key": () => entry({ key: "Bad" }),
+  "entry-repeated": () =>
+    change("nat/e1-r1.json", (d) => {
+      const [first] = d.entries as Json[];
+      d.entries = [first, first];
+    }),
+  topic: () => entry({ topic: "nope" }),
+  "gaps-list": () => nat({ gaps: {} }),
+  feature: () => gap({ feature: "nope" }),
+  "gap-key": () => gap({ keys: ["nope"] }),
+  "gap-key-unset": () => gap({ keys: ["appeal_minimum_games"] }),
+  "notes-list": () => nat({ notes: "note" }),
+  "earliest-null": () =>
+    change("nat/e1-r1.json", (d) => {
+      d.effectiveFrom = "2026-01-01";
+    }),
+  "second-null": () => ({
+    files: [file("nat", "e1-r1"), file("nat", "e1-r2")],
+  }),
+  tie: () => ({
+    files: [
+      ...library(),
+      file("nat", "e2-r1", {}, { effectiveFrom: "2027-06-01" }),
+    ],
+  }),
+  "edition-interrupted": () => ({
+    files: [
+      file("nat", "e1-r1"),
+      file("nat", "e2-r1", {}, { effectiveFrom: "2026-06-01" }),
+      file("nat", "e1-r2", {}, { effectiveFrom: "2027-01-01" }),
+    ],
+  }),
+  "revision-order": () => ({
+    files: [
+      ...library(),
+      file("nat", "e1-r3", {}, { effectiveFrom: "2027-01-01" }),
+    ],
+  }),
+  "inherit-no-parent": () => ({
+    files: library().filter((f) => !f.path.startsWith("nat/")),
+  }),
+  "below-floor": () =>
+    claim("mem/e1-r1.json", "appeal_minimum_games", games(3)),
+  "unset-under-floor": () =>
+    claim("mem/e1-r1.json", "appeal_minimum_games", { unset: true }),
+  overrides: () =>
+    change("lea/e1-r1.json", (d) => {
+      ((d.entries as Json[])[0] as Json).overrides = "nope";
+    }),
+};
+
+describe("every validator rule", () => {
+  it("has a case in the table, and the table names no other rule", () => {
+    expect(Object.keys(ONLY).sort()).toEqual([...VALIDATOR_RULES].sort());
+    expect(new Set(VALIDATOR_RULES).size).toBe(VALIDATOR_RULES.length);
+  });
+
+  it.each([...VALIDATOR_RULES])("%s alone refuses its case", (rule) => {
+    const { books = TEST_BOOKS, files } = ONLY[rule]();
+    const problems = validateBooks(books, files);
+    expect(problems.length).toBeGreaterThan(0);
+    expect([...new Set(problems.map((p) => p.rule))]).toEqual([rule]);
   });
 });

@@ -1,5 +1,7 @@
 /** Shared wording for the web client and the Discord messages. */
 
+import type { BookId } from "./team/rules/books/books";
+
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
@@ -54,11 +56,26 @@ export const MODULE_NAMES = {
 } as const;
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
 /** Rulebook names, one per book (`src/team/rules/books/books.ts`). */
-export const RULEBOOK_NAMES = {
+export const RULEBOOK_NAMES: Record<BookId, string> = {
   usah: "USA Hockey",
   "hockey-canada": "Hockey Canada",
   "bc-hockey": "BC Hockey",
   khl: "Kraken Hockey League",
+};
+/** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
+export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
+export const SESSION_IN_PROGRESS =
+  "A session is in progress. Turn off after it ends.";
+/** What a module switch changes for people, beside the switch in both directions. */
+export const MODULE_OFF_EFFECT = {
+  team: "Cards, reminders and alerts stop. Posted messages stay.",
+  sharpening: "Session posts, requests and DMs stop. Bookings stay.",
+  "stick-puck": "Weekly posts and Going stop. Posted messages stay.",
+} as const;
+export const MODULE_ON_EFFECT = {
+  team: "Cards, reminders and alerts start again.",
+  sharpening: "Session posts, requests and DMs start again.",
+  "stick-puck": "Weekly posts and Going start again.",
 } as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";

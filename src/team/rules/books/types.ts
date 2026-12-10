@@ -12,10 +12,8 @@ import type { BookId, Feature } from "./books";
 export type BookKind = "national" | "member" | "league";
 
 export type BookLinks = {
-  /** The publisher's landing page for the rulebook. */
+  /** The publisher's landing page for the rulebook. Each file read is in its revision's `documents`. */
   page: string;
-  /** The file read for the book's latest revision, on whatever host the publisher uses. */
-  document: string;
 };
 
 export type BookDescriptor = {
@@ -37,16 +35,28 @@ export type ValueClaim = {
   value: unknown;
   rule: string;
   page: number;
+  /** The document id the rule is in; absent means the revision's first document. */
+  doc?: string;
   floor?: true;
 };
 /** The book defers to its parent: the walk continues in the parent's revision in force on the same date. Never in a national book. */
-export type InheritClaim = { inherit: true; rule?: string; page?: number };
-/** The book is silent or ambiguous and does not defer: the walk stops. */
+export type InheritClaim = {
+  inherit: true;
+  rule?: string;
+  page?: number;
+  doc?: string;
+};
+/**
+ * The book is silent or ambiguous and does not defer: the walk stops. Never
+ * under a floor an ancestor has in force: there the book claims `inherit` or a
+ * value at or above the floor, so no book can make a minimum vanish.
+ */
 export type UnsetClaim = {
   unset: true;
   leagueDecides?: true;
   rule?: string;
   page?: number;
+  doc?: string;
 };
 export type Claim = ValueClaim | InheritClaim | UnsetClaim;
 
@@ -59,6 +69,11 @@ export type Entry = {
   summary: string;
   rule: string;
   page: number;
+  doc?: string;
+  /** Shown as League decides. */
+  leagueDecides?: true;
+  /** The key of an ancestor's entry, in force on every date of this revision, that this entry replaces in `/rules`. */
+  overrides?: string;
 };
 
 /** A rule the app cannot read yet, and the feature that would read it (design 2.6). */
@@ -66,13 +81,19 @@ export type Gap = {
   label: string;
   rule: string;
   page: number;
+  doc?: string;
   feature: Feature;
+  /** Keys the rule decides; each is claimed `unset` until the feature exists. */
+  keys?: RuleKey[];
 };
 
+/** One file read for a revision; a revision may cite several. */
 export type RevisionDocument = {
+  /** Lowercase, unique in the revision; citations name it in `doc`. */
+  id: string;
   url: string;
   sha256: string;
-  /** PDF page = printed page + pageOffset. */
+  /** PDF page = printed page + pageOffset; every cited page lands on PDF page 1 or later. */
   pageOffset: number;
 };
 
@@ -86,7 +107,7 @@ export type Revision = {
   /** Null on the book's earliest revision only, which then applies to every earlier date. */
   effectiveFrom: string | null;
   reviewBy: string;
-  document: RevisionDocument;
+  documents: RevisionDocument[];
   /** Exactly the keys of `schemaVersion`, each claimed once. */
   claims: Partial<Record<RuleKey, Claim>>;
   entries: Entry[];

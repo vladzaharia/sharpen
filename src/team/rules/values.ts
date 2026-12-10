@@ -13,7 +13,7 @@ function object(v: unknown, keys: string[]): Json {
   if (!isObject(v)) throw new Error("an object");
   for (const key of Object.keys(v))
     if (!keys.includes(key)) throw new Error(`no ${key}`);
-  for (const key of keys) if (!(key in v)) throw new Error(`${key}`);
+  for (const key of keys) if (!Object.hasOwn(v, key)) throw new Error(`${key}`);
   return v;
 }
 const flag = (v: unknown) => {
@@ -151,9 +151,39 @@ const isRuleKey = (key: string): key is RuleKey => Object.hasOwn(KEYS, key);
  * The keys each schema version reads (rulebook design 2.8). A key's shape never
  * changes in place: a new shape is a new key, added in a new version that lists
  * every earlier key too. Revision files and overrides carry their version.
+ * Each list is frozen once a file uses it: adding a key to `KEYS` means a new
+ * version, never an edit here, so existing files keep their hashes. A version
+ * that adds keys also needs the validator to refuse a child that inherits a
+ * key its parent's version does not read.
  */
 export const SCHEMA_VERSIONS: Readonly<Record<number, readonly RuleKey[]>> = {
-  1: VALUE_KEYS,
+  1: Object.freeze([
+    "penalty_length",
+    "three_penalty_limit",
+    "three_penalty_ladder",
+    "major_minimum",
+    "second_major_minimum",
+    "third_major_minimum",
+    "game_misconduct_games",
+    "match_minimum",
+    "window_months",
+    "appeal_minimum_games",
+    "appeal_days",
+    "roster_skaters",
+    "roster_goalies",
+    "start_minimum",
+    "forfeit_below",
+    "playoff_minimum_games",
+    "division_gap",
+    "forfeit_playoff_risk",
+    "ineligible_ladder",
+    "reentry_total_games",
+    "served_on_forfeit",
+    "served_across_teams",
+    "count_game_misconduct_with_major",
+    "count_match",
+    "reentry_window",
+  ] as const),
 };
 /** The version new revision files and overrides are written in. */
 export const SCHEMA_VERSION = 1;
