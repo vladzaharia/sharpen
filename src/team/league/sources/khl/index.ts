@@ -1,6 +1,7 @@
 import type { JobKind, PageKind } from "../../provider";
 import type { JobSpec, LeagueSource, SourceJob } from "../../source";
 import { LEAGUE_SOURCES } from "../../sources";
+import { khlFeedRules } from "./feed-rules";
 import {
   khlProvider,
   looksLikeKhlCsv,
@@ -27,6 +28,7 @@ function pageOf({
 /** The Kraken Hockey League's runtime: today's KHL plan and parsers behind the source contract. */
 export const khlSource: LeagueSource = {
   ...LEAGUE_SOURCES.khl,
+  feed: khlFeedRules,
   jobsFor(need, ctx) {
     switch (need.kind) {
       case "sync":

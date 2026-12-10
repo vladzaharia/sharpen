@@ -17,11 +17,16 @@ import {
   parseRobots,
   type RobotsRules,
 } from "./robots.ts";
-import { neverFetched } from "./sources/khl/khl.ts";
-import { sourceOff } from "./sources.ts";
+import { type LeagueSource, leagueSource } from "./source.ts";
+import {
+  budgetValue,
+  DEFAULT_MIN_INTERVAL_MS,
+  DEFAULT_PER_HOST_DAY,
+  sourceOff,
+} from "./sources.ts";
 import { sha256Hex } from "./util.ts";
 
-/** Every outbound league request goes through this object, one per provider host (5.1, 5.4). */
+/** Every outbound league request goes through this object, one per source. Its limits and rules come from the source's descriptor; robots.txt, spacing and holds are kept per host. */
 
 export type FeedClass = 0 | 1 | 2 | 3 | 4 | 5;
 export type QueuedRequest = FeedRequest & { cls: FeedClass };
@@ -67,16 +72,6 @@ type Stored = Omit<FeedResponse, "body"> & {
   accept: FeedRequest["accept"];
   cached?: boolean;
 };
-type Provider = {
-  origin: string;
-  hosts: string[];
-  neverFetched(url: string): boolean;
-  /** Full-scope pages by URL, so a request cannot claim schedule scope for them. */
-  fullPage(path: string): PageKind | null;
-  /** One path per page kind, to report what robots.txt disallows. */
-  samples: Partial<Record<PageKind, string>>;
-};
-
 export const LEAGUE_ZONE = "America/Los_Angeles";
 export const USER_AGENT = `SharpenBot/${pkg.version} (+${CANONICAL_ORIGIN}/bot)`;
 const SECOND = 1000;
@@ -89,27 +84,14 @@ const BODY_CAP = 1_000_000;
 export const CLASS_CEILING = [0.6, 0.7, 0.8, 0.85, 0.9] as const;
 export const DEFAULT_DAILY_BUDGET = 150;
 export const DEFAULT_GLOBAL_BUDGET = 2000;
-const BACKFILL_PER_DAY = 40;
+/** Backfill's share of a server's day: 40 of 150. */
+const BACKFILL_SHARE = 4 / 15;
 const SYNC_NOW_CACHE_MS = 10 * MINUTE;
 /** Game sheet pages: a 404 or 410 means "not published yet", and is shared across servers like a page for its TTL. */
 const SHEET_PAGES = new Set<PageKind>(["summary", "scoresheet", "team-stats"]);
 const NOT_PUBLISHED = new Set([404, 410]);
 const SUSPENSIONS_EVERY_MS = HOUR;
 const DELIVERY_ATTEMPTS = 12;
-const LEAGUE_WIDE = new Set<PageKind>([
-  "robots",
-  "ticker",
-  "suspensions",
-  "rules-file",
-  "restricted",
-]);
-const SCHEDULE_PAGES = new Set<PageKind>([
-  "robots",
-  "schedule",
-  "ticker",
-  "logo",
-  "rules-file",
-]);
 const SCOPES: Scope[] = ["off", "schedule", "full"];
 const BINARY = new Set<FeedRequest["accept"]>(["image", "pdf"]);
 const ACCEPT: Record<FeedRequest["accept"], string> = {
@@ -120,55 +102,6 @@ const ACCEPT: Record<FeedRequest["accept"], string> = {
   image: "image/png, image/jpeg, image/gif, */*;q=0.1",
   pdf: "application/pdf, */*;q=0.1",
 };
-
-export const PROVIDERS: Record<string, Provider> = {
-  khl: {
-    origin: "https://krakenhockeyleague.com",
-    hosts: ["krakenhockeyleague.com", "www.krakenhockeyleague.com"],
-    neverFetched,
-    fullPage(path) {
-      if (/^\/team\/\d+\/roster/.test(path)) return "roster";
-      if (/^\/game\/\d+\/preview/.test(path)) return "preview";
-      if (/^\/game\/\d+\/team-stats/.test(path)) return "team-stats";
-      if (/^\/game\/\d+/.test(path)) return "summary";
-      if (/^\/scoresheet/.test(path)) return "scoresheet";
-      if (/^\/suspensions/.test(path)) return "suspensions";
-      if (/^\/player-restricted-list/.test(path)) return "restricted";
-      if (/^\/player\//.test(path)) return "player-home";
-      if (/^\/team\//.test(path)) return "roster";
-      return null;
-    },
-    samples: {
-      schedule: "/hlm/schedule_export.asp?season=1&team=1",
-      ticker: "/hlm/ticker_api.php",
-      logo: "/hockey/images/teamlogos100/logo.png",
-      roster: "/team/1/roster/?season=1",
-      preview: "/game/1/preview",
-      summary: "/game/1/summary",
-      scoresheet: "/scoresheet-complete/1",
-      "team-stats": "/game/1/team-stats",
-      suspensions: "/suspensions/?page=1",
-      "player-home": "/player/1/home/?team=1&season=1",
-      restricted: "/player-restricted-list",
-    },
-  },
-};
-
-const PAGE_KINDS = new Set<PageKind>([
-  "robots",
-  "schedule",
-  "ticker",
-  "logo",
-  "rules-file",
-  "roster",
-  "preview",
-  "summary",
-  "scoresheet",
-  "team-stats",
-  "suspensions",
-  "player-home",
-  "restricted",
-]);
 
 /** The league-time day (America/Los_Angeles) of an instant, and when it ends. */
 export function leagueDay(now: number): { day: string; endsAt: number } {
@@ -182,10 +115,7 @@ export function leagueDay(now: number): { day: string; endsAt: number } {
   };
 }
 
-export const budgetValue = (value: unknown, fallback: number) => {
-  const number = Number(value);
-  return Number.isInteger(number) && number >= 0 ? number : fallback;
-};
+export { budgetValue };
 
 /** Seconds or an HTTP date; 15 minutes when absent or unreadable. */
 export function retryAfter(value: string | null, now: number): number {
@@ -249,13 +179,29 @@ export class LeagueFeed extends DurableObject<Env> {
     super(ctx, env);
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS queue (guild_id TEXT NOT NULL, key TEXT NOT NULL, job_id TEXT NOT NULL, request TEXT NOT NULL, cls INTEGER NOT NULL, due_at INTEGER NOT NULL, enqueued_at INTEGER NOT NULL, held INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(guild_id, key));
-      CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, url TEXT NOT NULL, status INTEGER NOT NULL, etag TEXT, last_modified TEXT, body BLOB, body_hash TEXT, fetched_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, url TEXT, status INTEGER NOT NULL, etag TEXT, last_modified TEXT, body BLOB, body_hash TEXT, fetched_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS deliveries (guild_id TEXT NOT NULL, job_id TEXT NOT NULL, key TEXT NOT NULL, response TEXT NOT NULL, next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(guild_id, job_id, key));
       CREATE TABLE IF NOT EXISTS budget (day TEXT NOT NULL, guild_id TEXT NOT NULL, cls INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(day, guild_id, cls));
       CREATE TABLE IF NOT EXISTS reserves (day TEXT NOT NULL, guild_id TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(day, guild_id));
       CREATE TABLE IF NOT EXISTS servers (guild_id TEXT PRIMARY KEY, scope TEXT NOT NULL DEFAULT 'full', served_at INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS host_budget (day TEXT NOT NULL, host TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(day, host));
       ${IMAGES_SCHEMA};
     `);
+    // A feed object made when `responses.url` was NOT NULL: rebuild the table so a per-link response can store no url.
+    if (
+      ctx.storage.sql
+        .exec<{ name: string; notnull: number }>("PRAGMA table_info(responses)")
+        .toArray()
+        .some((column) => column.name === "url" && column.notnull)
+    )
+      ctx.storage.transactionSync(() => {
+        ctx.storage.sql.exec(`
+          CREATE TABLE responses_new (key TEXT PRIMARY KEY, url TEXT, status INTEGER NOT NULL, etag TEXT, last_modified TEXT, body BLOB, body_hash TEXT, fetched_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+          INSERT INTO responses_new SELECT key,url,status,etag,last_modified,body,body_hash,fetched_at,expires_at FROM responses;
+          DROP TABLE responses;
+          ALTER TABLE responses_new RENAME TO responses;
+        `);
+      });
   }
 
   private get sql() {
@@ -267,8 +213,12 @@ export class LeagueFeed extends DurableObject<Env> {
   private get providerId() {
     return this.ctx.id.name ?? "";
   }
-  private get provider(): Provider | undefined {
-    return PROVIDERS[this.providerId];
+  private get source(): LeagueSource | undefined {
+    return leagueSource(this.providerId);
+  }
+  /** A source whose links name their own hosts: each host has its own robots.txt, spacing and holds. */
+  private get perLink(): boolean {
+    return !!this.source && "perLink" in this.source.hosts;
   }
   /** The global kill switch, `LEAGUE_FETCH`. */
   private get fetchScope(): Scope {
@@ -276,11 +226,55 @@ export class LeagueFeed extends DurableObject<Env> {
     const value = String(this.env.LEAGUE_FETCH ?? "full");
     return (SCOPES as string[]).includes(value) ? (value as Scope) : "off";
   }
+  /** The source's own limit; the environment can only lower it. */
+  private limit(own: number | undefined, env: unknown): number {
+    const base = own ?? 0;
+    return Math.min(base, budgetValue(env, base));
+  }
   private get dailyBudget() {
-    return budgetValue(this.env.LEAGUE_DAILY_BUDGET, DEFAULT_DAILY_BUDGET);
+    return this.limit(
+      this.source?.politeness.perServerDay,
+      this.env.LEAGUE_DAILY_BUDGET,
+    );
   }
   private get globalBudget() {
-    return budgetValue(this.env.LEAGUE_GLOBAL_BUDGET, DEFAULT_GLOBAL_BUDGET);
+    return this.limit(
+      this.source?.politeness.sourceDay,
+      this.env.LEAGUE_GLOBAL_BUDGET,
+    );
+  }
+  /** A limit counts only when it is a positive finite number; a missing or broken one never means unlimited. */
+  private positive(value: number | undefined): number | undefined {
+    return typeof value === "number" && Number.isFinite(value) && value > 0
+      ? value
+      : undefined;
+  }
+  private get minGap() {
+    return this.positive(this.source?.politeness.minGapMs) ?? 10 * SECOND;
+  }
+  /** Per host per day: a per-link source gets the conservative default when it states none; a fixed-host source has no host limit. */
+  private get hostDay(): number | undefined {
+    return (
+      this.positive(this.source?.politeness.perHostDay) ??
+      (this.perLink ? DEFAULT_PER_HOST_DAY : undefined)
+    );
+  }
+  /** The shortest time between two fetches of one link. */
+  private get minInterval(): number {
+    return (
+      this.positive(this.source?.politeness.minIntervalMs) ??
+      (this.perLink ? DEFAULT_MIN_INTERVAL_MS : 0)
+    );
+  }
+
+  /** A per-link request key is exactly `<source>:<guild>:<sha256 hex>`: nothing of the link, not even a path, can ride in it. */
+  private linkKey(guildId: string, key: string): boolean {
+    return (
+      /^\d{17,20}$/.test(guildId) &&
+      /^[a-z][a-z0-9]*$/.test(this.providerId) &&
+      key === key.toLowerCase() &&
+      new RegExp(`^${this.providerId}:${guildId}:[0-9a-f]{64}$`).test(key)
+    );
   }
 
   /** Queues one request for a server's job; idempotent on (guildId, key). A refused or cached request is delivered at once. `scope` is the server's fetch scope, kept for its later requests. */
@@ -302,9 +296,10 @@ export class LeagueFeed extends DurableObject<Env> {
       typeof request.url !== "string" ||
       !Number.isFinite(request.ttlMs) ||
       !Number.isFinite(request.maxBytes) ||
-      !PAGE_KINDS.has(request.page) ||
+      !this.source?.feed.kinds.includes(request.page) ||
       !Object.hasOwn(ACCEPT, request.accept) ||
-      ![0, 1, 2, 3, 4, 5].includes(request.cls)
+      ![0, 1, 2, 3, 4, 5].includes(request.cls) ||
+      (this.perLink && !this.linkKey(guildId, request.key))
     )
       throw new Error("Invalid league request.");
     const now = Date.now();
@@ -383,8 +378,8 @@ export class LeagueFeed extends DurableObject<Env> {
   async status(guildId: string): Promise<FeedStatus> {
     const now = Date.now();
     const { day } = leagueDay(now);
-    const hold = this.hold();
-    const robots = this.rules(now);
+    const hold = this.hold("");
+    const robots = this.rules("", now);
     return {
       day,
       fetch: this.fetchScope,
@@ -411,11 +406,16 @@ export class LeagueFeed extends DurableObject<Env> {
           )
           .toArray().length > 0,
       disallowed: robots
-        ? (Object.entries(this.provider?.samples ?? {}) as [PageKind, string][])
+        ? (
+            Object.entries(this.source?.feed.samples ?? {}) as [
+              PageKind,
+              string,
+            ][]
+          )
             .filter(([, path]) => !allowed(robots, path))
             .map(([kind]) => kind)
         : [],
-      robotsReadAt: this.robotsState()?.readAt || null,
+      robotsReadAt: this.robotsState("")?.readAt || null,
     };
   }
 
@@ -460,22 +460,36 @@ export class LeagueFeed extends DurableObject<Env> {
     return row?.scope ?? "full";
   }
 
-  /** The path and query when the URL is on this provider's host and may ever be fetched; null otherwise. */
+  /** The host a URL's robots.txt, spacing and holds are kept under: one shared state for a source with fixed hosts (""), the URL's own host for a per-link source. */
+  private hostOf(url: string): string {
+    if (!this.perLink) return "";
+    try {
+      return new URL(url).hostname.toLowerCase();
+    } catch {
+      return "";
+    }
+  }
+
+  /** The path and query when the URL is on one of this source's hosts and may ever be fetched; null otherwise. */
   private target(url: string): string | null {
-    const provider = this.provider;
-    if (!provider) return null;
+    const source = this.source;
+    if (!source) return null;
     let parsed: URL;
     try {
       parsed = new URL(url);
     } catch {
       return null;
     }
+    const host = parsed.hostname.toLowerCase();
+    const origin =
+      "fixed" in source.hosts ? source.hosts.origin : `https://${host}`;
     if (
       parsed.protocol !== "https:" ||
       parsed.username ||
       parsed.password ||
       parsed.port ||
-      !provider.hosts.includes(parsed.hostname.toLowerCase()) ||
+      !host ||
+      ("fixed" in source.hosts && !source.hosts.fixed.includes(host)) ||
       parsed.pathname.includes("\\") ||
       url.includes("\\")
     )
@@ -483,8 +497,8 @@ export class LeagueFeed extends DurableObject<Env> {
     const path = normalizePath(parsed.pathname).replace(/\/{2,}/g, "/");
     if (
       /(^|\/)\.\.?(\/|$)/.test(path) ||
-      provider.neverFetched(`${provider.origin}${path}`) ||
-      provider.neverFetched(parsed.href) ||
+      source.feed.neverFetched(`${origin}${path}`) ||
+      source.feed.neverFetched(parsed.href) ||
       path === "/sites/print"
     )
       return null;
@@ -493,9 +507,22 @@ export class LeagueFeed extends DurableObject<Env> {
 
   private pageOf(request: FeedRequest, path: string): PageKind {
     return (
-      this.provider?.fullPage(normalizePath(path.split("?")[0] ?? "")) ??
+      this.source?.feed.fullPage?.(normalizePath(path.split("?")[0] ?? "")) ??
       request.page
     );
+  }
+
+  /** The scope a server really has: its own and the global one, and no wider than the source's scopes. */
+  private effectiveScope(guildId: string): Scope {
+    const server = this.serverScope(guildId);
+    const scopes = this.source?.scopes ?? {};
+    let effective =
+      SCOPES[
+        Math.min(SCOPES.indexOf(this.fetchScope), SCOPES.indexOf(server))
+      ] ?? "off";
+    if (effective === "full" && !scopes.full) effective = "schedule";
+    if (effective === "schedule" && !scopes.schedule) effective = "off";
+    return effective;
   }
 
   /** Why a request may not be sent now, or null. Never-fetched paths, other hosts, the effective scope and robots.txt. */
@@ -506,17 +533,17 @@ export class LeagueFeed extends DurableObject<Env> {
   ): FeedResponse["refused"] | null {
     const path = this.target(request.url);
     if (path === null) return "disallowed";
-    const global = this.fetchScope;
-    const server = this.serverScope(guildId);
-    const effective =
-      SCOPES[Math.min(SCOPES.indexOf(global), SCOPES.indexOf(server))] ?? "off";
+    const effective = this.effectiveScope(guildId);
     const page = this.pageOf(request, path);
     if (
       effective === "off" ||
-      (effective === "schedule" && !SCHEDULE_PAGES.has(page))
+      (effective === "schedule" && !this.source?.feed.schedule.includes(page))
     )
       return "scope";
-    const robots = this.rules(now);
+    const host = this.hostOf(request.url);
+    // A per-link host whose copy is due for its re-read is judged by the new one, at send time: a stale refusal would keep the host shut.
+    const robots =
+      this.perLink && this.robotsDue(host, now) ? null : this.rules(host, now);
     if (robots && !allowed(robots, path)) return "disallowed";
     return null;
   }
@@ -560,8 +587,10 @@ export class LeagueFeed extends DurableObject<Env> {
     if (!row || (!missing && (row.status !== 200 || row.body === null)))
       return false;
     const age = now - row.fetched_at;
+    const minInterval = this.minInterval;
     const fresh =
       (request.page === "suspensions" && age < SUSPENSIONS_EVERY_MS) ||
+      (minInterval > 0 && age < minInterval) ||
       (request.bypassTtl ? age < SYNC_NOW_CACHE_MS : age < request.ttlMs);
     if (!fresh) return false;
     // A game sheet not published yet is shared like a page: the next server for the hour is told so, not sent.
@@ -599,42 +628,70 @@ export class LeagueFeed extends DurableObject<Env> {
     );
   }
 
-  private hold(): Hold | undefined {
-    return this.kv.get<Hold>("hold");
+  /** A host's state key: the plain name for the shared state, `name:host` for a per-link host. */
+  private slot(name: string, host: string) {
+    return host ? `${name}:${host}` : name;
   }
-  private setHold(reason: HoldReason, ms: number, step: number) {
-    this.kv.put("hold", { until: Date.now() + ms, reason, step });
+  private hold(host: string): Hold | undefined {
+    return this.kv.get<Hold>(this.slot("hold", host));
+  }
+  private setHold(host: string, reason: HoldReason, ms: number, step: number) {
+    this.kv.put(this.slot("hold", host), {
+      until: Date.now() + ms,
+      reason,
+      step,
+    });
   }
   /** Other 5xx and network errors: 1 minute, doubling to 1 hour. */
-  private holdForError() {
-    const step = (this.hold()?.step ?? 0) + 1;
-    this.setHold("error", Math.min(HOUR, MINUTE * 2 ** (step - 1)), step);
+  private holdForError(host: string) {
+    const step = (this.hold(host)?.step ?? 0) + 1;
+    this.setHold(host, "error", Math.min(HOUR, MINUTE * 2 ** (step - 1)), step);
   }
-  private clearHold() {
-    const hold = this.hold();
-    if (hold && hold.until <= Date.now()) this.kv.delete("hold");
+  private clearHold(host: string) {
+    const hold = this.hold(host);
+    if (hold && hold.until <= Date.now())
+      this.kv.delete(this.slot("hold", host));
   }
 
-  private robotsState(): RobotsState | undefined {
-    return this.kv.get<RobotsState>("robots");
+  private robotsState(host: string): RobotsState | undefined {
+    return this.kv.get<RobotsState>(this.slot("robots", host));
   }
   /** The rules in force: the last copy, kept for 24 h past its re-read time when re-reads fail; null when there is none. */
-  private rules(now: number): RobotsRules | null {
-    const state = this.robotsState();
+  private rules(host: string, now: number): RobotsRules | null {
+    const state = this.robotsState(host);
     if (!state || state.text === null) return null;
     if (now - state.readAt >= 2 * DAY) return null;
     return parseRobots(state.text);
   }
   /** Read before the first request and every 24 h; after a failed re-read, retried at most hourly while the old copy still serves. */
-  private robotsDue(now: number): boolean {
-    const state = this.robotsState();
+  private robotsDue(host: string, now: number): boolean {
+    const state = this.robotsState(host);
     if (!state || state.text === null) return true;
     if (now - state.readAt < DAY) return false;
-    if (!state.failed || this.rules(now) === null) return true;
+    if (!state.failed || this.rules(host, now) === null) return true;
     return now - state.checkedAt >= HOUR;
   }
-  private gap(now: number): number {
-    return Math.max(MIN_GAP_MS, this.rules(now)?.crawlDelayMs ?? 0);
+  private gap(host: string, now: number): number {
+    return Math.max(this.minGap, this.rules(host, now)?.crawlDelayMs ?? 0);
+  }
+  private lastSent(host: string): number {
+    return this.kv.get<number>(this.slot("lastSent", host)) ?? 0;
+  }
+  /** When the host may next be asked: after its spacing and any hold. */
+  private readyAt(host: string, now: number): number {
+    return Math.max(
+      this.lastSent(host) + this.gap(host, now),
+      this.hold(host)?.until ?? 0,
+    );
+  }
+  private hostSent(day: string, host: string): number {
+    return this.sql
+      .exec<{ n: number }>(
+        "SELECT COALESCE(SUM(count),0) AS n FROM host_budget WHERE day=? AND host=?",
+        day,
+        host,
+      )
+      .one().n;
   }
 
   private sent(day: string, guildId?: string, cls?: number): number {
@@ -667,22 +724,34 @@ export class LeagueFeed extends DurableObject<Env> {
     guildId: string,
     cls: FeedClass,
     leagueWide: boolean,
+    host: string,
     now: number,
   ): "send" | "drop" | "hold" {
     const { day } = leagueDay(now);
     const all = this.sent(day);
     const server = leagueWide ? 0 : this.sent(day, guildId);
+    const perHost = this.hostDay;
+    const hostCount =
+      perHost !== undefined && host ? this.hostSent(day, host) : 0;
+    const hostFull =
+      perHost !== undefined && host !== "" && hostCount >= perHost;
     if (cls === 5) {
-      if (all >= this.globalBudget) return "hold";
+      if (all >= this.globalBudget || hostFull) return "hold";
       if (!leagueWide && server >= this.dailyBudget) return "hold";
       return "send";
     }
     const ceiling = CLASS_CEILING[cls];
     if (all + this.reserved(day) >= this.globalBudget * ceiling) return "drop";
+    if (perHost !== undefined && host && hostCount >= perHost * ceiling)
+      return "drop";
     if (leagueWide) return "send";
     if (server + this.reserved(day, guildId) >= this.dailyBudget * ceiling)
       return "drop";
-    if (cls === 0 && this.sent(day, guildId, 0) >= BACKFILL_PER_DAY)
+    if (
+      cls === 0 &&
+      this.sent(day, guildId, 0) >=
+        Math.floor(this.dailyBudget * BACKFILL_SHARE)
+    )
       return "drop";
     return "send";
   }
@@ -703,7 +772,25 @@ export class LeagueFeed extends DurableObject<Env> {
       );
   }
 
-  /** Sends at most one request: robots.txt when it is due, else the highest class, the least recently served server, the oldest. */
+  /** The host name of a URL, whatever state it is kept under. */
+  private nameOf(url: string): string {
+    try {
+      return new URL(url).hostname.toLowerCase();
+    } catch {
+      return "";
+    }
+  }
+
+  /** The robots.txt of a host's state: the source's origin, or the per-link host itself. */
+  private robotsUrl(host: string): string | null {
+    const source = this.source;
+    if (!source) return null;
+    return "fixed" in source.hosts
+      ? `${source.hosts.origin}/robots.txt`
+      : `https://${host}/robots.txt`;
+  }
+
+  /** Sends at most one request: robots.txt when a host's is due, else the highest class, the least recently served server, the oldest. A host still waiting out its spacing or hold is passed over, so one host never slows another. */
   private async sendNext(): Promise<void> {
     const now = Date.now();
     if (this.fetchScope === "off") {
@@ -718,27 +805,45 @@ export class LeagueFeed extends DurableObject<Env> {
       }
       return;
     }
-    const hold = this.hold();
-    if (hold && hold.until > now) return;
-    if (now < (this.kv.get<number>("lastSent") ?? 0) + this.gap(now)) return;
-    for (let i = 0; i < 500; i++) {
+    const source = this.source;
+    if (!source) return;
+    let skipped = 0;
+    // Every queued row is looked at at most twice (a hold, then a skip), so held hosts never crowd out a ready one.
+    const queued = this.sql
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM queue")
+      .one().n;
+    for (let i = 0; i < queued * 2 + 1; i++) {
       const row = this.sql
         .exec<QueueRow>(
-          "SELECT q.* FROM queue q LEFT JOIN servers s ON s.guild_id=q.guild_id WHERE q.due_at<=? ORDER BY q.cls DESC, COALESCE(s.served_at,0) ASC, q.enqueued_at ASC LIMIT 1",
+          "SELECT q.* FROM queue q LEFT JOIN servers s ON s.guild_id=q.guild_id WHERE q.due_at<=? ORDER BY q.cls DESC, COALESCE(s.served_at,0) ASC, q.enqueued_at ASC LIMIT 1 OFFSET ?",
           now,
+          skipped,
         )
         .toArray()[0];
       if (!row) return;
-      if (this.robotsDue(now)) {
-        if (this.decide("*", 5, true, now) !== "send") {
-          this.holdAll(now);
-          return;
+      const request = JSON.parse(row.request) as QueuedRequest;
+      const host = this.hostOf(request.url);
+      if (this.readyAt(host, now) > now) {
+        if (!this.perLink) return;
+        skipped++;
+        continue;
+      }
+      const name = this.nameOf(request.url);
+      if (this.robotsDue(host, now)) {
+        if (this.decide("*", 5, true, name, now) !== "send") {
+          if (this.sent(leagueDay(now).day) >= this.globalBudget)
+            this.holdAll(now);
+          else this.holdHost(host, now);
+          continue;
         }
-        await this.fetchRobots(now);
+        await this.fetchRobots(host, now);
         return;
       }
-      if (this.rules(now) === null) return;
-      const request = JSON.parse(row.request) as QueuedRequest;
+      if (this.rules(host, now) === null) {
+        if (!this.perLink) return;
+        skipped++;
+        continue;
+      }
       const refusal = this.refusal(row.guild_id, request, now);
       if (refusal) {
         this.ctx.storage.transactionSync(() => {
@@ -754,8 +859,14 @@ export class LeagueFeed extends DurableObject<Env> {
         return true;
       });
       if (served) continue;
-      const leagueWide = LEAGUE_WIDE.has(request.page);
-      const decision = this.decide(row.guild_id, row.cls, leagueWide, now);
+      const leagueWide = source.feed.leagueWide.includes(request.page);
+      const decision = this.decide(
+        row.guild_id,
+        row.cls,
+        leagueWide,
+        name,
+        now,
+      );
       if (decision === "drop") {
         log("league_budget", { state: "dropped", cls: row.cls });
         this.ctx.storage.transactionSync(() => {
@@ -768,7 +879,7 @@ export class LeagueFeed extends DurableObject<Env> {
         this.holdRow(row, now);
         continue;
       }
-      await this.send(row, request, leagueWide, now);
+      await this.send(row, request, leagueWide, host, name, now);
       return;
     }
   }
@@ -790,6 +901,15 @@ export class LeagueFeed extends DurableObject<Env> {
       this.holdRow(row, now);
   }
 
+  /** A host's daily count is spent: its waiting requests wait for 00:00. */
+  private holdHost(host: string, now: number) {
+    for (const row of this.sql
+      .exec<QueueRow>("SELECT * FROM queue WHERE due_at<=?", now)
+      .toArray())
+      if (this.hostOf((JSON.parse(row.request) as QueuedRequest).url) === host)
+        this.holdRow(row, now);
+  }
+
   private dequeue(row: QueueRow) {
     this.sql.exec(
       "DELETE FROM queue WHERE guild_id=? AND key=? AND job_id=?",
@@ -800,10 +920,22 @@ export class LeagueFeed extends DurableObject<Env> {
   }
 
   /** Marks the slot taken and charges the budget before the request leaves, so a restart mid-request keeps the spacing and the count. */
-  private claimSlot(guildId: string, cls: FeedClass, now: number) {
+  private claimSlot(
+    guildId: string,
+    cls: FeedClass,
+    host: string,
+    name: string,
+    now: number,
+  ) {
     this.ctx.storage.transactionSync(() => {
-      this.kv.put("lastSent", now);
+      this.kv.put(this.slot("lastSent", host), now);
       this.charge(guildId, cls, now);
+      if (this.hostDay !== undefined && name)
+        this.sql.exec(
+          "INSERT INTO host_budget(day,host,count) VALUES (?,?,1) ON CONFLICT(day,host) DO UPDATE SET count=count+1",
+          leagueDay(now).day,
+          name,
+        );
       if (guildId !== "*")
         this.sql.exec(
           "INSERT INTO servers(guild_id,served_at) VALUES (?,?) ON CONFLICT(guild_id) DO UPDATE SET served_at=excluded.served_at",
@@ -843,14 +975,15 @@ export class LeagueFeed extends DurableObject<Env> {
     }
   }
 
-  /** The redirect target when it is /robots.txt on one of the league's own hosts, else null. */
+  /** The redirect target when it is /robots.txt on one of the source's own hosts (the host itself for a per-link source), else null. */
   private robotsRedirect(
     location: string | null,
-    provider: { origin: string; hosts: string[] },
+    from: string,
+    hosts: readonly string[],
   ): string | null {
     if (!location) return null;
     try {
-      const target = new URL(location, provider.origin);
+      const target = new URL(location, from);
       if (
         target.protocol !== "https:" ||
         target.username ||
@@ -858,7 +991,7 @@ export class LeagueFeed extends DurableObject<Env> {
         target.port ||
         target.search ||
         target.pathname !== "/robots.txt" ||
-        !provider.hosts.includes(target.hostname.toLowerCase())
+        !hosts.includes(target.hostname.toLowerCase())
       )
         return null;
       return target.href;
@@ -867,19 +1000,19 @@ export class LeagueFeed extends DurableObject<Env> {
     }
   }
 
-  private async fetchRobots(now: number): Promise<void> {
-    const provider = this.provider;
-    if (!provider) return;
-    this.claimSlot("*", 5, now);
-    const previous = this.robotsState();
+  private async fetchRobots(host: string, now: number): Promise<void> {
+    const source = this.source;
+    const url = this.robotsUrl(host);
+    if (!source || !url) return;
+    this.claimSlot("*", 5, host, this.nameOf(url), now);
+    const previous = this.robotsState(host);
+    const hosts = "fixed" in source.hosts ? source.hosts.fixed : [host];
     // A redirect from the bare origin to the league's other host is followed once, a request later, after the spacing.
-    const followed = this.kv.get<string>("robotsRedirect");
-    this.kv.delete("robotsRedirect");
-    const got = await this.get(
-      followed ?? `${provider.origin}/robots.txt`,
-      "text",
-      500_000,
-    );
+    const followed = this.kv.get<{ target: string }>(
+      this.slot("robotsRedirect", host),
+    )?.target;
+    this.kv.delete(this.slot("robotsRedirect", host));
+    const got = await this.get(followed ?? url, "text", 500_000);
     const response = got?.response;
     if (
       response &&
@@ -888,10 +1021,11 @@ export class LeagueFeed extends DurableObject<Env> {
     ) {
       const target = this.robotsRedirect(
         response.headers.get("Location"),
-        provider,
+        url,
+        hosts,
       );
       if (target) {
-        this.kv.put("robotsRedirect", target);
+        this.kv.put(this.slot("robotsRedirect", host), { target, at: now });
         return;
       }
     }
@@ -913,7 +1047,7 @@ export class LeagueFeed extends DurableObject<Env> {
         failed: false,
       };
       outcome = "read";
-      this.kv.delete("hold");
+      this.kv.delete(this.slot("hold", host));
     } else if (
       response &&
       (status === 401 ||
@@ -922,25 +1056,26 @@ export class LeagueFeed extends DurableObject<Env> {
     ) {
       state = keep(true);
       outcome = "refused";
-      this.setHold("refused", DAY, 0);
+      this.setHold(host, "refused", DAY, 0);
     } else if (status === 429 || status === 503) {
       state = keep(true);
       outcome = "retry-after";
       this.setHold(
+        host,
         "retry-after",
         retryAfter(response?.headers.get("Retry-After") ?? null, now),
-        this.hold()?.step ?? 0,
+        this.hold(host)?.step ?? 0,
       );
     } else if (status >= 400 && status < 500) {
       state = { text: "", readAt: now, checkedAt: now, failed: false };
       outcome = "missing";
-      this.kv.delete("hold");
+      this.kv.delete(this.slot("hold", host));
     } else {
       state = keep(true);
       outcome = "failed";
-      this.holdForError();
+      this.holdForError(host);
     }
-    this.kv.put("robots", state);
+    this.kv.put(this.slot("robots", host), state);
     if (outcome !== "read" && outcome !== "missing")
       log("league_robots", { outcome, status });
   }
@@ -949,9 +1084,11 @@ export class LeagueFeed extends DurableObject<Env> {
     row: QueueRow,
     request: QueuedRequest,
     leagueWide: boolean,
+    host: string,
+    name: string,
     now: number,
   ): Promise<void> {
-    this.claimSlot(leagueWide ? "*" : row.guild_id, row.cls, now);
+    this.claimSlot(leagueWide ? "*" : row.guild_id, row.cls, host, name, now);
     const stored = this.cachedRow(request.key);
     const conditional =
       stored && stored.body !== null
@@ -976,18 +1113,19 @@ export class LeagueFeed extends DurableObject<Env> {
     const challenge = response ? isChallenge(response, bytes) : false;
     if (challenge || status === 401 || status === 403) {
       status = 403;
-      this.setHold("refused", DAY, 0);
+      this.setHold(host, "refused", DAY, 0);
       log("league_refused", { page: request.page });
     } else if (status === 429 || status === 503) {
       this.setHold(
+        host,
         "retry-after",
         retryAfter(response?.headers.get("Retry-After") ?? null, now),
-        this.hold()?.step ?? 0,
+        this.hold(host)?.step ?? 0,
       );
     } else if (status === 0 || status >= 500) {
-      this.holdForError();
+      this.holdForError(host);
     } else {
-      this.kv.delete("hold");
+      this.kv.delete(this.slot("hold", host));
     }
     if (status === 200 && bytes === null) status = 413;
     this.ctx.storage.transactionSync(() => {
@@ -996,7 +1134,7 @@ export class LeagueFeed extends DurableObject<Env> {
         this.sql.exec(
           "INSERT INTO responses(key,url,status,etag,last_modified,body,body_hash,fetched_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET url=excluded.url,status=excluded.status,etag=excluded.etag,last_modified=excluded.last_modified,body=excluded.body,body_hash=excluded.body_hash,fetched_at=excluded.fetched_at,expires_at=excluded.expires_at",
           request.key,
-          request.url,
+          this.perLink ? null : request.url,
           200,
           etag ?? null,
           lastModified ?? null,
@@ -1015,7 +1153,7 @@ export class LeagueFeed extends DurableObject<Env> {
         this.sql.exec(
           "INSERT INTO responses(key,url,status,etag,last_modified,body,body_hash,fetched_at,expires_at) VALUES (?,?,?,NULL,NULL,NULL,NULL,?,?) ON CONFLICT(key) DO UPDATE SET url=excluded.url,status=excluded.status,etag=NULL,last_modified=NULL,body=NULL,body_hash=NULL,fetched_at=excluded.fetched_at,expires_at=excluded.expires_at",
           request.key,
-          request.url,
+          this.perLink ? null : request.url,
           status,
           now,
           now + request.ttlMs,
@@ -1153,7 +1291,21 @@ export class LeagueFeed extends DurableObject<Env> {
     this.sql.exec("DELETE FROM responses WHERE fetched_at<?", now - 30 * DAY);
     this.sql.exec("DELETE FROM budget WHERE day<?", old);
     this.sql.exec("DELETE FROM reserves WHERE day<?", old);
-    this.clearHold();
+    this.clearHold("");
+    // A per-link host's state goes when it has gone stale: its rules are ignored after 2 days, its spacing after one.
+    for (const [key, state] of this.kv.list<RobotsState>({
+      prefix: "robots:",
+    }))
+      if (now - state.checkedAt >= 2 * DAY) this.kv.delete(key);
+    for (const [key, redirect] of this.kv.list<{ at: number }>({
+      prefix: "robotsRedirect:",
+    }))
+      if (now - redirect.at >= 2 * DAY) this.kv.delete(key);
+    for (const [key, sentAt] of this.kv.list<number>({ prefix: "lastSent:" }))
+      if (now - sentAt >= DAY) this.kv.delete(key);
+    for (const [key, hold] of this.kv.list<Hold>({ prefix: "hold:" }))
+      if (hold.until <= now) this.kv.delete(key);
+    this.sql.exec("DELETE FROM host_budget WHERE day<?", old);
   }
 
   private async arm(): Promise<void> {
@@ -1163,20 +1315,23 @@ export class LeagueFeed extends DurableObject<Env> {
         "SELECT MIN(next_attempt) AS next FROM deliveries",
       )
       .one().next;
-    const queued = this.sql
-      .exec<{ next: number | null }>("SELECT MIN(due_at) AS next FROM queue")
-      .one().next;
     let next = delivery ?? Number.POSITIVE_INFINITY;
-    if (queued !== null) {
-      const hold = this.hold();
-      next = Math.min(
-        next,
-        Math.max(
-          queued,
-          (this.kv.get<number>("lastSent") ?? 0) + this.gap(now),
-          hold?.until ?? 0,
-        ),
-      );
+    if (this.perLink) {
+      // Each host waits for its own spacing and hold, so a request is due when its host is.
+      for (const row of this.sql
+        .exec<{ due_at: number; request: string }>(
+          "SELECT due_at, request FROM queue",
+        )
+        .toArray()) {
+        const host = this.hostOf((JSON.parse(row.request) as FeedRequest).url);
+        next = Math.min(next, Math.max(row.due_at, this.readyAt(host, now)));
+      }
+    } else {
+      const queued = this.sql
+        .exec<{ next: number | null }>("SELECT MIN(due_at) AS next FROM queue")
+        .one().next;
+      if (queued !== null)
+        next = Math.min(next, Math.max(queued, this.readyAt("", now)));
     }
     if (next === Number.POSITIVE_INFINITY) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(Math.max(now, next));

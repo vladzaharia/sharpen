@@ -838,6 +838,25 @@ describe("pages", () => {
     expect(html).not.toMatch(/\{\{\w+\}\}/);
   });
 
+  it("never states a limit above what the feed enforces", async () => {
+    const mutable = env as unknown as Record<string, string>;
+    const before = [mutable.LEAGUE_DAILY_BUDGET, mutable.LEAGUE_GLOBAL_BUDGET];
+    mutable.LEAGUE_DAILY_BUDGET = "900";
+    mutable.LEAGUE_GLOBAL_BUDGET = "50";
+    try {
+      const html = await (
+        await SELF.fetch("https://sharpen.example/bot")
+      ).text();
+      expect(html).toContain("150 requests for each server");
+      expect(html).toContain("50 requests for all servers together");
+    } finally {
+      [mutable.LEAGUE_DAILY_BUDGET, mutable.LEAGUE_GLOBAL_BUDGET] = before as [
+        string,
+        string,
+      ];
+    }
+  });
+
   it("serves stored league logos with immutable caching and nothing else", async () => {
     // A PNG header for a 100 by 100 image: the store reads the size from the bytes.
     const png = Uint8Array.from([
