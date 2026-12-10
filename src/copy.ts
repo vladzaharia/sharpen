@@ -651,3 +651,4 @@ export function issueWords(
     return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
   return null;
 }
+export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";

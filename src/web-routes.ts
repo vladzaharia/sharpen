@@ -9,6 +9,7 @@ const operatorPages = [
   "/hollows",
   "/requests",
   "/settings",
+  "/setup",
   "/profiles",
   "/teams",
   "/games",

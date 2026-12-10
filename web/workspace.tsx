@@ -642,7 +642,7 @@ function WorkspaceScope() {
     !pathname.startsWith("/teams/") &&
     !teamGames(pathname) &&
     !(settingsOpen && peoplePages(pathname)) &&
-    !(settingsOpen && pathname.startsWith("/settings")) &&
+    !(settingsOpen && managerPage(pathname)) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
     return <OwnProfileRedirect guild={guild} />;
@@ -675,7 +675,7 @@ function WorkspaceScope() {
         gameday={gamedayOnly}
       >
         {pageOpen(pathname, operator, settingsOpen) ||
-        (settingsOpen && pathname.startsWith("/settings")) ? (
+        (settingsOpen && managerPage(pathname)) ? (
           <Outlet />
         ) : (
           <Suspense fallback={<Pending />}>
@@ -696,6 +696,9 @@ const teamGames = (pathname: string) =>
 // People is a manager's too: they open a person to fill in a phone number.
 const peoplePages = (pathname: string) =>
   pathname === "/profiles" || pathname === "/profile";
+/** Settings and setup open for anyone who manages the server. */
+const managerPage = (pathname: string) =>
+  pathname.startsWith("/settings") || pathname === "/setup";
 /** Whether the page shows its own content to this person, rather than their profile. */
 const pageOpen = (pathname: string, operator: boolean, manager: boolean) =>
   operator ||

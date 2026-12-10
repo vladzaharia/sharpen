@@ -4,88 +4,24 @@ import {
   type AdapterId,
   planPack,
 } from "../src/stick-puck/adapters/index";
-import { rinkSource, SEATTLE } from "../src/stick-puck/packs/index";
+import { PACKS, rinkSource, SEATTLE } from "../src/stick-puck/packs/index";
 import {
   SESSION_KINDS,
   type SessionKind,
   type SourceRequest,
 } from "../src/stick-puck/types";
-import {
-  bondPage,
-  bondSlots,
-  krakenDoc,
-  rectimesBookings,
-} from "./stick-puck-fixtures";
+import type { Fixture } from "./support/rink-contract";
 
-type Fixture = {
-  body: () => string;
-  /** Payloads the system could change into, each of which must be refused. */
-  reshaped: Record<string, () => string>;
-  /** The same sample with every session starting at 02:30 on 2027-03-14, a time that does not exist in the pack's zone. */
-  gap: () => string;
-};
-
-/** One sample payload per system, from test/fixtures/stick-puck/<system>/. A new adapter fails to compile until it has one. */
-const FIXTURES = {
-  daysmart: {
-    body: () => JSON.stringify(krakenDoc()),
-    gap: () => {
-      const doc = krakenDoc();
-      for (const event of doc.data) {
-        event.attributes.start = "2027-03-14T02:30:00";
-        event.attributes.end = "2027-03-14T04:00:00";
-      }
-      return JSON.stringify(doc);
-    },
-    reshaped: {
-      "a required field removed": () => {
-        const { data: _data, ...rest } = krakenDoc();
-        return JSON.stringify(rest);
-      },
-      "an array replaced by an object": () =>
-        JSON.stringify({ ...krakenDoc(), data: {} }),
-      "an empty body": () => "",
-    },
-  },
-  rectimes: {
-    body: () => JSON.stringify(rectimesBookings()),
-    gap: () =>
-      JSON.stringify(
-        rectimesBookings().map((b) => ({
-          ...b,
-          startTimeLocal: "2027-03-14T02:30:00",
-          endTimeLocal: "2027-03-14T04:00:00",
-        })),
-      ),
-    reshaped: {
-      "a required field removed": () =>
-        JSON.stringify(
-          rectimesBookings().map(({ venueId: _venueId, ...rest }) => rest),
-        ),
-      "an array replaced by an object": () => JSON.stringify({}),
-      "an empty body": () => "",
-    },
-  },
-  bond: {
-    body: () => bondPage(bondSlots()),
-    gap: () =>
-      bondPage(
-        bondSlots().map((slot) => ({
-          ...slot,
-          startDate: "2027-03-14T00:00:00.000Z",
-          startTime: "02:30:00",
-          endTime: "04:00:00",
-        })),
-      ),
-    reshaped: {
-      "a required field removed": () =>
-        bondPage(bondSlots().map(({ startDate: _startDate, ...rest }) => rest)),
-      "an array replaced by an object": () =>
-        bondPage({} as unknown as unknown[]),
-      "an empty body": () => "",
-    },
-  },
-} satisfies Record<AdapterId, Fixture>;
+/** One sample payload per system, from test/fixtures/stick-puck/<system>/contract.ts. */
+const FIXTURES = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<Fixture>("./fixtures/stick-puck/*/contract.ts", {
+      eager: true,
+      query: "",
+      import: "default",
+    }),
+  ).map(([path, fixture]) => [path.split("/").at(-2), fixture]),
+) as Record<string, Fixture | undefined>;
 
 const ids = Object.keys(ADAPTERS) as AdapterId[];
 const kindsOf = (id: AdapterId): SessionKind[] =>
@@ -97,16 +33,20 @@ const rinksOf = (id: AdapterId) =>
     SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === id),
   );
 
+it("collects a fixture for every adapter and none without one", () => {
+  expect(Object.keys(FIXTURES).sort()).toEqual([...ids].sort());
+});
+
 describe.each(ids)("adapter %s", (id) => {
   const adapter = ADAPTERS[id];
-  const fixture = FIXTURES[id];
+  const fixture = FIXTURES[id] as Fixture;
   const parse = (body: string) =>
     adapter.parse(rinksOf(id), body, SEATTLE, ["stick-puck"]);
 
-  it("is registered under its own id with a name and hosts", () => {
+  it("is registered under its own id with a name and domains", () => {
     expect(adapter.id).toBe(id);
     expect(adapter.name.trim()).not.toBe("");
-    expect(adapter.hosts.length).toBeGreaterThan(0);
+    expect(adapter.domains.length).toBeGreaterThan(0);
     expect(adapter.refreshMs.plain).toBeGreaterThanOrEqual(
       adapter.refreshMs.spots,
     );
@@ -146,17 +86,59 @@ describe.each(ids)("adapter %s", (id) => {
     }
   });
 
-  it("plans requests to its own hosts, each carrying its id", () => {
-    const requests = planPack(SEATTLE, {
-      from: "2026-12-14",
-      to: "2026-12-27",
-    }).filter((r) => r.adapter === id);
-    expect(requests.length).toBeGreaterThan(0);
-    for (const request of requests)
-      expect(adapter.hosts).toContain(new URL(request.url).host);
+  it("plans requests to the hosts of its rinks, under its domains, each carrying its id", () => {
+    for (const pack of Object.values(PACKS)) {
+      const own = pack.rinks.filter((r) =>
+        SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === id),
+      );
+      const requests = planPack(pack, {
+        from: "2026-12-14",
+        to: "2026-12-27",
+      }).filter((r) => r.adapter === id);
+      expect(requests.length > 0).toBe(own.length > 0);
+      const hosts = own.flatMap((r) =>
+        SESSION_KINDS.flatMap((kind) => {
+          const source = rinkSource(r, kind);
+          return source?.adapter === id ? adapter.hostsOf(source as never) : [];
+        }),
+      );
+      for (const request of requests) {
+        const { host } = new URL(request.url);
+        expect(hosts).toContain(host);
+        expect(
+          adapter.domains.some((d) => host === d || host.endsWith(`.${d}`)),
+        ).toBe(true);
+      }
+    }
     const all = planPack(SEATTLE, { from: "2026-12-14", to: "2026-12-27" });
     expect(all.filter((r) => !(r.adapter in ADAPTERS))).toEqual([]);
     expect(kindsOf(id).length).toBeGreaterThan(0);
+  });
+
+  it("lists hosts from a config as a pure function", () => {
+    for (const rink of rinksOf(id))
+      for (const kind of SESSION_KINDS) {
+        const source = rinkSource(rink, kind);
+        if (source?.adapter !== id) continue;
+        const hosts = adapter.hostsOf(source as never);
+        expect(hosts.length).toBeGreaterThan(0);
+        expect(adapter.hostsOf(structuredClone(source) as never)).toEqual(
+          hosts,
+        );
+      }
+  });
+
+  it("keeps request keys when only some of its rinks are planned", () => {
+    const range = { from: "2026-12-14", to: "2026-12-27" };
+    const all = adapter.plan(rinksOf(id), range).map((r) => r.key);
+    const parts = [
+      rinksOf(id).slice(0, 1),
+      rinksOf(id).slice(1),
+      rinksOf(id).slice(0, -1),
+    ];
+    for (const part of parts)
+      for (const request of adapter.plan(part, range))
+        expect(all).toContain(request.key);
   });
 
   describe.each(Object.entries(fixture.reshaped))("given %s", (_name, make) => {

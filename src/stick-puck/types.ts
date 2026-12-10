@@ -87,6 +87,8 @@ export type SourceRequest = {
   body?: string;
   headers?: Record<string, string>;
   maxBytes: number;
+  /** The plan's last date (`range.to`), which `next` compares against; set by the adapter in `plan`. Not part of `key`; the feed ignores it. */
+  until?: string;
   /** League games of one DaySmart company; the feed stores events, not sessions. */
   games?: { company: string };
   /** A team search of one DaySmart company; the feed caches the teams. */

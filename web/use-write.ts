@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
+import type { SetupView } from "../src/core/onboarding";
 import type { Profile } from "../src/profiles";
 import { ApiError, post, workspaceKey } from "./client";
 
@@ -9,21 +10,26 @@ type Saved = {
   teamId?: string;
   started?: boolean;
   profile?: Profile;
+  /** A setup save answers the steps and the initialise state as they now stand. */
+  setup?: SetupView;
+  failed?: string[];
 };
 
 export function useWrite(
   guild: string,
   csrf: string,
-  target: boolean | "team" | "settings" = false,
+  target: boolean | "team" | "settings" | "setup" = false,
 ) {
   const path =
     target === "settings"
       ? "/api/settings"
-      : target === "team"
-        ? "/api/team/action"
-        : target
-          ? "/api/profile-action"
-          : "/api/action";
+      : target === "setup"
+        ? "/api/setup"
+        : target === "team"
+          ? "/api/team/action"
+          : target
+            ? "/api/profile-action"
+            : "/api/action";
   const queryClient = useQueryClient();
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const mutation = useMutation({
