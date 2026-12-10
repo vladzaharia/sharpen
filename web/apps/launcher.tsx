@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
-import { CircleUser, LayoutDashboard, LogOut } from "lucide-react";
+import { CircleUser, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import { HOME_BASE } from "../../src/copy";
 import { CANONICAL_ORIGIN } from "../../src/origin";
@@ -74,9 +74,6 @@ export function Launcher() {
       const server = app.servers.find((item) => item.guildId === guild);
       return server ? [{ app, server }] : [];
     }) ?? [];
-  const dashboard = list?.dashboard?.includes(guild ?? "")
-    ? guild
-    : list?.dashboard?.[0];
   const scoped = guild ? { guild } : {};
 
   return (
@@ -142,10 +139,16 @@ export function Launcher() {
               )}
               <ul className="app-list">
                 {rows.map(({ app, server }) => {
-                  const { icon: Icon, preload } = APP_REGISTRY[app.id];
+                  const { preload } = APP_REGISTRY[app.id];
                   const content = (
                     <>
-                      <Icon size={24} aria-hidden />
+                      <img
+                        className="app-icon"
+                        src={`/app-icons/${app.id}/192.png`}
+                        width={40}
+                        height={40}
+                        alt=""
+                      />
                       <span>
                         <strong>{app.name}</strong>
                         <small>{server.context}</small>
@@ -181,15 +184,6 @@ export function Launcher() {
                 <Link className="button" to="/profile" search={scoped}>
                   <CircleUser size={18} aria-hidden /> My profile
                 </Link>
-                {dashboard && (
-                  <Link
-                    className="button"
-                    to="/dashboard"
-                    search={{ guild: dashboard }}
-                  >
-                    <LayoutDashboard size={18} aria-hidden /> Dashboard
-                  </Link>
-                )}
               </div>
             </>
           )}

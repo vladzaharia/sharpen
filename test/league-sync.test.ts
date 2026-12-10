@@ -4,6 +4,8 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
 import { onSuspensionChanged, recountAll } from "../src/team/discipline";
+import { saveDutiesOn, saveDutyOptIns } from "../src/team/duties";
+import { eligibility, suspendedAmong } from "../src/team/eligibility";
 import {
   addGame,
   cancelGame,
@@ -11,6 +13,7 @@ import {
   type GameRow,
   type Who,
 } from "../src/team/games";
+import { onGameMerged } from "../src/team/league/game-merged";
 import type { SyncBatch } from "../src/team/league/provider";
 import {
   parseRoster,
@@ -24,9 +27,12 @@ import {
   type ReviewRow,
 } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
+import { gameDayEditTarget } from "../src/team/nudges";
 import type { Rank } from "../src/team/ranks";
 import { ensureRoster, readRoster } from "../src/team/roster";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { saveGameSettings } from "../src/team/settings";
+import { seated, seatHolders } from "../src/team/waitlist";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
 import roster from "./fixtures/khl/team_roster.sample.html?raw";
 import ticker from "./fixtures/khl/ticker_api.sample.json?raw";
@@ -1142,6 +1148,357 @@ describe("merge keeps the answers", () => {
       expect(sql.exec("SELECT id FROM notices").toArray()).toEqual([
         { id: `game:${late.id}:gameday:u1` },
       ]);
+    });
+  });
+});
+
+describe("a merge runs every table's handler", () => {
+  const DATE = "2026-12-12";
+  const put = (
+    sql: SqlStorage,
+    game: string,
+    person: string,
+    at: number,
+    wait: number | null = null,
+  ) =>
+    sql.exec(
+      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at, wait_seq) VALUES (?, ?, 'in', 'web', ?, ?, ?, ?)",
+      game,
+      person,
+      person,
+      at,
+      at,
+      wait,
+    );
+  const duty = (sql: SqlStorage, game: string, name: string, person: string) =>
+    sql.exec(
+      "INSERT INTO game_duties (game_id, duty, person_id, counted, set_by, set_at, version) VALUES (?, ?, ?, 1, 'rotation', 1, 1)",
+      game,
+      name,
+      person,
+    );
+  /** A league game and the manual game it is merged into, both with rows in every kind of table that follows a game. */
+  const seeded = (ctx: Ctx) => {
+    const { sql, blue, apply, link, reviews } = ctx;
+    link(blue, OURS);
+    const early = addGame(sql, manager, ZONE, NOW, {
+      teamId: blue,
+      date: DATE,
+      time: "10:00",
+    });
+    const late = addGame(sql, manager, ZONE, NOW, {
+      teamId: blue,
+      date: DATE,
+      time: "20:00",
+      opponent: "Moss Giants",
+    });
+    const [leagueId] = apply(
+      teamBatch([{ ref: "880001", date: "Dec 12, 2026" }]),
+    ).inserted;
+    const lid = leagueId as string;
+    for (const id of ["p1", "p2", "p3", "p4"]) {
+      sql.exec("INSERT INTO people(id, name) VALUES (?, ?)", id, id);
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, ?, 'm', 1)",
+        blue,
+        id,
+      );
+    }
+    saveGameSettings(sql, blue, { max_skaters: 3 });
+    saveDutiesOn(sql, blue, ["beer", "pucks", "water"], NOW);
+    saveDutyOptIns(sql, "p1", blue, ["water"], NOW);
+    // Both games hold a beer duty; the survivor's holder stays. The league game's pucks duty moves.
+    put(sql, late.id, "p1", 100);
+    put(sql, lid, "p3", 100);
+    put(sql, lid, "p4", 100, 1);
+    duty(sql, late.id, "beer", "p1");
+    duty(sql, lid, "beer", "p2");
+    duty(sql, lid, "pucks", "p3");
+    sql.exec(
+      "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES ('a1', ?, 'skater', NULL, 'order', 'asking', 'p1', ?)",
+      lid,
+      NOW,
+    );
+    const merge = (at = NOW + 60) =>
+      decideReview(
+        sql,
+        manager,
+        at,
+        only(reviews("adopt")).id,
+        "apply",
+        late.id,
+      );
+    return { ctx, early, late, lid, merge };
+  };
+  const duties = (sql: SqlStorage, game: string) =>
+    sql
+      .exec<{ duty: string; person_id: string }>(
+        "SELECT duty, person_id FROM game_duties WHERE game_id = ? ORDER BY duty",
+        game,
+      )
+      .toArray();
+
+  it("moves duties, keeping the survivor's holder, then gives the open ones; re-keys asks; settles seats", async () => {
+    await inServer((ctx) => {
+      const { sql } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      merge();
+      expect(duties(sql, lid)).toEqual([]);
+      expect(duties(sql, late.id)).toEqual([
+        { duty: "beer", person_id: "p1" },
+        { duty: "pucks", person_id: "p3" },
+        { duty: "water", person_id: "p1" },
+      ]);
+      expect(
+        sql.exec("SELECT game_id FROM sub_asks WHERE id = 'a1'").toArray(),
+      ).toEqual([{ game_id: late.id }]);
+      expect(
+        sql
+          .exec(
+            "SELECT person_id, wait_seq, moved_up_at FROM availability WHERE game_id = ? ORDER BY person_id",
+            late.id,
+          )
+          .toArray(),
+      ).toEqual([
+        { person_id: "p1", wait_seq: null, moved_up_at: null },
+        { person_id: "p3", wait_seq: null, moved_up_at: null },
+        { person_id: "p4", wait_seq: null, moved_up_at: NOW + 60 },
+      ]);
+      // After the merge, who holds a seat is one answer on every reading of it.
+      const everyone = ["p1", "p2", "p3", "p4"];
+      expect([...seatHolders(sql, late.id)].sort()).toEqual(["p1", "p3", "p4"]);
+      expect([...seated(sql, late.id)].sort()).toEqual(["p1", "p3", "p4"]);
+      expect([...suspendedAmong(sql, late.id, everyone)]).toEqual([]);
+    });
+  });
+
+  it("runs each handler once: a second delivery of the same decision or batch merges nothing again", async () => {
+    await inServer((ctx) => {
+      const { sql, apply } = ctx;
+      const { late, merge } = seeded(ctx);
+      const ran: string[][] = [];
+      const off = onGameMerged("test-count", (_sql, from, to) =>
+        ran.push([from, to]),
+      );
+      try {
+        merge();
+        expect(ran).toHaveLength(1);
+        expect(fails(() => merge(NOW + 120))).toBe("Already decided.");
+        apply(teamBatch([{ ref: "880001", date: "Dec 12, 2026" }]), NOW + 180);
+        expect(ran).toHaveLength(1);
+        expect(ran[0]?.[1]).toBe(late.id);
+        expect(duties(sql, late.id)).toHaveLength(3);
+      } finally {
+        off();
+      }
+    });
+  });
+
+  it("rolls every handler back when one throws", async () => {
+    await inServer((ctx) => {
+      const { sql, core } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      const before = tables(sql);
+      const off = onGameMerged(
+        "test-boom",
+        () => {
+          throw new Error("boom");
+        },
+        { after: ["game_duties", "sub_asks", "seats", "roster"] },
+      );
+      try {
+        expect(fails(() => core.storage.transactionSync(() => merge()))).toBe(
+          "boom",
+        );
+      } finally {
+        off();
+      }
+      expect(tables(sql)).toEqual(before);
+      expect(duties(sql, lid)).toHaveLength(2);
+      expect(duties(sql, late.id)).toEqual([{ duty: "beer", person_id: "p1" }]);
+      expect(
+        sql.exec("SELECT game_id FROM sub_asks WHERE id = 'a1'").toArray(),
+      ).toEqual([{ game_id: lid }]);
+      expect(
+        sql
+          .exec(
+            "SELECT wait_seq FROM availability WHERE game_id = ? AND person_id = 'p4'",
+            lid,
+          )
+          .toArray(),
+      ).toEqual([{ wait_seq: 1 }]);
+    });
+  });
+
+  /** p1 is not on the league roster, so the game raises an issue until someone approves them. */
+  const offRoster = (sql: SqlStorage) => {
+    sql.exec(
+      "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', ?, ?, ?, '900999', 0, 0)",
+      LEAGUE,
+      SEASON,
+      OURS,
+    );
+    sql.exec(
+      "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('p1', 'khl', ?, '900001', 'm', 0)",
+      LEAGUE,
+    );
+  };
+  const approve = (sql: SqlStorage, blue: string, game: string, note: string) =>
+    sql.exec(
+      "INSERT INTO league_approvals (team_id, person_id, season_ref, game_id, note, noted_by, noted_at) VALUES (?, 'p1', ?, ?, ?, 'm', 1)",
+      blue,
+      SEASON,
+      game,
+      note,
+    );
+  const approvals = (sql: SqlStorage) =>
+    sql
+      .exec<{ game_id: string; note: string }>(
+        "SELECT game_id, note FROM league_approvals ORDER BY game_id",
+      )
+      .toArray();
+
+  it("a game's approval still applies to the surviving game", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      offRoster(sql);
+      approve(sql, blue, lid, "Subbing in");
+      merge();
+      expect(approvals(sql)).toEqual([
+        { game_id: late.id, note: "Subbing in" },
+      ]);
+      expect(eligibility(sql, late.id, "p1")).toMatchObject([
+        { kind: "approved", note: "Subbing in", scope: "game" },
+      ]);
+    });
+  });
+
+  it("keeps the surviving game's approval where both games have one", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      offRoster(sql);
+      approve(sql, blue, lid, "League's");
+      approve(sql, blue, late.id, "Survivor's");
+      merge();
+      expect(approvals(sql)).toEqual([
+        { game_id: late.id, note: "Survivor's" },
+      ]);
+    });
+  });
+
+  const reviewRows = (sql: SqlStorage, kind: string) =>
+    sql
+      .exec<{
+        game_id: string | null;
+        subject: string;
+        decision: string | null;
+      }>(
+        "SELECT game_id, subject, decision FROM league_review WHERE kind = ? ORDER BY created_at, rowid",
+        kind,
+      )
+      .toArray();
+  const hold = (
+    sql: SqlStorage,
+    game: string,
+    blue: string,
+    subject: string,
+    kind = "edited",
+  ) =>
+    sql.exec(
+      "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'time', '{}', 1, 1)",
+      crypto.randomUUID(),
+      game,
+      blue,
+      kind,
+      subject,
+    );
+
+  it("an open review of the absorbed game follows to the surviving game", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      hold(sql, lid, blue, `game:${lid}`);
+      merge();
+      expect(reviewRows(sql, "edited")).toEqual([
+        { game_id: late.id, subject: `game:${late.id}`, decision: null },
+      ]);
+    });
+  });
+
+  it("an open review the surviving game already holds stays open once", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      hold(sql, lid, blue, `game:${lid}`);
+      hold(sql, late.id, blue, `game:${late.id}`);
+      merge();
+      expect(reviewRows(sql, "edited")).toEqual([
+        { game_id: late.id, subject: `game:${late.id}`, decision: null },
+      ]);
+    });
+  });
+
+  it("a decided review of the absorbed game keeps its decision under the surviving game", async () => {
+    await inServer((ctx) => {
+      const { sql, blue } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      hold(sql, lid, blue, `game:${lid}`);
+      sql.exec(
+        "UPDATE league_review SET decision = 'keep', decided_by = 'm', decided_at = 2 WHERE kind = 'edited'",
+      );
+      hold(sql, late.id, blue, `game:${late.id}`);
+      merge();
+      expect(reviewRows(sql, "edited")).toEqual([
+        { game_id: late.id, subject: `game:${late.id}`, decision: "keep" },
+        { game_id: late.id, subject: `game:${late.id}`, decision: null },
+      ]);
+    });
+  });
+
+  it("a game-day DM already sent stays with the surviving game and is not sent again", async () => {
+    await inServer((ctx) => {
+      const { sql, core } = ctx;
+      const { late, lid, merge } = seeded(ctx);
+      const sent = (game: string, user: string, message: string) =>
+        sql.exec(
+          "INSERT INTO gameday_dms (game_id, user_id, channel_id, message_id, place, starts_at) VALUES (?, ?, 'c', ?, 'Rink A', 1)",
+          game,
+          user,
+          message,
+        );
+      sent(lid, "d1", "league-d1");
+      sent(lid, "d2", "league-d2");
+      sent(late.id, "d2", "survivor-d2");
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, 'p1', ?, 'gameday')",
+        lid,
+        NOW,
+      );
+      merge();
+      expect(
+        sql
+          .exec(
+            "SELECT game_id, user_id, message_id FROM gameday_dms ORDER BY user_id",
+          )
+          .toArray(),
+      ).toEqual([
+        { game_id: late.id, user_id: "d1", message_id: "league-d1" },
+        { game_id: late.id, user_id: "d2", message_id: "survivor-d2" },
+      ]);
+      expect(gameDayEditTarget(core, `game:${late.id}:gdedit:d1`)).toEqual({
+        channelId: "c",
+        messageId: "league-d1",
+      });
+      // The record that p1 was messaged moved too, so the game-day send skips them.
+      expect(
+        sql
+          .exec(
+            "SELECT game_id FROM nudges WHERE person_id = 'p1' AND by = 'gameday'",
+          )
+          .toArray(),
+      ).toEqual([{ game_id: late.id }]);
     });
   });
 });

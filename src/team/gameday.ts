@@ -8,6 +8,7 @@ import {
   postView,
   suspendedPeople,
 } from "./gameday-captain-view";
+import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
@@ -878,6 +879,45 @@ export function moveGamedayPerson(sql: Sql, from: string, to: string) {
   );
   return { attendance };
 }
+
+/** Where both games have a row, a real mark beats a cleared one whichever side it is on, then the higher version; a tie keeps the surviving game's. */
+const moveMarks = (table: string, key: string, value: string) =>
+  ((sql, from, to) => {
+    sql.exec(
+      `DELETE FROM ${table} WHERE game_id = ?1 AND EXISTS (
+         SELECT 1 FROM ${table} f WHERE f.game_id = ?2 AND f.${key} = ${table}.${key}
+           AND (((${table}.${value} IS NULL) AND (f.${value} IS NOT NULL))
+             OR (((${table}.${value} IS NULL) = (f.${value} IS NULL)) AND f.version > ${table}.version)))`,
+      to,
+      from,
+    );
+    sql.exec(
+      `UPDATE OR IGNORE ${table} SET game_id = ? WHERE game_id = ?`,
+      to,
+      from,
+    );
+    sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, from);
+  }) satisfies GameMergedHandler;
+onGameMerged("attendance", moveMarks("attendance", "person_id", "status"), {
+  tables: ["attendance"],
+});
+onGameMerged("game_awards", moveMarks("game_awards", "award", "person_id"), {
+  tables: ["game_awards"],
+});
+// Ops a device still has queued for the absorbed id follow the game that survives, for as long as the ledger keeps rows (7 days).
+onGameMerged("gameday_redirect", (sql, from, to) => {
+  sql.exec(
+    "UPDATE gameday_ops SET result = ? WHERE id LIKE 'redirect:%' AND result = ?",
+    JSON.stringify({ to }),
+    JSON.stringify({ to: from }),
+  );
+  sql.exec(
+    "INSERT OR REPLACE INTO gameday_ops (id, result, created_at) VALUES (?, ?, ?)",
+    `redirect:${from}`,
+    JSON.stringify({ to }),
+    Date.now(),
+  );
+});
 
 /**
  * The teams the caller may open right now (the switch list): `seats` is the ones they are Captain or
