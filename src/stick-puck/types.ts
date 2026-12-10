@@ -34,6 +34,10 @@ export type Pack<Id extends string = string> = {
   timeZone: string;
   /** Requests a day this pack may use. */
   dailyBudget: number;
+  /** Requests a day to any one host; absent means no per-host cap. */
+  hostDaily?: { default: number; hosts?: Record<string, number> };
+  /** Overrides each adapter's `refreshMs` for this pack; absent means the adapter's. */
+  refreshMs?: { spots: number; plain: number };
   regions?: readonly Region[];
   rinks: Rink[];
   /** The fixed groups of this area, in settings order. */

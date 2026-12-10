@@ -174,7 +174,7 @@ import {
   type TourRank,
   toursFor,
 } from "./core/tours";
-import { DiscordError, discordRequest } from "./discord";
+import { DiscordError, discordRequest, type RateInfo } from "./discord";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -322,6 +322,7 @@ import {
 import * as bench from "./team/gameday-bench";
 import {
   applyCaptainOp,
+  chooseMethod,
   gamedayDiscipline,
   isCaptainAction,
 } from "./team/gameday-captain";
@@ -429,6 +430,7 @@ import {
   gameSettings,
   saveGameSettings,
 } from "./team/settings";
+import { forget as forgetLineupRows } from "./team/smartmatch/store";
 import { runTeamSweeps, teamWake } from "./team/sweeps";
 import { rebalanceTeam } from "./team/waitlist";
 import {
@@ -511,7 +513,7 @@ type EquipmentJob = {
 };
 /** Team actions whose Captain and Alternate path is Discord or Game Day: the dashboard route is for managers. */
 const managerTeamAction = (action: string) =>
-  /^(?:game-(?:add|edit|cancel|restore|delete)|result-enter|settings-team|sync-now|rank-(?:set|clear))$/.test(
+  /^(?:game-(?:add|edit|cancel|restore|delete)|result-enter|settings-team|lineup-method|sync-now|rank-(?:set|clear))$/.test(
     action,
   ) ||
   isPlayerAction(action) ||
@@ -520,6 +522,13 @@ const managerTeamAction = (action: string) =>
 const STRAY_ATTEMPTS = 20;
 // About 15 minutes of backoff before an unpublished post is dead-lettered.
 const POST_ATTEMPTS = 20;
+/** Posts sent or edited in one alarm pass; a bigger burst spreads over the next passes. */
+const POSTS_PER_PASS = 30;
+/** Key prefix of a channel hold: Discord said its bucket is empty. A 429 is kept under CHANNEL_REFUSAL. */
+const CHANNEL_HOLD = "channelHold:";
+const CHANNEL_REFUSAL = "channelRefusal:";
+/** No hold from Discord's headers outlasts this. */
+const CHANNEL_HOLD_MAX_MS = 60_000;
 const deferredPrivate = { type: 5, data: { flags: 64 } };
 const SESSION_ACTION =
   /^sharpen:(view|reserve|change|book|cancel):([a-zA-Z0-9-]{1,40})/;
@@ -1108,6 +1117,35 @@ export class Workshop extends DurableObject<Env> {
     );
     await this.schedule();
     return { retried };
+  }
+  /** An operator's deletion on request: the person's lineup ratings and pair scores go and they count as having no stats from now on. */
+  async platformForget(personId: string, operatorId: string) {
+    if (typeof personId !== "string" || !personId)
+      throw new InputError("Choose a player.");
+    const sql = this.ctx.storage.sql;
+    if (
+      !sql.exec("SELECT 1 FROM people WHERE id = ?", personId).toArray().length
+    )
+      throw new InputError("Player not found.");
+    const guildId = this.serverId();
+    // The deletion runs first; the audit row records only one that happened, naming the person by id.
+    const forgotten = this.ctx.storage.transactionSync(() =>
+      forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000)),
+    );
+    if (!forgotten) throw new InputError("Nothing to forget here.");
+    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
+      { operatorId, action: "forget", guildId, detail: personId },
+    );
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: operatorId,
+        action: "forget",
+        guild: guildId,
+      }),
+    );
+    await this.schedule();
+    return { forgotten: true };
   }
   /** A write of a paused server is refused before it reads or stores anything. */
   private pauseRefusal() {
@@ -2438,6 +2476,27 @@ export class Workshop extends DurableObject<Env> {
         // A raised or cleared maximum moves waiters in with the save.
         if (payload.useDefaults === true || changesSeats(patch))
           rebalanceTeam(sql, teamId, now);
+      } else if (action === "lineup-method") {
+        // The same function Game Day calls, for a manager acting for the team; its refusal reads as a dashboard one.
+        try {
+          const done = chooseMethod(
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              manager: who.access.manager,
+              zone: settings.timeZone,
+              core: this.leagueCore(),
+            },
+            now,
+            teamId,
+            payload.method,
+          );
+          extra = { method: done.method };
+        } catch (error) {
+          if (error instanceof GamedayRefusal)
+            throw new InputError(error.message);
+          throw error;
+        }
       } else if (SEASON_ACTIONS.includes(action)) {
         extra = seasonAction(sql, access, actor.id, payload, now);
         // A newly linked team's games come with the next league plan (the feed keeps one request per page).
@@ -8204,6 +8263,8 @@ export class Workshop extends DurableObject<Env> {
     await this.sweepStrays();
     // A channel the scrub has not verified yet waits for it; the scrub ran first in this pass.
     const waiting = heldChannels(this.ctx.storage);
+    this.dropExpiredChannelHolds();
+    let sends = 0;
     for (const post of this.ctx.storage.sql
       .exec<Post>(
         `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS} ORDER BY module = 'sharpening' DESC, publish_at, rowid`,
@@ -8225,9 +8286,11 @@ export class Workshop extends DurableObject<Env> {
           post.repost === 1 ||
           post.pin === 1
         );
-      })
-      .slice(0, 30)) {
+      })) {
       if (this.discordHold() > Date.now()) break;
+      // A channel Discord asked us to wait on is skipped, not waited for: the alarm returns when the hold ends.
+      if (this.channelHold(post.channel_id) > Date.now()) continue;
+      if (sends++ >= POSTS_PER_PASS) break;
       // A channel is written to only once it is verified in this server: read it once first.
       if (!verifiedChannels(this.ctx.storage).has(post.channel_id)) {
         if (reads <= 0 || !post.channel_id) continue;
@@ -8728,6 +8791,8 @@ export class Workshop extends DurableObject<Env> {
       }
       mentions = named.value;
     }
+    // Only a message create or edit in the channel speaks for the channel's bucket.
+    let writing = false;
     try {
       if (reposting && post.message_id) {
         try {
@@ -8781,6 +8846,7 @@ export class Workshop extends DurableObject<Env> {
           : original
             ? `/webhooks/${original.applicationId}/${original.token}/messages/@original`
             : `/channels/${post.channel_id}/messages`;
+        writing = !original;
         const result = await discordRequest<{ id: string }>(
           post.message_id || original ? "PATCH" : "POST",
           path,
@@ -8800,7 +8866,12 @@ export class Workshop extends DurableObject<Env> {
               : {}),
           },
           original && !post.message_id ? undefined : this.env.DISCORD_BOT_TOKEN,
+          undefined,
+          original
+            ? undefined
+            : (rate) => this.noteChannelRate(post.channel_id, rate),
         );
+        writing = false;
         messageId = result?.id ?? null;
         if (!messageId) throw new Error("Missing Discord message ID");
         const wrote = this.ctx.storage.sql.exec(
@@ -8861,6 +8932,13 @@ export class Workshop extends DurableObject<Env> {
         }
       }
     } catch (error) {
+      if (
+        writing &&
+        error instanceof DiscordError &&
+        error.status === 429 &&
+        !error.global
+      )
+        this.refuseChannel(post, error.retryAfterMs);
       const permanent =
         error instanceof DiscordError && PERMANENT.includes(error.status);
       // A post nobody has seen yet stops after POST_ATTEMPTS; a published one keeps retrying, slowly.
@@ -8944,6 +9022,59 @@ export class Workshop extends DurableObject<Env> {
   private discordHold(): number {
     return this.ctx.storage.kv.get<number>("discord-hold") ?? 0;
   }
+  /** When a channel may be written to again; 0 when Discord has not asked us to wait. */
+  private channelHold(channel: string): number {
+    const now = Date.now();
+    let until =
+      this.ctx.storage.kv.get<number>(`${CHANNEL_HOLD}${channel}`) ?? 0;
+    const refusal = this.ctx.storage.kv.get<{ until: number; post: string }>(
+      `${CHANNEL_REFUSAL}${channel}`,
+    );
+    // A 429 holds the channel only while the refused post is still backing off: retrying it by hand lifts the hold.
+    if (
+      refusal &&
+      refusal.until > until &&
+      refusal.until > now &&
+      this.ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM posts WHERE id = ? AND next_attempt > ?",
+          refusal.post,
+          now,
+        )
+        .toArray().length
+    )
+      until = refusal.until;
+    return until;
+  }
+  private holdChannel(channel: string, until: number): void {
+    until = Math.min(until, Date.now() + CHANNEL_HOLD_MAX_MS);
+    if (until > this.channelHold(channel))
+      this.ctx.storage.kv.put(`${CHANNEL_HOLD}${channel}`, until);
+  }
+  /** A channel whose bucket is empty is held until Discord says it refills. */
+  private noteChannelRate(channel: string, rate: RateInfo): void {
+    if (rate.remaining <= 0)
+      this.holdChannel(channel, Date.now() + rate.resetAfterMs);
+  }
+  /** A 429 on a post's own write holds its channel for Discord's wait alone; the post keeps its own backoff. */
+  private refuseChannel(post: Pick<Post, "id" | "channel_id">, waitMs: number) {
+    this.ctx.storage.kv.put(`${CHANNEL_REFUSAL}${post.channel_id}`, {
+      until:
+        Date.now() + Math.min(CHANNEL_HOLD_MAX_MS, waitMs > 0 ? waitMs : 1000),
+      post: post.id,
+    });
+  }
+  private dropExpiredChannelHolds(): void {
+    const now = Date.now();
+    for (const [key, until] of this.ctx.storage.kv.list<number>({
+      prefix: CHANNEL_HOLD,
+    }))
+      if (until <= now) this.ctx.storage.kv.delete(key);
+    for (const [key, refusal] of this.ctx.storage.kv.list<{ until: number }>({
+      prefix: CHANNEL_REFUSAL,
+    }))
+      if (refusal.until <= now) this.ctx.storage.kv.delete(key);
+  }
   private retry(error: unknown, attempts: number): number {
     if (error instanceof DiscordError && error.global)
       this.ctx.storage.kv.put("discord-hold", Date.now() + error.retryAfterMs);
@@ -9017,7 +9148,14 @@ export class Workshop extends DurableObject<Env> {
         post.repost === 1 ||
         post.pin === 1
       )
-        times.push(Math.max(now + 100, post.next_attempt, this.discordHold()));
+        times.push(
+          Math.max(
+            now + 100,
+            post.next_attempt,
+            this.discordHold(),
+            this.channelHold(post.channel_id),
+          ),
+        );
       // A throwing edges() only means no future wake from it; the post is not retried for that.
       const edges = callKind(() =>
         this.kind(post).edges({ storage: this.ctx.storage }, post),

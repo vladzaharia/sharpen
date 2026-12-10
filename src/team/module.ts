@@ -15,6 +15,8 @@ import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
 import {
+  draftLineups,
+  draftWakes,
   gameDayEditTarget,
   movedManyDone,
   noticeReady,
@@ -77,6 +79,7 @@ export const teamModule: Module = {
       () => nextPlanning(core, Math.floor(Date.now() / 1000)),
       () => leagueWake(core),
       () => noticeWakes(core, Math.floor(Date.now() / 1000)),
+      () => draftWakes(core, Math.floor(Date.now() / 1000)),
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
@@ -112,7 +115,9 @@ export const teamModule: Module = {
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:lineups", async () => {
-      autoPublish(core, Math.floor(Date.now() / 1000));
+      const now = Math.floor(Date.now() / 1000);
+      draftLineups(core, now);
+      autoPublish(core, now);
     });
     await runModuleStep(core.storage, "team", "tick:notices", async () => {
       planNotices(core, Math.floor(Date.now() / 1000));

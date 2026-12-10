@@ -403,6 +403,8 @@ export const SCALE: Pack<"scale"> = {
   name: "Scale",
   timeZone: "America/Los_Angeles",
   dailyBudget: 600,
+  hostDaily: { default: 40, hosts: { "t01.scale.test": 120 } },
+  refreshMs: { spots: 6 * HOUR, plain: 6 * HOUR },
   regions: REGIONS,
   rinks,
   groups: GROUPS,
@@ -414,7 +416,7 @@ export const SCALE_PLAIN_HOSTS: readonly string[] = PLAIN_HOSTS;
 export const SCALE_TOKEN_HOSTS: readonly string[] = TOKEN_HOSTS;
 
 type Switches = {
-  fail: Map<string, { status: number; times: number }>;
+  fail: Map<string, { status: number; times: number; retryAfter?: string }>;
   robots: Map<string, string | { redirect: string }>;
   expire: Map<string, { status: number; times: number }>;
   hops: Map<string, number | { to: string }>;
@@ -433,9 +435,13 @@ const switches: Switches = {
 const sessions = new Map<string, Map<string, string>>();
 let opened = 0;
 
-/** The next `times` data requests to the host answer `status`. */
-export const failNext = (host: string, status: number, times = 1) =>
-  switches.fail.set(host, { status, times });
+/** The next `times` data requests to the host answer `status`, with a Retry-After header when `retryAfter` is given. */
+export const failNext = (
+  host: string,
+  status: number,
+  times = 1,
+  retryAfter?: string,
+) => switches.fail.set(host, { status, times, retryAfter });
 /** What the host's robots.txt answers: its text, or a redirect to the URL. */
 export const robots = (host: string, answer: string | { redirect: string }) =>
   switches.robots.set(host, answer);
@@ -588,7 +594,10 @@ export function scaleSite(
   const failing = switches.fail.get(url.hostname);
   if (failing && failing.times > 0) {
     failing.times -= 1;
-    return new Response("down", { status: failing.status });
+    return new Response("down", {
+      status: failing.status,
+      headers: failing.retryAfter ? { "retry-after": failing.retryAfter } : {},
+    });
   }
   const token = tokenSite(url, init);
   if (token) return token;
@@ -606,6 +615,9 @@ export type ScaleCall = {
   method: string;
   /** The cookie header and the body the request carried. */
   cookie: string | null;
+  contentType: string | null;
+  /** The `x-page` header, which a test sets to see which headers a request keeps. */
+  xPage: string | null;
   body: string | null;
 };
 /** Every request the scale hosts received, in order. Emptied before each test. */
@@ -645,6 +657,8 @@ export function useScale({ token = false } = {}) {
         at: Date.now(),
         method: init?.method ?? "GET",
         cookie: new Headers(init?.headers).get("cookie"),
+        contentType: new Headers(init?.headers).get("content-type"),
+        xPage: new Headers(init?.headers).get("x-page"),
         body: typeof init?.body === "string" ? init.body : null,
       });
       return scaleSite(input, init);

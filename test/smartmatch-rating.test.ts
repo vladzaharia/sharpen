@@ -36,17 +36,17 @@ const fixed3 = (n: number) => Number(n.toFixed(3));
 
 describe("worked examples, forward, mu0 0.50", () => {
   const table: [string, number[], number, number, number][] = [
-    ["A", [1.0, 0, 1.7, 0.7, 0, 0], 0.522, 0, 0.82],
-    ["A with linemates", [0.94, -0.06, 1.64, 0.64, 0, 0], 0.509, 0, 0.82],
-    ["B", [0.5, 0, 0, 0, 0, 0], 0.361, -1, 0.82],
-    ["C", [Y_MAX, 0, 0], 0.6, 1, 0.9],
+    ["A", [1.0, 0, 1.7, 0.7, 0, 0], 0.54, 0, 0.46],
+    ["A with linemates", [0.94, -0.06, 1.64, 0.64, 0, 0], 0.516, 0, 0.46],
+    ["B", [0.5, 0, 0, 0, 0, 0], 0.25, -1, 0.46],
+    ["C", [Y_MAX, 0, 0], 0.714, 1, 0.55],
   ];
   it.each(table)("%s", (_name, ys, mu, band, u) => {
     const r = rateRole("F", MU0, recent(ys));
     const level = levelOf(r, MU0);
     expect(fixed3(r.mu)).toBe(mu);
     expect(level.band).toBe(band);
-    // The design table gives u to two decimals.
+    // u is given to two decimals, at k 4 and a band width of 0.24.
     expect(Math.abs(level.u - u)).toBeLessThan(0.006);
   });
 
@@ -123,8 +123,8 @@ describe("single-game movement bound", () => {
     expect(after.mu - before.mu).toBeCloseTo(exact, 12);
     expect(before.mu).toBeLessThan(MU0);
     expect(after.mu - before.mu).toBeLessThanOrEqual(
-      bound(before.nEff, 12) +
-        (MU0 - before.mu) / (12 + before.nEff + 1) +
+      bound(before.nEff, SHRINKAGE_K.F) +
+        (MU0 - before.mu) / (SHRINKAGE_K.F + before.nEff + 1) +
         1e-12,
     );
   });
@@ -148,12 +148,12 @@ describe("single-game movement bound", () => {
 });
 
 describe("floor band", () => {
-  it("20 scoreless games land on band -2 with u 0.62, and one point lifts it", () => {
+  it("20 scoreless games land on band -2 with u 0.30, and one point lifts it", () => {
     const r = rateRole("F", MU0, recent(Array(20).fill(0)));
-    expect(fixed3(r.mu)).toBe(0.188);
+    expect(fixed3(r.mu)).toBe(0.083);
     const level = levelOf(r, MU0);
     expect(level.band).toBe(-2);
-    expect(fixed3(level.u)).toBe(0.619);
+    expect(fixed3(level.u)).toBe(0.298);
 
     // One point raises the rating at once; enough points leave the floor band.
     const one = rateRole("F", MU0, recent([...Array(19).fill(0), 1.0]));
@@ -196,7 +196,7 @@ describe("floor band", () => {
     ).toBe(2);
     const level = levelOf({ mu: MU0 - 0.01, nEff: 5, sigma: 0.1 }, MU0);
     expect(Object.is(level.band, 0)).toBe(true);
-    expect(BAND_WIDTH).toBe(0.1);
+    expect(BAND_WIDTH).toEqual({ F: 0.24, D: 0.135 });
   });
 });
 
@@ -216,7 +216,7 @@ describe("no evidence", () => {
   it("an empty team has baselines only", () => {
     const team = rateTeam([]);
     expect(team.people).toEqual([]);
-    expect(team.mu0).toEqual({ F: 0.5, D: 0.35 });
+    expect(team.mu0).toEqual({ F: 0.3, D: 0.21 });
   });
 });
 

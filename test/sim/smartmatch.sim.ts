@@ -17,6 +17,7 @@ import {
   ageWeight,
   BAND_MAX,
   BAND_MIN,
+  BAND_WIDTH,
   BASELINE_PRIOR,
   BASELINE_WEIGHT,
   type GameEvidence,
@@ -82,23 +83,22 @@ const sd = (xs: readonly number[]) => {
 const clamp = (x: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, x));
 
-// design.md I.6: starting shrinkage k_F 4, k_D 6 (the sweep below runs 2 to 10), and one level is 0.5 of the
-// between-player sd of points per game (10A: 0.41 over all skaters). Every rating figure below is therefore for
-// k 4/6 and the widths in LEVEL_WIDTH, NOT for the engine as it ships: rating.ts has SHRINKAGE_K F 12, D 18,
-// BAND_WIDTH 0.1, and baselines BASELINE_PRIOR F 0.5, D 0.35 (the sim keeps these baselines). src/ is out of
-// bounds here, so the sim sets the engine's exported k only for the duration of one rateTeam call and
-// recomputes the bands from the engine's mu and sigma.
+// design.md I.6: the engine ships shrinkage k_F 4 and k_D 6 (the sweep below runs 2 to 10), baselines F 0.30 and
+// D 0.21, and one level is 0.5 of the between-player sd of points per game (BAND_WIDTH F 0.24, D 0.135; 10A: 0.41
+// over all skaters). The sim starts from those defaults. src/ is out of bounds here, so for the sweep it sets the
+// engine's exported k only for the duration of one rateTeam call and recomputes the bands from the engine's mu and
+// sigma.
 /** Shrinkage in force for the sim's own calls: the starting values, and the sweep's current value. */
-const K_START: Record<Role, number> = { F: 4, D: 6 };
+const K_START: Record<Role, number> = { ...SHRINKAGE_K };
 const kNow: Record<Role, number> = { ...K_START };
 /** Skater-wide mean of the two (F is two thirds of skaters). */
 const kMean = (k: Record<Role, number>) => (2 * k.F + k.D) / 3;
 /**
- * One level is 0.5 of the between-player sd of points per game, per role. 0.24 and 0.135 are half of the sds the
- * generator produces for forwards and defence (0.48 and 0.27; table 0 checks them). The league gives no position,
- * so the split is an assumption of the generator; the 10A skater-wide sd is 0.41.
+ * One level is 0.5 of the between-player sd of points per game, per role: half of the sds the generator produces for
+ * forwards and defence (0.48 and 0.27; table 0 checks them). The league gives no position, so the split is an
+ * assumption of the generator; the 10A skater-wide sd is 0.41.
  */
-const LEVEL_WIDTH: Record<Role, number> = { F: 0.24, D: 0.135 };
+const LEVEL_WIDTH: Record<Role, number> = BAND_WIDTH;
 /** An opponent's skaters have no position, so their deviations use the skater-wide width. */
 const SKATER_WIDTH = (2 * LEVEL_WIDTH.F + LEVEL_WIDTH.D) / 3;
 function reband(r: TeamRatings): TeamRatings {

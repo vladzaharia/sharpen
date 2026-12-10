@@ -402,6 +402,44 @@ describe("buildLineup locked slots", () => {
     expect(result.slots.some((s) => s.slot === "L2C")).toBe(true);
   });
 
+  it("in position mode, locks past a position's seats are chosen the same whatever order they arrive in, open ones last", () => {
+    const players = crowd(4, 5, 3, 1);
+    // Two seats for centres; three held and three open locks are asked for there.
+    const locked = [
+      { slot: "L1C", personId: null },
+      { slot: "L2C", personId: "c1" },
+      { slot: "L3C", personId: null },
+      { slot: "L4C", personId: "c2" },
+      { slot: "L5C", personId: null },
+      { slot: "L6C", personId: "c3" },
+    ];
+    const attempt = (order: typeof locked) =>
+      buildLineup({
+        gameId: "game-1",
+        players,
+        template: template2,
+        locked: order,
+        continuity: "position",
+      });
+    const reference = attempt(locked);
+    for (const order of [
+      [...locked].reverse(),
+      [locked[3], locked[0], locked[5], locked[2], locked[1], locked[4]],
+    ] as (typeof locked)[]) {
+      expect(attempt(order)).toEqual(reference);
+    }
+    // The held people keep the seats before any open lock does.
+    const held = reference.slots.filter((s) => s.locked && s.personId);
+    expect(held).toHaveLength(2);
+    expect(reference.slots.filter((s) => s.locked && !s.personId)).toEqual([]);
+    for (const id of ["c1", "c2", "c3"]) {
+      const places =
+        reference.slots.filter((s) => s.personId === id).length +
+        reference.spares.filter((x) => x === id).length;
+      expect(places).toBe(1);
+    }
+  });
+
   it("a locked goalie keeps G1", () => {
     const result = run(crowd(4, 5, 3, 1), template2, [
       { slot: "G1", personId: "d1" },
