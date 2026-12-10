@@ -325,6 +325,41 @@ export function answeredForMessage(
   );
 }
 
+/** The Moved up DM: a spot opened and the player is in, with the game, their spot once the lineup is out, and Can't make it. */
+export function movedUpMessage(
+  game: DmGame,
+  guildId: string,
+  cardUrl: string | undefined,
+  spot?: Spot,
+): Message {
+  const lines = [
+    `${textEmoji("answer_in")} You're in`,
+    `${textEmoji("waitlist")} Moved up from the waitlist`,
+    `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+  ];
+  const where = placeLine(game);
+  if (where) lines.push(where);
+  if (spot !== undefined) lines.push(spotLine(spot));
+  return richMessage(
+    title(game),
+    lines,
+    keepOrder([
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Can't make it",
+            custom_id: dmId(guildId, game.id, "out"),
+          },
+        ],
+      },
+      ...cardLink(cardUrl),
+    ]),
+  );
+}
+
 /** The Cancelled DM (design 8.7): what was called off and when it was, with the player's own games. */
 export function cancelledMessage(game: DmGame, guildId: string): Message {
   return richMessage(
