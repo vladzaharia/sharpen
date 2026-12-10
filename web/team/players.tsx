@@ -5,6 +5,9 @@ import {
   linkAccountReplaces,
   linkAccountTitle,
   OPEN_IN_DISCORD,
+  PLAYER_ADD,
+  PLAYER_REMOVE,
+  removePlayerTitle,
   UNDO_MERGE,
   UNLINK_LEAGUE,
   undoMergeBody,
@@ -202,7 +205,7 @@ function Players({
           <Button onClick={() => setImporting(true)}>Import positions</Button>
         )}
         {data.manager && data.teams.length > 0 && (
-          <Button onClick={() => setAdding(true)}>Add player</Button>
+          <Button onClick={() => setAdding(true)}>{PLAYER_ADD}</Button>
         )}
         {data.strong.count > 0 && (
           <Button
@@ -561,6 +564,9 @@ function PlayerSheet({
   const [merging, setMerging] = useState<Account | null>(null);
   const [unmerging, setUnmerging] = useState(false);
   const [linking, setLinking] = useState<Account | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const name = row.name || row.discord?.name || "Player";
   const personId = row.personId;
   const leagueOnly = !personId;
@@ -633,6 +639,20 @@ function PlayerSheet({
           </span>
         </div>
       )}
+      {row.removable.map((team) => (
+        <div className="history-row player-pick" key={team.id}>
+          <span>{team.name}</span>
+          <span className="actions">
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => setRemoving(team)}
+            >
+              {PLAYER_REMOVE}
+            </Button>
+          </span>
+        </div>
+      ))}
       {data.manager && !row.discord && accounts.length > 0 && (
         <SelectField
           label="Link account"
@@ -899,6 +919,24 @@ function PlayerSheet({
         >
           {replaced && <p>{linkAccountReplaces(replaced)}</p>}
         </ConfirmDialog>
+      )}
+      {removing && personId && (
+        <ConfirmDialog
+          title={removePlayerTitle(name)}
+          confirm={PLAYER_REMOVE}
+          tone="danger"
+          busy={busy}
+          onClose={() => setRemoving(null)}
+          onConfirm={() =>
+            run(
+              { action: "player-remove", personId, teamId: removing.id },
+              () => {
+                setRemoving(null);
+                onClose();
+              },
+            )
+          }
+        />
       )}
       {unmerging && row.merge && (
         <ConfirmDialog

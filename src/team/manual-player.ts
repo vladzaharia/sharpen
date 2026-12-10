@@ -10,6 +10,11 @@ type Sql = Pick<SqlStorage, "exec">;
 export const ADD_PLAYER_REFUSAL =
   "Only a Captain, an Alternate or a manager of the team can add a player.";
 
+export const REMOVE_PLAYER_REFUSAL =
+  "Only a Captain, an Alternate or a manager of the team can remove a player.";
+export const REMOVE_ACCOUNT_REFUSAL =
+  "A player with a Discord account leaves by losing the team role.";
+
 export type ManualPlayer = {
   teamId: string;
   name: string;
@@ -94,4 +99,85 @@ export function addManualPlayer(
   );
   saveTeamKind(sql, personId, teamId, kind, "ca", who.actorId, now);
   return { personId, name, jersey, kind };
+}
+
+/** Whether the player was added by hand to this team and has no Discord account: the only players Remove from team takes off. */
+export const removable = (sql: Sql, teamId: string, personId: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM team_players JOIN people ON people.id = team_players.person_id
+       WHERE team_players.team_id = ? AND team_players.person_id = ? AND people.merged_into IS NULL
+         AND NOT EXISTS (SELECT 1 FROM profiles WHERE profiles.person_id = people.id)`,
+      teamId,
+      personId,
+    )
+    .toArray().length > 0;
+
+/**
+ * Takes a player added by hand off a team: the place on the team and that team's Skater or Goalie answer, in one
+ * transaction. The person stays, so past attendance, statistics and penalties keep their name. Upcoming answers and
+ * lineup places on that team go too. A player with a Discord account leaves by losing the role instead.
+ */
+export function removeManualPlayer(
+  sql: Sql,
+  who: Who,
+  now: number,
+  input: { teamId: string; personId: string },
+): { name: string } {
+  const { teamId, personId } = input;
+  const team = sql
+    .exec("SELECT 1 FROM teams WHERE id = ? AND archived_at IS NULL", teamId)
+    .toArray();
+  if (!team.length) throw new InputError("Team not found.");
+  const rank = who.rank(teamId);
+  if (!who.access.manager && rank !== "captain" && rank !== "alternate")
+    throw new InputError(REMOVE_PLAYER_REFUSAL);
+  const here = sql
+    .exec(
+      "SELECT 1 FROM team_players JOIN people ON people.id = team_players.person_id WHERE team_players.team_id = ? AND team_players.person_id = ? AND people.merged_into IS NULL",
+      teamId,
+      personId,
+    )
+    .toArray();
+  if (!here.length) throw new InputError("That player is not on this team.");
+  if (
+    sql.exec("SELECT 1 FROM profiles WHERE person_id = ?", personId).toArray()
+      .length
+  )
+    throw new InputError(REMOVE_ACCOUNT_REFUSAL);
+  const { name } = shown(sql, personId);
+  const upcoming = `SELECT id FROM games WHERE team_id = ? AND starts_at > ?`;
+  sql.exec(
+    `DELETE FROM availability WHERE person_id = ? AND game_id IN (${upcoming})`,
+    personId,
+    teamId,
+    now,
+  );
+  sql.exec(
+    `UPDATE rosters SET revision = revision + 1, updated_by = ?, updated_at = ?
+     WHERE game_id IN (SELECT game_id FROM roster_slots WHERE person_id = ? AND game_id IN (${upcoming}))`,
+    who.actorId,
+    now,
+    personId,
+    teamId,
+    now,
+  );
+  sql.exec(
+    `UPDATE roster_slots SET person_id = NULL, locked = 0, vacated_by = NULL
+     WHERE person_id = ? AND game_id IN (${upcoming})`,
+    personId,
+    teamId,
+    now,
+  );
+  sql.exec(
+    "DELETE FROM player_kinds WHERE person_id = ? AND team_id = ?",
+    personId,
+    teamId,
+  );
+  sql.exec(
+    "DELETE FROM team_players WHERE team_id = ? AND person_id = ?",
+    teamId,
+    personId,
+  );
+  return { name };
 }

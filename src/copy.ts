@@ -258,6 +258,17 @@ export const GAME_CANCEL_TELLS =
 export const PLAYER_NAME_MAX = 60;
 export const PLAYER_ADDED = "Player added";
 export const playerAdded = (name: string) => `${name} added`;
+/** Add and remove a player by hand: one name per word, on Discord and the web. */
+export const PLAYER_ADD = "Add player";
+export const PLAYER_NAME_LABEL = "Name";
+export const PLAYER_JERSEY_LABEL = "Jersey number";
+export const PLAYER_KIND_LABEL = "Position";
+export const ADD_ANYWAY = "Add anyway";
+export const PLAYER_REMOVE = "Remove from team";
+export const PLAYER_REMOVED = "Player removed";
+export const playerRemoved = (name: string) => `${name} removed`;
+export const removePlayerTitle = (name: string) =>
+  `Remove ${name} from the team?`;
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 

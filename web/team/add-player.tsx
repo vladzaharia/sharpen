@@ -1,13 +1,21 @@
 import { useState } from "react";
-import { PLAYER_NAME_MAX } from "../../src/copy";
+import {
+  ADD_ANYWAY,
+  PLAYER_ADD,
+  PLAYER_JERSEY_LABEL,
+  PLAYER_KIND_LABEL,
+  PLAYER_KIND_NAMES,
+  PLAYER_NAME_LABEL,
+  PLAYER_NAME_MAX,
+} from "../../src/copy";
 import { ApiError } from "../client";
 import { Button, Field, Form, Modal, Notice, SelectField, toast } from "../ui";
 import { useWrite } from "../use-write";
 
-const KINDS = [
-  { value: "skater", label: "Skater" },
-  { value: "goalie", label: "Goalie" },
-];
+const KINDS = Object.entries(PLAYER_KIND_NAMES).map(([value, label]) => ({
+  value,
+  label,
+}));
 
 /** Add player: someone with no Discord account or league record yet; the team's Captain or a manager adds them by hand. */
 export function AddPlayer({
@@ -41,7 +49,7 @@ export function AddPlayer({
   const known = ["name", "jersey", "kind", "force"];
   return (
     <Modal
-      title="Add player"
+      title={PLAYER_ADD}
       busy={write.isPending}
       onClose={onClose}
       footer={
@@ -51,7 +59,7 @@ export function AddPlayer({
           variant="primary"
           disabled={write.isPending}
         >
-          Add player
+          {PLAYER_ADD}
         </Button>
       }
     >
@@ -77,7 +85,7 @@ export function AddPlayer({
             )}
           />
         )}
-        <Field label="Name" error={on("name")}>
+        <Field label={PLAYER_NAME_LABEL} error={on("name")}>
           <input
             name="name"
             value={name}
@@ -86,7 +94,7 @@ export function AddPlayer({
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
-        <Field label="Jersey number" error={on("jersey")}>
+        <Field label={PLAYER_JERSEY_LABEL} error={on("jersey")}>
           <input
             name="jersey"
             value={jersey}
@@ -97,7 +105,7 @@ export function AddPlayer({
           />
         </Field>
         <SelectField
-          label="Position"
+          label={PLAYER_KIND_LABEL}
           value={kind}
           onValueChange={setKind}
           options={KINDS}
@@ -109,7 +117,7 @@ export function AddPlayer({
           <Notice tone="warning">
             <span>{error.message}</span>
             <Button disabled={write.isPending} onClick={() => send(true)}>
-              Add anyway
+              {ADD_ANYWAY}
             </Button>
           </Notice>
         )}

@@ -45,7 +45,8 @@
       "contested": false,
       "candidates": [],
       "team": "Blue Team",
-      "merge": null
+      "merge": null,
+      "removable": []
     },
     {
       "key": "pa",
@@ -99,7 +100,8 @@
       "contested": false,
       "candidates": [],
       "team": "Blue Team",
-      "merge": null
+      "merge": null,
+      "removable": []
     },
     {
       "key": "pd",
@@ -151,7 +153,8 @@
       "contested": false,
       "candidates": [],
       "team": "Red Team",
-      "merge": null
+      "merge": null,
+      "removable": []
     },
     {
       "key": "pe",
@@ -199,7 +202,8 @@
       "contested": false,
       "candidates": [],
       "team": "",
-      "merge": null
+      "merge": null,
+      "removable": []
     },
     {
       "key": "pm",
@@ -227,7 +231,8 @@
       "contested": false,
       "candidates": [],
       "team": "Red Team",
-      "merge": null
+      "merge": null,
+      "removable": []
     },
     {
       "key": "league:khl:990001:900003",
@@ -266,7 +271,8 @@
         }
       ],
       "team": "Kraken Blue",
-      "merge": null
+      "merge": null,
+      "removable": []
     },
     {
       "key": "pb",
@@ -309,7 +315,8 @@
       "contested": false,
       "candidates": [],
       "team": "",
-      "merge": null
+      "merge": null,
+      "removable": []
     },
     {
       "key": "px",
@@ -343,7 +350,8 @@
       "contested": false,
       "candidates": [],
       "team": "Blue Team",
-      "merge": null
+      "merge": null,
+      "removable": []
     }
   ],
   "teams": [

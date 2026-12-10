@@ -1,8 +1,15 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SERVER_PAUSED, WRITE_REFUSAL } from "../src/copy";
+import { PLAYER_REMOVE, SERVER_PAUSED, WRITE_REFUSAL } from "../src/copy";
+import type { Actor } from "../src/settings";
+import { applyDisciplineAction, onTeam } from "../src/team/discipline";
 import type { Who } from "../src/team/games";
-import { addManualPlayer } from "../src/team/manual-player";
+import {
+  addManualPlayer,
+  REMOVE_ACCOUNT_REFUSAL,
+  REMOVE_PLAYER_REFUSAL,
+  removeManualPlayer,
+} from "../src/team/manual-player";
 import { teamModule } from "../src/team/module";
 import { playerKind } from "../src/team/positions";
 import { ensureRoster, readRoster } from "../src/team/roster";
@@ -46,7 +53,7 @@ async function seed() {
     for (const [id, name, discord] of [
       ["cap", "Skater", userId],
       ["pl", "Rookie", playerId],
-      ["nodisc", "Kim", ""],
+      ["nodisc", "Bea", ""],
     ] as const) {
       sql.exec(
         "INSERT INTO people (id, name, number) VALUES (?, ?, ?)",
@@ -409,3 +416,280 @@ describe("Add player in Discord", () => {
     ).toBeGreaterThan(0);
   });
 });
+
+const managerRole = "100000000000000043";
+const actorOf = (id: string, roles: string[]): Actor => ({
+  id,
+  name: "Someone",
+  roles,
+  permissions: "0",
+});
+const captainActor = actorOf(userId, [teamRole, captainRole]);
+const playerActor = actorOf(playerId, [teamRole]);
+const managerActor = actorOf("100000000000000077", [managerRole]);
+const rivalActor = actorOf("100000000000000078", [captainRole]);
+
+/** The web path: Teams on, a manager role, then the Workshop mutation the dashboard posts to. */
+async function webSeed(on = true) {
+  await seed();
+  await runInDurableObject(workshop(), (_, state) => {
+    const stored = state.storage.kv.get<object>("settings") ?? {};
+    state.storage.kv.put("settings", {
+      ...stored,
+      managerRoleIds: [managerRole],
+    });
+    state.storage.kv.put("modules", { team: { on, at: 0, by: "test" } });
+  });
+}
+const post = async (
+  who: Actor,
+  body: Record<string, unknown>,
+  requestId: string = crypto.randomUUID(),
+) => {
+  const out = await workshop().submitTeam(who, { requestId, ...body });
+  return "error" in out ? out.error : "";
+};
+const create = (extra: Record<string, unknown> = {}) => ({
+  action: "player-create",
+  teamId: "t1",
+  name: "Pat Lee",
+  jersey: "12",
+  kind: "skater",
+  ...extra,
+});
+
+describe("player-create on the web", () => {
+  it("adds a player for a Captain and a manager, once per request id", async () => {
+    await webSeed();
+    const id = crypto.randomUUID();
+    expect(await post(captainActor, create(), id)).toBe("");
+    expect(await post(captainActor, create(), id)).toBe("");
+    expect(await manualRows()).toHaveLength(1);
+    expect(
+      await post(managerActor, create({ name: "Max Dee", jersey: "" })),
+    ).toBe("");
+    expect(await manualRows()).toHaveLength(2);
+  });
+
+  it("refuses a plain player and the Captain of another team", async () => {
+    await webSeed();
+    expect(await post(playerActor, create())).toContain("Captain");
+    expect(await post(rivalActor, create())).toContain("Captain");
+    expect(await manualRows()).toHaveLength(0);
+  });
+
+  it("refuses while Teams is off", async () => {
+    await webSeed(false);
+    expect(await post(captainActor, create())).toBe("Teams are off.");
+    expect(await manualRows()).toHaveLength(0);
+  });
+
+  it("refuses while the server is paused", async () => {
+    await webSeed();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("suspended", 1),
+    );
+    expect(await post(captainActor, create())).toContain(SERVER_PAUSED);
+    expect(await manualRows()).toHaveLength(0);
+  });
+});
+
+describe("one rule for being on a team", () => {
+  it("counts a hand-added player in suspensions and marks, not one merged away or on an archived team", async () => {
+    await seed();
+    const gameId = await game();
+    await inServer((sql) => {
+      const manager = who("player", true);
+      const ctx = {
+        sql,
+        who: manager,
+        personId: undefined,
+        now: NOW,
+        zone: "America/Los_Angeles",
+      };
+      expect(onTeam(sql, "nodisc", "t1")).toBe(true);
+      expect(onTeam(sql, "nodisc", "t2")).toBe(false);
+      const chosen = (payload: Record<string, unknown>) =>
+        refusal(() => applyDisciplineAction(ctx, payload))?.message;
+      expect(
+        chosen({
+          action: "susp-add",
+          teamId: "t1",
+          personId: "nodisc",
+          date: "2030-01-01",
+          games: 1,
+        }),
+      ).not.toBe("Choose a player on the team.");
+      expect(
+        chosen({
+          action: "susp-game-mark",
+          gameId,
+          personId: "nodisc",
+          state: "served",
+        }),
+      ).not.toBe("Choose a player on the team.");
+      expect(
+        chosen({
+          action: "susp-add",
+          teamId: "t1",
+          personId: "nobody",
+          date: "2030-01-01",
+          games: 1,
+        }),
+      ).toBe("Choose a player on the team.");
+      sql.exec("UPDATE people SET merged_into = 'pl' WHERE id = 'nodisc'");
+      expect(onTeam(sql, "nodisc", "t1")).toBe(false);
+      sql.exec("UPDATE people SET merged_into = NULL WHERE id = 'nodisc'");
+      sql.exec("UPDATE teams SET archived_at = 1 WHERE id = 't1'");
+      expect(onTeam(sql, "nodisc", "t1")).toBe(false);
+    });
+  });
+});
+
+describe("remove a player by hand", () => {
+  const beaRows = () =>
+    inServer((sql) => ({
+      places: sql
+        .exec("SELECT 1 FROM team_players WHERE person_id = 'nodisc'")
+        .toArray().length,
+      kinds: sql
+        .exec("SELECT 1 FROM player_kinds WHERE person_id = 'nodisc'")
+        .toArray().length,
+      person: sql.exec("SELECT 1 FROM people WHERE id = 'nodisc'").toArray()
+        .length,
+    }));
+
+  it("takes the place and the team's kind, keeps the person, clears upcoming answers and lineup places", async () => {
+    await seed();
+    const soon = await game();
+    const past = await game(nowSeconds() - DAY);
+    await inServer((sql) => {
+      saveKind(sql);
+      for (const id of [soon, past])
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'nodisc', 'in', 'ca', 'cap', 0, 0)",
+          id,
+        );
+      ensureRoster(sql, soon, "cap", NOW);
+    });
+    await inServer((sql) => {
+      expect(
+        removeManualPlayer(sql, who("captain"), nowSeconds(), {
+          teamId: "t1",
+          personId: "nodisc",
+        }),
+      ).toEqual({ name: "Bea" });
+    });
+    expect(await beaRows()).toEqual({ places: 0, kinds: 0, person: 1 });
+    const left = await inServer((sql) => ({
+      answers: sql
+        .exec<{ game_id: string }>(
+          "SELECT game_id FROM availability WHERE person_id = 'nodisc'",
+        )
+        .toArray()
+        .map((r) => r.game_id),
+      slots: sql
+        .exec("SELECT 1 FROM roster_slots WHERE person_id = 'nodisc'")
+        .toArray().length,
+    }));
+    expect(left).toEqual({ answers: [past], slots: 0 });
+  });
+
+  it("is for a Captain, an Alternate or a manager of the team, and never for an account", async () => {
+    await seed();
+    await inServer((sql) => {
+      const go = (by: Who, personId = "nodisc") =>
+        refusal(() =>
+          removeManualPlayer(sql, by, NOW, { teamId: "t1", personId }),
+        )?.message;
+      expect(go(who("player"))).toBe(REMOVE_PLAYER_REFUSAL);
+      expect(go(who(null))).toBe(REMOVE_PLAYER_REFUSAL);
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'pl', 'test', 0)",
+      );
+      expect(go(who("captain"), "pl")).toBe(REMOVE_ACCOUNT_REFUSAL);
+      expect(go(who("captain"), "cap")).toBe(
+        "That player is not on this team.",
+      );
+      expect(go(who(null, true))).toBeUndefined();
+    });
+  });
+
+  it("goes through the dashboard for a manager, once per request, and refuses a player and another team's Captain", async () => {
+    await webSeed();
+    const request = crypto.randomUUID();
+    const body = { action: "player-remove", teamId: "t1", personId: "nodisc" };
+    expect(await post(playerActor, body)).toContain("Captain");
+    expect(await post(rivalActor, body)).toContain("Captain");
+    expect((await beaRows()).places).toBe(1);
+    expect(await post(managerActor, body, request)).toBe("");
+    expect(await beaRows()).toMatchObject({ places: 0, person: 1 });
+    expect(await post(managerActor, body, request)).toBe("");
+  });
+
+  it("is on the Answer for panel with a confirmation, once per delivery, and not while paused", async () => {
+    await seed();
+    const id = await game();
+    const pick = await send(
+      click(`tm:game:${id}:for`, captain, { values: ["nodisc"] }),
+    );
+    expect(text(pick)).toContain(`player-remove:nodisc`);
+    expect(text(pick)).toContain(PLAYER_REMOVE);
+    const ask = text(await send(click(`tm:game:${id}:player-remove:nodisc`)));
+    expect(ask).toContain("Remove Bea from the team?");
+    expect(ask).toContain(`player-remove-yes:nodisc`);
+    expect((await beaRows()).places).toBe(1);
+    const yes = click(`tm:game:${id}:player-remove-yes:nodisc`, captain, {
+      id: "100000000000000099",
+    });
+    expect(text(await send(yes))).toContain("Player removed");
+    await send(yes);
+    expect(await beaRows()).toEqual({ places: 0, kinds: 0, person: 1 });
+    // A player and the account holder have no such control.
+    const account = text(
+      await send(click(`tm:game:${id}:for`, captain, { values: ["pl"] })),
+    );
+    expect(account).not.toContain("player-remove");
+  });
+
+  it("is refused for a plain player and while the server is paused", async () => {
+    await seed();
+    const id = await game();
+    const asked = text(
+      await send(click(`tm:game:${id}:player-remove-yes:nodisc`, player)),
+    );
+    expect(asked).toContain(WRITE_REFUSAL.replace(/\.$/, ""));
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("suspended", { at: 1 }),
+    );
+    const paused = text(
+      await send(click(`tm:game:${id}:player-remove-yes:nodisc`)),
+    );
+    expect(paused).toContain(SERVER_PAUSED);
+    expect((await beaRows()).places).toBe(1);
+  });
+
+  it("gives a manager who is not a Captain no Add player button in Discord", async () => {
+    await seed();
+    const id = await game();
+    const manager = {
+      user: { id: "100000000000000077", username: "Boss" },
+      roles: [managerRole],
+      permissions: "0",
+    };
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<object>("settings") ?? {};
+      state.storage.kv.put("settings", {
+        ...stored,
+        managerRoleIds: [managerRole],
+      });
+    });
+    const tab = text(await send(click(`tm:game:${id}:manage`, manager)));
+    expect(tab).not.toContain("player-add");
+  });
+});
+
+const saveKind = (sql: SqlStorage) =>
+  sql.exec(
+    "INSERT OR REPLACE INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('nodisc', 't1', 'skater', 'ca', 'cap', 0)",
+  );

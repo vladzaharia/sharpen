@@ -3,7 +3,7 @@ import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
 const DECLINED = "declined:player-league";
 
-import { NO_LEAGUE_TO_LINK, playerAdded } from "../copy";
+import { NO_LEAGUE_TO_LINK, playerAdded, playerRemoved } from "../copy";
 import { InputError } from "../errors";
 import { leagueLinkConfirmed, suspensionShownTo } from "./discipline";
 import type { Who } from "./games";
@@ -19,7 +19,7 @@ import {
 } from "./league/matching";
 import { leagueSource, leagueSources } from "./league/source";
 import { sourceOf } from "./league/sources";
-import { addManualPlayer } from "./manual-player";
+import { addManualPlayer, removeManualPlayer } from "./manual-player";
 import { activeMerges, teamText } from "./merge";
 import { playerKind, rankedPositions, skaterPositions } from "./positions";
 
@@ -113,6 +113,8 @@ export type PlayerRow = {
   contested: boolean;
   /** Managers only: the people who may match a contested league player. */
   candidates: { personId: string; name: string }[];
+  /** Managers only: the teams this player was added to by hand and may be taken off; none for someone with a Discord account. */
+  removable: { id: string; name: string }[];
 };
 
 const leads = (who: Who, teamId: string) =>
@@ -515,6 +517,12 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       passedOver,
       contested: false,
       candidates: [],
+      removable:
+        who.access.manager && !p.discord_id && !merged
+          ? visibleTeams
+              .filter((t) => (byHand.get(p.id) ?? []).includes(t.id))
+              .map((t) => ({ id: t.id, name: t.name }))
+          : [],
     });
   }
   // Someone else's name only where that person is on the page too.
@@ -577,6 +585,7 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
             name: display(personId),
           }))
         : [],
+      removable: [],
     });
   }
   const team = filter.team ?? "";
@@ -738,6 +747,7 @@ const PLAYER_ACTIONS = [
   "player-ignore",
   "player-add",
   "player-create",
+  "player-remove",
   "season-link",
 ] as const;
 export const isPlayerAction = (action: string) =>
@@ -852,6 +862,13 @@ export function applyPlayerAction(
       confirm: payload.confirm === true,
     });
     return { personId: added.personId, message: playerAdded(added.name) };
+  }
+  if (action === "player-remove") {
+    const removed = removeManualPlayer(sql, who, now, {
+      teamId: String(payload.teamId ?? ""),
+      personId: String(payload.personId ?? ""),
+    });
+    return { message: playerRemoved(removed.name) };
   }
   if (action === "player-unlink") {
     manager();

@@ -49,18 +49,19 @@ function standing(
   };
 }
 
-/** A player added by hand: on the team without an account, so no rank. */
-export function addedByHand(sql: Sql, personId: string, teamId: string) {
-  return (
-    sql
-      .exec(
-        "SELECT 1 FROM team_players WHERE person_id = ? AND team_id = ?",
-        personId,
-        teamId,
-      )
-      .toArray().length > 0
-  );
-}
+/** Added by hand to a live team: a person not merged away, on a team not archived. */
+const addedByHand = (sql: Sql, personId: string, teamId: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM team_players
+       JOIN people ON people.id = team_players.person_id
+       JOIN teams ON teams.id = team_players.team_id
+       WHERE team_players.person_id = ? AND team_players.team_id = ?
+         AND people.merged_into IS NULL AND teams.archived_at IS NULL`,
+      personId,
+      teamId,
+    )
+    .toArray().length > 0;
 
 /** The rank tables come from the team migrations and are absent while the module could not migrate. */
 const ranksReady = (sql: Sql) =>
@@ -115,6 +116,21 @@ export function rankDetail(
     fromRoles,
     effective: who.account && who.onTeam ? (set ?? fromRoles) : null,
   };
+}
+
+/** The one rule for "is on this team": a member by role or league roster, or a player added by hand. */
+export function isOnTeam(
+  sql: Sql,
+  settings: RankRoles,
+  personId: string,
+  teamId: string,
+  roles?: string[],
+  leagueRoster?: LeagueRoster,
+): boolean {
+  return (
+    rankDetail(sql, settings, personId, teamId, roles, leagueRoster).onTeam ||
+    addedByHand(sql, personId, teamId)
+  );
 }
 
 /**
