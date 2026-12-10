@@ -550,8 +550,15 @@ describe("/api/gameday/home and /players: who may open which team", () => {
     ];
     for (const [name, who, reads, acts] of ranks) {
       await inServer((sql) => sql.exec("DELETE FROM attendance"));
+      // Roles are cached for a minute: the first request of a rank loads them, the rest reuse them.
+      let first = true;
+      const asRank = (path: string, body?: object) => {
+        if (!first) return call(path, body as Record<string, unknown>);
+        first = false;
+        return as(who, path, body);
+      };
       for (const path of ["home", "players"]) {
-        const response = await as(who, `/api/gameday/${path}?team=t1`);
+        const response = await asRank(`/api/gameday/${path}?team=t1`);
         if (reads) {
           expect(response.status, `${name} ${path}`).toBe(200);
           expect(await response.json()).toMatchObject({
@@ -563,7 +570,7 @@ describe("/api/gameday/home and /players: who may open which team", () => {
           expect(await response.json(), `${name} ${path}`).toEqual(REFUSED);
         }
       }
-      const action = await as(who, "/api/gameday/action", {
+      const action = await asRank("/api/gameday/action", {
         ...mark,
         opId: crypto.randomUUID(),
       });

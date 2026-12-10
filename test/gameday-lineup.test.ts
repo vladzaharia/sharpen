@@ -1236,4 +1236,96 @@ describe("a manager acts on a team they hold no seat on", () => {
     expect(message).not.toContain("Alternate");
     expect(await answers()).toEqual(before);
   });
+
+  it("writes no roll-call row, award or lineup slot for a person off the team, for a Captain or a manager", async () => {
+    await manage();
+    const past = await game(nowSeconds() - 3600);
+    await players(past, ...tenth);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await build(g);
+    await publish(g);
+    await reply(g, ids[1] as string, "out");
+    await detect();
+    const alert = (await snapshot(g)).alerts.find((a) => a.kind === "late-out");
+    const offer = alert?.suggest as NonNullable<typeof alert>["suggest"];
+    const written = () =>
+      inServer((sql) => ({
+        attendance: sql.exec("SELECT * FROM attendance").toArray(),
+        awards: sql.exec("SELECT * FROM game_awards").toArray(),
+        availability: sql.exec("SELECT * FROM availability").toArray(),
+        roster: sql.exec("SELECT * FROM roster_slots").toArray(),
+        revision: sql
+          .exec<{ r: number }>(
+            "SELECT gameday_revision r FROM games WHERE id = ?",
+            g,
+          )
+          .one().r,
+      }));
+    const before = await written();
+    for (const who of [skater, manager])
+      for (const off of ["riv", "mgr", "nobody"]) {
+        const name = `${who.name} ${off}`;
+        const attempts: [Record<string, unknown>, string][] = [
+          [
+            {
+              action: "attendance-mark",
+              gameId: past,
+              personId: off,
+              status: "here",
+              expectedVersion: null,
+            },
+            "not-on-roster",
+          ],
+          [
+            {
+              action: "mvp-set",
+              gameId: past,
+              personId: off,
+              expectedVersion: null,
+            },
+            "not-on-roster",
+          ],
+          // A slot is named by its place; a person's id names none.
+          [
+            {
+              action: "roster-move",
+              gameId: g,
+              from: off,
+              to: "scratch",
+              expectedRevision: await rosterRevision(g),
+            },
+            "bad-input",
+          ],
+          [
+            {
+              action: "roster-move",
+              gameId: g,
+              from: offer?.slot,
+              to: off,
+              expectedRevision: await rosterRevision(g),
+            },
+            "bad-input",
+          ],
+        ];
+        for (const [body, refused] of attempts)
+          expect(await code(op(who, body)), `${name} ${body.action}`).toBe(
+            refused,
+          );
+        // The offer's place and revision with another person: the offer is the server's, so it is stale.
+        const apply = await op(who, {
+          action: "alert-apply",
+          gameId: g,
+          alertId: alert?.id,
+          slot: offer?.slot,
+          personId: off,
+          revision: offer?.revision,
+        });
+        expect(
+          "result" in apply ? apply.result : apply,
+          name,
+        ).not.toMatchObject({ saved: true });
+      }
+    expect(await written()).toEqual(before);
+  });
 });

@@ -406,7 +406,7 @@ describe("Game Day game actions", () => {
       });
       expect(
         await refused(op(skater, { action: "game-edit", gameId: "nope" })),
-      ).toMatchObject({ code: "unknown-game" });
+      ).toMatchObject({ code: "not-captain" });
     });
   });
 

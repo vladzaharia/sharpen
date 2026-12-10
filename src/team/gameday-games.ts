@@ -8,6 +8,7 @@ import {
   type OpResult,
   resolveGame,
   revisionOf,
+  unseenGame,
 } from "./gameday";
 import {
   addGame,
@@ -64,7 +65,7 @@ export function refusing<T>(run: () => T): T {
 /** The game an op is for, refused unless the caller is Captain or Alternate of its team right now. */
 export function ownGame(caller: GameCaller, gameId: unknown) {
   const game = resolveGame(caller.core.storage.sql, gameId);
-  if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
+  if (!game) throw unseenGame();
   gamedayTeam(caller.core.storage.sql, caller, game.team_id);
   return game;
 }

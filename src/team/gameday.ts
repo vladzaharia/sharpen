@@ -111,7 +111,8 @@ type Sql = Pick<SqlStorage, "exec">;
  *     made a Captain or Alternate: the game forms apply the dashboard's manager rules, discipline
  *     decisions a Captain's, and answering for a player needs the player on that team.
  *     Every read and action names its team and `gamedayTeam` checks it: a team the caller may not open and one
- *     that does not exist both answer 403 not-captain.
+ *     that does not exist both answer 403 not-captain. A game id is no different: one that names no game and
+ *     one of a team the caller may not open give the same 403 not-captain body (`unseenGame`).
  *   today and game answers (unchanged ones too) carry
  *     `viewer: {discordId, personId | null}`, the signed-in person.
  *   A device keeps the `revision` of every result and ignores a poll answer
@@ -123,7 +124,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   teams-off       403  Teams is off                                           keep and retry
  *   stale-page      403  CSRF or origin check failed (page out of date)         keep and retry after reload
  *   unknown-action  400  this server does not know the action                   keep until 48 h
- *   unknown-game    404  no such game (a merged game is followed to its survivor) drop
+ *   unknown-game    404  the caller's own team's game was archived (a merged game is followed to its survivor) drop
  *   game-closed     409  cancelled, postponed, archived, or more than 18 h ahead  drop
  *   bad-input       400  a value the action does not accept                     drop
  *   not-on-roster   409  the player is not on the game's team or lineup list     drop
@@ -247,10 +248,15 @@ export function gamedayTeam(
   caller: Pick<GamedayCaller, "rank" | "manager">,
   teamId: unknown,
 ): string {
-  if (!gamedayAccess(sql, caller, teamId))
-    throw new GamedayRefusal(CA_REFUSAL, "not-captain");
+  if (!gamedayAccess(sql, caller, teamId)) throw unseenGame();
   return teamId as string;
 }
+
+/**
+ * The refusal for a game id that names no game and for one the caller may not open: the same body
+ * and status either way, so an id cannot be probed for whether it exists.
+ */
+export const unseenGame = () => new GamedayRefusal(CA_REFUSAL, "not-captain");
 
 type Game = {
   id: string;
@@ -350,7 +356,7 @@ export function opGame(
   gameId: unknown,
 ): Game {
   const game = resolveGame(sql, gameId);
-  if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
+  if (!game) throw unseenGame();
   gamedayTeam(sql, caller, game.team_id);
   if (game.status === "cancelled")
     throw new GamedayRefusal("Game cancelled.", "game-closed");
@@ -1115,8 +1121,9 @@ export function gamedayGame(
   links?: GamedayLinks,
 ): GamedaySnapshot | { unchanged: true; revision: number } | null {
   const game = findGame(sql, gameId);
-  if (!game || game.archived_at) return null;
+  if (!game) throw unseenGame();
   gamedayTeam(sql, caller, game.team_id);
+  if (game.archived_at) return null;
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision };
   return gamedaySnapshot(sql, gameId, zone, now, links);
