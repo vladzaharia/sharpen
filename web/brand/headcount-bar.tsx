@@ -1,4 +1,3 @@
-import "./css/data.css";
 
 export type Headcount = {
   in: number;
