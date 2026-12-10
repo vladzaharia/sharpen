@@ -14,7 +14,11 @@ export type GameDayFlag = { gameDay?: true };
 export type PlayerTeam = { id: string; name: string };
 
 export type GameState =
-  "scheduled" | "started" | "final" | "cancelled" | "postponed";
+  | "scheduled"
+  | "started"
+  | "final"
+  | "cancelled"
+  | "postponed";
 
 /** What the hero shows, set by the clock in the game's time zone. */
 export type HeroStage = "far" | "week" | "day" | "started" | "final";
@@ -483,7 +487,13 @@ export type PlayerReply =
   | PlayerSharpening;
 
 export type PlayerView =
-  "home" | "games" | "game" | "person" | "me" | "schedule" | "sharpening";
+  | "home"
+  | "games"
+  | "game"
+  | "person"
+  | "me"
+  | "schedule"
+  | "sharpening";
 
 // N-API sharpening: what a player reads about sharpening.
 /** A hollow by id, with its size as the player reads it. */

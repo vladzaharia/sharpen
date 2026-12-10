@@ -304,7 +304,10 @@ describe("Player API reads", () => {
     );
     const byCaptain = await meNow();
     expect(byCaptain.phoneSource).toEqual({ by: "captain", refused: false });
-    expect(JSON.stringify(byCaptain)).not.toContain("5550143");
+    // My own number is mine to read in `phone`; nothing else on `me` carries it.
+    const { phone, ...others } = byCaptain;
+    expect(phone).toBe("+12065550143");
+    expect(JSON.stringify(others)).not.toContain("5550143");
     await inServer((sql) => setPhone(sql, "me", "me", "", 3, { roles }));
     expect((await meNow()).phoneSource).toEqual({ by: null, refused: true });
     const stranger = (await read("me", now, { id: "9" })) as PlayerMe;
