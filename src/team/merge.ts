@@ -170,6 +170,11 @@ const KINDS = [
   ["alerts", "alert", "alerts"],
   ["attendance", "attendance record", "attendance records"],
   ["awards", "award", "awards"],
+  ["duties", "duty", "duties"],
+  ["subs", "sub", "subs"],
+  ["subRequests", "sub request", "sub requests"],
+  ["phones", "phone number", "phone numbers"],
+  ["prefs", "preference", "preferences"],
 ] as const;
 const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   team_players: "teams",
@@ -191,6 +196,13 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   ca_alerts: "alerts",
   attendance: "attendance",
   game_awards: "awards",
+  duty_optins: "duties",
+  game_duties: "duties",
+  team_subs: "subs",
+  sub_asks: "subRequests",
+  sub_ask_people: "subRequests",
+  person_phones: "phones",
+  player_prefs: "prefs",
 };
 /** "1 answer and 2 lineup spots were not restored." */
 export function notRestoredMessage(lost: Record<string, number>) {

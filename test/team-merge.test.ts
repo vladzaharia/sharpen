@@ -10,6 +10,7 @@ import {
   MERGED_COLUMNS,
 } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
+import { replyAsk } from "../src/team/sub-asks";
 import { playersView } from "../src/team/players";
 import { savePositions } from "../src/team/positions";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -1110,11 +1111,17 @@ describe("Player app rows on a merge", () => {
       expect(snapshot(sql)).toEqual(before);
     }));
 
-  it("leaves a sub ask the retired person was asked in answerable by the survivor", () =>
+  it("a sub ask the retired person was being asked in is still answerable by the survivor", () =>
     inServer((sql) => {
       seed(sql);
       ask(sql, "k1", "pb");
       asked(sql, "k1", "pa");
+      sql.exec(
+        "UPDATE sub_ask_people SET asked_at = 1 WHERE ask_id = 'k1' AND person_id = 'pa'",
+      );
+      sql.exec(
+        "UPDATE games SET starts_at = 200000, ends_at = 207200 WHERE id = 'g1'",
+      );
       act(sql, manager, merge());
       expect(
         rows(
@@ -1122,6 +1129,36 @@ describe("Player app rows on a merge", () => {
           "SELECT state FROM sub_ask_people WHERE ask_id = 'k1' AND person_id = 'px' AND state = 'asked'",
         ),
       ).toHaveLength(1);
+      expect(
+        replyAsk(sql, "k1", "px", "accept", 2, {
+          timeZone: "America/Los_Angeles",
+          team: { quietStart: "22:00", quietEnd: "08:00" },
+        }),
+      ).toEqual({ state: "subbing" });
+      expect(
+        rows(
+          sql,
+          "SELECT state FROM sub_ask_people WHERE ask_id = 'k1' AND person_id = 'px'",
+        ),
+      ).toEqual([{ state: "accepted" }]);
+    }));
+
+  it("Unlink names the Player app rows it could not restore in words", () =>
+    inServer((sql) => {
+      seed(sql);
+      DUTY(sql, "pa", "beer");
+      sub(sql, "red", "pa", "pb", 1);
+      phone(sql, "pa", "+15550100", "pa");
+      pref(sql, "pa", "any");
+      act(sql, manager, merge());
+      sql.exec("DELETE FROM duty_optins");
+      sql.exec("DELETE FROM team_subs");
+      sql.exec("DELETE FROM person_phones");
+      sql.exec("DELETE FROM player_prefs");
+      expect(act(sql, manager, unlink)).toMatchObject({
+        message:
+          "1 duty, 1 sub, 2 phone numbers and 1 preference were not restored.",
+      });
     }));
 });
 
