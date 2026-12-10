@@ -8,9 +8,9 @@ import {
 import { ScanLine } from "lucide-react";
 import { useState } from "react";
 import { OFFERS_LIVE } from "../src/core/offers";
-import { CANONICAL_ORIGIN } from "../src/origin";
 import { ApiError, type EventRoster, embedded, profileQuery } from "./client";
 import { ReservationRows, useEventRoster } from "./event-reservations";
+import { appHref } from "./hosts";
 import { PlayerWorkSheet } from "./player";
 import {
   Badge,
@@ -100,7 +100,9 @@ function Roster({ event }: { event: EventRoster }) {
           (embedded ? (
             <ExternalLink
               className="button button--primary"
-              href={`${CANONICAL_ORIGIN}/apps/sharpening?guild=${guild}&event=${event.id}`}
+              href={appHref(
+                `/apps/sharpening?guild=${guild}&event=${event.id}`,
+              )}
             >
               {scanButton}
             </ExternalLink>

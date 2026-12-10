@@ -171,6 +171,12 @@ describe("the dashboard routes by rank", () => {
     }
   });
 
+  it("gives a manager the Overview's two team reads and refuses the dashboard read", async () => {
+    for (const path of [overview, "/api/team/overview-games"])
+      expect([path, (await call("manager", path)).status]).toEqual([path, 200]);
+    expect((await call("manager", "/api/dashboard")).status).toBe(403);
+  });
+
   it.each(allowed)("answers %s the reads and the game action", async (rank) => {
     for (const path of [
       overview,
