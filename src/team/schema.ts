@@ -1098,9 +1098,8 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         INSERT OR IGNORE INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at)
         SELECT person_id, '', 'goalie', source, updated_by, updated_at FROM position_ranks WHERE position = 'G' AND rank = 1;
         INSERT OR IGNORE INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at)
-        SELECT person_id, '', 'skater', MIN(source), MIN(updated_by), MAX(updated_at) FROM position_ranks GROUP BY person_id;
-        DELETE FROM position_ranks WHERE position = 'G'
-          OR person_id IN (SELECT person_id FROM player_kinds WHERE kind = 'goalie');
+        SELECT person_id, '', 'skater', CASE MIN(CASE source WHEN 'self' THEN 0 WHEN 'ca' THEN 1 ELSE 2 END) WHEN 0 THEN 'self' WHEN 1 THEN 'ca' ELSE 'import' END, MIN(updated_by), MAX(updated_at) FROM position_ranks GROUP BY person_id;
+        DELETE FROM position_ranks WHERE position = 'G';
       `);
       const rows = sql
         .exec<{ person_id: string; position: string; rank: number }>(

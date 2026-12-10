@@ -17,7 +17,11 @@ import {
 } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { lineupNoticeId, noticeReady } from "../src/team/nudges";
-import { savePositions } from "../src/team/positions";
+import {
+  lineupRanks,
+  savePositions,
+  saveTeamKind,
+} from "../src/team/positions";
 import { importPositions } from "../src/team/positions-import";
 import { cardPostId } from "../src/team/posts";
 import { publishedSpot, readRoster } from "../src/team/roster";
@@ -592,6 +596,26 @@ describe("lineup draft", () => {
     await open(h);
     expect(await slotOf(h, h1 as string)).toBe("G1");
     expect(await slotOf(h, h2 as string)).toBe("S1");
+  });
+
+  it("honours a team's own Skater or Goalie over the person's: in goal for that team, still a Skater for another", async () => {
+    await seed();
+    const g = await game();
+    const [skater, other] = await players(g, C, C);
+    await inServer((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
+      saveTeamKind(sql, skater as string, "t1", "goalie", "ca", "cap");
+    });
+    await open(g);
+    expect(await slotOf(g, skater as string)).toBe("G1");
+    expect(await slotOf(g, other as string)).not.toBe("G1");
+    expect(
+      await inServer((sql) => [
+        lineupRanks(sql, skater as string, "t1").G,
+        lineupRanks(sql, skater as string, "t2").G,
+        lineupRanks(sql, skater as string, "t2").C,
+      ]),
+    ).toEqual([1, null, 1]);
   });
 
   it("shows nobody In with Publish disabled, and refuses a publish", async () => {

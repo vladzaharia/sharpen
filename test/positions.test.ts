@@ -186,14 +186,17 @@ describe("position rules", () => {
         savePositions(sql, person, skater(1, 1, 3), "self", "a", 30),
       ).toThrow(InputError);
       expect(readPositions(sql, person)?.ranking).toEqual(ranking(2, 1, 3));
-      // Goalie clears the ranking.
+      // Goalie keeps the skating ranks: readers check the kind, and a team that has them skate still can.
       savePositions(sql, person, { kind: "goalie" }, "self", "a", 40);
       expect(
         sql
           .exec("SELECT 1 FROM position_ranks WHERE person_id = ?", person)
           .toArray(),
-      ).toHaveLength(0);
+      ).toHaveLength(3);
       expect(playerKind(sql, person, null)).toBe("goalie");
+      expect(skaterPositions(sql, person, null)).toEqual([]);
+      saveTeamKind(sql, person, "t1", "skater", "ca", "a", 50);
+      expect(skaterPositions(sql, person, "t1")).toEqual(["W", "C", "D"]);
     });
   });
 
@@ -277,11 +280,14 @@ describe("team-0025-player-kind", () => {
       )?.run(sql);
       expect(playerKind(sql, "goalie", "t1")).toBe("goalie");
       expect(skaterPositions(sql, "goalie", "t1")).toEqual([]);
+      // The Goalie keeps the skating ranks, closed up after the G row went.
       expect(
         sql
-          .exec("SELECT 1 FROM position_ranks WHERE person_id = 'goalie'")
+          .exec(
+            "SELECT position, rank FROM position_ranks WHERE person_id = 'goalie' AND rank IS NOT NULL",
+          )
           .toArray(),
-      ).toHaveLength(0);
+      ).toEqual([{ position: "C", rank: 1 }]);
       expect(readPositions(sql, "between")).toMatchObject({
         kind: "skater",
         ranking: ranking(1, 2, null),
@@ -310,6 +316,16 @@ describe("Positions in Discord", () => {
     expect(text(await workshop().handle(press("tm:me:-:ranks")))).toContain(
       "Team management is off",
     );
+  });
+
+  it("refuses the Skater button before opening the modal while teams are off", async () => {
+    await registerPlayer();
+    await teamsOff();
+    const reply = (await workshop().handle(
+      press("tm:me:-:ranks-skater"),
+    )) as unknown as { type: number };
+    expect(reply.type).not.toBe(9);
+    expect(text(reply as never)).toContain("Team management is off");
   });
 
   it("gives no select option an emoji", () => {

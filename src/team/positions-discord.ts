@@ -129,8 +129,8 @@ function open(context: TeamContext, ids: Scope, code: string) {
 /** Skater opens the ranking. */
 function skater(context: TeamContext, ids: Scope) {
   const sql = context.core.storage.sql;
-  const person = personOf(sql, context.actor.id);
-  const saved = person ? readPositions(sql, person) : null;
+  const person = gate(context);
+  const saved = readPositions(sql, person);
   return positionsModal(ids.submit, saved?.ranking ?? null);
 }
 
@@ -166,7 +166,7 @@ const gate = (context: TeamContext) =>
     actorId: context.actor.id,
   });
 
-/** Goalie is one step: saved at once, with the ranking cleared. */
+/** Goalie is one step: saved at once; the skating ranking is kept. */
 function goalie(context: TeamContext, ids: Scope) {
   const person = gate(context);
   savePositions(

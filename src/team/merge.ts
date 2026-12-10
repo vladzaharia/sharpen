@@ -253,6 +253,43 @@ function ownRank(sql: Sql, s: Spec, personId: string) {
   return Math.min(...sources);
 }
 
+/**
+ * Decides once whose answer to "Skater or Goalie" stands, from the person-wide kind rows: the best source wins,
+ * the account holder's on a tie. The loser's kind row is dropped, and the ranks follow the same winner, so kind and
+ * ranks never come from two people. Null when neither person has answered.
+ */
+function settleKind(
+  sql: Sql,
+  from: string,
+  to: string,
+  dropped: Dropped[],
+): boolean | null {
+  const best = (personId: string) =>
+    sql
+      .exec<Row>(
+        "SELECT * FROM player_kinds WHERE person_id = ? AND team_id = ''",
+        personId,
+      )
+      .toArray()[0];
+  const a = best(from);
+  const b = best(to);
+  if (!a && !b) return null;
+  const fromWins =
+    !!a &&
+    (!b ||
+      sourcePrecedence(a.source as string) <=
+        sourcePrecedence(b.source as string));
+  const loser = fromWins ? b : a;
+  if (loser) {
+    sql.exec(
+      "DELETE FROM player_kinds WHERE person_id = ? AND team_id = ''",
+      loser.person_id as string,
+    );
+    dropped.push({ table: "player_kinds", row: loser });
+  }
+  return fromWins;
+}
+
 /** Moves `from`'s rows of one table to `to`, recording what moved and what collided. */
 function moveRows(
   sql: Sql,
@@ -261,6 +298,7 @@ function moveRows(
   to: string,
   moved: Moved[],
   dropped: Dropped[],
+  fromWins: boolean | null = null,
 ) {
   const where = s.where ? ` AND ${s.where}` : "";
   const rows = sql
@@ -269,7 +307,7 @@ function moveRows(
       personValue(s, from),
     )
     .toArray();
-  if (!rows.length) return;
+  if (!rows.length && !(s.whole && fromWins)) return;
   if (s.remap) {
     for (const row of rows) {
       const key = match(s.key, row);
@@ -283,6 +321,12 @@ function moveRows(
     }
     return;
   }
+  if (s.whole && fromWins === false) {
+    // The kind answer stays with `to`, so `from`'s ranking goes with the answer it belonged to.
+    sql.exec(`DELETE FROM ${s.table} WHERE ${s.column} = ?${where}`, from);
+    for (const row of rows) dropped.push({ table: s.table, row });
+    return;
+  }
   let held =
     s.whole &&
     sql
@@ -292,7 +336,7 @@ function moveRows(
       )
       .toArray().length > 0;
   // A whole ranking: the person's own beats a Captain's beats an import; the account holder's wins a tie.
-  if (held && ownRank(sql, s, from) <= ownRank(sql, s, to)) {
+  if (held && (fromWins ?? ownRank(sql, s, from) <= ownRank(sql, s, to))) {
     for (const row of sql
       .exec<Row>(
         `SELECT * FROM ${s.table} WHERE ${s.column} = ?${where}`,
@@ -582,9 +626,12 @@ export function linkAccount(
   if (!account || !player) throw new InputError("Player not found.");
   const moved: Moved[] = [];
   const dropped: Dropped[] = [];
+  const fromWins = exists(sql, "player_kinds")
+    ? settleKind(sql, from, personId, dropped)
+    : null;
   for (const s of ROWS)
     if (!s.external && exists(sql, s.table))
-      moveRows(sql, s, from, personId, moved, dropped);
+      moveRows(sql, s, from, personId, moved, dropped, fromWins);
   moveGameday(sql, from, personId, moved, dropped);
   rewriteAlerts(sql, from, personId);
   if (exists(sql, "rosters")) rewritePublished(sql, from, personId, moved);

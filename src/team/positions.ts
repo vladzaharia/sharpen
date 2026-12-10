@@ -197,7 +197,7 @@ export function saveTeamKind(
 
 /**
  * Saves Skater or Goalie and a Skater's ranking at once, for every team: the person's answer replaces any one team's,
- * and the ranking rows are deleted and inserted, so swapping 1st and 2nd never meets the unique index half-way. Runs in
+ * and a Skater's ranking rows are deleted and inserted (Goalie keeps them), so swapping 1st and 2nd never meets the unique index half-way. Runs in
  * the caller's transaction. An import never replaces an answer a person or a Captain gave; it returns false then. A bulk
  * caller passes `refresh` false and calls `rosterRankedMany` once afterwards.
  */
@@ -215,8 +215,8 @@ export function savePositions(
     return false;
   sql.exec("DELETE FROM player_kinds WHERE person_id = ?", personId);
   saveTeamKind(sql, personId, "", positions.kind, source, actorId, now);
-  sql.exec("DELETE FROM position_ranks WHERE person_id = ?", personId);
-  if (positions.ranking)
+  if (positions.ranking) {
+    sql.exec("DELETE FROM position_ranks WHERE person_id = ?", personId);
     for (const position of SKATER_POSITIONS)
       sql.exec(
         "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -227,6 +227,7 @@ export function savePositions(
         actorId,
         now,
       );
+  }
   if (refresh) rosterRanked(sql, personId, now);
   return true;
 }
