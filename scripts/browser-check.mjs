@@ -18,6 +18,12 @@ const fixture = JSON.parse(
     "utf8",
   ),
 );
+const settingsFixture = JSON.parse(
+  await fs.readFile(
+    new URL("../test/fixtures/settings.json", import.meta.url),
+    "utf8",
+  ),
+);
 fixture.panels ??= [];
 fixture.equipment ??= {
   id: "fixture-pool",
@@ -94,7 +100,7 @@ try {
     const act = async (route) => {
       if (route.request().method() === "GET") {
         await route.fulfill({
-          json: { ...fixture, scope: "manager", equipment, enabledModules },
+          json: { ...settingsFixture, equipment, enabledModules },
         });
         return;
       }
@@ -383,6 +389,9 @@ try {
     assert.equal(await gamesInMenu(), 1);
     await navigation("Settings");
     await page.locator('[name="slotMinutes"]').waitFor();
+    await page
+      .getByRole("heading", { name: "Message defaults", exact: true })
+      .waitFor();
     // Both modules ship on: each switch says what stops before it turns off.
     // One row per registered module, in registry order, from the settings read.
     const moduleRows = page.locator(".record-list .record strong");

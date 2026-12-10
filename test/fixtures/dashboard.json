@@ -14,14 +14,26 @@
     "cancellationCloseMinutes": 0,
     "cyclesPerBlade": 4,
     "lowRingPercent": 20,
-    "sharpening": { "offerHoldDays": 14, "offerExtra": 0, "offerSweepHours": 24 }
+    "sharpening": {
+      "offerHoldDays": 14,
+      "offerExtra": 0,
+      "offerSweepHours": 24
+    },
+    "team": {
+      "quietStart": "22:00",
+      "quietEnd": "08:00",
+      "fetchScope": "full",
+      "alertsChannelId": null,
+      "autoRollover": false
+    }
   },
   "actor": {
     "id": "100000000000000010",
     "name": "Vlad",
     "admin": true,
     "manager": true,
-    "canSwitchModules": true
+    "canSwitchModules": true,
+    "avatar": null
   },
   "hollows": [
     {
@@ -41,8 +53,8 @@
       "installed_at": 0,
       "guide": {
         "position": 0,
-        "bite": "1/4″ radius",
-        "glide": "1/4″ radius",
+        "bite": "1/4\u2033 radius",
+        "glide": "1/4\u2033 radius",
         "summary": "Deepest radius; favors bite.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
@@ -64,9 +76,9 @@
       "installed_at": 0,
       "guide": {
         "position": 1,
-        "bite": "5/16″ radius",
-        "glide": "5/16″ radius",
-        "summary": "More bite, less glide than 1/2″.",
+        "bite": "5/16\u2033 radius",
+        "glide": "5/16\u2033 radius",
+        "summary": "More bite, less glide than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -87,9 +99,9 @@
       "installed_at": 0,
       "guide": {
         "position": 2,
-        "bite": "3/8″ radius",
-        "glide": "3/8″ radius",
-        "summary": "More bite, less glide than 1/2″.",
+        "bite": "3/8\u2033 radius",
+        "glide": "3/8\u2033 radius",
+        "summary": "More bite, less glide than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -110,9 +122,9 @@
       "installed_at": 0,
       "guide": {
         "position": 3,
-        "bite": "7/16″ radius",
-        "glide": "7/16″ radius",
-        "summary": "More bite, less glide than 1/2″.",
+        "bite": "7/16\u2033 radius",
+        "glide": "7/16\u2033 radius",
+        "summary": "More bite, less glide than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -133,8 +145,8 @@
       "installed_at": 0,
       "guide": {
         "position": 4,
-        "bite": "1/2″ radius",
-        "glide": "1/2″ radius",
+        "bite": "1/2\u2033 radius",
+        "glide": "1/2\u2033 radius",
         "summary": "Most common starting hollow.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
@@ -156,9 +168,9 @@
       "installed_at": 0,
       "guide": {
         "position": 5,
-        "bite": "9/16″ radius",
-        "glide": "9/16″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "9/16\u2033 radius",
+        "glide": "9/16\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -179,9 +191,9 @@
       "installed_at": 0,
       "guide": {
         "position": 6,
-        "bite": "5/8″ radius",
-        "glide": "5/8″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "5/8\u2033 radius",
+        "glide": "5/8\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -202,9 +214,9 @@
       "installed_at": 0,
       "guide": {
         "position": 7,
-        "bite": "11/16″ radius",
-        "glide": "11/16″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "11/16\u2033 radius",
+        "glide": "11/16\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -225,9 +237,9 @@
       "installed_at": 0,
       "guide": {
         "position": 8,
-        "bite": "3/4″ radius",
-        "glide": "3/4″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "3/4\u2033 radius",
+        "glide": "3/4\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -248,9 +260,9 @@
       "installed_at": 0,
       "guide": {
         "position": 9,
-        "bite": "13/16″ radius",
-        "glide": "13/16″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "13/16\u2033 radius",
+        "glide": "13/16\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -271,9 +283,9 @@
       "installed_at": 0,
       "guide": {
         "position": 10,
-        "bite": "7/8″ radius",
-        "glide": "7/8″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "7/8\u2033 radius",
+        "glide": "7/8\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -294,9 +306,9 @@
       "installed_at": 0,
       "guide": {
         "position": 11,
-        "bite": "15/16″ radius",
-        "glide": "15/16″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "15/16\u2033 radius",
+        "glide": "15/16\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -317,9 +329,9 @@
       "installed_at": 0,
       "guide": {
         "position": 12,
-        "bite": "1″ radius",
-        "glide": "1″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "1\u2033 radius",
+        "glide": "1\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -340,9 +352,9 @@
       "installed_at": 0,
       "guide": {
         "position": 13,
-        "bite": "1-1/8″ radius",
-        "glide": "1-1/8″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "1-1/8\u2033 radius",
+        "glide": "1-1/8\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -363,9 +375,9 @@
       "installed_at": 0,
       "guide": {
         "position": 14,
-        "bite": "1-1/4″ radius",
-        "glide": "1-1/4″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "1-1/4\u2033 radius",
+        "glide": "1-1/4\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -386,9 +398,9 @@
       "installed_at": 0,
       "guide": {
         "position": 15,
-        "bite": "1-1/2″ radius",
-        "glide": "1-1/2″ radius",
-        "summary": "More glide, less bite than 1/2″.",
+        "bite": "1-1/2\u2033 radius",
+        "glide": "1-1/2\u2033 radius",
+        "summary": "More glide, less bite than 1/2\u2033.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
     },
@@ -409,8 +421,8 @@
       "installed_at": 0,
       "guide": {
         "position": 16,
-        "bite": "1-3/4″ radius",
-        "glide": "1-3/4″ radius",
+        "bite": "1-3/4\u2033 radius",
+        "glide": "1-3/4\u2033 radius",
         "summary": "Shallowest radius; favors glide.",
         "source": "https://sparxhockey.com/pages/choose-your-grinding-ring"
       }
@@ -432,8 +444,8 @@
       "installed_at": 0,
       "guide": {
         "position": 2,
-        "bite": "3/8″ radius",
-        "glide": "9/16″ radius",
+        "bite": "3/8\u2033 radius",
+        "glide": "9/16\u2033 radius",
         "summary": "Flat bottom with radius edges.",
         "source": "https://help.sparxhockey.com/en-US/radius-vs-fire-rings-469562"
       }
@@ -455,8 +467,8 @@
       "installed_at": 0,
       "guide": {
         "position": 4,
-        "bite": "1/2″ radius",
-        "glide": "11/16″ radius",
+        "bite": "1/2\u2033 radius",
+        "glide": "11/16\u2033 radius",
         "summary": "Flat bottom with radius edges.",
         "source": "https://help.sparxhockey.com/en-US/radius-vs-fire-rings-469562"
       }
@@ -478,8 +490,8 @@
       "installed_at": 0,
       "guide": {
         "position": 6,
-        "bite": "5/8″ radius",
-        "glide": "13/16″ radius",
+        "bite": "5/8\u2033 radius",
+        "glide": "13/16\u2033 radius",
         "summary": "Flat bottom with radius edges.",
         "source": "https://help.sparxhockey.com/en-US/radius-vs-fire-rings-469562"
       }
@@ -501,8 +513,8 @@
       "installed_at": 0,
       "guide": {
         "position": 8,
-        "bite": "3/4″ radius",
-        "glide": "15/16″ radius",
+        "bite": "3/4\u2033 radius",
+        "glide": "15/16\u2033 radius",
         "summary": "Flat bottom with radius edges.",
         "source": "https://help.sparxhockey.com/en-US/radius-vs-fire-rings-469562"
       }
@@ -644,12 +656,46 @@
     }
   ],
   "ringHistory": [],
-  "enabledModules": ["team", "sharpening", "stick-puck"],
+  "enabledModules": [
+    "team",
+    "sharpening",
+    "stick-puck"
+  ],
   "teamModule": {
     "broken": false,
     "teams": 0,
     "withRole": 0,
-    "counts": { "games": 0, "teams": 0, "posts": 0, "channels": 0, "now": 0 },
+    "counts": {
+      "games": 0,
+      "teams": 0,
+      "posts": 0,
+      "channels": 0,
+      "now": 0
+    },
     "noChannel": []
+  },
+  "equipment": {
+    "id": "fixture-pool",
+    "epoch": 0,
+    "members": [
+      "100000000000000009"
+    ],
+    "shared": false,
+    "exclusive": false
+  },
+  "panels": [],
+  "messageDefaults": {
+    "open_days": 7,
+    "ping_role": true,
+    "nudge": false,
+    "nudge_minutes": 60,
+    "gameday": "noon",
+    "roster_publish_minutes": null,
+    "max_lines": 3,
+    "max_pairs": 3,
+    "goalies": 1,
+    "min_dressed": 8,
+    "max_dressed": null,
+    "game_minutes": 75
   }
 }

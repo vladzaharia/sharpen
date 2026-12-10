@@ -30,6 +30,21 @@ const roles = {
   administrator: { member: false, admin: true, manager: true, switch: true },
   manager: { member: true, admin: false, manager: true, switch: false },
   sharpener: { member: true, admin: false, manager: false, switch: false },
+  player: {
+    member: true,
+    admin: false,
+    manager: false,
+    switch: false,
+    settings: false,
+  },
+  captain: {
+    member: true,
+    admin: false,
+    manager: false,
+    switch: false,
+    settings: false,
+    captain: true,
+  },
 };
 const sharpeningPages = [
   "/dashboard",
@@ -106,14 +121,31 @@ try {
           ? r.fulfill({
               json: {
                 enabledModules,
-                settings: true,
+                settings: who.settings !== false,
                 operator: false,
                 guildId: guild,
                 server,
                 csrf: fixture.csrf,
                 teams: [],
                 hollows: [],
-                profile: { id: actor.id, name: "Vlad" },
+                profile: {
+                  id: actor.id,
+                  name: "Vlad",
+                  discord_id: actor.id,
+                  discord_name: "Vlad",
+                  person: {
+                    id: "431ea52a-0001-4000-8000-000000000001",
+                    name: "Vlad",
+                    number: "",
+                    team_id: null,
+                    team_override: "",
+                  },
+                  registered_at: 1893499200000,
+                  codes: [],
+                  reservations: [],
+                  history: [],
+                  used_hollows: [],
+                },
               },
             })
           : r.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
@@ -121,7 +153,14 @@ try {
       await page.route(`${origin}/api/team/overview**`, (r) =>
         enabledModules.includes("team")
           ? r.fulfill({
-              json: { manager: true, players: true, games: true, teams: [] },
+              json: {
+                manager: who.manager,
+                players: true,
+                games: true,
+                teams: who.captain
+                  ? [{ id: "t1", name: "Kraken", rank: "captain" }]
+                  : [],
+              },
             })
           : r.fulfill({
               status: 400,
@@ -158,7 +197,14 @@ try {
     }
 
     await scenario("manager", "manager", ALL, async ({ page, shot }) => {
-      await page.goto(`${origin}/settings?guild=${guild}`);
+      // From the profile page the manager has no URL to type: the menu leads to Settings.
+      await page.goto(`${origin}/profile?guild=${guild}`);
+      await page.getByRole("link", { name: "Sharpen" }).first().waitFor();
+      if (compact)
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+      const link = page.getByRole("link", { name: "Settings", exact: true });
+      await (compact ? link.last() : link.first()).click();
+      await page.waitForURL((url) => url.pathname === "/settings");
       await page.getByRole("button", { name: "Turn off Sharpening" }).waitFor();
       assert.deepEqual(
         await page.locator(".record-list .record strong").allTextContents(),
@@ -192,6 +238,43 @@ try {
       );
       await shot("settings");
     });
+
+    // The brand link goes to the first page this manager may use.
+    await scenario("manager-home", "manager", ALL, async ({ page }) => {
+      await page.goto(`${origin}/profile?guild=${guild}`);
+      await page.locator(".brand").first().dispatchEvent("click");
+      await page.waitForURL((url) => url.pathname === "/games");
+    });
+    await scenario(
+      "manager-home-teams-off",
+      "manager",
+      ["sharpening"],
+      async ({ page }) => {
+        await page.goto(`${origin}/profile?guild=${guild}`);
+        await page.locator(".brand").first().dispatchEvent("click");
+        await page.waitForURL((url) => url.pathname === "/settings");
+      },
+    );
+
+    // A scanned code with Sharpening off says so, whoever scans it.
+    for (const role of ["player", "captain", "manager"])
+      await scenario(
+        `${role}-scan-off`,
+        role,
+        ["team", "stick-puck"],
+        async ({ page, shot }) => {
+          await page.goto(`${origin}/s/ABCD1234EFGH?guild=${guild}`);
+          await page.getByText("Sharpening is off", { exact: true }).waitFor();
+          await page.getByRole("link", { name: "My profile" }).waitFor();
+          assert.equal(
+            await page.getByRole("link", { name: "Open settings" }).count(),
+            role === "manager" ? 1 : 0,
+            `${size} ${role}: Open settings`,
+          );
+          assert.equal(new URL(page.url()).pathname, "/s/ABCD1234EFGH");
+          await shot("scan-off");
+        },
+      );
 
     for (const role of ["administrator"])
       await scenario(

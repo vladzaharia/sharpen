@@ -1,6 +1,7 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
+import { TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
 import { MODULE_IDS, moduleOn } from "../src/core/module-registry";
 import type { Actor } from "../src/settings";
 import {
@@ -13,6 +14,7 @@ import {
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
+import { brokenMode, stubState } from "./team-stub";
 
 const secret = "test-session-secret-at-least-32-characters";
 const csrf = "test-csrf-token";
@@ -295,6 +297,24 @@ describe("settings across servers and deliveries", () => {
     expect(
       (await workshop().settingsRead(admin, guildId)).enabledModules,
     ).toContain("sharpening");
+  });
+
+  it("keeps Team management on when an earlier switch is delivered again", async () => {
+    // The broken stub's enabled() throws unless told to answer; its migration stays broken, so Team management cannot be turned back on there.
+    stubState.enabled = true;
+    try {
+      const first = crypto.randomUUID();
+      await switchModule(admin, "team", false, first);
+      const back = await switchModule(admin, "team", true);
+      await switchModule(admin, "team", false, first);
+      const on = (await workshop().settingsRead(admin, guildId)).enabledModules;
+      if (brokenMode) {
+        expect(back).toHaveProperty("error", TEAMS_UNAVAILABLE_NOTICE);
+        expect(on).not.toContain("team");
+      } else expect(on).toContain("team");
+    } finally {
+      stubState.enabled = false;
+    }
   });
 
   it("names a fresh server's own pool on its first read, and remembers the server", async () => {
