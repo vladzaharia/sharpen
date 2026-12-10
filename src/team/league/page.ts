@@ -1,6 +1,7 @@
 import { LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
 import { leagueSeasons, seasonName } from "../season";
+import { ACTIVE_FROM, activeWhere } from "./active";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
 import { effectiveScope, syncOpensAt } from "./jobs";
@@ -52,9 +53,9 @@ export function leagueView(
          EXISTS (SELECT 1 FROM league_jobs j WHERE j.team_id = t.id AND j.state = 'failed' AND j.kind != 'season-probe') AS failed,
          (SELECT MIN(due_at) FROM league_jobs j WHERE j.team_id = t.id AND j.state = 'due' AND j.attempts > 0) AS retry_at,
          EXISTS (SELECT 1 FROM games g WHERE g.team_id = t.id AND g.status = 'scheduled' AND g.starts_at BETWEEN ? AND ?) AS upcoming
-       FROM teams t JOIN team_league_links l ON l.team_id = t.id AND l.conflict IS NULL
-       WHERE t.archived_at IS NULL
-         AND l.confirmed_at = (SELECT MAX(confirmed_at) FROM team_league_links m WHERE m.team_id = t.id AND m.conflict IS NULL)
+       FROM ${ACTIVE_FROM} JOIN teams t ON t.id = l.team_id
+       WHERE t.archived_at IS NULL AND ${activeWhere(core.env)}
+         AND l.confirmed_at = (SELECT MAX(confirmed_at) FROM team_league_links m WHERE m.team_id = t.id AND m.provider = l.provider AND m.conflict IS NULL)
        ORDER BY t.name COLLATE NOCASE`,
       now,
       now + 14 * DAY,

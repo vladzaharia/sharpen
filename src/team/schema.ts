@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
+import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
   KHL_LEGACY_LEAGUE_REF,
@@ -992,6 +993,43 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         "UPDATE games SET final_at = MIN(ends_at, ?) WHERE status IN ('final', 'forfeit')",
         Math.floor(Date.now() / 1000) - 86400,
       );
+    },
+  },
+  {
+    // Reserved as team-0018 (league sources, design 3.1), appended after 0019 and 0020, which landed first. Migrations are
+    // applied by name, so the order in this list is what counts. A team's league source is one row; no row is None.
+    // Linking a team to a league is how it chooses that league's source until a select exists, so a link stored for a team
+    // with no row sets the source to its provider: a stopped team (None) is set again by the person who links it.
+    // Only a registered source id is copied, so a link of a source that no longer exists leaves the team with none. A
+    // migration that registers a source drops and recreates this trigger with the new list.
+    name: "team-0018-league-source",
+    run(sql) {
+      const registered = LEAGUE_SOURCE_IDS.map((id) => `'${id}'`).join(",");
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_league_sources (
+          team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+          source TEXT NOT NULL,
+          zone TEXT NOT NULL DEFAULT 'America/Los_Angeles',
+          link_json TEXT,
+          secret BLOB, secret_iv BLOB,
+          parsed_with INTEGER,
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS team_league_links_source AFTER INSERT ON team_league_links
+        WHEN NEW.provider IN (${registered})
+        BEGIN
+          INSERT OR IGNORE INTO team_league_sources (team_id, source, set_by, set_at)
+          VALUES (NEW.team_id, NEW.provider, NEW.confirmed_by, CAST(strftime('%s', 'now') AS INTEGER));
+        END;
+        -- Each team with a link takes the provider of its latest one; the others get no row.
+        INSERT OR IGNORE INTO team_league_sources (team_id, source, set_by, set_at)
+        SELECT l.team_id, l.provider, 'migration', CAST(strftime('%s', 'now') AS INTEGER)
+        FROM team_league_links l
+        WHERE l.provider IN (${registered}) AND l.rowid = (
+          SELECT m.rowid FROM team_league_links m WHERE m.team_id = l.team_id
+          ORDER BY m.confirmed_at DESC, m.rowid DESC LIMIT 1
+        );
+      `);
     },
   },
 ];

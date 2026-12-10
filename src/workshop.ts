@@ -255,6 +255,7 @@ import {
   retryGamePost,
   type Who,
 } from "./team/games";
+import { ACTIVE_FROM, activeWhere } from "./team/league/active";
 import type { FeedStatus } from "./team/league/feed";
 import {
   requestReplan,
@@ -265,7 +266,8 @@ import {
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
-import { LEAGUE_SOURCE_IDS } from "./team/league/sources";
+import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
+import { setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
 import { applyMergeAction, isMergeAction } from "./team/merge";
 import { teamMessages } from "./team/messages";
@@ -889,7 +891,7 @@ export class Workshop extends DurableObject<Env> {
     const core = this.leagueCore();
     const provider = this.ctx.storage.sql
       .exec<{ provider: string }>(
-        "SELECT provider FROM team_league_links WHERE conflict IS NULL ORDER BY confirmed_at DESC LIMIT 1",
+        `SELECT l.provider FROM ${ACTIVE_FROM} WHERE ${activeWhere(this.env)} ORDER BY l.confirmed_at DESC LIMIT 1`,
       )
       .toArray()[0]?.provider;
     let status: FeedStatus | null = null;
@@ -953,6 +955,62 @@ export class Workshop extends DurableObject<Env> {
         return { error: error.message, field: error.field };
       throw error;
     }
+  }
+  /** Chooses a team's league source, or `none` to stop syncing it (design 3.3); managers only. Safe to send twice. */
+  async teamLeagueSourceSet(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string } | { result: object }> {
+    try {
+      const off = this.teamOff();
+      if (off) throw new InputError(off);
+      if (
+        typeof payload.requestId !== "string" ||
+        !/^[a-f\d-]{36}$/i.test(payload.requestId)
+      )
+        throw new InputError("This request is out of date.");
+      const result = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `team-league-source:${actor.id}:${payload.requestId}`,
+        () => {
+          const access = computeAccess(
+            actor,
+            this.settings(),
+            this.sharpeningOn(),
+          );
+          // O5: a source that fetches from a host the link names is for server admins; managers keep the others and None.
+          const wanted = sourceOf(String(payload.source ?? ""));
+          if (wanted && "perLink" in wanted.hosts && !access.administrator)
+            throw new InputError(
+              "Only a server administrator can change this.",
+            );
+          if (!access.manager)
+            throw new InputError("Only a manager can change this.");
+          const changed = setTeamSource(
+            this.leagueCore(),
+            String(payload.teamId ?? ""),
+            String(payload.source ?? ""),
+            actor.id,
+            Math.floor(Date.now() / 1000),
+          );
+          return { changed };
+        },
+      );
+      await settleFeed(this.leagueCore());
+      await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
+  /** Stops syncing a team with its league (design 3.3): the source `none`. */
+  async teamLeagueStop(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string } | { result: object }> {
+    return this.teamLeagueSourceSet(actor, { ...payload, source: "none" });
   }
   private teamGamesWho(actor: Actor): Who {
     const off = this.teamOff();

@@ -347,6 +347,31 @@ export class LeagueFeed extends DurableObject<Env> {
     );
   }
 
+  /** A server stopped needing these requests: they leave the queue unsent, and a response already fetched for them is not delivered. Safe to repeat. */
+  async forget(guildId: string, keys: string[]): Promise<void> {
+    if (
+      typeof guildId !== "string" ||
+      !Array.isArray(keys) ||
+      keys.some((key) => typeof key !== "string")
+    )
+      throw new Error("Invalid forget.");
+    this.ctx.storage.transactionSync(() => {
+      for (const key of keys) {
+        this.sql.exec(
+          "DELETE FROM queue WHERE guild_id=? AND key=?",
+          guildId,
+          key,
+        );
+        this.sql.exec(
+          "DELETE FROM deliveries WHERE guild_id=? AND key=?",
+          guildId,
+          key,
+        );
+      }
+    });
+    await this.arm();
+  }
+
   /** A server's fetch scope changed; its queued requests are checked against it before sending. */
   async scope(guildId: string, scope: Scope): Promise<void> {
     if (!SCOPES.includes(scope)) throw new Error("Invalid scope.");

@@ -216,7 +216,16 @@ function confirmLeagueTeam(
       ref.season,
     )
     .toArray()[0]?.league_team_ref;
-  // The same link again changes nothing, so its import is not planned twice.
+  // A person linking a team that was stopped sets its source again, even to the link it kept (a team with no row takes
+  // it from the link's own trigger).
+  sql.exec(
+    "UPDATE team_league_sources SET source = ?, set_by = ?, set_at = ? WHERE team_id = ? AND source = 'none'",
+    ref.provider,
+    actor,
+    Math.floor(Date.now() / 1000),
+    teamId,
+  );
+  // The same link again changes nothing more, so its import is not planned twice.
   if (before === ref.team) return;
   sql.exec(
     "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, conflict) VALUES (?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT(team_id, provider, league_ref, season_ref) DO UPDATE SET league_team_ref = excluded.league_team_ref, confirmed_by = excluded.confirmed_by, confirmed_at = excluded.confirmed_at, conflict = NULL",

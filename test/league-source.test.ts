@@ -168,10 +168,11 @@ async function inServer(
         },
         reserve: async () => {},
         scope: async () => {},
+        forget: async () => {},
         status: async () => status(),
       }) as unknown as Pick<
         LeagueFeed,
-        "request" | "reserve" | "scope" | "status" | "image"
+        "request" | "reserve" | "scope" | "status" | "image" | "forget"
       >;
     const core: Core = {
       storage: state.storage,
@@ -188,6 +189,12 @@ async function inServer(
           team,
           provider,
           s(NOW),
+        ) &&
+        sql.exec(
+          // A test source is not in the registry the trigger was built from, so the server sets it.
+          "INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, ?, 'm', 0) ON CONFLICT(team_id) DO UPDATE SET source = excluded.source",
+          team,
+          provider,
         ),
       row: (id) =>
         sql

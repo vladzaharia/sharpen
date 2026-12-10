@@ -242,6 +242,9 @@ export const timeZoneName = (timeZone: string) =>
 export const LEAGUE_UNREADABLE =
   "Can't read league games today. Try again tomorrow";
 
+/** A team's league sync was stopped: the outcome on its sync alert. */
+export const SYNC_STOPPED = "Sync stopped";
+
 /** One user-facing name per league source. */
 export const LEAGUE_SOURCE_NAMES = { khl: "Kraken Hockey League" } as const;
 

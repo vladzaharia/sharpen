@@ -113,10 +113,11 @@ async function inServer<T>(
       },
       reserve: async () => {},
       scope: async () => {},
+      forget: async () => {},
       status: async () => structuredClone(status),
     } as unknown as Pick<
       LeagueFeed,
-      "request" | "reserve" | "scope" | "status" | "image"
+      "request" | "reserve" | "scope" | "status" | "image" | "forget"
     >;
     const port: LeaguePort = {
       guildId: "g",

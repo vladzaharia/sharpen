@@ -158,10 +158,11 @@ function fake(fetch = "full"): Fake {
     scope: async (_guild: string, scope: Scope) => {
       scopes.push(scope);
     },
+    forget: async () => {},
     status: async () => structuredClone(status),
   } as unknown as Pick<
     LeagueFeed,
-    "request" | "reserve" | "scope" | "status" | "image"
+    "request" | "reserve" | "scope" | "status" | "image" | "forget"
   >;
   return {
     port: { guildId: "g", fetch, feed: () => feed },

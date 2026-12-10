@@ -593,6 +593,27 @@ describe("Sync now on the Game tab", () => {
   });
 });
 
+describe("Sync now for a stopped team", () => {
+  it("is offered while the team's source is on and not once it is stopped", async () => {
+    await seed();
+    const id = await game();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '1', '2', '3', 'm', 0)",
+      ),
+    );
+    expect(text(await send(click(`tm:game:${id}:game`)))).toContain(
+      `tm:game:${id}:sync`,
+    );
+    await inServer((sql) =>
+      sql.exec("UPDATE team_league_sources SET source = 'none'"),
+    );
+    expect(text(await send(click(`tm:game:${id}:game`)))).not.toContain(
+      `tm:game:${id}:sync`,
+    );
+  });
+});
+
 describe("custom ids", () => {
   it("throws on an id over 100 characters instead of cutting it", () => {
     expect(customId("a".repeat(100))).toHaveLength(100);

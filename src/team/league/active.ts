@@ -1,0 +1,72 @@
+import type { Core } from "../../core/module";
+import { leagueSources } from "./source";
+import { sourceOff } from "./sources";
+
+/**
+ * A team's league sources (design 3.1): one row in `team_league_sources`, `none` or no row for a team with no source.
+ * A link is active when it joins its team's source row with the same provider, that source is registered and not in
+ * `LEAGUE_SOURCES_OFF`, and the link has no conflict. Every engine path reads links through this and nothing else; `sync`
+ * is not part of it.
+ */
+
+type Off = { LEAGUE_SOURCES_OFF?: string };
+
+/** The source ids work may be done for: registered runtimes not switched off. */
+export const activeSources = (env?: Off): string[] =>
+  leagueSources()
+    .map((source) => source.id as string)
+    .filter((id) => !sourceOff(env ?? {}, id));
+
+/** The active links as a FROM clause: the link is `l`, its team's source row `s`. It ends in an ON, so a join to another table appends `AND` conditions. */
+export const ACTIVE_FROM =
+  "team_league_links l JOIN team_league_sources s ON s.team_id = l.team_id AND s.source = l.provider";
+
+/** The source half of `activeWhere`: the team's source is the link's, registered and on. For a read that must also see a link in conflict. */
+export const sourceWhere = (env?: Off) =>
+  `s.source <> 'none' AND s.source IN (${
+    activeSources(env)
+      .map((id) => `'${id}'`)
+      .join(",") || "NULL"
+  })`;
+
+/** The WHERE condition of `ACTIVE_FROM`. The ids are registered literals, never input. A league run reads it without `env`: a run only happens while its source is on. */
+export const activeWhere = (env?: Off) =>
+  `l.conflict IS NULL AND ${sourceWhere(env)}`;
+
+export type ActiveLink = {
+  team_id: string;
+  provider: string;
+  league_ref: string;
+  season_ref: string;
+  league_team_ref: string;
+  confirmed_at: number;
+  sync: "auto" | "manual";
+};
+
+/** The active links of one team, or of every team, oldest season first. */
+export function activeLinks(
+  core: Pick<Core, "storage" | "env">,
+  teamId?: string,
+): ActiveLink[] {
+  return core.storage.sql
+    .exec<ActiveLink>(
+      `SELECT l.team_id, l.provider, l.league_ref, l.season_ref, l.league_team_ref, l.confirmed_at, l.sync FROM ${ACTIVE_FROM} WHERE ${activeWhere(core.env)}${teamId ? " AND l.team_id = ?" : ""} ORDER BY CAST(l.season_ref AS INTEGER), l.season_ref`,
+      ...(teamId ? [teamId] : []),
+    )
+    .toArray();
+}
+
+/** The source a team stores: a source id, `none`, or null when it has no row (None as well). */
+export function teamSource(
+  sql: Pick<SqlStorage, "exec">,
+  teamId: string,
+): string | null {
+  return (
+    sql
+      .exec<{ source: string }>(
+        "SELECT source FROM team_league_sources WHERE team_id = ?",
+        teamId,
+      )
+      .toArray()[0]?.source ?? null
+  );
+}

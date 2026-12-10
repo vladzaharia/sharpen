@@ -54,6 +54,7 @@ import {
   unmarkedLineup,
 } from "./gameday";
 import { gameWho, mayWrite, restoreGame, type Who } from "./games";
+import { activeLinks } from "./league/active";
 import { effectiveScope } from "./league/jobs";
 import {
   lastNudges,
@@ -442,15 +443,10 @@ const SETTING_WORD = {
   gameday: { noon: "at noon", "3h": "3 hours before", off: "off" },
 } as const;
 
-/** Sync Now is offered for a team linked to the league while fetching is on. */
+/** Sync Now is offered for a team with an active league link while fetching is on. */
 const syncable = (core: TeamContext["core"], teamId: string) =>
   effectiveScope(core, core.league?.fetch ?? "full") !== "off" &&
-  core.storage.sql
-    .exec(
-      "SELECT 1 FROM team_league_links WHERE team_id = ? AND conflict IS NULL LIMIT 1",
-      teamId,
-    )
-    .toArray().length > 0;
+  activeLinks(core, teamId).length > 0;
 
 /** The Game tab: the team's game settings in words, and the way to change them. */
 function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
