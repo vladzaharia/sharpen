@@ -322,6 +322,7 @@ describe("migrations", () => {
       "team-0012-subs",
       "team-0030-phone",
       "team-0031-player-prefs",
+      "team-0023-events",
     ];
     await runInDurableObject(workshop(), async (_, state) => {
       const sql = state.storage.sql;
@@ -329,7 +330,7 @@ describe("migrations", () => {
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const names = () => applied(state.storage, "team").map((r) => r.name);
       const listed = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
-      expect(listed.slice(-5)).toEqual(added);
+      expect(listed.slice(-6)).toEqual(added);
       // Take the snapshot back to team-0026.
       for (const table of [
         "team_duties",
@@ -340,6 +341,7 @@ describe("migrations", () => {
         "sub_asks",
         "person_phones",
         "player_prefs",
+        "team_events",
       ])
         sql.exec(`DROP TABLE ${table}`);
       sql.exec("ALTER TABLE availability DROP COLUMN wait_seq");
@@ -350,11 +352,11 @@ describe("migrations", () => {
         sql.exec("DELETE FROM _migrations WHERE name = ?", name);
       expect(names()).not.toContain("team-0031-player-prefs");
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
-      expect(names().slice(-5)).toEqual(added);
+      expect(names().slice(-6)).toEqual(added);
       const before = schema(state.storage);
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       expect(schema(state.storage)).toEqual(before);
-      expect(names().filter((n) => added.includes(n))).toHaveLength(5);
+      expect(names().filter((n) => added.includes(n))).toHaveLength(6);
       sql.exec("INSERT INTO people (id, name) VALUES ('pp', 'P')");
       sql.exec("INSERT INTO player_prefs (person_id) VALUES ('pp')");
       expect(
@@ -369,6 +371,11 @@ describe("migrations", () => {
       ).toThrow();
       expect(() =>
         sql.exec("INSERT INTO team_duties (team_id, duty) VALUES ('t', 'tea')"),
+      ).toThrow();
+      expect(() =>
+        sql.exec(
+          "INSERT INTO team_events (id, team_id, title, starts_at, ends_at, created_by, created_at, updated_by, updated_at) VALUES ('e', 't', 'x', 5, 5, 'p', 0, 'p', 0)",
+        ),
       ).toThrow();
     });
   });

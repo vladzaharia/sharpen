@@ -973,6 +973,9 @@ describe("every table that names a person", () => {
     "person_phones.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
     "person_phones.set_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
     "player_prefs.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "team_events.created_by": "the person who added the event, kept as written",
+    "team_events.updated_by":
+      "the person who last changed the event, kept as written",
   };
   /** A column of "whoever did it": a Discord id, kept as written. */
   const ACTOR = /(^|_)by$/;
