@@ -64,9 +64,6 @@ svg{display:block}
 .add:hover{background:var(--clock-light);transform:translateY(-2px)}
 /* Puck on ice: a hard press, then it springs back */
 .add:active{background:var(--clock-deep);color:var(--ice);transform:translateY(1px) scale(.95);transition-duration:.06s}
-.add:focus-visible{outline:none}
-.add::after{content:"";position:absolute;inset:-5px;border:2px solid var(--clock-light);border-radius:12px;opacity:0;transform:scale(1.08);transition:opacity .18s ease,transform .22s var(--glide);pointer-events:none}
-.add:focus-visible::after{opacity:1;transform:none}
 .lockup{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;border-radius:6px}
 .mk{width:32px;height:32px;color:var(--ice);flex:none}
 /* The mark's bars slide in like lineup slots, the green one last */
@@ -102,6 +99,7 @@ svg{display:block}
 @keyframes grow{from{transform:scaleX(0)}}
 @keyframes compact{to{transform:scale(.84)}}
 @media (max-width:719px){.nav{display:none}.top .add{margin-left:auto;padding:0 16px}.top .wrap{height:64px}}
+@media (max-width:380px){.top .word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.top .add{padding:0 12px}}
 
 /* Type */
 h1{font-size:clamp(3rem,8vw,5.5rem);line-height:1.04;max-width:11ch;text-wrap:balance}
