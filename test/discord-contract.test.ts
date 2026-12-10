@@ -309,7 +309,7 @@ describe("emoji carry meaning", () => {
       "hollows:request": "request",
       "hollows:mine": "request",
       "hollows:requests": "request",
-      "profile:view": "people",
+      "profile:view": "activity",
       "profile:edit": "register",
       "profile:history:0": "history",
       "profile:activity": "activity",

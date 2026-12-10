@@ -412,17 +412,10 @@ export const myGamesRow = (): MessageRows[number] => ({
   ],
 });
 
-export const profileRow = (): MessageRows[number] => ({
-  type: 1,
-  components: [
-    { type: 2, style: 2, label: "Open profile", custom_id: "profile:activity" },
-  ],
-});
-
-/** Positions and Open Profile share one row. */
+/** Positions and My games share one row. */
 const toolsRow = (): MessageRows[number] => ({
   type: 1,
-  components: [...positionsRow().components, ...profileRow().components],
+  components: [...positionsRow().components, ...myGamesRow().components],
 });
 
 /** Where and in what: the rink, home or away, and the jerseys, only for what is known. */
@@ -541,7 +534,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   // Seams: My Games (T14b) adds rows here.
   const rows: MessageRows = open
     ? [answerRow(game.id), toolsRow()]
-    : [profileRow()];
+    : [myGamesRow()];
   const message = richMessage(
     `${teamLogo(game)} ${gameName(game)}`,
     lines,

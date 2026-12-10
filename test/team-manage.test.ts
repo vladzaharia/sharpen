@@ -172,7 +172,7 @@ describe("Manage game access", () => {
     expect(body).toContain(`tm:game:${id}:answers`);
     const refused = text(await send(click(`tm:game:${id}:manage`, player)));
     expect(refused).toContain("Captains and Alternates only");
-    expect(refused).toContain("Open profile");
+    expect(refused).toContain("My games");
     expect(text(await send(click(`tm:game:${id}:game`, player)))).toContain(
       "Captains and Alternates only",
     );

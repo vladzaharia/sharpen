@@ -477,7 +477,7 @@ describe("game sheet apply", () => {
     const absent = sheetAlertText("Bea", "late", "sheet-absent");
     expect(absent.lines[0]).toMatch(/Marked late · .* not on sheet$/);
     expect(alertTitle("sheet-differs", text.title, false)).toMatch(
-      /^<:link_conflict:\d+> Attendance differs/,
+      /^<:sharpen_warning:\d+> Attendance differs/,
     );
   });
 

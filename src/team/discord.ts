@@ -2,7 +2,7 @@ import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -10,7 +10,7 @@ import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { rankRoles } from "./card";
-import { DM_ID, refusalRows } from "./dm";
+import { DM_ID, dmRows, refusalRows } from "./dm";
 import {
   DM_GAME_HANDLERS,
   GAME_HANDLERS,
@@ -158,8 +158,6 @@ export const teamOn = (core: Core) => moduleOn(modulesOf(core.storage), "team");
 export const teamBroken = (core: Core) =>
   core.storage.kv.get("module-broken:team") !== undefined;
 
-const profileRow = refusalRows;
-
 type MemberTeam = {
   id: string;
   name: string;
@@ -179,13 +177,19 @@ function memberTeams(core: Core, actor: Actor): MemberTeam[] {
 const teamTitle = (team: MemberTeam) =>
   `${team.logo_emoji_id ? `<:${team.logo_emoji_name ?? "team"}:${team.logo_emoji_id}>` : textEmoji("team")} ${escapeMarkdown(team.name)}`;
 
+const teamsLinkRow = (): MessageRows[number] => ({
+  type: 1,
+  components: [{ type: 2, style: 5, label: "Teams", url: webUrl("/teams") }],
+});
+
 /** `/team`: the next game of the member's team with its answer buttons; with several teams, a select picks which. */
 function teamCommand(core: Core, actor: Actor, picked?: string) {
   const teams = memberTeams(core, actor);
-  const rows = profileRow(false);
   const shown = teams.find((team) => team.id === picked) ?? teams[0];
   if (!shown)
-    return privateMessage(richMessage("No team access yet", [], rows));
+    return privateMessage(
+      richMessage("No team access yet", [], [teamsLinkRow()]),
+    );
   const sql = core.storage.sql;
   const personId = personOf(sql, actor.id);
   const rank = personId
@@ -219,8 +223,7 @@ function teamCommand(core: Core, actor: Actor, picked?: string) {
   return privateMessage(
     richMessage(teamTitle(shown), next ? next.lines : ["No games yet"], [
       ...select,
-      ...(next ? next.rows : []),
-      ...rows,
+      ...(next ? next.rows : [teamsLinkRow()]),
     ]),
   );
 }
@@ -239,7 +242,8 @@ export function routeTeam(
   access: Access,
 ): object {
   const dm = !i.guild_id;
-  const refuse = (title: string) => privateReply(title, profileRow(dm));
+  const refuse = (title: string) => privateReply(title, refusalRows(dm));
+  const refuseOff = (title: string) => privateReply(title, dmRows());
   const on = teamOn(core);
   // Typing in /rules: no choices rather than an error while Teams is off or unavailable.
   if (i.type === 4) {
@@ -250,12 +254,12 @@ export function routeTeam(
       return { type: 8, data: { choices: [] } };
     }
   }
-  if (teamBroken(core)) return refuse(TEAMS_UNAVAILABLE);
+  if (teamBroken(core)) return refuseOff(TEAMS_UNAVAILABLE);
   if (i.type === 2 && i.data?.name === "rules") {
-    if (!on) return refuse(TEAMS_OFF);
+    if (!on) return refuseOff(TEAMS_OFF);
     return rulesCommand(core, i);
   }
-  if (!on) return refuse(TEAMS_OFF);
+  if (!on) return refuseOff(TEAMS_OFF);
   if (i.type === 2) return teamCommand(core, actor);
   const target = parseTeamId(i.data?.custom_id ?? "");
   // A DM id clicked in a server, or a server id in a DM, is not a control here.
