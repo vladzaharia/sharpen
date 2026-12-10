@@ -339,6 +339,46 @@ describe("the section's lines", () => {
     expect(text).not.toContain("Posts ");
   });
 
+  const announce = async () => {
+    await sql((db) => db.exec("DELETE FROM sp_settings"));
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("settings", {
+        ...DEFAULT_SETTINGS,
+        announcementsChannelId: ELSEWHERE,
+      }),
+    );
+    await verifyStored();
+  };
+
+  it("names the Announcements channel the posts go to when Stick and Puck has none", async () => {
+    await announce();
+    await save({ area: "seattle" });
+    const text = await card();
+    expect(text).toContain(`Posts Sunday at 6 PM in <#${ELSEWHERE}>`);
+    expect(text).not.toContain("Missing");
+  });
+
+  it("shows Channel · Missing when no channel resolves", async () => {
+    await save({ area: "seattle" });
+    const text = await card();
+    expect(text).toContain("Channel · Missing");
+    expect(text).not.toContain("Posts ");
+  });
+
+  it("names the fallback channel of a post that gave up", async () => {
+    await announce();
+    await save({ area: "seattle" });
+    await sql((db) =>
+      db.exec(
+        `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, active, last_error)
+         VALUES ('sp-fallback', 'stick-puck', '${ELSEWHERE}', 0, 0, 0, 'stick-puck', '2026-12-07', 0, 'Discord denied access to the channel.')`,
+      ),
+    );
+    const text = await card();
+    expect(text).toContain(`Couldn’t post in <#${ELSEWHERE}>`);
+    expect(text).not.toContain("Posts Sunday");
+  });
+
   it("says where it posts, before and after the first post, and never that it posted", async () => {
     discord();
     await configure();
