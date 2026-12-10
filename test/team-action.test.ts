@@ -236,7 +236,7 @@ describe("team action dispatcher", () => {
         }),
       ),
     ).toBe("");
-    const positions = { C: 1, W: 2, D: 3, G: null };
+    const positions = { kind: "skater", C: 1, W: 2, D: 3 };
     expect(await refused(player, { action: "positions", positions })).toBe("");
     expect(
       await failure((w) =>

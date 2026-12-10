@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { InputError } from "../src/errors";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
-import { readRanking, saveRanking } from "../src/team/positions";
+import { readPositions, savePositions } from "../src/team/positions";
 import {
   importPositions,
   type PositionsImport,
@@ -68,7 +68,7 @@ const person = (name: string) =>
 const run = (csv: string, dryRun = false, now = Date.now()) =>
   inServer((sql) => importPositions(sql, csv, manager.id, dryRun, now));
 const ranking = async (name: string) =>
-  inServer((sql) => readRanking(sql, person2(sql, name)));
+  inServer((sql) => readPositions(sql, person2(sql, name)));
 const person2 = (sql: SqlStorage, name: string) =>
   sql.exec<{ id: string }>("SELECT id FROM people WHERE name = ?", name).one()
     .id;
@@ -191,7 +191,7 @@ describe("positions import", () => {
       "Name,Number,Center,Wing,Defense,Goalie\nSam Twin,6,1,2,3,4",
     );
     expect(result.imported).toBe(1);
-    expect(await inServer((sql) => readRanking(sql, "t2"))).not.toBeNull();
+    expect(await inServer((sql) => readPositions(sql, "t2"))).not.toBeNull();
     const byDiscord = await run(
       `Discord,Center,Wing,Defense,Goalie\n${player.name},4,3,2,1`,
     );
@@ -204,10 +204,10 @@ describe("positions import", () => {
     const mara = await person("Mara Boss");
     const save = (id: string, source: "self" | "ca", at: number) =>
       inServer((sql) =>
-        saveRanking(
+        savePositions(
           sql,
           id,
-          { C: 2, W: 1, D: null, G: null },
+          { kind: "skater", C: 2, W: 1, D: null },
           source,
           player.id,
           at,
@@ -231,7 +231,8 @@ describe("positions import", () => {
     expect(again).toMatchObject({ imported: 1, kept: 0 });
     expect(await ranking("Jane Doe")).toMatchObject({
       source: "import",
-      ranking: { C: 2, W: 1, D: 3, G: 4 },
+      kind: "skater",
+      ranking: { C: 2, W: 1, D: 3 },
     });
   });
 
@@ -249,7 +250,7 @@ describe("positions import", () => {
     );
     expect(result).toMatchObject({ imported: 1, unmatched: 1 });
     expect(await ranking("Jane Doe")).not.toBeNull();
-    expect(await inServer((sql) => readRanking(sql, "ben"))).toBeNull();
+    expect(await inServer((sql) => readPositions(sql, "ben"))).toBeNull();
   });
 
   it("a placeholder Discord name beside a real name never reaches the symbol-named member", async () => {
@@ -266,7 +267,7 @@ describe("positions import", () => {
     );
     expect(result).toMatchObject({ imported: 1, unmatched: 0 });
     expect(await ranking("Jane Doe")).not.toBeNull();
-    expect(await inServer((sql) => readRanking(sql, "sym"))).toBeNull();
+    expect(await inServer((sql) => readPositions(sql, "sym"))).toBeNull();
   });
 
   it("lists a row whose name and Discord name point at different people", async () => {
@@ -283,7 +284,7 @@ describe("positions import", () => {
     );
     expect(result).toMatchObject({ imported: 0, unmatched: 1 });
     expect(rowsOf(result)).toEqual(["Jane Doe: Name and Discord name differ"]);
-    expect(await inServer((sql) => readRanking(sql, "bob"))).toBeNull();
+    expect(await inServer((sql) => readPositions(sql, "bob"))).toBeNull();
   });
 
   it("imports neither of two rows for one person that disagree, and skips an x", async () => {
@@ -398,10 +399,10 @@ describe("positions import action", () => {
       result: { saved: true, positions: { imported: 1 } },
     });
     await inServer((sql) =>
-      sql.exec("UPDATE position_ranks SET rank = NULL WHERE position = 'G'"),
+      sql.exec("UPDATE position_ranks SET rank = NULL WHERE position = 'D'"),
     );
     expect(await send(manager, body(), requestId)).toEqual(first);
-    expect((await ranking("Jane Doe"))?.ranking.G).toBeNull();
+    expect((await ranking("Jane Doe"))?.ranking?.D).toBeNull();
     const audit = await inServer((sql) =>
       sql
         .exec<{ actor_id: string; after: string }>(
@@ -425,8 +426,10 @@ describe("positions import action", () => {
     });
     const result = await run(`${HEADER}\nJanet Old,4,3,2,1`);
     expect(result).toMatchObject({ matched: 1, imported: 1, unmatched: 0 });
+    // Goalie 1st in the file is a Goalie, with no skating ranking.
     expect(await ranking("Jane Doe")).toMatchObject({
-      ranking: { C: 4, W: 3, D: 2, G: 1 },
+      kind: "goalie",
+      ranking: null,
     });
     expect(
       await inServer(

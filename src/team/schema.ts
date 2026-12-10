@@ -1032,4 +1032,46 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Skater or Goalie, per person ('' team) with a team's own answer over it. A ranking whose 1st choice was Goalie
+    // becomes Goalie with no ranking; any other ranking becomes Skater with Goalie dropped and the ranks closed up
+    // (C 1st, G 2nd, W 3rd is C 1st, W 2nd); no ranking stays unanswered. 0021 to 0024 are reserved elsewhere.
+    name: "team-0025-player-kind",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS player_kinds (
+          person_id TEXT NOT NULL REFERENCES people(id),
+          team_id TEXT NOT NULL DEFAULT '',
+          kind TEXT NOT NULL CHECK (kind IN ('skater','goalie')),
+          source TEXT NOT NULL CHECK (source IN ('import','self','ca')),
+          updated_by TEXT NOT NULL, updated_at INTEGER NOT NULL,
+          PRIMARY KEY (person_id, team_id)
+        );
+        INSERT OR IGNORE INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at)
+        SELECT person_id, '', 'goalie', source, updated_by, updated_at FROM position_ranks WHERE position = 'G' AND rank = 1;
+        INSERT OR IGNORE INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at)
+        SELECT person_id, '', 'skater', MIN(source), MIN(updated_by), MAX(updated_at) FROM position_ranks GROUP BY person_id;
+        DELETE FROM position_ranks WHERE position = 'G'
+          OR person_id IN (SELECT person_id FROM player_kinds WHERE kind = 'goalie');
+      `);
+      const rows = sql
+        .exec<{ person_id: string; position: string; rank: number }>(
+          "SELECT person_id, position, rank FROM position_ranks WHERE rank IS NOT NULL ORDER BY person_id, rank",
+        )
+        .toArray();
+      const next = new Map<string, number>();
+      for (const row of rows) {
+        const rank = (next.get(row.person_id) ?? 0) + 1;
+        next.set(row.person_id, rank);
+        if (rank === row.rank) continue;
+        // Ranks only fall here, and in rank order, so the lower rank is always free.
+        sql.exec(
+          "UPDATE position_ranks SET rank = ? WHERE person_id = ? AND position = ?",
+          rank,
+          row.person_id,
+          row.position,
+        );
+      }
+    },
+  },
 ];

@@ -67,7 +67,9 @@ describe(NAME, () => {
   it("is appended after team-0019 and team-0020, and recorded once", () =>
     inServer((_, storage) => {
       const names = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
-      expect(names.at(-1)).toBe(NAME);
+      expect(names.indexOf(NAME)).toBeGreaterThan(
+        names.indexOf("team-0020-final-at"),
+      );
       expect(names.indexOf(NAME)).toBeGreaterThan(
         names.indexOf("team-0019-rulebooks"),
       );

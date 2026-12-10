@@ -12,7 +12,7 @@ import { answer } from "../src/team/availability";
 import { cardMessage } from "../src/team/card";
 import { teamModule } from "../src/team/module";
 import { noticeReady } from "../src/team/nudges";
-import { saveRanking } from "../src/team/positions";
+import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import { fillFor, readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
@@ -113,10 +113,16 @@ const players = (gameId: string, ...ranks: Ranks[]) =>
         id,
         JSON.stringify([teamRole]),
       );
-      saveRanking(
+      savePositions(
         sql,
         id,
-        { C: null, W: null, D: null, G: null, ...rank },
+        {
+          kind: rank.G === 1 ? "goalie" : "skater",
+          C: null,
+          W: null,
+          D: null,
+          ...rank,
+        },
         "self",
         id,
       );
@@ -710,9 +716,10 @@ describe("late alerts", () => {
     );
   });
 
-  it("fills a goal only with someone who ranked Goalie, and a goalie hole raises one alert", async () => {
+  it("never fills a goal with a Skater, and a goalie hole raises one alert", async () => {
     await seed(small);
     const g = await game();
+    // Goalie 3rd was a goal candidate before Skater or Goalie; it is now a Skater, never offered for the goal.
     const ids = await players(g, C, W, W, D, D, D, D, G, W, { W: 1, G: 3 });
     await open(g);
     await publish(g);
@@ -734,7 +741,7 @@ describe("late alerts", () => {
         (sql) =>
           fillFor(sql, readRoster(sql, g) as never, "G1")?.personId ?? null,
       ),
-    ).toBe(ids[9]);
+    ).toBeNull();
   });
 
   it("offers no one for the goal when the only spare never ranked Goalie", async () => {

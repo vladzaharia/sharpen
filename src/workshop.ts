@@ -317,9 +317,10 @@ import {
 import { queueClaimOutcomes } from "./team/players-discord";
 import {
   personOf,
+  playerKind,
   positionsPerson,
-  readRanking,
-  saveRanking,
+  readPositions,
+  savePositions,
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import { turnOnCounts } from "./team/posts";
@@ -921,13 +922,15 @@ export class Workshop extends DurableObject<Env> {
     });
     return profile;
   }
-  /** The member's own position ranking for the web profile; undefined while the team module is off. */
+  /** The member's own Skater or Goalie and ranking for the web profile; undefined while the team module is off. */
   async profilePositions(actor: Actor) {
     if (!this.enabledModules().has("team")) return undefined;
     const personId = personOf(this.ctx.storage.sql, actor.id);
+    const sql = this.ctx.storage.sql;
     return {
+      kind: personId ? playerKind(sql, personId, null) : null,
       ranking: personId
-        ? (readRanking(this.ctx.storage.sql, personId)?.ranking ?? null)
+        ? (readPositions(sql, personId)?.ranking ?? null)
         : null,
     };
   }
@@ -1530,7 +1533,7 @@ export class Workshop extends DurableObject<Env> {
           off: this.teamOff(),
           actorId: actor.id,
         });
-        saveRanking(sql, person, payload.positions, "self", actor.id);
+        savePositions(sql, person, payload.positions, "self", actor.id);
       } else if (action === "thread-check") {
         deny(access.manager, "Only a manager can do this.");
       } else if (action === "positions-import") {
@@ -1718,7 +1721,7 @@ export class Workshop extends DurableObject<Env> {
           actorId: actor.id,
           profileId: id,
         });
-        saveRanking(
+        savePositions(
           this.ctx.storage.sql,
           person,
           payload.positions,

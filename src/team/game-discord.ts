@@ -61,7 +61,7 @@ import {
 import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer } from "./offer-store";
-import { personOf, readRanking } from "./positions";
+import { personOf, playerKind, skaterPositions } from "./positions";
 import { cardPostId } from "./posts";
 import { effectiveRank } from "./ranks";
 import { publishedSpot, readRoster, slotKind } from "./roster";
@@ -113,7 +113,10 @@ function confirmation(
     )
   )
     lines.push(`${textEmoji("roster_full")} Lineup is full`);
-  const unranked = status !== "out" && !readRanking(sql, personId);
+  const unranked =
+    status !== "out" &&
+    playerKind(sql, personId, game.team_id) !== "goalie" &&
+    !skaterPositions(sql, personId, game.team_id).length;
   if (unranked) lines.push("No positions set");
   const clash =
     status === "in" ? clashWith(sql, personId, game, now) : undefined;

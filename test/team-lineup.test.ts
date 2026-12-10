@@ -17,7 +17,7 @@ import {
 } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { lineupNoticeId, noticeReady } from "../src/team/nudges";
-import { saveRanking } from "../src/team/positions";
+import { savePositions } from "../src/team/positions";
 import { importPositions } from "../src/team/positions-import";
 import { cardPostId } from "../src/team/posts";
 import { publishedSpot, readRoster } from "../src/team/roster";
@@ -112,10 +112,16 @@ const players = (gameId: string, ...ranks: Ranks[]) =>
         id,
         JSON.stringify([teamRole]),
       );
-      saveRanking(
+      savePositions(
         sql,
         id,
-        { C: null, W: null, D: null, G: null, ...rank },
+        {
+          kind: rank.G === 1 ? "goalie" : "skater",
+          C: null,
+          W: null,
+          D: null,
+          ...rank,
+        },
         "self",
         id,
       );
@@ -301,10 +307,10 @@ describe("lineup draft", () => {
     expect(await slotOf(g, a as string)).toBe(to);
     // A ranking change rebuilds the draft but keeps the locked slots.
     await inServer((sql) =>
-      saveRanking(
+      savePositions(
         sql,
         b as string,
-        { C: null, W: 1, D: null, G: null },
+        { kind: "skater", C: null, W: 1, D: null },
         "self",
         b as string,
       ),
@@ -433,10 +439,10 @@ describe("lineup draft", () => {
     });
     await reply(g, late as string, "in");
     await inServer((sql) =>
-      saveRanking(
+      savePositions(
         sql,
         other as string,
-        { C: null, W: null, D: 1, G: null },
+        { kind: "skater", C: null, W: null, D: 1 },
         "self",
         other as string,
       ),
@@ -828,6 +834,7 @@ describe("positions import and lineups", () => {
   const importAs = (names: string[], c: string, w: string) =>
     inServer((sql) => {
       sql.exec("UPDATE position_ranks SET source = 'import'");
+      sql.exec("UPDATE player_kinds SET source = 'import'");
       return importPositions(
         sql,
         `Name,Center,Wing,Defense,Goalie\n${names.map((n) => `${n},${c},${w},No,No`).join("\n")}`,

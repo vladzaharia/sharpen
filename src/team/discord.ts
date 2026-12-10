@@ -30,8 +30,12 @@ import {
 import { personOf } from "./positions";
 import {
   dmRanks,
+  dmRanksGoalie,
+  dmRanksSkater,
   dmRanksSubmit,
   meRanks,
+  meRanksGoalie,
+  meRanksSkater,
   meRanksSubmit,
 } from "./positions-discord";
 import { effectiveRank } from "./ranks";
@@ -107,6 +111,8 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   reminders: dmReminders,
   "reminders-submit": dmRemindersSubmit,
   "ranks-submit": meRanksSubmit,
+  "ranks-skater": meRanksSkater,
+  "ranks-goalie": meRanksGoalie,
   team: pickTeam,
   claim: meClaim,
   "not-me": meNotMe,
@@ -119,6 +125,8 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "no-thanks": noThanks,
   ranks: dmRanks,
   "ranks-submit": dmRanksSubmit,
+  "ranks-skater": dmRanksSkater,
+  "ranks-goalie": dmRanksGoalie,
   claim: dmClaim,
   "not-me": dmNotMe,
   reminders: dmReminders,
