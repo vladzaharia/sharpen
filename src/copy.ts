@@ -50,7 +50,7 @@ export const SECTION_NAMES = {
   roles: "Roles",
   channels: "Channels",
   time: "Time",
-  teams: "Teams",
+  teams: "League and messages",
   sharpening: "Sharpening",
   offers: "Offers",
 } as const;
@@ -67,6 +67,11 @@ export const SETTING_GROUP_NAMES = {
   equipment: "Rings",
   offers: "Offers",
 } as const;
+/** The settings menu group of the sections no module owns. */
+export const SETTINGS_SERVER = "Server";
+/** A stored channel or role Discord no longer has, shown so it can be replaced. */
+export const UNKNOWN_CHANNEL = "Unknown channel";
+export const UNKNOWN_ROLE = "Unknown role";
 /** Settings field labels shared by the web and the Discord modals. */
 export const FIELD_LABELS = {
   timeZone: "Time zone",
@@ -78,8 +83,8 @@ export const FIELD_LABELS = {
   bookingCloseMinutes: "Close bookings",
   cancellationCloseMinutes: "Close cancellations",
   everyoneCanSchedule: "Every member can create sessions",
-  announcementDaysBefore: "Post days before",
-  cyclesPerBlade: PASSES_PER_BLADE,
+  announcementDaysBefore: "Post",
+  cyclesPerBlade: "Passes",
   lowRingPercent: "Low ring threshold",
   fetchScope: "League",
   autoRollover: "Start next season automatically",
@@ -100,7 +105,8 @@ export const EDITOR_REFUSED = {
 } as const;
 export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 /** A save made from values another editor has changed since they were opened. */
-export const SETTINGS_STALE = "Settings changed. Open them again.";
+export const SETTINGS_STALE =
+  "Someone changed these settings. Check the new values, then save again.";
 /** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
 export const ROLE_UNSET = {
   administrators: "Administrators only",
@@ -316,7 +322,6 @@ export const TOUR_COPY = {
 /** Stick and Puck. */
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
-export const EVERY_MEMBER_CAN_SCHEDULE = "Every member can create sessions";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
 export const IM_GOING = "I’m going";

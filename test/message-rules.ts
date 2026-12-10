@@ -54,6 +54,7 @@ const PROPER = new Set([
   // Module names, as MODULE_NAMES in src/copy.ts.
   "Sharpening",
   "Team",
+  "Teams",
 ]);
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [

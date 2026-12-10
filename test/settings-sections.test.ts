@@ -17,6 +17,7 @@ import {
   SECTIONS,
   type SectionField,
   type SectionId,
+  valueAt,
   viewableFields,
 } from "../src/core/sections";
 import type { Interaction, ModalComponent } from "../src/protocol";
@@ -418,6 +419,37 @@ describe("what a rank sees", () => {
         .map(({ field }) => field.id)
         .sort(),
     );
+  });
+  it("reads a sharpener no stored value outside viewableFields and the operating numbers", async () => {
+    await server(workshop());
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("settings", {
+        ...state.storage.kv.get<Settings>("settings"),
+        organizerRoleId: role,
+        bookingRoleId: role,
+        announcementsChannelId: channelId,
+        slotMinutes: 9,
+        offerHoldDays: 21,
+      });
+    });
+    const read = await workshop().dashboard(sharpener, guildId);
+    const own = read.settings as unknown as Record<string, unknown>;
+    expect(own.managerRoleIds).toEqual([]);
+    expect(own.captainRoleId).toBe("");
+    expect(own.organizerRoleId).toBe("");
+    expect(own.bookingRoleId).toBe("");
+    expect(own.announcementsChannelId).toBe("");
+    expect(own.slotMinutes).not.toBe(9);
+    expect(read.messageDefaults).toBeNull();
+    const settings = await stored(workshop());
+    const access = computeAccess(sharpener, settings as Settings, true);
+    for (const { field } of viewableFields(access)) {
+      const value = valueAt(settings, field.path ?? field.id);
+      if (value !== undefined) expect(own[field.id]).toEqual(value);
+    }
+    const managed = await workshop().dashboard(admin, guildId);
+    expect(managed.settings.managerRoleIds).toEqual([managerRole]);
+    expect(managed.settings.bookingRoleId).toBe(role);
   });
 });
 

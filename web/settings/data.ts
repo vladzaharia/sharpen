@@ -1,0 +1,12 @@
+import type { Choice, SettingsData } from "../client";
+import type { FieldEnv } from "./fields";
+
+/** What the settings read gives every page: the manager's, or a sharpener's posts. */
+export type PageData = SettingsData;
+
+/** What the controls need from the read: Discord's channels and roles, and the message defaults. */
+export const envOf = (data: PageData): FieldEnv => ({
+  channels: data.channels,
+  roles: ("roles" in data ? data.roles : undefined) ?? ([] as Choice[]),
+  messages: "messageDefaults" in data ? data.messageDefaults : null,
+});

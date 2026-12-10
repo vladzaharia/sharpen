@@ -966,6 +966,15 @@ try {
             ? {
                 ...fixture,
                 scope: "manager",
+                access: {
+                  tier: "administrator",
+                  administrator: true,
+                  manager: true,
+                  sharpener: true,
+                  organizer: true,
+                  captain: false,
+                  alternate: false,
+                },
                 panels: [],
                 equipment: {
                   id: "fixture-pool",
@@ -2182,15 +2191,6 @@ try {
     seasonState = seasonStates.running;
     await page.reload();
     await page.getByRole("region", { name: "Teams" }).waitFor();
-    const seasonAuto = await written(() =>
-      page
-        .getByRole("checkbox", { name: "Start next season automatically" })
-        .click(),
-    );
-    assert.deepEqual(
-      [seasonAuto.action, seasonAuto.section, seasonAuto.values],
-      ["settings-section", "teams", { autoRollover: true }],
-    );
     await page.mouse.move(0, 0);
     await page
       .locator(".toast")
@@ -2622,77 +2622,8 @@ try {
     );
     assert.equal(usedDefaults.useDefaults, true);
     void messagesPanel;
-    await page.goto(`${origin}/settings?guild=${guildId}`);
-    await page
-      .getByRole("heading", { name: "Time and alerts", exact: true })
-      .waitFor({ timeout: 5000 });
-    await page.getByLabel("Quiet from").fill("23:00");
-    const quiet = await written(() =>
-      page
-        .locator("section.panel", {
-          has: page.getByRole("heading", { name: "Time and alerts" }),
-        })
-        .getByRole("button", { name: "Save", exact: true })
-        .click(),
-    );
-    assert.equal(quiet.action, "settings-section");
-    assert.equal(quiet.section, "time");
-    assert.equal(quiet.values.quietStart, "23:00");
-    await page.getByLabel("Alerts channel").selectOption("100000000000000003");
-    const alertsChannel = await written(
-      () =>
-        page
-          .locator("section.panel", {
-            has: page.getByRole("heading", { name: "Time and alerts" }),
-          })
-          .getByRole("button", { name: "Save", exact: true })
-          .click(),
-      (payload) => payload.section === "channels",
-    );
-    assert.equal(alertsChannel.action, "settings-section");
-    assert.equal(alertsChannel.values.alertsChannelId, "100000000000000003");
-    await screenshot("settings-alerts");
-    const defaults = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "Message defaults" }),
-    });
-    await defaults.getByRole("combobox", { name: "Defense pairs" }).waitFor();
-    await defaults.getByRole("combobox", { name: "Forward lines" }).click();
-    await page.getByRole("option", { name: "2", exact: true }).click();
-    await screenshot("settings-messages");
-    const defaultsSaved = await written(() =>
-      defaults.getByRole("button", { name: "Save", exact: true }).click(),
-    );
-    assert.equal(defaultsSaved.action, "settings-section");
-    assert.equal(defaultsSaved.section, "teams");
-    assert.deepEqual(defaultsSaved.values, { messages: { max_lines: 2 } });
-    const connection = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "League connection" }),
-    });
-    await connection.waitFor();
-    assert.equal(
-      await connection
-        .getByRole("button", {
-          name: "Schedule, rosters and results",
-          exact: true,
-        })
-        .getAttribute("aria-pressed"),
-      "true",
-    );
-    await screenshot("settings-league");
-    const scoped = await written(() =>
-      connection
-        .getByRole("button", { name: "Schedule only", exact: true })
-        .click(),
-    );
-    assert.equal(scoped.action, "settings-section");
-    assert.equal(scoped.section, "teams");
-    assert.deepEqual(scoped.values, { fetchScope: "schedule" });
-    await page.goto(`${origin}/settings?guild=${guildId}`);
-    const offersPanel = page.locator("section.panel", {
-      has: page.getByRole("heading", { name: "Offers", exact: true }),
-    });
-    await offersPanel.waitFor();
-    await offersPanel.scrollIntoViewIfNeeded();
+    await page.goto(`${origin}/settings/offers?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
     await screenshot("settings-offers");
     await page.goto(`${origin}/events/${sunday}?guild=${guildId}`);
     await page.getByText("Offers: 3 sent, 1 reserved, 1 open").waitFor();

@@ -1,0 +1,592 @@
+// Drives the dashboard settings pages in a browser against a fake settings API: every section
+// loads, one field per panel is edited and saved, and a failed save, a stale save and a channel
+// Discord no longer has are shown. Layout checks run at phone, tablet and desktop widths.
+// Usage: SHARPEN_PREVIEW_URL=http://127.0.0.1:<port> node scripts/settings-browser-check.mjs
+// SETTINGS_ONLY=<scenario> and SETTINGS_SIZE=<phone|tablet|desktop> narrow a run.
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import { registerHooks } from "node:module";
+import { chromium } from "playwright";
+
+// The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context);
+    } catch (error) {
+      if (error?.code !== "ERR_MODULE_NOT_FOUND" || !specifier.startsWith("."))
+        throw error;
+      return next(`${specifier}.ts`, context);
+    }
+  },
+});
+const { SECTIONS } = await import("../src/core/sections.ts");
+const { SETTINGS_STALE } = await import("../src/copy.ts");
+
+const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
+const output =
+  process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-settings-review";
+await fs.mkdir(output, { recursive: true });
+const fixture = JSON.parse(
+  await fs.readFile(
+    new URL("../test/fixtures/dashboard.json", import.meta.url),
+    "utf8",
+  ),
+);
+const guild = "100000000000000002";
+const server = { id: guild, name: "North Shore" };
+const GONE = "100000000000000999";
+const CHANNELS = [
+  { id: "100000000000000003", name: "team-games" },
+  { id: "100000000000000004", name: "rink-alerts" },
+  { id: "100000000000000005", name: "captains" },
+];
+const MODULES = ["team", "sharpening", "stick-puck"];
+
+const at = (target, path) =>
+  path.split(".").reduce((value, key) => value?.[key], target);
+const put = (target, path, value) => {
+  const keys = path.split(".");
+  const last = keys.pop();
+  const holder = keys.reduce((value, key) => {
+    value[key] ??= {};
+    return value[key];
+  }, target);
+  holder[last] = value;
+};
+const same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
+
+const failures = [];
+const browser = await chromium.launch({ headless: true });
+try {
+  for (const [size, width, height] of [
+    ["phone", 390, 844],
+    ["tablet", 820, 1180],
+    ["desktop", 1280, 900],
+  ]) {
+    if (process.env.SETTINGS_SIZE && process.env.SETTINGS_SIZE !== size)
+      continue;
+    const compact = width < 720;
+    /** One signed-in reader on a fake server whose settings the test can change. */
+    async function scenario(label, options, body) {
+      if (process.env.SETTINGS_ONLY && process.env.SETTINGS_ONLY !== label)
+        return;
+      const { tier = "administrator", modules = MODULES } = options;
+      const admin = tier === "administrator";
+      const sharpener = tier === "sharpener";
+      const stored = structuredClone(fixture.settings);
+      stored.managerRoleIds = ["100000000000000501"];
+      stored.timeZone = "America/Los_Angeles";
+      put(stored, "team.gamesChannelId", CHANNELS[0].id);
+      put(stored, "team.alertsChannelId", options.alerts ?? "");
+      put(stored, "team.autoRollover", false);
+      const enabled = [...modules];
+      const writes = [];
+      const behaviour = { fail: false, stale: null, delay: 0 };
+      const context = await browser.newContext({
+        viewport: { width, height },
+        reducedMotion: "reduce",
+        hasTouch: compact,
+      });
+      const page = await context.newPage();
+      page.on("pageerror", (error) =>
+        failures.push(`${label}: ${error.message}`),
+      );
+      const listed = { servers: [{ ...server, member: true }] };
+      await page.route(`${origin}/api/servers`, (r) =>
+        r.fulfill({ json: listed }),
+      );
+      await page.route(`${origin}/api/profile-servers`, (r) =>
+        r.fulfill({ json: listed }),
+      );
+      const actor = {
+        id: "100000000000000010",
+        name: "Vlad",
+        admin,
+        manager: !sharpener,
+        canSwitchModules: admin,
+      };
+      await page.route(`${origin}/api/profile?*`, (r) =>
+        r.fulfill({
+          json: {
+            enabledModules: enabled,
+            settings: true,
+            operator: !sharpener,
+            guildId: guild,
+            server,
+            csrf: "fixture-csrf",
+            teams: [],
+            hollows: [],
+            profile: {
+              id: actor.id,
+              name: "Vlad",
+              discord_id: actor.id,
+              discord_name: "Vlad",
+              person: {
+                id: "431ea52a-0001-4000-8000-000000000001",
+                name: "Vlad",
+                number: "",
+                team_id: null,
+                team_override: "",
+              },
+              registered_at: 1893499200000,
+              codes: [],
+              reservations: [],
+              history: [],
+              used_hollows: [],
+            },
+          },
+        }),
+      );
+      await page.route(`${origin}/api/team/overview**`, (r) =>
+        enabled.includes("team")
+          ? r.fulfill({
+              json: { manager: true, players: true, games: true, teams: [] },
+            })
+          : r.fulfill({
+              status: 400,
+              json: { error: "Teams are off." },
+            }),
+      );
+      const access = {
+        tier,
+        administrator: admin,
+        manager: !sharpener,
+        sharpener: true,
+        organizer: !sharpener,
+        captain: false,
+        alternate: false,
+      };
+      const read = () =>
+        sharpener
+          ? {
+              scope: "posts",
+              access,
+              actor,
+              settings: {
+                timeZone: stored.timeZone,
+                announcementChannelId: stored.announcementChannelId ?? "",
+                announcementDaysBefore: stored.announcementDaysBefore,
+              },
+              panels: [],
+              enabledModules: enabled,
+              channels: CHANNELS,
+              csrf: "fixture-csrf",
+            }
+          : {
+              ...fixture,
+              scope: "manager",
+              access,
+              actor,
+              settings: stored,
+              enabledModules: enabled,
+              channels: CHANNELS,
+              csrf: "fixture-csrf",
+            };
+      await page.route(`${origin}/api/dashboard**`, (r) =>
+        sharpener
+          ? r.fulfill({
+              status: 403,
+              json: { error: "Operator access required." },
+            })
+          : r.fulfill({ json: read() }),
+      );
+      await page.route(`${origin}/api/settings**`, async (route) => {
+        if (route.request().method() !== "POST")
+          return route.fulfill({ json: read() });
+        const payload = route.request().postDataJSON();
+        writes.push(payload);
+        if (payload.action === "module-state") {
+          const index = enabled.indexOf(payload.module);
+          if (payload.on && index < 0) enabled.push(payload.module);
+          if (!payload.on && index >= 0) enabled.splice(index, 1);
+          return route.fulfill({ json: { saved: true } });
+        }
+        if (behaviour.delay)
+          await new Promise((done) => setTimeout(done, behaviour.delay));
+        if (behaviour.fail) {
+          behaviour.fail = false;
+          return route.fulfill({
+            status: 502,
+            json: { error: "Discord did not answer. Try again." },
+          });
+        }
+        if (behaviour.stale) {
+          // Someone else saved first: the stored value moves under this save.
+          const [path, value] = behaviour.stale;
+          put(stored, path, value);
+          behaviour.stale = null;
+        }
+        const section = SECTIONS.find((item) => item.id === payload.section);
+        for (const [id, base] of Object.entries(payload.base ?? {})) {
+          const field = section.fields.find((item) => item.id === id);
+          if (
+            field.kind !== "messages" &&
+            !same(base, at(stored, field.path ?? id))
+          )
+            return route.fulfill({
+              status: 409,
+              json: { error: SETTINGS_STALE, field: id },
+            });
+        }
+        for (const [id, value] of Object.entries(payload.values)) {
+          const field = section.fields.find((item) => item.id === id);
+          if (field.kind !== "messages") put(stored, field.path ?? id, value);
+        }
+        return route.fulfill({ json: { saved: true } });
+      });
+      const shot = (name) =>
+        page.screenshot({
+          path: `${output}/${label}-${name}-${size}.png`,
+          fullPage: true,
+        });
+      const written = async (trigger) => {
+        const before = writes.length;
+        await trigger();
+        await page.waitForFunction(() => true);
+        const started = Date.now();
+        while (writes.length === before) {
+          if (Date.now() - started > 5000) throw new Error("no write landed");
+          await page.waitForTimeout(25);
+        }
+        return writes.at(-1);
+      };
+      /** Nothing is wider than the viewport, and nothing clickable lacks a pointer. */
+      const layout = async (name) => {
+        const wide = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        assert.ok(wide <= 0, `${label} ${name} ${size}: ${wide}px too wide`);
+        const cursors = await page.evaluate(() =>
+          [
+            ...document.querySelectorAll(
+              "main a[href], main button:not([disabled])",
+            ),
+          ]
+            .filter((node) => node.getClientRects().length)
+            .filter((node) => getComputedStyle(node).cursor !== "pointer")
+            .map((node) => node.textContent?.trim().slice(0, 30)),
+        );
+        assert.deepEqual(cursors, [], `${label} ${name} ${size}: pointer`);
+      };
+      /** One group of the page's single panel; a page with one group has no group heading. */
+      const panel = (name) =>
+        name
+          ? page.locator(".settings-group", {
+              has: page.getByRole("heading", { name, exact: true }),
+            })
+          : page.locator(".settings-group").first();
+      const open = async (path) => {
+        await page.goto(`${origin}/settings${path}?guild=${guild}`);
+        await page.locator("main").waitFor();
+      };
+      const pick = async (scope, name, option) => {
+        await scope.getByRole("combobox", { name }).click();
+        // The popup settles on its side of the trigger before an option is clicked.
+        await page.getByRole("listbox").waitFor();
+        await page.waitForTimeout(300);
+        const item = page.getByRole("option", { name: option, exact: true });
+        await item.waitFor({ timeout: 3000 }).catch(async () => {
+          throw new Error(
+            `no option ${option} in ${JSON.stringify(await page.getByRole("option").allInnerTexts())}`,
+          );
+        });
+        await item.click();
+      };
+      try {
+        await body({
+          page,
+          panel,
+          open,
+          pick,
+          written,
+          shot,
+          layout,
+          stored,
+          behaviour,
+          writes,
+          enabled,
+        });
+      } catch (error) {
+        await shot("failed").catch(() => {});
+        throw error;
+      } finally {
+        await context.close();
+      }
+    }
+
+    // Every section loads, and one field per panel saves.
+    await scenario("admin", {}, async (t) => {
+      const { page, panel, open, pick, written, shot, layout } = t;
+      await open("");
+      await page
+        .getByRole("heading", { name: "Modules", exact: true })
+        .first()
+        .waitFor();
+      await shot("overview");
+      await layout("overview");
+
+      await open("/roles");
+      for (const name of ["Ranks", "Sharpening roles"])
+        await panel(name).waitFor();
+      await shot("roles");
+      await layout("roles");
+      const ranks = panel("Ranks");
+      await pick(ranks, "Captain", "Operators");
+      let saved = await written(() =>
+        ranks.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.equal(saved.section, "roles");
+      assert.deepEqual(saved.values, { captainRoleId: "100000000000000501" });
+      const access = panel("Sharpening roles");
+      await pick(access, "Organizer", "Team");
+      saved = await written(() =>
+        access.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.equal(saved.values.organizerRoleId, "100000000000000500");
+
+      await open("/channels");
+      for (const name of ["Channels", "Team channels"])
+        await panel(name).waitFor();
+      await shot("channels");
+      await layout("channels");
+      const team = panel("Team channels");
+      await pick(team, "Captains", "captains");
+      saved = await written(() =>
+        team.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.equal(saved.section, "channels");
+      assert.equal(saved.values.captainsChannelId, "100000000000000005");
+      const channels = panel("Channels");
+      await pick(channels, "Announcements", "rink-alerts");
+      saved = await written(() =>
+        channels.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.equal(saved.values.announcementsChannelId, "100000000000000004");
+
+      await open("/time");
+      const time = panel();
+      await time.waitFor();
+      await shot("time");
+      await layout("time");
+      await time.getByLabel("Quiet hours from").fill("23:00");
+      saved = await written(() =>
+        time.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.equal(saved.section, "time");
+      assert.deepEqual(saved.values, { quietStart: "23:00" });
+      assert.deepEqual(saved.base, { quietStart: "22:00" });
+
+      await open("/teams");
+      const teams = panel();
+      await teams.waitFor();
+      await shot("teams");
+      await layout("teams");
+      await pick(teams, "League", "Schedule only");
+      saved = await written(() =>
+        teams.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.deepEqual(saved.values, { fetchScope: "schedule" });
+
+      await open("/sharpening");
+      for (const name of ["Bookings", "Posts", "Rings"])
+        await panel(name).waitFor();
+      await shot("sharpening");
+      await layout("sharpening");
+      const bookings = panel("Bookings");
+      await bookings.getByLabel("Maximum slots").fill("12");
+      saved = await written(() =>
+        bookings.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.equal(saved.section, "sharpening");
+      assert.deepEqual(saved.values, { maxSlots: 12 });
+      const posts = panel("Posts");
+      await posts.getByLabel("Post", { exact: true }).fill("2");
+      saved = await written(() =>
+        posts.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.deepEqual(saved.values, { announcementDaysBefore: 2 });
+      const rings = panel("Rings");
+      await rings.getByLabel("Passes", { exact: true }).fill("5");
+      await rings.getByLabel("Low ring threshold").fill("25");
+      saved = await written(() =>
+        rings.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.deepEqual(saved.values, { cyclesPerBlade: 5, lowRingPercent: 25 });
+      await panel("Equipment pool").waitFor();
+      // One panel holds every group: no heading repeats the page title.
+      assert.equal(await page.locator("main section.panel").count(), 1);
+
+      await open("/offers");
+      const offers = panel();
+      await offers.waitFor();
+      await shot("offers");
+      await layout("offers");
+      await offers.getByLabel("Offers beyond free slots").fill("2");
+      saved = await written(() =>
+        offers.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.equal(saved.section, "offers");
+      assert.deepEqual(saved.values, { offerExtra: 2 });
+    });
+
+    // A failed save shows the shared failure and keeps what was typed.
+    await scenario("failed", {}, async (t) => {
+      const { page, panel, open, written, shot, layout, behaviour } = t;
+      await open("/time");
+      const time = panel();
+      await time.waitFor();
+      const field = time.getByLabel("Quiet hours from");
+      await field.fill("23:30");
+      behaviour.fail = true;
+      const save = time.getByRole("button", { name: "Save", exact: true });
+      const before = await save.boundingBox();
+      await written(() => save.click());
+      await page.getByText("Discord did not answer. Try again.").waitFor();
+      // The failure does not move Save.
+      assert.deepEqual(await save.boundingBox(), before);
+      assert.equal(await field.inputValue(), "23:30");
+      await shot("failed-save");
+      await layout("failed-save");
+      // The same Save works once Discord answers.
+      const saved = await written(() =>
+        time.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.deepEqual(saved.values, { quietStart: "23:30" });
+    });
+
+    // A stale save reloads the current values and keeps what was typed.
+    await scenario("stale", {}, async (t) => {
+      const { page, panel, open, written, shot, behaviour } = t;
+      await open("/time");
+      const time = panel();
+      await time.waitFor();
+      const field = time.getByLabel("Quiet hours from");
+      await field.fill("23:30");
+      behaviour.stale = ["team.quietStart", "21:00"];
+      await written(() =>
+        time.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      await page.getByText(SETTINGS_STALE).first().waitFor();
+      assert.equal(await field.inputValue(), "23:30");
+      await shot("stale-save");
+      // Saving again goes against the values another editor left.
+      const saved = await written(() =>
+        time.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.deepEqual(saved.base, { quietStart: "21:00" });
+      assert.deepEqual(saved.values, { quietStart: "23:30" });
+    });
+
+    // A channel Discord no longer has shows as unknown and can be replaced.
+    await scenario("unknown", { alerts: GONE }, async (t) => {
+      const { page, panel, open, pick, written, shot, layout } = t;
+      await open("/channels");
+      const team = panel("Team channels");
+      await team.waitFor();
+      await team
+        .getByRole("combobox", { name: "League alerts" })
+        .filter({ hasText: "Unknown channel" })
+        .waitFor();
+      await shot("unknown-channel");
+      await layout("unknown-channel");
+      await pick(team, "League alerts", "rink-alerts");
+      const saved = await written(() =>
+        team.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.deepEqual(saved.values, { alertsChannelId: "100000000000000004" });
+      assert.deepEqual(saved.base, { alertsChannelId: GONE });
+      await page.getByText("Unknown channel").waitFor({ state: "hidden" });
+    });
+
+    // A manager sees the administrator's fields disabled, with their labels.
+    await scenario("manager", { tier: "manager" }, async (t) => {
+      const { panel, open, shot, layout } = t;
+      await open("/sharpening");
+      const bookings = panel("Bookings");
+      await bookings.waitFor();
+      const slots = bookings.getByLabel("Maximum slots");
+      assert.equal(await slots.isDisabled(), true);
+      await shot("manager-disabled");
+      await layout("manager-disabled");
+      await open("/time");
+      const time = panel();
+      await time.waitFor();
+      assert.equal(await time.getByLabel("Time zone").isDisabled(), true);
+      assert.equal(
+        await time.getByLabel("Quiet hours from").isDisabled(),
+        false,
+      );
+    });
+
+    // A module that is off leaves the menu and its fields leave the pages; Modules still lists it.
+    await scenario("off", { modules: ["team"] }, async (t) => {
+      const { page, open, shot, layout } = t;
+      await open("/roles");
+      await page.getByRole("heading", { name: "Roles", exact: true }).waitFor();
+      await page.getByText("Managers", { exact: true }).waitFor();
+      assert.equal(await page.getByText("Organizers").count(), 0);
+      const menu = page.locator("nav.settings-menu");
+      assert.equal(
+        await menu.locator("a", { hasText: /^Sharpening$/ }).count(),
+        0,
+      );
+      assert.equal(await menu.locator("a", { hasText: "Offers" }).count(), 0);
+      assert.equal(
+        await menu.locator("a", { hasText: "League and messages" }).count(),
+        1,
+      );
+      await shot("module-off");
+      await layout("module-off");
+      await open("");
+      await page.getByRole("button", { name: "Turn on Sharpening" }).waitFor();
+    });
+
+    // A sharpener sees the Sharpening posts fields only, lands on the first, and saves one.
+    await scenario("sharpener", { tier: "sharpener" }, async (t) => {
+      const { page, panel, open, written, shot, layout } = t;
+      await open("");
+      await page.waitForURL((url) => url.pathname.startsWith("/settings/"));
+      assert.equal(await page.getByText("Choose a section").count(), 0);
+      const menu = page.locator("nav.settings-menu");
+      await menu.waitFor({ state: "attached" });
+      const links = await menu.locator("a").allTextContents();
+      assert.deepEqual(links, ["Channels", "Time", "Sharpening"]);
+      await open("/sharpening");
+      const posts = panel();
+      await posts.waitFor();
+      assert.equal(await posts.getByRole("heading").count(), 0);
+      assert.equal(await posts.locator("input, [role=combobox]").count(), 1);
+      await shot("posts");
+      await layout("posts");
+      await posts.getByLabel("Post", { exact: true }).fill("4");
+      const saved = await written(() =>
+        posts.getByRole("button", { name: "Save", exact: true }).click(),
+      );
+      assert.equal(saved.section, "sharpening");
+      assert.deepEqual(saved.values, { announcementDaysBefore: 4 });
+    });
+
+    // Saving twice at once sends one request.
+    await scenario("double", {}, async (t) => {
+      const { page, panel, open, writes, behaviour } = t;
+      await open("/time");
+      const time = panel();
+      await time.waitFor();
+      await time.getByLabel("Quiet hours from").fill("23:15");
+      behaviour.delay = 600;
+      const save = time.getByRole("button", { name: "Save", exact: true });
+      await save.dblclick();
+      await time.getByLabel("Quiet hours from").press("Enter");
+      await page.waitForTimeout(1200);
+      assert.equal(
+        writes.filter((item) => item.action === "settings-section").length,
+        1,
+      );
+    });
+  }
+  assert.deepEqual(failures, [], "page errors");
+  console.log(`settings-browser-check: screenshots in ${output}`);
+} finally {
+  await browser.close();
+}

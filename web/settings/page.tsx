@@ -1,0 +1,271 @@
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
+import { ChevronLeft } from "lucide-react";
+import { type ReactNode, useEffect, useRef } from "react";
+import {
+  MODULE_NAMES,
+  SECTION_NAMES,
+  SETTING_GROUP_NAMES,
+  SETTINGS_SERVER,
+} from "../../src/copy";
+import { OFFERS_LIVE } from "../../src/core/offers";
+import {
+  type GroupId,
+  isSectionId,
+  SECTION_REGISTRY,
+  SECTIONS,
+  type SectionDescriptor,
+  type SectionId,
+  valueAt,
+  viewableFields,
+} from "../../src/core/sections";
+import type { ManagerSettings } from "../client";
+import { SettingsReadContent } from "../dashboard";
+import { Empty, PageHeading, Panel } from "../ui";
+import { scopedSearch, useWorkspace } from "../workspace";
+import type { PageData } from "./data";
+import { EquipmentPoolGroup, LeagueOffNotice, ServicePanel } from "./extras";
+import { ModuleSwitches } from "./modules";
+import { SettingsGroup } from "./panel";
+
+/** The sections this person may open, in menu order: those with a field they may see while its module is on. Offers is held back until it ships. */
+const openSections = (data: PageData) => {
+  const viewable = new Set(
+    viewableFields(data.access, data).map((v) => v.section),
+  );
+  return SECTIONS.filter(
+    (section) =>
+      viewable.has(section.id) && (section.id !== "offers" || OFFERS_LIVE),
+  );
+};
+/** The menu group that names a section's owner: the server, or the module it belongs to. */
+const groupName = (owner: SectionDescriptor["owner"]) =>
+  owner === "core"
+    ? SETTINGS_SERVER
+    : MODULE_NAMES[owner === "offers" ? "sharpening" : owner];
+
+type Entry = {
+  to: "/settings" | "/settings/$section";
+  id?: SectionId;
+  label: string;
+};
+type Menu = { heading: string; entries: Entry[] }[];
+/** Cross-module settings first, then one group per module, Teams before Sharpening. */
+function menuOf(data: PageData): Menu {
+  const menu: Menu = [];
+  const group = (heading: string) => {
+    const found = menu.find((item) => item.heading === heading);
+    if (found) return found;
+    const created = { heading, entries: [] };
+    menu.push(created);
+    return created;
+  };
+  if (data.scope === "manager")
+    group(SETTINGS_SERVER).entries.push({
+      to: "/settings",
+      label: SECTION_NAMES.switches,
+    });
+  for (const section of openSections(data))
+    group(groupName(section.owner)).entries.push({
+      to: "/settings/$section",
+      id: section.id,
+      label: SECTION_NAMES[section.id],
+    });
+  return menu;
+}
+
+function Menu({ data, active }: { data: PageData; active?: SectionId }) {
+  const { guild } = useWorkspace();
+  const search = scopedSearch(useSearch({ strict: false }), guild);
+  return (
+    <nav className="settings-menu" aria-label="Settings">
+      {menuOf(data).map(({ heading, entries }) => (
+        <div className="nav-group" key={heading}>
+          <p className="nav-heading">{heading}</p>
+          <ul>
+            {entries.map((entry) => (
+              <li key={entry.label}>
+                <Link
+                  className="nav-link"
+                  to={entry.to}
+                  params={entry.id ? { section: entry.id } : undefined}
+                  search={search}
+                  activeOptions={{ exact: true }}
+                  aria-current={
+                    entry.id
+                      ? entry.id === active
+                        ? "page"
+                        : undefined
+                      : active === undefined
+                        ? "page"
+                        : undefined
+                  }
+                >
+                  {entry.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** A person who cannot open Modules goes to the first section they can open. */
+function FirstSection({ data }: { data: PageData }) {
+  const { guild } = useWorkspace();
+  const search = scopedSearch(useSearch({ strict: false }), guild);
+  const navigate = useNavigate();
+  const first = openSections(data)[0]?.id;
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!first || sent.current) return;
+    sent.current = true;
+    void navigate({
+      to: "/settings/$section",
+      params: { section: first },
+      search,
+      replace: true,
+    });
+  }, [first, navigate, search]);
+  return first ? null : (
+    <Shell data={data} title={SECTION_NAMES.switches}>
+      <Empty>Nothing to change here</Empty>
+    </Shell>
+  );
+}
+
+function Shell({
+  data,
+  active,
+  title,
+  children,
+}: {
+  data: PageData;
+  active?: SectionId;
+  title: string;
+  children: ReactNode;
+}) {
+  const { guild } = useWorkspace();
+  const search = scopedSearch(useSearch({ strict: false }), guild);
+  return (
+    <div
+      className={`settings-layout${active ? " settings-layout--section" : ""}`}
+    >
+      <Menu data={data} active={active} />
+      <div className="settings-main">
+        {active && (
+          <Link className="settings-back" to="/settings" search={search}>
+            <ChevronLeft size={16} aria-hidden /> Settings
+          </Link>
+        )}
+        <PageHeading title={title} />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** `/settings`: the module switches, and on a phone the list of sections. */
+export function SettingsOverview() {
+  return (
+    <SettingsReadContent>
+      {(data) =>
+        data.scope === "manager" ? (
+          <Shell data={data} title={SECTION_NAMES.switches}>
+            <ModuleSwitches data={data as ManagerSettings} />
+          </Shell>
+        ) : (
+          <FirstSection data={data} />
+        )
+      }
+    </SettingsReadContent>
+  );
+}
+
+/** `/settings/$section`: every group of the section as one panel, drawn from the declared fields. */
+export function SettingsSection() {
+  const { section } = useParams({ strict: false }) as { section?: string };
+  return (
+    <SettingsReadContent>
+      {(data) => <SectionPage data={data} id={section} />}
+    </SettingsReadContent>
+  );
+}
+
+function SectionPage({ data, id }: { data: PageData; id?: string }) {
+  const section =
+    isSectionId(id) && openSections(data).find((item) => item.id === id);
+  if (!section)
+    return (
+      <Shell data={data} title="Page not found">
+        <Empty>This settings page does not exist.</Empty>
+      </Shell>
+    );
+  const visible = viewableFields(data.access, data)
+    .filter((item) => item.section === section.id)
+    .map((item) => item.field);
+  const groups = [...new Set(visible.map((field) => field.group))] as GroupId[];
+  const channels = data.channels;
+  // The service panel goes where the panel channel says, else where Announcements go.
+  const panelChannel = [
+    valueAt(data.settings, "sharpening.panelChannelId"),
+    valueAt(data.settings, "announcementChannelId"),
+  ].find((id) => typeof id === "string" && id) as string | undefined;
+  const pool =
+    section.id === "sharpening" &&
+    data.scope === "manager" &&
+    !data.equipment.exclusive;
+  const headings = groups.length + (pool ? 1 : 0) > 1;
+  return (
+    <Shell data={data} active={section.id} title={SECTION_NAMES[section.id]}>
+      <Panel>
+        <div className="settings-groups">
+          {groups.map((group) => (
+            <SettingsGroup
+              key={group}
+              data={data}
+              section={SECTION_REGISTRY[section.id]}
+              title={SETTING_GROUP_NAMES[group]}
+              heading={headings}
+              fields={visible.filter((field) => field.group === group)}
+              actions={
+                group === "announcements" && data.access.manager ? (
+                  <ServicePanel
+                    data={data}
+                    channels={channels}
+                    channelId={panelChannel ?? ""}
+                    part="button"
+                  />
+                ) : undefined
+              }
+              below={
+                group === "announcements" ? (
+                  <ServicePanel
+                    data={data}
+                    channels={channels}
+                    channelId={panelChannel ?? ""}
+                    part="list"
+                  />
+                ) : group === "teams" ? (
+                  <LeagueOffNotice />
+                ) : undefined
+              }
+            />
+          ))}
+          {pool && data.scope === "manager" && (
+            <EquipmentPoolGroup
+              data={data}
+              editable={data.access.administrator}
+            />
+          )}
+        </div>
+      </Panel>
+    </Shell>
+  );
+}
