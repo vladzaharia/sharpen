@@ -380,11 +380,11 @@ describe("player flows in Discord", () => {
     expect(message).toContain("#87 Pat Lee · slot 1");
   });
   it("builds dashboard links from the request origin with the server", async () => {
-    const operator = interaction({ data: { name: "sharpen-profile" } });
+    const operator = interaction({ data: { name: "profile" } });
     if (operator.member) operator.member.permissions = "32";
     await workshop().handle(operator, "https://preview.example");
     const profile = await workshop().handle(
-      Object.assign(interaction({ data: { name: "sharpen-profile" } }), {
+      Object.assign(interaction({ data: { name: "profile" } }), {
         member: { user: { id: userId }, roles: [], permissions: "32" },
       }),
       "https://preview.example",

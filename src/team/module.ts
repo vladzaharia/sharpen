@@ -38,7 +38,7 @@ onGameChanged(({ sql, gameId, now, kind }) => {
   if (kind === "moved") markTimeChanged(sql, gameId);
 });
 
-/** Team management. On by default; a manager turns it off in Settings (settings design 2.2). */
+/** Teams. On by default; a manager turns it off in Settings (settings design 2.2). */
 export const teamModule: Module = {
   id: "team",
   migrations: TEAM_SCHEMA_MIGRATIONS,
