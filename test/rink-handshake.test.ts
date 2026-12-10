@@ -491,6 +491,30 @@ describe("the handshake", () => {
       }
     });
 
+  for (const hook of ["request", "read"] as const)
+    it(`a throwing ${hook} hook fails the session once, sends no data request and waits for the backoff`, async () => {
+      expectLogs("rink_source_failed");
+      const spy = vi
+        .spyOn(scaleToken.handshake, hook)
+        .mockImplementation((() => {
+          throw new Error("boom");
+        }) as never);
+      try {
+        await startToken();
+        await drainScale(START + 50 * MINUTE);
+        const row = await rinkRow("r31");
+        expect(row.failures).toBe(1);
+        expect(row.last_error).toBe("session unreadable");
+        expect(row.next_attempt - row.last_attempt).toBe(HOUR);
+        expect(postsOf()).toHaveLength(0);
+        expect(sessionsOf().length).toBeLessThanOrEqual(2);
+        expect(await kvGet(CRED)).toBeUndefined();
+        expect(await kvList("cursor:scaletoken:t01")).toHaveLength(0);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
   it("a slow host whose Crawl-delay outlasts the credential fails instead of repeating the handshake", async () => {
     expectLogs("rink_source_failed");
     robots(T01, "User-agent: *\nCrawl-delay: 1200\n");
@@ -557,6 +581,35 @@ describe("the handshake", () => {
         ["GET", null],
       ]);
       expect(pages[1]?.cookie).toBe("hop1=1");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a redirect hop of a POST handshake page carries no content-type or body header", async () => {
+    const original = scaleToken.handshake.request;
+    const spy = vi
+      .spyOn(scaleToken.handshake, "request")
+      .mockImplementation((request) => ({
+        ...original(request),
+        method: "POST" as never,
+        body: "form=1",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Content-Length": "6",
+          "X-Page": "1",
+        },
+      }));
+    try {
+      sessionHops(T01, 1);
+      await startToken();
+      await until(hasKey(CRED));
+      const pages = sessionsOf();
+      expect(pages.map((c) => [c.method, c.contentType])).toEqual([
+        ["POST", "application/x-www-form-urlencoded"],
+        ["GET", null],
+      ]);
+      expect(pages[1]?.xPage).toBe("1");
     } finally {
       spy.mockRestore();
     }
@@ -693,6 +746,33 @@ describe("cookies", () => {
       ),
     ).toBe("a=9; c=3");
     expect(cookieJar("", [], NOW)).toBe("");
+  });
+
+  it("cookieJar lets Max-Age win over Expires and ignores an empty Max-Age", () => {
+    const past = "Expires=Thu, 01 Jan 1970 00:00:00 GMT";
+    const future = "Expires=Fri, 01 Jan 2100 00:00:00 GMT";
+    expect(
+      cookieJar(
+        "a=1; b=2; c=3; d=4",
+        [
+          `a=9; Max-Age=60; ${past}`,
+          `b=9; Max-Age=0; ${future}`,
+          `c=9; Max-Age=; ${past}`,
+          "d=9; Max-Age=",
+        ],
+        NOW,
+      ),
+    ).toBe("a=9; d=9");
+  });
+
+  it("cookieJar uses the last of a repeated attribute", () => {
+    expect(
+      cookieJar(
+        "a=1; b=2",
+        ["a=9; Max-Age=0; Max-Age=60", "b=9; Max-Age=60; Max-Age=0"],
+        NOW,
+      ),
+    ).toBe("a=9");
   });
 
   it("cookieJar removes a name on a past Expires or a negative Max-Age and keeps a future one", () => {

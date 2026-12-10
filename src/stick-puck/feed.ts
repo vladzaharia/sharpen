@@ -1,14 +1,20 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
 import type { Env } from "../env";
-import { budgetValue, MIN_GAP_MS } from "../team/league/feed";
+import { MIN_GAP_MS } from "../team/league/feed";
 import { allowed, parseRobots, ROBOTS_AGENT } from "../team/league/robots";
 import { sha256Hex } from "../team/league/util";
 import { adapterOf, packHosts, planPack } from "./adapters";
 import type { Credential, Handshake } from "./adapters/types";
-import { COOKIE_MAX, cookieJar, fetchSource } from "./fetch";
+import { COOKIE_MAX, cookieJar, type Fetched, fetchSource } from "./fetch";
 import { createGamesJob, type FeedJob } from "./jobs/daysmart-games";
-import { packOf, rinkKinds, rinkSource } from "./packs/index";
+import {
+  hostCap,
+  packBudget,
+  packOf,
+  rinkKinds,
+  rinkSource,
+} from "./packs/index";
 import {
   addDays,
   dayStart,
@@ -40,8 +46,9 @@ const ROBOTS_TTL_MS = 24 * HOUR;
 const BACKOFF_FIRST_MS = 15 * MINUTE;
 /** Requests a day for a pack: worst case 70 percent of it, rounded up to a multiple of 50. */
 export const RINK_DEFAULT_BUDGET = 450;
-const DEFAULT_BUDGET = RINK_DEFAULT_BUDGET;
 const CURSOR_TTL_MS = HOUR;
+/** Why a source was not read: its host has no requests left today, or is held for longer than a paged read lasts. */
+const HOST_LIMIT = "host limit";
 const WINDOW_WEEKS = 8;
 /** Redirects a robots.txt read follows, across hosts (RFC 9309). */
 const ROBOTS_HOPS = 5;
@@ -58,12 +65,11 @@ const adapterFor = (id: string) => {
   return adapter;
 };
 
-/** How long a source waits before it is asked again, from its adapter. */
-const refreshOf = (source: SourceConfig) => {
+/** How long a source waits before it is asked again: the pack's own period, else its adapter's. */
+const refreshOf = (pack: Pack, source: SourceConfig) => {
   const adapter = adapterFor(source.adapter);
-  return adapter.reportsSpots
-    ? adapter.refreshMs.spots
-    : adapter.refreshMs.plain;
+  const refresh = pack.refreshMs ?? adapter.refreshMs;
+  return adapter.reportsSpots ? refresh.spots : refresh.plain;
 };
 
 type Robots = { text: string; readAt: number };
@@ -85,6 +91,8 @@ type Opened = {
   credential: StoredCredential;
 };
 type Budget = { day: string; sent: number; logged?: boolean };
+/** Requests sent to one host on a pack-local day; kv `hostDay:<host>`. */
+type HostDay = { day: string; sent: number; logged?: boolean };
 type Cursor = {
   request: SourceRequest;
   rinkIds: string[];
@@ -120,6 +128,22 @@ type SessionRow = {
   goalies_left: number | null;
   goalies_capacity: number | null;
 };
+
+const BODY_HEADERS = new Set([
+  "content-type",
+  "content-length",
+  "content-encoding",
+  "content-language",
+  "content-location",
+  "transfer-encoding",
+]);
+/** The headers a request keeps once it has no body. */
+const withoutBodyHeaders = (headers: Record<string, string> | undefined) =>
+  Object.fromEntries(
+    Object.entries(headers ?? {}).filter(
+      ([name]) => !BODY_HEADERS.has(name.toLowerCase()),
+    ),
+  );
 
 const log = (event: string, fields: Record<string, unknown>) =>
   console.warn(JSON.stringify({ event, ...fields }));
@@ -202,9 +226,40 @@ export class RinkFeed extends DurableObject<Env> {
     return Math.max(this.gap, delay);
   }
 
-  /** When the host may be sent to again. */
+  /** When the host may be sent to again: after its spacing and after any Retry-After hold (kv `hold:<host>`). */
   private hostReady(host: string) {
-    return (this.kv.get<number>(`sentAt:${host}`) ?? 0) + this.hostGap(host);
+    const hold = this.kv.get<number>(`hold:${host}`);
+    if (hold !== undefined && hold <= Date.now())
+      this.kv.delete(`hold:${host}`);
+    return Math.max(
+      (this.kv.get<number>(`sentAt:${host}`) ?? 0) + this.hostGap(host),
+      hold ?? 0,
+    );
+  }
+
+  /** Holds the host after a response with a usable Retry-After; one without keeps only the source's own backoff. */
+  private holdHost(url: string, result: Fetched, now: number) {
+    if (result.ok || result.holdMs === undefined) return;
+    const host = new URL(url).host;
+    this.kv.put(
+      `hold:${host}`,
+      Math.max(this.kv.get<number>(`hold:${host}`) ?? 0, now + result.holdMs),
+    );
+  }
+
+  /** When the host's daily cap lets it be sent to again: 0 while under the cap, else the next local midnight. Logs a capped host once a day. */
+  private hostOpens(pack: Pack, host: string, now: number): number {
+    const cap = hostCap(pack, host);
+    if (cap === undefined) return 0;
+    const day = this.budget(pack, now).day;
+    const stored = this.kv.get<HostDay>(`hostDay:${host}`);
+    if (stored && stored.day !== day) this.kv.delete(`hostDay:${host}`);
+    if (stored?.day !== day || stored.sent < cap) return 0;
+    if (!stored.logged) {
+      this.kv.put<HostDay>(`hostDay:${host}`, { ...stored, logged: true });
+      log("rink_host_capped", { pack: pack.id, host });
+    }
+    return dayStart(addDays(day, 1), pack.timeZone) * 1000;
   }
 
   /** Every (rink, kind) the pack lists, in pack order then SESSION_KINDS order. */
@@ -375,7 +430,7 @@ export class RinkFeed extends DurableObject<Env> {
     }
   }
 
-  /** Deletes credentials and robots.txt redirects of scopes and hosts no source of the pack uses; at most once an hour. */
+  /** Deletes credentials of scopes, and robots.txt redirects, holds, spacing and daily counts of hosts, no source of the pack uses; at most once an hour. */
   private pruneSession(pack: Pack, now: number) {
     const prunedAt = this.kv.get<number>("prunedAt");
     if (prunedAt !== undefined && now - prunedAt < HOUR) return;
@@ -395,8 +450,9 @@ export class RinkFeed extends DurableObject<Env> {
     );
     for (const [key] of [...this.kv.list({ prefix: "cred:" })])
       if (!scopes.has(key.slice("cred:".length))) this.kv.delete(key);
-    for (const [key] of [...this.kv.list({ prefix: "robotsRedirect:" })])
-      if (!hosts.has(key.slice("robotsRedirect:".length))) this.kv.delete(key);
+    for (const prefix of ["robotsRedirect:", "hold:", "hostDay:", "sentAt:"])
+      for (const [key] of [...this.kv.list({ prefix })])
+        if (!hosts.has(key.slice(prefix.length))) this.kv.delete(key);
   }
 
   private lastSent() {
@@ -416,7 +472,7 @@ export class RinkFeed extends DurableObject<Env> {
 
   private spent(pack: Pack, now: number): boolean {
     const budget = this.budget(pack, now);
-    const limit = budgetValue(this.env.RINK_DAILY_BUDGET, DEFAULT_BUDGET);
+    const limit = packBudget(pack, this.env.RINK_DAILY_BUDGET);
     if (budget.sent < limit) return false;
     if (!budget.logged) {
       this.kv.put("budget", { ...budget, logged: true });
@@ -431,6 +487,13 @@ export class RinkFeed extends DurableObject<Env> {
     this.kv.put("budget", { ...budget, sent: budget.sent + 1 });
     this.kv.put("lastSent", now);
     this.kv.put(`sentAt:${host}`, now);
+    const stored = this.kv.get<HostDay>(`hostDay:${host}`);
+    this.kv.put<HostDay>(
+      `hostDay:${host}`,
+      stored?.day === budget.day
+        ? { ...stored, sent: stored.sent + 1 }
+        : { day: budget.day, sent: 1 },
+    );
   }
 
   /** The (rink, kind) pairs a request covers. */
@@ -471,16 +534,31 @@ export class RinkFeed extends DurableObject<Env> {
     return undefined;
   }
 
-  /** Each request group with the earliest time it can be sent: when its latest (rink, kind) is due and its host has had its spacing. */
+  /** Each request group with `due`, when its latest (rink, kind) came due, and `at`, the earliest time it can be sent: also after its host's spacing and hold, and not before the day its host's cap is spent. */
   private groups(pack: Pack, now: number) {
-    const sessions = planPack(pack, this.range(pack, now)).map((group) => ({
-      group,
-      at: Math.max(
+    const sessions = planPack(pack, this.range(pack, now)).map((group) => {
+      const due = Math.max(
         ...this.covered(pack, group).map((p) => this.row(p).next_attempt),
-        this.hostReady(new URL(group.url).host),
-      ),
-    }));
-    return [...sessions, ...this.jobs.flatMap((job) => job.due(pack, now))];
+      );
+      const host = new URL(group.url).host;
+      return {
+        group,
+        due,
+        at: Math.max(
+          due,
+          this.hostReady(host),
+          this.hostOpens(pack, host, now),
+        ),
+      };
+    });
+    const jobs = this.jobs
+      .flatMap((job) => job.due(pack, now))
+      .map(({ group, at }) => ({
+        group,
+        due: at,
+        at: Math.max(at, this.hostOpens(pack, new URL(group.url).host, now)),
+      }));
+    return [...sessions, ...jobs];
   }
 
   /** Whether a request may go out now (a failure lands on `owner`, the data request a handshake page belongs to): its host is one of its rinks' hosts and ends with the adapter's domain, and robots.txt for it is read and allows it. "stop" after a robots.txt read; "skip" after a refusal. */
@@ -518,10 +596,60 @@ export class RinkFeed extends DurableObject<Env> {
     return "go";
   }
 
+  /** A pending cursor that cannot continue: its host is capped for the day, or on a hold that outlasts the cursor. */
+  private stalled(pack: Pack, cursor: Cursor, now: number): boolean {
+    const host = new URL(cursor.request.url).host;
+    return (
+      this.hostOpens(pack, host, now) > 0 ||
+      this.hostReady(host) > (cursor.startedAt ?? now) + CURSOR_TTL_MS
+    );
+  }
+
+  /** Whether a source that pages cannot get its first page, with the handshake and robots read it needs first, inside what is left of its host's cap today. */
+  private noRoom(pack: Pack, group: SourceRequest, now: number): boolean {
+    const adapter = adapterOf(group.adapter);
+    if (!adapter?.next || this.jobs.some((job) => job.owns(group)))
+      return false;
+    const host = new URL(group.url).host;
+    const cap = hostCap(pack, host);
+    if (cap === undefined) return false;
+    const stored = this.kv.get<HostDay>(`hostDay:${host}`);
+    const left =
+      cap - (stored?.day === this.budget(pack, now).day ? stored.sent : 0);
+    const robots = this.kv.get<Robots>(`robots:${host}`);
+    let needed = 1;
+    if (!robots || now - robots.readAt > ROBOTS_TTL_MS) needed += 1;
+    try {
+      const scope = adapter.handshake?.scope(group);
+      if (scope !== undefined && !this.credential(scope, now)) needed += 1;
+    } catch {
+      // An unreadable request fails on its own turn.
+    }
+    return left < needed;
+  }
+
+  /** Fails a source that cannot be started today, and keeps it from being tried again before its host opens. */
+  private deferToOpening(pack: Pack, group: SourceRequest, now: number) {
+    this.failRequest(pack, group, HOST_LIMIT, undefined, now);
+    const opens =
+      dayStart(addDays(this.budget(pack, now).day, 1), pack.timeZone) * 1000;
+    for (const { rinkId, kind } of this.covered(pack, group))
+      this.sql.exec(
+        "UPDATE rink_kinds SET next_attempt=MAX(next_attempt, ?) WHERE rink_id=? AND kind=?",
+        opens,
+        rinkId,
+        kind,
+      );
+  }
+
   /** At most one request: a pending cursor, else the first due group. */
   private async step(pack: Pack, now: number): Promise<void> {
     const pending = this.cursor(pack, now);
-    if (pending) {
+    if (pending && this.stalled(pack, pending, now)) {
+      // A cursor that cannot continue never holds up the other hosts: it fails like any source and the due groups carry on.
+      this.dropCursor(pending.request.key);
+      this.failRequest(pack, pending.request, HOST_LIMIT, undefined, now);
+    } else if (pending) {
       const verdict = await this.gate(
         pack,
         pending.request,
@@ -540,10 +668,16 @@ export class RinkFeed extends DurableObject<Env> {
       return this.proceed(pack, pending, [pending.request], now);
     }
     const range = this.range(pack, now);
+    // Oldest due first; Array.sort is stable, so ties keep plan order.
     const due = this.groups(pack, now)
       .filter(({ at }) => at <= now)
+      .sort((a, b) => a.due - b.due)
       .map(({ group }) => group);
     for (const group of due) {
+      if (this.noRoom(pack, group, now)) {
+        this.deferToOpening(pack, group, now);
+        continue;
+      }
       const verdict = await this.gate(pack, group, due, now);
       if (verdict === "stop") return;
       if (verdict === "skip") continue;
@@ -639,7 +773,7 @@ export class RinkFeed extends DurableObject<Env> {
           ...plain,
           method: "GET",
           url: hop.url,
-          headers: { ...page.headers, cookie: hop.cookie },
+          headers: { ...withoutBodyHeaders(page.headers), cookie: hop.cookie },
         }
       : page;
     if (new URL(request.url).host !== new URL(cursor.request.url).host)
@@ -659,6 +793,7 @@ export class RinkFeed extends DurableObject<Env> {
       ...request,
       credentialed: hop !== undefined,
     });
+    this.holdHost(request.url, result, now);
     const cookie = cookieJar(hop?.cookie ?? "", result.setCookie ?? [], now);
     if (!result.ok) {
       if (result.location && (result.status ?? 0) < 400) {
@@ -716,16 +851,18 @@ export class RinkFeed extends DurableObject<Env> {
     due: SourceRequest[],
     now: number,
   ): Promise<void> {
-    this.count(pack, now, url.host);
     const stored = this.kv.get<RobotsHop>(`robotsRedirect:${url.host}`);
     const followed = typeof stored === "object" ? stored : undefined;
     this.kv.delete(`robotsRedirect:${url.host}`);
     const from = followed?.url ?? `${url.origin}/robots.txt`;
+    // Each hop counts and spaces against the host it asks, whichever host the gated request is for.
+    this.count(pack, now, new URL(from).host);
     const result = await fetchSource({
       method: "GET",
       url: from,
       maxBytes: 500_000,
     });
+    this.holdHost(from, result, now);
     if (result.ok) {
       this.kv.put<Robots>(`robots:${url.host}`, {
         text: result.body,
@@ -813,6 +950,7 @@ export class RinkFeed extends DurableObject<Env> {
     job?.sent(pack, cursor.request, now);
     const held = cursor.pages ?? 0;
     const result = await fetchSource(outgoing);
+    this.holdHost(cursor.request.url, result, now);
     if (opened) {
       let refused: boolean;
       try {
@@ -954,7 +1092,7 @@ export class RinkFeed extends DurableObject<Env> {
         );
         const rink = pack.rinks.find((r) => r.id === rinkId);
         const source = rink && rinkSource(rink, kind);
-        const refresh = source ? refreshOf(source) : REFRESH_MS;
+        const refresh = source ? refreshOf(pack, source) : REFRESH_MS;
         this.sql.exec(
           "UPDATE rink_kinds SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL WHERE rink_id=? AND kind=?",
           now,
@@ -1030,9 +1168,14 @@ export class RinkFeed extends DurableObject<Env> {
     let at = turn;
     try {
       const pending = this.cursor(pack, now);
-      if (pending)
-        at = Math.max(turn, this.hostReady(new URL(pending.request.url).host));
-      else
+      if (pending && !this.stalled(pack, pending, now)) {
+        const host = new URL(pending.request.url).host;
+        at = Math.max(
+          turn,
+          this.hostReady(host),
+          this.hostOpens(pack, host, now),
+        );
+      } else
         at = Math.max(
           turn,
           Math.min(...this.groups(pack, now).map((entry) => entry.at)),

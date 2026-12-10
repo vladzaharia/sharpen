@@ -1,4 +1,9 @@
-import { readBody, retryAfter, USER_AGENT } from "../team/league/feed";
+import {
+  readBody,
+  readRetryAfter,
+  retryAfter,
+  USER_AGENT,
+} from "../team/league/feed";
 import type { SourceRequest } from "./types";
 
 export type Fetched =
@@ -9,13 +14,15 @@ export type Fetched =
       status?: number;
       setCookie?: string[];
       retryAfterMs?: number;
+      /** The wait a usable Retry-After header asked for; absent when the response carried none. */
+      holdMs?: number;
       location?: string;
     };
 
 /** The longest cookie the feed stores for a session. */
 export const COOKIE_MAX = 4096;
 
-/** The cookie header value after the Set-Cookie lines: `name=value` pairs only, attributes ignored, a `Max-Age` of 0 or less or an `Expires` at or before `now` removing the name. Pure: `now` comes from the caller. */
+/** The cookie header value after the Set-Cookie lines: `name=value` pairs only, attributes ignored, a `Max-Age` of 0 or less (else an `Expires` at or before `now`) removing the name. Pure: `now` comes from the caller. */
 export function cookieJar(
   previous: string,
   setCookie: readonly string[],
@@ -31,13 +38,23 @@ export function cookieJar(
     const at = pair.indexOf("=");
     if (at <= 0) continue;
     const name = pair.slice(0, at).trim();
-    const gone = attributes.some((a) => {
-      const eq = a.indexOf("=");
-      const key = (eq < 0 ? a : a.slice(0, eq)).trim().toLowerCase();
-      const value = eq < 0 ? "" : a.slice(eq + 1).trim();
-      if (key === "max-age") return Number(value) <= 0;
-      return key === "expires" && Date.parse(value) <= now;
-    });
+    // The last of a repeated attribute is the one that counts (RFC 6265).
+    const attribute = (wanted: string) => {
+      let found: string | undefined;
+      for (const a of attributes) {
+        const eq = a.indexOf("=");
+        if ((eq < 0 ? a : a.slice(0, eq)).trim().toLowerCase() === wanted)
+          found = eq < 0 ? "" : a.slice(eq + 1).trim();
+      }
+      return found;
+    };
+    // Max-Age wins over Expires (RFC 6265); an empty or non-numeric one is ignored.
+    const maxAge = attribute("max-age");
+    const expires = attribute("expires");
+    const gone =
+      maxAge !== undefined && /^-?\d+$/.test(maxAge)
+        ? Number(maxAge) <= 0
+        : expires !== undefined && Date.parse(expires) <= now;
     if (gone) jar.delete(name);
     else jar.set(name, pair.slice(at + 1).trim());
   }
@@ -81,15 +98,14 @@ export async function fetchSource(
       const location = response.headers.get("Location");
       if (location && response.status >= 300 && response.status < 400)
         return { ...failed, location };
-      return response.status === 429 || response.status === 503
-        ? {
-            ...failed,
-            retryAfterMs: retryAfter(
-              response.headers.get("Retry-After"),
-              Date.now(),
-            ),
-          }
-        : failed;
+      if (response.status !== 429 && response.status !== 503) return failed;
+      const header = response.headers.get("Retry-After");
+      const holdMs = readRetryAfter(header, Date.now());
+      return {
+        ...failed,
+        retryAfterMs: retryAfter(header, Date.now()),
+        ...(holdMs !== undefined ? { holdMs } : {}),
+      };
     }
     const bytes = await readBody(response, request.maxBytes);
     if (!bytes) return { ok: false, reason: "too large" };
