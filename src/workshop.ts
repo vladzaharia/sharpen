@@ -16,7 +16,9 @@ import {
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
+  MODULE_OFF,
   PASSES,
+  POST_DELETED,
   POST_FAILED,
   pairs,
   passesPerBlade,
@@ -198,6 +200,7 @@ import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import {
   applyGamedayOp,
+  type GamedayLinks,
   GamedayRefusal,
   gamedayGame,
   gamedayOpKey,
@@ -946,8 +949,35 @@ export class Workshop extends DurableObject<Env> {
         { discordId: actor.id, rank: who.rank },
         Math.floor(Date.now() / 1000),
         zone,
+        this.gamedayLinks(),
       ),
+      viewer: this.gamedayViewer(actor),
     };
+  }
+  private gamedayLinks(): GamedayLinks {
+    const core = this.leagueCore();
+    return {
+      opponentLogo: (game) =>
+        opponentLogoPath(
+          core,
+          game as unknown as Parameters<typeof opponentLogoPath>[1],
+        ),
+      guildId:
+        this.ctx.storage.kv.get<string>("guild-id") ??
+        this.env.DISCORD_GUILD_ID ??
+        null,
+    };
+  }
+  /** Whose queue a Game Day device keeps: the signed-in Discord id and its person. */
+  private gamedayViewer(actor: Actor) {
+    const personId =
+      this.ctx.storage.sql
+        .exec<{ person_id: string }>(
+          "SELECT person_id FROM profiles WHERE discord_id = ?",
+          actor.id,
+        )
+        .toArray()[0]?.person_id ?? null;
+    return { discordId: actor.id, personId };
   }
   /** `/api/gameday/game`: a refusal with its code for a missing game or anyone but its team's C/A. */
   async gamedayGame(actor: Actor, id: string, since: number | null) {
@@ -959,6 +989,7 @@ export class Workshop extends DurableObject<Env> {
         id,
         since,
         this.settings().timeZone,
+        this.gamedayLinks(),
       );
       if (!game)
         return {
@@ -966,7 +997,12 @@ export class Workshop extends DurableObject<Env> {
           code: "unknown-game" as RefusalCode,
           game: null,
         };
-      return { error: null, code: null, game };
+      return {
+        error: null,
+        code: null,
+        game,
+        viewer: this.gamedayViewer(actor),
+      };
     } catch (error) {
       if (error instanceof GamedayRefusal)
         return { error: error.message, code: error.code, game: null };
@@ -1826,7 +1862,7 @@ export class Workshop extends DurableObject<Env> {
       custom_id,
     });
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
-    return privateReply(off === "team" ? TEAMS_OFF : SHARPENING_OFF, [
+    return privateReply(MODULE_OFF[off], [
       {
         type: 1,
         components: [
@@ -1847,7 +1883,7 @@ export class Workshop extends DurableObject<Env> {
     );
     if (off)
       throw new InputError(
-        off === "team" ? (this.teamOff() ?? `${TEAMS_OFF}.`) : SHARPENING_OFF,
+        off === "team" ? (this.teamOff() ?? `${TEAMS_OFF}.`) : MODULE_OFF[off],
       );
   }
   private settings(): Settings {
@@ -2883,7 +2919,7 @@ export class Workshop extends DurableObject<Env> {
           modulesOf(this.ctx.storage),
           interactionAction(interaction),
         );
-        if (off) return reply(off === "team" ? TEAMS_OFF : SHARPENING_OFF);
+        if (off) return reply(MODULE_OFF[off]);
         const owner = this.moduleFor(interaction);
         if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
         const reserving = this.dmReserve(interaction, actor, guildId);
@@ -6845,7 +6881,7 @@ export class Workshop extends DurableObject<Env> {
               ? "Discord denied access to the channel."
               : error.status === 404
                 ? post.message_id
-                  ? "Announcement was deleted."
+                  ? POST_DELETED
                   : "Discord channel not found."
                 : "Discord rejected the post.",
           post.id,

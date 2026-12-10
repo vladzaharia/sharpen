@@ -222,6 +222,8 @@ export class ApiError extends Error {
     readonly retryAfter?: number,
     /** The form field the server refused, when it named one. */
     readonly field?: string,
+    /** The refusal code of an endpoint that names one (Game Day), for a client queue to decide on. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -261,13 +263,14 @@ export async function request(
   const response = await fetch(url, { cache: "no-store", ...options, headers });
   if (!response.ok) {
     const body = await response
-      .json<{ error?: string; field?: string }>()
+      .json<{ error?: string; field?: string; code?: string }>()
       .catch(() => null);
     throw new ApiError(
       body?.error || "Request failed.",
       response.status,
       retryAfter(response.headers.get("Retry-After")),
       body?.field,
+      body?.code,
     );
   }
   return response;

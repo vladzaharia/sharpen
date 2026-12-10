@@ -120,6 +120,22 @@ const apps = createRoute({
   path: "/apps",
   component: lazyRouteComponent(() => import("./apps/launcher"), "Launcher"),
 });
+const gameday = createRoute({
+  getParentRoute: () => root,
+  path: "/apps/gameday",
+  component: lazyRouteComponent(
+    () => import("./apps/gameday/gameday"),
+    "GameDay",
+  ),
+});
+const gamedayGame = createRoute({
+  getParentRoute: () => root,
+  path: "/apps/gameday/$gameId",
+  component: lazyRouteComponent(
+    () => import("./apps/gameday/gameday"),
+    "GameDay",
+  ),
+});
 
 export const router = createRouter({
   routeTree: root.addChildren([
@@ -143,6 +159,8 @@ export const router = createRouter({
     eventView,
     labelScan,
     apps,
+    gameday,
+    gamedayGame,
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
   parseSearch: (value) => Object.fromEntries(new URLSearchParams(value)),

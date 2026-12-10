@@ -1,7 +1,6 @@
-import { GOING_EXPIRED, STICK_PUCK_OFF, STICK_PUCK_UNAVAILABLE } from "../copy";
+import { GOING_EXPIRED, STICK_PUCK_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
-import { moduleOn, modulesOf } from "../core/module-registry";
 import { InputError } from "../errors";
 import type { Interaction } from "../protocol";
 import type { Actor } from "../settings";
@@ -24,11 +23,9 @@ export function routeStickPuck(
   actor: Actor,
   _access: Access,
 ): object {
-  // The going controls answer a module that is off or broken with a private refusal of their own.
+  // The module gate refuses these while it is off; a broken module answers its own refusal.
   if (isGoingId(i.data?.custom_id ?? "")) {
     if (spBroken(core)) return refuse(i, STICK_PUCK_UNAVAILABLE);
-    if (!moduleOn(modulesOf(core.storage), "stick-puck"))
-      return refuse(i, STICK_PUCK_OFF);
     return routeGoing(core, i, actor.id);
   }
   if (spBroken(core))

@@ -14,11 +14,19 @@ const DISCORD_EPOCH = 1_420_070_400_000;
 /** Discord sends an interaction again only within minutes; a stored reply older than this is never read. */
 const REPLAY_MS = 15 * 60_000;
 
-/** Pulls the weeks, posts what is due from the stored weeks, removes what is retired and prunes. Each is its own step, so a feed that is down never holds back a stored week. Does nothing, and asks no one, until an area and a channel are set. */
+/** Pulls the weeks, posts what is due from the stored weeks, removes what is retired and prunes. Each is its own step, so a feed that is down never holds back a stored week. Asks no one until an area and a channel are set; stored replies are pruned either way. */
 export async function stickPuckTick(core: Core): Promise<void> {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
   if (pack && spChannel(core)) await work(core, s, pack);
+  await runModuleStep(core.storage, "stick-puck", "tick:replies", async () => {
+    // The replies kept for a repeated delivery: the mutations table has no age, so it comes from the snowflake id.
+    core.storage.sql.exec(
+      "DELETE FROM mutations WHERE id GLOB 'sp-int:[0-9]*' AND ((CAST(substr(id, 8) AS INTEGER) >> 22) + ?) < ?",
+      DISCORD_EPOCH,
+      Date.now() - REPLAY_MS,
+    );
+  });
   await runModuleStep(core.storage, "stick-puck", "tick:clean", async () => {
     collectRetired(core, (post) => retired(core, post));
     await deleteNoted(core);
@@ -65,12 +73,6 @@ async function work(core: Core, s: SpSettings, pack: Pack): Promise<void> {
     );
     for (const table of ["sp_weeks", "sp_arenas", "sp_going"])
       sql.exec(`DELETE FROM ${table} WHERE week_start < ?`, current);
-    // The replies kept for a repeated delivery: the mutations table has no age, so it comes from the snowflake id.
-    sql.exec(
-      "DELETE FROM mutations WHERE id GLOB 'sp-int:[0-9]*' AND ((CAST(substr(id, 8) AS INTEGER) >> 22) + ?) < ?",
-      DISCORD_EPOCH,
-      Date.now() - REPLAY_MS,
-    );
   });
 }
 
