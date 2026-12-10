@@ -167,7 +167,7 @@ export function iceTimes(
               (s) =>
                 s.rinkId === rink.id &&
                 s.kind === kind &&
-                groupOn(settings, kind, s.group),
+                groupOn(settings, kind, s.group, s.name),
             ),
             status: snapshot.rinks.find(
               (r) => r.id === rink.id && r.kind === kind,

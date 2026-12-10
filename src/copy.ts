@@ -400,12 +400,13 @@ export const KIND_NAMES = {
 export const GROUP_NAMES = {
   "youth-family": "Youth and family",
   female: "Female only",
-  named: "Named groups",
   "45-plus": "45 and over",
   "invite-only": "Invite only",
   skills: "Skills classes",
   youth: "Youth",
 } as const;
+/** A group of one kind of session, as a choice is named. */
+export const groupLabel = (kind: string, words: string) => `${kind} · ${words}`;
 /** ISO weekdays the post can go out on. */
 export const WEEKDAY_NAMES: Record<number, string> = {
   1: "Monday",
