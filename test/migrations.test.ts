@@ -399,9 +399,7 @@ describe("migrations", () => {
         sql.exec("DROP TABLE team_duty_own");
         sql.exec("DELETE FROM team_duties");
         sql.exec("DELETE FROM teams");
-        sql.exec(
-          "DELETE FROM _migrations WHERE name = 'team-0032-duty-own'",
-        );
+        sql.exec("DELETE FROM _migrations WHERE name = 'team-0032-duty-own'");
         for (const id of teams)
           sql.exec("INSERT INTO teams (id, name) VALUES (?, ?)", id, id);
         for (const [team, duty] of rows)
@@ -465,9 +463,16 @@ describe("migrations", () => {
         expect(dutiesOf(sql, "*")).toEqual([]);
         expect(marked(sql)).toEqual(["gone"]);
       });
-      await old(["a"], [["a", "beer"], ["*", "water"]], (sql) => {
-        expect(dutiesOf(sql, "*")).toEqual(["water"]);
-      });
+      await old(
+        ["a"],
+        [
+          ["a", "beer"],
+          ["*", "water"],
+        ],
+        (sql) => {
+          expect(dutiesOf(sql, "*")).toEqual(["water"]);
+        },
+      );
     });
   });
 });

@@ -3,7 +3,14 @@ import { escapeMarkdown } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Answerer } from "./availability";
-import { cantDoIt, DUTIES, type Duty, gameDuties, setDuty } from "./duties";
+import {
+  cantDoIt,
+  DUTIES,
+  type Duty,
+  gameDuties,
+  passedBy,
+  setDuty,
+} from "./duties";
 import type { WhosIn } from "./whos-in";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -61,8 +68,11 @@ export function passDuty(
   if (!(DUTIES as readonly string[]).includes(duty))
     throw new InputError(DUTY_CHANGED);
   const held = gameDuties(sql, gameId).find((row) => row.duty === duty);
-  if (!held || held.personId !== personId)
+  if (held?.personId !== personId) {
+    // A second tap on a card already handed on shows the same result as the first.
+    if (passedBy(sql, gameId, duty as Duty, personId)) return;
     throw new InputError("That duty is not yours");
+  }
   if (dutyVersion(sql, gameId, duty) !== Number(version))
     throw new InputError(DUTY_CHANGED);
   cantDoIt(sql, personId, gameId, duty as Duty, now);

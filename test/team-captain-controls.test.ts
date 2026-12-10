@@ -285,8 +285,9 @@ describe("captain controls", () => {
     expect(JSON.stringify(first)).not.toContain("cant-do-it");
     const second = await click(id, memberOf(1));
     expect((second as unknown as { type: number }).type).toBe(7);
-    expect(text(second)).toContain("That duty is not yours");
+    expect(text(second)).toContain("duty handed on");
     expect(JSON.stringify(second)).not.toContain("cant-do-it");
+    await inServer((sql) => expect(duties(sql)).not.toContain("pucks:p1"));
   });
 
   it("Set duty and Can't do it race: one wins and one handover DM is queued", async () => {

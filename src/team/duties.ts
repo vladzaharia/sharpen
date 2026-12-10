@@ -328,6 +328,16 @@ const LEFT = "~";
 /** Who has passed a duty for this game, kept in the row's `set_by`; one who left is marked, and may take it again if nobody else can. */
 const passers = (setBy: string) =>
   setBy.startsWith(PASS) ? setBy.slice(PASS.length).split(",") : [];
+/** Whether this person pressed Can't do it on the duty and it has not been set by hand since, so a repeat press is a repeat. */
+export const passedBy = (
+  sql: Sql,
+  gameId: string,
+  duty: Duty,
+  personId: string,
+) => {
+  const row = heldRows(sql, gameId).find((r) => r.duty === duty);
+  return !!row && passers(row.set_by).includes(personId);
+};
 /** A row the rotation may fill: nobody set it by hand. */
 const rotating = (row: Held) =>
   row.set_by === ROTATION || row.set_by.startsWith(PASS);
