@@ -117,11 +117,17 @@ function wantsOf(sql: SqlStorage, setId: string, dropped: Set<string>) {
   return wants;
 }
 
-/** A KHL season's first day: its first game's local date, else its first game time in the default zone. */
-function seasonStart(sql: SqlStorage, seasonRef: string): string | null {
+/** A KHL season's first or last day: its first or last game's local date, else that game's time in the default zone. */
+function seasonDay(
+  sql: SqlStorage,
+  seasonRef: string,
+  end: "first" | "last",
+): string | null {
+  const [pick, column] =
+    end === "first" ? ["MIN", "first_game_at"] : ["MAX", "last_game_at"];
   const day = sql
     .exec<{ day: string | null }>(
-      "SELECT MIN(local_date) AS day FROM games WHERE provider = 'khl' AND league_ref = ? AND season_ref = ?",
+      `SELECT ${pick}(local_date) AS day FROM games WHERE provider = 'khl' AND league_ref = ? AND season_ref = ?`,
       KHL_LEAGUE_REF,
       seasonRef,
     )
@@ -129,7 +135,7 @@ function seasonStart(sql: SqlStorage, seasonRef: string): string | null {
   if (day) return day;
   const at = sql
     .exec<{ at: number | null }>(
-      "SELECT first_game_at AS at FROM league_seasons WHERE provider = 'khl' AND league_ref = ? AND season_ref = ?",
+      `SELECT ${column} AS at FROM league_seasons WHERE provider = 'khl' AND league_ref = ? AND season_ref = ?`,
       KHL_LEAGUE_REF,
       seasonRef,
     )
@@ -148,7 +154,8 @@ function seasonStart(sql: SqlStorage, seasonRef: string): string | null {
  * rulebook, and that rulebook enabled when such a team is active. What an
  * administrator changed is carried as overrides: the latest published KHL
  * set's values from the first day; a season bound to another set reads that
- * set's values from its first game day until the next season starts; edited
+ * set's values from its first game day until the day after its last game or
+ * the next season's start, whichever is first; edited
  * KHL and USA Hockey entry text from the first day. One `team_audit` row names
  * what was carried and what could not be. The record shares the transaction,
  * so it runs once; run again by hand, it moves no team that has a choice.
@@ -187,6 +194,8 @@ function backfillRulebooks(sql: SqlStorage) {
 
   const dropped = new Set<string>();
   const undated: string[] = [];
+  const open: string[] = [];
+  const sameDay: string[] = [];
   const cache = new Map<string, Map<string, Want>>();
   const wantsFor = (id: string | null) => {
     if (!id) return new Map<string, Want>();
@@ -218,7 +227,7 @@ function backfillRulebooks(sql: SqlStorage) {
     ]);
     const dated = [...seasons]
       .flatMap((ref) => {
-        const day = seasonStart(sql, ref);
+        const day = seasonDay(sql, ref, "first");
         const set = bound.get(ref) ?? khl;
         if (!day) {
           if (set !== khl) undated.push(ref);
@@ -227,7 +236,30 @@ function backfillRulebooks(sql: SqlStorage) {
         return [{ ref, day, set }];
       })
       .sort((a, b) => a.day.localeCompare(b.day) || a.ref.localeCompare(b.ref));
-    for (const season of dated) starts.set(season.day, season.set);
+    // Two seasons on one day: the one bound to another set keeps the day; the other is named.
+    const byDay = new Map<string, (typeof dated)[number]>();
+    for (const season of dated) {
+      const held = byDay.get(season.day);
+      if (held && held.set !== season.set) {
+        const keep = held.set === khl ? season : held;
+        sameDay.push(keep === held ? season.ref : held.ref);
+        byDay.set(season.day, keep);
+      } else if (!held) byDay.set(season.day, season);
+    }
+    const kept = [...byDay.values()];
+    kept.forEach((season, index) => {
+      starts.set(season.day, season.set);
+      if (season.set === khl) return;
+      // A bound season ends the day after its last game, unless the next season starts first.
+      const next = kept[index + 1]?.day;
+      const last = seasonDay(sql, season.ref, "last");
+      if (!last) {
+        if (!next) open.push(season.ref);
+        return;
+      }
+      const end = Temporal.PlainDate.from(last).add({ days: 1 }).toString();
+      if (!next || end < next) starts.set(end, khl);
+    });
   }
   const timeline = [...starts]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -275,7 +307,13 @@ function backfillRulebooks(sql: SqlStorage) {
       id,
     );
   }
-  if (carried.length || dropped.size || undated.length)
+  if (
+    carried.length ||
+    dropped.size ||
+    undated.length ||
+    open.length ||
+    sameDay.length
+  )
     sql.exec(
       `INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at)
        SELECT NULL, NULL, 'rulebooks-backfill', NULL, ?, 'migration', ? WHERE NOT EXISTS (SELECT 1 FROM team_audit WHERE subject = 'rulebooks-backfill')`,
@@ -283,6 +321,8 @@ function backfillRulebooks(sql: SqlStorage) {
         carried,
         dropped: [...dropped].sort(),
         undatedSeasons: undated.sort(),
+        openSeasons: open.sort(),
+        sameDaySeasons: sameDay.sort(),
       }),
       at,
     );

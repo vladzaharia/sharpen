@@ -1,4 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
+import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CORE_MIGRATIONS,
@@ -297,6 +298,8 @@ describe("team-0019-rulebooks", () => {
                 "toString",
               ],
               undatedSeasons: [],
+              openSeasons: [],
+              sameDaySeasons: [],
             },
           },
         ]);
@@ -464,6 +467,113 @@ describe("rulebooksOn", () => {
 });
 
 describe("team-0019-rulebooks carries what each server reads today", () => {
+  const audit = (sql: SqlStorage) =>
+    JSON.parse(
+      String(
+        rows(
+          sql,
+          "SELECT after FROM team_audit WHERE subject = 'rulebooks-backfill'",
+        )[0]?.after,
+      ),
+    );
+  /** Set A (appeal minimum 2) is retired; the latest published set says 5. */
+  const retiredSet = (sql: SqlStorage) => {
+    sql.exec(
+      "INSERT INTO rule_sets (id, authority, provider, league_ref, title, revision_label, source_url, source_sha256, state, created_by, created_at, published_at) VALUES ('a', 'league', 'khl', ?, 't', 'r', 'u', 's', 'retired', 'x', 0, 1)",
+      KHL_LEAGUE_REF,
+    );
+    sql.exec(
+      "INSERT INTO rule_values (rule_set_id, key, value, entry_key, set_by, set_at) SELECT 'a', key, value, entry_key, set_by, set_at FROM rule_values WHERE rule_set_id = ?",
+      KHL_SET,
+    );
+    personSets(sql, "a", "appeal_minimum_games", '{"games":2}');
+    personSets(sql, KHL_SET, "appeal_minimum_games", '{"games":5}');
+  };
+  const season = (
+    sql: SqlStorage,
+    ref: string,
+    first: number | null,
+    last: number | null,
+    set?: string,
+  ) => {
+    sql.exec(
+      "INSERT INTO league_seasons (provider, league_ref, season_ref, first_game_at, last_game_at, discovered_at) VALUES ('khl', ?, ?, ?, ?, 0)",
+      KHL_LEAGUE_REF,
+      ref,
+      first,
+      last,
+    );
+    if (set)
+      sql.exec(
+        "INSERT INTO season_rule_sets (provider, league_ref, season_ref, rule_set_id, set_by, set_at) VALUES ('khl', ?, ?, ?, 'admin', 1)",
+        KHL_LEAGUE_REF,
+        ref,
+        set,
+      );
+  };
+  const minimums = (sql: SqlStorage) =>
+    rows(
+      sql,
+      "SELECT from_date, value FROM rule_overrides WHERE key = 'appeal_minimum_games' ORDER BY from_date",
+    );
+  // Noon UTC on a day is that day in Los Angeles.
+  const noon = (day: string) =>
+    Temporal.Instant.from(`${day}T12:00:00Z`).epochMilliseconds / 1000;
+
+  it("ends the newest season's binding the day after its last game, and names a season with no end", () =>
+    inServer((sql, storage) => {
+      retiredSet(sql);
+      season(sql, "2143", noon("2025-09-14"), noon("2026-03-10"), "a");
+      season(sql, "2144", noon("2026-09-13"), null, "a");
+      sql.exec("DELETE FROM season_rule_sets WHERE season_ref = '2144'");
+      migrate(storage);
+      expect(minimums(sql)).toEqual([
+        { from_date: "0000-01-01", value: '{"games":5}' },
+        { from_date: "2025-09-14", value: '{"games":2}' },
+        { from_date: "2026-03-11", value: '{"games":5}' },
+      ]);
+      expect(audit(sql).openSeasons).toEqual([]);
+    }));
+
+  it("names the newest bound season when it has not ended", () =>
+    inServer((sql, storage) => {
+      retiredSet(sql);
+      season(sql, "2143", noon("2025-09-14"), null, "a");
+      migrate(storage);
+      expect(minimums(sql)).toEqual([
+        { from_date: "0000-01-01", value: '{"games":5}' },
+        { from_date: "2025-09-14", value: '{"games":2}' },
+      ]);
+      expect(audit(sql).openSeasons).toEqual(["2143"]);
+    }));
+
+  it("writes one row for a run of seasons bound to one set", () =>
+    inServer((sql, storage) => {
+      retiredSet(sql);
+      season(sql, "2142", noon("2025-01-05"), null, "a");
+      season(sql, "2143", noon("2025-09-14"), noon("2026-03-10"), "a");
+      migrate(storage);
+      expect(minimums(sql)).toEqual([
+        { from_date: "0000-01-01", value: '{"games":5}' },
+        { from_date: "2025-01-05", value: '{"games":2}' },
+        { from_date: "2026-03-11", value: '{"games":5}' },
+      ]);
+    }));
+
+  it("keeps the bound season of two that start the same day, and names the other", () =>
+    inServer((sql, storage) => {
+      retiredSet(sql);
+      season(sql, "2142", noon("2025-09-14"), noon("2026-03-10"), "a");
+      season(sql, "2143", noon("2025-09-14"), null);
+      migrate(storage);
+      expect(minimums(sql)).toEqual([
+        { from_date: "0000-01-01", value: '{"games":5}' },
+        { from_date: "2025-09-14", value: '{"games":2}' },
+        { from_date: "2026-03-11", value: '{"games":5}' },
+      ]);
+      expect(audit(sql).sameDaySeasons).toEqual(["2143"]);
+    }));
+
   const overrides = (sql: SqlStorage) =>
     rows(
       sql,
@@ -487,10 +597,13 @@ describe("team-0019-rulebooks carries what each server reads today", () => {
       personSets(sql, KHL_SET, "appeal_minimum_games", null);
       // A key the seed never had, cleared: nothing to carry.
       sql.exec(
-        "INSERT INTO rule_values (rule_set_id, key, value, entry_key, set_by, set_at) VALUES (?, 'goalie_exception', NULL, 'x', 'admin', 1)",
+        "INSERT INTO rule_values (rule_set_id, key, value, entry_key, set_by, set_at) VALUES (?, 'served_on_forfeit', NULL, 'x', 'admin', 1), (?, 'no_such_key', NULL, 'x', 'admin', 1)",
+        KHL_SET,
         KHL_SET,
       );
       migrate(storage);
+      // A key no version reads is named, even cleared.
+      expect(audit(sql).dropped).toEqual(["no_such_key"]);
       expect(overrides(sql)).toEqual([
         {
           key: "appeal_minimum_games",
@@ -538,7 +651,9 @@ describe("team-0019-rulebooks carries what each server reads today", () => {
       );
       // 2143 starts at its first game's day; 2144, with no game yet, at its first game time in Los Angeles.
       sql.exec(
-        "INSERT INTO games (id, team_id, provider, league_ref, season_ref, starts_at, ends_at, time_zone, local_date, local_time, source, created_at, updated_at) VALUES ('g1', ?, 'khl', ?, '2143', 0, 1, 'America/Los_Angeles', '2025-09-14', '19:00', 'league', 0, 0)",
+        "INSERT INTO games (id, team_id, provider, league_ref, season_ref, starts_at, ends_at, time_zone, local_date, local_time, source, created_at, updated_at) VALUES ('g1', ?, 'khl', ?, '2143', 0, 1, 'America/Los_Angeles', '2025-09-14', '19:00', 'league', 0, 0), ('g2', ?, 'khl', ?, '2143', 0, 1, 'America/Los_Angeles', '2026-03-09', '19:00', 'league', 0, 0)",
+        blue,
+        KHL_LEAGUE_REF,
         blue,
         KHL_LEAGUE_REF,
       );
