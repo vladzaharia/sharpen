@@ -11,6 +11,7 @@ import type {
   PlayerGames,
   PlayerHome,
   PlayerMe,
+  PlayerProfile,
   PlayerSchedule,
 } from "../src/player/views";
 import { stickPuckModule } from "../src/stick-puck/module";
@@ -581,6 +582,51 @@ describe("Player API reads", () => {
       id,
     })) as PlayerGame;
     expect(started.duties.every((d) => !d.mayPass)).toBe(true);
+  });
+
+  it("another player's view carries their stats without penalty minutes", async () => {
+    await seed();
+    const now = la("2026-12-15", "09:00");
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, started_at) VALUES ('khl', 'L1', 'S1', 0, 1)",
+      );
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', 'L1', 'S1', 'ours', 't', 1)",
+      );
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('mate', 'khl', 'L1', 'm1', 't', 1)",
+      );
+      for (const [n, goals, assists, pim] of [
+        [1, 2, 1, 4],
+        [2, 1, 0, 2],
+      ] as const) {
+        sql.exec(
+          `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+           VALUES (?, 't1', 'khl', 'L1', 'S1', ?, ?, ?, ?, '2030-01-01', '12:00', 'Wolves', 'league', 'final', 0, 0)`,
+          `sg${n}`,
+          `sg${n}`,
+          now - n * 86400,
+          now - n * 86400 + 3600,
+          ZONE,
+        );
+        sql.exec(
+          `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, source, sheet_hash, fetched_at, sheet_name, league_team_ref, goalie, goals, assists, pim)
+           VALUES ('khl', 'L1', ?, 'm1', 'league', 'h', 0, 'Mate', 'ours', 0, ?, ?, ?)`,
+          `sg${n}`,
+          goals,
+          assists,
+          pim,
+        );
+      }
+    });
+    const view = (await read("person", now, undefined, {
+      id: "mate",
+    })) as PlayerProfile;
+    expect(view.stats).toHaveLength(1);
+    expect(view.stats[0]).toMatchObject({ teamId: "t1" });
+    expect(view.stats[0]?.line).toMatchObject({ goals: 3, assists: 1 });
+    expect(JSON.stringify(view.stats)).not.toMatch(/pim/);
   });
 
   it("a final game links its stats and the Me view reads the stats lines", async () => {

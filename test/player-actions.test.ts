@@ -11,7 +11,11 @@ import {
 } from "vitest";
 import { SERVER_PAUSED } from "../src/copy";
 import { parsePlayerAction } from "../src/player/actions";
+import type { PlayerSchedule } from "../src/player/views";
 import type { Actor } from "../src/settings";
+import { stickPuckModule } from "../src/stick-puck/module";
+import { SEATTLE } from "../src/stick-puck/packs";
+import { saveSpSettings } from "../src/stick-puck/settings";
 import { answer, answerOf } from "../src/team/availability";
 import { teamModule } from "../src/team/module";
 import { saveGameSettings } from "../src/team/settings";
@@ -25,15 +29,22 @@ import {
   registeredHandle,
   registerPlayer,
   reservations,
+  verifyStored,
   workshop,
 } from "./helpers";
-import { useTeamModule } from "./team-stub";
+import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
+import { swapModule, useTeamModule } from "./team-stub";
 
 let restore = () => {};
+let restoreIce = () => {};
 beforeAll(() => {
   restore = useTeamModule(teamModule);
+  restoreIce = swapModule(stickPuckModule);
 });
-afterAll(() => restore());
+afterAll(() => {
+  restoreIce();
+  restore();
+});
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -325,6 +336,83 @@ describe("player actions", () => {
           .toArray(),
       ),
     ).toHaveLength(0);
+  });
+
+  it("ice-pick uses the session actor: a body naming another person changes nothing for them", async () => {
+    const week = "2026-12-14";
+    vi.setSystemTime(new Date("2026-12-14T15:00:00Z"));
+    await inServer((sql) => {
+      saveSpSettings(
+        sql,
+        {
+          area: "seattle",
+          channelId: "100000000000000777",
+          dropInChannelId: "100000000000000778",
+        },
+        admin.id,
+        Date.now(),
+      );
+      const rinks = SEATTLE.rinks.map((r) => r.id);
+      const snapshot = {
+        from: week,
+        sessions: rinks.flatMap((id) => [
+          ...arenaWeek(id, 0).sessions,
+          ...dropInWeek(id, 0).sessions,
+        ]),
+        version: `${week}:1`,
+        rinks: rinks.flatMap((id) =>
+          (["stick-puck", "drop-in"] as const).map((kind) => ({
+            id,
+            kind,
+            fetchedAt: Date.parse("2026-12-14T12:00:00Z"),
+            stale: false,
+          })),
+        ),
+      };
+      sql.exec(
+        "INSERT OR REPLACE INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, ?)",
+        week,
+        JSON.stringify(snapshot),
+        snapshot.version,
+        Date.parse("2026-12-14T12:00:00Z"),
+      );
+    });
+    await verifyStored();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+        "stick-puck": { on: true, at: 0, by: "test" },
+      }),
+    );
+    const schedule = (await workshop().player(actor("player"), "schedule", {
+      from: week,
+      to: "2026-12-20",
+    })) as PlayerSchedule;
+    const session = schedule.items.flatMap((i) =>
+      i.type === "ice" && i.session.canGo && i.session.kind === "stick-puck"
+        ? [i.session]
+        : [],
+    )[0];
+    expect(session).toBeDefined();
+    const out = await act("player", {
+      action: "ice-pick",
+      kind: session?.kind,
+      monday: session?.monday,
+      rinkId: session?.rinkId,
+      key: session?.key,
+      going: true,
+      userId: people.other.id,
+      personId: "other",
+      discordId: people.other.id,
+    });
+    expect(out).toHaveProperty("result");
+    const going = await inServer((sql) =>
+      sql
+        .exec<{ user_id: string }>("SELECT user_id FROM sp_going")
+        .toArray()
+        .map((row) => row.user_id),
+    );
+    expect(going).toEqual([people.player.id]);
   });
 
   it("settings-save refuses an empty save", async () => {
