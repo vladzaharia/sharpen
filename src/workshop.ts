@@ -6242,6 +6242,11 @@ export class Workshop extends DurableObject<Env> {
       own: this.ownValues(),
       teams,
       pooled: this.equipmentPolicy().shared,
+      equipment: {
+        ...this.equipmentPolicy(),
+        id: this.equipmentId(),
+        members: this.ctx.storage.kv.get<string[]>("equipment-members") ?? [],
+      },
       init: Object.fromEntries(
         INIT_STEPS.flatMap((step) => {
           const state = readInit(storage, step);
