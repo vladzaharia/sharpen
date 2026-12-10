@@ -1,11 +1,14 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Access } from "../src/core/access";
 import { postNonce } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
 import { recordVerified, teamPostChannel } from "../src/core/slots";
+import type { Settings } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { cardPostId, followChannels, planGamePosts } from "../src/team/posts";
 import { planResultPosts, resultPostId } from "../src/team/result";
+import { teamLinks } from "../src/team-links";
 import { admin, channelId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -431,5 +434,18 @@ describe("Teams off", () => {
     ).toBe(0);
     const links = (await workshop().teamLinks(admin)).links;
     expect(links.every((link) => link.effective === null)).toBe(true);
+  });
+});
+
+describe("a server without team tables", () => {
+  it("the channel write and the team links read cleanly", async () => {
+    await inServer((core, sql) => {
+      sql.exec("DROP TABLE IF EXISTS games");
+      expect(() => followChannels(core)).not.toThrow();
+      const settings = { managerRoleIds: [] } as unknown as Settings;
+      expect(() =>
+        teamLinks(sql, { manager: true } as Access, settings, []),
+      ).not.toThrow();
+    });
   });
 });

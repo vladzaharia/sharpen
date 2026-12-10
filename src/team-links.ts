@@ -97,16 +97,19 @@ export function teamLinks(
     )
     .toArray();
   // Scheduled card and result posts by team, through the game in the post id.
+  // None until the Teams module has created its tables.
   const scheduled = new Map(
-    sql
-      .exec<{ team_id: string; count: number }>(
-        `SELECT g.team_id, COUNT(*) AS count FROM posts p JOIN games g ON g.id = p.subject
+    (!tableExists(sql, "games")
+      ? []
+      : sql
+          .exec<{ team_id: string; count: number }>(
+            `SELECT g.team_id, COUNT(*) AS count FROM posts p JOIN games g ON g.id = p.subject
          WHERE p.module = 'team' AND p.active = 1 AND p.message_id IS NULL
            AND (p.id = 'game:' || g.id || ':card' OR p.id = 'game:' || g.id || ':result')
          GROUP BY g.team_id`,
-      )
-      .toArray()
-      .map((row) => [row.team_id, row.count]),
+          )
+          .toArray()
+    ).map((row) => [row.team_id, row.count]),
   );
   const links = sql
     .exec<{

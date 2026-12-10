@@ -165,6 +165,12 @@ export function quietTimes(core: Core): QuietTimes | undefined {
  */
 export function followChannels(core: Core) {
   const sql = core.storage.sql;
+  // A server whose Teams module never created its tables has no game posts.
+  if (
+    !sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'games'").toArray()
+      .length
+  )
+    return;
   const resolved = new Map<string, string | undefined>();
   const channelOf = (teamId: string) => {
     if (!resolved.has(teamId))
