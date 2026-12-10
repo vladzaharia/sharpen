@@ -1008,7 +1008,11 @@ export function readGame(
     /** Enter result is offered only where it would be accepted. */
     mayEnterResult: mayEnterResult(
       sql,
-      { discordId: who.actorId, rank: who.rank },
+      {
+        discordId: who.actorId,
+        rank: who.rank,
+        manager: who.access.manager,
+      },
       Math.floor(Date.now() / 1000),
       id,
     ),
