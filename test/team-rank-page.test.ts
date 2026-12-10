@@ -138,6 +138,13 @@ describe("team page", () => {
     // A Captain of the team reads it, without writing.
     const asCaptain = await workshop().teamPage(captain, "t1");
     expect(asCaptain?.administrator).toBe(false);
+    // The lineup method is a manager's, not an administrator's: the page says who may set it.
+    expect(asCaptain?.manager).toBe(false);
+    const asManager = await workshop().teamPage(
+      { ...person(4, [managerRole]), permissions: "0" },
+      "t1",
+    );
+    expect(asManager).toMatchObject({ administrator: false, manager: true });
     expect(await workshop().teamPage(player, "t1")).toBeNull();
     expect(await workshop().teamPage(outsider, "t1")).toBeNull();
     expect(

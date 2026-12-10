@@ -677,3 +677,19 @@ export function issueWords(
   return null;
 }
 export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
+
+/** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
+export const LINEUP_METHOD_LABEL = "Lineup method";
+export const LINEUP_METHODS = [
+  { value: "smart", label: "SmartMatch" },
+  { value: "traditional", label: "Traditional" },
+] as const;
+export const LINEUP_METHOD_INFO = [
+  {
+    label: "SmartMatch",
+    text: "spreads stronger and newer players across every line.",
+  },
+  { label: "Traditional", text: "puts the strongest line first." },
+] as const;
+export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
+export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";

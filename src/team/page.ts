@@ -28,6 +28,7 @@ export type HistoryRow = { id: number; at: number; who: string; what: string };
 export type TeamPage = {
   team: { id: string; name: string; logo_emoji_id: string | null };
   administrator: boolean;
+  manager: boolean;
   method: WireMethod;
   members: Member[];
   history: HistoryRow[];
@@ -187,6 +188,7 @@ export function teamPage(
   return {
     team,
     administrator: access.administrator,
+    manager: access.manager,
     // The page is for the team's Captains and Alternates and managers; players never reach it.
     method: wireOf(methodOf(sql, teamId)),
     members,

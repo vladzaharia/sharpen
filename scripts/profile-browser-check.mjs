@@ -86,6 +86,8 @@ let captainOnly = false;
 let managerSettings = false;
 // A manager who is not an operator opens people to fill in a phone number.
 let managerPhone = false;
+// What the team page read says of the reader; null follows the operator.
+let teamAccess = null;
 let managerPhoneSaved = "";
 const nowSeconds = Math.floor(Date.now() / 1000);
 const leagueBase = {
@@ -1462,7 +1464,9 @@ try {
               name: team.name,
               logo_emoji_id: team.logo_emoji_id,
             },
-            administrator: operator,
+            administrator: teamAccess ? teamAccess.administrator : operator,
+            manager: teamAccess ? teamAccess.manager : operator,
+            method: "smart",
             timeZone: "America/Los_Angeles",
             members: teamMembers,
             history: teamHistory,
@@ -2133,13 +2137,42 @@ try {
           "Teams",
         );
         // The select is offered only on rows of members who are on the team with an account.
-        assert.equal(await page.getByRole("combobox").count(), 4);
+        assert.equal(await page.getByRole("combobox").count(), 5);
         assert.equal(
           await page
             .getByRole("combobox", { name: "Rank of Mia Tran" })
             .count(),
           0,
         );
+        // The lineup method is the manager's choice here: two options, saved on change, no helper line.
+        const method = page.getByRole("combobox", { name: "Lineup method" });
+        assert.match(await method.textContent(), /SmartMatch/);
+        await method.click();
+        await page.getByRole("option").first().waitFor();
+        assert.deepEqual(await page.getByRole("option").allTextContents(), [
+          "SmartMatch",
+          "Traditional",
+        ]);
+        await screenshot("team-lineup-method");
+        const methodSet = await written(() =>
+          page.getByRole("option", { name: "Traditional" }).click(),
+        );
+        assert.equal(methodSet.action, "lineup-method");
+        assert.equal(methodSet.method, "traditional");
+        assert.equal(methodSet.teamId, team.id);
+        // A manager who is not an administrator sets the method but not ranks; anyone else has no select.
+        teamAccess = { administrator: false, manager: true };
+        await page.reload();
+        await page.getByRole("region", { name: "Members" }).waitFor();
+        await method.waitFor();
+        assert.equal(await page.getByRole("combobox").count(), 1);
+        teamAccess = { administrator: false, manager: false };
+        await page.reload();
+        await page.getByRole("region", { name: "Members" }).waitFor();
+        assert.equal(await method.count(), 0);
+        teamAccess = null;
+        await page.reload();
+        await page.getByRole("region", { name: "Members" }).waitFor();
         await screenshot("team-members");
         // Discipline: the record, then one person's sheet with its actions.
         const record = page.getByRole("region", { name: "Discipline" });
