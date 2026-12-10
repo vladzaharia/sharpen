@@ -93,7 +93,11 @@ try {
               manager: true,
               players: true,
               games: true,
-              teams: [],
+              teams: [
+                { id: "t1", name: "Ice Owls", rank: "1" },
+                { id: "t2", name: "Night Owls", rank: "2" },
+                { id: "t3", name: "Snow Owls", rank: "3" },
+              ],
               likelySuspensions: 3,
             },
           })
@@ -178,11 +182,23 @@ try {
       );
     });
     assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
-    const menu = page.getByRole("button", { name: "Menu", exact: true });
-    const compact = width <= 850;
+    // Phone: a tab bar and a More sheet. Tablet and desktop: the sidebar.
+    const compact = width <= 720;
+    const more = page.getByRole("button", { name: "More", exact: true });
+    const sheet = page.getByRole("dialog", { name: "More", exact: true });
+    const tabBar = page.getByRole("navigation", {
+      name: "Dashboard",
+      exact: true,
+    });
     async function navigation(label) {
-      if (compact) await menu.click();
-      await page.getByRole("link", { name: label, exact: true }).click();
+      const link = page.getByRole("link", { name: label, exact: true });
+      if (
+        compact &&
+        (await tabBar.getByRole("link", { name: label }).count()) === 0
+      ) {
+        await more.click();
+        await sheet.getByRole("link", { name: label, exact: true }).click();
+      } else await link.first().click();
     }
     async function screenshot(label, fullPage = false) {
       assert.equal(
@@ -197,46 +213,87 @@ try {
         fullPage,
       });
     }
+    const teamControl = page.getByRole("combobox", {
+      name: "Team",
+      exact: true,
+    });
+    await teamControl.waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Menu", exact: true }).count(),
+      0,
+      `${name}: no Menu button on the dashboard shell`,
+    );
+    assert.match(await teamControl.textContent(), /All teams/);
     if (compact) {
+      const bar = await tabBar.boundingBox();
+      assert.equal(bar.x + bar.width, width, "tab bar spans the width");
+      assert.equal(bar.y + bar.height, height, "tab bar sits at the bottom");
+      const tabs = await tabBar.locator(".tab").all();
+      assert.equal(tabs.length, 5, "four destinations and More");
+      for (const tab of tabs)
+        assert.ok((await tab.boundingBox()).height >= 44, "tab tap target");
+      assert.equal(
+        await tabBar.locator(".tab[aria-current='page']").count(),
+        1,
+        "one current tab",
+      );
+      assert.equal(await page.locator(".sidebar").isVisible(), false);
       assert.equal(
         await page.getByRole("link", { name: "Sessions", exact: true }).count(),
         0,
       );
-      assert.equal(
-        await page
-          .getByRole("combobox", { name: "Server", exact: true })
-          .count(),
-        0,
-      );
-      await menu.tap();
-      const dialog = page.getByRole("dialog", { name: "Menu", exact: true });
-      await dialog.waitFor();
+      await more.tap();
+      await sheet.waitFor();
       if (name === "phone") {
-        const box = await dialog.boundingBox();
-        assert.deepEqual(
-          [box.x, box.y, box.width, box.height],
-          [0, 0, width, height],
-        );
         await page.setViewportSize({ width: 320, height: 568 });
-        await dialog
+        await sheet
           .getByRole("link", { name: "Privacy" })
           .scrollIntoViewIfNeeded();
-        const end = await dialog
+        const end = await sheet
           .getByRole("link", { name: "Privacy" })
           .boundingBox();
         assert.ok(end.y >= 0 && end.y + end.height <= 569);
-        await dialog.getByRole("button", { name: "Close menu" }).tap();
-        await dialog.waitFor({ state: "hidden" });
-        await menu.tap();
-        await dialog.waitFor();
-        await page.goBack();
-        await dialog.waitFor({ state: "hidden" });
         await page.setViewportSize({ width, height });
-        await menu.tap();
-        await dialog.waitFor();
       }
       await screenshot("menu");
+      await sheet.getByRole("button", { name: "Close" }).tap();
+      await sheet.waitFor({ state: "hidden" });
+    } else {
+      assert.equal(await page.locator(".tab-bar").isVisible(), false);
+      // The sidebar layout holds at 820 px too.
+      await page.setViewportSize({ width: 820, height });
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+        `${name}: overflow at 820`,
+      );
+      await page.setViewportSize({ width, height });
+      assert.equal(await page.locator(".sidebar").isVisible(), true);
+      if (width >= 1440) {
+        // The team control offers every team and keeps the choice in the address.
+        await teamControl.click();
+        for (const team of ["All teams", "Ice Owls", "Night Owls"])
+          await page.getByRole("option", { name: team, exact: true }).waitFor();
+        await page
+          .getByRole("option", { name: "Night Owls", exact: true })
+          .click();
+        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+        await page.getByRole("link", { name: "Sessions", exact: true }).click();
+        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+        await teamControl.click();
+        await page
+          .getByRole("option", { name: "All teams", exact: true })
+          .click();
+        await page.waitForURL((url) => !url.searchParams.has("team"));
+        await page.getByRole("link", { name: "Overview", exact: true }).click();
+        await page
+          .getByRole("heading", { name: "Overview", exact: true })
+          .waitFor();
+      }
     }
+    if (compact) await more.tap();
     const serverPicker = page.getByRole("combobox", {
       name: "Server",
       exact: true,
@@ -409,13 +466,7 @@ try {
     await screenshot("requests");
     // The menu reads the same module list as Settings.
     async function gamesInMenu() {
-      if (compact) await menu.click();
-      const count = await page
-        .getByRole("link", { name: "Games", exact: true })
-        .count();
-      if (compact)
-        await page.getByRole("button", { name: "Close menu" }).click();
-      return count;
+      return page.getByRole("link", { name: "Games", exact: true }).count();
     }
     assert.equal(await gamesInMenu(), 1);
     await navigation("Settings");
@@ -458,25 +509,32 @@ try {
     }
     // The menu as it stands: shown links checked, then a screenshot of it and of Settings.
     async function modulesShot(label, shown, hidden) {
-      if (compact) await menu.click();
-      await page.getByRole("link", { name: "Settings", exact: true }).waitFor();
+      if (compact) await tabBar.waitFor();
+      // On a phone a destination is in the tab bar or in the More sheet, never both.
+      const found = {};
+      for (const link of [...shown, ...hidden])
+        found[link] = compact
+          ? await tabBar.getByRole("link", { name: link, exact: true }).count()
+          : 0;
+      if (compact) {
+        await more.click();
+        await sheet.waitFor();
+      }
+      const root = compact ? sheet : page;
+      await root.getByRole("link", { name: "Settings", exact: true }).waitFor();
+      for (const link of [...shown, ...hidden])
+        found[link] += await root
+          .getByRole("link", { name: link, exact: true })
+          .count();
       for (const link of shown)
-        assert.equal(
-          await page.getByRole("link", { name: link, exact: true }).count(),
-          1,
-          `${name}: ${link} missing with ${label}`,
-        );
+        assert.equal(found[link], 1, `${name}: ${link} missing with ${label}`);
       for (const link of hidden)
-        assert.equal(
-          await page.getByRole("link", { name: link, exact: true }).count(),
-          0,
-          `${name}: ${link} shown with ${label}`,
-        );
+        assert.equal(found[link], 0, `${name}: ${link} shown with ${label}`);
       await screenshot(`${label}-menu`);
-      if (compact)
-        await page
-          .getByRole("button", { name: "Close menu", exact: true })
-          .click();
+      if (compact) {
+        await sheet.getByRole("button", { name: "Close", exact: true }).click();
+        await sheet.waitFor({ state: "hidden" });
+      }
       await screenshot(`${label}-settings`, true);
     }
     const sharpeningLinks = [
