@@ -25,7 +25,7 @@ export default defineConfig({
     }),
   ],
   test: {
-    exclude: [...configDefaults.exclude, "**/.claude/**"],
+    exclude: [...configDefaults.exclude, "**/.claude/**", "**/.delta/**"],
     reporters: ["default", "./test/message-reporter.ts"],
     setupFiles: ["./test/setup.ts"],
     deps: {
