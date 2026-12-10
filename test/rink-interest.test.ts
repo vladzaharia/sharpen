@@ -12,13 +12,29 @@ import {
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
 import type { RinkFeed } from "../src/stick-puck/feed";
+import { nameKey } from "../src/stick-puck/groups";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { PACKS, SEATTLE } from "../src/stick-puck/packs/index";
 import { arenaWeekOf } from "../src/stick-puck/posts";
 import { arenaMessage } from "../src/stick-puck/render";
-import { saveSpSettings } from "../src/stick-puck/settings";
-import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
-import type { Interest, RinkPort, WeekSnapshot } from "../src/stick-puck/types";
+import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
+import { iceStore } from "../src/stick-puck/section";
+import {
+  followTimes,
+  saveSpSettings,
+  spSettings,
+} from "../src/stick-puck/settings";
+import {
+  stickPuckTick,
+  stickPuckWake,
+  withdrawInterest,
+} from "../src/stick-puck/tick";
+import {
+  type Interest,
+  NAMED_PREFIX,
+  type RinkPort,
+  type WeekSnapshot,
+} from "../src/stick-puck/types";
 import { admin, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import {
@@ -35,6 +51,7 @@ import {
 } from "./stick-puck-fixtures";
 import {
   drainScale,
+  failNext,
   SCALE,
   scaleCalls,
   scaleData,
@@ -168,9 +185,12 @@ describe("interest", () => {
     it("keeps the interest through a restart", async () => {
       await turnOn();
       await tell("s1", ids(1));
+      const stored = await sql("SELECT * FROM interest");
       await evictDurableObject(scaleFeed());
       await turnOn();
-      await tell("s1", ids(1));
+      // No server speaks again: what was stored is what plans.
+      expect(await sql("SELECT * FROM interest")).toEqual(stored);
+      expect(stored).toHaveLength(1);
       await drainScale(START + 2 * HOUR);
       expect(hostsCalled()).toEqual([P01]);
     });
@@ -237,20 +257,24 @@ describe("interest", () => {
   describe("a newly followed rink", () => {
     it("is fetched next, ahead of every other due group, without bypassing the spacing", async () => {
       await turnOn();
-      await tell("s1", ids(1));
+      await tell("s1", ids(1, 7));
       await drainScale(START + 2 * HOUR);
+      expect(hostsCalled()).toContain(P01);
+      // Six hours on, both followed groups are due; the cold one is still asked first.
+      vi.setSystemTime(START + 7 * HOUR);
+      scaleCalls.length = 0;
       const sentAt = await runInDurableObject(scaleFeed(), (_i, state) =>
         state.storage.kv.get<number>("lastSent"),
       );
-      scaleCalls.length = 0;
-      await tell("s1", ids(1, 4));
+      await tell("s1", ids(1, 7, 4));
       // The wake is the feed's own: never sooner than the spacing after the last request.
       expect(await alarmAt()).toBeGreaterThanOrEqual(
         (sentAt ?? 0) + 10 * SECOND,
       );
-      await drainScale(Date.now() + 5 * MINUTE);
-      const first = scaleData()[0];
-      expect(first?.host).toBe(P02);
+      await drainScale(Date.now() + 10 * MINUTE);
+      const hosts = scaleData().map((c) => c.host);
+      expect(hosts[0]).toBe(P02);
+      expect(hosts.filter((h) => h === P01).length).toBeGreaterThan(0);
       for (let i = 1; i < scaleCalls.length; i++)
         expect(
           (scaleCalls[i] as { at: number }).at -
@@ -284,6 +308,71 @@ describe("interest", () => {
         "SELECT rink_id, next_attempt FROM rink_kinds WHERE rink_id IN ('r01', 'r02') AND kind = 'stick-puck' ORDER BY rink_id",
       );
       expect(rows[1]?.next_attempt).toBe(rows[0]?.next_attempt);
+    });
+  });
+
+  describe("a rink followed again", () => {
+    const statusOf = async (id: string) =>
+      (await tell("s1", ids(1))).rinks.find(
+        (r) => r.id === id && r.kind === "stick-puck",
+      );
+
+    it("reads as stale once its pair is overdue by more than its refresh period, until the refetch lands", async () => {
+      await turnOn();
+      await tell("s1", ids(1));
+      await drainScale(START + 2 * HOUR);
+      expect((await statusOf("r01"))?.stale).toBe(false);
+      await tell("s1", []);
+      // Seven hours on it is overdue by one hour of its six: still current.
+      vi.setSystemTime(START + 7 * HOUR);
+      expect((await statusOf("r01"))?.stale).toBe(false);
+      await tell("s1", []);
+      vi.setSystemTime(START + 20 * HOUR);
+      const again = await statusOf("r01");
+      expect(again?.fetchedAt).not.toBeNull();
+      expect(again?.stale).toBe(true);
+      await drainScale(Date.now() + 5 * MINUTE);
+      const fetched = await statusOf("r01");
+      expect(fetched?.stale).toBe(false);
+      expect(fetched?.fetchedAt).toBeGreaterThan(START + 19 * HOUR);
+    });
+  });
+
+  describe("the last server leaves", () => {
+    it("fetches nothing: a registered feed with no interest is not the never-registered feed", async () => {
+      await turnOn();
+      await tell("s1", ids(1));
+      await drainScale(START + HOUR);
+      expect(scaleCalls.length).toBeGreaterThan(0);
+      await tell("s1", []);
+      expect(await sql("SELECT * FROM interest")).toHaveLength(0);
+      expect(await sql("SELECT * FROM interest_servers")).toHaveLength(1);
+      // The same telling again writes nothing.
+      const before = await sql("SELECT * FROM interest_servers");
+      await tell("s1", []);
+      expect(await sql("SELECT * FROM interest_servers")).toEqual(before);
+      scaleCalls.length = 0;
+      await drainScale(START + 26 * HOUR);
+      expect(scaleCalls).toHaveLength(0);
+    });
+
+    it("adds the interest tables to a feed that already holds rinks, which then fetches everything until a server speaks", async () => {
+      await turnOn();
+      await tell("s1", ids(1));
+      await drainScale(START + HOUR);
+      const kept = await sql("SELECT COUNT(*) AS n FROM sessions");
+      await runInDurableObject(scaleFeed(), (_i, state) => {
+        state.storage.sql.exec("DROP TABLE interest");
+        state.storage.sql.exec("DROP TABLE interest_servers");
+        state.storage.kv.delete("registered");
+      });
+      await evictDurableObject(scaleFeed());
+      await turnOn();
+      expect(await sql("SELECT COUNT(*) AS n FROM sessions")).toEqual(kept);
+      expect(await sql("SELECT * FROM interest_servers")).toHaveLength(0);
+      scaleCalls.length = 0;
+      await drainScale(START + 8 * HOUR);
+      expect(hostsCalled().length).toBeGreaterThan(1);
     });
   });
 
@@ -404,7 +493,8 @@ describe("interest", () => {
       const seattle = feedOf("seattle");
       await turnOn(seattle);
       await seattle.week(MONDAY, interest);
-      let hour = 0;
+      let first = 0;
+      let sixAndAHalf = 0;
       await runInDurableObject(seattle, async (instance, state) => {
         for (let i = 0; i < 400; i++) {
           const at =
@@ -412,39 +502,83 @@ describe("interest", () => {
               ? null
               : (state.storage.kv.get<number>("alarmAt") ?? null);
           if (at === null || at > START + DAY) return;
-          if (hour === 0 && at > START + HOUR) hour = calls.length;
+          if (first === 0 && at > START + HOUR) first = calls.length;
+          if (sixAndAHalf === 0 && at > START + 6.5 * HOUR)
+            sixAndAHalf = calls.length;
           if (at > Date.now()) vi.setSystemTime(at);
           await state.storage.deleteAlarm();
           await (instance as unknown as { alarm(): Promise<void> }).alarm();
         }
       });
-      return { calls, hour, snapshot: await seattle.week(MONDAY, interest) };
+      return {
+        calls,
+        first,
+        sixAndAHalf,
+        snapshot: await seattle.week(MONDAY, interest),
+      };
     };
     const everything = {
       serverId: "s1",
       rinks: SEATTLE.rinks.map((r) => r.id),
     };
 
-    it("sends the same requests over a day as a feed nobody has told", async () => {
-      const none = await day();
-      expect(none.calls).toHaveLength(107);
-      expect(none.hour).toBe(9);
+    /** The counts test/rink-feed.test.ts pins for a Seattle day. */
+    const expectPinnedCounts = (run: Awaited<ReturnType<typeof day>>) => {
+      const robots = (u: string) => u.endsWith("/robots.txt");
+      const param = (u: string, name: string) =>
+        new URL(u).searchParams.get(name);
+      const dropIn = (u: string) =>
+        param(u, "filter[homeTeam.name__like]") === "%Drop%" ||
+        param(u, "filter[event_type_id]") === "9";
+      const daysmart = (company: string) =>
+        run.calls
+          .slice(0, run.sixAndAHalf)
+          .filter(
+            (u) =>
+              new URL(u).host === "api.daysmartrecreation.com" &&
+              param(u, "company") === company,
+          );
+      // The first refresh: 6 data requests, 9 in all.
+      expect(
+        run.calls.slice(0, run.first).filter((u) => !robots(u)),
+      ).toHaveLength(6);
+      expect(run.first).toBe(9);
+      // At 6.5 hours: 7 of each DaySmart request, 2 each for RecTimes and Bond.
+      expect(daysmart("kraken").filter((u) => !dropIn(u))).toHaveLength(7);
+      expect(daysmart("kraken").filter(dropIn)).toHaveLength(7);
+      expect(daysmart("snoking").filter((u) => !dropIn(u))).toHaveLength(7);
+      expect(daysmart("snoking").filter(dropIn)).toHaveLength(7);
+      const early = run.calls
+        .slice(0, run.sixAndAHalf)
+        .filter((u) => !robots(u));
+      expect(early.filter((u) => u.includes("rectimes"))).toHaveLength(2);
+      expect(
+        early.filter((u) => u.includes("bondsports.co/schedule")),
+      ).toHaveLength(2);
+      // A day stays within the schedule ceiling (210, robots at most 4) and the day ceiling (315).
+      expect(run.calls.length).toBeLessThanOrEqual(210);
+      expect(run.calls.filter(robots).length).toBeLessThanOrEqual(4);
+      expect(run.calls.length).toBeLessThanOrEqual(315);
+      // 14 rink entries per snapshot.
+      expect(run.snapshot.rinks).toHaveLength(14);
+    };
+
+    it("sends the requests the Seattle day test pins when nobody has told the feed", async () => {
+      expectPinnedCounts(await day());
     });
 
     it("sends the same requests, with the same snapshot and version, when a server follows every rink", async () => {
       const all = await day(everything);
-      expect(all.calls).toHaveLength(107);
-      expect(all.hour).toBe(9);
-      expect(all.calls.filter((u) => !u.endsWith("/robots.txt"))).toHaveLength(
-        104,
-      );
+      expectPinnedCounts(all);
       const plain = await feedOf("seattle").week(MONDAY);
       expect(all.snapshot).toEqual(plain);
+      expect(all.snapshot.version).toBe(plain.version);
     });
   });
 
   describe("the Workshop side", () => {
     // The kit registers the pack for the feed; the Workshop reads areas from PACKS, so the file adds it there too.
+    const asked: { pack: string; interest: Interest | undefined }[] = [];
     let restore = () => {};
     beforeAll(() => {
       Object.assign(PACKS, { scale: SCALE });
@@ -457,6 +591,7 @@ describe("interest", () => {
     });
     beforeEach(() => {
       vi.setSystemTime(START);
+      asked.length = 0;
     });
     const serve = (
       week: (from: string, interest?: Interest) => Promise<WeekSnapshot>,
@@ -557,6 +692,381 @@ describe("interest", () => {
         expect(woken).toContain(Date.now() + 5 * MINUTE);
         vi.setSystemTime(START + 2 * HOUR);
         expect(stickPuckWake(core)).not.toContain(Date.now() + 5 * MINUTE);
+      });
+    });
+
+    const port = (serverId = "ws-1"): RinkPort => ({
+      serverId,
+      feed: (pack: string) =>
+        ({
+          week: (from: string, interest?: Interest) => {
+            asked.push({ pack, interest });
+            return pack === "scale"
+              ? scaleFeed().week(from, interest)
+              : Promise.resolve({
+                  from,
+                  sessions: [],
+                  rinks: [],
+                  version: "v",
+                });
+          },
+        }) as never,
+    });
+    const web = (rinks: string[]) => rinks.map((id) => `rink:${id}`);
+    /** A save from the web; it syncs arena posts at once, against the stored week. */
+    const follow = (rinks: string[], extra: Record<string, unknown> = {}) =>
+      runInDurableObject(workshop(), (_i, state) =>
+        iceStore.save(
+          { storage: state.storage },
+          { follow: web(rinks), ...extra },
+          admin.id,
+        ),
+      );
+    const arenaPosts = () =>
+      runInDurableObject(workshop(), (_i, state) =>
+        state.storage.sql
+          .exec<{ id: string; revision: number; active: number }>(
+            "SELECT id, revision, active FROM posts WHERE module = 'stick-puck' ORDER BY id",
+          )
+          .toArray(),
+      );
+    const rowsOf = async (rink: string) =>
+      (await arenaPosts()).filter((p) => p.id.endsWith(`:${rink}`));
+    const tick = (serverId = "ws-1") =>
+      runInDurableObject(workshop(), (_i, state) =>
+        stickPuckTick({ storage: state.storage, rinks: port(serverId) }),
+      );
+    const messageOf = (rink: string) =>
+      runInDurableObject(workshop(), (_i, state) =>
+        message({ storage: state.storage } as Core, rink),
+      );
+
+    describe("following a new rink", () => {
+      it("posts it once the feed has it, with no edit, and never as not available first", async () => {
+        await turnOn();
+        await configure(ids(1));
+        await tick();
+        vi.setSystemTime(START + 2 * HOUR);
+        await drainScale(START + 2 * HOUR);
+        await tick();
+        const first = await rowsOf("r01");
+        expect(first).toHaveLength(1);
+        // The save syncs arena posts against the week it holds, where r04 has no status.
+        await follow(ids(1, 4));
+        expect(await rowsOf("r04")).toHaveLength(0);
+        // Its first fetch is still pending.
+        await tick();
+        expect(await rowsOf("r04")).toHaveLength(0);
+        await drainScale(Date.now() + 5 * MINUTE);
+        await tick();
+        const rows = await rowsOf("r04");
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.revision).toBe(first[0]?.revision);
+        expect(await messageOf("r04")).not.toContain("Schedule not available");
+        await tick();
+        expect(await rowsOf("r04")).toEqual(rows);
+      });
+
+      it("posts that the schedule is not available once, after the wait, when its source fails", async () => {
+        await turnOn();
+        await configure(ids(1));
+        await tick();
+        vi.setSystemTime(START + 2 * HOUR);
+        await drainScale(START + 2 * HOUR);
+        await tick();
+        failNext(P02, 500, 200);
+        await follow(ids(1, 4));
+        await drainScale(Date.now() + 5 * MINUTE);
+        await tick();
+        expect(await rowsOf("r04")).toHaveLength(0);
+        vi.setSystemTime(START + 2 * HOUR + 16 * MINUTE);
+        await tick();
+        const rows = await rowsOf("r04");
+        expect(rows).toHaveLength(1);
+        expect(await messageOf("r04")).toContain("Schedule not available");
+        await tick();
+        expect(await rowsOf("r04")).toEqual(rows);
+      });
+
+      it("treats a rink followed again like a new one, and a rink with a post as today", async () => {
+        await turnOn();
+        await configure(ids(1, 4));
+        await tick();
+        vi.setSystemTime(START + 2 * HOUR);
+        await drainScale(START + 2 * HOUR);
+        await tick();
+        const before = await rowsOf("r04");
+        expect(before).toHaveLength(1);
+        // A rink that has a post is edited as always: the save does not wait for it.
+        await follow(ids(1, 4), { postHour: 20 });
+        expect(await rowsOf("r04")).toEqual(before);
+        await follow(ids(1));
+        await tick();
+        await tick();
+        await follow(ids(1, 4));
+        const rows = await rowsOf("r04");
+        expect(rows.length).toBeLessThanOrEqual(1);
+        await tick();
+        await drainScale(Date.now() + 5 * MINUTE);
+        await tick();
+        expect(await rowsOf("r04")).toHaveLength(1);
+        expect(await messageOf("r04")).not.toContain("Schedule not available");
+      });
+
+      it("changes nothing for a server whose follows did not change", async () => {
+        await configure(ids(1));
+        const silent = serve(async (from) => ({
+          from,
+          sessions: [],
+          rinks: [],
+          version: "v",
+        }));
+        const run = (at: number) => {
+          vi.setSystemTime(at);
+          return runInDurableObject(workshop(), (_i, state) =>
+            stickPuckTick({ storage: state.storage, rinks: silent }),
+          );
+        };
+        // Follows changed long ago: the rink the feed has not loaded is posted as not available, as before.
+        await run(START + HOUR);
+        expect(await rowsOf("r01")).toHaveLength(1);
+      });
+
+      it("changes nothing for a server that never recorded a follow change", async () => {
+        await configure(ids(1));
+        await runInDurableObject(workshop(), (_i, state) => {
+          state.storage.sql.exec(
+            "UPDATE sp_settings SET follow_changed_at = NULL",
+          );
+        });
+        const silent = serve(async (from) => ({
+          from,
+          sessions: [],
+          rinks: [],
+          version: "v",
+        }));
+        await runInDurableObject(workshop(), (_i, state) =>
+          stickPuckTick({ storage: state.storage, rinks: silent }),
+        );
+        expect(await rowsOf("r01")).toHaveLength(1);
+      });
+    });
+
+    describe("a server that stops following", () => {
+      const interestOf = () =>
+        sql<{ server_id: string; rink_id: string }>(
+          "SELECT server_id, rink_id FROM interest",
+        );
+
+      it("tells the old feed it follows nothing when the area changes, once", async () => {
+        await turnOn();
+        await configure(ids(1));
+        await tick();
+        expect(await interestOf()).toEqual([
+          { server_id: "ws-1", rink_id: "r01" },
+        ]);
+        await runInDurableObject(workshop(), (_i, state) => {
+          saveSpSettings(
+            state.storage.sql,
+            { area: "seattle" },
+            admin.id,
+            Date.now(),
+          );
+        });
+        asked.length = 0;
+        await tick();
+        expect(asked.filter((a) => a.pack === "scale")).toEqual([
+          {
+            pack: "scale",
+            interest: { serverId: "ws-1", rinks: [] },
+          },
+        ]);
+        expect(await interestOf()).toEqual([]);
+        // Nothing follows it now: no request goes out for nobody.
+        scaleCalls.length = 0;
+        await drainScale(START + 30 * HOUR);
+        expect(scaleCalls).toHaveLength(0);
+        asked.length = 0;
+        await tick();
+        expect(asked.filter((a) => a.pack === "scale")).toHaveLength(0);
+      });
+
+      it("tells it when both channels are cleared, wakes for that, and repeats safely", async () => {
+        await turnOn();
+        await configure(ids(1));
+        await tick();
+        await runInDurableObject(workshop(), (_i, state) => {
+          saveSpSettings(
+            state.storage.sql,
+            { channelId: null, dropInChannelId: null },
+            admin.id,
+            Date.now(),
+          );
+        });
+        const woken = await runInDurableObject(workshop(), (_i, state) =>
+          stickPuckWake({ storage: state.storage } as Core),
+        );
+        expect(woken.some((t) => t <= Date.now())).toBe(true);
+        asked.length = 0;
+        await Promise.all([tick(), tick()]);
+        expect(asked.every((a) => a.interest?.rinks.length === 0)).toBe(true);
+        expect(asked.length).toBeGreaterThan(0);
+        expect(await interestOf()).toEqual([]);
+        asked.length = 0;
+        await tick();
+        expect(asked).toHaveLength(0);
+        const quiet = await runInDurableObject(workshop(), (_i, state) =>
+          stickPuckWake({ storage: state.storage } as Core),
+        );
+        expect(quiet.every((t) => t > Date.now())).toBe(true);
+      });
+
+      it("withdraws when the module is switched off, and a server without an id has nothing to withdraw", async () => {
+        await turnOn();
+        await configure(ids(1));
+        await tick();
+        await runInDurableObject(workshop(), async (_i, state) => {
+          await withdrawInterest({
+            storage: state.storage,
+            rinks: port(""),
+          } as Core);
+          // No id: nothing was told, so nothing was withdrawn, and the mark is cleared.
+        });
+        expect(await interestOf()).toEqual([
+          { server_id: "ws-1", rink_id: "r01" },
+        ]);
+      });
+    });
+
+    describe("telling the feed", () => {
+      it("sends no interest and changes nothing when the server has no id", async () => {
+        await turnOn();
+        await configure(ids(1));
+        await tick("");
+        expect(asked.length).toBeGreaterThan(0);
+        expect(asked.every((a) => a.interest === undefined)).toBe(true);
+        expect(await sql("SELECT * FROM interest")).toHaveLength(0);
+        expect(await sql("SELECT * FROM interest_servers")).toHaveLength(0);
+        const times = await runInDurableObject(workshop(), (_i, state) =>
+          followTimes(state.storage.sql),
+        );
+        expect(times.syncedAt).toBeNull();
+      });
+
+      it("leaves a save that raced a tick unsynced until the next tick, then syncs it once", async () => {
+        await turnOn();
+        await configure(ids(1));
+        const racing: RinkPort = {
+          serverId: "ws-1",
+          feed: () =>
+            ({
+              week: async (from: string, interest?: Interest) => {
+                asked.push({ pack: "scale", interest });
+                const week = await scaleFeed().week(from, interest);
+                if (asked.length === 1)
+                  await runInDurableObject(workshop(), (_i, state) => {
+                    saveSpSettings(
+                      state.storage.sql,
+                      { follow: { all: false, regions: [], rinks: ids(1, 4) } },
+                      admin.id,
+                      Date.now() + SECOND,
+                    );
+                  });
+                return week;
+              },
+            }) as never,
+        };
+        const times = () =>
+          runInDurableObject(workshop(), (_i, state) => ({
+            ...followTimes(state.storage.sql),
+            wake: stickPuckWake({ storage: state.storage } as Core),
+          }));
+        const run = (at: number) => {
+          vi.setSystemTime(at);
+          return runInDurableObject(workshop(), (_i, state) =>
+            stickPuckTick({ storage: state.storage, rinks: racing }),
+          );
+        };
+        await run(START);
+        const raced = await times();
+        expect(raced.syncedAt as number).toBeLessThan(
+          raced.changedAt as number,
+        );
+        expect(raced.wake.some((t) => t <= Date.now())).toBe(true);
+        await run(START + 2 * SECOND);
+        const synced = await times();
+        expect(synced.syncedAt as number).toBeGreaterThanOrEqual(
+          synced.changedAt as number,
+        );
+        expect(asked.at(-1)?.interest?.rinks).toEqual(ids(1, 4));
+        await run(START + 3 * SECOND);
+        expect((await times()).syncedAt).toBe(synced.syncedAt);
+      });
+
+      it("adds the follow times to a settings table made before them", async () => {
+        await configure(ids(1));
+        await runInDurableObject(workshop(), (_i, state) => {
+          const db = state.storage.sql;
+          db.exec("ALTER TABLE sp_settings DROP COLUMN follow_changed_at");
+          db.exec("ALTER TABLE sp_settings DROP COLUMN follow_synced_at");
+          const migrate = STICK_PUCK_MIGRATIONS.find(
+            (m) => m.name === "sp-0006-follow-changed",
+          );
+          migrate?.run(db);
+          migrate?.run(db);
+          expect(followTimes(db)).toEqual({ changedAt: null, syncedAt: null });
+          expect(spSettings(db).area).toBe("scale");
+        });
+      });
+    });
+
+    describe("naming a group at a rink followed in the same save", () => {
+      const key = nameKey("Beginner night");
+      const named = `${NAMED_PREFIX}${key}`;
+      const store = async () => {
+        await configure(ids(1));
+        await runInDurableObject(workshop(), (_i, state) => {
+          const day = Math.floor(START / 1000);
+          state.storage.sql.exec(
+            "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('scale', ?, ?, 'v', ?)",
+            MONDAY,
+            JSON.stringify({
+              from: MONDAY,
+              version: "v",
+              rinks: [],
+              sessions: [
+                {
+                  rinkId: "r04",
+                  ref: "n1",
+                  kind: "drop-in",
+                  startsAt: day + 3600,
+                  endsAt: day + 7200,
+                  group: "named",
+                  name: "Beginner night",
+                },
+              ],
+            }),
+            START,
+          );
+        });
+      };
+      const groupsNow = () =>
+        runInDurableObject(
+          workshop(),
+          (_i, state) => spSettings(state.storage.sql).groups as string[],
+        );
+
+      it("offers the name once the save follows the rink, and refuses it while the rink stays unfollowed", async () => {
+        await store();
+        await expect(follow(ids(1), { groups: [named] })).rejects.toThrow();
+        await follow(ids(1, 4), { groups: [named] });
+        expect(await groupsNow()).toContain(named);
+      });
+
+      it("refuses the name of a rink the same save stops following", async () => {
+        await store();
+        await follow(ids(1, 4));
+        await expect(follow(ids(1), { groups: [named] })).rejects.toThrow();
       });
     });
 

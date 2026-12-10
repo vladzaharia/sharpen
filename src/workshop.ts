@@ -288,6 +288,7 @@ import {
 } from "./settings";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import { icePick as pickIce } from "./stick-puck/going";
+import { withdrawInterest } from "./stick-puck/tick";
 import type { SessionKind } from "./stick-puck/types";
 import {
   caThreadNote,
@@ -8507,6 +8508,8 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   private async afterModuleSwitch(guildId: string) {
+    if (!this.enabledModules().has("stick-puck"))
+      await withdrawInterest(this.leagueCore()).catch(() => {});
     if (this.enabledModules().has("team")) return;
     this.ctx.storage.kv.delete("league-plan");
     await this.tellRinks();

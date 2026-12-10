@@ -430,7 +430,7 @@ export class RinkFeed extends DurableObject<Env> {
     const rows = new Map(
       this.sql
         .exec<RinkRow>(
-          "SELECT rink_id, kind, last_success, listed_to FROM rink_kinds",
+          "SELECT rink_id, kind, last_success, next_attempt, listed_to FROM rink_kinds",
         )
         .toArray()
         .map((row) => [`${row.rink_id}:${row.kind}`, row]),
@@ -440,11 +440,19 @@ export class RinkFeed extends DurableObject<Env> {
       .map(({ rinkId, kind }) => {
         const row = rows.get(`${rinkId}:${kind}`);
         const fetchedAt = fetched ? (row?.last_success ?? null) : null;
+        // A rink followed again after a while holds old sessions: it reads as stale until its refetch lands, once its pair is overdue by more than its own refresh period.
+        const rink = pack.rinks.find((r) => r.id === rinkId);
+        const source = rink && rinkSource(rink, kind);
+        const overdue =
+          row !== undefined &&
+          row.next_attempt > 0 &&
+          now - row.next_attempt >
+            (source ? refreshOf(pack, source) : REFRESH_MS);
         return {
           id: rinkId,
           kind,
           fetchedAt,
-          stale: fetchedAt !== null && now - fetchedAt > STALE_MS,
+          stale: fetchedAt !== null && (now - fetchedAt > STALE_MS || overdue),
           ...(row?.listed_to ? { listedTo: row.listed_to } : {}),
         };
       });

@@ -25,6 +25,8 @@ const LATE_MS = 15 * 60_000;
 const SNAPSHOT_LARGE = 1_000_000;
 /** A newly followed rink is looked for again this often while its first fetch is awaited, for an hour after the follow changed. */
 const COLD_WAKE_MS = 5 * 60_000;
+/** The area whose feed was last told what this server follows. */
+const TOLD = "sp-interest-pack";
 const DISCORD_EPOCH = 1_420_070_400_000;
 /** Discord sends an interaction again only within minutes; a stored reply older than this is never read. */
 const REPLAY_MS = 15 * 60_000;
@@ -35,6 +37,10 @@ export async function stickPuckTick(core: Core): Promise<void> {
   const pack = packOf(s.area);
   if (pack && SESSION_KINDS.some((kind) => kindChannel(core, kind)))
     await work(core, s, pack);
+  else
+    await runModuleStep(core.storage, "stick-puck", "tick:withdraw", () =>
+      withdrawInterest(core),
+    );
   if (pack)
     await runModuleStep(core.storage, "stick-puck", "tick:prune", async () => {
       const current = mondayOf(
@@ -73,6 +79,7 @@ async function work(
     if (!core.rinks) return;
     const now = Date.now();
     const pulled: WeekSnapshot[] = [];
+    await withdrawInterest(core, pack.id);
     const interest = core.rinks.serverId
       ? {
           serverId: core.rinks.serverId,
@@ -111,6 +118,7 @@ async function work(
           now,
         );
       }
+      if (interest) core.storage.kv.put(TOLD, pack.id);
       // The feed has been told what is followed now; a follow that changed while it was asked stays unsynced.
       if (interest)
         sql.exec(
@@ -129,8 +137,12 @@ export function stickPuckWake(core: Core): number[] {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
   const clean = cleanupWake(core, (post) => retired(core, post));
-  if (!pack || !SESSION_KINDS.some((kind) => kindChannel(core, kind)))
-    return clean === null ? [] : [clean || Date.now()];
+  if (!pack || !SESSION_KINDS.some((kind) => kindChannel(core, kind))) {
+    const times = clean === null ? [] : [clean || Date.now()];
+    // A feed still holding this server's follows is told it follows nothing.
+    if (core.storage.kv.get(TOLD) !== undefined) times.push(Date.now());
+    return times;
+  }
   const now = Date.now();
   const zone = serverZone(core);
   const times = [(Math.floor(now / HOUR) + 1) * HOUR];
@@ -151,6 +163,9 @@ export function stickPuckWake(core: Core): number[] {
       .toArray().length
   )
     times.push(now);
+  const { changedAt, syncedAt } = followTimes(core.storage.sql);
+  const told = core.storage.kv.get(TOLD);
+  if (told !== undefined && told !== pack.id) times.push(now);
   for (const monday of dueWeeks(now, s, pack, zone)) {
     const sql = core.storage.sql;
     // Each kind with a channel and a rink listing it has a row per arena once posted.
@@ -177,10 +192,13 @@ export function stickPuckWake(core: Core): number[] {
       )
       .toArray().length;
     const late = publishAt(monday, s.postDay, s.postHour, zone) + LATE_MS;
-    times.push(pulled && late > now ? late : now);
+    // A rink followed a moment ago waits for its first fetch before it posts, so a week with no arena yet is looked at when that window ends.
+    const settled = changedAt === null ? 0 : changedAt + LATE_MS;
+    times.push(
+      Math.max(pulled && late > now ? late : now, pulled ? settled : 0),
+    );
   }
   // A follow that just changed tells the feed at once, then looks again every few minutes for a rink the feed has not loaded yet. It reaches no rink site: the feed fetches by its own spacing and caps.
-  const { changedAt, syncedAt } = followTimes(core.storage.sql);
   if (changedAt !== null && now - changedAt < HOUR) {
     if (syncedAt === null || syncedAt < changedAt) times.push(now);
     else if (coldRinks(core, s, pack, now, zone))
@@ -218,4 +236,22 @@ function coldRinks(
       )
     );
   });
+}
+
+/** Tells the feed this server last spoke to that it follows nothing, once the area has moved on or nothing is posted; the feed then stops fetching for it. Safe to repeat. */
+export async function withdrawInterest(
+  core: Core,
+  keep?: PackId,
+): Promise<void> {
+  const told = core.storage.kv.get<PackId>(TOLD);
+  if (told === undefined || told === keep) return;
+  const old = packOf(told);
+  const serverId = core.rinks?.serverId;
+  if (old && core.rinks && serverId) {
+    const monday = mondayOf(
+      localDate(Math.floor(Date.now() / 1000), old.timeZone),
+    );
+    await core.rinks.feed(old.id).week(monday, { serverId, rinks: [] });
+  }
+  core.storage.kv.delete(TOLD);
 }
