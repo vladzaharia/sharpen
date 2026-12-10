@@ -6,6 +6,7 @@ import { requestReconfirm } from "./availability";
 import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
+import { evaluatePeople, gamePeople } from "./penalties";
 import { cardOpensAt } from "./posts";
 import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
@@ -624,10 +625,18 @@ const GAME_DEPENDENTS = [
   "attendance",
   "game_awards",
   "suspension_games",
+  "discipline_events",
+  "penalties",
 ];
 const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
     .length > 0;
+
+/** The people with a penalty or an early warning in these games: their counts change when the games go. */
+const penaltyPeople = (sql: Sql, games: string[]) =>
+  tableExists(sql, "penalties") && tableExists(sql, "discipline_events")
+    ? [...new Set(games.flatMap((id) => gamePeople(sql, id)))].sort()
+    : [];
 
 /**
  * Only a manual game with nothing posted is deleted (design 7.4). Its planned
@@ -655,6 +664,7 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
     `lineup:${id}:%`,
     `ca:${id}:%`,
   );
+  const people = penaltyPeople(sql, [id]);
   for (const table of GAME_DEPENDENTS)
     if (tableExists(sql, table))
       sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
@@ -674,6 +684,7 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
   withdrawGameOffers(sql, id, now);
   if (tableExists(sql, "suspensions"))
     recountTeamPeople(sql, game.team_id, now);
+  if (people.length) evaluatePeople(sql, people, now);
 }
 
 /**
@@ -696,6 +707,7 @@ export function removeTeamGames(sql: Sql, teamId: string) {
     .exec<{ id: string }>("SELECT id FROM games WHERE team_id = ?", teamId)
     .toArray()
     .map((row) => row.id);
+  const people = penaltyPeople(sql, ids);
   for (const id of ids) {
     stopUnposted(sql, id);
     sql.exec(
@@ -717,6 +729,7 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   const now = Math.floor(Date.now() / 1000);
   for (const id of ids) withdrawGameOffers(sql, id, now);
   if (tableExists(sql, "suspensions")) recountTeamPeople(sql, teamId, now);
+  if (people.length) evaluatePeople(sql, people, now);
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
 }
 
