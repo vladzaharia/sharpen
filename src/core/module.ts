@@ -88,6 +88,8 @@ export interface Module {
   league?(core: Core, jobId: string, response: FeedResponse): void;
   /** Re-checks a queued notice of this module just before it is sent: "drop" deletes it, and it may rewrite its message. A throw retries the notice with its backoff. */
   noticeReady?(core: Core, noticeId: string): "send" | "drop";
+  /** A notice of this module was sent, or given up as undeliverable: it is never tried again. */
+  noticeDone?(core: Core, noticeId: string): void;
   /** Lines and buttons for one person's profile card; null adds nothing. Isolated: a throw leaves the card as it was. */
   profileSection?(
     core: Core,

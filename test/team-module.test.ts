@@ -149,7 +149,7 @@ describe("team module switch", () => {
     );
   });
 
-  it("switches only Teams", async () => {
+  it("switches only registered modules", async () => {
     const other = (module: string) =>
       failure((instance) =>
         instance.mutate(admin, guildId, {
@@ -159,9 +159,6 @@ describe("team module switch", () => {
           on: false,
         }),
       );
-    expect(await other("sharpening")).toBe(
-      "Couldn’t change modules. Try again.",
-    );
     expect(await other("nope")).toBe("Couldn’t change modules. Try again.");
     expect(moduleOn(await workshop().dashboard(admin), "sharpening")).toBe(
       true,

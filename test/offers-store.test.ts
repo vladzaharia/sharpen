@@ -13,6 +13,7 @@ import {
   vi,
 } from "vitest";
 import { enqueueNotice } from "../src/core/delivery";
+import { setModule } from "../src/core/module-registry";
 import { OFFER_SWEEP_KEY, OFFERS_LIVE, offerCounts } from "../src/core/offers";
 import { escapeMarkdown } from "../src/discord-layout";
 import { Profiles } from "../src/profiles";
@@ -1607,5 +1608,67 @@ describe("offer messages", () => {
       ),
     ).toHaveLength(1);
     expect((await offers())[0]?.outcome).toBeNull();
+  });
+});
+
+describe("module switches", () => {
+  const sharpening = (on: boolean) =>
+    inside((storage) => setModule(storage, "sharpening", on, "test", 0));
+
+  it("writes no offer for a fresh In answer while only Sharpening is off", async () => {
+    const s = await setup();
+    await sharpening(false);
+    const result = await say(s, s.players[0] ?? "", "in");
+    expect(result.changed).toBe(true);
+    expect(result.offer).toBeNull();
+    expect(await offers()).toEqual([]);
+  });
+
+  /** One offer DM queued at the sweep, and the DMs that went out. */
+  async function queued() {
+    const s = await setup({ players: 1 });
+    const player = s.players[0] ?? "";
+    await rawIn(s, player);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    expect(await offerNotices()).toHaveLength(1);
+    const sent: string[] = [];
+    outbound.mockImplementation(async (url, init) => {
+      if (String(init?.body).includes("Sharpen before the game?"))
+        sent.push(String(url));
+      return Response.json({ id: nextId() });
+    });
+    return { s, sent };
+  }
+
+  it("holds a queued offer DM while Sharpening is off and sends it once on turn-on", async () => {
+    const { sent } = await queued();
+    await sharpening(false);
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2, 5));
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect(sent).toEqual([]);
+    expect(await offerNotices()).toHaveLength(1);
+    expect((await offers())[0]?.outcome).toBeNull();
+    await sharpening(true);
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect(sent).toHaveLength(1);
+    expect(await offerNotices()).toEqual([]);
+  });
+
+  it("never sends a held offer DM once its session has passed", async () => {
+    const { sent } = await queued();
+    await sharpening(false);
+    // The session starts at 02:00 UTC on Jan 9; turned on after it.
+    vi.setSystemTime(Date.UTC(2030, 0, 9, 3));
+    await runDurableObjectAlarm(workshop());
+    await sharpening(true);
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    expect(sent).toEqual([]);
+    expect(await offerNotices()).toEqual([]);
+    expect((await offers())[0]?.outcome).toBe("expired");
   });
 });

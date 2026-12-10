@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { TEAMS_OFF } from "../src/copy";
 import { InputError } from "../src/errors";
 import type { ModalComponent } from "../src/protocol";
 import { teamModule } from "../src/team/module";
@@ -357,7 +358,7 @@ describe("Positions on the web profile", () => {
         action: "positions-save",
         positions: ranking(1, 2, 3, 4),
       }),
-    ).toEqual({ error: "Positions are unavailable." });
+    ).toEqual({ error: `${TEAMS_OFF}.` });
   });
 
   it("saves the member's own ranking and reads it back", async () => {
