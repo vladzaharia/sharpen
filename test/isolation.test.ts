@@ -19,6 +19,7 @@ import {
   creation,
   due,
   guildId,
+  namespace,
   nextId,
   registeredHandle,
   reservations,
@@ -207,16 +208,15 @@ describe("failure isolation", () => {
 
   it("a module whose enabled() throws counts as disabled, is logged once per module and its posts are skipped", async () => {
     stubState.enabled = false;
+    // The heartbeat starts the directory object, which logs its own failures; start it before counting this object's.
+    await namespace().getByName("member-directory").bootstrapGuildDirectory();
     expectLogs(
       "module_migration_failed",
       "module_enabled_failed",
       "module_route_failed",
     );
     const errors = vi.spyOn(console, "error");
-    // The heartbeat would start the directory object, which logs its own failures; this test counts this object's.
-    await runInDurableObject(workshop(), (_, state) =>
-      state.storage.kv.put("summary-sent", Date.now() + 86_400_000),
-    );
+    errors.mockClear();
     await teamRows("team-render");
     posted();
     const create = creation();

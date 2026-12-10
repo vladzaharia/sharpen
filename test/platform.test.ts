@@ -4,9 +4,12 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { knownSlotHealth } from "../src/channel-permissions";
 import { SERVER_PAUSED } from "../src/copy";
-import { MODULE_IDS } from "../src/core/module-registry";
+import { CHANNEL_SLOTS, MODULE_IDS } from "../src/core/module-registry";
 import { cleanSummary, HEARTBEAT_MS, SUMMARY_KEYS } from "../src/core/platform";
+import { recordVerified } from "../src/core/slots";
+import source from "../src/workshop.ts?raw";
 import {
   admin,
   creation,
@@ -73,7 +76,7 @@ describe("the summary has no member field", () => {
     expect([...SUMMARY_KEYS].sort()).toEqual(
       [
         "cantPost",
-        "failedNotices",
+        "noticesRetrying",
         "failedPosts",
         "lastInteractionAt",
         "missingSlots",
@@ -282,8 +285,11 @@ describe("the heartbeat", () => {
 });
 
 describe("suspend", () => {
+  /** The directory has a row for the server, as its first heartbeat or pass makes it. */
+  const listed = () => directory().reportSummary(guildId, {});
   it("refuses interactions with a private message that has a control", async () => {
     await workshop().bootstrap(guildId);
+    await listed();
     await workshop().platformSuspend(true, operator);
     const reply = (await workshop().handle(creation())) as unknown as {
       type: number;
@@ -309,6 +315,7 @@ describe("suspend", () => {
     await registeredHandle(create);
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await due();
+    await listed();
     await workshop().platformSuspend(true, operator);
     expect(
       await runInDurableObject(workshop(), (_, state) =>
@@ -328,6 +335,7 @@ describe("suspend", () => {
   });
   it("is audited and marked in the directory, and repeating it is safe", async () => {
     await workshop().bootstrap(guildId);
+    await listed();
     await workshop().platformSuspend(true, operator);
     await workshop().platformSuspend(true, operator);
     expect((await workshop().platformSummary()).suspended).toBe(true);
@@ -352,18 +360,320 @@ describe("suspend", () => {
     ]);
     expect(audit.every((entry) => entry.operator_id === operator)).toBe(true);
   });
-  it("retries failed posts and notices", async () => {
+  it("retries failed posts and notices, keeps each attempt count, and leaves expired posts", async () => {
     await workshop().bootstrap(guildId);
-    await runInDurableObject(workshop(), (_, state) =>
-      state.storage.sql.exec(
-        "INSERT INTO notices (id, user_id, message, next_attempt, attempts) VALUES ('n1', ?, '{}', 9999999999999, 3)",
-        operator,
-      ),
+    await listed();
+    const sql = (query: string, ...bindings: unknown[]) =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql.exec(query, ...bindings).toArray(),
+      );
+    await sql(
+      "INSERT INTO notices (id, user_id, message, next_attempt, attempts) VALUES ('n1', ?, '{}', 9999999999999, 3)",
+      operator,
     );
-    expect((await workshop().platformSummary()).failedNotices).toBe(1);
+    expect((await workshop().platformSummary()).noticesRetrying).toBe(1);
     expect(await workshop().platformRetry("notices", operator)).toEqual({
       retried: 1,
     });
-    expect((await workshop().platformSummary()).failedNotices).toBe(0);
+    const [notice] = (await sql(
+      "SELECT attempts, next_attempt FROM notices WHERE id = 'n1'",
+    )) as { attempts: number; next_attempt: number }[];
+    expect(notice?.attempts).toBe(3);
+    expect(notice?.next_attempt).toBeLessThanOrEqual(Date.now());
+    const now = Date.now();
+    for (const [id, expires] of [
+      ["live", now + 60_000],
+      ["gone", now - 60_000],
+    ] as const)
+      await sql(
+        `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, active, last_error)
+         VALUES (?, 'x', '100000000000000777', ?, ?, 0, 0, 'failed')`,
+        id,
+        expires,
+        now - 120_000,
+      );
+    expect((await workshop().platformSummary()).failedPosts).toBe(1);
+    expect(await workshop().platformRetry("posts", operator)).toEqual({
+      retried: 1,
+    });
+    expect(
+      await sql("SELECT id FROM posts WHERE active = 0 AND id = 'gone'"),
+    ).toHaveLength(1);
+  });
+});
+
+describe("a directory row", () => {
+  it("marks a server that only a heartbeat has seen when a later complete pass does not list it", async () => {
+    listing([A]);
+    await pass();
+    await directory().reportSummary(B, {});
+    vi.setSystemTime(Date.now() + 1000);
+    listing([A]);
+    await pass();
+    expect((await server(B))?.removed_at).not.toBeNull();
+  });
+  /** The message of the error a call throws, caught in the object: a rejection over RPC surfaces as an uncaught exception. */
+  const refusal = (
+    stub: () => ReturnType<typeof workshop>,
+    call: string,
+    ...args: unknown[]
+  ) =>
+    runInDurableObject(stub(), async (instance) => {
+      try {
+        await (
+          instance as unknown as Record<string, (...a: unknown[]) => unknown>
+        )[call]?.(...args);
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    });
+  it("is not made by a suspend of a server the directory does not know", async () => {
+    await workshop().bootstrap(guildId);
+    expect(await refusal(workshop, "platformSuspend", true, operator)).toBe(
+      "Choose a Discord server.",
+    );
+    expect(
+      await rows("SELECT * FROM platform_servers WHERE guild_id = ?", guildId),
+    ).toHaveLength(0);
+  });
+  it("refuses a report or an action at a server that is not the directory, and an unknown action", async () => {
+    expect(await refusal(workshop, "reportSummary", A, {})).toBe(
+      "Unknown action.",
+    );
+    expect(
+      await refusal(directory, "recordPlatformAction", {
+        operatorId: operator,
+        action: "anything",
+        guildId: A,
+      }),
+    ).toBe("Unknown action.");
+    expect(await refusal(workshop, "platformSuspend", "yes", operator)).toBe(
+      "Unknown action.",
+    );
+  });
+  it("starts a pass with its generation kept, so a crash before the first page leaves it continued", async () => {
+    await directory().bootstrapGuildDirectory();
+    listing(new Error("down"));
+    await runInDurableObject(directory(), (_, state) =>
+      state.storage.kv.put("guild-sync", { after: "", next: 0, error: null }),
+    );
+    await runDurableObjectAlarm(directory());
+    const [open] = await rows<{ gen: number }>("SELECT gen FROM platform_sync");
+    const job = await runInDurableObject(directory(), (_, state) =>
+      state.storage.kv.get<{ gen?: number }>("guild-sync"),
+    );
+    expect(job?.gen).toBe(open?.gen);
+  });
+});
+
+describe("slot counts", () => {
+  const channel = "100000000000000555";
+  it("count what the settings page reads, not channels held until the scrub", async () => {
+    await workshop().bootstrap(guildId);
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("settings", { announcementChannelId: channel });
+    });
+    // Stored and not yet verified: nothing is missing and nothing cannot post.
+    let summary = await workshop().platformSummary();
+    expect(summary.missingSlots).toBe(0);
+    expect(summary.cantPost).toBe(0);
+    await runInDurableObject(workshop(), (_, state) => {
+      recordVerified(state.storage, [channel]);
+      state.storage.kv.put("slot-health:sharpening.sessions:", "missing");
+      state.storage.kv.put("slot-health:core.announcements:", "cant-post");
+    });
+    const expected = await runInDurableObject(workshop(), (_, state) => {
+      const states = CHANNEL_SLOTS.map((slot) =>
+        knownSlotHealth({ storage: state.storage }, slot.id),
+      );
+      return {
+        missing: states.filter((value) => value === "missing").length,
+        cant: states.filter((value) => value === "cant-post").length,
+      };
+    });
+    summary = await workshop().platformSummary();
+    expect(summary.missingSlots).toBe(expected.missing);
+    expect(summary.cantPost).toBe(expected.cant);
+    expect(expected.missing + expected.cant).toBeGreaterThan(0);
+    // A stored channel Discord refused reads as Can't post, as it does on the settings page.
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.delete("slot-verified");
+      state.storage.kv.put("slot-refused", { [channel]: Date.now() });
+    });
+    expect((await workshop().platformSummary()).cantPost).toBeGreaterThan(0);
+  });
+});
+
+describe("a paused server", () => {
+  /** Every method that only reads or answers, with the reason it stays open. */
+  const OPEN: Record<string, string> = {
+    resolveLabel: "read",
+    labelInventory: "read",
+    labelDetails: "read",
+    serverBrand: "read",
+    profile: "read; creates only the asker's own empty profile",
+    profilePositions: "read",
+    profileDirectory: "read",
+    teams: "read",
+    profileTeams: "read",
+    teamLogos: "read",
+    logoState: "read",
+    logoUsed: "read",
+    logoImage: "read",
+    teamLinks: "read",
+    teamRules: "read",
+    teamRefusal: "read",
+    teamLeague: "read",
+    teamSeason: "read",
+    teamMe: "read",
+    gamedayToday: "read",
+    gamedayGame: "read",
+    teamOverview: "read",
+    teamGames: "read",
+    teamGamesView: "read",
+    teamGame: "read",
+    teamDiscipline: "read",
+    teamPlayers: "read",
+    teamPage: "read",
+    sharpeningSessions: "read",
+    eventRoster: "read",
+    liveRoster: "read",
+    timeZone: "read",
+    equipmentDescriptor: "read",
+    authorized: "read",
+    access: "read",
+    accessTiers: "read",
+    tours: "read",
+    apps: "read",
+    schedulingView: "read",
+    settingsRead: "read",
+    profileModules: "read",
+    storedSettings: "read",
+    dashboard: "read",
+    sessionRevoked: "read",
+    sessionServers: "read",
+    bootstrap: "platform: records the server's own id and name",
+    bootstrapGuildDirectory: "platform: the directory's own pass",
+    ensureBootstrapped: "platform: records the server's own id",
+    forgetServer: "platform: the bot left",
+    reportSummary: "platform: the directory's write",
+    recordPlatformAction: "platform: the directory's write",
+    platformSummary: "platform: read",
+    platformSuspend: "platform: an operator must be able to resume",
+    platformRetry: "platform: an operator's action",
+    alarm: "answers the pause itself: no ticks and no alarm",
+    revokeSession: "sign-in state: signing out must work",
+    rememberSessionServers: "sign-in state, not the server's data",
+    forgetSessionServers: "sign-in state: signing out must work",
+    claimLabel: "label routing lives in the label object, not a server",
+    submitTour: "one person's tour state",
+    leagueResponse: "data the server holds for the league feed",
+  };
+  /** Gated, but a pause is a quiet no-op rather than an error. */
+  const QUIET: Record<string, string> = {
+    refreshEquipment:
+      "a pool's notice is delivered again after the resume, not failed",
+  };
+  const methods = () => {
+    const start = source.indexOf("export class Workshop");
+    const end = source.indexOf("\n}\n", start);
+    return [
+      ...source.slice(start, end).matchAll(/^ {2}(?:async )?([A-Za-z]\w*)\(/gm),
+    ]
+      .map((match) => match[1] as string)
+      .filter((name) => name !== "constructor");
+  };
+  const moduleState = { action: "module-state" };
+  const dmPress = {
+    ...creation(),
+    guild_id: undefined,
+    member: undefined,
+    type: 3,
+    user: { id: "100000000000000321", username: "Skater" },
+    data: { custom_id: `tm:dm:${guildId}:-:claim` },
+  };
+  const snapshot = (state: DurableObjectState) =>
+    JSON.stringify({
+      kv: [...state.storage.kv.list()],
+      sql: state.storage.sql
+        .exec<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+        )
+        .toArray()
+        .map((table) => [
+          table.name,
+          state.storage.sql.exec(`SELECT * FROM "${table.name}"`).toArray(),
+        ]),
+    });
+
+  it("refuses every public method that writes or sends, and stores and sends nothing", async () => {
+    const names = methods();
+    expect(names.length).toBeGreaterThan(50);
+    for (const name of [...Object.keys(OPEN), ...Object.keys(QUIET)])
+      expect(names, `${name} is no longer a method`).toContain(name);
+    const gated = names.filter((name) => !(name in OPEN));
+    expect(gated).toEqual(expect.arrayContaining(["handle", "mutate"]));
+    await workshop().bootstrap(guildId);
+    await directory().reportSummary(guildId, {});
+    await workshop().platformSuspend(true, operator);
+    outbound.mockClear();
+    const refused: string[] = [];
+    for (const name of gated) {
+      const outcome = await runInDurableObject(
+        workshop(),
+        async (instance, state) => {
+          const before = snapshot(state);
+          const call = (
+            instance as unknown as Record<string, (...a: unknown[]) => unknown>
+          )[name] as (...a: unknown[]) => unknown;
+          let text: string;
+          try {
+            text = JSON.stringify(
+              (await call.call(
+                instance,
+                name === "handleDm" ? dmPress : creation(),
+                moduleState,
+                moduleState,
+              )) ?? null,
+            );
+          } catch (error) {
+            text = error instanceof Error ? error.message : String(error);
+          }
+          return { text, same: snapshot(state) === before };
+        },
+      );
+      if (name in QUIET) expect(outcome.text, name).toBe("null");
+      else expect(outcome.text, name).toContain(SERVER_PAUSED);
+      expect(outcome.same, `${name} stored something`).toBe(true);
+      refused.push(name);
+    }
+    expect(refused.length).toBeGreaterThan(15);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+  it("links its message to the server, so a member can open it", async () => {
+    await workshop().bootstrap(guildId);
+    await directory().reportSummary(guildId, {});
+    await workshop().platformSuspend(true, operator);
+    const reply = JSON.stringify(
+      await workshop().handle(creation(), "https://sharpen.example"),
+    );
+    expect(reply).toContain("Open Sharpen");
+    expect(reply).toContain("https://sharpen.example");
+    expect(reply).toContain(guildId);
+    expect(reply).not.toContain("/dashboard");
+  });
+  it("does not write the last interaction for an autocomplete", async () => {
+    await workshop().bootstrap(guildId);
+    await workshop().handle({
+      ...creation(),
+      type: 4,
+      data: { name: "sharpen" },
+    });
+    expect(
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.kv.get("last-interaction"),
+      ),
+    ).toBeUndefined();
   });
 });

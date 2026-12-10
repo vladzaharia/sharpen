@@ -7,13 +7,20 @@ import { MODULE_IDS } from "./module-registry";
  * message text.
  */
 export const HEARTBEAT_MS = 15 * 60 * 1000;
+/** What an operator's audit row may say. */
+export const DIRECTORY_ACTIONS: readonly string[] = [
+  "suspend",
+  "resume",
+  "retry-posts",
+  "retry-notices",
+];
 
 /** Counts and flags only. Adding a field that names a person fails test/platform.test.ts. */
 export type PlatformSummary = {
   modulesOn: string[];
   modulesBroken: string[];
   failedPosts: number;
-  failedNotices: number;
+  noticesRetrying: number;
   cantPost: number;
   missingSlots: number;
   teams: number;
@@ -23,7 +30,7 @@ export type PlatformSummary = {
 
 const COUNTS = [
   "failedPosts",
-  "failedNotices",
+  "noticesRetrying",
   "cantPost",
   "missingSlots",
   "teams",
@@ -56,7 +63,7 @@ export function cleanSummary(input: unknown): PlatformSummary {
     modulesOn: moduleIds(from.modulesOn),
     modulesBroken: moduleIds(from.modulesBroken),
     failedPosts: count(from.failedPosts),
-    failedNotices: count(from.failedNotices),
+    noticesRetrying: count(from.noticesRetrying),
     cantPost: count(from.cantPost),
     missingSlots: count(from.missingSlots),
     teams: count(from.teams),
@@ -123,9 +130,10 @@ export function finishGeneration(
       gen,
     );
     storage.sql.exec(
-      "UPDATE platform_servers SET removed_at = ?, updated_at = ? WHERE removed_at IS NULL AND last_seen_gen < ?",
+      "UPDATE platform_servers SET removed_at = ?, updated_at = ? WHERE removed_at IS NULL AND COALESCE(last_seen_gen, 0) < ? AND installed_at <= (SELECT started_at FROM platform_sync WHERE gen = ?)",
       now,
       now,
+      gen,
       gen,
     );
   });
@@ -151,7 +159,7 @@ export function recordSummary(
   );
 }
 
-/** An operator's write: the audit row, and for a pause or resume the server's mark, in one transaction. */
+/** An operator's write: the audit row, and for a pause or resume the server's mark, in one transaction. False, with nothing written, for a server the directory does not know. */
 export function recordOperatorAction(
   storage: DurableObjectStorage,
   entry: {
@@ -163,18 +171,17 @@ export function recordOperatorAction(
   },
   now: number,
 ) {
-  storage.transactionSync(() => {
-    if (entry.suspended !== undefined)
-      storage.sql.exec(
-        `INSERT INTO platform_servers (guild_id, installed_at, suspended_at, suspended_by, updated_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(guild_id) DO UPDATE SET suspended_at = excluded.suspended_at, suspended_by = excluded.suspended_by, updated_at = excluded.updated_at`,
-        entry.guildId,
-        now,
+  return storage.transactionSync(() => {
+    if (entry.suspended !== undefined) {
+      const marked = storage.sql.exec(
+        "UPDATE platform_servers SET suspended_at = ?, suspended_by = ?, updated_at = ? WHERE guild_id = ?",
         entry.suspended ? now : null,
         entry.suspended ? entry.operatorId : null,
         now,
-      );
+        entry.guildId,
+      ).rowsWritten;
+      if (!marked) return false;
+    }
     storage.sql.exec(
       "INSERT INTO platform_audit (at, operator_id, action, guild_id, detail) VALUES (?, ?, ?, ?, ?)",
       now,
@@ -183,5 +190,6 @@ export function recordOperatorAction(
       entry.guildId,
       entry.detail ?? null,
     );
+    return true;
   });
 }

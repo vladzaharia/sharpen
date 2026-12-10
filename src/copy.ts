@@ -128,7 +128,7 @@ export const MODULE_OFF = {
 } as const;
 /** The private answer while a platform operator has paused the server. */
 export const SERVER_PAUSED = "Sharpen is paused on this server";
-export const SERVER_PAUSED_OPEN = "Open dashboard";
+export const SERVER_PAUSED_OPEN = "Open Sharpen";
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
 /** What a module switch changes for people, beside the switch in both directions. */
