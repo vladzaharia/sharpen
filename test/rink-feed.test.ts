@@ -156,6 +156,46 @@ describe("refresh", () => {
     expect(stored).toContain("everett:5670503");
   });
 
+  it("sends no drop-in request and stores no grouped session", async () => {
+    await start();
+    await drain(START + HOUR);
+    for (const call of dataCalls()) {
+      const url = new URL(call.url);
+      expect(url.searchParams.get("filter[homeTeam.name__like]")).not.toBe(
+        "%Drop%",
+      );
+      expect(url.searchParams.get("filter[event_type_id]")).not.toBe("9");
+    }
+    const first = await feed().week(MONDAY_1);
+    const stored = await rows();
+    expect(stored).not.toContain("olympicview:8076894");
+    const withYouth = () => {
+      const doc = krakenDoc();
+      const base = doc.data.find((e) => e.id === "405263");
+      const team = doc.included.find((i) => i.type === "teams");
+      if (!base || !team) throw new Error("fixture");
+      const youth = structuredClone(base);
+      youth.id = "999001";
+      youth.attributes.hteam_id = 999001;
+      doc.data.push(youth);
+      doc.included.push({
+        ...structuredClone(team),
+        id: "999001",
+        attributes: { ...team.attributes, name: "Youth Stick & Puck" },
+      } as never);
+      return doc;
+    };
+    site.kraken = () => Response.json(withYouth());
+    vi.setSystemTime(START + 2 * HOUR);
+    await drain(START + 3 * HOUR);
+    expect(await rows()).not.toContain("kraken:999001");
+    const again = await feed().week(MONDAY_1);
+    expect(again.sessions.map((s) => s.ref)).toEqual(
+      first.sessions.map((s) => s.ref),
+    );
+    expect(again.version).toBe(first.version);
+  });
+
   it("a success replaces the rink's rows in range", async () => {
     await start();
     await drain(START + HOUR);

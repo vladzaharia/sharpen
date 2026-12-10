@@ -1,5 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 
+export const FEED_HORIZON_DAYS = 14;
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 

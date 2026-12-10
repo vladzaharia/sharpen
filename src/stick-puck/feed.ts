@@ -7,7 +7,13 @@ import { sha256Hex } from "../team/league/util";
 import { ADAPTERS, planPack } from "./adapters";
 import { fetchSource } from "./fetch";
 import { packOf } from "./packs";
-import { addDays, localDate, mondayOf, weekBounds } from "./time";
+import {
+  addDays,
+  FEED_HORIZON_DAYS,
+  localDate,
+  mondayOf,
+  weekBounds,
+} from "./time";
 import type {
   Pack,
   RinkStatus,
@@ -28,7 +34,6 @@ const SPOTS_PAGED_REFRESH_MS = 2 * HOUR;
 const STALE_MS = 24 * HOUR;
 const ROBOTS_TTL_MS = 24 * HOUR;
 const BACKOFF_FIRST_MS = 15 * MINUTE;
-const HORIZON_DAYS = 14;
 const DEFAULT_BUDGET = 100;
 const CURSOR_TTL_MS = HOUR;
 const WINDOW_WEEKS = 8;
@@ -158,6 +163,7 @@ export class RinkFeed extends DurableObject<Env> {
       .map((row) => ({
         rinkId: row.rink_id,
         ref: row.ref,
+        kind: "stick-puck" as const,
         startsAt: row.starts_at,
         endsAt: row.ends_at,
         ...(row.surface === null ? {} : { surface: row.surface }),
@@ -231,7 +237,7 @@ export class RinkFeed extends DurableObject<Env> {
 
   private range(pack: Pack, now: number) {
     const from = localDate(Math.floor(now / 1000), pack.timeZone);
-    return { from, to: addDays(from, HORIZON_DAYS) };
+    return { from, to: addDays(from, FEED_HORIZON_DAYS) };
   }
 
   private budget(pack: Pack, now: number): Budget {
@@ -274,13 +280,16 @@ export class RinkFeed extends DurableObject<Env> {
 
   /** Each request group with the earliest time it can be sent: when its latest rink is due and its host has had its spacing. */
   private groups(pack: Pack, now: number) {
-    return planPack(pack, this.range(pack, now)).map((group) => ({
-      group,
-      at: Math.max(
-        ...group.rinkIds.map((id) => this.row(id).next_attempt),
-        this.hostReady(new URL(group.url).host),
-      ),
-    }));
+    // Drop-in requests wait for the packages that store and show them.
+    return planPack(pack, this.range(pack, now))
+      .filter((group) => group.kinds.includes("stick-puck"))
+      .map((group) => ({
+        group,
+        at: Math.max(
+          ...group.rinkIds.map((id) => this.row(id).next_attempt),
+          this.hostReady(new URL(group.url).host),
+        ),
+      }));
   }
 
   /** At most one request: a pending cursor, else the first due group. */
@@ -407,7 +416,10 @@ export class RinkFeed extends DurableObject<Env> {
       const adapter = ADAPTERS[rinks[0]?.source.adapter ?? "bond"];
       const sessions = [
         ...cursor.sessions,
-        ...adapter.parse(rinks, result.body, pack),
+        // Grouped sessions (youth, female) stay out until the feed stores them per server.
+        ...adapter
+          .parse(rinks, result.body, pack, ["stick-puck"])
+          .filter((s) => !s.group),
       ];
       const next = adapter.next?.(cursor.request, result.body) ?? null;
       const pages = (cursor.pages ?? 0) + 1;
