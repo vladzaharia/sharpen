@@ -171,6 +171,26 @@ export function phoneTabs(groups: readonly NavGroup[]): {
   return { tabs, rest };
 }
 
+/** Paths that belong to a destination without sitting under its own: the home path is Overview, a session's event page is Sessions. */
+const ALSO_UNDER: Record<string, readonly string[]> = {
+  "/dashboard": ["/"],
+  "/sessions": ["/events"],
+};
+
+/** Destinations whose path also holds other destinations: Home base at /apps holds Scan at /apps/sharpening. */
+const EXACT_ONLY = new Set(["/apps"]);
+
+/** Whether a destination is the current page, on its own path or any page under it. The sidebar, the tab bar and More all use this one answer. */
+export function isCurrent(to: string, pathname: string): boolean {
+  const owns = (path: string) =>
+    path === "/"
+      ? pathname === "/"
+      : EXACT_ONLY.has(path)
+        ? pathname === path
+        : pathname === path || pathname.startsWith(`${path}/`);
+  return owns(to) || (ALSO_UNDER[to] ?? []).some(owns);
+}
+
 /** A team in the control: only what the scope needs. */
 export type ScopeTeam = { id: string };
 

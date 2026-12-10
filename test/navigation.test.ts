@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { TEAM_MANAGEMENT } from "../src/copy";
-import { operatorGroups, phoneTabs, resolveTeamScope } from "../web/navigation";
+import {
+  isCurrent,
+  operatorGroups,
+  phoneTabs,
+  resolveTeamScope,
+} from "../web/navigation";
 
 const names = (groups: ReturnType<typeof operatorGroups>) =>
   groups.map((group) => [
@@ -147,5 +152,43 @@ describe("team scope", () => {
   it("is all teams for a team the server does not have, or before teams load", () => {
     expect(resolveTeamScope("z", teams)).toBe("all");
     expect(resolveTeamScope("a", undefined)).toBe("all");
+  });
+});
+
+describe("current destination", () => {
+  it("marks a page and every page under it", () => {
+    expect(isCurrent("/games", "/games")).toBe(true);
+    expect(isCurrent("/games", "/games/g1")).toBe(true);
+    expect(isCurrent("/teams", "/teams/t1")).toBe(true);
+    expect(isCurrent("/league", "/league/seasons/s1")).toBe(true);
+    expect(isCurrent("/sessions", "/events/e1")).toBe(true);
+    expect(isCurrent("/settings", "/settings/teams")).toBe(true);
+  });
+
+  it("marks Overview on the home path", () => {
+    expect(isCurrent("/dashboard", "/")).toBe(true);
+    expect(isCurrent("/dashboard", "/dashboard")).toBe(true);
+    expect(isCurrent("/games", "/")).toBe(false);
+  });
+
+  it("does not mark a neighbour that shares a prefix", () => {
+    expect(isCurrent("/profile", "/profiles")).toBe(false);
+    expect(isCurrent("/games", "/gamesx")).toBe(false);
+    expect(isCurrent("/apps", "/apps/sharpening")).toBe(false);
+    expect(isCurrent("/apps/sharpening", "/apps/sharpening")).toBe(true);
+  });
+
+  it("puts a page reached from More under More on a phone", () => {
+    const { tabs, rest } = phoneTabs(
+      operatorGroups({ scheduler: false, teams: on }),
+    );
+    const inMore = (pathname: string) =>
+      !tabs.some((item) => isCurrent(item.to, pathname)) &&
+      rest.some((group) =>
+        group.items.some((item) => isCurrent(item.to, pathname)),
+      );
+    expect(inMore("/teams/t1")).toBe(true);
+    expect(inMore("/events/e1")).toBe(true);
+    expect(inMore("/games/g1")).toBe(false);
   });
 });

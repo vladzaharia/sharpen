@@ -56,16 +56,15 @@ import {
 } from "./client";
 import {
   games,
+  isCurrent,
   league,
   type NavGroup,
   type NavItem,
   operatorGroups,
-  overview,
   phoneTabs,
   players,
   resolveTeamScope,
   scan,
-  sessions,
   settings,
 } from "./navigation";
 import type { Search } from "./router";
@@ -236,7 +235,7 @@ function SignInRedirect() {
   }, [pathname, searchStr]);
   return (
     <AccessCard title="Sign in">
-      <Pending />
+      <Pending page />
     </AccessCard>
   );
 }
@@ -397,7 +396,7 @@ function OwnProfileRedirect({
       replace: true,
     });
   }, [guild, navigate, search, to]);
-  return <Pending />;
+  return <Pending page />;
 }
 
 /** A dashboard address, for someone who works in Game Day: the game when the address names one, else the Game Day home. */
@@ -430,7 +429,7 @@ function GamedayRedirect({
       home,
     );
   }, [guild, gameId, navigate, search]);
-  return <Pending />;
+  return <Pending page />;
 }
 
 /** The launcher has no server of its own: it lists every server's apps. */
@@ -559,7 +558,7 @@ function WorkspaceScope() {
       );
     return (
       <AccessCard title="Sharpen">
-        {embedded ? <Launch loading={host.isSuccess} /> : <Pending />}
+        {embedded ? <Launch loading={host.isSuccess} /> : <Pending page />}
       </AccessCard>
     );
   }
@@ -681,7 +680,7 @@ function WorkspaceScope() {
         (settingsOpen && pathname.startsWith("/settings")) ? (
           <Outlet />
         ) : (
-          <Suspense fallback={<Pending />}>
+          <Suspense fallback={<Pending page />}>
             <MemberProfile selfOnly />
           </Suspense>
         )}
@@ -803,15 +802,7 @@ function NavigationLink({
       activeOptions={{ exact: item !== settings, includeSearch: false }}
       onClick={onClick}
       className={`nav-link ${className}`}
-      aria-current={
-        (item === overview && pathname === "/") ||
-        (item === sessions && pathname.startsWith("/events/")) ||
-        (item.to === "/teams" && pathname.startsWith("/teams/")) ||
-        (item === games && pathname.startsWith("/games/")) ||
-        (item === league && pathname.startsWith("/league/seasons/"))
-          ? "page"
-          : undefined
-      }
+      aria-current={isCurrent(item.to, pathname) ? "page" : undefined}
     >
       {photo?.avatar ? (
         <Avatar
@@ -1288,12 +1279,14 @@ function DashboardShell({
       </main>
       <TabBar
         tabs={tabs}
-        moreCurrent={rest.some((group) =>
-          group.items.some(
-            (item) =>
-              pathname === item.to || pathname.startsWith(`${item.to}/`),
-          ),
-        )}
+        moreCurrent={
+          !tabs.some((item) => isCurrent(item.to, pathname)) &&
+          (rest.some((group) =>
+            group.items.some((item) => isCurrent(item.to, pathname)),
+          ) ||
+            isCurrent(profile.to, pathname) ||
+            isCurrent(apps.to, pathname))
+        }
         onMore={() => setMenu(true)}
       />
       {more && (

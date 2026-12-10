@@ -6,7 +6,7 @@ import { counted } from "../src/copy";
 import { Crest, type CrestTeam, type Fact, FactsRow, GameHero } from "./brand";
 import { HeadcountBar, motionClass, SegmentTime } from "./brand/data";
 import { get, workspaceKey } from "./client";
-import { Empty, Panel } from "./ui";
+import { Empty, Panel, Pending } from "./ui";
 import { scopedSearch, useTeamOverview, useWorkspace } from "./workspace";
 
 export type OverviewGame = {
@@ -221,7 +221,7 @@ function GameDay({
         <SegmentTime time={digits} period={period} />
       </GameHero>
       <FactsRow items={facts(game)} />
-      <HeadcountBar counts={game.counts} />
+      <HeadcountBar counts={game.counts} roll />
     </Panel>
   );
 }
@@ -253,7 +253,7 @@ function Tonight({
                 </span>
               </span>
               <FactsRow items={facts(game)} />
-              <HeadcountBar counts={game.counts} />
+              <HeadcountBar counts={game.counts} roll />
               <OpenGame game={game} scope={scope} />
             </li>
           );
@@ -283,7 +283,7 @@ function NextGame({
         <OpenGame game={game} scope={scope} />
       </header>
       <FactsRow items={facts(game, whenLabel(game, data.today))} />
-      <HeadcountBar counts={game.counts} />
+      <HeadcountBar counts={game.counts} roll />
     </Panel>
   );
 }
@@ -315,6 +315,7 @@ export function OverviewDay({
       )}
       {state.kind === "none" && (
         <Empty
+          heading="Next game"
           action={
             <Link className="button" to="/games" search={scope}>
               Games
@@ -363,6 +364,7 @@ export function DateOverview(extra: {
     enabled: !!overview.data?.manager && !!overview.data.games,
     retry: false,
   });
+  if (games.isLoading) return <Pending page />;
   if (!games.data) return null;
   return (
     <OverviewDay
