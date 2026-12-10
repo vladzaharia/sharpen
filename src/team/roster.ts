@@ -1,6 +1,10 @@
 import { SCRATCH as SCRATCH_WORD } from "../copy";
 import { InputError } from "../errors";
-import { registeredAnswers, registeredFor } from "./availability";
+import {
+  heldAnswersFor,
+  registeredAnswers,
+  registeredFor,
+} from "./availability";
 import { buildLineup, type LineupPlayer, type Position } from "./lineup";
 import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
@@ -1138,8 +1142,11 @@ export function overMaximum(
 ): { limit: number; over: number; suggested: string[] } | null {
   const game = findGame(sql, roster.gameId);
   const bench = benchCount(sql, roster.gameId);
+  // Everyone holding a seat, as `benchCount` counts them: a reconfirming player keeps theirs.
   const answers = new Map(
-    registeredAnswers(sql, roster.gameId).map((row) => [row.person_id, row]),
+    heldAnswersFor(sql, roster.gameId)
+      .filter((row) => row.status === "in" && row.wait_seq === null)
+      .map((row) => [row.person_id, row]),
   );
   const seat = (personId: string) =>
     seatIn(sql, game, personId, answers.get(personId)?.guest === 1);
@@ -1175,11 +1182,11 @@ export function overMaximum(
   ] as [Seat, "goalies" | "skaters"][]) {
     const max = bench[key].max;
     if (max === null) continue;
-    // Seated as `benchCount` counts them: In, not waiting, not reconfirming.
-    const seatedHere = dressed.filter((s) => {
-      const row = answers.get(s.personId as string);
-      return row && !row.reconfirm && seat(s.personId as string) === kind;
-    });
+    const seatedHere = dressed.filter(
+      (s) =>
+        answers.has(s.personId as string) &&
+        seat(s.personId as string) === kind,
+    );
     const extra = seatedHere.length - max;
     if (extra <= 0) continue;
     limit += max;

@@ -2,7 +2,7 @@ import { ANSWERS_CLOSED, CA_ONLY, SEAT } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { noMentions } from "../protocol";
-import { type Answerer, answersOpen } from "./availability";
+import { type Answerer, answersOpen, registeredFor } from "./availability";
 import { playerKind, skaterPositions } from "./positions";
 import { publishSpare, rosterAnswered } from "./roster";
 import { gameSettings } from "./settings";
@@ -100,8 +100,8 @@ const held = (sql: Sql, game: Game): HeldRow[] =>
       seat: seatIn(sql, game, row.person_id, row.guest === 1),
     }));
 
-/** A reconfirm row is not an answer yet: it holds no seat, and a waiting one keeps its place but does not move up. */
-const holdsSeat = (row: HeldRow) => row.wait_seq === null && !row.reconfirm;
+/** In and not waiting. A reconfirm row (the game's date changed) keeps its seat, or its place if waiting, but does not move up. */
+const holdsSeat = (row: HeldRow) => row.wait_seq === null;
 
 /** The one count the card, the web and Game Day show: playing and waiting per seat, with the maximums. */
 export function benchCount(sql: Sql, gameId: string) {
@@ -114,17 +114,13 @@ export function benchCount(sql: Sql, gameId: string) {
   };
   for (const row of held(sql, game))
     if (holdsSeat(row)) count[KEY[row.seat]].in++;
-    else if (!row.reconfirm) count.waitlist[KEY[row.seat]]++;
+    else count.waitlist[KEY[row.seat]]++;
   return count;
 }
 
-/** In and holding a seat: who the lineup is built from. */
+/** Who the lineup is built from: holding a seat and not reconfirming. Narrower than the seat count, which keeps a reconfirming player's seat. */
 export const seated = (sql: Sql, gameId: string): Set<string> =>
-  new Set(
-    held(sql, findGame(sql, gameId))
-      .filter(holdsSeat)
-      .map((row) => row.person_id),
-  );
+  new Set(registeredFor(sql, gameId));
 
 /** The waitlist in place order; `kind` or `position` narrows it (`S` is any skater, `G` a goalie). */
 export function waitingFor(

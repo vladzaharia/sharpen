@@ -19,6 +19,7 @@ import {
   type Answerer,
   answer,
   answerOf,
+  requestReconfirm,
 } from "../src/team/availability";
 import { teamModule } from "../src/team/module";
 import { noticeReady } from "../src/team/nudges";
@@ -731,7 +732,7 @@ describe("moved-up DM", () => {
     await inServer(({ sql }) => expect(movedUpNotices(sql)).toEqual([]));
   });
 
-  it("after a date change: counts agree with the lineup, a reconfirming waiter is not moved up", async () => {
+  it("after a date change: a reconfirming player keeps the seat, a reconfirming waiter is not moved up", async () => {
     await seed();
     await inServer(({ sql }) => {
       max(sql, { max_skaters: 2 });
@@ -742,7 +743,7 @@ describe("moved-up DM", () => {
         "UPDATE availability SET reconfirm = 1 WHERE game_id = 'gb' AND person_id IN ('p1', 'p3')",
       );
       expect(playing(sql)).toEqual(["p2"]);
-      expect(benchCount(sql, "gb").skaters.in).toBe(1);
+      expect(benchCount(sql, "gb").skaters.in).toBe(2);
       say(sql, "p2", "out", NOW + 60);
       // The waiter has not reconfirmed the new date: nobody moves up, nobody is told.
       expect(waiting(sql)).toEqual(["p3:1"]);
@@ -750,28 +751,76 @@ describe("moved-up DM", () => {
     });
   });
 
-  it("a reconfirming player holds no seat: the count, the lineup and the settle agree", async () => {
+  /** Blue's game is full (p1, p2) with p3 1st, then its date changes. */
+  const fullThenMoved = (sql: SqlStorage) => {
+    max(sql, { max_skaters: 2 });
+    say(sql, "p1", "in");
+    say(sql, "p2", "in");
+    say(sql, "p3", "in");
+    requestReconfirm(sql, "gb");
+  };
+
+  it("a date change keeps a full game full: nobody moves in, the waiter keeps 1st", async () => {
     await seed();
     await inServer(({ sql }) => {
-      max(sql, { max_skaters: 2 });
-      say(sql, "p1", "in");
-      say(sql, "p2", "in");
-      say(sql, "p3", "in");
-      sql.exec("UPDATE availability SET reconfirm = 1 WHERE game_id = 'gb'");
-      say(sql, "p2", "in", NOW + 60);
-      // p3 answers again for the new date while p1 has not: p1's seat is free.
-      say(sql, "p3", "in", NOW + 70);
-      expect(playing(sql)).toEqual(["p2", "p3"]);
-      expect(waiting(sql)).toEqual([]);
+      fullThenMoved(sql);
       expect(benchCount(sql, "gb")).toMatchObject({
         skaters: { in: 2, max: 2 },
-        waitlist: { skaters: 0 },
+        waitlist: { skaters: 1 },
       });
-      expect(settleSeats(sql, "gb", NOW + 75)).toEqual([]);
-      // p1 answers In again with both seats taken: p1 waits, the seats stay at the maximum.
-      expect(say(sql, "p1", "in", NOW + 80).waitlisted).toBe(1);
-      expect(playing(sql)).toEqual(["p2", "p3"]);
-      expect(benchCount(sql, "gb").skaters).toEqual({ in: 2, max: 2 });
+      expect(settleSeats(sql, "gb", NOW + 60)).toEqual([]);
+      expect(waiting(sql)).toEqual(["p3:1"]);
+      expect(movedUpNotices(sql)).toEqual([]);
+    });
+  });
+
+  it("Still in keeps the seat: no waitlist place, one new version", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      fullThenMoved(sql);
+      const version = answerOf(sql, "gb", "p1")?.version ?? -1;
+      expect(say(sql, "p1", "in", NOW + 60).waitlisted).toBeNull();
+      expect(say(sql, "p1", "in", NOW + 61).changed).toBe(false);
+      expect(answerOf(sql, "gb", "p1")).toMatchObject({
+        version: version + 1,
+        reconfirm: 0,
+        wait_seq: null,
+      });
+      expect(benchCount(sql, "gb").skaters.in).toBe(2);
+      expect(waiting(sql)).toEqual(["p3:1"]);
+    });
+  });
+
+  it("a reconfirming player who answers Out lets the first waiter in, once", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      fullThenMoved(sql);
+      expect(say(sql, "p3", "in", NOW + 60).waitlisted).toBe(1);
+      say(sql, "p1", "out", NOW + 70);
+      expect(waiting(sql)).toEqual([]);
+      expect(benchCount(sql, "gb").skaters.in).toBe(2);
+      expect(settleSeats(sql, "gb", NOW + 80)).toEqual([]);
+      expect(movedUpNotices(sql)).toHaveLength(1);
+    });
+  });
+
+  it("the lineup leaves reconfirming players out; the seat count and the over-maximum warning keep them", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      say(sql, "p1", "in", NOW);
+      say(sql, "p2", "in", NOW + 1);
+      say(sql, "p3", "in", NOW + 2);
+      const roster = ensureRoster(sql, "gb", "cap", NOW + 10);
+      max(sql, { max_skaters: 2 });
+      requestReconfirm(sql, "gb");
+      say(sql, "p2", "in", NOW + 60);
+      expect(playing(sql)).toEqual(["p2"]);
+      expect(benchCount(sql, "gb").skaters.in).toBe(3);
+      expect(overMaximum(sql, roster)).toEqual({
+        limit: 2,
+        over: 1,
+        suggested: [roster.slots.find((s) => s.personId === "p3")?.slot],
+      });
     });
   });
 });
