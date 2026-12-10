@@ -116,7 +116,7 @@ describe("Sno-King drop-ins", () => {
     expect(sessions).toHaveLength(6);
     expect(by(sessions, "475172")).toMatchObject({
       rinkId: "snoking-snoqualmie",
-      group: "invite-only",
+      group: "45-plus",
       name: "SOG 45+",
       goalies: { left: 1, capacity: 2 },
     });
@@ -358,7 +358,25 @@ describe("classify", () => {
       "drop-in",
       "SOG 45+ (Invite Only) - Thu 3:30pm",
       undefined,
-      { group: "invite-only", name: "SOG 45+" },
+      { group: "45-plus", name: "SOG 45+" },
+    ],
+    [
+      "drop-in",
+      "SOG 60+ (Invite Only) - Mon 2:15pm",
+      undefined,
+      { group: "45-plus", name: "SOG 60+" },
+    ],
+    [
+      "drop-in",
+      "SOG 60+",
+      { inviteOnly: true },
+      { group: "45-plus", name: "SOG 60+" },
+    ],
+    [
+      "drop-in",
+      "Adult (18+) Drop-In",
+      { inviteOnly: true },
+      { group: "invite-only" },
     ],
     ["drop-in", "40+ Drop-In", undefined, { group: "45-plus", name: "40+" }],
     [

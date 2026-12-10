@@ -5,6 +5,9 @@ import {
   linkAccountReplaces,
   linkAccountTitle,
   OPEN_IN_DISCORD,
+  PLAYER_ADD,
+  PLAYER_REMOVE,
+  removePlayerTitle,
   UNDO_MERGE,
   UNLINK_LEAGUE,
   undoMergeBody,
@@ -34,6 +37,7 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
+import { AddPlayer } from "./add-player";
 import { ImportPositions } from "./positions-import";
 
 type View = NonNullable<ReturnType<typeof playersView>> & {
@@ -150,6 +154,7 @@ function Players({
   const [open, setOpen] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [page, setPage] = useState(1);
   const teams = useMemo(
     () => new Map(data.teams.map((item) => [item.id, item])),
@@ -198,6 +203,9 @@ function Players({
       <PageHeading title="Players">
         {data.manager && (
           <Button onClick={() => setImporting(true)}>Import positions</Button>
+        )}
+        {data.manager && data.teams.length > 0 && (
+          <Button onClick={() => setAdding(true)}>{PLAYER_ADD}</Button>
         )}
         {data.strong.count > 0 && (
           <Button
@@ -378,6 +386,14 @@ function Players({
           onClose={() => setImporting(false)}
         />
       )}
+      {adding && (
+        <AddPlayer
+          guild={guild}
+          csrf={data.csrf}
+          teams={data.teams}
+          onClose={() => setAdding(false)}
+        />
+      )}
       {confirming && (
         <ConfirmDialog
           title={`${acceptMatches(data.strong.count)}?`}
@@ -548,6 +564,9 @@ function PlayerSheet({
   const [merging, setMerging] = useState<Account | null>(null);
   const [unmerging, setUnmerging] = useState(false);
   const [linking, setLinking] = useState<Account | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const name = row.name || row.discord?.name || "Player";
   const personId = row.personId;
   const leagueOnly = !personId;
@@ -620,6 +639,20 @@ function PlayerSheet({
           </span>
         </div>
       )}
+      {row.removable.map((team) => (
+        <div className="history-row player-pick" key={team.id}>
+          <span>{team.name}</span>
+          <span className="actions">
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => setRemoving(team)}
+            >
+              {PLAYER_REMOVE}
+            </Button>
+          </span>
+        </div>
+      ))}
       {data.manager && !row.discord && accounts.length > 0 && (
         <SelectField
           label="Link account"
@@ -886,6 +919,24 @@ function PlayerSheet({
         >
           {replaced && <p>{linkAccountReplaces(replaced)}</p>}
         </ConfirmDialog>
+      )}
+      {removing && personId && (
+        <ConfirmDialog
+          title={removePlayerTitle(name)}
+          confirm={PLAYER_REMOVE}
+          tone="danger"
+          busy={busy}
+          onClose={() => setRemoving(null)}
+          onConfirm={() =>
+            run(
+              { action: "player-remove", personId, teamId: removing.id },
+              () => {
+                setRemoving(null);
+                onClose();
+              },
+            )
+          }
+        />
       )}
       {unmerging && row.merge && (
         <ConfirmDialog

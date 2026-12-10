@@ -59,6 +59,8 @@ import { zoneName } from "./zones";
 export function privateMessage(message: Message) {
   return { type: 4, data: { ...message, flags: (message.flags ?? 0) | 64 } };
 }
+/** The colour of an error message. */
+export const ERROR_TONE = 0xc9463d;
 export function privateReply(
   content: string,
   rows: MessageRows = [],
@@ -70,7 +72,7 @@ export function privateReply(
       body ? [body] : [],
       rows,
       [],
-      0xc9463d,
+      ERROR_TONE,
     ),
   );
 }
