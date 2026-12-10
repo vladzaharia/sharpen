@@ -8,6 +8,7 @@ import {
   interaction,
   namespace,
   nextId,
+  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
@@ -48,7 +49,7 @@ describe("equipment pool permissions", () => {
       SELF.fetch("https://sharpen.example/api/action", {
         method: "POST",
         headers: {
-          Cookie: `sharpen_session=${signed}`,
+          Cookie: sessionCookie(signed),
           Origin: "https://sharpen.example",
           "Content-Type": "application/json",
           "X-CSRF-Token": csrf,

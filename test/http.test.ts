@@ -13,6 +13,7 @@ import {
   namespace,
   nextId,
   registerPlayer,
+  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
@@ -54,8 +55,13 @@ async function signed(payload: object, age = 0) {
     },
   });
 }
-async function sessionCookie() {
-  return `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, secret)}`;
+async function operatorCookie() {
+  return sessionCookie(
+    await signCookie(
+      { id: userId, name: "Operator", csrf, expires: Date.now() + 600000 },
+      secret,
+    ),
+  );
 }
 async function activityToken() {
   return signCookie(
@@ -254,7 +260,7 @@ describe("dashboard authentication", () => {
   it("lists managed servers and scopes every dashboard and mutation to the selected server", async () => {
     const second = nextId();
     const outsider = nextId();
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     outbound.mockImplementation(async (input) => {
       const path = new URL(String(input)).pathname;
       if (path === "/api/v10/users/@me/guilds")
@@ -322,7 +328,7 @@ describe("dashboard authentication", () => {
       action: "settings",
       settings: { operatorRoleId: role },
     });
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     membership([role], false);
     expect(
       (
@@ -343,7 +349,7 @@ describe("dashboard authentication", () => {
   it("rejects invalid mutation data without changing stored usage", async () => {
     expectLogs("request_failed:input");
     membership();
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     const response = await SELF.fetch("https://sharpen.example/api/action", {
       method: "POST",
       headers: {
@@ -418,7 +424,7 @@ describe("dashboard authentication", () => {
   });
   it("requires same-origin requests and the signed session's CSRF token for writes", async () => {
     membership();
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     const payload = JSON.stringify({
       requestId: crypto.randomUUID(),
       action: "usage",
@@ -471,7 +477,7 @@ describe("dashboard authentication", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
   it("rejects a tampered login cookie before making any Discord requests", async () => {
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     const bad = await SELF.fetch("https://sharpen.example/api/dashboard", {
       headers: { Cookie: `${cookie}tampered` },
     });
@@ -492,7 +498,7 @@ describe("dashboard access control", () => {
       : response;
   };
   it("denies timed-out and pending members until Discord lets them back in", async () => {
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     const profile = () =>
       SELF.fetch(`https://sharpen.example/api/profile?guild=${guildId}`, {
         headers: { Cookie: cookie },
@@ -524,7 +530,7 @@ describe("dashboard access control", () => {
       action: "settings",
       settings: { organizerRoleId: organizer, operatorRoleId: operatorRole },
     });
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     const schedule = {
       action: "schedule",
       channelId,
@@ -584,8 +590,18 @@ describe("dashboard access control", () => {
   });
   it("revokes cookie and Activity sessions on logout, across restarts, without ending other sessions", async () => {
     membership();
-    const cookie = await sessionCookie();
-    const other = `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf: "other-csrf", expires: Date.now() + 600000 }, secret)}`;
+    const cookie = await operatorCookie();
+    const other = sessionCookie(
+      await signCookie(
+        {
+          id: userId,
+          name: "Operator",
+          csrf: "other-csrf",
+          expires: Date.now() + 600000,
+        },
+        secret,
+      ),
+    );
     const bearer = `Bearer ${await activityToken()}`;
     const logout = (headers: Record<string, string>) =>
       SELF.fetch("https://sharpen.example/api/logout", {
@@ -610,7 +626,9 @@ describe("dashboard access control", () => {
         ),
         (n) => n.toString(16).padStart(2, "0"),
       ).join("");
-    const key = await sessionKey(cookie.slice("sharpen_session=".length));
+    const key = await sessionKey(
+      cookie.slice("__Secure-sharpen_session=".length),
+    );
     const shard = namespace().getByName(`session-directory:${key.slice(0, 2)}`);
     expect(await shard.sessionRevoked(key)).toBe(true);
     await evictDurableObject(shard);
@@ -624,7 +642,9 @@ describe("dashboard access control", () => {
     expect((await logout({ Authorization: bearer })).status).toBe(200);
     expect((await dashboard({ Authorization: bearer })).status).toBe(401);
     // A sign-out handled by another isolate reaches this one once its short cache lapses.
-    const otherKey = await sessionKey(other.slice("sharpen_session=".length));
+    const otherKey = await sessionKey(
+      other.slice("__Secure-sharpen_session=".length),
+    );
     await namespace()
       .getByName(`session-directory:${otherKey.slice(0, 2)}`)
       .revokeSession(otherKey, Date.now() + 600000);
@@ -636,13 +656,13 @@ describe("dashboard access control", () => {
     const session = (headers: Record<string, string> = {}) =>
       SELF.fetch("https://sharpen.example/api/session", { headers });
     expect((await session()).status).toBe(401);
-    const response = await session({ Cookie: await sessionCookie() });
+    const response = await session({ Cookie: await operatorCookie() });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ csrf });
   });
   it("signs out from a server-rendered access page with a per-session form token", async () => {
     membership();
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     const page = (headers: Record<string, string> = {}) =>
       SELF.fetch("https://sharpen.example/nowhere", {
         headers: { Accept: "text/html", ...headers },
@@ -687,8 +707,18 @@ describe("dashboard access control", () => {
     );
   });
   it("serves each session's server list from a short cache while every server request rechecks Discord", async () => {
-    const cookie = await sessionCookie();
-    const other = `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf: "other-csrf", expires: Date.now() + 600000 }, secret)}`;
+    const cookie = await operatorCookie();
+    const other = sessionCookie(
+      await signCookie(
+        {
+          id: userId,
+          name: "Operator",
+          csrf: "other-csrf",
+          expires: Date.now() + 600000,
+        },
+        secret,
+      ),
+    );
     membership();
     expect(await listing(cookie)).toEqual([guildId]);
     expect(await listing(cookie)).toEqual([guildId]);
@@ -710,7 +740,7 @@ describe("dashboard access control", () => {
     expect(memberLookups()).toBe(5);
   });
   it("rate-limits uncached server lookups per session", async () => {
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     membership([], false);
     for (let i = 0; i < 10; i++) {
       expect(await listing(cookie)).toEqual([]);
@@ -725,7 +755,7 @@ describe("dashboard access control", () => {
     expect(await listing(cookie)).toEqual([]);
   });
   it("answers 503 when the server list cannot be checked", async () => {
-    const cookie = await sessionCookie();
+    const cookie = await operatorCookie();
     outbound.mockResolvedValue(new Response("Unavailable", { status: 502 }));
     for (const path of ["/api/servers", "/api/profile-servers"]) {
       const response = await SELF.fetch(`https://sharpen.example${path}`, {

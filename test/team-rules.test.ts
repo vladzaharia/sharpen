@@ -22,6 +22,7 @@ import {
   admin,
   guildId,
   namespace,
+  sessionCookie,
   teamsOff,
   userId,
   workshop,
@@ -764,7 +765,12 @@ describe("HTTP", () => {
         return Response.json({ owner_id: "100000000000000099" });
       throw new Error("Unexpected network request");
     });
-    return `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`;
+    return sessionCookie(
+      await signCookie(
+        { id: userId, name: "Skater", csrf, expires: Date.now() + 600000 },
+        "test-session-secret-at-least-32-characters",
+      ),
+    );
   }
   it("lets any member read once Teams is on and nothing before", async () => {
     expectLogs("request_failed:input");
