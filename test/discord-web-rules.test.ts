@@ -282,6 +282,27 @@ describe("a manager without a rank, through Manage game", () => {
     }
   });
 
+  it("is refused every Captain-only control when pressed directly", async () => {
+    await seed();
+    const id = await game();
+    for (const action of [
+      "lineup",
+      "move:1",
+      "update",
+      "rebuild",
+      "rebuild-confirm",
+      "scratch",
+      "for",
+      "nudge",
+      "nudge-send",
+    ])
+      expect(
+        text(await discord("manager", `tm:game:${id}:${action}`)),
+        action,
+      ).toContain("Captains and Alternates only");
+    expect(await status(id)).toBe("scheduled");
+  });
+
   it("keeps a Captain's full panel", async () => {
     await seed();
     const id = await game();

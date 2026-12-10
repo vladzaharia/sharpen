@@ -6726,7 +6726,7 @@ export class Workshop extends DurableObject<Env> {
       available: toursFor(list, { modules, ranks }).map((tour) => tour.id),
     };
   }
-  /** Records the caller's own progress on a tour; idempotent per request id. */
+  /** Records the caller's own progress on a tour. A repeat changes nothing: progress only moves forward, so no request ledger is kept. */
   async submitTour(
     actor: Actor,
     payload: Record<string, unknown>,
@@ -6738,17 +6738,13 @@ export class Workshop extends DurableObject<Env> {
       return { error: REQUEST_OUT_OF_DATE };
     try {
       return {
-        result: runMutation(
-          this.ctx.storage,
-          "mutations",
-          `tour:${actor.id}:${payload.requestId}`,
-          () =>
-            writeTourProgress(
-              this.ctx.storage.sql,
-              actor.id,
-              payload,
-              Date.now(),
-            ),
+        result: this.ctx.storage.transactionSync(() =>
+          writeTourProgress(
+            this.ctx.storage.sql,
+            actor.id,
+            payload,
+            Date.now(),
+          ),
         ),
       };
     } catch (error) {
@@ -8898,7 +8894,7 @@ export class Workshop extends DurableObject<Env> {
     if (!kind) throw new Error(`Unknown post kind ${post.kind}`);
     return kind;
   }
-  /** A first message may have gone out to a channel the post has since left, with no id stored: one read of that channel finds it by its nonce and queues it as a stray. Best effort; a failed read never touches the post. */
+  /** A first message may have gone out to a channel the post has since left, with no id stored. The recorded intent (send_channel) names that channel; repeating the send there with the same nonce makes Discord return the message it already accepted, or a throwaway if there was none. Either way the id is queued as a stray, so recovery never reads channel history. Best effort; a failed send never touches the post. */
   private async recoverSent(post: Post): Promise<void> {
     const sentTo = post.send_channel;
     if (!sentTo || sentTo === post.channel_id) return;
@@ -8911,14 +8907,19 @@ export class Workshop extends DurableObject<Env> {
         post.module === "sharpening"
           ? post.id.slice(-25)
           : await postNonce(post.id, post.generation);
-      const recent = await discordRequest<{ id: string; nonce?: string }[]>(
-        "GET",
-        `/channels/${sentTo}/messages?limit=20`,
-        undefined,
+      const found = await discordRequest<{ id: string }>(
+        "POST",
+        `/channels/${sentTo}/messages`,
+        {
+          content: ".",
+          flags: 1 << 12, // suppress notifications
+          allowed_mentions: noMentions,
+          nonce,
+          enforce_nonce: true,
+        },
         this.env.DISCORD_BOT_TOKEN,
       );
-      const found = recent?.find((message) => message.nonce === nonce);
-      if (found)
+      if (found?.id)
         this.ctx.storage.sql.exec(
           "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
           found.id,
