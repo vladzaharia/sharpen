@@ -482,6 +482,8 @@ function WorkspaceScope() {
   const operator = needOwn
     ? own.data?.operator === true
     : servers.some((item) => item.id === guild);
+  // A manager who holds no Sharpener role still opens Settings.
+  const settingsOpen = operator || (needOwn && own.data?.settings === true);
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
@@ -532,6 +534,7 @@ function WorkspaceScope() {
     !gameday &&
     !pathname.startsWith("/teams/") &&
     !teamGames(pathname) &&
+    !(settingsOpen && pathname === "/settings") &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
     return <OwnProfileRedirect guild={guild} />;
@@ -561,7 +564,8 @@ function WorkspaceScope() {
         servers={available}
         viewer={own.data?.profile}
       >
-        {pageOpen(pathname, operator) ? (
+        {pageOpen(pathname, operator) ||
+        (settingsOpen && pathname === "/settings") ? (
           <Outlet />
         ) : (
           <Suspense fallback={<Pending />}>
@@ -724,7 +728,10 @@ function DashboardShell({
     retry: false,
   });
   // The menu and Settings read the same modules from the same endpoint.
-  const modules = useQuery({ ...settingsQuery(guild), enabled: operator });
+  const modules = useQuery({
+    ...settingsQuery(guild),
+    enabled: operator && !server?.scheduler,
+  });
   // A Captain or Alternate who is not an operator reaches their pages from the header; the server's rank decides.
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
@@ -783,7 +790,7 @@ function DashboardShell({
   const brand = (
     <Link
       className="brand"
-      to={operator ? "/dashboard" : "/profile"}
+      to={operator ? "/" : "/profile"}
       search={scopedSearch(search, guild)}
     >
       <img src="/icon.svg" width="30" height="30" alt="" />{" "}
@@ -1011,7 +1018,7 @@ function DashboardShell({
         <header className="utility">
           <Link
             className="utility-brand"
-            to="/dashboard"
+            to="/"
             search={scopedSearch(search, guild)}
           >
             <img src="/icon.svg" width="28" height="28" alt="" />

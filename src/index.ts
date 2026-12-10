@@ -442,6 +442,7 @@ async function route(
       );
     const guildId = auth.guildId;
     const workshop = env.WORKSHOPS.getByName(guildId);
+    await workshop.ensureBootstrapped(guildId);
     const access = await workshop.access(auth.actor);
     const operator = access === "operator";
     const operatorRequired = async () => {
@@ -456,7 +457,12 @@ async function route(
     const settingsRoute = url.pathname === "/api/settings";
     if (settingsRoute) {
       const tiers = await workshop.accessTiers(auth.actor);
-      if (!tiers.manager && !tiers.sharpener) return operatorRequired();
+      // Still a member: their server list stays.
+      if (!tiers.manager && !tiers.sharpener)
+        return Response.json(
+          { error: "Operator access required." },
+          { status: 403 },
+        );
     }
     // Members who may create sessions may post the schedule action (mutate applies that gate);
     // holders of a configured organizer role also get the schedule form's data.
@@ -505,7 +511,7 @@ async function route(
       });
     }
     if (request.method === "GET" && settingsRoute) {
-      const [view, channels, roles] = await Promise.all([
+      const [view, channels] = await Promise.all([
         workshop.settingsRead(auth.actor, guildId),
         discordRequest<{ id: string; name: string; type: number }[]>(
           "GET",
@@ -513,20 +519,25 @@ async function route(
           undefined,
           env.DISCORD_BOT_TOKEN,
         ),
-        discordRequest<{ id: string; name: string; managed: boolean }[]>(
-          "GET",
-          `/guilds/${guildId}/roles`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
       ]);
+      const channelList =
+        channels
+          ?.filter((c) => c.type === 0 || c.type === 5)
+          .map((c) => ({ id: c.id, name: c.name })) ?? [];
+      // Roles are for the manager's sections; a sharpener's Posts need channels only.
+      if (view.scope !== "manager")
+        return Response.json({
+          ...view,
+          csrf: auth.csrf,
+          channels: channelList,
+        });
+      const roles = await discordRequest<
+        { id: string; name: string; managed: boolean }[]
+      >("GET", `/guilds/${guildId}/roles`, undefined, env.DISCORD_BOT_TOKEN);
       return Response.json({
         ...view,
         csrf: auth.csrf,
-        channels:
-          channels
-            ?.filter((c) => c.type === 0 || c.type === 5)
-            .map((c) => ({ id: c.id, name: c.name })) ?? [],
+        channels: channelList,
         roles:
           roles
             ?.filter((r) => !r.managed && r.id !== guildId)

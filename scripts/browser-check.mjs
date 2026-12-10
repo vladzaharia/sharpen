@@ -515,8 +515,8 @@ try {
     await sharpeningOn.waitFor();
     await modulesShot(
       "sharpening-off",
-      ["Overview", "People", ...teamLinks],
-      sharpeningLinks,
+      ["People", ...teamLinks],
+      ["Overview", ...sharpeningLinks],
     );
     // The Sharpening sections of Settings follow the module, as on Discord.
     for (const title of [
@@ -535,8 +535,8 @@ try {
     await flip("off", "Team management");
     await modulesShot(
       "both-off",
-      ["Overview"],
-      ["People", ...sharpeningLinks, ...teamLinks],
+      [],
+      ["Overview", "People", ...sharpeningLinks, ...teamLinks],
     );
     assert.equal((await flip("on", "Team management")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);

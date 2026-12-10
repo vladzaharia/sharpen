@@ -1,4 +1,4 @@
-import { runInDurableObject, SELF } from "cloudflare:test";
+import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
 import { MODULE_IDS, moduleOn } from "../src/core/module-registry";
@@ -216,5 +216,150 @@ describe("POST /api/settings", () => {
         }),
       ),
     ).toBe("Only a server administrator can change this.");
+  });
+});
+
+describe("settings across servers and deliveries", () => {
+  const other = "100000000000000777";
+  // A member of A only, unless `both`: Discord answers B's member lookup with 404.
+  function memberOf(roles: string[], both = false) {
+    who = nextId();
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/users/@me/guilds"))
+        return Response.json([{ id: guildId, name: "First team" }]);
+      if (url.endsWith(`/guilds/${other}/members/${who}`))
+        return both
+          ? Response.json({ roles, user: { username: "Someone" } })
+          : new Response("{}", { status: 404 });
+      if (url.endsWith(`/members/${who}`))
+        return Response.json({ roles, user: { username: "Someone" } });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "everyone", permissions: "0" },
+          { id: adminRole, name: "Admins", permissions: "32" },
+        ]);
+      if (/\/guilds\/\d+$/.test(url))
+        return Response.json({ owner_id: "100000000000000099" });
+      if (url.endsWith("/channels"))
+        return Response.json([{ id: channelId, name: "team", type: 0 }]);
+      throw new Error("Unexpected network request");
+    });
+  }
+  const read = async (headers: Record<string, string> = {}, query = "") =>
+    SELF.fetch(`https://sharpen.example/api/settings${query}`, {
+      headers: { Cookie: await cookie(), ...headers },
+    });
+
+  it("reads the server from the session, never from ?guild=, and refuses another server", async () => {
+    await configure();
+    await switchModule(admin, "team", false);
+    memberOf([adminRole]);
+    expect((await read({ "X-Sharpen-Guild": other })).status).toBe(403);
+    expect(
+      (
+        await SELF.fetch("https://sharpen.example/api/settings", {
+          method: "POST",
+          headers: {
+            Cookie: await cookie(),
+            "X-Sharpen-Guild": other,
+            Origin: "https://sharpen.example",
+            "X-CSRF-Token": csrf,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requestId: crypto.randomUUID(),
+            action: "module-state",
+            module: "team",
+            on: true,
+          }),
+        })
+      ).status,
+    ).toBe(403);
+    const own = await read({}, `?guild=${other}`);
+    expect(own.status).toBe(200);
+    const body = (await own.json()) as {
+      enabledModules: string[];
+      equipment: { id: string };
+    };
+    expect(body.enabledModules).not.toContain("team");
+    expect(body.equipment.id).toBe(`private:${guildId}`);
+    await switchModule(admin, "team", true);
+  });
+
+  it("keeps a module on when an earlier switch is delivered again", async () => {
+    const first = crypto.randomUUID();
+    await switchModule(admin, "team", false, first);
+    await switchModule(admin, "team", true);
+    await switchModule(admin, "team", false, first);
+    expect(
+      (await workshop().settingsRead(admin, guildId)).enabledModules,
+    ).toContain("team");
+  });
+
+  it("names a fresh server's own pool on its first read, and remembers the server", async () => {
+    memberOf([adminRole], true);
+    const response = await read({ "X-Sharpen-Guild": other });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { equipment: { id: string } };
+    expect(body.equipment.id).toBe(`private:${other}`);
+    await runInDurableObject(
+      env.WORKSHOPS.getByName(other),
+      async (_, state) => {
+        expect(state.storage.kv.get("guild-id")).toBe(other);
+      },
+    );
+    expect(
+      outbound.mock.calls.filter(([input]) =>
+        String(input).includes("/equipment"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("gives a sharpener the Posts subset only", async () => {
+    await configure();
+    memberOf([sharpenerRole]);
+    const response = await read();
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(
+      [
+        "actor",
+        "channels",
+        "csrf",
+        "enabledModules",
+        "panels",
+        "scope",
+        "settings",
+      ].sort(),
+    );
+    expect(body.scope).toBe("posts");
+    expect(Object.keys(body.settings as object).sort()).toEqual(
+      ["announcementChannelId", "announcementDaysBefore", "timeZone"].sort(),
+    );
+    expect(body.actor).toMatchObject({
+      manager: false,
+      canSwitchModules: false,
+    });
+  });
+
+  it("does not sync equipment before a module switch", async () => {
+    await runInDurableObject(workshop(), async (instance) => {
+      let synced = 0;
+      const sync = (instance as unknown as { syncEquipment: () => unknown })
+        .syncEquipment;
+      (instance as unknown as { syncEquipment: () => unknown }).syncEquipment =
+        () => {
+          synced++;
+          return sync.call(instance);
+        };
+      await instance.submitSettings(admin, guildId, {
+        requestId: crypto.randomUUID(),
+        action: "module-state",
+        module: "stick-puck",
+        on: true,
+      });
+      expect(synced).toBe(0);
+    });
   });
 });

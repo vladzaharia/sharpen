@@ -112,6 +112,7 @@ export function operatorGroups({
   ];
   // With Teams off, People still serves Sharpening and keeps its place there.
   const sharpeningItems: NavItem[] = [
+    overview,
     scan,
     sessions,
     hollows,
@@ -119,7 +120,7 @@ export function operatorGroups({
     labels,
     ...(state.on ? [] : [people]),
   ];
-  const groups: NavGroup[] = [{ module: "server", items: [overview] }];
+  const groups: NavGroup[] = [];
   if (state.on)
     groups.push({
       module: "team",
@@ -137,6 +138,8 @@ export function operatorGroups({
 }
 
 /** Where `/` lands while Sharpening is off: the first module that is on and has a page, else Settings. */
-export const MODULE_HOME: Partial<Record<string, string>> = {
+export const MODULE_HOME: Partial<
+  Record<import("../src/core/module-registry").ModuleId, NavItem["to"]>
+> = {
   team: games.to,
 };

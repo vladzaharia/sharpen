@@ -28,22 +28,26 @@ const overview = createRoute({
 const dashboard = createRoute({
   getParentRoute: () => root,
   path: "/dashboard",
-  component: lazyRouteComponent(() => import("./operations"), "Overview"),
+  component: gated(
+    lazyRouteComponent(() => import("./operations"), "Overview"),
+  ),
 });
 const sessions = createRoute({
   getParentRoute: () => root,
   path: "/sessions",
-  component: lazyRouteComponent(() => import("./operations"), "Sessions"),
+  component: gated(
+    lazyRouteComponent(() => import("./operations"), "Sessions"),
+  ),
 });
 const hollows = createRoute({
   getParentRoute: () => root,
   path: "/hollows",
-  component: lazyRouteComponent(() => import("./equipment"), "Hollows"),
+  component: gated(lazyRouteComponent(() => import("./equipment"), "Hollows")),
 });
 const requests = createRoute({
   getParentRoute: () => root,
   path: "/requests",
-  component: lazyRouteComponent(() => import("./equipment"), "Requests"),
+  component: gated(lazyRouteComponent(() => import("./equipment"), "Requests")),
 });
 const settings = createRoute({
   getParentRoute: () => root,

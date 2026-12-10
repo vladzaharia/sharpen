@@ -16,6 +16,7 @@ import {
   installUrl,
 } from "./channel-permissions";
 import { CA_ONLY } from "./copy";
+import { moduleOn } from "./core/module-registry";
 import {
   type LogoPorts,
   removeUploadedLogo,
@@ -450,15 +451,21 @@ export async function profileRoute(
         url.searchParams.get("code") || undefined,
         guildId,
       );
+      // Sharpening's sections leave the profile while it is off (settings design 2.3).
+      const modules = await workshop.profileModules(auth.actor);
+      const sharpening = moduleOn(modules, "sharpening");
       return Response.json({
         timeZone: await workshop.timeZone(),
         profile: operator ? profile : { ...profile, codes: [] },
-        events: operator
-          ? await workshop.sharpeningSessions(auth.actor, profile.discord_id)
-          : undefined,
-        equipment: operator
-          ? await workshop.equipmentDescriptor(auth.actor, guildId)
-          : undefined,
+        events:
+          operator && sharpening
+            ? await workshop.sharpeningSessions(auth.actor, profile.discord_id)
+            : undefined,
+        equipment:
+          operator && sharpening
+            ? await workshop.equipmentDescriptor(auth.actor, guildId)
+            : undefined,
+        ...modules,
         teams: operator
           ? await workshop.teams(auth.actor)
           : await workshop.profileTeams(),

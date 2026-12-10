@@ -1,4 +1,4 @@
-import { ChevronDown, Power } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import {
   counted,
@@ -7,7 +7,7 @@ import {
   TEAMS_UNAVAILABLE_NOTICE,
 } from "../src/copy";
 import { MODULES, type ModuleId, moduleOn } from "../src/core/module-registry";
-import type { Choice, SettingsData } from "./client";
+import type { Choice, ManagerSettings, SettingsData } from "./client";
 import {
   Button,
   ConfirmDialog,
@@ -21,7 +21,7 @@ import { useWrite } from "./use-write";
 import { useWorkspace } from "./workspace";
 
 /** The module switches, in registry order: Turn on and Turn off, for server administrators (settings design 2.1). */
-export function ModuleSwitches({ data }: { data: SettingsData }) {
+export function ModuleSwitches({ data }: { data: ManagerSettings }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "settings");
   const [open, setOpen] = useState<ModuleId | null>(null);
@@ -67,7 +67,6 @@ export function ModuleSwitches({ data }: { data: SettingsData }) {
                   setOpen(module.id);
                 }}
               >
-                <Power size={17} aria-hidden="true" />
                 {moduleIsOn ? "Turn off" : "Turn on"}
               </Button>
             </div>
@@ -76,7 +75,7 @@ export function ModuleSwitches({ data }: { data: SettingsData }) {
       </div>
       {switching && (
         <ConfirmDialog
-          title={`Turn ${on ? "off" : "on"} ${switching.name.toLowerCase()}?`}
+          title={`Turn ${on ? "off" : "on"} ${switching.name}?`}
           tone={on ? "danger" : undefined}
           confirm={on ? "Turn off" : "Turn on"}
           busy={write.isPending}
@@ -247,7 +246,7 @@ export function AccessPanel({
   locked,
   error,
 }: {
-  data: SettingsData;
+  data: ManagerSettings;
   /** The Sharpener and Organizer roles show only while Sharpening is on. */
   sharpening: boolean;
   locked: boolean;
