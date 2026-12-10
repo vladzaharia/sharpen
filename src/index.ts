@@ -750,6 +750,7 @@ async function route(
       return Response.json(
         await env.WORKSHOPS.getByName(interaction.guild_id).deferEquipment(
           interaction,
+          url.origin,
         ),
       );
     return Response.json(
