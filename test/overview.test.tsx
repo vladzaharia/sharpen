@@ -71,7 +71,12 @@ const render = (
   extra = none,
 ) =>
   renderToStaticMarkup(
-    <OverviewDay data={data} team={team} scope={{}} extra={extra} />,
+    <OverviewDay
+      data={data}
+      team={team}
+      scope={{ guild: undefined }}
+      extra={extra}
+    />,
   );
 
 describe("clock", () => {
