@@ -202,7 +202,7 @@ export const isUnofficial = (game: Pick<ResultGame, "result_source">) =>
 export function scoreWords(
   game: Scored,
   bold = false,
-): { text: string; unofficial: boolean } | null {
+): { text: string; outcome: string; unofficial: boolean } | null {
   const { goals_for: gf, goals_against: ga } = game;
   if (gf === null || ga === null) return null;
   const score = bold ? `**${gf}–${ga}**` : `${gf}–${ga}`;
@@ -218,6 +218,10 @@ export function scoreWords(
       : (DECIDED_IN_WORDS[game.decided_in ?? ""] ?? "");
   return {
     text: [word, score, where].filter(Boolean).join(" "),
+    // What the digits do not say: Won, Lost or Tied, and a forfeit.
+    outcome: [word, game.status === "forfeit" ? BY_FORFEIT : ""]
+      .filter(Boolean)
+      .join(" "),
     unofficial: isUnofficial(game),
   };
 }

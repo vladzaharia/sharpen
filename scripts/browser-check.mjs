@@ -739,8 +739,6 @@ try {
         "Continue with Discord",
         "Home base",
         "Dashboard",
-        "Privacy",
-        "Terms",
       ]);
       assert.equal(
         await links.nth(0).getAttribute("href"),
@@ -771,18 +769,18 @@ try {
     }
     await page.goto(`${origin}/signin`);
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
-    // Focus order: primary, Home base, Dashboard, Privacy, Terms.
+    // Focus order: header lockup, primary, Home base, Dashboard, footer lockup.
     const order = [];
     for (let index = 0; index < 5; index += 1) {
       await page.keyboard.press("Tab");
       order.push(await page.evaluate(() => document.activeElement.textContent));
     }
     assert.deepEqual(order, [
+      "Sharpen",
       "Continue with Discord",
       "Home base",
       "Dashboard",
-      "Privacy",
-      "Terms",
+      "Sharpen",
     ]);
     for (const [entry, target] of [
       ["Continue with Discord", "%2Fprofile"],
@@ -818,7 +816,7 @@ try {
           .getAttribute("href"),
         `/auth/discord?next=${encodeURIComponent(`${target}?guild=${server}`)}`,
       );
-    assert.equal(await page.locator("main img").count(), 1);
+    assert.equal(await page.locator("main img").count(), 0);
     assert.ok(!requests.some((url) => url.includes("guild-icons")));
     assert.ok(
       await page.evaluate(
@@ -935,8 +933,6 @@ try {
       "Try again",
       "Home base",
       "Dashboard",
-      "Privacy",
-      "Terms",
     ]);
     await page.screenshot({ path: `${output}/phone-auth-cancelled.png` });
     for (const width of [820, 1440]) {

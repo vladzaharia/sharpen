@@ -1,6 +1,5 @@
 import { Check, Clock, Minus, X } from "lucide-react";
 import type { ComponentType } from "react";
-import "./css/core.css";
 
 export type JerseySize = 24 | 32 | 40 | 44 | 48 | 92;
 export type JerseyVariant = "default" | "me" | "gap";

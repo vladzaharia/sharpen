@@ -98,6 +98,7 @@ export const FIELD_LABELS = {
   autoRollover: "Start next season automatically",
   messages: "Messages",
   area: "Area",
+  follow: "Rinks",
   channelId: "Stick and Puck channel",
   dropInChannelId: "Drop in channel",
   groups: "Also post",
@@ -488,6 +489,7 @@ export const goalieList = (mentions: string, count: number) =>
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
 export const NO_AREA_NO_POSTS = "Nothing posts without an area";
+export const NO_RINKS_NO_POSTS = "No rinks chosen, so nothing posts";
 export const kindPosts = (
   kind: string,
   day: string,

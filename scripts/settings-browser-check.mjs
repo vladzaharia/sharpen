@@ -22,6 +22,7 @@ registerHooks({
 });
 const { SECTIONS } = await import("../src/core/sections.ts");
 const { SETTINGS_STALE } = await import("../src/copy.ts");
+const { SEATTLE } = await import("../src/stick-puck/packs/index.ts");
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -41,6 +42,17 @@ const CHANNELS = [
   { id: "100000000000000003", name: "team-games" },
   { id: "100000000000000004", name: "rink-alerts" },
   { id: "100000000000000005", name: "captains" },
+];
+const SEATTLE_RINKS = SEATTLE.rinks.map((r) => [`rink:${r.id}`, r.name]);
+/** A larger area: regions with their rinks beneath, and one rink of no region. */
+const HARBOR_RINKS = [
+  ["region:north", "North shore"],
+  ["rink:h1", "Harbor Ice 1", "region:north"],
+  ["rink:h2", "Harbor Ice 2", "region:north"],
+  ["region:east", "East side"],
+  ["rink:h3", "Harbor Ice 3", "region:east"],
+  ["rink:h4", "Harbor Ice 4", "region:east"],
+  ["rink:h5", "Harbor Ice 5"],
 ];
 const MODULES = ["team", "sharpening", "stick-puck"];
 
@@ -98,6 +110,11 @@ try {
             ["drop-in:youth", "Drop in · Youth"],
             ["drop-in:named:mh's chill", "Drop in · MH's Chill"],
           ].map(([value, label]) => ({ value, label })),
+          follow: SEATTLE_RINKS.map(([value]) => value),
+          followChoices: SEATTLE_RINKS.map(([value, label]) => ({
+            value,
+            label,
+          })),
           postDay: 4,
           postHour: 18,
           receives: [
@@ -108,6 +125,18 @@ try {
         },
         teams: { maxSkaters: 12, maxGoalies: 2, dutiesOn: ["beer", "pucks"] },
       };
+      if (options.grouped) {
+        const ice = own["ice-times"];
+        ice.area = "harbor";
+        ice.groups = [];
+        ice.groupChoices = [];
+        ice.follow = ["region:north", "rink:h5"];
+        ice.followChoices = HARBOR_RINKS.map(([value, label, parent]) => ({
+          value,
+          label,
+          ...(parent ? { parent } : {}),
+        }));
+      }
       const enabled = [...modules];
       const writes = [];
       const behaviour = { fail: false, stale: null, delay: 0 };
@@ -581,6 +610,78 @@ try {
       assert.equal(saved.values.area, "");
       assert.equal("groups" in saved.values, false);
       await page.getByText("Ice times saved.").waitFor();
+    });
+
+    // Rinks: all are followed and one is unticked, saved and kept; a grouped area ticks a region with its rinks beneath.
+    await scenario("rinks", {}, async (t) => {
+      const { page, save, panel, open, pick, written, shot, layout } = t;
+      await open("/ice-times");
+      const ice = panel();
+      await ice.waitFor();
+      const kraken = ice.getByLabel(SEATTLE.rinks[0].name, { exact: true });
+      assert.equal(await kraken.isChecked(), true);
+      await shot("rinks-all");
+      await kraken.uncheck();
+      let saved = await written(() => save.click());
+      assert.equal(saved.section, "ice-times");
+      assert.deepEqual(
+        saved.values.follow,
+        SEATTLE_RINKS.slice(1).map(([value]) => value),
+      );
+      await page.getByText("Ice times saved.").waitFor();
+      await page.reload();
+      await ice.waitFor();
+      assert.equal(await kraken.isChecked(), false);
+      assert.equal(
+        await ice
+          .getByLabel(SEATTLE.rinks[1].name, { exact: true })
+          .isChecked(),
+        true,
+      );
+      await shot("rinks-one-off");
+      await layout("rinks");
+      // A changed, unsaved area hides the old area's rinks and sends none.
+      await pick(ice, "Area", "None");
+      assert.equal(await ice.getByLabel(SEATTLE.rinks[1].name).count(), 0);
+      saved = await written(() => save.click());
+      assert.equal("follow" in saved.values, false);
+    });
+    await scenario("rinks-grouped", { grouped: true }, async (t) => {
+      const { page, save, panel, open, written, shot, layout } = t;
+      await open("/ice-times");
+      const ice = panel();
+      await ice.waitFor();
+      const region = ice.getByLabel("North shore", { exact: true });
+      assert.equal(await region.isChecked(), true);
+      const under = ice.getByLabel("Harbor Ice 1", { exact: true });
+      assert.equal(await under.isChecked(), true);
+      assert.equal(await under.isDisabled(), true);
+      assert.equal(
+        await ice.getByLabel("East side", { exact: true }).isChecked(),
+        false,
+      );
+      await shot("rinks-grouped");
+      await layout("rinks grouped");
+      await ice.getByLabel("East side", { exact: true }).check();
+      await ice.getByLabel("Harbor Ice 5", { exact: true }).uncheck();
+      await shot("rinks-grouped-edited");
+      const saved = await written(() => save.click());
+      assert.deepEqual(saved.values.follow, ["region:north", "region:east"]);
+      await page.getByText("Ice times saved.").waitFor();
+      await page.reload();
+      await ice.waitFor();
+      assert.equal(await region.isChecked(), true);
+      assert.equal(
+        await ice.getByLabel("East side", { exact: true }).isChecked(),
+        true,
+      );
+      const east = ice.getByLabel("Harbor Ice 3", { exact: true });
+      assert.equal(await east.isChecked(), true);
+      assert.equal(await east.isDisabled(), true);
+      assert.equal(
+        await ice.getByLabel("Harbor Ice 5", { exact: true }).isChecked(),
+        false,
+      );
     });
 
     // A failed save shows the shared failure and keeps what was typed.

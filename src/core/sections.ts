@@ -348,6 +348,9 @@ export const SECTIONS: readonly SectionDescriptor[] = [
         }),
       ),
       ownField(
+        f("follow", "ice-times", "choices", "admin", { checkedBy: "store" }),
+      ),
+      ownField(
         slotField("channelId", "ice-times", "channel", "stick-puck.schedule", {
           optional: true,
         }),

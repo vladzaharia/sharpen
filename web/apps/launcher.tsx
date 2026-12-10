@@ -74,9 +74,9 @@ export function Launcher() {
       const server = app.servers.find((item) => item.guildId === guild);
       return server ? [{ app, server }] : [];
     }) ?? [];
-  const dashboard = list?.dashboard.includes(guild ?? "")
+  const dashboard = list?.dashboard?.includes(guild ?? "")
     ? guild
-    : list?.dashboard[0];
+    : list?.dashboard?.[0];
   const scoped = guild ? { guild } : {};
 
   return (

@@ -40,6 +40,36 @@ describe("settings field renderers", () => {
     expect(day?.toValue?.("", {} as never)).toBeNull();
   });
 
+  it("draws a choice under a ticked parent as ticked and disabled, and leaves it out of what it sends", () => {
+    const options = [
+      { value: "region:a", label: "Region A" },
+      { value: "rink:1", label: "Rink 1", parent: "region:a" },
+      { value: "region:b", label: "Region B" },
+      { value: "rink:2", label: "Rink 2", parent: "region:b" },
+    ];
+    const sent: unknown[] = [];
+    const tree = createElement(
+      rendererOf({ kind: "choices" })?.Control as never,
+      {
+        field: { id: "follow", kind: "choices" },
+        label: "Rinks",
+        draft: ["region:a"],
+        onChange: (next: unknown) => sent.push(next),
+        options,
+      },
+    );
+    const html = renderToStaticMarkup(tree);
+    const box = (value: string) =>
+      html.match(new RegExp(`<input[^>]*value="${value}"[^>]*>`))?.[0] ?? "";
+    expect(box("region:a")).toContain("checked");
+    expect(box("rink:1")).toContain("checked");
+    expect(box("rink:1")).toContain("disabled");
+    expect(box("rink:2")).not.toContain("checked");
+    expect(box("rink:2")).not.toContain("disabled");
+    expect(html).toContain("check-row-nested");
+    expect(sent).toEqual([]);
+  });
+
   it("labels a fixed list of choices from the field's names, and an own list from its own labels", () => {
     const control = (
       field: Partial<SectionField>,
