@@ -9,6 +9,7 @@ import siteHashes from "../web/generated/site-csp.json";
 import privacy from "../web/privacy.html?raw";
 import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
+import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { appsEntry, listApps } from "./apps";
 import {
   accessPage,
@@ -330,6 +331,8 @@ async function route(
     const next = signInDestination(url.searchParams);
     return signInPage(next, await signedServer(env, next));
   }
+  const installResponse = await appInstallRoute(request, env);
+  if (installResponse) return installResponse;
   if (request.method === "GET" && dashboardPage(url.pathname))
     return env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   if (request.method === "GET" && url.pathname === "/access.css")
@@ -1030,8 +1033,9 @@ export default {
     clearPlantedSession(secured.headers, request);
     const immutable =
       response.ok &&
-      response.headers.get("Cache-Control") ===
-        "public, max-age=31536000, immutable";
+      ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
+        response.headers.get("Cache-Control") ?? "",
+      );
     for (const [name, value] of Object.entries(security))
       if (
         !(immutable && name === "Cache-Control") &&
