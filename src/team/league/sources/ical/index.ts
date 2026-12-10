@@ -1,3 +1,13 @@
+// Before this source is registered (L10b), all of this must be true (review of L10a):
+// 1. link.zone is applied (#93, jobs.ts drops it when a batch exists): only on the first fetch, while the zone is
+//    the untouched default, so a later X-WR-TIMEZONE never overrides an admin. That first fetch parses with the
+//    feed's zone (or re-parses) before applying, or the first batch is written in Los Angeles time and moves on
+//    the next sync. A later zone edit re-derives the stored wall clocks or forces a full re-apply.
+// 2. L03a has landed: leagueInstant reads LEAGUE_ZONE (sync.ts), so any other link zone stores wrong instants.
+// 3. The link supplies the team's name (parse gets teamName; without it "at" summaries are never games and the
+//    batch names the team by its ref), and a game whose side is unknown is handled by every reader of games.home.
+// 4. `ical` joins the descriptor and registry so icalSource types as LeagueSource without the Omit wrapper.
+// 5. Fetch rules 5.4 (SSRF, redirects, content type) and the secret storage exist. None is in L10a.
 import type { LeagueSource } from "../../source";
 import { sha256Hex } from "../../util";
 import { calendarBatch } from "./parse";
@@ -64,10 +74,12 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
     };
   },
   parse({ payload }, response, { link }) {
+    // The link carries no team name yet (L10b); the clock is the fetch time, not read here.
     const { batch, zone } = calendarBatch(response.body, {
       zone: link.zone,
       leagueTeamRef: payload.leagueTeamRef,
       seasonRef: CAL_SEASON,
+      now: response.fetchedAt,
     });
     return { batch, ...(zone ? { link: { zone } } : {}) };
   },

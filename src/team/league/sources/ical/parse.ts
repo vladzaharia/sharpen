@@ -14,7 +14,7 @@ export const ICAL_CAPS = {
   chars: 512 * 1024,
   /** VEVENTs kept; later ones are counted, not stored. */
   events: 2000,
-  /** One unfolded line; a longer line is cut and its event is dropped. */
+  /** One unfolded line; a longer line is cut. A cut UID or DTSTART drops its event; a cut SUMMARY or LOCATION keeps its first part; any other line is ignored. */
   line: 4096,
   /** One text value kept (SUMMARY, LOCATION). */
   text: 256,
@@ -37,6 +37,10 @@ export type IcalSkips = {
   overCap: number;
   /** Older revisions of an event, replaced by a higher SEQUENCE; not a loss. */
   superseded: number;
+  /** A summary that is not a game ("Practice at Main Rink"); not a loss. */
+  notGame: number;
+  /** Starts too far from now; not a loss. */
+  outOfWindow: number;
 };
 
 type Start =
@@ -89,6 +93,8 @@ const noSkips = (): IcalSkips => ({
   malformed: 0,
   overCap: 0,
   superseded: 0,
+  notGame: 0,
+  outOfWindow: 0,
 });
 
 /** The valid IANA zone name, or null. */
@@ -113,7 +119,13 @@ function unescapeText(raw: string): string {
       i++;
     } else out += c;
   }
-  return out.replace(/\s+/g, " ").trim();
+  // Controls (NUL, BEL, ESC and the rest of C0 and C1) never reach a card.
+  let clean = "";
+  for (const c of out.replace(/\s+/g, " ")) {
+    const code = c.charCodeAt(0);
+    if (code > 0x1f && (code < 0x7f || code > 0x9f)) clean += c;
+  }
+  return clean.trim();
 }
 
 type Line = { name: string; params: Map<string, string>; value: string };
@@ -185,25 +197,30 @@ function dateTime(line: Line): Start | null {
  * Reads a feed. Counted skips cover events; `calendar` is false and `refused` is set for text that is not a
  * calendar or is over the character cap, before any line is read.
  */
-export function parseCalendar(text: unknown): IcalFeed {
+export function parseCalendar(input: unknown): IcalFeed {
   const feed: IcalFeed = {
     calendar: false,
     events: [],
     skips: noSkips(),
     closed: false,
   };
-  if (typeof text !== "string" || text.trim() === "") {
+  if (typeof input !== "string" || input.trim() === "") {
     feed.refused = "empty";
     return feed;
   }
-  if (text.length > ICAL_CAPS.chars) {
+  if (input.length > ICAL_CAPS.chars) {
     feed.refused = "too large";
     return feed;
   }
 
+  // Lines end in CRLF or LF; a feed with CR alone (old Mac exports) is read too.
+  const text = input.includes("\n") ? input : input.split("\r").join("\n");
+
   const stack: string[] = [];
   let event: IcalEvent | null = null;
   let eventBad = false;
+  /** The last line read was cut at the line cap. */
+  let wasCut = false;
   let sawCalendar = false;
   let pos = text.charCodeAt(0) === 0xfeff ? 1 : 0;
 
@@ -228,10 +245,8 @@ export function parseCalendar(text: unknown): IcalFeed {
         }
         pos = e + 1;
       }
-      if (cut) {
-        eventBad = true;
-        line = line.slice(0, ICAL_CAPS.line);
-      }
+      wasCut = cut;
+      if (cut) line = line.slice(0, ICAL_CAPS.line);
       return line;
     }
     return null;
@@ -239,13 +254,26 @@ export function parseCalendar(text: unknown): IcalFeed {
 
   for (let raw = next(); raw !== null; raw = next()) {
     const line = splitLine(raw);
+    // A cut line matters only when the parser reads its property: UID and DTSTART make the event unusable.
+    if (
+      wasCut &&
+      event &&
+      line &&
+      (line.name === "UID" || line.name === "DTSTART")
+    )
+      eventBad = true;
+    // A cut line with no property name inside the cap is junk: nothing to read, nothing lost.
+    if (wasCut && !line && sawCalendar) continue;
     if (!line) {
       if (event) eventBad = true;
       if (!sawCalendar) return { ...feed, refused: "not a calendar" };
       continue;
     }
     if (!sawCalendar) {
-      if (line.name === "BEGIN" && line.value.toUpperCase() === "VCALENDAR") {
+      if (
+        line.name === "BEGIN" &&
+        line.value.trim().toUpperCase() === "VCALENDAR"
+      ) {
         sawCalendar = true;
         feed.calendar = true;
         stack.push("VCALENDAR");
@@ -368,37 +396,54 @@ export function gameRefOf(uid: string): string {
   return out;
 }
 
-const AWAY_MARKERS = new Set(["@", "at"]);
+/** A name compared the way people write it: case and surrounding spaces ignored. */
+const same = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** The opponent and side in a SUMMARY: the text after "vs", "@" or "at" ("@" and "at" are away); the whole summary otherwise, side unknown. */
-export function opponentOf(summary: string): {
-  opponent: string;
-  home: boolean | null;
-} {
-  const words = summary.split(" ");
-  for (let i = 0; i < words.length; i++) {
+/**
+ * The opponent and side of a game summary: "A vs B", "A vs. B", "A v B" or "A @ B" (A is the team, home on
+ * a vs and away on an @), or "A at B", which counts only when one side is the team's name. When the team's name is
+ * the right side the sides swap. Null when the summary is not one of these: it is not a game.
+ */
+export function opponentOf(
+  summary: string,
+  teamName: string,
+): { opponent: string; home: boolean } | null {
+  const words = summary.split(" ").filter((w) => w !== "");
+  for (let i = 1; i < words.length - 1; i++) {
     const word = (words[i] as string).toLowerCase();
-    let rest = words.slice(i + 1);
-    let away = AWAY_MARKERS.has(word);
-    if (!away && word !== "vs" && word !== "vs.") {
-      // "@Hawks" written without a space.
-      if (word.length > 1 && word[0] === "@") {
-        rest = [(words[i] as string).slice(1), ...rest];
-        away = true;
-      } else continue;
-    }
-    const opponent = rest.join(" ").trim();
-    if (opponent) return { opponent, home: !away };
+    const vs = word === "vs" || word === "vs." || word === "v";
+    const at = word === "@" || word === "at";
+    if (!vs && !at) continue;
+    const left = words.slice(0, i).join(" ");
+    const right = words.slice(i + 1).join(" ");
+    const teamLeft = teamName !== "" && same(left, teamName);
+    const teamRight = teamName !== "" && same(right, teamName);
+    // " at " is also a word in practice names: it is a game only when a side is the team.
+    if (word === "at" && !teamLeft && !teamRight) continue;
+    // The visitor is on the left of an @ or "at", the host on the left of a vs.
+    const leftHome = vs;
+    if (teamRight) return { opponent: left, home: !leftHome };
+    return { opponent: right, home: leftHome };
   }
-  return { opponent: summary, home: null };
+  return null;
 }
 
 export type IcalCtx = {
   /** The link's zone: local dates and times are shown in it, and floating times are read in it. */
   zone: string;
   leagueTeamRef: string;
+  /** The team's own name from the link; "at" summaries are games only when a side matches it. */
+  teamName?: string;
   seasonRef: string;
+  /** Epoch milliseconds, handed in: the parser never reads the clock. */
+  now: number;
 };
+
+/** Events starting more than this before now, or this after it, are not read. */
+const WINDOW_BACK_DAYS = 2 * 365;
+const WINDOW_AHEAD_DAYS = 3 * 365;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** An event's start in the link zone, or why it cannot be placed. */
 function placed(
@@ -421,12 +466,14 @@ function placed(
   if (!own) return { skip: "unknownZone" };
   try {
     // A local time that happens twice or not at all in its zone throws.
-    return {
-      zdt: Temporal.ZonedDateTime.from(
-        { ...start.fields, timeZone: own },
-        { disambiguation: "reject" },
-      ).withTimeZone(zone),
-    };
+    const zdt = Temporal.ZonedDateTime.from(
+      { ...start.fields, timeZone: own },
+      { disambiguation: "reject" },
+    ).withTimeZone(zone);
+    // The engine's record holds a wall clock, not an offset. An instant that lands in the link zone's repeated
+    // hour (clocks going back) would read as two different games at one time, so it is skipped, not guessed.
+    zdt.toPlainDateTime().toZonedDateTime(zone, { disambiguation: "reject" });
+    return { zdt };
   } catch {
     return { skip: "ambiguousTime" };
   }
@@ -455,16 +502,26 @@ export function calendarBatch(
     return { batch, skips };
   }
   const zone = realZone(ctx.zone) ?? "America/Los_Angeles";
+  const teamName = ctx.teamName ?? "";
 
-  // One event per UID: the highest SEQUENCE, the later copy on a tie.
+  // One event per UID: the highest SEQUENCE, the later copy on a tie. Events skipped by design (repeating,
+  // all-day, not a game) are counted and never lost: they were not games this source can carry.
   const latest = new Map<string, IcalEvent>();
   for (const event of feed.events) {
-    if (!event.uid) {
-      skips.missingFields++;
-      continue;
-    }
     if (event.recurring) {
       skips.recurring++;
+      continue;
+    }
+    if (event.start && event.start !== "bad" && event.start.kind === "date") {
+      skips.allDay++;
+      continue;
+    }
+    if (!opponentOf(event.summary, teamName)) {
+      skips.notGame++;
+      continue;
+    }
+    if (!event.uid) {
+      skips.missingFields++;
       continue;
     }
     const kept = latest.get(event.uid);
@@ -472,6 +529,10 @@ export function calendarBatch(
     if (!kept || event.sequence >= kept.sequence) latest.set(event.uid, event);
   }
 
+  // The team's name in the batch: the link's, else its ref; the record needs one and an empty name would be stored.
+  const team = { ref: ctx.leagueTeamRef, name: teamName || ctx.leagueTeamRef };
+  const from = ctx.now - WINDOW_BACK_DAYS * DAY_MS;
+  const to = ctx.now + WINDOW_AHEAD_DAYS * DAY_MS;
   const games: LeagueGameRecord[] = [];
   for (const event of latest.values()) {
     if (!event.start || event.start === "bad") {
@@ -483,31 +544,31 @@ export function calendarBatch(
       skips[at.skip]++;
       continue;
     }
-    const { opponent, home } = opponentOf(event.summary);
-    if (!opponent) {
-      skips.missingFields++;
+    const when = at.zdt.epochMilliseconds;
+    if (when < from || when > to) {
+      skips.outOfWindow++;
       continue;
     }
-    const team = { ref: ctx.leagueTeamRef, name: "" };
-    const other = { name: opponent };
-    const away = home === false;
+    const found = opponentOf(event.summary, teamName);
+    if (!found) continue;
+    const other = { name: found.opponent };
     games.push({
       gameRef: gameRefOf(event.uid),
       seasonRef: ctx.seasonRef,
       localDate: at.zdt.toPlainDate().toString(),
       localTime: `${String(at.zdt.hour).padStart(2, "0")}:${String(at.zdt.minute).padStart(2, "0")}`,
       rink: event.location,
-      home: away ? other : team,
-      away: away ? team : other,
+      home: found.home ? team : other,
+      away: found.home ? other : team,
       status: event.status === "CANCELLED" ? "cancelled" : "scheduled",
-      ...(home === null ? { homeKnown: false as const } : {}),
     });
   }
   batch.games = games;
 
+  // Lost: events that might have been games and are not in the batch (damaged, unreadable, cut off). A lost
+  // event clears `complete`, so the engine counts no miss on a partial feed. Skipped by design is a warning only:
+  // clearing `complete` for it would fail every sync of a calendar that holds a picture day.
   const lost =
-    skips.recurring +
-    skips.allDay +
     skips.badTime +
     skips.ambiguousTime +
     skips.unknownZone +
@@ -519,6 +580,13 @@ export function calendarBatch(
   };
   note(skips.recurring, "repeating event", "repeating events", "skipped.");
   note(skips.allDay, "all-day event", "all-day events", "skipped.");
+  note(
+    skips.notGame,
+    "event that is not a game",
+    "events that are not games",
+    "skipped.",
+  );
+  note(skips.outOfWindow, "event", "events", "too far from today skipped.");
   note(skips.badTime, "event", "events", "with an unreadable time skipped.");
   note(
     skips.ambiguousTime,

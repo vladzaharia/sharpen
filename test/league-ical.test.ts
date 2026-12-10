@@ -25,7 +25,9 @@ import utc from "./fixtures/ical/utc.ics?raw";
 const ctx = {
   zone: "America/Los_Angeles",
   leagueTeamRef: "team",
+  teamName: "Pelicans",
   seasonRef: "cal",
+  now: Date.UTC(2030, 0, 1),
 };
 const batchOf = (text: string) => calendarBatch(text, ctx);
 const gamesOf = (text: string) => batchOf(text).batch.games ?? [];
@@ -37,8 +39,8 @@ const wrap = (body: string) =>
 describe("calendar parser: time forms", () => {
   it("reads UTC times in the link zone, with side and rink", () => {
     const { batch, skips } = batchOf(utc);
-    const [first, second, third, fourth] = batch.games ?? [];
-    expect(batch.games).toHaveLength(4);
+    const [first, second, third] = batch.games ?? [];
+    expect(batch.games).toHaveLength(3);
     expect(first).toMatchObject({
       localDate: "2030-01-14",
       localTime: "19:30",
@@ -56,14 +58,11 @@ describe("calendar parser: time forms", () => {
       home: { name: "Herons" },
     });
     expect(third?.away).toMatchObject({ ref: "team" });
-    // No marker: the whole summary is the opponent and the side is unknown.
-    expect(fourth).toMatchObject({
-      home: { ref: "team" },
-      away: { name: "Playoff semifinal" },
-      homeKnown: false,
-    });
+    // No marker: not a game, a warning that leaves the feed complete.
+    expect(skips.notGame).toBe(1);
+    expect(batch.warnings).toEqual(["1 event that is not a game skipped."]);
     expect(batch.coverage).toEqual({ season: "cal", complete: true });
-    expect(Object.values(skips).every((n) => n === 0)).toBe(true);
+    expect(skips.malformed + skips.badTime + skips.missingFields).toBe(0);
   });
 
   it("reads TZID times in their zone and skips unknown zones", () => {
@@ -94,7 +93,7 @@ describe("calendar parser: time forms", () => {
     const { batch, skips } = batchOf(allDay);
     expect(batch.games).toHaveLength(1);
     expect(skips.allDay).toBe(1);
-    expect(batch.coverage.complete).toBe(false);
+    expect(batch.coverage.complete).toBe(true);
   });
 
   it("rejects a gap and an overlap per event, keeping the rest", () => {
@@ -147,7 +146,7 @@ describe("calendar parser: events", () => {
     expect(batch.games).toHaveLength(1);
     expect(batch.games?.[0]?.gameRef).toBe(gameRefOf("rr-2@example.test"));
     expect(batch.warnings).toContain("2 repeating events skipped.");
-    expect(batch.coverage.complete).toBe(false);
+    expect(batch.coverage.complete).toBe(true);
   });
 
   it("game refs are 20 characters with no colon", () => {
@@ -157,23 +156,115 @@ describe("calendar parser: events", () => {
     expect(gameRefOf("b@example.test")).not.toBe(ref);
   });
 
-  it("finds the opponent by vs, @ and at", () => {
-    expect(opponentOf("Pelicans vs. Otters")).toEqual({
+  it("finds the opponent in each game form", () => {
+    const team = "Pelicans";
+    for (const form of ["vs", "vs.", "v", "VS"])
+      expect(opponentOf(`Pelicans ${form} Otters`, team)).toEqual({
+        opponent: "Otters",
+        home: true,
+      });
+    expect(opponentOf("Pelicans @ Otters", team)).toEqual({
+      opponent: "Otters",
+      home: false,
+    });
+    // The team's name decides the sides when it is on the right.
+    expect(opponentOf("Hawks @ Pelicans", team)).toEqual({
+      opponent: "Hawks",
+      home: true,
+    });
+    expect(opponentOf("Hawks vs Pelicans", team)).toEqual({
+      opponent: "Hawks",
+      home: false,
+    });
+    // " at " is a game only when a side is the team, case and spaces ignored.
+    expect(opponentOf("pelicans  AT Otters", team)).toEqual({
+      opponent: "Otters",
+      home: false,
+    });
+    expect(opponentOf("Otters at Pelicans", team)).toEqual({
       opponent: "Otters",
       home: true,
     });
-    expect(opponentOf("Pelicans @Otters")).toEqual({
-      opponent: "Otters",
-      home: false,
-    });
-    expect(opponentOf("Pelicans AT Otters")).toEqual({
-      opponent: "Otters",
-      home: false,
-    });
-    expect(opponentOf("Otters vs")).toEqual({
-      opponent: "Otters vs",
-      home: null,
-    });
+  });
+
+  it("does not take a summary that is not a game form", () => {
+    for (const summary of [
+      "Practice at Main Rink",
+      "Playoff semifinal",
+      "Otters vs",
+      "vs Otters",
+      "Pelicans @Otters",
+      "Skate at",
+      "",
+    ])
+      expect(opponentOf(summary, "Pelicans")).toBeNull();
+    expect(opponentOf("Practice at Main Rink", "")).toBeNull();
+  });
+
+  it("a feed of games, an all-day and a repeating event is complete", () => {
+    const text = wrap(
+      `${event(1)}${event(2)}${event(3)}BEGIN:VEVENT\nUID:d@example.test\nDTSTART;VALUE=DATE:20300120\nSUMMARY:Picture day\nEND:VEVENT\n${event(4, "RRULE:FREQ=WEEKLY\n")}`,
+    );
+    const { batch } = batchOf(text);
+    expect(batch.games).toHaveLength(3);
+    expect(batch.coverage.complete).toBe(true);
+    expect(batch.warnings).toHaveLength(2);
+  });
+
+  it("skips a game in the repeated hour of the link zone, not guessing", () => {
+    // 2030-11-03: clocks go back at 09:00Z. 08:30Z and 09:30Z are both 01:30 on the wall.
+    const at = (z: string) =>
+      `BEGIN:VEVENT\nUID:o${z}@example.test\nDTSTART:20301103T${z}00Z\nSUMMARY:Pelicans vs Otters\nEND:VEVENT\n`;
+    const { batch, skips } = batchOf(
+      wrap(at("0830") + at("0930") + at("1030")),
+    );
+    expect(batch.games?.map((g) => g.localTime)).toEqual(["02:30"]);
+    expect(skips.ambiguousTime).toBe(2);
+    expect(batch.coverage.complete).toBe(false);
+  });
+
+  it("accepts only events within the window around now", () => {
+    const at = (y: number, n: number) =>
+      `BEGIN:VEVENT\nUID:w${n}@example.test\nDTSTART:${y}0615T180000Z\nSUMMARY:Pelicans vs Otters\nEND:VEVENT\n`;
+    const { batch, skips } = batchOf(
+      wrap(at(2027, 1) + at(2028, 2) + at(2032, 3) + at(2033, 4) + at(9999, 5)),
+    );
+    expect(batch.games).toHaveLength(2);
+    expect(skips.outOfWindow).toBe(3);
+    expect(batch.coverage.complete).toBe(true);
+    // The window follows the clock handed in.
+    expect(
+      calendarBatch(wrap(at(2027, 1)), { ...ctx, now: Date.UTC(2027, 5, 1) })
+        .batch.games,
+    ).toHaveLength(1);
+  });
+
+  it("strips control characters and reads CR-only line endings", () => {
+    const text = wrap(
+      "BEGIN:VEVENT\nUID:c@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Ot\u0007ters\u001b[31m\nLOCATION:\u0000\u0085Rink\u007f 1\nEND:VEVENT\n",
+    );
+    const [game] = gamesOf(text);
+    expect(game?.away.name).toBe("Otters[31m");
+    expect(game?.rink).toBe("Rink 1");
+    expect(gamesOf(text.replaceAll("\n", "\r"))).toEqual(gamesOf(text));
+    expect(gamesOf(text.replaceAll("\n", "\r"))).toHaveLength(1);
+  });
+
+  it("loses a game without a UID: the feed is incomplete", () => {
+    const { batch, skips } = batchOf(
+      wrap(
+        "BEGIN:VEVENT\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Otters\nEND:VEVENT\n",
+      ),
+    );
+    expect(skips.missingFields).toBe(1);
+    expect(batch.coverage.complete).toBe(false);
+  });
+
+  it("names the team in the batch, never with an empty name", () => {
+    const [game] = gamesOf(utc);
+    expect(game?.home).toEqual({ ref: "team", name: "Pelicans" });
+    const { batch } = calendarBatch(utc, { ...ctx, teamName: undefined });
+    expect(batch.games?.[0]?.home.name).not.toBe("");
   });
 });
 
@@ -183,7 +274,12 @@ describe("calendar parser: bad input", () => {
     expect(batch.games?.map((g) => g.gameRef)).toEqual([
       gameRefOf("ok-1@example.test"),
     ]);
-    expect(skips).toMatchObject({ badTime: 2, missingFields: 2, malformed: 1 });
+    expect(skips).toMatchObject({
+      badTime: 2,
+      missingFields: 0,
+      notGame: 2,
+      malformed: 1,
+    });
     expect(batch.coverage.complete).toBe(false);
     expect(batch.warnings).toContain("The calendar ends early.");
   });
@@ -245,24 +341,41 @@ describe("calendar parser: caps", () => {
     expect(batch.coverage.complete).toBe(false);
   });
 
-  it("drops an event with a line over the line cap", () => {
-    const long = `SUMMARY:${"x".repeat(ICAL_CAPS.line * 2)}\n`;
+  it("ignores an unused property over the line cap and keeps the event", () => {
+    const long = `DESCRIPTION:${"x".repeat(ICAL_CAPS.line * 2)}\n`;
+    const folded = `X-NOTE:a${`\n ${"y".repeat(100)}`.repeat(200)}\n`;
     const text = wrap(
-      `BEGIN:VEVENT\nUID:long@example.test\nDTSTART:20300115T040000Z\n${long}END:VEVENT\n${event(1)}`,
+      `BEGIN:VEVENT\nUID:long@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Otters\n${long}${folded}END:VEVENT\n`,
     );
     const { batch, skips } = batchOf(text);
-    expect(skips.malformed).toBe(1);
+    expect(skips.malformed).toBe(0);
     expect(batch.games).toHaveLength(1);
+    expect(batch.coverage.complete).toBe(true);
   });
 
-  it("drops an event whose folded line grows past the cap", () => {
-    const fold = `\n ${"y".repeat(100)}`.repeat(200);
+  it("cuts a long SUMMARY and LOCATION to their cap", () => {
     const text = wrap(
-      `BEGIN:VEVENT\nUID:fold@example.test\nDTSTART:20300115T040000Z\nSUMMARY:a${fold}\nEND:VEVENT\n${event(2)}`,
+      `BEGIN:VEVENT\nUID:s@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs ${"x".repeat(ICAL_CAPS.line * 2)}\nLOCATION:${"r".repeat(ICAL_CAPS.line * 2)}\nEND:VEVENT\n`,
     );
-    const { batch, skips } = batchOf(text);
-    expect(skips.malformed).toBe(1);
-    expect(batch.games).toHaveLength(1);
+    const [game] = gamesOf(text);
+    expect(game?.away.name.length).toBeLessThanOrEqual(ICAL_CAPS.text);
+    expect(game?.rink).toHaveLength(ICAL_CAPS.text);
+  });
+
+  it("drops an event whose UID or DTSTART is over the line cap", () => {
+    const bad = (line: string) =>
+      wrap(
+        `BEGIN:VEVENT\nUID:u@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Otters\n${line}END:VEVENT\n${event(2)}`,
+      );
+    for (const line of [
+      `UID:${"u".repeat(ICAL_CAPS.line * 2)}\n`,
+      `DTSTART:20300116T040000Z${"0".repeat(ICAL_CAPS.line * 2)}\n`,
+    ]) {
+      const { batch, skips } = batchOf(bad(line));
+      expect(skips.malformed).toBe(1);
+      expect(batch.games).toHaveLength(1);
+      expect(batch.coverage.complete).toBe(false);
+    }
   });
 
   it("reads hostile shapes within the caps", () => {
@@ -343,7 +456,7 @@ describe("calendar source", () => {
         key: "k",
         status: 200,
         body: tzid,
-        fetchedAt: 0,
+        fetchedAt: Date.UTC(2030, 0, 1),
         fromCache: false,
       },
       {
