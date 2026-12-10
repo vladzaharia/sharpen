@@ -60,6 +60,7 @@ const day = (seconds: number, timeZone: string) =>
 function Season({ data }: { data: View }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "team");
+  const settings = useWrite(guild, data.csrf, "settings");
   const [confirming, setConfirming] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const open = data.status === "not-started";
@@ -103,15 +104,27 @@ function Season({ data }: { data: View }) {
             <input
               type="checkbox"
               checked={data.autoRollover}
-              disabled={write.isPending}
-              onChange={(event) =>
-                send(
-                  { action: "season-auto", on: event.target.checked },
-                  event.target.checked
-                    ? "Next seasons start automatically."
-                    : "Next seasons wait for you.",
-                )
-              }
+              disabled={settings.isPending}
+              onChange={(event) => {
+                const on = event.target.checked;
+                settings.mutate(
+                  {
+                    action: "settings-section",
+                    section: "teams",
+                    values: { autoRollover: on },
+                    base: { autoRollover: data.autoRollover },
+                  },
+                  {
+                    onSuccess: () =>
+                      toast(
+                        on
+                          ? "Next seasons start automatically."
+                          : "Next seasons wait for you.",
+                      ),
+                    onError: (error) => toast(message(error), "error"),
+                  },
+                );
+              }}
             />
             Start next season automatically
           </label>

@@ -194,6 +194,22 @@ export function gameOverrides(sql: Sql, teamId: string): string[] {
  * clears a team column (it inherits again); the server row keeps a value in every
  * column except Lineup publish and Maximum. Runs in the caller's transaction.
  */
+/** Each column a patch names, checked; the server row (`*`) keeps a value in every column but the open ones. */
+export function checkGameSettings(
+  patch: Record<string, unknown>,
+  server: boolean,
+): [string, number | string | null][] {
+  const changes: [string, number | string | null][] = [];
+  for (const column of COLUMNS) {
+    if (!(column in patch)) continue;
+    const value = checked(column, patch[column]);
+    if (server && value === null && !OPEN.includes(column))
+      throw new InputError("Choose a value.", column);
+    changes.push([column, value]);
+  }
+  return changes;
+}
+
 export function saveGameSettings(
   sql: Sql,
   teamId: string,
@@ -204,14 +220,7 @@ export function saveGameSettings(
     const team = sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray();
     if (!team.length) throw new InputError("Team not found.");
   }
-  const changes: [string, number | string | null][] = [];
-  for (const column of COLUMNS) {
-    if (!(column in patch)) continue;
-    const value = checked(column, patch[column]);
-    if (server && value === null && !OPEN.includes(column))
-      throw new InputError("Choose a value.", column);
-    changes.push([column, value]);
-  }
+  const changes = checkGameSettings(patch, server);
   const next = (column: "min_dressed" | "max_dressed") => {
     const change = changes.find(([name]) => name === column);
     if (!change) return gameSettings(sql, teamId)[column];

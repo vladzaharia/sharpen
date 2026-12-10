@@ -83,6 +83,19 @@ const refused = async (who: Actor, body: Record<string, unknown>) => {
   const outcome = await send(who, body);
   return "error" in outcome ? outcome.error : "";
 };
+const section = async (
+  who: Actor,
+  id: string,
+  values: Record<string, unknown>,
+) => {
+  const outcome = await workshop().submitSettings(who, guildId, {
+    requestId: crypto.randomUUID(),
+    action: "settings-section",
+    section: id,
+    values,
+  });
+  return "error" in outcome ? outcome.error : "";
+};
 const gameCount = () =>
   runInDurableObject(
     workshop(),
@@ -103,8 +116,11 @@ const newGame = (teamId: string) => ({
 describe("team action dispatcher", () => {
   it("refuses everything while Teams is off", async () => {
     await server(false);
-    for (const action of ["game-add", "rank-set", "positions", "quiet-hours"])
+    for (const action of ["game-add", "rank-set", "positions"])
       expect(await refused(admin, { action })).toBe("Team management is off.");
+    expect(await section(admin, "teams", { autoRollover: true })).toContain(
+      "Team management is off",
+    );
   });
 
   it("checks the tier of each game write", async () => {
@@ -154,6 +170,17 @@ describe("team action dispatcher", () => {
     );
   });
 
+  it("refuses the team settings actions that moved to settings sections", async () => {
+    await server(true);
+    for (const action of [
+      "settings-defaults",
+      "quiet-hours",
+      "alerts-channel",
+      "season-auto",
+      "league-scope",
+    ])
+      expect(await refused(admin, { action }), action).not.toBe("");
+  });
   it("refuses an unknown action and a stale edit of a deleted game", async () => {
     await server(true);
     await register(captain);
@@ -166,13 +193,9 @@ describe("team action dispatcher", () => {
   it("limits quiet hours and server defaults to managers, and team settings to the team's C/A", async () => {
     await server(true);
     for (const who of [captain, manager, rival]) await register(who);
-    const hours = {
-      action: "quiet-hours",
-      quietStart: "23:00",
-      quietEnd: "07:00",
-    };
-    expect(await refused(captain, hours)).toContain("manager");
-    expect(await refused(manager, hours)).toBe("");
+    const hours = { quietStart: "23:00", quietEnd: "07:00" };
+    expect(await section(captain, "time", hours)).toContain("manager");
+    expect(await section(manager, "time", hours)).toBe("");
     const stored = await runInDurableObject(
       workshop(),
       (_, state) =>
@@ -181,16 +204,10 @@ describe("team action dispatcher", () => {
     );
     expect(stored).toBe("23:00");
     expect(
-      await refused(captain, {
-        action: "settings-defaults",
-        patch: { max_lines: 2 },
-      }),
+      await section(captain, "teams", { messages: { max_lines: 2 } }),
     ).toContain("manager");
     expect(
-      await refused(manager, {
-        action: "settings-defaults",
-        patch: { max_lines: 2 },
-      }),
+      await section(manager, "teams", { messages: { max_lines: 2 } }),
     ).toBe("");
     const own = {
       action: "settings-team",
@@ -348,15 +365,13 @@ describe("team routes while Teams is off", () => {
   it("lets only an administrator set the fetch scope, and a quiet hours save keeps it", async () => {
     await server(true);
     for (const who of [captain, manager]) await register(who);
-    const scope = (value: string) => ({ action: "league-scope", scope: value });
-    expect(await refused(manager, scope("schedule"))).toContain(
-      "administrator",
-    );
-    expect(await refused(admin, scope("everything"))).toContain("Pick");
-    expect(await refused(admin, scope("schedule"))).toBe("");
+    const scope = (who: Actor, value: string) =>
+      section(who, "teams", { fetchScope: value });
+    expect(await scope(manager, "schedule")).toContain("administrator");
+    expect(await scope(admin, "everything")).toContain("Pick");
+    expect(await scope(admin, "schedule")).toBe("");
     expect(
-      await refused(manager, {
-        action: "quiet-hours",
+      await section(manager, "time", {
         quietStart: "23:00",
         quietEnd: "07:00",
       }),

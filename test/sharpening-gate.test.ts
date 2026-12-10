@@ -414,7 +414,7 @@ describe("Sharpening off", () => {
     }
     // The settings card leaves out the Sharpening controls and keeps Modules.
     const card = text(await workshop().handle(command("sharpen-settings")));
-    expect(card).toContain("sharpen:settings:modules");
+    expect(card).toContain('"value":"switches"');
     expect(card).not.toContain("hollows:manage");
     // Both off: nothing is due and no notice goes out.
     discord();

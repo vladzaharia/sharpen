@@ -69,8 +69,8 @@ export const commands = [
         .setDescription("Service panel channel")
         .addChannelTypes(0, 5),
     ),
-  base("sharpen-settings", "Configure who can create and operate sessions")
-    .setDefaultMemberPermissions(32n)
+  // Managers by role and sharpeners open it too; each section and field checks its own rank.
+  base("sharpen-settings", "Server settings")
     .addRoleOption((o) =>
       o
         .setName("organizer_role")
