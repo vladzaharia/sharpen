@@ -597,6 +597,7 @@ describe("a paused server", () => {
     apps: "read",
     schedulingView: "read",
     settingsRead: "read",
+    setupRead: "read",
     profileModules: "read",
     storedSettings: "read",
     dashboard: "read",

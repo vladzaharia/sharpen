@@ -39,6 +39,9 @@ import {
   SESSION_IN_PROGRESS,
   SETTINGS_ON_DASHBOARD,
   SETTINGS_UNKNOWN,
+  SETUP_PANEL_CHANGED,
+  SETUP_RUNNING,
+  SETUP_STEPS_OPEN,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
   TEAMS_OFF,
@@ -85,6 +88,7 @@ import {
   MODULE_IDS,
   moduleOn,
   modulesOf,
+  ROLE_SLOTS,
   refusingModule,
   type SlotId,
   setModule,
@@ -152,6 +156,7 @@ import {
   heldChannels,
   recordVerified,
   resolveChannel,
+  resolveRole,
   snapshotPending,
   teamPostChannel,
   verifiedChannels,
@@ -6144,17 +6149,15 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
-  /** Only a manager or an administrator sets a server up; a sharpener is told who may. */
+  /** Only a manager or an administrator sets a server up; anyone else is told who may. */
   private setupAccess(actor: Actor) {
-    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
-    if (access.manager) return;
-    throw new InputError(
-      access.sharpener ? EDITOR_REFUSED.manager : "Operator access required.",
-    );
+    if (computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
+      return;
+    throw new InputError(EDITOR_REFUSED.manager);
   }
   /** `GET /api/setup`: each step's state, derived from the data, and the initialise steps. */
   async setupRead(actor: Actor): Promise<SetupView> {
-    this.pauseRefusal();
+    // Like the settings read, a paused server is still read.
     this.setupAccess(actor);
     return this.setupState();
   }
@@ -6221,6 +6224,8 @@ export class Workshop extends DurableObject<Env> {
           payload.panel === true,
           payload.requestId,
         );
+      else if (payload.action === "setup-finish")
+        result = this.finishSetupRun(actor, payload.requestId);
       else return { error: "Unknown action." };
       // The posts a save created are sent when they are due.
       await this.schedule();
@@ -6251,6 +6256,13 @@ export class Workshop extends DurableObject<Env> {
           !moduleOn(modulesOf(this.ctx.storage), entry.module)
         )
           throw new InputError(MODULE_OFF[entry.module]);
+        // A step setup no longer offers (a server set up before onboarding) is not reopened by a save.
+        if (
+          !this.offeredSteps().some(
+            (one) => one.module === entry.module && one.id === entry.id,
+          )
+        )
+          throw new InputError(SETTINGS_UNKNOWN);
         recordVerified(this.ctx.storage, verified);
         let switched = false;
         if (payload.skip === true)
@@ -6264,7 +6276,16 @@ export class Workshop extends DurableObject<Env> {
             }
           } else {
             const entries = stepEntries(entry, payload.values ?? {});
-            if (entries.length) this.saveSections(actor, guildId, entries);
+            // The values the page opened with, as a Settings save sends them: a change made
+            // elsewhere meanwhile is refused as stale.
+            const base =
+              payload.base &&
+              typeof payload.base === "object" &&
+              !Array.isArray(payload.base)
+                ? (payload.base as Record<string, unknown>)
+                : undefined;
+            if (entries.length)
+              this.saveSections(actor, guildId, entries, base);
           }
           markStep(this.ctx.storage, entry, "saved", Date.now());
         }
@@ -6274,10 +6295,38 @@ export class Workshop extends DurableObject<Env> {
     if (result.switched) await this.afterModuleSwitch(guildId);
     return { saved: true as const };
   }
+  /** The steps setup offers now. */
+  private offeredSteps() {
+    return this.setupState().steps;
+  }
+  /**
+   * The panel post of a channel: queued again unless it is active with a message, when it is
+   * refreshed and pinned. The panel action and initialise both ask here.
+   */
+  private queuePanel(channelId: string) {
+    const id = `panel:${channelId}`;
+    const existing = this.ctx.storage.sql
+      .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
+      .toArray()[0];
+    if (existing?.message_id && existing.active)
+      this.ctx.storage.sql.exec(
+        "UPDATE posts SET revision = revision + 1, pin = 1 WHERE id = ?",
+        id,
+      );
+    else
+      this.addPost(
+        id,
+        "panel",
+        channelId,
+        Math.floor(Date.now() / 1000),
+        undefined,
+        true,
+      );
+  }
   /**
    * Initialise (settings design 6.3). The Discord reads come first, outside any transaction;
    * then one transaction records each step in kv `init:<step>`. A step that is done is never
-   * run again, so a retry resumes at the one that failed. Setup finishes when none failed.
+   * run again, so a retry resumes at the one that failed. Finishing setup is its own action.
    */
   private async initialise(
     actor: Actor,
@@ -6290,6 +6339,8 @@ export class Workshop extends DurableObject<Env> {
     const replay =
       sql.exec("SELECT 1 FROM mutations WHERE id = ?", key).toArray().length >
       0;
+    if (!replay && !this.offeredSteps().length)
+      throw new InputError(SETTINGS_UNKNOWN);
     const modules = modulesOf(this.ctx.storage);
     const slotCore = this.slotCore();
     const panelChannel = channelOf(
@@ -6314,14 +6365,26 @@ export class Workshop extends DurableObject<Env> {
       for (const slot of CHANNEL_SLOTS) {
         if (
           slot.scope !== "server" ||
-          (slot.module !== "core" && !moduleOn(modules, slot.module)) ||
-          !channelOf(resolveChannel(slotCore, slot.id))
+          (slot.module !== "core" && !moduleOn(modules, slot.module))
         )
           continue;
-        health[slot.id] = await slotHealth(slotCore, slot.id, undefined, reads);
+        // A slot nothing resolves is missing; a set one is as healthy as Discord says.
+        health[slot.id] = channelOf(resolveChannel(slotCore, slot.id))
+          ? await slotHealth(slotCore, slot.id, undefined, reads)
+          : "missing";
+      }
+      for (const slot of ROLE_SLOTS) {
+        if (
+          slot.scope !== "server" ||
+          (slot.module !== "core" && !moduleOn(modules, slot.module))
+        )
+          continue;
+        health[slot.id] = resolveRole(slotCore, slot.id).length
+          ? "ok"
+          : "missing";
       }
     }
-    const result = runMutation(this.ctx.storage, "mutations", key, () => {
+    return runMutation(this.ctx.storage, "mutations", key, () => {
       const { kv } = this.ctx.storage;
       const now = Date.now();
       const seconds = Math.floor(now / 1000);
@@ -6364,26 +6427,22 @@ export class Workshop extends DurableObject<Env> {
         writeInit(this.ctx.storage, "league", { status: "done", at: now });
       }
       if (wantsPanel) {
-        const id = `panel:${panelChannel}`;
-        if (panelError) {
+        // The channel was checked before the transaction; one chosen meanwhile is not posted to.
+        const current = channelOf(
+          resolveChannel(this.slotCore(), "sharpening.panel"),
+        );
+        const error =
+          panelError ??
+          (current === panelChannel ? undefined : SETUP_PANEL_CHANGED);
+        if (error) {
           writeInit(this.ctx.storage, "panel", {
             status: "failed",
             at: now,
-            error: panelError,
+            error,
           });
           failed.push("panel");
         } else {
-          if (
-            !sql.exec("SELECT 1 FROM posts WHERE id = ?", id).toArray().length
-          )
-            this.addPost(
-              id,
-              "panel",
-              String(panelChannel),
-              seconds,
-              undefined,
-              true,
-            );
+          this.queuePanel(String(panelChannel));
           writeInit(this.ctx.storage, "panel", { status: "done", at: now });
         }
       }
@@ -6392,20 +6451,39 @@ export class Workshop extends DurableObject<Env> {
         at: now,
         slots: health,
       });
-      if (!failed.length)
-        finishSetup(
-          this.ctx.storage,
-          [
-            "core",
-            ...MODULE_IDS.filter((id) =>
-              moduleOn(modulesOf(this.ctx.storage), id),
-            ),
-          ],
-          now,
-        );
       return { saved: true as const, failed };
     });
-    return result;
+  }
+  /**
+   * Finish setup: allowed once no initialise step is waiting or failed and every step offered
+   * is done or skipped. It ends the offer for the server and for each module that is on.
+   */
+  private finishSetupRun(actor: Actor, requestId: string) {
+    return runMutation(
+      this.ctx.storage,
+      "mutations",
+      `setup-finish:${actor.id}:${requestId}`,
+      () => {
+        const steps = this.offeredSteps();
+        if (!steps.length) throw new InputError(SETTINGS_UNKNOWN);
+        if (steps.some((one) => one.status === "todo"))
+          throw new InputError(SETUP_STEPS_OPEN);
+        if (
+          INIT_STEPS.some((step) => {
+            const status = readInit(this.ctx.storage, step)?.status;
+            return status === "queued" || status === "failed";
+          })
+        )
+          throw new InputError(SETUP_RUNNING);
+        const modules = modulesOf(this.ctx.storage);
+        finishSetup(
+          this.ctx.storage,
+          ["core", ...MODULE_IDS.filter((id) => moduleOn(modules, id))],
+          Date.now(),
+        );
+        return { saved: true as const };
+      },
+    );
   }
   /**
    * Section saves (settings design 4.3) in the current transaction, from the web or a Discord
@@ -7173,24 +7251,7 @@ export class Workshop extends DurableObject<Env> {
       );
       if (!isSnowflake(channelId))
         throw new InputError("Choose a Discord channel.");
-      const id = `panel:${channelId}`;
-      const existing = this.ctx.storage.sql
-        .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
-        .toArray()[0];
-      if (existing?.message_id && existing.active)
-        this.ctx.storage.sql.exec(
-          "UPDATE posts SET revision = revision + 1, pin = 1 WHERE id = ?",
-          id,
-        );
-      else
-        this.addPost(
-          id,
-          "panel",
-          channelId,
-          Math.floor(Date.now() / 1000),
-          undefined,
-          true,
-        );
+      this.queuePanel(channelId);
     } else if (payload.action === "request-resolve") {
       const outcome =
         payload.outcome === "dismissed" ? "dismissed" : "resolved";

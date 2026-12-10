@@ -566,6 +566,9 @@ async function route(
           { error: "Operator access required." },
           { status: 403 },
         );
+      // Setting a server up is for managers; the one rank check, before any check in Discord.
+      if (setupRoute && !tiers.manager)
+        throw new InputError(EDITOR_REFUSED.manager);
     }
     // Members who may create sessions may post the schedule action (mutate applies that gate);
     // holders of a configured organizer role also get the schedule form's data.
@@ -615,9 +618,10 @@ async function route(
       });
     }
     if (request.method === "GET" && setupRoute) {
-      if (!(await workshop.accessTiers(auth.actor)).manager)
-        throw new InputError(EDITOR_REFUSED.manager);
       const view = await workshop.setupRead(auth.actor);
+      // The page polls while it initialises; the channel and role lists are read only when asked for.
+      if (url.searchParams.get("lists") !== "1")
+        return Response.json({ ...view, csrf: auth.csrf });
       const [channels, roles] = await Promise.all([
         discordRequest<{ id: string; name: string; type: number }[]>(
           "GET",
@@ -701,9 +705,6 @@ async function route(
     if (!payload || typeof payload !== "object" || Array.isArray(payload))
       return Response.json({ error: "Invalid request." }, { status: 400 });
     if (setupRoute) {
-      // A sharpener may not set a server up; this runs before any check in Discord.
-      if (!(await workshop.accessTiers(auth.actor)).manager)
-        throw new InputError(EDITOR_REFUSED.manager);
       const entry = stepOf(payload.module, payload.step);
       const verified: string[] = [];
       if (
