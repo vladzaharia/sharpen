@@ -83,6 +83,7 @@ describe("one arena's message", () => {
       sessions,
       status: { id: "kraken", fetchedAt: 1, stale: false },
       going: new Map<string, string[]>(),
+      goalies: new Map<string, string[]>(),
     } satisfies ArenaWeek;
   };
 
@@ -674,10 +675,10 @@ describe("drop-in lines", () => {
   });
 
   it("the spots line sits beneath the session and above going", () => {
-    const week = one(base(), { name: "DBHL" });
+    const week = one(base(), { name: "SKAHL beginner" });
     week.going.set(sessionKey(week.sessions[0] as Session), ["9"]);
     const lines = day(week);
-    expect(lines[1]).toBe(`<t:${S}:t> to <t:${E}:t> · DBHL`);
+    expect(lines[1]).toBe(`<t:${S}:t> to <t:${E}:t> · SKAHL beginner`);
     expect(lines[2]).toBe("-# 12 skater spots left · 1 goalie spot left");
     expect(lines[3]).toMatch(/^-# .*Going 1/);
     const started = { ...week, now: (S + 1) * 1000 };
@@ -687,8 +688,8 @@ describe("drop-in lines", () => {
   });
 
   it("a group session names itself", () => {
-    const named = one(base(), { group: "named", name: "DBHL" });
-    expect(day(named)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · DBHL`);
+    const named = one(base(), { group: "named", name: "SKAHL beginner" });
+    expect(day(named)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · SKAHL beginner`);
     const unnamed = clean({ group: "female" });
     expect(day(unnamed)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · Female only`);
     const sp = {
@@ -838,17 +839,77 @@ describe("drop-in lines", () => {
       surface: undefined,
     });
     for (const order of [
-      [mk("Novice", "a"), mk(undefined, "b"), mk("DBHL", "c")],
-      [mk("DBHL", "c"), mk("Novice", "a"), mk(undefined, "b")],
+      [mk("Novice", "a"), mk(undefined, "b"), mk("SKAHL beginner", "c")],
+      [mk("SKAHL beginner", "c"), mk("Novice", "a"), mk(undefined, "b")],
     ]) {
       const lines = (dayBlocks({ ...week, sessions: order })[0]?.text ?? "")
         .split("\n")
         .filter((l) => l.startsWith("<t:"));
       expect(lines.map((l) => l.split(" · ")[1])).toEqual([
         undefined,
-        "DBHL",
         "Novice",
+        "SKAHL beginner",
       ]);
+    }
+  });
+});
+
+describe("the going line on a drop-in", () => {
+  const ids = goerIds(10);
+  const lineWith = (going: string[], goalies: string[]) => {
+    const week = dropInWeek("snoking-renton", 0);
+    const [first] = week.sessions;
+    if (!first) throw new Error("fixture");
+    week.going.set(sessionKey(first), going);
+    week.goalies = new Map([[sessionKey(first), goalies]]);
+    return {
+      week,
+      lines: texts(all(week))
+        .join("\n")
+        .split("\n")
+        .filter((l) => l.startsWith("-# ") && l.includes("Going")),
+    };
+  };
+  const at = (n: number) => `<@${ids[n]}>`;
+
+  it("skaters only: as before", () => {
+    const { lines } = lineWith([ids[0] as string, ids[1] as string], []);
+    expect(lines).toEqual([expect.stringMatching(/Going 2 · <@\d+> <@\d+>$/)]);
+    expect(lines[0]).not.toContain("goalie");
+  });
+
+  it("goalies only: after the word goalie", () => {
+    const { lines } = lineWith([ids[2] as string], [ids[2] as string]);
+    expect(lines).toEqual([expect.stringMatching(/Going 1 · goalie /)]);
+    expect(lines[0]).toContain(`goalie ${at(2)}`);
+  });
+
+  it("both: skaters first, then the goalies; the count is everyone", () => {
+    const { lines } = lineWith(
+      [ids[0], ids[1], ids[2]] as string[],
+      [ids[1]] as string[],
+    );
+    expect(lines[0]).toMatch(/Going 3 · /);
+    expect(lines[0]?.endsWith(`${at(0)} ${at(2)} · goalie ${at(1)}`)).toBe(
+      true,
+    );
+  });
+
+  it("none: no line", () => {
+    expect(lineWith([], []).lines).toEqual([]);
+  });
+
+  it("long lists of both stay within the budget", () => {
+    const week = dropInWeek("snoking-renton", 3, 97);
+    for (const [key, users] of week.going)
+      week.goalies = new Map([
+        ...(week.goalies ?? []),
+        [key, users.slice(0, 40)],
+      ]);
+    const count = partsFor(week, 1);
+    for (const message of parted(week, count)) {
+      expectRich(message);
+      expect(messageSize(message).text).toBeLessThanOrEqual(BUDGET.text);
     }
   });
 });

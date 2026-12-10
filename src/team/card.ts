@@ -17,22 +17,14 @@ import type { Message, MessageRows } from "../protocol";
 import {
   type AnswerRow,
   answerCounts,
-  isLate,
-  leavesEarly,
   noReply,
   shownAnswers,
 } from "./availability";
 import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
 import { placeLine } from "./place";
-import {
-  lineupRanks,
-  POSITIONS,
-  type Position,
-  playerKind,
-  skaterPositions,
-} from "./positions";
-import { effectiveRank, isOnTeam } from "./ranks";
+import { lineupRanks, POSITIONS, type Position } from "./positions";
+import { effectiveRank } from "./ranks";
 import {
   openSlots,
   type Roster,
@@ -43,6 +35,10 @@ import {
   slotPosition,
 } from "./roster";
 import { gameSettings } from "./settings";
+import { type Person, people, teamMemberIds, whoIsIn } from "./whos-in";
+import { whosInHeader, whosInLines } from "./whos-in-discord";
+
+export { type Person, people, teamMemberIds };
 
 const GREEN = 0x28a07c;
 const AMBER = 0xdb8e3c;
@@ -141,62 +137,6 @@ const PLURAL: Record<Position, string> = {
   D: "Defense",
   G: "Goalies",
 };
-
-export type Person = { name: string; number: string };
-export function people(sql: SqlStorage): Map<string, Person> {
-  return new Map(
-    sql
-      .exec<{
-        id: string;
-        name: string;
-        number: string;
-        member_name: string | null;
-      }>(
-        `SELECT people.id, people.name, people.number, members.name AS member_name
-         FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
-         WHERE people.merged_into IS NULL`,
-      )
-      .toArray()
-      .map((row) => [
-        row.id,
-        { name: row.name || row.member_name || "Player", number: row.number },
-      ]),
-  );
-}
-
-const NO_RANKS = { captainRoleId: "", alternateRoleId: "" };
-
-/** The people on a team through a role or the roster: the audience of No reply. */
-export function teamMemberIds(
-  sql: Pick<SqlStorage, "exec">,
-  teamId: string,
-): string[] {
-  const roleIds = new Set(
-    sql
-      .exec<{ role_id: string }>(
-        "SELECT role_id FROM team_roles WHERE team_id = ?",
-        teamId,
-      )
-      .toArray()
-      .map((row) => row.role_id),
-  );
-  const ids = new Set<string>();
-  for (const row of sql
-    .exec<{ person_id: string; roles: string }>(
-      "SELECT person_id, roles FROM profiles",
-    )
-    .toArray())
-    if ((JSON.parse(row.roles) as string[]).some((id) => roleIds.has(id)))
-      ids.add(row.person_id);
-  for (const row of sql
-    .exec<{ person_id: string }>(
-      "SELECT person_id FROM team_players WHERE team_id = ?",
-      teamId,
-    )
-    .toArray())
-    if (isOnTeam(sql, NO_RANKS, row.person_id, teamId)) ids.add(row.person_id);
-  return [...ids];
-}
 
 type RankRoles = { captainRoleId: string; alternateRoleId: string };
 export const rankRoles = (core: Core): RankRoles => {
@@ -472,21 +412,10 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const answers = shownAnswers(sql, game.id);
   const open = now < game.starts_at;
   const mark = markPerson(core, game.team_id);
-  const entry = (row: AnswerRow) => {
-    return [
-      mark(row.person_id),
-      isLate(row.timing) ? `${textEmoji("answer_late")} late` : "",
-      leavesEarly(row.timing)
-        ? `${textEmoji("answer_early")} leaves early`
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-  };
-  const ins = answers.filter((row) => row.status === "in");
-  const maybes = answers.filter((row) => row.status === "maybe");
+  const ins = answers.filter(
+    (row) => row.status === "in" && row.wait_seq === null,
+  );
   const counts = answerCounts(sql, game.id);
-  const silent = noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length;
 
   const lines = [
     `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
@@ -513,34 +442,23 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
             `${textEmoji("roster_short")} ${counted(roster.publishedOpen.length, "open spot")}`,
           ]
         : []),
-      ...tally(counts.out, silent),
+      ...tally(
+        counts.out,
+        noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length,
+      ),
     );
   } else if (!answers.length) lines.push("No answers yet");
   else {
+    const who = whoIsIn(sql, game.id, "");
     const state = lineupState(core, game, ins);
     if (open && state.tone === "short") color = AMBER;
-    lines.push(`**${textEmoji("answer_in")} In ${counts.in}** · ${state.text}`);
-    const groups = new Map<Position | "any", AnswerRow[]>();
-    for (const row of ins) {
-      const group =
-        playerKind(sql, row.person_id, game.team_id) === "goalie"
-          ? "G"
-          : (skaterPositions(sql, row.person_id, game.team_id)[0] ??
-            ("any" as const));
-      groups.set(group, [...(groups.get(group) ?? []), row]);
-    }
-    for (const group of [...POSITIONS, "any" as const]) {
-      const rows = groups.get(group);
-      if (!rows) continue;
-      lines.push(
-        `${textEmoji(positionEmoji(group))} ${group === "any" ? "Any position" : POSITION_NAMES[group]} · ${rows.map(entry).join(" · ")}`,
-      );
-    }
-    if (maybes.length)
-      lines.push(
-        `**${textEmoji("answer_maybe")} Maybe ${counts.maybe}** · ${maybes.map(entry).join(" · ")}`,
-      );
-    lines.push(...tally(counts.out, silent));
+    lines.push(whosInHeader(who, state.text), ...whosInLines(who, mark));
+    lines.push(
+      ...tally(
+        counts.out,
+        who.groups.find((group) => group.key === "none")?.rows.length ?? 0,
+      ),
+    );
   }
   // Seams: My Games (T14b) adds rows here.
   const rows: MessageRows = open

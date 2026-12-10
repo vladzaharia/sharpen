@@ -1262,6 +1262,38 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     expect(text(sent("PATCH")[0])).toContain("<@900000000000000004>");
   });
 
+  it("turning one named drop-in on edits, never reposts, and leaves the other names out", async () => {
+    const base = dropIns().find((d) => d.rinkId === "kraken") as Session;
+    const chill: Session = {
+      ...base,
+      ref: "chill-1",
+      startsAt: base.startsAt + 3600,
+      endsAt: base.endsAt + 3600,
+      name: "MH's chill",
+      group: "named",
+    };
+    const skahl: Session = {
+      ...chill,
+      ref: "skahl-1",
+      startsAt: base.startsAt + 7200,
+      endsAt: base.endsAt + 7200,
+      name: "SKAHL beginner",
+    };
+    serve("n", [chill, skahl]);
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    calls.length = 0;
+    const target = await urlOf(`di:${WEEK}:kraken`);
+    await configure({ groups: ["drop-in:named:mh's chill"] });
+    await pass();
+    expect(sent("PATCH")).toHaveLength(1);
+    expect(sent("PATCH")[0]?.url).toContain(target);
+    expect(text(sent("PATCH")[0])).toContain("MH's chill");
+    expect(text(sent("PATCH")[0])).not.toContain("SKAHL beginner");
+    expect(sent("POST")).toHaveLength(0);
+    expect(sent("DELETE")).toHaveLength(0);
+  });
+
   it("holds both kinds while the module is off and posts nothing", async () => {
     now("2026-12-10T20:00:00Z");
     await turnModule(false);

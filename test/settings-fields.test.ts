@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { computeAccess } from "../src/core/access";
 import type { SectionField, SectionId } from "../src/core/sections";
@@ -6,7 +8,7 @@ import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 
 // The web client reads the page location when it loads; the renderers themselves do not.
 vi.stubGlobal("location", new URL("http://127.0.0.1/settings"));
-const { choiceName, fieldLabel, rendererOf, unrenderable } = await import(
+const { fieldLabel, rendererOf, unrenderable } = await import(
   "../web/settings/fields"
 );
 
@@ -38,10 +40,36 @@ describe("settings field renderers", () => {
     expect(day?.toValue?.("", {} as never)).toBeNull();
   });
 
-  it("names every choice of every field in words", () => {
+  it("labels a fixed list of choices from the field's names, and an own list from its own labels", () => {
+    const control = (
+      field: Partial<SectionField>,
+      options?: { value: string; label: string }[],
+    ) =>
+      renderToStaticMarkup(
+        createElement(rendererOf({ kind: "choices" })?.Control as never, {
+          field: { kind: "choices", ...field },
+          label: "Things",
+          draft: [],
+          onChange: () => {},
+          options,
+        }),
+      );
+    const fixed = control({ id: "fetchScope", choices: ["off", "full"] });
+    expect(fixed).toContain("Schedule, rosters and results");
+    expect(fixed).not.toContain("Unknown");
+    expect(
+      control({ id: "groups", checkedBy: "store" }, [
+        { value: "drop-in:youth", label: "Drop in · Youth" },
+      ]),
+    ).toContain("Drop in · Youth");
+  });
+
+  it("lists the choices of every choices field, or has its store check them", () => {
     for (const field of fields.filter((item) => item.kind === "choices"))
-      for (const value of field.choices ?? [])
-        expect(choiceName(value), value).not.toBe("Unknown");
+      expect(
+        field.choices !== undefined || field.checkedBy === "store",
+        field.id,
+      ).toBe(true);
   });
 
   it("finds no renderer for an unknown kind", () => {
