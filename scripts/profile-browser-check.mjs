@@ -36,6 +36,9 @@ const labelIcon = JSON.parse(
   await fs.readFile(new URL("../src/label-icon.json", import.meta.url), "utf8"),
 ).data;
 const tileImageBytes = await fs.readFile(teamImage);
+const leagueImageBytes = await fs.readFile(
+  new URL("../test/fixtures/media/server.webp", import.meta.url),
+);
 const logo = `data:image/png;base64,${(await fs.readFile(teamImage)).toString("base64")}`;
 const team = {
   id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
@@ -634,6 +637,7 @@ const gameDetail = (id) => {
           ? null
           : {
               text: id === "g-old" ? "Won 4–2 in overtime" : "Lost 1–3",
+              outcome: id === "g-old" ? "Won" : "Lost",
               unofficial: row.result_source === "ca",
             },
       ...(id === "g-old"
@@ -959,8 +963,9 @@ try {
     // Jamie H's account merged into the league player Jamie Holt, until Unlink.
     let playersMerged = false;
     await fixtureMedia(page);
+    // A league logo is a different image from a team logo, so a crest that borrows the other's shows.
     await page.route(`${origin}/league-logos/**`, (route) =>
-      route.fulfill({ contentType: "image/png", body: tileImageBytes }),
+      route.fulfill({ contentType: "image/webp", body: leagueImageBytes }),
     );
     await page.route(`${origin}/team-logos/*`, (route) =>
       route.fulfill({
@@ -2779,12 +2784,18 @@ try {
       .waitFor();
     // A league opponent's stored logo sits beside the title; a game without one shows none.
     await page.goto(`${origin}/games/g-last?guild=${guildId}`);
-    await page.locator("svg.crest image[href*='/league-logos/']").waitFor();
+    await page.locator("img.crest[src*='/league-logos/']").waitFor();
     await screenshot("game-opponent-logo");
     // A scrimmage with a score and no league result: Edit result sends the score as the app does.
-    await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
-    // Scrimmage score in words; Unofficial only because the shared isUnofficial says so.
-    await page.getByText("Lost 1–3", { exact: false }).waitFor();
+    // Under the digits: the outcome the digits do not say, and Unofficial only because the shared isUnofficial says so.
+    await page
+      .locator(".game-summary", { hasText: /Lost\s*Unofficial/ })
+      .waitFor();
+    assert.equal(await page.getByText("Lost 1–3").count(), 0);
+    assert.equal(
+      await page.getByRole("heading", { name: "Result" }).count(),
+      0,
+    );
     await page.getByText("Unofficial", { exact: true }).waitFor();
     assert.equal(await page.getByText(/^(W|L|OT|SO)$/).count(), 0);
     const resulted = await written(async () => {
@@ -2800,10 +2811,11 @@ try {
     assert.equal(resulted.goalsAgainst, "1");
     // The league's own result lists the MVP and the sheet's goals, with nothing to enter.
     await page.goto(`${origin}/games/g-old?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Result", exact: true }).waitFor();
-    await page.getByText("Jane Doe", { exact: true }).first().waitFor();
+    await page.getByText("MVP Jane Doe", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Goals", exact: true }).waitFor();
     await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
-    await page.getByText("Won 4–2 in overtime").waitFor();
+    await page.getByText("Won", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Won 4–2 in overtime").count(), 0);
     assert.equal(
       await page.getByText("Unofficial", { exact: true }).count(),
       0,
@@ -2820,7 +2832,7 @@ try {
     assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Sharpen");
     await page.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(
-      await page.locator("svg.crest image[href*='/league-logos/']").count(),
+      await page.locator("img.crest[src*='/league-logos/']").count(),
       0,
     );
     await page.getByText("The channel is missing.").waitFor();

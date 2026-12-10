@@ -133,9 +133,15 @@ describe("Crest, GameHero and FactsRow", () => {
     const out = html(<Crest team={{ name: "Wolves" }} size={48} />);
     expect(out).toContain(">W<");
     expect(out).toContain('aria-label="Wolves"');
-    expect(
-      html(<Crest team={{ name: "Wolves", logoUrl: "/x.png" }} />),
-    ).toContain("/x.png");
+  });
+  it("shows a logo plain, with no plate or keyline", () => {
+    const out = html(
+      <Crest team={{ name: "Wolves", logoUrl: "/x.png", colour: "#112233" }} />,
+    );
+    expect(out).toContain('<img class="crest crest--logo" src="/x.png"');
+    expect(out).toContain('alt="Wolves"');
+    expect(out).not.toContain("<svg");
+    expect(out).not.toContain("crest__keyline");
   });
   it("lays out the hero", () => {
     const out = html(

@@ -7,6 +7,9 @@
     display: block;
     flex: none;
   }
+  .crest--logo {
+    object-fit: contain;
+  }
   .crest__initials {
     font-family: var(--font-display);
     font-weight: 800;

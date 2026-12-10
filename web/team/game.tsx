@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
   CalendarDays,
+  ClipboardPen,
   DoorOpen,
   MapPin,
   Pencil,
   Shirt,
+  Star,
   Trophy,
   X,
 } from "lucide-react";
@@ -96,12 +98,20 @@ function GameView({ data }: { data: Game }) {
   const { guild } = useWorkspace();
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, "team");
-  const [dialog, setDialog] = useState<"edit" | "cancel" | "restore">();
+  const [dialog, setDialog] = useState<
+    "edit" | "cancel" | "restore" | "result"
+  >();
   const calledOffStatus = calledOffKey(data.status);
   const cancelled = calledOffStatus !== null;
   const postponed = data.status === "postponed";
   const canRestore = restorable(data);
   const live = !cancelled && data.status !== "final";
+  const mayEnter =
+    data.mayEnterResult &&
+    !cancelled &&
+    data.kind !== "practice" &&
+    (data.goals_for !== null || data.starts_at * 1000 <= Date.now());
+  const goals = data.resultInfo.goals ?? [];
   const title =
     data.kind === "practice"
       ? `${data.team?.name ?? "Team"} practice`
@@ -139,6 +149,12 @@ function GameView({ data }: { data: Game }) {
       <PageHeading title={title}>
         {calledOffStatus && <StatusBadge status={calledOffStatus} />}
         <div className="game-actions">
+          {mayEnter && (
+            <Button onClick={() => setDialog("result")}>
+              <ClipboardPen size={16} aria-hidden />
+              {resultAction(data.goals_for !== null)}
+            </Button>
+          )}
           {live && (
             <>
               <Button onClick={() => setDialog("edit")}>
@@ -216,8 +232,22 @@ function GameView({ data }: { data: Game }) {
             </div>
           )}
         </Panel>
-        <ResultPanel data={data} cancelled={cancelled} />
+        {goals.length > 0 && (
+          <Panel title="Goals">
+            <div className="record-list">
+              {goals.map((line, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
+                <div className="record" key={index}>
+                  {line}
+                </div>
+              ))}
+            </div>
+          </Panel>
+        )}
       </div>
+      {dialog === "result" && (
+        <ResultModal data={data} onClose={() => setDialog(undefined)} />
+      )}
       {dialog === "edit" && (
         <EditGame
           data={data}
@@ -324,10 +354,19 @@ export function GameSummary({
         ]
       : []),
     ...(data.season ? [{ icon: Trophy, text: data.season }] : []),
+    ...(data.resultInfo.mvp
+      ? [{ icon: Star, text: `MVP ${data.resultInfo.mvp}` }]
+      : []),
   ];
   const homeScore = away ? data.goals_against : data.goals_for;
   const awayScore = away ? data.goals_for : data.goals_against;
   const moved = data.previous_starts_at !== null && !cancelled && !scored;
+  const unreported =
+    !scored &&
+    !cancelled &&
+    data.kind !== "practice" &&
+    data.starts_at <= now &&
+    !moved;
   return (
     <section
       className={`panel game-summary ${motionClass.enter}${cancelled ? " game-summary--off" : ""}`}
@@ -339,16 +378,18 @@ export function GameSummary({
         under={
           scored ? (
             <>
-              {data.resultInfo.score?.text}
+              {data.resultInfo.score?.outcome}
               {data.resultInfo.score?.unofficial && (
                 <>
-                  {" "}
+                  {data.resultInfo.score.outcome ? " " : ""}
                   <span className="muted">Unofficial</span>
                 </>
               )}
             </>
           ) : moved && data.previous_starts_at !== null ? (
             `Moved from ${stamp(data.previous_starts_at, data.timeZone)}`
+          ) : unreported ? (
+            "No result"
           ) : undefined
         }
       >
@@ -374,130 +415,85 @@ const ENDED = Object.entries({
   SO: "Shootout",
 });
 
-/** The score, the MVP and our goals; a Captain or Alternate enters the score of a game the league has not reported. */
-function ResultPanel({ data, cancelled }: { data: Game; cancelled: boolean }) {
+/** A Captain or Alternate enters the score of a game the league has not reported. */
+function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "team");
-  const [open, setOpen] = useState(false);
-  const started = data.starts_at * 1000 <= Date.now();
-  const scored = data.goals_for !== null && data.goals_against !== null;
-  if (cancelled || data.kind === "practice" || (!scored && !started))
-    return null;
-  const mayEnter = data.mayEnterResult;
-  const goals = data.resultInfo.goals;
   return (
-    <>
-      <Panel
-        title="Result"
-        className="panel--wide"
-        actions={
-          mayEnter && (
-            <Button onClick={() => setOpen(true)}>
-              {resultAction(scored)}
-            </Button>
-          )
-        }
-      >
-        <dl className="details">
-          {data.resultInfo.mvp && (
-            <>
-              <dt>MVP</dt>
-              <dd>{data.resultInfo.mvp}</dd>
-            </>
-          )}
-        </dl>
-        {goals.length > 0 && (
-          <div className="record-list">
-            {goals.map((line, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
-              <div className="record" key={index}>
-                {line}
-              </div>
-            ))}
-          </div>
-        )}
-        {!scored && !data.resultInfo.mvp && <p className="empty">No result.</p>}
-      </Panel>
-      {open && (
-        <Modal
-          title="Enter result"
-          onClose={() => setOpen(false)}
-          busy={write.isPending}
-          footer={
-            <Button
-              type="submit"
-              form="enter-result"
-              variant="primary"
-              disabled={write.isPending}
-            >
-              Save
-            </Button>
-          }
+    <Modal
+      title="Enter result"
+      onClose={onClose}
+      busy={write.isPending}
+      footer={
+        <Button
+          type="submit"
+          form="enter-result"
+          variant="primary"
+          disabled={write.isPending}
         >
-          <Form
-            id="enter-result"
-            className="stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              write.mutate(
-                {
-                  action: "result-enter",
-                  id: data.id,
-                  goalsFor: String(form.get("goalsFor") ?? ""),
-                  goalsAgainst: String(form.get("goalsAgainst") ?? ""),
-                  decidedIn: String(form.get("decidedIn") ?? "REG"),
-                },
-                {
-                  onSuccess: () => {
-                    toast("Result saved.");
-                    setOpen(false);
-                  },
-                  onError: (error) => toast(error.message, "error"),
-                },
-              );
-            }}
-          >
-            <div className="form-grid form-grid--two">
-              <Field label={data.team?.name ?? "Our goals"}>
-                <input
-                  name="goalsFor"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={99}
-                  required
-                  defaultValue={data.goals_for ?? ""}
-                />
-              </Field>
-              <Field label={opponentName(data)}>
-                <input
-                  name="goalsAgainst"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={99}
-                  required
-                  defaultValue={data.goals_against ?? ""}
-                />
-              </Field>
-              <Field label="Ended in">
-                <select
-                  name="decidedIn"
-                  defaultValue={data.decided_in ?? "REG"}
-                >
-                  {ENDED.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-          </Form>
-        </Modal>
-      )}
-    </>
+          Save
+        </Button>
+      }
+    >
+      <Form
+        id="enter-result"
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          write.mutate(
+            {
+              action: "result-enter",
+              id: data.id,
+              goalsFor: String(form.get("goalsFor") ?? ""),
+              goalsAgainst: String(form.get("goalsAgainst") ?? ""),
+              decidedIn: String(form.get("decidedIn") ?? "REG"),
+            },
+            {
+              onSuccess: () => {
+                toast("Result saved.");
+                onClose();
+              },
+              onError: (error) => toast(error.message, "error"),
+            },
+          );
+        }}
+      >
+        <div className="form-grid form-grid--two">
+          <Field label={data.team?.name ?? "Our goals"}>
+            <input
+              name="goalsFor"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={99}
+              required
+              defaultValue={data.goals_for ?? ""}
+            />
+          </Field>
+          <Field label={opponentName(data)}>
+            <input
+              name="goalsAgainst"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={99}
+              required
+              defaultValue={data.goals_against ?? ""}
+            />
+          </Field>
+          <Field label="Ended in">
+            <select name="decidedIn" defaultValue={data.decided_in ?? "REG"}>
+              {ENDED.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Form>
+    </Modal>
   );
 }
 
