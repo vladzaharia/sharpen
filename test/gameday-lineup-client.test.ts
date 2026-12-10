@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import {
+  bannerAlerts,
+  effectiveAnswers,
+  effectiveLineup,
+  moveOp,
+} from "../web/apps/gameday/lineup-model";
+import { classifyGameday, type Game } from "../web/apps/gameday/ops";
+import { createQueue } from "../web/apps/queue-controller";
+import { memoryStore } from "../web/apps/queue-store";
+
+const game = {
+  id: "g1",
+  roster: {
+    state: "published",
+    revision: 3,
+    staged: 0,
+    published: null,
+    slots: [
+      { slot: "L1C", personId: "a", position: "C", line: 1, locked: false },
+      { slot: "L1W1", personId: "b", position: "W", line: 1, locked: false },
+      { slot: "L2C", personId: null, position: "C", line: 2, locked: false },
+    ],
+  },
+  answers: [{ personId: "c", status: "out", version: 2 }],
+  alerts: [
+    { id: "x", kind: "late-out" },
+    { id: "y", kind: "cancelled" },
+  ],
+} as unknown as Game;
+
+const op = (payload: object) => ({ payload });
+
+describe("Game Day lineup on the device", () => {
+  it("shows unsent moves in order and never guesses the next revision", () => {
+    const first = moveOp(game, "L1C", "L1W1");
+    const second = moveOp(game, "L1W1", "L2C");
+    expect(first.expectedRevision).toBe(3);
+    expect(second.expectedRevision).toBe(3);
+    const view = effectiveLineup(game, [op(first), op(second)]);
+    const place = (slot: string) =>
+      view.groups.flatMap((g) => g.rows).find((r) => r.slot === slot);
+    expect(place("L1C")?.personId).toBe("b");
+    expect(place("L2C")?.personId).toBe("a");
+    expect(view.revision).toBe(3);
+    expect(place("L2C")?.queued).toBe(true);
+  });
+
+  it("does not swap again a move the saved lineup already shows", () => {
+    // Saved at revision 3; the cached lineup now holds it at revision 4.
+    const saved = {
+      ...game,
+      roster: {
+        ...game.roster,
+        revision: 4,
+        slots: [
+          { slot: "L1C", personId: "b", position: "C", line: 1, locked: false },
+          {
+            slot: "L1W1",
+            personId: "a",
+            position: "W",
+            line: 1,
+            locked: false,
+          },
+          {
+            slot: "L2C",
+            personId: null,
+            position: "C",
+            line: 2,
+            locked: false,
+          },
+        ],
+      },
+    } as unknown as Game;
+    const answered = moveOp(game, "L1C", "L1W1");
+    const next = { ...moveOp(game, "L1W1", "L2C"), after: "op1" };
+    const view = effectiveLineup(saved, [op(answered), op(next)]);
+    const place = (slot: string) =>
+      view.groups.flatMap((g) => g.rows).find((r) => r.slot === slot);
+    expect(place("L1C")?.personId).toBe("b");
+    expect(place("L1C")?.queued).toBe(false);
+    expect(place("L2C")?.personId).toBe("a");
+  });
+
+  it("shows an unsent answer on the saved version, never a guessed one", () => {
+    const answers = effectiveAnswers(game, [
+      op({
+        action: "availability-for",
+        gameId: "g1",
+        personId: "c",
+        status: "in",
+        expectedVersion: 2,
+      }),
+    ]);
+    expect(answers.get("c")).toEqual({
+      status: "in",
+      version: 2,
+      queued: true,
+    });
+  });
+
+  it("banners only the alerts the Lineup tab handles", () => {
+    expect(bannerAlerts(game).map((a) => a.id)).toEqual(["x"]);
+  });
+
+  it("keeps staged edits and a claim through the queue, in order, once each", async () => {
+    const calls: { payload: object; opId: string }[] = [];
+    let id = 0;
+    let online = false;
+    const queue = createQueue<unknown>({
+      store: memoryStore(),
+      name: "gameday",
+      post: async (payload, opId) => {
+        calls.push({ payload, opId });
+        return { saved: true };
+      },
+      online: () => online,
+      now: () => 5000,
+      setTimer: () => ({}),
+      clearTimer: () => {},
+      newId: () => `op${++id}`,
+      onChange: () => {},
+      classify: classifyGameday,
+      onResult: () => {},
+      onDrop: () => {},
+      onHold: () => {},
+      onExpired: () => {},
+    });
+    await queue.send({ action: "alert-claim", gameId: "g1", alertId: "x" });
+    await queue.send(moveOp(game, "L1C", "L1W1"));
+    await queue.send(moveOp(game, "L1W1", "L2C"));
+    expect(calls).toEqual([]);
+    online = true;
+    await queue.replay();
+    expect(calls.map((c) => (c.payload as { action: string }).action)).toEqual([
+      "alert-claim",
+      "roster-move",
+      "roster-move",
+    ]);
+    expect(calls.map((c) => c.opId)).toEqual(["op1", "op2", "op3"]);
+  });
+
+  it("claim: a refused or held claim is kept; a lost claim is a result, not an error", () => {
+    expect(classifyGameday({ code: "not-captain" })).toBe("hold");
+    expect(classifyGameday({ code: "game-closed" })).toBe("drop");
+  });
+});
