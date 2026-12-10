@@ -326,6 +326,8 @@ type Output = {
 };
 
 const person = (n: number) => actor(discordOf(n), `Player ${n}`, [teamRole]);
+/** A player with a seat in the published lineup reads their own place; only the stages that publish read as them. */
+const SEATED = { kind: "player" as Kind, who: person(8) };
 const READERS: { kind: Kind; who: Who }[] = [
   { kind: "player", who: bystander },
   { kind: "player", who: person(1) },
@@ -394,11 +396,15 @@ const safe = async (read: () => unknown) => {
 };
 
 /** What each kind of person can receive from the web and app reads, as the data stands. */
-const reads = (gameId: string) =>
-  runInDurableObject(workshop(), (server) => readsOf(server, gameId));
-async function readsOf(server: Workshop, gameId: string): Promise<Output[]> {
+const reads = (gameId: string, readers = READERS) =>
+  runInDurableObject(workshop(), (server) => readsOf(server, gameId, readers));
+async function readsOf(
+  server: Workshop,
+  gameId: string,
+  readers: typeof READERS,
+): Promise<Output[]> {
   const out: Output[] = [];
-  for (const { kind, who } of READERS) {
+  for (const { kind, who } of readers) {
     const own = /^1000000000000003/.test(who.id)
       ? `p${Number(who.id.slice(-2))}`
       : "cap";
@@ -554,7 +560,12 @@ async function lifeUnder(start: Method, until: Stage) {
     op(who, { action: "lineup-method", teamId: "t1", method, gameId: g });
   const take = async (label: string) => {
     if (label === until)
-      for (const output of await reads(g))
+      for (const output of await reads(
+        g,
+        label === "published" || label === "game day"
+          ? [...READERS, SEATED]
+          : READERS,
+      ))
         collected.push({ ...output, label: `${label}: ${output.label}` });
     const found = await inServer((sql, core) => {
       const rows = sql
