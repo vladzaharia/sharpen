@@ -734,3 +734,5 @@ export const LINEUP_METHOD_HELD_SAVING =
 export const LINEUP_METHOD_HELD_CLOSED =
   "The method can't change for this game.";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+export const appMoved = (app: string, host: string) =>
+  `${app} has moved. Add ${host} to your home screen.`;

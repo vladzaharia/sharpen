@@ -35,6 +35,7 @@
     "test/gameday-steps.test.ts",
     "test/gameday-dock.test.ts",
     "test/settings-fields.test.ts",
+    "test/client-hosts.test.ts",
     "test/queue-store-globals.d.ts"
   ]
 }
