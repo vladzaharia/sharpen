@@ -1088,6 +1088,34 @@ describe("failures", () => {
     expect(armed as number).toBeGreaterThan(Date.now());
   });
 
+  it("never sends a request to a host its adapter does not list, records a failure, and retries on the normal backoff", async () => {
+    expectLogs("rink_source_failed");
+    const plan = ADAPTERS.rectimes.plan.bind(ADAPTERS.rectimes);
+    vi.spyOn(ADAPTERS.rectimes, "plan").mockImplementation((rinks, range) =>
+      plan(rinks, range).map((request) => ({
+        ...request,
+        url: request.url.replace("api.rectimes.com", "elsewhere.example.com"),
+      })),
+    );
+    await start();
+    await drain(START + HOUR);
+    expect(
+      site.calls.some((c) => c.url.includes("elsewhere.example.com")),
+    ).toBe(false);
+    const failed = await runInDurableObject(feed(), (_instance, state) =>
+      state.storage.sql
+        .exec<{ failures: number; last_attempt: number; next_attempt: number }>(
+          "SELECT failures, last_attempt, next_attempt FROM rink_kinds WHERE failures > 0",
+        )
+        .toArray(),
+    );
+    expect(failed.length).toBeGreaterThan(0);
+    for (const row of failed)
+      expect(row.next_attempt - row.last_attempt).toBeGreaterThanOrEqual(
+        15 * 60 * SECOND,
+      );
+  });
+
   it("discards a paging cursor older than an hour and restarts from page 1", async () => {
     site.snoking = pagedSnoking();
     await start();
@@ -1115,6 +1143,10 @@ describe("failures", () => {
       ] as [[string, { request: { adapter?: string } }]];
       delete cursor.request.adapter;
       state.storage.kv.put(name, cursor);
+      state.storage.kv.put(
+        `cpage:${name.slice("cursor:".length)}:1`,
+        new TextEncoder().encode("{}"),
+      );
       return state.storage.sql
         .exec("SELECT * FROM rink_kinds ORDER BY rink_id, kind")
         .toArray();
@@ -1123,6 +1155,13 @@ describe("failures", () => {
     await setEnv({ RINK_FETCH: "on" });
     const seen = site.calls.length;
     await fire();
+    expect((await heldPages()).some(([name]) => name.endsWith(":1"))).toBe(
+      false,
+    );
+    for (const [, cursor] of await cursors())
+      expect(
+        (cursor as { request: { adapter?: string } }).request.adapter,
+      ).toBeDefined();
     await drain(Date.now() + HOUR);
     const after = site.calls
       .slice(seen)

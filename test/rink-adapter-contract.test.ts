@@ -118,6 +118,12 @@ describe.each(ids)("adapter %s", (id) => {
         const source = rinkSource(rink, kind);
         if (source?.adapter === id) expect(adapter.isConfig(source)).toBe(true);
       }
+    for (const rink of rinksOf(id))
+      for (const kind of SESSION_KINDS) {
+        const source = rinkSource(rink, kind);
+        if (source?.adapter === id)
+          expect(adapter.isConfig({ ...source, unknownKey: 1 })).toBe(false);
+      }
     expect(adapter.isConfig(null)).toBe(false);
     expect(adapter.isConfig({ adapter: id })).toBe(false);
     expect(adapter.isConfig({ adapter: "other" })).toBe(false);
