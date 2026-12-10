@@ -1,12 +1,17 @@
 import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
-import { packOf } from "./packs";
-import { spWeek, syncArenaPosts } from "./posts";
+import { packOf, rinkSource } from "./packs";
+import { DI_KIND, diWeek, spWeek, syncArenaPosts } from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
-import { type SpSettings, serverZone, spChannel, spSettings } from "./settings";
+import {
+  kindChannel,
+  type SpSettings,
+  serverZone,
+  spSettings,
+} from "./settings";
 import { localDate, mondayOf } from "./time";
-import type { Pack, WeekSnapshot } from "./types";
+import { type Pack, SESSION_KINDS, type WeekSnapshot } from "./types";
 
 const HOUR = 3_600_000;
 const LATE_MS = 15 * 60_000;
@@ -14,11 +19,12 @@ const DISCORD_EPOCH = 1_420_070_400_000;
 /** Discord sends an interaction again only within minutes; a stored reply older than this is never read. */
 const REPLAY_MS = 15 * 60_000;
 
-/** Pulls the weeks, posts what is due from the stored weeks, removes what is retired and prunes. Each is its own step, so a feed that is down never holds back a stored week. Asks no one until an area and a channel are set; stored replies are pruned either way. */
+/** Pulls the weeks, posts what is due from the stored weeks, removes what is retired and prunes. Each is its own step, so a feed that is down never holds back a stored week. Asks no one until an area and a channel of either kind are set; stored replies are pruned either way. */
 export async function stickPuckTick(core: Core): Promise<void> {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
-  if (pack && spChannel(core)) await work(core, s, pack);
+  if (pack && SESSION_KINDS.some((kind) => kindChannel(core, kind)))
+    await work(core, s, pack);
   await runModuleStep(core.storage, "stick-puck", "tick:replies", async () => {
     // The replies kept for a repeated delivery: the mutations table has no age, so it comes from the snowflake id.
     core.storage.sql.exec(
@@ -33,7 +39,8 @@ export async function stickPuckTick(core: Core): Promise<void> {
   });
 }
 
-const retired = (core: Core, post: Post) => spWeek.render(core, post) === null;
+const retired = (core: Core, post: Post) =>
+  (post.kind === DI_KIND ? diWeek : spWeek).render(core, post) === null;
 
 async function work(core: Core, s: SpSettings, pack: Pack): Promise<void> {
   const sql = core.storage.sql;
@@ -81,7 +88,7 @@ export function stickPuckWake(core: Core): number[] {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
   const clean = cleanupWake(core, (post) => retired(core, post));
-  if (!pack || !spChannel(core))
+  if (!pack || !SESSION_KINDS.some((kind) => kindChannel(core, kind)))
     return clean === null ? [] : [clean || Date.now()];
   const now = Date.now();
   const zone = serverZone(core);
@@ -93,14 +100,21 @@ export function stickPuckWake(core: Core): number[] {
   }
   for (const monday of dueWeeks(now, s, pack, zone)) {
     const sql = core.storage.sql;
-    const rows = sql
-      .exec<{ n: number }>(
-        "SELECT COUNT(*) AS n FROM sp_arenas WHERE pack_id = ? AND week_start = ?",
-        pack.id,
-        monday,
-      )
-      .one().n;
-    if (rows) continue;
+    // Each kind with a channel and a rink listing it has a row per arena once posted.
+    const waiting = SESSION_KINDS.some(
+      (kind) =>
+        kindChannel(core, kind) &&
+        pack.rinks.some((r) => rinkSource(r, kind)) &&
+        !sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM sp_arenas WHERE pack_id = ? AND week_start = ? AND kind = ?",
+            pack.id,
+            monday,
+            kind,
+          )
+          .one().n,
+    );
+    if (!waiting) continue;
     // A week whose rinks have not loaded waits for the late post time; one never pulled is pulled now.
     const pulled = sql
       .exec(

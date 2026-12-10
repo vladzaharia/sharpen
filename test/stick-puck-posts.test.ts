@@ -14,16 +14,23 @@ import {
 } from "vitest";
 import type { Core, Post } from "../src/core/module";
 import { setModule } from "../src/core/module-registry";
+import { recordVerified } from "../src/core/slots";
+import { DEFAULT_SETTINGS } from "../src/settings";
 import { CLEANUP_TRIES } from "../src/stick-puck/cleanup";
+import { setPicks } from "../src/stick-puck/going";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { spWeek } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
-import type { Session, WeekSnapshot } from "../src/stick-puck/types";
+import {
+  type Session,
+  sessionKey,
+  type WeekSnapshot,
+} from "../src/stick-puck/types";
 import { admin, nextId, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
-import { arenaWeek } from "./stick-puck-fixtures";
+import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const PAST = "2026-12-07";
@@ -737,6 +744,7 @@ describe("the parsed snapshot", () => {
         admin.id,
         Date.now(),
       );
+      recordVerified(state.storage, [CHANNEL]);
       const parse = vi.spyOn(JSON, "parse");
       const post = { id: `sp:${WEEK}:kraken`, channel_id: CHANNEL } as Post;
       const core = { storage: state.storage };
@@ -757,5 +765,399 @@ describe("the parsed snapshot", () => {
         ),
       ).toHaveLength(2);
     });
+  });
+});
+
+describe("Stick and Puck and Drop in, each in its own channel", () => {
+  const dropIns = (skip: string[] = []) =>
+    RINKS.filter((id) => !skip.includes(id)).flatMap(
+      (id) => dropInWeek(id, 0).sessions,
+    );
+  const both = (from: string, sessions: Session[], version: string) => {
+    const snapshot = snapshotOf(from, sessions, version);
+    snapshot.rinks = RINKS.flatMap((id) =>
+      (["stick-puck", "drop-in"] as const).map((kind) => ({
+        id,
+        kind,
+        fetchedAt: 1_700_000_000_000,
+        stale: false,
+      })),
+    );
+    return snapshot;
+  };
+  const serve = (
+    version: string,
+    extra: Session[] = [],
+    skip: string[] = [],
+  ) => {
+    for (const week of [PAST, WEEK])
+      feed.weeks.set(
+        week,
+        both(
+          week,
+          week === WEEK
+            ? [...fixtureSessions(), ...dropIns(skip), ...extra]
+            : [],
+          `${version}-${week}`,
+        ),
+      );
+  };
+  const urlOf = (id: string) =>
+    runInDurableObject(workshop(), (_instance, state) => {
+      const row = state.storage.sql
+        .exec<{ channel_id: string; message_id: string | null }>(
+          "SELECT channel_id, message_id FROM posts WHERE id = ?",
+          id,
+        )
+        .toArray()[0];
+      return `/channels/${row?.channel_id}/messages/${row?.message_id}`;
+    });
+  const idsOf = async (prefix: string) =>
+    (await spPosts()).filter((p) => p.id.startsWith(prefix));
+  const sql = <T>(run: (db: SqlStorage) => T) =>
+    runInDurableObject(workshop(), (_instance, state) =>
+      run(state.storage.sql),
+    );
+
+  beforeEach(async () => {
+    discord();
+    serve("a");
+    await configure({ dropInChannelId: OTHER_CHANNEL });
+  });
+
+  it("an upgraded server keeps its Stick and Puck messages and picks", async () => {
+    await configure({ dropInChannelId: null });
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    const kraken = fixtureSessions().find(
+      (s) => s.rinkId === "kraken",
+    ) as Session;
+    await runInDurableObject(workshop(), (_instance, state) =>
+      setPicks(
+        { storage: state.storage },
+        WEEK,
+        "kraken",
+        "900000000000000001",
+        [sessionKey(kraken)],
+        [sessionKey(kraken)],
+        Date.now(),
+      ),
+    );
+    await pass();
+    // The stored week as it was before drop-ins: no kind anywhere.
+    await sql((db) => {
+      for (const week of [PAST, WEEK]) {
+        const row = db
+          .exec<{ snapshot: string }>(
+            "SELECT snapshot FROM sp_weeks WHERE week_start = ?",
+            week,
+          )
+          .one();
+        const old = JSON.parse(row.snapshot) as WeekSnapshot;
+        old.sessions = old.sessions.map(
+          ({ kind: _kind, ...rest }) => rest as Session,
+        );
+        old.rinks = old.rinks.map(({ kind: _kind, ...rest }) => rest);
+        db.exec(
+          "UPDATE sp_weeks SET snapshot = ? WHERE week_start = ?",
+          JSON.stringify(old),
+          week,
+        );
+      }
+    });
+    const before = (await spPosts()).map((p) => [p.id, p.message_id]);
+    serve("b");
+    calls.length = 0;
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    await pass();
+    expect([
+      sent("POST").length,
+      sent("PATCH").length,
+      sent("DELETE").length,
+    ]).toEqual([0, 0, 0]);
+    expect((await spPosts()).map((p) => [p.id, p.message_id])).toEqual(before);
+    expect((await spPosts()).map((p) => p.id)).toContain(`sp:${WEEK}:kraken`);
+    expect(
+      await sql((db) => db.exec("SELECT user_id FROM sp_going").toArray()),
+    ).toEqual([{ user_id: "900000000000000001" }]);
+    const rendered = await runInDurableObject(
+      workshop(),
+      (_instance, state) => {
+        const post = state.storage.sql
+          .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${WEEK}:kraken`)
+          .one();
+        return JSON.stringify(spWeek.render({ storage: state.storage }, post));
+      },
+    );
+    expect(rendered).toContain("<@900000000000000001>");
+  });
+
+  it("each kind goes to its own channel", async () => {
+    now("2026-12-10T20:00:00Z");
+    await pass();
+    expect(sent("POST")).toHaveLength(14);
+    const kinds = sent("POST").map((c) =>
+      c.url.includes(OTHER_CHANNEL) ? "drop-in" : "stick-puck",
+    );
+    expect(kinds).toEqual([
+      ...Array(7).fill("stick-puck"),
+      ...Array(7).fill("drop-in"),
+    ]);
+    expect(sent("POST").slice(0, 7).map(named)).toEqual(RINKS);
+    expect(sent("POST").slice(7).map(named)).toEqual(RINKS);
+    expect(
+      sent("POST")
+        .slice(0, 7)
+        .every((c) => c.url.includes(CHANNEL)),
+    ).toBe(true);
+    const ids = (await spPosts()).map((p) => p.id);
+    expect(ids.filter((id) => id.startsWith("di:"))).toEqual(
+      RINKS.map((id) => `di:${PAST}:${id}`),
+    );
+    expect(ids.filter((id) => id.startsWith("sp:"))).toEqual(
+      RINKS.map((id) => `sp:${PAST}:${id}`),
+    );
+  });
+
+  it("creates each Drop in post once under duplicate ticks and after a restart mid-tick", async () => {
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    for (let i = 0; i < 3; i++)
+      await runInDurableObject(workshop(), (_instance, state) =>
+        stickPuckTick({ storage: state.storage, rinks }),
+      );
+    await Promise.all([
+      runDurableObjectAlarm(workshop()),
+      runDurableObjectAlarm(workshop()),
+    ]);
+    const created = (await idsOf(`di:${WEEK}:`)).map((p) => p.id);
+    expect(new Set(created).size).toBe(created.length);
+    expect(created).toEqual(
+      expect.arrayContaining(RINKS.map((id) => `di:${WEEK}:${id}`)),
+    );
+    expect(sent("POST")).toHaveLength((await spPosts()).length);
+    calls.length = 0;
+    await sql((db) => db.exec("DELETE FROM sp_arenas WHERE kind = 'drop-in'"));
+    await pass();
+    await evictDurableObject(workshop());
+    await pass();
+    expect(sent("POST")).toHaveLength(0);
+    expect(new Set((await spPosts()).map((p) => p.id)).size).toBe(
+      (await spPosts()).length,
+    );
+  });
+
+  it("a drop-in change edits only that message", async () => {
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    calls.length = 0;
+    const target = await urlOf(`di:${WEEK}:kraken`);
+    const changed = dropIns().map((d) =>
+      d.rinkId === "kraken" && d.spots
+        ? {
+            ...d,
+            spots: { left: d.spots.left - 1, capacity: d.spots.capacity },
+          }
+        : d,
+    );
+    feed.weeks.set(
+      WEEK,
+      both(WEEK, [...fixtureSessions(), ...changed], "changed"),
+    );
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    expect(sent("PATCH")).toHaveLength(1);
+    expect(sent("PATCH")[0]?.url).toContain(target);
+    expect(sent("POST")).toHaveLength(0);
+    expect(sent("DELETE")).toHaveLength(0);
+  });
+
+  it("a drop-in pick edits only the drop-in message", async () => {
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    calls.length = 0;
+    const target = await urlOf(`di:${WEEK}:kraken`);
+    const session = dropIns().find((d) => d.rinkId === "kraken") as Session;
+    await sql((db) => {
+      db.exec(
+        "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle', ?, 'kraken', ?, '900000000000000002', 1)",
+        WEEK,
+        sessionKey(session),
+      );
+      db.exec(
+        "UPDATE sp_arenas SET going_rev = going_rev + 1 WHERE rink_id = 'kraken' AND week_start = ? AND kind = 'drop-in'",
+        WEEK,
+      );
+    });
+    now("2026-12-14T02:05:00Z");
+    await pass();
+    expect(sent("PATCH")).toHaveLength(1);
+    expect(sent("PATCH")[0]?.url).toContain(target);
+    expect(text(sent("PATCH")[0])).toContain("<@900000000000000002>");
+    expect(sent("POST")).toHaveLength(0);
+  });
+
+  it("clearing the Drop in channel retires its messages", async () => {
+    now("2026-12-10T20:00:00Z");
+    await pass();
+    const dropInMessages = (await idsOf("di:")).map((p) => p.message_id).sort();
+    expect(dropInMessages).toHaveLength(7);
+    calls.length = 0;
+    await configure({ dropInChannelId: null });
+    await pass();
+    expect(deletedIds()).toEqual(dropInMessages);
+    expect(sent("DELETE").every((c) => c.url.includes(OTHER_CHANNEL))).toBe(
+      true,
+    );
+    expect(sent("PATCH")).toHaveLength(0);
+    expect(sent("POST")).toHaveLength(0);
+    expect((await idsOf("sp:")).every((p) => p.active && p.message_id)).toBe(
+      true,
+    );
+  });
+
+  it("posts nowhere for a kind without a channel of its own, with Announcements set", async () => {
+    await configure({ channelId: null, dropInChannelId: null });
+    await sql((db) => db.exec("SELECT 1"));
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("settings", {
+        ...DEFAULT_SETTINGS,
+        announcementsChannelId: OTHER_CHANNEL,
+      }),
+    );
+    await verifyStored();
+    now("2026-12-10T20:00:00Z");
+    await pass();
+    expect(sent("POST")).toHaveLength(0);
+    expect(await spPosts()).toEqual([]);
+  });
+
+  it("a server that posted through Announcements retires those messages after the upgrade", async () => {
+    await configure({ channelId: null, dropInChannelId: null });
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.kv.put("settings", {
+        ...DEFAULT_SETTINGS,
+        announcementsChannelId: OTHER_CHANNEL,
+      }),
+    );
+    await verifyStored();
+    now("2026-12-10T20:00:00Z");
+    await sql((db) => {
+      for (const [i, id] of RINKS.entries()) {
+        db.exec(
+          `INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt, module, subject, published_phase, revision, published_revision)
+           VALUES (?, 'sp-week', ?, ?, ?, 0, 0, 'stick-puck', ?, 'f00:0:1:2026-12-10:0', 1, 1)`,
+          `sp:${PAST}:${id}`,
+          OTHER_CHANNEL,
+          `5000000000000000${i}`,
+          Date.parse("2026-12-14T08:00:00Z"),
+          PAST,
+        );
+      }
+      db.exec(
+        "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle', ?, 'kraken', 'k', '900000000000000003', 1)",
+        PAST,
+      );
+    });
+    await pass();
+    expect(sent("DELETE")).toHaveLength(7);
+    expect(sent("POST")).toHaveLength(0);
+    expect(
+      await sql((db) => db.exec("SELECT user_id FROM sp_going").toArray()),
+    ).toHaveLength(1);
+  });
+
+  it("one channel for both: headings carry the kind", async () => {
+    await configure({ dropInChannelId: CHANNEL });
+    now("2026-12-10T20:00:00Z");
+    await pass();
+    const kraken = SEATTLE.rinks.find((r) => r.id === "kraken")?.name as string;
+    const bodies = sent("POST").map(text);
+    expect(
+      bodies.some((b) => b.includes(`### Stick and Puck · ${kraken}`)),
+    ).toBe(true);
+    expect(bodies.some((b) => b.includes(`### Drop in · ${kraken}`))).toBe(
+      true,
+    );
+    expect(sent("POST").every((c) => c.url.includes(CHANNEL))).toBe(true);
+    const dropInMessages = (await idsOf("di:")).map((p) => p.message_id).sort();
+    calls.length = 0;
+    await configure({ dropInChannelId: OTHER_CHANNEL });
+    await pass();
+    const edits = sent("PATCH");
+    expect(edits).toHaveLength(7);
+    expect(edits.every((c) => !text(c).includes("Stick and Puck ·"))).toBe(
+      true,
+    );
+    expect(edits.every((c) => c.url.includes(CHANNEL))).toBe(true);
+    expect(text(edits.find((c) => named(c) === "kraken"))).toContain(
+      `### ${kraken}`,
+    );
+    expect(sent("POST").every((c) => c.url.includes(OTHER_CHANNEL))).toBe(true);
+    expect(deletedIds()).toEqual(dropInMessages);
+  });
+
+  it("turning a group on edits, never reposts, and drops no pick", async () => {
+    const base = fixtureSessions().find(
+      (s) => s.rinkId === "kraken",
+    ) as Session;
+    const female: Session = {
+      ...base,
+      ref: "female-1",
+      startsAt: base.startsAt + 3600,
+      endsAt: base.endsAt + 3600,
+      group: "female",
+    };
+    serve("g", [female]);
+    now("2026-12-14T02:00:00Z");
+    await pass();
+    calls.length = 0;
+    const target = await urlOf(`sp:${WEEK}:kraken`);
+    await configure({ groups: ["stick-puck:female"] });
+    await pass();
+    expect(sent("PATCH")).toHaveLength(1);
+    expect(sent("PATCH")[0]?.url).toContain(target);
+    expect(text(sent("PATCH")[0])).toContain("Female only");
+    expect(sent("POST")).toHaveLength(0);
+    expect(sent("DELETE")).toHaveLength(0);
+    await runInDurableObject(workshop(), (_instance, state) =>
+      setPicks(
+        { storage: state.storage },
+        WEEK,
+        "kraken",
+        "900000000000000004",
+        [sessionKey(female)],
+        [sessionKey(female)],
+        Date.now(),
+      ),
+    );
+    calls.length = 0;
+    await pass();
+    expect(text(sent("PATCH")[0])).toContain("<@900000000000000004>");
+    calls.length = 0;
+    await configure({ groups: [] });
+    await pass();
+    expect(sent("PATCH")).toHaveLength(1);
+    expect(text(sent("PATCH")[0])).not.toContain("Female only");
+    expect(sent("POST")).toHaveLength(0);
+    expect(sent("DELETE")).toHaveLength(0);
+    expect(
+      await sql((db) => db.exec("SELECT user_id FROM sp_going").toArray()),
+    ).toEqual([{ user_id: "900000000000000004" }]);
+    calls.length = 0;
+    await configure({ groups: ["stick-puck:female"] });
+    await pass();
+    expect(text(sent("PATCH")[0])).toContain("<@900000000000000004>");
+  });
+
+  it("holds both kinds while the module is off and posts nothing", async () => {
+    now("2026-12-10T20:00:00Z");
+    await turnModule(false);
+    await pass();
+    expect(calls).toHaveLength(0);
+    await turnModule(true);
+    await pass();
+    expect(sent("POST")).toHaveLength(14);
   });
 });

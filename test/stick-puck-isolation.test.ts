@@ -51,6 +51,56 @@ describe("stick-puck migrations", () => {
     );
   });
 
+  it("sp-0003 keeps arena rows as Stick and Puck", async () => {
+    await runInDurableObject(
+      namespace().getByName("sp-upgrade"),
+      async (_, state) => {
+        runMigrations(
+          state.storage,
+          STICK_PUCK_MIGRATIONS.filter((m) => !m.name.startsWith("sp-0003")),
+          "stick-puck",
+        );
+        state.storage.sql.exec(
+          "INSERT INTO sp_arenas (pack_id, week_start, rink_id, parts, going_rev) VALUES ('seattle', '2026-12-14', 'kraken', 2, 5)",
+        );
+        state.storage.sql.exec(
+          "INSERT INTO sp_settings (id, area, channel_id) VALUES (1, 'seattle', '100000000000000777')",
+        );
+        runMigrations(state.storage, STICK_PUCK_MIGRATIONS, "stick-puck");
+        expect(ledger(state.storage, "stick-puck")).toContain(
+          "sp-0003-drop-in",
+        );
+        expect(
+          state.storage.sql
+            .exec("SELECT rink_id, kind, parts, going_rev FROM sp_arenas")
+            .toArray(),
+        ).toEqual([
+          { rink_id: "kraken", kind: "stick-puck", parts: 2, going_rev: 5 },
+        ]);
+        expect(
+          state.storage.sql
+            .exec(
+              "SELECT channel_id, drop_in_channel_id, group_keys FROM sp_settings",
+            )
+            .toArray(),
+        ).toEqual([
+          {
+            channel_id: "100000000000000777",
+            drop_in_channel_id: null,
+            group_keys: "[]",
+          },
+        ]);
+        // One row per kind.
+        state.storage.sql.exec(
+          "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind) VALUES ('seattle', '2026-12-14', 'kraken', 'drop-in')",
+        );
+        expect(
+          state.storage.sql.exec("SELECT 1 FROM sp_arenas").toArray(),
+        ).toHaveLength(2);
+      },
+    );
+  });
+
   it("a failing stick-puck migration marks only stick-puck broken", async () => {
     expectLogs("module_migration_failed");
     await runInDurableObject(workshop(), async (_, state) => {

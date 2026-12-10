@@ -21,7 +21,14 @@ const inObject = <T>(run: (storage: DurableObjectStorage) => T) =>
     return run(state.storage);
   });
 const at = (iso: string) => Date.parse(iso);
-const defaults = { area: null, channelId: null, postDay: 7, postHour: 18 };
+const defaults = {
+  area: null,
+  channelId: null,
+  dropInChannelId: null,
+  postDay: 7,
+  postHour: 18,
+  groups: [],
+};
 
 describe("schedule", () => {
   it("publishes the evening before the week, in the server zone", () => {
@@ -119,6 +126,8 @@ describe("settings", () => {
         {
           area: "seattle",
           channelId: "100000000000000009",
+          dropInChannelId: "100000000000000010",
+          groups: ["drop-in:youth", "stick-puck:female", "stick-puck:female"],
           postDay: 6,
           postHour: 17,
         },
@@ -135,6 +144,8 @@ describe("settings", () => {
       settings: {
         area: "seattle",
         channelId: "100000000000000009",
+        dropInChannelId: "100000000000000010",
+        groups: ["stick-puck:female", "drop-in:youth"],
         postDay: 6,
         postHour: 17,
       },
@@ -142,7 +153,7 @@ describe("settings", () => {
     });
   });
 
-  it("refuses an hour outside 6 to 23, an unknown area, a day outside Thursday to Monday and a bad channel", async () => {
+  it("refuses an hour outside 6 to 23, an unknown area, a day outside Thursday to Monday and a bad channel or group", async () => {
     expect(SP_HOURS[0]).toBe(6);
     expect(SP_HOURS.at(-1)).toBe(23);
     const refused = await inObject((storage) =>
@@ -152,6 +163,8 @@ describe("settings", () => {
         { area: "nowhere" as never },
         { postDay: 2 },
         { channelId: "general" },
+        { dropInChannelId: "general" },
+        { groups: ["stick-puck:named" as never] },
       ].map((patch) => {
         try {
           saveSpSettings(storage.sql, patch, "1", 1);
@@ -161,7 +174,7 @@ describe("settings", () => {
         }
       }),
     );
-    expect(refused).toEqual(Array(5).fill("InputError"));
+    expect(refused).toEqual(Array(7).fill("InputError"));
     expect(await inObject((storage) => spSettings(storage.sql))).toEqual(
       defaults,
     );

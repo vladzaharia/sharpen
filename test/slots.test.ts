@@ -19,15 +19,21 @@ import {
 import {
   candidates,
   channelOf,
+  clearStoredChannel,
   recordVerified,
   resolveChannel,
   resolveRole,
+  storedChannel,
   storedChannels,
   writeSlot,
 } from "../src/core/slots";
 import { validateSettings } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { spChannel } from "../src/stick-puck/settings";
+import {
+  kindChannel,
+  sharedChannel,
+  spChannel,
+} from "../src/stick-puck/settings";
 import { createAlert } from "../src/team/league/alerts";
 import { teamModule } from "../src/team/module";
 import { candidates as gameCandidates } from "../src/team/posts";
@@ -251,8 +257,16 @@ describe("channel slots: fallback chains", () => {
         },
       },
       (core) => {
-        for (const slot of CHANNEL_SLOTS.filter((s) => s.scope === "server"))
+        // Ice times has no fallback: its slots read only their own channels.
+        for (const slot of CHANNEL_SLOTS.filter(
+          (s) => s.scope === "server" && s.module !== "stick-puck",
+        ))
           expect(channelOf(via(core, slot.id))).toBe(announce);
+        for (const slot of [
+          "stick-puck.schedule",
+          "stick-puck.dropIn",
+        ] as const)
+          expect(via(core, slot)).toEqual({ none: true });
       },
     );
   });
@@ -589,11 +603,14 @@ describe("candidates", () => {
   });
 });
 
-describe("Stick and Puck is a slot", () => {
-  it("posts to its own channel, else to announcements, else nowhere", async () => {
+describe("Ice times slots", () => {
+  it("Stick and Puck posts only to its own channel", async () => {
     await within({ announcementsChannelId: announce }, (core) => {
       core.storage.sql.exec("DELETE FROM sp_settings");
-      expect(spChannel(core)).toBe(announce);
+      expect(resolveChannel(core, "stick-puck.schedule")).toEqual({
+        none: true,
+      });
+      expect(spChannel(core)).toBeNull();
       core.storage.sql.exec(
         "INSERT OR REPLACE INTO sp_settings (id, channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",
         games,
@@ -608,6 +625,56 @@ describe("Stick and Puck is a slot", () => {
     await within({}, (core) => {
       core.storage.sql.exec("DELETE FROM sp_settings");
       expect(spChannel(core)).toBeNull();
+    });
+  });
+
+  it("Drop in never uses the Stick and Puck channel", async () => {
+    await within({ announcementsChannelId: announce }, (core) => {
+      core.storage.sql.exec(
+        "INSERT OR REPLACE INTO sp_settings (id, channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",
+        games,
+      );
+      recordVerified(core.storage, [games]);
+      expect(resolveChannel(core, "stick-puck.dropIn")).toEqual({ none: true });
+      expect(kindChannel(core, "drop-in")).toBeNull();
+      expect(sharedChannel(core)).toBe(false);
+      core.storage.sql.exec(
+        "UPDATE sp_settings SET drop_in_channel_id = ? WHERE id = 1",
+        captains,
+      );
+      recordVerified(core.storage, [captains]);
+      expect(resolveChannel(core, "stick-puck.dropIn")).toEqual({
+        channelId: captains,
+        via: "stick-puck.dropIn",
+      });
+      expect(kindChannel(core, "drop-in")).toBe(captains);
+      expect(kindChannel(core, "stick-puck")).toBe(games);
+      expect(sharedChannel(core)).toBe(false);
+      core.storage.sql.exec(
+        "UPDATE sp_settings SET drop_in_channel_id = ? WHERE id = 1",
+        games,
+      );
+      expect(sharedChannel(core)).toBe(true);
+    });
+  });
+
+  it("the Drop in channel is stored, listed and cleared like the Stick and Puck one", async () => {
+    await within({}, (core) => {
+      core.storage.sql.exec(
+        "INSERT OR REPLACE INTO sp_settings (id, drop_in_channel_id, post_day, post_hour) VALUES (1, ?, 7, 18)",
+        alerts,
+      );
+      expect(storedChannels(core.storage).has(alerts)).toBe(true);
+      expect(storedChannel(core, "stick-puck.dropIn")).toBe(alerts);
+      clearStoredChannel(core.storage, alerts);
+      expect(storedChannels(core.storage).has(alerts)).toBe(false);
+      expect(
+        core.storage.sql
+          .exec<{ drop_in_channel_id: string | null }>(
+            "SELECT drop_in_channel_id FROM sp_settings WHERE id = 1",
+          )
+          .one().drop_in_channel_id,
+      ).toBeNull();
     });
   });
 });

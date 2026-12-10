@@ -89,6 +89,10 @@ function ownChannel(core: Core, teamId?: string) {
     if (path) return at(settings, path);
     if (id === "stick-puck.schedule")
       return column("SELECT channel_id FROM sp_settings WHERE id = 1");
+    if (id === "stick-puck.dropIn")
+      return column(
+        "SELECT drop_in_channel_id AS channel_id FROM sp_settings WHERE id = 1",
+      );
     if (!teamId) return "";
     // A team channel counts once it is confirmed and has no conflict.
     return column(
@@ -181,6 +185,10 @@ export function storedChannels(storage: Storage): Set<string> {
     ...channelRows(
       storage,
       "SELECT channel_id FROM sp_settings WHERE channel_id IS NOT NULL",
+    ),
+    ...channelRows(
+      storage,
+      "SELECT drop_in_channel_id AS channel_id FROM sp_settings WHERE drop_in_channel_id IS NOT NULL",
     ),
   ];
   return new Set(ids.filter(isChannelId));
@@ -291,6 +299,7 @@ export function clearStoredChannel(storage: Storage, channelId: string) {
   for (const sql of [
     "UPDATE teams SET channel_id = NULL, channel_confirmed_by = NULL, channel_confirmed_at = NULL, channel_conflict = NULL WHERE channel_id = ?",
     "UPDATE sp_settings SET channel_id = NULL WHERE channel_id = ?",
+    "UPDATE sp_settings SET drop_in_channel_id = NULL WHERE drop_in_channel_id = ?",
     "UPDATE sessions SET config = json_set(config, '$.channelId', '') WHERE json_extract(config, '$.channelId') = ?",
     "UPDATE posts SET active = 0 WHERE channel_id = ? AND active = 1",
   ])
