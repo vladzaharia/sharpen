@@ -72,17 +72,19 @@ if (missing.length) {
         child.once("exit", (code) => resolve(code ?? 1));
       });
     // The build, then the live build's hashed files added to it (see scripts/asset-generations.ts), then the upload.
-    process.exitCode =
-      (await run("cf", ["build"])) ||
-      // The carry step reaches the network and needs none of the deploy's secrets.
-      (await run(
+    const built = await run("cf", ["build"]);
+    // The carry step reaches the network and needs none of the deploy's secrets. Its outcome never decides the deploy.
+    if (!built)
+      await run(
         "node",
         [
           "scripts/carry-assets.ts",
           ".cloudflare/output/v1/workers/default/assets",
         ],
         { PATH: process.env.PATH },
-      )) ||
+      ).catch(() => {});
+    process.exitCode =
+      built ||
       (await run("cf", ["deploy", "--prebuilt", "--secrets-file", file]));
   } finally {
     await fs.rm(temporary, { recursive: true, force: true });

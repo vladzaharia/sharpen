@@ -38,14 +38,12 @@ export async function readCapped(
     await reader.cancel().catch(() => {});
     return null;
   };
+  const aborted = new Promise<null>((resolve) =>
+    signal.addEventListener("abort", () => resolve(null), { once: true }),
+  );
   while (true) {
     if (signal.aborted) return stop();
-    const next = await Promise.race([
-      reader.read(),
-      new Promise<null>((resolve) =>
-        signal.addEventListener("abort", () => resolve(null), { once: true }),
-      ),
-    ]);
+    const next = await Promise.race([reader.read(), aborted]);
     if (!next) return stop();
     if (next.done) break;
     total += next.value.length;
