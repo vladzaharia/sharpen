@@ -93,7 +93,8 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
   botLine:
     "asks every {every} for the spots left in each session, for the league games of teams that use Sharpen, and, when a manager adds a team, for that team by name",
   botWait: "that schedule, those games or that team",
-  hosts: ["api.daysmartrecreation.com"],
+  domains: ["daysmartrecreation.com"],
+  hostsOf: () => ["api.daysmartrecreation.com"],
   refreshMs: REFRESH,
   reportsSpots: true,
   maxPages: 5,

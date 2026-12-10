@@ -76,7 +76,8 @@ function slotsOf(html: string): Slot[] {
 export const bond: AdapterDescriptor<"bond", BondConfig> = {
   id: "bond",
   name: "Bond Sports",
-  hosts: ["schedule.bondsports.co"],
+  domains: ["bondsports.co"],
+  hostsOf: () => ["schedule.bondsports.co"],
   refreshMs: REFRESH,
   reportsSpots: false,
 
