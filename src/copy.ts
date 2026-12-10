@@ -244,6 +244,9 @@ export const timeZoneName = (timeZone: string) =>
 export const LEAGUE_UNREADABLE =
   "Can't read league games today. Try again tomorrow";
 
+/** A team with no league cannot be linked to a league team. */
+export const NO_LEAGUE_TO_LINK = "Choose a league first.";
+
 /** A team's league sync was stopped: the outcome on its sync alert. */
 export const SYNC_STOPPED = "Sync stopped";
 
