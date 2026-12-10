@@ -48,10 +48,24 @@ import {
 } from "./workspace";
 
 export function Overview() {
+  const { operator } = useWorkspace();
+  // The dashboard read is the Sharpener's and administrator's: a manager gets the team parts only.
+  if (!operator) return <ManagerOverview />;
   return (
     <DashboardContent>
       {(data) => <OverviewContent data={data} />}
     </DashboardContent>
+  );
+}
+
+function ManagerOverview() {
+  const { guild } = useWorkspace();
+  const likely = useTeamOverview(guild).data?.likelySuspensions ?? 0;
+  return (
+    <>
+      <PageHeading title="Overview" />
+      <DateOverview lowRings={0} requests={0} likely={likely} />
+    </>
   );
 }
 

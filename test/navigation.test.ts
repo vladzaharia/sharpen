@@ -228,9 +228,18 @@ describe("who has the dashboard shell", () => {
       teams: on,
     });
     expect(names(groups)).toEqual([
+      [null, ["Overview"]],
       [TEAM_MANAGEMENT, ["Games", "Players", "People", "Teams", "League"]],
       [null, ["Settings"]],
     ]);
+  });
+
+  it("lets a manager stay on Overview, at its path and at home", () => {
+    for (const path of ["/dashboard", "/"]) {
+      expect(managerOpens(path), path).toBe(true);
+      expect(staysOnPage(path, true), path).toBe(true);
+      expect(staysOnPage(path, false), path).toBe(false);
+    }
   });
 
   it("opens every page a manager's menu lists, Teams and League included, in the route guard", () => {

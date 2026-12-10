@@ -663,7 +663,7 @@ function WorkspaceScope() {
       />
     );
   // Anyone who may open Settings, and not the Sharpener's pages, starts at the first page they may use.
-  if (pathname === "/" && !operator && !self && settingsOpen)
+  if (pathname === "/" && !operator && !manager && !self && settingsOpen)
     return (
       <OwnProfileRedirect
         guild={guild}

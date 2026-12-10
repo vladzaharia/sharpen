@@ -97,6 +97,7 @@ export const hasDashboardShell = (who: {
 
 /** The pages a manager opens on the dashboard, with or without a Sharpener role: the Teams group. The menu and the route guard both read this list. */
 const MANAGER_PAGES: readonly NavItem[] = [
+  overview,
   games,
   players,
   people,
@@ -107,9 +108,7 @@ const MANAGER_PAGES: readonly NavItem[] = [
 /** Whether the path is one of the manager's pages (or under one), or a person's own profile, which a manager opens to fill in a phone number. */
 export const managerOpens = (pathname: string) =>
   pathname === "/profile" ||
-  MANAGER_PAGES.some(
-    (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
-  );
+  MANAGER_PAGES.some((item) => isCurrent(item.to, pathname));
 
 // The games and players pages are the dashboard's, for managers: a Captain or Alternate works in Discord and Game Day.
 const teamGames = (pathname: string) =>
@@ -143,7 +142,7 @@ export function operatorGroups({
   // Games, players and teams are the dashboard's pages for managers: everyone else works in Discord and Game Day.
   const teamGroup = state.on && state.manager;
   const teamItems = MANAGER_PAGES.filter(
-    (item) => item !== players || state.players,
+    (item) => item !== overview && (item !== players || state.players),
   );
   // With Teams off, People still serves Sharpening and keeps its place there.
   const sharpeningItems: NavItem[] = [
@@ -156,7 +155,8 @@ export function operatorGroups({
   ];
   const groups: NavGroup[] = [];
   // Overview leads the menu on its own, above the modules.
-  if (sharpening && operator)
+  // A manager without a Sharpener role has it too, with the team parts only.
+  if ((sharpening && operator) || (teamGroup && !operator))
     groups.push({ module: "server", items: [overview] });
   if (teamGroup)
     groups.push({
