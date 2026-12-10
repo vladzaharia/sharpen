@@ -53,6 +53,8 @@ export type ProfileContext = {
   enabledModules: ModuleId[];
   /** Whether this person may open Settings. */
   settings: boolean;
+  /** Holds Game Day, where a Captain or Alternate with no dashboard tier works. */
+  gameday: boolean;
   profile: Profile;
   events?: Rpc<"sharpeningSessions">;
   teams: Team[];

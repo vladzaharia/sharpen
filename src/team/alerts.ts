@@ -7,6 +7,7 @@ import {
   APPLY_ANYWAY,
   CA_MOVED,
   CA_ONLY,
+  GAME_DAY,
   OPEN_THREAD,
   PUBLISH_ANYWAY_ASK,
 } from "../copy";
@@ -589,8 +590,8 @@ function lateButtons(
       {
         type: 2,
         style: 5,
-        label: "Open game",
-        url: webUrl(`/games/${gameId}`),
+        label: GAME_DAY,
+        url: webUrl(`/apps/gameday/${gameId}`),
       },
     ];
   const s = detailOf(alert).suggest;
@@ -655,8 +656,8 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
           {
             type: 2,
             style: 5,
-            label: "Open Sharpen",
-            url: webUrl(`/games/${game.id}`),
+            label: GAME_DAY,
+            url: webUrl(`/apps/gameday/${game.id}`),
           },
         ]
       : alert.kind === "sheet-differs" && game && !resolved
@@ -680,7 +681,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
             {
               type: 2,
               style: 5,
-              label: "Game day",
+              label: GAME_DAY,
               url: webUrl(`/apps/gameday/${game.id}`),
             },
           ]
@@ -706,19 +707,17 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                   {
                     type: 2,
                     style: 5,
-                    label: "Open game",
-                    url: webUrl(`/games/${game.id}`),
+                    label: GAME_DAY,
+                    url: webUrl(`/apps/gameday/${game.id}`),
                   },
                 ]
               : [
                   {
                     type: 2,
                     style: 5,
-                    label: game && dm ? "Open game" : "Open team",
+                    label: GAME_DAY,
                     url: webUrl(
-                      game && dm
-                        ? `/games/${game.id}`
-                        : `/teams/${alert.team_id}`,
+                      game ? `/apps/gameday/${game.id}` : "/apps/gameday",
                     ),
                   },
                 ];
@@ -796,8 +795,8 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
             ? {
                 type: 2,
                 style: 5,
-                label: "Open game",
-                url: webUrl(`/games/${game.id}`),
+                label: GAME_DAY,
+                url: webUrl(`/apps/gameday/${game.id}`),
               }
             : {
                 type: 2,

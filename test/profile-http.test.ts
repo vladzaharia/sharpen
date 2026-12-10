@@ -505,7 +505,7 @@ describe("profile and label HTTP boundaries", () => {
     ])
       expect(safeReturnPath(unsafe)).toBe("/profile");
   });
-  it("lists channel names only to a manager", async () => {
+  it("lists channel names only to a manager, and gives a Sharpener no Teams page", async () => {
     const operator = "100000000000000041";
     const manager = "100000000000000042";
     await workshop().mutate(admin, guildId, {
@@ -513,7 +513,7 @@ describe("profile and label HTTP boundaries", () => {
       action: "settings",
       settings: { operatorRoleId: operator, managerRoleIds: [manager] },
     });
-    const teams = async (roles: string[]) => {
+    const teams = async (roles: string[], status = 200) => {
       vi.setSystemTime(Date.now() + 61_000);
       outbound.mockImplementation(async (input) => {
         const url = String(input);
@@ -538,7 +538,7 @@ describe("profile and label HTTP boundaries", () => {
         `https://sharpen.example/api/teams?guild=${guildId}`,
         { headers: { Cookie: cookie } },
       );
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(status);
       return response.json<{
         channels: { name: string }[] | null;
         reinstallUrl: string | null;
@@ -550,8 +550,9 @@ describe("profile and label HTTP boundaries", () => {
     expect((await teams([manager])).reinstallUrl).toContain(
       "discord.com/oauth2/authorize",
     );
-    const sharpener = await teams([operator]);
-    expect(sharpener.channels).toEqual([]);
-    expect(sharpener.reinstallUrl).toBeNull();
+    // Team setup is manager work: a Sharpener's read is refused, and leaks nothing.
+    expect(await teams([operator], 403)).toEqual({
+      error: "Only a manager can see this.",
+    });
   });
 });

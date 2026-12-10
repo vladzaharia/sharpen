@@ -13,7 +13,7 @@ import {
   SCHEDULE_NOT_AVAILABLE,
   SKATERS_FULL,
   skaterSpotsLeft,
-  spotsLeft,
+  spotsLeftShort,
 } from "../copy";
 import { escapeMarkdown, linkedMessage } from "../discord-layout";
 import { textEmoji } from "../emojis";
@@ -116,12 +116,12 @@ export function dropInSpotsLabel(
 export const arenaHeading = (week: ArenaWeek) =>
   week.titled ? `${KIND_NAMES[week.kind]} · ${week.rink.name}` : week.rink.name;
 
-/** "17 spots left", "1 spot left" or "Full"; null without spots. The one place these words are built. */
+/** "17 left", "1 left" or "Full"; null without spots. The one place these words are built. */
 export const spotsLabel = (session: Pick<Session, "spots">): string | null =>
   session.spots
     ? session.spots.left === 0
       ? FULL
-      : spotsLeft(session.spots.left)
+      : spotsLeftShort(session.spots.left)
     : null;
 
 /** Whether the arena's rink loaded and is current. */

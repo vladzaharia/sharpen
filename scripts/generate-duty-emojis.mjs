@@ -7,8 +7,8 @@ import { Resvg } from "@resvg/resvg-js";
 
 const out = new URL("../assets/emojis/", import.meta.url);
 const W = "#fff";
-const G = "#28a07c";
-const N = "#102236";
+const G = "#169B88";
+const N = "#0F161C";
 const A = "#f3b642";
 const KEY = 2.5;
 const filter = `<filter id="k" filterUnits="userSpaceOnUse" x="-6" y="-6" width="76" height="76"><feMorphology in="SourceAlpha" operator="dilate" radius="${KEY}" result="d"/><feFlood flood-color="${N}"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;

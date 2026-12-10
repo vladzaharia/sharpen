@@ -16,7 +16,6 @@ import {
   Menu,
   RotateCw,
   ScanLine,
-  Shield,
   X,
 } from "lucide-react";
 import {
@@ -396,6 +395,39 @@ function OwnProfileRedirect({
   return <Pending />;
 }
 
+/** A dashboard address, for someone who works in Game Day: the game when the address names one, else the Game Day home. */
+function GamedayRedirect({
+  guild,
+  gameId,
+}: {
+  guild: string;
+  gameId?: string;
+}) {
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
+  const redirected = useRef(false);
+  useEffect(() => {
+    if (redirected.current) return;
+    redirected.current = true;
+    const scoped = scopedSearch(search, guild);
+    const home = () =>
+      void navigate({ to: "/apps/gameday", search: scoped, replace: true });
+    if (!gameId) return home();
+    // An old link names a game of any team; Game Day opens it only when it is the person's own.
+    get("/api/gameday/game", { guild, values: { id: gameId } }).then(
+      () =>
+        void navigate({
+          to: "/apps/gameday/$gameId",
+          params: { gameId },
+          search: scoped,
+          replace: true,
+        }),
+      home,
+    );
+  }, [guild, gameId, navigate, search]);
+  return <Pending />;
+}
+
 /** The launcher has no server of its own: it lists every server's apps. */
 export function Workspace() {
   // The committed match, not the pending location: the old page must stay
@@ -491,6 +523,8 @@ function WorkspaceScope() {
     : servers.some((item) => item.id === guild);
   // A manager who holds no Sharpener role still opens Settings.
   const settingsOpen = operator || (needOwn && own.data?.settings === true);
+  // Holds Game Day and nothing on the dashboard.
+  const gamedayOnly = needOwn && !settingsOpen && own.data?.gameday === true;
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
@@ -578,6 +612,20 @@ function WorkspaceScope() {
         </DashboardShell>
       </WorkspaceContext.Provider>
     );
+  // A Captain or Alternate with no dashboard standing works in Game Day: a dashboard link opens the same game there.
+  if (
+    gamedayOnly &&
+    !self &&
+    !scanner &&
+    pathname !== "/apps" &&
+    !(pathname === "/" && embedded)
+  )
+    return (
+      <GamedayRedirect
+        guild={guild}
+        gameId={/^\/games\/([^/]+)$/.exec(pathname)?.[1]}
+      />
+    );
   // Anyone who may open Settings, and not the Sharpener's pages, starts at the first page they may use.
   if (pathname === "/" && !operator && !self && settingsOpen)
     return (
@@ -592,7 +640,7 @@ function WorkspaceScope() {
     !gameday &&
     !pathname.startsWith("/teams/") &&
     !teamGames(pathname) &&
-    !(settingsOpen && pathname === "/settings") &&
+    !(settingsOpen && pathname.startsWith("/settings")) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
     return <OwnProfileRedirect guild={guild} />;
@@ -622,38 +670,48 @@ function WorkspaceScope() {
         servers={available}
         viewer={own.data?.profile}
         settingsOpen={settingsOpen}
+        gameday={gamedayOnly}
       >
-        {pageOpen(pathname, operator) ||
-        (settingsOpen && pathname === "/settings") ? (
+        {pageOpen(pathname, operator, settingsOpen) ||
+        (settingsOpen && pathname.startsWith("/settings")) ? (
           <Outlet />
         ) : (
           <Suspense fallback={<Pending />}>
             <MemberProfile selfOnly />
           </Suspense>
         )}
-        <Tours guild={guild} operator={operator} />
+        <Tours guild={guild} operator={operator} manager={settingsOpen} />
       </DashboardShell>
     </WorkspaceContext.Provider>
   );
 }
 
-// The games and players pages are open to a team's Captain and Alternates; the server decides what they may read.
+// The games, players and team pages are the dashboard's, for managers: a Captain or Alternate works in Discord and Game Day.
 const teamGames = (pathname: string) =>
   pathname === "/games" ||
   pathname === "/players" ||
   pathname.startsWith("/games/");
 /** Whether the page shows its own content to this person, rather than their profile. */
-const pageOpen = (pathname: string, operator: boolean) =>
-  operator || pathname.startsWith("/teams/") || teamGames(pathname);
+const pageOpen = (pathname: string, operator: boolean, manager: boolean) =>
+  operator ||
+  (manager && (pathname.startsWith("/teams/") || teamGames(pathname)));
 
 /** A running tour stays mounted across the pages it visits. */
-function Tours({ guild, operator }: { guild: string; operator: boolean }) {
+function Tours({
+  guild,
+  operator,
+  manager,
+}: {
+  guild: string;
+  operator: boolean;
+  manager: boolean;
+}) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Search;
   return (
     <TourLauncher
       guild={guild}
-      reach={(path) => pageOpen(path, operator)}
+      reach={(path) => pageOpen(path, operator, manager)}
       open={(to) => navigate({ to, search: scopedSearch(search, guild) })}
     />
   );
@@ -736,7 +794,7 @@ function NavigationLink({
             ? { id: profileId }
             : {},
       )}
-      activeOptions={{ exact: true, includeSearch: false }}
+      activeOptions={{ exact: item !== settings, includeSearch: false }}
       onClick={onClick}
       className={`nav-link ${className}`}
       aria-current={
@@ -767,10 +825,12 @@ function DashboardShell({
   children,
   viewer,
   settingsOpen,
+  gameday,
 }: {
   servers: Server[];
   children: ReactNode;
   settingsOpen: boolean;
+  gameday?: boolean;
   viewer?: { discord_id: string; discord_name: string; avatar?: string | null };
 }) {
   const { guild, operator, server } = useWorkspace();
@@ -785,7 +845,7 @@ function DashboardShell({
         games: boolean;
         teams: { id: string; name: string; rank: string }[];
       }>("/api/team/overview", { guild, signal }),
-    enabled: true,
+    enabled: operator || settingsOpen,
     retry: false,
   });
   // The menu and Settings read the same modules from the same endpoint.
@@ -793,10 +853,6 @@ function DashboardShell({
     ...settingsQuery(guild),
     enabled: operator && !server?.scheduler,
   });
-  // A Captain or Alternate who is not an operator reaches their pages from the header; the server's rank decides.
-  const leadTeams = (teamsOn.data?.teams ?? []).filter(
-    (team) => team.rank === "captain" || team.rank === "alternate",
-  );
   const on = (id: ModuleId) => moduleOn(modules.data, id);
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
@@ -833,7 +889,8 @@ function DashboardShell({
   const user = viewer ?? viewerAccount.data?.profile;
   // In the Activity the apps are one tap from the navigation, for anyone who has one.
   const appList = useQuery({ ...appsQuery(), enabled: embedded });
-  const appsLink = embedded && Boolean(appList.data?.apps.length);
+  // Someone who holds Game Day and no dashboard page gets there from the navigation.
+  const appsLink = gameday || (embedded && Boolean(appList.data?.apps.length));
   const photo = user && {
     name: user.discord_name,
     id: user.discord_id,
@@ -917,25 +974,9 @@ function DashboardShell({
     </IconButton>
   );
   if (!operator) {
-    const teamLinks = leadTeams.map((team) => (
-      <Link
-        key={team.id}
-        to="/teams/$teamId"
-        params={{ teamId: team.id }}
-        search={scopedSearch(search, guild)}
-        className="nav-link member-apps"
-        aria-current={pathname === `/teams/${team.id}` ? "page" : undefined}
-      >
-        <Shield size={18} aria-hidden />
-        <span>{team.name}</span>
-      </Link>
-    ));
     // Apps alone fits the header; more links than that move into the Menu at phone width.
     const hasLinks =
-      !!teamsOn.data?.games ||
-      !!teamsOn.data?.players ||
-      leadTeams.length > 0 ||
-      settingsOpen;
+      !!teamsOn.data?.games || !!teamsOn.data?.players || settingsOpen;
     return (
       <Dialog.Root open={menu} onOpenChange={setMenu}>
         <div
@@ -958,7 +999,6 @@ function DashboardShell({
               {teamsOn.data?.players && (
                 <NavigationLink item={players} className="member-apps" />
               )}
-              {teamLinks}
               {appsLink && (
                 <NavigationLink item={apps} className="member-apps" />
               )}
@@ -1002,9 +1042,6 @@ function DashboardShell({
                         <NavigationLink item={players} />
                       </li>
                     )}
-                    {leadTeams.map((team, i) => (
-                      <li key={team.id}>{teamLinks[i]}</li>
-                    ))}
                     {appsLink && (
                       <li>
                         <NavigationLink item={apps} />

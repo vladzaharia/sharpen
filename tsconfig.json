@@ -19,9 +19,12 @@
   },
   "include": ["src", "test", "scripts", "*.ts", ".cloudflare/types/index.d.ts"],
   "exclude": [
+    "test/brand-kit.test.tsx",
+    "test/jersey-number.test.ts",
     "test/queue.test.ts",
     "test/gameday-queue.test.ts",
     "test/gameday-lineup-client.test.ts",
-    "test/gameday-device.test.ts"
+    "test/gameday-device.test.ts",
+    "test/settings-fields.test.ts"
   ]
 }

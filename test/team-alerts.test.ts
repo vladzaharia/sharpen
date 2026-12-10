@@ -13,7 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
-import type { Core } from "../src/core/module";
+import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { textEmoji } from "../src/emojis";
 import { signServer } from "../src/server-link";
@@ -486,6 +486,17 @@ describe("detection", () => {
         `moved:${moved}`,
       ].sort(),
     );
+    // A Captain's alert opens the game in Game Day, never on a dashboard page.
+    for (const row of await alerts()) {
+      const message = await inServer((core) =>
+        text(
+          ALERT_POSTS["ca-alert"].render(core, { id: `ca:${row.id}` } as Post),
+        ),
+      );
+      if (message.includes('"url"'))
+        expect(message, row.kind).toContain("/apps/gameday");
+      expect(message, row.kind).not.toMatch(/\/games\/|\/teams\/|\/league/);
+    }
     // The card posts again: the cant-post alert clears.
     await inServer((_, sql) =>
       sql.exec(
@@ -742,7 +753,7 @@ describe("the Captains thread", () => {
       (c) => text(c.body).match(/https:\/\/sharpen\.here\/[^"]*/g) ?? [],
     );
     expect(links).toEqual([
-      `https://sharpen.here/teams/t1?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
+      `https://sharpen.here/apps/gameday?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
     ]);
   });
 

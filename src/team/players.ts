@@ -3,7 +3,7 @@ import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
 const DECLINED = "declined:player-league";
 
-import { NO_LEAGUE_TO_LINK } from "../copy";
+import { NO_LEAGUE_TO_LINK, playerAdded, playerRemoved } from "../copy";
 import { InputError } from "../errors";
 import { leagueLinkConfirmed, suspensionShownTo } from "./discipline";
 import type { Who } from "./games";
@@ -19,6 +19,7 @@ import {
 } from "./league/matching";
 import { leagueSource, leagueSources } from "./league/source";
 import { sourceOf } from "./league/sources";
+import { addManualPlayer, removeManualPlayer } from "./manual-player";
 import { activeMerges, teamText } from "./merge";
 import { playerKind, rankedPositions, skaterPositions } from "./positions";
 
@@ -112,6 +113,8 @@ export type PlayerRow = {
   contested: boolean;
   /** Managers only: the people who may match a contested league player. */
   candidates: { personId: string; name: string }[];
+  /** Managers only: the teams this player was added to by hand and may be taken off; none for someone with a Discord account. */
+  removable: { id: string; name: string }[];
 };
 
 const leads = (who: Who, teamId: string) =>
@@ -243,6 +246,17 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       ...(roleTeams.get(row.role_id) ?? []),
       row.team_id,
     ]);
+  // Players added by hand are on a team without a role.
+  const byHand = new Map<string, string[]>();
+  for (const row of sql
+    .exec<{ person_id: string; team_id: string }>(
+      "SELECT team_players.person_id, team_players.team_id FROM team_players JOIN teams ON teams.id = team_players.team_id AND teams.archived_at IS NULL",
+    )
+    .toArray())
+    byHand.set(row.person_id, [
+      ...(byHand.get(row.person_id) ?? []),
+      row.team_id,
+    ]);
   const linkedTeams = new Set(roster.map((row) => row.team_id));
   for (const row of sql
     .exec<{ team_id: string }>(
@@ -372,7 +386,12 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
   const shownPeople = new Set<string>();
   for (const p of people) {
     const held = p.roles ? (JSON.parse(p.roles) as string[]) : [];
-    const teams = [...new Set(held.flatMap((r) => roleTeams.get(r) ?? []))];
+    const teams = [
+      ...new Set([
+        ...held.flatMap((r) => roleTeams.get(r) ?? []),
+        ...(byHand.get(p.id) ?? []),
+      ]),
+    ];
     const mineLinks = links.filter((l) => l.person_id === p.id);
     const mineSuggestions = suggestions.filter((s) => s.subject_id === p.id);
     const passedOver = passedOf(p.id);
@@ -447,7 +466,7 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
         ? "conflict"
         : seen.length
           ? "review"
-          : !p.discord_id
+          : !p.discord_id && !byHand.has(p.id)
             ? "league-only"
             : notOnLeague
               ? "not-on-league"
@@ -498,6 +517,12 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       passedOver,
       contested: false,
       candidates: [],
+      removable:
+        who.access.manager && !p.discord_id && !merged
+          ? visibleTeams
+              .filter((t) => (byHand.get(p.id) ?? []).includes(t.id))
+              .map((t) => ({ id: t.id, name: t.name }))
+          : [],
     });
   }
   // Someone else's name only where that person is on the page too.
@@ -560,6 +585,7 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
             name: display(personId),
           }))
         : [],
+      removable: [],
     });
   }
   const team = filter.team ?? "";
@@ -720,6 +746,8 @@ const PLAYER_ACTIONS = [
   "player-unlink",
   "player-ignore",
   "player-add",
+  "player-create",
+  "player-remove",
   "season-link",
 ] as const;
 export const isPlayerAction = (action: string) =>
@@ -824,6 +852,24 @@ export function applyPlayerAction(
         );
     }
     return { count: subjects.length };
+  }
+  if (action === "player-create") {
+    const added = addManualPlayer(sql, who, now, {
+      teamId: String(payload.teamId ?? ""),
+      name: String(payload.name ?? ""),
+      jersey: payload.jersey as string | number | null | undefined,
+      kind: String(payload.kind ?? ""),
+      confirm: payload.confirm === true,
+    });
+    return { personId: added.personId, message: playerAdded(added.name) };
+  }
+  if (action === "player-remove") {
+    manager();
+    const removed = removeManualPlayer(sql, who, now, {
+      teamId: String(payload.teamId ?? ""),
+      personId: String(payload.personId ?? ""),
+    });
+    return { message: playerRemoved(removed.name) };
   }
   if (action === "player-unlink") {
     manager();

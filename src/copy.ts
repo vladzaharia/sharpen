@@ -3,6 +3,8 @@
 import type { BookId } from "./team/rules/books/books";
 
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
+/** The Game Day app: the label of every link to it. */
+export const GAME_DAY = "Game day";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -50,7 +52,7 @@ export const SECTION_NAMES = {
   roles: "Roles",
   channels: "Channels",
   time: "Time",
-  teams: "Teams",
+  teams: "League and messages",
   sharpening: "Sharpening",
   offers: "Offers",
   "ice-times": "Ice times",
@@ -69,6 +71,11 @@ export const SETTING_GROUP_NAMES = {
   offers: "Offers",
   "ice-times": "Posts",
 } as const;
+/** The settings menu group of the sections no module owns. */
+export const SETTINGS_SERVER = "Server";
+/** A stored channel or role Discord no longer has, shown so it can be replaced. */
+export const UNKNOWN_CHANNEL = "Unknown channel";
+export const UNKNOWN_ROLE = "Unknown role";
 /** Settings field labels shared by the web and the Discord modals. */
 export const FIELD_LABELS = {
   timeZone: "Time zone",
@@ -80,8 +87,8 @@ export const FIELD_LABELS = {
   bookingCloseMinutes: "Close bookings",
   cancellationCloseMinutes: "Close cancellations",
   everyoneCanSchedule: "Every member can create sessions",
-  announcementDaysBefore: "Post days before",
-  cyclesPerBlade: PASSES_PER_BLADE,
+  announcementDaysBefore: "Post",
+  cyclesPerBlade: "Passes",
   lowRingPercent: "Low ring threshold",
   fetchScope: "League",
   autoRollover: "Start next season automatically",
@@ -110,7 +117,8 @@ export const EDITOR_REFUSED = {
 export const SETTING_INVALID = "Choose from the list.";
 export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 /** A save made from values another editor has changed since they were opened. */
-export const SETTINGS_STALE = "Settings changed. Open them again.";
+export const SETTINGS_STALE =
+  "Someone changed these settings. Check the new values, then save again.";
 /** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
 export const ROLE_UNSET = {
   administrators: "Administrators only",
@@ -285,6 +293,20 @@ export const GAME_CANCEL_TELLS =
   "The card shows Cancelled and players who are In or Maybe get a message";
 
 /** Refusals for answering a game. */
+export const PLAYER_NAME_MAX = 60;
+export const PLAYER_ADDED = "Player added";
+export const playerAdded = (name: string) => `${name} added`;
+/** Add and remove a player by hand: one name per word, on Discord and the web. */
+export const PLAYER_ADD = "Add player";
+export const PLAYER_NAME_LABEL = "Name";
+export const PLAYER_JERSEY_LABEL = "Jersey number";
+export const PLAYER_KIND_LABEL = "Position";
+export const ADD_ANYWAY = "Add anyway";
+export const PLAYER_REMOVE = "Remove from team";
+export const PLAYER_REMOVED = "Player removed";
+export const playerRemoved = (name: string) => `${name} removed`;
+export const removePlayerTitle = (name: string) =>
+  `Remove ${name} from the team?`;
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
@@ -346,12 +368,11 @@ export const TOUR_COPY = {
 /** Stick and Puck. */
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
-export const EVERY_MEMBER_CAN_SCHEDULE = "Every member can create sessions";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
 export const IM_GOING = "I’m going";
 export const FULL = "Full";
-export const spotsLeft = (count: number) => `${counted(count, "spot")} left`;
+export const spotsLeftShort = (count: number) => `${count} left`;
 export const CONTINUED = "continued";
 export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",

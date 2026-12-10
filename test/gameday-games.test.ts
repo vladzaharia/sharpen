@@ -115,8 +115,12 @@ const op = (who: Who, body: Record<string, unknown>, opId?: string) =>
     opId: opId ?? crypto.randomUUID(),
     ...body,
   });
+/** The dashboard route is for managers, so the reference is the same person held as a manager too. */
 const dashboard = (who: Who, body: Record<string, unknown>) =>
-  workshop().submitTeam(who, { requestId: crypto.randomUUID(), ...body });
+  workshop().submitTeam(
+    { ...who, roles: [...who.roles, managerRole] },
+    { requestId: crypto.randomUUID(), ...body },
+  );
 type Saved = {
   saved: true;
   changed: boolean;

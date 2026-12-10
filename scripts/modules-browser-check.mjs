@@ -97,12 +97,26 @@ try {
             })
           : r.fulfill({ json: { ...fixture, enabledModules } }),
       );
+      const access = {
+        tier: who.admin
+          ? "administrator"
+          : who.manager
+            ? "manager"
+            : "sharpener",
+        administrator: who.admin,
+        manager: who.manager,
+        sharpener: true,
+        organizer: false,
+        captain: false,
+        alternate: false,
+      };
       await page.route(`${origin}/api/settings**`, (r) =>
         r.fulfill({
           json: who.manager
-            ? { ...fixture, scope: "manager", actor, enabledModules }
+            ? { ...fixture, scope: "manager", access, actor, enabledModules }
             : {
                 scope: "posts",
+                access,
                 settings: {
                   timeZone: fixture.settings.timeZone,
                   announcementChannelId: null,
@@ -151,21 +165,24 @@ try {
           : r.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
       );
       await page.route(`${origin}/api/team/overview**`, (r) =>
-        enabledModules.includes("team")
+        !who.manager
           ? r.fulfill({
-              json: {
-                manager: who.manager,
-                players: true,
-                games: true,
-                teams: who.captain
-                  ? [{ id: "t1", name: "Kraken", rank: "captain" }]
-                  : [],
-              },
+              status: 403,
+              json: { error: "Only a manager can see this." },
             })
-          : r.fulfill({
-              status: 400,
-              json: { error: "Teams are off." },
-            }),
+          : enabledModules.includes("team")
+            ? r.fulfill({
+                json: {
+                  manager: who.manager,
+                  players: true,
+                  games: true,
+                  teams: [],
+                },
+              })
+            : r.fulfill({
+                status: 400,
+                json: { error: "Teams are off." },
+              }),
       );
       await page.route(`${origin}/api/label?*`, (r) =>
         r.fulfill({ json: { guildId: guild } }),
@@ -222,8 +239,10 @@ try {
     });
 
     await scenario("sharpener", "sharpener", ALL, async ({ page, shot }) => {
-      await page.goto(`${origin}/settings?guild=${guild}`);
-      await page.getByRole("heading", { name: "Announcements" }).waitFor();
+      await page.goto(`${origin}/settings/sharpening?guild=${guild}`);
+      await page
+        .getByRole("heading", { name: "Sharpening", exact: true })
+        .waitFor();
       assert.equal(await page.getByText("Teams", { exact: true }).count(), 0);
       assert.equal(
         await page.getByRole("button", { name: /^Turn (on|off) / }).count(),

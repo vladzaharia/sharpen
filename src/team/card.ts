@@ -32,7 +32,7 @@ import {
   playerKind,
   skaterPositions,
 } from "./positions";
-import { effectiveRank } from "./ranks";
+import { effectiveRank, isOnTeam } from "./ranks";
 import {
   openSlots,
   type Roster,
@@ -164,6 +164,8 @@ export function people(sql: SqlStorage): Map<string, Person> {
   );
 }
 
+const NO_RANKS = { captainRoleId: "", alternateRoleId: "" };
+
 /** The people on a team through a role or the roster: the audience of No reply. */
 export function teamMemberIds(
   sql: Pick<SqlStorage, "exec">,
@@ -192,7 +194,7 @@ export function teamMemberIds(
       teamId,
     )
     .toArray())
-    ids.add(row.person_id);
+    if (isOnTeam(sql, NO_RANKS, row.person_id, teamId)) ids.add(row.person_id);
   return [...ids];
 }
 

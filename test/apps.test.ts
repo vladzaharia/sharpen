@@ -74,6 +74,8 @@ describe("app grants", () => {
   it("gives Game day to a Captain or Alternate with the team module on, listing their teams", async () => {
     const result = await grants(member(["b", "p", "cap"]));
     expect(result.apps.map((app) => app.id)).toEqual(["gameday"]);
+    // A Captain or Alternate is offered Game day, never the Dashboard.
+    expect(result.dashboard).toBe(false);
     expect(result.apps[0]?.grant.teams?.map((team) => team.name)).toEqual([
       "Blue Team",
       "Purple Team",

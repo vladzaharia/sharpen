@@ -349,26 +349,22 @@ describe("spots", () => {
   };
   const lines = (week: ArenaWeek) => texts(all(week)).join("\n").split("\n");
 
-  it("words: none, Full, 1 spot left, 17 spots left", () => {
+  it("words: none, Full, 1 left, 17 left", () => {
     expect(spotsLabel({})).toBeNull();
     expect(spotsLabel({ spots: { left: 0, capacity: 20 } })).toBe("Full");
-    expect(spotsLabel({ spots: { left: 1, capacity: 20 } })).toBe(
-      "1 spot left",
-    );
-    expect(spotsLabel({ spots: { left: 17, capacity: 20 } })).toBe(
-      "17 spots left",
-    );
+    expect(spotsLabel({ spots: { left: 1, capacity: 20 } })).toBe("1 left");
+    expect(spotsLabel({ spots: { left: 17, capacity: 20 } })).toBe("17 left");
   });
 
   it("ends the session line with the spots, after the surface", () => {
     const week = withSpots("kraken", () => ({ left: 17, capacity: 20 }));
     const first = lines(week).find((l) => l.startsWith("<t:"));
-    expect(first).toMatch(/^<t:\d+:t> to <t:\d+:t> · Rink 1 · 17 spots left$/);
+    expect(first).toMatch(/^<t:\d+:t> to <t:\d+:t> · Rink 1 · 17 left$/);
   });
 
   it("shows one spot and Full in bold", () => {
     const one = withSpots("kraken", () => ({ left: 1, capacity: 20 }));
-    expect(lines(one).some((l) => l.endsWith(" · 1 spot left"))).toBe(true);
+    expect(lines(one).some((l) => l.endsWith(" · 1 left"))).toBe(true);
     const full = withSpots("snoking-kirkland", () => ({
       left: 0,
       capacity: 20,
@@ -398,7 +394,7 @@ describe("spots", () => {
     const text = dayBlocks(started)[0]?.text.split("\n") ?? [];
     const times = text.filter((l) => l.startsWith("<t:"));
     expect(times[0]).not.toContain("spot");
-    expect(times[1]).toContain("5 spots left");
+    expect(times[1]).toContain("5 left");
   });
 
   it("a split with spots on every session still fits the budget", () => {
@@ -705,7 +701,7 @@ describe("drop-in lines", () => {
       spots: { left: 17, capacity: 20 },
     });
     expect(day(grouped)[1]).toBe(
-      `<t:${S}:t> to <t:${E}:t> · Female only · 17 spots left`,
+      `<t:${S}:t> to <t:${E}:t> · Female only · 17 left`,
     );
   });
 

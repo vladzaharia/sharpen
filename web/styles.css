@@ -65,6 +65,11 @@
     --answer-maybe: #f3b642;
     --answer-out: #e46b70;
     --answer-none: #46515c;
+    --rail-answer: var(--brand);
+    --rail-alert: var(--warning);
+    --rail-width: 0.25rem;
+    --divider-bench: var(--line);
+    --glyph-chip: 1rem;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23c3ccd3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
     /* Type: five sizes, two weights */
@@ -1391,6 +1396,43 @@
       border: 1px solid currentColor;
     }
   }
+
+  /* Chosen: the pressed state of a segment */
+  .is-chosen {
+    background: var(--ice);
+    border-color: var(--ice);
+    color: var(--canvas);
+  }
+
+  /* Badge fills */
+  .badge.badge--fill-warning {
+    background: var(--warning);
+    color: var(--canvas);
+  }
+  .badge.badge--fill-danger {
+    background: var(--danger);
+    color: var(--canvas);
+  }
+  .badge.badge--fill-neutral {
+    background: var(--raised);
+    color: var(--muted);
+  }
+
+  /* Rail: a 4 px left edge. Clock when an answer is needed, Amber for an alert. */
+  .rail {
+    position: relative;
+  }
+  .rail::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--rail-width);
+    background: var(--rail-answer);
+  }
+  .rail--alert::before {
+    background: var(--rail-alert);
+  }
 }
 @layer layout {
   .app-shell {
@@ -1474,6 +1516,73 @@
   }
   .nav-link[aria-current="page"] svg {
     color: var(--accent);
+  }
+  /* Settings: a section menu beside the section; on a phone the menu is the overview and a section drills in. */
+  .settings-layout {
+    display: grid;
+    gap: var(--space);
+    align-items: start;
+    min-inline-size: 0;
+  }
+  .settings-main,
+  .settings-stack {
+    display: grid;
+    gap: var(--space);
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .settings-menu {
+    display: grid;
+    gap: 0.25rem;
+    min-inline-size: 0;
+  }
+  .settings-menu ul {
+    display: grid;
+    gap: 0.15rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .settings-menu .nav-heading {
+    padding-inline: 0.7rem;
+  }
+  .settings-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-block-size: var(--control-height);
+    color: var(--muted);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .settings-groups,
+  .settings-group {
+    display: grid;
+    gap: var(--space);
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .settings-group + .settings-group {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+  }
+  .settings-wide {
+    grid-column: 1 / -1;
+  }
+  .settings-layout--section .settings-menu,
+  .settings-layout:not(.settings-layout--section) .settings-back {
+    display: none;
+  }
+  @media (min-width: 720px) {
+    .settings-layout {
+      grid-template-columns: 12.5rem minmax(0, 1fr);
+    }
+    .settings-layout--section .settings-menu {
+      display: grid;
+    }
+    .settings-back {
+      display: none;
+    }
   }
   .utility {
     grid-area: utility;
@@ -3442,6 +3551,10 @@
     padding: 0;
     min-inline-size: 0;
   }
+  .fieldset-plain > legend {
+    padding: 0;
+    margin-block-end: 0.35rem;
+  }
   .game-when {
     display: grid;
     color: inherit;
@@ -4036,11 +4149,11 @@
     flex-wrap: wrap;
     padding-inline-end: 0.5rem;
   }
-  .penalty-row .penalty-label {
-    flex: 1 1 12rem;
-  }
   .penalty-label {
     cursor: default;
+  }
+  .penalty-row .penalty-label {
+    flex: 1 1 12rem;
   }
   .penalty-title {
     display: flex;

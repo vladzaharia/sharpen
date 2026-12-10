@@ -1,0 +1,70 @@
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { signCookie } from "../src/auth";
+import { installUrl } from "../src/channel-permissions";
+import { userId } from "./helpers";
+import { outbound } from "./setup";
+
+const origin = "https://sharpen.example";
+const secret = "test-session-secret-at-least-32-characters";
+
+describe("the marketing page at /", () => {
+  it("is shown to a signed-out visitor with the install link and no third-party origin", async () => {
+    const response = await SELF.fetch(`${origin}/`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/html");
+    const html = await response.text();
+    expect(html).toContain(
+      "<title>Sharpen: run your hockey team from Discord</title>",
+    );
+    const install = installUrl("100000000000000001").replaceAll("&", "&amp;");
+    expect(html.split(`href="${install}"`).length - 1).toBe(3);
+    expect(html).not.toContain('href="#"');
+    expect(html).not.toContain("{{");
+    expect(html).toContain('href="/signin"');
+    expect(html).toContain("mailto:support@sharpen.here");
+    const external = [...html.matchAll(/\b(?:src|href)="(https?:\/\/[^"]+)"/g)]
+      .map((match) => match[1] ?? "")
+      .filter(
+        (url) =>
+          !url.startsWith("https://sharpen.here/") &&
+          !url.startsWith("https://discord.com/oauth2/authorize?"),
+      );
+    expect(external).toEqual([]);
+    expect(html).not.toContain("fonts.googleapis");
+    expect(html).not.toContain("Jersey 93");
+    // The page's own inline script and style run under a per-request nonce.
+    const nonce = /<script nonce="([^"]+)"/.exec(html)?.[1];
+    expect(nonce).toBeTruthy();
+    const policy = response.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toContain(`script-src 'nonce-${nonce}'`);
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(html).not.toMatch(/<(?:script|style)>/);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("sends a signed-in person on to the app as before", async () => {
+    const session = await signCookie(
+      { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
+      secret,
+    );
+    const response = await SELF.fetch(`${origin}/`, {
+      redirect: "manual",
+      headers: { Cookie: `sharpen_session=${session}` },
+    });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe(`${origin}/profile`);
+  });
+
+  it("leaves the sign-in page and the Discord Activity path alone", async () => {
+    const signin = await (await SELF.fetch(`${origin}/signin`)).text();
+    expect(signin).toContain("Continue with Discord");
+    expect(signin).not.toContain("hockey team");
+    const framed = await SELF.fetch(`${origin}/?frame_id=1`);
+    expect(framed.status).toBe(200);
+    expect(await framed.text()).not.toContain("hockey team");
+    expect(framed.headers.get("Content-Security-Policy")).toContain(
+      "frame-ancestors 'self' https://discord.com",
+    );
+  });
+});
