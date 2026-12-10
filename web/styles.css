@@ -3845,37 +3845,107 @@
         1.4fr
       );
   }
+  /* The bar is always there, so starting a selection moves nothing. */
   .selection-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space);
+    min-block-size: calc(var(--control-height) + var(--space-sm) * 2);
+    padding: var(--space-sm);
     border-block-end: 1px solid var(--line);
   }
   .selection-bar > strong {
     margin-inline-end: auto;
   }
-  .row-select {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-inline-size: 0;
-  }
-  .row-select > input {
+  .selection-bar > input,
+  .player-row__check {
     inline-size: 1.1rem;
     block-size: 1.1rem;
     flex: none;
+    margin: 0;
     cursor: pointer;
   }
-  .row-select-gap {
-    inline-size: 1.1rem;
-    flex: none;
+  .selection-bar > input:disabled,
+  .player-row__check:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
   }
-  .row-select > .link-value,
+  .player-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .player-row {
+    display: grid;
+    grid-template-columns: 1.1rem 32px minmax(0, 1fr) minmax(0, 1.5fr) 8rem;
+    align-items: center;
+    column-gap: var(--space-sm);
+    row-gap: calc(var(--space-sm) / 2);
+    min-block-size: calc(var(--control-height) + var(--space-sm) * 2);
+    padding: var(--space-sm);
+    border-block-start: 1px solid var(--line);
+  }
+  .player-row,
+  .player-league {
+    justify-content: flex-start;
+    text-align: start;
+  }
+  .player-row:first-child {
+    border-block-start: 0;
+  }
+  .player-list--team .player-row {
+    grid-template-columns:
+      1.1rem 32px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.7fr)
+      8rem;
+  }
+  .player-list--ranked .player-row {
+    grid-template-columns:
+      1.1rem 32px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.6fr)
+      8rem;
+  }
+  .player-list--team.player-list--ranked .player-row {
+    grid-template-columns:
+      1.1rem 32px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.7fr)
+      minmax(0, 0.6fr) 8rem;
+  }
+  .jersey-slot {
+    border: 1px dashed var(--line);
+    border-radius: 50%;
+  }
+  .player-row__name {
+    justify-self: start;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .player-row__where {
+    display: contents;
+  }
+  .player-row__team {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
+  .player-badges {
+    justify-content: flex-end;
+  }
+  .player-league {
+    flex-wrap: nowrap;
+  }
   .player-league .link-value {
     flex-wrap: nowrap;
-    white-space: nowrap;
+    white-space: normal;
+    min-block-size: 0;
+    padding-block: 0;
+  }
+  .player-league .link-suggestion {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0 var(--space-sm);
+  }
+  .player-league .note {
+    white-space: normal;
   }
   .player-pick {
     grid-template-columns: minmax(0, 1fr);
@@ -3892,6 +3962,42 @@
   @media (max-width: 760px) {
     .player-filters {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 960px) {
+    .player-row,
+    .player-list--team .player-row,
+    .player-list--ranked .player-row,
+    .player-list--team.player-list--ranked .player-row {
+      grid-template-columns: 1.1rem 32px minmax(0, 1fr) auto;
+    }
+    .selection-bar > strong {
+      flex: 1 0 calc(100% - 1.1rem - var(--space-sm));
+    }
+    .selection-bar > .button {
+      flex: 1;
+    }
+    .player-league,
+    .player-league .link-suggestion {
+      flex-wrap: wrap;
+    }
+    .player-league .link-value {
+      white-space: normal;
+    }
+    .player-row__where {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 var(--space-sm);
+      grid-column: 3 / -1;
+      min-inline-size: 0;
+    }
+    .player-row__where:empty {
+      display: none;
+    }
+    .player-badges {
+      grid-column: 4;
+      grid-row: 1;
     }
   }
 }

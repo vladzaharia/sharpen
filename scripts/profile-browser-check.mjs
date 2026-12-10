@@ -2246,17 +2246,17 @@ try {
     teamsOn = true;
     await page.goto(`${origin}/players?guild=${guildId}`);
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
-    const players = page.getByRole("region", { name: "Players" });
+    const players = page.getByRole("list", { name: "Players" });
     await players.waitFor();
     assert.equal(
-      await players.locator("tbody tr").count(),
+      await players.getByRole("listitem").count(),
       playersFixture.players.length,
     );
     assert.equal(
       await players.getByText("Conflict", { exact: true }).count(),
       3,
     );
-    assert.equal(await players.getByText("Review", { exact: true }).count(), 2);
+    assert.equal(await players.getByText("Review", { exact: true }).count(), 0);
     assert.equal(
       await players.getByText("Suspended", { exact: true }).count(),
       1,
