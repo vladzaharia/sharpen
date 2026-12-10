@@ -82,10 +82,10 @@ export function foldChoices(time: string, names: string[]) {
   ];
 }
 
-/** The word for a game the league or a person called off; null when it stands. The one source for the game page and the list. */
-export const calledOffWord = (status: string) =>
+/** The status badge key for a game called off; null when it stands. Cancelled and Postponed are neutral outcomes on every screen. */
+export const calledOffKey = (status: string) =>
   status === "postponed"
-    ? "Postponed"
+    ? ("postponed" as const)
     : status === "cancelled"
-      ? "Cancelled"
+      ? ("cancelled" as const)
       : null;

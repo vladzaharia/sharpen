@@ -91,7 +91,7 @@ export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
 /** Refusals for answering a game. */
-export const CA_ONLY = "Captains and Alternates only";
+export const CA_ONLY = "Captains and alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
 /**
@@ -146,6 +146,22 @@ export const GOING = "Going";
 export const IM_GOING = "I’m going";
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
+
+/** The profile destination, one spelling in the header, the menu and the page. */
+export const MY_PROFILE = "My profile";
+
+/** Accepting the league matches the app suggests: one verb and noun on the Players and Season pages. */
+export const acceptMatches = (count: number) =>
+  `Accept ${counted(count, "match", "matches")}`;
+
+/** The one name for the link from a row to its Discord message. */
+export const OPEN_IN_DISCORD = "Open in Discord";
+/** Status labels shared by every screen that shows the state. */
+export const POST_FAILED_LABEL = "Post failed";
+
+export const LEAGUE_UPDATE_ALL = "Update all";
+export const LEAGUE_UPDATE_NOW = "Update now";
+export const LEAGUE_UPDATED = "Updated";
 export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
 /** The private Going message. */
 export const goingTo = (count: number) =>

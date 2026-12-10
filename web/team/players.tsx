@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import {
+  acceptMatches,
   linkAccountReplaces,
   linkAccountTitle,
+  OPEN_IN_DISCORD,
   UNDO_MERGE,
   UNLINK_LEAGUE,
   undoMergeBody,
@@ -32,7 +34,6 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
-import { plural } from "./format";
 import { ImportPositions } from "./positions-import";
 
 type View = NonNullable<ReturnType<typeof playersView>> & {
@@ -66,14 +67,25 @@ const STATUS_OPTIONS = [
   { value: "likely", label: "Likely suspension" },
   { value: "ignored", label: "Ignored" },
 ];
-const EVIDENCE: Record<string, string> = {
-  name: "Name",
-  number: "#",
-  role: "Role",
-  "last-season": "Last season",
+const SHARED: Record<string, string> = {
+  name: "name",
+  number: "number",
+  role: "role",
 };
-const reasons = (evidence: string[]) =>
-  evidence.map((item) => EVIDENCE[item] ?? item).join(" · ");
+/** Why a league player is suggested, in words: "Same name and number". */
+const reasons = (evidence: string[]) => {
+  const shared = evidence.flatMap((item) => SHARED[item] ?? []);
+  const same = shared.length
+    ? `Same ${
+        shared.length > 1
+          ? `${shared.slice(0, -1).join(", ")} and ${shared.at(-1)}`
+          : shared[0]
+      }`
+    : "";
+  return [same, evidence.includes("last-season") ? "Played last season" : ""]
+    .filter(Boolean)
+    .join(" · ");
+};
 const PAGE = 100;
 
 export function PlayersPage() {
@@ -158,6 +170,8 @@ function Players({
     [data.players, needle],
   );
   const visible = shown.slice(0, page * PAGE);
+  // The column appears once someone has positions; until then it would say nothing on every row.
+  const ranked = shown.some((row) => row.positions);
   const chosen = data.players.filter(
     (row) => row.personId && selected.has(row.key),
   );
@@ -191,7 +205,7 @@ function Players({
             disabled={write.isPending}
             onClick={() => setConfirming(true)}
           >
-            Confirm {plural(data.strong.count, "match", "matches")}
+            {acceptMatches(data.strong.count)}
           </Button>
         )}
       </PageHeading>
@@ -297,13 +311,17 @@ function Players({
         <Table
           label="Players"
           wide
-          widths={["22%", "6%", "30%", "13%", "13%", "16%"]}
+          widths={
+            ranked
+              ? ["22%", "6%", "30%", "13%", "13%", "16%"]
+              : ["25%", "6%", "35%", "16%", "18%"]
+          }
           headers={[
             "Player",
             "#",
             "League player",
             "Team",
-            "Positions",
+            ...(ranked ? ["Positions"] : []),
             "Status",
           ]}
           numeric={[1]}
@@ -333,13 +351,7 @@ function Players({
                 .map(teamName)
                 .filter(Boolean)
                 .join(", "),
-              row.positions ? (
-                row.positions
-              ) : row.personId ? (
-                <span className="muted" key="positions">
-                  Not ranked
-                </span>
-              ) : null,
+              ...(ranked ? [row.positions || null] : []),
               row.status || row.suspended ? (
                 <span className="actions" key="status">
                   {row.status && (
@@ -368,8 +380,8 @@ function Players({
       )}
       {confirming && (
         <ConfirmDialog
-          title={`Confirm ${plural(data.strong.count, "match", "matches")}?`}
-          confirm="Confirm"
+          title={`${acceptMatches(data.strong.count)}?`}
+          confirm="Accept"
           busy={write.isPending}
           error={write.error}
           onClose={() => setConfirming(false)}
@@ -437,14 +449,12 @@ function PlayerCell({
         <span className="row-select-gap" />
       )}
       <button type="button" className="link-value" onClick={onOpen}>
-        <Avatar
-          name={name}
-          src={
-            row.discord?.avatar
-              ? `/avatars/${row.discord.id}/${row.discord.avatar}.png`
-              : undefined
-          }
-        />
+        {row.discord?.avatar && (
+          <Avatar
+            name={name}
+            src={`/avatars/${row.discord.id}/${row.discord.avatar}.png`}
+          />
+        )}
         <span className="record-label">
           <strong>{name}</strong>
           {row.discord?.name && <span>@{row.discord.name}</span>}
@@ -743,7 +753,7 @@ function PlayerSheet({
               target="_blank"
               rel="noreferrer"
             >
-              Open in Discord
+              {OPEN_IN_DISCORD}
             </a>
           )}
           {row.status === "not-on-league" || row.keep ? (
