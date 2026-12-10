@@ -227,84 +227,85 @@ function Season({ data }: { data: View }) {
           )}
         </Panel>
       </div>
-      renaming && (
-      <Modal
-        title="Rename season"
-        onClose={() => setRenaming(false)}
-        busy={write.isPending}
-        footer={
-          <Button
-            type="submit"
-            form="rename-season"
-            variant="primary"
-            disabled={write.isPending}
-          >
-            Save
-          </Button>
-        }
-      >
-        <Form
-          id="rename-season"
-          className="stack"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const name = String(
-              new FormData(event.currentTarget).get("name") ?? "",
-            ).trim();
-            send(
-              { action: "season-name", season: data.id, name },
-              "Season renamed.",
-              () => setRenaming(false),
-            );
-          }}
+      {renaming && (
+        <Modal
+          title="Rename season"
+          onClose={() => setRenaming(false)}
+          busy={write.isPending}
+          footer={
+            <Button
+              type="submit"
+              form="rename-season"
+              variant="primary"
+              disabled={write.isPending}
+            >
+              Save
+            </Button>
+          }
         >
-          <Field
-            label="Name"
-            error={write.error instanceof Error ? write.error.message : null}
+          <Form
+            id="rename-season"
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const name = String(
+                new FormData(event.currentTarget).get("name") ?? "",
+              ).trim();
+              send(
+                { action: "season-name", season: data.id, name },
+                "Season renamed.",
+                () => setRenaming(false),
+              );
+            }}
           >
-            <input
-              name="name"
-              required
-              maxLength={40}
-              defaultValue={data.name}
-            />
-          </Field>
-        </Form>
-      </Modal>
-      )confirming && (
-      <ConfirmDialog
-        title={`Start ${data.name}?`}
-        confirm="Start season"
-        busy={write.isPending}
-        error={write.error}
-        onClose={() => setConfirming(false)}
-        onConfirm={() =>
-          send(
-            { action: "season-start", season: data.id },
-            (saved) =>
-              saved.started === false
-                ? "Already started."
-                : `${data.name} started.`,
-            () => setConfirming(false),
-          )
-        }
-      >
-        <p>
-          {plural(data.start.games, "game")} ·{" "}
-          {plural(data.start.teams, "team")}
-        </p>
-        <p>
-          {plural(data.start.posts, "post")} in{" "}
-          {plural(data.start.channels, "channel")}
-        </p>
-        {data.start.previousLeft && (
+            <Field
+              label="Name"
+              error={write.error instanceof Error ? write.error.message : null}
+            >
+              <input
+                name="name"
+                required
+                maxLength={40}
+                defaultValue={data.name}
+              />
+            </Field>
+          </Form>
+        </Modal>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          title={`Start ${data.name}?`}
+          confirm="Start season"
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setConfirming(false)}
+          onConfirm={() =>
+            send(
+              { action: "season-start", season: data.id },
+              (saved) =>
+                saved.started === false
+                  ? "Already started."
+                  : `${data.name} started.`,
+              () => setConfirming(false),
+            )
+          }
+        >
           <p>
-            {data.start.previousLeft.name}:{" "}
-            {plural(data.start.previousLeft.games, "game")} left
+            {plural(data.start.games, "game")} ·{" "}
+            {plural(data.start.teams, "team")}
           </p>
-        )}
-      </ConfirmDialog>
-      )
+          <p>
+            {plural(data.start.posts, "post")} in{" "}
+            {plural(data.start.channels, "channel")}
+          </p>
+          {data.start.previousLeft && (
+            <p>
+              {data.start.previousLeft.name}:{" "}
+              {plural(data.start.previousLeft.games, "game")} left
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
     </>
   );
 }
