@@ -4,7 +4,12 @@ import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
 import { recountGame, recountTeamPeople } from "./discipline";
-import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
+import {
+  forgetUnsent,
+  queueCancelled,
+  queueGameDayEdits,
+  queueMoved,
+} from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { evaluatePeople, gamePeople } from "./penalties";
 import { cardOpensAt } from "./posts";
@@ -298,6 +303,7 @@ export function onChanged(
     emit({ sql, gameId, before, game, now, kind: "restored" });
   }
   rerender(sql, gameId);
+  queueGameDayEdits(sql, gameId);
 }
 
 /** Posts of the game re-render after every change. */
