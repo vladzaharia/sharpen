@@ -363,6 +363,7 @@ const seasonStates = {
   },
 };
 let seasonState = seasonStates.open;
+let seasonHold = null;
 
 const member = (id, name, number, rank, extra = {}) => ({
   personId: id,
@@ -1437,8 +1438,15 @@ try {
       }
       if (u.pathname === "/api/team/upload")
         return route.fulfill({ json: uploadResult });
-      if (u.pathname === "/api/team/season")
+      if (u.pathname === "/api/team/season") {
+        if (seasonHold) await seasonHold;
+        if (seasonState === "error")
+          return route.fulfill({
+            status: 500,
+            json: { error: "Couldn’t load the season." },
+          });
         return route.fulfill({ json: { ...seasonState, guildId } });
+      }
       if (u.pathname === "/api/team/games")
         return route.fulfill({
           json: {
@@ -2787,6 +2795,11 @@ try {
       [decided.action, decided.id, decided.decision],
       ["league-decide", "r1", "apply"],
     );
+    const setupRowOf = (name) =>
+      page
+        .getByRole("list", { name: "Teams" })
+        .locator("li")
+        .filter({ hasText: name });
     // A found season: the League page links to its Season page.
     leagueState = {
       ...leagueStates.healthy,
@@ -2811,7 +2824,30 @@ try {
       await page.getByText("Not linked", { exact: true }).count(),
       1,
     );
-    await page.getByRole("region", { name: "Schedule" }).waitFor();
+    await page.getByRole("list", { name: "Schedule" }).waitFor();
+    // A missing team shows one badge and Link; a linked team shows neither.
+    const missingRow = setupRowOf("Purple Team");
+    await missingRow.getByText("Not in Spring 2030", { exact: true }).waitFor();
+    await missingRow.getByRole("link", { name: "Link", exact: true }).waitFor();
+    assert.equal(await missingRow.getByText("None").count(), 0);
+    assert.equal(
+      await setupRowOf("Red Team").getByText("Not linked").count(),
+      0,
+    );
+    // Setup and schedule are separate lists: link state in the first, overlaps in the second.
+    const setupRows = page.getByRole("list", { name: "Teams" }).locator("li");
+    assert.equal(await setupRows.count(), 3);
+    assert.equal(
+      await page
+        .getByRole("list", { name: "Teams" })
+        .getByText("overlap")
+        .count(),
+      0,
+    );
+    await page
+      .getByRole("list", { name: "Schedule" })
+      .getByText("2 overlaps", { exact: true })
+      .waitFor();
     await screenshot("season-not-started");
     const seasonLinked = await written(() =>
       page.getByRole("button", { name: "Accept 1 match" }).click(),
@@ -2840,7 +2876,7 @@ try {
     );
     seasonState = seasonStates.running;
     await page.reload();
-    await page.getByRole("region", { name: "Teams" }).waitFor();
+    await page.getByRole("list", { name: "Teams" }).waitFor();
     await page.mouse.move(0, 0);
     await page
       .locator(".toast")
@@ -2876,6 +2912,29 @@ try {
       0,
     );
     await screenshot("season-archived");
+    // Loading, no teams, and a failed read.
+    let seasonRelease = () => {};
+    seasonHold = new Promise((resolve) => {
+      seasonRelease = resolve;
+    });
+    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+    await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
+    await screenshot("season-loading");
+    seasonRelease();
+    seasonHold = null;
+    seasonState = { ...seasonStates.open, teams: [], schedule: [] };
+    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+    await page.getByText("No teams linked to this season.").waitFor();
+    await screenshot("season-empty");
+    seasonState = "error";
+    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+    await page.getByRole("button", { name: "Retry" }).waitFor();
+    await screenshot("season-error");
+    seasonState = seasonStates.open;
+    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+    await page.getByRole("list", { name: "Teams" }).waitFor();
+    await page.getByRole("link", { name: "Link", exact: true }).focus();
+    await screenshot("season-focus");
     seasonState = seasonStates.open;
     leagueState = leagueStates.healthy;
     // An operator who is not a manager has no Team pages in the navigation.
