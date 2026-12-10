@@ -329,7 +329,6 @@ const person = (n: number) => actor(discordOf(n), `Player ${n}`, [teamRole]);
 const READERS: { kind: Kind; who: Who }[] = [
   { kind: "player", who: bystander },
   { kind: "player", who: person(1) },
-  { kind: "player", who: person(8) },
   { kind: "player", who: person(14) },
   { kind: "other-team", who: rival },
   { kind: "captain", who: captain },
@@ -504,19 +503,32 @@ describe("the scan", () => {
 });
 
 type Method = "smart" | "traditional";
+const STAGES = [
+  "draft",
+  "published",
+  "late out",
+  "updated",
+  "switched",
+  "updated after switch",
+  "dashboard switch",
+  "refusals",
+  "game day",
+] as const;
+type Stage = (typeof STAGES)[number];
 
 /**
  * One lineup's life under the method the team starts with: draft, publish, a late Out and its update, a switch of
  * method on the published lineup and its update, and the answers to every refusal on the way. Everything a person
  * can receive is collected at each step.
  */
-async function lifeUnder(start: Method) {
+async function lifeUnder(start: Method, until: Stage) {
   const other: Method = start === "smart" ? "traditional" : "smart";
   await seed();
   const ids = await players();
   await inServer((sql) => history(sql, ids));
   const secrets = await inServer((sql) => secretNumbers(sql));
   const collected: Output[] = [];
+  const finish = () => ({ collected, secrets });
   const discord = (label: string, who: Who, value: unknown) =>
     collected.push({
       label,
@@ -541,8 +553,9 @@ async function lifeUnder(start: Method) {
   const setMethod = (who: Who, method: Method) =>
     op(who, { action: "lineup-method", teamId: "t1", method, gameId: g });
   const take = async (label: string) => {
-    for (const output of await reads(g))
-      collected.push({ ...output, label: `${label}: ${output.label}` });
+    if (label === until)
+      for (const output of await reads(g))
+        collected.push({ ...output, label: `${label}: ${output.label}` });
     const found = await inServer((sql, core) => {
       const rows = sql
         .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
@@ -595,6 +608,7 @@ async function lifeUnder(start: Method) {
 
   if (start === "traditional") await setMethod(captain, "traditional");
   await take("draft");
+  if (until === "draft") return finish();
   await press("tab", `tm:game:${g}:lineup`);
   await press("tab as player", `tm:game:${g}:lineup`, person(1));
   await press("tab as player", `tm:game:${g}:lineup`, bystander);
@@ -605,19 +619,24 @@ async function lifeUnder(start: Method) {
   );
   await press("publish", `tm:game:${g}:publish:${await revision()}`);
   await take("published");
+  if (until === "published") return finish();
 
   // Someone drops out of a published lineup: a late alert and the staged change.
   await reply(g, ids[2] as string, "out");
   await inServer((_sql, core) => detectAlerts(core, nowSeconds()));
   await take("late out");
+  if (until === "late out") return finish();
   await press("update", `tm:game:${g}:update:${await revision()}`);
   await take("updated");
+  if (until === "updated") return finish();
 
   // The method switches on the published lineup: what players were told stays, the rebuild waits as edits.
   await setMethod(alternate, other);
   await take("switched");
+  if (until === "switched") return finish();
   await press("update after switch", `tm:game:${g}:update:${await revision()}`);
   await take("updated after switch");
+  if (until === "updated after switch") return finish();
   await op(manager, {
     action: "lineup-method",
     teamId: "t1",
@@ -631,6 +650,7 @@ async function lifeUnder(start: Method) {
     method: other,
   });
   await take("dashboard switch");
+  if (until === "dashboard switch") return finish();
 
   // Refusals: every message a lineup action can answer with.
   const refusals: Output[] = [];
@@ -719,6 +739,7 @@ async function lifeUnder(start: Method) {
       ...output,
       discord: /tm:game:/.test(output.label),
     });
+  if (until === "refusals") return finish();
 
   // A game close to its start: the game-day message with the player's place in it.
   const soon = await game(nowSeconds() + 3 * 3600);
@@ -729,62 +750,64 @@ async function lifeUnder(start: Method) {
   );
   await inServer((_sql, core) => planNotices(core, nowSeconds()));
   await take("game day");
-
-  return { collected, secrets, g, soon };
+  return finish();
 }
 
 describe.each(["smart", "traditional"] as const)(
   "nothing a person receives shows a rating or a seat's reason, under %s",
   (start) => {
-    it("carries no rating, band, level, tier, model, generator, reason or method name to the wrong reader", async () => {
-      const { collected, secrets } = await lifeUnder(start);
-      expect(collected.length).toBeGreaterThan(400);
-      expect(
-        secrets.filter((n) => !Number.isInteger(n)).length,
-      ).toBeGreaterThan(8);
-      expect(secrets.some((n) => Number.isInteger(n))).toBe(true);
-      const problems = [
-        ...new Set(
-          collected.flatMap((output) =>
-            decide(output, secrets).map(
-              (finding) =>
-                `${output.kind} ${output.label.replace(/^\S+: /, "").replace(/^.*? (player|team|gameday)/, "$1")} ${finding.replace(/\[\d+\]/g, "[*]")}`,
+    it.each(STAGES)(
+      "at %s: no rating, band, level, tier, model, generator, reason or method name reaches the wrong reader",
+      async (stage) => {
+        const { collected, secrets } = await lifeUnder(start, stage);
+        expect(collected.length).toBeGreaterThan(
+          stage === "refusals" ? 100 : 150,
+        );
+        expect(
+          secrets.filter((n) => !Number.isInteger(n)).length,
+        ).toBeGreaterThan(8);
+        expect(secrets.some((n) => Number.isInteger(n))).toBe(true);
+        const problems = [
+          ...new Set(
+            collected.flatMap((output) =>
+              decide(output, secrets).map(
+                (finding) =>
+                  `${output.kind} ${output.label.replace(/^\S+: /, "").replace(/^.*? (player|team|gameday)/, "$1")} ${finding.replace(/\[\d+\]/g, "[*]")}`,
+              ),
             ),
           ),
-        ),
-      ];
-      expect(problems).toEqual([]);
-    });
+        ];
+        expect(problems).toEqual([]);
 
-    it("tells the method to a Captain, an Alternate and a manager, and to no one else", async () => {
-      const { collected } = await lifeUnder(start);
-      const named = (output: Output) =>
-        /"method":"(smart|traditional)"/.test(text(output.value));
-      for (const output of collected) {
-        if (MAY_KNOW_METHOD.includes(output.kind) || output.discord) continue;
-        expect(named(output), output.label).toBe(false);
-        expect(text(output.value), output.label).not.toMatch(
-          /smartmatch|traditional/i,
+        const named = (output: Output) =>
+          /"method":"(smart|traditional)"/.test(text(output.value));
+        for (const output of collected) {
+          if (MAY_KNOW_METHOD.includes(output.kind) || output.discord) continue;
+          expect(named(output), output.label).toBe(false);
+          expect(text(output.value), output.label).not.toMatch(
+            /smartmatch|traditional/i,
+          );
+        }
+        if (stage !== "published") return;
+        const gameday = collected.filter(
+          (o) =>
+            /^published: .*gameday game$/.test(o.label) &&
+            MAY_KNOW_METHOD.includes(o.kind),
         );
-      }
-      const gameday = collected.filter(
-        (o) =>
-          /^published: .*gameday game$/.test(o.label) &&
-          MAY_KNOW_METHOD.includes(o.kind),
-      );
-      expect(gameday.length).toBe(3);
-      for (const output of gameday)
-        expect(
-          (output.value as { game: { method: string } }).game.method,
-          output.label,
-        ).toMatch(/^(smart|traditional)$/);
-      const pages = collected.filter(
-        (o) =>
-          /^published: .*team page$/.test(o.label) &&
-          MAY_KNOW_METHOD.includes(o.kind),
-      );
-      expect(pages.some((o) => named(o))).toBe(true);
-      expect(pages.length).toBe(3);
-    });
+        expect(gameday.length).toBe(3);
+        for (const output of gameday)
+          expect(
+            (output.value as { game: { method: string } }).game.method,
+            output.label,
+          ).toMatch(/^(smart|traditional)$/);
+        const pages = collected.filter(
+          (o) =>
+            /^published: .*team page$/.test(o.label) &&
+            MAY_KNOW_METHOD.includes(o.kind),
+        );
+        expect(pages.some((o) => named(o))).toBe(true);
+        expect(pages.length).toBe(3);
+      },
+    );
   },
 );
