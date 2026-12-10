@@ -390,6 +390,27 @@ describe("detection", () => {
     expect((await alerts())[0]?.resolved_at).not.toBeNull();
   });
 
+  it("names the rink and the locker room on the alert once they are known", async () => {
+    await seed();
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE team_game_settings SET min_dressed = 10 WHERE team_id = '*'",
+      ),
+    );
+    const g = await game(nowSeconds() + 30 * HOUR);
+    await inServer((core) => detectAlerts(core, nowSeconds()));
+    expect(text(await alerts())).not.toContain("Locker room");
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET rink = 'Kraken Iceplex', locker_room = 'LR5' WHERE id = ?",
+        g,
+      ),
+    );
+    await inServer((core) => detectAlerts(core, nowSeconds()));
+    expect(text(await alerts())).toContain("Kraken Iceplex");
+    expect(text(await alerts())).toContain("Locker room 5");
+  });
+
   it("raises goalie-out when the last In goalie goes Out, and clears it when a goalie is In", async () => {
     await seed();
     const g = await game(nowSeconds() + 30 * HOUR);

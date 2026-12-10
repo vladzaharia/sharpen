@@ -8,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { placeWords } from "../../../src/copy";
 import { JerseyNumber } from "../../player";
 import { clock, plural } from "../../team/format";
 import { Badge, Button, ConfirmDialog, Empty, InFlight, Sheet } from "../../ui";
@@ -347,7 +348,9 @@ export function RollCall({
                   {started ? "Started" : "Starts"}{" "}
                   {clock(game.startsAt, game.timeZone)}
                   {!started && ` · in ${minutes(game.startsAt - now / 1000)}`}
-                  {game.rink ? ` · ${game.rink}` : ""}
+                  {game.rink || game.lockerRoom
+                    ? ` · ${placeWords(game.rink, game.lockerRoom)}`
+                    : ""}
                 </p>
               </div>
             </header>

@@ -307,3 +307,16 @@ export const UNOFFICIAL = "unofficial";
 /** Enter result or Edit result, the same words in Discord and on the web. */
 export const resultAction = (scored: boolean) =>
   scored ? "Edit result" : "Enter result";
+
+/** A locker room as people say it: "LR5", "Locker Room 6" and "5" read "Locker room N"; anything else stays as typed. */
+export const lockerRoomName = (raw: string) => {
+  const value = raw.trim();
+  const match =
+    /^(?:lr|locker\s*room)\s*[-#:.]?\s*(\d{1,2}|[a-z])$/i.exec(value) ??
+    /^(\d{1,2})$/.exec(value);
+  return match ? `Locker room ${(match[1] ?? "").toUpperCase()}` : value;
+};
+
+/** Where a game is played, in words: the rink, then the locker room when it is known. */
+export const placeWords = (rink: string, lockerRoom: string) =>
+  [rink.trim(), lockerRoomName(lockerRoom)].filter(Boolean).join(" · ");

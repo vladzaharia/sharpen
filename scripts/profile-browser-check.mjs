@@ -401,6 +401,7 @@ const gameRow = (id, offsetDays, extra = {}) => {
     local_date: when.date,
     local_time: when.time,
     rink: "Kraken Iceplex, Rink 2",
+    locker_room: "",
     opponent: "Fog Hawks",
     opponent_team_id: team2.id,
     home: 1,
@@ -438,7 +439,7 @@ const gamesFixture = [
     source: "manual",
     kind: "scrimmage",
   }),
-  gameRow("g-next", 3, { problem: "failed" }),
+  gameRow("g-next", 3, { problem: "failed", locker_room: "LR5" }),
   gameRow("g-held", 10, {
     opponent: "Orcas",
     opponent_team_id: null,
@@ -2418,6 +2419,7 @@ try {
     assert.equal(await page.locator("img[src*='/league-logos/']").count(), 0);
     await page.getByText("The channel is missing.").waitFor();
     await page.getByText("Post failed", { exact: true }).waitFor();
+    await page.getByText("Kraken Iceplex, Rink 2 · Locker room 5").waitFor();
     await screenshot("game");
     const postRetried = await written(() =>
       page.getByRole("button", { name: "Retry", exact: true }).click(),
