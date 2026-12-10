@@ -77,6 +77,7 @@ import { TourLauncher } from "./tour/launch";
 import {
   AccessCard,
   Avatar,
+  Brand,
   Button,
   Empty,
   Failure,
@@ -1062,14 +1063,10 @@ function DashboardShell({
     }
   }
   const brand = (
-    <Link
-      className="brand"
+    <Brand
       to={operator || settingsOpen ? "/" : "/profile"}
       search={linkSearch(search, guild, "/", team)}
-    >
-      <img src="/brand/four-reverse.svg" width="30" height="30" alt="" />{" "}
-      <strong>Sharpen</strong>
-    </Link>
+    />
   );
   const selectServer = (id: string) => {
     rememberServer(id);

@@ -802,6 +802,7 @@ export const lineupGame = (overrides = {}) =>
     },
     alerts: [],
     method: "smart",
+    leagueLinked: true,
     ...overrides,
   });
 export const alert = (id, kind, more = {}) => ({

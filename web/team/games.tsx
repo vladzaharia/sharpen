@@ -1,11 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { DoorOpen, Shirt } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { lockerRoomName } from "../../src/copy";
 import type { gamesView } from "../../src/team/games";
-import { Crest, FactsRow, GameHero } from "../brand";
-import { SegmentTime } from "../brand/data";
+import { Crest } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { TeamLogo } from "../teams";
@@ -94,8 +92,6 @@ function Games({ data }: { data: View }) {
       game.ends_at >= data.now &&
       (game.status === "scheduled" || game.status === "postponed"),
   )?.id;
-  const nextGame = shown.find((game) => game.id === nextId);
-  const nextTeam = nextGame && logo.get(nextGame.team_id);
   const months = useMemo(() => {
     const groups = new Map<string, Game[]>();
     for (const game of shown) {
@@ -114,7 +110,8 @@ function Games({ data }: { data: View }) {
       ?.querySelector(".row--next")
       ?.scrollIntoView({ block: "center" });
   }, [nextId]);
-  const oneTeam = Boolean(team);
+  // Name the team on a row only when several teams are in view.
+  const oneTeam = Boolean(team) || data.teams.length === 1;
   if (data.teams.length === 0)
     return (
       <>
@@ -179,18 +176,6 @@ function Games({ data }: { data: View }) {
         </Field>
       </div>
       <div className="stack" ref={root}>
-        {upcoming && nextGame && nextTeam && (
-          <NextGame
-            game={nextGame}
-            team={nextTeam}
-            opponent={
-              nextGame.opponent_team_id
-                ? logo.get(nextGame.opponent_team_id)
-                : undefined
-            }
-            timeZone={data.timeZone}
-          />
-        )}
         {months.length === 0 ? (
           <Panel>
             <Empty
@@ -323,68 +308,6 @@ function GameRow({
   );
 }
 
-function NextGame({
-  game,
-  team,
-  opponent,
-  timeZone,
-}: {
-  game: Game;
-  team: TeamRef;
-  opponent?: TeamRef;
-  timeZone: string;
-}) {
-  const { guild } = useWorkspace();
-  const [time = "", period] = clock(game.starts_at, timeZone).split("\u00a0");
-  const home = game.home !== 0;
-  const us = { ...crestOf(team, team.name), name: team.name };
-  const themName =
-    game.opponent ||
-    KIND_NOTE[game.kind] ||
-    game.kind.charAt(0).toUpperCase() + game.kind.slice(1);
-  const them = crestOf(opponent, themName);
-  const [left, right] = home ? [us, them] : [them, us];
-  const facts = [
-    ...(game.locker_room.trim()
-      ? [{ icon: DoorOpen, text: lockerRoomName(game.locker_room) }]
-      : []),
-    ...(game.jersey
-      ? [
-          {
-            icon: Shirt,
-            text: `${game.jersey === "dark" ? "Dark" : "Light"} jersey`,
-          },
-        ]
-      : []),
-  ];
-  return (
-    <Panel title="Next game" className="next-game">
-      <GameHero
-        left={left}
-        right={right}
-        top={{ text: dayLabel(game.starts_at, timeZone) }}
-        rink={game.rink.trim() || undefined}
-      >
-        <SegmentTime
-          time={time}
-          period={period === "AM" || period === "PM" ? period : undefined}
-        />
-      </GameHero>
-      {facts.length > 0 && <FactsRow items={facts} />}
-      <div className="actions">
-        <Link
-          className="button button--primary"
-          to="/games/$gameId"
-          params={{ gameId: game.id }}
-          search={scopedSearch({}, guild)}
-        >
-          Open game
-        </Link>
-      </div>
-    </Panel>
-  );
-}
-
 function Opponent({
   game,
   opponent,
@@ -400,15 +323,18 @@ function Opponent({
       {game.kind !== "practice" && (
         <span className="muted">{game.home === 0 ? "@" : "vs"}</span>
       )}
-      {crest ? (
-        <Crest
-          team={crestOf(opponent ?? undefined, game.opponent || (note ?? ""))}
-          size={22}
-          decorative
-        />
-      ) : (
-        opponent && <TeamLogo id={opponent.logo_emoji_id} size={20} />
-      )}
+      {crest
+        ? game.kind !== "practice" && (
+            <Crest
+              team={crestOf(
+                opponent ?? undefined,
+                game.opponent || (note ?? ""),
+              )}
+              size={22}
+              decorative
+            />
+          )
+        : opponent && <TeamLogo id={opponent.logo_emoji_id} size={20} />}
       <strong>{game.opponent || (note ?? "")}</strong>
       {note && game.opponent && <span className="muted">{note}</span>}
     </span>
