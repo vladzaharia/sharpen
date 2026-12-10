@@ -1,0 +1,893 @@
+/* Game Day: the foundation's styles. Every file in this folder loads with the app. */
+@layer features {
+  .game-line {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .work-option-label {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .work-option-label small {
+    color: var(--muted);
+  }
+  .filter-chips {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  .filter-chips .segmented {
+    display: flex;
+    gap: var(--space-sm);
+  }
+  .filter-chips .segmented > .button {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0;
+    min-inline-size: 0;
+    block-size: auto;
+    padding-block: 0.2rem;
+    padding-inline: 0.3rem;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
+  .filter-chips .segmented > .button > b {
+    font-variant-numeric: tabular-nums;
+  }
+  .player-panel {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    overflow: clip;
+  }
+  .player-section + .player-section {
+    border-block-start: 1px solid var(--line);
+  }
+  .player-group {
+    display: block;
+    margin: 0;
+    padding: 0.35rem 0.85rem;
+    background: var(--raised);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  summary.player-group {
+    cursor: pointer;
+    min-block-size: var(--control-height);
+    align-content: center;
+  }
+  .player-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .player-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding-inline-end: 0.35rem;
+    min-inline-size: 0;
+  }
+  .player-row + .player-row {
+    border-block-start: 1px solid var(--line);
+  }
+  .player-row-label {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-block-size: 3.5rem;
+    min-inline-size: 0;
+    padding: 0.4rem 0.35rem 0.4rem 0.85rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .player-row-label .jersey-number {
+    flex: none;
+    min-inline-size: 2.6rem;
+    justify-content: center;
+  }
+  .player-name {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .player-name small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .player-row--running .player-name small {
+    color: var(--warning);
+  }
+  .player-row.is-exception .player-name small {
+    color: var(--warning);
+  }
+  /* The mark: filled when saved, an outline with a dashed edge while it is not. */
+  .roll-mark {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.15rem;
+    block-size: 2.15rem;
+    border: 2px solid var(--line-strong);
+    border-radius: 50%;
+    color: var(--muted);
+  }
+  .player-row--here .roll-mark {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--background);
+  }
+  .player-row--late .roll-mark {
+    border-color: var(--warning);
+    background: var(--warning);
+    color: var(--background);
+  }
+  .player-row--none .roll-mark,
+  .player-row--running .roll-mark {
+    border-color: transparent;
+  }
+  .player-row--no_show .roll-mark,
+  .player-row--excused .roll-mark {
+    border-color: var(--muted);
+    color: var(--ink);
+  }
+  .player-row.is-queued .roll-mark {
+    border-style: dashed;
+    background: transparent;
+  }
+  .player-row--here.is-queued .roll-mark {
+    color: var(--accent);
+  }
+  .player-row--late.is-queued .roll-mark {
+    color: var(--warning);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .player-row.is-sending .roll-mark {
+      animation: roll-sending 1s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes roll-sending {
+    to {
+      opacity: 0.45;
+    }
+  }
+  .player-row.is-exception .roll-mark {
+    border-style: dotted;
+    border-color: var(--warning);
+    background: transparent;
+    color: var(--warning);
+  }
+  /* An alert in the page, with its one fix and Dismiss. */
+  .alert-banner {
+    padding-block: 0.4rem;
+    padding-inline-end: 0.4rem;
+  }
+  /* A dealt-with banner keeps its fix buttons, hidden, so the list never jumps. */
+  .alert-banner.is-dealt .alert-actions > :not(.button--quiet) {
+    visibility: hidden;
+  }
+  .alert-banner.is-dealt {
+    color: var(--muted);
+    background: var(--raised);
+    border-inline-start-color: var(--line-strong);
+  }
+  .alert-text {
+    flex: 1 1 10rem;
+    display: grid;
+    min-inline-size: 0;
+    font-weight: var(--weight-strong);
+  }
+  .alert-claim {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: normal;
+  }
+  .alert-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .alert-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .filter-chips .button.is-warning b {
+    color: var(--warning);
+  }
+  .jersey-number-gap {
+    flex: none;
+    inline-size: 2.6rem;
+  }
+  .more-actions {
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .work-choice--list {
+    flex-direction: column;
+  }
+  /* A pick list in a sheet: plain rows with dividers, the choice shown by its radio. */
+  .pick-list {
+    gap: 0;
+  }
+  .pick-list .work-option {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding-inline: 0;
+  }
+  .pick-list .work-option + .work-option {
+    border-block-start: 1px solid var(--line);
+  }
+  .conflict-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+  }
+  .conflict-list li {
+    display: grid;
+    gap: 0.25rem;
+    padding-block: var(--space-sm);
+  }
+  .conflict-list li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .conflict-list p {
+    margin: 0;
+    color: var(--muted);
+  }
+  /* Games a Captain called off: plain rows with dividers under the pick list. */
+  .called-off-section {
+    margin-block-start: var(--space-md);
+  }
+  .called-off-section .player-group {
+    padding-inline: 0;
+    background: none;
+  }
+  .called-off {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .called-off-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: 3.5rem;
+  }
+  .called-off-row + .called-off-row {
+    border-block-start: 1px solid var(--line);
+  }
+  .called-off .work-option-label {
+    flex: 1;
+  }
+  /* Penalties: a heading with its one action, then one panel of rows with dividers. */
+  .penalty-section {
+    margin-block-start: var(--space-md);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xs, 0.25rem);
+  }
+  .penalty-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .penalty-heading .player-group {
+    padding-inline: 0;
+    background: none;
+  }
+  .penalty-row {
+    flex-wrap: wrap;
+    padding-inline-end: 0.5rem;
+  }
+  .penalty-row .penalty-label {
+    flex: 1 1 12rem;
+  }
+  .penalty-label {
+    cursor: default;
+  }
+  .penalty-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+  }
+  .penalty-held {
+    display: grid;
+    gap: var(--space-sm);
+    padding: var(--space-sm) 0.85rem;
+    border-block-end: 1px solid var(--line);
+  }
+  .penalty-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-md);
+  }
+  .penalty-compare h4 {
+    margin: 0 0 0.25rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .penalty-compare ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+  .penalty-item {
+    display: grid;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .penalty-detail,
+  .penalty-none {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .penalty-none {
+    margin: 0;
+  }
+  .penalty-decision {
+    display: flex;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+  }
+  .nudge {
+    display: grid;
+    gap: var(--space-xs, 0.25rem);
+  }
+
+  /* Motion: three durations and one curve, only on a change of state or work in flight. */
+  .app[data-app="gameday"] {
+    --gd-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+    --gd-fast: 150ms;
+    --gd-slow: 420ms;
+    --dock-space: calc(var(--control-height) * 2 + 2.75rem);
+  }
+  @keyframes gd-rise {
+    from {
+      opacity: 0;
+      translate: 0 0.5rem;
+    }
+  }
+  @keyframes gd-pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-rise {
+      animation: gd-rise var(--gd-slow) var(--gd-ease) both;
+    }
+    .gd-pulse {
+      animation: gd-pulse 1.2s ease-in-out infinite;
+    }
+  }
+
+  /* The page: the date in the header, then the frame under it. */
+  .app .app-page.gd-page {
+    padding-block-end: calc(var(--dock-space) + env(safe-area-inset-bottom));
+  }
+  .gd-header h1 {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gd-header-end {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+  .gd-team-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    max-inline-size: 11rem;
+    min-block-size: var(--control-height);
+    padding-inline: 0.5rem 0.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+  .gd-team-chip > span {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gd-team-chip .gd-crest {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+  }
+  .gd-team-option {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .gd-team-option .gd-crest {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+
+  /* The frame: stacked on a phone; the hero beside the steps from tablet width. */
+  .gd-frame {
+    inline-size: min(64rem, 100%);
+    min-inline-size: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    align-content: start;
+    padding-block-start: var(--space-sm);
+  }
+  .gd-frame > * {
+    min-inline-size: 0;
+  }
+  .gd-main {
+    display: grid;
+    gap: var(--space);
+    align-content: start;
+    inline-size: min(39rem, 100%);
+    justify-self: center;
+  }
+  .gd-aside {
+    display: grid;
+    gap: var(--space);
+    align-content: start;
+  }
+  .gd-rail {
+    display: grid;
+    gap: var(--space-sm);
+    align-content: start;
+  }
+  @media (min-width: 720px) {
+    .gd-frame {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+      grid-template-areas:
+        "hero rail"
+        "main main";
+    }
+    .gd-frame[data-aside] {
+      grid-template-areas:
+        "hero rail"
+        "main aside";
+    }
+    .gd-frame[data-aside] > .gd-main {
+      inline-size: 100%;
+      justify-self: stretch;
+    }
+    .gd-hero {
+      grid-area: hero;
+    }
+    .gd-rail {
+      grid-area: rail;
+      align-content: center;
+    }
+    .gd-main {
+      grid-area: main;
+    }
+    .gd-aside {
+      grid-area: aside;
+    }
+  }
+
+  /* The hero: both crests either side of the scoreboard. */
+  .gd-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space) var(--space-sm);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .gd-side {
+    display: grid;
+    justify-items: center;
+    gap: 0.4rem;
+    min-inline-size: 0;
+    text-align: center;
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-tight);
+  }
+  .gd-side > span {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .gd-crest {
+    flex: none;
+    inline-size: 3.5rem;
+    block-size: 3.5rem;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--raised);
+  }
+  .gd-crest--initials {
+    display: inline-grid;
+    place-items: center;
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .gd-mid {
+    display: grid;
+    justify-items: center;
+    gap: 0.15rem;
+    min-inline-size: 0;
+  }
+  .gd-mid > p {
+    margin: 0;
+    min-block-size: 0;
+  }
+  .gd-day {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .gd-clock {
+    display: block;
+  }
+  .gd-clock-face {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.22rem;
+    color: var(--accent);
+  }
+  .gd-digit {
+    inline-size: 1.5rem;
+    block-size: 2.7rem;
+    fill: currentColor;
+  }
+  .gd-digit > path {
+    opacity: 0.12;
+  }
+  .gd-digit > path[data-on] {
+    opacity: 1;
+  }
+  .gd-colon {
+    inline-size: 0.6rem;
+    block-size: 2.7rem;
+    fill: currentColor;
+  }
+  .gd-meridiem {
+    align-self: flex-end;
+    padding-inline-start: 0.2rem;
+    padding-block-end: 0.15rem;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  /* The line is reserved even when empty, so the hero keeps its height. */
+  .gd-countdown {
+    min-block-size: 1.3em;
+    color: var(--warning);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .gd-rink {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+  .gd-rink > svg {
+    flex: none;
+  }
+  .gd-facts {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 720px) {
+    .gd-hero {
+      padding-block: calc(var(--space) * 1.25);
+    }
+    .gd-digit {
+      inline-size: 2rem;
+      block-size: 3.6rem;
+    }
+    .gd-colon {
+      inline-size: 0.8rem;
+      block-size: 3.6rem;
+    }
+    .gd-crest {
+      inline-size: 4.5rem;
+      block-size: 4.5rem;
+    }
+  }
+  @media (max-width: 380px) {
+    .gd-hero {
+      padding-inline: 0.4rem;
+    }
+    .gd-digit {
+      inline-size: 1.2rem;
+      block-size: 2.2rem;
+    }
+    .gd-colon {
+      block-size: 2.2rem;
+    }
+    .gd-crest {
+      inline-size: 2.75rem;
+      block-size: 2.75rem;
+    }
+  }
+
+  /* The steps track: a line through three dots, filled up to the current step. */
+  .gd-steps > ol {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .gd-steps > ol::before,
+  .gd-steps > ol::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 0.95rem;
+    inset-inline: calc(100% / 6);
+    block-size: 2px;
+    background: var(--line-strong);
+  }
+  .gd-steps > ol::after {
+    background: var(--accent);
+    transform-origin: left center;
+    scale: calc(var(--at, 0) / 2) 1;
+  }
+  .gd-steps:dir(rtl) > ol::after {
+    transform-origin: right center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-steps > ol::after {
+      transition: scale var(--gd-slow) var(--gd-ease);
+    }
+  }
+  .gd-steps li {
+    position: relative;
+    min-inline-size: 0;
+  }
+  .gd-steps button {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 0.1rem;
+    inline-size: 100%;
+    min-block-size: var(--control-height);
+    padding: 0 0.25rem 0.35rem;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+  }
+  .gd-steps button::before {
+    content: "";
+    inline-size: 0.8rem;
+    block-size: 0.8rem;
+    margin-block: 0.6rem 0.35rem;
+    border: 2px solid var(--line-strong);
+    border-radius: 50%;
+    background: var(--background);
+    z-index: 1;
+  }
+  .gd-steps button strong {
+    font-size: var(--text-sm);
+  }
+  .gd-steps button small {
+    font-size: var(--text-xs);
+    color: var(--dim);
+    line-height: var(--leading-tight);
+  }
+  .gd-steps li[data-state="done"] button::before {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  .gd-steps li[data-state="now"] button {
+    color: var(--ink);
+  }
+  .gd-steps li[data-state="now"] button::before {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: none;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .gd-steps button:focus-visible {
+    outline-offset: -2px;
+  }
+
+  /* The dock: one line that keeps its height, then the buttons in one row. */
+  .gd-dock-line {
+    flex: 1 1 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: var(--control-height);
+    min-inline-size: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .gd-dock-line > svg {
+    flex: none;
+  }
+  .gd-dock-text {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .gd-dock-line > .button {
+    flex: none;
+  }
+  .gd-dock-line[data-line="now"] {
+    color: var(--ink);
+  }
+  .gd-dock-line:is(
+    [data-line="held"],
+    [data-line="offline"],
+    [data-line="conflict"]
+  ) {
+    color: var(--warning);
+  }
+  .app[data-app="gameday"] .app-dock .scan-footer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+  .app[data-app="gameday"] .app-dock .scan-footer > .icon-button {
+    flex: none;
+  }
+  .app[data-app="gameday"] .app-dock .scan-primary {
+    flex: 1;
+    display: grid;
+    min-inline-size: 0;
+  }
+  .app[data-app="gameday"] .app-dock .scan-primary > .button {
+    min-inline-size: 0;
+  }
+
+  /* Parts every view shares: the jersey disc, the player row, the panel, the alert. */
+  .gd-disc {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border: 2px solid var(--line-strong);
+    border-radius: 50%;
+    background: var(--raised);
+    font-family: var(--font-jersey);
+    font-size: calc(var(--text-lg) * 1.1);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    letter-spacing: 0.02em;
+  }
+  .gd-disc[data-tone="accent"] {
+    border-color: var(--accent);
+    background: var(--tone-success);
+    color: var(--accent);
+  }
+  .gd-disc[data-tone="warning"] {
+    border-color: var(--warning);
+    background: var(--tone-warning);
+    color: var(--warning);
+  }
+  .gd-disc[data-empty] {
+    border-style: dashed;
+    background: none;
+  }
+  .gd-player .player-row-label {
+    gap: 0.75rem;
+  }
+  .gd-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    min-block-size: var(--control-height);
+    padding-inline: 0.85rem 0.35rem;
+    background: var(--raised);
+  }
+  .gd-panel-head h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-count {
+    color: var(--dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-alert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .gd-alert-text {
+    flex: 1 1 10rem;
+    display: grid;
+    min-inline-size: 0;
+  }
+  .gd-alert-text small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-alert-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .gd-alert[data-dealt] {
+    color: var(--muted);
+    background: var(--raised);
+    border-inline-start-color: var(--line-strong);
+  }
+  .gd-alert[data-dealt] .gd-alert-actions > :not(.button--quiet) {
+    visibility: hidden;
+  }
+
+  /* Home: a list of the day's games, one panel with dividers. */
+  .gd-home {
+    inline-size: min(39rem, 100%);
+    min-inline-size: 0;
+    display: grid;
+    gap: var(--space);
+    align-content: start;
+    padding-block-start: var(--space-sm);
+  }
+  .gd-games {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .gd-games > li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-game-row {
+    display: grid;
+    min-block-size: 3.5rem;
+    align-content: center;
+    padding: 0.4rem 0.85rem;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .gd-game-row small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-game-row:hover strong {
+    text-decoration: underline;
+  }
+}

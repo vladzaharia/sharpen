@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import { JerseyNumber } from "../../player";
 import { plural } from "../../team/format";
 import { Badge, Button, ConfirmDialog, Empty, Sheet } from "../../ui";
+import type { DockLine } from "./dock";
+import { GameFrame, type ScreenProps } from "./frame";
 import {
   effectiveMarks,
   MARK_BADGE,
@@ -14,7 +16,6 @@ import {
   rollGroups,
 } from "./ops";
 import { Penalties } from "./penalties";
-import { GameFrame, type ScreenProps } from "./tabs";
 
 type Filter = "here" | "late" | "no_show" | "none";
 const FILTERS: [Filter, string][] = [
@@ -90,11 +91,11 @@ export function After(props: ScreenProps) {
     setSheet(null);
   };
 
-  const status = (
-    <>
-      {receipt && (
-        <div className="dock-line" role="status">
-          <span>{receipt.text}</span>
+  const status: DockLine = receipt
+    ? {
+        now: true,
+        text: receipt.text,
+        action: (
           <Button
             variant="quiet"
             onClick={() => {
@@ -105,20 +106,17 @@ export function After(props: ScreenProps) {
           >
             Undo
           </Button>
-        </div>
-      )}
-      <div className="dock-line" role="status">
-        <span>
-          {done
+        ),
+      }
+    : {
+        text: `${
+          done
             ? "Done"
             : confirmed
               ? `Confirmed${game.rollCall.by ? ` by ${game.rollCall.by}` : ""}`
-              : "Attendance open"}
-          {mvp ? ` · MVP ${mvp.name}` : ""}
-        </span>
-      </div>
-    </>
-  );
+              : "Attendance open"
+        }${mvp ? ` · MVP ${mvp.name}` : ""}`,
+      };
 
   const actions = closed ? null : !confirmed ? (
     missing.length > 0 ? (

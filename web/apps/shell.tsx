@@ -10,6 +10,7 @@ export function AppShell({
   title,
   label,
   brand = false,
+  header,
   dock,
   options,
   children,
@@ -19,6 +20,8 @@ export function AppShell({
   label: string;
   /** The logo and title header, for the launcher and Game Day; the Sharpening camera has none. */
   brand?: boolean;
+  /** An app's own header, in place of the brand header. */
+  header?: ReactNode;
   dock?: ReactNode;
   /** The Options sheet; the launcher link joins it with the launcher. */
   options?: { title: string; onClose: () => void; children: ReactNode };
@@ -27,17 +30,18 @@ export function AppShell({
 }) {
   return (
     <main className="app" id="main" data-app={app} aria-label={label}>
-      {brand && (
-        <header className="app-header">
-          <img
-            src="/brand/four-reverse.svg"
-            width="28"
-            height="28"
-            alt="Sharpen"
-          />
-          <h1>{title}</h1>
-        </header>
-      )}
+      {header ??
+        (brand && (
+          <header className="app-header">
+            <img
+              src="/brand/four-reverse.svg"
+              width="28"
+              height="28"
+              alt="Sharpen"
+            />
+            <h1>{title}</h1>
+          </header>
+        ))}
       {children}
       {dock && <div className="app-dock">{dock}</div>}
       {options && (

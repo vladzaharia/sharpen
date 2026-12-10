@@ -12,8 +12,8 @@ import {
   SelectField,
   Sheet,
 } from "../../ui";
+import type { ScreenProps } from "./frame";
 import type { Game, PenaltyPayload } from "./ops";
-import type { ScreenProps } from "./tabs";
 
 const isFinal = (status: string) => status === "final" || status === "forfeit";
 const CLASSES = Object.entries(PENALTY_CLASS_NAMES)
