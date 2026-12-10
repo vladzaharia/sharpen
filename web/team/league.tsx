@@ -519,13 +519,18 @@ function UploadFile({
     }
     setBusy(true);
     try {
-      await post("/api/team/upload", guild, data.csrf, {
-        requestId: crypto.randomUUID(),
-        teamId: team,
-        kind,
-        text: await file.text(),
-      });
-      toast("File added.");
+      const done = await post<{ summary?: string }>(
+        "/api/team/upload",
+        guild,
+        data.csrf,
+        {
+          requestId: crypto.randomUUID(),
+          teamId: team,
+          kind,
+          text: await file.text(),
+        },
+      );
+      toast(done.summary ?? "File added.");
       await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
       onClose();
     } catch (failure) {

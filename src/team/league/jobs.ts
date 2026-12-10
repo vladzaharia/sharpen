@@ -25,6 +25,7 @@ import {
   planJobs,
 } from "./sync";
 import { uploadProvider } from "./upload";
+import { uploadForTeam } from "./upload-team";
 
 /** Running the planned league jobs (design 5.3, 5.5): send what is due through `LeagueFeed`, apply what it delivers, Sync Now and uploads. */
 
@@ -737,10 +738,9 @@ export function uploadFile(
       ? payload.season
       : undefined;
   const link = linkOf(core, teamId, season);
-  if (!link) throw new InputError("Link this team to a league season first.");
   const now = Math.floor(nowMs / 1000);
   const batch = uploadProvider.parse(
-    { kind: "upload", seasonRef: link.season_ref },
+    { kind: "upload", seasonRef: link?.season_ref ?? "" },
     [
       {
         key: "upload",
@@ -751,8 +751,8 @@ export function uploadFile(
       },
     ],
     {
-      seasonRef: link.season_ref,
-      leagueTeamRef: link.league_team_ref,
+      seasonRef: link?.season_ref ?? "",
+      leagueTeamRef: link?.league_team_ref,
       teamName: team.name,
     },
   );
@@ -772,6 +772,8 @@ export function uploadFile(
         : "That file isn't a roster.",
       "file",
     );
+  // No league link: the rows are kept as the team's own (design 3.5).
+  if (!link) return uploadForTeam(core, teamId, team.name, kind, batch, now);
   const { applied: _applied, ...result } = applyBatch(
     core,
     {
