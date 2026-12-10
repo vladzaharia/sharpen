@@ -184,16 +184,15 @@ export function reservationCard(
   const changeable =
     !reservation.completed_at && phase(config, now) !== "closed";
   return richMessage(
-    `${textEmoji("reserved")} Reserved`,
+    reservation.hollow_change
+      ? escapeMarkdown(config.description)
+      : `Slot ${reservation.slot + 1} · ${escapeMarkdown(config.description)}`,
     [
-      reservation.hollow_change
-        ? `**${escapeMarkdown(config.description)}**`
-        : `**${escapeMarkdown(config.description)}** · Starts <t:${time}:F> · <t:${time}:R>`,
       ...(reservation.hollow_change
         ? [
             `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · ${HOLLOW_CHANGE_ORDER}`,
           ]
-        : []),
+        : [`Starts <t:${time}:F> · <t:${time}:R>`]),
       `Hollow · ${hollowWords(reservation.hollow_id ?? "radius-1_2")}`,
     ],
     [
@@ -306,7 +305,7 @@ export function renderSession(
   const roster = Array.from({ length: config.capacity }, (_, index) => {
     const reservation = reservations.find((entry) => entry.slot === index);
     if (reservation?.hollow_change) return null;
-    return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t> · ${reservation ? `<@${reservation.user_id}> · ${result(reservation)}` : "Available"}`;
+    return `${index + 1}. <t:${config.startsAt + index * (config.slotMinutes ?? 5) * 60}:t>${reservation ? ` · <@${reservation.user_id}> · ${result(reservation)}` : ""}`;
   }).filter((row): row is string => row !== null);
   const changes = reservations.filter((r) => r.hollow_change);
   if (changes.length)

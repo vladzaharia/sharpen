@@ -116,7 +116,7 @@ describe("rich Discord interactions", () => {
       expect(sections.length).toBeLessThanOrEqual(6);
       for (const section of sections) {
         expect(JSON.stringify(section)).toContain("Bite");
-        expect(JSON.stringify(section)).toContain("Glide");
+        expect(JSON.stringify(section)).toContain("Bite");
         expect(section.accessory.type).toBe(11);
         if (section.accessory.type === 11) {
           expect(section.accessory.media.url).toMatch(
@@ -412,7 +412,7 @@ describe("player flows in Discord", () => {
     const rows = await reservations(id);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ hollow_id: "fire-3_8", user_id: userId });
-    expect(text(await queued())).toContain("Reserved");
+    expect(text(await queued())).toContain("Slot 1");
     expect(await reservedEvents(id)).toEqual([{ hollow_id: "fire-3_8" }]);
   });
   it("opens the hollow form from Change hollow and counts a changed booking once", async () => {

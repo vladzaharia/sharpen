@@ -1,10 +1,10 @@
+import { LEAGUE_UNREADABLE } from "../../copy";
 import type { Core, Post, PostKind } from "../../core/module";
 import { moduleOn, modulesOf } from "../../core/module-registry";
 import { richMessage, webUrl } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import { teamLogo } from "../card";
 import { seasonAlertMessage, seasonAlertPhase } from "../season";
 import { quietAdjust } from "../timing";
 import type { FeedStatus } from "./feed";
@@ -12,7 +12,6 @@ import type { FeedStatus } from "./feed";
 const KIND = "league-alert";
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const OPEN_KEY = "league-alerts-open";
-const AMBER = 0xdb8e3c;
 const RED = 0xd9534f;
 
 /** The league site each provider reads, for the name on an alert and the League page. */
@@ -36,9 +35,9 @@ type Settings = {
 /** Why fetching stopped, in the words managers read. */
 export type StopReason = "refused" | "budget" | "pages";
 export const STOP_COPY: Record<StopReason, string> = {
-  refused: "League site refused Sharpen",
-  budget: "League sync paused for today",
-  pages: "League site disallows game pages",
+  refused: LEAGUE_UNREADABLE,
+  budget: LEAGUE_UNREADABLE,
+  pages: LEAGUE_UNREADABLE,
 };
 
 /** One active alert per subject, in the Alerts channel, deferred to the end of quiet hours; none without that channel. */
@@ -180,7 +179,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
     )
     .one().at;
   const still = stillFailed(core, teamId);
-  const title = `${textEmoji(still ? "sync_failed" : "sync")} ${teamLogo(team)} ${team.name}`;
+  const title = `${textEmoji(still ? "sync_failed" : "sync")} ${team.name}${still ? " sync failed" : ""}`;
   if (!still)
     return richMessage(
       title,
@@ -219,7 +218,7 @@ function stoppedMessage(post: Post): Message {
     ],
     [{ type: 1, components: [dashboard()] }],
     [],
-    AMBER,
+    RED,
   );
 }
 

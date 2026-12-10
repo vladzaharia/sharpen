@@ -1,8 +1,9 @@
+import { LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
 import { leagueSeasons, seasonName } from "../season";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
-import { effectiveScope, SYNC_PAUSED, syncOpensAt } from "./jobs";
+import { effectiveScope, syncOpensAt } from "./jobs";
 
 const DAY = 24 * 60 * 60;
 const RUNS = 50;
@@ -185,14 +186,12 @@ export function leagueView(
       tone: "warning",
       text: "Fetching is off for every server",
     });
-  if (status?.hold?.reason === "refused")
-    notices.push({ tone: "error", text: "League site refused Sharpen" });
-  if (status?.disallowed.length)
-    notices.push({
-      tone: "warning",
-      text: "League site disallows game pages",
-    });
-  if (status?.paused) notices.push({ tone: "warning", text: SYNC_PAUSED });
+  if (
+    status?.hold?.reason === "refused" ||
+    status?.disallowed.length ||
+    status?.paused
+  )
+    notices.push({ tone: "error", text: LEAGUE_UNREADABLE });
   const { seasons, newSeason } = leagueSeasons(sql);
   const provider = rows[0]?.provider ?? null;
   return {

@@ -269,7 +269,7 @@ export function profileMessage(
         : []),
       ...upcoming.map(
         (r) =>
-          `${textEmoji("reserved")} Reserved · ${escapeMarkdown(r.description)} · Starts <t:${r.starts_at}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
+          `${escapeMarkdown(r.description)} · Starts <t:${r.starts_at}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
       ),
       counted(
         profile.used_hollows.reduce((n, h) => n + h.completed, 0),

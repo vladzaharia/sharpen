@@ -1370,7 +1370,7 @@ describe("league alerts", () => {
         .one();
       const text = JSON.stringify(leagueAlert.render(ctx.core, refused));
       expect(text).toContain("krakenhockeyleague.com");
-      expect(text).toContain("League site refused Sharpen");
+      expect(text).toContain("Can't read league games today");
       expect(text).toContain("Stopped <t:");
       expect(text).toContain("Open league");
       expect(text).not.toContain("Open dashboard");

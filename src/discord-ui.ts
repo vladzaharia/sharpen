@@ -20,6 +20,7 @@ import {
   pairs,
   passesPerBlade,
   RANKS,
+  timeZoneName,
 } from "./copy";
 import {
   COMPONENTS_V2,
@@ -123,7 +124,7 @@ export function sessionModal(settings: Settings, channelId?: string) {
     .setTitle("Create session")
     .addLabelComponents(
       input("date", "Date", 10, "YYYY-MM-DD"),
-      input("time", `Time (${settings.timeZone})`, 5, "18:30"),
+      input("time", `Time (${timeZoneName(settings.timeZone)})`, 5, "18:30"),
       input("description", "Game, team, or class", 200),
       new LabelBuilder()
         .setLabel("Available slots")
@@ -147,11 +148,13 @@ export function settingsMessage(settings: Settings): Message {
     [
       `Create sessions · ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "everyone"}`,
       `Run equipment · ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "server managers"}`,
-      `Managers: ${settings.managerRoleIds.length ? settings.managerRoleIds.map((id) => `<@&${id}>`).join(" ") : "None"}`,
+      settings.managerRoleIds.length
+        ? `Managers: ${settings.managerRoleIds.map((id) => `<@&${id}>`).join(" ")}`
+        : "No managers yet",
       `Captain: ${settings.captainRoleId ? `<@&${settings.captainRoleId}>` : "None"} · Alternate: ${settings.alternateRoleId ? `<@&${settings.alternateRoleId}>` : "None"}`,
       `Books first · ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "no role"}`,
       `Can reserve · ${settings.bookingRoleId ? `<@&${settings.bookingRoleId}>` : "every member"}`,
-      `Up to ${settings.maxSlots} slots · ${settings.slotMinutes} minutes each · ${settings.timeZone}`,
+      `Up to ${settings.maxSlots} slots · ${settings.slotMinutes} minutes each · ${timeZoneName(settings.timeZone)}`,
       settings.bookingCloseMinutes || settings.cancellationCloseMinutes
         ? `Reservations close ${settings.bookingCloseMinutes ? `${settings.bookingCloseMinutes} min before` : "at the start"} · cancellations ${settings.cancellationCloseMinutes ? `${settings.cancellationCloseMinutes} min before` : "at the start"}`
         : "Reservations close at the start · cancellations close at the start",
@@ -491,7 +494,6 @@ export function ringMessage(
     0,
     Math.min(100, Math.round((remaining / ring.cycle_capacity) * 100)),
   );
-  const filled = Math.round(percent / 10);
   const selector = new StringSelectMenuBuilder()
     .setCustomId("hollows:ring")
     .setPlaceholder("Choose a ring")
@@ -502,7 +504,7 @@ export function ringMessage(
         default: ring.id === h.id,
         emoji: hollowRingEmoji(h.id),
         description: stock.some((s) => s.id === h.id && s.enabled)
-          ? "Available"
+          ? undefined
           : "Unavailable",
       })),
     );
@@ -516,14 +518,12 @@ export function ringMessage(
   return richMessage(
     `${hollowWords(ring.id)} ring`,
     [
-      `${life}Ring life **${percent}%**${remaining === 0 ? " · empty" : percent <= lowRingPercent ? " · low" : ""} ${"▰".repeat(filled)}${"▱".repeat(10 - filled)}`,
+      `${life}Ring life **${percent}%**${remaining === 0 ? " · empty" : percent <= lowRingPercent ? " · low" : ""}`,
       `${textEmoji("cycles")} ${remaining} of ${ring.cycle_capacity} ${CYCLES_LEFT.toLowerCase()} · about ${pairs(Math.floor(remaining / (cycles * 2)))}`,
       `Ring ${ring.generation} · ${pairs(ring.ring_uses)} on this ring · ${ring.uses} in all`,
-      bookable(ring)
-        ? "Available to reserve"
-        : ring.enabled
-          ? "Ring empty"
-          : "Unavailable to reserve",
+      ...(bookable(ring)
+        ? []
+        : [ring.enabled ? "Ring empty" : "Unavailable to reserve"]),
     ],
     [
       new ActionRowBuilder<StringSelectMenuBuilder>()
@@ -618,7 +618,6 @@ export function hollowModal(
     .addOptions(
       options.map((h) => ({
         label: h.label,
-        description: common.includes(h.id) ? "Common hollow" : h.kind,
         value: h.id,
         emoji: hollowRingEmoji(h.id),
         ...(mode === "configure"
@@ -767,7 +766,7 @@ export function managementMessage(
             ? `, changed from ${hollowSize(r.hollow_id ?? "")}`
             : "";
         const row = `${r.slot + 1}. <@${r.user_id}> · `;
-        if (!r.completed_at) return `${row}${hollow} · waiting`;
+        if (!r.completed_at) return `${row}${hollow}`;
         if (r.outcome === "not-sharpened")
           return `${row}${hollow} · ${textEmoji("skipped")} Not sharpened`;
         return r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
@@ -967,7 +966,7 @@ export function catalogueMessage(
       new SectionBuilder()
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
-            `${hollowWords(hollow.id)} · ${stock.some((item) => item.id === hollow.id && bookable(item)) ? "Available" : stock.some((item) => item.id === hollow.id && item.enabled) ? "Ring empty" : "By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
+            `${hollowWords(hollow.id)}${stock.some((item) => item.id === hollow.id && bookable(item)) ? "" : stock.some((item) => item.id === hollow.id && item.enabled) ? " · Ring empty" : " · By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
           ),
         )
         .setThumbnailAccessory(

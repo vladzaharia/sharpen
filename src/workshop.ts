@@ -4668,18 +4668,17 @@ export class Workshop extends DurableObject<Env> {
     this.dirty(config.id);
     const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
     return this.hollowConfirmation(
-      `${textEmoji("reserved")} Reserved${change ? "" : ` · slot ${slot + 1}`}`,
+      change
+        ? this.escape(config.description)
+        : `Slot ${slot + 1} · ${this.escape(config.description)}`,
       hollow,
       cancelButton(config.id),
       [
-        change
-          ? `**${this.escape(config.description)}**`
-          : `**${this.escape(config.description)}** · Starts <t:${time}:F> · <t:${time}:R>`,
         ...(change
           ? [
               `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · ${HOLLOW_CHANGE_ORDER}`,
             ]
-          : []),
+          : [`Starts <t:${time}:F> · <t:${time}:R>`]),
       ],
     );
   }
