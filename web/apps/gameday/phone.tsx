@@ -104,9 +104,10 @@ export function PhoneRow({
   ]
     .filter(Boolean)
     .join(" · ");
-  const discord = read.discordId
-    ? `https://discord.com/users/${read.discordId}`
-    : null;
+  const discord =
+    read.discordId && /^\d{17,20}$/.test(read.discordId)
+      ? `https://discord.com/users/${read.discordId}`
+      : null;
   return (
     <div className="gd-contact" data-ready={contact ? "" : undefined}>
       <div className="gd-contact-actions">
@@ -179,7 +180,7 @@ function EditPhone({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // One request id per form: a second tap after a lost answer replays rather than applies twice.
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   async function save() {
     setBusy(true);
     setError(null);
@@ -192,6 +193,8 @@ function EditPhone({
         phone: value.trim() || null,
       });
       toast("Saved.");
+      // The next edit is a new request.
+      setRequestId(crypto.randomUUID());
       // The number is read again: the server's normal form is what the sheet shows.
       const read = await get<Contact>("/api/gameday/bench/phone", {
         guild,

@@ -329,6 +329,10 @@ export const A_MANAGER = "a manager";
 
 /** Refusals for answering a game. */
 export const PLAYER_NAME_MAX = 60;
+/** Players a team may add by hand. */
+export const MANUAL_PLAYERS_MAX = 60;
+export const MANUAL_PLAYERS_FULL =
+  "This team has the most players it can add by hand.";
 export const PLAYER_ADDED = "Player added";
 export const playerAdded = (name: string) => `${name} added`;
 /** Add and remove a player by hand: one name per word, on Discord and the web. */

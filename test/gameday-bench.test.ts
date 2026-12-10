@@ -1168,6 +1168,101 @@ describe("Add player and a Captain's phone number", () => {
     });
   });
 
+  it("caps the players a team adds by hand", async () => {
+    await seed();
+    await inServer((sql) => {
+      for (let n = 0; n < 60; n++) {
+        sql.exec(
+          "INSERT INTO people (id, name, number, origin) VALUES (?, ?, '', 'manual')",
+          `m${n}`,
+          `Hand ${n}`,
+        );
+        sql.exec(
+          "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', ?, 'x', 0)",
+          `m${n}`,
+        );
+      }
+    });
+    expect(asOutcome(await people(captain, add))).toMatchObject({
+      error: "This team has the most players it can add by hand.",
+      code: "bad-input",
+    });
+    expect(await traces()).not.toContain("5550177");
+  });
+
+  it("a Captain of one team cannot read or set the number of a team they only play on", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT OR IGNORE INTO people (id, name, number) VALUES ('two', 'Two', '')",
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000250', 'two', ?)",
+        JSON.stringify([teamRole, otherRole, captainRole]),
+      );
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t1', 'two', 'player', 'test', 0), ('t2', 'two', 'captain', 'test', 0)",
+      );
+    });
+    const two = actor("100000000000000250", "Two", [
+      teamRole,
+      otherRole,
+      captainRole,
+    ]);
+    expect(await phoneOf(two, "p1")).toEqual({ phone: null });
+    expect(
+      code(
+        asOutcome(
+          await people(two, {
+            team: "t1",
+            action: "phone-set",
+            personId: "p1",
+            phone: TYPED,
+          }),
+        ),
+      ),
+    ).toBe("not-captain");
+    expect(await traces()).not.toContain("5550177");
+  });
+
+  it("a replay of a request id by another actor runs under that actor's own access", async () => {
+    await seed();
+    const requestId = uuid();
+    const body = {
+      team: "t1",
+      action: "phone-set",
+      personId: "p1",
+      phone: TYPED,
+    };
+    const send = (who: Actor) =>
+      workshop().gamedayPeopleAction(who, { requestId, ...body });
+    saved(asOutcome(await send(captain)));
+    expect(code(asOutcome(await send(rival)))).toBe("not-captain");
+    expect(code(asOutcome(await send(player)))).toBe("not-captain");
+  });
+
+  it("the audit row names who changed the number", async () => {
+    await seed();
+    saved(
+      asOutcome(
+        await people(captain, {
+          team: "t1",
+          action: "phone-set",
+          personId: "p2",
+          phone: TYPED,
+        }),
+      ),
+    );
+    const row = await inServer((sql) =>
+      sql
+        .exec<{ actor_id: string }>(
+          "SELECT actor_id FROM team_audit WHERE subject = 'phone' AND person_id = 'p2'",
+        )
+        .one(),
+    );
+    expect(row.actor_id).toBe("cap");
+  });
+
   it("will not set the number of a person who is not on the team", async () => {
     await seed();
     for (const person of ["sx", "nobody"])

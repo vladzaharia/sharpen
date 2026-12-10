@@ -1,4 +1,9 @@
-import { CHOOSE_POSITION, REQUEST_OUT_OF_DATE } from "../copy";
+import {
+  CHOOSE_POSITION,
+  MANUAL_PLAYERS_FULL,
+  MANUAL_PLAYERS_MAX,
+  REQUEST_OUT_OF_DATE,
+} from "../copy";
 import { InputError } from "../errors";
 import { type Answerer, answersOpen } from "./availability";
 import { type Duty, dutiesOn, gameDuties, setDuty } from "./duties";
@@ -708,6 +713,13 @@ export function peopleAction(
     typeof input.phone !== "string"
   )
     throw bad("Enter a valid phone number.", "phone");
+  const byHand = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM team_players JOIN people ON people.id = team_players.person_id WHERE team_players.team_id = ? AND people.origin = 'manual'",
+      team,
+    )
+    .one().n;
+  if (byHand >= MANUAL_PLAYERS_MAX) throw bad(MANUAL_PLAYERS_FULL, "name");
   const added: Added = refusing(() =>
     addManualPlayer(sql, who, now, {
       teamId: team,
