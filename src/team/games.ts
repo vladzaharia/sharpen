@@ -767,7 +767,13 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   forgetTeam(sql, teamId);
   if (tableExists(sql, "team_events")) forgetTeamEvents(sql, teamId);
   // A team made again under this id starts from the default duties, with nobody opted in.
-  for (const table of ["team_duties", "team_duty_own", "duty_optins"])
+  for (const table of [
+    "team_duties",
+    "team_duty_own",
+    "duty_optins",
+    "team_subs",
+    "team_sub_lists",
+  ])
     if (tableExists(sql, table))
       sql.exec(`DELETE FROM ${table} WHERE team_id = ?`, teamId);
 }

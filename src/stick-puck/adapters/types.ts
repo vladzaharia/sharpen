@@ -56,8 +56,10 @@ type AdapterBase<Id extends string, C extends { adapter: Id }> = {
   id: Id;
   /** What people read: "DaySmart Recreation". */
   name: string;
-  /** Bot page: what it asks of this site beyond a few requests a day, as the rest of "…, which it …". `{every}` stands for its spots refresh period. Absent when nothing more. */
+  /** Bot page: what it asks of this site when a pack reads it more often than every 6 hours, as the rest of "…, which it …". `{every}` stands for that period. Absent when nothing more. */
   botLine?: string;
+  /** Bot page: what it asks of this site in every pack beyond `botLine`, as "every hour for …". Names the site as an exception on its own. */
+  botExtra?: string;
   /** Bot page: what waits after an error, as "that schedule, those games or that team". Present with `botLine`. */
   botWait?: string;
   /** Registrable domains this system's hosts end with: "perfectmind.com". Names it in the source check. */

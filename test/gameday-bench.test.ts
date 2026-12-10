@@ -12,11 +12,15 @@ import { signCookie } from "../src/auth";
 import { PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { saveDutiesOn } from "../src/team/duties";
+import { removeTeamGames } from "../src/team/games";
+import { linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
 import { saveGameSettings } from "../src/team/settings";
+import { advanceAsks, replyAsk } from "../src/team/sub-asks";
+import { saveTeamSubs, withSub } from "../src/team/subs";
 import { guildId, sessionCookie, userId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { allowNoControl, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -129,9 +133,13 @@ async function seed() {
     for (const table of [
       "sub_ask_people",
       "sub_asks",
+      "team_subs",
+      "team_sub_lists",
       "game_duties",
       "availability_log",
       "availability",
+      "rosters",
+      "attendance",
       "team_events",
       "person_phones",
       "games",
@@ -219,6 +227,7 @@ const every = (who: Actor, team: string, game: string) => ({
         team,
         game,
         action: "sub-list-save",
+        expectedVersion: 0,
         list: [{ personId: "sx", position: "W" }],
       }),
     ),
@@ -471,6 +480,7 @@ describe("reads", () => {
           team: "t1",
           game: g1,
           action: "sub-list-save",
+          expectedVersion: 0,
           list: [{ personId: "sx", position: "W" }],
         }),
       ),
@@ -663,6 +673,7 @@ describe("duplicate delivery applies once", () => {
       requestId: uuid(),
       team: "t1",
       action: "sub-list-save",
+      expectedVersion: 0,
       list: [{ personId: "sx", position: "W" }],
     };
     const first = saved(
@@ -884,6 +895,7 @@ describe("a paused server", () => {
         requestId: uuid(),
         team: "t1",
         action: "sub-list-save",
+        expectedVersion: 0,
         list: [],
       }),
       workshop().gamedayEventAction(captain, {
@@ -904,6 +916,644 @@ describe("a paused server", () => {
       (sql) => sql.exec("SELECT COUNT(*) AS n FROM team_events").one().n,
     );
     expect(rows).toBe(0);
+  });
+});
+
+describe("the sub list and who was asked", () => {
+  const QUIET = {
+    timeZone: "America/Los_Angeles",
+    team: { quietStart: "22:00", quietEnd: "08:00" },
+  } as never;
+  const SUBS = ["s1", "s2", "s3"];
+  /** Server players s1 to s3 with jersey numbers, ranked at wing; none on a team. */
+  const addPeople = () =>
+    inServer((sql) => {
+      SUBS.forEach((id, n) => {
+        sql.exec(
+          "INSERT OR IGNORE INTO people (id, name, number) VALUES (?, ?, ?)",
+          id,
+          `Sub ${n + 1}`,
+          String(10 + n),
+        );
+        sql.exec(
+          "INSERT OR IGNORE INTO profiles (discord_id, person_id, roles) VALUES (?, ?, '[]')",
+          `10000000000000088${n}`,
+          id,
+        );
+      });
+      sql.exec(
+        "INSERT OR IGNORE INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES ('s1', 'W', 1, 'self', 's1', 0), ('s1', 'C', 2, 'self', 's1', 0)",
+      );
+    });
+  const act = async (who: Actor, body: Record<string, unknown>) =>
+    asOutcome(
+      await workshop().gamedaySubAction(who, {
+        requestId: uuid(),
+        team: "t1",
+        ...body,
+      }),
+    );
+  type View = {
+    list: { personId: string; numeral: string; place: number }[];
+    version: number;
+    addable: {
+      personId: string;
+      name: string;
+      numeral: string;
+      positions: string[];
+    }[];
+    asks: {
+      askId: string;
+      state: string;
+      asked: number;
+      askedPeople: { personId: string; state: string; at: number | null }[];
+      upPersonId: string | null;
+      of: number;
+      skipped: { personId: string }[];
+      next: { personId: string; numeral: string }[];
+      acceptedBy: { personId: string; name: string; numeral: string } | null;
+    }[];
+  };
+  const read = async (who = captain, game?: string) =>
+    asRead(
+      await workshop().gamedaySubs(who, { team: "t1", game: game ?? null }),
+    ).view as unknown as View;
+  const fill = async () => {
+    await addPeople();
+    let version = 0;
+    for (const id of SUBS) {
+      saved(
+        await act(captain, {
+          action: "add",
+          personId: id,
+          position: "W",
+          expectedVersion: version,
+        }),
+      );
+      version += 1;
+    }
+    return version;
+  };
+  const stateOf = (view: View, askId: string) =>
+    Object.fromEntries(
+      (view.asks.find((a) => a.askId === askId)?.askedPeople ?? []).map((p) => [
+        p.personId,
+        p.state,
+      ]),
+    );
+
+  it("reads the list with numerals and a version, and who may be added, at team level", async () => {
+    await seed();
+    await addPeople();
+    const before = await read();
+    expect(before).toMatchObject({ list: [], version: 0 });
+    expect(before.asks).toEqual([]);
+    const ids = before.addable.map((p) => p.personId);
+    expect(ids).toEqual(expect.arrayContaining(["s1", "s2", "s3", "sx"]));
+    for (const member of ["p1", "p2", "p3", "me", "cap", "alt"])
+      expect(ids).not.toContain(member);
+    expect(before.addable.find((p) => p.personId === "s1")).toEqual({
+      personId: "s1",
+      name: "Sub 1",
+      numeral: "10",
+      positions: ["W", "C"],
+    });
+    saved(
+      await act(captain, {
+        action: "add",
+        personId: "s1",
+        position: "W",
+        expectedVersion: 0,
+      }),
+    );
+    const after = await read();
+    expect(after.list).toMatchObject([
+      { personId: "s1", numeral: "10", place: 1 },
+    ]);
+    expect(after.version).toBe(1);
+    expect(after.addable.map((p) => p.personId)).not.toContain("s1");
+  });
+
+  it("shows an ask in order: who is up, who passed, who is next, then who accepted", async () => {
+    allowNoControl();
+    const { g1 } = await seed();
+    await fill();
+    const start = saved(
+      await act(captain, {
+        action: "ask-start",
+        game: g1,
+        kind: "skater",
+        mode: "order",
+        personIds: SUBS,
+      }),
+    ) as { current: { askId: string } };
+    const id = start.current.askId;
+    let view = await read(captain, g1);
+    const ask = view.asks[0];
+    expect(ask).toMatchObject({ upPersonId: "s1", asked: 1 });
+    expect(ask?.askedPeople).toMatchObject([
+      { personId: "s1", state: "asked" },
+    ]);
+    expect(ask?.next.map((p) => p.personId)).toEqual(["s2", "s3"]);
+    await inServer((sql) =>
+      replyAsk(sql, id, "s1", "decline", NOW + 60, QUIET),
+    );
+    view = await read(captain, g1);
+    expect(stateOf(view, id)).toEqual({ s1: "no", s2: "asked" });
+    expect(view.asks[0]?.upPersonId).toBe("s2");
+    expect(view.asks[0]?.next.map((p) => p.personId)).toEqual(["s3"]);
+    await inServer((sql) => advanceAsks(sql, NOW + 86400, QUIET));
+    view = await read(captain, g1);
+    expect(stateOf(view, id)).toEqual({
+      s1: "no",
+      s2: "no-reply",
+      s3: "asked",
+    });
+    expect(view.asks[0]?.upPersonId).toBe("s3");
+    expect(view.asks[0]?.acceptedBy).toBeNull();
+    await inServer((sql) =>
+      replyAsk(sql, id, "s3", "accept", NOW + 86400 + 60, QUIET),
+    );
+    view = await read(captain, g1);
+    expect(stateOf(view, id).s3).toBe("yes");
+    expect(view.asks[0]).toMatchObject({
+      state: "filled",
+      upPersonId: null,
+      acceptedBy: { personId: "s3", name: "Sub 3", numeral: "12" },
+    });
+    expect(view.asks[0]?.next).toEqual([]);
+    expect(
+      view.asks[0]?.askedPeople.every((p) => typeof p.at === "number"),
+    ).toBe(true);
+  });
+
+  it("shows an ask of everyone: yes, no, taken and timed out", async () => {
+    allowNoControl();
+    const { g1 } = await seed();
+    await fill();
+    const a = saved(
+      await act(captain, {
+        action: "ask-start",
+        game: g1,
+        kind: "skater",
+        mode: "all",
+        personIds: ["s1", "s2"],
+      }),
+    ) as { current: { askId: string } };
+    let view = await read(captain, g1);
+    expect(stateOf(view, a.current.askId)).toEqual({
+      s1: "asked",
+      s2: "asked",
+    });
+    expect(view.asks[0]).toMatchObject({ upPersonId: null, next: [] });
+    await inServer((sql) =>
+      replyAsk(sql, a.current.askId, "s2", "accept", NOW + 60, QUIET),
+    );
+    view = await read(captain, g1);
+    expect(stateOf(view, a.current.askId)).toEqual({
+      s1: "no-reply",
+      s2: "yes",
+    });
+    expect(view.asks[0]?.acceptedBy).toMatchObject({
+      personId: "s2",
+      numeral: "11",
+    });
+    const b = saved(
+      await act(captain, {
+        action: "ask-start",
+        game: g1,
+        kind: "skater",
+        mode: "all",
+        personIds: ["s1", "s3"],
+      }),
+    ) as { current: { askId: string } };
+    await inServer((sql) =>
+      replyAsk(sql, b.current.askId, "s1", "decline", NOW + 120, QUIET),
+    );
+    await inServer((sql) => advanceAsks(sql, GAME - 60, QUIET));
+    view = await read(captain, g1);
+    expect(stateOf(view, b.current.askId)).toEqual({
+      s1: "no",
+      s3: "no-reply",
+    });
+    expect(view.asks.find((x) => x.askId === b.current.askId)?.state).toBe(
+      "ended",
+    );
+  });
+
+  it("adds, moves and removes a sub, each bumping the version once", async () => {
+    await seed();
+    const version = await fill();
+    expect(version).toBe(3);
+    saved(
+      await act(captain, {
+        action: "move",
+        personId: "s3",
+        position: "W",
+        to: 1,
+        expectedVersion: 3,
+      }),
+    );
+    let view = await read();
+    expect(view.list.map((s) => s.personId)).toEqual(["s3", "s1", "s2"]);
+    expect(view.version).toBe(4);
+    saved(
+      await act(alternate, {
+        action: "remove",
+        personId: "s1",
+        expectedVersion: 4,
+      }),
+    );
+    view = await read();
+    expect(view.list.map((s) => s.personId)).toEqual(["s3", "s2"]);
+    expect(view.version).toBe(5);
+    saved(
+      await act(captain, {
+        action: "sub-list-save",
+        expectedVersion: 5,
+        list: [{ personId: "s2", position: "D" }],
+      }),
+    );
+    expect((await read()).version).toBe(6);
+    const same = saved(
+      await act(captain, {
+        action: "add",
+        personId: "s2",
+        position: "D",
+        expectedVersion: 6,
+      }),
+    );
+    expect(same).toMatchObject({ changed: false });
+    expect((await read()).version).toBe(6);
+    expect(
+      code(
+        await act(captain, {
+          action: "move",
+          personId: "s2",
+          position: "D",
+          to: 4,
+          expectedVersion: 6,
+        }),
+      ),
+    ).toBe("bad-input");
+    expect(
+      code(
+        await act(captain, {
+          action: "add",
+          personId: "p2",
+          position: "W",
+          expectedVersion: 6,
+        }),
+      ),
+    ).toBe("bad-input");
+    expect(code(await act(captain, { action: "remove", personId: "s2" }))).toBe(
+      "bad-input",
+    );
+  });
+
+  it("refuses a stale version with the fresh list, for move, add, remove and save", async () => {
+    await seed();
+    await fill();
+    saved(
+      await act(alternate, {
+        action: "move",
+        personId: "s3",
+        position: "W",
+        to: 1,
+        expectedVersion: 3,
+      }),
+    );
+    const stale = [
+      { action: "move", personId: "s1", position: "W", to: 3 },
+      { action: "add", personId: "sx", position: "W" },
+      { action: "remove", personId: "s2" },
+      { action: "sub-list-save", list: [] },
+    ];
+    for (const body of stale) {
+      const out = (await act(captain, { ...body, expectedVersion: 3 })) as {
+        result?: { conflict?: { current: View } };
+      };
+      const conflict = out.result?.conflict as { current: View } | undefined;
+      expect(conflict?.current.version).toBe(4);
+      expect(conflict?.current.list.map((s) => s.personId)).toEqual([
+        "s3",
+        "s1",
+        "s2",
+      ]);
+    }
+    expect((await read()).list).toHaveLength(3);
+  });
+
+  it("catches a Discord add between a Game Day read and a Game Day move", async () => {
+    await seed();
+    await fill();
+    const seen = (await read()).version;
+    await inServer((sql) => {
+      const list = [
+        { personId: "s1", position: "W" },
+        { personId: "s2", position: "W" },
+        { personId: "s3", position: "W" },
+      ];
+      saveTeamSubs(
+        sql,
+        { personId: "cap", rank: () => "captain" },
+        "t1",
+        withSub(list, "sx", "D"),
+        NOW,
+      );
+    });
+    const out = (await act(captain, {
+      action: "move",
+      personId: "s3",
+      position: "W",
+      to: 1,
+      expectedVersion: seen,
+    })) as {
+      result: { conflict?: { current: View } };
+    };
+    expect(out.result.conflict?.current.list.map((s) => s.personId)).toContain(
+      "sx",
+    );
+    expect((await read()).list.map((s) => s.personId)).toEqual([
+      "s1",
+      "s2",
+      "s3",
+      "sx",
+    ]);
+  });
+
+  it("writes once for a replayed request id and once for a double add", async () => {
+    await seed();
+    await addPeople();
+    const body = {
+      requestId: uuid(),
+      team: "t1",
+      action: "add",
+      personId: "s1",
+      position: "W",
+      expectedVersion: 0,
+    };
+    const first = saved(
+      asOutcome(await workshop().gamedaySubAction(captain, body)),
+    );
+    expect(
+      saved(asOutcome(await workshop().gamedaySubAction(captain, body))),
+    ).toEqual(first);
+    expect((await read()).version).toBe(1);
+    const both = await Promise.all([
+      act(captain, {
+        action: "add",
+        personId: "s2",
+        position: "W",
+        expectedVersion: 1,
+      }),
+      act(alternate, {
+        action: "add",
+        personId: "s2",
+        position: "W",
+        expectedVersion: 1,
+      }),
+    ]);
+    expect(
+      both.filter((o) => "result" in o && "saved" in o.result),
+    ).toHaveLength(1);
+    expect(
+      both.filter((o) => "result" in o && "conflict" in o.result),
+    ).toHaveLength(1);
+    const view = await read();
+    expect(view.list.map((s) => s.personId)).toEqual(["s1", "s2"]);
+    expect(view.version).toBe(2);
+  });
+
+  it("a replayed request whose first result was a conflict gets the same conflict and writes nothing", async () => {
+    await seed();
+    await addPeople();
+    const body = {
+      requestId: uuid(),
+      team: "t1",
+      action: "add",
+      personId: "s1",
+      position: "W",
+      expectedVersion: 5,
+    };
+    const first = asOutcome(await workshop().gamedaySubAction(captain, body));
+    expect(first).toHaveProperty("result.conflict");
+    saved(
+      await act(captain, {
+        action: "add",
+        personId: "s2",
+        position: "W",
+        expectedVersion: 0,
+      }),
+    );
+    const again = asOutcome(await workshop().gamedaySubAction(captain, body));
+    expect(again).toEqual(first);
+    const view = await read();
+    expect(view.list.map((s) => s.personId)).toEqual(["s2"]);
+    expect(view.version).toBe(1);
+  });
+
+  it("a merge between a read and a whole-list save gives a conflict and no duplicate", async () => {
+    await seed();
+    await addPeople();
+    saved(
+      await act(captain, {
+        action: "add",
+        personId: "s1",
+        position: "W",
+        expectedVersion: 0,
+      }),
+    );
+    const seen = await read();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people (id, name, number) VALUES ('pz', 'Pz', '')");
+      linkAccount(
+        sql,
+        "100000000000000880",
+        "pz",
+        { name: "account", number: "account", team: "account" },
+        "cap",
+        NOW,
+      );
+    });
+    const out = (await act(captain, {
+      action: "sub-list-save",
+      expectedVersion: seen.version,
+      list: [{ personId: "s1", position: "W" }],
+    })) as { result: { conflict?: { current: View } } };
+    expect(out.result.conflict?.current.list.map((s) => s.personId)).toEqual([
+      "pz",
+    ]);
+    expect((await read()).list.map((s) => s.personId)).toEqual(["pz"]);
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec("SELECT COUNT(*) AS n FROM team_subs WHERE team_id = 't1'")
+            .one().n,
+      ),
+    ).toBe(1);
+    await inServer((sql) =>
+      expect(() =>
+        saveTeamSubs(
+          sql,
+          { personId: "cap", rank: () => "captain" },
+          "t1",
+          [{ personId: "s1", position: "W" }],
+          NOW,
+        ),
+      ).toThrow("Player not found."),
+    );
+  });
+
+  it("a listed sub who joins the team blocks nothing and is gone from the read", async () => {
+    await seed();
+    await fill();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 's2'",
+        JSON.stringify([teamRole]),
+      ),
+    );
+    const view = await read();
+    expect(view.list.map((s) => s.personId)).toEqual(["s1", "s3"]);
+    saved(
+      await act(captain, {
+        action: "move",
+        personId: "s3",
+        position: "W",
+        to: 1,
+        expectedVersion: view.version,
+      }),
+    );
+    const after = await read();
+    expect(after.list.map((s) => s.personId)).toEqual(["s3", "s1"]);
+    expect(after.version).toBe(view.version + 1);
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec("SELECT COUNT(*) AS n FROM team_subs WHERE person_id = 's2'")
+            .one().n,
+      ),
+    ).toBe(0);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 's3'",
+        JSON.stringify([teamRole]),
+      ),
+    );
+    saved(
+      await act(captain, {
+        action: "remove",
+        personId: "s1",
+        expectedVersion: after.version,
+      }),
+    );
+    expect((await read()).list).toEqual([]);
+  });
+
+  it("removes the sub list and its version with the team", async () => {
+    await seed();
+    await fill();
+    const counts = await inServer((sql) => {
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE team_id = 't1'");
+      removeTeamGames(sql, "t1");
+      return ["team_subs", "team_sub_lists"].map(
+        (t) =>
+          sql.exec(`SELECT COUNT(*) AS n FROM ${t} WHERE team_id = 't1'`).one()
+            .n,
+      );
+    });
+    expect(counts).toEqual([0, 0]);
+  });
+
+  it("names the people skipped without a message, so the names add up to the count", async () => {
+    await seed();
+    await addPeople();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('k1', 'g-t1', 'skater', 'all', 'asking', 'cap', 1)",
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, until) VALUES ('k1', 's1', 1, 'asked', 5, ?)",
+        GAME,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES ('k1', 's2', 2, 'expired')",
+      );
+    });
+    const ask = (await read(captain, "g-t1")).asks[0] as View["asks"][number];
+    expect(ask.of).toBe(2);
+    expect(ask.askedPeople.map((p) => p.personId)).toEqual(["s1"]);
+    expect(ask.skipped.map((p) => p.personId)).toEqual(["s2"]);
+  });
+
+  it("reads the same version and list after a restart mid-sequence", async () => {
+    await seed();
+    await addPeople();
+    saved(
+      await act(captain, {
+        action: "add",
+        personId: "s1",
+        position: "W",
+        expectedVersion: 0,
+      }),
+    );
+    const before = await read();
+    await evictDurableObject(workshop());
+    expect(await read()).toEqual(before);
+    saved(
+      await act(captain, {
+        action: "add",
+        personId: "s2",
+        position: "W",
+        expectedVersion: before.version,
+      }),
+    );
+    await evictDurableObject(workshop());
+    const after = await read();
+    expect(after.version).toBe(before.version + 1);
+    expect(after.list.map((s) => s.personId)).toEqual(["s1", "s2"]);
+  });
+
+  it("opens the read and the actions to a Captain, an Alternate and a manager for the team only", async () => {
+    const { g1 } = await seed();
+    await addPeople();
+    for (const who of [captain, alternate, manager])
+      expect((await read(who, g1)).addable.length).toBeGreaterThan(0);
+    for (const who of [player, rival]) {
+      for (const game of [g1, undefined])
+        expect(
+          asRead(
+            await workshop().gamedaySubs(who, {
+              team: "t1",
+              game: game ?? null,
+            }),
+          ).code,
+        ).toBeTruthy();
+      for (const body of [
+        { action: "add", personId: "s1", position: "W", expectedVersion: 0 },
+        {
+          action: "move",
+          personId: "s1",
+          position: "W",
+          to: 1,
+          expectedVersion: 0,
+        },
+        { action: "remove", personId: "s1", expectedVersion: 0 },
+      ])
+        expect(code(await act(who, body))).toBeTruthy();
+    }
+    expect((await read()).list).toEqual([]);
+    saved(
+      await act(manager, {
+        action: "add",
+        personId: "s1",
+        position: "W",
+        expectedVersion: 0,
+      }),
+    );
   });
 });
 

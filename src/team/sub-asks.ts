@@ -553,3 +553,71 @@ onGameMerged(
   },
   { tables: ["sub_asks"], after: ["seats"] },
 );
+
+export type AskedState = "asked" | "yes" | "no" | "no-reply";
+
+/**
+ * Everyone an ask has reached, in ask order, with their answer and when it last changed; who is
+ * up now and who has not been asked yet (order mode only); and who took the spot. Read from the
+ * stored rows. A person passed over without a DM was never asked: they are in `skipped`, not `asked`, so the three lists add up to the ask's `of`. An ask that
+ * has closed treats a DM left unanswered as no reply.
+ */
+export function askRoster(sql: Sql, askId: string) {
+  const ask = askRow(sql, askId);
+  const rows = ask
+    ? sql
+        .exec<{
+          person_id: string;
+          state: string;
+          asked_at: number | null;
+          until: number | null;
+          answered_at: number | null;
+        }>(
+          "SELECT person_id, state, asked_at, until, answered_at FROM sub_ask_people WHERE ask_id = ? ORDER BY seq",
+          askId,
+        )
+        .toArray()
+    : [];
+  const asked: { personId: string; state: AskedState; at: number | null }[] =
+    [];
+  const next: string[] = [];
+  const skipped: string[] = [];
+  let accepted: string | null = null;
+  for (const row of rows) {
+    if (row.state === "accepted") accepted = row.person_id;
+    if (
+      row.state === "waiting" &&
+      ask?.mode === "order" &&
+      ask.state === "asking"
+    ) {
+      next.push(row.person_id);
+      continue;
+    }
+    if (row.state === "waiting" || row.asked_at === null) {
+      skipped.push(row.person_id);
+      continue;
+    }
+    const open = ask?.state === "asking";
+    const state: AskedState =
+      row.state === "accepted"
+        ? "yes"
+        : row.state === "declined"
+          ? "no"
+          : row.state === "asked" && open
+            ? "asked"
+            : "no-reply";
+    asked.push({
+      personId: row.person_id,
+      state,
+      at:
+        state === "asked"
+          ? row.asked_at
+          : state === "no-reply"
+            ? row.state === "expired"
+              ? (row.until ?? row.asked_at)
+              : (row.answered_at ?? ask?.ended_at ?? row.asked_at)
+            : row.answered_at,
+    });
+  }
+  return { asked, next, skipped, accepted };
+}
