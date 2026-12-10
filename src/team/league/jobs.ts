@@ -545,7 +545,8 @@ function suspensionsResponse(
           : page >=
               (first
                 ? SUSPENSIONS_FIRST_PAGES
-                : payload.round?.startsWith("now")
+                : payload.round?.startsWith("now") ||
+                    payload.round?.startsWith("warn")
                   ? 1
                   : SUSPENSIONS_PAGES)
             ? "limit"
