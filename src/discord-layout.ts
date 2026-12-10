@@ -192,21 +192,16 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ]),
   ...anyOf("answer_late", ["late"]),
   ...anyOf("note", ["note"]),
-  ...anyOf("calendar", ["my-games"]),
   ...anyOf("positions", ["ranks"]),
-  ...anyOf("reminder", ["reminders", "nudge", "nudge-send", "testdm"]),
+  ...anyOf("reminder", ["reminders"]),
   ...anyOf("game_manage", ["manage", "game"]),
   ...anyOf("people", ["answers"]),
   ...anyOf("game_day", ["gameday"]),
-  ...anyOf("game", ["card"]),
+  ...anyOf("game", ["card", "my-games"]),
   ...anyOf("lineup_published", ["publish", "update", "publish-anyway"]),
   ...anyOf("lineup_rebuild", ["rebuild", "rebuild-confirm"]),
-  // The Lineup tab shows the published emoji once the lineup is out (`lineup:out`).
-  [
-    "lineup",
-    (rest: string[]) =>
-      rest[0] === "out" ? "lineup_published" : "lineup_draft",
-  ],
+  // The Lineup tab and Keep lineup share one id and one emoji; the state is in the body.
+  ...anyOf("lineup_draft", ["lineup"]),
   ...anyOf("roster_spare", ["add-spare"]),
   ...anyOf("roster_scratch", ["scratch"]),
   ...anyOf("roster_sub", [
@@ -314,7 +309,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "hollows:request": "request",
   "hollows:mine": "request",
   "hollows:requests": "request",
-  "profile:view": "people",
+  "profile:view": "activity",
   "profile:edit": "register",
   "profile:history": "history",
   "profile:activity": "activity",

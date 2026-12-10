@@ -348,7 +348,7 @@ const TITLE_EMOJI: Partial<Record<AlertKind, EmojiName>> = {
   "cant-post": "warning",
   "late-out": "warning",
   "late-in": "answer_in",
-  "sheet-differs": "link_conflict",
+  "sheet-differs": "warning",
 };
 
 /** The title as shown: a kind with an emoji gets it unless the alert is resolved or the title already carries one; a filled late out shows the published lineup. */
@@ -358,7 +358,7 @@ export const alertTitle = (
   resolved: boolean,
   filled = false,
 ) => {
-  if (filled) return `${textEmoji("lineup_published")} ${title}`;
+  if (filled) return `${textEmoji("roster_full")} ${title}`;
   const emoji = TITLE_EMOJI[kind];
   return resolved || title.startsWith("<") || !emoji
     ? title

@@ -550,7 +550,7 @@ describe("the server named by a signed link", () => {
       expect(
         await signInPage("/profile", { name: "Harbor", icon: bad }).text(),
         bad,
-      ).not.toContain('<img src="' + bad);
+      ).not.toContain(`<img src="${bad}`);
   });
   it("gives a response identical to the page with no server for anything but a valid signature", async () => {
     await brand(guild, "Harbor Skate Club", icon);

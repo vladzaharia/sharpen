@@ -122,7 +122,7 @@ const myGamesButton = (guildId: string) =>
 export function testDmMessage(guildId: string): Message {
   return richMessage(
     "Test DM",
-    [`${textEmoji("reminder")} DMs from your teams reach you here`],
+    ["DMs from your teams reach you here"],
     keepOrder([
       {
         type: 1,

@@ -1096,7 +1096,7 @@ const sendNudge: TeamHandler = (context) => {
     const held = result.at > now;
     return update(
       answersTab(context, game, now, {
-        notice: `${textEmoji("reminder")} ${
+        notice: `${result.quiet ? `${textEmoji("quiet")} ` : ""}${
           result.quiet
             ? "Not sent. Quiet hours, and the game is too close to wait"
             : !result.queued

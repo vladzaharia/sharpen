@@ -114,7 +114,7 @@ function confirmation(
   )
     lines.push(`${textEmoji("roster_full")} Lineup is full`);
   const unranked = status !== "out" && !readRanking(sql, personId);
-  if (unranked) lines.push(`${textEmoji("pos_any")} No positions set`);
+  if (unranked) lines.push("No positions set");
   const clash =
     status === "in" ? clashWith(sql, personId, game, now) : undefined;
   if (clash)

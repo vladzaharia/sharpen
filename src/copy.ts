@@ -89,7 +89,7 @@ export const REMINDER_LEVELS = [
   {
     value: "essentials",
     label: "Essentials",
-    emoji: "reminder_off",
+    emoji: undefined,
     description: "Changes and cancellations",
   },
 ] as const;

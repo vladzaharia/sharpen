@@ -62,7 +62,7 @@ function texts(node: unknown, out: string[]) {
   if (!node || typeof node !== "object") return;
   const part = node as Node & { components?: unknown[]; accessory?: unknown };
   if (part.type === 10) out.push(String(part.content ?? ""));
-  part.components?.forEach((child) => texts(child, out));
+  for (const child of part.components ?? []) texts(child, out);
   texts(part.accessory, out);
 }
 
@@ -71,7 +71,7 @@ function controls(node: unknown, out: Node[]) {
   const part = node as Node & { components?: unknown[]; accessory?: unknown };
   if (part.type === 2 || (part.type && part.type >= 3 && part.type <= 8))
     out.push(part);
-  part.components?.forEach((child) => controls(child, out));
+  for (const child of part.components ?? []) controls(child, out);
   controls(part.accessory, out);
 }
 
