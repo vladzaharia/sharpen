@@ -154,6 +154,33 @@ describe("game read: roster and counts", () => {
     expect(view.counts.skaters.in).toBe(1);
   });
 
+  it("lists answerers outside the team so rows match the counts", async () => {
+    const id = await seed();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO people (id, name, number) VALUES ('out1', 'Visitor', '77'), ('out2', 'Late', '88')",
+      ),
+    );
+    await answer(id, "cap", "in");
+    await answer(id, "out1", "in");
+    await answer(id, "out2", "in", 1);
+    const view = await read(id);
+    const rows = Object.fromEntries(view.roster.map((r) => [r.personId, r]));
+    expect(rows.out1).toMatchObject({
+      kind: "sub",
+      answer: "in",
+      number: "77",
+    });
+    expect(rows.cap?.kind).toBe("member");
+    expect(view.roster.filter((r) => r.answer === "in").length).toBe(
+      view.counts.in,
+    );
+    expect(view.roster.filter((r) => r.answer === "waiting").length).toBe(
+      view.counts.waitlist.skaters + view.counts.waitlist.goalies,
+    );
+    expect(view.counts.in).toBe(2);
+  });
+
   it("marks a player with no answer", async () => {
     const id = await seed();
     expect((await roster(id)).cap).toMatchObject({

@@ -288,30 +288,60 @@ export function gameRoster(
     shownAnswers(sql, gameId).map((row) => [row.person_id, row]),
   );
   const members = teamMemberIds(sql, teamId);
-  const out = suspendedAmong(sql, gameId, members);
+  const memberSet = new Set(members);
+  // Everyone who answered counts toward the headcount, so they are rows too: subs and guests after the team.
+  const everyone = [
+    ...members,
+    ...[...answers.keys()].filter((id) => !memberSet.has(id)),
+  ];
+  const out = suspendedAmong(sql, gameId, everyone);
   const places = new Map(
     waitingFor(sql, gameId).map((waiter) => [waiter.personId, waiter.place]),
   );
   const positionsOf = rankedPositionsOf(sql, teamId);
-  return members
+  const people = new Map<
+    string,
+    { name: string; number: string; merged: boolean }
+  >();
+  for (let at = 0; at < everyone.length; at += ID_BATCH) {
+    const chunk = everyone.slice(at, at + ID_BATCH);
+    for (const row of sql
+      .exec<{
+        id: string;
+        name: string;
+        number: string;
+        merged_into: string | null;
+      }>(
+        `SELECT id, name, number, merged_into FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
+        ...chunk,
+      )
+      .toArray())
+      people.set(row.id, {
+        name: row.name,
+        number: row.number,
+        merged: row.merged_into !== null,
+      });
+  }
+  return everyone
     .flatMap((personId) => {
-      const person = sql
-        .exec<{ name: string; number: string }>(
-          "SELECT name, number FROM people WHERE id = ? AND merged_into IS NULL",
-          personId,
-        )
-        .toArray()[0];
-      if (!person) return [];
+      const person = people.get(personId);
       const row = answers.get(personId);
+      const member = memberSet.has(personId);
+      if (member ? !person || person.merged : false) return [];
       const place = places.get(personId) ?? null;
-      const rank = effectiveRank(sql, roles, personId, teamId);
+      const rank = member ? effectiveRank(sql, roles, personId, teamId) : null;
       return [
         {
           personId,
-          name: person.name || "Player",
-          number: person.number,
+          name: person?.name || "Player",
+          number: person?.number ?? "",
+          kind: member
+            ? ("member" as const)
+            : row?.guest === 1
+              ? ("guest" as const)
+              : ("sub" as const),
           position: positionsOf(personId)[0]?.position ?? null,
-          mark: rank === "player" ? null : rank,
+          mark: rank === "captain" || rank === "alternate" ? rank : null,
           answer: row
             ? place !== null && row.status === "in"
               ? ("waiting" as const)
