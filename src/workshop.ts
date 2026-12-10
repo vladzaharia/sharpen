@@ -381,6 +381,7 @@ import {
   ridesGameDay,
   withdrawMisfitOffers,
 } from "./team/offer-store";
+import { overviewGames } from "./team/overview-games";
 import { teamPage, writeRank } from "./team/page";
 import { forgetPhone, phoneDigest, setPhone } from "./team/phone";
 import {
@@ -2188,6 +2189,15 @@ export class Workshop extends DurableObject<Env> {
           )
         : null,
     };
+  }
+  /** `/api/team/overview-games`: the Overview's games, answers and problems. */
+  async teamOverviewGames(actor: Actor) {
+    return overviewGames(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      Math.floor(Date.now() / 1000),
+      this.settings().timeZone,
+    );
   }
   async teamGames(actor: Actor, filter: GameFilter) {
     return listGames(
@@ -6552,6 +6562,8 @@ export class Workshop extends DurableObject<Env> {
     return {
       enabledModules: enabledModules(modulesOf(this.ctx.storage)),
       settings: access.manager || access.sharpener,
+      // A manager works on the dashboard whether or not they hold a Sharpener role.
+      manager: access.manager,
       // Holds Game Day: a Captain or Alternate with no dashboard tier is sent there from a dashboard link.
       gameday: (await this.apps(actor)).apps.some(
         (app) => app.id === "gameday",

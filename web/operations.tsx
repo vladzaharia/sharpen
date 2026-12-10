@@ -16,6 +16,7 @@ import { sessionStatus, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import type { Dashboard } from "./client";
 import { DashboardContent, download } from "./dashboard";
+import { DateOverview } from "./overview";
 import { RepeatFields } from "./repeat";
 import { useSessionClock } from "./session-clock";
 import {
@@ -94,6 +95,11 @@ function OverviewContent({ data }: { data: Dashboard }) {
           <Download size={17} aria-hidden /> Export CSV
         </Button>
       </PageHeading>
+      <DateOverview
+        lowRings={data.stats.lowRings}
+        requests={data.requests.length}
+        likely={likely}
+      />
       <dl className="metrics">
         {[
           {

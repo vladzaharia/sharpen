@@ -730,6 +730,8 @@ describe("planPack", () => {
       "bond",
       "daysmart",
       "rectimes",
+      "showpass",
+      "ubc",
     ]);
   });
 });

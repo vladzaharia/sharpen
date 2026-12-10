@@ -25,12 +25,14 @@ const FIXTURES = Object.fromEntries(
 ) as Record<string, Fixture | undefined>;
 
 const ids = Object.keys(ADAPTERS) as AdapterId[];
+/** The pack whose rinks exercise a system: its fixture's own when no registered pack uses it, else Seattle. */
+const packOf = (id: AdapterId) => FIXTURES[id]?.pack ?? SEATTLE;
 const kindsOf = (id: AdapterId): SessionKind[] =>
   SESSION_KINDS.filter((kind) =>
-    SEATTLE.rinks.some((r) => rinkSource(r, kind)?.adapter === id),
+    packOf(id).rinks.some((r) => rinkSource(r, kind)?.adapter === id),
   );
 const rinksOf = (id: AdapterId) =>
-  SEATTLE.rinks.filter((r) =>
+  packOf(id).rinks.filter((r) =>
     SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === id),
   );
 
@@ -42,7 +44,7 @@ describe.each(ids)("adapter %s", (id) => {
   const adapter = ADAPTERS[id];
   const fixture = FIXTURES[id] as Fixture;
   const parse = (body: string) =>
-    adapter.parse(rinksOf(id), body, SEATTLE, ["stick-puck"]);
+    adapter.parse(rinksOf(id), body, packOf(id), ["stick-puck"]);
 
   it("is registered under its own id with a name and domains", () => {
     expect(adapter.id).toBe(id);
@@ -88,7 +90,10 @@ describe.each(ids)("adapter %s", (id) => {
   });
 
   it("plans requests to the hosts of its rinks, under its domains, each carrying its id", () => {
-    for (const pack of Object.values(PACKS)) {
+    for (const pack of [
+      ...Object.values(PACKS),
+      ...(fixture.pack ? [fixture.pack] : []),
+    ]) {
       const own = pack.rinks.filter((r) =>
         SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === id),
       );
@@ -155,7 +160,7 @@ describe.each(ids)("adapter %s", (id) => {
     }
     const limit = adapter.maxPages ?? 0;
     expect(limit).toBeGreaterThan(1);
-    const first = planPack(SEATTLE, {
+    const first = planPack(packOf(id), {
       from: "2026-12-14",
       to: "2026-12-27",
     }).find((r) => r.adapter === id) as SourceRequest;
