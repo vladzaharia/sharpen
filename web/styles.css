@@ -446,25 +446,6 @@
     box-shadow: var(--shadow-overlay);
     outline: 0;
   }
-  .popover-positioner {
-    z-index: 40;
-    outline: 0;
-  }
-  .popover-popup {
-    display: grid;
-    gap: 0.4rem;
-    max-inline-size: min(20rem, var(--available-width));
-    padding: 0.75rem 0.9rem;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
-    font-size: var(--text-sm);
-    outline: 0;
-  }
-  .popover-popup p {
-    margin: 0;
-  }
   .select-item {
     display: flex;
     align-items: center;
