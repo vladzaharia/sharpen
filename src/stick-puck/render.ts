@@ -4,6 +4,7 @@ import {
   FULL,
   GOALIES_FULL,
   GOING,
+  goalieList,
   goalieSpotsLeft,
   IM_GOING,
   KIND_NAMES,
@@ -39,6 +40,7 @@ export type ArenaWeek = {
   sessions: Session[];
   status: RinkStatus;
   going: Map<string, string[]>; // sessionKey → user ids in joined order
+  goalies: Map<string, string[]>; // sessionKey → the subset of going who are in goal (drop-in)
 };
 
 const GREEN = 0x28a07c;
@@ -128,13 +130,23 @@ export const spotsLabel = (session: Pick<Session, "spots">): string | null =>
 export const loaded = (week: ArenaWeek) =>
   week.status.fetchedAt !== null && !week.status.stale;
 
-function goingLine(users: string[]): string {
+const mentionList = (users: string[]) => {
   const mentions = users.slice(0, SHOWN).map((id) => `<@${id}>`);
   const more = users.length > SHOWN ? ` +${users.length - SHOWN} more` : "";
+  return `${mentions.join(" ")}${more}`;
+};
+
+/** Everyone going, skaters first, then goalies after the word. */
+function goingLine(users: string[], goalies: string[] = []): string {
+  const skaters = users.filter((id) => !goalies.includes(id));
   const label = [textEmoji("answer_in"), `${GOING} ${users.length}`]
     .filter(Boolean)
     .join(" ");
-  return `-# ${label} · ${mentions.join(" ")}${more}`;
+  const parts = [
+    skaters.length ? mentionList(skaters) : "",
+    goalies.length ? goalieList(mentionList(goalies), goalies.length) : "",
+  ].filter(Boolean);
+  return `-# ${label} · ${parts.join(" · ")}`;
 }
 
 /** The shown days, or [] for the empty and unavailable states. */
@@ -180,7 +192,8 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
         lines.push(`${time}${group ? ` · ${group}` : ""}${tail}`);
       }
       const users = week.going.get(sessionKey(session)) ?? [];
-      if (users.length) lines.push(goingLine(users));
+      const goalies = week.goalies.get(sessionKey(session)) ?? [];
+      if (users.length) lines.push(goingLine(users, goalies));
     }
     return { date, text: lines.join("\n") };
   });

@@ -1,7 +1,14 @@
-import { SELF } from "cloudflare:test";
+import {
+  createExecutionContext,
+  env,
+  SELF,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
 import { installUrl } from "../src/channel-permissions";
+import type { Env } from "../src/env";
+import worker from "../src/index";
 import { userId } from "./helpers";
 import { outbound } from "./setup";
 
@@ -33,13 +40,33 @@ describe("the marketing page at /", () => {
     expect(external).toEqual([]);
     expect(html).not.toContain("fonts.googleapis");
     expect(html).not.toContain("Jersey 93");
-    // The page's own inline script and style run under a per-request nonce.
-    const nonce = /<script nonce="([^"]+)"/.exec(html)?.[1];
-    expect(nonce).toBeTruthy();
+    // The page's inline script runs by hash, so an injected script is blocked.
     const policy = response.headers.get("Content-Security-Policy") ?? "";
-    expect(policy).toContain(`script-src 'nonce-${nonce}'`);
+    expect(policy).not.toContain("nonce-");
+    const scriptSrc = /script-src ([^;]+)/.exec(policy)?.[1] ?? "";
+    const styleSrc = /style-src-elem ([^;]+)/.exec(policy)?.[1] ?? "";
+    expect(scriptSrc).not.toContain("'self'");
+    expect(styleSrc).not.toContain("'self'");
+    expect(policy).toContain("frame-src 'none'");
+    const sha = async (body: string) => {
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(body),
+      );
+      return `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
+    };
+    for (const [tag, src] of [
+      ["script", scriptSrc],
+      ["style", styleSrc],
+    ] as const) {
+      const bodies = [
+        ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
+      ];
+      expect(bodies.length).toBeGreaterThan(0);
+      for (const [, body] of bodies)
+        expect(src).toContain(await sha(body ?? ""));
+    }
     expect(policy).toContain("frame-ancestors 'none'");
-    expect(html).not.toMatch(/<(?:script|style)>/);
     expect(outbound).not.toHaveBeenCalled();
   });
 
@@ -66,5 +93,51 @@ describe("the marketing page at /", () => {
     expect(framed.headers.get("Content-Security-Policy")).toContain(
       "frame-ancestors 'self' https://discord.com",
     );
+  });
+
+  it("keeps the strict policy on every other route, whatever the request says", async () => {
+    const strict = "script-src 'self'; style-src 'self'";
+    for (const path of ["/signin", "/?guild=1", "/privacy", "/nowhere"]) {
+      const response = await SELF.fetch(`${origin}${path}`, {
+        headers: { "Content-Security-Policy": "default-src *" },
+      });
+      await response.arrayBuffer();
+      const policy = response.headers.get("Content-Security-Policy") ?? "";
+      expect(policy, path).toContain(strict);
+      expect(policy, path).not.toContain("nonce-");
+    }
+    const home = await SELF.fetch(`${origin}/`);
+    await home.arrayBuffer();
+    expect(home.headers.get("Content-Security-Policy")).toContain("sha256-");
+  });
+
+  it("replaces a policy a non-marketing response sets itself with the strict default", async () => {
+    const session = await signCookie(
+      { id: userId, name: "Operator", csrf: "c", expires: Date.now() + 600000 },
+      secret,
+    );
+    const ctx = createExecutionContext();
+    const page = await worker.fetch(
+      new Request(`${origin}/platform`, {
+        headers: { Cookie: `sharpen_session=${session}` },
+      }),
+      {
+        ...env,
+        PLATFORM_OPERATORS: userId,
+        ASSETS: {
+          fetch: async () =>
+            new Response("<html></html>", {
+              headers: { "Content-Security-Policy": "default-src *" },
+            }),
+        },
+      } as unknown as Env,
+      ctx,
+    );
+    expect(page.status).toBe(200);
+    await page.arrayBuffer();
+    await waitOnExecutionContext(ctx);
+    const policy = page.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toContain("script-src 'self'");
+    expect(policy).not.toContain("default-src *");
   });
 });

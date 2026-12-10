@@ -22,6 +22,15 @@ export type LineupInput = {
   players: LineupPlayer[];
   template: { lines: 1 | 2 | 3 | 4; pairs: 2 | 3; goalies: number };
   locked: { slot: string; personId: string | null }[];
+  /**
+   * What `previous` counts. "slot" (default): moving to any other slot costs.
+   * "position": only a change of position costs, the line-renumbering step is
+   * skipped, and slot names never enter the assignment (columns are grouped by
+   * position, and a lock on a slot the shape no longer has moves to the last
+   * free slot of its position, or is released), so nothing that depends on
+   * which line a person was on can decide who sits or where.
+   */
+  continuity?: "slot" | "position";
 };
 
 export type LineupResult = {
@@ -40,9 +49,11 @@ const FAIRNESS_CAP = 5;
 const FAIRNESS_STEP = 2;
 const POSITIONS: Position[] = ["C", "W", "D", "G"];
 
-function fnv1a(text: string): number {
+const encoder = new TextEncoder();
+
+export function fnv1a(text: string): number {
   let hash = 0x811c9dc5;
-  for (const byte of new TextEncoder().encode(text)) {
+  for (const byte of encoder.encode(text)) {
     hash ^= byte;
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }
@@ -130,6 +141,7 @@ function hungarian(cost: number[][]) {
 
 export function buildLineup(input: LineupInput): LineupResult {
   const { gameId, template } = input;
+  const positionOnly = input.continuity === "position";
   const issues: string[] = [];
   const lockedIds = new Set<string>();
   for (const entry of input.locked)
@@ -226,14 +238,66 @@ export function buildLineup(input: LineupInput): LineupResult {
   for (let g = 1; g <= Math.max(template.goalies, 1); g++) {
     slots.push({ slot: `G${g}`, position: "G", personId: null, locked: false });
   }
+  // Position mode: nothing that depends on a slot name may decide who sits. A
+  // position keeps as many locks as the shape has slots for it, chosen by a
+  // per-game hash of the person (open ones last); the others are released (the
+  // person is placed like anyone else) or dropped. A kept lock on a slot the
+  // shape does not have is carried to the last free slot of its position, so
+  // it never adds a dressed spot.
+  const compare = (a: string, b: string): number =>
+    a < b ? -1 : a > b ? 1 : 0;
+  const released: LineupPlayer[] = [];
+  const carried: [string | null, Position][] = [];
+  const dropped = new Set<string>();
+  if (positionOnly) {
+    for (const position of ["C", "W", "D"] as Position[]) {
+      const capacity = slots.filter((entry) => entry.position === position);
+      const entries = [...lockedBySlot].filter(
+        ([slot]) => slotPosition(slot) === position,
+      );
+      const hashOf = (id: string | null): number =>
+        id === null ? Number.POSITIVE_INFINITY : fnv1a(`${gameId}:${id}`);
+      entries.sort(
+        ([slotA, a], [slotB, b]) =>
+          hashOf(a) - hashOf(b) ||
+          compare(a ?? "", b ?? "") ||
+          compare(slotA, slotB),
+      );
+      for (const [slot, personId] of entries.slice(capacity.length)) {
+        dropped.add(slot);
+        const player = input.players.find(
+          (entry) => entry.personId === personId,
+        );
+        if (player) released.push(player);
+      }
+    }
+  }
   for (const [slot, personId] of lockedBySlot) {
+    if (dropped.has(slot)) continue;
     const position = slotPosition(slot) as Position;
     const existing = slots.find((entry) => entry.slot === slot);
     if (existing) {
       existing.personId = personId;
       existing.locked = true;
+    } else if (positionOnly && position !== "G") {
+      carried.push([personId, position]);
     } else {
       slots.push({ slot, position, personId, locked: true });
+    }
+  }
+  carried.sort(
+    ([a], [b]) =>
+      Number(a === null) - Number(b === null) ||
+      fnv1a(`${gameId}:${a}`) - fnv1a(`${gameId}:${b}`) ||
+      compare(a ?? "", b ?? ""),
+  );
+  for (const [personId, position] of carried) {
+    const target = slots.findLast(
+      (entry) => entry.position === position && !entry.locked,
+    );
+    if (target) {
+      target.personId = personId;
+      target.locked = true;
     }
   }
 
@@ -256,6 +320,14 @@ export function buildLineup(input: LineupInput): LineupResult {
 
   // Assignment of skaters to the free skater slots.
   const free = slots.filter((entry) => entry.position !== "G" && !entry.locked);
+  if (positionOnly) {
+    // Columns grouped by position, in slot order inside each: which named slot
+    // is locked never moves a column index.
+    const rank = (entry: Slot): number => POSITIONS.indexOf(entry.position);
+    free.sort((a, b) => rank(a) - rank(b));
+    skaters.push(...released);
+    skaters.sort(order);
+  }
   const rows = skaters.length;
   const cols = free.length;
   const n = Math.max(rows, cols);
@@ -270,8 +342,12 @@ export function buildLineup(input: LineupInput): LineupResult {
       const target = free[j];
       if (player && target) {
         value = positionCost(player, target.position);
-        if (player.previous !== undefined && player.previous !== target.slot)
-          value += MOVE_COST;
+        if (player.previous !== undefined) {
+          const moved = positionOnly
+            ? slotPosition(player.previous) !== target.position
+            : player.previous !== target.slot;
+          if (moved) value += MOVE_COST;
+        }
       }
       row.push(Math.round(value * COST_SCALE));
     }
@@ -307,7 +383,7 @@ export function buildLineup(input: LineupInput): LineupResult {
 
   // Lines: within a position, lower cost fills the earlier line; players keeping their previous slot stay.
   const byId = new Map(pool.map((player) => [player.personId, player]));
-  for (const position of ["C", "W", "D"] as Position[]) {
+  for (const position of positionOnly ? [] : (["C", "W", "D"] as Position[])) {
     const group = free.filter(
       (entry) => entry.position === position && entry.personId,
     );
