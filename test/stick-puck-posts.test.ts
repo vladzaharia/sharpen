@@ -1024,7 +1024,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     expect(new Set((await spPosts()).map((p) => p.id)).size).toBe(
       (await spPosts()).length,
     );
-  }, 30_000);
+  });
 
   it("a drop-in change edits only that message", async () => {
     now("2026-12-14T02:00:00Z");
@@ -1260,7 +1260,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     await configure({ groups: ["stick-puck:female"] });
     await pass();
     expect(text(sent("PATCH")[0])).toContain("<@900000000000000004>");
-  }, 30_000);
+  });
 
   it("holds both kinds while the module is off and posts nothing", async () => {
     now("2026-12-10T20:00:00Z");

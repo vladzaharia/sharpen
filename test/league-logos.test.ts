@@ -630,7 +630,7 @@ describe("the logo job", () => {
       expect(total).toBeLessThanOrEqual(13);
       expect(total).toBeGreaterThan(5);
     });
-  }, 30_000);
+  });
 
   it("survives a restart between the request and the answer", async () => {
     const stub = namespace().getByName(`league-logos-restart-${sequence++}`);
