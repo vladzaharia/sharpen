@@ -611,6 +611,7 @@ export const PLAYER_STATS = "Player stats";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";
+export const NO_SHOW = "No-show";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";

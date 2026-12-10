@@ -236,6 +236,8 @@ import {
   reservationCard,
   type SessionConfig,
 } from "./model";
+import { playerRead } from "./player/home";
+import type { PlayerReply, PlayerView } from "./player/views";
 import {
   type GuildMember,
   newLabelCode,
@@ -1464,6 +1466,29 @@ export class Workshop extends DurableObject<Env> {
       personOf(this.ctx.storage.sql, actor.id),
       who.rank,
       Math.floor(Date.now() / 1000),
+    );
+  }
+  /** `/api/player/*`: the Player app's reads, the same for everyone. Null when what the caller asked for is not theirs to read. */
+  async player(
+    actor: Actor,
+    view: PlayerView,
+    params: Record<string, string | undefined> = {},
+  ): Promise<PlayerReply | null> {
+    const who = this.teamGamesWho(actor);
+    const sql = this.ctx.storage.sql;
+    return playerRead(
+      {
+        core: this.leagueCore(),
+        sql,
+        actorId: actor.id,
+        actorName: actor.name,
+        personId: personOf(sql, actor.id),
+        rank: who.rank,
+        now: Math.floor(Date.now() / 1000),
+        zone: this.settings().timeZone,
+      },
+      view,
+      params,
     );
   }
   /** `/api/gameday/today`: null when the caller may open no team's Game Day. */
