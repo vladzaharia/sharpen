@@ -13,6 +13,23 @@ import { personOf } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
 
+/** Saves a player's level; the one write for Discord and any web control. */
+export function saveReminderLevel(
+  sql: Sql,
+  discordId: string,
+  value: unknown,
+): ReminderLevel {
+  const level = REMINDER_LEVELS.find((l) => l.value === value);
+  if (!level) throw new InputError("Choose a reminder level.");
+  if (!personOf(sql, discordId)) throw new InputError("Profile not found.");
+  sql.exec(
+    "UPDATE profiles SET reminders = ? WHERE discord_id = ?",
+    level.value,
+    discordId,
+  );
+  return level.value;
+}
+
 /** A player's level; everyone starts on All. */
 export function reminderLevel(sql: Sql, personId: string): ReminderLevel {
   const row = sql
@@ -84,17 +101,13 @@ export function dmReminders(context: TeamContext) {
 /** `tm:dm:<guildId>:-:reminders-submit` saves the level and answers privately; the DM it came from stays as it was. */
 export function dmRemindersSubmit(context: TeamContext) {
   const { core, i, actor } = context;
-  const level = REMINDER_LEVELS.find(
-    (l) => l.value === modalValue(i, "level")?.values?.[0],
-  );
-  if (!level) throw new InputError("Choose a reminder level.");
-  if (!personOf(core.storage.sql, actor.id))
-    throw new InputError("Profile not found.");
-  core.storage.sql.exec(
-    "UPDATE profiles SET reminders = ? WHERE discord_id = ?",
-    level.value,
+  const saved = saveReminderLevel(
+    core.storage.sql,
     actor.id,
+    modalValue(i, "level")?.values?.[0],
   );
+  const level = REMINDER_LEVELS.find((l) => l.value === saved);
+  if (!level) throw new InputError("Choose a reminder level.");
   return privateMessage(
     richMessage(
       "Reminders saved",

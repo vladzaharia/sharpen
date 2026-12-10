@@ -222,7 +222,7 @@ describe("Manage game on a game that was called off", () => {
     expect(await status(id)).toBe("cancelled");
     expect(
       text(await send(click(`tm:game:${id}:restore-confirm`, player))),
-    ).toContain("Captains and alternates only");
+    ).toContain("Only a Captain, an Alternate or a manager can change games");
     expect(await status(id)).toBe("cancelled");
     await send(click(`tm:game:${id}:restore-confirm`));
     expect(await status(id)).toBe("scheduled");
@@ -500,7 +500,7 @@ describe("Team settings", () => {
     await seed();
     const id = await game();
     expect(text(await send(click(`tm:game:${id}:settings`, player)))).toContain(
-      "Captains and alternates only",
+      "Only a Captain, an Alternate or a manager can change games",
     );
     const save = settingsForm(id, { max_lines: "4" });
     const one = text(await send(save));

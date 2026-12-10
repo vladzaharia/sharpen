@@ -33,13 +33,21 @@ import {
   lineupLines,
   lineupState,
   people,
+  rankRoles,
   rowName,
   teamMemberIds,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
-import { restoreGame } from "./games";
+import {
+  allow,
+  gameWho,
+  mayWrite,
+  restoreGame,
+  type Who,
+  WRITE_REFUSAL,
+} from "./games";
 import { effectiveScope } from "./league/jobs";
 import {
   lastNudges,
@@ -113,6 +121,27 @@ function allowed(context: TeamContext, gameId: string): Allowed {
     return { error: refuse(CA_ONLY) };
   return { game, seat };
 }
+
+/** The game and the caller when they may write it (a Captain, an Alternate or a manager), the same rule as the web. */
+function allowedWriter(
+  context: TeamContext,
+  gameId: string,
+): { game: CardGame; who: Who } | { error: object } {
+  const game = find(context.core.storage.sql, gameId);
+  if (!game) return { error: refuse("Game not found") };
+  const who = whoOf(context);
+  if (!mayWrite(who, game.team_id)) return { error: refuse(WRITE_REFUSAL) };
+  return { game, who };
+}
+
+/** The caller as the game writes read them. */
+const whoOf = (context: TeamContext): Who =>
+  gameWho(
+    context.core.storage.sql,
+    rankRoles(context.core),
+    context.access,
+    context.actor,
+  );
 
 function names(sql: Sql, ids: string[]) {
   const named = people(sql);
@@ -929,7 +958,7 @@ function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
 }
 
 const askRestore: TeamHandler = (context) => {
-  const checked = allowed(context, context.target.subject);
+  const checked = allowedWriter(context, context.target.subject);
   if ("error" in checked) return checked.error;
   if (checked.game.status === "scheduled")
     return update(tabHandlerMessage(context, checked.game));
@@ -939,22 +968,13 @@ const askRestore: TeamHandler = (context) => {
 const confirmRestore: TeamHandler = (context) => {
   const { core, i, target } = context;
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const checked = allowed(context, target.subject);
+    const checked = allowedWriter(context, target.subject);
     if ("error" in checked) return checked.error;
-    const { game, seat } = checked;
+    const { game, who } = checked;
     if (game.status === "scheduled")
       return update(tabHandlerMessage(context, game));
     try {
-      restoreGame(
-        core.storage.sql,
-        {
-          access: context.access,
-          rank: seat.who.rank,
-          actorId: context.actor.id,
-        },
-        nowSeconds(),
-        game.id,
-      );
+      restoreGame(core.storage.sql, who, nowSeconds(), game.id);
     } catch (error) {
       if (error instanceof InputError)
         return privateReply(error.message, [
@@ -962,7 +982,7 @@ const confirmRestore: TeamHandler = (context) => {
         ]);
       throw error;
     }
-    const restored = allowed(context, game.id);
+    const restored = allowedWriter(context, game.id);
     return "error" in restored
       ? restored.error
       : update(answersTab(context, restored.game, nowSeconds()));
@@ -1189,7 +1209,7 @@ function settingsModal(sql: Sql, game: CardGame) {
 }
 
 const openSettings: TeamHandler = (context) => {
-  const checked = allowed(context, context.target.subject);
+  const checked = allowedWriter(context, context.target.subject);
   if ("error" in checked) return checked.error;
   return settingsModal(context.core.storage.sql, checked.game);
 };
@@ -1201,7 +1221,7 @@ const saveSettings: TeamHandler = (context) => {
   const { core, i, target } = context;
   const sql = core.storage.sql;
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const checked = allowed(context, target.subject);
+    const checked = allowedWriter(context, target.subject);
     if ("error" in checked) return checked.error;
     const { game } = checked;
     const current = gameSettings(sql, game.team_id) as unknown as Record<
@@ -1219,6 +1239,7 @@ const saveSettings: TeamHandler = (context) => {
     }
     try {
       if (Object.keys(patch).length) {
+        allow(checked.who, game.team_id);
         saveGameSettings(sql, game.team_id, patch);
         sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE id = ?",

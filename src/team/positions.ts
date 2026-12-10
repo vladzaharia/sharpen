@@ -93,6 +93,31 @@ export function readRanking(sql: Sql, personId: string): SavedRanking | null {
  * a person or a Captain entered; it returns false then. A bulk caller passes `refresh` false and calls
  * `rosterRankedMany` once afterwards.
  */
+export const POSITIONS_UNAVAILABLE = "Positions are unavailable.";
+
+/**
+ * The one gate for saving a ranking, on the web and in Discord: Teams is on
+ * (`off` is its refusal, or null), the profile has a person, and the caller is
+ * that person or a manager. Returns the person.
+ */
+export function positionsPerson(
+  sql: Sql,
+  gate: {
+    off: string | null;
+    actorId: string;
+    manager: boolean;
+    profileId?: string;
+  },
+): string {
+  if (gate.off) throw new InputError(gate.off);
+  const profileId = gate.profileId ?? gate.actorId;
+  if (profileId !== gate.actorId && !gate.manager)
+    throw new InputError(POSITIONS_UNAVAILABLE);
+  const person = personOf(sql, profileId);
+  if (!person) throw new InputError(POSITIONS_UNAVAILABLE);
+  return person;
+}
+
 export function saveRanking(
   sql: Sql,
   personId: string,

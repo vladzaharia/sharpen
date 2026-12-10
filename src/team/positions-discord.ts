@@ -3,19 +3,20 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { POSITION_NAMES, RANK_WORDS } from "../copy";
+import { POSITION_NAMES, RANK_WORDS, TEAMS_OFF } from "../copy";
 import { richMessage } from "../discord-layout";
 import { profileMessage } from "../discord-profiles";
 import { modalValue, privateReply } from "../discord-ui";
 import { InputError } from "../errors";
 import { Profiles } from "../profiles";
 import type { MessageRows } from "../protocol";
-import type { TeamContext } from "./discord";
+import { type TeamContext, teamOn } from "./discord";
 import { dmRows } from "./dm";
 import {
   POSITIONS,
   type Position,
   personOf,
+  positionsPerson,
   type Ranking,
   readRanking,
   saveRanking,
@@ -94,8 +95,11 @@ function submit(context: TeamContext, ids: Scope) {
   ) as Record<Position, string | null>;
   const ranking = {} as Record<Position, string | number | null>;
   for (const p of POSITIONS) ranking[p] = picked[p] === "no" ? null : picked[p];
-  const person = personOf(sql, actor.id);
-  if (!person) throw new InputError("Profile not found.");
+  const person = positionsPerson(sql, {
+    off: teamOn(core) ? null : `${TEAMS_OFF}.`,
+    actorId: actor.id,
+    manager: access.manager,
+  });
   try {
     saveRanking(sql, person, ranking, "self", actor.id);
   } catch (error) {

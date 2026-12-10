@@ -2,6 +2,7 @@ import { hex } from "../auth";
 import { DiscordError, discordRequest } from "../discord";
 import type { Env } from "../env";
 import { InputError } from "../model";
+import { isSnowflake } from "../protocol";
 import { imageProblem } from "../team/league/util";
 
 // Application emojis are shared by every server, so team logos carry a server
@@ -11,6 +12,27 @@ export const TEAM_LOGOS_PER_SERVER = 25;
 export const TEAM_LOGO_BUDGET = 2000 - 261 - 50;
 export const TEAM_LOGO_NAME = /^t[a-f\d]{10}_/;
 export const LOGO_BYTES = 256 * 1024;
+
+export const LOGO_EMOJI_REFUSAL = "Choose a custom Discord emoji.";
+
+/** The one check of a team's stored logo emoji: a custom emoji id and a word name. */
+export function logoEmoji(id: unknown, name: unknown) {
+  if (
+    typeof id !== "string" ||
+    !isSnowflake(id) ||
+    !/^\w{2,32}$/.test(String(name))
+  )
+    throw new InputError(LOGO_EMOJI_REFUSAL);
+  return { id, name: String(name) };
+}
+
+/** A pasted custom emoji (`<:name:id>`) as the stored fields; empty means no emoji. */
+export function parseLogoEmoji(raw: string) {
+  if (!raw) return null;
+  const found = /^<a?:(\w{2,32}):(\d{17,20})>$/.exec(raw);
+  if (!found) throw new InputError(LOGO_EMOJI_REFUSAL);
+  return logoEmoji(found[2], found[1]);
+}
 
 export type LogoSource = "upload" | "league";
 export type LogoMime = "image/png" | "image/jpeg" | "image/gif";
