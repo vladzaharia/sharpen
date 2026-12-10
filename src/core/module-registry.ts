@@ -375,6 +375,7 @@ const WRITES: Record<string, Owner> = {
     "team-link-channel",
     "team-link-check",
   ]),
+  ...owned("stick-puck", ["ice-pick"]),
   ...owned("sharpening", [
     "schedule",
     "session-edit",

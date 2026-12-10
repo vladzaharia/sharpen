@@ -1,0 +1,33 @@
+name: Setup
+description: Node from .nvmrc, cached npm install, the generated client bundle, and optionally Chromium for browser checks.
+inputs:
+  playwright:
+    description: Install Chromium and its system dependencies.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+    - run: npm ci --no-audit --no-fund
+      shell: bash
+    - run: node scripts/build-client.mjs
+      shell: bash
+    - id: playwright
+      if: inputs.playwright == 'true'
+      run: echo "version=$(node -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
+      shell: bash
+    - id: browsers
+      if: inputs.playwright == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+    - if: inputs.playwright == 'true' && steps.browsers.outputs.cache-hit != 'true'
+      run: npx playwright install --with-deps chromium
+      shell: bash
+    - if: inputs.playwright == 'true' && steps.browsers.outputs.cache-hit == 'true'
+      run: npx playwright install-deps chromium
+      shell: bash
