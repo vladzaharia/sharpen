@@ -5,6 +5,7 @@ import { ADAPTERS } from "../src/stick-puck/adapters/index";
 import type { Credential } from "../src/stick-puck/adapters/types";
 import { cookieJar, fetchSource } from "../src/stick-puck/fetch";
 import { extraPacks } from "../src/stick-puck/packs/index";
+import { rinks as activenetRinks } from "./fixtures/stick-puck/activenet/contract";
 import { expectLogs, outbound } from "./setup";
 import {
   drainScale,
@@ -687,7 +688,10 @@ describe("the handshake contract", () => {
       const handshake = adapter.handshake as NonNullable<
         typeof adapter.handshake
       >;
-      const plan = adapter.plan(SCALE.rinks, RANGE);
+      const plan = adapter.plan(
+        adapter.id === "activenet" ? activenetRinks : SCALE.rinks,
+        RANGE,
+      );
       expect(plan.length).toBeGreaterThan(0);
       for (const request of plan) {
         expect(JSON.stringify(request)).not.toMatch(/__token|cookie/i);
