@@ -17,6 +17,7 @@ export type LeagueNotice = { tone: "warning" | "error"; text: string };
 type TeamRow = {
   id: string;
   name: string;
+  logo_emoji_id: string | null;
   provider: string;
   season_ref: string;
   league_team: string | null;
@@ -45,7 +46,7 @@ export function leagueView(
   const effective = effectiveScope(core, globalScope);
   const rows = sql
     .exec<TeamRow>(
-      `SELECT t.id, t.name, l.provider, l.season_ref, l.sync,
+      `SELECT t.id, t.name, t.logo_emoji_id, l.provider, l.season_ref, l.sync,
          (SELECT name FROM league_teams x WHERE x.provider = l.provider AND x.league_ref = l.league_ref AND x.season_ref = l.season_ref AND x.league_team_ref = l.league_team_ref) AS league_team,
          (SELECT name FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season,
          (SELECT first_game_at FROM league_seasons s WHERE s.provider = l.provider AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref) AS season_first,
@@ -64,6 +65,7 @@ export function leagueView(
   const teams = rows.map((row) => ({
     id: row.id,
     name: row.name,
+    logo_emoji_id: row.logo_emoji_id,
     leagueTeam: row.league_team,
     season:
       row.season === null

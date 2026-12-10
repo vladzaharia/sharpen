@@ -850,14 +850,23 @@ describe("/api/gameday", () => {
           .one().team_id,
     );
     await inServer((sql) => {
-      sql.exec("UPDATE teams SET logo_emoji_id = 'e1' WHERE id = ?", teamId);
+      sql.exec(
+        "UPDATE teams SET logo_emoji_id = '100000000000000777' WHERE id = ?",
+        teamId,
+      );
       sql.exec(
         "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt) VALUES (?, 'card', 'c1', 'm1', 0, 0, 0)",
         `game:${g}:card`,
       );
     });
     const linked = await read();
-    expect(linked.team.logo).toBe(`/team-logos/${teamId}.png`);
+    expect(linked.team.logo).toBe("/team-logos/100000000000000777.png");
+    outbound.mockImplementation(async () => new Response("png"));
+    const served = await SELF.fetch(
+      `https://sharpen.example${linked.team.logo}`,
+    );
+    expect(served.status).toBe(200);
+    expect(await served.text()).toBe("png");
     expect(linked.cardUrl).toBe(
       `https://discord.com/channels/${guildId}/c1/m1`,
     );
