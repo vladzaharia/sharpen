@@ -1,5 +1,101 @@
 import type { Migration } from "../core/migrations";
 import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "./league/refs";
+import { KHL_VALUES } from "./rules/seed/khl-values";
+import { checkValue, keysOf } from "./rules/values";
+
+/** Canonical JSON, so two writings of one value compare equal. */
+const canonical = (value: unknown): string =>
+  Array.isArray(value)
+    ? `[${value.map(canonical).join(",")}]`
+    : typeof value === "object" && value !== null
+      ? `{${Object.keys(value)
+          .sort()
+          .map(
+            (key) =>
+              `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`,
+          )
+          .join(",")}}`
+      : JSON.stringify(value);
+
+/**
+ * The backfill of team-0019 (rulebook design 3.4), one transaction with the
+ * tables. Only a team linked to the Kraken Hockey League is put on its
+ * rulebook, and that rulebook enabled; no other team is. Values and entry text
+ * the administrator changed are carried as overrides from the first day.
+ * Idempotent: a rerun adds nothing a team or an administrator has since moved.
+ */
+function backfillRulebooks(sql: SqlStorage) {
+  const at = Math.floor(Date.now() / 1000);
+  const first = "0000-01-01";
+  const refs = [KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF];
+  const linked = `provider = 'khl' AND league_ref IN (?, ?)`;
+  sql.exec(
+    `INSERT INTO team_rulebooks (team_id, rulebook, from_date, set_by, set_at)
+     SELECT DISTINCT team_id, 'khl', ?, 'migration', ? FROM team_league_links
+     WHERE ${linked} AND NOT EXISTS (SELECT 1 FROM team_rulebooks WHERE team_rulebooks.team_id = team_league_links.team_id)`,
+    first,
+    at,
+    ...refs,
+  );
+  sql.exec(
+    `INSERT OR IGNORE INTO rulebooks_enabled (rulebook, set_by, set_at)
+     SELECT 'khl', 'migration', ? WHERE EXISTS (SELECT 1 FROM team_league_links WHERE ${linked})`,
+    at,
+    ...refs,
+  );
+  const set = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM rule_sets WHERE authority = 'league' AND state = 'published' AND provider = 'khl' AND league_ref = ? ORDER BY published_at DESC, created_at DESC, id LIMIT 1",
+      KHL_LEAGUE_REF,
+    )
+    .toArray()[0];
+  if (!set) return;
+  // A Map and the frozen version 1 key list: a name such as `toString` or `constructor` stored by an old write reaches nothing.
+  const keys = keysOf(1) ?? [];
+  const shipped = new Map(
+    KHL_VALUES.map((value) => [value.key, canonical(value.value)]),
+  );
+  for (const row of sql
+    .exec<{
+      key: string;
+      value: string | null;
+      set_by: string;
+      set_at: number;
+    }>(
+      "SELECT key, value, set_by, set_at FROM rule_values WHERE rule_set_id = ?",
+      set.id,
+    )
+    .toArray()) {
+    // An old NULL means the administrator unset the value; the new NULL means no override, so it cannot carry that.
+    if (!(keys as readonly string[]).includes(row.key) || row.value === null)
+      continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(row.value);
+    } catch {
+      continue;
+    }
+    if (checkValue(row.key, value, 1) !== null) continue;
+    if (shipped.get(row.key) === canonical(value)) continue;
+    sql.exec(
+      `INSERT OR IGNORE INTO rule_overrides (rulebook, key, from_date, value, schema_version, set_by, set_at, version)
+       VALUES ('khl', ?, ?, ?, 1, ?, ?, 1)`,
+      row.key,
+      first,
+      JSON.stringify(value),
+      row.set_by,
+      row.set_at,
+    );
+  }
+  sql.exec(
+    `INSERT OR IGNORE INTO rule_entry_overrides (rulebook, entry_key, from_date, title, summary, set_by, set_at, version)
+     SELECT 'khl', key, ?, title, body, COALESCE(edited_by, 'migration'), COALESCE(edited_at, ?), 1 FROM rule_entries
+     WHERE rule_set_id = ? AND seed_title IS NOT NULL AND seed_body IS NOT NULL AND (title <> seed_title OR body <> seed_body)`,
+    first,
+    at,
+    set.id,
+  );
+}
 
 /**
  * Team migrations for players and links. They hold only tables no sharpening
@@ -586,6 +682,52 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         to,
         from,
       );
+    },
+  },
+  {
+    // Migrations are applied by name, so the gap at team-0018 is harmless; this one reads only tables from team-0010 and team-0014.
+    name: "team-0019-rulebooks",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_rulebooks (
+          team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+          rulebook TEXT NOT NULL,
+          from_date TEXT NOT NULL CHECK (from_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          PRIMARY KEY (team_id, from_date)
+        );
+        CREATE TABLE IF NOT EXISTS rulebooks_enabled (
+          rulebook TEXT PRIMARY KEY,
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS rule_overrides (
+          rulebook TEXT NOT NULL, key TEXT NOT NULL,
+          from_date TEXT NOT NULL CHECK (from_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+          value TEXT,
+          schema_version INTEGER NOT NULL,
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (rulebook, key, from_date)
+        );
+        CREATE TABLE IF NOT EXISTS rule_entry_overrides (
+          rulebook TEXT NOT NULL, entry_key TEXT NOT NULL,
+          from_date TEXT NOT NULL CHECK (from_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+          title TEXT NOT NULL, summary TEXT NOT NULL,
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (rulebook, entry_key, from_date)
+        );
+        CREATE TABLE IF NOT EXISTS suspension_rules (
+          suspension_id TEXT PRIMARY KEY REFERENCES suspensions(id),
+          rulebook TEXT NOT NULL, edition TEXT NOT NULL, revision INTEGER NOT NULL,
+          "values" TEXT NOT NULL, frozen_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS rulebook_seen (
+          rulebook TEXT PRIMARY KEY,
+          fingerprint TEXT NOT NULL, seen_at INTEGER NOT NULL
+        );
+      `);
+      backfillRulebooks(sql);
     },
   },
 ];
