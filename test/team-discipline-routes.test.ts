@@ -4,7 +4,7 @@ import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
 import { addGame, type Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
-import { guildId, workshop } from "./helpers";
+import { guildId, sessionCookie, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -100,7 +100,12 @@ async function call(who: Actor, path: string, body?: Record<string, unknown>) {
       return Response.json({ owner_id: "100000000000000099" });
     throw new Error("Unexpected network request");
   });
-  const cookie = `sharpen_session=${await signCookie({ id: who.id, name: who.name, csrf, expires: Date.now() + 600000 }, SECRET)}`;
+  const cookie = sessionCookie(
+    await signCookie(
+      { id: who.id, name: who.name, csrf, expires: Date.now() + 600000 },
+      SECRET,
+    ),
+  );
   const response = await SELF.fetch(
     `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
     {

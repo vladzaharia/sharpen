@@ -46,6 +46,7 @@ import {
   guildId,
   interaction,
   nextId,
+  sessionCookie,
   userId,
   workshop,
 } from "./helpers";
@@ -870,7 +871,17 @@ describe("a channel from another server is refused where a slot is saved", () =>
     SELF.fetch(`https://sharpen.example${path}`, {
       method: "POST",
       headers: {
-        Cookie: `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, secret)}`,
+        Cookie: sessionCookie(
+          await signCookie(
+            {
+              id: userId,
+              name: "Operator",
+              csrf,
+              expires: Date.now() + 600000,
+            },
+            secret,
+          ),
+        ),
         "X-Sharpen-Guild": guildId,
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,
@@ -1465,7 +1476,17 @@ describe("channels stored before saves were checked", () => {
     SELF.fetch(`https://sharpen.example${path}`, {
       method: "POST",
       headers: {
-        Cookie: `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`,
+        Cookie: sessionCookie(
+          await signCookie(
+            {
+              id: userId,
+              name: "Operator",
+              csrf,
+              expires: Date.now() + 600000,
+            },
+            "test-session-secret-at-least-32-characters",
+          ),
+        ),
         "X-Sharpen-Guild": guildId,
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,

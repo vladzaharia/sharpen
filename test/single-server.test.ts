@@ -9,6 +9,7 @@ import {
   interaction,
   namespace,
   nextId,
+  sessionCookie,
   userId,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -26,7 +27,17 @@ const peek = <T>(
 
 describe("no single-server environment", () => {
   it("refuses a request that names no server, never defaulting to one", async () => {
-    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf: "c", expires: Date.now() + 600000 }, secret)}`;
+    const cookie = sessionCookie(
+      await signCookie(
+        {
+          id: userId,
+          name: "Operator",
+          csrf: "c",
+          expires: Date.now() + 600000,
+        },
+        secret,
+      ),
+    );
     const response = await SELF.fetch("https://sharpen.example/api/dashboard", {
       headers: { Cookie: cookie },
     });
@@ -109,7 +120,12 @@ describe("no single-server environment", () => {
 
   it("does not ask a server about a live roster before the person is known to belong", async () => {
     const fresh = nextId();
-    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 }, secret)}`;
+    const cookie = sessionCookie(
+      await signCookie(
+        { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
+        secret,
+      ),
+    );
     const asked = vi.spyOn(Workshop.prototype, "liveRoster");
     outbound.mockResolvedValue(new Response(null, { status: 404 }));
     const response = await SELF.fetch(

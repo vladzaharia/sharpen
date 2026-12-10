@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  Component,
   type ComponentProps,
   cloneElement,
   type FormEvent,
@@ -261,9 +262,10 @@ export function Notice({
 
 /* States */
 
-export function Pending() {
+/** `page` reserves room for a page-level load so the page does not jump when it arrives; inline loads reserve nothing. */
+export function Pending({ page }: { page?: boolean }) {
   return (
-    <p className="pending" role="status">
+    <p className={page ? "pending pending--page" : "pending"} role="status">
       <RotateCw size={16} aria-hidden /> Loading…
     </p>
   );
@@ -302,21 +304,59 @@ export function Failure({
   );
 }
 
-export function Empty({
-  children,
-  action,
-}: {
-  children: ReactNode;
-  action?: ReactNode;
-}) {
-  if (!action) return <p className="empty">{children}</p>;
+/** Catches a render crash anywhere below it and shows the shared Failure, never React's error screen. */
+export class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error?: Error }
+> {
+  state: { error?: Error } = {};
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <Crashed />;
+  }
+}
+
+/** What a crashed page shows in place of React's or the router's own error screen. */
+export function Crashed() {
   return (
-    <div className="empty">
-      <p>{children}</p>
-      <div className="actions">{action}</div>
+    <div className="app-page">
+      <Failure
+        error={new Error("Something went wrong.")}
+        action={
+          <Button onClick={() => location.reload()}>
+            <RotateCw size={16} aria-hidden /> Try again
+          </Button>
+        }
+      />
     </div>
   );
 }
+
+export function Empty({
+  children,
+  action,
+  heading,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+  /** Names the content when the fact alone does not. */
+  heading?: ReactNode;
+}) {
+  if (!action && !heading) return <p className="empty">{children}</p>;
+  return (
+    <div className="empty">
+      {heading && <h3>{heading}</h3>}
+      <p>{children}</p>
+      {action && <div className="actions">{action}</div>}
+    </div>
+  );
+}
+
+/** The team colour token's value in styles.css; a test keeps the two equal. */
+export const TEAM_COLOR_FALLBACK = "#c3e8de";
 
 /* One tone map and one status vocabulary */
 

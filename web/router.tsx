@@ -7,6 +7,7 @@ import {
 import { labelScanCaseSensitive, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated, Home } from "./sharpening-gate";
+import { Crashed } from "./ui";
 import { NotFound, Workspace } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
@@ -202,6 +203,7 @@ export const router = createRouter({
       if (value !== undefined) query.set(key, value);
     return query.size ? `?${query}` : "";
   },
+  defaultErrorComponent: Crashed,
   defaultPreload: "intent",
   scrollRestoration: true,
 });

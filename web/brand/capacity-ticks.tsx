@@ -1,5 +1,3 @@
-import "./css/data.css";
-
 /** "Skaters 15 of 15" with one tick per spot. */
 export function CapacityTicks({
   label,

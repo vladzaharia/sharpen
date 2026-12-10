@@ -34,6 +34,7 @@ import {
   channelId,
   guildId,
   nextId,
+  sessionCookie,
   verifyStored,
   workshop,
 } from "./helpers";
@@ -497,7 +498,17 @@ describe("what a save starts", () => {
         {
           method: "POST",
           headers: {
-            Cookie: `sharpen_session=${await signCookie({ id: who, name: "Someone", csrf, expires: Date.now() + 600000 }, secret)}`,
+            Cookie: sessionCookie(
+              await signCookie(
+                {
+                  id: who,
+                  name: "Someone",
+                  csrf,
+                  expires: Date.now() + 600000,
+                },
+                secret,
+              ),
+            ),
             "X-Sharpen-Guild": guildId,
             Origin: "https://sharpen.example",
             "X-CSRF-Token": csrf,

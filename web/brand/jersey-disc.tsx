@@ -1,6 +1,5 @@
 import { Check, Clock, Minus, X } from "lucide-react";
 import type { ComponentType } from "react";
-import "./css/core.css";
 
 export type JerseySize = 24 | 32 | 40 | 44 | 48 | 92;
 export type JerseyVariant = "default" | "me" | "gap";
@@ -44,7 +43,7 @@ export function JerseyDisc({
       : `jersey-disc--${variant}`;
   return (
     <span
-      className={`jersey-disc jersey-disc--${size} ${kind}`}
+      className={`jersey-disc jersey-disc--${size} ${kind}${number.length > 2 ? " jersey-disc--long" : ""}`}
       role="img"
       aria-label={label}
     >
