@@ -411,28 +411,81 @@ describe("where a sign-in starts", () => {
 });
 
 describe("a planted second session cookie", () => {
-  it("signs the request out and expires every copy", async () => {
-    const real = await signCookie(
-      { id: USER, name: "Skater", csrf: "dup", expires: Date.now() + 600000 },
+  const token = (id: string, csrf: string) =>
+    signCookie(
+      { id, name: "Skater", csrf, expires: Date.now() + 600000 },
       secret,
     );
-    const good = await SELF.fetch(at("gameday.sharpen.here", "/api/session"), {
-      headers: { Cookie: sessionCookie(real) },
+  const clear = (scope: string, path: string) =>
+    `__Secure-sharpen_session=; ${scope}Path=${path}; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+  it("signs the request out when another person's valid session comes first", async () => {
+    const mine = await token(USER, "mine");
+    const theirs = await token("100000000000000042", "theirs");
+    const alone = await SELF.fetch(at("gameday.sharpen.here", "/api/session"), {
+      headers: { Cookie: sessionCookie(theirs) },
     });
-    expect(good.status).toBe(200);
+    expect(alone.status).toBe(200);
     const planted = await SELF.fetch(
       at("gameday.sharpen.here", "/api/session"),
       {
-        headers: { Cookie: `${sessionCookie("junk")}; ${sessionCookie(real)}` },
+        headers: {
+          Cookie: `${sessionCookie(theirs)}; ${sessionCookie(mine)}`,
+        },
       },
     );
     expect(planted.status).toBe(401);
-    expect(cookies(planted)).toEqual([
-      "__Secure-sharpen_session=; Domain=sharpen.here; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
-      "__Secure-sharpen_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
-      "__Secure-sharpen_session=; Domain=sharpen.here; Path=/api/session; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
-      "__Secure-sharpen_session=; Path=/api/session; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
-    ]);
+  });
+  it("expires every copy: at /, each parent and the path itself", async () => {
+    const a = await token(USER, "a");
+    const b = await token(USER, "b");
+    const planted = await SELF.fetch(
+      at("gameday.sharpen.here", "/api/team/game"),
+      { headers: { Cookie: `${sessionCookie(a)}; ${sessionCookie(b)}` } },
+    );
+    const domain = "Domain=sharpen.here; ";
+    expect(cookies(planted)).toEqual(
+      ["/", "/api", "/api/team", "/api/team/game"].flatMap((path) => [
+        clear(domain, path),
+        clear("", path),
+      ]),
+    );
+  });
+  it("writes no path that could end the attribute", async () => {
+    const a = await token(USER, "a");
+    const response = await SELF.fetch(
+      at("gameday.sharpen.here", "/api/x;evil=1/y"),
+      { headers: { Cookie: `${sessionCookie(a)}; ${sessionCookie(a)}` } },
+    );
+    for (const c of cookies(response)) expect(c).not.toContain("evil");
+    expect(cookies(response)).toContain(clear("", "/api"));
+  });
+  it("leaves the session the callback just issued alone", async () => {
+    const stale = await token(USER, "stale");
+    const start = await SELF.fetch(
+      at("sharpen.here", "/auth/discord?next=%2Fprofile"),
+      { redirect: "manual" },
+    );
+    const target = new URL(start.headers.get("Location") ?? "");
+    discordOk();
+    const done = await SELF.fetch(
+      at(
+        "sharpen.here",
+        `/auth/callback?code=c&state=${target.searchParams.get("state")}`,
+      ),
+      {
+        headers: {
+          Cookie: `${(cookies(start)[0] ?? "").split(";")[0]}; ${sessionCookie(stale)}; ${sessionCookie(stale)}`,
+        },
+        redirect: "manual",
+      },
+    );
+    const set = cookies(done);
+    expect(set[0]).toMatch(
+      /^__Secure-sharpen_session=[^;]+; Domain=sharpen\.here; Path=\/; Max-Age=43200;/,
+    );
+    expect(
+      set.filter((c) => c.includes("Max-Age=0") && c.startsWith("__Secure-")),
+    ).toEqual([]);
   });
 });
 
