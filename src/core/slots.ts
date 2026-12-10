@@ -217,15 +217,22 @@ export function heldChannels(storage: Storage): Set<string> {
 
 /**
  * Records channels just read from Discord and found in this server. Call it inside the
- * transaction that stores them; ids no slot stores and none pending are dropped.
+ * transaction that stores them; ids no slot stores, none pending and no active post uses are
+ * dropped.
  */
 export function recordVerified(storage: Storage, ids: readonly unknown[]) {
   const fresh = [...new Set(ids.filter(isChannelId))];
   if (!fresh.length) return;
-  const stored = storedChannels(storage);
-  const pending = pendingChannels(storage);
+  const used = new Set([
+    ...storedChannels(storage),
+    ...pendingChannels(storage),
+    ...channelRows(
+      storage,
+      "SELECT DISTINCT channel_id FROM posts WHERE active = 1 AND channel_id IS NOT NULL",
+    ),
+  ]);
   const kept = [...verifiedChannels(storage)].filter(
-    (id) => (stored.has(id) || pending.has(id)) && !fresh.includes(id),
+    (id) => used.has(id) && !fresh.includes(id),
   );
   storage.kv.put(VERIFIED, [...kept, ...fresh]);
 }
@@ -237,9 +244,9 @@ export function forgetVerified(storage: Storage, channelId: string) {
 }
 
 /**
- * Unsets a channel wherever a slot stores it: the settings slots, a team's channel (with its
- * confirmation) and Stick and Puck's, and turns off every post queued or sent there. Run it in
- * one transaction.
+ * Unsets a channel wherever it is stored: the settings slots, a team's channel (with its
+ * confirmation), Stick and Puck's and a session's, and turns off every post queued or sent
+ * there. Run it in one transaction.
  */
 export function clearStoredChannel(storage: Storage, channelId: string) {
   let settings = storage.kv.get<Record<string, unknown>>("settings");
@@ -254,6 +261,7 @@ export function clearStoredChannel(storage: Storage, channelId: string) {
   for (const sql of [
     "UPDATE teams SET channel_id = NULL, channel_confirmed_by = NULL, channel_confirmed_at = NULL, channel_conflict = NULL WHERE channel_id = ?",
     "UPDATE sp_settings SET channel_id = NULL WHERE channel_id = ?",
+    "UPDATE sessions SET config = json_set(config, '$.channelId', '') WHERE json_extract(config, '$.channelId') = ?",
     "UPDATE posts SET active = 0 WHERE channel_id = ? AND active = 1",
   ])
     try {

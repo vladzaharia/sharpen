@@ -40,25 +40,29 @@ export function scrubWake(storage: Storage): number | undefined {
   return state?.next ?? 0;
 }
 
-/** One tick of the scrub: at most `SCRUB_READS` Discord reads. Never throws. */
+/** One tick of the scrub: at most `SCRUB_READS` Discord reads. Never throws; answers the reads it made. */
 export async function scrubSlotChannels(
   storage: Storage,
   guildId: string | undefined,
   token: string,
-): Promise<void> {
+): Promise<number> {
+  let reads = 0;
   const state = storage.kv.get<State>(SCRUB);
-  if (state === "done" || (state && state.next > Date.now())) return;
-  const later = (ms: number) =>
+  if (state === "done" || (state && state.next > Date.now())) return reads;
+  const later = (ms: number) => {
     storage.kv.put<State>(SCRUB, { next: Date.now() + ms });
+    return reads;
+  };
   try {
     const ids = pending(storage);
     if (!ids.length) {
       storage.kv.put<State>(SCRUB, "done");
-      return;
+      return reads;
     }
     if (!isSnowflake(guildId)) return later(SCRUB_RETRY_MS);
     for (const id of ids.slice(0, SCRUB_READS)) {
       let guild: string | undefined;
+      reads++;
       try {
         const channel = await discordRequest<{ guild_id?: string }>(
           "GET",
@@ -94,4 +98,45 @@ export async function scrubSlotChannels(
   } catch {
     later(SCRUB_RETRY_MS);
   }
+  return reads;
+}
+
+/**
+ * The sender's check of a post's channel that was never verified, with one Discord read. One in
+ * this server is recorded as verified (true). One in another server, or that Discord refuses
+ * (403) or no longer has (404), is cleared wherever it is stored and its posts are turned off
+ * (false). A rate limit, an outage or an empty answer throws, and the post waits.
+ */
+export async function verifyPostChannel(
+  storage: Storage,
+  guildId: string | undefined,
+  token: string,
+  id: string,
+): Promise<boolean> {
+  if (!isSnowflake(guildId)) throw new Error("Unknown server");
+  let guild: string | undefined;
+  try {
+    const channel = await discordRequest<{ guild_id?: string }>(
+      "GET",
+      `/channels/${id}`,
+      undefined,
+      token,
+    );
+    if (!channel) throw new Error("Empty channel read");
+    guild = channel.guild_id;
+  } catch (error) {
+    if (
+      !(error instanceof DiscordError) ||
+      (error.status !== 403 && error.status !== 404)
+    )
+      throw error;
+  }
+  return storage.transactionSync(() => {
+    if (guild === guildId) {
+      recordVerified(storage, [id]);
+      return true;
+    }
+    clearStoredChannel(storage, id);
+    return false;
+  });
 }

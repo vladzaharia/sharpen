@@ -79,13 +79,20 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
-import { scrubSlotChannels, scrubWake } from "./core/slot-scrub";
+import {
+  SCRUB_READS,
+  SCRUB_RETRY_MS,
+  scrubSlotChannels,
+  scrubWake,
+  verifyPostChannel,
+} from "./core/slot-scrub";
 import {
   channelOf,
   heldChannels,
   recordVerified,
   resolveChannel,
   snapshotPending,
+  verifiedChannels,
 } from "./core/slots";
 import { parseLogoEmoji, TeamLogos } from "./core/team-logos";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
@@ -5927,7 +5934,7 @@ export class Workshop extends DurableObject<Env> {
     const orphan = (
       result as { orphan?: { channelId: string; messageId: string } }
     ).orphan;
-    if (orphan)
+    if (orphan && verifiedChannels(this.ctx.storage).has(orphan.channelId))
       await discordRequest(
         "DELETE",
         `/channels/${orphan.channelId}/messages/${orphan.messageId}`,
@@ -6358,7 +6365,8 @@ export class Workshop extends DurableObject<Env> {
           throw new InputError("Choose a Discord channel.");
         config.channelId = payload.channelId;
         this.save(config);
-      }
+      } else if (!isSnowflake(config.channelId))
+        throw new InputError("Choose a Discord channel.");
       // Keep the scheduled time; only a post that is already due goes out now.
       const due = Math.max(
         now,
@@ -6504,8 +6512,10 @@ export class Workshop extends DurableObject<Env> {
   }
   private async deliver(): Promise<void> {
     // Checks channels stored before slot saves were checked; bounded, and never throws.
+    // The sender's channel checks share its reads.
+    let reads = SCRUB_READS;
     if (this.discordHold() <= Date.now())
-      await scrubSlotChannels(
+      reads -= await scrubSlotChannels(
         this.ctx.storage,
         this.ctx.storage.kv.get<string>("guild-id"),
         this.env.DISCORD_BOT_TOKEN,
@@ -6668,6 +6678,32 @@ export class Workshop extends DurableObject<Env> {
       })
       .slice(0, 30)) {
       if (this.discordHold() > Date.now()) break;
+      // A channel is written to only once it is verified in this server: read it once first.
+      if (!verifiedChannels(this.ctx.storage).has(post.channel_id)) {
+        if (reads <= 0 || !post.channel_id) continue;
+        reads--;
+        try {
+          const ours = await verifyPostChannel(
+            this.ctx.storage,
+            this.ctx.storage.kv.get<string>("guild-id") ??
+              this.env.DISCORD_GUILD_ID,
+            this.env.DISCORD_BOT_TOKEN,
+            post.channel_id,
+          );
+          if (!ours) continue;
+        } catch (error) {
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET next_attempt = ? WHERE id = ?",
+            Date.now() +
+              Math.max(
+                SCRUB_RETRY_MS,
+                error instanceof DiscordError ? error.retryAfterMs : 0,
+              ),
+            post.id,
+          );
+          continue;
+        }
+      }
       await this.publish(post);
     }
     // Again after the pool sync and the posts, so a hollow that just opened links to a session posted in this pass.
@@ -6969,8 +7005,8 @@ export class Workshop extends DurableObject<Env> {
       return;
     }
     const currentPhase = current.value;
-    // Nothing is sent, edited or pinned in a stored channel that is not verified.
-    if (heldChannels(this.ctx.storage).has(post.channel_id)) return;
+    // Nothing is sent, edited or pinned in a channel that is not verified in this server.
+    if (!verifiedChannels(this.ctx.storage).has(post.channel_id)) return;
     if (
       post.revision === post.published_revision &&
       post.published_phase === currentPhase &&

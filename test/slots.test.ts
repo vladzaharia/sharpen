@@ -1441,4 +1441,144 @@ describe("channels stored before saves were checked", () => {
     });
     expect(await accepted.json()).toMatchObject({ applied: 0 });
   });
+
+  /** The scrub has finished and nothing is verified: only the sender's own check stands. */
+  const scrubbed = () =>
+    inside((core) => {
+      core.storage.kv.put("settings", {});
+      core.storage.kv.put("slot-pending", []);
+      core.storage.kv.put("slot-scrub", "done");
+      core.storage.kv.delete("slot-verified");
+    });
+  /** Queued posts in a channel no slot stores, as a row an older Worker left. */
+  const unlisted = async (channel: string, sent = false) => {
+    await legacy({ team: { alertsChannelId: channel } }, [], false);
+    await queued(channel, sent);
+    if (sent)
+      await inside((core) =>
+        core.storage.sql.exec(
+          "UPDATE posts SET pin = 1 WHERE message_id IS NOT NULL",
+        ),
+      );
+    await scrubbed();
+  };
+  const tick = async () => {
+    vi.setSystemTime(Date.now() + 61_000);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+  };
+  const posted = (channel: string) =>
+    sends(channel).filter(([, init]) => init?.method === "POST");
+  it("a session made before checks, whose channel is in another server, is never reposted there", async () => {
+    await legacy({ announcementsChannelId: own }, [], false);
+    await inside((core) => {
+      core.storage.kv.put("slot-pending", []);
+      core.storage.kv.put("slot-scrub", "done");
+      core.storage.kv.put("slot-verified", [own]);
+    });
+    answer();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "schedule",
+      sessions: [
+        { date: "2030-01-08", time: "18:00", description: "Game", slots: 3 },
+      ],
+    });
+    const sessionId = await inside((core) => {
+      core.storage.sql.exec(
+        "UPDATE sessions SET config = json_set(config, '$.channelId', ?)",
+        foreign,
+      );
+      core.storage.sql.exec(
+        "UPDATE posts SET channel_id = ?, active = 0, message_id = NULL, publish_at = 0 WHERE kind = 'session'",
+        foreign,
+      );
+      return core.storage.sql
+        .exec<{ id: string }>("SELECT id FROM sessions")
+        .one().id;
+    });
+    const repost = () =>
+      workshop().mutate(admin, guildId, {
+        requestId: crypto.randomUUID(),
+        action: "post-repost",
+        sessionId,
+      });
+    await repost();
+    await tick();
+    await tick();
+    expect(writesTo(foreign)).toEqual([]);
+    expect(await activeIn(foreign)).toEqual([]);
+    expect(
+      await inside(
+        (core) =>
+          core.storage.sql
+            .exec<{ channel: string }>(
+              "SELECT json_extract(config, '$.channelId') AS channel FROM sessions",
+            )
+            .one().channel,
+      ),
+    ).toBe("");
+    expect(
+      await runInDurableObject(workshop(), (instance) =>
+        instance
+          .mutate(admin, guildId, {
+            requestId: crypto.randomUUID(),
+            action: "post-repost",
+            sessionId,
+          })
+          .then(
+            () => "",
+            (error: Error) => error.message,
+          ),
+      ),
+    ).toBe("Choose a Discord channel.");
+    await tick();
+    expect(writesTo(foreign)).toEqual([]);
+  });
+  it("a post in an unchecked own channel is checked once on its first send and sent once", async () => {
+    expectLogs("discord_delivery_retry");
+    await unlisted(own);
+    let failed = false;
+    outbound.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith(`/channels/${own}`))
+        return Response.json({ id: own, type: 0, guild_id: guildId });
+      if (init?.method === "POST" && !failed) {
+        failed = true;
+        return Response.json({ retry_after: 1 }, { status: 503 });
+      }
+      return Response.json({ id: nextId() });
+    });
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(channelReads()).toBe(1);
+    expect(posted(own)).toHaveLength(1);
+    await evictDurableObject(workshop());
+    await tick();
+    await tick();
+    await evictDurableObject(workshop());
+    await tick();
+    expect(channelReads()).toBe(1);
+    expect(posted(own)).toHaveLength(2);
+    expect(await activeIn(own)).toHaveLength(1);
+  });
+  it("a post in an unchecked channel of another server is never sent, edited or pinned", async () => {
+    await unlisted(foreign, true);
+    expect(await activeIn(foreign)).toHaveLength(2);
+    answer();
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    await tick();
+    expect(writesTo(foreign)).toEqual([]);
+    expect(await activeIn(foreign)).toEqual([]);
+  });
+  it("a rate limit on the check leaves the post queued, and it is sent later", async () => {
+    await unlisted(own);
+    answer(() => 429);
+    await runInDurableObject(workshop(), (instance) => instance.alarm());
+    expect(posted(own)).toEqual([]);
+    expect(await activeIn(own)).toHaveLength(1);
+    answer();
+    await tick();
+    expect(posted(own)).toHaveLength(1);
+    await tick();
+    expect(posted(own)).toHaveLength(1);
+  });
 });
