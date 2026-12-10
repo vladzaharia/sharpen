@@ -128,3 +128,55 @@ export async function assertToastStable(page, label, show) {
     `${label}: footer moved after toast`,
   );
 }
+
+/** The colour of every matching element against what it sits on, as a WCAG ratio. */
+const contrasts = (page, selector) =>
+  page.evaluate((sel) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const rgba = (css) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = css;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    };
+    const light = ([r, g, b]) =>
+      [r, g, b]
+        .map((c) => c / 255)
+        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+    return [...document.querySelectorAll(sel)].map((node) => {
+      let back = [0, 0, 0, 0];
+      for (let el = node; el && back[3] < 255; el = el.parentElement) {
+        const layer = rgba(getComputedStyle(el).backgroundColor);
+        if (layer[3] > 0) {
+          const a = layer[3] / 255;
+          back = back[3]
+            ? back
+            : [
+                ...layer
+                  .slice(0, 3)
+                  .map((c, i) => c * a + (back[i] ?? 0) * (1 - a)),
+                255,
+              ];
+        }
+      }
+      const text = rgba(getComputedStyle(node).color);
+      const [hi, lo] = [light(text), light(back)].sort((a, b) => b - a);
+      return {
+        text: node.textContent,
+        ratio: (hi + 0.05) / (lo + 0.05),
+        visible: node.getBoundingClientRect().width > 0,
+      };
+    });
+  }, selector);
+export const assertReadable = async (page, selector, label) => {
+  const found = await contrasts(page, selector);
+  assert.ok(found.length > 0, `${label}: no ${selector}`);
+  for (const item of found)
+    assert.ok(
+      item.visible && item.text.trim() && item.ratio >= 4.5,
+      `${label}: "${item.text}" has contrast ${item.ratio.toFixed(2)}`,
+    );
+};

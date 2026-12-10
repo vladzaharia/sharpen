@@ -39,16 +39,28 @@ export function isAdmin(actor: Actor): boolean {
     /^\d+$/.test(actor.permissions) && (BigInt(actor.permissions) & 40n) !== 0n
   );
 }
-export function isOperator(actor: Actor, settings: Settings): boolean {
+// While Sharpening is off its roles grant nothing; administrators keep the operator layout.
+export function isOperator(
+  actor: Actor,
+  settings: Settings,
+  sharpening = true,
+): boolean {
   return (
     isAdmin(actor) ||
-    Boolean(
-      settings.operatorRoleId && actor.roles.includes(settings.operatorRoleId),
-    )
+    (sharpening &&
+      Boolean(
+        settings.operatorRoleId &&
+          actor.roles.includes(settings.operatorRoleId),
+      ))
   );
 }
 // The one session-creation gate for /sharpen and the dashboard: without an organizer role every member may create.
-export function canSchedule(actor: Actor, settings: Settings): boolean {
+export function canSchedule(
+  actor: Actor,
+  settings: Settings,
+  sharpening = true,
+): boolean {
+  if (!sharpening) return isAdmin(actor);
   return (
     !settings.organizerRoleId ||
     isAdmin(actor) ||

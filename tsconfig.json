@@ -18,5 +18,5 @@
     "noUncheckedIndexedAccess": true
   },
   "include": ["src", "test", "scripts", "*.ts", ".cloudflare/types/index.d.ts"],
-  "exclude": ["test/queue.test.ts"]
+  "exclude": ["test/queue.test.ts", "test/gameday-queue.test.ts"]
 }

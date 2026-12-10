@@ -42,6 +42,8 @@ export const RANKS = "Ranks";
 
 /** Shown on a post that could not be rendered. */
 export const POST_FAILED = "Discord kept failing. Repost to try again.";
+/** The error recorded for a post whose message a moderator deleted. */
+export const POST_DELETED = "Announcement was deleted.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
 
 /** The team module's switch and health, in Discord and on Settings. */
@@ -50,8 +52,31 @@ export const TEAMS_UNAVAILABLE = "Teams are unavailable";
 export const MODULE_NAMES = {
   team: "Team management",
   sharpening: "Sharpening",
+  "stick-puck": "Stick and Puck",
 } as const;
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
+/** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
+export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
+export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
+/** The private refusal each module answers while it is off. */
+export const MODULE_OFF = {
+  team: TEAMS_OFF,
+  sharpening: SHARPENING_OFF,
+  "stick-puck": STICK_PUCK_OFF,
+} as const;
+export const SESSION_IN_PROGRESS =
+  "A session is in progress. Turn off after it ends.";
+/** What a module switch changes for people, beside the switch in both directions. */
+export const MODULE_OFF_EFFECT = {
+  team: "Cards, reminders and alerts stop. Posted messages stay.",
+  sharpening: "Session posts, requests and DMs stop. Bookings stay.",
+  "stick-puck": "Weekly posts and Going stop. Posted messages stay.",
+} as const;
+export const MODULE_ON_EFFECT = {
+  team: "Cards, reminders and alerts start again.",
+  sharpening: "Session posts, requests and DMs start again.",
+  "stick-puck": "Weekly posts and Going start again.",
+} as const;
 /** The Captains thread could not be made: a badge on the Teams page. */
 export const NO_THREAD = "No thread";
 export const POSITION_NAMES = {
@@ -118,9 +143,29 @@ export const SHARPENING_MODULE = "Sharpening";
 export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
-export const IM_GOING = "I'm going";
+export const IM_GOING = "I’m going";
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
 
 /** One user-facing name per league source. */
 export const LEAGUE_SOURCE_NAMES = { khl: "Kraken Hockey League" } as const;
+export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
+/** The private Going message. */
+export const goingTo = (count: number) =>
+  `Going to ${counted(count, "session")}`;
+export const NOT_GOING = "Not going to any";
+export const PICKS_UNCHANGED = "Your picks didn’t change";
+export const GOING_STARTED = "Already started";
+export const GOING_GONE = "No longer scheduled";
+export const GOING_NO_SESSIONS = "No sessions left";
+export const GOING_WEEK_ENDED = "This week has ended";
+/** Answers a button and a select alike. */
+export const GOING_EXPIRED = "This has expired";
+export const GOING_NOT_OFFERED = "Choose from the sessions listed";
+export const CHOOSE_SESSIONS = "Choose sessions";
+export const CHOOSE_DAY = "Choose a day";
+/** The settings card's line for a week's post that did not go out. */
+export const stickPuckPostFailed = (channelId: string) =>
+  `Couldn’t post in <#${channelId}>`;
+/** A setting that is not set yet. */
+export const MISSING = "Missing";

@@ -31,11 +31,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { moduleOn } from "../src/core/module-registry";
 import { CANONICAL_ORIGIN } from "../src/origin";
+import { clearQueues } from "./apps/queue";
 import {
   ApiError,
   activityStage,
   appsQuery,
+  dashboardQuery,
   embedded,
   get,
   hostSession,
@@ -172,6 +175,8 @@ export function useSignOut() {
     try {
       await signOutRequest();
       queryClient.clear();
+      // Nothing one person queued is sent under the next person's session.
+      await clearQueues().catch(() => undefined);
       location.assign("/");
     } catch (failure) {
       toast(
@@ -396,7 +401,9 @@ function WorkspaceScope() {
   const { pathname, searchStr } = useLocation();
   const search = useSearch({ strict: false });
   const self = pathname === "/profile" && !search.id;
-  const scanner = pathname === "/apps/sharpening" || /^\/s\//i.test(pathname);
+  const gameday = /^\/apps\/gameday(\/|$)/.test(pathname);
+  const scanner =
+    pathname === "/apps/sharpening" || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
   const host = useQuery({
     queryKey: ["activity"],
@@ -520,6 +527,7 @@ function WorkspaceScope() {
   // The launcher is every signed-in person's, and a team page is open to its Captain and Alternates; the server decides who may read which team.
   if (
     pathname !== "/apps" &&
+    !gameday &&
     !pathname.startsWith("/teams/") &&
     !teamGames(pathname) &&
     ((!operator && !self) || (embedded && pathname === "/"))
@@ -704,8 +712,10 @@ function DashboardShell({
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
   );
+  const dashboard = useQuery({ ...dashboardQuery(guild), enabled: operator });
   const navigation = operatorGroups({
     scheduler: !!server?.scheduler,
+    sharpening: moduleOn(dashboard.data, "sharpening"),
     teams: {
       // The one place the menu reads whether Teams is on: the server refuses the overview while it is off.
       on: !teamsOn.isError,

@@ -92,19 +92,23 @@ export type TeamsState = {
 /** An operator's menu: Team management before Sharpening; a module that is off drops its whole group. */
 export function operatorGroups({
   scheduler,
+  sharpening = true,
   teams: state,
 }: {
   scheduler: boolean;
+  /** Whether Sharpening is on; off, its group is gone and Teams stays under Team management. */
+  sharpening?: boolean;
   teams: TeamsState;
 }): NavGroup[] {
   // Organizer-only members may schedule and nothing else.
-  if (scheduler) return [{ module: "server", items: [sessions] }];
+  if (scheduler)
+    return sharpening ? [{ module: "server", items: [sessions] }] : [];
   const teamItems: NavItem[] = [
-    ...(state.on ? [games] : []),
-    ...(state.on && state.players ? [players] : []),
+    games,
+    ...(state.players ? [players] : []),
     people,
-    ...(state.on ? [teams] : []),
-    ...(state.on && state.manager ? [league] : []),
+    teams,
+    ...(state.manager ? [league] : []),
   ];
   // With Teams off, People still serves Sharpening and keeps its place there.
   const sharpeningItems: NavItem[] = [
@@ -122,11 +126,12 @@ export function operatorGroups({
       heading: TEAM_MANAGEMENT,
       items: teamItems,
     });
-  groups.push({
-    module: "sharpening",
-    heading: SHARPENING_MODULE,
-    items: sharpeningItems,
-  });
+  if (sharpening)
+    groups.push({
+      module: "sharpening",
+      heading: SHARPENING_MODULE,
+      items: sharpeningItems,
+    });
   groups.push({ module: "server", items: [settings] });
   return groups;
 }

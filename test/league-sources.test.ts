@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import config from "../cloudflare.config.ts?raw";
 import { LEAGUE_SOURCE_NAMES } from "../src/copy";
 import { providerHost } from "../src/team/league/alerts";
 import {
@@ -8,6 +9,7 @@ import {
   PROVIDERS,
 } from "../src/team/league/feed";
 import { khlProvider } from "../src/team/league/khl";
+import khlSource from "../src/team/league/khl.ts?raw";
 import { playerTarget } from "../src/team/league/matching";
 import {
   LEAGUE_SOURCES,
@@ -98,5 +100,24 @@ describe("league source registry", () => {
     );
     expect([...khlProvider.capabilities("full")]).toEqual(khl?.scopes.full);
     expect(khlProvider.capabilities("off").size).toBe(0);
+  });
+
+  it("keeps the request limits and the host tied to the descriptor", () => {
+    const khl = sourceOf("khl");
+    const text = (name: string) =>
+      new RegExp(`${name}: bindings\\.text<string>\\("(\\d+)"\\)`).exec(
+        config,
+      )?.[1];
+    expect(Number(text("LEAGUE_DAILY_BUDGET"))).toBe(
+      khl?.politeness.perServerDay,
+    );
+    expect(Number(text("LEAGUE_GLOBAL_BUDGET"))).toBe(
+      khl?.politeness.sourceDay,
+    );
+    const host = /const HOST = "([^"]+)"/.exec(khlSource)?.[1];
+    expect(khl?.hosts).toEqual({
+      fixed: [host, `www.${host}`],
+      origin: `https://${host}`,
+    });
   });
 });

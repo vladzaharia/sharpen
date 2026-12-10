@@ -1127,6 +1127,8 @@ export function offerNoticeReady(
 ): "send" | "drop" | "wait" {
   const match = /^offer:([^:]+):(.+)$/.exec(noticeId);
   if (!match) return "send";
+  // Held while offers are off (settings design 2.3); the cutoff below drops it once it is too late.
+  if (!offersOn(storage)) return "wait";
   const [, sessionId = "", userId = ""] = match;
   const sql = storage.sql;
   const row = sql
