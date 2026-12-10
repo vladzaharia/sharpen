@@ -53,7 +53,24 @@ const fresh = () => [
 
 /** Suspensions: the open rows, marking a game, a changed row, an appeal, and who cannot reach them. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, origin } = h;
+  const { open, shot, noOverflow, url, origin, game, people } = h;
+  /** Tab until the link is focused by keyboard, then read its ring. */
+  const ring = async (page, link) => {
+    await link.waitFor();
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press("Tab");
+      if (await link.evaluate((el) => el === document.activeElement)) break;
+    }
+    const style = await link.evaluate((el) => {
+      const css = getComputedStyle(el);
+      return {
+        style: css.outlineStyle,
+        width: Number.parseFloat(css.outlineWidth),
+      };
+    });
+    assert.notEqual(style.style, "none", "a focused link shows an outline");
+    assert.ok(style.width > 0, "the outline has width");
+  };
   const serve = async (t, state) => {
     t.reads = 0;
     await t.page.route(`${origin}/api/gameday/discipline**`, (route) => {
@@ -300,7 +317,46 @@ export async function run(h, size) {
       }),
     );
     await t.page.goto(url("/team/players"));
+    await ring(t.page, t.page.getByRole("link", { name: "Suspended" }));
     await t.page.getByRole("link", { name: "Suspended" }).click();
+    await t.page.getByText("2 games left").waitFor();
+    await t.context.close();
+  }
+
+  // A deadline before today reads as passed, muted; the button stays with the server's say.
+  {
+    const rows = fresh();
+    rows[0].appealDeadline = "2026-12-01";
+    const t = await open(size);
+    await serve(t, { open: rows });
+    await t.page.goto(url("/team/discipline"));
+    await t.page.getByText("Appeal deadline passed Dec 1").waitFor();
+    assert.equal(await t.page.getByText("Appeal by").count(), 0);
+    assert.equal(
+      await t.page.getByRole("button", { name: "Record appeal" }).count(),
+      1,
+    );
+    await noOverflow(t, "appeal passed");
+    await shot(t, "discipline-appeal-passed");
+    await t.context.close();
+  }
+
+  // Home's Suspended row is one link, reachable by keyboard with a ring.
+  {
+    const t = await open(size, (s) => {
+      s.games = [
+        game("g1", {
+          people: people.map((p) =>
+            p.id === "p3" ? { ...p, suspended: true } : p,
+          ),
+        }),
+      ];
+    });
+    await serve(t, { open: fresh() });
+    await t.page.goto(url());
+    const link = t.page.locator(".gd-need-link");
+    await ring(t.page, link);
+    await link.click();
     await t.page.getByText("2 games left").waitFor();
     await t.context.close();
   }

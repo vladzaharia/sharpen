@@ -4,6 +4,7 @@ import {
   APPEAL_RECORD,
   APPEAL_RECORD_CONFIRM,
   appealBy,
+  appealDeadlinePassed,
   appealSent,
   counted,
   GAME_LEAGUE_DECIDES,
@@ -19,7 +20,7 @@ import {
 } from "../../../../src/copy";
 import type { gamedayDiscipline } from "../../../../src/team/gameday-captain";
 import { ApiError, get, post } from "../../../client";
-import { dateLabel } from "../../../team/format";
+import { dateLabel, isPast } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
 import {
   Button,
@@ -222,7 +223,9 @@ export default function Discipline({ team, guild }: ViewProps) {
                   </p>
                 ) : row.canAppeal && row.appealDeadline ? (
                   <p className="gd-susp-facts">
-                    {appealBy(dateLabel(row.appealDeadline))}
+                    {(isPast(row.appealDeadline, Date.now() / 1000)
+                      ? appealDeadlinePassed
+                      : appealBy)(dateLabel(row.appealDeadline))}
                   </p>
                 ) : null}
                 {(row.canMark || (row.canAppeal && !row.appealSentOn)) && (

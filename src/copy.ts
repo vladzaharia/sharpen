@@ -589,6 +589,10 @@ export const GAMES_SERVED = "Games served";
 export const inTwelveMonths = (label: string) => `${label}, 12 months`;
 export const appealBy = (date: string) => `Appeal by ${date}`;
 export const appealSent = (date: string) => `Appeal sent ${date}`;
+export const APPEAL_RECORD = "Record appeal";
+export const APPEAL_RECORD_CONFIRM = "Record";
+export const appealDeadlinePassed = (date: string) =>
+  `Appeal deadline passed ${date}`;
 
 /** A team's suspensions in Game Day. */
 export const SUSPENSIONS = "Suspensions";
@@ -599,8 +603,6 @@ export const MARK_GAMES = "Mark games";
 export const GAME_SERVED = "Served";
 export const GAME_NOT_SERVED = "Not served";
 export const GAME_LEAGUE_DECIDES = "League decides";
-export const APPEAL_RECORD = "Record appeal";
-export const APPEAL_RECORD_CONFIRM = "Record";
 export const SUSPENSION_CHANGED = "This changed. Showing the latest.";
 export const NO_GAMES_TO_MARK = "No games to mark yet.";
 export const servedCount = (count: number) => `${count} served`;
