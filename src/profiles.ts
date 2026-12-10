@@ -161,6 +161,13 @@ export class Profiles {
         .some((column) => column.name === "avatar")
     )
       this.sql.exec("ALTER TABLE members ADD COLUMN avatar TEXT");
+    if (
+      !this.sql
+        .exec<{ name: string }>("PRAGMA table_info(members)")
+        .toArray()
+        .some((column) => column.name === "left_at")
+    )
+      this.sql.exec("ALTER TABLE members ADD COLUMN left_at INTEGER");
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS teams (
         id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -202,7 +209,7 @@ export class Profiles {
 
   ensure(actor: Actor) {
     this.sql.exec(
-      "INSERT INTO members(id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",
+      "INSERT INTO members(id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, left_at=NULL",
       actor.id,
       actor.name,
     );
@@ -277,6 +284,11 @@ export class Profiles {
             .toArray()
             .map((row) => row.person_id)
         : [];
+    if (listed && full)
+      this.sql.exec(
+        "UPDATE members SET left_at = COALESCE(left_at, ?) WHERE id IN (SELECT discord_id FROM profiles) AND id NOT IN (SELECT discord_id FROM member_sync_seen)",
+        Date.now(),
+      );
     this.sql.exec("DELETE FROM member_sync_seen");
     return gone;
   }
