@@ -272,6 +272,8 @@ import { ownDiscipline } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
 import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
+import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
+import "./team/suspension-refresh";
 import {
   applyGamedayOp,
   type GamedayLinks,
@@ -1582,7 +1584,8 @@ export class Workshop extends DurableObject<Env> {
     actor: Actor,
     payload: Record<string, unknown>,
   ): Promise<
-    { error: string; code: RefusalCode; field?: string } | { result: OpResult }
+    | { error: string; code: RefusalCode; field?: string; detail?: object }
+    | { result: OpResult }
   > {
     try {
       this.pauseRefusal();
@@ -1665,9 +1668,12 @@ export class Workshop extends DurableObject<Env> {
       return { result };
     } catch (error) {
       if (error instanceof GamedayRefusal)
-        return error.field
-          ? { error: error.message, code: error.code, field: error.field }
-          : { error: error.message, code: error.code };
+        return {
+          error: error.message,
+          code: error.code,
+          ...(error.field ? { field: error.field } : {}),
+          ...(error.detail ? { detail: error.detail } : {}),
+        };
       throw error;
     }
   }
@@ -1970,6 +1976,12 @@ export class Workshop extends DurableObject<Env> {
             now,
             zone: settings.timeZone,
           },
+          payload,
+        );
+      } else if (isApprovalAction(action)) {
+        extra = applyApprovalAction(
+          { sql, who, now },
+          action as "approval-set" | "approval-clear",
           payload,
         );
       } else if (isPlayerAction(action)) {

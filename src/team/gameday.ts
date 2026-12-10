@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
+import { shownAnswers } from "./availability";
 import { recountGame } from "./discipline";
 import {
   leagueChanges,
@@ -225,15 +226,25 @@ export const REFUSAL_STATUS = {
   "unknown-action": 400,
   "bad-input": 400,
   "not-on-roster": 409,
+  /** A publish or an answer-for over issues the caller has not acknowledged: the body carries `issues` and `hash`. */
+  issues: 409,
 } as const;
 export type RefusalCode = keyof typeof REFUSAL_STATUS;
 
 /** A refusal a client queue can classify by `code` (see the contract above). */
 export class GamedayRefusal extends InputError {
   code: RefusalCode;
-  constructor(message: string, code: RefusalCode, field?: string) {
+  /** Sent with the refusal beside the sentence: for `issues`, what to show and the hash to send back. */
+  detail?: object;
+  constructor(
+    message: string,
+    code: RefusalCode,
+    field?: string,
+    detail?: object,
+  ) {
     super(message, field);
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -608,12 +619,14 @@ function lineupPeople(sql: Sql, gameId: string): string[] {
     return roster.slots.flatMap((s) =>
       s.personId && slotKind(s.slot) !== "scratch" ? [s.personId] : [],
     );
-  return sql
-    .exec<{ person_id: string }>(
-      "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' AND reconfirm = 0 ORDER BY first_set_at, person_id",
-      gameId,
+  // The In names the card shows: a suspended player's In counts Out there, so no one is marked Here for it.
+  return shownAnswers(sql, gameId)
+    .filter((row) => row.status === "in" && row.reconfirm === 0)
+    .sort(
+      (a, b) =>
+        a.first_set_at - b.first_set_at ||
+        a.person_id.localeCompare(b.person_id),
     )
-    .toArray()
     .map((row) => row.person_id);
 }
 

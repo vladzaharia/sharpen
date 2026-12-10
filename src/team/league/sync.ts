@@ -8,6 +8,7 @@ import {
   type GameRow,
   isFinalStatus,
   onChanged,
+  tableExists,
   type Who,
 } from "../games";
 import { withdrawGameOffers } from "../offer-store";
@@ -19,6 +20,7 @@ import {
 } from "../penalties";
 import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
+import { settleSeats } from "../waitlist";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
 import {
   leagueDate,
@@ -1416,7 +1418,12 @@ function takeLeagueField(
 }
 
 /** Answers, their log, nudges, roll call, MVP and notices follow the game that survives; where both have an answer for a person, the one set last stays. */
-export function moveDependents(sql: Sql, from: string, to: string) {
+export function moveDependents(
+  sql: Sql,
+  from: string,
+  to: string,
+  now = Math.floor(Date.now() / 1000),
+) {
   moveGamePenalties(sql, from, to);
   sql.exec(
     "DELETE FROM availability WHERE game_id = ? AND EXISTS (SELECT 1 FROM availability l WHERE l.game_id = ? AND l.person_id = availability.person_id AND l.set_at > availability.set_at)",
@@ -1429,6 +1436,10 @@ export function moveDependents(sql: Sql, from: string, to: string) {
     to,
   );
   sql.exec("UPDATE availability SET game_id = ? WHERE game_id = ?", to, from);
+  // The merged game may hold two places in a line or more players than its maximum; settling queues the moved-up notices (their ids repeat, so a second run adds none).
+  settleSeats(sql, to, now);
+  if (tableExists(sql, "sub_asks"))
+    sql.exec("UPDATE sub_asks SET game_id = ? WHERE game_id = ?", to, from);
   sql.exec(
     "UPDATE availability_log SET game_id = ? WHERE game_id = ?",
     to,
@@ -1514,7 +1525,7 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
     `game:${leagueGame.id}:%`,
     `ca:${leagueGame.id}:%`,
   );
-  moveDependents(sql, leagueGame.id, manual.id);
+  moveDependents(sql, leagueGame.id, manual.id, now);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", leagueGame.id);
   sql.exec("DELETE FROM games WHERE id = ?", leagueGame.id);
   withdrawGameOffers(sql, leagueGame.id, now);

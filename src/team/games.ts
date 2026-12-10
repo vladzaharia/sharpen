@@ -641,7 +641,7 @@ const GAME_DEPENDENTS = [
   "penalties",
   "gameday_dms",
 ];
-const tableExists = (sql: Sql, name: string) =>
+export const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
     .length > 0;
 
