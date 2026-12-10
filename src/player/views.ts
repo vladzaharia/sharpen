@@ -252,6 +252,8 @@ export type PlayerGames = GameDayFlag & {
 };
 
 export type PlayerGame = GameDayFlag & {
+  /** The server's instant, epoch seconds. */
+  now?: number;
   game: PlayerGameRow;
   hero: Hero;
   /** Who's in, as Discord and Game Day read it for me. */

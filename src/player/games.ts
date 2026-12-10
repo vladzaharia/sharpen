@@ -86,6 +86,8 @@ const WEEK_DAYS = 7;
 const DIVIDER_DAYS = 30;
 /** Games past this many are not read for one screen. */
 const LIMIT = 60;
+/** Bound values per query stay under the 100 cap. */
+const ID_BATCH = 90;
 
 type Row = CardGame & {
   goals_for: number | null;
@@ -441,16 +443,19 @@ function appFacts(ctx: PlayerCtx, rows: readonly Row[]): AppFacts {
       ),
     ),
   ];
-  for (const t of sql
-    .exec<{ id: string; logo_emoji_id: string | null; label_color: string }>(
-      `SELECT id, logo_emoji_id, label_color FROM teams WHERE id IN (${marks(teamIds)})`,
-      ...teamIds,
-    )
-    .toArray())
-    out.teams.set(t.id, {
-      logo: logoPath(t.logo_emoji_id),
-      color: t.label_color,
-    });
+  for (let at = 0; at < teamIds.length; at += ID_BATCH) {
+    const chunk = teamIds.slice(at, at + ID_BATCH);
+    for (const t of sql
+      .exec<{ id: string; logo_emoji_id: string | null; label_color: string }>(
+        `SELECT id, logo_emoji_id, label_color FROM teams WHERE id IN (${marks(chunk)})`,
+        ...chunk,
+      )
+      .toArray())
+      out.teams.set(t.id, {
+        logo: logoPath(t.logo_emoji_id),
+        color: t.label_color,
+      });
+  }
   const open = rows.filter((r) => {
     const state = stateOf(r, now);
     return (
@@ -772,6 +777,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       : null,
     lineup: who.viewerIsSub ? null : publishedLines(ctx, id),
     rink: row.rink.trim(),
+    now: ctx.now,
   };
 }
 

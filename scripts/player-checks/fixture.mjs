@@ -8,6 +8,9 @@ export const zone = "America/Los_Angeles";
 const HOUR = 3600;
 const DAY = 86400;
 
+/** The one instant every check sees as now (epoch seconds); the runner pins the page clock to it. */
+export const PINNED_NOW = Date.parse("2026-12-10T20:00:00Z") / 1000;
+
 export const person = { personId: "p1", name: "Kim Lee", numeral: "19" };
 export const teams = [
   { id: "t1", name: "Blue Team" },
@@ -898,7 +901,7 @@ function sharpeningWrite(state, body) {
 export async function mockPlayer(page, origin, initial = {}) {
   const state = {
     scenario: "day",
-    now: Math.floor(Date.now() / 1000),
+    now: PINNED_NOW,
     actions: [],
     refuse: null,
     gamesFail: false,
@@ -1017,7 +1020,12 @@ export async function mockPlayer(page, origin, initial = {}) {
           status: 500,
           json: { error: "Couldn’t load that." },
         });
-      const today = state.today ?? Temporal.Now.plainDateISO(zone).toString();
+      const today =
+        state.today ??
+        Temporal.Instant.fromEpochMilliseconds(state.now * 1000)
+          .toZonedDateTimeISO(zone)
+          .toPlainDate()
+          .toString();
       const read = schedulePayload({
         from: url.searchParams.get("from") ?? undefined,
         to: url.searchParams.get("to") ?? undefined,

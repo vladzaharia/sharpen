@@ -1167,6 +1167,51 @@ describe("Player app fields", () => {
     expect((await home(NOW)).hero?.game.mine?.late).toBe(true);
   });
 
+  it("a 60-row list of distinct teams stays within the bound-value cap", async () => {
+    await seed();
+    await inServer((sql) => {
+      for (let n = 0; n < 60; n++) {
+        sql.exec(
+          "INSERT INTO teams (id, name) VALUES (?, ?)",
+          `dt${n}`,
+          `Team ${n}`,
+        );
+        sql.exec(
+          "INSERT INTO teams (id, name) VALUES (?, ?)",
+          `do${n}`,
+          `Other ${n}`,
+        );
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, opponent_team_id, source, status, goals_for, goals_against, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, '2030-01-01', '12:00', 'Wolves', ?, 'manual', 'final', 5, 3, 0, 0)`,
+          `dg${n}`,
+          `dt${n}`,
+          NOW - (n + 1) * 86400,
+          NOW - (n + 1) * 86400 + 3600,
+          ZONE,
+          `do${n}`,
+        );
+      }
+    });
+    const ranks = Object.fromEntries(
+      Array.from({ length: 60 }, (_, n) => [`dt${n}`, "player" as const]),
+    );
+    const list = (await read(
+      "games",
+      NOW,
+      { id: userId, person: "me", ranks },
+      { segment: "results" },
+    )) as PlayerGames;
+    expect(list.games).toHaveLength(60);
+  });
+
+  it("the game read carries the server's instant", async () => {
+    await seed();
+    const id = await addGame(NOW + 86400);
+    const view = (await read("game", NOW, undefined, { id })) as PlayerGame;
+    expect(view.now).toBe(NOW);
+  });
+
   it("a 60-game Results list with lines, seasons and logos stays within its query cap", async () => {
     await stats();
     for (let n = 0; n < 58; n++)
