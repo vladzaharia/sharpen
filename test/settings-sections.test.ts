@@ -404,7 +404,8 @@ describe("one set of rules", () => {
             `${who.id} ${section.id}.${field.id}: ${answer}`,
           ).toBe(visible && mayEdit(field.editor, access));
         }
-  });
+    // Seeds a fresh server per rank and field: ~2.6s alone, over the 5s default when the whole suite runs in parallel.
+  }, 30_000);
 });
 
 describe("what a rank sees", () => {
