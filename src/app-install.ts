@@ -2,10 +2,20 @@ import { APPS, type AppDefinition } from "./core/apps";
 
 /** The manifest keeps this lifetime: the response wrapper leaves a route that names its own cache policy. */
 export const MANIFEST_CACHE = "public, max-age=3600";
+/** The apps that pin to a home screen: the ones that name how. */
+const INSTALLABLE = APPS.flatMap((app) =>
+  app.install ? [{ ...app, install: app.install }] : [],
+);
+type Installable = (typeof INSTALLABLE)[number];
 const MANIFEST = /^\/apps\/([a-z]+)\/manifest\.webmanifest$/;
 
 /** The manifest of one app. Its scope is its route, which contains its start_url. */
-export function appManifest({ route, install }: AppDefinition) {
+export function appManifest({
+  route,
+  install,
+}: Pick<AppDefinition, "route"> & {
+  install: NonNullable<AppDefinition["install"]>;
+}) {
   const icon = (file: string, sizes: string, purpose: string) => ({
     src: `${install.icons}/${file}`,
     sizes,
@@ -33,7 +43,7 @@ const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The head lines iOS reads from the served document. */
-function installHead(app: AppDefinition) {
+function installHead(app: Installable) {
   const { install, id } = app;
   const name = escapeHtml(install.shortName);
   return [
@@ -58,7 +68,7 @@ export async function appInstallRoute(
   const url = new URL(request.url);
   const manifest = MANIFEST.exec(url.pathname);
   if (manifest) {
-    const app = APPS.find((candidate) => candidate.id === manifest[1]);
+    const app = INSTALLABLE.find((candidate) => candidate.id === manifest[1]);
     if (!app) return Response.json({ error: "Not found." }, { status: 404 });
     return new Response(JSON.stringify(appManifest(app)), {
       headers: {
@@ -67,7 +77,7 @@ export async function appInstallRoute(
       },
     });
   }
-  const app = APPS.find(
+  const app = INSTALLABLE.find(
     ({ route }) =>
       url.pathname === route || url.pathname.startsWith(`${route}/`),
   );
