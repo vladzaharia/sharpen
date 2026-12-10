@@ -6,6 +6,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
+import { jerseyEmoji, scoreEmoji } from "../src/emojis";
 import { cardMessage } from "../src/team/card";
 import type { GamedayCaller } from "../src/team/gameday";
 import { applyGamedayOp } from "../src/team/gameday";
@@ -278,6 +279,8 @@ describe("result post", () => {
     );
     expect(out).toContain("Won **3–2** in overtime");
     expect(out).toContain("Goal 5:00");
+    expect(out).toContain(jerseyEmoji("7"));
+    expect(out).not.toContain(scoreEmoji(7));
     expect(out).not.toMatch(/\b(OTL|SOL|OT|SO)\b/);
   });
 });
