@@ -15,6 +15,7 @@ import {
 } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
+import { recordVerified } from "../src/core/slots";
 import { Profiles } from "../src/profiles";
 import type { Who } from "../src/team/games";
 import { leagueAlert, syncStoppedAlerts } from "../src/team/league/alerts";
@@ -1335,11 +1336,14 @@ describe("review fixes", () => {
 });
 
 describe("league alerts", () => {
-  const settle = (ctx: Ctx, channel: string | null = "alerts") =>
+  const ALERTS = "700000000000000001";
+  const settle = (ctx: Ctx, channel: string | null = ALERTS) => {
     ctx.core.storage.kv.put("settings", {
       timeZone: ZONE,
       team: { ...(channel ? { alertsChannelId: channel } : {}) },
     });
+    if (channel) recordVerified(ctx.core.storage, [channel]);
+  };
   const alerts = (ctx: Ctx) =>
     ctx.sql
       .exec<{ id: string; subject: string; channel_id: string }>(
@@ -1368,7 +1372,7 @@ describe("league alerts", () => {
       expect(alerts(ctx)).toEqual([
         expect.objectContaining({
           subject: `failed:${ctx.team}`,
-          channel_id: "alerts",
+          channel_id: ALERTS,
         }),
       ]);
       const post = ctx.sql

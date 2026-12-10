@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { recordVerified, storedChannels } from "../src/core/slots";
 import type { Interaction } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import type { Workshop } from "../src/workshop";
@@ -125,10 +126,23 @@ export async function reservations(id: string) {
       .toArray(),
   );
 }
+/** Counts the channels a test posts to as already checked in this server. */
+export const verifyPosted = (storage: DurableObjectStorage) =>
+  recordVerified(storage, [
+    channelId,
+    ...storedChannels(storage),
+    ...storage.sql
+      .exec<{ channel_id: string }>(
+        "SELECT DISTINCT channel_id FROM posts WHERE channel_id IS NOT NULL",
+      )
+      .toArray()
+      .map((row) => row.channel_id),
+  ]);
 export async function due() {
   await runInDurableObject(workshop(), (_instance, state) => {
     state.storage.sql.exec("UPDATE posts SET next_attempt = 0");
     state.storage.sql.exec("UPDATE replies SET next_attempt = 0");
+    verifyPosted(state.storage);
   });
 }
 // Runs inside the object so the rejection stays local to the test.
@@ -148,3 +162,9 @@ export const turnTeamsOff = (storage: Pick<DurableObjectStorage, "kv">) =>
 /** Turns Teams off in the test server's Workshop. */
 export const teamsOff = (stub = workshop()) =>
   runInDurableObject(stub, (_instance, state) => turnTeamsOff(state.storage));
+
+/** Records every channel a slot stores as checked in this server, as a checked save does. */
+export const verifyStored = (stub = workshop()) =>
+  runInDurableObject(stub, (_i, state) =>
+    recordVerified(state.storage, [...storedChannels(state.storage)]),
+  );

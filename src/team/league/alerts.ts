@@ -1,6 +1,6 @@
 import { LEAGUE_UNREADABLE, SYNC_STOPPED } from "../../copy";
 import type { Core, Post, PostKind } from "../../core/module";
-import { moduleOn, modulesOf } from "../../core/module-registry";
+import { resolveChannel } from "../../core/slots";
 import { richMessage, webUrl } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { Message, MessageRows } from "../../protocol";
@@ -28,8 +28,6 @@ type Settings = {
     state?: string;
     quietStart?: string;
     quietEnd?: string;
-    /** Set by the Alerts channel setting; no alert is created until it is. */
-    alertsChannelId?: string | null;
   };
 };
 
@@ -49,14 +47,15 @@ export function createAlert(
   now: number,
 ): boolean {
   const settings = core.storage.kv.get<Settings>("settings");
-  const channel = settings?.team?.alertsChannelId;
-  if (!channel || !moduleOn(modulesOf(core.storage), "team")) return false;
+  const resolved = resolveChannel(core, "team.leagueAlerts");
+  if (!("channelId" in resolved)) return false;
+  const channel = resolved.channelId;
   const at = quietAdjust(
     now,
     undefined,
-    settings.timeZone ?? DEFAULT_TIMEZONE,
-    settings.team?.quietStart ?? "22:00",
-    settings.team?.quietEnd ?? "08:00",
+    settings?.timeZone ?? DEFAULT_TIMEZONE,
+    settings?.team?.quietStart ?? "22:00",
+    settings?.team?.quietEnd ?? "08:00",
   );
   const added = core.storage.sql.exec(
     `INSERT OR IGNORE INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)

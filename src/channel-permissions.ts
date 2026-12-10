@@ -1,3 +1,14 @@
+import type { Core } from "./core/module";
+import { SLOT_REGISTRY, type SlotId } from "./core/module-registry";
+import {
+  channelOf,
+  forgetVerified,
+  refusedChannels,
+  resolveChannel,
+  storedChannel,
+} from "./core/slots";
+import { DiscordError, discordRequest } from "./discord";
+
 export interface ChannelOverwrite {
   id: string;
   type: number;
@@ -78,4 +89,185 @@ export function hasPostPermissions(permissions: bigint) {
 export function hasThreadPermissions(permissions: bigint) {
   const needed = VIEW_CHANNEL | CREATE_PRIVATE_THREADS | SEND_IN_THREADS;
   return (permissions & needed) === needed;
+}
+
+/**
+ * "unset": no channel serves the slot (a DM or no post). "missing": deleted, unreadable or in
+ * another server. "cant-post": the bot lacks a permission the slot needs. "unknown": Discord
+ * could not answer and nothing was known before; shown without a badge.
+ */
+export type SlotHealth = "ok" | "unset" | "missing" | "cant-post" | "unknown";
+
+type ChannelInfo = {
+  guild_id?: string;
+  type: number;
+  permission_overwrites?: ChannelOverwrite[];
+};
+type GuildRole = { id: string; permissions: string };
+/** Text and announcement channels take posts and pins; private threads need a text channel. */
+const slotTypes = (slotId: SlotId) =>
+  SLOT_REGISTRY[slotId].needs === "thread" ? [0] : [0, 5];
+
+/** Whether a channel Discord returned can serve the slot in this server. */
+export const channelFits = (
+  channel: Pick<ChannelInfo, "guild_id" | "type"> | null | undefined,
+  guildId: string,
+  slotId: SlotId,
+) =>
+  !!channel &&
+  channel.guild_id === guildId &&
+  slotTypes(slotId).includes(channel.type);
+
+/**
+ * The one check of a channel chosen for a slot, wherever it is saved (web or Discord): it is in
+ * this server and is a kind of channel the slot can use. A refusal reads `SLOT_CHANNEL_REFUSED`.
+ * Whether the bot may post there is `slotHealth`'s Can't post, shown once it is saved.
+ */
+export async function validateSlotChannel(
+  token: string,
+  guildId: string,
+  slotId: SlotId,
+  channelId: string,
+): Promise<boolean> {
+  if (!/^\d{17,20}$/.test(channelId)) return false;
+  try {
+    const channel = await discordRequest<ChannelInfo>(
+      "GET",
+      `/channels/${channelId}`,
+      undefined,
+      token,
+    );
+    return channelFits(channel, guildId, slotId);
+  } catch (error) {
+    if (
+      error instanceof DiscordError &&
+      (error.status === 403 || error.status === 404)
+    )
+      return false;
+    throw error;
+  }
+}
+
+/**
+ * The one check of roles chosen for role slots: each is a role of this server that members can
+ * hold (not @everyone, not a bot's managed role). A refusal reads `SLOT_ROLE_REFUSED`.
+ */
+export async function validateSlotRole(
+  token: string,
+  guildId: string,
+  roleIds: readonly string[],
+): Promise<boolean> {
+  if (!roleIds.length) return true;
+  try {
+    const roles = await discordRequest<{ id: string; managed?: boolean }[]>(
+      "GET",
+      `/guilds/${guildId}/roles`,
+      undefined,
+      token,
+    );
+    return roleIds.every((id) =>
+      roles?.some((role) => role.id === id && id !== guildId && !role.managed),
+    );
+  } catch (error) {
+    if (
+      error instanceof DiscordError &&
+      (error.status === 403 || error.status === 404)
+    )
+      return false;
+    throw error;
+  }
+}
+
+/**
+ * The Discord reads behind `slotHealth`, shared by every slot of one render: the bot's member
+ * and the guild's roles once, and each channel once. A caller that already holds the guild's
+ * roles passes them in.
+ */
+export type HealthReads = {
+  roles?: GuildRole[];
+  guild?: Promise<[{ roles: string[] } | null, GuildRole[] | null]>;
+  channels: Map<string, Promise<ChannelInfo | null>>;
+};
+export const healthReads = (roles?: GuildRole[]): HealthReads => ({
+  roles,
+  channels: new Map(),
+});
+
+/**
+ * The one answer to whether a slot works, for the effective channel it resolves to; Settings,
+ * the Teams page and the Discord cards all ask here, passing one `healthReads` per render.
+ * A rate limit or an outage answers the last known state, or "unknown"; it never throws.
+ * Only the state is returned, never a channel's name.
+ */
+export async function slotHealth(
+  core: Core,
+  slotId: SlotId,
+  teamId?: string,
+  reads: HealthReads = healthReads(),
+): Promise<SlotHealth> {
+  const channelId = channelOf(resolveChannel(core, slotId, teamId));
+  if (!channelId) {
+    // A stored channel Discord refused to show the bot is not used, and reads as Can't post.
+    const stored = storedChannel(core, slotId, teamId);
+    return stored && stored in refusedChannels(core.storage)
+      ? "cant-post"
+      : "unset";
+  }
+  const env = core.env;
+  const guildId =
+    core.storage.kv.get<string>("guild-id") ?? core.league?.guildId;
+  if (!env || !guildId)
+    throw new Error("slotHealth needs the server and its bindings");
+  const known = `slot-health:${slotId}:${teamId ?? ""}`;
+  const botId = env.DISCORD_APPLICATION_ID;
+  const get = <T>(path: string) =>
+    discordRequest<T>("GET", path, undefined, env.DISCORD_BOT_TOKEN);
+  reads.guild ??= Promise.all([
+    get<{ roles: string[] }>(`/guilds/${guildId}/members/${botId}`),
+    reads.roles
+      ? Promise.resolve(reads.roles)
+      : get<GuildRole[]>(`/guilds/${guildId}/roles`),
+  ]);
+  let read = reads.channels.get(channelId);
+  if (!read) {
+    read = get<ChannelInfo>(`/channels/${channelId}`);
+    reads.channels.set(channelId, read);
+  }
+  let state: SlotHealth;
+  try {
+    const [[member, roles], channel] = await Promise.all([reads.guild, read]);
+    if (channel?.guild_id !== undefined && channel.guild_id !== guildId) {
+      forgetVerified(core.storage, channelId);
+      state = "missing";
+    } else {
+      const granted = channelPermissions(
+        guildId,
+        botId,
+        member?.roles ?? [],
+        roles ?? [],
+        channel?.permission_overwrites ?? [],
+      );
+      const needs = SLOT_REGISTRY[slotId].needs;
+      const allowed =
+        needs === "thread"
+          ? hasThreadPermissions
+          : needs === "pin"
+            ? hasPanelPermissions
+            : hasPostPermissions;
+      state = !canViewChannel(granted)
+        ? "missing"
+        : allowed(granted)
+          ? "ok"
+          : "cant-post";
+    }
+  } catch (error) {
+    if (
+      !(error instanceof DiscordError) ||
+      (error.status !== 403 && error.status !== 404)
+    )
+      return core.storage.kv.get<SlotHealth>(known) ?? "unknown";
+    state = error.status === 403 ? "cant-post" : "missing";
+  }
+  core.storage.kv.put(known, state);
+  return state;
 }

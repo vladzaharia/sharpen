@@ -58,6 +58,57 @@ export const MODULE_NAMES = {
   sharpening: "Sharpening",
   "stick-puck": "Stick and Puck",
 } as const;
+/** Channel slots: the label and what the slot receives (`src/core/module-registry.ts`, settings design 3.2). */
+export const SLOT_COPY = {
+  "core.announcements": {
+    label: "Announcements",
+    receives: "Posts without their own channel",
+  },
+  "sharpening.sessions": { label: "Sessions", receives: "Session posts" },
+  "sharpening.panel": { label: "Service panel", receives: "The booking panel" },
+  "team.channel": { label: "Team channel", receives: "Game cards and results" },
+  "team.games": {
+    label: "Game posts",
+    receives: "Cards for teams without a channel",
+  },
+  "team.captains": {
+    label: "Captains",
+    receives: "Captain alerts, a private thread per team",
+  },
+  "team.leagueAlerts": {
+    label: "League alerts",
+    receives: "Season and schedule problems",
+  },
+  "stick-puck.schedule": {
+    label: "Stick and Puck",
+    receives: "The weekly Stick and Puck post",
+  },
+} as const;
+/** Role slots: the label and what the role grants (settings design 3.2, second table). */
+export const ROLE_SLOT_COPY = {
+  "core.managers": { label: "Managers", grants: "Settings and teams" },
+  "sharpening.sharpeners": { label: "Sharpeners", grants: "Run sessions" },
+  "sharpening.organizers": { label: "Organizers", grants: "Schedule sessions" },
+  "sharpening.reserve": { label: "Can reserve", grants: "Book a slot" },
+  "sharpening.priority": { label: "Priority", grants: "Book early" },
+  "team.captains": { label: "Captains", grants: "Captain on their teams" },
+  "team.alternates": {
+    label: "Alternates",
+    grants: "Alternate on their teams",
+  },
+  "team.role": { label: "Team role", grants: "Team membership and card ping" },
+} as const;
+/** A slot's value that is not a channel id. */
+export const SLOT_CHANNEL_INVALID = "Choose a channel.";
+/** A slot's channel that is in another server, is not a text channel, or cannot be found. */
+export const SLOT_CHANNEL_REFUSED = "Choose a text channel in this server.";
+/** A slot's role that is not one of this server's roles members can hold. */
+export const SLOT_ROLE_REFUSED = "Choose a role in this server.";
+/** The badge of a slot that is set but not working; a working or unset slot gets none. */
+export const SLOT_BADGE = {
+  missing: "Missing",
+  "cant-post": "Can't post",
+} as const;
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
 /** Rulebook names, one per book (`src/team/rules/books/books.ts`). */
 export const RULEBOOK_NAMES: Record<BookId, string> = {

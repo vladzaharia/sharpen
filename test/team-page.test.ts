@@ -198,6 +198,7 @@ describe("team page links", () => {
       const open = view(sql).suggestions;
       expect(open.filter((s) => s.strong)).toHaveLength(3);
       const applied = acceptSuggestions(sql, manager, settings, "a", {
+        ownChannels: [chan(1)],
         items: [...open]
           .sort((a, b) => Number(b.teamId === blue) - Number(a.teamId === blue))
           .map((s) => ({

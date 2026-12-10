@@ -134,6 +134,9 @@ describe("calendar repeats", () => {
       requestId: crypto.randomUUID(),
       settings: { timeZone: "America/Toronto" },
     });
+    outbound.mockImplementation(async () =>
+      Response.json({ id: nextId(), guild_id: guildId, type: 0 }),
+    );
     const payload = {
       action: "schedule",
       requestId: crypto.randomUUID(),
@@ -206,6 +209,9 @@ describe("calendar repeats", () => {
     ).toHaveLength(0);
   });
   it("applies a changed booking role to the templates of recurring series", async () => {
+    outbound.mockImplementation(async () =>
+      Response.json({ id: nextId(), guild_id: guildId, type: 0 }),
+    );
     await workshop().mutate(admin, guildId, {
       action: "schedule",
       requestId: crypto.randomUUID(),

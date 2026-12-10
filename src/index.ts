@@ -24,7 +24,18 @@ import {
   validCsrf,
   validOrigin,
 } from "./auth";
-import { installUrl } from "./channel-permissions";
+import {
+  installUrl,
+  validateSlotChannel,
+  validateSlotRole,
+} from "./channel-permissions";
+import { SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
+import {
+  CHANNEL_SLOTS,
+  ROLE_SLOTS,
+  SLOT_REGISTRY,
+  type SlotId,
+} from "./core/module-registry";
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
@@ -589,35 +600,95 @@ async function route(
             : undefined,
         ),
       );
-    const destination =
+    // Every channel a slot is saved or posted to is checked in this server first. A settings save
+    // checks only what it changes: a stored value Discord no longer has never blocks it.
+    const stored: Record<string, unknown> =
+      payload.action === "settings" ? await workshop.storedSettings() : {};
+    const at = (root: unknown, path: string) =>
+      path
+        .split(".")
+        .reduce<unknown>(
+          (node, key) =>
+            node && typeof node === "object"
+              ? (node as Record<string, unknown>)[key]
+              : undefined,
+          root,
+        );
+    const destinations: [SlotId, unknown][] =
       payload.action === "settings"
-        ? (payload.settings as Record<string, unknown> | undefined)
-            ?.announcementChannelId
-        : payload.action === "schedule" ||
-            payload.action === "panel" ||
-            payload.action === "post-channel" ||
-            payload.action === "session-edit"
-          ? payload.channelId
-          : undefined;
-    if (destination) {
+        ? CHANNEL_SLOTS.flatMap((slot): [SlotId, unknown][] =>
+            "settings" in slot.stored &&
+            at(payload.settings, slot.stored.settings) !==
+              at(stored, slot.stored.settings)
+              ? [[slot.id, at(payload.settings, slot.stored.settings)]]
+              : [],
+          ).filter(([, id]) => typeof id === "string" && isSnowflake(id))
+        : payload.action === "panel" || payload.action === "post-channel"
+          ? [["sharpening.panel", payload.channelId]]
+          : payload.action === "schedule" || payload.action === "session-edit"
+            ? [["sharpening.sessions", payload.channelId]]
+            : [];
+    const verified: string[] = [];
+    for (const [slot, destination] of destinations) {
+      if (!destination) continue;
       if (!isSnowflake(destination))
         return Response.json(
           { error: "Choose a Discord channel." },
           { status: 400 },
         );
-      const channel = await discordRequest<{ guild_id?: string; type: number }>(
-        "GET",
-        `/channels/${destination}`,
-        undefined,
-        env.DISCORD_BOT_TOKEN,
-      );
-      if (channel?.guild_id !== guildId || ![0, 5].includes(channel.type))
+      if (
+        !(await validateSlotChannel(
+          env.DISCORD_BOT_TOKEN,
+          guildId,
+          slot,
+          destination,
+        ))
+      )
         return Response.json(
-          { error: "Choose a text channel in this server." },
+          {
+            error: SLOT_CHANNEL_REFUSED,
+            ...("settings" in SLOT_REGISTRY[slot].stored &&
+            payload.action === "settings"
+              ? { field: SLOT_REGISTRY[slot].stored.settings.split(".").pop() }
+              : {}),
+          },
+          { status: 400 },
+        );
+      verified.push(destination);
+    }
+    // Every role a role slot is saved with that it did not hold already is one of this server's roles.
+    const settingsPayload =
+      payload.action === "settings" &&
+      payload.settings &&
+      typeof payload.settings === "object"
+        ? (payload.settings as Record<string, unknown>)
+        : {};
+    for (const slot of ROLE_SLOTS) {
+      if (!("settings" in slot.stored)) continue;
+      const key = slot.stored.settings;
+      const held = [stored[key]].flat();
+      const added = [settingsPayload[key]]
+        .flat()
+        .filter(
+          (id): id is string =>
+            typeof id === "string" && id !== "" && !held.includes(id),
+        );
+      if (
+        !(await validateSlotRole(env.DISCORD_BOT_TOKEN, guildId, [
+          ...new Set(added),
+        ]))
+      )
+        return Response.json(
+          { error: SLOT_ROLE_REFUSED, field: key },
           { status: 400 },
         );
     }
-    const outcome = await workshop.submit(auth.actor, guildId, payload);
+    const outcome = await workshop.submit(
+      auth.actor,
+      guildId,
+      payload,
+      verified,
+    );
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);
   }

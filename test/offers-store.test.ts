@@ -659,7 +659,12 @@ describe("offer settings", () => {
         new Map(),
         previous,
       ).sharpening,
-    ).toEqual({ offerHoldDays: 14, offerExtra: 2, offerSweepHours: 24 });
+    ).toEqual({
+      offerHoldDays: 14,
+      offerExtra: 2,
+      offerSweepHours: 24,
+      panelChannelId: "",
+    });
     expect(() =>
       validateSettings(
         { ...DEFAULT_SETTINGS, sharpening: { offerExtra: 4 } },

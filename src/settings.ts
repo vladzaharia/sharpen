@@ -1,4 +1,5 @@
 import { OFFER_SETTING_LABELS } from "./copy";
+import { slotValue } from "./core/slots";
 import { InputError } from "./errors";
 import { isSnowflake } from "./protocol";
 import { leadDays } from "./recurrence";
@@ -16,6 +17,8 @@ export const DEFAULT_SETTINGS = {
   priorityRoleId: "",
   bookingRoleId: "",
   announcementChannelId: "",
+  /** The slot `core.announcements`: posts without their own channel. */
+  announcementsChannelId: "",
   slotMinutes: 5,
   maxSlots: 20,
   announcementDaysBefore: 3,
@@ -24,7 +27,13 @@ export const DEFAULT_SETTINGS = {
   cyclesPerBlade: 4,
   lowRingPercent: 20,
   team: DEFAULT_TEAM_SETTINGS,
-  sharpening: { offerHoldDays: 14, offerExtra: 0, offerSweepHours: 24 },
+  sharpening: {
+    offerHoldDays: 14,
+    offerExtra: 0,
+    offerSweepHours: 24,
+    /** The slot `sharpening.panel`. */
+    panelChannelId: "",
+  },
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 export type Actor = {
@@ -94,7 +103,6 @@ export function validateSettings(
     "alternateRoleId",
     "priorityRoleId",
     "bookingRoleId",
-    "announcementChannelId",
   ] as const) {
     const value = (input as Record<string, unknown>)[key] ?? "";
     if (typeof value !== "string" || (value !== "" && !isSnowflake(value)))
@@ -104,6 +112,16 @@ export function validateSettings(
       throw new InputError("Choose a role other than @everyone.", key);
     settings[key] = value;
   }
+  settings.announcementChannelId = slotValue(
+    "sharpening.sessions",
+    (input as Record<string, unknown>).announcementChannelId,
+  );
+  // A save from a screen without the Announcements slot keeps it.
+  settings.announcementsChannelId = slotValue(
+    "core.announcements",
+    (input as Record<string, unknown>).announcementsChannelId ??
+      previous?.announcementsChannelId,
+  );
   const managers = (input as Record<string, unknown>).managerRoleIds ?? [];
   if (
     !Array.isArray(managers) ||
@@ -185,6 +203,10 @@ export function validateSettings(
       throw new InputError(`${name}: choose ${min}–${max}.`, key);
     settings.sharpening[key] = value;
   }
+  settings.sharpening.panelChannelId = slotValue(
+    "sharpening.panel",
+    given.panelChannelId ?? stored.panelChannelId,
+  );
   settings.team = validateTeamSettings(
     (input as Record<string, unknown>).team,
     previous?.team,

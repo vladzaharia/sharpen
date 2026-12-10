@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { runMigrations } from "../src/core/migrations";
+import { recordVerified } from "../src/core/slots";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { dueWeeks, publishAt, pullWeeks } from "../src/stick-puck/schedule";
 import { STICK_PUCK_MIGRATIONS } from "../src/stick-puck/schema";
@@ -124,6 +125,7 @@ describe("settings", () => {
         "100000000000000004",
         5,
       );
+      recordVerified(storage, ["100000000000000009"]);
       return {
         settings: spSettings(storage.sql),
         channel: spChannel({ storage }),

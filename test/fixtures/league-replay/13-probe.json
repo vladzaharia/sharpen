@@ -4591,7 +4591,7 @@
     {
       "id": "league:failed:t1:1893942910",
       "kind": "league-alert",
-      "channel_id": "alerts",
+      "channel_id": "300000000000000001",
       "subject": "failed:t1",
       "active": 1,
       "publish_at": 1893945600000,

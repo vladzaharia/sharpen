@@ -1,3 +1,4 @@
+import { slotValue } from "../core/slots";
 import { InputError } from "../errors";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { validateQuietHours } from "./timing";
@@ -10,8 +11,12 @@ export const DEFAULT_TEAM_SETTINGS = {
   quietStart: "22:00",
   quietEnd: "08:00",
   fetchScope: "full" as FetchScope,
-  /** Where league alerts post; null: they don't post. */
-  alertsChannelId: null as string | null,
+  /** The slot `team.leagueAlerts`; "" (or a stored null): league alerts don't post. */
+  alertsChannelId: "",
+  /** The slot `team.captains`: the server-wide Captains channel; "": not set. */
+  captainsChannelId: "",
+  /** The slot `team.games`: cards for teams without a channel; "": not set. */
+  gamesChannelId: "",
   /** Start a found season by itself when every team carries over (design 8.3). */
   autoRollover: false,
 };
@@ -57,15 +62,16 @@ export function validateTeamSettings(
     DEFAULT_TEAM_SETTINGS.fetchScope;
   if (!FETCH_SCOPES.includes(scope as FetchScope))
     throw new InputError("Pick Off, Schedule or Full.", "fetchScope");
-  const channel =
-    given.alertsChannelId !== undefined
-      ? given.alertsChannelId
-      : (previous?.alertsChannelId ?? null);
-  if (
-    channel !== null &&
-    (typeof channel !== "string" || !/^\d{17,20}$/.test(channel))
-  )
-    throw new InputError("Choose a channel.", "alertsChannelId");
+  const slot = (
+    slotId: "team.leagueAlerts" | "team.captains" | "team.games",
+    key: "alertsChannelId" | "captainsChannelId" | "gamesChannelId",
+  ) =>
+    slotValue(slotId, given[key] !== undefined ? given[key] : previous?.[key]);
+  const channels = {
+    alertsChannelId: slot("team.leagueAlerts", "alertsChannelId"),
+    captainsChannelId: slot("team.captains", "captainsChannelId"),
+    gamesChannelId: slot("team.games", "gamesChannelId"),
+  };
   const auto = given.autoRollover ?? previous?.autoRollover ?? false;
   if (typeof auto !== "boolean")
     throw new InputError("Choose on or off.", "autoRollover");
@@ -73,7 +79,7 @@ export function validateTeamSettings(
     ...DEFAULT_TEAM_SETTINGS,
     ...quiet,
     fetchScope: scope as FetchScope,
-    alertsChannelId: channel,
+    ...channels,
     autoRollover: auto,
   };
 }

@@ -8,6 +8,7 @@ import {
   guildId,
   nextId,
   registeredHandle,
+  verifyPosted,
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
@@ -45,7 +46,7 @@ const grant = (perms: bigint) =>
     if (url.includes("/members/")) return Response.json({ roles: [] });
     if (url.endsWith("/roles"))
       return Response.json([{ id: guildId, permissions: String(perms) }]);
-    return Response.json({ permission_overwrites: [] });
+    return Response.json({ guild_id: guildId, permission_overwrites: [] });
   });
 const sendOnly = (1n << 10n) | (1n << 11n);
 const sql = <T>(query: string, ...values: unknown[]) =>
@@ -125,11 +126,16 @@ describe("operator flows", () => {
     ]);
   });
   it("schedules to the default channel when none is chosen", async () => {
-    await workshop().mutate(admin, guildId, {
-      requestId: crypto.randomUUID(),
-      action: "settings",
-      settings: { announcementChannelId: "100000000000000099" },
-    });
+    await workshop().mutate(
+      admin,
+      guildId,
+      {
+        requestId: crypto.randomUUID(),
+        action: "settings",
+        settings: { announcementChannelId: "100000000000000099" },
+      },
+      ["100000000000000099"],
+    );
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "schedule",
@@ -163,7 +169,7 @@ describe("operator flows", () => {
         if (url.includes("/members/")) return Response.json({ roles: [] });
         if (url.endsWith("/roles"))
           return Response.json([{ id: guildId, permissions: perms }]);
-        return Response.json({ permission_overwrites: [] });
+        return Response.json({ guild_id: guildId, permission_overwrites: [] });
       });
     reply(String(1n << 11n));
     expect(
@@ -265,6 +271,9 @@ describe("operator flows", () => {
     await sql(
       "UPDATE posts SET message_id='100000000000000555', active=0, last_error='Announcement was deleted.' WHERE id=?",
       session.id,
+    );
+    await runInDurableObject(workshop(), (_i, state) =>
+      verifyPosted(state.storage),
     );
     expect((await workshop().dashboard(admin)).sessions[0]).toMatchObject({
       messageId: null,

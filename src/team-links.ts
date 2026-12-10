@@ -349,14 +349,20 @@ export function recordChannelCheck(
     );
 }
 
-/** Accepts the named suggestions, each only if it is still open and its target is free. Returns how many were applied. */
+/**
+ * Accepts the named suggestions, each only if it is still open and its target is free. A channel
+ * is accepted only when the route just found it in this server (`payload.ownChannels`), and is
+ * added to `channels`. Returns how many were applied.
+ */
 export function acceptSuggestions(
   sql: Sql,
   access: Access,
   settings: Settings,
   actor: string,
   payload: Record<string, unknown>,
+  channels: string[] = [],
 ) {
+  const own = Array.isArray(payload.ownChannels) ? payload.ownChannels : [];
   requireManager(access);
   if (!tableExists(sql, "link_suggestions"))
     throw new InputError("There are no suggestions.");
@@ -386,9 +392,11 @@ export function acceptSuggestions(
       target,
     );
     if (taken && taken.id !== teamId) continue;
+    if (kind === "team-channel" && !own.includes(target)) continue;
     if (kind === "team-role" && rankRoleIds(settings).includes(target))
       throw new InputError("A rank role cannot be a team role.");
     confirm(sql, kind, teamId, target, actor);
+    if (kind === "team-channel") channels.push(target);
     applied++;
   }
   return applied;

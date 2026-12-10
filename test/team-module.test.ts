@@ -1,6 +1,7 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { moduleOn } from "../src/core/module-registry";
+import { recordVerified } from "../src/core/slots";
 import { type Actor, validateSettings } from "../src/settings";
 import { DM_HANDLERS, TEAM_ID } from "../src/team/discord";
 import type { LeagueFeed } from "../src/team/league/feed";
@@ -509,7 +510,7 @@ describe("No thread", () => {
           { id: guildId, permissions: String(permissions) },
         ]);
       if (target === `/channels/${channel}`)
-        return Response.json({ permission_overwrites: [] });
+        return Response.json({ guild_id: guildId, permission_overwrites: [] });
       if (method === "POST" && target === `/channels/${channel}/threads`)
         return Response.json({ id: thread });
       throw new Error(`Unexpected network request in test: ${target}`);
@@ -529,6 +530,7 @@ describe("No thread", () => {
         "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
         channel,
       );
+      recordVerified(state.storage, [channel]);
       state.storage.kv.put("ca-thread-state:t1", { note: "permission", at: 1 });
     });
     await workshop().mutate(admin, guildId, {

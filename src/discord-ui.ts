@@ -25,6 +25,7 @@ import {
   RANKS,
   timeZoneName,
 } from "./copy";
+import { sessionsChannel } from "./core/slots";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -269,7 +270,7 @@ export function settingsMessage(
       settings.bookingCloseMinutes || settings.cancellationCloseMinutes
         ? `Reservations close ${settings.bookingCloseMinutes ? `${settings.bookingCloseMinutes} min before` : "at the start"} · cancellations ${settings.cancellationCloseMinutes ? `${settings.cancellationCloseMinutes} min before` : "at the start"}`
         : "Reservations close at the start · cancellations close at the start",
-      `Posts ${counted(settings.announcementDaysBefore, "day")} before${settings.announcementChannelId ? ` in <#${settings.announcementChannelId}>` : ""}`,
+      `Posts ${counted(settings.announcementDaysBefore, "day")} before${sessionsChannel(settings) ? ` in <#${sessionsChannel(settings)}>` : ""}`,
       `${passesPerBlade(settings.cyclesPerBlade)} · ring low at ${settings.lowRingPercent}%`,
     ],
     [
