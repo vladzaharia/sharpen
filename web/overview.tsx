@@ -335,14 +335,13 @@ export function OverviewDay({
           <ul className="overview-todo">
             {todo.map((row) => (
               <li key={row.key}>
-                <span>{row.text}</span>
                 <Link
-                  className="button"
+                  className="overview-todo__row"
                   to={row.action.to}
                   params={row.action.params}
                   search={link(row.action.to, row.action.search)}
                 >
-                  {row.action.label}
+                  {row.text}
                 </Link>
               </li>
             ))}

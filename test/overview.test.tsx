@@ -161,7 +161,8 @@ describe("To do", () => {
     expect(rows.every((row) => row.action.to)).toBe(true);
     expect(out.match(/href="\/games\/g1"/g)).toHaveLength(2);
     expect(out.match(/href="\/games\/g2"/g)).toHaveLength(1);
-    expect(out.match(/Open game/g)).toHaveLength(3);
+    // Only the Today hero keeps the button; the rows are links.
+    expect(out.match(/Open game/g)).toHaveLength(1);
   });
 
   it("has no panel when nothing needs doing", () => {

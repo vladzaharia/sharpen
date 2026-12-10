@@ -4387,18 +4387,19 @@
     padding-block: 0.7rem;
     border-block-start: 1px solid var(--line);
   }
-  /* To do: the text, then the action in its own column on every row, at every width. */
+  /* To do: each row is one link to where it is resolved. */
   .overview-todo > li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: var(--space);
+    padding-block: 0;
   }
-  .overview-todo > li > .button {
-    grid-column: 2;
-    justify-self: end;
-    min-inline-size: 6.5rem;
-    white-space: nowrap;
+  .overview-todo__row {
+    display: block;
+    padding: 0.7rem 0.4rem;
+    border-radius: var(--radius-control);
+    color: inherit;
+    text-decoration: none;
+  }
+  .overview-todo__row:hover {
+    background: var(--raised);
   }
   .overview-list > li:first-child,
   .overview-todo > li:first-child {
