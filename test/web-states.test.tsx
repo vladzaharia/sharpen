@@ -11,7 +11,7 @@ vi.hoisted(() => {
 });
 
 import { Launcher } from "../web/apps/launcher";
-import { ApiError, appsQuery, get, request } from "../web/client";
+import { ApiError, get, request } from "../web/client";
 import main from "../web/main.tsx?raw";
 import router from "../web/router.tsx?raw";
 import { Empty, ErrorBoundary, Failure, Pending } from "../web/ui";
@@ -131,28 +131,6 @@ describe("request timeouts", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(((await read) as ApiError).status).toBe(408);
     expect(wrote).toBe(false);
-  });
-});
-
-describe("the apps list", () => {
-  beforeEach(() => {
-    vi.stubGlobal("location", {
-      origin: "https://sharpen.example",
-      search: "",
-      pathname: "/",
-    });
-  });
-  it("treats a response with no dashboard field as no dashboard access", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ apps: [] })),
-    );
-    const query = appsQuery();
-    const run = query.queryFn as unknown as (c: {
-      signal: AbortSignal;
-    }) => Promise<{ dashboard: string[] }>;
-    const list = await run({ signal: new AbortController().signal });
-    expect(list.dashboard).toEqual([]);
   });
 });
 

@@ -59,7 +59,7 @@ export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex"]);
 const OAUTH_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex", "auth"]);
 export const oauthHost = (role: HostRole) => OAUTH_HOSTS.has(role);
 
-/** Where a sign-in starts, by the host it was asked on: the apex stays on the apex, every other host starts on auth and auth sends the person back out through `next`. The auth redirect URI must be registered with Discord before `oauthStartHost` returns it. */
+/** Where a sign-in starts, by the host it was asked on: the apex stays on the apex, every other host starts on auth and auth sends the person back out through `next`. */
 export const OAUTH_START: Readonly<Record<HostRole, HostRole>> = {
   apex: "apex",
   auth: "auth",
@@ -74,8 +74,8 @@ export const OAUTH_START: Readonly<Record<HostRole, HostRole>> = {
 /** The table's answer for a host. */
 export const startHostFor = (role: HostRole): HostRole => OAUTH_START[role];
 
-/** The host a sign-in asked on `role` starts on. Only the apex redirect URI is registered with Discord today, so every host starts there; once the auth one is registered this returns `startHostFor(role)`. */
-export const oauthStartHost = (_role: HostRole): HostRole => "apex";
+/** The host a sign-in asked on `role` starts on. The apex keeps working for a sign-in that began there. */
+export const oauthStartHost = (role: HostRole): HostRole => startHostFor(role);
 
 /** The Domain of the session cookie, or undefined where the cookie stays host-only. */
 export function cookieDomain(hostname: string): string | undefined {
@@ -142,6 +142,12 @@ export function originOf(origin: string, role: HostRole): string {
   return url.origin;
 }
 
+/** The redirect URI for a sign-in that runs on `origin`: the apex callback when it started on the apex, else the auth one. The host comes from the fixed table, never from the request. */
+export function callbackUrl(origin: string): string {
+  const role = hostRole(new URL(origin).hostname) === "apex" ? "apex" : "auth";
+  return `${originOf(origin, role)}/auth/callback`;
+}
+
 /** The public address of an internal path, with its query and fragment kept. Single-host mode stays relative. A host that does not serve its own pages (not in `hosts`) leaves its paths on the apex. */
 export function publicUrl(
   full: string,
@@ -156,4 +162,23 @@ export function publicUrl(
   const root = HOST_ROOT[role];
   const local = root && path === root ? "/" : path;
   return `${originOf(origin, role)}${role === "gameday" && local !== "/" ? path.slice(root?.length ?? 0) : local}${rest}`;
+}
+
+/** Where a person signs in and comes back from: the auth host's page, or /signin where one origin serves everything. `next` is already a checked path; `server` is a validated guild id and signature, so the sign-in page keeps the server's brand. */
+export function authUrl(
+  origin: string,
+  next: string,
+  server?: { guild: string; sig?: string },
+): string {
+  const path =
+    hostMode(new URL(origin).hostname) === "single" ? "/signin" : "/";
+  const named = server
+    ? `&guild=${server.guild}${server.sig ? `&sig=${server.sig}` : ""}`
+    : "";
+  return `${originOf(origin, "auth")}${path}?next=${encodeURIComponent(next)}${named}`;
+}
+
+/** The address an app opens at, in one server when `guild` is given. Apps are served where `publicUrl` puts them; when an app moves to its own host, this is the one place that follows. */
+export function appUrl(route: string, origin: string, guild?: string): string {
+  return publicUrl(guild ? `${route}?guild=${guild}` : route, origin);
 }
