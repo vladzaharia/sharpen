@@ -616,7 +616,7 @@ describe("switching", () => {
       setModule("sharpening", false, other),
     ]);
     expect(results).toEqual(["", ""]);
-    expect(await modules()).toEqual({ enabledModules: ["team"] });
+    expect(await modules()).toEqual({ enabledModules: ["team", "stick-puck"] });
     const rows = await audit();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -816,13 +816,13 @@ describe("the web dashboard", () => {
   it("lists the enabled modules after every switch", async () => {
     const listed = async () =>
       (await workshop().dashboard(admin)).enabledModules;
-    expect(await listed()).toEqual(["team", "sharpening"]);
+    expect(await listed()).toEqual(["team", "sharpening", "stick-puck"]);
     expect(await setModule("sharpening", false)).toBe("");
-    expect(await listed()).toEqual(["team"]);
+    expect(await listed()).toEqual(["team", "stick-puck"]);
     expect(await setModule("team", false)).toBe("");
-    expect(await listed()).toEqual([]);
+    expect(await listed()).toEqual(["stick-puck"]);
     expect(await setModule("sharpening", true)).toBe("");
-    expect(await listed()).toEqual(["sharpening"]);
+    expect(await listed()).toEqual(["sharpening", "stick-puck"]);
   });
 });
 

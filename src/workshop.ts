@@ -399,7 +399,9 @@ function channelTarget(i: Interaction): unknown {
   return (
     i.data?.options?.find((option) => option.name === "channel")?.value ??
     /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1] ??
-    (i.data?.custom_id === "sharpen:settings-submit:announcements"
+    (/^sharpen:settings-submit:(announcements|stick-puck)$/.test(
+      i.data?.custom_id ?? "",
+    )
       ? modalValue(i, "channel")?.values?.[0]
       : undefined)
   );
@@ -824,6 +826,7 @@ export class Workshop extends DurableObject<Env> {
         fetch: String(this.env.LEAGUE_FETCH ?? "full"),
         feed: (provider) => this.env.LEAGUE_FEEDS.getByName(provider),
       },
+      rinks: { feed: (pack) => this.env.RINK_FEEDS.getByName(pack) },
     };
   }
   /** The League page (design 8.3): managers only; the feed's counts are read here, before the synchronous part. */

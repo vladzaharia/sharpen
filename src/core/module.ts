@@ -6,6 +6,8 @@ import type {
   MessageRows,
 } from "../protocol";
 import type { Actor } from "../settings";
+import { stickPuckModule } from "../stick-puck/module";
+import type { RinkPort } from "../stick-puck/types";
 import type { FeedStatus } from "../team/league/feed";
 import type { LeaguePort } from "../team/league/jobs";
 import type { FeedResponse } from "../team/league/provider";
@@ -49,6 +51,8 @@ export interface Core {
   syncStatus?: FeedStatus | null;
   /** The Worker's bindings, for work that reaches Discord (the league logo emoji). */
   env?: Env;
+  /** `RinkFeed`, for the Stick and Puck tick. */
+  rinks?: RinkPort;
 }
 
 export interface PostKind {
@@ -66,7 +70,7 @@ export interface PostKind {
 
 /** The contract grows per package (design 2.3, 13.4): T02b adds wake, tick, mentions and repost, T06 owns and route, T27 league; profileSection and apps arrive with their packages, each added to the broken stub in test/team-stub.ts. */
 export interface Module {
-  id: "sharpening" | "team";
+  id: "sharpening" | "team" | "stick-puck";
   /** Run after the core list, isolated per module. */
   migrations: Migration[];
   enabled(core: Core): boolean;
@@ -95,7 +99,7 @@ export interface Module {
 }
 
 /** Modules besides sharpening. */
-export const MODULES: Module[] = [teamModule];
+export const MODULES: Module[] = [teamModule, stickPuckModule];
 
 export function postKinds(modules: Module[]): Map<string, PostKind> {
   const kinds = new Map<string, PostKind>();

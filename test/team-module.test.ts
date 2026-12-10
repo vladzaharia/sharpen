@@ -268,10 +268,11 @@ describe("team module switch", () => {
     expect((await workshop().dashboard(admin)).enabledModules).toEqual([
       "team",
       "sharpening",
+      "stick-puck",
     ]);
     expect(await setTeams(false)).toBe("");
     const dashboard = await workshop().dashboard(admin);
-    expect(dashboard.enabledModules).toEqual(["sharpening"]);
+    expect(dashboard.enabledModules).toEqual(["sharpening", "stick-puck"]);
     expect(dashboard).not.toHaveProperty("modules");
   });
 

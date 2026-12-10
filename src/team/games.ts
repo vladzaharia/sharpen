@@ -2,6 +2,7 @@ import type { Access } from "../core/access";
 import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
+import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetUnsent, queueCancelled, queueMoved } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { cardOpensAt } from "./posts";
@@ -213,6 +214,7 @@ export function onChanged(
 ) {
   const game = one(sql, gameId);
   if (!game) return;
+  recountGame(sql, gameId, now);
   const told = game.starts_at > now && seasonStarted(sql, game);
   const live = game.status === "scheduled";
   const restored = CALLED_OFF.includes(before.status) && live;
@@ -580,6 +582,7 @@ const GAME_DEPENDENTS = [
   "ca_alerts",
   "attendance",
   "game_awards",
+  "suspension_games",
 ];
 const tableExists = (sql: Sql, name: string) =>
   sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", name).toArray()
@@ -616,7 +619,10 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
       sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
   sql.exec("DELETE FROM games WHERE id = ?", id);
-  withdrawGameOffers(sql, id, Math.floor(Date.now() / 1000));
+  const now = Math.floor(Date.now() / 1000);
+  withdrawGameOffers(sql, id, now);
+  if (tableExists(sql, "suspensions"))
+    recountTeamPeople(sql, game.team_id, now);
 }
 
 /**
@@ -657,8 +663,9 @@ export function removeTeamGames(sql: Sql, teamId: string) {
     teamId,
   );
   sql.exec("DELETE FROM games WHERE team_id = ?", teamId);
-  for (const id of ids)
-    withdrawGameOffers(sql, id, Math.floor(Date.now() / 1000));
+  const now = Math.floor(Date.now() / 1000);
+  for (const id of ids) withdrawGameOffers(sql, id, now);
+  if (tableExists(sql, "suspensions")) recountTeamPeople(sql, teamId, now);
   sql.exec("DELETE FROM team_game_settings WHERE team_id = ?", teamId);
 }
 

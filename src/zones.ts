@@ -16,3 +16,19 @@ export function timeZoneName(value: unknown) {
   }
   throw new InputError("Unknown time zone.");
 }
+
+/** A zone as people say it: "Pacific time", from its generic name, or its short name when the runtime has no generic one. */
+export function zoneLabel(timeZone: string, at = Date.now()): string {
+  const name = (style: "longGeneric" | "short") =>
+    new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: style })
+      .formatToParts(at)
+      .find((part) => part.type === "timeZoneName")?.value;
+  const generic = name("longGeneric");
+  if (generic && /^[A-Za-z]+( [A-Za-z]+)* Time$/.test(generic))
+    return generic.replace(/ Time$/, " time");
+  return name("short") ?? timeZone;
+}
+
+/** The zone without the word "time", for a label that already says time: "Pacific", "Eastern". */
+export const zoneName = (timeZone: string, at = Date.now()): string =>
+  zoneLabel(timeZone, at).replace(/ time$/, "");

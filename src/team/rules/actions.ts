@@ -1,5 +1,6 @@
 import type { Access } from "../../core/access";
 import { InputError } from "../../errors";
+import { recountAll } from "../discipline";
 import {
   getSet,
   parseSeason,
@@ -83,7 +84,9 @@ export function applyRuleAction(
   if (action === "season-rules") {
     if (!access.manager)
       throw new InputError("Only a manager can choose a season's rules.");
-    return seasonRules(sql, actorId, payload, now);
+    const result = seasonRules(sql, actorId, payload, now);
+    recountAll(sql, Math.floor(now / 1000));
+    return result;
   }
   if (!access.administrator)
     throw new InputError("Only an administrator can change the rules.");
@@ -199,6 +202,8 @@ export function applyRuleAction(
       actorId,
       now,
     );
+    // What a forfeit counts as changes what every suspended player has served (design 18.6).
+    if (key === "served_on_forfeit") recountAll(sql, Math.floor(now / 1000));
     return {};
   }
   if (action === "rule-set-copy") {
@@ -259,6 +264,7 @@ export function applyRuleAction(
       set.id,
     );
     audit(sql, `rule-set:${set.id}`, set.state, "published", actorId, now);
+    recountAll(sql, Math.floor(now / 1000));
     return { setId: set.id };
   }
   throw new InputError("Choose a rule action.");
