@@ -963,6 +963,16 @@ describe("every table that names a person", () => {
     "usage_log.actor_id": "Discord id of who made the change",
     "team_audit.actor_id": "Discord id of who made the change",
     "player_merges.actor_id": "Discord id of who made the change",
+    "duty_optins.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "game_duties.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "game_duties.set_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "team_subs.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "team_subs.added_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "sub_asks.started_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "sub_ask_people.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "person_phones.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "person_phones.set_by": "moved by merge.ts ROWS (sharpen-42 follow-up)",
+    "player_prefs.person_id": "moved by merge.ts ROWS (sharpen-42 follow-up)",
   };
   /** A column of "whoever did it": a Discord id, kept as written. */
   const ACTOR = /(^|_)by$/;

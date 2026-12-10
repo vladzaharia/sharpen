@@ -30,7 +30,7 @@ import {
 } from "../src/stick-puck/types";
 import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
-import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
+import { arenaWeek, dropInWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const PAST = "2026-12-07";
@@ -65,15 +65,13 @@ const fixtureSessions = (skip: string[] = []) =>
   RINKS.filter((id) => !skip.includes(id)).flatMap(
     (id) => arenaWeek(id, 0).sessions,
   );
-const rinks = {
-  feed: () => ({
-    week: async (from: string) => {
-      feed.asked.push(from);
-      if (feed.fail) throw new Error("feed unreachable");
-      return feed.weeks.get(from) ?? snapshotOf(from, [], "empty");
-    },
-  }),
-};
+const rinks = fakeRinks({
+  week: async (from: string) => {
+    feed.asked.push(from);
+    if (feed.fail) throw new Error("feed unreachable");
+    return feed.weeks.get(from) ?? snapshotOf(from, [], "empty");
+  },
+});
 
 let restore = () => {};
 beforeAll(() => {
@@ -656,14 +654,12 @@ describe("a week the feed cannot give", () => {
     expectLogs("module_tick_failed");
     // The second week's answer never comes: the tick dies before anything is written.
     feed.weeks.set(WEEK, snapshotOf(WEEK, fixtureSessions(), "old"));
-    const failing = {
-      feed: () => ({
-        week: async (from: string) => {
-          if (from === WEEK) throw new Error("restart");
-          return snapshotOf(from, [], "p1");
-        },
-      }),
-    };
+    const failing = fakeRinks({
+      week: async (from: string) => {
+        if (from === WEEK) throw new Error("restart");
+        return snapshotOf(from, [], "p1");
+      },
+    });
     await runInDurableObject(workshop(), (_instance, state) =>
       stickPuckTick({ storage: state.storage, rinks: failing }),
     );

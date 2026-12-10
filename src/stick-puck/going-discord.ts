@@ -1,5 +1,4 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
-import { Temporal } from "@js-temporal/polyfill";
 import {
   ARENA_SITE,
   CHOOSE_DAY,
@@ -7,9 +6,7 @@ import {
   counted,
   GOING_EXPIRED,
   GOING_GONE,
-  GOING_NO_SESSIONS,
   GOING_STARTED,
-  GOING_WEEK_ENDED,
   goingTo,
   KIND_NAMES,
   NOT_GOING,
@@ -23,12 +20,12 @@ import { privateMessage, privateReply, richMessage } from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
 import type { Interaction, Message, MessageRows } from "../protocol";
 import { refusalRows } from "../team/dm";
-import { arenaOptions, type SessionOption, setPicks } from "./going";
+import { arenaOptions, goingGate, type SessionOption, setPicks } from "./going";
 import { PACKS } from "./packs";
 import { arenaWeekOf } from "./posts";
-import { type ArenaWeek, dayLabel, loaded } from "./render";
-import { kindChannel, spSettings } from "./settings";
-import { localDate, weekBounds } from "./time";
+import { type ArenaWeek, dayLabel } from "./render";
+import { spSettings } from "./settings";
+import { localDate } from "./time";
 import { type SessionKind, sessionKey } from "./types";
 
 /** Discord's most options in one select. */
@@ -172,44 +169,20 @@ export function refuse(
     : privateMessage(message);
 }
 
-const isMonday = (date: string) => {
-  try {
-    return (
-      Temporal.PlainDate.from(date, { overflow: "reject" }).dayOfWeek === 1
-    );
-  } catch {
-    return false;
-  }
-};
-
 /** Answers a going control: the button opens the picker, the selects update it in place. */
 export function routeGoing(core: Core, i: Interaction, userId: string): object {
   const custom = i.data?.custom_id ?? "";
   const match = ID.exec(custom);
   const now = Date.now();
-  const area = spSettings(core.storage.sql).area;
-  const pack = area ? PACKS[area] : undefined;
   const [, action, monday = "", rinkId = "", date] = match ?? [];
-  const known = pack?.rinks.some((r) => r.id === rinkId);
   const kind: SessionKind = action?.startsWith("dropin")
     ? "drop-in"
     : "stick-puck";
   const opens = action === "going" || action === "dropin";
-  if (
-    !match ||
-    !pack ||
-    !known ||
-    !isMonday(monday) ||
-    !kindChannel(core, kind)
-  )
-    return refuse(i, GOING_EXPIRED, known ? rinkId : undefined, kind);
-  if (now >= weekBounds(monday, pack.timeZone).end * 1000)
-    return refuse(i, GOING_WEEK_ENDED, rinkId, kind);
-  const week = arenaWeekOf(core, pack.id, monday, rinkId, now, kind);
-  if (!week || !loaded(week))
-    return refuse(i, SCHEDULE_NOT_AVAILABLE, rinkId, kind);
-  const options = arenaOptions(week, now);
-  if (!options.length) return refuse(i, GOING_NO_SESSIONS, rinkId, kind);
+  if (!match) return refuse(i, GOING_EXPIRED, undefined, kind);
+  const gate = goingGate(core, monday, rinkId, kind, now);
+  if ("refusal" in gate) return refuse(i, gate.refusal, gate.rinkId, kind);
+  const { week, options } = gate;
   const open = (day?: string, notice?: string) =>
     goingMessage(core, monday, rinkId, userId, now, day, notice, kind);
   if (opens) return privateMessage(open());

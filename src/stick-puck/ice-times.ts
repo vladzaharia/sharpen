@@ -23,6 +23,7 @@ export type IceTimesQuery = {
   to: string;
   kinds?: SessionKind[]; // default both
   rinkIds?: string[]; // default every rink of the area; unknown ids ignored
+  mine?: boolean; // only the sessions the member picked; arenas with none are omitted
   userId: string;
 };
 /** What a member may do now, from `arenaOptions`, the Discord picker's function:
@@ -225,5 +226,13 @@ export function iceTimes(
         sessions,
       };
     });
-  return { area, timeZone: zone, arenas };
+  return {
+    area,
+    timeZone: zone,
+    arenas: query.mine
+      ? arenas
+          .map((a) => ({ ...a, sessions: a.sessions.filter((s) => s.mine) }))
+          .filter((a) => a.sessions.length)
+      : arenas,
+  };
 }

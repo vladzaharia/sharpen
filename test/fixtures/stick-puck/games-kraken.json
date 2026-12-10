@@ -1,0 +1,756 @@
+{
+ "data": [
+  {
+   "type": "events",
+   "id": "401563",
+   "attributes": {
+    "repeat_id": 401559,
+    "resource_id": 2,
+    "resource_area_id": 0,
+    "desc": "",
+    "event_type_id": "g",
+    "sub_type": "regular",
+    "start": "2026-12-09T20:55:00",
+    "start_gmt": "2026-12-10T04:55:00",
+    "end": "2026-12-09T22:10:00",
+    "end_gmt": "2026-12-10T06:10:00",
+    "customer_id": 0,
+    "hteam_id": 13465,
+    "vteam_id": 13727,
+    "league_id": 3221,
+    "home_score": null,
+    "visiting_score": null,
+    "publish": true,
+    "outcome": "",
+    "register_capacity": 0,
+    "create_u": "nhamm",
+    "created_user_type": "SIT_Employee",
+    "create_d": "2026-11-03T13:21:36",
+    "mod_u": "jandrews",
+    "last_modified_user_type": "SIT_Employee",
+    "mod_d": "2026-12-09T11:27:56",
+    "is_overtime": false,
+    "booking_id": null,
+    "notice": null,
+    "last_resource_id": null,
+    "parent_event_id": null,
+    "has_gender_locker_rooms": 0,
+    "locker_room_type": null,
+    "includes_setup_time": false,
+    "includes_takedown_time": false,
+    "start_date": "2026-12-09T00:00:00",
+    "event_start_time": "20:55:00"
+   },
+   "relationships": {
+    "homeTeam": {
+     "data": {
+      "type": "teams",
+      "id": "13465"
+     }
+    },
+    "visitingTeam": {
+     "data": {
+      "type": "teams",
+      "id": "13727"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "leagues",
+      "id": "3221"
+     }
+    },
+    "lockers": {
+     "data": [
+      {
+       "type": "events",
+       "id": "407109"
+      },
+      {
+       "type": "events",
+       "id": "407110"
+      }
+     ]
+    },
+    "resource": {
+     "data": {
+      "type": "resources",
+      "id": "2"
+     }
+    }
+   },
+   "meta": null
+  },
+  {
+   "type": "events",
+   "id": "401870",
+   "attributes": {
+    "repeat_id": 401867,
+    "resource_id": 1,
+    "resource_area_id": 0,
+    "desc": "",
+    "event_type_id": "g",
+    "sub_type": "regular",
+    "start": "2026-12-09T21:15:00",
+    "start_gmt": "2026-12-10T05:15:00",
+    "end": "2026-12-09T22:30:00",
+    "end_gmt": "2026-12-10T06:30:00",
+    "customer_id": 0,
+    "hteam_id": 13716,
+    "vteam_id": 13950,
+    "league_id": 3218,
+    "home_score": null,
+    "visiting_score": null,
+    "publish": true,
+    "outcome": "",
+    "register_capacity": 0,
+    "create_u": "nhamm",
+    "created_user_type": "SIT_Employee",
+    "create_d": "2026-11-04T17:12:23",
+    "mod_u": "jandrews",
+    "last_modified_user_type": "SIT_Employee",
+    "mod_d": "2026-12-09T11:28:04",
+    "is_overtime": false,
+    "booking_id": null,
+    "notice": null,
+    "last_resource_id": null,
+    "parent_event_id": null,
+    "has_gender_locker_rooms": 0,
+    "locker_room_type": null,
+    "includes_setup_time": false,
+    "includes_takedown_time": false,
+    "start_date": "2026-12-09T00:00:00",
+    "event_start_time": "21:15:00"
+   },
+   "relationships": {
+    "homeTeam": {
+     "data": {
+      "type": "teams",
+      "id": "13716"
+     }
+    },
+    "visitingTeam": {
+     "data": {
+      "type": "teams",
+      "id": "13950"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "leagues",
+      "id": "3218"
+     }
+    },
+    "lockers": {
+     "data": [
+      {
+       "type": "events",
+       "id": "407111"
+      },
+      {
+       "type": "events",
+       "id": "407112"
+      }
+     ]
+    },
+    "resource": {
+     "data": {
+      "type": "resources",
+      "id": "1"
+     }
+    }
+   },
+   "meta": null
+  }
+ ],
+ "included": [
+  {
+   "type": "events",
+   "id": "407109",
+   "attributes": {
+    "repeat_id": null,
+    "resource_id": 43,
+    "resource_area_id": 0,
+    "desc": "",
+    "event_type_id": "L",
+    "sub_type": "regular",
+    "start": "2026-12-09T20:55:00",
+    "start_gmt": "2026-12-10T04:55:00",
+    "end": "2026-12-09T22:10:00",
+    "end_gmt": "2026-12-10T06:10:00",
+    "customer_id": 0,
+    "hteam_id": 13465,
+    "vteam_id": null,
+    "league_id": null,
+    "home_score": null,
+    "visiting_score": null,
+    "publish": true,
+    "outcome": "",
+    "register_capacity": 0,
+    "create_u": "jandrews",
+    "created_user_type": "SIT_Employee",
+    "create_d": "2026-12-09T11:27:56",
+    "mod_u": "jandrews",
+    "last_modified_user_type": "SIT_Employee",
+    "mod_d": "2026-12-09T11:27:56",
+    "is_overtime": false,
+    "booking_id": null,
+    "notice": null,
+    "last_resource_id": null,
+    "parent_event_id": 401563,
+    "has_gender_locker_rooms": 0,
+    "locker_room_type": "h",
+    "includes_setup_time": false,
+    "includes_takedown_time": false,
+    "start_date": "2026-12-09T00:00:00",
+    "event_start_time": "20:55:00"
+   },
+   "relationships": {
+    "resource": {
+     "data": {
+      "type": "resources",
+      "id": "43"
+     }
+    }
+   },
+   "meta": null
+  },
+  {
+   "type": "events",
+   "id": "407110",
+   "attributes": {
+    "repeat_id": null,
+    "resource_id": 20,
+    "resource_area_id": 0,
+    "desc": "",
+    "event_type_id": "L",
+    "sub_type": "regular",
+    "start": "2026-12-09T20:55:00",
+    "start_gmt": "2026-12-10T04:55:00",
+    "end": "2026-12-09T22:10:00",
+    "end_gmt": "2026-12-10T06:10:00",
+    "customer_id": 0,
+    "hteam_id": null,
+    "vteam_id": 13727,
+    "league_id": null,
+    "home_score": null,
+    "visiting_score": null,
+    "publish": true,
+    "outcome": "",
+    "register_capacity": 0,
+    "create_u": "jandrews",
+    "created_user_type": "SIT_Employee",
+    "create_d": "2026-12-09T11:27:56",
+    "mod_u": "jandrews",
+    "last_modified_user_type": "SIT_Employee",
+    "mod_d": "2026-12-09T11:27:56",
+    "is_overtime": false,
+    "booking_id": null,
+    "notice": null,
+    "last_resource_id": null,
+    "parent_event_id": 401563,
+    "has_gender_locker_rooms": 0,
+    "locker_room_type": "a",
+    "includes_setup_time": false,
+    "includes_takedown_time": false,
+    "start_date": "2026-12-09T00:00:00",
+    "event_start_time": "20:55:00"
+   },
+   "relationships": {
+    "resource": {
+     "data": {
+      "type": "resources",
+      "id": "20"
+     }
+    }
+   },
+   "meta": null
+  },
+  {
+   "type": "events",
+   "id": "407111",
+   "attributes": {
+    "repeat_id": null,
+    "resource_id": 17,
+    "resource_area_id": 0,
+    "desc": "",
+    "event_type_id": "L",
+    "sub_type": "regular",
+    "start": "2026-12-09T21:15:00",
+    "start_gmt": "2026-12-10T05:15:00",
+    "end": "2026-12-09T22:30:00",
+    "end_gmt": "2026-12-10T06:30:00",
+    "customer_id": 0,
+    "hteam_id": 13716,
+    "vteam_id": null,
+    "league_id": null,
+    "home_score": null,
+    "visiting_score": null,
+    "publish": true,
+    "outcome": "",
+    "register_capacity": 0,
+    "create_u": "jandrews",
+    "created_user_type": "SIT_Employee",
+    "create_d": "2026-12-09T11:28:04",
+    "mod_u": "jandrews",
+    "last_modified_user_type": "SIT_Employee",
+    "mod_d": "2026-12-09T11:28:04",
+    "is_overtime": false,
+    "booking_id": null,
+    "notice": null,
+    "last_resource_id": null,
+    "parent_event_id": 401870,
+    "has_gender_locker_rooms": 0,
+    "locker_room_type": "h",
+    "includes_setup_time": false,
+    "includes_takedown_time": false,
+    "start_date": "2026-12-09T00:00:00",
+    "event_start_time": "21:15:00"
+   },
+   "relationships": {
+    "resource": {
+     "data": {
+      "type": "resources",
+      "id": "17"
+     }
+    }
+   },
+   "meta": null
+  },
+  {
+   "type": "events",
+   "id": "407112",
+   "attributes": {
+    "repeat_id": null,
+    "resource_id": 42,
+    "resource_area_id": 0,
+    "desc": "",
+    "event_type_id": "L",
+    "sub_type": "regular",
+    "start": "2026-12-09T21:15:00",
+    "start_gmt": "2026-12-10T05:15:00",
+    "end": "2026-12-09T22:30:00",
+    "end_gmt": "2026-12-10T06:30:00",
+    "customer_id": 0,
+    "hteam_id": null,
+    "vteam_id": 13950,
+    "league_id": null,
+    "home_score": null,
+    "visiting_score": null,
+    "publish": true,
+    "outcome": "",
+    "register_capacity": 0,
+    "create_u": "jandrews",
+    "created_user_type": "SIT_Employee",
+    "create_d": "2026-12-09T11:28:04",
+    "mod_u": "jandrews",
+    "last_modified_user_type": "SIT_Employee",
+    "mod_d": "2026-12-09T11:28:04",
+    "is_overtime": false,
+    "booking_id": null,
+    "notice": null,
+    "last_resource_id": null,
+    "parent_event_id": 401870,
+    "has_gender_locker_rooms": 0,
+    "locker_room_type": "a",
+    "includes_setup_time": false,
+    "includes_takedown_time": false,
+    "start_date": "2026-12-09T00:00:00",
+    "event_start_time": "21:15:00"
+   },
+   "relationships": {
+    "resource": {
+     "data": {
+      "type": "resources",
+      "id": "42"
+     }
+    }
+   },
+   "meta": null
+  },
+  {
+   "type": "leagues",
+   "id": "3218",
+   "attributes": {
+    "sex": "c",
+    "season_id": 778,
+    "skill_level_id": 1,
+    "facility_id": 1,
+    "age_range_id": 25,
+    "start_date": "2026-09-20T00:00:00",
+    "min_birthdate": "1927-07-20T00:00:00",
+    "max_birthdate": "2008-07-20T00:00:00",
+    "sport_id": 20,
+    "name": "Division 3A",
+    "registration_prod_id": null,
+    "standings_type": 0,
+    "registration_closed": false,
+    "hide_private_teams": true,
+    "event_selection": false,
+    "event_selection_weekly": false,
+    "prorating": false,
+    "max_teams": 6,
+    "program_id": null,
+    "rosters_lock_date": null,
+    "rosters_lock_date_gmt": null,
+    "display_standings": 0,
+    "is_flat_fee": 0,
+    "max_free_trials": null,
+    "days_of_week": null,
+    "sportsninja_schedule_id": null,
+    "default_registration_option": "Player",
+    "is_makeups_enabled": false,
+    "member_app_cost_display_mode": "total_price_only",
+    "min_age": 18,
+    "min_age_months": 2,
+    "max_age": 99,
+    "max_age_months": 2,
+    "best_image_url": "https://dash-files.s3.us-west-2.amazonaws.com/public/kraken/62ddd15d-26c1-455a-96d0-7e39cbb32ab0.png",
+    "best_max_free_trials": null,
+    "best_free_trial_cutoff": null,
+    "best_free_trial_days_before": null,
+    "best_free_trial_hours_before": null,
+    "best_free_trial_customer_limit": null,
+    "best_is_makeups_enabled": false,
+    "best_makeups_max_per_event": null,
+    "best_makeups_above_roster_limit": null,
+    "best_makeups_signup_start_hours_before": null,
+    "best_makeups_signup_end_hours_before": null
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "leagues",
+   "id": "3221",
+   "attributes": {
+    "sex": "c",
+    "season_id": 778,
+    "skill_level_id": 2,
+    "facility_id": 1,
+    "age_range_id": 25,
+    "start_date": "2026-09-20T00:00:00",
+    "min_birthdate": "1927-07-20T00:00:00",
+    "max_birthdate": "2008-07-20T00:00:00",
+    "sport_id": 20,
+    "name": "Division 4B",
+    "registration_prod_id": null,
+    "standings_type": 0,
+    "registration_closed": false,
+    "hide_private_teams": true,
+    "event_selection": false,
+    "event_selection_weekly": false,
+    "prorating": false,
+    "max_teams": 6,
+    "program_id": null,
+    "rosters_lock_date": null,
+    "rosters_lock_date_gmt": null,
+    "display_standings": 0,
+    "is_flat_fee": 0,
+    "max_free_trials": null,
+    "days_of_week": null,
+    "sportsninja_schedule_id": null,
+    "default_registration_option": "Player",
+    "is_makeups_enabled": false,
+    "member_app_cost_display_mode": "total_price_only",
+    "min_age": 18,
+    "min_age_months": 2,
+    "max_age": 99,
+    "max_age_months": 2,
+    "best_image_url": "https://dash-files.s3.us-west-2.amazonaws.com/public/kraken/62ddd15d-26c1-455a-96d0-7e39cbb32ab0.png",
+    "best_max_free_trials": null,
+    "best_free_trial_cutoff": null,
+    "best_free_trial_days_before": null,
+    "best_free_trial_hours_before": null,
+    "best_free_trial_customer_limit": null,
+    "best_is_makeups_enabled": false,
+    "best_makeups_max_per_event": null,
+    "best_makeups_above_roster_limit": null,
+    "best_makeups_signup_start_hours_before": null,
+    "best_makeups_signup_end_hours_before": null
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "resources",
+   "id": "1",
+   "attributes": {
+    "name": "Starbucks Rink 1",
+    "desc": "",
+    "facility_id": 1,
+    "type_id": 2,
+    "lat": 47.706104,
+    "lng": -122.325123,
+    "booking_option_id": 4,
+    "terms_and_conditions_id": null,
+    "has_agreed_terms_and_conditions": null
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "resources",
+   "id": "17",
+   "attributes": {
+    "name": "LR7",
+    "desc": "Locker Room 7",
+    "facility_id": 1,
+    "type_id": 1,
+    "lat": 47.706104,
+    "lng": -122.325123,
+    "booking_option_id": null,
+    "terms_and_conditions_id": null,
+    "has_agreed_terms_and_conditions": null
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "resources",
+   "id": "2",
+   "attributes": {
+    "name": "Smartsheet Rink 2",
+    "desc": "",
+    "facility_id": 1,
+    "type_id": 2,
+    "lat": 47.706104,
+    "lng": -122.325123,
+    "booking_option_id": 3,
+    "terms_and_conditions_id": null,
+    "has_agreed_terms_and_conditions": null
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "resources",
+   "id": "20",
+   "attributes": {
+    "name": "LR5",
+    "desc": "Locker Room 5",
+    "facility_id": 1,
+    "type_id": 1,
+    "lat": 47.706104,
+    "lng": -122.325123,
+    "booking_option_id": null,
+    "terms_and_conditions_id": null,
+    "has_agreed_terms_and_conditions": null
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "resources",
+   "id": "42",
+   "attributes": {
+    "name": "LR17",
+    "desc": "Locker Room 17",
+    "facility_id": 1,
+    "type_id": 1,
+    "lat": null,
+    "lng": null,
+    "booking_option_id": null,
+    "terms_and_conditions_id": null,
+    "has_agreed_terms_and_conditions": null
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "resources",
+   "id": "43",
+   "attributes": {
+    "name": "LR18",
+    "desc": "Locker Room 18",
+    "facility_id": 1,
+    "type_id": 1,
+    "lat": null,
+    "lng": null,
+    "booking_option_id": null,
+    "terms_and_conditions_id": null,
+    "has_agreed_terms_and_conditions": null
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "teams",
+   "id": "13465",
+   "attributes": {
+    "name": "Skeletons Hockey Club",
+    "facility_id": 1,
+    "league_id": 3221,
+    "season_id": 778,
+    "product_id": 40,
+    "is_flat_fee": 0,
+    "sex": "c",
+    "num_games": 25,
+    "start_date": "2026-09-20T00:00:00",
+    "days_of_week": [],
+    "team_type": "t",
+    "min_roster_size": null,
+    "max_roster_size": 26,
+    "is_private": true,
+    "event_length": null,
+    "color": "#FFFFFF",
+    "status": "active",
+    "max_free_trials": null,
+    "is_makeups_enabled": 0,
+    "best_image_url": "https://dash-general.s3.amazonaws.com/kraken/c4574fe9-d0d7-4785-9471-659ef18e37b3.jpeg",
+    "has_free_trials": false,
+    "best_free_trial_cutoff": null,
+    "best_free_trial_days_before": null,
+    "best_free_trial_hours_before": null,
+    "is_registration_open": true,
+    "best_makeups_max_per_event": null,
+    "best_makeups_above_roster_limit": null,
+    "best_makeups_signup_start_hours_before": null,
+    "best_makeups_signup_end_hours_before": null,
+    "best_free_trial_customer_limit": null,
+    "best_is_makeups_enabled": false,
+    "has_upcoming_events": false
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "teams",
+   "id": "13716",
+   "attributes": {
+    "name": "The Herd",
+    "facility_id": 1,
+    "league_id": 3218,
+    "season_id": 778,
+    "product_id": 40,
+    "is_flat_fee": 0,
+    "sex": "c",
+    "num_games": 25,
+    "start_date": "2026-09-20T00:00:00",
+    "days_of_week": [
+     "s",
+     "m",
+     "t",
+     "w",
+     "th"
+    ],
+    "team_type": "t",
+    "min_roster_size": 1,
+    "max_roster_size": 25,
+    "is_private": true,
+    "event_length": null,
+    "color": "#FFFFFF",
+    "status": "active",
+    "max_free_trials": null,
+    "is_makeups_enabled": 0,
+    "best_image_url": "https://dash-general.s3.amazonaws.com/kraken/c4574fe9-d0d7-4785-9471-659ef18e37b3.jpeg",
+    "has_free_trials": false,
+    "best_free_trial_cutoff": null,
+    "best_free_trial_days_before": null,
+    "best_free_trial_hours_before": null,
+    "is_registration_open": true,
+    "best_makeups_max_per_event": null,
+    "best_makeups_above_roster_limit": null,
+    "best_makeups_signup_start_hours_before": null,
+    "best_makeups_signup_end_hours_before": null,
+    "best_free_trial_customer_limit": null,
+    "best_is_makeups_enabled": false,
+    "has_upcoming_events": false
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "teams",
+   "id": "13727",
+   "attributes": {
+    "name": "Kraken Up",
+    "facility_id": 1,
+    "league_id": 3221,
+    "season_id": 778,
+    "product_id": 40,
+    "is_flat_fee": 0,
+    "sex": "c",
+    "num_games": 25,
+    "start_date": "2026-09-20T00:00:00",
+    "days_of_week": [
+     "s",
+     "m",
+     "t",
+     "w",
+     "th"
+    ],
+    "team_type": "t",
+    "min_roster_size": 1,
+    "max_roster_size": 25,
+    "is_private": true,
+    "event_length": null,
+    "color": "#FFFFFF",
+    "status": "active",
+    "max_free_trials": null,
+    "is_makeups_enabled": 0,
+    "best_image_url": "https://dash-general.s3.amazonaws.com/kraken/c4574fe9-d0d7-4785-9471-659ef18e37b3.jpeg",
+    "has_free_trials": false,
+    "best_free_trial_cutoff": null,
+    "best_free_trial_days_before": null,
+    "best_free_trial_hours_before": null,
+    "is_registration_open": true,
+    "best_makeups_max_per_event": null,
+    "best_makeups_above_roster_limit": null,
+    "best_makeups_signup_start_hours_before": null,
+    "best_makeups_signup_end_hours_before": null,
+    "best_free_trial_customer_limit": null,
+    "best_is_makeups_enabled": false,
+    "has_upcoming_events": false
+   },
+   "relationships": {},
+   "meta": null
+  },
+  {
+   "type": "teams",
+   "id": "13950",
+   "attributes": {
+    "name": "Pull Tab Bandits",
+    "facility_id": 1,
+    "league_id": 3218,
+    "season_id": 778,
+    "product_id": 40,
+    "is_flat_fee": 0,
+    "sex": "c",
+    "num_games": 25,
+    "start_date": "2026-09-20T00:00:00",
+    "days_of_week": [
+     "s",
+     "m",
+     "t",
+     "w",
+     "th"
+    ],
+    "team_type": "t",
+    "min_roster_size": 1,
+    "max_roster_size": 25,
+    "is_private": true,
+    "event_length": null,
+    "color": "#FFFFFF",
+    "status": "active",
+    "max_free_trials": null,
+    "is_makeups_enabled": 0,
+    "best_image_url": "https://dash-general.s3.amazonaws.com/kraken/c4574fe9-d0d7-4785-9471-659ef18e37b3.jpeg",
+    "has_free_trials": false,
+    "best_free_trial_cutoff": null,
+    "best_free_trial_days_before": null,
+    "best_free_trial_hours_before": null,
+    "is_registration_open": true,
+    "best_makeups_max_per_event": null,
+    "best_makeups_above_roster_limit": null,
+    "best_makeups_signup_start_hours_before": null,
+    "best_makeups_signup_end_hours_before": null,
+    "best_free_trial_customer_limit": null,
+    "best_is_makeups_enabled": false,
+    "has_upcoming_events": false
+   },
+   "relationships": {},
+   "meta": null
+  }
+ ]
+}
