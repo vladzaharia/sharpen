@@ -46,7 +46,11 @@ describe("brand mark", () => {
   it("every /brand file the pages reference exists", async () => {
     const shell = await signInPage().text();
     const present = Object.keys(
-      import.meta.glob("../public/brand/*", { query: "?url" }),
+      import.meta.glob("../public/brand/*", {
+        eager: true,
+        query: "?url",
+        import: "default",
+      }),
     ).map((key) => key.replace("../public", ""));
     const files = new Set<string>();
     for (const html of [index, shell, bot, emojis, privacy, terms])
