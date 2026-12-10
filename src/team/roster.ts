@@ -551,6 +551,13 @@ export const registerRosterStorage = (
   storage: Pick<DurableObjectStorage, "transactionSync"> & { sql: object },
 ) => storages.set(storage.sql, storage);
 
+/** Runs `step` as a nested transaction when the server's storage is known, so its failure undoes only its own writes. */
+export function inNestedTransaction(sql: Sql, step: () => void) {
+  const storage = storages.get(sql);
+  if (storage) storage.transactionSync(step);
+  else step();
+}
+
 /** The note a failed rebuild leaves on the lineup; the next rebuild that works clears it. */
 export const REBUILD_FAILED = "Lineup not updated";
 
