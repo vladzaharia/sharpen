@@ -1,5 +1,332 @@
+import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "./league/refs";
+import { checkValue, keysOf } from "./rules/values";
+
+/** Canonical JSON, so two writings of one value compare equal. */
+const canonical = (value: unknown): string =>
+  Array.isArray(value)
+    ? `[${value.map(canonical).join(",")}]`
+    : typeof value === "object" && value !== null
+      ? `{${Object.keys(value)
+          .sort()
+          .map(
+            (key) =>
+              `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`,
+          )
+          .join(",")}}`
+      : JSON.stringify(value);
+
+/**
+ * The KHL values as seeded, in canonical JSON, frozen here. One KHL seed has
+ * ever shipped, so every row was written against these. A server may run this
+ * migration months after the deploy, so it never reads the live seed.
+ */
+const SHIPPED_KHL = new Map<string, string>([
+  [
+    "penalty_length",
+    '{"carryoverReduction":{"denominator":3,"numerator":1},"early":{"major":420,"minor":180,"misconduct":600},"late":{"major":300,"minor":120,"misconduct":600},"overtimeExpands":false}',
+  ],
+  [
+    "three_penalty_limit",
+    '{"counts":{"benchMinor":0,"delayedWithGoal":1,"doubleMinor":2,"misconduct":1,"penaltyShot":1},"limit":3}',
+  ],
+  [
+    "three_penalty_ladder",
+    '{"committeeFrom":7,"steps":[{"games":1,"occurrence":3},{"games":2,"occurrence":4},{"games":4,"occurrence":5},{"games":8,"occurrence":6}]}',
+  ],
+  ["major_minimum", '{"games":2}'],
+  ["second_major_minimum", '{"games":4}'],
+  ["third_major_minimum", '{"games":20}'],
+  ["game_misconduct_games", '{"games":1}'],
+  ["match_minimum", '{"games":1,"openEnded":true}'],
+  ["window_months", '{"months":12,"rolling":true}'],
+  ["appeal_minimum_games", '{"games":3}'],
+  ["appeal_days", '{"days":7}'],
+  ["roster_skaters", '{"max":24,"min":9}'],
+  ["roster_goalies", '{"max":1,"min":1}'],
+  ["start_minimum", '{"players":6}'],
+  ["forfeit_below", '{"players":4}'],
+  ["playoff_minimum_games", '{"fallWinter":8,"summer":4}'],
+  ["division_gap", '{"divisions":2}'],
+  ["forfeit_playoff_risk", '{"forfeits":3}'],
+  [
+    "ineligible_ladder",
+    '{"steps":[{"captainGamesMin":2,"effect":"forfeit","occurrence":1},{"captainGamesMin":10,"effect":"playoff-ban","occurrence":2},{"captainGamesMin":null,"effect":"season-forfeited","occurrence":3}]}',
+  ],
+  ["reentry_total_games", '{"games":20}'],
+]);
+
+/** What a person said about a key in a set: a value, or unset. A key with none follows the book. */
+type Want = {
+  state: "value" | "unset";
+  value: string | null;
+  setBy: string;
+  setAt: number;
+};
+
+/** The old tables count milliseconds; every timestamp in the new ones is Unix seconds, as the team tick. */
+const seconds = (ms: number) => Math.floor(ms / 1000);
+
+/** The keys a person changed in a set. Rows the seed wrote (`system`) are never changes; what cannot be carried is named in `dropped`. */
+function wantsOf(sql: SqlStorage, setId: string, dropped: Set<string>) {
+  const keys = (keysOf(1) ?? []) as readonly string[];
+  const wants = new Map<string, Want>();
+  for (const row of sql
+    .exec<{
+      key: string;
+      value: string | null;
+      set_by: string;
+      set_at: number;
+    }>(
+      "SELECT key, value, set_by, set_at FROM rule_values WHERE rule_set_id = ? AND set_by <> 'system'",
+      setId,
+    )
+    .toArray()) {
+    // A Map and the frozen version 1 key list: a name such as `toString` or `constructor` stored by an old write reaches nothing.
+    if (!keys.includes(row.key)) {
+      dropped.add(row.key);
+      continue;
+    }
+    const shipped = SHIPPED_KHL.get(row.key);
+    const who = { setBy: row.set_by, setAt: seconds(row.set_at) };
+    if (row.value === null) {
+      // Cleared by an administrator: unset, unless the seed had nothing either.
+      if (shipped !== undefined)
+        wants.set(row.key, { state: "unset", value: null, ...who });
+      continue;
+    }
+    let value: unknown;
+    try {
+      value = JSON.parse(row.value);
+    } catch {
+      dropped.add(row.key);
+      continue;
+    }
+    if (checkValue(row.key, value, 1) !== null) {
+      dropped.add(row.key);
+      continue;
+    }
+    if (canonical(value) !== shipped)
+      wants.set(row.key, {
+        state: "value",
+        value: JSON.stringify(value),
+        ...who,
+      });
+  }
+  return wants;
+}
+
+/** A KHL season's first or last day: its first or last game's local date, else that game's time in the default zone. */
+function seasonDay(
+  sql: SqlStorage,
+  seasonRef: string,
+  end: "first" | "last",
+): string | null {
+  const [pick, column] =
+    end === "first" ? ["MIN", "first_game_at"] : ["MAX", "last_game_at"];
+  const day = sql
+    .exec<{ day: string | null }>(
+      `SELECT ${pick}(local_date) AS day FROM games WHERE provider = 'khl' AND league_ref = ? AND season_ref = ?`,
+      KHL_LEAGUE_REF,
+      seasonRef,
+    )
+    .toArray()[0]?.day;
+  if (day) return day;
+  const at = sql
+    .exec<{ at: number | null }>(
+      `SELECT ${column} AS at FROM league_seasons WHERE provider = 'khl' AND league_ref = ? AND season_ref = ?`,
+      KHL_LEAGUE_REF,
+      seasonRef,
+    )
+    .toArray()[0]?.at;
+  return at == null
+    ? null
+    : Temporal.Instant.fromEpochMilliseconds(at * 1000)
+        .toZonedDateTimeISO("America/Los_Angeles")
+        .toPlainDate()
+        .toString();
+}
+
+/**
+ * The backfill of team-0019 (rulebook design 3.4), one transaction with the
+ * tables. Only a team linked to the Kraken Hockey League is put on its
+ * rulebook, and that rulebook enabled when such a team is active. What an
+ * administrator changed is carried as overrides: the latest published KHL
+ * set's values from the first day; a season bound to another set reads that
+ * set's values from its first game day until the day after its last game or
+ * the next season's start, whichever is first; edited
+ * KHL and USA Hockey entry text from the first day. One `team_audit` row names
+ * what was carried and what could not be. The record shares the transaction,
+ * so it runs once; run again by hand, it moves no team that has a choice.
+ */
+function backfillRulebooks(sql: SqlStorage) {
+  const at = Math.floor(Date.now() / 1000);
+  const first = "0000-01-01";
+  const refs = [KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF];
+  const linked = `provider = 'khl' AND league_ref IN (?, ?)`;
+  sql.exec(
+    `INSERT INTO team_rulebooks (team_id, rulebook, from_date, set_by, set_at, version)
+     SELECT DISTINCT team_id, 'khl', ?, 'migration', ?, 1 FROM team_league_links
+     WHERE ${linked} AND NOT EXISTS (SELECT 1 FROM team_rulebooks WHERE team_rulebooks.team_id = team_league_links.team_id)`,
+    first,
+    at,
+    ...refs,
+  );
+  // Archived teams keep their history above, but do not turn the switch on.
+  sql.exec(
+    `INSERT OR IGNORE INTO rulebooks_enabled (rulebook, set_by, set_at)
+     SELECT 'khl', 'migration', ? WHERE EXISTS (SELECT 1 FROM team_league_links JOIN teams ON teams.id = team_id AND teams.archived_at IS NULL WHERE ${linked})`,
+    at,
+    ...refs,
+  );
+  const latest = (authority: string, leagueRef: string | null) =>
+    sql
+      .exec<{ id: string }>(
+        "SELECT id FROM rule_sets WHERE authority = ? AND state = 'published' AND (? IS NULL OR (provider = 'khl' AND league_ref = ?)) ORDER BY published_at DESC, created_at DESC, id LIMIT 1",
+        authority,
+        leagueRef,
+        leagueRef,
+      )
+      .toArray()[0]?.id ?? null;
+  const khl = latest("league", KHL_LEAGUE_REF);
+  const usah = latest("usah", null);
+
+  const dropped = new Set<string>();
+  const undated: string[] = [];
+  const open: string[] = [];
+  const sameDay: string[] = [];
+  const cache = new Map<string, Map<string, Want>>();
+  const wantsFor = (id: string | null) => {
+    if (!id) return new Map<string, Want>();
+    const known = cache.get(id) ?? wantsOf(sql, id, dropped);
+    cache.set(id, known);
+    return known;
+  };
+  // The set each day reads from, as `boundSets` reads it today: a season's binding, else the latest published.
+  const starts = new Map<string, string | null>([[first, khl]]);
+  const bound = new Map(
+    sql
+      .exec<{ season_ref: string; rule_set_id: string }>(
+        "SELECT season_ref, rule_set_id FROM season_rule_sets WHERE provider = 'khl' AND league_ref = ?",
+        KHL_LEAGUE_REF,
+      )
+      .toArray()
+      .map((row) => [row.season_ref, row.rule_set_id]),
+  );
+  if ([...bound.values()].some((id) => id !== khl)) {
+    const seasons = new Set([
+      ...bound.keys(),
+      ...sql
+        .exec<{ season_ref: string }>(
+          "SELECT season_ref FROM league_seasons WHERE provider = 'khl' AND league_ref = ?",
+          KHL_LEAGUE_REF,
+        )
+        .toArray()
+        .map((row) => row.season_ref),
+    ]);
+    const dated = [...seasons]
+      .flatMap((ref) => {
+        const day = seasonDay(sql, ref, "first");
+        const set = bound.get(ref) ?? khl;
+        if (!day) {
+          if (set !== khl) undated.push(ref);
+          return [];
+        }
+        return [{ ref, day, set }];
+      })
+      .sort((a, b) => a.day.localeCompare(b.day) || a.ref.localeCompare(b.ref));
+    // Two seasons on one day: the one bound to another set keeps the day; the other is named.
+    const byDay = new Map<string, (typeof dated)[number]>();
+    for (const season of dated) {
+      const held = byDay.get(season.day);
+      if (held && held.set !== season.set) {
+        const keep = held.set === khl ? season : held;
+        sameDay.push(keep === held ? season.ref : held.ref);
+        byDay.set(season.day, keep);
+      } else if (!held) byDay.set(season.day, season);
+    }
+    const kept = [...byDay.values()];
+    kept.forEach((season, index) => {
+      starts.set(season.day, season.set);
+      if (season.set === khl) return;
+      // A bound season ends the day after its last game, unless the next season starts first.
+      const next = kept[index + 1]?.day;
+      const last = seasonDay(sql, season.ref, "last");
+      if (!last) {
+        if (!next) open.push(season.ref);
+        return;
+      }
+      const end = Temporal.PlainDate.from(last).add({ days: 1 }).toString();
+      if (!next || end < next) starts.set(end, khl);
+    });
+  }
+  const timeline = [...starts]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, set]) => ({ day, wants: wantsFor(set) }));
+  const carried: string[] = [];
+  for (const key of new Set(timeline.flatMap((t) => [...t.wants.keys()]))) {
+    let before = "book";
+    for (const { day, wants } of timeline) {
+      const want = wants.get(key);
+      const now = want ? `${want.state}:${want.value}` : "book";
+      if (now === before) continue;
+      before = now;
+      sql.exec(
+        `INSERT OR IGNORE INTO rule_overrides (rulebook, key, from_date, state, value, schema_version, set_by, set_at, version)
+         VALUES ('khl', ?, ?, ?, ?, 1, ?, ?, 1)`,
+        key,
+        day,
+        want?.state ?? "book",
+        want?.value ?? null,
+        want?.setBy ?? "migration",
+        want?.setAt ?? at,
+      );
+      carried.push(`khl:${key}:${day}`);
+    }
+  }
+
+  const edited =
+    "rule_set_id = ? AND seed_title IS NOT NULL AND seed_body IS NOT NULL AND (title <> seed_title OR body <> seed_body)";
+  for (const [book, id] of [
+    ["khl", khl],
+    ["usah", usah],
+  ] as const) {
+    if (!id) continue;
+    for (const row of sql
+      .exec<{ key: string }>(`SELECT key FROM rule_entries WHERE ${edited}`, id)
+      .toArray())
+      carried.push(`${book}:entry:${row.key}`);
+    sql.exec(
+      `INSERT OR IGNORE INTO rule_entry_overrides (rulebook, entry_key, from_date, title, summary, schema_version, set_by, set_at, version)
+       SELECT ?, key, ?, title, body, 1, COALESCE(edited_by, 'migration'), COALESCE(edited_at / 1000, ?), 1 FROM rule_entries
+       WHERE ${edited}`,
+      book,
+      first,
+      at,
+      id,
+    );
+  }
+  if (
+    carried.length ||
+    dropped.size ||
+    undated.length ||
+    open.length ||
+    sameDay.length
+  )
+    sql.exec(
+      `INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at)
+       SELECT NULL, NULL, 'rulebooks-backfill', NULL, ?, 'migration', ? WHERE NOT EXISTS (SELECT 1 FROM team_audit WHERE subject = 'rulebooks-backfill')`,
+      JSON.stringify({
+        carried,
+        dropped: [...dropped].sort(),
+        undatedSeasons: undated.sort(),
+        openSeasons: open.sort(),
+        sameDaySeasons: sameDay.sort(),
+      }),
+      at,
+    );
+}
 
 /**
  * Team migrations for players and links. They hold only tables no sharpening
@@ -586,6 +913,63 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         to,
         from,
       );
+    },
+  },
+  {
+    // Migrations are applied by name, so the gap at team-0018 is harmless; this one reads only tables from team-0010 and team-0014.
+    name: "team-0019-rulebooks",
+    run(sql) {
+      sql.exec(`
+        -- Every set_at, seen_at and frozen_at below is Unix seconds. A from_date is a real calendar date.
+        CREATE TABLE IF NOT EXISTS team_rulebooks (
+          team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+          rulebook TEXT NOT NULL,
+          from_date TEXT NOT NULL CHECK (date(from_date) IS from_date),
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          version INTEGER NOT NULL CHECK (version >= 1),
+          PRIMARY KEY (team_id, from_date)
+        );
+        CREATE TABLE IF NOT EXISTS rulebooks_enabled (
+          rulebook TEXT PRIMARY KEY,
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL
+        );
+        -- state: value (value holds JSON), unset (the server has none), book (back to the book).
+        CREATE TABLE IF NOT EXISTS rule_overrides (
+          rulebook TEXT NOT NULL, key TEXT NOT NULL,
+          from_date TEXT NOT NULL CHECK (date(from_date) IS from_date),
+          state TEXT NOT NULL CHECK (state IN ('value','unset','book')),
+          value TEXT,
+          schema_version INTEGER NOT NULL CHECK (schema_version >= 1),
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          version INTEGER NOT NULL CHECK (version >= 1),
+          PRIMARY KEY (rulebook, key, from_date),
+          CHECK ((state = 'value') = (value IS NOT NULL))
+        );
+        -- No title and summary: back to the book.
+        CREATE TABLE IF NOT EXISTS rule_entry_overrides (
+          rulebook TEXT NOT NULL, entry_key TEXT NOT NULL,
+          from_date TEXT NOT NULL CHECK (date(from_date) IS from_date),
+          title TEXT, summary TEXT,
+          schema_version INTEGER NOT NULL CHECK (schema_version >= 1),
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL,
+          version INTEGER NOT NULL CHECK (version >= 1),
+          PRIMARY KEY (rulebook, entry_key, from_date),
+          CHECK ((title IS NULL) = (summary IS NULL))
+        );
+        -- A closed suspension's values. rulebook NULL: None. resolved: JSON by key of state, value, origin, edition, revision, rule, read under schema_version.
+        CREATE TABLE IF NOT EXISTS suspension_rules (
+          suspension_id TEXT PRIMARY KEY REFERENCES suspensions(id),
+          schema_version INTEGER NOT NULL CHECK (schema_version >= 1),
+          rulebook TEXT,
+          resolved TEXT NOT NULL,
+          frozen_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS rulebook_seen (
+          rulebook TEXT PRIMARY KEY,
+          fingerprint TEXT NOT NULL, seen_at INTEGER NOT NULL
+        );
+      `);
+      backfillRulebooks(sql);
     },
   },
   {

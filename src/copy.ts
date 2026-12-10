@@ -165,6 +165,8 @@ export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const GOING = "Going";
 export const IM_GOING = "I’m going";
+export const FULL = "Full";
+export const spotsLeft = (count: number) => `${counted(count, "spot")} left`;
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
 /** A time zone as people say it: "Pacific Time", never the IANA name. */

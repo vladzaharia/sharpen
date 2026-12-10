@@ -90,7 +90,10 @@ const offlineError = (error: unknown) =>
 export const gameTitle = (game: {
   team: { name: string } | null;
   opponent: unknown;
-}) => `${game.team?.name ?? "Team"} vs ${String(game.opponent ?? "TBD")}`;
+}) => {
+  const sides = [game.team?.name, game.opponent ? String(game.opponent) : null];
+  return sides.filter(Boolean).join(" vs ") || "Game";
+};
 
 export function GameDay() {
   const { guild } = useWorkspace();
@@ -232,7 +235,7 @@ function Chooser({
     );
   return (
     <Sheet
-      title="Game Day"
+      title="Choose a game"
       onClose={exit}
       className="sheet--setup"
       footer={
@@ -245,7 +248,7 @@ function Chooser({
         </Button>
       }
     >
-      <fieldset className="work-choice work-choice--list">
+      <fieldset className="work-choice work-choice--list pick-list">
         <legend className="sr-only">Game</legend>
         {games.map((game) => (
           <label className="work-option" key={game.id}>

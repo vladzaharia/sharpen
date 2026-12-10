@@ -3,6 +3,13 @@ import { Button, Sheet } from "../../ui";
 import { conflictWords } from "./lineup-model";
 import type { Conflict, Game } from "./ops";
 
+const CHANGED = {
+  answer: "an answer",
+  mvp: "the MVP",
+  roster: "the lineup",
+  mark: "a mark",
+} as const;
+
 /** The dock line that opens the review, on every tab. */
 export function ConflictLine({
   conflicts,
@@ -11,10 +18,15 @@ export function ConflictLine({
   conflicts: Conflict[];
   onReview: () => void;
 }) {
-  if (!conflicts.length) return null;
+  const [first] = conflicts;
+  if (!first) return null;
   return (
-    <div className="dock-line" role="status">
-      <span>{plural(conflicts.length, "change")} not applied</span>
+    <div className="dock-line conflict-line" role="status">
+      <span>
+        {conflicts.length === 1
+          ? `${first.by ?? "Someone"} changed ${CHANGED[first.kind ?? "mark"]}`
+          : `${plural(conflicts.length, "change")} by others`}
+      </span>
       <Button onClick={onReview}>Review</Button>
     </div>
   );
@@ -34,7 +46,7 @@ export function ConflictReview({
 }) {
   return (
     <Sheet
-      title="Not applied"
+      title="Changed by others"
       onClose={onClose}
       footer={<Button onClick={onClose}>Close</Button>}
     >

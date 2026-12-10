@@ -1,0 +1,98 @@
+{
+  "scope": "manager",
+  "settings": {
+    "organizerRoleId": "",
+    "operatorRoleId": "",
+    "managerRoleIds": [],
+    "captainRoleId": "",
+    "alternateRoleId": "",
+    "priorityRoleId": "",
+    "announcementChannelId": "100000000000000003",
+    "slotMinutes": 5,
+    "maxSlots": 20,
+    "announcementDaysBefore": 3,
+    "bookingCloseMinutes": 0,
+    "cancellationCloseMinutes": 0,
+    "cyclesPerBlade": 4,
+    "lowRingPercent": 20,
+    "sharpening": {
+      "offerHoldDays": 14,
+      "offerExtra": 0,
+      "offerSweepHours": 24
+    },
+    "team": {
+      "quietStart": "22:00",
+      "quietEnd": "08:00",
+      "fetchScope": "full",
+      "alertsChannelId": null,
+      "autoRollover": false
+    }
+  },
+  "actor": {
+    "id": "100000000000000010",
+    "name": "Vlad",
+    "admin": true,
+    "manager": true,
+    "canSwitchModules": true,
+    "avatar": null
+  },
+  "enabledModules": [
+    "team",
+    "sharpening",
+    "stick-puck"
+  ],
+  "teamModule": {
+    "broken": false,
+    "teams": 0,
+    "withRole": 0,
+    "counts": {
+      "games": 0,
+      "teams": 0,
+      "posts": 0,
+      "channels": 0,
+      "now": 0
+    },
+    "noChannel": []
+  },
+  "channels": [
+    {
+      "id": "100000000000000003",
+      "name": "team-games"
+    }
+  ],
+  "csrf": "browser-test-only",
+  "roles": [
+    {
+      "id": "100000000000000500",
+      "name": "Team"
+    },
+    {
+      "id": "100000000000000501",
+      "name": "Operators"
+    }
+  ],
+  "equipment": {
+    "id": "fixture-pool",
+    "epoch": 0,
+    "members": [
+      "100000000000000009"
+    ],
+    "shared": false,
+    "exclusive": false
+  },
+  "panels": [],
+  "messageDefaults": {
+    "open_days": 7,
+    "ping_role": true,
+    "nudge": false,
+    "nudge_minutes": 60,
+    "gameday": "noon",
+    "roster_publish_minutes": null,
+    "max_lines": 3,
+    "max_pairs": 3,
+    "goalies": 1,
+    "min_dressed": 8,
+    "max_dressed": null,
+    "game_minutes": 75
+  }
+}

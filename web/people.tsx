@@ -15,6 +15,7 @@ import {
   passes,
   passesPerBlade,
 } from "../src/copy";
+import { moduleOn } from "../src/core/module-registry";
 import { playerHollow } from "../src/hollows";
 import {
   type Directory,
@@ -228,14 +229,17 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
   };
   const registered = Boolean(profile.registered_at);
   const edit = registered ? "Edit profile" : "Set up profile";
+  // Sharpening's sections leave the profile while it is off.
+  const sharpening = moduleOn(data, "sharpening");
   const pending =
+    sharpening &&
     profile.preferred_hollow &&
     profile.current_hollow &&
     profile.preferred_hollow !== profile.current_hollow;
   return (
     <>
       <PageHeading title={self ? MY_PROFILE : "Player profile"}>
-        {self && data.operator && (
+        {self && data.operator && sharpening && (
           <Link
             className="button button--secondary desktop-only"
             to="/dashboard"
@@ -244,7 +248,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
             Dashboard
           </Link>
         )}
-        {data.operator && (
+        {data.operator && sharpening && (
           <Link
             className="button button--secondary desktop-only"
             to="/labels"
@@ -265,17 +269,19 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
       </PageHeading>
       <Panel className="profile-summary">
         <Identity profile={profile} />
-        <div className="profile-hollows">
-          <HollowReadout profile={profile} catalog={hollows} />
-          {registered && (
-            <Button
-              variant={playerHollow(profile) ? "secondary" : "primary"}
-              onClick={() => setMode("hollow")}
-            >
-              {playerHollow(profile) ? "Change hollow" : "Set hollow"}
-            </Button>
-          )}
-        </div>
+        {sharpening && (
+          <div className="profile-hollows">
+            <HollowReadout profile={profile} catalog={hollows} />
+            {registered && (
+              <Button
+                variant={playerHollow(profile) ? "secondary" : "primary"}
+                onClick={() => setMode("hollow")}
+              >
+                {playerHollow(profile) ? "Change hollow" : "Set hollow"}
+              </Button>
+            )}
+          </div>
+        )}
         {pending && (
           <Notice tone="warning">Next sharpening: {CHANGE_RULE}</Notice>
         )}
@@ -283,73 +289,75 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
       {self && data.positions && (
         <PositionsPanel data={data} ranking={data.positions.ranking} />
       )}
-      <div className="panel-grid">
-        <Panel title="Reservations">
-          {!profile.reservations.length && <Empty>No reservations.</Empty>}
-          <div className="record-list">
-            {profile.reservations.map((r) => (
-              <ReservationRow
-                key={`${r.session_id}:${r.slot}`}
-                slot={r.slot + 1}
-                name={r.description}
-                meta={`${when(r.starts_at, data.timeZone)}${r.hollow_change ? ` · ${HOLLOW_CHANGE_BADGE}` : ""}`}
-                hollow={
-                  <span className="actions hollow-transition">
-                    <HollowValue id={r.hollow_id} catalog={hollows} />
-                    {r.actual_hollow_id &&
-                      r.actual_hollow_id !== r.hollow_id && (
-                        <>
-                          <ArrowRight aria-hidden size={14} />
-                          <HollowValue
-                            id={r.actual_hollow_id}
-                            catalog={hollows}
-                          />
-                        </>
-                      )}
-                  </span>
-                }
-                status={reservationStatus(r)}
-              />
-            ))}
-          </div>
-        </Panel>
-        <Panel
-          title="Sharpening history"
-          actions={
-            data.operator && (
-              <Button onClick={() => setMode("sharpen")}>Sharpen</Button>
-            )
-          }
-        >
-          {profile.used_hollows.length > 0 && (
-            <div className="actions history-hollows">
-              {profile.used_hollows.map((use) => (
-                <Badge key={use.hollow_id}>
-                  <HollowValue id={use.hollow_id} catalog={hollows} />{" "}
-                  {use.completed}×
-                </Badge>
+      {sharpening && (
+        <div className="panel-grid">
+          <Panel title="Reservations">
+            {!profile.reservations.length && <Empty>No reservations.</Empty>}
+            <div className="record-list">
+              {profile.reservations.map((r) => (
+                <ReservationRow
+                  key={`${r.session_id}:${r.slot}`}
+                  slot={r.slot + 1}
+                  name={r.description}
+                  meta={`${when(r.starts_at, data.timeZone)}${r.hollow_change ? ` · ${HOLLOW_CHANGE_BADGE}` : ""}`}
+                  hollow={
+                    <span className="actions hollow-transition">
+                      <HollowValue id={r.hollow_id} catalog={hollows} />
+                      {r.actual_hollow_id &&
+                        r.actual_hollow_id !== r.hollow_id && (
+                          <>
+                            <ArrowRight aria-hidden size={14} />
+                            <HollowValue
+                              id={r.actual_hollow_id}
+                              catalog={hollows}
+                            />
+                          </>
+                        )}
+                    </span>
+                  }
+                  status={reservationStatus(r)}
+                />
               ))}
             </div>
-          )}
-          {!profile.history.length && <Empty>No sharpenings.</Empty>}
-          <div className="record-list">
-            {profile.history.map((event, i) => (
-              <div className="history-row" key={event.id ?? i}>
-                <span className="record-label">
-                  <strong>{event.description}</strong>
-                  <span>{when(event.created_at / 1000, data.timeZone)}</span>
-                </span>
-                <HollowValue id={event.hollow_id} catalog={hollows} />
-                {event.passes_per_blade ? (
-                  <Badge>{passes(Math.round(event.passes_per_blade))}</Badge>
-                ) : (
-                  <span />
-                )}
+          </Panel>
+          <Panel
+            title="Sharpening history"
+            actions={
+              data.operator && (
+                <Button onClick={() => setMode("sharpen")}>Sharpen</Button>
+              )
+            }
+          >
+            {profile.used_hollows.length > 0 && (
+              <div className="actions history-hollows">
+                {profile.used_hollows.map((use) => (
+                  <Badge key={use.hollow_id}>
+                    <HollowValue id={use.hollow_id} catalog={hollows} />{" "}
+                    {use.completed}×
+                  </Badge>
+                ))}
               </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
+            )}
+            {!profile.history.length && <Empty>No sharpenings.</Empty>}
+            <div className="record-list">
+              {profile.history.map((event, i) => (
+                <div className="history-row" key={event.id ?? i}>
+                  <span className="record-label">
+                    <strong>{event.description}</strong>
+                    <span>{when(event.created_at / 1000, data.timeZone)}</span>
+                  </span>
+                  <HollowValue id={event.hollow_id} catalog={hollows} />
+                  {event.passes_per_blade ? (
+                    <Badge>{passes(Math.round(event.passes_per_blade))}</Badge>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </div>
+      )}
       {mode === "edit" && (
         <EditProfile
           data={data}

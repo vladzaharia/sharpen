@@ -128,7 +128,10 @@ describe("app grants", () => {
   });
 
   it("gives Sharpening to a sharpener, labelled Walk-in with no session today", async () => {
-    const result = await grants(member([]), { sharpener: true, modules: [] });
+    const result = await grants(member([]), {
+      sharpener: true,
+      modules: ["sharpening"],
+    });
     expect(result.apps).toEqual([
       {
         id: "sharpening",
@@ -136,6 +139,11 @@ describe("app grants", () => {
       },
     ]);
     expect(result.dashboard).toBe(true);
+  });
+
+  it("gives no Sharpening app while the module is off", async () => {
+    const result = await grants(member([]), { sharpener: true, modules: [] });
+    expect(result.apps).toEqual([]);
   });
 });
 

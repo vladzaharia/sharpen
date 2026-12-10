@@ -23,7 +23,7 @@ import {
   type Person,
   type RollRow,
 } from "./ops";
-import { FindPlayer } from "./roll-call";
+import { FindPlayer, samePosition } from "./roll-call";
 import { GameFrame, type ScreenProps } from "./tabs";
 
 type Chip = "in" | "short" | "none" | "out";
@@ -177,12 +177,12 @@ export function Lineup(props: ScreenProps) {
     setDismissed(next);
   };
 
-  const rowView = (row: LineupRow) => {
+  const rowView = (row: LineupRow, same: boolean) => {
     const person = row.personId ? people.get(row.personId) : undefined;
     const state = row.personId ? answers.get(row.personId) : undefined;
     const before = row.personId ? published.get(row.personId) : undefined;
     const note = [
-      row.position,
+      same ? null : row.position,
       choice(ranks.get(row.slot)),
       person && !person.discordId ? "(no Discord)" : null,
       isPublished && row.personId && before !== row.slot
@@ -468,6 +468,7 @@ export function Lineup(props: ScreenProps) {
           {lineup.groups
             .map((group) => ({
               ...group,
+              same: samePosition(group.rows),
               rows:
                 chip === "short"
                   ? group.rows.filter((row) => !row.personId)
@@ -477,7 +478,9 @@ export function Lineup(props: ScreenProps) {
             .map((group) => (
               <section className="player-section" key={group.title}>
                 <h3 className="player-group">{group.title}</h3>
-                <ul className="player-rows">{group.rows.map(rowView)}</ul>
+                <ul className="player-rows">
+                  {group.rows.map((row) => rowView(row, group.same))}
+                </ul>
               </section>
             ))}
           {!chip &&
@@ -581,9 +584,9 @@ export function AlertBanner({
         )}
       </span>
       <span className="alert-actions">
-        {!dealt && alert.kind === "late-out" && suggest && (
+        {alert.kind === "late-out" && suggest && (
           <Button
-            disabled={off}
+            disabled={off || dealt}
             onClick={() =>
               void act({
                 action: "alert-apply",
@@ -597,24 +600,26 @@ export function AlertBanner({
             {who ?? "Player"} → {slotTitle(suggest.slot)}
           </Button>
         )}
-        {!dealt && alert.kind === "late-in" && (
+        {alert.kind === "late-in" && (
           <>
             <Button
-              disabled={off}
+              disabled={off || dealt}
               onClick={() => void act({ action: "alert-add-spare", ...base })}
             >
               Add as spare
             </Button>
             <Button
-              disabled={off}
+              disabled={off || dealt}
               onClick={() => void act({ action: "alert-keep-off", ...base })}
             >
               Keep off
             </Button>
           </>
         )}
-        {!dealt && alert.kind === "sheet-differs" && (
-          <Button onClick={() => onTab("after")}>Review</Button>
+        {alert.kind === "sheet-differs" && (
+          <Button disabled={dealt} onClick={() => onTab("after")}>
+            Review
+          </Button>
         )}
         <Button variant="quiet" onClick={onDismiss}>
           Dismiss

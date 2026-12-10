@@ -158,6 +158,8 @@ async function checkActivityAt(
                 ? rosterPlayer
                 : own,
             operator,
+            enabledModules: fixture.enabledModules,
+            settings: operator,
             guildId: "100000000000000009",
             csrf: "activity-csrf",
             hollows: fixture.hollows,
@@ -207,6 +209,8 @@ async function checkActivityAt(
       }
       if (url.pathname === "/api/dashboard")
         return route.fulfill({ json: fixture });
+      if (url.pathname === "/api/settings")
+        return route.fulfill({ json: { ...fixture, scope: "manager" } });
       if (url.pathname === "/api/action") {
         assert.equal(request.headers()["x-csrf-token"], "activity-csrf");
         const payload = request.postDataJSON();

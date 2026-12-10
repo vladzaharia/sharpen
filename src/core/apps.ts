@@ -177,7 +177,8 @@ export const APPS: AppDefinition[] = [
     route: "/apps/sharpening",
     embedded: "browser",
     allowed(context) {
-      if (!context.access.sharpener) return null;
+      if (!context.modules.has("sharpening") || !context.access.sharpener)
+        return null;
       const session = sessionToday(context);
       return {
         context: session

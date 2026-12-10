@@ -162,6 +162,8 @@ async function open(size, setup) {
           csrf: "csrf",
           guildId,
           operator: false,
+          settings: false,
+          enabledModules: ["team", "sharpening"],
           server: { id: guildId, name: "Ice Owls", icon: serverIcon },
           profile: {
             discord_id: "200000000000000001",
@@ -511,8 +513,67 @@ async function open(size, setup) {
   return { page, context, server, writes, written, answered, errors, size };
 }
 
-const shot = (t, name) =>
-  t.page.screenshot({ path: `${output}/${name}-${t.size[0]}.png` });
+/** Words that describe the system, or that the guide renamed, never show. */
+const FORBIDDEN = [
+  /Not applied/,
+  /Saves when online/,
+  /\bMissing\b/,
+  /\bTBD\b/,
+  /Mark Here/,
+  /answered (In|Out|Maybe)\b/,
+  /Here \d+ of \d+/,
+  /\b1 no-shows\b/,
+];
+/** The UI rules that can be read off the page; every screenshot is taken under them. */
+const guide = async (t, name) => {
+  const found = await t.page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const overlay =
+      ".modal, .sheet, [data-base-ui-toast], .toast, .tour-spot, .coach";
+    const wide = [];
+    const shadows = [];
+    for (const node of document.querySelectorAll("body *")) {
+      const box = node.getBoundingClientRect();
+      if (
+        box.width &&
+        box.right > width + 1 &&
+        !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
+        getComputedStyle(node).position !== "fixed"
+      )
+        wide.push(`${node.tagName}.${node.className}`);
+      if (
+        getComputedStyle(node).boxShadow !== "none" &&
+        !node.closest(overlay) &&
+        !node.matches(".scrim, .layer, [class*=viewport]")
+      )
+        shadows.push(`${node.tagName}.${node.className}`);
+    }
+    // A row shows an icon only for a state it has: never an empty ring or an action icon on every row.
+    const icons = [];
+    for (const row of document.querySelectorAll(".player-row")) {
+      const stray = [...row.querySelectorAll("svg")].filter(
+        (icon) => !icon.closest(".roll-mark"),
+      );
+      if (
+        stray.length ||
+        (row.matches(".player-row--none, .player-row--running") &&
+          row.querySelector("svg"))
+      )
+        icons.push(row.textContent?.slice(0, 20));
+    }
+    return { wide, shadows, icons, text: document.body.textContent };
+  });
+  const where = `${name} ${t.size[0]}`;
+  assert.deepEqual(found.wide, [], `${where}: wider than the viewport`);
+  assert.deepEqual(found.shadows, [], `${where}: a shadow outside an overlay`);
+  assert.deepEqual(found.icons, [], `${where}: an icon on every row`);
+  for (const word of FORBIDDEN)
+    assert.ok(!word.test(found.text), `${where}: shows ${word}`);
+};
+const shot = async (t, name) => {
+  await guide(t, name);
+  await t.page.screenshot({ path: `${output}/${name}-${t.size[0]}.png` });
+};
 const noOverflow = async (t, label) => {
   const overflow = await t.page.evaluate(
     () =>
@@ -659,7 +720,7 @@ try {
         .getByRole("button", { name: "More for Kim Lee" })
         .boundingBox();
       assert.ok(more && more.width >= 44 && more.height >= 44);
-      await t.page.getByText("Here 0 of 6").waitFor();
+      await t.page.getByText(/^Next #/).waitFor();
       assert.equal(
         await t.page.locator(".player-panel").count(),
         1,
@@ -684,7 +745,7 @@ try {
       );
       assert.match(first.opId, /^[0-9a-f-]{36}$/);
       await t.page.getByText("#19 Kim Lee · Here").waitFor();
-      await t.page.getByText("Here 1 of 6").waitFor();
+      await t.page.getByText(/^Next #/).waitFor();
       // A double tap is one mark, not a mark and a clear.
       await kim.click();
       assert.equal(await kim.getAttribute("aria-pressed"), "true");
@@ -710,8 +771,8 @@ try {
       assert.equal(undo.status, null);
       assert.equal(undo.expectedVersion, 0);
       await shot(t, "rollcall-marked");
-      // Filters keep Missing to those who are not marked.
-      await t.page.getByRole("button", { name: /^Missing/ }).click();
+      // Filters keep Not marked to those who are not marked.
+      await t.page.getByRole("button", { name: /^Not marked/ }).click();
       assert.equal(
         await t.page
           .locator(".player-row")
@@ -734,7 +795,7 @@ try {
           .click();
         await t.page
           .getByRole("dialog", { name: "Here anyway?" })
-          .getByRole("button", { name: "Mark Here" })
+          .getByRole("button", { name: "Mark here" })
           .click();
       });
       assert.equal(max.personId, "p7");
@@ -763,7 +824,7 @@ try {
         (s) => (s.games = [game("g1", { startsAt: now - 600 })]),
       );
       await t.page.goto(url("/g1"));
-      await t.page.getByRole("button", { name: /Mark 6 no-show/ }).click();
+      await t.page.getByRole("button", { name: /Mark 6 no-shows/ }).click();
       await shot(t, "rollcall-noshow-confirm");
       const sent = await t.written(() =>
         t.page.getByRole("button", { name: "Confirm no-show" }).click(),
@@ -874,14 +935,14 @@ try {
       const t = await open(size, samMarkedKim);
       await t.page.goto(url("/g1"));
       await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
-      await t.page.getByText("1 change not applied").waitFor();
+      await t.page.locator(".conflict-line").waitFor();
       await t.page
         .locator(".player-row", { hasText: "Kim Lee" })
-        .locator(".badge", { hasText: "Not applied" })
+        .locator(".badge", { hasText: "Changed" })
         .waitFor();
       await t.page.getByRole("button", { name: "Review" }).click();
-      await t.page.getByText("Sam marked Late").waitFor();
-      await t.page.getByText("You marked Here").waitFor();
+      await t.page.getByText("Sam marked late").waitFor();
+      await t.page.getByText("You marked here").waitFor();
       await shot(t, "rollcall-conflict");
       const kept = await t.page.getByRole("button", { name: "Keep" }).count();
       assert.equal(kept, 1);
@@ -890,9 +951,7 @@ try {
       );
       assert.equal(replaced.status, "here");
       assert.equal(replaced.expectedVersion, 4);
-      await t.page
-        .getByText("1 change not applied")
-        .waitFor({ state: "detached" });
+      await t.page.locator(".conflict-line").waitFor({ state: "detached" });
       await t.page.getByText("#19 Kim Lee · Here").waitFor();
       assert.equal(t.server.attendance.get("p1").status, "here");
       await t.context.close();
@@ -903,9 +962,7 @@ try {
       await t.page.locator(".player-row-label", { hasText: "Kim Lee" }).click();
       await t.page.getByRole("button", { name: "Review" }).click();
       await t.page.getByRole("button", { name: "Keep" }).click();
-      await t.page
-        .getByText("1 change not applied")
-        .waitFor({ state: "detached" });
+      await t.page.locator(".conflict-line").waitFor({ state: "detached" });
       assert.equal(t.server.attendance.get("p1").status, "late");
       assert.equal(t.server.attendance.get("p1").version, 4);
       await t.context.close();
@@ -1212,9 +1269,12 @@ try {
         (p) => p.action === "roster-move",
       );
       assert.equal(first.expectedRevision, 3);
-      await t.page.getByText("1 change not applied").waitFor();
+      await t.page.locator(".conflict-line").waitFor();
       await t.page.getByRole("button", { name: "Review" }).click();
-      await t.page.getByText("Sam changed the lineup").waitFor();
+      await t.page
+        .getByRole("dialog")
+        .getByText("Sam changed the lineup")
+        .waitFor();
       await t.page.getByText("You moved Alex Wu to Pair 1").waitFor();
       await noOverflow(t, "move conflict");
       await shot(t, "move-conflict");
@@ -1223,9 +1283,7 @@ try {
         (p) => p.action === "roster-move",
       );
       assert.equal(retried.expectedRevision, 4);
-      await t.page
-        .getByText("1 change not applied")
-        .waitFor({ state: "detached" });
+      await t.page.locator(".conflict-line").waitFor({ state: "detached" });
       assert.equal(t.server.games[0].roster.revision, 5);
       await t.context.close();
     }
@@ -1251,7 +1309,7 @@ try {
         () => sheet.getByRole("button", { name: "Maybe", exact: true }).click(),
         (p) => p.action === "availability-for",
       );
-      await t.page.getByText("1 change not applied").waitFor();
+      await t.page.locator(".conflict-line").waitFor();
       const before = t.writes.length;
       await sheet.getByRole("button", { name: "Out", exact: true }).click();
       await sheet
@@ -1261,7 +1319,7 @@ try {
       await t.page.keyboard.press("Escape");
       await t.page.getByRole("button", { name: "Review" }).click();
       await t.page.getByText("Sam answered In").waitFor();
-      await t.page.getByText("You answered Out").waitFor();
+      await t.page.getByText("You answered out").waitFor();
       assert.equal(t.writes.length, before, "a held row sends nothing more");
       await noOverflow(t, "answer conflict");
       await shot(t, "answer-conflict");
@@ -1270,9 +1328,7 @@ try {
         (p) => p.action === "availability-for",
       );
       assert.deepEqual([replaced.status, replaced.expectedVersion], ["out", 1]);
-      await t.page
-        .getByText("1 change not applied")
-        .waitFor({ state: "detached" });
+      await t.page.locator(".conflict-line").waitFor({ state: "detached" });
       await t.context.close();
     }
 
@@ -1301,16 +1357,14 @@ try {
         () => picker.getByRole("button", { name: "Save MVP" }).click(),
         (p) => p.action === "mvp-set",
       );
-      await t.page.getByText("1 change not applied").waitFor();
+      await t.page.locator(".conflict-line").waitFor();
       await t.page.getByRole("button", { name: "Review" }).click();
       await t.page.getByText("Sam chose Jo Park").waitFor();
       await t.page.getByText("You chose Kim Lee").waitFor();
       await shot(t, "mvp-conflict");
       const before = t.writes.length;
       await t.page.getByRole("button", { name: "Keep" }).click();
-      await t.page
-        .getByText("1 change not applied")
-        .waitFor({ state: "detached" });
+      await t.page.locator(".conflict-line").waitFor({ state: "detached" });
       assert.equal(t.writes.length, before);
       assert.equal(t.server.games[0].mvp.personId, "p3");
       await t.context.close();

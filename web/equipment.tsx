@@ -1,12 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { CYCLES, cyclesLeft, OFFER_SETTING_LABELS } from "../src/copy";
+import { CYCLES, counted, cyclesLeft, OFFER_SETTING_LABELS } from "../src/copy";
 import { moduleOn, offersEnabled } from "../src/core/module-registry";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { type Dashboard, serversQuery } from "./client";
-import { DashboardContent } from "./dashboard";
+import {
+  type Dashboard,
+  type ManagerSettings,
+  type SettingsData,
+  serversQuery,
+} from "./client";
+import { DashboardContent, SettingsReadContent } from "./dashboard";
 import { AccessPanel, ModuleSwitches } from "./settings";
 import { LeagueConnectionPanel } from "./team/league";
 import { MessageDefaultsPanel, QuietHoursPanel } from "./team/messages";
@@ -516,9 +521,15 @@ function RequestList({ data }: { data: Dashboard }) {
 
 export function Settings() {
   return (
-    <DashboardContent>
-      {(data) => <SettingsContent data={data} />}
-    </DashboardContent>
+    <SettingsReadContent>
+      {(data) =>
+        data.scope === "manager" ? (
+          <SettingsContent data={data as ManagerSettings} />
+        ) : (
+          <PostsSettings data={data} />
+        )
+      }
+    </SettingsReadContent>
   );
 }
 
@@ -614,7 +625,57 @@ function ZoneField({ defaultValue }: { defaultValue: string }) {
   );
 }
 
-function SettingsContent({ data }: { data: Dashboard }) {
+/** A sharpener who is not a manager sees Sharpening › Posts only. */
+function PostsSettings({
+  data,
+}: {
+  data: Extract<SettingsData, { scope: "posts" }>;
+}) {
+  const channel = (id: string | null | undefined) =>
+    data.channels.find((c) => c.id === id)?.name ?? id;
+  return (
+    <>
+      <PageHeading title="Settings" />
+      <Panel title="Announcements">
+        <div className="record-list">
+          <div className="record">
+            <span className="record-label">
+              <strong>Channel</strong>
+              <span>
+                {data.settings.announcementChannelId
+                  ? `#${channel(data.settings.announcementChannelId)}`
+                  : "None"}
+              </span>
+            </span>
+          </div>
+          <div className="record">
+            <span className="record-label">
+              <strong>Post</strong>
+              <span>
+                {counted(data.settings.announcementDaysBefore, "day")} before
+              </span>
+            </span>
+          </div>
+          {data.panels.map((post) => (
+            <div className="record" key={post.id}>
+              <span className="record-label">
+                <strong>Service panel · #{channel(post.channel_id)}</strong>
+                {post.last_error && <span>{post.last_error}</span>}
+              </span>
+              {post.last_error ? (
+                <StatusBadge status="post-failed" />
+              ) : post.pin === -1 ? (
+                <Badge tone="warning">Pin failed</Badge>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </Panel>
+    </>
+  );
+}
+
+function SettingsContent({ data }: { data: ManagerSettings }) {
   const { guild } = useWorkspace();
   const servers = useQuery(serversQuery());
   const save = useWrite(guild, data.csrf);

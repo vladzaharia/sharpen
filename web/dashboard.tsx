@@ -1,6 +1,12 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { ApiError, type Dashboard, dashboardQuery } from "./client";
+import {
+  ApiError,
+  type Dashboard,
+  dashboardQuery,
+  type SettingsData,
+  settingsQuery,
+} from "./client";
 import { Failure, Pending } from "./ui";
 import { SignIn, useWorkspace } from "./workspace";
 
@@ -40,6 +46,19 @@ export function DashboardContent({
   const { guild } = useWorkspace();
   return (
     <QueryContent query={useQuery(dashboardQuery(guild))}>
+      {children}
+    </QueryContent>
+  );
+}
+
+export function SettingsReadContent({
+  children,
+}: {
+  children: (data: SettingsData) => ReactNode;
+}) {
+  const { guild } = useWorkspace();
+  return (
+    <QueryContent query={useQuery(settingsQuery(guild))}>
       {children}
     </QueryContent>
   );

@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { AppList } from "../src/apps";
+import type { ModuleId } from "../src/core/module-registry";
 import type { LogoState } from "../src/core/team-logos";
 import type { HOLLOW_CATALOG } from "../src/hollows";
 import type { Profile, Team } from "../src/profiles";
@@ -36,8 +37,22 @@ export type Dashboard = Omit<Rpc<"dashboard">, "ringHistory"> & {
     replaced_at: number;
   }[];
 };
+/** `GET /api/settings`: what the Settings page and the menu read, with no module work. */
+export type SettingsData = Rpc<"settingsRead"> & {
+  channels: Choice[];
+  roles?: Choice[];
+  csrf: string;
+};
+/** What a manager reads: every section, with the server's roles. */
+export type ManagerSettings = Extract<SettingsData, { scope: "manager" }> & {
+  roles: Choice[];
+};
 export type ProfileContext = {
   timeZone?: string;
+  /** The modules that are on; Sharpening's sections leave the profile while it is off. */
+  enabledModules: ModuleId[];
+  /** Whether this person may open Settings. */
+  settings: boolean;
   profile: Profile;
   events?: Rpc<"sharpeningSessions">;
   teams: Team[];
@@ -338,6 +353,12 @@ export const dashboardQuery = (guild: string) =>
     queryKey: [...workspaceKey(guild), "dashboard"],
     queryFn: ({ signal }) =>
       get<Dashboard>("/api/dashboard", { guild, signal }),
+  });
+export const settingsQuery = (guild: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(guild), "settings"],
+    queryFn: ({ signal }) =>
+      get<SettingsData>("/api/settings", { guild, signal }),
   });
 export const profileQuery = (guild: string, id?: string) =>
   queryOptions({
