@@ -32,6 +32,7 @@ import { matchTick } from "./players-discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
 import { gameResult, resultStep } from "./result";
+import { rinkWake, syncRinks } from "./rink/link";
 import { markTimeChanged } from "./roster";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
@@ -84,6 +85,7 @@ export const teamModule: Module = {
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
+      () => rinkWake(core),
       () => modelWake(core, Date.now()),
     ]) {
       try {
@@ -123,6 +125,9 @@ export const teamModule: Module = {
     });
     await runModuleStep(core.storage, "team", "tick:league", () =>
       runLeagueJobs(core),
+    );
+    await runModuleStep(core.storage, "team", "tick:rinks", () =>
+      syncRinks(core),
     );
     await resultStep(core);
     await runModuleStep(core.storage, "team", "tick:lineup-model", async () => {

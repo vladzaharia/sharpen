@@ -1,0 +1,91 @@
+/* Players: one panel grouped by position; a row opens a read-only sheet. */
+@layer features {
+  .gd-players {
+    inline-size: min(39rem, 100%);
+  }
+  .gd-players .gd-panel-head h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+    font-size: var(--text-md, 1rem);
+  }
+  .gd-players .gd-group,
+  .gd-players .gd-subgroup {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+  }
+  .gd-players .gd-subgroup {
+    padding: 0.35rem 0.85rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-players .gd-pos {
+    margin-inline-start: 0.4rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: normal;
+  }
+  .gd-players .gd-plain {
+    cursor: default;
+  }
+  .gd-players .player-row[data-me] {
+    box-shadow: inset 4px 0 0 var(--accent);
+  }
+  .gd-players .player-row[data-me] strong {
+    font-weight: 700;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-stagger > .player-row {
+      animation: gd-rise var(--gd-slow) var(--gd-ease) both;
+      animation-delay: calc(var(--at, 0) * 30ms);
+    }
+  }
+  .gd-marks {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.35rem;
+    margin: 0;
+  }
+  .gd-players .gd-marks {
+    padding-inline-end: 0.5rem;
+  }
+  .gd-sheet-who {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-inline-size: 0;
+    font-size: var(--text-lg, 1.125rem);
+  }
+  .gd-sheet-who .gd-marks {
+    justify-content: flex-start;
+  }
+  .gd-facts {
+    margin: 0;
+    display: grid;
+  }
+  .gd-facts > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: var(--control-height);
+  }
+  .gd-facts > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-facts dt {
+    color: var(--muted);
+  }
+  .gd-facts dd {
+    margin: 0;
+    font-weight: var(--weight-strong);
+    text-align: end;
+  }
+}

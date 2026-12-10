@@ -6,4 +6,5 @@ import "./availability";
 import "./duties";
 import "./gameday";
 import "./nudges";
+import "./rink/merge";
 import "./sub-asks";

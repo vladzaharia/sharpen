@@ -273,6 +273,19 @@ export const POSITION_NAMES = {
   D: "Defense",
   G: "Goalie",
 } as const;
+export const POSITION_GROUP_NAMES = {
+  C: "Centers",
+  W: "Wings",
+  D: "Defense",
+  G: "Goalies",
+} as const;
+export const SKATERS = "Skaters";
+export const NO_POSITION = "No position";
+export const RANK_NAMES = {
+  captain: "Captain",
+  alternate: "Alternate",
+} as const;
+export const NO_PLAYERS = "No players.";
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 /** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
 export const ordinal = (n: number) => {
@@ -614,6 +627,11 @@ export const SUB_REQUESTS = {
   any: "Any team",
 } as const;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
+/** The rink schedule link: the refusal when the server has no rink area, the one that asks for a fresh look-up, an archived team and a rink team another team holds. */
+export const RINK_UNAVAILABLE = "Rink schedules are not available.";
+export const RINK_LOOK_AGAIN = "Look the team up again.";
+export const RINK_TEAM_ARCHIVED = "This team is archived.";
+export const rinkTaken = (name: string) => `${name} belongs to another team.`;
 export const NO_GOALIE = "No goalie";
 export const MY_STATS = "My stats";
 export const PLAYER_STATS = "Player stats";
