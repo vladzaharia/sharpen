@@ -4,6 +4,7 @@ import { repointProfile } from "../profiles";
 import { recountPerson } from "./discipline";
 import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
+import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -89,6 +90,9 @@ const ROWS: Spec[] = [
   // tombstone, and they would hide the league player.
   { table: "suspensions", column: "person_id", key: ["id"] },
   { table: "suspension_games", column: "person_id", key: ["game_id"] },
+  // Entered or uploaded penalties follow the person; a league penalty names its player and moves with the link. The
+  // early warnings (`discipline_events`) are not in this list: `recountMoved` re-keys them to follow the penalties, then evaluates both people. An event the player already had in the same game stays theirs; the moved one is kept in `dropped` for Unlink.
+  { table: "penalties", column: "person_id", key: ["id"] },
   {
     table: "league_approvals",
     column: "person_id",
@@ -130,6 +134,7 @@ const KINDS = [
   ["links", "league link", "league links"],
   ["matches", "match", "matches"],
   ["suspensions", "suspension", "suspensions"],
+  ["penalties", "penalty", "penalties"],
   ["approvals", "approval", "approvals"],
   ["exemptions", "exemption", "exemptions"],
   ["alerts", "alert", "alerts"],
@@ -149,6 +154,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   link_suggestions: "matches",
   suspensions: "suspensions",
   suspension_games: "suspensions",
+  penalties: "penalties",
   league_approvals: "approvals",
   playoff_exemptions: "exemptions",
   ca_alerts: "alerts",
@@ -514,11 +520,27 @@ const audit = (
     Date.now(),
   );
 
-/** Served games follow the attendance and suspension rows a merge moved: both people are counted again. */
-function recountMoved(sql: Sql, from: string, to: string, now: number) {
-  if (!exists(sql, "suspensions") || !exists(sql, "suspension_games")) return;
+/**
+ * Served games follow the attendance and suspension rows a merge moved: both people are counted again. Their early
+ * warnings move with the penalties, decided states kept; an Unlink gives back those of the games whose penalties went back.
+ */
+function recountMoved(
+  sql: Sql,
+  from: string,
+  to: string,
+  now: number,
+  back?: Row[],
+): Row[] {
+  if (!exists(sql, "suspensions") || !exists(sql, "suspension_games"))
+    return [];
   recountPerson(sql, to, now);
   recountPerson(sql, from, now);
+  if (!exists(sql, "penalties") || !exists(sql, "discipline_events")) return [];
+  if (back) {
+    unmergeEvents(sql, from, to, now, back);
+    return [];
+  }
+  return mergeEvents(sql, from, to, now);
 }
 
 /**
@@ -584,7 +606,8 @@ export function linkAccount(
     from,
   );
   repointProfile(sql, discordId, personId);
-  recountMoved(sql, from, personId, now);
+  for (const row of recountMoved(sql, from, personId, now))
+    dropped.push({ table: "discipline_events", row });
   const id = crypto.randomUUID();
   const prior: Fields = {
     name: player.name,
@@ -677,7 +700,12 @@ export function unlinkAccount(
     )
       miss(item.table);
   }
+  const set: Row[] = [];
   for (const item of JSON.parse(merge.dropped) as Dropped[]) {
+    if (item.table === "discipline_events") {
+      set.push(item.row);
+      continue;
+    }
     if (!exists(sql, item.table)) continue;
     const s = spec(item.table);
     if (item.vacated) {
@@ -716,7 +744,7 @@ export function unlinkAccount(
     to,
   );
   repointProfile(sql, discordId, from);
-  recountMoved(sql, from, to, now);
+  recountMoved(sql, from, to, now, set);
   sql.exec(
     "UPDATE player_merges SET undone_at = ? WHERE id = ?",
     now,
