@@ -5,6 +5,7 @@ import {
   EMOJI_FAMILY_MEANING,
   EMOJI_MEANING,
 } from "../src/emojis";
+import { PACKS } from "../src/stick-puck/packs/index";
 
 type Node = Record<string, unknown> & { type?: number };
 
@@ -60,6 +61,14 @@ const PROPER = new Set([
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [
   /#\d+/g,
+  // Every rink of every pack, by its name.
+  new RegExp(
+    Object.values(PACKS)
+      .flatMap((pack) => pack.rinks.map((rink) => rink.name))
+      .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("|"),
+    "g",
+  ),
   /Blue Team|Red Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
   /Ice Owls|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Slot \d|Friday game|Game night/g,
   // Drop-in session names, as the rinks publish them.

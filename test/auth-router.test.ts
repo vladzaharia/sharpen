@@ -82,20 +82,28 @@ describe("the routing rule", () => {
       expect(
         await where(at(host, "/?next=https%3A%2F%2Fevil.example"), cookie),
         host,
-      ).toBe("https://sharpen.here/apps?from=app");
+      ).toBe(`https://sharpen.here/dashboard?guild=${guildId}`);
       expect(
         await where(at(host, "/?next=%2F%2Fevil.example"), cookie),
         host,
-      ).toBe("https://sharpen.here/apps?from=app");
+      ).toBe(`https://sharpen.here/dashboard?guild=${guildId}`);
     }
   });
 
-  it("shows Home base to a person with several apps, the Player app among them, or no app at all", async () => {
+  it("opens the one app a person has", async () => {
     await sharpeningOff();
-    // A manager holds the dashboard and the Player app.
-    const several = await login("32");
+    const cookie = await login("32");
     for (const host of [...HOMES, "sharpen.here"])
-      expect(await where(at(host, "/go"), several), host).toBe(
+      expect(await where(at(host, "/go"), cookie), host).toBe(
+        `https://sharpen.here/dashboard?guild=${guildId}`,
+      );
+  });
+
+  it("shows Home base to a person with several apps, or no app at all", async () => {
+    await workshop().bootstrap(guildId);
+    const several = await login("32");
+    for (const host of HOMES)
+      expect(await where(at(host, "/"), several), host).toBe(
         "https://sharpen.here/apps?from=app",
       );
     // Not a member of any server: no app, not even the Player app.
@@ -157,11 +165,12 @@ describe("the auth page", () => {
     );
     expect(html).toContain('action="/auth/logout"');
     expect(html).not.toContain("Continue with Discord");
-    // Only the site lockups and the footer lead anywhere.
+    // Only the skip link, the site lockup and the footer lead anywhere.
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(
       (match) => match[1],
     );
     expect(links).toEqual([
+      "#main",
       "/",
       "/terms",
       "/privacy",

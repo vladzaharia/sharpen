@@ -17,6 +17,7 @@ import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { answer, answerOf } from "../src/team/availability";
+import { applyDisciplineAction } from "../src/team/discipline";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
 import { saveGameSettings } from "../src/team/settings";
@@ -53,6 +54,7 @@ afterEach(() => {
 
 const teamRole = "100000000000000031";
 const captainRole = "100000000000000032";
+const managerRole = "100000000000000033";
 const people = {
   captain: {
     id: "100000000000000501",
@@ -62,6 +64,11 @@ const people = {
   player: { id: "100000000000000502", name: "Rookie", roles: [teamRole] },
   other: { id: "100000000000000503", name: "Other", roles: [teamRole] },
   stranger: { id: "100000000000000504", name: "Stranger", roles: [] },
+  manager: {
+    id: "100000000000000505",
+    name: "Boss",
+    roles: [teamRole, managerRole],
+  },
 };
 type Name = keyof typeof people;
 const actor = (n: Name): Actor => ({ ...people[n], permissions: "0" });
@@ -112,7 +119,7 @@ async function seed() {
       ...stored,
       captainRoleId: captainRole,
       alternateRoleId: "",
-      managerRoleIds: [],
+      managerRoleIds: [managerRole],
     });
     state.storage.kv.put("guild-id", guildId);
     state.storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
@@ -362,6 +369,66 @@ describe("player actions", () => {
         to: "2029-01-01",
       }),
     ).toBe("Choose the games to skip");
+  });
+
+  it("appeal records my own suspension once and nobody else's", async () => {
+    const id = await inServer((sql) => {
+      const made = applyDisciplineAction(
+        {
+          sql,
+          who: {
+            access: { manager: true },
+            actorId: "boss",
+            rank: () => null,
+          },
+          personId: undefined,
+          now: Math.floor(Date.now() / 1000),
+          zone: "America/Los_Angeles",
+        },
+        { action: "susp-add", teamId: "t1", personId: "player", games: 3 },
+      );
+      return made.suspensionId as string;
+    });
+    const read = async (n: Name) =>
+      (
+        (await workshop().player(actor(n), "me")) as unknown as {
+          discipline: {
+            suspensions: {
+              id: string;
+              appealSentOn: string | null;
+              version: number;
+            }[];
+          } | null;
+        }
+      ).discipline;
+    const mineNow = await read("player");
+    expect(mineNow?.suspensions).toMatchObject([{ id, appealSentOn: null }]);
+    expect(await read("other")).toBeNull();
+    const body = { action: "appeal", id, expectedVersion: 0 };
+    expect(await refusal("other", body)).toMatch(/Only the player/);
+    // A Captain and a manager keep their access elsewhere; here the record is the player's own.
+    const written = () =>
+      inServer((sql) =>
+        sql
+          .exec(
+            "SELECT version, appeal_sent_on FROM suspensions WHERE id = ?",
+            id,
+          )
+          .toArray(),
+      );
+    const before = await written();
+    for (const n of ["captain", "manager"] as const)
+      expect(await refusal(n, body)).toMatch(/Only the player/);
+    expect(await written()).toEqual(before);
+    const requestId = crypto.randomUUID();
+    const first = await act("player", body, requestId);
+    expect(first).toEqual({ result: { saved: true } });
+    expect(await act("player", body, requestId)).toEqual(first);
+    expect((await read("player"))?.suspensions[0]?.appealSentOn).toBeTruthy();
+    expect(await refusal("player", { ...body, expectedVersion: 0 })).toMatch(
+      /changed/,
+    );
+    expect(() => parsePlayerAction({ action: "appeal", id })).toThrow();
   });
 
   it("phone-save cannot set someone else's number", async () => {

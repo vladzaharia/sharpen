@@ -692,6 +692,22 @@ describe("what a stopped team no longer shows (3.2)", () => {
   }
 });
 
+describe("the League page carries each team's logo", () => {
+  it("is the emoji id for a team with a logo and null for one without", async () => {
+    await begin();
+    await addTeam("t2", "1");
+    await shop((sql) =>
+      sql.exec(
+        "UPDATE teams SET logo_emoji_id = '123456789012345678' WHERE id = 't2'",
+      ),
+    );
+    const teams = (await workshop().teamLeague(admin))?.teams ?? [];
+    expect(
+      Object.fromEntries(teams.map((team) => [team.id, team.logo_emoji_id])),
+    ).toEqual({ [TEAM]: null, t2: "123456789012345678" });
+  });
+});
+
 describe("a stopped team beside an active one in the same league (3.3)", () => {
   /** t1 is imported; t2 is the league's other team, linked, imported and then stopped. */
   async function pair() {

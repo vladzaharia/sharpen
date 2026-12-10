@@ -71,6 +71,22 @@ export function teamSource(
   );
 }
 
+/** Whether the team has a league source that is registered and on, whichever it is. */
+export function leagueLinked(
+  sql: Pick<SqlStorage, "exec">,
+  teamId: string,
+  env?: Off,
+): boolean {
+  return (
+    sql
+      .exec(
+        `SELECT 1 FROM team_league_sources s WHERE s.team_id = ? AND ${sourceWhere(env)}`,
+        teamId,
+      )
+      .toArray().length > 0
+  );
+}
+
 /** The zone a team's league times are read in: its source row's zone when that is the link's source, else the source's own, else the default. */
 export function teamZone(
   sql: Pick<SqlStorage, "exec">,
