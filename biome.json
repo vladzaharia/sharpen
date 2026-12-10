@@ -3,7 +3,15 @@
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/.claude", "!test/fixtures", "!web/site/page.html"]
+    "includes": [
+      "**",
+      "!**/.claude",
+      "!test/fixtures",
+      "!web/site/page.html",
+      "!assets/activity/*.svg",
+      "!scripts/activity-reel/lib.cjs",
+      "!scripts/activity-reel/reel-src.js"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2 },
   "linter": {
