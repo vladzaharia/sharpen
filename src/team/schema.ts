@@ -1136,4 +1136,112 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Reserved as team-0021: the waitlist. `wait_seq` NULL is not waitlisted; both maximums start NULL (no maximum). Appended after
+    // team-0026; migrations are applied by name, so a database already past it still gets this one.
+    name: "team-0021-waitlist",
+    run(sql) {
+      const columns: [string, string][] = [
+        ["availability", "wait_seq INTEGER"],
+        ["availability", "moved_up_at INTEGER"],
+        ["team_game_settings", "max_skaters INTEGER"],
+        ["team_game_settings", "max_goalies INTEGER"],
+      ];
+      for (const [table, definition] of columns)
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM pragma_table_info(?) WHERE name = ?",
+              table,
+              definition.split(" ")[0],
+            )
+            .toArray().length
+        )
+          sql.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
+    },
+  },
+  {
+    // Reserved as team-0022: a team's duties and who is on each game's. A `team_duties` row means the duty is on.
+    name: "team-0022-duties",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_duties (
+          team_id TEXT NOT NULL,
+          duty TEXT NOT NULL CHECK (duty IN ('beer','pucks','water','snacks','laundry','scorekeeper')),
+          PRIMARY KEY (team_id, duty)
+        );
+        CREATE TABLE IF NOT EXISTS duty_optins (
+          team_id TEXT NOT NULL,
+          person_id TEXT NOT NULL REFERENCES people(id),
+          duty TEXT NOT NULL CHECK (duty IN ('beer','pucks','water','snacks','laundry','scorekeeper')),
+          at INTEGER NOT NULL,
+          PRIMARY KEY (team_id, person_id, duty)
+        );
+        CREATE TABLE IF NOT EXISTS game_duties (
+          game_id TEXT NOT NULL,
+          duty TEXT NOT NULL CHECK (duty IN ('beer','pucks','water','snacks','laundry','scorekeeper')),
+          person_id TEXT REFERENCES people(id),
+          counted INTEGER NOT NULL DEFAULT 1,
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+          PRIMARY KEY (game_id, duty)
+        );
+      `);
+    },
+  },
+  {
+    // Reserved as team-0012: a team's sub list and the asks sent to it for a game.
+    name: "team-0012-subs",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_subs (
+          team_id TEXT NOT NULL,
+          person_id TEXT NOT NULL REFERENCES people(id),
+          position TEXT NOT NULL, seq INTEGER NOT NULL,
+          added_by TEXT NOT NULL, added_at INTEGER NOT NULL,
+          PRIMARY KEY (team_id, person_id)
+        );
+        CREATE TABLE IF NOT EXISTS sub_asks (
+          id TEXT PRIMARY KEY, game_id TEXT NOT NULL,
+          kind TEXT NOT NULL CHECK (kind IN ('skater','goalie')),
+          position TEXT,
+          mode TEXT NOT NULL CHECK (mode IN ('all','order')),
+          state TEXT NOT NULL CHECK (state IN ('asking','filled','stopped','ended')),
+          started_by TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS sub_ask_people (
+          ask_id TEXT NOT NULL REFERENCES sub_asks(id),
+          person_id TEXT NOT NULL REFERENCES people(id),
+          seq INTEGER NOT NULL,
+          state TEXT NOT NULL CHECK (state IN ('waiting','asked','accepted','declined','expired','taken')),
+          asked_at INTEGER, until INTEGER, answered_at INTEGER,
+          PRIMARY KEY (ask_id, person_id)
+        );
+      `);
+    },
+  },
+  {
+    // Reserved as team-0030: a phone number, apart from `people` so that no SELECT * on people can leak one.
+    name: "team-0030-phone",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS person_phones (
+          person_id TEXT PRIMARY KEY REFERENCES people(id),
+          phone TEXT NOT NULL, set_by TEXT NOT NULL, set_at INTEGER NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    // Reserved as team-0031: what a player chooses to receive. No row means the defaults.
+    name: "team-0031-player-prefs",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS player_prefs (
+          person_id TEXT PRIMARY KEY REFERENCES people(id),
+          sub_requests TEXT NOT NULL DEFAULT 'teams' CHECK (sub_requests IN ('off','teams','any')),
+          sub_positions TEXT
+        );
+      `);
+    },
+  },
 ];

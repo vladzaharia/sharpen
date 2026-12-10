@@ -6,6 +6,7 @@ import {
   runMigrations,
 } from "../src/core/migrations";
 import { HOLLOW_CATALOG } from "../src/hollows";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { admin, namespace, workshop } from "./helpers";
 import { expectLogs } from "./setup";
 
@@ -312,6 +313,61 @@ describe("migrations", () => {
       runMigrations(state.storage, list, "team");
       expect(ran).toEqual(["team-0001", "team-0002", "team-0003"]);
       expect(state.storage.kv.get("module-broken:team")).toBeUndefined();
+    });
+  });
+  it("applies the player app migrations in order, on a snapshot at team-0026, and twice as a no-op", async () => {
+    const added = [
+      "team-0021-waitlist",
+      "team-0022-duties",
+      "team-0012-subs",
+      "team-0030-phone",
+      "team-0031-player-prefs",
+    ];
+    await runInDurableObject(workshop(), async (_, state) => {
+      const sql = state.storage.sql;
+      const names = () => applied(state.storage, "team").map((r) => r.name);
+      const listed = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
+      expect(listed.slice(-5)).toEqual(added);
+      // Take the snapshot back to team-0026.
+      for (const table of [
+        "team_duties",
+        "duty_optins",
+        "game_duties",
+        "team_subs",
+        "sub_ask_people",
+        "sub_asks",
+        "person_phones",
+        "player_prefs",
+      ])
+        sql.exec(`DROP TABLE ${table}`);
+      sql.exec("ALTER TABLE availability DROP COLUMN wait_seq");
+      sql.exec("ALTER TABLE availability DROP COLUMN moved_up_at");
+      sql.exec("ALTER TABLE team_game_settings DROP COLUMN max_skaters");
+      sql.exec("ALTER TABLE team_game_settings DROP COLUMN max_goalies");
+      for (const name of added)
+        sql.exec("DELETE FROM _migrations WHERE name = ?", name);
+      expect(names()).not.toContain("team-0031-player-prefs");
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      expect(names().slice(-5)).toEqual(added);
+      const before = schema(state.storage);
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      expect(schema(state.storage)).toEqual(before);
+      expect(names().filter((n) => added.includes(n))).toHaveLength(5);
+      sql.exec("INSERT INTO people (id, name) VALUES ('pp', 'P')");
+      sql.exec("INSERT INTO player_prefs (person_id) VALUES ('pp')");
+      expect(
+        sql
+          .exec<{ sub_requests: string }>(
+            "SELECT sub_requests FROM player_prefs WHERE person_id = 'pp'",
+          )
+          .one().sub_requests,
+      ).toBe("teams");
+      expect(() =>
+        sql.exec("UPDATE player_prefs SET sub_requests = 'x'"),
+      ).toThrow();
+      expect(() =>
+        sql.exec("INSERT INTO team_duties (team_id, duty) VALUES ('t', 'tea')"),
+      ).toThrow();
     });
   });
 });
