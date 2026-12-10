@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { InputError } from "../errors";
+import { DEFAULT_TIMEZONE } from "../zones";
 import type { Who } from "./games";
 import {
   ACTIVE_FROM,
@@ -20,6 +21,7 @@ import {
 
 export * from "./evaluate";
 
+import { teamRecord } from "./discipline-record";
 import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
 import { isOnTeam } from "./ranks";
 import { boundSets, ruleValue } from "./rules/store";
@@ -118,7 +120,7 @@ const edits = (row: SuspensionRow) => JSON.parse(row.edited) as string[];
 const plain = (date: string) => Temporal.PlainDate.from(date);
 const apart = (a: string, b: string) =>
   Math.abs(plain(a).until(plain(b), { largestUnit: "days" }).days);
-const todayIn = (now: number, zone: string) =>
+export const todayIn = (now: number, zone: string) =>
   Temporal.Instant.fromEpochMilliseconds(now * 1000)
     .toZonedDateTimeISO(zone)
     .toPlainDate();
@@ -1406,7 +1408,7 @@ function recounting<T>(sql: Sql, now: number, write: () => T): T {
 }
 
 /** The appeal deadline: the Date plus `appeal_days`, when the suspension is long enough to appeal; null otherwise. */
-function appealOf(sql: Sql, row: SuspensionRow) {
+export function appealOf(sql: Sql, row: SuspensionRow) {
   const sets = linkedSets(sql, seasonOf(sql, row));
   const minimum = ruleValue<{ games: number }>(
     sql,
@@ -1988,6 +1990,8 @@ export type SuspensionView = {
   note: string;
   appealSentOn: string | null;
   appealDeadline: string | null;
+  /** Long enough to appeal: the Appeal sent control is offered. */
+  appealable: boolean;
   liftReason: SuspensionRow["lift_reason"];
   version: number;
   served: { gameId: string; state: string; source: string; version: number }[];
@@ -2006,7 +2010,15 @@ export const suspensionShownTo = (
  * team; with each person's standing and the held league rows. Null for anyone
  * else and for a team that does not exist.
  */
-export function disciplineView(sql: Sql, who: Who, teamId: string) {
+export function disciplineView(
+  sql: Sql,
+  who: Who,
+  teamId: string,
+  clock: { now: number; zone: string } = {
+    now: Math.floor(Date.now() / 1000),
+    zone: DEFAULT_TIMEZONE,
+  },
+) {
   if (!sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray().length)
     return null;
   if (!who.access.manager && !leads(who, teamId)) return null;
@@ -2035,6 +2047,7 @@ export function disciplineView(sql: Sql, who: Who, teamId: string) {
     note: row.note,
     appealSentOn: row.appeal_sent_on,
     appealDeadline: row.state === "active" ? appealOf(sql, row).deadline : null,
+    appealable: row.state === "active" && appealOf(sql, row).appealable,
     liftReason: row.lift_reason,
     version: row.version,
     served: sql
@@ -2081,13 +2094,77 @@ export function disciplineView(sql: Sql, who: Who, teamId: string) {
         teams: detail.teams ?? null,
       };
     });
+  const record = teamRecord(
+    sql,
+    todayIn(clock.now, clock.zone).toString(),
+    (event) =>
+      suspensionShownTo(
+        sql,
+        { person_id: event.person_id, team_id: event.team_id },
+        teamId,
+      ),
+  );
+  // A viewer gets only their own team's games; managers get all of them.
+  const gameInfo = (id: string) =>
+    sql
+      .exec<{
+        opponent: string;
+        starts_at: number;
+        local_date: string;
+        team_id: string;
+      }>(
+        "SELECT opponent, starts_at, local_date, team_id FROM games WHERE id = ?",
+        id,
+      )
+      .toArray()[0];
+  const visibleGame = (id: string) => {
+    const game = gameInfo(id);
+    return (
+      game !== undefined && (who.access.manager || game.team_id === teamId)
+    );
+  };
+  for (const row of suspensions)
+    row.served = row.served.filter((game) => visibleGame(game.gameId));
+  const standings = Object.fromEntries(
+    [...new Set([...people, ...record.rows.map((row) => row.personId)])].map(
+      (personId) => {
+        const own = standing(sql, personId);
+        return [personId, { ...own, covered: own.covered.filter(visibleGame) }];
+      },
+    ),
+  );
+  // The games the sheet names: those served and those still covered.
+  const gameIds = new Set([
+    ...suspensions.flatMap((row) => row.served.map((game) => game.gameId)),
+    ...Object.values(standings).flatMap((row) => row.covered),
+  ]);
+  const games = Object.fromEntries(
+    [...gameIds].flatMap((id) => {
+      const game = gameInfo(id);
+      return game
+        ? [
+            [
+              id,
+              {
+                opponent: game.opponent,
+                startsAt: game.starts_at,
+                localDate: game.local_date,
+                teamId: game.team_id,
+              },
+            ],
+          ]
+        : [];
+    }),
+  );
   return {
     teamId,
+    manager: who.access.manager,
     suspensions,
     reviews,
-    standing: Object.fromEntries(
-      people.map((personId) => [personId, standing(sql, personId)]),
-    ),
+    standing: standings,
+    record: record.rows,
+    warnings: record.warnings,
+    games,
   };
 }
 

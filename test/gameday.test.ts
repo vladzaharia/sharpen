@@ -8,12 +8,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
 import {
+  GAMEDAY_ACTIONS,
   gamedayGame,
   gamedayWake,
   moveGamedayPerson,
   mvpCandidates,
   OP_AGE_MS,
   pruneGamedayOps,
+  REFUSAL_STATUS,
 } from "../src/team/gameday";
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
@@ -233,7 +235,7 @@ describe("attendance-mark", () => {
       "This request is out of date.",
     );
     expect(await refusal(op(captain, mark("nope", "me", "here", null)))).toBe(
-      "Game not found.",
+      "Captains and Alternates only.",
     );
     expect(
       await refusal(op(captain, { action: "lineup-swap", gameId: g })),
@@ -392,10 +394,10 @@ describe("mvp-set", () => {
 });
 
 describe("who may act", () => {
-  it("only the team's Captain or Alternate, never a player, another team or a manager", async () => {
+  it("only the team's Captain or Alternate or a manager, never a player or another team", async () => {
     await seed();
     const g = await game(nowSeconds());
-    for (const who of [player, rival, manager])
+    for (const who of [player, rival])
       expect(await refusal(op(who, mark(g, "me", "here", null)))).toBe(
         "Captains and Alternates only.",
       );
@@ -597,8 +599,8 @@ describe("the game", () => {
       game: null,
     });
     expect(await workshop().gamedayGame(captain, "nope", null)).toEqual({
-      error: "Game not found.",
-      code: "unknown-game",
+      error: "Captains and Alternates only.",
+      code: "not-captain",
       game: null,
     });
   });
@@ -645,7 +647,10 @@ describe("today", () => {
     expect(JSON.stringify(mine)).not.toContain("Red Team");
     expect((await today(rival))?.games.map((g) => g.id)).toEqual([red]);
     expect(await today(player)).toBeNull();
-    expect(await today(manager)).toBeNull();
+    // A manager may open any team to read it, but is Captain of none: no games of their own.
+    const managed = await today(manager);
+    expect(managed?.games).toEqual([]);
+    expect(managed?.teams.map((t) => t.id)).toEqual(["t1", "t2"]);
     // A game that started within 18 hours with roll call open stays current.
     vi.setSystemTime(Date.UTC(2030, 0, 2, 5));
     expect((await today(alternate))?.games.map((g) => g.id)).toEqual([tonight]);
@@ -760,7 +765,13 @@ describe("/api/gameday", () => {
       attendance: { personId: string }[];
     };
     expect(full.attendance).toMatchObject([{ personId: "alt", by: "Cap" }]);
-    expect((await call("/api/gameday/game?id=nope")).status).toBe(404);
+    // A game that does not exist and another team's game answer alike: same status, same body.
+    const theirs = await game(nowSeconds(), "t2");
+    const unseen = await call("/api/gameday/game?id=nope");
+    const other = await call(`/api/gameday/game?id=${theirs}`);
+    expect(unseen.status).toBe(403);
+    expect(other.status).toBe(403);
+    expect(await unseen.json()).toEqual(await other.json());
   });
 
   it("adds the viewer, who recorded each mark, the logos and the card link", async () => {
@@ -897,8 +908,8 @@ describe("refusal codes", () => {
     expect(await codes(mark(g, "me", "here", null), player)).toBe(
       "not-captain",
     );
-    expect(await codes(mark("nope", "me", "here", null))).toBe("unknown-game");
-    expect(await codes({ action: "attendance-confirm" })).toBe("unknown-game");
+    expect(await codes(mark("nope", "me", "here", null))).toBe("not-captain");
+    expect(await codes({ action: "attendance-confirm" })).toBe("not-captain");
     for (const closed of [cancelled, postponed, archived, far])
       expect(await codes(mark(closed, "me", "here", null))).toBe("game-closed");
     expect(await codes({ action: "lineup-swap", gameId: g })).toBe(
@@ -929,6 +940,43 @@ describe("refusal codes", () => {
         /expectedVersion|personId|gameId|noShow|opId|deviceAt/,
       );
     expect(await rows("gameday_ops")).toEqual([]);
+  });
+
+  it("answers a game id that names no game and one of a team the caller may not open with the same refusal, on every read and action", async () => {
+    await seed();
+    const mine = await game(nowSeconds());
+    const theirs = await game(nowSeconds(), "t2");
+    const archived = await game(nowSeconds(), "t2");
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET archived_at = 1 WHERE id = ?", archived),
+    );
+    const refusedBody = {
+      error: "Captains and Alternates only.",
+      code: "not-captain",
+    };
+    // The caller is Captain of t1 only: t2's game, an archived t2 game and an id that names nothing look alike.
+    for (const id of ["nope", theirs, archived, ""]) {
+      expect(await workshop().gamedayGame(captain, id, null)).toEqual({
+        ...refusedBody,
+        game: null,
+      });
+      for (const action of GAMEDAY_ACTIONS.filter((a) => a !== "game-add"))
+        expect(
+          await op(captain, { action, gameId: id, personId: "me" }),
+          `${action} ${id}`,
+        ).toEqual(refusedBody);
+    }
+    // A player with no seat gets the same for a game of their own team.
+    expect(await workshop().gamedayGame(player, mine, null)).toEqual({
+      ...refusedBody,
+      game: null,
+    });
+    expect(await workshop().gamedayGame(player, "nope", null)).toEqual({
+      ...refusedBody,
+      game: null,
+    });
+    // The same status for both over HTTP's code table.
+    expect(REFUSAL_STATUS[refusedBody.code as "not-captain"]).toBe(403);
   });
 
   it("refuses with teams-off while Teams is off", async () => {
@@ -1001,7 +1049,7 @@ describe("refusal codes", () => {
       call("/api/gameday/action?x=1", { opId: crypto.randomUUID(), ...body });
     const closed = await game(nowSeconds(), "t1", { status: "cancelled" });
     const cases: [Record<string, unknown>, number, string][] = [
-      [mark("nope", "alt", "here", null), 404, "unknown-game"],
+      [mark("nope", "alt", "here", null), 403, "not-captain"],
       [mark(closed, "alt", "here", null), 409, "game-closed"],
       [{ action: "nope", gameId: g }, 400, "unknown-action"],
       [mark(g, "alt", "bad", null), 400, "bad-input"],
@@ -1019,12 +1067,16 @@ describe("refusal codes", () => {
     const conflict = await post(mark(g, "alt", "late", 0));
     expect(conflict.status).toBe(200);
     expect(await conflict.json()).toMatchObject({ conflict: { by: "Cap" } });
-    // A rival Captain and a manager read nothing.
-    for (const other of [[otherRole, captainRole], [managerRole]]) {
-      roles = other;
-      vi.setSystemTime(Date.now() + 61_000);
-      expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(403);
-    }
+    // A rival Captain reads nothing; a manager reads and acts, the stale version a conflict as for a Captain.
+    roles = [otherRole, captainRole];
+    vi.setSystemTime(Date.now() + 61_000);
+    expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(403);
+    roles = [managerRole];
+    vi.setSystemTime(Date.now() + 61_000);
+    expect((await call(`/api/gameday/game?id=${g}`)).status).toBe(200);
+    const managed = await post(mark(g, "alt", "late", 0));
+    expect(managed.status).toBe(200);
+    expect(await managed.json()).toMatchObject({ conflict: { by: "Cap" } });
     roles = roleList;
     vi.setSystemTime(Date.now() + 61_000);
     const before = await rows("attendance");
@@ -1036,7 +1088,7 @@ describe("refusal codes", () => {
     expect(stale.status).toBe(403);
     expect(await stale.json()).toMatchObject({ code: "stale-page" });
     expect(await rows("attendance")).toEqual(before);
-    expect(await rows("gameday_ops")).toHaveLength(2);
+    expect(await rows("gameday_ops")).toHaveLength(3);
   });
 });
 
@@ -1252,7 +1304,7 @@ describe("a game that merged away", () => {
     await inServer((sql) => pruneGamedayOps(sql, Date.now()));
     expect(
       (await refused(op(captain, mark(league, "cap", "here", null)))).code,
-    ).toBe("unknown-game");
+    ).toBe("not-captain");
   });
 });
 const DAY_MS = 86400_000;

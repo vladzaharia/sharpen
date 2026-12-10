@@ -591,7 +591,10 @@ describe("what the settings read says about Ice times", () => {
   });
 
   it("says what each kind will receive", async () => {
-    // Neither kind has a channel.
+    // Nothing is set.
+    expect(await lines()).toEqual(["Nothing posts without an area"]);
+    // An area, and neither kind has a channel.
+    await save({ area: "seattle" });
     expect(await lines()).toEqual([
       "Stick and Puck · No channel",
       "Drop in · No channel",
@@ -620,12 +623,9 @@ describe("what the settings read says about Ice times", () => {
       `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
       "Drop in · No channel",
     ]);
-    // No area: the channels are named but nothing posts.
+    // No area: nothing posts, whatever the channels.
     await save({ area: null });
-    expect(await lines()).toEqual([
-      `Stick and Puck channel · <#${CHANNEL}>`,
-      "Drop in · No channel",
-    ]);
+    expect(await lines()).toEqual(["Nothing posts without an area"]);
   });
 
   it("replaces a kind's line when its week's post gave up", async () => {
