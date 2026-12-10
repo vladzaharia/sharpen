@@ -4078,11 +4078,11 @@
     flex-wrap: wrap;
     padding-inline-end: 0.5rem;
   }
-  .penalty-row .penalty-label {
-    flex: 1 1 12rem;
-  }
   .penalty-label {
     cursor: default;
+  }
+  .penalty-row .penalty-label {
+    flex: 1 1 12rem;
   }
   .penalty-title {
     display: flex;
