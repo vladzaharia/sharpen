@@ -191,6 +191,7 @@ export function schedulePayload({
   arenas,
   today,
   ice = true,
+  regions = false,
   sharpening = false,
   now,
 }) {
@@ -218,6 +219,20 @@ export function schedulePayload({
       },
     },
   ];
+  if (regions) {
+    // Two regions listed South first, and one arena that has none.
+    rinks[0].region = "north";
+    rinks[1].region = "south";
+    rinks.push({
+      rinkId: "r3",
+      name: "Glacier",
+      through: iceplex,
+      urls: {
+        "stick-puck": "https://glacier.example/stick",
+        "drop-in": "https://glacier.example/drop",
+      },
+    });
+  }
   const at = (date, time) =>
     date.toZonedDateTime({ timeZone: zone, plainTime: time })
       .epochMilliseconds / 1000;
@@ -345,11 +360,19 @@ export function schedulePayload({
       ? rinks.map((rink) => ({
           rinkId: rink.rinkId,
           name: rink.name,
+          ...(rink.region ? { region: rink.region } : {}),
           count: count(rink.rinkId),
           knownThrough: rink.through.toString(),
           urls: rink.urls,
         }))
       : [],
+    regions:
+      ice && regions
+        ? [
+            { id: "south", name: "South Sound" },
+            { id: "north", name: "North Sound" },
+          ]
+        : [],
     iceTimeZone: ice ? zone : null,
     timeZone: zone,
     ...(now === undefined ? {} : { now }),
@@ -1080,6 +1103,7 @@ export async function mockPlayer(page, origin, initial = {}) {
         arenas: url.searchParams.get("arenas") ?? undefined,
         today,
         ice: !state.scheduleNoIce,
+        regions: state.scheduleRegions,
         sharpening: state.scheduleSharpening,
         now: state.scheduleNow
           ? Math.floor(

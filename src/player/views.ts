@@ -465,11 +465,15 @@ export type PlayerSchedule = GameDayFlag & {
   arenas: {
     rinkId: string;
     name: string;
+    /** The arena's region id; absent when it has none. */
+    region?: string;
     count: number;
     /** Pack-local date the schedule is known through, or null. */
     knownThrough: string | null;
     urls: Record<"stick-puck" | "drop-in", string>;
   }[];
+  /** The regions that have an arena above, in display order; empty when the area has none. */
+  regions: { id: string; name: string }[];
   /** The time zone of the ice times, or null while they are off. */
   iceTimeZone: string | null;
   timeZone: string;
