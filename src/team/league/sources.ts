@@ -29,6 +29,34 @@ export type SourceDescriptor = {
   ): string | null;
 };
 
+/**
+ * What a per-link source gets when its descriptor leaves a limit out: one host is asked for at most 48 times a
+ * day and a link at most once in 6 hours. These are the calendar source's own numbers, the loosest a per-link
+ * source may have; a missing limit is never unlimited.
+ */
+export const DEFAULT_PER_HOST_DAY = 48;
+export const DEFAULT_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+const isLimit = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0;
+
+/** A limit that is set must be a positive finite number; the optional ones may be left out. */
+export function assertPoliteness(
+  id: string,
+  politeness: SourceDescriptor["politeness"],
+): void {
+  for (const [name, value] of Object.entries(politeness))
+    if (!isLimit(value))
+      throw new Error(
+        `League source ${id}: ${name} must be a positive number.`,
+      );
+  for (const name of ["minGapMs", "perServerDay", "sourceDay"] as const)
+    if (!isLimit(politeness[name]))
+      throw new Error(
+        `League source ${id}: ${name} must be a positive number.`,
+      );
+}
+
 const KHL_SCHEDULE = [
   "schedule",
   "results",
@@ -82,6 +110,33 @@ export const sourceOf = (id: string): SourceDescriptor | undefined =>
   Object.hasOwn(LEAGUE_SOURCES, id)
     ? LEAGUE_SOURCES[id as SourceId]
     : undefined;
+
+for (const source of Object.values(LEAGUE_SOURCES))
+  assertPoliteness(source.id, source.politeness);
+
+export const budgetValue = (value: unknown, fallback: number) => {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 0 ? number : fallback;
+};
+
+/** What the /bot page states: the Kraken Hockey League's limits as the feed enforces them (the environment can only lower them). */
+export const botLimits = (env: {
+  LEAGUE_DAILY_BUDGET?: unknown;
+  LEAGUE_GLOBAL_BUDGET?: unknown;
+}) => {
+  const { minGapMs, perServerDay, sourceDay } = LEAGUE_SOURCES.khl.politeness;
+  return {
+    gap: minGapMs / 1000,
+    daily: Math.min(
+      perServerDay,
+      budgetValue(env.LEAGUE_DAILY_BUDGET, perServerDay),
+    ),
+    global: Math.min(
+      sourceDay,
+      budgetValue(env.LEAGUE_GLOBAL_BUDGET, sourceDay),
+    ),
+  };
+};
 
 export const LEAGUE_SOURCE_IDS = Object.keys(LEAGUE_SOURCES) as SourceId[];
 

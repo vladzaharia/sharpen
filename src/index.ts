@@ -50,15 +50,9 @@ import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { validServerSignature } from "./server-link";
 import { dmGuild } from "./team/dm";
-import {
-  budgetValue,
-  DEFAULT_DAILY_BUDGET,
-  DEFAULT_GLOBAL_BUDGET,
-  MIN_GAP_MS,
-  USER_AGENT,
-} from "./team/league/feed";
+import { USER_AGENT } from "./team/league/feed";
 import { IMAGE_EXTENSION } from "./team/league/images";
-import { sourceOf, unknownSourcesOff } from "./team/league/sources";
+import { botLimits, sourceOf, unknownSourcesOff } from "./team/league/sources";
 import {
   dashboardPage,
   type ServerBrand,
@@ -293,17 +287,12 @@ async function route(
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
   if (url.pathname === "/bot" && request.method === "GET") {
+    const limits = botLimits(env);
     const fill: Record<string, string> = {
       agent: USER_AGENT,
-      gap: String(MIN_GAP_MS / 1000),
-      daily: budgetValue(
-        env.LEAGUE_DAILY_BUDGET,
-        DEFAULT_DAILY_BUDGET,
-      ).toLocaleString("en-US"),
-      global: budgetValue(
-        env.LEAGUE_GLOBAL_BUDGET,
-        DEFAULT_GLOBAL_BUDGET,
-      ).toLocaleString("en-US"),
+      gap: String(limits.gap),
+      daily: limits.daily.toLocaleString("en-US"),
+      global: limits.global.toLocaleString("en-US"),
     };
     return new Response(
       botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),
