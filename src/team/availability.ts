@@ -1,7 +1,8 @@
 import { ANSWERS_CLOSED, CA_ONLY } from "../copy";
 import { InputError } from "../errors";
+import { afterAnswer } from "./answer-effects";
 import type { Rank } from "./ranks";
-import { rosterAnswered } from "./roster";
+import { waitlistPlace } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -29,6 +30,10 @@ export type AnswerRow = {
   after_publish: number;
   reconfirm: number;
   version: number;
+  /** Set while the In waits for a seat; lower goes first. */
+  wait_seq: number | null;
+  /** When the player last moved up from the waitlist. */
+  moved_up_at: number | null;
 };
 
 /** The verified caller, resolved by the route from the session or interaction. */
@@ -38,6 +43,11 @@ export type Answerer = {
   rank: (teamId: string) => Rank | null;
   /** Whether another person is on the team (a role or a roster entry). */
   onTeam: (teamId: string, personId: string) => boolean;
+  /**
+   * A manager acting in Game Day on a team they hold no seat on: may answer for a player on that
+   * team, as a Captain or Alternate may. It adds nothing to answering for oneself, which needs a rank.
+   */
+  actingManager?: boolean;
 };
 
 export type AnswerInput = {
@@ -131,6 +141,8 @@ export type AnswerResult = {
   changed: boolean;
   /** The caller answered for someone else. */
   forOther: boolean;
+  /** The one-based place on the waitlist; null when playing or not In. */
+  waitlisted: number | null;
 };
 
 /**
@@ -152,7 +164,7 @@ export function answer(
     throw new InputError("Choose In, Maybe or Out.", "status");
   if (forOther) {
     const rank = who.rank(game.team_id);
-    if (rank !== "captain" && rank !== "alternate")
+    if (rank !== "captain" && rank !== "alternate" && !who.actingManager)
       throw new InputError(CA_ONLY);
     if (!who.onTeam(game.team_id, target))
       throw new InputError("That player is not on this team.");
@@ -192,7 +204,12 @@ export function answer(
     before.note === stored &&
     !before.reconfirm
   )
-    return { answer: before, changed: false, forOther };
+    return {
+      answer: before,
+      changed: false,
+      forOther,
+      waitlisted: waitlistPlace(sql, game.id, target),
+    };
 
   const afterPublish = rosterPublished(sql, game.id) ? 1 : 0;
   sql.exec(
@@ -224,10 +241,21 @@ export function answer(
     who.personId,
     now,
   );
-  rosterAnswered(sql, game.id, target, now);
+  afterAnswer(
+    sql,
+    game,
+    target,
+    now,
+    input.status === "in" && before?.status !== "in",
+  );
   const saved = answerOf(sql, game.id, target);
   if (!saved) throw new InputError("Answers changed.");
-  return { answer: saved, changed: true, forOther };
+  return {
+    answer: saved,
+    changed: true,
+    forOther,
+    waitlisted: waitlistPlace(sql, game.id, target),
+  };
 }
 
 /** Every answer to a game that stands, earliest first; one waiting to be asked again after a date change is not an answer yet. */
@@ -256,9 +284,11 @@ export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {
   return counts;
 }
 
-/** The answers that count as In: the card, the counts, the lineup and offers all read this one list. */
+/** The answers that count as In and playing (a waitlisted In does not): the card, the lineup and offers all read this one list. */
 export const registeredAnswers = (sql: Sql, gameId: string): AnswerRow[] =>
-  answersFor(sql, gameId).filter((row) => row.status === "in");
+  answersFor(sql, gameId).filter(
+    (row) => row.status === "in" && row.wait_seq === null,
+  );
 
 /** The people who answered In: "registered" for a sharpening offer (decision D29) and the lineup's pool. */
 export const registeredFor = (sql: Sql, gameId: string): string[] =>
