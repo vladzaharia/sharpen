@@ -59,6 +59,24 @@ const OAUTH_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>([
 ]);
 export const oauthHost = (role: HostRole) => OAUTH_HOSTS.has(role);
 
+/** Where a sign-in starts, by the host it was asked on: its own origin on the OAuth hosts, auth for the rest. Each of these redirect URIs must be registered with Discord before `oauthStartHost` returns it. */
+export const OAUTH_START: Readonly<Record<HostRole, HostRole>> = {
+  apex: "apex",
+  auth: "auth",
+  gameday: "gameday",
+  player: "player",
+  sharpening: "sharpening",
+  go: "auth",
+  home: "auth",
+  admin: "auth",
+};
+
+/** The table's answer for a host. */
+export const startHostFor = (role: HostRole): HostRole => OAUTH_START[role];
+
+/** The host a sign-in asked on `role` starts on. Only the apex redirect URI is registered with Discord today, so every host starts there; once the other four are registered this returns `startHostFor(role)`. */
+export const oauthStartHost = (_role: HostRole): HostRole => "apex";
+
 /** The Domain of the session cookie, or undefined where the cookie stays host-only. */
 export function cookieDomain(hostname: string): string | undefined {
   const mode = hostMode(hostname);

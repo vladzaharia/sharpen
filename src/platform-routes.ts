@@ -3,6 +3,7 @@ import {
   type LoginSession,
   loginSession,
   readCookie,
+  SESSION_COOKIE,
   validCsrf,
   validOrigin,
 } from "./auth";
@@ -27,7 +28,7 @@ export const platformOperators = (env: Env) =>
   );
 
 /**
- * The signed-in operator, from the `sharpen_session` cookie alone: an Activity token, a server
+ * The signed-in operator, from the session cookie alone: an Activity token, a server
  * role and anything in the request's body, headers or query name nobody. Null for everyone else.
  */
 export async function requirePlatformOperator(request: Request, env: Env) {
@@ -37,7 +38,7 @@ export async function requirePlatformOperator(request: Request, env: Env) {
   // who is not an operator costs nothing more than an unknown path does.
   if (/^Bearer /.test(request.headers.get("Authorization") ?? "")) return null;
   const peek = await readCookie<LoginSession>(
-    cookie(request, "sharpen_session"),
+    cookie(request, SESSION_COOKIE),
     env.SESSION_SECRET,
   );
   if (!peek || peek.audience || !operators.has(peek.id)) return null;

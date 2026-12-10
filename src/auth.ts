@@ -1,5 +1,6 @@
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
+import { cookieDomain, publicUrl } from "./hosts";
 import { avatarHash, isSnowflake } from "./protocol";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
@@ -82,12 +83,31 @@ export function cookie(request: Request, name: string): string | undefined {
     .find((v) => v.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 }
-function cookieHeader(name: string, value: string, maxAge: number): string {
-  return `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+/** One session for every host: the cookie carries the shared Domain where the host has one. */
+export const SESSION_COOKIE = "__Secure-sharpen_session";
+/** The old host-only cookie. Never read; cleared whenever a session starts or ends. */
+const LEGACY_SESSION_COOKIE = "sharpen_session";
+const LOGIN_COOKIE = "__Host-sharpen_login";
+const LEGACY_CLEAR = `${LEGACY_SESSION_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+const LOGIN_CLEAR = `${LOGIN_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
+function sessionCookieHeader(url: URL, value: string, maxAge: number): string {
+  const domain = cookieDomain(url.hostname);
+  return `${SESSION_COOKIE}=${value};${domain ? ` Domain=${domain};` : ""} Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`;
+}
+/** Starts the session on every host, and drops the legacy cookie so nobody carries two. */
+function startSession(headers: Headers, url: URL, signed: string) {
+  headers.append("Set-Cookie", sessionCookieHeader(url, signed, 43200));
+  headers.append("Set-Cookie", LEGACY_CLEAR);
+}
+/** Ends the session on every host, and drops the legacy cookie. */
+export function endSession(headers: Headers, url: URL) {
+  headers.append("Set-Cookie", sessionCookieHeader(url, "", 0));
+  headers.append("Set-Cookie", LEGACY_CLEAR);
 }
 export interface LoginSession {
   id: string;
   name: string;
+  avatar?: string;
   csrf: string;
   expires: number;
   audience?: "activity";
@@ -201,7 +221,7 @@ export async function loginSession(
   const bearer = request.headers
     .get("Authorization")
     ?.match(/^Bearer (\S+)$/)?.[1];
-  const token = bearer || cookie(request, "sharpen_session");
+  const token = bearer || cookie(request, SESSION_COOKIE);
   const session = await readCookie<LoginSession>(token, env.SESSION_SECRET);
   if (
     !token ||
@@ -219,6 +239,9 @@ export async function loginSession(
 }
 export function validOrigin(request: Request, env: Env): boolean {
   const origin = request.headers.get("Origin");
+  // Sibling hosts are same-site, so the browser's own verdict must also say same-origin.
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site && site !== "same-origin") return false;
   // Exact tuple origins: no suffix matching, arbitrary Discord apps, or opaque origins.
   return (
     origin === new URL(request.url).origin ||
@@ -544,7 +567,7 @@ export async function accessPage(
   status: number,
   next?: string,
 ) {
-  const session = cookie(request, "sharpen_session")
+  const session = cookie(request, SESSION_COOKIE)
     ? await loginSession(request, env).catch(() => null)
     : null;
   return accessError(kind, status, next, session?.csrf);
@@ -568,18 +591,13 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
   } catch {
     return new Response("Unable to sign out. Try again.", { status: 503 });
   }
-  return new Response(null, {
-    status: 303,
-    headers: {
-      Location: "/",
-      "Cache-Control": "no-store",
-      "Set-Cookie": cookieHeader("sharpen_session", "", 0),
-    },
-  });
+  const headers = new Headers({ Location: "/", "Cache-Control": "no-store" });
+  endSession(headers, new URL(request.url));
+  return new Response(null, { status: 303, headers });
 }
 // A finished or failed attempt leaves nothing to replay.
 function withoutLogin(response: Response) {
-  response.headers.append("Set-Cookie", cookieHeader("sharpen_login", "", 0));
+  response.headers.append("Set-Cookie", LOGIN_CLEAR);
   return response;
 }
 export async function authRoute(request: Request, env: Env): Promise<Response> {
@@ -625,7 +643,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
       status: 302,
       headers: {
         Location: target.toString(),
-        "Set-Cookie": cookieHeader("sharpen_login", signed, 600),
+        "Set-Cookie": `${LOGIN_COOKIE}=${signed}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`,
         "Cache-Control": "no-store",
       },
     });
@@ -638,7 +656,7 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     state: string;
     silent?: boolean;
     expires: number;
-  }>(cookie(request, "sharpen_login"), env.SESSION_SECRET);
+  }>(cookie(request, LOGIN_COOKIE), env.SESSION_SECRET);
   if (!login || url.searchParams.get("state") !== login.state)
     return withoutLogin(await accessPage(request, env, "expired", 400));
   if (
@@ -692,26 +710,26 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     const user = (await userResponse.json()) as {
       id: string;
       username: string;
+      avatar?: unknown;
     };
     if (!isSnowflake(user.id)) throw new Error("Invalid identity");
+    const avatar = avatarHash(user.avatar);
     const signed = await signCookie(
       {
         id: user.id,
         name: user.username,
+        ...(avatar ? { avatar } : {}),
         csrf: randomToken(),
         expires: Date.now() + 12 * 60 * 60_000,
       },
       env.SESSION_SECRET,
     );
     const headers = new Headers({
-      Location: safeReturnPath(login.next),
+      Location: publicUrl(safeReturnPath(login.next), url.origin),
       "Cache-Control": "no-store",
     });
-    headers.append(
-      "Set-Cookie",
-      cookieHeader("sharpen_session", signed, 43200),
-    );
-    headers.append("Set-Cookie", cookieHeader("sharpen_login", "", 0));
+    startSession(headers, url, signed);
+    headers.append("Set-Cookie", LOGIN_CLEAR);
     return new Response(null, { status: 302, headers });
   } catch {
     return withoutLogin(
