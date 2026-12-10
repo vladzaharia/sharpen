@@ -779,6 +779,7 @@ describe("a channel from another server is refused where a slot is saved", () =>
       method: "POST",
       headers: {
         Cookie: `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, secret)}`,
+        "X-Sharpen-Guild": guildId,
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,
         "Content-Type": "application/json",
@@ -1360,6 +1361,7 @@ describe("channels stored before saves were checked", () => {
       method: "POST",
       headers: {
         Cookie: `sharpen_session=${await signCookie({ id: userId, name: "Operator", csrf, expires: Date.now() + 600000 }, "test-session-secret-at-least-32-characters")}`,
+        "X-Sharpen-Guild": guildId,
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,
         "Content-Type": "application/json",

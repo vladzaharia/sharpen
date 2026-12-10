@@ -233,9 +233,7 @@ export async function profileRoute(
   ];
   if (!paths.includes(url.pathname)) return null;
   const guildId =
-    url.searchParams.get("guild") ||
-    request.headers.get("X-Sharpen-Guild") ||
-    env.DISCORD_GUILD_ID;
+    url.searchParams.get("guild") || request.headers.get("X-Sharpen-Guild");
   if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
   // The live roster poll skips the Discord membership check while the
   // Workshop remembers a recent one; otherwise it falls through to the full path.

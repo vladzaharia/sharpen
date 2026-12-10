@@ -72,13 +72,13 @@ describe("links the bot posts carry the server", () => {
       );
     });
   });
-  it("knows its own server when it is the configured server's Workshop", async () => {
-    const configured = env.DISCORD_GUILD_ID;
+  it("a fresh Workshop is not seeded with a server", async () => {
     await runInDurableObject(
-      namespace().getByName(configured),
+      namespace().getByName("100000000000000002"),
       async (_, state) => {
+        expect(state.storage.kv.get("guild-id")).toBeUndefined();
         expect(forServer(state.storage, () => webUrl("/games/g1"))).toBe(
-          `https://sharpen.here/games/g1?guild=${configured}&sig=${signServer(env.SESSION_SECRET, configured)}`,
+          "https://sharpen.here/games/g1",
         );
       },
     );

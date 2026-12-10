@@ -13,7 +13,7 @@ type Probe = {
 };
 
 // Every kind the main post loop renders: what a render links to is decided by the loop alone.
-const linksOf = async (name: string) => {
+const linksOf = async (name: string, known = false) => {
   outbound.mockImplementation(async () =>
     Response.json({ id: "100000000000000900" }),
   );
@@ -22,6 +22,7 @@ const linksOf = async (name: string) => {
     namespace().getByName(name),
     async (instance, state) => {
       const probe = instance as unknown as Probe;
+      if (known) state.storage.kv.put("guild-id", name);
       for (const kind of probe.kinds.keys()) {
         probe.kinds.set(kind, {
           render: () => {
@@ -66,7 +67,7 @@ const linksOf = async (name: string) => {
 
 describe("every post kind the loop renders", () => {
   it("links into the server it is posted in, signed", async () => {
-    const seen = await linksOf(guildId);
+    const seen = await linksOf(guildId, true);
     expect([...seen.keys()].sort()).toEqual(
       expect.arrayContaining(["ca-alert", "ca-status", "panel", "session"]),
     );

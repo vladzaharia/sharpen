@@ -100,11 +100,14 @@ const memberLookups = () =>
     String(input).endsWith(`/members/${userId}`),
   ).length;
 const dashboard = (headers: Record<string, string>) =>
-  SELF.fetch("https://sharpen.example/api/dashboard", { headers });
+  SELF.fetch("https://sharpen.example/api/dashboard", {
+    headers: { "X-Sharpen-Guild": guildId, ...headers },
+  });
 const write = (headers: Record<string, string>, body: object) =>
   SELF.fetch("https://sharpen.example/api/action", {
     method: "POST",
     headers: {
+      "X-Sharpen-Guild": guildId,
       ...headers,
       Origin: "https://sharpen.example",
       "X-CSRF-Token": csrf,
@@ -328,7 +331,7 @@ describe("dashboard authentication", () => {
     expect(
       (
         await SELF.fetch("https://sharpen.example/api/dashboard", {
-          headers: { Cookie: cookie },
+          headers: { Cookie: cookie, "X-Sharpen-Guild": guildId },
         })
       ).status,
     ).toBe(200);
@@ -336,7 +339,7 @@ describe("dashboard authentication", () => {
     expect(
       (
         await SELF.fetch("https://sharpen.example/api/dashboard", {
-          headers: { Cookie: cookie },
+          headers: { Cookie: cookie, "X-Sharpen-Guild": guildId },
         })
       ).status,
     ).toBe(403);
@@ -349,6 +352,7 @@ describe("dashboard authentication", () => {
       method: "POST",
       headers: {
         Cookie: cookie,
+        "X-Sharpen-Guild": guildId,
         "Content-Type": "application/json",
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,
@@ -410,6 +414,7 @@ describe("dashboard authentication", () => {
       method: "POST",
       headers: {
         Cookie: cookie,
+        "X-Sharpen-Guild": guildId,
         "Content-Type": "application/json",
         Origin: "https://attacker.example",
         "X-CSRF-Token": csrf,
@@ -421,6 +426,7 @@ describe("dashboard authentication", () => {
       method: "POST",
       headers: {
         Cookie: cookie,
+        "X-Sharpen-Guild": guildId,
         "Content-Type": "application/json",
         Origin: "https://sharpen.example",
         "X-CSRF-Token": csrf,
