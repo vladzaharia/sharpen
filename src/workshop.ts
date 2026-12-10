@@ -8544,6 +8544,11 @@ export class Workshop extends DurableObject<Env> {
       // A channel Discord asked us to wait on is skipped, not waited for: the alarm returns when the hold ends.
       if (this.channelHold(post.channel_id) > Date.now()) continue;
       if (sends++ >= POSTS_PER_PASS) break;
+      // A message that may have gone to a channel the post left is looked for first; the read counts as a send.
+      if (post.send_channel && post.send_channel !== post.channel_id) {
+        if (sends++ >= POSTS_PER_PASS) break;
+        if (!(await this.reconcileSent(post))) continue;
+      }
       // A channel is written to only once it is verified in this server: read it once first.
       if (!verifiedChannels(this.ctx.storage).has(post.channel_id)) {
         if (reads <= 0 || !post.channel_id) continue;
@@ -8898,41 +8903,108 @@ export class Workshop extends DurableObject<Env> {
     if (!kind) throw new Error(`Unknown post kind ${post.kind}`);
     return kind;
   }
-  /** A first message may have gone out to a channel the post has since left, with no id stored. The recorded intent (send_channel) names that channel; repeating the send there with the same nonce makes Discord return the message it already accepted, or a throwaway if there was none. Either way the id is queued as a stray, so recovery never reads channel history. Best effort; a failed send never touches the post. */
-  private async recoverSent(post: Post): Promise<void> {
+  /** A first message may have gone out to a channel the post has since left, with no id stored. The recorded intent (send_channel) names that channel: one read of its recent messages finds the bot's own by nonce or by the post's own control ids, and queues it as a stray. Nothing is ever sent to find it. send_channel is cleared only together with the outcome. Returns false while the old channel is held, so the post waits instead of losing its trail. */
+  private async reconcileSent(post: Post): Promise<boolean> {
     const sentTo = post.send_channel;
-    if (!sentTo || sentTo === post.channel_id) return;
-    this.ctx.storage.sql.exec(
-      "UPDATE posts SET send_channel = NULL WHERE id = ?",
-      post.id,
-    );
-    try {
-      const nonce =
-        post.module === "sharpening"
-          ? post.id.slice(-25)
-          : await postNonce(post.id, post.generation);
-      const found = await discordRequest<{ id: string }>(
-        "POST",
-        `/channels/${sentTo}/messages`,
-        {
-          content: ".",
-          flags: 1 << 12, // suppress notifications
-          allowed_mentions: noMentions,
-          nonce,
-          enforce_nonce: true,
-        },
-        this.env.DISCORD_BOT_TOKEN,
+    if (!sentTo || sentTo === post.channel_id || post.message_id) return true;
+    const now = Date.now();
+    const wait = Math.max(this.discordHold(), this.channelHold(sentTo));
+    if (wait > now) {
+      this.ctx.storage.sql.exec(
+        "UPDATE posts SET next_attempt = ? WHERE id = ?",
+        wait,
+        post.id,
       );
-      if (found?.id)
-        this.ctx.storage.sql.exec(
-          "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
-          found.id,
+      return false;
+    }
+    const sql = this.ctx.storage.sql;
+    const settle = (found?: string) =>
+      this.ctx.storage.transactionSync(() => {
+        if (found)
+          sql.exec(
+            "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
+            found,
+            sentTo,
+            post.id,
+          );
+        sql.exec(
+          "UPDATE posts SET send_channel = NULL WHERE id = ? AND send_channel = ?",
+          post.id,
           sentTo,
+        );
+      });
+    try {
+      if (!verifiedChannels(this.ctx.storage).has(sentTo)) {
+        settle();
+        return true;
+      }
+      const nonce = await this.postNonceFor(post, sentTo);
+      const marks = [
+        post.id,
+        sql
+          .exec<{ subject: string | null }>(
+            "SELECT subject FROM posts WHERE id = ?",
+            post.id,
+          )
+          .toArray()[0]?.subject,
+      ].filter((mark): mark is string => Boolean(mark));
+      const recent = await discordRequest<
+        {
+          id: string;
+          nonce?: string;
+          author?: { id?: string };
+          components?: unknown;
+        }[]
+      >(
+        "GET",
+        `/channels/${sentTo}/messages?limit=50`,
+        undefined,
+        this.env.DISCORD_BOT_TOKEN,
+        undefined,
+        (rate) => this.noteChannelRate(sentTo, rate),
+      );
+      const found = recent?.find(
+        (message) =>
+          message.author?.id === this.env.DISCORD_APPLICATION_ID &&
+          (message.nonce === nonce ||
+            [
+              ...JSON.stringify(message.components ?? []).matchAll(
+                /"custom_id":"([^"]*)"/g,
+              ),
+            ].some(([, id]) =>
+              marks.some((mark) => id?.split(":").includes(mark)),
+            )) &&
+          // Another post's live message is never a stray.
+          !sql
+            .exec("SELECT 1 FROM posts WHERE message_id = ?", message.id)
+            .toArray().length,
+      );
+      if (!found)
+        console.error(JSON.stringify({ event: "post_stray_unknown" }));
+      settle(found?.id);
+    } catch (error) {
+      if (error instanceof DiscordError && error.status === 429) {
+        if (error.global)
+          this.ctx.storage.kv.put(
+            "discord-hold",
+            Date.now() + error.retryAfterMs,
+          );
+        else this.holdChannel(sentTo, Date.now() + error.retryAfterMs);
+        sql.exec(
+          "UPDATE posts SET next_attempt = ? WHERE id = ?",
+          Date.now() + Math.max(1000, error.retryAfterMs),
           post.id,
         );
-    } catch {
+        return false;
+      }
       // The channel may be gone or closed to the bot: nothing more to do for it.
+      console.error(JSON.stringify({ event: "post_stray_unknown" }));
+      settle();
     }
+    return true;
+  }
+  private postNonceFor(post: Post, channel: string) {
+    return postNonce(post.id, post.generation, channel);
   }
   /** Takes down each message a post sent to a channel it had left. Gone already counts as done; any other failure keeps the row and tries again later. Never touches the post. */
   private async sweepStrays(): Promise<void> {
@@ -9092,7 +9164,6 @@ export class Workshop extends DurableObject<Env> {
               })
             : null;
         if (!post.message_id && !original) {
-          await this.recoverSent(post);
           // Intent first: a restart between the POST and its write still knows where it went.
           this.ctx.storage.sql.exec(
             "UPDATE posts SET send_channel = ? WHERE id = ? AND channel_id = ?",
@@ -9107,7 +9178,10 @@ export class Workshop extends DurableObject<Env> {
             ? `/webhooks/${original.applicationId}/${original.token}/messages/@original`
             : `/channels/${post.channel_id}/messages`;
         writing = !original;
-        const result = await discordRequest<{ id: string }>(
+        const result = await discordRequest<{
+          id: string;
+          channel_id?: string;
+        }>(
           post.message_id || original ? "PATCH" : "POST",
           path,
           {
@@ -9117,10 +9191,7 @@ export class Workshop extends DurableObject<Env> {
               : noMentions,
             ...(!post.message_id && !original
               ? {
-                  nonce:
-                    post.module === "sharpening"
-                      ? post.id.slice(-25)
-                      : await postNonce(post.id, post.generation),
+                  nonce: await this.postNonceFor(post, post.channel_id),
                   enforce_nonce: true,
                 }
               : {}),
@@ -9134,6 +9205,27 @@ export class Workshop extends DurableObject<Env> {
         writing = false;
         messageId = result?.id ?? null;
         if (!messageId) throw new Error("Missing Discord message ID");
+        if (
+          !post.message_id &&
+          !original &&
+          result?.channel_id &&
+          result.channel_id !== post.channel_id
+        ) {
+          // Not in the channel asked for: never the post. Take it down; the next tick sends again.
+          this.ctx.storage.transactionSync(() => {
+            this.ctx.storage.sql.exec(
+              "INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id) VALUES (?, ?, ?)",
+              messageId,
+              result.channel_id,
+              post.id,
+            );
+            this.ctx.storage.sql.exec(
+              "UPDATE posts SET send_channel = NULL WHERE id = ?",
+              post.id,
+            );
+          });
+          return;
+        }
         const wrote = this.ctx.storage.sql.exec(
           "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0, last_error = NULL, send_channel = NULL WHERE id = ? AND channel_id = ?",
           messageId,
@@ -9192,6 +9284,17 @@ export class Workshop extends DurableObject<Env> {
         }
       }
     } catch (error) {
+      // A definite refusal means Discord created nothing: the intent is settled with it.
+      if (
+        !post.message_id &&
+        error instanceof DiscordError &&
+        error.status >= 400 &&
+        error.status < 500
+      )
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET send_channel = NULL WHERE id = ?",
+          post.id,
+        );
       if (
         writing &&
         error instanceof DiscordError &&

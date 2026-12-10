@@ -285,6 +285,14 @@ describe("a manager without a rank, through Manage game", () => {
   it("is refused every Captain-only control when pressed directly", async () => {
     await seed();
     const id = await game();
+    const snapshot = () =>
+      inServer((sql) =>
+        ["availability", "roster_slots", "attendance", "rosters"].map((table) =>
+          sql.exec(`SELECT * FROM ${table} ORDER BY rowid`).toArray(),
+        ),
+      );
+    const before = await snapshot();
+    outbound.mockClear();
     for (const action of [
       "lineup",
       "move:1",
@@ -301,6 +309,8 @@ describe("a manager without a rank, through Manage game", () => {
         action,
       ).toContain("Captains and Alternates only");
     expect(await status(id)).toBe("scheduled");
+    expect(await snapshot()).toEqual(before);
+    expect(outbound).not.toHaveBeenCalled();
   });
 
   it("keeps a Captain's full panel", async () => {

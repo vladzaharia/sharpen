@@ -670,6 +670,14 @@ describe("/api/tours", () => {
       );
     });
   });
+  it("a late repeat never moves a started tour back a step", async () => {
+    discord();
+    await save({ status: "started", step: 3 });
+    const late = await save({ status: "started", step: 1 });
+    expect(await late.json()).toMatchObject({
+      progress: { status: "started", step: 3 },
+    });
+  });
   it("a replayed request never moves progress back", async () => {
     discord();
     const requestId = crypto.randomUUID();
