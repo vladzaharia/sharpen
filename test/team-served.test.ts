@@ -648,6 +648,30 @@ describe("served counting in the Workshop", () => {
       ]);
     }));
 
+  it("a team with no league link gets League decides while a linked team follows the league", () =>
+    inServer(({ sql, storage, blue, red }) => {
+      seedRules(storage, 1000);
+      applyRuleAction(
+        sql,
+        { administrator: true, manager: true },
+        "admin1",
+        {
+          action: "rule-value-set",
+          setId: KHL_2026_09_15.id,
+          key: "served_on_forfeit",
+          value: true,
+          entryKey: "match",
+          expectedVersion: 0,
+        },
+        NOW * 1000,
+      );
+      addGame(sql, blue, "g2", 2, { status: "forfeit" });
+      addGame(sql, red, "r2", 2, { status: "forfeit" });
+      enter(sql, blue, "p1", 1, 2);
+      enter(sql, red, "p3", 1, 2);
+      expect(brief(sql)).toEqual(["p1 g2 served", "p3 r2 league-decides"]);
+    }));
+
   it("recounts when a league link is confirmed for the person", () =>
     inServer(({ sql, blue }) => {
       addGame(sql, blue, "g4", 4, { confirmed: true });
