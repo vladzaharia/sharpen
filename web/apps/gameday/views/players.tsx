@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import {
   NO_PLAYERS,
   NO_POSITION,
+  PLAYER_ADD,
   POSITION_GROUP_NAMES,
   POSITION_NAMES,
   RANK_NAMES,
@@ -10,10 +12,12 @@ import {
 } from "../../../../src/copy";
 import type { GamedayPlayer } from "../../../../src/team/gameday-home";
 import { ApiError, get } from "../../../client";
-import { Badge, Empty, Failure, Pending, Sheet } from "../../../ui";
+import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
+import { PhoneRow } from "../phone";
+import { AddPlayer } from "./add-player";
 
 export const title = "Players";
 
@@ -35,10 +39,6 @@ const rankWord = (player: GamedayPlayer) =>
 const positionWords = (player: GamedayPlayer) =>
   player.positions.map((position) => POSITION_NAMES[position]).join(", ");
 
-/** A sheet only opens when it has something to say. */
-const hasSheet = (player: GamedayPlayer) =>
-  Boolean(rankWord(player) || player.positions.length);
-
 /** Skaters (their positions), then Goalies, then those who have not answered. */
 function sections(groups: Group[]) {
   const skaters = groups.filter((group) => group.kind === "skater");
@@ -55,7 +55,7 @@ function sections(groups: Group[]) {
 }
 
 /** Who the team has, by first position. The marks are the exceptions: no way to reach them, a suspension. */
-export default function Players({ team, guild }: ViewProps) {
+export default function Players({ team, guild, today }: ViewProps) {
   const online = useOnline();
   const read = useQuery({
     queryKey: [...todayKey(guild), "players", team.id],
@@ -69,6 +69,7 @@ export default function Players({ team, guild }: ViewProps) {
     retry: (count, error) => !(error instanceof ApiError) && count < 1,
   });
   const [open, setOpen] = useState<GamedayPlayer | null>(null);
+  const [adding, setAdding] = useState(false);
   if (read.error)
     return (
       <Failure
@@ -84,7 +85,41 @@ export default function Players({ team, guild }: ViewProps) {
     );
   if (!read.data) return <Pending />;
   const { count, groups, viewer } = read.data;
-  if (!count) return <Empty>{NO_PLAYERS}</Empty>;
+  const add = (
+    <Button variant="quiet" onClick={() => setAdding(true)}>
+      <Plus aria-hidden />
+      {PLAYER_ADD}
+    </Button>
+  );
+  const sheets = (
+    <>
+      {open && (
+        <PlayerSheet
+          player={open}
+          guild={guild}
+          csrf={today.csrf}
+          team={team.id}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {adding && (
+        <AddPlayer
+          guild={guild}
+          csrf={today.csrf}
+          team={team.id}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </>
+  );
+  if (!count)
+    return (
+      <>
+        <Empty>{NO_PLAYERS}</Empty>
+        <div className="gd-empty-add">{add}</div>
+        {sheets}
+      </>
+    );
   return (
     <>
       <section className="player-panel gd-panel gd-players">
@@ -93,6 +128,7 @@ export default function Players({ team, guild }: ViewProps) {
             {team.name}
             <span className="gd-count">{count}</span>
           </h2>
+          {add}
         </header>
         {sections(groups).map((section) => (
           <div key={section.key} className="gd-section">
@@ -129,7 +165,7 @@ export default function Players({ team, guild }: ViewProps) {
           </div>
         ))}
       </section>
-      {open && <PlayerSheet player={open} onClose={() => setOpen(null)} />}
+      {sheets}
     </>
   );
 }
@@ -166,13 +202,9 @@ function Row({
       data-me={me || undefined}
       style={{ "--at": Math.min(at, 8) } as React.CSSProperties}
     >
-      {hasSheet(player) ? (
-        <button type="button" className="player-row-label" onClick={onOpen}>
-          {label}
-        </button>
-      ) : (
-        <div className="player-row-label gd-plain">{label}</div>
-      )}
+      <button type="button" className="player-row-label" onClick={onOpen}>
+        {label}
+      </button>
       <Marks player={player} />
     </li>
   );
@@ -188,12 +220,18 @@ function Marks({ player }: { player: GamedayPlayer }) {
   );
 }
 
-/** One player, read only. */
+/** One player: how to reach them, their rank and positions. */
 function PlayerSheet({
   player,
+  guild,
+  csrf,
+  team,
   onClose,
 }: {
   player: GamedayPlayer;
+  guild: string;
+  csrf: string;
+  team: string;
   onClose: () => void;
 }) {
   const rank = rankWord(player);
@@ -220,6 +258,12 @@ function PlayerSheet({
         </span>
       }
     >
+      <PhoneRow
+        guild={guild}
+        csrf={csrf}
+        team={team}
+        personId={player.personId}
+      />
       <dl className="gd-facts">
         {facts.map(([label, value]) => (
           <div key={label}>

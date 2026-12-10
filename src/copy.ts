@@ -303,6 +303,7 @@ export const PLAYER_KIND_NAMES = {
   goalie: "Goalie",
 } as const;
 export const CHOOSE_KIND = "Choose Skater or Goalie";
+export const CHOOSE_POSITION = "Choose a position";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
 /** Refusals shared by Discord and the web, one per rule. */
@@ -328,6 +329,10 @@ export const A_MANAGER = "a manager";
 
 /** Refusals for answering a game. */
 export const PLAYER_NAME_MAX = 60;
+/** Players a team may add by hand. */
+export const MANUAL_PLAYERS_MAX = 60;
+export const MANUAL_PLAYERS_FULL =
+  "This team has the most players it can add by hand.";
 export const PLAYER_ADDED = "Player added";
 export const playerAdded = (name: string) => `${name} added`;
 /** Add and remove a player by hand: one name per word, on Discord and the web. */
@@ -672,3 +677,19 @@ export function issueWords(
   return null;
 }
 export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
+
+/** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
+export const LINEUP_METHOD_LABEL = "Lineup method";
+export const LINEUP_METHODS = [
+  { value: "smart", label: "SmartMatch" },
+  { value: "traditional", label: "Traditional" },
+] as const;
+export const LINEUP_METHOD_INFO = [
+  {
+    label: "SmartMatch",
+    text: "spreads stronger and newer players across every line.",
+  },
+  { label: "Traditional", text: "puts the strongest line first." },
+] as const;
+export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
+export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";

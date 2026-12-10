@@ -2140,7 +2140,19 @@ export class Workshop extends DurableObject<Env> {
       )
         throw new GamedayRefusal(REQUEST_OUT_OF_DATE, "bad-input");
       const { requestId: _, ...rest } = input;
-      const sent = JSON.stringify(rest);
+      // A number is never kept in the ledger: a replay compares a digest of it.
+      const sent = JSON.stringify(
+        typeof rest.phone === "string"
+          ? {
+              ...rest,
+              phone: await phoneDigest(
+                this.env.SESSION_SECRET,
+                requestId,
+                rest.phone,
+              ),
+            }
+          : rest,
+      );
       const stored = runMutation(
         this.ctx.storage,
         "gameday_ops",
@@ -2197,6 +2209,12 @@ export class Workshop extends DurableObject<Env> {
         input,
         quietTimes(this.leagueCore()),
       ),
+    );
+  }
+  /** Add player and a Captain's phone number: player-add, phone-set. */
+  async gamedayPeopleAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "people", input, (caller, now) =>
+      bench.peopleAction(this.ctx.storage.sql, caller, now, input),
     );
   }
   /** Team events: event-add, event-edit, event-cancel. */

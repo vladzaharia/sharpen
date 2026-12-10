@@ -27,7 +27,7 @@ export type ScreenProps = {
   live: Live;
   held: Held | null;
   conflicts: Conflict[];
-  send: (payload: Payload) => Promise<void>;
+  send: (payload: Payload, options?: { settle?: boolean }) => Promise<void>;
   /** Rebuild, Publish and Update: sent in turn after every change queued before them; the answer, or undefined while it waits. */
   sendInOrder: (payload: RosterPayload | GamePayload) => Promise<unknown>;
   resolve: (conflict: Conflict, replace: boolean) => Promise<void>;

@@ -1,0 +1,44 @@
+{
+  "courses": [
+    {
+      "EventId": "127c41ec-4cac-4cc1-86ba-23bbb90050c9",
+      "CourseId": "00472965",
+      "EventName": "Stick and Puck Family Harry Jerome Monday 10:00-11:15am",
+      "Spots": "",
+      "OccurrenceDate": null,
+      "FormattedStartDate": "Mon, Dec 21st, 2026",
+      "FormattedStartTime": "10:00 AM",
+      "FormattedEndTime": "11:15 AM",
+      "DurationInMinutes": 75,
+      "Facility": "Arena",
+      "Location": "Harry Jerome Community Recreation Centre"
+    },
+    {
+      "EventId": "2b0207b7-f081-43c0-8582-fd075078c58c",
+      "CourseId": "00477359",
+      "EventName": "Stick and Puck Family Karen Magnussen Tuesday 10:00-11:15am",
+      "Spots": "",
+      "OccurrenceDate": null,
+      "FormattedStartDate": "Tue, Dec 22nd, 2026",
+      "FormattedStartTime": "10:00 AM",
+      "FormattedEndTime": "11:15 AM",
+      "DurationInMinutes": 75,
+      "Facility": "Arena",
+      "Location": "Karen Magnussen Community Recreation Centre"
+    },
+    {
+      "EventId": "aac0a446-b803-4b19-b8b9-a5d46db476c5",
+      "CourseId": "00472968",
+      "EventName": "Stick and Puck Family Harry Jerome Wednesday 10:00-11:15am",
+      "Spots": "",
+      "OccurrenceDate": null,
+      "FormattedStartDate": "Wed, Dec 23rd, 2026",
+      "FormattedStartTime": "10:00 AM",
+      "FormattedEndTime": "11:15 AM",
+      "DurationInMinutes": 75,
+      "Facility": "Arena",
+      "Location": "Harry Jerome Community Recreation Centre"
+    }
+  ],
+  "nextKey": "2026-12-27"
+}

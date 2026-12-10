@@ -11,6 +11,7 @@
     "./**/*.tsx",
     "../test/queue.test.ts",
     "../test/brand-kit.test.tsx",
+    "../test/toast-order.test.tsx",
     "../test/web-states.test.tsx",
     "../test/team-scope.test.tsx",
     "../test/settings-modules.test.tsx",
