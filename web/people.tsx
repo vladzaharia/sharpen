@@ -99,6 +99,7 @@ function PersonLine({
   size = 32,
 }: {
   profile: Profile;
+  /** The jersey disc and the picture share one size. */
   size?: 32 | 48;
 }) {
   const name = profile.person.name || profile.discord_name;
@@ -111,7 +112,7 @@ function PersonLine({
     <span className="person-line">
       <Avatar
         name={name}
-        size={size === 48 ? 48 : 36}
+        size={size}
         src={
           profile.avatar
             ? `/avatars/${profile.discord_id}/${profile.avatar}.png`
