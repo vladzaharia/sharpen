@@ -9,7 +9,7 @@ import { runModuleStep } from "../core/delivery";
 import type { Core, PostKind } from "../core/module";
 import { teamChannel } from "../core/slots";
 import { escapeMarkdown, richMessage } from "../discord-layout";
-import { numberEmoji, textEmoji } from "../emojis";
+import { jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
 import { type CardGame, GAME_SQL, gameName } from "./card";
@@ -175,7 +175,7 @@ function namer(sql: Sql, game: ResultGame, sheet: Sheet | null) {
       const name = escapeMarkdown(
         player?.name ?? ref.replace(/^name:/, "") ?? "Player",
       ).replace(/<@/g, "<\u200b@");
-      return player?.number ? `${numberEmoji(player.number)} ${name}` : name;
+      return player?.number ? `${jerseyEmoji(player.number)} ${name}` : name;
     },
   };
 }
@@ -270,7 +270,7 @@ function person(sql: Sql, personId: string, mention: boolean) {
     return { text: `<@${row.discord_id}>`, id: row.discord_id };
   const name = escapeMarkdown(row.name || "Player");
   return {
-    text: row.number ? `${numberEmoji(row.number)} ${name}` : name,
+    text: row.number ? `${jerseyEmoji(row.number)} ${name}` : name,
     id: null,
   };
 }

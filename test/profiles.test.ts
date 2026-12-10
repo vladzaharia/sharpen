@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { HOLLOW_CHANGE_NEEDS } from "../src/copy";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { profileMessage } from "../src/discord-profiles";
+import { jerseyEmoji } from "../src/emojis";
 import { newLabelCode, type Profile, validCode } from "../src/profiles";
 import {
   action,
@@ -619,9 +620,12 @@ describe("profile card team line", () => {
     return container.components.find((c) => c.type === 10)?.content ?? "";
   };
   it("joins team and number without a stray separator or hash", () => {
-    expect(lines(profile("Seals", "17"))).toContain(" Seals #17\n");
-    expect(lines(profile("", "17"))).toContain(" #17\n");
-    expect(lines(profile("", "17"))).not.toContain("  #17");
+    expect(lines(profile("Seals", "17"))).toContain(
+      ` Seals ${jerseyEmoji("17")}\n`,
+    );
+    expect(lines(profile("", "17"))).toContain(` ${jerseyEmoji("17")}\n`);
+    expect(lines(profile("", "17"))).not.toContain(`  ${jerseyEmoji("17")}`);
+    expect(lines(profile("", "7"))).toContain(jerseyEmoji("7"));
     expect(lines(profile("Seals", ""))).not.toMatch(/\n[^\n]*#\d/);
   });
 });

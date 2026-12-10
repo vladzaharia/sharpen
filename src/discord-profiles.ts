@@ -16,6 +16,7 @@ import {
   componentEmoji,
   hollowRingEmoji,
   hollowWords,
+  jerseyEmoji,
   textEmoji,
 } from "./emojis";
 import {
@@ -253,8 +254,8 @@ export function profileMessage(
       ...(profile.person.number
         ? [
             profile.team_name
-              ? `${teamText(team)} ${escapeMarkdown(profile.team_name)} #${profile.person.number}`
-              : `Number #${profile.person.number}`,
+              ? `${teamText(team)} ${escapeMarkdown(profile.team_name)} ${jerseyEmoji(profile.person.number)}`
+              : `Number ${jerseyEmoji(profile.person.number)}`,
           ]
         : []),
       ...(section?.lines ?? []),
