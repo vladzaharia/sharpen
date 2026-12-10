@@ -2374,7 +2374,7 @@ export class Workshop extends DurableObject<Env> {
         `request:${request.hollow_id}:${request.user_id}:${request.created_at}`,
         request.user_id,
         richMessage(
-          `${textEmoji("request")} Hollow available`,
+          "Hollow available",
           [`${hollowWords(request.hollow_id)} · you asked for it`],
           this.noticeLink(
             session ? "Open session" : "Open server",
@@ -3589,7 +3589,7 @@ export class Workshop extends DurableObject<Env> {
       return this.queue(
         i,
         this.hollowConfirmation(
-          `${textEmoji("blade")} Sharpening logged`,
+          `${textEmoji("complete")} Sharpening logged`,
           hollow,
           [
             {
@@ -3649,7 +3649,7 @@ export class Workshop extends DurableObject<Env> {
         Number(ringAction[3]) !== ring.generation
       )
         throw new InputError(
-          "This ring was replaced. Open Manage rings again.",
+          "This ring was replaced. Open the rings list again.",
         );
       if (i.type === 3 && action === "usage")
         return usageModal(stock, this.settings().cyclesPerBlade, ring.id);
@@ -3793,7 +3793,7 @@ export class Workshop extends DurableObject<Env> {
       return this.queue(
         i,
         richMessage(
-          `${textEmoji("calendar")} Session scheduled`,
+          "Session scheduled",
           [
             this.escape(config.description),
             `Starts <t:${config.startsAt}:F> · ${counted(config.capacity, "slot")}`,
@@ -4135,7 +4135,7 @@ export class Workshop extends DurableObject<Env> {
           return this.respond(
             i,
             richMessage(
-              `${textEmoji("hollow_change")} Confirm hollow change`,
+              "Confirm hollow change",
               [
                 `${baseline ? hollowWords(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(hollow)}`,
                 HOLLOW_CHANGE_DETAIL,
@@ -4260,7 +4260,7 @@ export class Workshop extends DurableObject<Env> {
         return this.queue(
           i,
           richMessage(
-            `${textEmoji("hollow_change")} Hollow changed`,
+            `${textEmoji("complete")} Hollow changed`,
             [
               `From ${hollowWords(booking.hollow_id ?? "")} ${textEmoji("next")} ${hollowWords(actual)}`,
               HOLLOW_CHANGE_RULE,
@@ -4615,7 +4615,7 @@ export class Workshop extends DurableObject<Env> {
         return {
           type: 4,
           data: richMessage(
-            `${textEmoji("hollow_change")} Confirm hollow change`,
+            "Confirm hollow change",
             [
               `${baseline ? hollowWords(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(hollow)}`,
               HOLLOW_CHANGE_DETAIL,

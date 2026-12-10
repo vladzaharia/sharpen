@@ -304,7 +304,7 @@ describe("lineup draft", () => {
     let r = await roster(g);
     expect(r?.slots.find((s) => s.slot === to)?.personId).toBeNull();
     expect(r?.needsReview).toEqual([
-      `Player ${Number((a as string).slice(1))} is out · ${to === "L1C" ? "Line 1 Center" : "Line 2 Center"}`,
+      `Player ${Number((a as string).slice(1))} is out · ${to === "L1C" ? "Line 1 center" : "Line 2 center"}`,
     ]);
     // A late In fills an unlocked slot, never the locked open one.
     const [late] = await players(g, C);

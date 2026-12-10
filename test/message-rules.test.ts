@@ -31,7 +31,7 @@ describe("message rules", () => {
     expect(titleCase("Add as Spare")).toBe(true);
     expect(titleCase("Confirm 10 Passes")).toBe(true);
     expect(titleCase("Add as spare")).toBe(false);
-    expect(titleCase("Line 1 Center")).toBe(false);
+
     expect(messageViolations(message("Hi", "Move Pat In")).join()).toContain(
       "title case button",
     );
@@ -43,5 +43,35 @@ describe("message rules", () => {
       "tm:game:g:update",
     ])
       expect(actionEmoji(id)).toBeUndefined();
+  });
+  it("keeps the team emoji out of titles, and emojis in titles to a status", () => {
+    const team = "<:sharpen_team:1580191661277839361>";
+    const stats = "<:sharpen_stats:1580191655082860554>";
+    expect(messageViolations(message(`## ${team} Blue Team`)).join()).toContain(
+      "team emoji in a title",
+    );
+    expect(
+      messageViolations(message(`## Teams\n${team} Blue\n${team} Red`)).join(),
+    ).not.toContain("team emoji");
+    expect(
+      messageViolations(message(`## ${stats} Statistics`)).join(),
+    ).toContain("not a status");
+  });
+  it("rejects a heading with a period, a zero-padded number and a wrong plural", () => {
+    expect(messageViolations(message("## Done.")).join()).toContain("period");
+    expect(messageViolations(message("Jersey 07 is out")).join()).toContain(
+      "zero-padded",
+    );
+    expect(messageViolations(message("1 pairs left")).join()).toContain(
+      "plural",
+    );
+    expect(messageViolations(message("2 pair left")).join()).toContain(
+      "plural",
+    );
+    expect(messageViolations(message("1 pair, 2 pairs")).join()).toBe("");
+  });
+  it("rejects a position shown in the middle of a label", () => {
+    expect(titleCase("Line 1 Center")).toBe(true);
+    expect(titleCase("Line 1 center")).toBe(false);
   });
 });

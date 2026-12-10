@@ -35,11 +35,15 @@ let controlless = false;
 export function allowNoControl() {
   controlless = true;
 }
+/** Every distinct message of the running test; the reporter gathers them across the suite. */
+const collected = new Set<string>();
 const check = (value: unknown) => {
-  for (const message of messagesIn(value))
+  for (const message of messagesIn(value)) {
+    collected.add(JSON.stringify(message));
     for (const violation of messageViolations(message))
       if (!(controlless && violation.startsWith("no control")))
         broken.add(violation);
+  }
 };
 // Every message the two message builders return, also those that are never sent in a test and those built inside a Durable Object.
 globalThis.__messageBuilt = check;
@@ -51,6 +55,7 @@ Response.prototype.json = async function <T>(this: Response): Promise<T> {
 };
 beforeEach(() => {
   broken.clear();
+  collected.clear();
   controlless = false;
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
@@ -65,12 +70,14 @@ beforeEach(() => {
       logged.push(String(line));
     });
 });
-afterEach(async () => {
+afterEach(async ({ task }) => {
   for (const [, init] of outbound.mock.calls)
     if (typeof init?.body === "string")
       try {
         check(JSON.parse(init.body));
       } catch {}
+  task.meta.messages = controlless ? [] : [...collected];
+  task.meta.violations = [...broken];
   expect([...broken].sort(), "Discord message rules").toEqual([]);
   await reset();
   vi.unstubAllGlobals();
@@ -83,3 +90,11 @@ afterEach(async () => {
     "log output",
   ).toEqual([...expectedLogs].filter((e) => !stubEvents.has(e)).sort());
 });
+
+declare module "vitest" {
+  interface TaskMeta {
+    /** Every distinct message the test built, as JSON, and what the rules found in them. */
+    messages?: string[];
+    violations?: string[];
+  }
+}

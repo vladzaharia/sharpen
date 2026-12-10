@@ -51,20 +51,15 @@ const PROPER = new Set([
   "G",
   "S",
   "Pacific",
-  // Module names.
+  // Module names, as MODULE_NAMES in src/copy.ts.
   "Sharpening",
   "Team",
-  // Position and answer terms defined in src/copy.ts and the answer buttons.
-  "Center",
-  "Wing",
-  "In",
-  "Out",
-  "Maybe",
 ]);
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [
   /#\d+ [^·]*/g,
-  /Blue Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
+  /Blue Team|Red Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
+  /Ice Owls|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Slot \d|Friday game|Game night/g,
 ];
 /** A label in Title Case: a later word that starts with a capital and has a lowercase letter, not a proper noun. */
 export function titleCase(label: string): boolean {
@@ -72,9 +67,13 @@ export function titleCase(label: string): boolean {
     .replace(CUSTOM_EMOJI, " ")
     .split(/[\s·/(),:]+/)
     .filter(Boolean);
-  return words
-    .slice(1)
-    .some((word) => /^[A-Z][a-z']/.test(word) && !PROPER.has(word));
+  return words.slice(1).some(
+    (word, at) =>
+      /^[A-Z][a-z']/.test(word) &&
+      !PROPER.has(word.replace(/[?!.]$/, "")) &&
+      // A word after a full stop starts a sentence.
+      !/[.?!]$/.test(words[at] ?? ""),
+  );
 }
 
 function texts(node: unknown, out: string[]) {
@@ -131,6 +130,16 @@ const BUTTON_WORDS: Record<string, RegExp> = {
   game_manage: /^(?:Manage game|Game)$/,
 };
 
+/** The emojis a heading may carry: each states the message's status. A heading names its content in words. */
+const STATUS_EMOJI =
+  /^(?:denied|warning|complete|cancel|skipped|ring_low|blade|sync_failed|dm_blocked|game_cancelled|game_moved|roster_(?:full|short|scratch|spare)|lineup_(?:published|draft|rebuild)|link_\w+|answer_(?:in|out|maybe|none|late|early)|rank_\w+)$/;
+
+/** Whether the line has the team emoji, the one that stands for a team. */
+const teamEmoji = (line: string) =>
+  [...line.matchAll(CUSTOM_EMOJI)].some(
+    (match) => tableName(/:(\d+)>/.exec(match[0])?.[1] ?? "") === "team",
+  );
+
 const sameEmoji = (
   a: { id?: string } | undefined,
   b: { id?: string } | undefined,
@@ -148,7 +157,38 @@ export function messageViolations(message: unknown): string[] {
   }
   if (buttons.length === 0)
     found.push(`no control: ${lines[0]?.split("\n")[0] ?? ""}`);
-  for (const line of lines.flatMap((text) => text.split("\n"))) {
+  const all = lines.flatMap((text) => text.split("\n"));
+  const teamLines = all.filter((line) => teamEmoji(line)).length;
+  all.forEach((line, at) => {
+    const heading = /^#{1,3} /.test(line);
+    const words = line
+      .replace(CUSTOM_EMOJI, "")
+      .replace(/^#+\s*/, "")
+      .trim();
+    if (heading && words.endsWith("."))
+      found.push(`heading ends with a period: ${line}`);
+    if (heading && titleCase(words)) found.push(`title case heading: ${line}`);
+    if (heading)
+      for (const match of line.matchAll(CUSTOM_EMOJI)) {
+        const key = tableName(/:(\d+)>/.exec(match[0])?.[1] ?? "");
+        if (key !== undefined && !STATUS_EMOJI.test(key))
+          found.push(`heading emoji that is not a status: ${line}`);
+      }
+    // A team's mark heads a message or sits in a title only to tell teams apart in a list of several.
+    if ((heading || at === 0) && teamEmoji(line) && teamLines < 2)
+      found.push(`team emoji in a title: ${line}`);
+    const bare = line
+      .replace(CUSTOM_EMOJI, "")
+      .replace(/<t:\d+:\w>|<[@#&]\d+>|https?:\S+|#\d+|\d+:\d+|\d{6,}/g, "");
+    if (/(?<![\d.])0\d\b/.test(bare)) found.push(`zero-padded number: ${line}`);
+    if (
+      /\b1 (?:pairs|slots|passes|cycles|games|players|sessions|teams|requests|hollows|rings|skaters|goalies|spares)\b|\((?:e?s)\)|\b(?:[02-9]|\d\d+) (?:pair|slot|pass|cycle|game|player|session|team|request|hollow|skater|goalie|spare)\b/.test(
+        bare,
+      )
+    )
+      found.push(`plural: ${line}`);
+  });
+  for (const line of all) {
     if (GLYPHS.test(line)) found.push(`unicode glyph: ${line}`);
     // Each emoji sits beside the words that follow it, up to the next emoji.
     const parts = line.split(/(<a?:\w+:\d+>)/);

@@ -213,8 +213,9 @@ function welcome(context: TeamContext, personId: string, target: string) {
   const guildId = context.i.data?.custom_id?.split(":")[2] ?? "";
   const answer = next ? [answerButtons(guildId, next.game.id, undefined)] : [];
   return richMessage(
-    team ? `${logo(team)} ${escapeMarkdown(team.name)}` : "Linked",
+    "Linked",
     [
+      ...(team ? [`${logo(team)} ${escapeMarkdown(team.name)}`] : []),
       `${textEmoji("link_linked")} Linked as ${jersey(row?.roster_number ?? "", row?.name ?? "")}`,
       positionsLine(readRanking(sql, personId)?.ranking ?? null),
       ...(next ? next.lines.slice(0, 1) : []),

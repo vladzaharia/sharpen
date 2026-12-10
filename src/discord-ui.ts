@@ -251,7 +251,18 @@ export function settingsMessage(
       settings.managerRoleIds.length
         ? `Managers: ${settings.managerRoleIds.map((id) => `<@&${id}>`).join(" ")}`
         : "No managers yet",
-      `Captain: ${settings.captainRoleId ? `<@&${settings.captainRoleId}>` : "None"} · Alternate: ${settings.alternateRoleId ? `<@&${settings.alternateRoleId}>` : "None"}`,
+      ...(settings.captainRoleId || settings.alternateRoleId
+        ? [
+            [
+              settings.captainRoleId &&
+                `Captain: <@&${settings.captainRoleId}>`,
+              settings.alternateRoleId &&
+                `Alternate: <@&${settings.alternateRoleId}>`,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ]
+        : []),
       `Books first · ${settings.priorityRoleId ? `<@&${settings.priorityRoleId}>` : "no role"}`,
       `Can reserve · ${settings.bookingRoleId ? `<@&${settings.bookingRoleId}>` : "every member"}`,
       `Up to ${settings.maxSlots} slots · ${settings.slotMinutes} minutes each · ${timeZoneName(settings.timeZone)}`,
@@ -603,7 +614,7 @@ export function ringMessage(
         ? `${textEmoji("ring_low")} `
         : "";
   return richMessage(
-    `${hollowWords(ring.id)} ring`,
+    `${hollowSize(ring.id)} ring`,
     [
       `${life}Ring life **${percent}%**${remaining === 0 ? " · empty" : percent <= lowRingPercent ? " · low" : ""}`,
       `${textEmoji("cycles")} ${remaining} of ${ring.cycle_capacity} ${CYCLES_LEFT.toLowerCase()} · about ${pairs(Math.floor(remaining / (cycles * 2)))}`,
@@ -1012,7 +1023,7 @@ export function statisticsMessage(
   });
   return richMessage(
     tab === "overview"
-      ? `${textEmoji("stats")} Statistics`
+      ? "Statistics"
       : tab === "hollows"
         ? "Usage by hollow"
         : "Usage by member",

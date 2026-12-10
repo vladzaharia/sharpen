@@ -2,7 +2,7 @@ import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { guildActor, managedServers } from "./auth";
 import { webUrl } from "./discord-layout";
 import { privateMessage, privateReply, richMessage } from "./discord-ui";
-import { componentEmoji, textEmoji } from "./emojis";
+import { componentEmoji } from "./emojis";
 import type { Env } from "./env";
 import { InputError } from "./model";
 import { type Interaction, isSnowflake, type MessageRows } from "./protocol";
@@ -150,7 +150,7 @@ export async function equipmentInteraction(
   }
   if (pool.exclusive) {
     const message = richMessage(
-      `${textEmoji("pool")} Own equipment`,
+      "Own equipment",
       ["Sharing permanently disabled."],
       SETTINGS,
     );

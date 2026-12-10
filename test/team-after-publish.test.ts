@@ -632,7 +632,7 @@ describe("late alerts", () => {
     const before = rowsOf(await rendered(first?.id as string));
     expect(before.some((row) => row.includes("Dropped out"))).toBe(true);
     expect(before.some((row) => row.includes("Spare"))).toBe(true);
-    expect(before.some((row) => /Moves to .*Line 1 Wing/.test(row))).toBe(true);
+    expect(before.some((row) => /Moves to .*Line 1 wing/.test(row))).toBe(true);
     for (const row of before) expect(shown(row), row).toBeLessThan(40);
 
     expect(
@@ -861,7 +861,7 @@ describe("late alerts", () => {
     expect((await suggestion(back?.id as string))?.slot).toBe(was);
     const rows = rowsOf(await rendered(back?.id as string));
     expect(rows.some((row) => row.includes("Not placed"))).toBe(true);
-    expect(rows.some((row) => /Moves to .*Line 1 Wing/.test(row))).toBe(true);
+    expect(rows.some((row) => /Moves to .*Line 1 wing/.test(row))).toBe(true);
     // The title and the "Lineup out" line are the spec's; the player rows stay short.
     for (const row of rows.slice(2)) expect(shown(row), row).toBeLessThan(40);
     const body = await rendered(back?.id as string);

@@ -683,7 +683,7 @@ const lineupWrite =
         notice = result?.notice;
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
-        notice = `${textEmoji("warning")} ${error.message}`;
+        notice = `${textEmoji("denied")} ${error.message}`;
       }
       const roster =
         readRoster(sql, game.id) ??

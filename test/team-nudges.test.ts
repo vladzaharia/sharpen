@@ -795,7 +795,7 @@ describe("DM answer buttons", () => {
     member([role]);
     await workshop().handleDm(press("out", g));
     const refused = text(await workshop().handleDm(press("late", g)));
-    expect(refused).toContain("Answer In first");
+    expect(refused).toContain("Answer in first");
     expect(refused).toContain(`tm:dm:${guildId}:${g}:in`);
     expect(refused).not.toContain("Open Sharpen");
   });

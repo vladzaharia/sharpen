@@ -115,7 +115,7 @@ export function slotWords(slot: string): string {
   const n = slotLine(slot);
   switch (slotKind(slot)) {
     case "line":
-      return `Line ${n} ${slotPosition(slot) === "C" ? "Center" : "Wing"}`;
+      return `Line ${n} ${slotPosition(slot) === "C" ? "center" : "wing"}`;
     case "pair":
       return `D pair ${n}`;
     case "goal":

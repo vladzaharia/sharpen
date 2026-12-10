@@ -311,7 +311,7 @@ function record(
         answerOf(sql, game.id, seat.personId)?.status !== requires
       )
         return refuse(
-          requires === "in" ? "Answer In first" : `You're not ${requires}`,
+          requires === "in" ? "Answer in first" : `You're not ${requires}`,
           requires === "in" && context.dm
             ? [
                 {
