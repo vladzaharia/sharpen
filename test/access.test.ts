@@ -2,6 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { guildActor, managedServers } from "../src/auth";
+import { EDITOR_REFUSED } from "../src/copy";
 import { computeAccess, linkedTeamRoles } from "../src/core/access";
 import type { Env } from "../src/env";
 import type { InputError } from "../src/errors";
@@ -221,7 +222,7 @@ describe("role settings", () => {
   });
   it("lets only administrators change them and reports tiers from live roles", async () => {
     expect(await refused(actor([manager]), { managerRoleIds: [manager] })).toBe(
-      "Only server managers and the operator role can do that.",
+      EDITOR_REFUSED.manager,
     );
     // A Sharpener who is not an administrator cannot widen tiers.
     const sharpening = { ...actor([sharpener]) };
@@ -231,10 +232,10 @@ describe("role settings", () => {
       settings: { operatorRoleId: sharpener },
     });
     expect(await refused(sharpening, { managerRoleIds: [sharpener] })).toBe(
-      "Only server managers can change settings.",
+      EDITOR_REFUSED.admin,
     );
     expect(await refused(sharpening, { captainRoleId: sharpener })).toBe(
-      "Only server managers can change settings.",
+      EDITOR_REFUSED.manager,
     );
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
