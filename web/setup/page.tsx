@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ROLE_SLOT_COPY, SLOT_COPY } from "../../src/copy";
 import type { RoleSlotId, SlotId } from "../../src/core/module-registry";
 import type { SetupView, StepView } from "../../src/core/onboarding";
+import type { SectionField } from "../../src/core/sections";
 import { serversQuery } from "../client";
 import {
   draftOf,
@@ -40,11 +41,11 @@ import { Finish } from "./finish";
 import { Steps } from "./steps";
 
 /** What the person receives or gets by a channel or role slot, in a few words. */
-const slotNote = (slot: SlotId | RoleSlotId | undefined) => {
-  if (!slot) return undefined;
-  if (slot in SLOT_COPY) return SLOT_COPY[slot as SlotId].receives;
-  if (slot in ROLE_SLOT_COPY) return ROLE_SLOT_COPY[slot as RoleSlotId].grants;
-  return undefined;
+const slotNote = (field: SectionField) => {
+  if (!field.slot) return undefined;
+  return field.kind === "channel"
+    ? SLOT_COPY[field.slot as SlotId]?.receives
+    : ROLE_SLOT_COPY[field.slot as RoleSlotId]?.grants;
 };
 
 /** Leaves for the dashboard once; the pending location re-renders this. */
@@ -98,6 +99,13 @@ function TeamsProgress({ step }: { step: StepView }) {
   );
 }
 
+/** A step of one field that bears the group's own name needs no heading. */
+const soleLabel = (step: StepView, name: string | undefined) => {
+  const ids = entryOf(step)?.fields ?? [];
+  const field = ids.length === 1 && fieldById(ids[0] as string);
+  return Boolean(field && fieldLabel(field) === name);
+};
+
 function Flow({ data }: { data: SetupData }) {
   const { guild } = useWorkspace();
   const queryClient = useQueryClient();
@@ -143,17 +151,20 @@ function Flow({ data }: { data: SetupData }) {
     write.reset();
   };
 
-  /** The values of a step's fields the person changed. */
+  /** The values of a step's fields the person changed, and the values they opened with. */
   const changes = (step: StepView) => {
     const values: Record<string, unknown> = {};
+    const base: Record<string, unknown> = {};
     for (const id of entryOf(step)?.fields ?? []) {
       const field = fieldById(id);
       const renderer = field && rendererOf(field);
       if (!field || !renderer || !Object.hasOwn(touched, id)) continue;
-      if (isChanged(field, touched[id], step.values[id], renderer, env))
+      if (isChanged(field, touched[id], step.values[id], renderer, env)) {
         values[id] = valueOfDraft(touched[id], renderer, env);
+        base[id] = step.values[id] ?? "";
+      }
     }
-    return values;
+    return { values, base };
   };
   const modulesOn = () =>
     Object.fromEntries(
@@ -194,15 +205,15 @@ function Flow({ data }: { data: SetupData }) {
             continue;
           }
         } else if (entry && !skip) {
-          const values =
+          const { values, base } =
             current.module === "core" && current.id === "modules"
-              ? modulesOn()
+              ? { values: modulesOn(), base: undefined }
               : changes(current);
           const none = !Object.keys(values).length;
           // A step the data tells is done stays as it is until something changes.
           if (current.status === "done" && none) continue;
           if (!entry.needs || !none) {
-            const after = await step(current, { values });
+            const after = await step(current, { values, base });
             if (after && after.status !== "todo") continue;
           }
         }
@@ -242,7 +253,7 @@ function Flow({ data }: { data: SetupData }) {
       const draft = Object.hasOwn(touched, id)
         ? touched[id]
         : draftOf(step.values[id], renderer, env);
-      const note = slotNote(field.slot);
+      const note = slotNote(field);
       return [
         <div key={id} className={renderer.wide ? "settings-wide" : undefined}>
           <renderer.Control
@@ -310,7 +321,7 @@ function Flow({ data }: { data: SetupData }) {
         ) : (
           page.steps.map((step) => (
             <div className="settings-group" key={stepKey(step)}>
-              {many && (
+              {many && !soleLabel(step, STEP_NAMES[stepKey(step)]) && (
                 <header className="panel-heading">
                   <h2>{STEP_NAMES[stepKey(step)]}</h2>
                 </header>

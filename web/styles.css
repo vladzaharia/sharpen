@@ -4363,9 +4363,11 @@
     gap: var(--space-sm);
     margin-inline-start: auto;
   }
-  .record[data-state="done"] {
-    box-shadow: inset var(--rail-width) 0 0 var(--rail-answer);
+  .setup .record {
     padding-inline-start: 0.75rem;
+  }
+  .setup .record[data-state="done"] {
+    box-shadow: inset var(--rail-width) 0 0 var(--rail-answer);
   }
   @media (max-width: 719px) {
     .setup-step__label {

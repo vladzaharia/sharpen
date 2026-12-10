@@ -26,6 +26,12 @@ const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-setup-review";
 await fs.mkdir(output, { recursive: true });
+const fixture = JSON.parse(
+  await fs.readFile(
+    new URL("../test/fixtures/dashboard.json", import.meta.url),
+    "utf8",
+  ),
+);
 const guild = "100000000000000002";
 const OTHER = "100000000000000777";
 const server = { id: guild, name: "North Shore" };
@@ -44,6 +50,17 @@ const MODULES = [
   { id: "sharpening", name: "Sharpening" },
   { id: "stick-puck", name: "Ice times" },
 ];
+
+// What the server keeps for fields the form requires.
+const FILLED = {
+  fetchScope: "schedule",
+  cyclesPerBlade: 10,
+  lowRingPercent: 20,
+  postDay: 4,
+  postHour: 18,
+  groups: [],
+  panelChannelId: CHANNELS[0].id,
+};
 
 const failures = [];
 const browser = await chromium.launch({ headless: true });
@@ -64,6 +81,7 @@ try {
       writes: [],
       failPanel: true,
       queuedReads: 0,
+      reads: [],
     };
     const view = () => ({
       offered: !kept.finishedAt,
@@ -82,7 +100,9 @@ try {
             module: entry.module,
             id: entry.id,
             status: kept.marks.get(`${entry.module}/${entry.id}`) ?? "todo",
-            values: Object.fromEntries(entry.fields.map((id) => [id, null])),
+            values: Object.fromEntries(
+              entry.fields.map((id) => [id, FILLED[id] ?? null]),
+            ),
             ...(entry.needs === "teams"
               ? { progress: { done: 1, total: 2 } }
               : {}),
@@ -100,15 +120,6 @@ try {
     });
     const page = await context.newPage();
     page.on("pageerror", (error) => failures.push(error.message));
-    if (process.env.SETUP_DEBUG) {
-      page.on("console", (m) => console.log("console:", m.text().slice(0, 300)));
-      page.on("request", (r) => {
-        if (r.method() === "POST") console.log("POST", r.url(), r.postData());
-      });
-      page.on("response", (r) => {
-        if (r.status() >= 400) console.log(r.status(), r.url());
-      });
-    }
     await page.route(`${origin}/api/servers`, (r) =>
       r.fulfill({
         json: {
@@ -160,6 +171,17 @@ try {
         json: { manager: true, players: true, games: true, teams: [] },
       }),
     );
+    await page.route(`${origin}/api/settings**`, (r) =>
+      r.fulfill({
+        json: {
+          ...fixture,
+          scope: "manager",
+          enabledModules: MODULES.map((item) => item.id),
+          channels: CHANNELS,
+          csrf: "fixture-csrf",
+        },
+      }),
+    );
     await page.route(`${origin}/api/action**`, (route) => {
       kept.writes.push(route.request().postDataJSON());
       return route.fulfill({ json: { saved: true } });
@@ -167,6 +189,8 @@ try {
     await page.route(`${origin}/api/setup**`, (route) => {
       if (route.request().method() !== "POST") {
         // A queued member sync finishes by the second look.
+        const url = new URL(route.request().url());
+        kept.reads.push(url.searchParams.has("lists"));
         const members = kept.init.get("members");
         if (members?.status === "queued" && ++kept.queuedReads > 1)
           kept.init.set("members", { status: "done" });
@@ -174,8 +198,9 @@ try {
           json: {
             ...view(),
             csrf: "fixture-csrf",
-            channels: CHANNELS,
-            roles: ROLES,
+            ...(url.searchParams.has("lists")
+              ? { channels: CHANNELS, roles: ROLES }
+              : {}),
           },
         });
       }
@@ -188,9 +213,12 @@ try {
           `${payload.module}/${payload.step}`,
           payload.skip ? "skipped" : "done",
         );
+      } else if (payload.action === "setup-finish") {
+        kept.finishedAt = 1;
       } else {
         kept.queuedReads = 0;
-        kept.init.set("members", { status: "queued" });
+        if (!kept.init.has("members"))
+          kept.init.set("members", { status: "queued" });
         kept.init.set("league", { status: "done" });
         if (payload.panel)
           kept.init.set(
@@ -200,13 +228,11 @@ try {
               : { status: "done" },
           );
         if (kept.failPanel && payload.panel) kept.failPanel = false;
-        else {
+        else
           kept.init.set("check", {
             status: "done",
             slots: { "sharpening.panel": "cant-post" },
           });
-          kept.finishedAt = 1;
-        }
       }
       return route.fulfill({
         json: { saved: true, setup: view() },
@@ -262,11 +288,14 @@ try {
       await step("Ice times", "5-ice-times");
       await next("Continue").click();
       await step("Finish", "6-finish");
-      await next("Finish").click();
+      await next("Set up").click();
       await page.getByText("Failed", { exact: true }).waitFor();
       await shot("7-failed");
       await layout("failed");
       await next("Retry").click();
+      await next("Finish").waitFor();
+      await shot("7-initialised");
+      await next("Finish").click();
       await page.getByRole("link", { name: "Open dashboard" }).waitFor();
       await shot("8-done");
       await layout("done");
@@ -274,6 +303,9 @@ try {
         kept.writes.filter((item) => item.action === "setup-init").length,
         2,
       );
+      assert.equal(kept.writes.at(-1).action, "setup-finish");
+      // The lists are read with the first look at a load and never while polling.
+      assert.equal(kept.reads.filter(Boolean).length, 2);
     } catch (error) {
       await shot("failed-run").catch(() => {});
       throw error;

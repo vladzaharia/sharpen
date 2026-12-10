@@ -16,10 +16,24 @@ export type SetupData = SetupView & {
   roles: Choice[];
 };
 
+/** The first read carries the channel and role lists; the polls that follow ask for the state alone and keep them. */
 export const setupQuery = (guild: string) =>
   queryOptions({
     queryKey: [...workspaceKey(guild), "setup"],
-    queryFn: ({ signal }) => get<SetupData>("/api/setup", { guild, signal }),
+    queryFn: async ({ signal, client, queryKey }) => {
+      const before = client.getQueryData<SetupData>(queryKey);
+      if (!before)
+        return get<SetupData>("/api/setup", {
+          guild,
+          values: { lists: "1" },
+          signal,
+        });
+      const view = await get<SetupView & { csrf: string }>("/api/setup", {
+        guild,
+        signal,
+      });
+      return { ...before, ...view };
+    },
     // While the member sync runs, the page looks again until it answers.
     refetchInterval: (query) =>
       query.state.data?.init.some((item) => item.status === "queued")

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useState } from "react";
@@ -7,7 +8,7 @@ import { Badge, Button, Failure, InFlight } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { INIT_NAMES, slotLabel } from "./copy";
-import type { SetupData } from "./data";
+import { type SetupData, setupQuery } from "./data";
 
 const CHIRP = "Everything is in place. Drop the puck.";
 
@@ -25,7 +26,18 @@ export function Finish({
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  const queryClient = useQueryClient();
   const write = useWrite(guild, data.csrf, "setup");
+  const send = (payload: object) =>
+    write.mutate(payload as never, {
+      onSuccess: (result) => {
+        if (result.setup)
+          queryClient.setQueryData(setupQuery(guild).queryKey, {
+            ...data,
+            ...result.setup,
+          });
+      },
+    });
   const [panel, setPanel] = useState(true);
   const on = (id: string) => data.modules.some((m) => m.id === id && m.on);
   const value = (step: string, id: string) =>
@@ -49,15 +61,19 @@ export function Finish({
     write.isPending || data.init.some((i) => i.status === "queued");
   const failed = data.init.some((item) => item.status === "failed");
   const finished = Boolean(data.finishedAt) && !running && !failed;
+  // Every row answered: only the finish is left.
+  const initialised =
+    !running && !failed && rows.every((step) => state(step)?.status === "done");
   const problems = (
     state("check")?.slots ? Object.entries(state("check")?.slots ?? {}) : []
   ).filter(([, health]) => health === "missing" || health === "cant-post");
   const run = () => {
     onRun();
-    write.mutate({
-      action: "setup-init",
-      panel: panel && rows.includes("panel"),
-    });
+    send({ action: "setup-init", panel: panel && rows.includes("panel") });
+  };
+  const finish = () => {
+    onRun();
+    send({ action: "setup-finish" });
   };
 
   return (
@@ -132,8 +148,12 @@ export function Finish({
               Open dashboard
             </Link>
           ) : (
-            <Button variant="primary" disabled={running} onClick={run}>
-              Finish
+            <Button
+              variant="primary"
+              disabled={running || failed}
+              onClick={initialised ? finish : run}
+            >
+              {initialised ? "Finish" : "Set up"}
             </Button>
           )}
         </div>
