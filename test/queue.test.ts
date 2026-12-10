@@ -3,6 +3,7 @@ import {
   createQueue,
   MAX_RETRY_AFTER,
   MIN_BACKOFF,
+  POST_TIMEOUT,
   type QueueState,
 } from "../web/apps/queue-controller";
 import {
@@ -105,6 +106,7 @@ function setup(
 ) {
   const store = options.store ?? memoryStore();
   const calls: Call[] = [];
+  const signals: AbortSignal[] = [];
   const timers: { run: () => void; ms: number; live: boolean }[] = [];
   const state: { current: QueueState } = {
     current: { queued: 0, rejected: 0, sending: null, held: null },
@@ -114,9 +116,10 @@ function setup(
   const queue = createQueue({
     store,
     name: "q",
-    post: async (payload, requestId) => {
+    post: async (payload, requestId, signal) => {
       const call = { payload, requestId };
       calls.push(call);
+      signals.push(signal);
       return options.post ? options.post(call, calls) : "saved";
     },
     online: () => online,
@@ -143,6 +146,7 @@ function setup(
     queue,
     store,
     calls,
+    signals,
     state,
     pendingTimers,
     setOnline: (value: boolean) => {
@@ -434,6 +438,64 @@ describe("offline queue controller", () => {
     await settle();
     expect(t.state.current.held).toBe(null);
     expect(t.calls.map((c) => c.requestId)).toEqual(["op1", "op2"]);
+    expect(await t.store.list("q")).toEqual([]);
+  });
+
+  it("sends without the lock when requesting it fails, and keeps sending afterwards", async () => {
+    const nav = globalThis.navigator as unknown as { locks?: unknown };
+    const before = Object.getOwnPropertyDescriptor(nav, "locks");
+    Object.defineProperty(nav, "locks", {
+      configurable: true,
+      value: { request: () => Promise.reject(new Error("SecurityError")) },
+    });
+    try {
+      const t = setup();
+      t.setOnline(false);
+      await t.queue.enqueue({ n: 1 });
+      t.setOnline(true);
+      await t.queue.replay();
+      await settle();
+      expect(t.calls.map((call) => call.requestId)).toEqual(["op1"]);
+      expect(await t.store.list("q")).toEqual([]);
+      // The sender is not stuck: a later operation goes out too.
+      await t.queue.enqueue({ n: 2 });
+      await settle();
+      expect(t.calls.map((call) => call.requestId)).toEqual(["op1", "op2"]);
+    } finally {
+      if (before) Object.defineProperty(nav, "locks", before);
+      else Reflect.deleteProperty(nav, "locks");
+    }
+  });
+
+  it("treats a post that never answers as a lost answer: aborted, still marked sent, sent again under its id", async () => {
+    let hang = true;
+    const t = setup({
+      post: (_call, calls) =>
+        hang && calls.length === 1
+          ? new Promise(() => {})
+          : Promise.resolve("saved"),
+    });
+    await t.queue.enqueue({ n: 1 });
+    await settle();
+    expect(t.calls.length).toBe(1);
+    const limit = t.pendingTimers().find((timer) => timer.ms === POST_TIMEOUT);
+    expect(limit).toBeDefined();
+    limit?.run();
+    await settle();
+    expect(t.signals[0]?.aborted).toBe(true);
+    // Still stored, marked sent, with its body untouched; the retry waits for its timer.
+    const [kept] = await t.store.list("q");
+    expect(kept).toMatchObject({ opId: "op1", sent: true, payload: { n: 1 } });
+    const retry = t.pendingTimers().find((timer) => timer.ms === MIN_BACKOFF);
+    expect(retry).toBeDefined();
+    hang = false;
+    retry?.run();
+    await settle();
+    expect(t.calls).toEqual([
+      { payload: { n: 1 }, requestId: "op1" },
+      { payload: { n: 1 }, requestId: "op1" },
+    ]);
+    expect(t.signals[1]?.aborted).toBe(false);
     expect(await t.store.list("q")).toEqual([]);
   });
 });

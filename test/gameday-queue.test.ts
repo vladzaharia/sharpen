@@ -7,6 +7,7 @@ import {
   classifyGameday,
   conflictOf,
   conflictRows,
+  createSettle,
   effectiveMarks,
   type Game,
   gamedayWiring,
@@ -19,6 +20,7 @@ import {
   sendFresh,
   shownConflict,
   stampMark,
+  submitOp,
 } from "../web/apps/gameday/ops";
 import {
   createQueue,
@@ -664,10 +666,18 @@ type GamedayQueue = ReturnType<typeof createQueue<unknown>>;
 
 /** The Game Day screen's queue, without React: the same wiring, store and cache rules. */
 function gameday(
-  options: { lineup?: string[]; seed?: [string, MarkPayload["status"]][] } = {},
+  options: {
+    lineup?: string[];
+    seed?: [string, MarkPayload["status"]][];
+    /** Another tab on the same device: the same records, server and queue name. */
+    tab?: { store: QueueStore; server: ReturnType<typeof fakeServer> };
+    /** Wraps each post to the server, to hold it or to lose its answer. */
+    wire?: (send: () => Promise<unknown>, opId: string) => Promise<unknown>;
+    prefix?: string;
+  } = {},
 ) {
   const lineup = options.lineup ?? ["a", "b"];
-  const server = fakeServer(lineup);
+  const server = options.tab?.server ?? fakeServer(lineup);
   for (const [personId, status] of options.seed ?? [])
     server.other(personId, status);
   let game = {
@@ -696,7 +706,7 @@ function gameday(
     })),
   } as unknown as Game;
   // Like IndexedDB, an op id is unique across every queue name.
-  const inner = memoryStore();
+  const inner = options.tab?.store ?? memoryStore();
   const used = new Set<string>();
   const store: QueueStore = {
     ...inner,
@@ -712,13 +722,17 @@ function gameday(
   let online = true;
   let id = 0;
   const holds: string[] = [];
-  const timers: (() => void)[] = [];
+  const timers: { run: () => void; live: boolean }[] = [];
+  const settling = createSettle(() => 5000);
   const queue: GamedayQueue = createQueue<unknown>({
     store,
     name: "sharpen-queue:gameday:guild:alice",
     post: (payload, opId) =>
       sendFresh(
-        () => server.post(payload, opId, game.csrf),
+        () => {
+          const send = () => server.post(payload, opId, game.csrf);
+          return options.wire ? options.wire(send, opId) : send();
+        },
         async () => {
           game = { ...game, csrf: server.token };
         },
@@ -726,11 +740,14 @@ function gameday(
     online: () => online,
     now: () => 5000,
     setTimer: (run) => {
-      timers.push(run);
-      return run;
+      const timer = { run, live: true };
+      timers.push(timer);
+      return timer;
     },
-    clearTimer: () => {},
-    newId: () => `op${++id}`,
+    clearTimer: (handle) => {
+      if (handle) (handle as { live: boolean }).live = false;
+    },
+    newId: () => `${options.prefix ?? "op"}${++id}`,
     onChange: () => {},
     classify: classifyGameday,
     onHold: (op) => holds.push(op.opId),
@@ -774,6 +791,20 @@ function gameday(
     review,
     conflicted,
     holds,
+    timers: () => timers.filter((timer) => timer.live),
+    /** A tap as the screen submits it: it rewrites a queued op or joins in turn. */
+    submit: (personId: string, status: MarkPayload["status"]) =>
+      submitOp(
+        {
+          queue,
+          blocked: () => false,
+          settle: settling,
+          stamp: (payload, ops) => stampMark(payload, game, ops),
+          newId: () => `${options.prefix ?? "op"}${++id}`,
+        },
+        mark(personId, status),
+        false,
+      ),
     game: () => game,
     setOnline: (value: boolean) => {
       online = value;
@@ -1260,5 +1291,77 @@ describe("game day answers, MVP and lineup changes", () => {
     });
     await next.replay();
     expect(calls).toEqual([]);
+  });
+});
+
+describe("game day with two tabs on one device", () => {
+  /** Tab B taps while it is offline; tab A, the sender, takes the op, and `wire` decides how its post goes. */
+  async function twoTabs(
+    wire: (send: () => Promise<unknown>) => Promise<unknown>,
+  ) {
+    const first = gameday({ prefix: "b" });
+    const a = gameday({
+      prefix: "a",
+      tab: { store: first.store, server: first.server },
+      wire: (send) => wire(send),
+    });
+    first.setOnline(false);
+    await first.submit("a", "here");
+    return { a, b: first };
+  }
+
+  it("a tap while the other tab has the op in flight is a new chained op, and the server ends on the last mark", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { a, b } = await twoTabs(async (send) => {
+      await held;
+      return send();
+    });
+    void a.queue.replay();
+    await settle();
+    expect(a.queue.sending()).toBe("b1");
+    // The op is marked sent, so this tab cannot rewrite it.
+    await b.submit("a", "late");
+    await settle();
+    expect(b.queue.ops().map((op) => op.opId)).toEqual(["b1", "b2"]);
+    const chained = b.queue.ops()[1]?.payload as { after?: string } | undefined;
+    expect(chained?.after).toBe("b1");
+    release();
+    await settle();
+    await settle();
+    expect(sent(a)).toEqual(["a:here@null", "a:late@0"]);
+    expect(a.server.rows.get("a")).toEqual({ status: "late", version: 1 });
+    expect(
+      ids(await a.store.list("sharpen-queue:gameday:guild:alice")),
+    ).toEqual([]);
+  });
+
+  it("a tap while the other tab's answer was lost is a new chained op; the first op is sent again unchanged", async () => {
+    const posted: string[] = [];
+    let lose = true;
+    const { a, b } = await twoTabs(async (send) => {
+      const result = await send();
+      posted.push("sent");
+      if (lose) {
+        lose = false;
+        throw new Refusal(503);
+      }
+      return result;
+    });
+    void a.queue.replay();
+    await settle();
+    expect(a.timers().length).toBe(1);
+    await b.submit("a", "late");
+    await settle();
+    expect(b.queue.ops().map((op) => op.opId)).toEqual(["b1", "b2"]);
+    // The retry timer fires: the same op goes out again, then the new one.
+    a.timers()[0]?.run();
+    await settle();
+    await settle();
+    expect(sent(a)).toEqual(["a:here@null", "a:late@0"]);
+    expect(posted.length).toBe(3);
+    expect(a.server.rows.get("a")).toEqual({ status: "late", version: 1 });
   });
 });
