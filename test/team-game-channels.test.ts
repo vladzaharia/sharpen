@@ -297,6 +297,37 @@ describe("a post in flight when its channel changes", () => {
     expect(after.post.message_id).toMatch(/^2000000000000001/);
   });
 
+  it("drops a stray at once on a permanent refusal, and the post is unaffected", async () => {
+    expectLogs("post_stray_dropped");
+    const calls = await moveWhileSending(
+      () => new Response("{}", { status: 403 }),
+    );
+    await runDurableObjectAlarm(workshop());
+    await tick();
+    const after = await state();
+    expect(after.strays).toEqual([]);
+    expect(after.post.active).toBe(1);
+    expect(after.post.message_id).toMatch(/^2000000000000001/);
+    await tick();
+    expect(calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(1);
+  });
+
+  it("drops a stray after 20 failed tries", async () => {
+    expectLogs("discord_delivery_retry", "post_stray_dropped");
+    const calls = await moveWhileSending(
+      () => new Response("{}", { status: 500 }),
+    );
+    await runDurableObjectAlarm(workshop());
+    for (let i = 0; i < 25; i++) {
+      await inServer((_, sql) =>
+        sql.exec("UPDATE post_strays SET next_attempt = 0"),
+      );
+      await tick();
+    }
+    expect((await state()).strays).toEqual([]);
+    expect(calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(20);
+  });
+
   it("a tick delivered twice posts once", async () => {
     const calls = await moveWhileSending(() => Response.json({}));
     await runDurableObjectAlarm(workshop());

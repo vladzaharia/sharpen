@@ -403,6 +403,8 @@ type EquipmentJob = {
   next_attempt: number;
   attempts: number;
 };
+/** Tries to take down a stray message before giving up on it. */
+const STRAY_ATTEMPTS = 20;
 // About 15 minutes of backoff before an unpublished post is dead-lettered.
 const POST_ATTEMPTS = 20;
 const deferredPrivate = { type: 5, data: { flags: 64 } };
@@ -7330,7 +7332,17 @@ export class Workshop extends DurableObject<Env> {
           this.env.DISCORD_BOT_TOKEN,
         );
       } catch (error) {
-        if (!(error instanceof DiscordError && error.status === 404)) {
+        const gone = error instanceof DiscordError && error.status === 404;
+        const permanent =
+          error instanceof DiscordError && PERMANENT.includes(error.status);
+        if (!gone && (permanent || stray.attempts + 1 >= STRAY_ATTEMPTS))
+          console.error(
+            JSON.stringify({
+              event: "post_stray_dropped",
+              status: error instanceof DiscordError ? error.status : 0,
+            }),
+          );
+        else if (!gone) {
           sql.exec(
             "UPDATE post_strays SET next_attempt = ?, attempts = attempts + 1 WHERE message_id = ?",
             Date.now() + this.retry(error, stray.attempts),
