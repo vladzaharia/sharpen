@@ -177,7 +177,7 @@ describe("answer for", () => {
         fails(() =>
           answer(sql, as("p1"), NOW, { gameId, personId: "p2", status: "in" }),
         ),
-      ).toBe("Captains and alternates only");
+      ).toBe("Captains and Alternates only");
       expect(
         fails(() =>
           answer(sql, as("cap"), NOW, {

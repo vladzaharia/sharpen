@@ -82,13 +82,13 @@ async function seed() {
   });
 }
 
-const click = (customId: string, who: Actor = captain) =>
+const click = (customId: string, who: Actor = captain, values?: string[]) =>
   interaction({
     member: member(who),
     channel_id: channelId,
     type: 3,
     message: { id: "100000000000000050", flags: 64 },
-    data: { custom_id: customId },
+    data: { custom_id: customId, ...(values ? { values } : {}) },
   });
 const submit = (
   customId: string,
@@ -137,7 +137,6 @@ const FORM = {
   time: "19:00",
   opponent: "Visitors",
   rink: "Rink 1",
-  kind: "scrimmage",
 };
 const WEB = {
   action: "game-add",
@@ -148,8 +147,22 @@ const WEB = {
   opponent: "Visitors",
   rink: "Rink 1",
 };
-const added = (fields: Record<string, string> = {}, who = captain) =>
-  send(submit("tm:game:t1:add-submit", { ...FORM, ...fields }, who));
+/** Add game as a person does it: the private step, then the modal. */
+const added = async (
+  fields: Record<string, string> = {},
+  who = captain,
+  opponentTeam = "",
+) => {
+  const { kind = "scrimmage", ...form } = { ...FORM, ...fields };
+  if (who === captain) {
+    await send(click("tm:game:t1:add"));
+    await send(click("tm:game:t1:add-kind", captain, [kind]));
+    if (opponentTeam)
+      await send(click("tm:game:t1:add-opponent", captain, [opponentTeam]));
+    await send(click("tm:game:t1:add-next"));
+  }
+  return send(submit("tm:game:t1:add-submit", form, who));
+};
 // The refusal says why in its title, with a heading's full stop dropped.
 const said = (message: string) => message.replace(/\.$/, "");
 
@@ -193,7 +206,7 @@ describe("Add game from Discord", () => {
       expect(reason).not.toBe("");
       const reply = text(await added(form));
       expect(reply).toContain(said(reason));
-      expect(reply).toContain('tm:game:t1:add"');
+      expect(reply).toContain('tm:game:t1:add-next"');
     }
     expect(await count()).toBe(0);
   });
@@ -239,10 +252,14 @@ describe("Add game from Discord", () => {
 
   it("opens a modal with the same fields as the web form", async () => {
     await seed();
-    const modal = text(await send(click("tm:game:t1:add")));
+    const step = text(await send(click("tm:game:t1:add")));
+    for (const control of ["add-kind", "add-opponent", "add-next"])
+      expect(step).toContain(`tm:game:t1:${control}`);
+    const modal = text(await send(click("tm:game:t1:add-next")));
     expect(modal).toContain("tm:game:t1:add-submit");
-    for (const label of ["Date", "Opponent", "Rink", "Type", "Pacific"])
+    for (const label of ["Date", "Opponent", "Rink", "Length", "Pacific"])
       expect(modal).toContain(label);
+    expect(modal).not.toContain("Type");
   });
 
   it("offers Add anyway near a league game and adds once it is pressed", async () => {
@@ -254,7 +271,7 @@ describe("Add game from Discord", () => {
     expect(refusal).toContain("tm:game:t1:add-anyway");
     expect(await count()).toBe(1);
     // The refusal keeps the draft, so the modal opens with it again.
-    expect(text(await send(click("tm:game:t1:add")))).toContain("19:30");
+    expect(text(await send(click("tm:game:t1:add-next")))).toContain("19:30");
     expect(text(await send(click("tm:game:t1:add-anyway")))).toContain(
       "Game added",
     );
@@ -494,6 +511,7 @@ describe("where the controls are", () => {
       ...customIds(await send(click(`tm:game:${id}:game`))),
       ...customIds(await send(click(`tm:game:${id}:cancel`))),
       ...customIds(await send(click("tm:game:t1:add"))),
+      ...customIds(await send(click("tm:game:t1:add-next"))),
       ...customIds(await send(click(`tm:game:${id}:edit`))),
       ...customIds(await added({ date: "2020-01-01" })),
     ];
@@ -505,5 +523,223 @@ describe("where the controls are", () => {
     // Nothing the id needs lives in memory: a press of every id reaches a handler that answers.
     for (const customId of ids.filter((value) => !value.includes("-submit")))
       expect(await send(click(customId))).toBeTruthy();
+  });
+});
+
+const inputs = (value: unknown): { max_length?: number; value?: string }[] => {
+  const found: { max_length?: number; value?: string }[] = [];
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    const part = node as Record<string, unknown>;
+    if (part.type === 4) found.push(part);
+    for (const child of Object.values(part)) walk(child);
+  };
+  walk(value);
+  return found;
+};
+
+describe("fixes from review", () => {
+  it("Edit game opens for a stored 120-character opponent, rink and locker room", async () => {
+    await seed();
+    const id = await game();
+    const long = "x".repeat(120);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET opponent = ?, rink = ?, locker_room = ? WHERE id = ?",
+        long,
+        long,
+        long,
+        id,
+      ),
+    );
+    const fields = inputs(await send(click(`tm:game:${id}:edit`)));
+    expect(fields.filter((field) => field.value === long)).toHaveLength(3);
+    for (const field of fields)
+      expect(field.value?.length ?? 0).toBeLessThanOrEqual(
+        field.max_length ?? 0,
+      );
+  });
+
+  it("keeps the chosen time of a day that happens twice when only the date changes", async () => {
+    await seed();
+    const [a, b] = [await game(), await game()];
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET local_time = '01:30', starts_at = starts_at WHERE id IN (?, ?)",
+        a,
+        b,
+      ),
+    );
+    const refused = text(
+      await edit(a, { ...same, time: "01:30", date: "2030-11-03" }),
+    );
+    expect(refused).toContain("twice");
+    const saved = text(
+      await edit(a, { ...same, time: "01:30 PST", date: "2030-11-03" }),
+    );
+    expect(saved).toContain("Game saved");
+    expect(
+      await web(captain, {
+        action: "game-edit",
+        id: b,
+        date: "2030-11-03",
+        pick: "PST",
+      }),
+    ).toBe("");
+    expect((await row(a)).starts_at).toBe((await row(b)).starts_at);
+    expect((await row(a)).local_date).toBe("2030-11-03");
+  });
+
+  it("reads the zone from settings", async () => {
+    await seed();
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<Record<string, unknown>>("settings");
+      state.storage.kv.put("settings", {
+        ...stored,
+        timeZone: "America/New_York",
+      });
+    });
+    await send(click("tm:game:t1:add"));
+    expect(text(await send(click("tm:game:t1:add-next")))).toContain("Eastern");
+    await added();
+    expect((await games())[0]?.time_zone).toBe("America/New_York");
+  });
+
+  it("a validation refusal has no denied emoji and the panel names the type", async () => {
+    await seed();
+    const refused = text(await added({ date: "2020-01-15" }));
+    expect(refused).not.toContain("sharpen_denied");
+    const ok = text(await added({ kind: "practice" }));
+    expect(ok).toContain("Practice");
+    expect(ok).not.toContain("Game <t:");
+  });
+
+  it("says Captains and Alternates only to a manager with no rank", async () => {
+    await seed();
+    expect(CA_ONLY).toBe("Captains and Alternates only");
+  });
+
+  it("refuses a Captain of another team, with forged ids", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
+    });
+    const id = await game();
+    // A Captain of t2 only.
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t2', '100000000000000041', 'test', 0)",
+      ),
+    );
+    const other: Actor = {
+      id: "100000000000000009",
+      name: "Other",
+      roles: ["100000000000000041", captainRole],
+      permissions: "0",
+    };
+    const before = await row(id);
+    for (const customId of [
+      `tm:game:${id}:edit`,
+      `tm:game:${id}:cancel`,
+      `tm:game:${id}:cancel-confirm`,
+      "tm:game:t1:add",
+      "tm:game:t1:add-next",
+      "tm:game:t1:add-kind",
+    ]) {
+      const reply = text(await send(click(customId, other, ["game"])));
+      expect(reply).toContain("My games");
+    }
+    expect(text(await edit(id, { ...same, rink: "Mine" }, other))).toContain(
+      "My games",
+    );
+    expect(text(await added({}, other))).toContain("My games");
+    expect(await row(id)).toEqual(before);
+    expect(await count()).toBe(1);
+  });
+});
+
+describe("Add game against a server team", () => {
+  const seedOther = () =>
+    inServer((sql) =>
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')"),
+    );
+  const sorted = (rows: Stored[]) =>
+    rows
+      .map(shape)
+      .sort((a, b) => String(a.team_id).localeCompare(String(b.team_id)));
+
+  it("lists the other teams and Another team, and sends the team as the web does", async () => {
+    await seed();
+    await seedOther();
+    const step = await send(click("tm:game:t1:add"));
+    const text_ = text(step);
+    expect(text_).toContain("Red Team");
+    expect(text_).not.toContain("Blue Team");
+    expect(text_).toContain("Another team");
+    await send(click("tm:game:t1:add-opponent", captain, ["t2"]));
+    await send(click("tm:game:t1:add-next"));
+    // With a team chosen the modal holds no Opponent text.
+    expect(text(await send(click("tm:game:t1:add-next")))).not.toContain(
+      '"Opponent"',
+    );
+    expect(
+      text(
+        await send(
+          submit("tm:game:t1:add-submit", {
+            date: "2030-01-15",
+            time: "19:00",
+            rink: "Rink 1",
+            minutes: "90",
+          }),
+        ),
+      ),
+    ).toContain("Game added");
+    const discord = sorted(await games());
+    expect(discord).toHaveLength(2);
+    await inServer((sql) => sql.exec("DELETE FROM games"));
+    expect(
+      await web(captain, {
+        ...WEB,
+        opponent: undefined,
+        opponentTeamId: "t2",
+        minutes: 90,
+      }),
+    ).toBe("");
+    expect(sorted(await games())).toEqual(discord);
+    expect(discord.map((game) => game.opponent).sort()).toEqual([
+      "Blue Team",
+      "Red Team",
+    ]);
+  });
+
+  it("Another team keeps the free text, Length is stored and a bad Length is refused", async () => {
+    await seed();
+    await seedOther();
+    await send(click("tm:game:t1:add"));
+    await send(click("tm:game:t1:add-opponent", captain, ["other"]));
+    expect(text(await send(click("tm:game:t1:add-next")))).toContain(
+      "Opponent",
+    );
+    await send(submit("tm:game:t1:add-submit", { ...FORM, minutes: "90" }));
+    const [stored] = await games();
+    expect(stored?.opponent).toBe("Visitors");
+    expect((Number(stored?.ends_at) - Number(stored?.starts_at)) / 60).toBe(90);
+    await inServer((sql) => sql.exec("DELETE FROM games"));
+    const refused = text(
+      await send(submit("tm:game:t1:add-submit", { ...FORM, minutes: "5" })),
+    );
+    expect(refused).toContain("add-next");
+    expect(await count()).toBe(0);
+  });
+
+  it("Edit hides Opponent on a paired game", async () => {
+    await seed();
+    await seedOther();
+    await added({}, captain, "t2");
+    const [mine] = (await games()).filter((game) => game.team_id === "t1");
+    const id = (mine as Stored).id as string;
+    expect(text(await send(click(`tm:game:${id}:edit`)))).not.toContain(
+      '"Opponent"',
+    );
   });
 });

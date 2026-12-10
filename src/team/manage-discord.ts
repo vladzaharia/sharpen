@@ -24,7 +24,7 @@ import {
   withoutEmoji,
 } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
-import { textEmoji } from "../emojis";
+import { componentEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE, zoneName } from "../zones";
@@ -78,7 +78,7 @@ import {
   queueLineupChanged,
   queueNudge,
 } from "./nudges";
-import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
+import { cardPostId, gameSeasonStarted, quietTimes, settingsOf } from "./posts";
 import { enterResult, mayEnterResult, resultLineOf } from "./result";
 import {
   ensureRoster,
@@ -1548,7 +1548,8 @@ const saveSettings: TeamHandler = (context) => {
   });
 };
 
-const TEXT_MAX = 80;
+/** The domain keeps rink, opponent and locker room under 120 characters (games.ts), so a stored value always opens. */
+const TEXT_MAX = 120;
 const textField = (
   id: string,
   label: string,
@@ -1572,7 +1573,7 @@ const KINDS = [
   ["practice", "Practice"],
   ["game", "Game"],
 ] as [string, string][];
-const zoneOf = (core: Core) => quietTimes(core)?.timeZone ?? DEFAULT_TIMEZONE;
+const zoneOf = (core: Core) => settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE;
 const textOf = (context: TeamContext, id: string) =>
   (modalValue(context.i, id)?.value ?? "").trim();
 /** The time field: `19:00`, or `01:30 PST` to choose the one of a time that happens twice. */
@@ -1581,16 +1582,26 @@ const clockOf = (context: TeamContext) => {
   return { time, ...(pick ? { pick } : {}) };
 };
 
-type Draft = {
-  kind: string;
+/** What the private step chose: the type, and the other team when the opponent is a server team. */
+type Step = { kind: string; opponentTeamId?: string };
+type Draft = Step & {
   date: string;
   time: string;
   pick?: string;
   opponent: string;
   rink: string;
+  minutes: string;
 };
+const OTHER_TEAM = "other";
+const MAX_OPPONENTS = 24;
 const draftKey = (teamId: string, actorId: string) =>
   `tm-add:${teamId}:${actorId}`;
+const stepKey = (teamId: string, actorId: string) =>
+  `tm-add-step:${teamId}:${actorId}`;
+const stepOf = (context: TeamContext, teamId: string) =>
+  context.core.storage.kv.get<Step>(stepKey(teamId, context.actor.id)) ?? {
+    kind: "scrimmage",
+  };
 
 /** The team and the caller when they are its Captain or Alternate; otherwise the card that says why not. */
 function allowedTeam(
@@ -1609,9 +1620,77 @@ function allowedTeam(
   return { who };
 }
 
-/** Add game: the same fields as the web form; the type is Scrimmage until chosen. */
+/** Add game, first step: the type and the opponent, as the web form's selects. */
+function addStep(context: TeamContext, teamId: string, step: Step) {
+  const teams = context.core.storage.sql
+    .exec<{
+      id: string;
+      name: string;
+      logo_emoji_id: string | null;
+      logo_emoji_name: string | null;
+    }>(
+      "SELECT id, name, logo_emoji_id, logo_emoji_name FROM teams WHERE archived_at IS NULL AND id != ? ORDER BY name LIMIT ?",
+      teamId,
+      MAX_OPPONENTS,
+    )
+    .toArray();
+  const rows: MessageRows = [
+    {
+      type: 1,
+      components: [
+        {
+          type: 3,
+          custom_id: customId(`tm:game:${teamId}:add-kind`),
+          placeholder: "Type",
+          options: KINDS.map(([value, label]) => ({
+            label,
+            value,
+            default: value === step.kind,
+          })),
+        },
+      ],
+    },
+  ];
+  if (step.kind !== "practice")
+    rows.push({
+      type: 1,
+      components: [
+        {
+          type: 3,
+          custom_id: customId(`tm:game:${teamId}:add-opponent`),
+          placeholder: "Opponent",
+          options: [
+            ...teams.map((team) => ({
+              label: team.name.slice(0, 100),
+              value: team.id,
+              default: team.id === step.opponentTeamId,
+              emoji: team.logo_emoji_id
+                ? {
+                    id: team.logo_emoji_id,
+                    name: team.logo_emoji_name ?? "team",
+                  }
+                : componentEmoji("team"),
+            })),
+            {
+              label: "Another team",
+              value: OTHER_TEAM,
+              default: !step.opponentTeamId,
+            },
+          ],
+        },
+      ],
+    });
+  rows.push({
+    type: 1,
+    components: [button(teamId, "add-next", "Next")],
+  });
+  return update(richMessage("Add game", [], keepOrder(rows), [], GREY));
+}
+
+/** Add game, second step: the web form's text fields. The opponent is typed only for Another team. */
 function addModal(context: TeamContext, teamId: string, draft?: Draft) {
   const zone = zoneOf(context.core);
+  const step = stepOf(context, teamId);
   return {
     type: 9,
     data: new ModalBuilder()
@@ -1628,32 +1707,80 @@ function addModal(context: TeamContext, teamId: string, draft?: Draft) {
           value: draft ? `${draft.time} ${draft.pick ?? ""}`.trim() : "",
           hint: TIME_HINT,
         }),
-        textField("opponent", "Opponent", { value: draft?.opponent }),
+        ...(step.kind !== "practice" && !step.opponentTeamId
+          ? [textField("opponent", "Opponent", { value: draft?.opponent })]
+          : []),
         textField("rink", "Rink", { value: draft?.rink }),
-        select("kind", "Type", KINDS, draft?.kind ?? "scrimmage"),
+        textField("minutes", "Length, minutes", {
+          value: draft?.minutes,
+          hint: "Minutes",
+        }),
       )
       .toJSON(),
   };
 }
 
+/** Add game: a fresh start with the private step. */
 const openAdd: TeamHandler = (context) => {
-  const checked = allowedTeam(context, context.target.subject);
-  if ("error" in checked) return checked.error;
   const { core, actor, target } = context;
-  const draft = core.storage.kv.get<Draft>(draftKey(target.subject, actor.id));
-  return addModal(context, target.subject, draft);
+  const checked = allowedTeam(context, target.subject);
+  if ("error" in checked) return checked.error;
+  core.storage.kv.delete(draftKey(target.subject, actor.id));
+  core.storage.kv.delete(stepKey(target.subject, actor.id));
+  return addStep(context, target.subject, stepOf(context, target.subject));
+};
+
+/** The type or the opponent chosen in the step. */
+const chooseStep =
+  (field: "kind" | "opponent"): TeamHandler =>
+  (context) => {
+    const { core, actor, target, i } = context;
+    const checked = allowedTeam(context, target.subject);
+    if ("error" in checked) return checked.error;
+    const value =
+      (i.data as { values?: string[] } | undefined)?.values?.[0] ?? "";
+    const step = stepOf(context, target.subject);
+    const next: Step =
+      field === "kind"
+        ? KINDS.some(([kind]) => kind === value)
+          ? {
+              kind: value,
+              ...(value !== "practice" && step.opponentTeamId
+                ? { opponentTeamId: step.opponentTeamId }
+                : {}),
+            }
+          : step
+        : {
+            kind: step.kind,
+            ...(value && value !== OTHER_TEAM ? { opponentTeamId: value } : {}),
+          };
+    core.storage.kv.put(stepKey(target.subject, actor.id), next);
+    return addStep(context, target.subject, next);
+  };
+
+/** Next, or Add game after a refusal: the modal, with the last draft in it. */
+const openAddForm: TeamHandler = (context) => {
+  const { core, actor, target } = context;
+  const checked = allowedTeam(context, target.subject);
+  if ("error" in checked) return checked.error;
+  return addModal(
+    context,
+    target.subject,
+    core.storage.kv.get<Draft>(draftKey(target.subject, actor.id)),
+  );
 };
 
 /** What a new game shows the person who added it, and the way into its controls. */
 function addedPanel(context: TeamContext, gameId: string) {
   const game = find(context.core.storage.sql, gameId);
   if (!game) return refuse("Game not found");
+  const kind = KINDS.find(([value]) => value === game.kind)?.[1] ?? "Game";
   return update(
     richMessage(
       GAME_ADDED,
       [
         gameName(game),
-        `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
+        `${textEmoji("game")} ${kind} <t:${game.starts_at}:f>`,
         ...(game.rink
           ? [`${textEmoji("rink")} ${escapeMarkdown(game.rink)}`]
           : []),
@@ -1685,6 +1812,7 @@ const addFromDraft = (
     const key = draftKey(teamId, actor.id);
     const draft = read();
     if (!draft) return refuse("Add game again");
+    const minutes = draft.minutes.trim();
     try {
       const added = addGame(sql, checked.who, zoneOf(core), nowSeconds(), {
         teamId,
@@ -1692,24 +1820,30 @@ const addFromDraft = (
         date: draft.date,
         time: draft.time,
         ...(draft.pick ? { pick: draft.pick } : {}),
-        ...(draft.kind === "practice" ? {} : { opponent: draft.opponent }),
+        ...(minutes ? { minutes: Number(minutes) } : {}),
+        ...(draft.kind === "practice"
+          ? {}
+          : draft.opponentTeamId
+            ? { opponentTeamId: draft.opponentTeamId }
+            : { opponent: draft.opponent }),
         rink: draft.rink,
         ...(force ? { force: true } : {}),
       } satisfies NewGame);
       core.storage.kv.delete(key);
+      core.storage.kv.delete(stepKey(teamId, actor.id));
       return addedPanel(context, added.id);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
       core.storage.kv.put(key, draft);
       return update(
         richMessage(
-          `${textEmoji("denied")} ${error.message.replace(/\.$/, "")}`,
+          error.message.replace(/\.$/, ""),
           [],
           keepOrder([
             {
               type: 1,
               components: [
-                button(teamId, "add", "Add game"),
+                button(teamId, "add-next", "Add game"),
                 ...(error.field === "force"
                   ? [button(teamId, "add-anyway", "Add anyway")]
                   : []),
@@ -1728,11 +1862,12 @@ const submitAdd: TeamHandler = (context) =>
   addFromDraft(
     context,
     () => ({
-      kind: modalValue(context.i, "kind")?.values?.[0] ?? "scrimmage",
+      ...stepOf(context, context.target.subject),
       date: textOf(context, "date"),
       ...clockOf(context),
       opponent: textOf(context, "opponent"),
       rink: textOf(context, "rink"),
+      minutes: textOf(context, "minutes"),
     }),
     false,
   );
@@ -1797,7 +1932,7 @@ const submitEdit: TeamHandler = (context) => {
     const date = textOf(context, "date");
     if (date !== game.local_date) patch.date = date;
     if (clock.time !== game.local_time) patch.time = clock.time;
-    if (clock.pick && patch.time) patch.pick = clock.pick;
+    if (clock.pick && (patch.date || patch.time)) patch.pick = clock.pick;
     const rink = textOf(context, "rink");
     if (rink !== game.rink) patch.rink = rink;
     if (
@@ -1882,6 +2017,9 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   back: tabHandler("answers"),
   game: tabHandler("game"),
   add: openAdd,
+  "add-kind": chooseStep("kind"),
+  "add-opponent": chooseStep("opponent"),
+  "add-next": openAddForm,
   "add-submit": submitAdd,
   "add-anyway": addAnyway,
   edit: openEdit,
