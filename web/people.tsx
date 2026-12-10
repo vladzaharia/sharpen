@@ -13,7 +13,7 @@ import {
   HOLLOW_CHANGE_PASSES,
   MY_PROFILE,
   PHONE,
-  PHONE_WHO,
+  PHONE_WHO_THEIRS,
   passes,
   passesPerBlade,
 } from "../src/copy";
@@ -514,7 +514,7 @@ function EditProfile({
             />
           </Field>
         )}
-        {editPhone && <p className="note">{PHONE_WHO}</p>}
+        {editPhone && <p className="note">{PHONE_WHO_THEIRS}</p>}
         {write.error && (
           <WriteError error={write.error} guild={guildId} reset={write.reset} />
         )}

@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PHONE_WHO, PHONE_WHO_THEIRS } from "../src/copy";
 import { teamModule } from "../src/team/module";
 import { admin, guildId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -128,5 +129,12 @@ describe("a manager's phone field", () => {
     });
     expect(await workshop().personPhone(player, "p1")).toBeNull();
     expect(await workshop().personPhone(captain, "p1")).toBeNull();
+  });
+});
+
+describe("who sees a phone number", () => {
+  it("names whose Captains and Alternates see it", () => {
+    expect(PHONE_WHO).toBe("Only your Captains and Alternates see it.");
+    expect(PHONE_WHO_THEIRS).toBe("Only their Captains and Alternates see it.");
   });
 });
