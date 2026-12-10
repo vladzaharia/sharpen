@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { GOING_EXPIRED, GOING_NOT_OFFERED } from "../copy";
+import { GOING_EXPIRED, GOING_NOT_OFFERED, MODULE_OFF } from "../copy";
 import type { Core } from "../core/module";
+import { moduleOn, modulesOf } from "../core/module-registry";
 import { InputError } from "../errors";
 import { arenaWeekOf, goingFor, syncArenaPosts } from "./posts";
 import {
@@ -10,9 +11,14 @@ import {
   loaded,
   spotsLabel,
 } from "./render";
-import { spSettings } from "./settings";
+import { kindChannel, spSettings } from "./settings";
 import { localDate } from "./time";
-import { type Session, type SessionKind, sessionKey } from "./types";
+import {
+  SESSION_KINDS,
+  type Session,
+  type SessionKind,
+  sessionKey,
+} from "./types";
 
 /** `full`: no spots left; the option stays selectable, because I'm going is not registration. */
 export type SessionOption = {
@@ -147,4 +153,48 @@ export function setPicks(
   );
   syncArenaPosts(core, now);
   return true;
+}
+
+export type IcePick = {
+  kind: SessionKind;
+  monday: string;
+  rinkId: string;
+  key: string;
+  going: boolean;
+};
+
+/** The web's I'm going: marks one session picked or not for the member, through setPicks, so the arena's Discord message follows.
+ *  InputError with the module-off message while Ice times are off, and the expired message when the kind has no channel or
+ *  the session is not on offer (started, unknown, or in a group that is off). Caller's transaction; returns the session's going list. */
+export function icePick(
+  core: Core,
+  userId: string,
+  pick: IcePick,
+  now: number,
+): { going: string[]; mine: boolean } {
+  if (!moduleOn(modulesOf(core.storage), "stick-puck"))
+    throw new InputError(MODULE_OFF["stick-puck"]);
+  const { kind, monday, rinkId, key } = pick;
+  if (
+    !SESSION_KINDS.includes(kind) ||
+    typeof key !== "string" ||
+    !kindChannel(core, kind) ||
+    !offeredKeys(core, monday, rinkId, kind, now).includes(key)
+  )
+    throw new InputError(GOING_EXPIRED);
+  setPicks(
+    core,
+    monday,
+    rinkId,
+    userId,
+    [key],
+    pick.going ? [key] : [],
+    now,
+    kind,
+  );
+  const area = spSettings(core.storage.sql).area as NonNullable<
+    ReturnType<typeof spSettings>["area"]
+  >;
+  const going = goingFor(core.storage.sql, area, monday, rinkId).get(key) ?? [];
+  return { going, mine: going.includes(userId) };
 }
