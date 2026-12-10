@@ -754,7 +754,7 @@ export function applySheet(
     }
   }
   writeStats(sql, game, sheet, source, refs.ref, now);
-  applyPenalties(core, game, sheet, refs.side, source, now, decided);
+  applyPenalties(core, game, sheet, refs.side, source, now);
   const { people, unmatched, count } = matchDressed(
     sql,
     game,

@@ -11,7 +11,12 @@ import {
 import type { Who } from "../src/team/games";
 import type { LeagueSheetRecord, Side } from "../src/team/league/provider";
 import { applySheet } from "../src/team/league/sheet";
-import { decideReview, planJobs } from "../src/team/league/sync";
+import {
+  decideReview,
+  moveDependents,
+  planJobs,
+} from "../src/team/league/sync";
+import { DEFAULT_CHOICES, linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import {
   applyPenalties,
@@ -335,12 +340,45 @@ describe("early warnings", () => {
     });
   });
 
-  it("one suspension closes one warning", async () => {
+  it("one suspension closes the warnings of one game: the most recent one before its date", async () => {
     await inServer((c) => {
       c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
       c.apply(c.game("g2", "2030-01-06"), "league", FIGHT);
       c.enter("a", "2030-01-10", LATER);
-      expect(c.events().map((e) => e.warning)).toEqual(["published", "open"]);
+      expect(c.events().map((e) => e.warning)).toEqual(["open", "published"]);
+    });
+  });
+
+  it("a suspension on day 9 belongs to the game of day 8, not the earlier one it also falls within", async () => {
+    await inServer((c) => {
+      const at = Date.UTC(2030, 0, 14, 20) / 1000;
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      c.apply(
+        c.game("g2", "2030-01-12"),
+        "league",
+        FIGHT,
+        Date.UTC(2030, 0, 12, 20) / 1000,
+      );
+      c.enter("a", "2030-01-13", at);
+      expect(c.events()).toMatchObject([
+        { id: "major:g1:a:1", warning: "open" },
+        { id: "major:g2:a:1", warning: "published" },
+      ]);
+    });
+  });
+
+  it("every warning of the game a suspension closes is closed with it", async () => {
+    await inServer((c) => {
+      c.apply(c.game("g1", "2030-01-05"), "league", [
+        ...FIGHT,
+        { player: "900029", infraction: "Match penalty", seconds: 300 },
+      ]);
+      expect(c.events().map((e) => e.kind)).toEqual(["major", "match"]);
+      const id = c.enter("a", "2030-01-10", LATER);
+      expect(c.events()).toMatchObject([
+        { warning: "published", suspension_id: id },
+        { warning: "published", suspension_id: id },
+      ]);
     });
   });
 
@@ -631,6 +669,322 @@ describe("applySheet", () => {
         applySheet(c.core, row, sheet, "league", true, NOW + i);
       expect(c.rows("g1")).toHaveLength(3);
       expect(c.events()).toHaveLength(1);
+    });
+  });
+});
+
+const gate = { scope: "full", disallowed: [] } as const;
+const OLD = Date.UTC(2030, 0, 25, 20) / 1000;
+/** The warn jobs the planner has queued after reading the suspensions list once. */
+const warnJobs = (c: Ctx, now: number) => {
+  c.sql.exec(
+    "INSERT OR IGNORE INTO league_suspension_rows (provider, league_ref, league_key, player_ref, league_team_ref, season_ref, on_date, games, first_seen, last_seen) VALUES ('khl', ?, 'z', '1', '1', ?, '2030-01-01', 1, 0, 0)",
+    LEAGUE,
+    SEASON,
+  );
+  planJobs(c.core, now, gate);
+  return c.sql
+    .exec<{ id: string }>(
+      "SELECT id FROM league_jobs WHERE id LIKE 'suspensions:%:w:%'",
+    )
+    .toArray();
+};
+
+describe("a game more than 14 days past", () => {
+  it("a sheet backfilled late stores the warning expired and plans no fetch", async () => {
+    await inServer((c) => {
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT, OLD);
+      expect(c.events()).toMatchObject([{ warning: "expired" }]);
+      expect(warnJobs(c, OLD)).toEqual([]);
+    });
+  });
+
+  it("a link confirmed late stores it expired and plans no fetch", async () => {
+    await inServer((c) => {
+      c.sql.exec("DELETE FROM player_league_links WHERE person_id = 'a'");
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      c.sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('a', 'khl', ?, '900029', 'm', 0)",
+        LEAGUE,
+      );
+      leagueLinkConfirmed(c.sql, "khl", LEAGUE, "900029", OLD);
+      expect(c.events()).toMatchObject([{ warning: "expired" }]);
+      expect(warnJobs(c, OLD)).toEqual([]);
+    });
+  });
+
+  it("a rule value set late stores it expired and plans no fetch", async () => {
+    await inServer((c) => {
+      c.sql.exec(
+        "UPDATE rule_values SET value = NULL WHERE key = 'major_minimum'",
+      );
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      expect(c.events()).toMatchObject([{ minimum: null, warning: null }]);
+      c.sql.exec(
+        "UPDATE rule_values SET value = '{\"games\":2}' WHERE key = 'major_minimum'",
+      );
+      recountAll(c.sql, OLD);
+      expect(c.events()).toMatchObject([{ minimum: 2, warning: "expired" }]);
+      expect(warnJobs(c, OLD)).toEqual([]);
+    });
+  });
+
+  it("a merge that gives a person a third three-penalty game stores it expired and plans no fetch", async () => {
+    await inServer((c) => {
+      c.sql.exec("INSERT INTO people (id, name) VALUES ('c', 'Carl Cee')");
+      for (const [id, date] of [
+        ["g1", "2029-11-05"],
+        ["g2", "2029-12-05"],
+      ] as const)
+        c.apply(c.game(id, date), "upload", [
+          { player: "name:carl cee" },
+          { player: "name:carl cee" },
+          { player: "name:carl cee" },
+        ]);
+      c.sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, 'c', 'm', 0)",
+        c.team,
+      );
+      c.sql.exec(
+        "UPDATE penalties SET person_id = 'c' WHERE source = 'upload'",
+      );
+      c.apply(c.game("g3", "2030-01-05"), "league", THREE);
+      c.sql.exec("DELETE FROM discipline_events");
+      linkAccount(c.sql, "100000000000000497", "c", DEFAULT_CHOICES, "m", OLD);
+      expect(
+        c.events().map((e) => [e.person_id, e.ordinal, e.warning]),
+      ).toEqual([
+        ["c", 1, null],
+        ["c", 2, null],
+        ["c", 3, "expired"],
+      ]);
+      expect(warnJobs(c, OLD)).toEqual([]);
+    });
+  });
+
+  it("a warning withdrawn and supported again late is expired, not open", async () => {
+    await inServer((c) => {
+      const g = c.game("g1", "2030-01-05");
+      c.apply(g, "league", FIGHT);
+      c.apply(g, "league", MINOR, NOW + 10);
+      c.apply(g, "league", FIGHT, OLD);
+      expect(c.events()).toMatchObject([{ warning: "expired" }]);
+    });
+  });
+
+  it("is counted by the day in the game's zone, across a clock change", async () => {
+    await inServer((c) => {
+      for (const [id, date, open, expired] of [
+        ["g1", "2030-03-01", "2030-03-16T06:30:00Z", "2030-03-16T07:30:00Z"],
+        ["g2", "2030-10-25", "2030-11-09T07:30:00Z", "2030-11-09T08:30:00Z"],
+      ] as const) {
+        c.apply(c.game(id, date), "league", FIGHT, Date.parse(date) / 1000);
+        expireWarnings(c.sql, Date.parse(open) / 1000);
+        expect(
+          c.events().find((e) => String(e.id).includes(`:${id}:`))?.warning,
+        ).toBe("open");
+        expireWarnings(c.sql, Date.parse(expired) / 1000);
+        expect(
+          c.events().find((e) => String(e.id).includes(`:${id}:`))?.warning,
+        ).toBe("expired");
+      }
+    });
+  });
+});
+
+describe("a game that has penalties", () => {
+  it("goes with its team", async () => {
+    await inServer((c) => {
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      expect(c.events()).toHaveLength(1);
+      new Profiles(c.sql).deleteTeam(c.team);
+      expect(c.rows()).toEqual([]);
+      expect(c.events()).toEqual([]);
+    });
+  });
+
+  it("is adopted by a manual game: its penalties and warnings follow, and the league game can go", async () => {
+    await inServer((c) => {
+      const league = c.game("g1", "2030-01-05");
+      c.apply(league, "league", FIGHT);
+      c.sql.exec("UPDATE discipline_events SET warning = 'dismissed'");
+      c.game("g2", "2030-01-05");
+      moveDependents(c.sql, "g1", "g2");
+      c.sql.exec("DELETE FROM games WHERE id = 'g1'");
+      expect(c.rows().map((r) => r.game_id)).toEqual(["g2"]);
+      expect(c.events()).toMatchObject([
+        { id: "major:g2:a:1", warning: "dismissed" },
+      ]);
+    });
+  });
+});
+
+describe("a corrected sheet", () => {
+  it("a minor added above a dismissed major leaves it dismissed under the same id, and plans no fetch", async () => {
+    await inServer((c) => {
+      const g = c.game("g1", "2030-01-05");
+      c.apply(g, "league", FIGHT);
+      c.sql.exec("UPDATE discipline_events SET warning = 'dismissed'");
+      c.apply(g, "league", [...MINOR, ...FIGHT], NOW + 10);
+      expect(c.events()).toMatchObject([
+        { id: "major:g1:a:1", warning: "dismissed" },
+      ]);
+      expect(warnJobs(c, NOW + 20)).toEqual([]);
+    });
+  });
+});
+
+describe("an account merge", () => {
+  it("keeps a dismissed warning for the player and gives it back on Unlink", async () => {
+    await inServer((c) => {
+      c.sql.exec("INSERT INTO people (id, name) VALUES ('c', 'Carl Cee')");
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      c.sql.exec("UPDATE discipline_events SET warning = 'dismissed'");
+      linkAccount(
+        c.sql,
+        "100000000000000497",
+        "c",
+        DEFAULT_CHOICES,
+        "m",
+        LATER,
+      );
+      expect(c.events()).toMatchObject([
+        { id: "major:g1:c:1", person_id: "c", warning: "dismissed" },
+      ]);
+      unlinkAccount(c.sql, "100000000000000497", "m", LATER + 60);
+      expect(c.events()).toMatchObject([
+        { id: "major:g1:a:1", person_id: "a", warning: "dismissed" },
+      ]);
+    });
+  });
+});
+
+describe("the cross-check of two versions", () => {
+  it("compares the person, so a Captain's row with no name agrees with the league's", async () => {
+    await inServer((c) => {
+      const g = c.game("g1", "2030-01-05");
+      c.sql.exec(
+        "INSERT INTO penalties (id, game_id, team_id, seq, person_id, sheet_name, period, class, source, entered_by, created_at) VALUES ('ca:g1:1', 'g1', ?, 1, 'a', '', '1', 'minor', 'ca', 'cap', 1)",
+        c.team,
+      );
+      c.apply(g, "league", MINOR);
+      expect(
+        c.sql
+          .exec("SELECT 1 FROM league_review WHERE kind = 'penalties'")
+          .toArray(),
+      ).toEqual([]);
+      expect(live(c.rows("g1")).map((r) => r.source)).toEqual(["league"]);
+    });
+  });
+
+  it("a Use league decision on the sheet does not decide the penalties", async () => {
+    await inServer((c) => {
+      const g = c.game("g1", "2030-01-05");
+      c.apply(g, "upload", [
+        { player: "name:player 29" },
+        { player: "name:player 30", infraction: "Fighting", seconds: 300 },
+      ]);
+      const sheet = {
+        ...c.sheet(g, MINOR),
+        pages: { summary: true, scoresheet: true, teamStats: true },
+      };
+      const row = c.sql
+        .exec(
+          "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref, roll_call_confirmed_at FROM games WHERE id = 'g1'",
+        )
+        .one() as never;
+      applySheet(c.core, row, sheet, "league", true, NOW, {}, true);
+      expect(
+        c.sql
+          .exec(
+            "SELECT 1 FROM league_review WHERE kind = 'penalties' AND decision IS NULL",
+          )
+          .toArray(),
+      ).toHaveLength(1);
+      expect(live(c.rows("g1")).every((r) => r.source === "upload")).toBe(true);
+    });
+  });
+});
+
+describe("evaluating everyone", () => {
+  it("covers a person with their own rows and one reached through a league link", async () => {
+    await inServer((c) => {
+      c.apply(c.game("g1", "2030-01-05"), "league", FIGHT);
+      c.apply(c.game("g2", "2030-01-05"), "upload", [
+        { player: "name:player 30", infraction: "Fighting", seconds: 300 },
+      ]);
+      c.sql.exec("DELETE FROM discipline_events");
+      recountAll(c.sql, NOW);
+      expect(c.events().map((e) => e.person_id)).toEqual(["a", "b"]);
+    });
+  });
+});
+
+describe("a failure in the middle of a sheet", () => {
+  it("leaves no rows and no events", async () => {
+    await inServer((c) => {
+      c.sql.exec(
+        "CREATE TRIGGER boom BEFORE INSERT ON discipline_events BEGIN SELECT RAISE(ABORT, 'boom'); END",
+      );
+      const g = c.game("g1", "2030-01-05");
+      expect(() => c.apply(g, "league", FIGHT)).toThrow(/boom/);
+      expect(c.rows()).toEqual([]);
+      expect(c.events()).toEqual([]);
+    });
+  });
+});
+
+describe("two server teams in one league game", () => {
+  it("keep their own rows, because the row's place is the page's", async () => {
+    await inServer((c) => {
+      const g = c.game("g1", "2030-01-05");
+      const other = new Profiles(c.sql).saveTeam({ name: "Orcas" });
+      c.sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, opponent, opponent_ref, home, source, status, created_at, updated_at)
+         VALUES ('g1b', ?, 'khl', ?, ?, ?, 1, 2, 'America/Los_Angeles', '2030-01-05', '10:00', 'Owls', '9939', 1, 'league', 'final', 0, 0)`,
+        other,
+        LEAGUE,
+        SEASON,
+        g.game_ref,
+      );
+      const both = {
+        ...c.sheet(g, MINOR),
+        penalties: [
+          {
+            seq: 1,
+            side: "away" as Side,
+            playerRef: "900029",
+            period: "1",
+            clock: "1",
+            infraction: "Tripping",
+            seconds: 120,
+          },
+          {
+            seq: 2,
+            side: "home" as Side,
+            playerRef: "900030",
+            period: "1",
+            clock: "2",
+            infraction: "Tripping",
+            seconds: 120,
+          },
+        ],
+      };
+      c.core.storage.transactionSync(() => {
+        applyPenalties(c.core, g, both, "away", "league", NOW);
+        applyPenalties(
+          c.core,
+          { ...g, id: "g1b", team_id: other },
+          both,
+          "home",
+          "league",
+          NOW,
+        );
+      });
+      expect(c.rows().map((r) => [r.game_id, r.seq])).toEqual([
+        ["g1", 1],
+        ["g1b", 2],
+      ]);
     });
   });
 });

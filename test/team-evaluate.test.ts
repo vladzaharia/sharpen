@@ -223,6 +223,29 @@ describe("evaluator window", () => {
     );
     expect(events.map((e) => e.ordinal)).toEqual([1, 2]);
   });
+  it("with no window set the league decides which occurrence it is", () => {
+    const events = three(
+      run([...game("g1", "2029-10-01"), ...game("g2", "2030-01-01")], {
+        windowMonths: null,
+      }),
+    );
+    expect(events.map((e) => e.leagueDecides)).toEqual([true, true]);
+  });
+  it("an earlier event that may not count leaves the later ones to the league", () => {
+    const maybe = [
+      pen("g1", "2030-01-05", "minor"),
+      pen("g1", "2030-01-05", "minor"),
+      pen("g1", "2030-01-05", "match"),
+    ];
+    const events = three(run([...maybe, ...game("g2", "2030-02-05")]));
+    expect(events.map((e) => [e.gameId, e.leagueDecides])).toEqual([
+      ["g1", true],
+      ["g2", true],
+    ]);
+    // Counted by the window, not by the game before it: a later one out of the window is the league's no more.
+    const far = three(run([...maybe, ...game("g3", "2031-06-05")]));
+    expect(far.find((e) => e.gameId === "g3")?.leagueDecides).toBe(false);
+  });
   it("with no window set every occurrence is the first", () => {
     const events = three(
       run([...game("g1", "2029-10-01"), ...game("g2", "2030-01-01")], {
@@ -315,6 +338,21 @@ describe("evaluator purity", () => {
     const b = run([...rows].reverse());
     expect(b).toEqual(a);
     expect(run(rows)).toEqual(a);
+  });
+  it("names a major by its place among the person's majors in the game, not by the page", () => {
+    const rows = [
+      pen("g1", "2030-01-05", "minor", { seq: 1 }),
+      pen("g1", "2030-01-05", "major", { seq: 2 }),
+      pen("g1", "2030-01-05", "major", { seq: 9 }),
+    ];
+    const majors = (list: typeof rows) =>
+      run(list)
+        .filter((e) => e.kind === "major")
+        .map((e) => e.id);
+    const ids = majors(rows);
+    expect(ids).toEqual(["major:g1:p1:1", "major:g1:p1:2"]);
+    const shifted = majors(rows.map((r) => ({ ...r, seq: (r.seq ?? 0) + 5 })));
+    expect(shifted).toEqual(ids);
   });
   it("names an event by kind, game and person", () => {
     const [event] = three(

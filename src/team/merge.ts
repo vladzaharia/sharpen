@@ -4,7 +4,7 @@ import { repointProfile } from "../profiles";
 import { recountPerson } from "./discipline";
 import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
-import { evaluatePerson } from "./penalties";
+import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -91,7 +91,7 @@ const ROWS: Spec[] = [
   { table: "suspensions", column: "person_id", key: ["id"] },
   { table: "suspension_games", column: "person_id", key: ["game_id"] },
   // Entered or uploaded penalties follow the person; a league penalty names its player and moves with the link. The
-  // early warnings (`discipline_events`) are derived: `recountMoved` evaluates both people again.
+  // early warnings (`discipline_events`) are not in this list: `recountMoved` re-keys them to follow the penalties, then evaluates both people.
   { table: "penalties", column: "person_id", key: ["id"] },
   {
     table: "league_approvals",
@@ -520,14 +520,23 @@ const audit = (
     Date.now(),
   );
 
-/** Served games follow the attendance and suspension rows a merge moved: both people are counted again. */
-function recountMoved(sql: Sql, from: string, to: string, now: number) {
+/**
+ * Served games follow the attendance and suspension rows a merge moved: both people are counted again. Their early
+ * warnings move with the penalties, decided states kept; an Unlink gives back those of the games whose penalties went back.
+ */
+function recountMoved(
+  sql: Sql,
+  from: string,
+  to: string,
+  now: number,
+  undo = false,
+) {
   if (!exists(sql, "suspensions") || !exists(sql, "suspension_games")) return;
   recountPerson(sql, to, now);
   recountPerson(sql, from, now);
   if (!exists(sql, "penalties") || !exists(sql, "discipline_events")) return;
-  evaluatePerson(sql, to, now);
-  evaluatePerson(sql, from, now);
+  if (undo) unmergeEvents(sql, from, to, now);
+  else mergeEvents(sql, from, to, now);
 }
 
 /**
@@ -725,7 +734,7 @@ export function unlinkAccount(
     to,
   );
   repointProfile(sql, discordId, from);
-  recountMoved(sql, from, to, now);
+  recountMoved(sql, from, to, now, true);
   sql.exec(
     "UPDATE player_merges SET undone_at = ? WHERE id = ?",
     now,

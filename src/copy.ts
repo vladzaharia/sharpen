@@ -126,6 +126,9 @@ export const MODULE_OFF = {
   sharpening: SHARPENING_OFF,
   "stick-puck": STICK_PUCK_OFF,
 } as const;
+/** The private answer while a platform operator has paused the server. */
+export const SERVER_PAUSED = "Sharpen is paused on this server";
+export const SERVER_PAUSED_OPEN = "Open Sharpen";
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
 /** What a module switch changes for people, beside the switch in both directions. */
@@ -243,6 +246,9 @@ export const timeZoneName = (timeZone: string) =>
 /** Why league games cannot be read today. */
 export const LEAGUE_UNREADABLE =
   "Can't read league games today. Try again tomorrow";
+
+/** A team with no league cannot be linked to a league team. */
+export const NO_LEAGUE_TO_LINK = "Choose a league first.";
 
 /** A team's league sync was stopped: the outcome on its sync alert. */
 export const SYNC_STOPPED = "Sync stopped";

@@ -341,7 +341,7 @@ function archive(core: Core, now: number) {
 export function seasonTick(core: Core, now = Math.floor(Date.now() / 1000)) {
   decide(core, now);
   archive(core, now);
-  expireWarnings(core.storage.sql, now);
+  core.storage.transactionSync(() => expireWarnings(core.storage.sql, now));
 }
 
 /** The manager's season writes (design 11.8). Runs inside the team mutation. */

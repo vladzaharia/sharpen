@@ -10,7 +10,12 @@ import {
   type Who,
 } from "../games";
 import { withdrawGameOffers } from "../offer-store";
-import { takeLeaguePenalties, warningFetches } from "../penalties";
+import {
+  evaluateGame,
+  moveGamePenalties,
+  takeLeaguePenalties,
+  warningFetches,
+} from "../penalties";
 import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
 import { ACTIVE_FROM, activeLinks, activeWhere } from "./active";
@@ -1390,6 +1395,7 @@ function takeLeagueField(
 
 /** Answers, their log, nudges, roll call, MVP and notices follow the game that survives; where both have an answer for a person, the one set last stays. */
 export function moveDependents(sql: Sql, from: string, to: string) {
+  moveGamePenalties(sql, from, to);
   sql.exec(
     "DELETE FROM availability WHERE game_id = ? AND EXISTS (SELECT 1 FROM availability l WHERE l.game_id = ? AND l.person_id = availability.person_id AND l.set_at > availability.set_at)",
     to,
@@ -1524,6 +1530,7 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
     set.moved_at = now;
   }
   updateGame(sql, manual, now, set);
+  evaluateGame(sql, manual.id, now);
   onChanged(sql, manual.id, manual, now);
 }
 

@@ -2,7 +2,6 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../core/module";
 import {
   type DisciplineEvent,
-  type EvaluatePenalty,
   evaluateDiscipline,
   type PenaltyClass,
   type PenaltySource,
@@ -51,9 +50,57 @@ type Incoming = Omit<Stored, "source" | "superseded_at">;
 
 const periodOf = (value: string) => (PERIODS.has(value) ? value : "");
 
+/**
+ * Who a row is about, for comparing two versions of a game's penalties: the person it names or its player's confirmed
+ * link, else the player's league id, else the name. Rows of the same person agree whatever name each version gives.
+ */
+function identifier(sql: Sql, game: PenaltyGame) {
+  const links = new Map(
+    sql
+      .exec<{ player_ref: string; person_id: string }>(
+        "SELECT player_ref, person_id FROM player_league_links WHERE provider = ? AND league_ref = ? AND conflict IS NULL",
+        game.provider,
+        game.league_ref,
+      )
+      .toArray()
+      .map((row) => [row.player_ref, row.person_id]),
+  );
+  const roster = new Map<string, string[]>();
+  for (const row of sql
+    .exec<{ id: string; name: string }>(
+      "SELECT p.id, p.name FROM people p JOIN team_players t ON t.person_id = p.id WHERE t.team_id = ?",
+      game.team_id,
+    )
+    .toArray())
+    roster.set(normalizeName(row.name), [
+      ...(roster.get(normalizeName(row.name)) ?? []),
+      row.id,
+    ]);
+  return (
+    row: Pick<Stored, "person_id" | "player_ref" | "sheet_name">,
+  ): string => {
+    const name = normalizeName(row.sheet_name);
+    const named = name ? roster.get(name) : undefined;
+    const person =
+      row.person_id ??
+      (row.player_ref ? links.get(row.player_ref) : undefined) ??
+      (named?.length === 1 ? named[0] : undefined);
+    if (person) return `person:${person}`;
+    return row.player_ref && !row.player_ref.startsWith("name:")
+      ? `ref:${row.player_ref}`
+      : `name:${name}`;
+  };
+}
+type Identify = ReturnType<typeof identifier>;
+
 /** One row the way two versions of a game's penalties are compared: who, class and period (18.5). */
-const lineOf = (row: Pick<Stored, "sheet_name" | "class" | "period">) =>
-  `${normalizeName(row.sheet_name)} ${row.class} ${row.period}`;
+const lineOf = (
+  row: Pick<
+    Stored,
+    "person_id" | "player_ref" | "sheet_name" | "class" | "period"
+  >,
+  who: Identify,
+) => `${who(row)} ${row.class} ${row.period}`;
 
 /** The penalties a sheet lists for one side, with the name the sheet gives each player and the class inferred from the text. */
 function incomingOf(
@@ -106,19 +153,55 @@ const rowsOf = (sql: Sql, gameId: string) =>
     )
     .toArray();
 
-/** The person a stored row names: a person's own row, or the player's confirmed link. */
-const PERSON = `COALESCE(p.person_id, (SELECT l.person_id FROM player_league_links l JOIN games g ON g.id = p.game_id
-  WHERE l.provider = g.provider AND l.league_ref = g.league_ref AND l.player_ref = p.player_ref AND l.conflict IS NULL LIMIT 1))`;
+/** A stored penalty with its game and the person it names: a person's own row, or the player's confirmed link. */
+type PenaltyRow = {
+  id: string;
+  seq: number | null;
+  game_id: string;
+  team_id: string;
+  pen_class: PenaltyClass;
+  pen_source: PenaltySource;
+  local_date: string;
+  starts_at: number;
+  zone: string;
+  provider: string;
+  league_ref: string;
+  season_ref: string | null;
+  person: string | null;
+};
 
-function peopleOfGame(sql: Sql, gameId: string): string[] {
+/** One query for every row asked for; `person` and `game` narrow it, and a superseded row is left out unless `all`. */
+function penaltyRows(
+  sql: Sql,
+  where: { person?: string; game?: string; all?: boolean } = {},
+): PenaltyRow[] {
+  const bound: string[] = [];
+  const conditions = [where.all ? "1" : "p.superseded_at IS NULL"];
+  if (where.person !== undefined) {
+    conditions.push("COALESCE(p.person_id, l.person_id) = ?");
+    bound.push(where.person);
+  }
+  if (where.game !== undefined) {
+    conditions.push("p.game_id = ?");
+    bound.push(where.game);
+  }
   return sql
-    .exec<{ person: string | null }>(
-      `SELECT DISTINCT ${PERSON} AS person FROM penalties p WHERE p.game_id = ?`,
-      gameId,
+    .exec<PenaltyRow>(
+      `SELECT p.id, p.seq, p.game_id, p.team_id, p.class AS pen_class, p.source AS pen_source,
+              g.local_date, g.starts_at, g.time_zone AS zone, g.provider, g.league_ref, g.season_ref,
+              COALESCE(p.person_id, l.person_id) AS person
+         FROM penalties p JOIN games g ON g.id = p.game_id
+         LEFT JOIN player_league_links l ON l.provider = g.provider AND l.league_ref = g.league_ref
+           AND l.player_ref = p.player_ref AND l.conflict IS NULL
+        WHERE ${conditions.join(" AND ")}`,
+      ...bound,
     )
-    .toArray()
-    .flatMap((row) => (row.person ? [row.person] : []));
+    .toArray();
 }
+
+const peopleOf = (rows: PenaltyRow[]) => [
+  ...new Set(rows.flatMap((row) => (row.person ? [row.person] : []))),
+];
 
 /** An uploaded row without a league id names its player by name within the team. */
 function personByName(sql: Sql, teamId: string, name: string): string | null {
@@ -262,7 +345,7 @@ export function applyPenalties(
 ): void {
   const sql = core.storage.sql;
   if (source === "league" && !sheet.pages.summary) return;
-  const before = peopleOfGame(sql, game.id);
+  const before = peopleOf(penaltyRows(sql, { game: game.id, all: true }));
   const incoming = incomingOf(sql, game, sheet, side);
   const existing = rowsOf(sql, game.id);
   const live = (from: PenaltySource) =>
@@ -290,6 +373,7 @@ export function applyPenalties(
       )
       .toArray().length;
     const arriving = !existing.some((row) => row.source === "league");
+    const who = identifier(sql, game);
     if (mine.length && !decided && (arriving || open)) {
       const run: Run = {
         sql,
@@ -314,8 +398,8 @@ export function applyPenalties(
           teamId: game.team_id,
           extra: { sheet, side },
         },
-        incoming.map(lineOf).sort(),
-        mine.map(lineOf).sort(),
+        incoming.map((row) => lineOf(row, who)).sort(),
+        mine.map((row) => lineOf(row, who)).sort(),
       );
       // Held, or kept by a person: their rows stand and the league's are not stored.
       if (verdict !== "agree") return;
@@ -337,7 +421,10 @@ export function applyPenalties(
     );
   }
   crossCheck(sql, game, sheet, side, source);
-  for (const person of new Set([...before, ...peopleOfGame(sql, game.id)]))
+  for (const person of new Set([
+    ...before,
+    ...peopleOf(penaltyRows(sql, { game: game.id, all: true })),
+  ]))
     evaluatePerson(sql, person, now);
 }
 
@@ -427,39 +514,35 @@ type EventRow = {
   version: number;
 };
 
+/** Whether `today` in the game's zone is later than the game's local date plus 14 days: its warning is no longer good. */
+function pastWindow(now: number, game: { local_date: string; zone: string }) {
+  const today = Temporal.Instant.fromEpochMilliseconds(now * 1000)
+    .toZonedDateTimeISO(game.zone)
+    .toPlainDate();
+  return (
+    Temporal.PlainDate.compare(
+      today,
+      Temporal.PlainDate.from(game.local_date).add({ days: WARNING_DAYS }),
+    ) > 0
+  );
+}
+
 /**
  * Evaluates one person's discipline events from their stored penalties and upserts them by id. A new event with a
- * minimum is an open warning; one the penalties no longer support is withdrawn while still open. Events a person
- * decided, and those the league closed or time expired, are left as they are.
+ * minimum is an open warning, or an expired one when its game is more than 14 days past; one the penalties no longer
+ * support is withdrawn while still open. Events a person decided, and those the league closed or time expired, are left
+ * as they are. `rows` are the person's penalties when the caller already has them.
  */
-export function evaluatePerson(sql: Sql, personId: string, now: number) {
-  const rows = sql
-    .exec<
-      EvaluatePenalty & {
-        provider: string;
-        league_ref: string;
-        season_ref: string | null;
-        local_date: string;
-        starts_at: number;
-        game_id: string;
-        team_id: string;
-        pen_class: PenaltyClass;
-        pen_source: PenaltySource;
-      }
-    >(
-      `SELECT p.id, p.seq, p.game_id, p.team_id, p.class AS pen_class, p.source AS pen_source,
-              g.local_date, g.starts_at, g.provider, g.league_ref, g.season_ref
-         FROM penalties p JOIN games g ON g.id = p.game_id
-        WHERE p.superseded_at IS NULL AND ${PERSON} = ?`,
-      personId,
-    )
-    .toArray();
+export function evaluatePerson(
+  sql: Sql,
+  personId: string,
+  now: number,
+  rows = penaltyRows(sql, { person: personId }),
+) {
   const seasons = new Map<string, RuleValues>();
-  const seasonOfGame = new Map<string, string | null>();
   const valuesOf = (gameId: string) => {
     const row = rows.find((r) => r.game_id === gameId);
     const season = row ? seasonKey(row) : null;
-    seasonOfGame.set(gameId, season);
     const key = season ?? "";
     let values = seasons.get(key);
     if (!values) {
@@ -495,7 +578,8 @@ export function evaluatePerson(sql: Sql, personId: string, now: number) {
   for (const event of events) {
     const row = stored.get(event.id);
     stored.delete(event.id);
-    upsert(sql, personId, event, row, now);
+    const game = rows.find((r) => r.game_id === event.gameId);
+    upsert(sql, personId, event, row, now, !!game && pastWindow(now, game));
   }
   // What the penalties no longer support.
   for (const row of stored.values()) {
@@ -516,8 +600,11 @@ function upsert(
   event: DisciplineEvent,
   row: EventRow | undefined,
   now: number,
+  old: boolean,
 ) {
   const basis = JSON.stringify(event.basis);
+  // A warning is good for 14 days after its game: for an older game it is stored as expired, never opened.
+  const fresh = event.minimum === null ? null : old ? "expired" : "open";
   if (!row) {
     sql.exec(
       `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, open_ended, league_decides, basis, warning, opened_at)
@@ -533,7 +620,7 @@ function upsert(
       event.openEnded ? 1 : 0,
       event.leagueDecides ? 1 : 0,
       basis,
-      event.minimum === null ? null : "open",
+      fresh,
       now,
     );
     return;
@@ -545,8 +632,10 @@ function upsert(
         ? "withdrawn"
         : row.warning
       : row.warning === null || row.warning === "withdrawn"
-        ? "open"
-        : row.warning;
+        ? fresh
+        : row.warning === "open" && old
+          ? "expired"
+          : row.warning;
   const same =
     row.ordinal === event.ordinal &&
     row.minimum === event.minimum &&
@@ -577,48 +666,86 @@ function upsert(
 }
 
 /**
- * An open warning is closed by a suspension of the person (the league's or an entered one) dated from the event game to
- * 14 days after it; one suspension closes one warning.
+ * An open warning is closed by a suspension of the person (the league's or an entered one) dated from the game to 14 days
+ * after it. A suspension belongs to the most recent game on or before its date, and closes every open warning of that game.
  */
 export function settleWarnings(sql: Sql, personId: string) {
+  const open = new Map<string, { date: string; ids: string[] }>();
   for (const event of sql
-    .exec<{ id: string; local_date: string }>(
-      "SELECT id, local_date FROM discipline_events WHERE person_id = ? AND warning = 'open' ORDER BY local_date, id",
+    .exec<{ id: string; game_id: string; local_date: string }>(
+      "SELECT id, game_id, local_date FROM discipline_events WHERE person_id = ? AND warning = 'open' ORDER BY local_date, id",
       personId,
     )
     .toArray()) {
-    const last = Temporal.PlainDate.from(event.local_date)
-      .add({ days: WARNING_DAYS })
-      .toString();
-    const found = sql
-      .exec<{ id: string }>(
-        `SELECT s.id FROM suspensions s
-          WHERE s.person_id = ? AND s.state IN ('active','lifted') AND s.on_date BETWEEN ? AND ?
-            AND NOT EXISTS (SELECT 1 FROM discipline_events e WHERE e.suspension_id = s.id)
-          ORDER BY s.on_date, s.created_at, s.id LIMIT 1`,
+    const game = open.get(event.game_id);
+    if (game) game.ids.push(event.id);
+    else open.set(event.game_id, { date: event.local_date, ids: [event.id] });
+  }
+  if (!open.size) return;
+  // The game each suspension already closed warnings of.
+  const used = new Map(
+    sql
+      .exec<{ suspension_id: string; game_id: string }>(
+        "SELECT DISTINCT suspension_id, game_id FROM discipline_events WHERE person_id = ? AND suspension_id IS NOT NULL",
         personId,
-        event.local_date,
-        last,
       )
-      .toArray()[0];
-    if (found)
+      .toArray()
+      .map((row) => [row.suspension_id, row.game_id]),
+  );
+  for (const suspension of sql
+    .exec<{ id: string; on_date: string }>(
+      "SELECT id, on_date FROM suspensions WHERE person_id = ? AND state IN ('active','lifted') ORDER BY on_date, created_at, id",
+      personId,
+    )
+    .toArray()) {
+    let game = used.get(suspension.id);
+    if (game === undefined) {
+      let latest: string | undefined;
+      for (const [id, one] of open)
+        if (
+          one.date <= suspension.on_date &&
+          suspension.on_date <=
+            Temporal.PlainDate.from(one.date)
+              .add({ days: WARNING_DAYS })
+              .toString() &&
+          (latest === undefined ||
+            one.date > (open.get(latest)?.date ?? "") ||
+            (one.date === open.get(latest)?.date && id < latest))
+        )
+          latest = id;
+      game = latest;
+    }
+    const closing = game === undefined ? undefined : open.get(game);
+    if (game === undefined || !closing) continue;
+    for (const id of closing.ids)
       sql.exec(
         "UPDATE discipline_events SET warning = 'published', suspension_id = ?, version = version + 1 WHERE id = ?",
-        found.id,
-        event.id,
+        suspension.id,
+        id,
       );
+    open.delete(game);
+    used.set(suspension.id, game);
+    if (!open.size) return;
   }
 }
 
 /** Evaluates everyone with penalties or events: a rule value changed. */
 export function evaluateAll(sql: Sql, now: number) {
-  for (const row of sql
-    .exec<{ person: string }>(
-      `SELECT person_id AS person FROM discipline_events WHERE kind <> 'ineligible-forfeit'
-       UNION SELECT ${PERSON} AS person FROM penalties p WHERE ${PERSON} IS NOT NULL`,
-    )
-    .toArray())
-    evaluatePerson(sql, row.person, now);
+  const byPerson = new Map<string, PenaltyRow[]>();
+  for (const row of penaltyRows(sql))
+    if (row.person)
+      byPerson.set(row.person, [...(byPerson.get(row.person) ?? []), row]);
+  const people = new Set([
+    ...byPerson.keys(),
+    ...sql
+      .exec<{ person_id: string }>(
+        "SELECT DISTINCT person_id FROM discipline_events WHERE kind <> 'ineligible-forfeit'",
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  ]);
+  for (const person of [...people].sort())
+    evaluatePerson(sql, person, now, byPerson.get(person) ?? []);
 }
 
 /** Evaluates the people with a stored penalty from this league player: their link was confirmed. */
@@ -646,21 +773,12 @@ export function expireWarnings(sql: Sql, now: number) {
     .exec<{ id: string; local_date: string; zone: string }>(
       "SELECT e.id, e.local_date, g.time_zone AS zone FROM discipline_events e JOIN games g ON g.id = e.game_id WHERE e.warning = 'open'",
     )
-    .toArray()) {
-    const today = Temporal.Instant.fromEpochMilliseconds(now * 1000)
-      .toZonedDateTimeISO(row.zone)
-      .toPlainDate();
-    if (
-      Temporal.PlainDate.compare(
-        today,
-        Temporal.PlainDate.from(row.local_date).add({ days: WARNING_DAYS }),
-      ) > 0
-    )
+    .toArray())
+    if (pastWindow(now, row))
       sql.exec(
         "UPDATE discipline_events SET warning = 'expired', version = version + 1 WHERE id = ?",
         row.id,
       );
-  }
 }
 
 /**
@@ -681,4 +799,97 @@ export function warningFetches(
     )
     .toArray()
     .map((row) => ({ game: row.game, at: row.opened + WARNING_FETCH_SECONDS }));
+}
+
+/** An event's id with its person (or game) swapped, keeping the rest. */
+const rekeyed = (
+  id: string,
+  kind: string,
+  game: string,
+  from: string,
+  to: string,
+) => `${kind}:${game}:${to}${id.slice(`${kind}:${game}:${from}`.length)}`;
+
+/** Where a person's events go on a merge or Unlink: to the other person, under the id that person's evaluation gives them. */
+function moveEvents(sql: Sql, from: string, to: string, games?: string[]) {
+  for (const row of sql
+    .exec<{ id: string; kind: string; game_id: string }>(
+      "SELECT id, kind, game_id FROM discipline_events WHERE person_id = ?",
+      from,
+    )
+    .toArray()) {
+    if (games && !games.includes(row.game_id)) continue;
+    const id = rekeyed(row.id, row.kind, row.game_id, from, to);
+    // The person who already has the event keeps theirs.
+    if (
+      sql.exec("SELECT 1 FROM discipline_events WHERE id = ?", id).toArray()
+        .length
+    )
+      sql.exec("DELETE FROM discipline_events WHERE id = ?", row.id);
+    else
+      sql.exec(
+        "UPDATE discipline_events SET id = ?, person_id = ?, version = version + 1 WHERE id = ?",
+        id,
+        to,
+        row.id,
+      );
+  }
+}
+
+/** An account merge: the events of the account's person go to the player, decided states kept, and both are evaluated again. */
+export function mergeEvents(sql: Sql, from: string, to: string, now: number) {
+  moveEvents(sql, from, to);
+  evaluatePerson(sql, to, now);
+  evaluatePerson(sql, from, now);
+}
+
+/** Unlink: the events of the games whose penalties went back to `from` go back with them. */
+export function unmergeEvents(sql: Sql, from: string, to: string, now: number) {
+  const back = new Set(
+    penaltyRows(sql, { person: from }).map((r) => r.game_id),
+  );
+  for (const row of penaltyRows(sql, { person: to })) back.delete(row.game_id);
+  moveEvents(sql, to, from, [...back]);
+  evaluatePerson(sql, from, now);
+  evaluatePerson(sql, to, now);
+}
+
+/** A league game absorbed by a manual one: its penalties and events follow the surviving game, decided states kept. */
+export function moveGamePenalties(sql: Sql, from: string, to: string) {
+  sql.exec("UPDATE penalties SET game_id = ? WHERE game_id = ?", to, from);
+  for (const row of sql
+    .exec<{ id: string; kind: string }>(
+      "SELECT id, kind FROM discipline_events WHERE game_id = ?",
+      from,
+    )
+    .toArray()) {
+    const id = `${row.kind}:${to}${row.id.slice(`${row.kind}:${from}`.length)}`;
+    if (
+      sql.exec("SELECT 1 FROM discipline_events WHERE id = ?", id).toArray()
+        .length
+    )
+      sql.exec("DELETE FROM discipline_events WHERE id = ?", row.id);
+    else
+      sql.exec(
+        "UPDATE discipline_events SET id = ?, game_id = ?, version = version + 1 WHERE id = ?",
+        id,
+        to,
+        row.id,
+      );
+  }
+}
+
+/** Everyone with a penalty or an event in this game is evaluated again: the game's date or team may have changed. */
+export function evaluateGame(sql: Sql, gameId: string, now: number) {
+  const people = new Set(
+    peopleOf(penaltyRows(sql, { game: gameId, all: true })),
+  );
+  for (const row of sql
+    .exec<{ person_id: string }>(
+      "SELECT DISTINCT person_id FROM discipline_events WHERE game_id = ? AND kind <> 'ineligible-forfeit'",
+      gameId,
+    )
+    .toArray())
+    people.add(row.person_id);
+  for (const person of [...people].sort()) evaluatePerson(sql, person, now);
 }

@@ -54,7 +54,7 @@ export type EventKind =
   | "ineligible-forfeit";
 
 export type DisciplineEvent = {
-  /** `<kind>:<gameId>:<personId>[:<seq>]`. */
+  /** `<kind>:<gameId>:<personId>[:<n>]`, n the major's place among the person's majors in the game. */
   id: string;
   kind: EventKind;
   gameId: string;
@@ -198,7 +198,7 @@ export function evaluateDiscipline(input: EvaluateInput): {
     for (const [index, p] of majors.entries())
       pending.push({
         ...base,
-        id: `major:${gameId}:${person}:${p.seq ?? index + 1}`,
+        id: `major:${gameId}:${person}:${index + 1}`,
         kind: "major",
         leagueDecides: true,
         definite: true,
@@ -247,20 +247,30 @@ export function evaluateDiscipline(input: EvaluateInput): {
       const values = input.values(event.gameId);
       const months = values.windowMonths;
       // The ordinal counts the definite events in the window up to this one; one that may not count is read as if it did.
-      const ordinal =
+      const inWindow =
         months === null
-          ? 1
+          ? []
           : same.filter(
               (other) =>
                 chrono(other, event) <= 0 &&
-                within(other.localDate, event.localDate, months) &&
-                (other.definite || other.id === event.id),
-            ).length;
+                within(other.localDate, event.localDate, months),
+            );
+      const ordinal =
+        months === null
+          ? 1
+          : inWindow.filter((other) => other.definite || other.id === event.id)
+              .length;
+      // With no window the ordinal is unknown, and so is it after an earlier event that may not count.
+      const unsure =
+        kind === "three-penalty" &&
+        (months === null ||
+          inWindow.some((other) => !other.definite && other.id !== event.id));
       events.push(
         finish(
           event,
           ordinal,
           kind === "major" ? major(ordinal, values) : ladder(ordinal, values),
+          unsure,
         ),
       );
     }
@@ -313,9 +323,15 @@ function finish(
   event: Pending,
   ordinal: number,
   length: Length,
+  unsure = false,
 ): DisciplineEvent {
   const { startsAt: _s, order: _o, definite: _d, ...rest } = event;
-  return { ...rest, ordinal, ...length };
+  return {
+    ...rest,
+    ordinal,
+    ...length,
+    leagueDecides: rest.leagueDecides || unsure,
+  };
 }
 
 /** The ladder (KHL p.14 item 2): the third occurrence in the window is the first with a length. */

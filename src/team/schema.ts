@@ -996,8 +996,8 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
-    // Reserved as team-0016 (penalties, design 18.2), placed before team-0018 so that stays the last migration: migrations are
-    // applied by name, so the order in this list only matters to that test. It reads `suspensions` from team-0015 and alters nothing.
+    // Reserved as team-0016 (penalties, design 18.2). Migrations are applied by name, so a database that already ran later ones
+    // still gets this one; the order of this list matters only among migrations not yet applied. It reads `suspensions` from team-0015.
     name: "team-0016-penalties",
     run(sql) {
       sql.exec(`
@@ -1045,7 +1045,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   {
     // Reserved as team-0018 (league sources, design 3.1), appended after 0019 and 0020, which landed first. Migrations are
-    // applied by name, so the order in this list is what counts. A team's league source is one row; no row is None.
+    // applied by name; the order of this list matters only among migrations not yet applied. A team's league source is one row; no row is None.
     // Linking a team to a league is how it chooses that league's source until a select exists, so a link stored for a team
     // with no row sets the source to its provider: a stopped team (None) is set again by the person who links it.
     // Only a registered source id is copied, so a link of a source that no longer exists leaves the team with none. A

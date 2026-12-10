@@ -300,6 +300,24 @@ function tourProgress(sql: SqlStorage) {
   `);
 }
 
+/** The server directory (settings design 8.2): rows only in the `member-directory` singleton, empty in every guild object. Counts and flags, never a member. */
+function platformDirectory(sql: SqlStorage) {
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS platform_servers (
+      guild_id TEXT PRIMARY KEY, name TEXT, icon TEXT,
+      installed_at INTEGER NOT NULL, removed_at INTEGER,
+      suspended_at INTEGER, suspended_by TEXT,
+      last_seen_gen INTEGER, last_activity_at INTEGER,
+      summary TEXT, updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS platform_sync (gen INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, finished_at INTEGER);
+    CREATE TABLE IF NOT EXISTS platform_audit (
+      id INTEGER PRIMARY KEY, at INTEGER NOT NULL, operator_id TEXT NOT NULL,
+      action TEXT NOT NULL, guild_id TEXT NOT NULL, detail TEXT
+    );
+  `);
+}
+
 export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0000-baseline", run: baseline },
   { name: "core-0001-posts", run: posts },
@@ -308,6 +326,7 @@ export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0004-offers", run: offers },
   { name: "core-0005-offer-messages", run: offerMessages },
   { name: "core-0006-tour-progress", run: tourProgress },
+  { name: "core-0007-platform-directory", run: platformDirectory },
 ];
 
 /**
