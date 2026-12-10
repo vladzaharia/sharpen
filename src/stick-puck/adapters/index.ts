@@ -51,6 +51,16 @@ const list = (items: string[]) =>
     ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
     : (items[0] ?? "");
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+/** A refresh period in words: "hour", "6 hours", "15 minutes". */
+const period = (ms: number) => {
+  const [unit, size] =
+    ms % HOUR_MS === 0 ? ["hour", HOUR_MS] : ["minute", MINUTE_MS];
+  const n = ms / (size as number);
+  return n === 1 ? (unit as string) : `${n} ${unit}s`;
+};
+
 /** The bot page's lines about the booking systems, from the registry. */
 export function botLines(): Record<
   "rinkSites" | "rinkHourly" | "rinkWaits",
@@ -59,13 +69,22 @@ export function botLines(): Record<
   const all: AdapterDescriptor<string, { adapter: string }>[] =
     Object.values(ADAPTERS);
   const asked = all.filter((a) => a.botLine);
+  const every = (a: (typeof all)[number]) => period(a.refreshMs.spots);
   return {
     rinkSites: list(all.map((a) => a.name)),
     rinkHourly: asked.length
-      ? `, except ${asked.map((a) => `${a.name}, which it ${a.botLine}`).join("; ")}`
+      ? `, except ${asked
+          .map(
+            (a) =>
+              `${a.name}, which it ${a.botLine?.replaceAll("{every}", every(a))}`,
+          )
+          .join("; ")}`
       : "",
-    rinkWaits: asked.length
-      ? `After an error from ${list(asked.map((a) => a.name))} it waits at least an hour before asking for ${asked.map((a) => a.botWait).join(", ")} again.`
-      : "",
+    rinkWaits: asked
+      .map(
+        (a) =>
+          `After an error from ${a.name} it waits at least ${every(a) === "hour" ? "an hour" : every(a)} before asking for ${a.botWait} again.`,
+      )
+      .join(" "),
   };
 }

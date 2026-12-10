@@ -1101,6 +1101,53 @@ describe("failures", () => {
     expect(await heldPages()).toHaveLength(0);
   });
 
+  it("drops a cursor stored before requests named their adapter, and re-plans the source from page 1 at normal spacing", async () => {
+    site.snoking = pagedSnoking();
+    await start();
+    for (let i = 0; i < 20 && !snokingPages().length; i++) await fire();
+    expect(await cursors()).toHaveLength(1);
+    expect(await heldPages()).toHaveLength(1);
+    const before = await runInDurableObject(feed(), (_instance, state) => {
+      const [[name, cursor]] = [
+        ...state.storage.kv.list<{ request: { adapter?: string } }>({
+          prefix: "cursor:",
+        }),
+      ] as [[string, { request: { adapter?: string } }]];
+      delete cursor.request.adapter;
+      state.storage.kv.put(name, cursor);
+      return state.storage.sql
+        .exec("SELECT * FROM rink_kinds ORDER BY rink_id, kind")
+        .toArray();
+    });
+    await evictDurableObject(feed());
+    await setEnv({ RINK_FETCH: "on" });
+    const seen = site.calls.length;
+    await fire();
+    await drain(Date.now() + HOUR);
+    const after = site.calls
+      .slice(seen)
+      .filter((c) => !c.url.endsWith("/robots.txt"));
+    expect(snokingPages()).toEqual(["1", "1", "2"]);
+    const hosts = after.map((c) => new URL(c.url).host);
+    after.forEach((c, i) => {
+      const prev = after
+        .slice(0, i)
+        .findLast((p) => new URL(p.url).host === hosts[i]);
+      if (prev) expect(c.at - prev.at).toBeGreaterThanOrEqual(10 * SECOND);
+    });
+    const rowsAfter = await runInDurableObject(feed(), (_instance, state) =>
+      state.storage.sql
+        .exec<{ failures: number; last_error: string | null }>(
+          "SELECT failures, last_error FROM rink_kinds",
+        )
+        .toArray(),
+    );
+    expect(
+      rowsAfter.every((r) => r.failures === 0 && r.last_error === null),
+    ).toBe(true);
+    expect(before.length).toBeGreaterThan(0);
+  });
+
   it("with fetching switched off after sessions were stored, serves them and sends nothing", async () => {
     await start();
     await drain(START + HOUR);

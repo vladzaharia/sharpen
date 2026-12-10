@@ -15,7 +15,7 @@ import {
   type SourceRequest,
 } from "../types";
 
-import { type AdapterDescriptor, REFRESH, recordOf } from "./types";
+import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 export type RectimesConfig = {
   adapter: "rectimes";
@@ -49,6 +49,7 @@ export const rectimes: AdapterDescriptor<"rectimes", RectimesConfig> = {
     const v = recordOf(value);
     return (
       v?.adapter === "rectimes" &&
+      hasOnly(v, ["adapter", "facility", "venueId"]) &&
       typeof v.facility === "string" &&
       v.facility !== "" &&
       typeof v.venueId === "number" &&

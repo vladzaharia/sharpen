@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ADAPTERS,
   type AdapterId,
@@ -21,12 +21,22 @@ type Fixture = {
   body: () => string;
   /** Payloads the system could change into, each of which must be refused. */
   reshaped: Record<string, () => string>;
+  /** The same sample with every session starting at 02:30 on 2027-03-14, a time that does not exist in the pack's zone. */
+  gap: () => string;
 };
 
 /** One sample payload per system, from test/fixtures/stick-puck/<system>/. A new adapter fails to compile until it has one. */
 const FIXTURES = {
   daysmart: {
     body: () => JSON.stringify(krakenDoc()),
+    gap: () => {
+      const doc = krakenDoc();
+      for (const event of doc.data) {
+        event.attributes.start = "2027-03-14T02:30:00";
+        event.attributes.end = "2027-03-14T04:00:00";
+      }
+      return JSON.stringify(doc);
+    },
     reshaped: {
       "a required field removed": () => {
         const { data: _data, ...rest } = krakenDoc();
@@ -39,6 +49,14 @@ const FIXTURES = {
   },
   rectimes: {
     body: () => JSON.stringify(rectimesBookings()),
+    gap: () =>
+      JSON.stringify(
+        rectimesBookings().map((b) => ({
+          ...b,
+          startTimeLocal: "2027-03-14T02:30:00",
+          endTimeLocal: "2027-03-14T04:00:00",
+        })),
+      ),
     reshaped: {
       "a required field removed": () =>
         JSON.stringify(
@@ -50,6 +68,15 @@ const FIXTURES = {
   },
   bond: {
     body: () => bondPage(bondSlots()),
+    gap: () =>
+      bondPage(
+        bondSlots().map((slot) => ({
+          ...slot,
+          startDate: "2027-03-14T00:00:00.000Z",
+          startTime: "02:30:00",
+          endTime: "04:00:00",
+        })),
+      ),
     reshaped: {
       "a required field removed": () =>
         bondPage(bondSlots().map(({ startDate: _startDate, ...rest }) => rest)),
@@ -101,6 +128,16 @@ describe.each(ids)("adapter %s", (id) => {
     expect(sessions.length).toBeGreaterThan(0);
     const refs = sessions.map((s) => `${s.rinkId}:${s.ref}`);
     expect(new Set(refs).size).toBe(refs.length);
+  });
+
+  it("rejects a session whose start is in the pack zone's DST gap", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(parse(fixture.gap())).toEqual([]);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("plans requests to its own hosts, each carrying its id", () => {

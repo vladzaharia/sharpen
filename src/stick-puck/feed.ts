@@ -739,28 +739,64 @@ export class RinkFeed extends DurableObject<Env> {
       .one();
   }
 
+  /** Whether a request may go out now: its host is the adapter's, and robots.txt for it is read and allows it. "stop" after a robots.txt read; "skip" after a refusal. */
+  private async gate(
+    pack: Pack,
+    request: SourceRequest,
+    due: SourceRequest[],
+    now: number,
+  ): Promise<"go" | "skip" | "stop"> {
+    const url = new URL(request.url);
+    if (!ADAPTERS[request.adapter].hosts.includes(url.host)) {
+      this.failRequest(pack, request, "host", undefined, now);
+      return "skip";
+    }
+    const robots = this.kv.get<Robots>(`robots:${url.host}`);
+    if (!robots || now - robots.readAt > ROBOTS_TTL_MS) {
+      await this.readRobots(pack, url, due, now);
+      return "stop";
+    }
+    if (
+      !allowed(
+        parseRobots(robots.text, ROBOTS_AGENT),
+        url.pathname + url.search,
+      )
+    ) {
+      this.failRequest(pack, request, "robots", undefined, now);
+      return "skip";
+    }
+    return "go";
+  }
+
   /** At most one request: a pending cursor, else the first due group. */
   private async step(pack: Pack, now: number): Promise<void> {
     const pending = this.cursor(pack, now);
-    if (pending) return this.send(pack, pending, now);
+    if (pending) {
+      const verdict = await this.gate(
+        pack,
+        pending.request,
+        [pending.request],
+        now,
+      );
+      // A robots.txt read that left no fresh copy drops the cursor, so it restarts at page 1 instead of asking again.
+      if (
+        verdict === "skip" ||
+        (verdict === "stop" &&
+          this.kv.get<Robots>(`robots:${new URL(pending.request.url).host}`)
+            ?.readAt !== now)
+      )
+        this.dropCursor(pending.request.key);
+      if (verdict !== "go") return;
+      return this.send(pack, pending, now);
+    }
     const range = this.range(pack, now);
     const due = this.groups(pack, now)
       .filter(({ at }) => at <= now)
       .map(({ group }) => group);
     for (const group of due) {
-      const url = new URL(group.url);
-      const robots = this.kv.get<Robots>(`robots:${url.host}`);
-      if (!robots || now - robots.readAt > ROBOTS_TTL_MS)
-        return this.readRobots(pack, url, due, now);
-      if (
-        !allowed(
-          parseRobots(robots.text, ROBOTS_AGENT),
-          url.pathname + url.search,
-        )
-      ) {
-        this.failRequest(pack, group, "robots", undefined, now);
-        continue;
-      }
+      const verdict = await this.gate(pack, group, due, now);
+      if (verdict === "stop") return;
+      if (verdict === "skip") continue;
       return this.send(
         pack,
         {
@@ -852,14 +888,6 @@ export class RinkFeed extends DurableObject<Env> {
   private async send(pack: Pack, cursor: Cursor, now: number): Promise<void> {
     const key = cursor.request.key;
     const pairs = this.covered(pack, cursor.request);
-    if (
-      !ADAPTERS[cursor.request.adapter].hosts.includes(
-        new URL(cursor.request.url).host,
-      )
-    ) {
-      this.dropCursor(key);
-      return this.failRequest(pack, cursor.request, "host", undefined, now);
-    }
     this.count(pack, now, new URL(cursor.request.url).host);
     if (cursor.request.lookup)
       this.kv.put("lookups", {

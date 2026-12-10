@@ -15,7 +15,7 @@ import {
   type TeamCandidate,
 } from "../types";
 
-import { type AdapterDescriptor, REFRESH, recordOf } from "./types";
+import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 export type DaysmartConfig = {
   adapter: "daysmart";
@@ -91,7 +91,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
   id: "daysmart",
   name: "DaySmart Recreation",
   botLine:
-    "asks every hour for the spots left in each session, for the league games of teams that use Sharpen, and, when a manager adds a team, for that team by name",
+    "asks every {every} for the spots left in each session, for the league games of teams that use Sharpen, and, when a manager adds a team, for that team by name",
   botWait: "that schedule, those games or that team",
   hosts: ["api.daysmartrecreation.com"],
   refreshMs: REFRESH,
@@ -104,11 +104,21 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
       v?.[key] === undefined || typeof v[key] === type;
     return (
       v?.adapter === "daysmart" &&
+      hasOnly(v, [
+        "adapter",
+        "company",
+        "eventTypeId",
+        "teamNameLike",
+        "facilityId",
+        "keepEventType",
+        "needsRole",
+      ]) &&
       typeof v.company === "string" &&
       v.company !== "" &&
       optional("eventTypeId", "string") &&
       optional("teamNameLike", "string") &&
       optional("facilityId", "number") &&
+      (v.facilityId === undefined || Number.isInteger(v.facilityId)) &&
       optional("keepEventType", "string") &&
       optional("needsRole", "boolean")
     );

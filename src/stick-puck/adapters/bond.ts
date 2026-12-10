@@ -9,7 +9,7 @@ import {
   type SourceRequest,
 } from "../types";
 
-import { type AdapterDescriptor, REFRESH, recordOf } from "./types";
+import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 export type BondConfig = { adapter: "bond"; slug: string };
 const sourceOf = (rink: Rink, kind: SessionKind): BondConfig | null => {
@@ -82,7 +82,12 @@ export const bond: AdapterDescriptor<"bond", BondConfig> = {
 
   isConfig(value): value is BondConfig {
     const v = recordOf(value);
-    return v?.adapter === "bond" && typeof v.slug === "string" && v.slug !== "";
+    return (
+      v?.adapter === "bond" &&
+      hasOnly(v, ["adapter", "slug"]) &&
+      typeof v.slug === "string" &&
+      v.slug !== ""
+    );
   },
 
   plan(rinks) {
