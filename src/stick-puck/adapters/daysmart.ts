@@ -31,6 +31,8 @@ export type DaysmartConfig = {
   eventTypes?: string[];
   /** Sent as `filter[resource.facility_id]`, and the facility a rink serves. Exclusive with `facilityId`. */
   facility?: number;
+  /** The role words the titles use; absent for "Goalie", "plural" for "Goalies". */
+  roles?: "plural";
   teamNameLike?: string;
   facilityId?: number;
   /** Filters by event type in code only; never sent in the request. */
@@ -43,8 +45,11 @@ const sourceOf = (rink: Rink, kind: SessionKind): Source | null => {
   const source = rinkSource(rink, kind);
   return source?.adapter === "daysmart" ? source : null;
 };
+/** The event types of `eventTypes`, de-duplicated and in numeric order, so one set is one request. */
+const sortedTypes = (types: string[]) =>
+  [...new Set(types)].sort((a, b) => Number(a) - Number(b));
 const keyOf = (s: Source, kind: SessionKind) =>
-  `daysmart:${kind === "drop-in" ? "drop-in:" : ""}${s.company}:${s.eventTypes?.join(",") ?? s.eventTypeId ?? ""}:${s.teamNameLike ?? ""}${s.facility === undefined ? "" : `:f${s.facility}`}`;
+  `daysmart:${kind === "drop-in" ? "drop-in:" : ""}${s.company}:${(s.eventTypes && sortedTypes(s.eventTypes).join(",")) ?? s.eventTypeId ?? ""}:${s.teamNameLike ?? ""}${s.facility === undefined ? "" : `:f${s.facility}`}`;
 /** The event types a source keeps; undefined for any. */
 const typesOf = (s: Source) =>
   s.eventTypes ?? (s.eventTypeId === undefined ? undefined : [s.eventTypeId]);
@@ -120,6 +125,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         "eventTypeId",
         "eventTypes",
         "facility",
+        "roles",
         "teamNameLike",
         "facilityId",
         "keepEventType",
@@ -132,10 +138,15 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         (v.eventTypeId === undefined &&
           Array.isArray(v.eventTypes) &&
           v.eventTypes.length > 0 &&
-          v.eventTypes.every((t) => typeof t === "string" && t !== ""))) &&
+          v.eventTypes.every(
+            (t) => typeof t === "string" && /^\d+$/.test(t),
+          ))) &&
       optional("facility", "number") &&
       (v.facility === undefined ||
-        (Number.isInteger(v.facility) && v.facilityId === undefined)) &&
+        (Number.isInteger(v.facility) &&
+          (v.facility as number) > 0 &&
+          v.facilityId === undefined)) &&
+      (v.roles === undefined || v.roles === "plural") &&
       optional("teamNameLike", "string") &&
       optional("facilityId", "number") &&
       (v.facilityId === undefined || Number.isInteger(v.facilityId)) &&
@@ -160,7 +171,10 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         params.set("filter[start_date__gte]", range.from);
         params.set("filter[start_date__lte]", range.to);
         if (source.eventTypes)
-          params.set("filter[event_type_id__in]", source.eventTypes.join(","));
+          params.set(
+            "filter[event_type_id__in]",
+            sortedTypes(source.eventTypes).join(","),
+          );
         else if (source.eventTypeId)
           params.set("filter[event_type_id]", source.eventTypeId);
         if (source.facility !== undefined)
@@ -253,11 +267,8 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
             : undefined);
         if (!rink) continue;
         const source = sourceOf(rink, kind);
-        // A source that names its facility lists goalies as "Goalies" or "Goalie".
         const words =
-          source?.facility === undefined
-            ? DAYSMART_ROLES
-            : DAYSMART_PLURAL_ROLES;
+          source?.roles === "plural" ? DAYSMART_PLURAL_ROLES : DAYSMART_ROLES;
         const role =
           kind === "drop-in"
             ? (roleOf(title, words) ??

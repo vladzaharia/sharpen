@@ -17,7 +17,13 @@ const rink = (
   facility: number,
   eventTypes: string[],
 ): Rink => {
-  const source = { adapter: "daysmart", company, facility, eventTypes };
+  const source = {
+    adapter: "daysmart",
+    company,
+    facility,
+    eventTypes,
+    roles: "plural",
+  };
   return {
     id,
     name: id,
@@ -76,6 +82,7 @@ describe("daysmart config", () => {
       { ...base, facility: 8, eventTypes: ["12", "13", "56"] },
       { ...base, eventTypeId: "13", facility: 1 },
       { ...base, eventTypeId: "13", facilityId: 1 },
+      { ...base, roles: "plural" },
     ])
       expect(daysmart.isConfig(ok), JSON.stringify(ok)).toBe(true);
     for (const bad of [
@@ -87,6 +94,14 @@ describe("daysmart config", () => {
       { ...base, facility: "8" },
       { ...base, facility: 8.5 },
       { ...base, facility: 8, facilityId: 8 },
+      { ...base, roles: "singular" },
+      { ...base, roles: true },
+      { ...base, eventTypes: ["12,13"] },
+      { ...base, eventTypes: ["1:2"] },
+      { ...base, eventTypes: ["a"] },
+      { ...base, facility: 0 },
+      { ...base, facility: -1 },
+      { ...base, facility: 1.5 },
     ])
       expect(daysmart.isConfig(bad), JSON.stringify(bad)).toBe(false);
   });
@@ -136,6 +151,36 @@ describe("daysmart request", () => {
       "daysmart:drop-in:canlan:12,13,56::f1",
       "daysmart:drop-in:canlan:12,13,56::f2",
     ]);
+  });
+  it("sorts and de-duplicates event types in the key and the URL", () => {
+    const requests = ["13", "12"].map((_, i) =>
+      plan("stick-puck", {
+        adapter: "daysmart",
+        company: "canlan",
+        eventTypes: i === 0 ? ["13", "12"] : ["12", "13", "12", "9"],
+      }),
+    );
+    expect(requests[0]?.[0]?.key).toBe("daysmart:canlan:12,13:");
+    expect(
+      new URL(requests[0]?.[0]?.url ?? "").searchParams.get(
+        "filter[event_type_id__in]",
+      ),
+    ).toBe("12,13");
+    expect(requests[1]?.[0]?.key).toBe("daysmart:canlan:9,12,13:");
+    const same = daysmart.plan(
+      [{ eventTypes: ["12", "13"] }, { eventTypes: ["13", "12"] }].map(
+        (extra, i) =>
+          ({
+            id: `r${i}`,
+            name: "x",
+            url: "https://example.test/",
+            source: { adapter: "daysmart", company: "canlan", ...extra },
+            dropIn: { adapter: "daysmart", company: "canlan", ...extra },
+          }) as Rink,
+      ),
+      RANGE,
+    );
+    expect(same.filter((q) => q.kinds[0] === "stick-puck")).toHaveLength(1);
   });
   it("leaves one type and no facility exactly as before", () => {
     const [request] = plan("stick-puck", {
