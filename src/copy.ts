@@ -273,6 +273,19 @@ export const POSITION_NAMES = {
   D: "Defense",
   G: "Goalie",
 } as const;
+export const POSITION_GROUP_NAMES = {
+  C: "Centers",
+  W: "Wings",
+  D: "Defense",
+  G: "Goalies",
+} as const;
+export const SKATERS = "Skaters";
+export const NO_POSITION = "No position";
+export const RANK_NAMES = {
+  captain: "Captain",
+  alternate: "Alternate",
+} as const;
+export const NO_PLAYERS = "No players.";
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 /** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
 export const ordinal = (n: number) => {
