@@ -22,6 +22,7 @@ import {
   workspaceKey,
 } from "./client";
 import { QueryContent } from "./dashboard";
+import { diverted } from "./team-badges";
 import {
   AcceptDialog,
   ChannelDialog,
@@ -422,7 +423,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         label={`Channel of ${team.name}`}
                         onOpen={() => setDialog({ kind: "channel", team })}
                       >
-                        {link.channelId ? (
+                        {link.channelId && !diverted(link) ? (
                           !data.channels ? (
                             <span className="link-empty">Unavailable</span>
                           ) : channel ? (

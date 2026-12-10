@@ -165,6 +165,12 @@ export function quietTimes(core: Core): QuietTimes | undefined {
  */
 export function followChannels(core: Core) {
   const sql = core.storage.sql;
+  const resolved = new Map<string, string | undefined>();
+  const channelOf = (teamId: string) => {
+    if (!resolved.has(teamId))
+      resolved.set(teamId, teamPostChannel(core, teamId)?.channelId);
+    return resolved.get(teamId);
+  };
   for (const post of sql
     .exec<{ id: string; channel_id: string; team_id: string }>(
       `SELECT p.id, p.channel_id, g.team_id FROM posts p JOIN games g ON g.id = p.subject
@@ -173,7 +179,7 @@ export function followChannels(core: Core) {
       TEAM_KEY,
     )
     .toArray()) {
-    const to = teamPostChannel(core, post.team_id)?.channelId;
+    const to = channelOf(post.team_id);
     if (to === post.channel_id) continue;
     if (to)
       sql.exec(

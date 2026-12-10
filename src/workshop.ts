@@ -7413,13 +7413,30 @@ export class Workshop extends DurableObject<Env> {
         );
         messageId = result?.id ?? null;
         if (!messageId) throw new Error("Missing Discord message ID");
-        this.ctx.storage.sql.exec(
-          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0, last_error = NULL WHERE id = ?",
+        const wrote = this.ctx.storage.sql.exec(
+          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0, last_error = NULL WHERE id = ? AND channel_id = ?",
           messageId,
           post.revision,
           currentPhase,
           post.id,
-        );
+          post.channel_id,
+        ).rowsWritten;
+        if (!wrote) {
+          // The post moved to another channel while this message was on its way: the message
+          // does not belong to it. Take it back down; the next tick posts in the new channel.
+          try {
+            await discordRequest(
+              "DELETE",
+              `/channels/${post.channel_id}/messages/${messageId}`,
+              undefined,
+              this.env.DISCORD_BOT_TOKEN,
+            );
+          } catch (error) {
+            if (!(error instanceof DiscordError && error.status === 404))
+              throw error;
+          }
+          return;
+        }
       }
       if (post.pin === 1 && messageId) {
         try {

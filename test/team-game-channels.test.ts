@@ -1,10 +1,12 @@
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified, teamPostChannel } from "../src/core/slots";
 import { teamModule } from "../src/team/module";
-import { cardPostId, planGamePosts } from "../src/team/posts";
+import { cardPostId, followChannels, planGamePosts } from "../src/team/posts";
+import { planResultPosts, resultPostId } from "../src/team/result";
 import { admin, channelId, workshop } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -186,5 +188,104 @@ describe("teams sharing a channel", () => {
             .one().n,
       ),
     ).toBe(2);
+  });
+});
+
+describe("a post in flight when its channel changes", () => {
+  it("the message sent to the old channel is deleted and the post goes to the new one", async () => {
+    await seed({ games: gamesSlot });
+    await plan();
+    await inServer((_, sql) => sql.exec("UPDATE posts SET publish_at = 0"));
+    let storage: DurableObjectStorage | undefined;
+    await runInDurableObject(workshop(), (_, state) => {
+      storage = state.storage;
+      state.storage.setAlarm(Date.now());
+    });
+    const calls: string[] = [];
+    let n = 0;
+    outbound.mockReset().mockImplementation(async (url, init) => {
+      const path = new URL(String(url)).pathname.replace("/api/v10", "");
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+      if (init?.method === "POST" && path.endsWith("/messages")) {
+        // The team picks its own channel while the POST is out.
+        if (path.includes(gamesSlot) && n++ === 0) {
+          storage?.sql.exec(
+            "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
+            own,
+          );
+          followChannels({ storage } as Core);
+        }
+        return Response.json({ id: `2000000000000000${++n}` });
+      }
+      return Response.json({ id: "1" });
+    });
+    await runDurableObjectAlarm(workshop());
+    const rows = await inServer((_, sql) =>
+      sql
+        .exec<{ id: string; channel_id: string; message_id: string | null }>(
+          "SELECT id, channel_id, message_id FROM posts WHERE id = ?",
+          cardPostId("g-t1"),
+        )
+        .toArray(),
+    );
+    // No message is recorded against a channel it was not sent to.
+    expect(rows[0]?.channel_id).toBe(own);
+    expect(
+      calls.some((c) => c.startsWith("DELETE") && c.includes(gamesSlot)),
+    ).toBe(true);
+    if (rows[0]?.message_id)
+      expect(calls.some((c) => c.includes(`${own}/messages`))).toBe(true);
+  });
+});
+
+describe("a stopped result post", () => {
+  it("comes back in the fallback channel when the team has somewhere to post", async () => {
+    await seed();
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET status = 'final', final_at = ? WHERE id = 'g-t1'",
+        nowSeconds() - 60,
+      );
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, active) VALUES (?, 'game', ?, ?, 0, 0, 'team', 'g-t1', 0)",
+        resultPostId("g-t1"),
+        own,
+        Date.now() + 1e9,
+      );
+    });
+    const row = () =>
+      inServer((_, sql) =>
+        sql
+          .exec<{ active: number; channel_id: string }>(
+            "SELECT active, channel_id FROM posts WHERE id = ?",
+            resultPostId("g-t1"),
+          )
+          .one(),
+      );
+    // Nowhere to post: it stays stopped. Then Game posts is set and the planner brings it back there.
+    await inServer((core) => planResultPosts(core, nowSeconds()));
+    expect((await row()).active).toBe(0);
+    await slotSettings({ games: gamesSlot });
+    await inServer((core) => planResultPosts(core, nowSeconds()));
+    expect(await row()).toEqual({ active: 1, channel_id: gamesSlot });
+  });
+});
+
+describe("Teams off", () => {
+  it("creates no post, and the page shows no effective channel", async () => {
+    await seed({ games: gamesSlot });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", { team: { on: false, at: 0, by: "t" } }),
+    );
+    await runDurableObjectAlarm(workshop());
+    expect(
+      await inServer(
+        (_, sql) =>
+          sql.exec("SELECT COUNT(*) n FROM posts WHERE module = 'team'").one()
+            .n,
+      ),
+    ).toBe(0);
+    const links = (await workshop().teamLinks(admin)).links;
+    expect(links.every((link) => link.effective === null)).toBe(true);
   });
 });
