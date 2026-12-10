@@ -898,6 +898,11 @@ export class RinkFeed extends DurableObject<Env> {
       return;
     }
     if (result.location) {
+      // A redirect to anything but a robots.txt (a front page) means the host has no file: unavailable, allowed (RFC 9309).
+      if (this.leavesRobots(new URL(from), result.location)) {
+        this.kv.put<Robots>(`robots:${url.host}`, { text: "", readAt: now });
+        return;
+      }
       const target = this.redirectTarget(new URL(from), result.location, false);
       const hops = (followed?.hops ?? 0) + 1;
       if (target && hops <= ROBOTS_HOPS) {
@@ -928,6 +933,15 @@ export class RinkFeed extends DurableObject<Env> {
           result.retryAfterMs,
           now,
         );
+  }
+
+  /** Whether a redirect leads to a parseable URL that does not name a robots.txt, wherever the host keeps it. */
+  private leavesRobots(url: URL, location: string): boolean {
+    try {
+      return !/(^|\/)robots\.txt\/?$/i.test(new URL(location, url).pathname);
+    } catch {
+      return false;
+    }
   }
 
   /** The redirect target when it is https (and on the same host when `sameHost`), else null. */
