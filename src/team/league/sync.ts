@@ -15,25 +15,19 @@ import {
   moveGamePenalties,
   takeLeaguePenalties,
   takeStoredPenalties,
-  warningFetches,
 } from "../penalties";
 import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
 import {
-  basePayload,
-  CHECK_HOUR,
-  CORRECTION_AFTER,
-  DAY_S,
-  HOUR_S,
-  LATE_RESULT_DAYS,
   leagueDate,
-  nextLeagueTime,
   planLink,
   planner,
+  planSheets,
+  planSuspensions,
+  sheetBackfill,
 } from "./plan";
 import type {
-  JobKind,
   LeagueGameRecord,
   LeagueRosterRecord,
   LeagueSheetRecord,
@@ -43,9 +37,8 @@ import type {
   SyncBatch,
   SyncJob,
 } from "./provider";
-import { SHEET_PAGES, takeDressed, takeLeagueSheet } from "./sheet";
+import { takeDressed, takeLeagueSheet } from "./sheet";
 import { leagueSource } from "./source";
-import { DEFAULT_ZONE } from "./sources";
 import { normalizeName, sha256Hex } from "./util";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -1701,9 +1694,6 @@ export function decideReview(
 
 // Planning (design 5.5). Times are seconds; when each need is due is plan.ts, and league days and hours are in the link's zone.
 
-/** Sheets of games played before the link, fetched at class 0: the feed sheds the rest to later days. */
-const SHEET_BACKFILL_DAY = 40;
-
 /** What planning may use: the effective fetch scope and the page kinds robots.txt disallows. */
 export type PlanGate = { scope: Scope; disallowed: readonly PageKind[] };
 /** `league_jobs.payload`. */
@@ -1782,274 +1772,17 @@ export function planJobs(
 ): void {
   if (gate.scope === "off") return;
   const sql = core.storage.sql;
-  const may = (page: PageKind) =>
-    (["summary", "scoresheet", "team-stats", "suspensions"].includes(page)
-      ? gate.scope === "full"
-      : true) && !gate.disallowed.includes(page);
   const links = activeLinks(core, teamId);
   const planning = planner(core, now, gate, (id) => reviveLogo(core, id, now));
-  const { wanted, stateOf, settled } = planning;
-  // The server's backfill for today: the jobs waiting or already tried since the league day began (at most 40 a day).
-  const today = planning.dayStart(DEFAULT_ZONE);
-  let backfillUsed = sql
-    .exec<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM league_jobs WHERE kind = 'sheet-backfill' AND (state IN ('due', 'waiting') OR updated_at >= ?)",
-      today / 1000,
-    )
-    .one().n;
-  const triedToday = (id: string) =>
-    sql
-      .exec(
-        "SELECT 1 FROM league_jobs WHERE id = ? AND updated_at >= ?",
-        id,
-        today / 1000,
-      )
-      .toArray().length > 0;
+  const backfill = sheetBackfill(planning);
   for (const link of links) {
-    // What each need takes and when it is due: plan.ts and the link's source. The sheets and the suspensions list follow.
-    if (!planLink(planning, link, leagueSource(link.provider))) continue;
-    const zone = planning.zoneOf(link);
-    const base = basePayload(link);
-    const retry = (id: string) => planning.retry(id, zone);
-    const add = (
-      id: string,
-      kind: JobKind,
-      due: number,
-      cls: number,
-      extra: Partial<JobPayload> = {},
-    ) => planning.add(link, id, kind, due, cls, { ...base, ...extra });
-    // Game sheets (5.7): at the final result, again at 12 h and 48 h, then daily for 14 days while none is in.
-    if (may("summary") && may("scoresheet") && may("team-stats")) {
-      const finals = sql
-        .exec<{ id: string; game_ref: string; ends_at: number }>(
-          "SELECT id, game_ref, ends_at FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL AND status = 'final' AND game_ref IS NOT NULL ORDER BY ends_at DESC",
-          link.team_id,
-          link.provider,
-          link.league_ref,
-          link.season_ref,
-        )
-        .toArray();
-      const fetched = (ref: string) =>
-        sql
-          .exec(
-            "SELECT 1 FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? AND source = 'league' LIMIT 1",
-            link.provider,
-            link.league_ref,
-            ref,
-          )
-          .toArray().length > 0;
-      for (const game of finals) {
-        const extra = { gameId: game.id, gameRef: game.game_ref };
-        if (game.ends_at <= link.confirmed_at) {
-          // Games played before the link, oldest season first and the newest game first within it: at most 40 sheet
-          // requests a day for the server, at class 0. A settled page, or a game whose league sheet is in, is never asked for again.
-          if (fetched(game.game_ref)) continue;
-          for (const page of SHEET_PAGES) {
-            const id = `sheet-backfill:${game.id}:${link.confirmed_at}:${page}`;
-            const state = stateOf(id);
-            if (state === "done" || state === "failed") continue;
-            const counted =
-              state === "due" ||
-              state === "waiting" ||
-              (state === "skipped" && triedToday(id));
-            if (!counted) {
-              if (backfillUsed >= SHEET_BACKFILL_DAY) continue;
-              backfillUsed++;
-              retry(id);
-            }
-            add(id, "sheet-backfill", now, 0, {
-              ...extra,
-              page,
-              round: "backfill",
-            });
-          }
-          continue;
-        }
-        if (game.ends_at < now - LATE_RESULT_DAYS * DAY_S) continue;
-        const job = `game-sheet:${game.id}`;
-        for (const page of SHEET_PAGES) {
-          retry(`${job}:final:${page}`);
-          add(
-            `${job}:final:${page}`,
-            "game-sheet",
-            now,
-            page === "team-stats" ? 4 : 5,
-            {
-              ...extra,
-              page,
-              round: "final",
-            },
-          );
-        }
-        for (const [round, after] of [
-          ["r12", 12 * HOUR_S],
-          ["r48", CORRECTION_AFTER],
-        ] as const)
-          add(
-            `${job}:${round}:summary`,
-            "game-sheet",
-            game.ends_at + after,
-            2,
-            {
-              ...extra,
-              page: "summary",
-              round,
-            },
-          );
-        // A sheet published after 48 h is still picked up: the daily check runs until one is in.
-        if (
-          settled(`${job}:r48:summary`) &&
-          !sql
-            .exec(
-              "SELECT 1 FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? AND source = 'league' LIMIT 1",
-              link.provider,
-              link.league_ref,
-              game.game_ref,
-            )
-            .toArray().length &&
-          // A league sheet held against an upload is waiting for a person, not for another fetch.
-          !sql
-            .exec(
-              "SELECT 1 FROM league_review WHERE kind = 'sheet' AND game_id = ? AND decision IS NULL LIMIT 1",
-              game.id,
-            )
-            .toArray().length
-        ) {
-          const at = nextLeagueTime(now, zone, CHECK_HOUR);
-          if (at < game.ends_at + LATE_RESULT_DAYS * DAY_S) {
-            const round = `late-${leagueDate(at, zone)}`;
-            add(`${job}:${round}:summary`, "game-sheet", at, 2, {
-              ...extra,
-              page: "summary",
-              round,
-            });
-          }
-        }
-      }
-    }
+    // What each need takes and when it is due: plan.ts and the link's source. Then its game sheets, and last the league's suspensions list.
+    const source = leagueSource(link.provider);
+    if (!source || !planLink(planning, link, source)) continue;
+    planSheets(planning, link, source, backfill);
   }
-  // The league's suspensions list (5.5), league-wide: daily at 06:00 while a linked season has games; the first run reads further back at class 0.
-  if (may("suspensions"))
-    for (const league of sql
-      .exec<{
-        provider: string;
-        league_ref: string;
-        team_id: string;
-        season_ref: string;
-      }>(
-        `SELECT l.provider, l.league_ref, MIN(l.team_id) AS team_id, MAX(l.season_ref) AS season_ref FROM ${ACTIVE_FROM}
-          WHERE ${activeWhere(core.env)} AND l.sync = 'auto' GROUP BY l.provider, l.league_ref`,
-      )
-      .toArray()) {
-      const active = sql
-        .exec(
-          `SELECT 1 FROM games g WHERE g.provider = ? AND g.league_ref = ? AND g.archived_at IS NULL
-             AND EXISTS (SELECT 1 FROM ${ACTIVE_FROM} WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND ${activeWhere(core.env)})
-           LIMIT 1`,
-          league.provider,
-          league.league_ref,
-        )
-        .toArray().length;
-      if (!active) continue;
-      const base = `suspensions:${league.provider}:${league.league_ref}`;
-      const plan = (
-        id: string,
-        due: number,
-        cls: number,
-        round: string,
-        pageNumber = 1,
-      ) => {
-        wanted.add(id);
-        sql.exec(
-          "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, 'suspensions', ?, ?, ?, 'due', ?)",
-          id,
-          league.team_id,
-          JSON.stringify({
-            provider: league.provider,
-            leagueRef: league.league_ref,
-            seasonRef: league.season_ref,
-            leagueTeamRef: "",
-            pageNumber,
-            round,
-          } satisfies JobPayload),
-          due,
-          cls,
-          now,
-        );
-      };
-      const stored = sql
-        .exec(
-          "SELECT 1 FROM league_suspension_rows WHERE provider = ? AND league_ref = ? LIMIT 1",
-          league.provider,
-          league.league_ref,
-        )
-        .toArray().length;
-      const zone = teamZone(sql, league.team_id, league.provider);
-      const at = nextLeagueTime(now, zone, CHECK_HOUR);
-      // The first run is its jobs: a page that was refused or failed is read again where it stopped, never from page 1.
-      const first = sql
-        .exec<{ id: string; state: string; updated_at: number; page: number }>(
-          "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), 1) AS page FROM league_jobs WHERE id GLOB ?",
-          `${base}:first:*`,
-        )
-        .toArray();
-      const running = first.filter((job) =>
-        ["due", "waiting"].includes(job.state),
-      );
-      for (const job of running) wanted.add(job.id);
-      const stopped = first.filter((job) =>
-        ["skipped", "failed"].includes(job.state),
-      );
-      if (!first.length && !stored) plan(`${base}:first:p1`, now, 0, "first");
-      else if (!running.length && stopped.length) {
-        const next =
-          Math.max(
-            0,
-            ...first
-              .filter((job) => job.state === "done")
-              .map((job) => job.page),
-          ) + 1;
-        const failed = stopped.some((job) => job.state === "failed");
-        // Refused by the budget: asked again in an hour. Failed five times: once more at the next daily time, with a fresh count.
-        const due = failed
-          ? at
-          : Math.max(
-              now,
-              Math.max(...stopped.map((job) => job.updated_at)) + HOUR_S,
-            );
-        sql.exec(
-          "DELETE FROM league_jobs WHERE id GLOB ? AND state IN ('skipped','failed')",
-          `${base}:first:*`,
-        );
-        if (failed)
-          core.storage.kv.delete(
-            `league-fail:${league.team_id}:${league.season_ref}:suspensions`,
-          );
-        plan(`${base}:first:p${next}`, due, 0, "first", next);
-      }
-      // The daily run waits for the first page of the first run.
-      const read = first.some((job) => job.state === "done");
-      if (read || stored) {
-        plan(
-          `${base}:d${leagueDate(at, zone)}:p1`,
-          at,
-          5,
-          `d${leagueDate(at, zone)}`,
-        );
-        // An early warning is answered by the league's list: one more read of its first page, 2 h after the warning opened (18.6).
-        for (const warning of warningFetches(
-          sql,
-          league.provider,
-          league.league_ref,
-        ))
-          plan(
-            `${base}:w:${warning.game}:${warning.at}:p1`,
-            Math.max(now, warning.at),
-            2,
-            "warn",
-          );
-      }
-    }
+  planSuspensions(core, planning);
+  const { wanted } = planning;
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.
   const teams = new Set(links.map((link) => link.team_id));
   for (const row of sql

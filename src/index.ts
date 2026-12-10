@@ -789,18 +789,6 @@ async function route(
       privateReply("Use Sharpen in a server channel", openSharpen(url.origin)),
     );
   try {
-    if (
-      interaction.type === 3 &&
-      /^sharpen:equipment(?::\d{1,3}|-select|-leave:\d+)?$/.test(
-        interaction.data?.custom_id ?? "",
-      )
-    )
-      return Response.json(
-        await env.WORKSHOPS.getByName(interaction.guild_id).deferEquipment(
-          interaction,
-          url.origin,
-        ),
-      );
     return Response.json(
       await env.WORKSHOPS.getByName(interaction.guild_id).handle(
         interaction,

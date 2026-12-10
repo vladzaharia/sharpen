@@ -120,6 +120,12 @@ export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
 /** Settings live on the dashboard: the private answer to an old settings control, and its link. */
 export const SETTINGS_ON_DASHBOARD = "Settings are on the dashboard";
 export const OPEN_SETTINGS = "Open settings";
+/** The same for the controls that moved with it: equipment sharing, teams, a team's game settings. */
+export const EQUIPMENT_ON_DASHBOARD = "Equipment sharing is on the dashboard";
+export const OPEN_EQUIPMENT = "Open equipment";
+export const TEAMS_ON_DASHBOARD = "Teams are on the dashboard";
+export const TEAM_SETTINGS_ON_DASHBOARD = "Team settings are on the dashboard";
+export const OPEN_TEAMS = "Open teams";
 
 /** The team module's switch and health, in Discord and on Settings. */
 export const TEAMS_UNAVAILABLE = "Teams are unavailable";

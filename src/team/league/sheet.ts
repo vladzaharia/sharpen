@@ -25,9 +25,6 @@ import { normalizeName, sha256Hex } from "./util";
 /** The game sheet (design 5.7, 5.8): league pages staged per game, applied as one sheet to each linked team's game. */
 
 type Sql = Pick<SqlStorage, "exec">;
-/** The pages planning asks for, until the sheet rounds move into the source's plan (L03b). */
-export type SheetPage = "summary" | "scoresheet" | "team-stats";
-export const SHEET_PAGES: SheetPage[] = ["summary", "scoresheet", "team-stats"];
 type SheetGame = {
   id: string;
   team_id: string;
