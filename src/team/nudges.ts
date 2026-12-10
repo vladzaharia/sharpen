@@ -10,6 +10,7 @@ import {
 } from "./availability";
 import { GAME_SQL, lineupRowFor, teamMemberIds } from "./card";
 import {
+  type AnsweredBy,
   answeredForMessage,
   cancelledMessage,
   type DmGame,
@@ -872,7 +873,7 @@ export function queueAnsweredFor(
   gameId: string,
   personId: string,
   status: Answer,
-  by: { name: string; rank: "captain" | "alternate" },
+  by: AnsweredBy,
   now: number,
 ): boolean {
   const sql = core.storage.sql;

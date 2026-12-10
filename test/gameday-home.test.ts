@@ -11,7 +11,7 @@ import {
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
-import { guildId, userId, workshop } from "./helpers";
+import { guildId, teamsOff, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -206,6 +206,42 @@ describe("home: today is the date in the server's time zone", () => {
   });
 });
 
+describe("home: a game across midnight", () => {
+  it("stays today's until it is over and wrapped up, and only then is played", async () => {
+    await seed();
+    // 23:30 to 00:45 in Los Angeles: it starts on 2030-01-01 and ends on 2030-01-02.
+    const id = await game(at("2030-01-02T07:30:00Z"), "t1", {
+      ends_at: at("2030-01-02T08:45:00Z"),
+    });
+    const read = async (now: string) => {
+      vi.setSystemTime(at(now) * 1000);
+      const view = await home(captain);
+      return [view.date, view.today?.id, view.played.map((g) => g.id)];
+    };
+    // In progress, after midnight, and wrap-up still open: the current game of /today too.
+    expect(await read("2030-01-02T07:45:00Z")).toEqual(["2030-01-01", id, []]);
+    expect(await read("2030-01-02T08:15:00Z")).toEqual(["2030-01-02", id, []]);
+    expect(await read("2030-01-02T09:00:00Z")).toEqual(["2030-01-02", id, []]);
+    const today = await workshop().gamedayToday(captain);
+    expect(today.view?.games.map((g) => g.id)).toEqual([id]);
+    // Wrapped up, it ended today: still today's.
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET roll_call_confirmed_at = 1 WHERE id = ?", id);
+      sql.exec(
+        "INSERT INTO game_awards (game_id, award, person_id, set_by, set_at) VALUES (?, 'mvp', 'me', 'cap', 1)",
+        id,
+      );
+    });
+    expect(await read("2030-01-02T09:00:00Z")).toEqual(["2030-01-02", id, []]);
+    // The next day it is played.
+    expect(await read("2030-01-03T09:00:00Z")).toEqual([
+      "2030-01-03",
+      undefined,
+      [id],
+    ]);
+  });
+});
+
 describe("home: standing", () => {
   it("counts answers, no replies, the lineup, the goalie and who a nudge reaches", async () => {
     await seed();
@@ -369,6 +405,13 @@ describe("players", () => {
         "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('s2', 'alt', 't1', 'entered', 'lifted', '2030-01-01', 2, 'cap', 0)",
       );
     });
+    // Alt blocked the bot's messages: an account, but no way to reach them.
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, 'c', 1, 1)",
+        alternate.id,
+      ),
+    );
     const read = await workshop().gamedayPlayers(captain, "t1");
     const view = read.view;
     expect(view?.count).toBe(4);
@@ -413,7 +456,7 @@ describe("players", () => {
             number: "17",
             rank: "alternate",
             positions: [],
-            hasContact: true,
+            hasContact: false,
             suspended: false,
           },
           {
@@ -571,5 +614,38 @@ describe("/api/gameday/home and /players: who may open which team", () => {
         (t) => t.id,
       ),
     ).toEqual(["t1"]);
+  });
+
+  it("refuses an archived team by URL to a manager, as the switch leaves it out", async () => {
+    vi.setSystemTime(at("2030-04-04T12:00:00Z") * 1000);
+    await seed();
+    await inServer((sql) =>
+      sql.exec("UPDATE teams SET archived_at = 1 WHERE id = 't2'"),
+    );
+    for (const path of ["home", "players"]) {
+      const response = await as([managerRole], `/api/gameday/${path}?team=t2`);
+      expect(response.status, path).toBe(403);
+      expect(await response.json(), path).toEqual(REFUSED);
+    }
+    const open = await as([managerRole], "/api/gameday/home?team=t1");
+    expect(
+      ((await open.json()) as { teams: { id: string }[] }).teams.map(
+        (t) => t.id,
+      ),
+    ).toEqual(["t1"]);
+    await inServer((sql) =>
+      sql.exec("UPDATE teams SET archived_at = NULL WHERE id = 't2'"),
+    );
+  });
+
+  it("answers teams-off to a manager on home and players, before any team is read", async () => {
+    vi.setSystemTime(at("2030-04-05T12:00:00Z") * 1000);
+    await seed();
+    await teamsOff();
+    for (const path of ["home", "players"]) {
+      const response = await as([managerRole], `/api/gameday/${path}?team=t1`);
+      expect(await response.json(), path).toMatchObject({ code: "teams-off" });
+      expect(response.ok, path).toBe(false);
+    }
   });
 });

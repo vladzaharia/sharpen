@@ -1178,4 +1178,62 @@ describe("a manager acts on a team they hold no seat on", () => {
     expect(recorded.mvp).toEqual([{ set_by: manager.id }]);
     expect((await snapshot(next, manager)).roster?.published?.by).toBe("Boss");
   });
+
+  it("answers only for a player on that team, never for themselves, and says a manager did", async () => {
+    await manage();
+    const g = await game();
+    const [one] = await players(g, W);
+    const answers = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ person_id: string }>("SELECT person_id FROM availability")
+          .toArray()
+          .map((row) => row.person_id),
+      );
+    const before = await answers();
+    const body = (personId: string) => ({
+      action: "availability-for",
+      gameId: g,
+      personId,
+      status: "in",
+      expectedVersion: null,
+    });
+    // Their own id on a team they are not on, and a player of the other team: refused, nothing written.
+    expect(await op(manager, body("mgr"))).toMatchObject({
+      error: "You are not on this team.",
+      code: "bad-input",
+    });
+    expect(await code(op(manager, body("riv")))).toBe("not-on-roster");
+    expect(await answers()).toEqual(before);
+    // The same op delivered twice answers once and tells the player once.
+    const opId = crypto.randomUUID();
+    const first = await result(
+      op(
+        manager,
+        { ...body(one as string), status: "out", expectedVersion: 0 },
+        opId,
+      ),
+    );
+    const again = await result(
+      op(
+        manager,
+        { ...body(one as string), status: "out", expectedVersion: 0 },
+        opId,
+      ),
+    );
+    expect(first).toMatchObject({ saved: true, changed: true });
+    expect(again).toEqual(first);
+    expect(await answeredNotices()).toHaveLength(1);
+    const message = await inServer(
+      (sql) =>
+        sql
+          .exec<{ message: string }>(
+            "SELECT message FROM notices WHERE id LIKE '%:answered:%'",
+          )
+          .one().message,
+    );
+    expect(message).toContain("Boss (a manager) marked you Out");
+    expect(message).not.toContain("Alternate");
+    expect(await answers()).toEqual(before);
+  });
 });

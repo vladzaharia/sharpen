@@ -7,7 +7,7 @@ import {
   answerRowView,
   type GamedayCaller,
   GamedayRefusal,
-  isCa,
+  gamedayAccess,
   type OpResult,
   opGame,
   personNameOf,
@@ -251,6 +251,7 @@ function answerForOp(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const game = openGame(caller, now, payload);
+  const access = gamedayAccess(sql, caller, game.team_id);
   const personId = text(payload.personId);
   const status = payload.status as Answer;
   if (!ANSWERS.includes(status)) throw bad("Choose In, Maybe or Out.");
@@ -279,19 +280,20 @@ function answerForOp(
       sql,
       {
         personId: caller.personId,
-        // A manager answers for a player as an Alternate does: the answer rule is Discord's.
-        rank: (teamId) =>
-          !isCa(caller.rank(teamId)) && caller.manager
-            ? "alternate"
-            : caller.rank(teamId),
+        rank: caller.rank,
         onTeam: caller.onTeam,
+        actingManager: access === "manager",
       },
       now,
       { gameId: game.id, personId, status },
     );
     if (result.changed) {
       const rank =
-        caller.rank(game.team_id) === "captain" ? "captain" : "alternate";
+        access === "manager"
+          ? "manager"
+          : access === "captain"
+            ? "captain"
+            : "alternate";
       queueAnsweredFor(
         caller.core,
         game.id,

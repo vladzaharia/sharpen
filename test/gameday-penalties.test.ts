@@ -540,6 +540,22 @@ describe("Game Day penalties", () => {
       ).toBe("Already decided.");
     });
 
+  it("lets a manager decide a held difference as a Captain of the game's team does", async () => {
+    const gameId = await setup();
+    await saved(add(skater, gameId));
+    await hold(gameId);
+    const body = {
+      action: "penalty-decide",
+      gameId,
+      id: "rv1",
+      decision: "apply",
+    };
+    const opId = crypto.randomUUID();
+    const decided = await saved(op(manager, body, opId));
+    expect((await snapshot(gameId)).held).toBeNull();
+    expect(await saved(op(manager, body, opId))).toEqual(decided);
+  });
+
   it("follows a change in the warnings", async () => {
     const gameId = await setup();
     await inServer((sql) => {

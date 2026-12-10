@@ -1,6 +1,5 @@
-import { answersFor, noReply } from "./availability";
+import { answersFor } from "./availability";
 import { teamMemberIds } from "./card";
-import { suspensionShownTo } from "./discipline";
 import {
   CALLED_OFF_LIMIT,
   dayOf,
@@ -12,17 +11,17 @@ import {
   gamedayTeams,
   teamAlertViews,
   teamRef,
+  todaysGame,
   WRAP_UP_OPEN,
 } from "./gameday";
 import { nudgeReach } from "./nudges";
 import {
   type PlayerKind,
   type Position,
-  playerKind,
   rankedPositions,
-  skaterPositions,
+  type SkaterPosition,
 } from "./positions";
-import { effectiveRank, type Rank, type RankRoles } from "./ranks";
+import type { Rank, RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { readRoster, slotKind } from "./roster";
 import { gameSettings } from "./settings";
@@ -32,6 +31,8 @@ type Sql = Pick<SqlStorage, "exec">;
 /** Upcoming and played games Home lists; the rest is one scroll away on the dashboard. */
 const UPCOMING_LIMIT = 10;
 const PLAYED_LIMIT = 5;
+/** Ids bound to one query: SQLite in a Durable Object allows 100 bound values. */
+const ID_BATCH = 90;
 
 /**
  * Game Day Home and Players (GD1a). Both are reads of one team the caller names, opened through
@@ -106,19 +107,25 @@ type GameRow = Record<string, SqlStorageValue> & {
   rink: string;
 };
 
-const people = (sql: Sql, ids: string[]): PersonRef[] =>
-  ids
-    .map((id) => {
-      const row = sql
-        .exec<{ name: string; number: string }>(
-          "SELECT name, number FROM people WHERE id = ?",
-          id,
-        )
-        .toArray()[0];
-      return row && { id, name: row.name || "Player", number: row.number };
-    })
-    .filter((person) => person !== undefined)
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+/** The people of a set of ids, by id: one query for a whole request. */
+function peopleOf(sql: Sql, ids: string[]): Map<string, PersonRef> {
+  const found = new Map<string, PersonRef>();
+  for (let at = 0; at < ids.length; at += ID_BATCH) {
+    const chunk = ids.slice(at, at + ID_BATCH);
+    for (const row of sql
+      .exec<{ id: string; name: string; number: string }>(
+        `SELECT id, name, number FROM people WHERE id IN (${chunk.map(() => "?").join(",")})`,
+        ...chunk,
+      )
+      .toArray())
+      found.set(row.id, {
+        id: row.id,
+        name: row.name || "Player",
+        number: row.number,
+      });
+  }
+  return found;
+}
 
 function line(row: GameRow, zone: string, links?: GamedayLinks): GameLine {
   return {
@@ -136,28 +143,54 @@ function line(row: GameRow, zone: string, links?: GamedayLinks): GameLine {
   };
 }
 
+/** What one request shares between its games: the team's members, who a nudge reaches, the goalies. */
+type StandingContext = {
+  members: string[];
+  goalies: Set<string>;
+  reach: Map<string, string[]>;
+  names: Map<string, PersonRef>;
+};
+
 function standing(
   sql: Sql,
   gameId: string,
-  teamId: string,
-  now: number,
+  context: StandingContext,
 ): GameStanding {
   const answers = answersFor(sql, gameId);
+  const answered = new Set(answers.map((row) => row.person_id));
   const roster = readRoster(sql, gameId);
-  const reach = nudgeReach(sql, gameId, now);
+  const reach = context.reach.get(gameId) ?? [];
   return {
     in: answers.filter((row) => row.status === "in").length,
-    noReply: noReply(sql, gameId, teamMemberIds(sql, teamId)).length,
+    noReply: context.members.filter((id) => !answered.has(id)).length,
     lineup: roster?.state ?? null,
     hasGoalie: roster
       ? roster.slots.some((s) => slotKind(s.slot) === "goal" && s.personId)
       : answers.some(
-          (row) =>
-            row.status === "in" &&
-            playerKind(sql, row.person_id, teamId) === "goalie",
+          (row) => row.status === "in" && context.goalies.has(row.person_id),
         ),
-    nudge: { count: reach.length, people: people(sql, reach) },
+    nudge: {
+      count: reach.length,
+      people: reach
+        .flatMap((id) => context.names.get(id) ?? [])
+        .sort(
+          (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+        ),
+    },
   };
+}
+
+/** Skater or Goalie for each person on this team: the team's own answer, else the person's. */
+function kindsOf(sql: Sql, teamId: string): Map<string, PlayerKind> {
+  const kinds = new Map<string, PlayerKind>();
+  for (const row of sql
+    .exec<{ person_id: string; kind: PlayerKind }>(
+      "SELECT person_id, kind FROM player_kinds WHERE team_id IN (?, '') ORDER BY team_id <> ''",
+      teamId,
+    )
+    .toArray())
+    kinds.set(row.person_id, row.kind);
+  return kinds;
 }
 
 /**
@@ -173,35 +206,74 @@ export function gamedayHome(
   links?: GamedayLinks,
 ): GamedayHome {
   const id = gamedayTeam(sql, caller, teamId);
-  const rows = sql
-    .exec<GameRow>(
-      `SELECT g.* FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL ORDER BY g.starts_at, g.id`,
-      id,
-    )
-    .toArray();
-  const live = rows.filter(
-    (row) => !["cancelled", "postponed"].includes(row.status),
-  );
-  const todays = live.filter(
-    (row) => dayOf(row.starts_at, zone) === dayOf(now, zone),
-  );
-  const todayRow = todays.find((row) => row.ends_at > now) ?? todays.at(-1);
-  const today = todayRow
-    ? {
-        ...gamedaySnapshot(sql, todayRow.id, zone, now, links),
-        standing: standing(sql, todayRow.id, id, now),
-      }
-    : null;
-  const others = live.filter((row) => row.id !== todayRow?.id);
-  const wrapUp = new Set(
+  const todayId = todaysGame(sql, id, now, zone);
+  const rows = (
+    where: string,
+    order: string,
+    limit: number,
+    ...bind: unknown[]
+  ) =>
     sql
-      .exec<{ id: string }>(
-        `SELECT g.id FROM games g WHERE g.team_id = ? AND ${WRAP_UP_OPEN}`,
+      .exec<GameRow>(
+        `SELECT g.* FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND ${where} ORDER BY ${order} LIMIT ?`,
         id,
+        ...bind,
+        limit,
       )
-      .toArray()
-      .map((row) => row.id),
+      .toArray();
+  const live = "g.status NOT IN ('cancelled','postponed')";
+  const upcoming = rows(
+    `${live} AND g.starts_at > ?`,
+    "g.starts_at, g.id",
+    UPCOMING_LIMIT + 1,
+    now,
+  )
+    .filter((row) => row.id !== todayId)
+    .slice(0, UPCOMING_LIMIT);
+  const calledOff = rows(
+    "g.status IN ('cancelled','postponed') AND g.starts_at > ?",
+    "g.starts_at, g.id",
+    CALLED_OFF_LIMIT,
+    now,
   );
+  const played = rows(
+    `${live} AND g.starts_at <= ?`,
+    "g.starts_at DESC, g.id DESC",
+    PLAYED_LIMIT + 1,
+    now,
+  )
+    .filter((row) => row.id !== todayId)
+    .slice(0, PLAYED_LIMIT);
+  const wrapUp = new Set(
+    played.length
+      ? sql
+          .exec<{ id: string }>(
+            `SELECT g.id FROM games g WHERE g.id IN (${played.map(() => "?").join(",")}) AND ${WRAP_UP_OPEN}`,
+            ...played.map((row) => row.id),
+          )
+          .toArray()
+          .map((row) => row.id)
+      : [],
+  );
+  const members = teamMemberIds(sql, id);
+  const standingIds = [
+    ...(todayId ? [todayId] : []),
+    ...upcoming.map((row) => row.id),
+  ];
+  const reach = new Map(
+    standingIds.map((gameId) => [gameId, nudgeReach(sql, gameId, now)]),
+  );
+  const kinds = kindsOf(sql, id);
+  const context: StandingContext = {
+    members,
+    goalies: new Set(
+      [...kinds]
+        .filter(([, kind]) => kind === "goalie")
+        .map(([person]) => person),
+    ),
+    reach,
+    names: peopleOf(sql, [...new Set([...reach.values()].flat())]),
+  };
   return {
     date: dayOf(now, zone),
     team: {
@@ -209,48 +281,39 @@ export function gamedayHome(
       minDressed: gameSettings(sql, id).min_dressed,
     },
     teams: gamedayTeams(sql, caller, "all").map((team) => teamRef(sql, team)),
-    today,
-    upcoming: others
-      .filter((row) => row.starts_at > now)
-      .slice(0, UPCOMING_LIMIT)
-      .map((row) => ({
-        ...line(row, zone, links),
-        standing: standing(sql, row.id, id, now),
-      })),
-    calledOff: rows
-      .filter(
-        (row) =>
-          ["cancelled", "postponed"].includes(row.status) &&
-          row.starts_at > now,
-      )
-      .slice(0, CALLED_OFF_LIMIT)
-      .map((row) => ({
-        ...line(row, zone, links),
-        restorable: restorable({
-          status: row.status,
-          source: row.source,
-          edited: JSON.parse(row.edited) as string[],
-        }),
-      })),
-    played: others
-      .filter((row) => row.starts_at <= now)
-      .slice(-PLAYED_LIMIT)
-      .reverse()
-      .map((row) => ({
-        ...line(row, zone, links),
-        result:
-          row.goals_for === null && row.result === null
-            ? null
-            : {
-                goalsFor: row.goals_for as number | null,
-                goalsAgainst: row.goals_against as number | null,
-                decidedIn: row.decided_in as string | null,
-                result: row.result as string | null,
-                source: row.result_source as string | null,
-              },
-        wrapUp: wrapUp.has(row.id),
-      })),
-    players: teamMemberIds(sql, id).length,
+    today: todayId
+      ? {
+          ...gamedaySnapshot(sql, todayId, zone, now, links),
+          standing: standing(sql, todayId, context),
+        }
+      : null,
+    upcoming: upcoming.map((row) => ({
+      ...line(row, zone, links),
+      standing: standing(sql, row.id, context),
+    })),
+    calledOff: calledOff.map((row) => ({
+      ...line(row, zone, links),
+      restorable: restorable({
+        status: row.status,
+        source: row.source,
+        edited: JSON.parse(row.edited) as string[],
+      }),
+    })),
+    played: played.map((row) => ({
+      ...line(row, zone, links),
+      result:
+        row.goals_for === null && row.result === null
+          ? null
+          : {
+              goalsFor: row.goals_for as number | null,
+              goalsAgainst: row.goals_against as number | null,
+              decidedIn: row.decided_in as string | null,
+              result: row.result as string | null,
+              source: row.result_source as string | null,
+            },
+      wrapUp: wrapUp.has(row.id),
+    })),
+    players: members.length,
     attention: teamAlertViews(sql, id, now),
   };
 }
@@ -262,7 +325,7 @@ export type GamedayPlayer = {
   rank: Rank | null;
   /** Ranked positions, first choice first; a Goalie is G. */
   positions: Position[];
-  /** Can be reached in Discord: the one test a nudge uses. */
+  /** A way to reach the player exists: a Discord account whose messages are not blocked. */
   hasContact: boolean;
   /** Has a suspension a Captain of this team sees; why is not here. */
   suspended: boolean;
@@ -281,6 +344,22 @@ export type GamedayPlayers = {
 
 const GROUP_ORDER: (Position | null)[] = ["C", "W", "D", "G", null];
 
+/** Runs a query for each batch of ids and joins the rows, so no list outgrows the bound-value limit. */
+function inBatches<T extends Record<string, SqlStorageValue>>(
+  sql: Sql,
+  ids: string[],
+  query: (marks: string) => string,
+): T[] {
+  const rows: T[] = [];
+  for (let at = 0; at < ids.length; at += ID_BATCH) {
+    const chunk = ids.slice(at, at + ID_BATCH);
+    rows.push(
+      ...sql.exec<T>(query(chunk.map(() => "?").join(",")), ...chunk).toArray(),
+    );
+  }
+  return rows;
+}
+
 /** `GET /api/gameday/players`: one team's players by position. No phone numbers, no reasons. */
 export function gamedayPlayers(
   sql: Sql,
@@ -289,42 +368,115 @@ export function gamedayPlayers(
   roles: RankRoles,
 ): GamedayPlayers {
   const id = gamedayTeam(sql, caller, teamId);
-  const accounts = new Set(
+  const ids = teamMemberIds(sql, id);
+  const teamRoles = new Set(
     sql
-      .exec<{ person_id: string }>("SELECT person_id FROM profiles")
+      .exec<{ role_id: string }>(
+        "SELECT role_id FROM team_roles WHERE team_id = ?",
+        id,
+      )
       .toArray()
-      .map((row) => row.person_id),
+      .map((row) => row.role_id),
   );
+  const accounts = new Map(
+    sql
+      .exec<{ person_id: string; discord_id: string; roles: string }>(
+        "SELECT person_id, discord_id, roles FROM profiles",
+      )
+      .toArray()
+      .map((row) => [
+        row.person_id,
+        { discordId: row.discord_id, roles: JSON.parse(row.roles) as string[] },
+      ]),
+  );
+  const onTeamByRole = (personId: string) =>
+    accounts.get(personId)?.roles.some((role) => teamRoles.has(role)) ?? false;
+  const blocked = new Set(
+    sql
+      .exec<{ user_id: string }>(
+        "SELECT user_id FROM dm_channels WHERE blocked_at IS NOT NULL",
+      )
+      .toArray()
+      .map((row) => row.user_id),
+  );
+  const overrides = new Map(
+    sql
+      .exec("SELECT 1 FROM sqlite_master WHERE name = 'team_rank_overrides'")
+      .toArray().length
+      ? sql
+          .exec<{ person_id: string; rank: Rank }>(
+            "SELECT person_id, rank FROM team_rank_overrides WHERE team_id = ?",
+            id,
+          )
+          .toArray()
+          .map((row) => [row.person_id, row.rank])
+      : [],
+  );
+  const rankOf = (personId: string): Rank | null => {
+    if (!onTeamByRole(personId)) return null;
+    const held = accounts.get(personId)?.roles ?? [];
+    const holds = (role: string) => Boolean(role) && held.includes(role);
+    return (
+      overrides.get(personId) ??
+      (holds(roles.captainRoleId)
+        ? "captain"
+        : holds(roles.alternateRoleId)
+          ? "alternate"
+          : "player")
+    );
+  };
   const suspended = new Set(
     sql
       .exec<{ person_id: string; team_id: string | null }>(
         "SELECT person_id, team_id FROM suspensions WHERE state = 'active'",
       )
       .toArray()
-      .filter((row) => suspensionShownTo(sql, row, id))
+      .filter((row) => row.team_id === id || onTeamByRole(row.person_id))
       .map((row) => row.person_id),
   );
-  const members = teamMemberIds(sql, id).flatMap((personId) => {
-    const person = sql
-      .exec<{ name: string; number: string; member_name: string | null }>(
-        `SELECT people.name, people.number, members.name AS member_name
+  const kinds = kindsOf(sql, id);
+  const ranked = new Map<string, SkaterPosition[]>();
+  for (const row of sql
+    .exec<{ person_id: string; position: SkaterPosition }>(
+      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank",
+    )
+    .toArray())
+    ranked.set(row.person_id, [
+      ...(ranked.get(row.person_id) ?? []),
+      row.position,
+    ]);
+  const named = new Map(
+    inBatches<{
+      id: string;
+      name: string;
+      number: string;
+      member_name: string | null;
+    }>(
+      sql,
+      ids,
+      (
+        marks,
+      ) => `SELECT people.id, people.name, people.number, members.name AS member_name
          FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
-         WHERE people.id = ? AND people.merged_into IS NULL`,
-        personId,
-      )
-      .toArray()[0];
+         WHERE people.merged_into IS NULL AND people.id IN (${marks})`,
+    ).map((row) => [row.id, row]),
+  );
+  const members = ids.flatMap((personId) => {
+    const person = named.get(personId);
     if (!person) return [];
+    const discordId = accounts.get(personId)?.discordId;
+    const kind = kinds.get(personId) ?? null;
     const positions = rankedPositions(
-      playerKind(sql, personId, id),
-      skaterPositions(sql, personId, id),
+      kind,
+      kind === "goalie" ? [] : (ranked.get(personId) ?? []),
     );
     const player: GamedayPlayer = {
       personId,
       name: person.name || person.member_name || "Player",
       number: person.number,
-      rank: effectiveRank(sql, roles, personId, id),
+      rank: rankOf(personId),
       positions: positions.map((p) => p.position),
-      hasContact: accounts.has(personId),
+      hasContact: discordId !== undefined && !blocked.has(discordId),
       suspended: suspended.has(personId),
     };
     return [player];

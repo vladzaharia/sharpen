@@ -274,6 +274,9 @@ export const GAME_SAVED = "Game saved";
 export const GAME_CANCEL_TELLS =
   "The card shows Cancelled and players who are In or Maybe get a message";
 
+/** How a message names a manager who acted for a player. */
+export const A_MANAGER = "a manager";
+
 /** Refusals for answering a game. */
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";

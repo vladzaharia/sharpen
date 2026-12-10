@@ -7,7 +7,12 @@ import {
   personNameOf,
   revisionOf,
 } from "./gameday";
-import { type GameCaller, ownGame, refusing, whoOf } from "./gameday-games";
+import {
+  captainWho,
+  type GameCaller,
+  ownGame,
+  refusing,
+} from "./gameday-games";
 import { isFinalStatus } from "./games";
 import { decideReview } from "./league/sync";
 import {
@@ -190,7 +195,7 @@ function decide(
   const row = refusing(() =>
     decideReview(
       sql,
-      whoOf(caller),
+      captainWho(caller, game.team_id),
       now,
       held.id,
       decision,

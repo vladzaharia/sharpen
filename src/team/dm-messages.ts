@@ -1,3 +1,4 @@
+import { A_MANAGER } from "../copy";
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import {
   componentEmoji,
@@ -278,12 +279,18 @@ export function gameDayMessage(
   );
 }
 
+/** Who marked a player's answer: a Captain or Alternate by rank, a manager by the word alone. */
+export type AnsweredBy = {
+  name: string;
+  rank: "captain" | "alternate" | "manager";
+};
+
 /** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the facts stay and the line says what they are now. */
 export function answeredForMessage(
   game: DmGame,
   guildId: string,
   status: Answer,
-  by: { name: string; rank: "captain" | "alternate" } | undefined,
+  by: AnsweredBy | undefined,
 ): Message {
   const [emoji, state] = STATES[status];
   const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
@@ -298,7 +305,7 @@ export function answeredForMessage(
     title(game),
     [
       by
-        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} (${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} ${by.rank === "captain" ? "Captain" : "Alternate"}) marked you ${word}`
+        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} (${by.rank === "manager" ? A_MANAGER : `${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} ${by.rank === "captain" ? "Captain" : "Alternate"}`}) marked you ${word}`
         : `${textEmoji(emoji)} ${state}`,
       `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
     ],
