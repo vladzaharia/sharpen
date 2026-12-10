@@ -9,7 +9,7 @@ import { embedded } from "./client";
 import { hostRewrite, installedWindow } from "./hosts";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
-import { gated, Home } from "./sharpening-gate";
+import { gated, Home, operatorGated } from "./sharpening-gate";
 import { Crashed } from "./ui";
 import { NotFound, Workspace } from "./workspace";
 
@@ -37,7 +37,7 @@ const overview = createRoute({
 const dashboard = createRoute({
   getParentRoute: () => root,
   path: "/dashboard",
-  component: gated(
+  component: operatorGated(
     lazyRouteComponent(() => import("./operations"), "Overview"),
   ),
 });

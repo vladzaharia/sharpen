@@ -60,6 +60,7 @@ import {
   games,
   hasDashboardShell,
   isCurrent,
+  managerLands,
   managerOpens,
   type NavGroup,
   type NavItem,
@@ -670,8 +671,15 @@ function WorkspaceScope() {
         gameId={/^\/games\/([^/]+)$/.exec(pathname)?.[1]}
       />
     );
+  const managerHome = managerLands({
+    pathname,
+    operator,
+    manager,
+    embedded,
+    teamOn: moduleOn(own.data, "team"),
+  });
   // Anyone who may open Settings, and not the Sharpener's pages, starts at the first page they may use.
-  if (pathname === "/" && !operator && !self && settingsOpen)
+  if (pathname === "/" && !operator && !managerHome && !self && settingsOpen)
     return (
       <OwnProfileRedirect
         guild={guild}
@@ -683,6 +691,7 @@ function WorkspaceScope() {
     pathname !== "/apps" &&
     !gameday &&
     !staysOnPage(pathname, settingsOpen) &&
+    !managerHome &&
     !(settingsOpen && managerPage(pathname)) &&
     ((!operator && !self) || (embedded && pathname === "/"))
   )
@@ -716,6 +725,7 @@ function WorkspaceScope() {
         gameday={gamedayOnly}
       >
         {pageOpen(pathname, operator, settingsOpen) ||
+        managerHome ||
         (settingsOpen && managerPage(pathname)) ? (
           <Outlet />
         ) : (
