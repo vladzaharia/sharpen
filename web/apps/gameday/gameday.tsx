@@ -50,6 +50,7 @@ import {
   applyPoll,
   type Conflict,
   classifyGameday,
+  coalesceMark,
   conflictRows,
   deniedBy,
   type Game,
@@ -394,6 +395,17 @@ function GameScreen({ id }: { id: string }) {
 
   const send = useCallback(
     async (payload: Payload) => {
+      // Rapid taps on one row are one op carrying the latest value.
+      const merged = coalesceMark(
+        payload,
+        queue.ops(),
+        queue.sending(),
+        wiring.blocked,
+      );
+      if (merged) {
+        await queue.update(merged);
+        return;
+      }
       const body = stampMark(
         payload,
         client.getQueryData<Game>(gameKey(guild, payload.gameId)),
@@ -407,7 +419,7 @@ function GameScreen({ id }: { id: string }) {
       }
       warnVolatile(offline.store);
     },
-    [client, guild, offline.store, queue],
+    [client, guild, offline.store, queue, wiring.blocked],
   );
 
   const [discarding, setDiscarding] = useState(false);

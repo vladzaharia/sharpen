@@ -3,6 +3,8 @@ import { loadOps, type Op, type QueueStore } from "./queue-store";
 export const MIN_BACKOFF = 2000;
 export const MAX_BACKOFF = 60000;
 export const MAX_RETRY_AFTER = 300000;
+/** A refusal that holds an operation is tried this many times in a row, then waits for the person. */
+export const MAX_HOLD_TRIES = 5;
 
 export type QueueState = {
   queued: number;
@@ -94,6 +96,10 @@ export function createQueue<R>(deps: QueueDeps<R>) {
   let disposed = false;
   let timer: unknown;
   let backoff = MIN_BACKOFF;
+  let holdTries = 0;
+  /** Operations rewritten in place, so a read begun before the rewrite cannot bring the old body back. */
+  const edited = new Map<string, Op>();
+  const withEdits = (ops: Op[]) => ops.map((op) => edited.get(op.opId) ?? op);
   /** Callers of `send` that wait for their operation's answer. */
   const waiters = new Map<
     string,
@@ -131,11 +137,11 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     rejected += expired;
     if (read > shown) {
       shown = read;
-      stored = ops;
+      stored = withEdits(ops);
     }
     emit();
     if (expired) deps.onExpired?.(expired);
-    return ops;
+    return withEdits(ops);
   }
 
   function retryLater(error?: unknown) {
@@ -178,9 +184,12 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             if (outcome !== "drop") {
               if (outcome === "hold") {
                 held = op.opId;
+                holdTries += 1;
                 deps.onHold?.(op, error);
               }
               emit();
+              // A held operation that keeps being refused waits for the person, not for ever.
+              if (outcome === "hold" && holdTries >= MAX_HOLD_TRIES) return;
               return retryLater(error);
             }
             const waiter = waiters.get(op.opId);
@@ -195,9 +204,11 @@ export function createQueue<R>(deps: QueueDeps<R>) {
           }
           sending = null;
           backoff = MIN_BACKOFF;
+          holdTries = 0;
           await answered(op, result);
           waiters.get(op.opId)?.resolve(result);
           await store.remove(name, op.opId);
+          edited.delete(op.opId);
         }
       } while (again && !disposed);
     } catch {
@@ -253,8 +264,11 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     replay,
     /** The queued operations, in order, including ones still being stored. */
     ops: all,
+    /** The operation on the wire now, if any. */
+    sending: () => sending,
     /** Rewrites a queued operation in place (its id and position stay). */
     async update(op: Op) {
+      edited.set(op.opId, op);
       stored = stored.map((item) => (item.opId === op.opId ? op : item));
       adding = adding.map((item) => (item.opId === op.opId ? op : item));
       emit();
@@ -263,8 +277,12 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     /** Removes these operations; one already on the wire is still answered under its own id. */
     async remove(opIds: string[]) {
       await write(async () => {
-        for (const opId of opIds) await store.remove(name, opId);
+        for (const opId of opIds) {
+          await store.remove(name, opId);
+          edited.delete(opId);
+        }
       });
+      if (held && opIds.includes(held)) holdTries = 0;
       await pending();
       if (held && opIds.includes(held)) {
         held = null;
@@ -283,6 +301,8 @@ export function createQueue<R>(deps: QueueDeps<R>) {
           await store.remove(name, op.opId);
       });
       held = null;
+      holdTries = 0;
+      edited.clear();
       await pending();
     },
     dispose() {

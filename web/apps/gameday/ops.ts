@@ -225,10 +225,49 @@ export const holdKind = (error: unknown) => {
       : "refused";
 };
 
-/** A second tap on one row this soon after the last is a bounce, not a clear. */
-export const BOUNCE_MS = 600;
-export const tapBounced = (last: number | undefined, now: number) =>
-  last !== undefined && now - last < BOUNCE_MS;
+/** The disc's cycle: each tap moves a row to the next, and the last goes back to not marked. */
+export const CYCLE: Mark[] = [null, "here", "late", "no_show", "excused"];
+
+/**
+ * Where a tap on the disc goes. A player who said they are running late starts at Late
+ * (the disc shows it as a suggestion until it is saved), then the cycle carries on.
+ */
+export function nextMark(status: Mark, runningLate = false): Mark {
+  if (status === null && runningLate) return "late";
+  return CYCLE[(CYCLE.indexOf(status) + 1) % CYCLE.length] ?? null;
+}
+
+/**
+ * Rapid taps on one row are one queued op carrying the latest value: the op this mark
+ * rewrites, or none when it must be queued after the others. Not the op on the wire,
+ * a row in conflict, nor a row a later bulk mark has touched.
+ */
+export function coalesceMark(
+  payload: Payload,
+  ops: Op[],
+  sending: string | null,
+  blocked: (op: Op) => boolean,
+): Op | undefined {
+  if (payload.action !== "attendance-mark") return undefined;
+  let last: Op | undefined;
+  for (const op of ops) {
+    const queued = op.payload as Payload;
+    if (queued.gameId !== payload.gameId) continue;
+    if (
+      queued.action === "attendance-all-showed" ||
+      (queued.action === "attendance-mark" &&
+        queued.personId === payload.personId)
+    )
+      last = op;
+  }
+  const queued = last?.payload as Payload | undefined;
+  if (!last || queued?.action !== "attendance-mark") return undefined;
+  if (last.opId === sending || blocked(last)) return undefined;
+  return {
+    ...last,
+    payload: { ...queued, status: payload.status, deviceAt: payload.deviceAt },
+  };
+}
 
 /** Where a row's mark is: on the server, waiting, on the wire, held, or in conflict. */
 export type SyncState = "saved" | "queued" | "sending" | "held" | "conflict";
