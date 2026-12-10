@@ -19,6 +19,8 @@ import {
   POST_FAILED,
   pairs,
   passesPerBlade,
+  SESSION_IN_PROGRESS,
+  SHARPENING_OFF,
   TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
@@ -52,14 +54,20 @@ import {
 } from "./core/module";
 import {
   enabledModules,
+  interactionAction,
+  isModuleId,
+  MODULE_IDS,
+  MODULE_REGISTRY,
   moduleOn,
   modulesOf,
+  refusingModule,
   setModule,
 } from "./core/module-registry";
 import {
   closeOfferOnReservation,
   endOffers,
   offerCounts,
+  offersOn,
   requestOfferSweep,
   withdrawSessionOffers,
   withdrawSurplus,
@@ -69,6 +77,7 @@ import { DiscordError, discordRequest } from "./discord";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
+  forServer,
   webUrl,
   withWebOrigin,
 } from "./discord-layout";
@@ -86,6 +95,8 @@ import {
   hollowModal,
   managementMessage,
   modalValue,
+  moduleOffMessage,
+  modulesMessage,
   privateMessage,
   privateReply,
   remainingModal,
@@ -142,6 +153,7 @@ import {
 } from "./profiles";
 import {
   type AllowedMentions,
+  avatarHash,
   type CommandOption,
   type Interaction,
   isSnowflake,
@@ -156,7 +168,14 @@ import {
   parseRepeat,
   type RepeatSchedule,
 } from "./recurrence";
-import { sessionStatus, WORK_GRACE_SECONDS, workOpen } from "./session-state";
+import { cleanServerName } from "./server-name";
+import {
+  sessionLifecycle,
+  sessionStatus,
+  WORK_GRACE_SECONDS,
+  workEndsAt,
+  workOpen,
+} from "./session-state";
 import {
   type Actor,
   canSchedule,
@@ -166,7 +185,7 @@ import {
   type Settings,
   validateSettings,
 } from "./settings";
-import { sharpeningModule } from "./sharpening/module";
+import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import { caThreadNote, checkThreadAgain } from "./team/alerts";
 import { opponentLogoPath } from "./team/card";
 import {
@@ -269,6 +288,7 @@ import {
   saveRoles,
   teamLinks,
 } from "./team-links";
+import type { ServerBrand } from "./web-routes";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];
@@ -362,16 +382,18 @@ export function errorControls(customId = ""): MessageRows {
           ? [button("My profile", "profile:view")]
           : /^hollows:/.test(customId)
             ? [button("Hollows", "hollows:list")]
-            : /^sharpen:settings/.test(customId)
-              ? [button("Settings", "sharpen:settings:access")]
-              : /^sharpen:stats/.test(customId)
-                ? [button("Stats", "sharpen:stats:overview")]
-                : /^sharpen:equipment/.test(customId)
-                  ? [button("Equipment pool", "sharpen:equipment")]
-                  : [
-                      button("View sessions", "sharpen:upcoming"),
-                      button("Hollows", "hollows:list"),
-                    ];
+            : /^sharpen:settings:module/.test(customId)
+              ? [button("Modules", "sharpen:settings:modules")]
+              : /^sharpen:settings/.test(customId)
+                ? [button("Settings", "sharpen:settings:access")]
+                : /^sharpen:stats/.test(customId)
+                  ? [button("Stats", "sharpen:stats:overview")]
+                  : /^sharpen:equipment/.test(customId)
+                    ? [button("Equipment pool", "sharpen:equipment")]
+                    : [
+                        button("View sessions", "sharpen:upcoming"),
+                        button("Hollows", "hollows:list"),
+                      ];
   return [{ type: 1, components }];
 }
 // The channel an interaction will post in, when it names one.
@@ -379,7 +401,9 @@ function channelTarget(i: Interaction): unknown {
   return (
     i.data?.options?.find((option) => option.name === "channel")?.value ??
     /^sharpen:create:(\d{17,20})$/.exec(i.data?.custom_id ?? "")?.[1] ??
-    (i.data?.custom_id === "sharpen:settings-submit:announcements"
+    (/^sharpen:settings-submit:(announcements|stick-puck)$/.test(
+      i.data?.custom_id ?? "",
+    )
       ? modalValue(i, "channel")?.values?.[0]
       : undefined)
   );
@@ -403,6 +427,9 @@ export class Workshop extends DurableObject<Env> {
         config: (id) => this.config(id),
         bookings: (id) => this.bookings(id),
         stock: () => this.stock(),
+        expandSeries: () => this.expandDueSeries(),
+        fulfilRequests: () =>
+          this.ctx.storage.transactionSync(() => this.fulfilRequests()),
       }),
       ...MODULES,
     ];
@@ -412,6 +439,14 @@ export class Workshop extends DurableObject<Env> {
       for (const module of this.modules)
         runMigrations(ctx.storage, module.migrations, module.id);
       seedOnStart(ctx.storage.sql);
+      // The configured server's own Workshop knows its server; no other one borrows it.
+      if (
+        !ctx.storage.kv.get("guild-id") &&
+        ctx.id.name &&
+        ctx.id.name === env.DISCORD_GUILD_ID &&
+        isSnowflake(ctx.id.name)
+      )
+        ctx.storage.kv.put("guild-id", ctx.id.name);
       if (ctx.storage.kv.get("messageStyle") !== "profile-actions-v1") {
         ctx.storage.sql.exec(
           "UPDATE posts SET revision = revision + 1 WHERE active = 1 AND message_id IS NOT NULL",
@@ -513,9 +548,22 @@ export class Workshop extends DurableObject<Env> {
     };
   }
 
-  async bootstrap(guildId = this.env.DISCORD_GUILD_ID) {
+  async bootstrap(
+    guildId = this.env.DISCORD_GUILD_ID,
+    brand?: { name?: unknown; icon?: unknown },
+  ) {
     if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
     this.ctx.storage.kv.put("guild-id", guildId);
+    // The name and icon Discord lists for the server, kept for the sign-in screen. A name that may not be shown clears the old one.
+    if (brand) {
+      const name = cleanServerName(brand.name);
+      if (name)
+        this.ctx.storage.kv.put("server-brand", {
+          name,
+          icon: avatarHash(brand.icon) ?? null,
+        });
+      else this.ctx.storage.kv.delete("server-brand");
+    }
     if (!this.ctx.storage.kv.get("member-sync"))
       this.ctx.storage.kv.put("member-sync", {
         after: "0",
@@ -525,6 +573,26 @@ export class Workshop extends DurableObject<Env> {
         error: null,
       });
     await this.schedule();
+  }
+
+  /** The server's name and icon as stored, or null when nothing is known or the name may not be shown. Reads storage only. */
+  serverBrand(): ServerBrand | null {
+    const guildId = this.ctx.storage.kv.get<string>("guild-id");
+    const brand = this.ctx.storage.kv.get<{
+      name: string;
+      icon: string | null;
+    }>("server-brand");
+    const name = cleanServerName(brand?.name);
+    return guildId && brand && name
+      ? {
+          name,
+          icon: brand.icon ? `/guild-icons/${guildId}/${brand.icon}.png` : null,
+        }
+      : null;
+  }
+  /** The bot is no longer in this server: its name and icon are no longer kept. */
+  forgetServer() {
+    this.ctx.storage.kv.delete("server-brand");
   }
 
   async bootstrapGuildDirectory() {
@@ -544,7 +612,9 @@ export class Workshop extends DurableObject<Env> {
     }>("guild-sync");
     if (!job || job.next > Date.now()) return;
     try {
-      const guilds = await discordRequest<{ id: string }[]>(
+      const guilds = await discordRequest<
+        { id: string; name?: string; icon?: string | null }[]
+      >(
         "GET",
         `/users/@me/guilds?limit=200${job.after ? `&after=${job.after}` : ""}`,
         undefined,
@@ -553,10 +623,27 @@ export class Workshop extends DurableObject<Env> {
       if (!Array.isArray(guilds)) throw new Error("Invalid server list");
       for (const guild of guilds)
         if (isSnowflake(guild.id))
-          await this.env.WORKSHOPS.getByName(guild.id).bootstrap(guild.id);
+          await this.env.WORKSHOPS.getByName(guild.id).bootstrap(
+            guild.id,
+            guild,
+          );
       const last = guilds.at(-1)?.id;
+      const more = guilds.length === 200 && last && last !== job.after;
+      const seen = new Set([
+        ...(this.ctx.storage.kv.get<string[]>("guild-seen") ?? []),
+        ...guilds.map((guild) => guild.id),
+      ]);
+      if (more) this.ctx.storage.kv.put("guild-seen", [...seen]);
+      else {
+        // A whole pass is done: a server it did not list is one the bot has left.
+        for (const id of this.ctx.storage.kv.get<string[]>("guild-known") ?? [])
+          if (!seen.has(id) && isSnowflake(id))
+            await this.env.WORKSHOPS.getByName(id).forgetServer();
+        this.ctx.storage.kv.put("guild-known", [...seen]);
+        this.ctx.storage.kv.delete("guild-seen");
+      }
       this.ctx.storage.kv.put("guild-sync", {
-        after: guilds.length === 200 && last && last !== job.after ? last : "",
+        after: more ? last : "",
         next: Date.now() + (guilds.length === 200 ? 1000 : 6 * 60 * 60 * 1000),
         error: null,
       });
@@ -674,7 +761,7 @@ export class Workshop extends DurableObject<Env> {
     const settings = this.settings();
     const result = teamLinks(
       this.ctx.storage.sql,
-      computeAccess(actor, settings),
+      computeAccess(actor, settings, this.sharpeningOn()),
       settings,
       this.modules,
     );
@@ -700,7 +787,7 @@ export class Workshop extends DurableObject<Env> {
     try {
       return rulesView(
         this.ctx.storage.sql,
-        computeAccess(actor, this.settings()),
+        computeAccess(actor, this.settings(), this.sharpeningOn()),
         query,
       );
     } catch (error) {
@@ -741,6 +828,7 @@ export class Workshop extends DurableObject<Env> {
         fetch: String(this.env.LEAGUE_FETCH ?? "full"),
         feed: (provider) => this.env.LEAGUE_FEEDS.getByName(provider),
       },
+      rinks: { feed: (pack) => this.env.RINK_FEEDS.getByName(pack) },
     };
   }
   /** The League page (design 8.3): managers only; the feed's counts are read here, before the synchronous part. */
@@ -748,7 +836,7 @@ export class Workshop extends DurableObject<Env> {
     const off = this.teamOff();
     if (off) throw new InputError(off);
     const settings = this.settings();
-    const access = computeAccess(actor, settings);
+    const access = computeAccess(actor, settings, this.sharpeningOn());
     if (!access.manager) return null;
     const core = this.leagueCore();
     const provider = this.ctx.storage.sql
@@ -775,7 +863,8 @@ export class Workshop extends DurableObject<Env> {
     const off = this.teamOff();
     if (off) throw new InputError(off);
     const settings = this.settings();
-    if (!computeAccess(actor, settings).manager) return "forbidden" as const;
+    if (!computeAccess(actor, settings, this.sharpeningOn()).manager)
+      return "forbidden" as const;
     return seasonView(
       this.ctx.storage.sql,
       id,
@@ -829,7 +918,7 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray()[0]?.person_id;
     return {
-      access: computeAccess(actor, settings),
+      access: computeAccess(actor, settings, this.sharpeningOn()),
       actorId: actor.id,
       rank: (teamId) =>
         person
@@ -1023,7 +1112,7 @@ export class Workshop extends DurableObject<Env> {
     const settings = this.settings();
     const page = teamPage(
       this.ctx.storage.sql,
-      computeAccess(actor, settings),
+      computeAccess(actor, settings, this.sharpeningOn()),
       settings,
       actor,
       teamId,
@@ -1042,7 +1131,7 @@ export class Workshop extends DurableObject<Env> {
   private teamLinkWrite(actor: Actor, payload: Record<string, unknown>) {
     const sql = this.ctx.storage.sql;
     const settings = this.settings();
-    const access = computeAccess(actor, settings);
+    const access = computeAccess(actor, settings, this.sharpeningOn());
     // The route read the channel from Discord and put the result here.
     const state = payload.channelState as ChannelState | undefined;
     if (payload.action === "team-link-roles")
@@ -1103,9 +1192,12 @@ export class Workshop extends DurableObject<Env> {
       );
     const result = runMutation(this.ctx.storage, "mutations", key, () => {
       // A replay is answered before this, so a request that already ran is never refused later.
+      // Team management may have been turned off while this request awaited.
+      const late = this.teamOff();
+      if (late) throw new InputError(late);
       const sql = this.ctx.storage.sql;
       const settings = this.settings();
-      const access = computeAccess(actor, settings);
+      const access = computeAccess(actor, settings, this.sharpeningOn());
       const who = this.teamGamesWho(actor);
       const now = Math.floor(Date.now() / 1000);
       const teamId = String(payload.teamId ?? "");
@@ -1221,6 +1313,7 @@ export class Workshop extends DurableObject<Env> {
           String(payload.id ?? ""),
           decision,
           typeof payload.target === "string" ? payload.target : undefined,
+          this.leagueCore(),
         );
       } else if (action === "sync-now")
         extra = syncNow(
@@ -1299,6 +1392,7 @@ export class Workshop extends DurableObject<Env> {
           batchId?: string;
           teamId?: string;
         };
+      this.writeRefusal(payload.action);
       let extra: {
         batchId?: string;
         teamId?: string;
@@ -1346,14 +1440,21 @@ export class Workshop extends DurableObject<Env> {
         if (off) throw new InputError(off);
         writeRank(
           this.ctx.storage.sql,
-          computeAccess(actor, this.settings()),
+          computeAccess(actor, this.settings(), this.sharpeningOn()),
           actor,
           payload,
         );
       } else if (String(payload.action).startsWith("team-link"))
         extra = this.teamLinkWrite(actor, payload);
-      else if (String(payload.action).startsWith("team-suggestion")) {
-        const access = computeAccess(actor, this.settings());
+      else if (
+        payload.action === "team-suggestions-accept" ||
+        payload.action === "team-suggestion-dismiss"
+      ) {
+        const access = computeAccess(
+          actor,
+          this.settings(),
+          this.sharpeningOn(),
+        );
         if (payload.action === "team-suggestions-accept")
           extra = {
             applied: acceptSuggestions(
@@ -1759,6 +1860,52 @@ export class Workshop extends DurableObject<Env> {
   async timeZone() {
     return this.settings().timeZone;
   }
+  private sharpeningOn(): boolean {
+    return sharpeningOn({ storage: this.ctx.storage });
+  }
+  /**
+   * A server control of a module that is off (settings design 2.5): typing gets no
+   * choices; anything else gets the module's off message with Open settings for
+   * someone who may switch modules and My profile for anyone. Undefined when the action answers.
+   */
+  private moduleRefusal(i: Interaction, actor: Actor): object | undefined {
+    const off = refusingModule(
+      modulesOf(this.ctx.storage),
+      interactionAction(i),
+    );
+    if (!off) return undefined;
+    if (i.type === 4) return { type: 8, data: { choices: [] } };
+    const button = (label: string, custom_id: string) => ({
+      type: 2 as const,
+      style: 2 as const,
+      label,
+      custom_id,
+    });
+    const admin = canSwitchModules(computeAccess(actor, this.settings()));
+    return privateReply(off === "team" ? TEAMS_OFF : SHARPENING_OFF, [
+      {
+        type: 1,
+        components: [
+          ...(admin
+            ? [button("Open settings", "sharpen:settings:modules")]
+            : []),
+          button("My profile", "profile:view"),
+        ],
+      },
+    ]);
+  }
+  /** Refuses a web write whose module is off (settings design 2.5). Call it inside the write's transaction. */
+  private writeRefusal(action: unknown) {
+    const off = refusingModule(
+      modulesOf(this.ctx.storage),
+      String(action),
+      "writes",
+    );
+    if (off)
+      throw new InputError(
+        off === "team" ? (this.teamOff() ?? `${TEAMS_OFF}.`) : SHARPENING_OFF,
+      );
+  }
   private settings(): Settings {
     const settings = {
       ...DEFAULT_SETTINGS,
@@ -2082,6 +2229,8 @@ export class Workshop extends DurableObject<Env> {
     const result = await this.ctx.blockConcurrencyWhile(async () => {
       try {
         await this.syncEquipment(guildId);
+        // Checked after the sync's await, with nothing else running until the write.
+        if (!this.sharpeningOn()) throw new InputError(SHARPENING_OFF);
         const requestKey = `equipment:${actor.id}:${requestId}`;
         if (
           this.ctx.storage.sql
@@ -2241,7 +2390,11 @@ export class Workshop extends DurableObject<Env> {
     ];
   }
   // A request is fulfilled once its hollow can be booked; the requester hears about it once.
+  // The request stays until its notice is sent or given up (`noticeDone`), so a notice dropped
+  // because the hollow went out of stock again leaves the request waiting.
   private fulfilRequests(): void {
+    // While Sharpening is off, requests stay queued.
+    if (!this.sharpeningOn()) return;
     const open = new Set(
       this.stock()
         .filter(bookable)
@@ -2294,17 +2447,14 @@ export class Workshop extends DurableObject<Env> {
           ],
         ),
       );
-      this.ctx.storage.sql.exec(
-        "DELETE FROM requests WHERE user_id = ? AND hollow_id = ?",
-        request.user_id,
-        request.hollow_id,
-      );
     }
   }
-  /** Sharpening notices go first, then at most 10 team notices; a hold stops both. */
+  /** At most 10 notices per enabled module, sharpening's first; a hold stops all. A module that is off keeps its notices. */
   private async deliverNotices(): Promise<void> {
     const sql = this.ctx.storage.sql;
-    const team = this.enabledModules().has("team");
+    const enabled = this.enabledModules();
+    // Offer DMs are held while offers are off and re-checked against their cutoff when they come back.
+    const held = offersOn(this.ctx.storage) ? 0 : 1;
     const due = (module: string) =>
       sql
         .exec<{
@@ -2313,17 +2463,21 @@ export class Workshop extends DurableObject<Env> {
           message: string;
           attempts: number;
         }>(
-          "SELECT * FROM notices WHERE module = ? AND next_attempt <= ? ORDER BY next_attempt LIMIT 10",
+          "SELECT * FROM notices WHERE module = ? AND next_attempt <= ? AND NOT (? AND id LIKE 'offer:%') ORDER BY next_attempt LIMIT 10",
           module,
           Date.now(),
+          held,
         )
         .toArray();
-    const batch = due("sharpening").map((notice) => ({
-      ...notice,
-      team: false,
-    }));
-    if (team)
-      for (const notice of due("team")) batch.push({ ...notice, team: true });
+    const batch = this.modules
+      .filter((module) => enabled.has(module.id))
+      .flatMap((module) =>
+        due(module.id).map((notice) => ({
+          ...notice,
+          module,
+          team: module.id === "team",
+        })),
+      );
     for (const notice of batch) {
       if (this.discordHold() > Date.now()) return;
       const drop = () =>
@@ -2347,18 +2501,22 @@ export class Workshop extends DurableObject<Env> {
         }
       }
       // An offer DM that cannot be delivered ends, so the sweep can pass its slot on.
+      const done = () =>
+        notice.module.noticeDone?.({ storage: this.ctx.storage }, notice.id);
       const undeliverable = () => {
         drop();
+        done();
         if (offer) offerUndelivered(this.ctx.storage, notice.id);
       };
       let cached = false;
       try {
-        // A scheduled DM is re-checked from stored state first; a throw retries it with its backoff.
-        if (notice.team && !offer) {
-          const team = this.modules.find((module) => module.id === "team");
+        // A queued DM is re-checked by its module from stored state first; a throw retries it with its backoff.
+        if (!offer) {
           if (
-            team?.noticeReady?.({ storage: this.ctx.storage }, notice.id) ===
-            "drop"
+            notice.module.noticeReady?.(
+              { storage: this.ctx.storage },
+              notice.id,
+            ) === "drop"
           ) {
             drop();
             continue;
@@ -2424,6 +2582,7 @@ export class Workshop extends DurableObject<Env> {
           this.env.DISCORD_BOT_TOKEN,
         );
         drop();
+        done();
         // Discord accepted a DM: the person can be reached, whatever was marked before.
         if (notice.team)
           sql.exec(
@@ -2477,14 +2636,14 @@ export class Workshop extends DurableObject<Env> {
   }
   /** Managers own team links (4.3); a sharpener without Manager only reads them. */
   private teamReader(actor: Actor): void {
-    const access = computeAccess(actor, this.settings());
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
     if (!access.manager && !access.sharpener)
       throw new InputError(
         "Only server managers and the operator role can do that.",
       );
   }
   private operator(actor: Actor): void {
-    if (!isOperator(actor, this.settings()))
+    if (!isOperator(actor, this.settings(), this.sharpeningOn()))
       throw new InputError(
         "Only server managers and the operator role can do that.",
       );
@@ -2509,6 +2668,16 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async deferEquipment(interaction: Interaction) {
+    const member = interaction.member;
+    const refused =
+      member &&
+      this.moduleRefusal(interaction, {
+        id: member.user.id,
+        name: "",
+        roles: member.roles,
+        permissions: member.permissions ?? "0",
+      });
+    if (refused) return refused;
     if (
       !interaction.member ||
       !interaction.guild_id ||
@@ -2594,15 +2763,17 @@ export class Workshop extends DurableObject<Env> {
       avatar: member.user.avatar,
       permissions: member.permissions ?? "0",
     };
+    const refused = this.moduleRefusal(interaction, actor);
     // Typing in an option: answered at once from stored state, with no pool sync, ledger or profile write.
     if (interaction.type === 4) {
+      if (refused) return refused;
       const owner = this.moduleFor(interaction);
       return owner
         ? owner.route(
             { storage: this.ctx.storage },
             interaction,
             actor,
-            computeAccess(actor, this.settings()),
+            computeAccess(actor, this.settings(), this.sharpeningOn()),
           )
         : { type: 8, data: { choices: [] } };
     }
@@ -2618,6 +2789,8 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage.kv.put("equipment-retry", Date.now() + 5000);
       await this.schedule();
     });
+    // A control of a module that is off answers before any channel check or route; the pool still syncs.
+    if (refused) return refused;
     // Checking another channel is a Discord call: acknowledge now, then check
     // and route from the alarm. A /sharpen form opens at once; its submission is checked.
     const destination = channelTarget(interaction);
@@ -2676,6 +2849,9 @@ export class Workshop extends DurableObject<Env> {
           )
           .toArray()[0];
         if (prior) return prior.in_place ? { type: 6 } : deferredPrivate;
+        // Checked again here: a switch may have landed while this press awaited.
+        const late = this.moduleRefusal(interaction, actor);
+        if (late) return late;
         const result = withWebOrigin(origin, interaction.guild_id, () =>
           this.route(interaction, actor),
         );
@@ -2692,6 +2868,8 @@ export class Workshop extends DurableObject<Env> {
         this.errorControlsFor(custom),
       );
     }
+    if (custom === "sharpen:settings:module:team:off-confirm")
+      await this.afterModuleSwitch(interaction.guild_id);
     await this.schedule();
     return response;
   }
@@ -2705,6 +2883,7 @@ export class Workshop extends DurableObject<Env> {
     const user = interaction.user;
     // The last button's league counts belong to that interaction, never to this one.
     this.syncStatus = null;
+    // A refusal never names a server: the person may not belong to the one the button carries.
     const reply = (title: string, body?: string) =>
       withWebOrigin(origin, "", () => privateReply(title, dmRows(), body));
     const refuse = (reason: string, title: string, body?: string) => {
@@ -2756,6 +2935,11 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.ensure(actor);
         const again = prior();
         if (again) return again.in_place ? { type: 6 } : deferredPrivate;
+        const off = refusingModule(
+          modulesOf(this.ctx.storage),
+          interactionAction(interaction),
+        );
+        if (off) return reply(off === "team" ? TEAMS_OFF : SHARPENING_OFF);
         const owner = this.moduleFor(interaction);
         if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
         const reserving = this.dmReserve(interaction, actor, guildId);
@@ -2765,7 +2949,7 @@ export class Workshop extends DurableObject<Env> {
             { storage: this.ctx.storage },
             interaction,
             actor,
-            computeAccess(actor, this.settings()),
+            computeAccess(actor, this.settings(), this.sharpeningOn()),
           ),
         );
       });
@@ -2816,9 +3000,11 @@ export class Workshop extends DurableObject<Env> {
       message = this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec("DELETE FROM replies WHERE id=?", reply.id);
         this.profiles.ensure(actor);
-        const result = withWebOrigin(origin, interaction.guild_id, () =>
-          this.route(interaction, actor),
-        ) as { type?: number; data?: Message };
+        // A switch may have landed while the channel was checked.
+        const result = (this.moduleRefusal(interaction, actor) ??
+          withWebOrigin(origin, interaction.guild_id, () =>
+            this.route(interaction, actor),
+          )) as { type?: number; data?: Message };
         this.ctx.storage.sql.exec(
           "UPDATE equipment_jobs SET reply_id=? WHERE reply_id IS NULL",
           interaction.id,
@@ -2888,7 +3074,7 @@ export class Workshop extends DurableObject<Env> {
         { storage: this.ctx.storage, syncStatus: this.syncStatus },
         i,
         actor,
-        computeAccess(actor, this.settings()),
+        computeAccess(actor, this.settings(), this.sharpeningOn()),
       );
     const createForm = /^sharpen:create(?::(\d{17,20}))?$/.exec(
       i.data?.custom_id ?? "",
@@ -3098,7 +3284,7 @@ export class Workshop extends DurableObject<Env> {
           this.profiles.read(actor.id),
           registration[1] ?? "",
           i.guild_id,
-          isOperator(actor, this.settings()),
+          isOperator(actor, this.settings(), this.sharpeningOn()),
           this.profileSection(actor),
         ),
       );
@@ -3121,7 +3307,7 @@ export class Workshop extends DurableObject<Env> {
           this.profiles.read(actor.id),
           "",
           i.guild_id,
-          isOperator(actor, this.settings()),
+          isOperator(actor, this.settings(), this.sharpeningOn()),
           this.profileSection(actor),
         ),
       );
@@ -3350,6 +3536,37 @@ export class Workshop extends DurableObject<Env> {
         actor,
       );
     }
+    // Settings > Modules answers whatever is off, so a module can be turned back on from Discord.
+    const moduleAction =
+      /^sharpen:settings:(?:modules|module:(team|sharpening):(off|off-confirm|on))$/.exec(
+        custom,
+      );
+    if (moduleAction && i.type === 3) {
+      const settings = this.settings();
+      const admin = canSwitchModules(computeAccess(actor, settings));
+      const [, id, step] = moduleAction;
+      if (id && !admin)
+        throw new InputError("Only a server administrator can change this.");
+      const lines = () => {
+        const stored = modulesOf(this.ctx.storage);
+        return MODULE_IDS.map((module) => ({
+          id: module,
+          name: MODULE_REGISTRY[module].name,
+          on: moduleOn(stored, module),
+        }));
+      };
+      if (!id) return { type: 7, data: modulesMessage(lines(), admin) };
+      const line = lines().find((module) => module.id === id);
+      if (step === "off" && line?.on)
+        return { type: 7, data: moduleOffMessage(line) };
+      return runMutation(this.ctx.storage, "mutations", `int:${i.id}`, () => {
+        this.submitModuleState(actor, settings, {
+          module: id,
+          on: step === "on",
+        });
+        return { type: 7, data: modulesMessage(lines(), admin) };
+      });
+    }
     const settingsAction =
       /^sharpen:(settings|settings-submit):(access|ranks|booking|announcements|equipment)$/.exec(
         custom,
@@ -3417,7 +3634,7 @@ export class Workshop extends DurableObject<Env> {
         current,
       );
       this.saveSettings(settings);
-      return this.queue(i, settingsMessage(settings));
+      return this.queue(i, settingsMessage(settings, this.sharpeningOn()));
     }
     if (i.type === 5 && custom === "hollows:usage-submit") {
       this.operator(actor);
@@ -3563,7 +3780,7 @@ export class Workshop extends DurableObject<Env> {
     }
     if (i.type === 2 && name === "sharpen") {
       const settings = this.settings();
-      if (!canSchedule(actor, settings))
+      if (!canSchedule(actor, settings, this.sharpeningOn()))
         throw new InputError(
           "Only the organizer role can create sessions.",
           undefined,
@@ -3749,7 +3966,7 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError("Only server managers can change settings.");
       const settings = this.settings();
       if (!i.data?.options?.length)
-        return privateMessage(settingsMessage(settings));
+        return privateMessage(settingsMessage(settings, this.sharpeningOn()));
       if (
         options.get("everyone_can_create") === true &&
         options.has("organizer_role")
@@ -3771,7 +3988,7 @@ export class Workshop extends DurableObject<Env> {
           this.settings(),
         ),
       );
-      return this.queue(i, settingsMessage(settings));
+      return this.queue(i, settingsMessage(settings, this.sharpeningOn()));
     }
     if (i.type === 2 && name === "hollows") {
       const sub = i.data?.options?.[0];
@@ -3920,7 +4137,8 @@ export class Workshop extends DurableObject<Env> {
         Math.floor(Date.now() / 1000),
         this.stock(),
         config.channelId === i.channel_id &&
-          (actor.id === config.creatorId || isOperator(actor, this.settings())),
+          (actor.id === config.creatorId ||
+            isOperator(actor, this.settings(), this.sharpeningOn())),
       );
       return this.inPlace(i) ? this.respond(i, view) : privateMessage(view);
     }
@@ -4026,7 +4244,7 @@ export class Workshop extends DurableObject<Env> {
         managementMessage(
           config,
           this.bookings(config.id),
-          isOperator(actor, this.settings()),
+          isOperator(actor, this.settings(), this.sharpeningOn()),
         ),
       );
     if (i.type === 3 && action === "complete") {
@@ -4281,6 +4499,8 @@ export class Workshop extends DurableObject<Env> {
       return undefined;
     const core = { storage: this.ctx.storage };
     if (teamBroken(core) || !teamOn(core)) return undefined;
+    // An offer's Reserve is a booking: refused while Sharpening is off, with the web app as its control.
+    if (!this.sharpeningOn()) return privateReply(SHARPENING_OFF, dmRows());
     const sql = this.ctx.storage.sql;
     if (action === "cancel") {
       const config = this.config(match?.[2] ?? "");
@@ -5135,21 +5355,21 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async authorized(actor: Actor): Promise<boolean> {
-    const operator = isOperator(actor, this.settings());
+    const operator = isOperator(actor, this.settings(), this.sharpeningOn());
     if (!operator) this.rosterOperators.delete(actor.id);
     return operator;
   }
   // "organizer": holds the configured organizer role; "creator": no organizer role is set, so any member may schedule.
   async access(actor: Actor) {
     const settings = this.settings();
-    if (isOperator(actor, settings)) return "operator";
+    if (isOperator(actor, settings, this.sharpeningOn())) return "operator";
     // Every server list refresh asks here, so a lost role ends live roster polling at once.
     this.rosterOperators.delete(actor.id);
-    if (!canSchedule(actor, settings)) return null;
+    if (!canSchedule(actor, settings, this.sharpeningOn())) return null;
     return settings.organizerRoleId ? "organizer" : "creator";
   }
   async accessTiers(actor: Actor): Promise<Access> {
-    return computeAccess(actor, this.settings());
+    return computeAccess(actor, this.settings(), this.sharpeningOn());
   }
   /** The apps this person may open here and the line the launcher shows for each; from the live actor. */
   async apps(actor: Actor): Promise<AppGrants> {
@@ -5162,7 +5382,7 @@ export class Workshop extends DurableObject<Env> {
         sql: this.ctx.storage.sql,
         settings,
         actor,
-        access: computeAccess(actor, settings),
+        access: computeAccess(actor, settings, this.sharpeningOn()),
         modules,
         now: Math.floor(Date.now() / 1000),
       });
@@ -5171,7 +5391,7 @@ export class Workshop extends DurableObject<Env> {
   // What the schedule form needs, and nothing else an operator sees.
   async schedulingView(actor: Actor) {
     const settings = this.settings();
-    if (!canSchedule(actor, settings))
+    if (!canSchedule(actor, settings, this.sharpeningOn()))
       throw new InputError("Only the organizer role can create sessions.");
     return {
       settings: {
@@ -5321,7 +5541,8 @@ export class Workshop extends DurableObject<Env> {
         name: actor.name,
         avatar: actor.avatar,
         admin: isAdmin(actor),
-        manager: computeAccess(actor, this.settings()).manager,
+        manager: computeAccess(actor, this.settings(), this.sharpeningOn())
+          .manager,
         canSwitchModules: canSwitchModules(
           computeAccess(actor, this.settings()),
         ),
@@ -5410,10 +5631,11 @@ export class Workshop extends DurableObject<Env> {
     guildId: string,
     payload: Record<string, unknown>,
   ) {
-    // Scheduling uses the /sharpen organizer gate; everything else needs an operator.
-    if (payload.action !== "schedule") this.operator(actor);
-    else if (!canSchedule(actor, this.settings()))
-      throw new InputError("Only the organizer role can create sessions.");
+    // Scheduling uses the /sharpen organizer gate; a module switch checks canSwitchModules; everything else needs an operator.
+    if (payload.action === "schedule") {
+      if (!canSchedule(actor, this.settings(), this.sharpeningOn()))
+        throw new InputError("Only the organizer role can create sessions.");
+    } else if (payload.action !== "module-state") this.operator(actor);
     await this.syncEquipment(guildId);
     if (
       typeof payload.requestId !== "string" ||
@@ -5424,6 +5646,9 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage.sql
         .exec("SELECT id FROM mutations WHERE id = ?", payload.requestId)
         .toArray().length > 0;
+    // A write of a module that is off is refused before any Discord check, and again in the
+    // transaction; a replay still returns its first result.
+    if (!replay) this.writeRefusal(payload.action);
     if (!replay && payload.action === "panel")
       await this.assertPanelPermissions(
         guildId,
@@ -5457,6 +5682,7 @@ export class Workshop extends DurableObject<Env> {
           created?: number;
           error?: string;
         };
+      this.writeRefusal(payload.action);
       const value = this.applyMutation(actor, guildId, payload);
       this.ctx.storage.sql.exec(
         "INSERT INTO mutations VALUES (?, ?)",
@@ -5480,16 +5706,8 @@ export class Workshop extends DurableObject<Env> {
         undefined,
         this.env.DISCORD_BOT_TOKEN,
       ).catch(() => {});
-    // Teams off: the league feed refuses whatever this server still has queued (5.1), and nothing new is planned.
-    if (
-      payload.action === "module-state" &&
-      !this.enabledModules().has("team")
-    ) {
-      this.ctx.storage.kv.delete("league-plan");
-      await this.env.LEAGUE_FEEDS.getByName("khl")
-        .scope(guildId, "off")
-        .catch(() => {});
-    }
+    if (payload.action === "module-state")
+      await this.afterModuleSwitch(guildId);
     try {
       await this.flushEquipment();
     } finally {
@@ -6037,7 +6255,8 @@ export class Workshop extends DurableObject<Env> {
       });
     await this.flushing;
   }
-  private async deliver(): Promise<void> {
+  /** The sharpening tick's series step: at most 10 due series, each in its own transaction. */
+  private expandDueSeries(): void {
     for (const row of this.ctx.storage.sql
       .exec<{ template: string; cursor: string; generated: number }>(
         "SELECT template,cursor,generated FROM session_series WHERE wake_at<=? ORDER BY wake_at LIMIT 10",
@@ -6048,6 +6267,15 @@ export class Workshop extends DurableObject<Env> {
         this.expandSeries(JSON.parse(row.template), row.cursor, row.generated),
       );
     }
+  }
+  private async deliver(): Promise<void> {
+    const enabled = this.enabledModules();
+    // Sharpening's tick runs first, so a session it adds publishes in this pass; while it is off, series and requests wait.
+    const sharpening = this.modules.find(({ id }) => id === "sharpening");
+    if (sharpening && enabled.has("sharpening"))
+      await runModuleStep(this.ctx.storage, "sharpening", "tick", () =>
+        sharpening.tick({ storage: this.ctx.storage }),
+      );
     // A global 429 holds every Discord call, the background syncs included.
     const held = this.discordHold() > Date.now();
     if (!held) {
@@ -6083,7 +6311,24 @@ export class Workshop extends DurableObject<Env> {
       if (this.discordHold() > Date.now()) break;
       try {
         let message = JSON.parse(reply.response);
-        if (message.equipmentControl) {
+        const deferred = message.equipmentControl as Interaction | undefined;
+        // Sharpening may have been turned off since the press was acknowledged.
+        const late =
+          deferred?.member &&
+          (this.moduleRefusal(deferred, {
+            id: deferred.member.user.id,
+            name: "",
+            roles: deferred.member.roles,
+            permissions: deferred.member.permissions ?? "0",
+          }) as { data: Message } | undefined);
+        if (late) {
+          this.ctx.storage.sql.exec(
+            "UPDATE replies SET response=? WHERE id=?",
+            JSON.stringify(late.data),
+            reply.id,
+          );
+          message = late.data;
+        } else if (message.equipmentControl) {
           const interaction = message.equipmentControl as Interaction;
           try {
             const actor = await guildActor(
@@ -6156,7 +6401,6 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
-    const enabled = this.enabledModules();
     for (const post of this.ctx.storage.sql
       .exec<Post>(
         `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS} ORDER BY module = 'sharpening' DESC, publish_at, rowid`,
@@ -6182,11 +6426,19 @@ export class Workshop extends DurableObject<Env> {
       if (this.discordHold() > Date.now()) break;
       await this.publish(post);
     }
-    this.ctx.storage.transactionSync(() => this.fulfilRequests());
+    // Again after the pool sync and the posts, so a hollow that just opened links to a session posted in this pass.
+    if (enabled.has("sharpening"))
+      await runModuleStep(
+        this.ctx.storage,
+        "sharpening",
+        "requests",
+        async () =>
+          this.ctx.storage.transactionSync(() => this.fulfilRequests()),
+      );
     await this.deliverNotices();
     // Module ticks come after every sharpening step; a throwing one is isolated and backed off.
     for (const module of this.modules)
-      if (enabled.has(module.id))
+      if (module.id !== "sharpening" && enabled.has(module.id))
         await runModuleStep(this.ctx.storage, module.id, "tick", () =>
           module.tick(this.leagueCore()),
         );
@@ -6237,7 +6489,8 @@ export class Workshop extends DurableObject<Env> {
   /**
    * Turn a module on or off (settings design 2.3): server administrators only, inside the
    * caller's transaction, audited. The same state again changes nothing.
-   * Only Teams can be switched until the Sharpening gate lands (S01b).
+   * Sharpening is not turned off while a session is in progress; on turn-on its
+   * held notices are spread out so they do not go out in one burst.
    */
   private submitModuleState(
     actor: Actor,
@@ -6256,13 +6509,15 @@ export class Workshop extends DurableObject<Env> {
           : payload.state === "off"
             ? false
             : undefined;
-    if (module !== "team" || on === undefined)
+    if (!isModuleId(module) || on === undefined)
       throw new InputError("Couldn’t change modules. Try again.");
-    if (on && teamBroken({ storage: this.ctx.storage }))
+    if (module === "team" && on && teamBroken({ storage: this.ctx.storage }))
       throw new InputError(TEAMS_UNAVAILABLE_NOTICE);
     const stored = modulesOf(this.ctx.storage);
     if (moduleOn(stored, module) === on) return;
     const now = Date.now();
+    if (module === "sharpening" && !on && this.sessionInProgress(now))
+      throw new InputError(SESSION_IN_PROGRESS);
     setModule(this.ctx.storage, module, on, actor.id, now);
     // The audit table comes with the team module's migrations; a module that could not migrate has none, and may still be turned off.
     if (
@@ -6279,12 +6534,86 @@ export class Workshop extends DurableObject<Env> {
         Math.floor(now / 1000),
       );
     // Published team posts stay as they are; nothing unpublished goes out. The planner rebuilds them on turn-on.
-    if (!on) {
+    if (module === "team" && !on) {
       this.ctx.storage.sql.exec(
         "UPDATE posts SET active = 0 WHERE module = 'team' AND message_id IS NULL AND active = 1",
       );
       this.ctx.storage.sql.exec("DELETE FROM notices WHERE module = 'team'");
     }
+    if (module === "sharpening" && on) {
+      const sql = this.ctx.storage.sql;
+      // A session that started while off was never announced, and is not announced now.
+      for (const row of sql
+        .exec<{ id: string; config: string }>(
+          "SELECT posts.id, sessions.config FROM posts JOIN sessions ON sessions.id = posts.id WHERE posts.module = 'sharpening' AND posts.kind = 'session' AND posts.message_id IS NULL AND posts.active = 1",
+        )
+        .toArray())
+        if ((JSON.parse(row.config) as SessionConfig).startsAt * 1000 <= now)
+          sql.exec("UPDATE posts SET active = 0 WHERE id = ?", row.id);
+      // Posts that came due while off go out ten at a time, five seconds apart.
+      sql
+        .exec<{ id: string }>(
+          "SELECT id FROM posts WHERE module = 'sharpening' AND active = 1 AND publish_at <= ? ORDER BY publish_at, rowid",
+          now,
+        )
+        .toArray()
+        .forEach(({ id }, index) => {
+          sql.exec(
+            "UPDATE posts SET next_attempt = MAX(next_attempt, ?) WHERE id = ?",
+            now + Math.floor(index / 10) * 5000,
+            id,
+          );
+        });
+    }
+    // Held notices go out ten at a time, five seconds apart, in the order they were due.
+    if (module === "sharpening" && on)
+      this.ctx.storage.sql
+        .exec<{ id: string }>(
+          "SELECT id FROM notices WHERE module = 'sharpening' ORDER BY next_attempt, id",
+        )
+        .toArray()
+        .forEach(({ id }, index) => {
+          this.ctx.storage.sql.exec(
+            "UPDATE notices SET next_attempt = MAX(next_attempt, ?) WHERE id = ?",
+            now + Math.floor(index / 10) * 5000,
+            id,
+          );
+        });
+  }
+  /** Teams off: the league feed refuses whatever this server still has queued (5.1), and nothing new is planned. */
+  private async afterModuleSwitch(guildId: string) {
+    if (this.enabledModules().has("team")) return;
+    this.ctx.storage.kv.delete("league-plan");
+    await this.env.LEAGUE_FEEDS.getByName("khl")
+      .scope(guildId, "off")
+      .catch(() => {});
+  }
+  /**
+   * Whether a session is between its start and the end of its work window, or a finish is
+   * still waiting for its confirm. Only sessions that started within the longest possible
+   * work window (twenty slots of the longest slot length, plus the grace) are read.
+   */
+  private sessionInProgress(now: number): boolean {
+    const seconds = Math.floor(now / 1000);
+    if (
+      this.ctx.storage.sql
+        .exec("SELECT 1 FROM pending_completions WHERE expires_at > ?", now)
+        .toArray().length
+    )
+      return true;
+    const longest = workEndsAt({ startsAt: 0, capacity: 20, slotMinutes: 30 });
+    return this.ctx.storage.sql
+      .exec<{ config: string }>(
+        "SELECT config FROM sessions WHERE json_extract(config, '$.startsAt') <= ? AND json_extract(config, '$.startsAt') > ?",
+        seconds,
+        seconds - longest,
+      )
+      .toArray()
+      .some(
+        (row) =>
+          sessionLifecycle(JSON.parse(row.config) as SessionConfig, seconds) ===
+          "working",
+      );
   }
   /** What Settings shows on the Teams row. */
   private teamModuleStatus(assignable: Assignable) {
@@ -6340,7 +6669,7 @@ export class Workshop extends DurableObject<Env> {
         const section = module.profileSection(
           { storage: this.ctx.storage },
           personId,
-          computeAccess(actor, this.settings()),
+          computeAccess(actor, this.settings(), this.sharpeningOn()),
         );
         if (section) sections.push(section);
       } catch (error) {
@@ -6399,8 +6728,11 @@ export class Workshop extends DurableObject<Env> {
       post.pin !== 1
     )
       return;
+    // Every post links into its own server, whatever its kind.
     const rendered = callKind(() =>
-      this.kind(post).render({ storage: this.ctx.storage }, post),
+      forServer(this.ctx.storage, () =>
+        this.kind(post).render({ storage: this.ctx.storage }, post),
+      ),
     );
     if (!rendered.ok) {
       recordKindFailure(this.ctx.storage, post, rendered.error);
@@ -6644,12 +6976,6 @@ export class Workshop extends DurableObject<Env> {
   private async schedule(): Promise<void> {
     const now = Date.now();
     const times: number[] = [];
-    const series = this.ctx.storage.sql
-      .exec<{ next: number | null }>(
-        "SELECT MIN(wake_at) AS next FROM session_series",
-      )
-      .one();
-    if (series.next !== null) times.push(Math.max(now + 100, series.next));
     const sync = this.ctx.storage.kv.get<{ next: number }>("member-sync");
     if (sync) times.push(Math.max(now + 100, sync.next, this.discordHold()));
     const guildSync = this.ctx.storage.kv.get<{ next: number }>("guild-sync");
@@ -6699,8 +7025,9 @@ export class Workshop extends DurableObject<Env> {
           times.push(Math.max(now + 100, time));
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
-        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")})`,
+        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
         ...enabled,
+        offersOn(this.ctx.storage) ? 0 : 1,
       )
       .one();
     if (notices.next !== null)

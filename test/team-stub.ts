@@ -56,6 +56,21 @@ export const teamStub: Module = {
   },
 };
 
+/** The same for Stick and Puck: every hook throws. */
+export const stickPuckStub: Module = {
+  id: "stick-puck",
+  migrations: [{ name: "sp-0001-broken", run: broken("migration") }],
+  enabled: () => {
+    if (stubState.enabled) return true;
+    throw new Error("enabled is broken");
+  },
+  owns: broken("owns"),
+  route: broken("route"),
+  wake: broken("wake"),
+  tick: broken("tick"),
+  posts: { "sp-week": brokenKind },
+};
+
 /** Puts the stub in the team module's place unless it already is; returns the undo. */
 export function registerTeamStub() {
   if (MODULES.includes(teamStub)) return () => {};
@@ -69,9 +84,25 @@ export function registerTeamStub() {
   };
 }
 
-/** Runs a file's tests on the given team module in either mode; returns the undo. */
-export function useTeamModule(module: Module) {
-  const at = MODULES.findIndex((m) => m.id === "team");
+/** Puts the stub in the Stick and Puck module's place unless it already is; returns the undo. */
+export function registerStickPuckStub() {
+  const undo = MODULES.includes(stickPuckStub)
+    ? undefined
+    : swapModule(stickPuckStub);
+  return () => undo?.();
+}
+
+/** Both stubs; returns the undo. */
+export function registerStubs() {
+  const undo = [registerTeamStub(), registerStickPuckStub()];
+  return () => {
+    for (const run of undo.reverse()) run();
+  };
+}
+
+/** Runs a file's tests on the given module in either mode, in the place of the one with its id; returns the undo. */
+export function swapModule(module: Module) {
+  const at = MODULES.findIndex((m) => m.id === module.id);
   const [previous] = at === -1 ? [] : MODULES.splice(at, 1, module);
   if (!previous) MODULES.push(module);
   return () => {
@@ -80,3 +111,4 @@ export function useTeamModule(module: Module) {
     else MODULES.splice(index, 1);
   };
 }
+export const useTeamModule = swapModule;

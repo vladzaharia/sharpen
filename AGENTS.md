@@ -21,7 +21,7 @@ These hold for every screen, message and diff. A change that breaks one does not
 - No eyebrow labels, section numbers, taglines or slogans. A heading names the content (the session's name, "Hollows"), never the product.
 - Copy is about the person's task. Never describe the system, its architecture, its queue or its storage, and never show an enum, field or option name.
 - One name per concept: "Walk-in" (never "Ad-hoc" or "Walk-up"), "passes" for blade work, "cycles" for ring life. Shared words live in `src/copy.ts`.
-- Sentence case everywhere, including promo art. No trailing period on a heading, no zero-padded numbers, real plurals ("1 pair", "2 pairs").
+- Sentence case everywhere, including promo art. The one exception is a menu group heading, which is small, uppercase and dimmed. No trailing period on a heading, no zero-padded numbers, real plurals ("1 pair", "2 pairs").
 - No line of copy that repeats a nearby button, select value or heading.
 - A disabled control keeps its action label and looks disabled. It is never relabelled as an instruction.
 - Never show a hard-coded value as data.

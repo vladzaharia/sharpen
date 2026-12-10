@@ -1,0 +1,97 @@
+import { SEATTLE } from "../src/stick-puck/packs";
+import type { ArenaWeek } from "../src/stick-puck/render";
+import { addDays, zonedEpoch } from "../src/stick-puck/time";
+import { type Session, sessionKey } from "../src/stick-puck/types";
+import bondSample from "./fixtures/stick-puck/bond.json";
+import krakenSample from "./fixtures/stick-puck/kraken.json";
+import rectimesSample from "./fixtures/stick-puck/rectimes.json";
+import snokingSample from "./fixtures/stick-puck/snoking.json";
+
+/** Fresh copies of the trimmed real responses, safe to edit in a test. */
+const copy = <T>(value: T): T => structuredClone(value);
+export const krakenDoc = () => copy(krakenSample);
+export const snokingDoc = () => copy(snokingSample);
+export const rectimesBookings = () => copy(rectimesSample);
+export const bondSlots = () => copy(bondSample);
+
+/** A Bond schedule page: the slots array inside a payload cut into `chunks` pushes. */
+export function bondPage(slots: unknown[], chunks = 2): string {
+  const payload = `0:["$","div",null,{"orgIds":[417],"slots":${JSON.stringify(slots)},"tail":true}]`;
+  const size = Math.ceil(payload.length / chunks);
+  const pieces: string[] = [];
+  for (let i = 0; i < payload.length; i += size)
+    pieces.push(payload.slice(i, i + size));
+  return `<html><body>${pieces
+    .map(
+      (piece) =>
+        `<script>self.__next_f.push([1,${JSON.stringify(piece)}])</script>`,
+    )
+    .join("")}</body></html>`;
+}
+
+/** The modelled week of one arena (plan, "Measured size"): sessions per arena from sources.md, spread over
+ *  Monday to Sunday of 2026-12-14. Every session has `goers` people going, plus `more` beyond the three shown. */
+export const ARENA_SESSIONS: Record<string, number> = {
+  "snoking-renton": 40,
+  "snoking-kirkland": 28,
+  "snoking-snoqualmie": 13,
+  kraken: 15,
+  lynnwood: 13,
+  everett: 9,
+  olympicview: 2,
+};
+export const WEEK_MONDAY = "2026-12-14";
+export const goerIds = (count: number) =>
+  Array.from(
+    { length: count },
+    (_, i) => `9000000000000000${String(i).padStart(3, "0")}`,
+  );
+export function arenaWeek(
+  rinkId: string,
+  goersPerSession: number,
+  more = 0,
+  today = WEEK_MONDAY,
+): ArenaWeek {
+  const rink = SEATTLE.rinks.find((r) => r.id === rinkId);
+  const total = ARENA_SESSIONS[rinkId];
+  if (!rink || !total) throw new Error(`no fixture for ${rinkId}`);
+  const surfaces: Record<string, string[]> = {
+    "snoking-renton": ["Large Ice", "Small Ice"],
+    "snoking-kirkland": ["Kirkland Ice"],
+    kraken: ["Rink 1", "Rink 2"],
+  };
+  const sessions: Session[] = [];
+  for (let day = 0; day < 7; day++) {
+    const count = Math.floor(total / 7) + (day < total % 7 ? 1 : 0);
+    const date = addDays(WEEK_MONDAY, day);
+    for (let slot = 0; slot < count; slot++) {
+      const startsAt = zonedEpoch(
+        date,
+        `${String(5 + slot * 2).padStart(2, "0")}:00:00`,
+        SEATTLE.timeZone,
+      );
+      if (startsAt === null) throw new Error("fixture time");
+      const names = surfaces[rinkId];
+      sessions.push({
+        rinkId,
+        ref: `${rinkId}-${day}-${slot}`,
+        startsAt,
+        endsAt: startsAt + 105 * 60,
+        ...(names && { surface: names[slot % names.length] }),
+      });
+    }
+  }
+  const going = new Map<string, string[]>();
+  if (goersPerSession + more > 0)
+    for (const session of sessions)
+      going.set(sessionKey(session), goerIds(goersPerSession + more));
+  return {
+    pack: SEATTLE,
+    rink,
+    monday: WEEK_MONDAY,
+    today,
+    sessions,
+    status: { id: rinkId, fetchedAt: 1796000000000, stale: false },
+    going,
+  };
+}

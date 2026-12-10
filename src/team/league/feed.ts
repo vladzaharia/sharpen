@@ -90,6 +90,9 @@ export const DEFAULT_DAILY_BUDGET = 150;
 export const DEFAULT_GLOBAL_BUDGET = 2000;
 const BACKFILL_PER_DAY = 40;
 const SYNC_NOW_CACHE_MS = 10 * MINUTE;
+/** Game sheet pages: a 404 or 410 means "not published yet", and is shared across servers like a page for its TTL. */
+const SHEET_PAGES = new Set<PageKind>(["summary", "scoresheet", "team-stats"]);
+const NOT_PUBLISHED = new Set([404, 410]);
 const SUSPENSIONS_EVERY_MS = HOUR;
 const DELIVERY_ATTEMPTS = 12;
 const LEAGUE_WIDE = new Set<PageKind>([
@@ -184,7 +187,7 @@ export const budgetValue = (value: unknown, fallback: number) => {
 };
 
 /** Seconds or an HTTP date; 15 minutes when absent or unreadable. */
-function retryAfter(value: string | null, now: number): number {
+export function retryAfter(value: string | null, now: number): number {
   if (value !== null && value.trim() !== "") {
     const seconds = Number(value);
     if (Number.isFinite(seconds) && seconds >= 0)
@@ -196,7 +199,7 @@ function retryAfter(value: string | null, now: number): number {
   return 15 * MINUTE;
 }
 
-async function readBody(
+export async function readBody(
   response: Response,
   limit: number,
 ): Promise<Uint8Array | null> {
@@ -312,7 +315,7 @@ export class LeagueFeed extends DurableObject<Env> {
       }
       if (this.serveCached(guildId, jobId, request, now)) return;
       this.sql.exec(
-        "INSERT INTO queue(guild_id,key,job_id,request,cls,due_at,enqueued_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(guild_id,key) DO UPDATE SET job_id=excluded.job_id,request=excluded.request,cls=excluded.cls",
+        "INSERT INTO queue(guild_id,key,job_id,request,cls,due_at,enqueued_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(guild_id,key) DO UPDATE SET job_id=excluded.job_id,request=excluded.request,cls=MAX(queue.cls,excluded.cls)",
         guildId,
         request.key,
         jobId,
@@ -525,12 +528,26 @@ export class LeagueFeed extends DurableObject<Env> {
     now: number,
   ): boolean {
     const row = this.cachedRow(request.key);
-    if (row?.status !== 200 || row.body === null) return false;
+    const missing =
+      row && SHEET_PAGES.has(request.page) && NOT_PUBLISHED.has(row.status);
+    if (!row || (!missing && (row.status !== 200 || row.body === null)))
+      return false;
     const age = now - row.fetched_at;
     const fresh =
       (request.page === "suspensions" && age < SUSPENSIONS_EVERY_MS) ||
       (request.bypassTtl ? age < SYNC_NOW_CACHE_MS : age < request.ttlMs);
     if (!fresh) return false;
+    // A game sheet not published yet is shared like a page: the next server for the hour is told so, not sent.
+    if (missing) {
+      this.enqueueDelivery(guildId, jobId, {
+        key: request.key,
+        status: row.status,
+        fetchedAt: row.fetched_at,
+        fromCache: true,
+        accept: request.accept,
+      });
+      return true;
+    }
     this.enqueueDelivery(guildId, jobId, {
       key: request.key,
       status: 200,
@@ -967,6 +984,15 @@ export class LeagueFeed extends DurableObject<Env> {
           );
           storeImage(this.sql, this.providerId, file, bytes, etag, now);
         }
+      } else if (SHEET_PAGES.has(request.page) && NOT_PUBLISHED.has(status)) {
+        this.sql.exec(
+          "INSERT INTO responses(key,url,status,etag,last_modified,body,body_hash,fetched_at,expires_at) VALUES (?,?,?,NULL,NULL,NULL,NULL,?,?) ON CONFLICT(key) DO UPDATE SET url=excluded.url,status=excluded.status,etag=NULL,last_modified=NULL,body=NULL,body_hash=NULL,fetched_at=excluded.fetched_at,expires_at=excluded.expires_at",
+          request.key,
+          request.url,
+          status,
+          now,
+          now + request.ttlMs,
+        );
       } else if (status === 304 && stored && stored.body !== null) {
         this.sql.exec(
           "UPDATE responses SET fetched_at=?, expires_at=? WHERE key=?",
@@ -1014,6 +1040,21 @@ export class LeagueFeed extends DurableObject<Env> {
           ...(etag ? { etag } : {}),
           ...(lastModified ? { lastModified } : {}),
         });
+        // Every other server waiting for the same missing page is told so from the stored answer.
+        if (SHEET_PAGES.has(request.page) && NOT_PUBLISHED.has(status))
+          for (const other of this.sql
+            .exec<QueueRow>(
+              "SELECT * FROM queue WHERE key=? AND guild_id<>?",
+              request.key,
+              row.guild_id,
+            )
+            .toArray()) {
+            const otherRequest = JSON.parse(other.request) as QueuedRequest;
+            if (
+              this.serveCached(other.guild_id, other.job_id, otherRequest, now)
+            )
+              this.dequeue(other);
+          }
       }
     });
   }
