@@ -246,6 +246,71 @@ export default async function ({ browser, origin, output }) {
     await context.close();
   }
 
+  // An area with no regions shows its arenas with no heading.
+  {
+    const { page, context } = await open(browser, origin, 390);
+    await page.goto(playerUrl(origin, "/schedule"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.locator(".sched-list--agenda").waitFor();
+    await page.getByRole("button", { name: "Filter" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel(/^Kraken/).waitFor();
+    assert.equal(await dialog.locator(".nav-heading").count(), 0);
+    await context.close();
+  }
+
+  // Regions: arenas sit under their region's heading, in the order given, and an arena with no region comes last without one.
+  for (const width of widths) {
+    const { page, context, errors } = await open(browser, origin, width, {
+      scheduleRegions: true,
+    });
+    await page.goto(playerUrl(origin, "/schedule"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.locator(".sched-list--agenda").waitFor();
+    // A sheet below 64rem, a column from it.
+    const narrow = width < 1024;
+    if (narrow) await page.getByRole("button", { name: "Filter" }).click();
+    const dialog = narrow
+      ? page.getByRole("dialog")
+      : page.locator(".sched-side");
+    await dialog.waitFor();
+    const sections = await dialog
+      .getByRole("group", { name: /Sound$/ })
+      .evaluateAll((groups) =>
+        groups.map((group) => ({
+          heading: group.querySelector(".nav-heading")?.textContent,
+          arenas: [...group.querySelectorAll(".sched-check span")].map(
+            (one) => one.textContent,
+          ),
+        })),
+      );
+    assert.deepEqual(sections, [
+      { heading: "South Sound", arenas: ["Iceplex"] },
+      { heading: "North Sound", arenas: ["Kraken"] },
+    ]);
+    assert.equal(await dialog.locator(".nav-heading").count(), 2);
+    // The unregioned arena is the last one and sits under no heading.
+    const last = await dialog
+      .locator(".sched-group")
+      .last()
+      .evaluate((fieldset) => {
+        const tail = fieldset.lastElementChild;
+        return {
+          heading: tail.querySelector(".nav-heading"),
+          label: tail.textContent,
+        };
+      });
+    assert.equal(last.heading, null);
+    assert.match(last.label, /^Glacier/);
+    await dialog.getByLabel(/^Iceplex/).check();
+    await page.locator(".sched-check input:checked").first().waitFor();
+    await shot(page, output, "filter-regions", width);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
   // Reduced motion: no animation runs.
   {
     const { page, context } = await open(

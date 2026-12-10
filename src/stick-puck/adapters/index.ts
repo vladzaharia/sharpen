@@ -124,6 +124,11 @@ const list = (items: string[]) =>
     ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
     : (items[0] ?? "");
 
+const or = (items: string[]) =>
+  items.length > 1
+    ? `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`
+    : (items[0] ?? "");
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 /** A refresh period in words: "hour", "6 hours", "15 minutes". */
@@ -133,6 +138,9 @@ const period = (ms: number) => {
   const n = ms / (size as number);
   return n === 1 ? (unit as string) : `${n} ${unit}s`;
 };
+
+/** A site asked more often than this is an exception to "a few requests a day". */
+const SLOW_MS = 6 * HOUR_MS;
 
 /** The bot page's lines about the booking systems that a registered pack's rinks use, from the registries. */
 export function botLines(): Record<
@@ -146,46 +154,47 @@ export function botLines(): Record<
   const all = allAdapters().filter((a) => used.has(a.id));
   const asked = all.filter((a) => a.botLine);
   const every = (a: (typeof all)[number]) => period(a.refreshMs.spots);
-  /** The period the feed enforces for the system in each pack that uses it, grouped: "hour" or "hour in Seattle and every 6 hours in Vancouver". */
-  const enforced = (a: (typeof all)[number]) => {
+  /** The periods the feed enforces for the system in the packs that ask it more often than `SLOW_MS`, grouped: "hour in Seattle and every 15 minutes in Burnaby". */
+  const fast = (a: (typeof all)[number]) => {
     const byPeriod = new Map<string, string[]>();
     for (const pack of packs) {
       const source = pack.rinks
         .flatMap((r) => SESSION_KINDS.map((kind) => rinkSource(r, kind)))
         .find((config) => config?.adapter === a.id);
-      if (!source) continue;
+      if (!source || refreshOf(pack, source) >= SLOW_MS) continue;
       const words = period(refreshOf(pack, source));
       byPeriod.set(words, [...(byPeriod.get(words) ?? []), pack.name]);
     }
-    const parts = [...byPeriod];
-    return parts.length === 1
-      ? (parts[0]?.[0] ?? "")
-      : parts
-          .map(([words, names]) => `${words} in ${list(names)}`)
-          .join(" and every ");
+    return [...byPeriod]
+      .map(([words, names]) => `${words} in ${list(names)}`)
+      .join(" and every ");
   };
+  /** What the bot page says it asks of each exception: where it is asked often, and what for. */
+  const exceptions = asked.flatMap((a) => {
+    const where = fast(a);
+    const parts = [
+      where && a.botLine?.replaceAll("{every}", where),
+      a.botExtra && (where ? a.botExtra : `asks ${a.botExtra}`),
+    ].filter(Boolean);
+    return parts.length ? [`${a.name}, which it ${parts.join(", and ")}`] : [];
+  });
+  /** Sites with the same wait, named in one sentence. */
+  const waits = new Map<string, string[]>();
+  for (const a of asked) {
+    const key = `${every(a) === "hour" ? "an hour" : every(a)} before asking for ${a.botWait}`;
+    waits.set(key, [...(waits.get(key) ?? []), a.name]);
+  }
   return {
     rinkSites: list(all.map((a) => a.name)),
-    rinkHourly: asked.length
-      ? `, except ${asked
-          .map(
-            (a) =>
-              `${a.name}, which it ${a.botLine?.replaceAll("{every}", enforced(a))}`,
-          )
-          .join("; ")}`
-      : "",
+    rinkHourly: exceptions.length ? `, except ${exceptions.join("; ")}` : "",
     rinkWaits: [
-      ...asked.map(
-        (a) =>
-          `After an error from ${a.name} it waits at least ${every(a) === "hour" ? "an hour" : every(a)} before asking for ${a.botWait} again.`,
+      ...[...waits].map(
+        ([wait, names]) =>
+          `After an error from ${or(names)} it waits at least ${wait} again.`,
       ),
       ...(Object.values(PACKS) as Pack[]).flatMap(({ name, refreshMs }) =>
-        refreshMs
-          ? [
-              refreshMs.spots === refreshMs.plain
-                ? `${name} schedules are read every ${period(refreshMs.plain)}.`
-                : `${name} schedules are read every ${period(refreshMs.plain)}, and those that show spots every ${period(refreshMs.spots)}.`,
-            ]
+        refreshMs && refreshMs.plain < SLOW_MS
+          ? [`${name} schedules are read every ${period(refreshMs.plain)}.`]
           : [],
       ),
     ].join(" "),

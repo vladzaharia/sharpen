@@ -5,7 +5,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 // The signed-out marketing page at /: no overflow, no console errors, no request
-// to another origin, the hero card lit after 3 s, and with reduced motion the end scene still and lit.
+// to another origin, the hero bench full, the Who's in card lit once scrolled to, and with reduced motion the end scene still and lit.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-site");
@@ -47,9 +47,10 @@ try {
         `${label}: install links`,
       );
       assert.equal(await page.locator('a[href="#"]').count(), 0);
-      assert.ok(
-        await page.locator("#top .stage.lit").count(),
-        `${label}: hero card lit`,
+      assert.equal(
+        await page.locator('#top [data-scene="bench"].done').count(),
+        1,
+        `${label}: hero bench played`,
       );
       const running = () =>
         page.evaluate(
@@ -78,6 +79,11 @@ try {
         await section.scrollIntoViewIfNeeded();
         await page.waitForTimeout(reduce ? 400 : 1500);
         if (reduce) assert.equal(await running(), 0, `${label}: ${id} still`);
+        if (id === "week")
+          assert.ok(
+            await page.locator("#week .stage.lit").count(),
+            `${label}: Who's in card lit`,
+          );
         await section.screenshot({
           path: `${output}/${reduce ? "reduced-" : ""}${width}-${id}.png`,
         });

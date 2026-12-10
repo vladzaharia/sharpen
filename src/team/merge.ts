@@ -7,6 +7,7 @@ import type { Who } from "./games";
 import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
 import { onMerged, onUnmerged } from "./smartmatch/store";
+import { bumpSubLists } from "./subs";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Row = Record<string, SqlStorageValue>;
@@ -747,6 +748,15 @@ export function linkAccount(
   if (!account || !player) throw new InputError("Player not found.");
   const moved: Moved[] = [];
   const dropped: Dropped[] = [];
+  const subTeams = exists(sql, "team_subs")
+    ? sql
+        .exec<{ team_id: string }>(
+          "SELECT team_id FROM team_subs WHERE person_id = ?",
+          from,
+        )
+        .toArray()
+        .map((row) => row.team_id)
+    : [];
   const fromWins = exists(sql, "player_kinds")
     ? settleKind(sql, from, personId, dropped)
     : null;
@@ -758,6 +768,7 @@ export function linkAccount(
   if (exists(sql, "game_duties")) rewriteDutyPasses(sql, from, personId, moved);
   moveGameday(sql, from, personId, moved, dropped);
   rewriteAlerts(sql, from, personId);
+  bumpSubLists(sql, subTeams, now);
   if (exists(sql, "rosters")) rewritePublished(sql, from, personId, moved);
   const team =
     resolveField(choices.team, teamText(account), teamText(player)) ===
@@ -937,6 +948,18 @@ export function unlinkAccount(
       sql.exec("DELETE FROM person_phones WHERE person_id = ?", from);
     }
   }
+  bumpSubLists(
+    sql,
+    [
+      ...(JSON.parse(merge.moved) as Moved[])
+        .filter((item) => item.table === "team_subs" && !item.column)
+        .map((item) => String(item.key.team_id)),
+      ...(JSON.parse(merge.dropped) as Dropped[])
+        .filter((item) => item.table === "team_subs")
+        .map((item) => String(item.row.team_id)),
+    ],
+    now,
+  );
   const prior = JSON.parse(merge.fields) as Fields;
   sql.exec(
     "UPDATE people SET name = ?, number = ?, team_id = ?, team_override = ? WHERE id = ?",

@@ -15,7 +15,7 @@ import type {
   PlayerSchedule,
 } from "../src/player/views";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE, VANCOUVER } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { saveDutiesOn } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
@@ -374,6 +374,8 @@ describe("Player API reads", () => {
       expect(on.items.some((i) => i.type === "game")).toBe(true);
       expect(on.items.some((i) => i.type === "ice")).toBe(true);
       expect(on.arenas.length).toBeGreaterThan(0);
+      expect(on.regions).toEqual([]);
+      expect(on.arenas.every((a) => !("region" in a))).toBe(true);
       const gamesOnly = (await read("schedule", now, undefined, {
         from: week,
         to: "2026-12-20",
@@ -381,6 +383,37 @@ describe("Player API reads", () => {
       })) as PlayerSchedule;
       expect(gamesOnly.items.every((i) => i.type === "game")).toBe(true);
     }
+  });
+
+  it("schedule returns the area's regions in order with each arena's region", async () => {
+    await seed();
+    const now = la("2026-12-14", "07:00");
+    await inServer((sql) => {
+      saveSpSettings(
+        sql,
+        {
+          area: "vancouver",
+          follow: { all: true, regions: [], rinks: [] },
+          channelId: "100000000000000777",
+          dropInChannelId: "100000000000000778",
+        },
+        admin.id,
+        Date.now(),
+      );
+    });
+    const got = (await read("schedule", now, undefined, {
+      from: "2026-12-14",
+      to: "2026-12-20",
+    })) as PlayerSchedule;
+    expect(got.regions).toEqual(
+      (VANCOUVER.regions ?? []).map((r) => ({ id: r.id, name: r.name })),
+    );
+    expect(got.regions.length).toBeGreaterThan(1);
+    expect(got.arenas.length).toBe(VANCOUVER.rinks.length);
+    for (const rink of VANCOUVER.rinks)
+      expect(got.arenas.find((a) => a.rinkId === rink.id)?.region).toBe(
+        rink.region,
+      );
   });
 
   const answerIn = (game: string, person = "me") =>

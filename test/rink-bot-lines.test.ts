@@ -15,16 +15,25 @@ const withPack = (id: string, pack: Pack | undefined) => {
 };
 
 const SPOTS = "for the spots left in each session";
-const SIX = `which it asks every 6 hours ${SPOTS}`;
 
 it("names the systems of the registered packs and says what it asks of each", () => {
   expect(botLines()).toEqual({
     rinkSites:
       "DaySmart Recreation, RecTimes, Bond Sports, UBC Recreation, Showpass, PerfectMind and ActiveNet",
-    rinkHourly: `, except DaySmart Recreation, which it asks every hour in Seattle and every 6 hours in Vancouver ${SPOTS}, and every hour for the league games of teams that use Sharpen and, when a manager adds a team, for that team by name; UBC Recreation, ${SIX}; PerfectMind, ${SIX}; ActiveNet, ${SIX}`,
+    rinkHourly: `, except DaySmart Recreation, which it asks every hour in Seattle ${SPOTS}, and every hour for the league games of teams that use Sharpen and, when a manager adds a team, for that team by name`,
     rinkWaits:
-      "After an error from DaySmart Recreation it waits at least an hour before asking for that schedule, those games or that team again. After an error from UBC Recreation it waits at least an hour before asking for that schedule again. After an error from PerfectMind it waits at least an hour before asking for that schedule again. After an error from ActiveNet it waits at least an hour before asking for that schedule again. Vancouver schedules are read every 6 hours.",
+      "After an error from DaySmart Recreation it waits at least an hour before asking for that schedule, those games or that team again. After an error from UBC Recreation, PerfectMind or ActiveNet it waits at least an hour before asking for that schedule again.",
   });
+});
+
+it("names each site once in the cadence and at most once in the waits", () => {
+  const { rinkSites, rinkHourly, rinkWaits } = botLines();
+  const count = (text: string, name: string) => text.split(name).length - 1;
+  for (const name of rinkSites.split(/, | and /)) {
+    expect(count(rinkHourly, name)).toBeLessThanOrEqual(1);
+    expect(count(rinkWaits, name)).toBeLessThanOrEqual(1);
+  }
+  expect(rinkWaits).not.toContain("Vancouver schedules");
 });
 
 it("names UBC Recreation and the cadence its pack enforces", () => {
@@ -32,9 +41,9 @@ it("names UBC Recreation and the cadence its pack enforces", () => {
   const lines = botLines();
   expect(lines.rinkSites).toContain("UBC Recreation");
   expect(lines.rinkHourly).toContain(
-    "UBC Recreation, which it asks every 6 hours in Vancouver and every hour in Seattle",
+    "UBC Recreation, which it asks every hour in Seattle",
   );
-  expect(lines.rinkWaits).toContain("After an error from UBC Recreation");
+  expect(lines.rinkWaits).toContain("UBC Recreation");
 });
 
 it("names Showpass once a pack uses it, with no hourly ask for it", () => {
@@ -50,7 +59,7 @@ it("names ActiveNet once a pack uses it, with its cadence and its wait", () => {
   const lines = botLines();
   expect(lines.rinkSites).toContain("ActiveNet");
   expect(lines.rinkHourly).toContain(
-    "ActiveNet, which it asks every 6 hours in Vancouver and every hour in Seattle",
+    "ActiveNet, which it asks every hour in Seattle",
   );
-  expect(lines.rinkWaits).toContain("After an error from ActiveNet");
+  expect(lines.rinkWaits).toContain("ActiveNet");
 });
