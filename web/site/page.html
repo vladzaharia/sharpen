@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sharpen: run your hockey team from Discord</title>
+<meta name="description" content="Run your hockey team from its Discord: one Who's in card per game, nudges by DM, Lineups from ranked positions and Captain alerts. Free.">
+<meta name="theme-color" content="#0F161C">
+<link rel="canonical" href="https://sharpen.here/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sharpen">
+<meta property="og:title" content="Sharpen: run your hockey team from Discord">
+<meta property="og:description" content="One Who's in card per game, nudges by DM, Lineups from ranked positions and Captain alerts. Free.">
+<meta property="og:url" content="https://sharpen.here/">
+<meta property="og:image" content="https://sharpen.here/brand/sharpen-og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Sharpen: run your hockey team from Discord">
+<meta name="twitter:description" content="One Who's in card per game, nudges by DM, Lineups from ranked positions and Captain alerts. Free.">
+<meta name="twitter:image" content="https://sharpen.here/brand/sharpen-og.png">
+<link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png">
+<link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.dataset.motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? "off" : "on";</script>
+<style>
+@font-face{font-family:"Public Sans";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/public-sans-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Big Shoulders";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/big-shoulders-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{
+  --rafters:#0F161C;--boards:#171D23;--bench:#1F262E;--glass:#2C353F;--glass-strong:#46515C;
+  --steel:#8E9AA5;--frost:#C3CCD3;--ice:#F2F5F4;--slate:#5B6671;--on-ice:#4A5560;
+  --clock:#169B88;--clock-light:#7FD3C2;--clock-deep:#0B6E60;--amber:#F3B642;
+  --dc-bg:#313338;--dc-card:#2B2D31;--dc-line:#3F4147;--dc-text:#DBDEE1;--dc-head:#F2F3F5;--dc-dim:#949BA4;--dc-btn:#4E5058;--blurple:#5865F2;--dc-green:#248046;
+  --dc-btn-h:#6D6F78;--dc-btn-a:#80848E;--blurple-h:#4752C4;--blurple-a:#3C45A5;--green-h:#1A6334;--green-a:#15562B;--dc-red:#DA373C;--dc-red-h:#A12828;--dc-red-a:#8F2022;--dc-err:#C9463D;
+  --display:"Big Shoulders","Arial Narrow",sans-serif;
+  --text:"Public Sans","Helvetica Neue",Arial,sans-serif;
+  --font-jersey:"Big Shoulders",sans-serif;
+  --ctl:48px;--pad:clamp(16px,4vw,48px);
+  --glide:cubic-bezier(.2,.8,.2,1);
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:88px}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+body{margin:0;background:var(--rafters);color:var(--ice);font:400 1rem/1.5 var(--text);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+h1,h2,h3{margin:0;font-family:var(--display);font-weight:800;letter-spacing:0;text-wrap:balance}
+p{margin:0;text-wrap:pretty}
+.dc p,.modal p{text-wrap:wrap}
+ul,ol{margin:0;padding:0;list-style:none}
+figure{margin:0}
+a{color:inherit}
+svg{display:block}
+:focus-visible{outline:2px solid var(--clock-light);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.wrap{max-width:calc(1200px + 2 * var(--pad));margin:0 auto;padding:0 var(--pad)}
+.skip{position:absolute;left:16px;top:-80px;z-index:20;display:inline-flex;align-items:center;height:var(--ctl);padding:0 16px;border-radius:8px;background:var(--ice);color:var(--rafters);font-weight:700;text-decoration:none}
+.skip:focus{top:12px}
+
+/* Controls */
+.add{position:relative;display:inline-flex;align-items:center;justify-content:center;height:var(--ctl);padding:0 22px;border-radius:8px;background:var(--clock);color:var(--rafters);font:700 1rem/1 var(--text);text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .15s ease,transform .4s cubic-bezier(.34,1.56,.64,1)}
+.add:hover{background:var(--clock-light);transform:translateY(-2px)}
+/* Puck on ice: a hard press, then it springs back */
+.add:active{background:var(--clock-deep);color:var(--ice);transform:translateY(1px) scale(.95);transition-duration:.06s}
+.add:focus-visible{outline:none}
+.add::after{content:"";position:absolute;inset:-5px;border:2px solid var(--clock-light);border-radius:12px;opacity:0;transform:scale(1.08);transition:opacity .18s ease,transform .22s var(--glide);pointer-events:none}
+.add:focus-visible::after{opacity:1;transform:none}
+.lockup{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;border-radius:6px}
+.mk{width:32px;height:32px;color:var(--ice);flex:none}
+/* The mark's bars slide in like lineup slots, the green one last */
+.bar-1,.bar-3{--dx:15px}
+.bar-2,.bar-4{--dx:-15px}
+.bar-2{--b:1}.bar-3{--b:2}.bar-4{--b:4}
+.top .mk .bar{animation:bar .55s var(--glide) both;animation-delay:calc(var(--b,0) * 80ms + 80ms)}
+@keyframes bar{from{transform:translateX(var(--dx))}}
+.foot .mk .bar{transition:opacity .4s ease,transform .7s var(--glide);transition-delay:calc(var(--b,0) * 90ms + 100ms)}
+.ready .foot:not(.done) .mk .bar{opacity:0;transform:translateX(calc(var(--dx) * .2))}
+.word{font:800 1.75rem/1 var(--display)}
+
+/* Header */
+.top{position:sticky;top:0;z-index:10;background:var(--rafters);border-bottom:1px solid var(--glass)}
+.top .wrap{display:flex;align-items:center;gap:16px;height:72px}
+.nav{display:flex;gap:4px;margin-left:auto}
+.signin{display:inline-flex;align-items:center;height:var(--ctl);padding:0 6px;color:var(--frost);font-size:.9375rem;font-weight:600;text-decoration:none;white-space:nowrap;transition:color .15s ease}
+.signin:hover{color:var(--ice)}
+.nav + .signin{margin-left:0}
+@media (max-width:719px){.top .wrap{gap:8px}.signin{margin-left:auto}.signin + .add{margin-left:0!important}}
+.nav a{position:relative;display:inline-flex;align-items:center;height:var(--ctl);padding:0 14px;border-radius:8px;color:var(--frost);font-size:.9375rem;font-weight:600;text-decoration:none;transition:color .15s ease}
+/* Link underlines cut in like a skate edge: a slanted blade of light */
+.edge-link{position:relative}
+.edge-link::after{content:"";position:absolute;left:14px;right:14px;bottom:9px;height:3px;background:var(--clock-light);transform:scaleX(0) skewX(-50deg);transform-origin:100% 50%;transition:transform .2s cubic-bezier(.6,0,.2,1)}
+.nav a:hover,.nav a.on{color:var(--ice)}
+.edge-link:hover::after,.edge-link:focus-visible::after,.edge-link.on::after{transform:skewX(-50deg);transform-origin:0 50%}
+@media (prefers-reduced-motion:no-preference){
+  @supports (animation-timeline:scroll()) and (animation-range:0% 100%){
+    .top{border-bottom-color:transparent}
+    .top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--glass-strong);transform-origin:0 50%;animation:grow linear both;animation-timeline:scroll(root);animation-range:0px 80px}
+    /* The mark tucks in as the page moves under it; the bar keeps its height */
+    .top .lockup{transform-origin:0 50%;animation:compact linear both;animation-timeline:scroll(root);animation-range:0px 80px}
+  }
+}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes compact{to{transform:scale(.84)}}
+@media (max-width:719px){.nav{display:none}.top .add{margin-left:auto;padding:0 16px}.top .wrap{height:64px}}
+
+/* Type */
+h1{font-size:clamp(3rem,8vw,5.5rem);line-height:1.04;max-width:11ch;text-wrap:balance}
+h2{font-size:clamp(2.5rem,5.6vw,4.25rem);line-height:1.05;max-width:18ch;text-wrap:balance}
+h3{font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.05}
+.lede{color:var(--frost);font-size:clamp(1.125rem,1.6vw,1.25rem);line-height:1.5;max-width:46ch}
+.copy p{color:var(--frost);max-width:56ch}
+.copy h3 + p{margin-top:12px}
+.copy p + p{margin-top:12px}
+.copy p + h3{margin-top:36px}
+.copy a{color:var(--clock-light);text-underline-offset:3px}
+
+/* Sections */
+.sec{padding:clamp(72px,9vw,128px) 0;border-top:1px solid var(--glass)}
+.head .lede,.head .web-copy{margin-top:20px}
+@media (min-width:1024px){
+  .head{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:56px;align-items:end}
+  .head .lede,.head .web-copy{margin-top:0}
+}
+
+/* Hero */
+.hero{padding:clamp(40px,7vw,104px) 0 clamp(72px,9vw,128px)}
+.hero .wrap{display:grid;gap:56px;align-items:center}
+.hero .lede{margin-top:24px}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:32px}
+.free{color:var(--frost);font-size:.9375rem}
+.stage{max-width:600px;width:100%}
+@media (min-width:1024px){
+  .hero .wrap{grid-template-columns:minmax(0,1fr) minmax(0,600px);gap:56px}
+}
+.pm{font:800 clamp(1.25rem,2.2vw,2rem)/.8 var(--display);color:var(--clock)}
+.sheet{position:relative;isolation:isolate;overflow:hidden;background:var(--ice);border-radius:clamp(24px,4vw,44px);padding:clamp(40px,6vw,64px) clamp(6px,2.6vw,28px)}
+.end{position:absolute;left:0;top:0;width:100%;height:140px;z-index:-1}
+.end-b{top:auto;bottom:0;transform:scaleY(-1)}
+/* The arena light on the sheet follows the pointer: a crisp patch of brighter ice */
+.glint{position:absolute;left:0;top:0;z-index:-2;width:300px;height:84px;margin:-42px 0 0 -150px;border-radius:50%;background:#FFFFFF;opacity:0;pointer-events:none;transition:opacity .35s ease}
+.sheet.lamp .glint{opacity:1}
+.stage .dc{transition:transform .5s var(--glide)}
+
+/* Answers arriving on the card: step 4 is the resting state */
+.stage [data-s]{visibility:hidden}
+.stage[data-step="0"] [data-s~="0"],.stage[data-step="1"] [data-s~="1"],.stage[data-step="2"] [data-s~="2"],
+.stage[data-step="3"] [data-s~="3"],.stage[data-step="4"] [data-s~="4"]{visibility:visible}
+.roll{--k:var(--i4)}
+.stage[data-step="0"] .roll{--k:var(--i0)}
+.stage[data-step="1"] .roll{--k:var(--i1)}
+.stage[data-step="2"] .roll{--k:var(--i2)}
+.stage[data-step="3"] .roll{--k:var(--i3)}
+.n{display:inline-block;height:var(--lh);overflow:hidden;vertical-align:top}
+.roll{display:block;transform:translateY(calc(var(--k) * -1 * var(--lh)));transition:transform .28s cubic-bezier(.3,.7,.3,1)}
+.roll>span{display:block;height:var(--lh);font-variant-numeric:tabular-nums}
+/* A visitor's own answer moves the counts */
+.stage[data-me="in"] .r-in{--k:5}
+.stage[data-me="maybe"] .r-maybe,.stage[data-me="out"] .r-out{--k:1}
+.stage[data-me] .r-none{--k:5}
+.swap{display:inline-grid;vertical-align:top}
+.swap>span{grid-area:1/1}
+.stage [data-at]{transition:opacity .3s ease,visibility .3s}
+.stage [data-at] .nw{display:inline-block;transition:transform .5s var(--glide)}
+.stage[data-step="0"] [data-at],.stage[data-step="1"] [data-at]:not([data-at="1"]),
+.stage[data-step="2"] [data-at="3"],.stage[data-step="3"] [data-at="4"]{opacity:0;visibility:hidden}
+.stage[data-step="0"] [data-at] .nw,.stage[data-step="1"] [data-at]:not([data-at="1"]) .nw,
+.stage[data-step="2"] [data-at="3"] .nw,.stage[data-step="3"] [data-at="4"] .nw{transform:translateX(-12px)}
+/* The goalie's line stays reserved: the gap is the missing goalie */
+.goalie{transition:opacity .4s ease,transform .5s var(--glide)}
+.stage:not([data-step="4"]) .goalie{opacity:0;transform:translateX(-12px)}
+.hero-card{transition:border-color .3s ease}
+.stage:not([data-step="4"]) .hero-card{border-left-color:var(--amber)}
+/* Arena lights strike bank by bank before the card fills */
+.lights{position:absolute;inset:0;z-index:2;display:grid;grid-template-rows:repeat(3,1fr);pointer-events:none}
+.lights i{background:var(--rafters);opacity:0}
+html[data-motion=on].ready .lights i{opacity:.94}
+html[data-motion=on] .lit .lights i{animation:strike .9s cubic-bezier(.5,0,.3,1) both;animation-delay:calc(var(--r) * 170ms)}
+@keyframes strike{0%{opacity:.94}30%{opacity:.82}100%{opacity:0}}
+html[data-motion=on] .lit .lights i{opacity:0}
+.w{display:inline-block;animation:land .55s var(--glide) both;animation-delay:calc(var(--i) * 70ms + 60ms)}
+@keyframes land{from{opacity:0;transform:translateY(.35em)}}
+
+/* Discord drawings */
+.dc,.modal{--lh:1.375em;font-family:var(--text);font-size:.9375rem;line-height:var(--lh);color:var(--dc-text);text-align:left}
+@media (min-width:600px){.dc,.modal{font-size:1rem}}
+.dc{background:var(--dc-bg);border-radius:12px;overflow:hidden}
+.dc-head{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-bottom:1px solid #232428;color:var(--dc-head);font-weight:600;white-space:nowrap;overflow:hidden}
+.dc-head .hash{color:var(--dc-dim);font-size:1.375em;font-weight:400;line-height:1}
+.dc-head .crumb{color:var(--dc-dim);font-weight:600}
+.dc-head .ic{width:16px;height:16px;color:var(--dc-dim)}
+.dc-head .av{width:24px;height:24px}
+.dc-body{padding:14px 12px 16px 10px}
+@media (min-width:600px){.dc-body{padding:16px 16px 18px 12px}}
+.msg{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:10px}
+@media (min-width:600px){.msg{grid-template-columns:40px minmax(0,1fr);column-gap:12px}}
+.msg + .msg{margin-top:20px}
+.av{width:100%;height:auto;aspect-ratio:1;border-radius:50%}
+.mb{min-width:0}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+.name{color:var(--dc-head);font-weight:600}
+.app{padding:0 4px;border-radius:3px;background:var(--blurple);color:#fff;font-size:.75rem;font-weight:600;line-height:1.25}
+.when{color:#9BA2AB;font-size:.75rem}
+.mention{padding:0 2px;border-radius:3px;background:#3C4270;color:#C9CDFB;font-weight:600}
+.nw{white-space:nowrap}
+.card{max-width:480px;margin-top:6px;padding:10px 12px 14px;border:1px solid var(--dc-line);border-left:4px solid var(--clock);border-radius:8px;background:var(--dc-card)}
+@media (min-width:760px){.card{padding:12px 16px 16px 14px}}
+.card.amber{border-left-color:var(--amber)}
+.card.grey{border-left-color:var(--dc-btn)}
+.card b{color:var(--dc-head);font-weight:700}
+.title{margin-bottom:4px;color:var(--dc-head);font-size:1.1875em;font-weight:700;line-height:1.3}
+.sep{margin:10px 0;border:0;border-top:1px solid var(--dc-line)}
+.emo{display:inline-block;width:var(--lh);height:var(--lh);vertical-align:top}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btns + .btns{margin-top:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 8px;border-radius:8px;background:var(--dc-btn);color:#fff;font-size:.875rem;font-weight:600;line-height:1;white-space:nowrap}
+.btn .emo{width:18px;height:18px;vertical-align:middle}
+.btn.blurple{background:var(--blurple)}
+.btn.green{background:var(--dc-green)}
+.btn .ic{width:14px;height:14px}
+.btn.red{background:var(--dc-red)}
+/* The drawn Discord controls that work: Discord's own hover, press and loading states */
+button.btn{position:relative;border:0;font-family:inherit;cursor:pointer;transition:background-color .12s ease}
+button.btn:hover{background:var(--dc-btn-h)}
+button.btn:active{background:var(--dc-btn-a)}
+button.btn.blurple:hover{background:var(--blurple-h)}
+button.btn.blurple:active{background:var(--blurple-a)}
+button.btn.green:hover{background:var(--green-h)}
+button.btn.green:active{background:var(--green-a)}
+button.btn.red:hover{background:var(--dc-red-h)}
+button.btn.red:active{background:var(--dc-red-a)}
+button.btn:focus-visible{outline:2px solid var(--clock-light);outline-offset:2px}
+.btn .dots{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:4px}
+.btn .dots i{width:6px;height:6px;border-radius:50%;background:#fff;animation:dot .9s ease-in-out infinite both}
+.btn .dots i:nth-child(2){animation-delay:.15s}
+.btn .dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:none}}
+.btn.busy .dots{display:flex}
+.btn.busy{color:transparent;cursor:progress}
+.btn.busy .emo{visibility:hidden}
+.card.err{border-left-color:var(--dc-err)}
+.card.declined{border-left-color:#747F8D}
+/* One message, several states: stacked in place so nothing below moves */
+.states{display:grid}
+.states>*{grid-area:1/1;align-self:start;transition:opacity .25s ease,transform .35s var(--glide),visibility 0s}
+.states>:not(.on){visibility:hidden;opacity:0;transform:translateY(6px);transition:opacity .15s ease,transform .15s ease,visibility 0s .15s}
+.you{transition:opacity .3s ease,visibility .3s}
+.you .nw{display:inline-block;transition:transform .45s var(--glide)}
+.stage:not([data-me="in"]) .you-in,.stage:not([data-me="maybe"]) .you-maybe{opacity:0;visibility:hidden}
+.stage:not([data-me="in"]) .you-in .nw,.stage:not([data-me="maybe"]) .you-maybe .nw{transform:translateX(-12px)}
+.divider{display:flex;align-items:center;gap:8px;margin:0 0 14px;color:#9BA2AB;font-size:.75rem;font-weight:600}
+.divider::before,.divider::after{content:"";flex:1;border-top:1px solid var(--dc-line)}
+.eph{margin-top:6px;color:#9BA2AB;font-size:.75rem}
+.eph span{color:#00A8FC}
+
+.modal{background:var(--dc-bg);border-radius:12px;overflow:hidden;max-width:440px}
+.mh{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 4px}
+.mt{color:var(--dc-head);font-size:1.25em;font-weight:700}
+.mh .ic{width:22px;height:22px;color:var(--dc-dim)}
+.mbd{display:grid;gap:14px;padding:12px 16px 20px}
+.fl{margin-bottom:8px;color:var(--dc-head);font-weight:600;font-size:.9375em}
+.sel{display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;padding:0 12px;border:1px solid #1E1F22;border-radius:8px;background:#1E1F22;color:var(--dc-head)}
+.sel.open{border-color:var(--blurple)}
+.sel .ic{width:18px;height:18px;color:var(--dc-dim);flex:none}
+.sel .emo{margin-right:6px}
+/* Discord's forms, working: native dialogs over a dimmed page */
+.dlg{width:100%;max-width:min(440px,calc(100% - 32px));padding:0;border:0;color:var(--dc-text);box-shadow:0 12px 40px rgb(0 0 0/.55);
+  opacity:0;transition-property:opacity,transform,display,overlay;transition-duration:.18s;transition-timing-function:ease-out;transition-behavior:allow-discrete}
+.dlg[open]{opacity:1}
+@starting-style{.dlg[open]{opacity:0}}
+.dlg::backdrop{background-color:rgb(0 0 0/0);overflow:hidden;overscroll-behavior:contain;transition-property:background-color,display,overlay;transition-duration:.18s;transition-behavior:allow-discrete}
+.dlg[open]::backdrop{background-color:rgb(0 0 0/.7)}
+@starting-style{.dlg[open]::backdrop{background-color:rgb(0 0 0/0)}}
+dialog:modal{overscroll-behavior:contain}
+@media (prefers-reduced-motion:no-preference){
+  .dlg{transform:scale(.96)}
+  .dlg[open]{transform:none}
+  @starting-style{.dlg[open]{transform:scale(.96)}}
+}
+.dlg form{margin:0}
+.dlg h1.mt{font-family:var(--text);line-height:1.3;max-width:none}
+.x{display:grid;place-items:center;width:32px;height:32px;margin-right:-6px;padding:0;border:0;border-radius:6px;background:none;color:var(--dc-dim);cursor:pointer}
+.x:hover{color:var(--dc-head)}
+.x .ic{width:22px;height:22px}
+label.fl{display:block}
+.sel{position:relative}
+.sel select{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;font:inherit}
+.sel:has(select:focus-visible){outline:2px solid var(--clock-light);outline-offset:2px}
+.sel:hover{border-color:#111214}
+.sel .face{display:flex;align-items:center;min-width:0}
+button.fb{border:0;font-family:inherit;cursor:pointer;background:none;transition:background-color .12s ease}
+button.fb:hover{text-decoration:underline}
+button.fb.submit:hover{background:var(--blurple-h);text-decoration:none}
+button.fb.submit:active{background:var(--blurple-a)}
+.menu{margin-top:6px;padding:4px;border:1px solid #1E1F22;border-radius:8px;background:var(--dc-card)}
+.opt{display:grid;grid-template-columns:var(--lh) minmax(0,1fr);gap:0 10px;padding:8px 10px;border-radius:6px}
+.opt.on{background:#404249}
+.opt b{color:var(--dc-head);font-weight:600}
+.opt span{grid-column:2;color:var(--dc-dim);font-size:.875em;line-height:1.35}
+.mf{display:flex;justify-content:flex-end;gap:8px;padding:14px 16px;background:var(--dc-card)}
+.fb{display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:8px;color:#fff;font-size:.875rem;font-weight:600}
+.fb.submit{background:var(--blurple)}
+
+/* Game week */
+.week{margin-top:clamp(40px,6vw,72px);border-top:1px solid var(--glass)}
+.step{--pt:clamp(28px,4vw,44px);--rl:28px;--nt:calc(var(--pt) + 10px);position:relative;display:grid;gap:20px 40px;padding:var(--pt) 0 var(--pt) var(--rl);border-bottom:1px solid var(--glass);view-timeline:--s block}
+.at{position:relative;display:grid;align-content:start;gap:8px}
+.day{display:block;overflow:hidden;color:var(--frost);font-size:.875rem;font-weight:600}
+.day span{display:block;transition:transform .45s var(--glide),opacity .3s ease}
+.ready .step:not(.lit) .day span{opacity:0;transform:translateY(100%);transition-duration:.2s}
+.t{display:flex;align-items:baseline;gap:6px}
+.tn{font:800 clamp(2rem,3.2vw,2.5rem)/1 var(--display);color:var(--ice);font-variant-numeric:tabular-nums}
+.t .pm{color:var(--steel);font-size:clamp(1rem,1.5vw,1.25rem)}
+.step .copy p{max-width:50ch}
+.fig{min-width:0;max-width:520px}
+@media (max-width:759px){.step .fig{position:relative;z-index:1;margin-left:calc(-1 * var(--rl))}}
+@media (min-width:760px){
+  .step{--rl:44px;grid-template-columns:170px minmax(0,1fr)}
+  .step .fig{grid-column:2}
+}
+@media (min-width:1100px){
+  .step{grid-template-columns:180px minmax(0,1fr) 500px}
+  .step .fig{grid-column:3;grid-row:1}
+}
+/* The rail: a track from each node to the next, filled as the week passes */
+.step:not(:last-child)::before,.step:not(:last-child)::after{content:"";position:absolute;left:5px;top:var(--nt);bottom:calc(-1 * var(--nt));width:2px;background:var(--glass)}
+.step:not(:last-child)::after{background:var(--clock);transform-origin:50% 0}
+.at::before,.at::after{content:"";position:absolute;left:calc(-1 * var(--rl));top:4px;width:12px;height:12px;border-radius:50%}
+.at::before{z-index:1;border:2px solid var(--glass-strong);background:var(--rafters)}
+.at::after{z-index:1;background:var(--clock);transform:scale(.2);opacity:0;transition:transform .4s var(--glide),opacity .2s ease}
+.lit .at::after{transform:none;opacity:1}
+@media (prefers-reduced-motion:no-preference){
+  @supports (animation-timeline:view()) and (animation-range:0% 100%){
+    .step:not(:last-child)::after{animation:fill linear both;animation-timeline:--s;animation-range:cover calc(40vh + var(--nt)) cover calc(100% - 60vh + var(--nt))}
+  }
+}
+@keyframes fill{from{transform:scaleY(0)}}
+/* A nudge arrives under Discord's unread line */
+.divider .newp{order:1;padding:0 5px;border-radius:4px;background:#F23F43;color:#fff;font-size:.625rem;font-weight:700;line-height:1.4;transition:opacity .25s ease .2s,transform .35s var(--glide) .2s}
+.divider.unread{color:#F23F43;transition:color .3s ease}
+.divider.unread::before,.divider.unread::after{border-color:#F23F43;transition:border-color .3s ease}
+.ready .arrive:not(.done) .divider.unread{color:#9BA2AB;transition:none}
+.ready .arrive:not(.done) .divider.unread::before,.ready .arrive:not(.done) .divider.unread::after{border-color:var(--dc-line);transition:none}
+.ready .arrive:not(.done) .newp{opacity:0;transform:scale(.6);transition:none}
+.arrive .msg{transition:opacity .5s ease-out .45s,transform .55s var(--glide) .45s}
+.ready .arrive:not(.done) .msg{opacity:0;transform:translateY(20px);transition:none}
+/* Quiet hours: the DM waits out the night, then lands at 8 */
+.stack{display:grid;gap:16px}
+.held{position:relative}
+.night{position:absolute;inset:0;background:var(--rafters);opacity:0;pointer-events:none;transition:opacity .9s ease .45s}
+.ready .held:not(.done) .night{opacity:.78;transition:none}
+.dt{display:inline-grid;overflow:hidden}
+.dt>span{grid-area:1/1;transition:transform .45s var(--glide) .35s}
+.dt>span:first-child{transform:translateY(-110%)}
+.ready .held:not(.done) .dt>span:first-child{transform:none;transition:none}
+.ready .held:not(.done) .dt>span:last-child{transform:translateY(110%);transition:none}
+.held .msg{transition:opacity .5s ease-out 1.15s,transform .55s var(--glide) 1.15s}
+.ready .held:not(.done) .msg{opacity:0;transform:translateY(20px);transition:none}
+/* Puck drop: the one scoreboard */
+.sb{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:12px;padding:22px clamp(14px,3vw,28px) 24px;border-radius:16px;background:var(--boards)}
+.team{display:grid;justify-items:center;gap:10px;color:var(--steel);font-size:.8125rem;font-weight:600;white-space:nowrap}
+.sb .board{width:auto;fill:var(--clock)}
+.team .board{height:clamp(30px,3.6vw,40px);transition:opacity .2s steps(2,jump-none) .55s}
+.clk{display:grid}
+.clk .board{grid-area:1/1;height:clamp(48px,6vw,68px)}
+.clk .board:first-child{opacity:0}
+.clk .board:nth-child(3){opacity:0;fill:var(--clock-light)}
+.ready .sb:not(.drop) .clk .board:first-child{opacity:1}
+.ready .sb:not(.drop) .clk .board:nth-child(2){opacity:0}
+.ready .sb:not(.drop) .team .board{opacity:0;transition:none}
+.sb.drop .clk .board:nth-child(3){animation:horn .8s ease-out}
+@keyframes horn{0%,100%{opacity:0}15%{opacity:1}}
+/* Game day: the locker room door with your number on it swings open */
+.gday{display:grid;gap:20px;align-content:start}
+.door{position:relative;width:132px;aspect-ratio:150/230;perspective:520px}
+.door svg{position:absolute;inset:0;width:100%;height:100%}
+.leaf{transform-origin:10.67% 50%;transform:rotateY(42deg);transition:transform 1.1s cubic-bezier(.3,.7,.2,1) .35s}
+.ready .step:not(.lit) .leaf{transform:none;transition:none}
+@media (min-width:1100px){.door{width:150px}}
+/* Entrances: each figure arrives its own way, once */
+[data-enter]{transition:opacity .5s ease,transform .7s var(--glide)}
+[data-enter="drop"]{transition:opacity .3s ease,transform .65s cubic-bezier(.34,1.45,.64,1)}
+[data-enter="tick"]{transition:opacity .2s ease,transform .45s cubic-bezier(.34,1.7,.64,1)}
+[data-enter="slide-left"]{transition:none}
+[data-enter="slide-left"] .msg{transition:opacity .45s ease,transform .7s var(--glide)}
+[data-enter="slide-left"] .msg + .msg{transition-delay:.22s}
+.ready [data-enter="rise"]:not(.done){opacity:0;transform:translateY(32px);transition:none}
+.ready [data-enter="drop"]:not(.done){opacity:0;transform:translateY(-36px);transition:none}
+.ready [data-enter="tick"]:not(.done){opacity:0;transform:scale(.92);transition:none}
+.ready [data-enter="slide-right"]:not(.done){opacity:0;transform:translateX(48px);transition:none}
+.ready [data-enter="slide-left"]:not(.done) .msg{opacity:0;transform:translateX(-48px);transition:none}
+/* Section headings: the words land one after another */
+.hw{display:inline-block;transition:opacity .35s ease,transform .6s var(--glide);transition-delay:calc(var(--i) * 65ms)}
+.ready h2:not(.done) .hw{opacity:0;transform:translateY(.4em);transition:none}
+
+/* Lineup and alerts */
+.rows{display:grid;gap:clamp(56px,8vw,96px);margin-top:clamp(40px,6vw,72px)}
+.row{display:grid;gap:32px 56px;align-items:start}
+.row .side{display:grid;gap:24px;min-width:0}
+@media (min-width:1024px){
+  .row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+  .row.half{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .row.half .copy{align-self:center}
+  .row.half .fig{max-width:none}
+}
+.rows .fig{max-width:560px}
+.lineup{min-width:0}
+@media (max-width:1023px){.lineup{max-width:680px}}
+.rink{position:relative;aspect-ratio:1000/850;border-radius:clamp(20px,3vw,36px) clamp(20px,3vw,36px) 0 0;overflow:hidden;background:var(--boards)}
+.rink .ice{position:absolute;inset:0;width:100%;height:100%}
+.slot{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-22px);display:grid;justify-items:center;gap:2px}
+.disc{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:50%}
+.disc::before{content:"";position:absolute;inset:0;border:2px dashed var(--on-ice);border-radius:50%;opacity:0;transition:opacity .3s ease;transition-delay:calc(var(--d) * 90ms)}
+/* Player numbers are set in the jersey face */
+.jn{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;background:var(--rafters);color:var(--ice);font:400 1.3125rem/1 var(--font-jersey);text-box:trim-both cap alphabetic;transition:opacity .35s ease,transform .6s var(--glide);transition-delay:calc(var(--d) * 90ms + 100ms)}
+.nm{display:inline-grid;color:var(--rafters);font-size:.8125rem;font-weight:700;line-height:1.3}
+.nm>span{grid-area:1/1;transition:opacity .3s ease;transition-delay:calc(var(--d) * 90ms + 150ms)}
+.nm>span:first-child{opacity:0;color:var(--on-ice)}
+.tag{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);color:var(--on-ice);font-size:.8125rem;font-weight:700;white-space:nowrap}
+@media (max-width:599px){
+  .disc{width:32px;height:32px}
+  .jn{font-size:1rem}
+  .slot{transform:translate(-50%,-16px)}
+  .nm{font-size:.75rem}
+  .tag{font-size:.75rem}
+}
+.bench{display:grid;gap:14px 24px;padding:18px clamp(16px,2.4vw,24px) 20px;border-radius:0 0 clamp(20px,3vw,36px) clamp(20px,3vw,36px);background:var(--boards);border-top:6px solid var(--glass)}
+@media (min-width:600px){.bench{grid-template-columns:auto auto auto;justify-content:space-between}}
+.bl{display:block;margin-bottom:8px;color:var(--steel);font-size:.8125rem;font-weight:600}
+.bp{display:flex;flex-wrap:wrap;gap:8px 14px}
+.bslot{display:inline-flex;align-items:center;gap:8px}
+.bslot .disc{width:36px;height:36px}
+.bslot .jn{background:var(--glass);font-size:1.0625rem}
+.bslot .disc::before{border-color:var(--steel)}
+.bslot .nm{color:var(--ice);font-size:.875rem;font-weight:600}
+.bslot .nm>span:first-child{color:var(--steel)}
+.bslot small{color:var(--steel);font-size:.8125rem;font-weight:600}
+/* Slots fill from the In list: each disc slides onto its mark */
+.ready .lineup:not(.done) .jn{opacity:0;transform:translateX(-16px);transition:none}
+.ready .lineup:not(.done) .disc::before{opacity:1;transition:none}
+.ready .lineup:not(.done) .nm>span:first-child{opacity:1;transition:none}
+.ready .lineup:not(.done) .nm>span:last-child{opacity:0;transition:none}
+/* Goalie out: 31 drops off the crease, then the alert lands */
+.gstack{display:grid;gap:16px;align-content:start}
+.crease{position:relative;overflow:hidden;border-radius:clamp(16px,2.4vw,24px);background:var(--boards)}
+.crease svg{width:100%;height:auto}
+.crease .slot{--d:0}
+.crease .jn{opacity:0;transform:translateY(28px);transition:opacity .3s ease-in .25s,transform .45s cubic-bezier(.55,0,.8,.2) .25s}
+.crease .disc::before{opacity:1;transition:opacity .3s ease .6s}
+.crease .nm>span:first-child{opacity:1;transition:opacity .3s ease .6s}
+.crease .nm>span:last-child{opacity:0;transition:opacity .25s ease .3s}
+.ready .gstack:not(.done) .crease .jn{opacity:1;transform:none;transition:none}
+.ready .gstack:not(.done) .crease .disc::before,.ready .gstack:not(.done) .crease .nm>span:first-child{opacity:0;transition:none}
+.ready .gstack:not(.done) .crease .nm>span:last-child{opacity:1;transition:none}
+.thread .msg{transition:opacity .5s ease-out .9s,transform .55s var(--glide) .9s}
+.thread .msg + .msg{transition-delay:.15s}
+.ready .gstack:not(.done) .thread .msg:first-child,.ready [data-late]:not(.done){opacity:0;transform:translateY(20px);transition:none}
+.glide{transition:opacity .4s ease .35s,transform .65s var(--glide) .35s}
+.ready .jo:not(.done) .glide{opacity:0;transform:translateX(-28px);transition:none}
+
+/* Web */
+.appwrap{container-type:inline-size;margin-top:clamp(40px,6vw,72px)}
+.web-copy{display:grid;gap:12px}
+.web-copy p{color:var(--frost);max-width:52ch}
+.dash{display:grid;grid-template-columns:216px minmax(0,1fr);overflow:hidden;border:1px solid var(--glass);border-radius:16px;background:var(--rafters);font-size:.875rem;text-align:left}
+.dside{padding:14px 12px 20px;border-right:1px solid var(--glass)}
+.dside .lockup{gap:8px;padding:0 8px;min-height:40px;margin-bottom:8px}
+.dside .mk{width:24px;height:24px}
+.dside .word{font-size:1.375rem}
+.navl li{display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:8px;color:var(--frost);font-weight:600}
+.navl li.cur{background:var(--bench);color:var(--ice)}
+.navl li.cur .ic{color:var(--clock-light)}
+.navl li.grp{height:auto;margin:16px 12px 4px;padding:0;color:var(--steel);font-size:.75rem;letter-spacing:.06em;text-transform:uppercase}
+.navl li.rule{height:0;margin:12px 0;padding:0;border-top:1px solid var(--glass);border-radius:0}
+.ic{width:18px;height:18px;flex:none}
+.dmain{min-width:0;padding:0 24px 28px}
+.dbar{display:flex;align-items:center;gap:10px;height:56px;margin:0 -24px;padding:0 24px;border-bottom:1px solid var(--glass);color:var(--ice);font-weight:600}
+.dbar .logo{width:24px;height:24px}
+.dbar .ic{width:16px;height:16px;color:var(--steel)}
+.dbar .mob{display:none}
+.ptitle{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:24px 0 18px}
+.ptitle b{font:800 1.875rem/1 var(--display)}
+.pbtn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:8px;background:var(--ice);color:var(--rafters);font-weight:600}
+.pbtn .ic{width:16px;height:16px}
+.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:16px;margin-bottom:20px}
+.flabel{margin-bottom:6px;color:var(--ice);font-size:.8125rem;font-weight:600}
+.dsel{display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 12px;border:1px solid var(--glass-strong);border-radius:8px;background:var(--boards);color:var(--ice)}
+.dsel .ic{width:16px;height:16px;color:var(--steel)}
+.seg{display:flex;gap:4px;height:44px;padding:3px;border:1px solid var(--glass-strong);border-radius:8px}
+.seg span{display:flex;align-items:center;padding:0 12px;border-radius:5px;color:var(--frost);font-weight:600}
+.seg .on{background:var(--bench);color:var(--clock-light)}
+.gpanel{padding:16px 16px 4px;border:1px solid var(--glass);border-radius:12px;background:var(--boards)}
+.gpanel-h{margin-bottom:12px;color:var(--ice);font-size:1rem;font-weight:700}
+.gh,.gr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr) minmax(0,1.2fr);gap:12px;align-items:center}
+.gh{padding:8px 12px;border-radius:6px;background:var(--bench);color:var(--steel);font-size:.75rem;font-weight:600}
+.gr{position:relative;padding:12px;border-radius:8px;color:var(--frost);transition:background-color .12s ease}
+/* Rows answer the pointer as they do on the web; the next game carries the bar */
+.gr:hover{background:var(--bench)}
+.gr:hover .gw b{text-decoration:underline;text-underline-offset:3px}
+.gr.next .gw{border-left:3px solid var(--clock);padding-left:9px}
+.gr + .gr::before{content:"";position:absolute;left:0;right:0;top:0;border-top:1px solid var(--glass);transform-origin:0 50%}
+/* The page assembles panel by panel; rows rule in like a stat sheet */
+.dside{--p:0}.dbar{--p:1}.ptitle{--p:2}.filters{--p:3}.gpanel{--p:4}
+.gr:nth-child(4){--r:1}.gr:nth-child(5){--r:2}.gr:nth-child(6){--r:3}
+.dash :is(.dside,.dbar,.ptitle,.filters,.gpanel){transition:opacity .45s ease,transform .6s var(--glide);transition-delay:calc(var(--p) * 90ms)}
+.gr + .gr::before{transition:transform .55s var(--glide);transition-delay:calc(var(--r,0) * 120ms + 520ms)}
+.gr>*{transition:opacity .4s ease;transition-delay:calc(var(--r,0) * 120ms + 560ms)}
+.ready .dash:not(.done) :is(.dbar,.ptitle,.filters,.gpanel){opacity:0;transform:translateY(10px);transition:none}
+.ready .dash:not(.done) .dside{opacity:0;transform:translateX(-12px);transition:none}
+.ready .dash:not(.done) .gr + .gr::before{transform:scaleX(0);transition:none}
+.ready .dash:not(.done) .gr>*{opacity:0;transition:none}
+.gw b{display:block;color:var(--ice);font-weight:600}
+.gt{display:flex;align-items:center;gap:8px;color:var(--ice)}
+.gt svg{width:20px;height:20px;flex:none}
+.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.grk b{display:block;color:var(--ice);font-weight:600}
+.badge{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:6px;background:#2E343D;color:var(--frost);font-size:.75rem;font-weight:600}
+.gr.off .gw{text-decoration:line-through;text-decoration-color:var(--steel)}
+@container (max-width:900px){
+  .gh{display:none}
+  .gr{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"w w" "t o" "k k";gap:4px 12px;padding:14px 4px}
+  .gr .gw{grid-area:w}.gr .gt{grid-area:t}.gr .go{grid-area:o}.gr .grk{grid-area:k}
+  .gw b,.grk b{display:inline;font-weight:600}
+  .grk b{color:var(--frost);font-weight:400}
+  .grk span::before{content:" · "}
+}
+@container (max-width:700px){
+  .dash{grid-template-columns:1fr}
+  .dside{display:none}
+  .dbar .mob{display:contents}
+  .dmain{padding:0 16px 20px}
+  .dbar{margin:0 -16px;padding:0 16px}
+  .filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .filters>div:last-child{grid-column:1/-1}
+  .gpanel{padding:14px 12px 2px}
+}
+@container (max-width:420px){.seg{width:100%}.seg span{flex:1;justify-content:center}}
+
+/* Sharpening */
+.sharp{display:grid;gap:40px 56px;align-items:start}
+@media (min-width:1024px){.sharp{grid-template-columns:minmax(0,6fr) minmax(0,5fr)}}
+.sharp .copy{display:grid;gap:0}
+.sharp .lede + p{margin-top:16px}
+.skate{width:100%;max-width:440px;height:auto;margin-top:40px;overflow:visible}
+/* The label is scanned once, the edge is ground heel to toe, and it throws one burst of sparks */
+.skate .scan{opacity:0}
+.skate.done .scan{animation:sweep 1.1s var(--glide) .3s}
+@keyframes sweep{0%{opacity:0;transform:none}12%,80%{opacity:1}100%{opacity:0;transform:translateY(86px)}}
+.skate .edge{transform-box:fill-box;transform-origin:0 50%;transition:transform 1s cubic-bezier(.55,0,.35,1) 1.2s}
+.ready .skate:not(.done) .edge{transform:scaleX(0);transition:none}
+.grind{transform-box:view-box;transform-origin:266px -2043.25px;opacity:0}
+.skate.done .grind{animation:grind 1s cubic-bezier(.55,0,.35,1) 1.2s}
+@keyframes grind{0%{opacity:1;transform:rotate(7.35deg)}92%{opacity:1}100%{opacity:0;transform:none}}
+.sp{opacity:0;transform-box:fill-box;transform-origin:0 50%}
+.skate.done .sp{animation:spark .65s cubic-bezier(.15,.7,.35,1) both;animation-delay:calc(2.12s + var(--j,0) * 30ms)}
+@keyframes spark{0%{opacity:0;transform:none}8%{opacity:1;transform:scaleX(1.4)}70%{opacity:1}100%{opacity:0;transform:translateX(var(--l,40px)) scaleX(.3)}}
+
+/* Start */
+.steps{position:relative;display:grid;margin-top:clamp(40px,6vw,64px);border-top:1px solid var(--glass)}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);align-content:start;gap:4px 20px;padding:28px 0;border-bottom:1px solid var(--glass)}
+.steps .num{position:relative;grid-row:span 2;color:var(--clock);font:800 3rem/.8 var(--display);font-variant-numeric:tabular-nums}
+.steps .num::after{content:attr(data-n);position:absolute;left:0;top:0;color:var(--slate);opacity:0;transition:opacity .3s ease}
+.ready .steps li:not(.on) .num::after{opacity:1;transition:none}
+/* A puck is passed from step to step, and each number lights as it arrives */
+.track{position:relative}
+.puck{position:absolute;left:0;top:0;width:36px;height:17px;display:none;transition:transform .42s cubic-bezier(.15,.75,.3,1);pointer-events:none}
+.ready .puck{display:block}
+.puck.parked{transition:none}
+.steps h3{font-size:1.5rem}
+.steps p{color:var(--frost);max-width:40ch}
+@media (min-width:900px){
+  .steps{grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--glass)}
+  .steps li{grid-template-columns:1fr;gap:10px;padding:32px 28px 36px;border-bottom:0;border-left:1px solid var(--glass)}
+  .steps li:first-child{padding-left:0;border-left:0}
+  .steps .num{grid-row:auto;font-size:3.75rem;margin-bottom:10px}
+}
+.start-cta{margin-top:40px}
+/* The closing view from the bench: the lights strike over the sheet, and go down at the end */
+#start{padding-bottom:0}
+.benchview{display:block;width:100%;height:clamp(220px,26vw,380px);margin-top:clamp(56px,8vw,104px)}
+.bank-on{transition:opacity .12s steps(2,jump-none);transition-delay:calc(var(--b) * 380ms + 250ms)}
+.ready .benchview:not(.done) .bank-on{opacity:0;transition:none}
+.sheetlit{transition:opacity .7s steps(3,jump-none) 1.25s}
+.ready .benchview:not(.done) .sheetlit{opacity:0;transition:none}
+/* The plays: skaters, goalies, nets and the puck, drawn by the script */
+.goal-lamp{opacity:0}
+
+/* The Zamboni floods a section line: scuffed ahead of it, clean behind */
+.zam{display:none}
+@media (prefers-reduced-motion:no-preference){
+  @supports (animation-timeline:view()) and (animation-range:0% 100%){
+    .sec.zamd{border-top-color:transparent}
+    .zam{position:absolute;left:0;right:0;top:-49px;display:block;height:49px;overflow:clip;pointer-events:none;view-timeline:--z block}
+    .zam .scuff{position:absolute;left:0;bottom:0;width:100%;height:9px}
+    .zam .run{position:absolute;left:0;bottom:0;width:200%;height:48px;animation:flood linear both;animation-timeline:--z;animation-range:cover 0% cover 100%}
+    .zam .clean{position:absolute;left:0;right:118px;bottom:0;height:9px;background:var(--rafters);border-bottom:1px solid var(--glass)}
+    .zam .rig{position:absolute;right:0;bottom:0;width:128px;height:48px}
+  }
+}
+@keyframes flood{from{transform:translateX(-100%)}to{transform:translateX(calc(-50% + 140px))}}
+@media (max-width:599px){.zam .rig{width:96px;height:36px}.zam .clean{right:88px}}
+/* A pack of skaters crosses the Sharpening line, passing the puck */
+.crossing{position:absolute;left:0;right:0;top:-49px;height:49px;overflow:clip;pointer-events:none}
+.crossing svg{position:absolute;left:0;bottom:0;width:100%;height:49px}
+
+/* Section lines draw across as each section arrives */
+@media (prefers-reduced-motion:no-preference){
+  @supports (animation-timeline:view()) and (animation-range:0% 100%){
+    .sec:not(.zamd){border-top-color:transparent;view-timeline:--sec block}
+    .sec:not(.zamd)::before{content:"";position:absolute;left:0;right:0;top:-1px;height:1px;background:var(--glass);transform-origin:0 50%;animation:grow linear both;animation-timeline:--sec;animation-range:entry 0% entry 30%}
+  }
+}
+.sec{position:relative}
+main{overflow-x:clip}
+
+/* Footer */
+.foot{padding:40px 0 48px;border-top:1px solid var(--glass)}
+.foot .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 32px}
+.foot p{color:var(--frost);font-size:.875rem}
+.foot nav{display:flex;flex-wrap:wrap;gap:0 20px;margin-left:auto}
+.foot nav a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;color:var(--frost);font-size:.875rem;text-decoration:none;transition:color .15s ease}
+.foot nav a.edge-link::after{left:0;right:0;bottom:8px;height:2px}
+.foot nav a:hover,.copy a:hover{color:var(--ice)}
+@media (max-width:719px){.foot nav{margin-left:0}}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-property:color,background-color,border-color,opacity,display,overlay!important}}
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+<symbol id="sharpen-mark" viewBox="0 0 15 15"><path class="bar bar-1" d="M3.897 0.103A0.351 0.351 0 0 1 4.145 0L14.649 0A0.351 0.351 0 0 1 15 0.351L15 2.649A0.351 0.351 0 0 1 14.649 3L1.847 3A0.351 0.351 0 0 1 1.599 2.401Z" fill="currentColor"/><path class="bar bar-2" d="M0 4.351A0.351 0.351 0 0 1 0.351 4L3.855 4A0.351 0.351 0 0 1 4.103 4.103L6.401 6.401A0.351 0.351 0 0 1 6.153 7L0.351 7A0.351 0.351 0 0 1 0 6.649Z" fill="currentColor"/><path class="bar bar-3" d="M15 10.649A0.351 0.351 0 0 1 14.649 11L11.145 11A0.351 0.351 0 0 1 10.897 10.897L8.599 8.599A0.351 0.351 0 0 1 8.847 8L14.649 8A0.351 0.351 0 0 1 15 8.351Z" fill="currentColor"/><path class="bar bar-4" d="M11.103 14.897A0.351 0.351 0 0 1 10.855 15L0.351 15A0.351 0.351 0 0 1 0 14.649L0 12.351A0.351 0.351 0 0 1 0.351 12L13.153 12A0.351 0.351 0 0 1 13.401 12.599Z" fill="#169B88"/></symbol>
+<symbol id="bot" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#0F161C"/><use href="#sharpen-mark" x="16" y="16" width="32" height="32" color="#F2F5F4"/></symbol>
+<symbol id="logo-ice" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#2D5F80"/><path d="M14 16l11 9h14l11-9v25c0 10-8 17-18 17s-18-7-18-17z" fill="#DCE7EE"/><circle cx="25" cy="36" r="7" fill="#0F161C"/><circle cx="39" cy="36" r="7" fill="#0F161C"/><circle cx="25" cy="36" r="2.6" fill="#F3B642"/><circle cx="39" cy="36" r="2.6" fill="#F3B642"/><path d="M29 45h6l-3 6z" fill="#F3B642"/></symbol>
+<symbol id="logo-barn" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#7A4E2D"/><path d="M32 22c-6-8-20-6-20 8 0 12 10 22 20 26 10-4 20-14 20-26 0-14-14-16-20-8z" fill="#F2E6D6"/><circle cx="24" cy="33" r="4.5" fill="#0F161C"/><circle cx="40" cy="33" r="4.5" fill="#0F161C"/><path d="M30 40h4l-2 6z" fill="#C88A4A"/></symbol>
+<symbol id="rink-end" viewBox="0 0 560 140"><circle cx="96" cy="112" r="62" fill="none" stroke="#D9E1DF" stroke-width="3"/><circle cx="464" cy="112" r="62" fill="none" stroke="#D9E1DF" stroke-width="3"/><path d="M0 30H560" stroke="#CFD8D6" stroke-width="4"/><path d="M262 30V19a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v11" fill="#E4EAE8" stroke="#C3CDCB" stroke-width="3"/><path d="M252 30a28 28 0 0 0 56 0z" fill="#E2E9E8" stroke="#CFD8D6" stroke-width="3"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-overview" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></g></symbol>
+<symbol id="i-games" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2"/><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2"/><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3"/><path d="M4 22h16"/><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"/><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3"/></g></symbol>
+<symbol id="i-players" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 19a4 4 0 0 0-8 0"/><path d="M16 10h2"/><path d="M16 14h2"/><circle cx="9" cy="12" r="3"/><rect x="2" y="5" width="20" height="14" rx="2"/></g></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></g></symbol>
+<symbol id="i-teams" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-league" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></g></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></g></symbol>
+<symbol id="i-sessions" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></g></symbol>
+<symbol id="i-hollows" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.34 17.52a10 10 0 1 0-2.82 2.82"/><circle cx="19" cy="19" r="2"/><path d="m13.41 13.41 4.18 4.18"/><circle cx="12" cy="12" r="2"/></g></symbol>
+<symbol id="i-requests" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></g></symbol>
+<symbol id="i-labels" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></g></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></g></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M7 7h10v10M7 17 17 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="zamboni" viewBox="0 0 128 48"><rect x="0" y="44" width="22" height="3" fill="#8E9AA5"/><path d="M4 36a2 2 0 0 1 2-2h12v10H4z" fill="#46515C"/><path d="M14 40V27a3 3 0 0 1 3-3h45V6.5A2.5 2.5 0 0 1 64.5 4H104l16 16v17a3 3 0 0 1-3 3z" fill="#F2F5F4"/><path d="M104 4l16 16h-16z" fill="#C3CCD3"/><path d="M68 12h30M68 17h30" stroke="#C3CCD3" stroke-width="1.5"/><rect x="14" y="32" width="106" height="3" fill="#169B88"/><rect x="24" y="9" width="6" height="15" rx="2" fill="#2C353F"/><path d="M33 24v-7a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v7z" fill="#46515C"/><circle cx="40" cy="6" r="4.5" fill="#8E9AA5"/><path d="M35.5 5a4.5 4.5 0 0 1 9 0z" fill="#169B88"/><path d="M46 17l9 2" stroke="#46515C" stroke-width="3" stroke-linecap="round"/><path d="M54 13l3 11" stroke="#0F161C" stroke-width="2.5" stroke-linecap="round"/><circle cx="30" cy="40" r="7" fill="#0F161C"/><circle cx="30" cy="40" r="2.5" fill="#8E9AA5"/><circle cx="100" cy="40" r="7" fill="#0F161C"/><circle cx="100" cy="40" r="2.5" fill="#8E9AA5"/><rect x="117" y="25" width="3" height="4" fill="#7FD3C2"/></symbol>
+<pattern id="scuff" width="180" height="9" patternUnits="userSpaceOnUse"><rect y="8" width="180" height="1" fill="#2C353F"/><path d="M4 8.5l30-3M46 6.6l26 2M88 8.4l24-3.2M126 5.8l20 2.6M152 8.6l24-2.8" stroke="#46515C" stroke-width="1"/><path d="M18 6h4v2h-4zM64 5h2v3h-2zM104 6h5v2h-5zM139 4h2v2h-2zM166 6h3v2h-3zM36 7h2v1h-2z" fill="#8E9AA5"/></pattern>
+{{emoji}}
+</defs></svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="lockup" href="#top"><svg class="mk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><use href="#sharpen-mark" width="15" height="15"/></svg><span class="word">Sharpen</span></a>
+    <script>if (document.documentElement.dataset.motion === "on") for (const mk of document.querySelectorAll(".top .mk")) mk.replaceChildren(...[...document.querySelectorAll("#sharpen-mark .bar")].map((bar) => bar.cloneNode()));</script>
+    <nav class="nav" aria-label="Sections">
+      <a class="edge-link" href="#week">Game week</a>
+      <a class="edge-link" href="#lineup">Lineups</a>
+    </nav>
+    <a class="signin" href="/signin">Sign in</a>
+    <a class="add" href="{{install}}">Add to Discord</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" id="top" aria-labelledby="hero-h">
+  <div class="wrap">
+    <div>
+      <h1 id="hero-h">Stop chasing your team for answers</h1>
+      <script>if (document.documentElement.dataset.motion === "on") { const h = document.getElementById("hero-h"); h.replaceChildren(...h.textContent.split(" ").flatMap((word, i) => { const w = document.createElement("span"); w.className = "w"; w.style.setProperty("--i", i); w.textContent = word; return i ? [" ", w] : [w]; })); }</script>
+      <p class="lede">One card per game in your team's Discord. Everyone taps In, Maybe or Out, Sharpen nudges whoever hasn't, and you know who's dressing before 9:30, not in the parking lot.</p>
+      <div class="cta">
+        <a class="add" href="{{install}}">Add to Discord</a>
+        <p class="free">Free. Costs less than the tape on your stick.</p>
+      </div>
+    </div>
+
+    <div class="stage" data-step="4">
+      <div class="sheet">
+        <svg class="end" viewBox="0 0 560 140" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false"><use href="#rink-end"/></svg>
+        <svg class="end end-b" viewBox="0 0 560 140" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false"><use href="#rink-end"/></svg>
+        <i class="glint" aria-hidden="true"></i>
+        <figure class="dc">
+          <figcaption class="sr">The Who's in card for Ice Owls vs Northshore, Thursday, December 17, 2026 at 9:30 PM at Kirkland, Rink 2, locker room 3, dark jersey: In 12 with a full lineup, Goalie 31 Dee, Maybe 1, Out 3, No reply 4. Try answering as 21 You.</figcaption>
+          <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
+          <div class="dc-body">
+            <div class="msg">
+              <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+              <div class="mb">
+                <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+                <p aria-hidden="true"><span class="mention">@Ice Owls</span></p>
+                <div class="card hero-card">
+                  <div aria-hidden="true">
+                  <p class="title">Ice Owls vs Northshore</p>
+                  <p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 7 days</p>
+                  <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jersey</span></p>
+                  <hr class="sep">
+                  <p>{{e:answer_in}} <b>In <span class="n"><span class="roll r-in" style="--i0:0;--i1:1;--i2:2;--i3:3;--i4:4"><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span></span></span></b> · <span class="swap"><span data-s="0 1">{{e:warning}} Need 10 to play</span><span data-s="2 3">{{e:roster_short}} Short 1 Goalie</span><span data-s="4">{{e:roster_full}} Full lineup</span></span></p>
+                  <p>{{e:pos_c}} Center · {{n:19 Kim rank_c}} · {{n:9 Rae}}<span data-at="1"> · {{n:27 Lu}}</span><span class="you you-in"> · {{n:21 You}}</span></p>
+                  <p>{{e:pos_w}} Wing · {{n:7 Sam}} · {{n:88 Moe}} · {{n:12 Bo}}<span data-at="2"> · {{n:44 Tay}}</span><span data-at="3"> · {{n:14 Jo}}</span></p>
+                  <p>{{e:pos_d}} Defense · {{n:4 Nik rank_a}} · {{n:2 Ola}} · {{n:55 Gus}}</p>
+                  <p class="goalie">{{e:pos_g}} Goalie · {{n:31 Dee}}</p>
+                  <p>{{e:answer_maybe}} <b>Maybe <span class="n"><span class="roll r-maybe" style="--i0:0;--i1:0;--i2:0;--i3:0;--i4:0"><span>1</span><span>2</span></span></span></b> · {{n:6 Pip}}<span class="you you-maybe"> · {{n:21 You}}</span></p>
+                  <p>{{e:answer_out}} <b>Out <span class="n"><span class="roll r-out" style="--i0:0;--i1:0;--i2:0;--i3:0;--i4:0"><span>3</span><span>4</span></span></span></b> · {{e:answer_none}} <b>No reply <span class="n"><span class="roll r-none" style="--i0:0;--i1:1;--i2:2;--i3:3;--i4:4"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span></span></span></b></p>
+                  </div>
+                  <div class="btns" role="group" aria-label="Your answer"><button type="button" class="btn green" data-answer="in">{{e:answer_in}}In<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="btn" data-answer="maybe">{{e:answer_maybe}}Maybe<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="btn" data-answer="out">{{e:answer_out}}Out<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></button><span class="btn" aria-hidden="true">{{e:note}}Note</span></div>
+                  <div class="btns" aria-hidden="true"><span class="btn">{{e:positions}}Positions</span><span class="btn">{{e:game}}My games</span></div>
+                  <p class="sr" aria-live="polite" id="ans-live"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+        <div class="lights" aria-hidden="true"><i style="--r:0"></i><i style="--r:1"></i><i style="--r:2"></i></div>
+      </div>
+    </div>
+    <script>if (document.documentElement.dataset.motion === "on") document.querySelector(".stage").dataset.step = "0";</script>
+  </div>
+</section>
+
+<section class="sec" id="week" aria-labelledby="week-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="week-h">Run your hockey team from the Discord it already uses</h2>
+      <p class="lede">Nobody downloads an app or makes an account. Your Discord is already the room; Sharpen fills in the whiteboard.</p>
+    </div>
+
+    <ol class="week">
+      <li class="step">
+        <time class="at" datetime="2026-12-10T21:30"><span class="day"><span>Thu, Dec 10</span></span><span class="t"><span class="tn">9:30</span><span class="pm">PM</span></span></time>
+        <div class="copy">
+          <h3>The card goes up</h3>
+          <p>A week before puck drop, the card posts in your game channel and pings the team role once. Answers land on it in place, so nobody scrolls back to count heads.</p>
+          <p>Teammate who isn't on Discord? A Captain or Alternate answers for them in Manage game.</p>
+        </div>
+        <figure class="fig" data-once data-enter="rise" role="img" aria-label="The Who's in card just posted in #ice-owls: Ice Owls vs Northshore, game Thursday, December 17, 2026 at 9:30 PM, in 7 days, at Kirkland, Rink 2, locker room 3, dark jersey. No answers yet. Buttons: In, Maybe, Out, Note, Positions, My games.">
+          <div class="dc">
+            <div class="dc-head"><span class="hash">#</span>ice-owls</div>
+            <div class="dc-body">
+              <div class="msg">
+                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
+                <div class="mb">
+                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+                  <p><span class="mention">@Ice Owls</span></p>
+                  <div class="card">
+                    <p class="title">Ice Owls vs Northshore</p>
+                    <p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 7 days</p>
+                    <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jersey</span></p>
+                    <hr class="sep">
+                    <p>No answers yet</p>
+                    <div class="btns"><span class="btn green">{{e:answer_in}}In</span><span class="btn">{{e:answer_maybe}}Maybe</span><span class="btn">{{e:answer_out}}Out</span><span class="btn">{{e:note}}Note</span></div>
+                    <div class="btns"><span class="btn">{{e:positions}}Positions</span><span class="btn">{{e:game}}My games</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </li>
+
+      <li class="step">
+        <time class="at" datetime="2026-12-15T21:30"><span class="day"><span>Tue, Dec 15</span></span><span class="t"><span class="tn">9:30</span><span class="pm">PM</span></span></time>
+        <div class="copy">
+          <h3>Nudges by DM</h3>
+          <p>Two days out, everyone who hasn't answered, and every Maybe still dangling, gets a DM with the same buttons, unless they turned reminders down. A Captain can send it sooner from Manage game.</p>
+        </div>
+        <figure class="fig arrive" data-once role="img" aria-label="A direct message from Sharpen to Pip: Ice Owls vs Northshore. You said Maybe. Game Thursday, December 17, 2026 at 9:30 PM, in 2 days, at Kirkland, Rink 2, locker room 3, dark jersey, with In, Maybe, Out, Note, My games and Reminders buttons.">
+          <div class="dc">
+            <div class="dc-head"><svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
+            <div class="dc-body">
+              <p class="divider unread">December 15, 2026<span class="newp">New</span></p>
+              <div class="msg">
+                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
+                <div class="mb">
+                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/15/2026 9:30 PM</span></p>
+                  <div class="card">
+                    <p class="title">Ice Owls vs Northshore</p>
+                    <p>{{e:answer_maybe}} You said Maybe</p>
+                    <p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 2 days</p>
+                    <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jersey</span></p>
+                    <div class="btns"><span class="btn">{{e:answer_in}}In</span><span class="btn blurple">{{e:answer_maybe}}Maybe</span><span class="btn">{{e:answer_out}}Out</span><span class="btn">{{e:note}}Note</span></div>
+                    <div class="btns"><span class="btn">{{e:game}}My games</span><span class="btn">{{e:reminder}}Reminders</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </li>
+
+      <li class="step">
+        <time class="at" datetime="2026-12-15T22:00"><span class="day"><span>Tue, Dec 15</span></span><span class="t"><span class="tn">10:00</span><span class="pm">PM</span></span></time>
+        <div class="copy">
+          <h3>Quiet hours</h3>
+          <p>From 10 PM to 8 AM, DMs wait in the sin bin, or go out before it opens. Every player also picks how much they hear, and each choice says what it sends.</p>
+        </div>
+        <div class="fig stack">
+          <figure class="dc held" data-once role="img" aria-label="A direct message from Sharpen held through quiet hours and delivered at 8:00 AM on December 16, 2026: Ice Owls vs Northshore. You haven't answered. Game Thursday, December 17, 2026 at 9:30 PM, in 2 days, at Kirkland, Rink 2, locker room 3, dark jersey, with In, Maybe, Out, Note, My games and Reminders buttons.">
+            <div class="dc-head"><svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
+            <div class="dc-body">
+              <p class="divider"><span class="dt"><span>December 15, 2026</span><span>December 16, 2026</span></span></p>
+              <div class="msg">
+                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
+                <div class="mb">
+                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/16/2026 8:00 AM</span></p>
+                  <div class="card">
+                    <p class="title">Ice Owls vs Northshore</p>
+                    <p>{{e:answer_none}} You haven't answered</p>
+                    <p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 2 days</p>
+                    <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jersey</span></p>
+                    <div class="btns"><span class="btn">{{e:answer_in}}In</span><span class="btn">{{e:answer_maybe}}Maybe</span><span class="btn">{{e:answer_out}}Out</span><span class="btn">{{e:note}}Note</span></div>
+                    <div class="btns"><span class="btn">{{e:game}}My games</span><span class="btn">{{e:reminder}}Reminders</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <i class="night" aria-hidden="true"></i>
+          </figure>
+          <figure class="modal" role="img" aria-label="The Reminders form in Discord. Game reminders: All sends Who's in, reminders, game day, offers and changes. Game day sends game day, offers and changes. Essentials sends changes and cancellations.">
+            <div class="mh"><p class="mt">Reminders</p><svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg></div>
+            <div class="mbd">
+              <div>
+                <p class="fl">Game reminders</p>
+                <div class="sel open"><span>{{e:reminder}}All</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-up"/></svg></div>
+                <div class="menu">
+                  <p class="opt on">{{e:reminder}}<b>All</b><span>Who's in, reminders, game day, offers, changes</span></p>
+                  <p class="opt">{{e:game_day}}<b>Game day</b><span>Game day, offers, changes</span></p>
+                  <p class="opt"><i></i><b>Essentials</b><span>Changes and cancellations</span></p>
+                </div>
+              </div>
+            </div>
+            <div class="mf"><span class="fb">Cancel</span><span class="fb submit">Submit</span></div>
+          </figure>
+        </div>
+      </li>
+
+      <li class="step">
+        <time class="at" datetime="2026-12-17T12:00"><span class="day"><span>Thu, Dec 17</span></span><span class="t"><span class="tn">12:00</span><span class="pm">PM</span></span></time>
+        <div class="copy gday">
+          <h3>Game day</h3>
+          <p>At noon, everyone who's In gets the rink, the locker room, which jersey to bring and, once your Captains publish it, their spot in the Lineup. Running late or can't make it is one tap away.</p>
+          <div class="door" role="img" aria-label="The door to locker room 3, open">
+            <svg viewBox="0 0 150 230" aria-hidden="true" focusable="false">
+              <rect x="14" y="14" width="122" height="216" fill="#DCE3E5"/>
+              <rect x="14" y="192" width="122" height="38" fill="#8E9AA5"/>
+              <rect x="14" y="146" width="122" height="12" fill="#46515C"/>
+              <path d="M24 158h7v34h-7zM119 158h7v34h-7z" fill="#46515C"/>
+              <path d="M95 34h6v8h-6zM113 34h6v8h-6z" fill="#46515C"/>
+              <path d="M92 42h30l14 20-9 6-5-6v56H92V62l-5 6-9-6z" fill="#1F262E"/>
+              <path d="M99 42h16l-8 9z" fill="#DCE3E5"/>
+              <path d="M92 98h30v7H92zM78 62l9 6 1.6-2.4-9-6zM136 62l-9 6-1.6-2.4 9-6z" fill="#169B88"/>
+              <path d="M0 0H150V230H0ZM14 14V230H136V14Z" fill="#2C353F" fill-rule="evenodd"/>
+            </svg>
+            <svg class="leaf" viewBox="0 0 150 230" aria-hidden="true" focusable="false">
+              <rect x="16" y="16" width="118" height="214" fill="#46515C"/>
+              <rect x="16" y="16" width="5" height="214" fill="#3A444F"/>
+              <rect x="34" y="34" width="28" height="56" fill="#0F161C"/>
+              <path d="M34 48h28M34 62h28M34 76h28M41 34v56M48 34v56M55 34v56" stroke="#2C353F" stroke-width="1"/>
+              <rect x="74" y="30" width="48" height="64" rx="4" fill="#169B88"/>
+              <text x="98" y="83" text-anchor="middle" font-family="Big Shoulders, Arial Narrow, sans-serif" font-weight="800" font-size="60" fill="#0F161C">3</text>
+              <rect x="108" y="122" width="18" height="5" rx="2.5" fill="#C3CCD3"/>
+              <rect x="118" y="116" width="6" height="16" rx="3" fill="#8E9AA5"/>
+              <rect x="16" y="200" width="118" height="30" fill="#8E9AA5"/>
+              <path d="M16 207h118M16 214h118M16 221h118" stroke="#7A8691" stroke-width="1"/>
+            </svg>
+          </div>
+        </div>
+        <figure class="fig" data-once data-enter="drop" role="img" aria-label="A game-day direct message to Sam: Ice Owls vs Northshore, game today 9:30 PM, in 9 hours, Kirkland, Rink 2, locker room 3, dark jersey. You're on Line 1, Wing. Buttons: Running late, Can't make it, Reminders, Game card.">
+          <div class="dc">
+            <div class="dc-head"><svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
+            <div class="dc-body">
+              <p class="divider">December 17, 2026</p>
+              <div class="msg">
+                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
+                <div class="mb">
+                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 12:00 PM</span></p>
+                  <div class="card">
+                    <p class="title">Ice Owls vs Northshore</p>
+                    <p>{{e:game_day}} Game today 9:30 PM · in 9 hours</p>
+                    <p><span class="nw">{{e:rink}} Kirkland · Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · <span class="nw">{{e:jersey_dark}} Dark jersey</span></p>
+                    <p>{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing</p>
+                    <div class="btns"><span class="btn">{{e:answer_late}}Running late</span><span class="btn">{{e:answer_out}}Can't make it</span></div>
+                    <div class="btns"><span class="btn">{{e:reminder}}Reminders</span></div>
+                    <div class="btns"><span class="btn">{{e:servers}}Game card<svg class="ic" viewBox="0 0 24 24"><use href="#i-link"/></svg></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </li>
+
+      <li class="step">
+        <time class="at" datetime="2026-12-17T21:30"><span class="day"><span>Thu, Dec 17</span></span><span class="t"><span class="tn">9:30</span><span class="pm">PM</span></span></time>
+        <div class="copy">
+          <h3>Puck drop</h3>
+          <p>Captains can publish the Lineup on a timer, so it's out before anyone laces up. The only thing left to chase is the puck.</p>
+        </div>
+        <figure class="fig" role="img" aria-label="The rink scoreboard at puck drop for Ice Owls vs Northshore: 9:30, 0 to 0.">
+          <div class="sb">
+            <span class="team">Ice Owls{{board:0}}</span>
+            <span class="clk">{{board:9:29}}{{board:9:30}}{{board:9:30}}</span>
+            <span class="team">Northshore{{board:0}}</span>
+          </div>
+        </figure>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="sec zamd" id="lineup" aria-labelledby="lineup-h">
+  <div class="zam" aria-hidden="true">
+    <svg class="scuff" focusable="false"><rect width="100%" height="9" fill="url(#scuff)"/></svg>
+    <div class="run"><i class="clean"></i><svg class="rig" viewBox="0 0 128 48" focusable="false"><use href="#zamboni" width="128" height="48"/></svg></div>
+  </div>
+  <div class="wrap">
+    <div class="head">
+      <h2 id="lineup-h">Hockey team management, down to the goalie</h2>
+      <p class="lede">Players set their positions once. Sharpen builds the Lineup from whoever's In and tells your Captains when it breaks.</p>
+    </div>
+
+    <div class="rows">
+      <div class="row">
+        <figure class="lineup" data-once role="img" aria-label="The Lineup for Ice Owls vs Northshore. On the ice: Goalie 31 Dee; D pair 1, 4 Nik and 2 Ola; Line 1, 7 Sam, 19 Kim and 88 Moe. On the bench: Line 2, 12 Bo, 9 Rae and 44 Tay; D pair 2, 55 Gus and 27 Lu on his 2nd choice; Spare 14 Jo.">
+          <div class="rink">
+            <svg class="ice" viewBox="0 0 1000 850" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <path d="M1000 0H280A280 280 0 0 0 0 280v290a280 280 0 0 0 280 280h720z" fill="#DCE3E5"/>
+              <circle cx="310" cy="205" r="150" fill="none" stroke="#C5CFD2" stroke-width="5"/>
+              <circle cx="310" cy="645" r="150" fill="none" stroke="#C5CFD2" stroke-width="5"/>
+              <circle cx="310" cy="205" r="10" fill="#BAC5C9"/><circle cx="310" cy="645" r="10" fill="#BAC5C9"/>
+              <circle cx="810" cy="205" r="10" fill="#BAC5C9"/><circle cx="810" cy="645" r="10" fill="#BAC5C9"/>
+              <path d="M110 57.5v735" stroke="#BAC5C9" stroke-width="6"/>
+              <path d="M110 365a60 60 0 0 1 0 120z" fill="#CDD7DA" stroke="#BAC5C9" stroke-width="4"/>
+              <path d="M110 395H82a12 12 0 0 0-12 12v36a12 12 0 0 0 12 12h28" fill="#D0D9DC" stroke="#AEBAC0" stroke-width="5"/>
+              <rect x="742" y="0" width="16" height="850" fill="#C2CFD8"/>
+              <rect x="992" y="0" width="8" height="850" fill="#C5CFD2"/>
+              <circle cx="1000" cy="425" r="150" fill="none" stroke="#C5CFD2" stroke-width="5"/>
+            </svg>
+            <span class="tag" style="--x:15%;--y:11%">Goalie</span>
+            <span class="tag" style="--x:41%;--y:11%">D pair 1</span>
+            <span class="tag" style="--x:66%;--y:11%">Line 1</span>
+            <span class="slot" style="--x:15%;--y:50%;--d:0"><span class="disc"><b class="jn">31</b></span><span class="nm"><span>Open</span><span>Dee</span></span></span>
+            <span class="slot" style="--x:41%;--y:29%;--d:1"><span class="disc"><b class="jn">4</b></span><span class="nm"><span>Open</span><span>Nik</span></span></span>
+            <span class="slot" style="--x:41%;--y:71%;--d:2"><span class="disc"><b class="jn">2</b></span><span class="nm"><span>Open</span><span>Ola</span></span></span>
+            <span class="slot" style="--x:68%;--y:24%;--d:3"><span class="disc"><b class="jn">7</b></span><span class="nm"><span>Open</span><span>Sam</span></span></span>
+            <span class="slot" style="--x:64%;--y:50%;--d:4"><span class="disc"><b class="jn">19</b></span><span class="nm"><span>Open</span><span>Kim</span></span></span>
+            <span class="slot" style="--x:68%;--y:76%;--d:5"><span class="disc"><b class="jn">88</b></span><span class="nm"><span>Open</span><span>Moe</span></span></span>
+          </div>
+          <div class="bench">
+            <div><span class="bl">Line 2</span><span class="bp">
+              <span class="bslot" style="--d:6"><span class="disc"><b class="jn">12</b></span><span class="nm"><span>Open</span><span>Bo</span></span></span>
+              <span class="bslot" style="--d:7"><span class="disc"><b class="jn">9</b></span><span class="nm"><span>Open</span><span>Rae</span></span></span>
+              <span class="bslot" style="--d:8"><span class="disc"><b class="jn">44</b></span><span class="nm"><span>Open</span><span>Tay</span></span></span>
+            </span></div>
+            <div><span class="bl">D pair 2</span><span class="bp">
+              <span class="bslot" style="--d:9"><span class="disc"><b class="jn">55</b></span><span class="nm"><span>Open</span><span>Gus</span></span></span>
+              <span class="bslot" style="--d:10"><span class="disc"><b class="jn">27</b></span><span class="nm"><span>Open</span><span>Lu <small>2nd choice</small></span></span></span>
+            </span></div>
+            <div><span class="bl">Spare</span><span class="bp">
+              <span class="bslot" style="--d:11"><span class="disc"><b class="jn">14</b></span><span class="nm"><span>Open</span><span>Jo</span></span></span>
+            </span></div>
+          </div>
+        </figure>
+
+        <div class="side">
+          <div class="copy">
+            <h3>The Lineup</h3>
+            <p>Lu ranked Center 1st and Defense 2nd. Kim and Rae already had center, so the Lineup put him on D pair 2. Captains can move anyone before they publish.</p>
+            <p>Goalies just pick Goalie, and the crease is theirs. Skaters rank Center, Wing and Defense, so nobody gets thrown in net.</p>
+          </div>
+          <figure class="fig pos" data-once data-enter="tick">
+            <figcaption class="sr">Lu's Positions in a direct message from Sharpen: Center 1st, Defense 2nd, Wing 3rd. Try Skater or Goalie.</figcaption>
+            <div class="dc">
+              <div class="dc-head" aria-hidden="true"><svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
+              <div class="dc-body">
+                <div class="msg">
+                  <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+                  <div class="mb">
+                    <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:44 PM</span></p>
+                    <div class="states" data-pos>
+                      <div class="card on" data-state="ask">
+                        <p class="title" aria-hidden="true">Positions</p>
+                        <p class="pline" aria-hidden="true">{{e:pos_c}} Center 1st · {{e:pos_d_alt}} Defense 2nd · {{e:pos_w_alt}} Wing 3rd</p>
+                        <div class="btns kinds" role="group" aria-label="Play as"><button type="button" class="btn blurple" data-kind="skater" aria-pressed="true">{{e:pos_s}}Skater</button><button type="button" class="btn" data-kind="goalie" aria-pressed="false">{{e:pos_g}}Goalie</button></div>
+                        <div class="btns" aria-hidden="true"><span class="btn">{{e:sharpen}}Open Sharpen<svg class="ic" viewBox="0 0 24 24"><use href="#i-link"/></svg></span></div>
+                      </div>
+                      <div class="card" data-state="saved">
+                        <p class="title" aria-hidden="true">Positions saved</p>
+                        <p class="pline" aria-hidden="true"></p>
+                        <div class="btns"><button type="button" class="btn" data-open>{{e:positions}}Positions</button></div>
+                        <div class="btns" aria-hidden="true"><span class="btn">{{e:sharpen}}Open Sharpen<svg class="ic" viewBox="0 0 24 24"><use href="#i-link"/></svg></span></div>
+                      </div>
+                      <div class="card err" data-state="err">
+                        <p class="title" aria-hidden="true">{{e:denied}} <span class="emsg">Use each rank once</span></p>
+                        <div class="btns"><button type="button" class="btn" data-reopen>{{e:positions}}Positions</button></div>
+                      </div>
+                    </div>
+                    <p class="sr" aria-live="polite" data-live></p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </figure>
+          <dialog class="modal dlg" id="skater" aria-labelledby="skater-h">
+            <form method="dialog">
+              <div class="mh"><h1 class="mt" id="skater-h">Skater</h1><button class="x" value="cancel" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+              <div class="mbd">
+                <div><label class="fl" for="rank-c">Center</label><div class="sel"><span class="face">1st</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg><select id="rank-c" data-p="c" autofocus><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="no">No</option></select></div></div>
+                <div><label class="fl" for="rank-w">Wing</label><div class="sel"><span class="face">3rd</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg><select id="rank-w" data-p="w"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="no">No</option></select></div></div>
+                <div><label class="fl" for="rank-d">Defense</label><div class="sel"><span class="face">2nd</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg><select id="rank-d" data-p="d"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="no">No</option></select></div></div>
+              </div>
+              <div class="mf"><button class="fb" value="cancel">Cancel</button><button class="fb submit" value="submit">Submit</button></div>
+            </form>
+          </dialog>
+        </div>
+      </div>
+
+      <div class="row half">
+        <div class="side">
+          <div class="copy">
+            <h3>Goalie out</h3>
+            <p>If your last goalie drops out in the final 72 hours, your Captains hear it in their private thread, not from an empty net at warmups.</p>
+            <p>Goalies, that's one tap on Can't make it. No twelve texts, no explaining.</p>
+            <h3>Late outs and spares</h3>
+            <p>Someone drops after the Lineup is out? The alert names the spare and the slot. One tap moves them in, and they get a DM with their new line. Spares, keep your gloves warm.</p>
+          </div>
+          <figure class="fig jo" data-once role="img" aria-label="A direct message to Jo: Lineup changed for Ice Owls vs Northshore. You're now on Line 1, Wing. The line: wing 7 Sam, center 19 Kim, wing 14 Jo. Game today 9:30 PM. Buttons: Can't make it, Game card.">
+            <div class="dc">
+              <div class="dc-body">
+                <div class="msg">
+                  <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
+                  <div class="mb">
+                    <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 7:41 PM</span></p>
+                    <div class="card">
+                      <p class="title">{{e:lineup_published}} Lineup changed</p>
+                      <p>Ice Owls vs Northshore</p>
+                      <p>{{e:line_1}} You're now on Line 1 · {{e:pos_w}} Wing</p>
+                      <p>{{e:pos_w}} {{n:7 Sam}}</p>
+                      <p>{{e:pos_c}} {{n:19 Kim rank_c}}</p>
+                      <p class="glide">{{e:pos_w}} {{n:14 Jo}}</p>
+                      <p>{{e:game_day}} Game today 9:30 PM</p>
+                      <div class="btns"><span class="btn">{{e:answer_out}}Can't make it</span></div>
+                      <div class="btns"><span class="btn">{{e:servers}}Game card<svg class="ic" viewBox="0 0 24 24"><use href="#i-link"/></svg></span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </figure>
+        </div>
+
+        <div class="fig gstack">
+        <figure class="crease" role="img" aria-label="The Lineup's goalie slot: 31 Dee drops out and the crease is open.">
+          <svg viewBox="0 0 560 168" aria-hidden="true" focusable="false">
+            <path d="M560 0H60A60 60 0 0 0 0 60v48a60 60 0 0 0 60 60h500z" fill="#DCE3E5"/>
+            <circle cx="300" cy="0" r="62" fill="none" stroke="#C5CFD2" stroke-width="3"/>
+            <circle cx="300" cy="168" r="62" fill="none" stroke="#C5CFD2" stroke-width="3"/>
+            <circle cx="300" cy="22" r="5" fill="#BAC5C9"/><circle cx="300" cy="146" r="5" fill="#BAC5C9"/>
+            <path d="M70 2v164" stroke="#BAC5C9" stroke-width="4"/>
+            <path d="M70 30a54 54 0 0 1 0 108z" fill="#CDD7DA" stroke="#BAC5C9" stroke-width="3"/>
+            <path d="M70 66H52a10 10 0 0 0-10 10v16a10 10 0 0 0 10 10h18" fill="#D0D9DC" stroke="#AEBAC0" stroke-width="3"/>
+            <rect x="466" y="0" width="10" height="168" fill="#C2CFD8"/>
+          </svg>
+          <span class="tag" style="--x:17.5%;--y:10%">Goalie</span>
+          <span class="slot" style="--x:17.5%;--y:46%"><span class="disc"><b class="jn">31</b></span><span class="nm"><span>Open</span><span>Dee</span></span></span>
+        </figure>
+        <figure class="thread" role="img" aria-label="The private Ice Owls C/A thread. 7:12 PM, to Kim and Nik: Goalie out, vs Northshore, 31 Dee dropped out, with a Manage game button. 7:40 PM: Late out, vs Northshore, 88 Moe dropped out; Spare 14 Jo moves to Line 1 wing with 7 Sam and 19 Kim, with Move Jo in and Manage game buttons.">
+          <div class="dc">
+            <div class="dc-head"><span class="crumb">ice-owls</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-right"/></svg>Ice Owls C/A</div>
+            <div class="dc-body">
+              <div class="msg">
+                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
+                <div class="mb">
+                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 7:12 PM</span></p>
+                  <p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p>
+                  <div class="card amber">
+                    <p class="title">{{e:warning}} Goalie out · vs Northshore</p>
+                    <p>{{e:goalie_start}} {{n:31 Dee}} dropped out · 7:12 PM</p>
+                    <div class="btns"><span class="btn">{{e:game_manage}}Manage game</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="msg" data-late>
+                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
+                <div class="mb">
+                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 7:40 PM</span></p>
+                  <p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p>
+                  <div class="card amber">
+                    <p class="title">{{e:warning}} Late out · vs Northshore</p>
+                    <p>{{e:answer_out}} {{n:88 Moe}}</p>
+                    <p>Dropped out · 7:40 PM</p>
+                    <p>{{e:roster_spare}} Spare {{n:14 Jo}}</p>
+                    <p>Moves to {{e:line_1}} Line 1 wing</p>
+                    <p>with {{n:7 Sam}}</p>
+                    <p>and {{n:19 Kim rank_c}}</p>
+                    <div class="btns"><span class="btn blurple">{{e:line_1}}Move Jo in</span><span class="btn">{{e:game_manage}}Manage game</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+        </div>
+      </div>
+
+      <div class="row half">
+        <figure class="fig" data-once data-enter="slide-left" role="img" aria-label="Two direct messages from Sharpen. Ice Owls vs Wolves: moved to Tuesday, December 22, 2026 at 10:15 PM, was December 21, 2026 at 9:00 PM, at Kirkland, Rink 1, locker room 1, with Still in and Out buttons. Barn Owls vs Lakers: cancelled, December 29, 2026 at 8:45 PM, Snoqualmie, Rink 1, locker room 5, with a My games button.">
+          <div class="dc">
+            <div class="dc-head"><svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>Sharpen</div>
+            <div class="dc-body">
+              <p class="divider">December 18, 2026</p>
+              <div class="msg">
+                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
+                <div class="mb">
+                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/18/2026 10:02 AM</span></p>
+                  <div class="card amber">
+                    <p class="title">Ice Owls vs Wolves</p>
+                    <p>{{e:game_moved}} Moved to Tuesday, December 22, 2026 at 10:15 PM</p>
+                    <p>Was December 21, 2026 at 9:00 PM</p>
+                    <p><span class="nw">{{e:rink}} Kirkland · Rink 1</span> · <span class="nw">{{e:locker}} Locker room 1</span></p>
+                    <div class="btns"><span class="btn">{{e:answer_in}}Still in</span><span class="btn">{{e:answer_out}}Out</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="msg">
+                <svg class="av" viewBox="0 0 64 64"><use href="#bot" width="64" height="64"/></svg>
+                <div class="mb">
+                  <p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/18/2026 4:15 PM</span></p>
+                  <div class="card grey">
+                    <p class="title">Barn Owls vs Lakers</p>
+                    <p>{{e:game_cancelled}} Cancelled · December 29, 2026 at 8:45 PM</p>
+                    <p><span class="nw">{{e:rink}} Snoqualmie · Rink 1</span> · <span class="nw">{{e:locker}} Locker room 5</span></p>
+                    <div class="btns"><span class="btn">{{e:game}}My games</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+        <div class="copy">
+          <h3>Moved and cancelled games</h3>
+          <p>When a game moves, the card updates itself, everyone who's In or Maybe gets a DM, and a new date asks them again. When it's cancelled, they hear that too. Nobody drives to an empty barn.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="web" aria-labelledby="web-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="web-h">Your season on the web</h2>
+      <div class="web-copy">
+        <p>Sign in with Discord to add games, start a season, import positions and match the league roster to the people in your server. Your teammates never have to.</p>
+        <p>Running more than one team? Every team in the server shows up on one Games page, and if your teams live in different servers, you switch between them at the top.</p>
+      </div>
+    </div>
+    <div class="appwrap">
+      <figure class="dash" data-once role="img" aria-label="The Games page on the web for the Owls Hockey server: all teams, Fall 2026, upcoming. December 2026, 4 games: Thursday, December 17 at 9:30 PM, Ice Owls vs Northshore, Kirkland, Rink 2, locker room 3; Saturday, December 19 at 7:15 PM, Barn Owls at Fog Hawks, Renton, Rink 1, locker room 2; Tuesday, December 22 at 10:15 PM, Ice Owls vs Wolves, Kirkland, Rink 1, locker room 1; Tuesday, December 29 at 8:45 PM, Barn Owls vs Lakers, Snoqualmie, Rink 1, locker room 5, cancelled.">
+        <div class="dside">
+          <span class="lockup"><svg class="mk" viewBox="0 0 15 15"><use href="#sharpen-mark" width="15" height="15"/></svg><span class="word">Sharpen</span></span>
+          <ul class="navl">
+            <li class="grp">Team management</li>
+            <li class="cur"><svg class="ic" viewBox="0 0 24 24"><use href="#i-games"/></svg>Games</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-players"/></svg>Players</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-people"/></svg>People</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-teams"/></svg>Teams</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-league"/></svg>League</li>
+            <li class="grp">Sharpening</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-overview"/></svg>Overview</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-scan"/></svg>Scan</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-sessions"/></svg>Sessions</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-hollows"/></svg>Hollows</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-requests"/></svg>Requests</li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-labels"/></svg>Labels</li>
+            <li class="rule"></li>
+            <li><svg class="ic" viewBox="0 0 24 24"><use href="#i-settings"/></svg>Settings</li>
+          </ul>
+        </div>
+        <div class="dmain">
+          <div class="dbar">
+            <span class="mob"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px;color:var(--frost)"><use href="#i-menu"/></svg></span>
+            <svg class="logo" viewBox="0 0 64 64"><use href="#logo-ice" width="64" height="64"/></svg>Owls Hockey<svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg>
+          </div>
+          <div class="ptitle"><b>Games</b><span class="pbtn"><svg class="ic" viewBox="0 0 24 24"><use href="#i-plus"/></svg>Add game</span></div>
+          <div class="filters">
+            <div><p class="flabel">Team</p><div class="dsel"><span>All teams</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
+            <div><p class="flabel">Season</p><div class="dsel"><span>Fall 2026</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
+            <div><p class="flabel">Show</p><div class="seg"><span class="on">Upcoming</span><span>Past</span></div></div>
+          </div>
+          <div class="gpanel">
+            <p class="gpanel-h">December 2026 · 4 games</p>
+            <div class="gh"><span>When</span><span>Team</span><span>Opponent</span><span>Rink</span></div>
+            <div class="gr next"><span class="gw"><b>Thu Dec 17</b> 9:30 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-ice" width="64" height="64"/></svg>Ice Owls</span><span class="go">vs Northshore</span><span class="grk"><b>Kirkland · Rink 2</b><span>Locker room 3</span></span></div>
+            <div class="gr"><span class="gw"><b>Sat Dec 19</b> 7:15 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-barn" width="64" height="64"/></svg>Barn Owls</span><span class="go">@ Fog Hawks</span><span class="grk"><b>Renton · Rink 1</b><span>Locker room 2</span></span></div>
+            <div class="gr"><span class="gw"><b>Tue Dec 22</b> 10:15 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-ice" width="64" height="64"/></svg>Ice Owls</span><span class="go">vs Wolves</span><span class="grk"><b>Kirkland · Rink 1</b><span>Locker room 1</span></span></div>
+            <div class="gr off"><span class="gw"><b>Tue Dec 29</b> 8:45 PM</span><span class="gt"><svg viewBox="0 0 64 64"><use href="#logo-barn" width="64" height="64"/></svg>Barn Owls</span><span class="go">vs Lakers<span class="badge">Cancelled</span></span><span class="grk"><b>Snoqualmie · Rink 1</b><span>Locker room 5</span></span></div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="sharpening" aria-labelledby="sharp-h">
+  <div class="crossing" aria-hidden="true"><svg focusable="false"><g class="pack"></g></svg></div>
+  <div class="wrap sharp">
+    <div class="copy">
+      <h2 id="sharp-h">Skate sharpening</h2>
+      <p class="lede" style="margin-top:20px">Got a sharpener in your server? Sharpen runs that too. Sessions post in Discord, players pick a hollow to reserve a slot, and a QR label on each skate keeps the work straight.</p>
+      <p>Players due a sharpen get offered a slot when they tap In, so nobody finds out about dull edges on the first crossover.</p>
+      <svg class="skate" data-once viewBox="0 0 480 290" role="img" aria-label="A skate with a QR label for 14 Jo on the boot">
+        <path d="M84 206C72 206 64 198 64 186C64 164 69 144 73 124C76 108 76 92 72 76L58 24C56 17 60 12 67 12H86C92 12 96 16 97 22L106 62C134 70 166 70 194 60L200 22C201 15 206 11 212 11H230C237 11 241 16 240 23L236 60C266 78 318 104 366 128C400 144 428 160 432 184C434 198 430 206 420 206Z" fill="#2C353F"/>
+        <path d="M66 168C120 152 210 160 300 186L306 206H84C72 206 64 198 64 186Z" fill="#46515C"/>
+        <path d="M66 168C120 152 210 160 300 186" fill="none" stroke="#169B88" stroke-width="2.5"/>
+        <path d="M58 24C56 17 60 12 67 12H86C92 12 96 16 97 22L106 62C97 68 86 70 76 69C76 54 69 40 58 24Z" fill="#46515C"/>
+        <path d="M104 64C134 72 166 72 196 62" fill="none" stroke="#46515C" stroke-width="7" stroke-linecap="round"/>
+        <path d="M200 22C201 15 206 11 212 11H230C237 11 241 16 240 23L236 60C226 64 210 66 197 63Z" fill="#46515C"/>
+        <use href="#sharpen-mark" x="211" y="22" width="18" height="18" color="#C3CCD3"/>
+        <path d="M366 128C400 144 428 160 432 184C434 198 430 206 420 206H374C364 184 360 152 366 128Z" fill="#46515C"/>
+        <path d="M242 73l14-2.5M260 83l14-3M278 92l14-2.7M296 101l14-2.3M314 111l14-2.9M332 120l14-2.5M350 130l12-4.5" stroke="#C3CCD3" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M242 73h.01M260 83h.01M278 92h.01M296 101h.01M314 111h.01M332 120h.01M350 130h.01" stroke="#8E9AA5" stroke-width="6" stroke-linecap="round"/>
+        <rect x="72" y="198" width="362" height="11" rx="4" fill="#1F262E"/>
+        <path d="M100 203.5h.01M124 203.5h.01M390 203.5h.01M412 203.5h.01" stroke="#8E9AA5" stroke-width="4.5" stroke-linecap="round"/>
+        <path d="M92 209H416L420 216Q414 234 404 246H114Q102 232 94 216ZM148 218H236Q242 218 239 224L230 238H158Q151 238 150 232ZM264 218H366Q372 218 369 224L360 238H277Q270 238 269 232Z" fill="#46515C" fill-rule="evenodd"/>
+        <path d="M100 245H422Q434 246 433 254Q431 262 414 262A2310 2310 0 0 1 118 262Q101 262 98 254Q97 246 100 245Z" fill="#C3CCD3"/>
+        <path d="M108 250H424" stroke="#F2F5F4" stroke-width="2" stroke-linecap="round"/>
+        <path class="edge" d="M118 262A2310 2310 0 0 0 414 262" fill="none" stroke="#169B88" stroke-width="3.5" stroke-linecap="round"/>
+        <circle class="grind" cx="414" cy="262" r="4.5" fill="#F2F5F4"/>
+        <g transform="translate(418 262) rotate(-80)"><path class="sp" d="M6 0h15" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:0;--l:58px"/></g>
+        <g transform="translate(418 262) rotate(-66)"><path class="sp" d="M6 0h12" stroke="#7FD3C2" stroke-width="3" stroke-linecap="round" style="--j:1;--l:74px"/></g>
+        <g transform="translate(418 262) rotate(-55)"><path class="sp" d="M6 0h17" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:2;--l:84px"/></g>
+        <g transform="translate(418 262) rotate(-44)"><path class="sp" d="M6 0h11" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:3;--l:62px"/></g>
+        <g transform="translate(418 262) rotate(-34)"><path class="sp" d="M6 0h16" stroke="#7FD3C2" stroke-width="3" stroke-linecap="round" style="--j:4;--l:90px"/></g>
+        <g transform="translate(418 262) rotate(-25)"><path class="sp" d="M6 0h13" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:5;--l:70px"/></g>
+        <g transform="translate(418 262) rotate(-16)"><path class="sp" d="M6 0h18" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:0;--l:80px"/></g>
+        <g transform="translate(418 262) rotate(-8)"><path class="sp" d="M6 0h10" stroke="#7FD3C2" stroke-width="3" stroke-linecap="round" style="--j:1;--l:52px"/></g>
+        <g transform="translate(418 262) rotate(0)"><path class="sp" d="M6 0h14" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:2;--l:66px"/></g>
+        <g transform="translate(418 262) rotate(9)"><path class="sp" d="M6 0h10" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:3;--l:44px"/></g>
+        <g transform="translate(418 262) rotate(-50)"><path class="sp" d="M6 0h8" stroke="#7FD3C2" stroke-width="3" stroke-linecap="round" style="--j:4;--l:40px"/></g>
+        <g transform="translate(418 262) rotate(-20)"><path class="sp" d="M6 0h8" stroke="#F2F5F4" stroke-width="3" stroke-linecap="round" style="--j:5;--l:36px"/></g>
+        <g transform="translate(12 -14)">
+          <rect x="92" y="96" width="72" height="92" rx="8" fill="#F2F5F4"/>
+          <path d="M100 104h16v16h-16zM140 104h16v16h-16zM100 144h16v16h-16z" fill="#0F161C"/>
+          <path d="M103 107h10v10h-10zM143 107h10v10h-10zM103 147h10v10h-10z" fill="#F2F5F4"/>
+          <path d="M105 109h6v6h-6zM145 109h6v6h-6zM105 149h6v6h-6zM120 104h4v4h-4zM128 104h4v4h-4zM124 112h4v4h-4zM120 120h4v4h-4zM132 116h4v4h-4zM100 124h4v4h-4zM108 128h4v4h-4zM116 128h4v4h-4zM128 124h4v4h-4zM140 124h4v4h-4zM148 128h4v4h-4zM124 132h4v4h-4zM132 132h4v4h-4zM144 136h4v4h-4zM152 140h4v4h-4zM120 140h4v4h-4zM128 144h4v4h-4zM136 148h4v4h-4zM148 148h4v4h-4zM120 152h4v4h-4zM140 156h4v4h-4zM152 156h4v4h-4zM128 156h4v4h-4zM104 136h4v4h-4zM112 120h4v4h-4zM136 108h4v4h-4z" fill="#0F161C"/>
+          <rect class="scan" x="92" y="96" width="72" height="3" fill="#169B88"/>
+          <text x="102" y="182" font-family="Big Shoulders, Arial Narrow, sans-serif" font-size="19" fill="#0F161C">14</text>
+          <text x="124" y="181" font-family="Public Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#0F161C">Jo</text>
+        </g>
+      </svg>
+    </div>
+    <figure class="fig offer" data-once data-enter="slide-right">
+      <figcaption class="sr">A private offer in Discord after answering In: Sharpen before the game? Rink-side sharpening, Thursday, December 17, 2026 at 7:30 PM, in 7 days. Hollow 1/2 inch, 3 slots left. Try Reserve slot or No thanks.</figcaption>
+      <div class="dc">
+        <div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
+        <div class="dc-body">
+          <div class="msg">
+            <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+            <div class="mb">
+              <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:41 PM</span></p>
+              <div class="states" data-offer>
+                <div class="card on" data-state="offer">
+                  <div aria-hidden="true">
+                    <p class="title">Sharpen before the game?</p>
+                    <p><b>Rink-side sharpening</b> · Thursday, December 17, 2026 at 7:30 PM · in 7 days</p>
+                    <p>Hollow · {{e:hollow_1_2}} 1/2″</p>
+                    <p>3 slots left</p>
+                  </div>
+                  <div class="btns"><button type="button" class="btn blurple" data-reserve>{{e:reserved}}Reserve slot</button><button type="button" class="btn" data-decline>No thanks</button></div>
+                </div>
+                <div class="card" data-state="reserved">
+                  <div aria-hidden="true">
+                    <p class="title">Slot 10 · Rink-side sharpening</p>
+                    <p>Thursday, December 17, 2026 at 8:15 PM · in 7 days</p>
+                    <p class="hline">Hollow · {{e:hollow_1_2}} 1/2″</p>
+                  </div>
+                  <div class="btns"><button type="button" class="btn red" data-cancel>{{e:cancel}}Cancel reservation</button></div>
+                </div>
+                <div class="card" data-state="cancelled">
+                  <div aria-hidden="true">
+                    <p class="title">{{e:cancel}} Reservation cancelled</p>
+                    <p>Rink-side sharpening</p>
+                    <p>Slot 10 is open again</p>
+                  </div>
+                  <div class="btns"><button type="button" class="btn blurple" data-reserve>{{e:reserved}}Reserve again</button><span class="btn" aria-hidden="true">{{e:calendar}}View session</span></div>
+                </div>
+                <div class="card declined" data-state="declined">
+                  <p class="title" aria-hidden="true">Offer declined</p>
+                  <div class="btns"><button type="button" class="btn blurple" data-reserve>{{e:reserved}}Reserve slot</button><span class="btn" aria-hidden="true">{{e:game}}My games</span></div>
+                </div>
+              </div>
+              <p class="eph" aria-hidden="true">Only you can see this · <span>Dismiss message</span></p>
+              <p class="sr" aria-live="polite" data-live></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+    <dialog class="modal dlg" id="reserve" aria-labelledby="reserve-h">
+      <form method="dialog">
+        <div class="mh"><h1 class="mt" id="reserve-h">Reserve slot</h1><button class="x" value="cancel" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+        <div class="mbd">
+          <div><label class="fl" for="hollow">Hollow</label><div class="sel"><span class="face">{{e:hollow_1_2}}1/2"</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg><select id="hollow" autofocus><option value="hollow_3_8">3/8"</option><option value="hollow_7_16">7/16"</option><option value="hollow_1_2" selected>1/2"</option><option value="hollow_5_8">5/8"</option><option value="hollow_3_4">3/4"</option></select></div></div>
+        </div>
+        <div class="mf"><button class="fb" value="cancel">Cancel</button><button class="fb submit" value="submit">Submit</button></div>
+      </form>
+    </dialog>
+  </div>
+</section>
+
+<section class="sec" id="start" aria-labelledby="start-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="start-h">Start with your next game</h2>
+    </div>
+    <div class="track">
+      <ol class="steps" data-once>
+        <li><span class="num" data-n="1" style="--n:0" aria-hidden="true">1</span><h3>Add Sharpen to your server</h3><p>You'll need Manage Server in your team's server.</p></li>
+        <li><span class="num" data-n="2" style="--n:1" aria-hidden="true">2</span><h3>Pick your server</h3><p>Discord lists the six permissions Sharpen asks for. Choose your server and authorize.</p></li>
+        <li><span class="num" data-n="3" style="--n:2" aria-hidden="true">3</span><h3>Set up your team</h3><p>Sign in on the web with Discord. Add your team, pick the role your teammates hold and the channel for game posts, then add your next game.</p></li>
+        <li><span class="num" data-n="4" style="--n:3" aria-hidden="true">4</span><h3>First card goes up</h3><p>A week before puck drop, the card posts in that channel and pings the role. Your team takes it from there.</p></li>
+      </ol>
+      <svg class="puck" viewBox="0 0 30 14" aria-hidden="true" focusable="false"><path d="M1 6v3c0 2.8 6.3 5 14 5s14-2.2 14-5V6z" fill="#1F262E"/><ellipse cx="15" cy="6" rx="14" ry="5" fill="#46515C" stroke="#8E9AA5" stroke-width="1"/></svg>
+    </div>
+    <div class="cta start-cta">
+      <a class="add" href="{{install}}">Add to Discord</a>
+      <p class="free">Free.</p>
+    </div>
+  </div>
+      <svg class="benchview" data-once viewBox="0 0 1440 360" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+        <defs>
+          <pattern id="truss" width="40" height="16" patternUnits="userSpaceOnUse"><path d="M0 1H40M0 15H40M0 15L20 1L40 15" fill="none" stroke="#1F262E" stroke-width="2"/></pattern>
+          <pattern id="seats" width="26" height="18" patternUnits="userSpaceOnUse"><rect x="3" y="3" width="20" height="9" rx="2" fill="#171D23"/><rect y="14" width="26" height="2" fill="#141A20"/></pattern>
+        </defs>
+        <rect y="30" width="1440" height="16" fill="url(#truss)"/>
+        <path d="M100 46V60M240 46V60" stroke="#2C353F" stroke-width="2"/><rect x="80" y="60" width="180" height="20" rx="3" fill="#1F262E"/><path d="M88 65h24v10h-24zM116 65h24v10h-24zM144 65h24v10h-24zM172 65h24v10h-24zM200 65h24v10h-24zM228 65h24v10h-24z" fill="#2C353F"/><path class="bank-on" style="--b:2" d="M88 65h24v10h-24zM116 65h24v10h-24zM144 65h24v10h-24zM172 65h24v10h-24zM200 65h24v10h-24zM228 65h24v10h-24z" fill="#F2F5F4"/><path d="M375 46V60M515 46V60" stroke="#2C353F" stroke-width="2"/><rect x="355" y="60" width="180" height="20" rx="3" fill="#1F262E"/><path d="M363 65h24v10h-24zM391 65h24v10h-24zM419 65h24v10h-24zM447 65h24v10h-24zM475 65h24v10h-24zM503 65h24v10h-24z" fill="#2C353F"/><path class="bank-on" style="--b:1" d="M363 65h24v10h-24zM391 65h24v10h-24zM419 65h24v10h-24zM447 65h24v10h-24zM475 65h24v10h-24zM503 65h24v10h-24z" fill="#F2F5F4"/><path d="M650 46V60M790 46V60" stroke="#2C353F" stroke-width="2"/><rect x="630" y="60" width="180" height="20" rx="3" fill="#1F262E"/><path d="M638 65h24v10h-24zM666 65h24v10h-24zM694 65h24v10h-24zM722 65h24v10h-24zM750 65h24v10h-24zM778 65h24v10h-24z" fill="#2C353F"/><path class="bank-on" style="--b:0" d="M638 65h24v10h-24zM666 65h24v10h-24zM694 65h24v10h-24zM722 65h24v10h-24zM750 65h24v10h-24zM778 65h24v10h-24z" fill="#F2F5F4"/><path d="M925 46V60M1065 46V60" stroke="#2C353F" stroke-width="2"/><rect x="905" y="60" width="180" height="20" rx="3" fill="#1F262E"/><path d="M913 65h24v10h-24zM941 65h24v10h-24zM969 65h24v10h-24zM997 65h24v10h-24zM1025 65h24v10h-24zM1053 65h24v10h-24z" fill="#2C353F"/><path class="bank-on" style="--b:1" d="M913 65h24v10h-24zM941 65h24v10h-24zM969 65h24v10h-24zM997 65h24v10h-24zM1025 65h24v10h-24zM1053 65h24v10h-24z" fill="#F2F5F4"/><path d="M1200 46V60M1340 46V60" stroke="#2C353F" stroke-width="2"/><rect x="1180" y="60" width="180" height="20" rx="3" fill="#1F262E"/><path d="M1188 65h24v10h-24zM1216 65h24v10h-24zM1244 65h24v10h-24zM1272 65h24v10h-24zM1300 65h24v10h-24zM1328 65h24v10h-24z" fill="#2C353F"/><path class="bank-on" style="--b:2" d="M1188 65h24v10h-24zM1216 65h24v10h-24zM1244 65h24v10h-24zM1272 65h24v10h-24zM1300 65h24v10h-24zM1328 65h24v10h-24z" fill="#F2F5F4"/>
+        <rect y="96" width="1440" height="100" fill="url(#seats)"/>
+        <rect y="112" width="1440" height="84" fill="#46515C" opacity=".14"/>
+        <path d="M78 112h4v84h-4zM238 112h4v84h-4zM398 112h4v84h-4zM558 112h4v84h-4zM718 112h4v84h-4zM878 112h4v84h-4zM1038 112h4v84h-4zM1198 112h4v84h-4zM1358 112h4v84h-4z" fill="#2C353F"/>
+        <rect y="111" width="1440" height="2" fill="#46515C"/>
+        <rect y="196" width="1440" height="6" fill="#46515C"/>
+        <rect y="202" width="1440" height="14" fill="#2C353F"/>
+        <rect y="216" width="1440" height="110" fill="#2C353F"/>
+        <g class="sheetlit">
+          <rect y="202" width="1440" height="10" fill="#C3CCD3"/>
+          <rect y="212" width="1440" height="4" fill="#8E9AA5"/>
+          <rect y="216" width="1440" height="110" fill="#F2F5F4"/>
+          <rect y="216" width="1440" height="9" fill="#DCE3E5"/>
+          <path d="M520 238q40-4 90 2M840 300q60 6 120-2M300 290q30-6 70-4M1100 246q40 2 70 8M610 312q40-3 70 0" fill="none" stroke="#DCE3E5" stroke-width="3" stroke-linecap="round"/>
+          <path d="M386.0 216H394.0L133.0 326H119.0ZM1046.0 216H1054.0L1321.0 326H1307.0Z" fill="#C2CFD8"/>
+          <ellipse cx="720" cy="271" rx="277" ry="26" fill="none" stroke="#C2CFD8" stroke-width="3"/>
+          <path d="M716.0 216H724.0L727.0 326H713.0Z" fill="#169B88"/>
+          <ellipse cx="405.3" cy="242.4" rx="8.3" ry="3.6" fill="#C3CCD3"/><ellipse cx="1034.7" cy="242.4" rx="8.3" ry="3.6" fill="#C3CCD3"/><ellipse cx="295.5" cy="299.6" rx="11.3" ry="4.8" fill="#C3CCD3"/><ellipse cx="1144.5" cy="299.6" rx="11.3" ry="4.8" fill="#C3CCD3"/>
+          <ellipse cx="720" cy="271" rx="9" ry="4" fill="#C2CFD8"/>
+        </g>
+        <g id="play"></g>
+        <rect y="326" width="1440" height="8" fill="#2C353F"/>
+        <rect y="334" width="1440" height="26" fill="#171D23"/>
+        <g>
+          <rect x="584" y="290" width="22" height="36" rx="4" fill="#8E9AA5"/><rect x="584" y="300" width="22" height="3" fill="#C3CCD3"/><rect x="583" y="282" width="24" height="10" rx="2" fill="#169B88"/><rect x="592" y="272" width="6" height="11" rx="2" fill="#C3CCD3"/>
+          <rect x="618" y="294" width="22" height="32" rx="4" fill="#8E9AA5"/><rect x="618" y="304" width="22" height="3" fill="#C3CCD3"/><rect x="617" y="286" width="24" height="10" rx="2" fill="#169B88"/><rect x="626" y="276" width="6" height="11" rx="2" fill="#C3CCD3"/>
+          <path d="M838 322h66v4h-4v30h-56v-30h-6z" fill="#46515C"/><path d="M846 334h52M846 342h52" stroke="#2C353F" stroke-width="2"/>
+        </g>
+      </svg>
+</section>
+
+</main>
+
+<footer class="foot" data-once>
+  <div class="wrap">
+    <a class="lockup" href="#top"><svg class="mk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><use href="#sharpen-mark" width="15" height="15"/></svg><span class="word">Sharpen</span></a>
+    <p>Sharpen is operated by Polaris Key LLC.</p>
+    <nav aria-label="Legal and support">
+      <a class="edge-link" href="/terms">Terms</a>
+      <a class="edge-link" href="/privacy">Privacy</a>
+      <a class="edge-link" href="mailto:support@sharpen.here">support@sharpen.here</a>
+    </nav>
+  </div>
+</footer>
+
+<template id="emo-bank"><span data-e="pos_c">{{e:pos_c}}</span><span data-e="pos_c_alt">{{e:pos_c_alt}}</span><span data-e="pos_w">{{e:pos_w}}</span><span data-e="pos_w_alt">{{e:pos_w_alt}}</span><span data-e="pos_d">{{e:pos_d}}</span><span data-e="pos_d_alt">{{e:pos_d_alt}}</span><span data-e="pos_g">{{e:pos_g}}</span><span data-e="hollow_3_8">{{e:hollow_3_8}}</span><span data-e="hollow_7_16">{{e:hollow_7_16}}</span><span data-e="hollow_1_2">{{e:hollow_1_2}}</span><span data-e="hollow_5_8">{{e:hollow_5_8}}</span><span data-e="hollow_3_4">{{e:hollow_3_4}}</span></template>
+<script>
+(() => {
+  const root = document.documentElement;
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  const stage = document.querySelector(".stage");
+  const steps = all(".week .step");
+  const gstack = document.querySelector(".gstack");
+  const late = document.querySelector("[data-late]");
+  const io = "IntersectionObserver" in window;
+  const motion = root.dataset.motion === "on";
+  const bank = document.getElementById("emo-bank").content;
+  const emo = (name) => bank.querySelector(`[data-e="${name}"] svg`).cloneNode(true);
+
+  // The nav marks the section in the middle of the screen.
+  if (io) {
+    const links = new Map(all(".nav a").map((a) => [a.hash.slice(1), a]));
+    const spy = new IntersectionObserver((entries) => {
+      for (const e of entries) links.get(e.target.id)?.classList.toggle("on", e.isIntersecting);
+    }, { rootMargin: "-45% 0px -50% 0px" });
+    for (const id of links.keys()) spy.observe(document.getElementById(id));
+  }
+
+  /* ---------- The drawn Discord controls work, with or without motion ---------- */
+
+  // A button that waits on Sharpen shows Discord's loading dots, then the message updates.
+  const press = (button, run) => {
+    if (button.classList.contains("busy")) return;
+    if (!motion) return run();
+    button.classList.add("busy");
+    setTimeout(() => {
+      button.classList.remove("busy");
+      run();
+    }, 450);
+  };
+  // One message, several states, swapped in place.
+  const show = (box, name) => {
+    for (const card of box.children) card.classList.toggle("on", card.dataset.state === name);
+  };
+  const faceOf = (select) => select.closest(".sel").querySelector(".face");
+
+  // Hero: the visitor answers as 21 You and the counts move.
+  let lights = null;
+  let introTimer = 0;
+  const stopIntro = () => {
+    lights?.disconnect();
+    clearTimeout(introTimer);
+    stage.classList.add("lit");
+    stage.dataset.step = "4";
+  };
+  const answers = all("[data-answer]");
+  const answerLive = document.getElementById("ans-live");
+  const tally = { in: [13, 1, 3, 3], maybe: [12, 2, 3, 3], out: [12, 1, 4, 3] };
+  const said = { in: "In", maybe: "Maybe", out: "Out" };
+  for (const button of answers) {
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", () => {
+      stopIntro();
+      const value = button.dataset.answer;
+      press(button, () => {
+        stage.dataset.me = value;
+        for (const other of answers) other.setAttribute("aria-pressed", String(other === button));
+        const [i, m, o, n] = tally[value];
+        answerLive.textContent = `Answered ${said[value]}. In ${i}, Maybe ${m}, Out ${o}, No reply ${n}.`;
+      });
+    });
+  }
+
+  // Positions: Goalie saves at once; Skater opens the ranking.
+  const pos = document.querySelector("[data-pos]");
+  const posLive = pos.parentElement.querySelector("[data-live]");
+  const skaterForm = document.getElementById("skater");
+  const kinds = pos.querySelector(".kinds");
+  const places = ["c", "w", "d"];
+  const placeNames = { c: "Center", w: "Wing", d: "Defense" };
+  const rankWords = { 1: "1st", 2: "2nd", 3: "3rd" };
+  const me = { kind: "skater", ranking: { c: 1, w: 3, d: 2 } };
+  let submitted = null;
+  const positionsLine = (el) => {
+    el.replaceChildren();
+    if (me.kind === "goalie") {
+      el.append(emo("pos_g"), " Goalie");
+      return "Goalie";
+    }
+    const ranked = places.filter((p) => me.ranking[p]).sort((a, b) => me.ranking[a] - me.ranking[b]);
+    if (!ranked.length) {
+      el.textContent = "No positions set";
+      return el.textContent;
+    }
+    const words = ranked.map((p) => `${placeNames[p]} ${rankWords[me.ranking[p]]}`);
+    ranked.forEach((p, at) => {
+      if (at) el.append(" · ");
+      el.append(emo(me.ranking[p] === 1 ? `pos_${p}` : `pos_${p}_alt`), ` ${words[at]}`);
+    });
+    return words.join(", ");
+  };
+  // The kind already chosen is highlighted and comes first.
+  const kindRow = () => {
+    const buttons = [...kinds.children].sort((a, b) => (b.dataset.kind === me.kind) - (a.dataset.kind === me.kind));
+    kinds.append(...buttons);
+    for (const button of buttons) {
+      const on = button.dataset.kind === me.kind;
+      button.classList.toggle("blurple", on);
+      button.setAttribute("aria-pressed", String(on));
+    }
+  };
+  const openRanking = (ranking) => {
+    for (const select of skaterForm.querySelectorAll("select")) {
+      select.value = ranking[select.dataset.p] ? String(ranking[select.dataset.p]) : "no";
+      faceOf(select).textContent = select.selectedOptions[0].textContent;
+    }
+    skaterForm.showModal();
+  };
+  for (const select of skaterForm.querySelectorAll("select")) {
+    select.addEventListener("change", () => { faceOf(select).textContent = select.selectedOptions[0].textContent; });
+  }
+  kinds.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-kind]");
+    if (!button) return;
+    if (button.dataset.kind === "skater") return openRanking(me.ranking);
+    press(button, () => {
+      me.kind = "goalie";
+      const words = positionsLine(pos.querySelector('[data-state="saved"] .pline'));
+      show(pos, "saved");
+      pos.querySelector("[data-open]").focus();
+      posLive.textContent = `Positions saved. ${words}.`;
+    });
+  });
+  const back = pos.querySelector("[data-open]");
+  back.addEventListener("click", () => press(back, () => {
+    positionsLine(pos.querySelector('[data-state="ask"] .pline'));
+    kindRow();
+    show(pos, "ask");
+    kinds.firstElementChild.focus();
+    posLive.textContent = "";
+  }));
+  pos.querySelector("[data-reopen]").addEventListener("click", () => openRanking(submitted ?? me.ranking));
+  skaterForm.addEventListener("close", () => {
+    const how = skaterForm.returnValue;
+    skaterForm.returnValue = "";
+    if (how !== "submit") return;
+    const ranking = {};
+    for (const select of skaterForm.querySelectorAll("select")) ranking[select.dataset.p] = select.value === "no" ? null : Number(select.value);
+    const ranks = places.map((p) => ranking[p]).filter(Boolean);
+    const error = new Set(ranks).size !== ranks.length ? "Use each rank once" : ranks.includes(1) ? "" : "Pick a 1st choice";
+    if (error) {
+      submitted = ranking;
+      pos.querySelector(".emsg").textContent = error;
+      show(pos, "err");
+      pos.querySelector("[data-reopen]").focus();
+      posLive.textContent = error;
+      return;
+    }
+    submitted = null;
+    me.kind = "skater";
+    me.ranking = ranking;
+    const words = positionsLine(pos.querySelector('[data-state="saved"] .pline'));
+    show(pos, "saved");
+    back.focus();
+    posLive.textContent = `Positions saved. ${words}.`;
+  });
+
+  // Sharpening: Reserve slot asks for a hollow, then the offer becomes the reservation.
+  const offer = document.querySelector("[data-offer]");
+  const offerLive = offer.parentElement.querySelector("[data-live]");
+  const reserveForm = document.getElementById("reserve");
+  const hollow = document.getElementById("hollow");
+  const hollowFace = () => faceOf(hollow).replaceChildren(emo(hollow.value), hollow.selectedOptions[0].textContent);
+  hollow.addEventListener("change", hollowFace);
+  for (const button of offer.querySelectorAll("[data-reserve]")) button.addEventListener("click", () => reserveForm.showModal());
+  reserveForm.addEventListener("close", () => {
+    const how = reserveForm.returnValue;
+    reserveForm.returnValue = "";
+    if (how !== "submit") return;
+    const size = hollow.selectedOptions[0].textContent.replace('"', "");
+    offer.querySelector(".hline").replaceChildren("Hollow · ", emo(hollow.value), ` ${size}″`);
+    show(offer, "reserved");
+    offer.querySelector("[data-cancel]").focus();
+    offerLive.textContent = `Reserved slot 10 at 8:15 PM, hollow ${size} inch.`;
+  });
+  const cancel = offer.querySelector("[data-cancel]");
+  cancel.addEventListener("click", () => press(cancel, () => {
+    show(offer, "cancelled");
+    offer.querySelector('[data-state="cancelled"] [data-reserve]').focus();
+    offerLive.textContent = "Reservation cancelled. Slot 10 is open again.";
+  }));
+  const decline = offer.querySelector("[data-decline]");
+  decline.addEventListener("click", () => press(decline, () => {
+    show(offer, "declined");
+    offer.querySelector('[data-state="declined"] [data-reserve]').focus();
+    offerLive.textContent = "Offer declined.";
+  }));
+
+  /* ---------- Skaters: the pack over Sharpening and the plays at the end of the page ---------- */
+
+  // Flat figures drawn facing right with the skates at 0,0; the stick blade sits at about x 22.
+  const TEAM = {
+    w: { jersey: "#F2F5F4", trim: "#169B88", line: "#8E9AA5", pants: "#2C353F", helmet: "#F2F5F4" },
+    d: { jersey: "#46515C", trim: "#8E9AA5", line: "#1F262E", pants: "#1F262E", helmet: "#2C353F" },
+  };
+  const leg = (t) => `<g class="lg"><path d="M0 0L-2 9.5L0 18" fill="none" stroke="${t.pants}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M-5 20.6h10" stroke="#8E9AA5" stroke-width="1.6" stroke-linecap="round"/><path d="M-3 19h6" stroke="#0F161C" stroke-width="3" stroke-linecap="round"/></g>`;
+  const skaterArt = (team) => {
+    const t = TEAM[team];
+    return `<g transform="translate(0 -21)">${leg(t)}${leg(t)}
+      <g transform="rotate(16)"><rect x="-6.5" y="-18" width="13" height="20" rx="4" fill="${t.jersey}" stroke="${t.line}" stroke-width="1.2"/><rect x="-6" y="-6" width="12" height="3" fill="${t.trim}"/></g>
+      <circle cx="7" cy="-20" r="4.6" fill="${t.helmet}" stroke="${t.line}" stroke-width="1.2"/><path d="M9 -21.5h3" stroke="${t.trim}" stroke-width="2"/>
+      <g class="arm"><path d="M4 -12L11 -4" stroke="${t.line}" stroke-width="5" stroke-linecap="round"/><path d="M4 -12L11 -4" stroke="${t.jersey}" stroke-width="3" stroke-linecap="round"/><path d="M9 -7L21 19.5" stroke="#1F262E" stroke-width="2"/><path d="M20 20h7" stroke="#1F262E" stroke-width="2.6" stroke-linecap="round"/><circle cx="11" cy="-4" r="2.5" fill="#0F161C"/></g>
+      <g class="up" opacity="0"><path d="M4 -13L6 -29" stroke="${t.line}" stroke-width="5" stroke-linecap="round"/><path d="M4 -13L6 -29" stroke="${t.jersey}" stroke-width="3" stroke-linecap="round"/><path d="M4 -27L17 -52" stroke="#1F262E" stroke-width="2"/><path d="M17 -52h6" stroke="#1F262E" stroke-width="2.6" stroke-linecap="round"/><circle cx="6" cy="-29" r="2.5" fill="#0F161C"/></g></g>`;
+  };
+  const goalieArt = (team) => {
+    const t = TEAM[team];
+    return `<g transform="translate(0 -18)"><rect x="-8" y="1" width="7" height="17" rx="2" fill="${t.jersey}" stroke="${t.line}" stroke-width="1.2"/><rect x="1" y="1" width="7" height="17" rx="2" fill="${t.jersey}" stroke="${t.line}" stroke-width="1.2"/>
+      <rect x="-9" y="-15" width="18" height="18" rx="5" fill="${t.jersey}" stroke="${t.line}" stroke-width="1.2"/><rect x="-8.5" y="-4" width="17" height="3" fill="${t.trim}"/>
+      <circle cx="2" cy="-19" r="5.4" fill="${t.helmet}" stroke="${t.line}" stroke-width="1.2"/><path d="M4.5 -21h3.5M4.5 -18h3.5" stroke="${t.line}" stroke-width="1"/>
+      <circle cx="-9" cy="-6" r="4" fill="${t.trim}"/><rect x="7" y="-7" width="5" height="7" rx="1" fill="${t.trim}"/><path d="M11 0L13 17.5h11" fill="none" stroke="#1F262E" stroke-width="2.6"/></g>`;
+  };
+  const netArt = `<path d="M0 0V-19H14L23 0Z" fill="#F2F5F4" stroke="#C3CCD3" stroke-width="1"/><path d="M5 -19L6 0M10 -19L12 0M15 -16L18 0M0 -13H17M0 -6.5H20" stroke="#C3CCD3" stroke-width="1"/><path d="M0 0V-19H14" fill="none" stroke="#8E9AA5" stroke-width="2.5"/>`;
+  const puckArt = `<ellipse rx="4.2" ry="1.9" fill="#0F161C"/>`;
+  const svgEl = (parent, html, cls) => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    if (cls) g.setAttribute("class", cls);
+    g.innerHTML = html;
+    parent.append(g);
+    return g;
+  };
+  const anims = (set, el, frames, opts) => { const a = el.animate(frames, opts); set.push(a); return a; };
+  // Strides alternate: the second leg runs half a stride behind the first.
+  const stride = (set, g, ms, ph = 0) => g.querySelectorAll(".lg").forEach((l, i) => anims(set, l, [{ transform: "rotate(24deg)" }, { transform: "rotate(-26deg)" }], { duration: ms, iterations: Infinity, direction: "alternate", easing: "ease-in-out", delay: -(i * ms + ph) }));
+
+  // ---- The pack crossing the Sharpening line ----
+  const strip = document.querySelector(".crossing svg");
+  const pack = strip.querySelector(".pack");
+  // A rush, not a row: the dark chaser, the trailer, the carrier with a winger wide in the far lane,
+  // and the dark defender backing up in front of the carrier. [team, x, feet y, facing, scale, stride phase]
+  const crew = [["d", 0, 47, 1, 0.95, 0], ["w", 92, 46, 1, 0.9, 140], ["w", 252, 41, 1, 0.76, 260], ["w", 196, 48, 1, 1, 70], ["d", 322, 45, -1, 0.88, 200]];
+  const crewEls = crew.map(([team, x, y, f, k]) => {
+    const g = svgEl(pack, skaterArt(team));
+    g.setAttribute("transform", `translate(${x} ${y}) scale(${f * k} ${k})`);
+    return g;
+  });
+  const packPuck = svgEl(pack, `<ellipse rx="4.2" ry="1.9" fill="#0F161C" stroke="#C3CCD3" stroke-width="1.2"/>`);
+  // Each white skater's blade: carrier, winger, trailer.
+  const bladeAt = (i) => [crew[i][1] + 22 * crew[i][4], crew[i][2] - 1];
+  const blades = { c: bladeAt(3), w: bladeAt(2), t: bladeAt(1) };
+  // Carrier to the wide winger, back to the carrier, then a drop pass to the trailer.
+  const passes = [[0, "c"], [0.2, "c"], [0.27, "w"], [0.44, "w"], [0.5, "c"], [0.68, "c"], [0.76, "t"], [1, "t"]];
+  packPuck.setAttribute("transform", `translate(${blades.c[0]} ${blades.c[1]})`);
+  const crossOn = () => {
+    const set = [];
+    const w = strip.getBoundingClientRect().width;
+    const ms = Math.round(((w + 360) / 170) * 1000);
+    anims(set, pack, [{ transform: "translateX(-340px)" }, { transform: `translateX(${w + 40}px)` }], { duration: ms, easing: "linear", fill: "both" });
+    const frames = [];
+    passes.forEach(([o, k], i) => {
+      frames.push({ offset: o, transform: `translate(${blades[k][0]}px, ${blades[k][1]}px)` });
+      const next = passes[i + 1];
+      // A carried puck wobbles on the blade; a pass travels straight.
+      if (next && next[1] === k && next[0] - o > 0.08) for (let u = o + 0.03; u < next[0] - 0.01; u += 0.03) frames.push({ offset: u, transform: `translate(${blades[k][0] + (Math.round(u * 100) % 6 < 3 ? 3 : -2)}px, ${blades[k][1]}px)` });
+    });
+    anims(set, packPuck, frames, { duration: ms, easing: "linear", fill: "both" });
+    crewEls.forEach((g, i) => stride(set, g, 360, crew[i][5]));
+    set[0].finished.then(() => set.forEach((a) => a.cancel()), () => {});
+  };
+  const packStill = () => { pack.setAttribute("transform", `translate(${Math.round((strip.getBoundingClientRect().width - 330) / 2)} 0)`); };
+
+  // ---- The end of the page: two plays from the same faceoff ----
+  const play = document.getElementById("play");
+  const narrow = innerWidth < 600;
+  // On a phone the scene is cropped to its middle, so the rink is drawn narrower and the figures smaller.
+  const X = (x) => (narrow ? 720 + (x - 720) * 0.54 : x);
+  const S = narrow ? 1 : 1.3;
+  const depth = (y) => S * (0.84 + (y - 240) * 0.0035);
+  const atT = (keys, t) => {
+    for (let i = 1; i < keys.length; i++) {
+      const a = keys[i - 1];
+      const b = keys[i];
+      if (t <= b[0]) {
+        const u = b[0] === a[0] ? 1 : (t - a[0]) / (b[0] - a[0]);
+        return [1, 2, 3].map((j) => a[j] + (b[j] - a[j]) * u);
+      }
+    }
+    return keys.at(-1).slice(1);
+  };
+  const blade = (keys, t) => {
+    const [x, y, f] = atT(keys, t);
+    return [x + Math.sign(f) * 23 * depth(y), y - 0.5];
+  };
+  // Reset formation: a faceoff at centre ice. Every play starts and ends here.
+  const R = { ww: [650, 246, 1], dd: [840, 246, -1], wg: [212, 266, 1], dg: [1228, 266, -1], wc: [700, 274, 1], dc: [740, 274, -1], wd: [600, 304, 1], dw: [790, 304, -1] };
+  const A = 11;
+  const B = 9;
+  const T = A + B;
+  const P = (name, ...keys) => [[0, ...R[name]], ...keys, [null, ...R[name]]];
+  // Play A: White win the draw, a drop pass, a one-timer past the goalie, sticks up, a lap past the bench.
+  const playA = {
+    ww: P("ww", [0.6, 650, 246, 1], [0.9, 656, 246, 1], [2.6, 800, 242, 1], [4, 930, 240, 1], [5.6, 1060, 244, 1], [6.8, 1150, 246, 1], [7.8, 1160, 244, 1], [8.7, 1100, 300, -1], [9.9, 840, 304, -1], [10.4, 720, 280, -1]),
+    dd: P("dd", [0.6, 840, 246, -1], [3, 1000, 244, -1], [5, 1110, 242, -1], [6.4, 1130, 240, -1], [8, 1070, 238, -1], [10, 900, 242, -1]),
+    wg: P("wg", [5, 214, 263, 1], [8, 212, 268, 1]),
+    dg: P("dg", [5.6, 1228, 266, -1], [6.05, 1226, 252, -1], [6.8, 1226, 252, -1], [8.4, 1228, 266, -1], [8.9, 1222, 268, -1], [9.3, 1228, 266, -1]),
+    wc: P("wc", [0.6, 700, 274, 1], [2.4, 830, 270, 1], [4.4, 980, 266, 1], [6.1, 1140, 268, 1], [6.6, 1170, 264, 1], [7.6, 1182, 258, 1], [8.4, 1110, 306, -1], [9.6, 800, 316, -1], [10.3, 660, 300, -1]),
+    dc: P("dc", [0.6, 740, 274, -1], [1.2, 760, 284, 1], [3, 820, 296, 1], [5, 930, 300, 1], [6.4, 1010, 300, 1], [8, 990, 298, 1], [9.4, 930, 290, -1]),
+    wd: P("wd", [1.5, 680, 304, 1], [4, 820, 278, 1], [6.2, 980, 280, 1], [6.9, 1100, 284, 1], [7.9, 1130, 280, 1], [8.8, 1000, 310, -1], [10, 760, 314, -1]),
+    dw: P("dw", [0.8, 790, 306, 1], [3, 780, 314, 1], [5.6, 880, 316, 1], [7, 900, 316, 1], [9, 860, 314, -1]),
+  };
+  // Play B: Dark win the draw and rush; the shot is stopped by the pads; White clear it back to centre.
+  const playB = {
+    ww: P("ww", [0.8, 640, 244, -1], [3, 560, 236, -1], [5, 430, 230, -1], [7, 540, 236, 1]),
+    dd: P("dd", [1, 820, 246, -1], [3.4, 700, 250, -1], [5.2, 610, 256, -1], [7, 620, 250, 1], [8.4, 780, 246, 1]),
+    wg: P("wg", [4.5, 212, 264, 1], [4.85, 216, 269, 1], [5.7, 216, 269, 1], [6.3, 212, 266, 1]),
+    dg: P("dg", [4, 1226, 264, -1], [7, 1228, 268, -1]),
+    wc: P("wc", [0.6, 700, 274, 1], [1.1, 690, 278, -1], [3.9, 450, 292, -1], [4.8, 380, 290, -1], [6.4, 370, 288, 1], [8.4, 660, 274, 1]),
+    dc: P("dc", [0.6, 740, 274, -1], [2, 630, 268, -1], [3.9, 470, 262, -1], [4.6, 390, 260, -1], [5.4, 330, 254, -1], [6.6, 420, 250, 1], [8.4, 700, 268, 1]),
+    wd: P("wd", [0.6, 600, 304, 1], [4.4, 380, 314, 1], [5.6, 300, 304, 1], [6, 310, 302, 1], [6.6, 390, 300, 1], [7.6, 500, 302, 1]),
+    dw: P("dw", [0.9, 780, 302, -1], [3.2, 600, 256, -1], [4.4, 520, 250, -1], [5, 510, 248, -1], [6.4, 520, 252, 1], [8.4, 740, 304, 1]),
+  };
+  const end = (play, len) => { for (const keys of Object.values(play)) keys.at(-1)[0] = len; };
+  end(playA, A);
+  end(playB, B);
+  const C = [720, 271];
+  const puckA = [[0, ...C], [0.6, ...C], ["carry", "ww", 0.9, 4], ["carry", "wc", 4.4, 6.1], [6.4, 1262, 266], [8.6, 1262, 266], [9.1, 1212, 270], [10.4, 760, 272], [A, ...C]];
+  const puckB = [[0, ...C], [0.6, ...C], ["carry", "dw", 0.9, 3.2], ["carry", "dc", 3.9, 4.6], [4.85, 232, 267], [5.7, 232, 267], ["carry", "wd", 6, 6.6], [7.4, 690, 272], [B, ...C]];
+  const puckKeys = (spec, plan) => spec.flatMap((k) => {
+    if (k[0] !== "carry") return [k];
+    const [, who, t0, t1] = k;
+    const out = [];
+    for (let t = t0; t < t1 + 0.001; t += 0.1) out.push([t, ...blade(plan[who], Math.min(t, t1))]);
+    return out;
+  });
+  // A flip from one facing to the other takes a quarter second, at the end of the leg it happens on.
+  // The skate-out turns instantly: a tween between facings would pass through zero width.
+  const flips = (keys, instant = false) => keys.flatMap((k, i) => {
+    const prev = keys[i - 1];
+    if (!prev || Math.sign(prev[3]) === Math.sign(k[3]) || k[0] - prev[0] < 0.4) return [k];
+    const turn = [k[0] - 0.25, ...atT([prev, k], k[0] - 0.25).slice(0, 2)];
+    return instant ? [[...turn, prev[3]], [turn[0] + 0.001, turn[1], turn[2], k[3]], k] : [[...turn, prev[3]], k];
+  });
+  const cheer = { wc: [6.6, 8.4], ww: [6.9, 8.6], wd: [7, 8.8] };
+  const figures = {};
+  const nets = svgEl(play, "");
+  for (const [x, f] of [[190, -1], [1250, 1]]) {
+    const g = svgEl(nets, netArt);
+    g.setAttribute("transform", `translate(${X(x)} 266) scale(${f * S} ${S})`);
+  }
+  // The goal lamp sits on the far boards behind the net White score on.
+  const lamp = svgEl(play, `<rect x="-7" y="-7" width="14" height="7" rx="2" fill="#46515C"/><rect class="goal-lamp" x="-7" y="-7" width="14" height="7" rx="2" fill="#169B88"/>`);
+  lamp.setAttribute("transform", `translate(${X(1262)} 202)`);
+  const order = ["ww", "dd", "wg", "dg", "wc", "dc", "wd", "dw"];
+  for (const name of order) figures[name] = svgEl(play, name.endsWith("g") ? goalieArt(name[0]) : skaterArt(name[0]));
+  const thePuck = svgEl(play, puckArt);
+  const pose = (x, y, f) => `translate(${X(x).toFixed(1)}px, ${y.toFixed(1)}px) scale(${(Math.sign(f) * depth(y)).toFixed(3)}, ${depth(y).toFixed(3)})`;
+  for (const name of order) figures[name].style.transform = pose(...R[name]);
+  thePuck.style.transform = `translate(${X(C[0])}px, ${C[1]}px)`;
+
+  // The skate-out: both teams come through the bench door, goalies glide to their creases,
+  // skaters take a loop and settle into the faceoff. Each figure: door start, then waypoints [x, y, facing].
+  const INTRO = 5;
+  const DOOR = [870, 336];
+  const skateOut = {
+    wg: [[846, 300, -1], [420, 276, -1], [230, 266, -1], [212, 266, 1]],
+    dg: [[900, 300, 1], [1080, 280, 1], [1214, 266, 1], [1228, 266, -1]],
+    ww: [[856, 294, -1], [760, 228, -1], [610, 234, -1], [620, 248, 1], [650, 246, 1]],
+    dd: [[884, 292, 1], [1000, 252, 1], [950, 228, -1], [840, 246, -1]],
+    wc: [[850, 300, -1], [660, 292, -1], [620, 276, 1], [700, 274, 1]],
+    dc: [[890, 298, 1], [970, 282, 1], [900, 262, -1], [740, 274, -1]],
+    wd: [[846, 310, -1], [570, 306, -1], [550, 296, 1], [600, 304, 1]],
+    dw: [[896, 310, 1], [1000, 300, 1], [960, 312, -1], [790, 304, -1]],
+  };
+  const introKeys = (name, i) => {
+    const t0 = i * 0.3;
+    const pts = skateOut[name];
+    const span = INTRO - 0.35 - (t0 + 0.45);
+    return [[0, ...DOOR, pts[0][2]], [t0, ...DOOR, pts[0][2]], [t0 + 0.45, ...pts[0]], ...pts.slice(1).map((q, j) => [t0 + 0.45 + (span * (j + 1)) / (pts.length - 1), ...q]), [INTRO, ...pts.at(-1)]];
+  };
+
+  const playSet = [];
+  const playOn = () => {
+    const bench = document.querySelector(".benchview");
+    const ms = T * 1000;
+    const opts = { duration: ms, iterations: Infinity, easing: "linear" };
+    const frames = (keys, make) => keys.map((k) => ({ offset: k[0] / T, ...make(k) }));
+    for (const name of order) {
+      const keys = [...flips(playA[name]), ...flips(playB[name]).map(([t, ...r]) => [t + A, ...r])];
+      anims(playSet, figures[name], frames(keys, (k) => ({ transform: pose(k[1], k[2], k[3]) })), opts);
+      if (!name.endsWith("g")) stride(playSet, figures[name], 380);
+      const c = cheer[name];
+      if (c) {
+        const sw = (on) => [[0, on ? 0 : 1], [c[0] - 0.01, on ? 0 : 1], [c[0], on ? 1 : 0], [c[1], on ? 1 : 0], [c[1] + 0.01, on ? 0 : 1], [T, on ? 0 : 1]].map(([t, o]) => ({ offset: t / T, opacity: o }));
+        anims(playSet, figures[name].querySelector(".up"), sw(true), opts);
+        anims(playSet, figures[name].querySelector(".arm"), sw(false), opts);
+      }
+    }
+    const pk = [...puckKeys(puckA, playA), ...puckKeys(puckB, playB).map(([t, ...r]) => [t + A, ...r])];
+    anims(playSet, thePuck, frames(pk, (k) => ({ transform: `translate(${X(k[1]).toFixed(1)}px, ${k[2].toFixed(1)}px)` })), opts);
+    const blink = [[0, 0], [6.4, 0]];
+    for (let t = 6.4; t < 8.6; t += 0.36) blink.push([t + 0.001, 1], [t + 0.18, 1], [t + 0.181, 0]);
+    blink.push([T, 0]);
+    anims(playSet, lamp.querySelector(".goal-lamp"), blink.map(([t, o]) => ({ offset: t / T, opacity: o })), opts);
+    // Strides run in both phases, so they keep one clock; the intro plays once per page view.
+    const legs = playSet.filter((a) => a.effect.target.classList?.contains("lg"));
+    const cycle = playSet.filter((a) => !legs.includes(a));
+    const introSet = [];
+    const once = { duration: INTRO * 1000, easing: "linear", fill: "forwards" };
+    const introFrames = (keys) => keys.map((k) => ({ offset: k[0] / INTRO, transform: pose(k[1], k[2], k[3]) }));
+    // Two waves: goalies and the first skaters out first, the rest filing behind.
+    ["wg", "dg", "ww", "dd", "wc", "dc", "wd", "dw"].forEach((name, i) => {
+      const keys = flips(introKeys(name, i), true);
+      anims(introSet, figures[name], introFrames(keys), once);
+      const t0 = (i * 0.3) / INTRO;
+      anims(introSet, figures[name], [{ offset: 0, opacity: 0 }, { offset: t0, opacity: 0 }, { offset: Math.min(1, t0 + 0.04), opacity: 1 }, { offset: 1, opacity: 1 }], { ...once, composite: "replace" });
+    });
+    anims(introSet, thePuck, [{ offset: 0, opacity: 0 }, { offset: 0.88, opacity: 0 }, { offset: 0.9, opacity: 1 }, { offset: 1, opacity: 1 }], once);
+    for (const g of [...Object.values(figures), thePuck]) g.style.opacity = "0";
+    let phase = "intro";
+    for (const a of [...playSet, ...introSet]) a.pause();
+    // The plays start once the lights are up, and run only while the scene is on screen and the tab is shown.
+    let inView = false;
+    let lit = false;
+    const sync = () => {
+      const run = inView && lit && !document.hidden;
+      for (const a of legs) (run ? a.play() : a.pause());
+      for (const a of introSet) (run && phase === "intro" ? a.play() : a.pause());
+      for (const a of cycle) (run && phase === "play" ? a.play() : a.pause());
+    };
+    introSet[0].finished.then(() => {
+      for (const g of [...Object.values(figures), thePuck]) g.style.opacity = "";
+      // Cancelled, then dropped: pausing a cancelled animation would bring it back.
+      for (const a of introSet.splice(0)) a.cancel();
+      for (const a of cycle) a.currentTime = 0;
+      phase = "play";
+      sync();
+    }, () => {});
+    new IntersectionObserver((entries) => {
+      inView = entries.some((e) => e.isIntersecting);
+      if (entries.some((e) => e.intersectionRatio >= 0.35) && !lit && !bench.dataset.lighting) {
+        bench.dataset.lighting = "1";
+        setTimeout(() => { lit = true; sync(); }, 2300);
+      }
+      sync();
+    }, { threshold: [0, 0.35] }).observe(bench);
+    document.addEventListener("visibilitychange", sync);
+  };
+  if (!motion || !io) packStill();
+
+  /* ---------- Motion ---------- */
+
+  // Without motion every drawing shows its end state.
+  if (!motion || !io) {
+    for (const el of [...all("[data-once]"), gstack, late]) el.classList.add("done");
+    for (const el of [...steps, stage]) el.classList.add("lit");
+    stage.dataset.step = "4";
+    return;
+  }
+
+  const seen = (el, threshold, run, rootMargin = "0px") => {
+    const watch = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      watch.disconnect();
+      run();
+    }, { threshold, rootMargin });
+    watch.observe(el);
+  };
+
+  for (const mk of document.querySelectorAll(".foot .mk")) mk.replaceChildren(...all("#sharpen-mark .bar").map((bar) => bar.cloneNode()));
+
+  // Section headings land word by word, once.
+  for (const h of all("main h2")) {
+    if (h.children.length) continue;
+    h.replaceChildren(...h.textContent.split(" ").flatMap((word, i) => {
+      const w = document.createElement("span");
+      w.className = "hw";
+      w.style.setProperty("--i", i);
+      w.textContent = word;
+      return i ? [" ", w] : [w];
+    }));
+    seen(h, 0.6, () => h.classList.add("done"));
+  }
+
+  // Hero: as soon as any of the sheet is on screen, the arena lights strike and answers land on the card.
+  // rootBounds is null inside a cross-origin frame, so nothing here reads it. If the observer never
+  // reports, a timer finishes the intro once the sheet is on screen and the tab is shown.
+  const sheet = stage.querySelector(".sheet");
+  const strike = () => {
+    if (stage.classList.contains("lit")) return;
+    lights.disconnect();
+    stage.classList.add("lit");
+    let step = 0;
+    const next = () => {
+      stage.dataset.step = String(++step);
+      if (step < 4) introTimer = setTimeout(next, 650);
+    };
+    introTimer = setTimeout(next, 1000);
+  };
+  lights = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) strike(); });
+  lights.observe(sheet);
+  const fallback = () => {
+    if (document.hidden || stage.classList.contains("lit")) return;
+    if (sheet.getBoundingClientRect().top < innerHeight) strike();
+    else setTimeout(fallback, 1500);
+  };
+  setTimeout(fallback, 1500);
+  document.addEventListener("visibilitychange", fallback);
+
+  // The arena light follows the pointer across the ice.
+  if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    const glint = sheet.querySelector(".glint");
+    let frame = 0;
+    let x = 0;
+    let y = 0;
+    sheet.addEventListener("pointermove", (event) => {
+      const box = sheet.getBoundingClientRect();
+      x = event.clientX - box.left;
+      y = event.clientY - box.top;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        glint.style.transform = `translate(${x}px, ${y}px)`;
+        sheet.classList.add("lamp");
+      });
+    });
+    sheet.addEventListener("pointerleave", () => sheet.classList.remove("lamp"));
+  }
+
+  // The week: each node lights as the rail reaches it.
+  if (CSS.supports("animation-timeline: view()") && CSS.supports("animation-range: 0% 100%")) {
+    const rail = new IntersectionObserver((entries) => {
+      for (const e of entries) e.target.closest(".step").classList.toggle("lit", e.boundingClientRect.top < e.rootBounds.bottom);
+    }, { rootMargin: "0px 0px -40% 0px" });
+    for (const step of steps) rail.observe(step.querySelector(".at"));
+  } else {
+    for (const step of steps) step.classList.add("lit");
+  }
+  const board = document.querySelector(".sb");
+  // The clock turns to 9:30 once the rail has reached puck drop.
+  seen(board, 0.6, () => setTimeout(() => board.classList.add("drop"), 400), "0px 0px -40% 0px");
+
+  // Goalie out: 31 drops off the crease and the alert lands. Then the late out,
+  // and where Jo's DM sits beside the thread, Jo glides onto his line after it.
+  const jo = document.querySelector(".jo");
+  const beside = jo.getBoundingClientRect().left !== gstack.getBoundingClientRect().left;
+  seen(gstack.querySelector(".crease"), 1, () => {
+    gstack.classList.add("done");
+    setTimeout(() => seen(late, 0.5, () => {
+      late.classList.add("done");
+      setTimeout(() => jo.classList.add("done"), 450);
+    }), 1500);
+  }, "0px 0px -35% 0px");
+
+  // Start: a puck is passed along the steps and each number lights as it arrives.
+  const track = document.querySelector(".track");
+  const puck = track.querySelector(".puck");
+  const items = [...track.querySelectorAll(".steps li")];
+  let at = 0;
+  const place = () => {
+    const base = track.getBoundingClientRect();
+    const li = items[at].getBoundingClientRect();
+    const num = items[at].querySelector(".num").getBoundingClientRect();
+    puck.style.transform = `translate(${num.left - base.left}px, ${li.top - base.top - 16}px)`;
+  };
+  puck.classList.add("parked");
+  new ResizeObserver(() => {
+    puck.classList.add("parked");
+    place();
+  }).observe(track);
+  seen(track, 0.4, () => {
+    items[0].classList.add("on");
+    const pass = () => {
+      if (at === items.length - 1) return;
+      const reached = items[++at];
+      puck.classList.remove("parked");
+      place();
+      setTimeout(() => reached.classList.add("on"), 300);
+      setTimeout(pass, 560);
+    };
+    setTimeout(pass, 520);
+  });
+
+  // The closing view: the lights come on bank by bank, then the teams play A, B, A, B while it is on screen.
+  playOn();
+  // Sharpening: the pack crosses the section line once, when the line is well into view.
+  seen(document.querySelector(".crossing"), 1, crossOn, "0px 0px -20% 0px");
+
+  for (const el of all("[data-once]")) if (el !== jo || !beside) seen(el, 0.35, () => el.classList.add("done"));
+  // Reveals hide their content only once this script has run to the end.
+  root.classList.add("ready");
+})();
+</script>
+</body>
+</html>
