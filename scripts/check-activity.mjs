@@ -276,15 +276,23 @@ window.addEventListener('message', (event) => {
   try {
     await page.goto("https://discord.com/sharpen-test");
     const frame = page.frameLocator('iframe[title="Sharpen"]');
+    // A phone has a tab bar and a More sheet; wider screens have the sidebar.
+    const compact = width <= 720;
+    const dashboard = frame.getByRole("navigation", {
+      name: "Dashboard",
+      exact: true,
+    });
+    const sheet = frame.getByRole("dialog", { name: "More", exact: true });
     const go = async (label) => {
-      if (width <= 850)
-        await frame.getByRole("button", { name: "Menu", exact: true }).click();
       // Page content can repeat a name, as Scan does; menu links sit in the dashboard navigation.
-      const links =
-        label === "Scan"
-          ? frame.getByRole("navigation", { name: "Dashboard", exact: true })
-          : frame;
-      await links.getByRole("link", { name: label, exact: true }).click();
+      const link = (root) =>
+        root.getByRole("link", { name: label, exact: true });
+      if (compact && (await link(dashboard).count()) === 0) {
+        await frame.getByRole("button", { name: "More", exact: true }).click();
+        await link(sheet).click();
+        return;
+      }
+      await link(label === "Scan" || compact ? dashboard : frame).click();
     };
     await frame
       .getByRole("heading", { name: "My profile", exact: true })
@@ -293,11 +301,11 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
-    if (width <= 850)
-      await frame.getByRole("button", { name: "Menu", exact: true }).click();
+    if (compact)
+      await frame.getByRole("button", { name: "More", exact: true }).click();
     await frame.getByRole("link", { name: "Home base", exact: true }).waitFor();
-    if (width <= 850)
-      await frame.getByRole("button", { name: "Close menu" }).click();
+    if (compact)
+      await sheet.getByRole("button", { name: "Close", exact: true }).click();
     assert.equal(
       await frame
         .getByRole("button", { name: "Sign out", exact: true })

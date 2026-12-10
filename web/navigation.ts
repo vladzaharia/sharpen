@@ -89,13 +89,50 @@ export type TeamsState = {
   manager: boolean;
 };
 
+/** Whether someone has the dashboard's shell: Sharpeners and administrators (operators) and managers, with or without a Sharpener role. Everyone else has the member's. */
+export const hasDashboardShell = (who: {
+  operator: boolean;
+  manager: boolean;
+}) => who.operator || who.manager;
+
+/** The pages a manager opens on the dashboard, with or without a Sharpener role: the Teams group. The menu and the route guard both read this list. */
+const MANAGER_PAGES: readonly NavItem[] = [
+  games,
+  players,
+  people,
+  teams,
+  league,
+];
+
+/** Whether the path is one of the manager's pages (or under one), or a person's own profile, which a manager opens to fill in a phone number. */
+export const managerOpens = (pathname: string) =>
+  pathname === "/profile" ||
+  MANAGER_PAGES.some(
+    (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
+  );
+
+// The games and players pages are the dashboard's, for managers: a Captain or Alternate works in Discord and Game Day.
+const teamGames = (pathname: string) =>
+  pathname === "/games" ||
+  pathname === "/players" ||
+  pathname.startsWith("/games/");
+
+/** Whether someone with no Sharpener standing keeps the page instead of being sent to their profile: a team page and the games pages are left to the server, and the manager's pages open for anyone who may open Settings. */
+export const staysOnPage = (pathname: string, settingsOpen: boolean) =>
+  pathname.startsWith("/teams/") ||
+  teamGames(pathname) ||
+  (settingsOpen && managerOpens(pathname));
+
 /** An operator's menu: Teams before Sharpening; a module that is off drops its whole group. */
 export function operatorGroups({
   scheduler,
   sharpening = true,
+  operator = true,
   teams: state,
 }: {
   scheduler: boolean;
+  /** Whether the API treats this person as a Sharpener or administrator; a manager without that gets the Teams pages, People and Settings only. */
+  operator?: boolean;
   /** Whether Sharpening is on; off, its group is gone and Teams stays. */
   sharpening?: boolean;
   teams: TeamsState;
@@ -105,16 +142,11 @@ export function operatorGroups({
     return sharpening ? [{ module: "server", items: [sessions] }] : [];
   // Games, players and teams are the dashboard's pages for managers: everyone else works in Discord and Game Day.
   const teamGroup = state.on && state.manager;
-  const teamItems: NavItem[] = [
-    games,
-    ...(state.players ? [players] : []),
-    people,
-    teams,
-    league,
-  ];
+  const teamItems = MANAGER_PAGES.filter(
+    (item) => item !== players || state.players,
+  );
   // With Teams off, People still serves Sharpening and keeps its place there.
   const sharpeningItems: NavItem[] = [
-    overview,
     scan,
     sessions,
     hollows,
@@ -123,13 +155,16 @@ export function operatorGroups({
     ...(teamGroup ? [] : [people]),
   ];
   const groups: NavGroup[] = [];
+  // Overview leads the menu on its own, above the modules.
+  if (sharpening && operator)
+    groups.push({ module: "server", items: [overview] });
   if (teamGroup)
     groups.push({
       module: "team",
       heading: TEAM_MANAGEMENT,
       items: teamItems,
     });
-  if (sharpening)
+  if (sharpening && operator)
     groups.push({
       module: "sharpening",
       heading: SHARPENING_MODULE,
@@ -137,6 +172,75 @@ export function operatorGroups({
     });
   groups.push({ module: "server", items: [settings] });
   return groups;
+}
+
+/** Destinations in the order a phone's tab bar prefers them: Team management before Sharpening. */
+const TAB_ORDER: readonly NavItem[] = [
+  games,
+  players,
+  overview,
+  scan,
+  sessions,
+  hollows,
+];
+/** How many destinations get a tab; More is the last one. */
+export const PHONE_TABS = 4;
+
+/** Splits a menu for a phone: the top destinations for the tab bar and the groups left for More. */
+export function phoneTabs(groups: readonly NavGroup[]): {
+  tabs: NavItem[];
+  rest: NavGroup[];
+} {
+  const present = new Set(groups.flatMap((group) => group.items));
+  const tabs = TAB_ORDER.filter((item) => present.has(item)).slice(
+    0,
+    PHONE_TABS,
+  );
+  const rest = groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !tabs.includes(item)),
+    }))
+    .filter((group) => group.items.length > 0);
+  return { tabs, rest };
+}
+
+/** Paths that belong to a destination without sitting under its own: the home path is Overview, a session's event page is Sessions. */
+const ALSO_UNDER: Record<string, readonly string[]> = {
+  "/dashboard": ["/"],
+  "/sessions": ["/events"],
+};
+
+/** Destinations whose path also holds other destinations: Home base at /apps holds Scan at /apps/sharpening. */
+const EXACT_ONLY = new Set(["/apps"]);
+
+/** Whether a destination is the current page, on its own path or any page under it. The sidebar, the tab bar and More all use this one answer. */
+export function isCurrent(to: string, pathname: string): boolean {
+  const owns = (path: string) =>
+    path === "/"
+      ? pathname === "/"
+      : EXACT_ONLY.has(path)
+        ? pathname === path
+        : pathname === path || pathname.startsWith(`${path}/`);
+  return owns(to) || (ALSO_UNDER[to] ?? []).some(owns);
+}
+
+/** The pages that read the team in view; the team control and the `team` parameter appear only on them. A page adopts the scope by being listed here and reading `useTeamScope()`. */
+const TEAM_SCOPED: readonly NavItem[] = [overview];
+
+/** Whether the page at this path uses the team in view. */
+export const teamScoped = (pathname: string) =>
+  TEAM_SCOPED.some((item) => isCurrent(item.to, pathname));
+
+/** A team in the control: only what the scope needs. */
+export type ScopeTeam = { id: string };
+
+/** The `team` search parameter as a scope: a team of this server, else every team. */
+export function resolveTeamScope(
+  param: string | undefined,
+  teams: readonly ScopeTeam[] | undefined,
+): "all" | string {
+  return param && teams?.some((team) => team.id === param) ? param : "all";
 }
 
 /** Where `/` lands while Sharpening is off: the first module that is on and has a page, else Settings. */

@@ -21,7 +21,7 @@ registerHooks({
   },
 });
 const { SECTIONS } = await import("../src/core/sections.ts");
-const { SETTINGS_STALE } = await import("../src/copy.ts");
+const { SETTINGS_STALE, MODULE_NAMES } = await import("../src/copy.ts");
 const { SEATTLE } = await import("../src/stick-puck/packs/index.ts");
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -75,7 +75,8 @@ try {
   for (const [size, width, height] of [
     ["phone", 390, 844],
     ["tablet", 820, 1180],
-    ["desktop", 1280, 900],
+    ["laptop", 1280, 900],
+    ["desktop", 1440, 900],
   ]) {
     if (process.env.SETTINGS_SIZE && process.env.SETTINGS_SIZE !== size)
       continue;
@@ -406,6 +407,16 @@ try {
         .waitFor();
       await shot("overview");
       await layout("overview");
+      // Team management comes before Sharpening in the menu.
+      const headings = await page
+        .locator(".settings-menu .nav-heading")
+        .allTextContents();
+      assert.ok(
+        headings.indexOf(MODULE_NAMES.team) >= 0 &&
+          headings.indexOf(MODULE_NAMES.team) <
+            headings.indexOf(MODULE_NAMES.sharpening),
+        `${size}: group order ${headings.join(", ")}`,
+      );
 
       await open("/roles");
       for (const name of ["Ranks", "Sharpening roles"])

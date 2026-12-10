@@ -93,7 +93,11 @@ try {
               manager: true,
               players: true,
               games: true,
-              teams: [],
+              teams: [
+                { id: "t1", name: "Ice Owls", rank: "1" },
+                { id: "t2", name: "Night Owls", rank: "2" },
+                { id: "t3", name: "Snow Owls", rank: "3" },
+              ],
               likelySuspensions: 3,
             },
           })
@@ -101,6 +105,35 @@ try {
             status: 400,
             json: { error: "Teams are off." },
           }),
+    );
+    // Overview (DB2): the games the date-following panels read.
+    const overviewGame = (id, teamId, opponent, date, time, extra = {}) => ({
+      id,
+      teamId,
+      startsAt: 0,
+      date,
+      time,
+      opponent,
+      rink: "Kirkland · Rink 2",
+      lockerRoom: "3",
+      jersey: "dark",
+      kind: "game",
+      counts: { in: 12, maybe: 1, out: 3, noReply: 4 },
+      lineup: null,
+      postFailed: false,
+      ...extra,
+    });
+    const overviewTeams = [
+      { id: "t1", name: "Ice Owls", logo: null },
+      { id: "t2", name: "Night Owls", logo: null },
+    ];
+    let overviewGames = {
+      today: "2030-01-01",
+      teams: overviewTeams,
+      games: [overviewGame("g1", "t1", "Northshore", "2030-01-07", "21:30")],
+    };
+    await page.route(`${origin}/api/team/overview-games**`, (route) =>
+      route.fulfill({ json: overviewGames }),
     );
     // Settings and the menu read the modules from /api/settings; the switch posts there too.
     const act = async (route) => {
@@ -167,6 +200,114 @@ try {
       .nth(metrics - 1)
       .waitFor();
     assert.equal(await page.locator(".metric").count(), metrics);
+    // Overview follows the date: next game, game today (two teams) and no game.
+    if (enabledModules.includes("team")) {
+      const phoneTablet = name === "tablet";
+      if (phoneTablet) await page.setViewportSize({ width: 820, height: 1024 });
+      const days = [
+        [
+          "next",
+          overviewGames,
+          async () => {
+            await page
+              .getByRole("heading", { name: "Ice Owls vs Northshore" })
+              .waitFor();
+            await page.getByText("in 6 days").waitFor();
+            assert.equal(await page.locator(".nr-seg").count(), 0);
+          },
+        ],
+        [
+          "today",
+          {
+            ...overviewGames,
+            games: [
+              overviewGame("g1", "t1", "Northshore", "2030-01-01", "21:30"),
+              overviewGame("g2", "t2", "Wolves", "2030-01-01", "20:15", {
+                lineup: "published",
+                postFailed: true,
+              }),
+            ],
+          },
+          async () => {
+            await page
+              .locator("strong", { hasText: "Night Owls vs Wolves" })
+              .waitFor();
+            assert.equal(
+              (await page
+                .locator("section.panel", { hasText: "Ice Owls vs Northshore" })
+                .count()) >= 1,
+              true,
+            );
+            // Wide: facts and headcount columns line up from game to game.
+            if ((page.viewportSize()?.width ?? 0) >= 1000) {
+              for (const column of [".facts-row", ".nr-headcount"]) {
+                const lefts = await page
+                  .locator(`.overview-list > li ${column}`)
+                  .evaluateAll((nodes) =>
+                    nodes.map((node) => node.getBoundingClientRect().left),
+                  );
+                assert.equal(new Set(lefts).size, 1, `${column} ${lefts}`);
+              }
+            }
+          },
+        ],
+        [
+          "single",
+          {
+            ...overviewGames,
+            games: [
+              overviewGame("g1", "t1", "Northshore", "2030-01-01", "21:30"),
+            ],
+          },
+          async () => {
+            await page.locator(".nr-seg").waitFor();
+            await page.getByText("Locker room 3").waitFor();
+          },
+        ],
+        [
+          "empty",
+          { ...overviewGames, games: [] },
+          async () => {
+            await page.getByText("No game scheduled.").waitFor();
+          },
+        ],
+      ];
+      for (const [state, data, assertState] of days) {
+        overviewGames = data;
+        await page.reload();
+        await page
+          .getByRole("heading", { name: "Overview", exact: true })
+          .waitFor();
+        await assertState();
+        if (state !== "empty")
+          await page
+            .getByText("No lineup published", { exact: false })
+            .first()
+            .waitFor();
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          true,
+          `${name}: overview ${state} overflow`,
+        );
+        await page.screenshot({
+          path: `${output}/overview-${state}-${name}.png`,
+          fullPage: true,
+        });
+      }
+      overviewGames = {
+        today: "2030-01-01",
+        teams: overviewTeams,
+        games: [overviewGame("g1", "t1", "Northshore", "2030-01-07", "21:30")],
+      };
+      await page.reload();
+      await page
+        .locator(".metric")
+        .nth(metrics - 1)
+        .waitFor();
+      if (phoneTablet) await page.setViewportSize({ width: 768, height: 1024 });
+    }
     // The brand faces are served by the app itself, never by a third party.
     const faces = await page.evaluate(async () => {
       await document.fonts.ready;
@@ -178,11 +319,23 @@ try {
       );
     });
     assert.deepEqual(faces, [true, true], `${name}: brand fonts loaded`);
-    const menu = page.getByRole("button", { name: "Menu", exact: true });
-    const compact = width <= 850;
+    // Phone: a tab bar and a More sheet. Tablet and desktop: the sidebar.
+    const compact = width <= 720;
+    const more = page.getByRole("button", { name: "More", exact: true });
+    const sheet = page.getByRole("dialog", { name: "More", exact: true });
+    const tabBar = page.getByRole("navigation", {
+      name: "Dashboard",
+      exact: true,
+    });
     async function navigation(label) {
-      if (compact) await menu.click();
-      await page.getByRole("link", { name: label, exact: true }).click();
+      const link = page.getByRole("link", { name: label, exact: true });
+      if (
+        compact &&
+        (await tabBar.getByRole("link", { name: label }).count()) === 0
+      ) {
+        await more.click();
+        await sheet.getByRole("link", { name: label, exact: true }).click();
+      } else await link.first().click();
     }
     async function screenshot(label, fullPage = false) {
       assert.equal(
@@ -197,45 +350,131 @@ try {
         fullPage,
       });
     }
+    const teamControl = page.getByRole("combobox", {
+      name: "Team",
+      exact: true,
+    });
+    await teamControl.waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Menu", exact: true }).count(),
+      0,
+      `${name}: no Menu button on the dashboard shell`,
+    );
+    assert.match(await teamControl.textContent(), /All teams/);
     if (compact) {
+      const bar = await tabBar.boundingBox();
+      assert.equal(bar.x + bar.width, width, "tab bar spans the width");
+      assert.equal(bar.y + bar.height, height, "tab bar sits at the bottom");
+      const tabs = await tabBar.locator(".tab").all();
+      assert.equal(tabs.length, 5, "four destinations and More");
+      for (const tab of tabs)
+        assert.ok((await tab.boundingBox()).height >= 44, "tab tap target");
+      assert.equal(
+        await tabBar.locator(".tab[aria-current='page']").count(),
+        1,
+        "one current tab",
+      );
+      assert.equal(await page.locator(".sidebar").isVisible(), false);
       assert.equal(
         await page.getByRole("link", { name: "Sessions", exact: true }).count(),
         0,
       );
+      // The phone's logo link keeps the team in view.
+      await teamControl.click();
+      await page
+        .getByRole("option", { name: "Night Owls", exact: true })
+        .click();
+      await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+      await page.locator("a.utility-brand").click();
+      await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+      await teamControl.click();
+      await page
+        .getByRole("option", { name: "All teams", exact: true })
+        .click();
+      await page.waitForURL((url) => !url.searchParams.has("team"));
+      await more.tap();
+      await sheet.waitFor();
+      if (name === "phone") {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await sheet
+          .getByRole("link", { name: "Privacy" })
+          .scrollIntoViewIfNeeded();
+        const end = await sheet
+          .getByRole("link", { name: "Privacy" })
+          .boundingBox();
+        assert.ok(end.y >= 0 && end.y + end.height <= 569);
+        await page.setViewportSize({ width, height });
+      }
+      await screenshot("menu");
+      await page.goBack();
+      await sheet.waitFor({ state: "hidden" });
+      await more.tap();
+      await sheet.waitFor();
+      await sheet.getByRole("button", { name: "Close" }).tap();
+      await sheet.waitFor({ state: "hidden" });
+    } else {
+      assert.equal(await page.locator(".tab-bar").isVisible(), false);
+      // The sidebar layout holds at 820 px too.
+      await page.setViewportSize({ width: 820, height });
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+        `${name}: overflow at 820`,
+      );
+      await page.setViewportSize({ width, height });
+      assert.equal(await page.locator(".sidebar").isVisible(), true);
+      if (width >= 1440) {
+        // The team control offers every team and keeps the choice in the address.
+        await teamControl.click();
+        for (const team of ["All teams", "Ice Owls", "Night Owls"])
+          await page.getByRole("option", { name: team, exact: true }).waitFor();
+        await page
+          .getByRole("option", { name: "Night Owls", exact: true })
+          .click();
+        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+        // The Overview's own links keep the team; a page that does not use it neither carries it nor shows the control.
+        await page.getByRole("link", { name: "Overview", exact: true }).click();
+        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+        await page.getByRole("link", { name: "Sessions", exact: true }).click();
+        await page.waitForURL(
+          (url) =>
+            url.pathname === "/sessions" && !url.searchParams.has("team"),
+        );
+        assert.equal(
+          await teamControl.count(),
+          0,
+          `${name}: no team control on Sessions`,
+        );
+        await page.locator("a.brand").click();
+        await page.waitForURL((url) => url.pathname === "/");
+        await teamControl.waitFor();
+        await teamControl.click();
+        await page
+          .getByRole("option", { name: "Night Owls", exact: true })
+          .click();
+        await page.waitForURL((url) => url.searchParams.get("team") === "t2");
+        await teamControl.click();
+        await page
+          .getByRole("option", { name: "All teams", exact: true })
+          .click();
+        await page.waitForURL((url) => !url.searchParams.has("team"));
+        await page.getByRole("link", { name: "Overview", exact: true }).click();
+        await page
+          .getByRole("heading", { name: "Overview", exact: true })
+          .waitFor();
+      }
+    }
+    if (compact) {
       assert.equal(
         await page
           .getByRole("combobox", { name: "Server", exact: true })
           .count(),
         0,
+        `${name}: the Server picker is in More, not on the phone page`,
       );
-      await menu.tap();
-      const dialog = page.getByRole("dialog", { name: "Menu", exact: true });
-      await dialog.waitFor();
-      if (name === "phone") {
-        const box = await dialog.boundingBox();
-        assert.deepEqual(
-          [box.x, box.y, box.width, box.height],
-          [0, 0, width, height],
-        );
-        await page.setViewportSize({ width: 320, height: 568 });
-        await dialog
-          .getByRole("link", { name: "Privacy" })
-          .scrollIntoViewIfNeeded();
-        const end = await dialog
-          .getByRole("link", { name: "Privacy" })
-          .boundingBox();
-        assert.ok(end.y >= 0 && end.y + end.height <= 569);
-        await dialog.getByRole("button", { name: "Close menu" }).tap();
-        await dialog.waitFor({ state: "hidden" });
-        await menu.tap();
-        await dialog.waitFor();
-        await page.goBack();
-        await dialog.waitFor({ state: "hidden" });
-        await page.setViewportSize({ width, height });
-        await menu.tap();
-        await dialog.waitFor();
-      }
-      await screenshot("menu");
+      await more.tap();
     }
     const serverPicker = page.getByRole("combobox", {
       name: "Server",
@@ -409,13 +648,7 @@ try {
     await screenshot("requests");
     // The menu reads the same module list as Settings.
     async function gamesInMenu() {
-      if (compact) await menu.click();
-      const count = await page
-        .getByRole("link", { name: "Games", exact: true })
-        .count();
-      if (compact)
-        await page.getByRole("button", { name: "Close menu" }).click();
-      return count;
+      return page.getByRole("link", { name: "Games", exact: true }).count();
     }
     assert.equal(await gamesInMenu(), 1);
     await navigation("Settings");
@@ -458,25 +691,32 @@ try {
     }
     // The menu as it stands: shown links checked, then a screenshot of it and of Settings.
     async function modulesShot(label, shown, hidden) {
-      if (compact) await menu.click();
-      await page.getByRole("link", { name: "Settings", exact: true }).waitFor();
+      if (compact) await tabBar.waitFor();
+      // On a phone a destination is in the tab bar or in the More sheet, never both.
+      const found = {};
+      for (const link of [...shown, ...hidden])
+        found[link] = compact
+          ? await tabBar.getByRole("link", { name: link, exact: true }).count()
+          : 0;
+      if (compact) {
+        await more.click();
+        await sheet.waitFor();
+      }
+      const root = compact ? sheet : page;
+      await root.getByRole("link", { name: "Settings", exact: true }).waitFor();
+      for (const link of [...shown, ...hidden])
+        found[link] += await root
+          .getByRole("link", { name: link, exact: true })
+          .count();
       for (const link of shown)
-        assert.equal(
-          await page.getByRole("link", { name: link, exact: true }).count(),
-          1,
-          `${name}: ${link} missing with ${label}`,
-        );
+        assert.equal(found[link], 1, `${name}: ${link} missing with ${label}`);
       for (const link of hidden)
-        assert.equal(
-          await page.getByRole("link", { name: link, exact: true }).count(),
-          0,
-          `${name}: ${link} shown with ${label}`,
-        );
+        assert.equal(found[link], 0, `${name}: ${link} shown with ${label}`);
       await screenshot(`${label}-menu`);
-      if (compact)
-        await page
-          .getByRole("button", { name: "Close menu", exact: true })
-          .click();
+      if (compact) {
+        await sheet.getByRole("button", { name: "Close", exact: true }).click();
+        await sheet.waitFor({ state: "hidden" });
+      }
       await screenshot(`${label}-settings`, true);
     }
     const sharpeningLinks = [
