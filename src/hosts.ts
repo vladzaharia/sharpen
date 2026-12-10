@@ -46,6 +46,12 @@ export function hostRole(hostname: string): HostRole | null {
   return role ?? null;
 }
 
+/** Every role, apex first. */
+export const HOST_ROLES: readonly HostRole[] = [
+  "apex",
+  ...(Object.keys(SUBDOMAINS) as Exclude<HostRole, "apex">[]),
+];
+
 /** Hosts that serve their own pages. Every other host sends its pages to the apex. */
 export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex"]);
 
