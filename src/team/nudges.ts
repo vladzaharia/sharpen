@@ -18,6 +18,7 @@ import {
   type MovedLine,
   movedManyMessage,
   movedMessage,
+  movedUpMessage,
   nudgeMessage,
 } from "./dm-messages";
 import { placeLine } from "./place";
@@ -394,7 +395,7 @@ function releaseChanges(core: Core, now: number) {
       HOLD,
     )
     .toArray()) {
-    const match = MOVED.exec(id) ?? CANCELLED.exec(id);
+    const match = MOVED.exec(id) ?? CANCELLED.exec(id) ?? MOVED_UP.exec(id);
     const game = match ? findGame(sql, match[1] ?? "") : undefined;
     let at = now;
     if (time && game) {
@@ -485,6 +486,7 @@ const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
 const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
 const GAME_DAY_EDIT = /^game:([^:]+):gdedit:(.+)$/;
 const ANSWERED_ID = /^game:([^:]+):answered:/;
+const MOVED_UP = /^game:([^:]+):movedup:(\d+):(.+)$/;
 
 /** `kv` key of the games one person's single Moved DM of an upload names, with the times as the upload wrote them. */
 export const movedManyKey = (noticeId: string) => `upload-moved:${noticeId}`;
@@ -613,6 +615,8 @@ export function noticeReady(
 ): "send" | "drop" {
   const changed = changeReady(core, noticeId, nowMs);
   if (changed) return changed;
+  const up = MOVED_UP.exec(noticeId);
+  if (up) return movedUpReady(core, noticeId, up, nowMs);
   const lineup = LINEUP_ID.exec(noticeId);
   if (lineup) return lineupReady(core, lineup, nowMs);
   const answered = ANSWERED_ID.exec(noticeId);
@@ -845,6 +849,53 @@ export function queueMoved(sql: Sql, gameId: string, reask: boolean): number {
       },
     );
   return to.length;
+}
+
+/**
+ * The Moved up DM (queued by the waitlist) goes only while the game is on, to a team member whose
+ * DMs are open and whose level hears of changes, and who still plays from that move.
+ */
+function movedUpReady(
+  core: Core,
+  noticeId: string,
+  match: RegExpExecArray,
+  nowMs: number,
+): "send" | "drop" {
+  const [, gameId = "", at, discordId = ""] = match;
+  const sql = core.storage.sql;
+  const game = findGame(sql, gameId);
+  const guildId = guildOf(core);
+  if (
+    !game ||
+    !guildId ||
+    !live(game, Math.floor(nowMs / 1000)) ||
+    !gameSeasonStarted(sql, game.id)
+  )
+    return "drop";
+  const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
+  const mine = who ? answerOf(sql, game.id, who.personId) : null;
+  if (
+    !who ||
+    blocked(sql, discordId) ||
+    !CHANGE_LEVELS.includes(reminderLevel(sql, who.personId)) ||
+    mine?.status !== "in" ||
+    mine.wait_seq !== null ||
+    mine.moved_up_at !== Number(at)
+  )
+    return "drop";
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(
+      movedUpMessage(
+        game,
+        guildId,
+        cardUrl(core, guildId, game.id),
+        publishedSpot(sql, game.id, who.personId),
+      ),
+    ),
+    noticeId,
+  );
+  return "send";
 }
 
 /** Queues the Cancelled DM, one per player and cancellation (the id holds the game's revision). */
