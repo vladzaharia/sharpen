@@ -85,6 +85,27 @@ export type ListedGuild = {
   icon: string | null;
 };
 
+/** The listed servers the directory already holds as listed, by name and icon, and not marked removed: nothing about them needs telling again. */
+export function unchangedServers(
+  storage: DurableObjectStorage,
+  guilds: readonly ListedGuild[],
+) {
+  const same = new Set<string>();
+  for (const guild of guilds)
+    if (
+      storage.sql
+        .exec(
+          "SELECT 1 FROM platform_servers WHERE guild_id = ? AND removed_at IS NULL AND name IS ? AND icon IS ?",
+          guild.id,
+          guild.name,
+          guild.icon,
+        )
+        .toArray().length
+    )
+      same.add(guild.id);
+  return same;
+}
+
 /** Opens a pass over the installed servers. */
 export function openGeneration(storage: DurableObjectStorage, now: number) {
   return storage.sql

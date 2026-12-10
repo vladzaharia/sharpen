@@ -105,6 +105,7 @@ import {
   recordOperatorAction,
   recordPage,
   recordSummary,
+  unchangedServers,
 } from "./core/platform";
 import {
   type GroupId,
@@ -773,24 +774,22 @@ export class Workshop extends DurableObject<Env> {
         this.env.DISCORD_BOT_TOKEN,
       );
       if (!Array.isArray(guilds)) throw new Error("Invalid server list");
+      const listed = guilds
+        .filter((guild) => isSnowflake(guild.id))
+        .map((guild) => ({
+          id: guild.id,
+          name: cleanServerName(guild.name) ?? null,
+          icon: avatarHash(guild.icon) ?? null,
+        }));
+      // A server is told its name when it is new, seen again or renamed, not on every pass. A name is recorded only after its server took it, so a failed call is made again.
+      const same = unchangedServers(this.ctx.storage, listed);
       for (const guild of guilds)
-        if (isSnowflake(guild.id))
+        if (isSnowflake(guild.id) && !same.has(guild.id))
           await this.env.WORKSHOPS.getByName(guild.id).bootstrap(
             guild.id,
             guild,
           );
-      recordPage(
-        this.ctx.storage,
-        gen,
-        guilds
-          .filter((guild) => isSnowflake(guild.id))
-          .map((guild) => ({
-            id: guild.id,
-            name: cleanServerName(guild.name) ?? null,
-            icon: avatarHash(guild.icon) ?? null,
-          })),
-        Date.now(),
-      );
+      recordPage(this.ctx.storage, gen, listed, Date.now());
       const last = guilds.at(-1)?.id;
       const more = guilds.length === 200 && last && last !== job.after;
       const seen = new Set([
