@@ -5807,8 +5807,10 @@ export class Workshop extends DurableObject<Env> {
   ): Promise<
     { error: string } | { result: { going: string[]; mine: boolean } }
   > {
+    // A paused server refuses before it reads the request.
+    if (this.suspended()) return { error: `${SERVER_PAUSED}.` };
     if (
-      typeof payload.requestId !== "string" ||
+      typeof payload?.requestId !== "string" ||
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
       return { error: "This request is out of date." };
