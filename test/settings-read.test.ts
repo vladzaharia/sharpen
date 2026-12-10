@@ -330,8 +330,8 @@ describe("settings across servers and deliveries", () => {
     ).toContain("sharpening");
   });
 
-  it("keeps Team management on when an earlier switch is delivered again", async () => {
-    // The broken stub's enabled() throws unless told to answer; its migration stays broken, so Team management cannot be turned back on there.
+  it("keeps Teams on when an earlier switch is delivered again", async () => {
+    // The broken stub's enabled() throws unless told to answer; its migration stays broken, so Teams cannot be turned back on there.
     stubState.enabled = true;
     try {
       const first = crypto.randomUUID();

@@ -687,15 +687,9 @@ describe("quiet hours", () => {
 describe("team games API", () => {
   it("is unreachable while teams are off, and readable once on by a manager only", async () => {
     await teamsOff();
-    expect(await failure((w) => w.teamGames(admin, {}))).toBe(
-      "Team management is off.",
-    );
-    expect(await failure((w) => w.teamOverview(admin))).toBe(
-      "Team management is off.",
-    );
-    expect(await failure((w) => w.teamGame(admin, "x"))).toBe(
-      "Team management is off.",
-    );
+    expect(await failure((w) => w.teamGames(admin, {}))).toBe("Teams are off.");
+    expect(await failure((w) => w.teamOverview(admin))).toBe("Teams are off.");
+    expect(await failure((w) => w.teamGame(admin, "x"))).toBe("Teams are off.");
     await workshop().mutate(admin, "100000000000000002", {
       requestId: crypto.randomUUID(),
       action: "module-state",

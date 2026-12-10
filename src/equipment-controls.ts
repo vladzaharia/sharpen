@@ -8,15 +8,16 @@ import { InputError } from "./model";
 import { type Interaction, isSnowflake, type MessageRows } from "./protocol";
 import { type Actor, isAdmin } from "./settings";
 
-const SETTINGS: MessageRows = [
+// A link to the dashboard's equipment settings; callers show it only to someone who manages the server.
+const settingsRows = (): MessageRows => [
   {
     type: 1,
     components: [
       {
         type: 2,
-        style: 2,
+        style: 5,
         label: "Equipment settings",
-        custom_id: "sharpen:settings:equipment",
+        url: webUrl("/settings"),
       },
     ],
   },
@@ -93,10 +94,19 @@ export async function equipmentInteraction(
     permissions: i.member.permissions ?? "0",
   };
   if (!isAdmin(actor))
-    return privateReply(
-      "Only server managers can connect equipment pools.",
-      SETTINGS,
-    );
+    return privateReply("Only server managers can connect equipment pools.", [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "My profile",
+            custom_id: "profile:view",
+          },
+        ],
+      },
+    ]);
   const workshop = env.WORKSHOPS.getByName(i.guild_id);
   let pool = await workshop.equipmentDescriptor(actor, i.guild_id);
   if (
@@ -136,7 +146,7 @@ export async function equipmentInteraction(
     if (leave && Number(leave[1]) !== pool.epoch && !pool.exclusive)
       return privateReply(
         "The equipment pool changed. Open equipment settings again.",
-        SETTINGS,
+        settingsRows(),
       );
     await connectEquipment(
       actor,
@@ -152,7 +162,7 @@ export async function equipmentInteraction(
     const message = richMessage(
       "Own equipment",
       ["Sharing permanently disabled."],
-      SETTINGS,
+      settingsRows(),
     );
     return i.message?.flags && i.message.flags & 64
       ? { type: 7, data: message }

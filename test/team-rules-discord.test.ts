@@ -57,7 +57,7 @@ describe("/rules", () => {
   it("is quiet while teams are off", async () => {
     await teamsOff();
     expect(text(await workshop().handle(search("appeal")))).toContain(
-      "Team management is off",
+      "Teams are off",
     );
     expect(await workshop().handle(search("appeal", 4))).toEqual({
       type: 8,
