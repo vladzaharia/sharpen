@@ -708,12 +708,13 @@ export const LINEUP_METHODS = [
   { value: "smart", label: "Hone" },
   { value: "traditional", label: "Traditional" },
 ] as const;
-export const LINEUP_METHOD_INFO = [
-  {
-    label: "Hone",
-    text: "spreads stronger and newer players across every line.",
-  },
-  { label: "Traditional", text: "puts the strongest line first." },
-] as const;
-export const LINEUP_METHOD_INFO_LABEL = "About lineup methods";
+/** The line under the Game Day switch: what the chosen method does, or why the switch is held. */
+export const LINEUP_METHOD_LINES = {
+  smart: "Spreads stronger and newer players across every line.",
+  traditional: "Puts the strongest line first.",
+} as const;
+export const LINEUP_METHOD_HELD_SAVING =
+  "Your last change is still being saved.";
+export const LINEUP_METHOD_HELD_STARTED =
+  "The game has started, so the method can't change.";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
