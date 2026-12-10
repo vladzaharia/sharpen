@@ -1349,8 +1349,8 @@ try {
                         count: 2,
                         teams: [{ id: "blue", name: "Blue Team", count: 2 }],
                       },
-                      players: [...playersFixture.players, ...handAdded].map(
-                        (p) =>
+                      players: [...playersFixture.players, ...handAdded]
+                        .map((p) =>
                           p.name === "Jane Doe"
                             ? { ...p, suspended: true }
                             : p.key === "px" && playersMerged
@@ -1376,7 +1376,12 @@ try {
                                   ],
                                 }
                               : p,
-                      ),
+                        )
+                        .filter(
+                          (p) =>
+                            u.searchParams.get("status") !== "review" ||
+                            p.status === "review",
+                        ),
                     }),
                 csrf: "fixture-csrf",
                 guildId,
@@ -2263,17 +2268,43 @@ try {
     teamsOn = true;
     await page.goto(`${origin}/players?guild=${guildId}`);
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
-    const players = page.getByRole("region", { name: "Players" });
+    const players = page.getByRole("list", { name: "Players" });
     await players.waitFor();
     assert.equal(
-      await players.locator("tbody tr").count(),
+      await players.getByRole("listitem").count(),
       playersFixture.players.length,
     );
     assert.equal(
       await players.getByText("Conflict", { exact: true }).count(),
       3,
     );
-    assert.equal(await players.getByText("Review", { exact: true }).count(), 2);
+    const reviewRows = playersFixture.players.filter(
+      (row) => row.status === "review",
+    );
+    assert.equal(
+      await players.getByRole("button", { name: /^Suggested:/ }).count(),
+      playersFixture.players.filter((row) => row.suggestions.length).length,
+    );
+    assert.equal(await players.getByText("Review", { exact: true }).count(), 0);
+    assert.ok(reviewRows.length > 0);
+    await page.getByRole("combobox", { name: "Status", exact: true }).click();
+    await page.getByRole("option", { name: "Review", exact: true }).click();
+    await page.waitForFunction(
+      (count) =>
+        document.querySelectorAll('ul[aria-label="Players"] > li').length ===
+        count,
+      reviewRows.length,
+    );
+    assert.equal(
+      await players.getByRole("listitem").count(),
+      reviewRows.length,
+    );
+    await page.getByRole("combobox", { name: "Status", exact: true }).click();
+    await page.getByRole("option", { name: "All", exact: true }).click();
+    await players
+      .getByRole("listitem")
+      .nth(playersFixture.players.length - 1)
+      .waitFor();
     assert.equal(
       await players.getByText("Suspended", { exact: true }).count(),
       1,
