@@ -1,0 +1,102 @@
+[
+ {
+  "id": 7344303,
+  "title": "\ud83d\udeb6 Walk-On",
+  "slotType": "internal",
+  "startDate": "2026-12-10T00:00:00.000Z",
+  "startTime": "12:00:00",
+  "endTime": "16:30:00",
+  "spaceName": "Main Rink",
+  "sportIds": [
+   999
+  ],
+  "timezone": "America/Los_Angeles",
+  "event": {
+   "startDate": "2026-12-10T20:00:00.000Z",
+   "endDate": "2026-12-11T00:30:00.000Z",
+   "price": null,
+   "participantsLimit": 0,
+   "status": 1
+  }
+ },
+ {
+  "id": 6370843,
+  "title": "Drop In - Pay At Desk (LR 1 & 3)",
+  "slotType": "internal",
+  "startDate": "2026-12-11T00:00:00.000Z",
+  "startTime": "21:30:00",
+  "endTime": "22:45:00",
+  "spaceName": "Community Rink",
+  "sportIds": [
+   10
+  ],
+  "timezone": "America/Los_Angeles",
+  "event": {
+   "startDate": "2026-12-12T05:30:00.000Z",
+   "endDate": "2026-12-12T06:45:00.000Z",
+   "price": null,
+   "participantsLimit": 0,
+   "status": 1
+  }
+ },
+ {
+  "id": 7344284,
+  "title": "\ud83d\udeb6 Walk-On",
+  "slotType": "internal",
+  "startDate": "2026-12-15T00:00:00.000Z",
+  "startTime": "12:00:00",
+  "endTime": "16:30:00",
+  "spaceName": "Main Rink",
+  "sportIds": [
+   999
+  ],
+  "timezone": "America/Los_Angeles",
+  "event": {
+   "startDate": "2026-12-15T20:00:00.000Z",
+   "endDate": "2026-12-16T00:30:00.000Z",
+   "price": null,
+   "participantsLimit": 0,
+   "status": 1
+  }
+ },
+ {
+  "id": 7344304,
+  "title": "\ud83d\udeb6 Walk-On",
+  "slotType": "internal",
+  "startDate": "2026-12-17T00:00:00.000Z",
+  "startTime": "12:00:00",
+  "endTime": "16:30:00",
+  "spaceName": "Main Rink",
+  "sportIds": [
+   999
+  ],
+  "timezone": "America/Los_Angeles",
+  "event": {
+   "startDate": "2026-12-17T20:00:00.000Z",
+   "endDate": "2026-12-18T00:30:00.000Z",
+   "price": null,
+   "participantsLimit": 0,
+   "status": 1
+  }
+ },
+ {
+  "id": 6370844,
+  "title": "Drop In - Pay At Desk (LR 1 & 3)",
+  "slotType": "internal",
+  "startDate": "2026-12-18T00:00:00.000Z",
+  "startTime": "21:30:00",
+  "endTime": "22:45:00",
+  "spaceName": "Community Rink",
+  "sportIds": [
+   10
+  ],
+  "timezone": "America/Los_Angeles",
+  "event": {
+   "startDate": "2026-12-19T05:30:00.000Z",
+   "endDate": "2026-12-19T06:45:00.000Z",
+   "price": null,
+   "participantsLimit": 0,
+   "status": 1
+  }
+ }
+]
