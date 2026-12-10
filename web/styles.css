@@ -4731,7 +4731,7 @@
   }
 }
 
-/* teams: the team list, row menu and menu popup (DB9) */
+/* teams: the team list (DB9) */
 @layer features {
   .teams-list {
     margin: 0;
@@ -4806,6 +4806,19 @@
   .team-row__actions > :is(.button, .icon-button) {
     min-block-size: var(--control-height);
   }
+  @media (max-width: 36rem) {
+    .team-row {
+      flex-wrap: wrap;
+    }
+    .team-row__actions {
+      flex-basis: 100%;
+      padding-inline-start: calc(48px + var(--space));
+    }
+  }
+}
+
+/* row menu (shared) */
+@layer features {
   .row-menu-positioner {
     z-index: 40;
     outline: 0;
@@ -4840,14 +4853,5 @@
   }
   .row-menu-item[data-destructive] {
     color: var(--danger);
-  }
-  @media (max-width: 36rem) {
-    .team-row {
-      flex-wrap: wrap;
-    }
-    .team-row__actions {
-      flex-basis: 100%;
-      padding-inline-start: calc(48px + var(--space));
-    }
   }
 }
