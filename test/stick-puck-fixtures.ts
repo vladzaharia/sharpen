@@ -3,6 +3,11 @@ import type { ArenaWeek } from "../src/stick-puck/render";
 import { addDays, zonedEpoch } from "../src/stick-puck/time";
 import { type Session, sessionKey } from "../src/stick-puck/types";
 import bondSample from "./fixtures/stick-puck/bond.json";
+import dropInBond from "./fixtures/stick-puck/dropin-bond.json";
+import dropInKraken from "./fixtures/stick-puck/dropin-kraken.json";
+import dropInRectimes from "./fixtures/stick-puck/dropin-rectimes.json";
+import dropInSnoking from "./fixtures/stick-puck/dropin-snoking.json";
+import dropInLocker from "./fixtures/stick-puck/dropin-snoking-locker-child.json";
 import krakenSample from "./fixtures/stick-puck/kraken.json";
 import rectimesSample from "./fixtures/stick-puck/rectimes.json";
 import snokingSample from "./fixtures/stick-puck/snoking.json";
@@ -13,6 +18,60 @@ export const krakenDoc = () => copy(krakenSample);
 export const snokingDoc = () => copy(snokingSample);
 export const rectimesBookings = () => copy(rectimesSample);
 export const bondSlots = () => copy(bondSample);
+
+type DropInSample = {
+  events: { id: string; [key: string]: unknown }[];
+  included: {
+    type: string;
+    id: string;
+    attributes?: Record<string, unknown>;
+  }[];
+};
+/** A drop-in sample as the DaySmart document the adapter reads. */
+export const daysmartDropInDoc = (sample: DropInSample) => {
+  const { events, included } = copy(sample);
+  return {
+    data: events.map((e) => ({
+      type: "events",
+      ...e,
+      relationships: {
+        summary: { data: { type: "event-summaries", id: e.id } },
+      },
+    })) as {
+      type: string;
+      id: string;
+      attributes: Record<string, unknown>;
+      relationships: unknown;
+    }[],
+    included,
+    meta: { page: { "current-page": 1, "last-page": 1 } },
+  };
+};
+export const krakenDropInDoc = () => daysmartDropInDoc(dropInKraken);
+export const snokingDropInDoc = () => daysmartDropInDoc(dropInSnoking);
+/** The Sno-King drop-ins plus the locker-room child of 475494 and its resource. */
+export const snokingDropInWithLocker = () => {
+  const doc = snokingDropInDoc();
+  const { resource, note: _note, ...event } = copy(dropInLocker);
+  doc.data.push({
+    type: "events",
+    ...event,
+    relationships: {
+      summary: { data: { type: "event-summaries", id: event.id } },
+    },
+  });
+  doc.included.push({
+    type: "resources",
+    id: "49",
+    attributes: { name: resource, facility_id: 2 },
+  });
+  return doc;
+};
+export const rectimesWithDropIns = () => [
+  ...copy(rectimesSample),
+  ...copy(dropInRectimes),
+];
+export const bondWithDropIns = () => [...copy(bondSample), ...copy(dropInBond)];
 
 /** A Bond schedule page: the slots array inside a payload cut into `chunks` pushes. */
 export function bondPage(slots: unknown[], chunks = 2): string {
@@ -75,6 +134,7 @@ export function arenaWeek(
       sessions.push({
         rinkId,
         ref: `${rinkId}-${day}-${slot}`,
+        kind: "stick-puck",
         startsAt,
         endsAt: startsAt + 105 * 60,
         ...(names && { surface: names[slot % names.length] }),

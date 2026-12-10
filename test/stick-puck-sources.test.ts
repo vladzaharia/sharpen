@@ -3,7 +3,6 @@ import { ADAPTERS, planPack } from "../src/stick-puck/adapters";
 import { bond } from "../src/stick-puck/adapters/bond";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
 import { rectimes } from "../src/stick-puck/adapters/rectimes";
-import { excludedTitle } from "../src/stick-puck/exclude";
 import { PACKS, packOf, SEATTLE } from "../src/stick-puck/packs";
 import {
   addDays,
@@ -23,6 +22,7 @@ import {
 } from "./stick-puck-fixtures";
 
 const LA = "America/Los_Angeles";
+const SP = ["stick-puck"] as const;
 
 describe("time", () => {
   it("converts a local wall clock", () => {
@@ -81,49 +81,20 @@ describe("Seattle pack", () => {
     expect(packOf(7)).toBeUndefined();
   });
   it("keys a session by rink, start and surface", () => {
-    expect(sessionKey({ rinkId: "a", startsAt: 5 })).toBe("a:5:");
+    expect(sessionKey({ rinkId: "a", startsAt: 5, kind: "stick-puck" })).toBe(
+      "a:5:",
+    );
     expect(sessionKey({ rinkId: "a", startsAt: 5, surface: "Rink 1" })).toBe(
       "a:5:Rink 1",
     );
   });
 });
 
-describe("excludedTitle", () => {
-  it.each([
-    "🥅 YOUTH Stick & Puck (13 & Under, Parents Welcome)",
-    "LTP Family Stick & Puck (14 and under)",
-    "Stick & Puck (Female only)",
-    "SJHA STICK & PUCK",
-    "Families Stick & Puck",
-    "Women Stick & Puck",
-    "Women's Stick & Puck",
-    "Womens Stick & Puck",
-    "Women\u2019s Stick & Puck",
-    "Girls Stick & Puck",
-    "Ladies Stick & Puck",
-    "Kids Stick & Puck",
-    "U14 Stick & Puck",
-    "Stick & Puck 12U",
-    "Stick & Puck Under 12",
-    "stick & puck under14",
-  ])("excludes %s", (title) => expect(excludedTitle(title)).toBe(true));
-  it.each([
-    "Stick & Puck",
-    "Beginner Stick & Puck",
-    "🥅 Stick & Puck (LR 1 & 3) (HALF-ICE 6am-7am)",
-    "December 9 - Stick N Puck",
-    "Kraken Day Stick & Puck",
-    "KCI Anniversary Stick & Puck",
-    "Stick & Puck (LR 1 & 3) (HALF-ICE 6am-7am)",
-    "Stick & Puck- (LR 2 & 4)",
-  ])("keeps %s", (title) => expect(excludedTitle(title)).toBe(false));
-});
-
 describe("daysmart adapter", () => {
   const kraken = SEATTLE.rinks.filter((r) => r.id === "kraken");
   const snoking = SEATTLE.rinks.filter((r) => r.id.startsWith("snoking"));
   const parseKraken = (doc: unknown) =>
-    daysmart.parse(kraken, JSON.stringify(doc), SEATTLE);
+    daysmart.parse(kraken, JSON.stringify(doc), SEATTLE, SP);
   const cloneOf = (
     id: string,
     over: Record<string, unknown>,
@@ -148,6 +119,7 @@ describe("daysmart adapter", () => {
       {
         rinkId: "kraken",
         ref: "405263",
+        kind: "stick-puck",
         startsAt: 1796306400,
         endsAt: 1796310900,
         surface: "Rink 1",
@@ -155,6 +127,7 @@ describe("daysmart adapter", () => {
       {
         rinkId: "kraken",
         ref: "405553",
+        kind: "stick-puck",
         startsAt: 1796331600,
         endsAt: 1796337000,
         surface: "Rink 2",
@@ -172,7 +145,12 @@ describe("daysmart adapter", () => {
       if (over === null)
         doc.included = doc.included.filter((i) => i !== summary);
       else Object.assign(summary.attributes, over);
-      const sessions = daysmart.parse(snoking, JSON.stringify(doc), SEATTLE);
+      const sessions = daysmart.parse(
+        snoking,
+        JSON.stringify(doc),
+        SEATTLE,
+        SP,
+      );
       return sessions.find((s) => s.ref === "485213")?.spots;
     };
     it("reads an open session", () =>
@@ -242,6 +220,7 @@ describe("daysmart adapter", () => {
       snoking,
       JSON.stringify(snokingDoc()),
       SEATTLE,
+      SP,
     );
     const by = (ref: string) => sessions.find((s) => s.ref === ref);
     expect(by("485097")).toMatchObject({
@@ -262,16 +241,16 @@ describe("daysmart adapter", () => {
     });
   });
 
-  it("drops publish:false and excluded team names, keeps Beginner", () => {
+  it("drops publish:false, tags excluded team names with a group, keeps Beginner plain", () => {
     expect(parseKraken(cloneOf("1", { publish: false }))).toEqual([]);
-    for (const name of [
-      "LTP Family Stick & Puck (14 and under)",
-      "Stick & Puck (Female only)",
-    ])
-      expect(parseKraken(cloneOf("1", {}, name))).toEqual([]);
-    expect(parseKraken(cloneOf("1", {}, "Beginner Stick & Puck"))).toHaveLength(
-      1,
-    );
+    for (const [name, group] of [
+      ["LTP Family Stick & Puck (14 and under)", "youth-family"],
+      ["Stick & Puck (Female only)", "female"],
+    ] as const)
+      expect(parseKraken(cloneOf("1", {}, name))).toMatchObject([{ group }]);
+    const [beginner] = parseKraken(cloneOf("1", {}, "Beginner Stick & Puck"));
+    expect(beginner).toBeDefined();
+    expect(beginner?.group).toBeUndefined();
   });
 
   it("drops resource LR7 without a parent", () => {
@@ -302,6 +281,7 @@ describe("daysmart adapter", () => {
       allDaysmart,
       JSON.stringify(snokingDoc()),
       SEATTLE,
+      SP,
     );
     expect(sessions.map((s) => [s.ref, s.rinkId]).sort()).toEqual([
       ["479416", "snoking-kirkland"],
@@ -315,6 +295,7 @@ describe("daysmart adapter", () => {
       allDaysmart,
       JSON.stringify(krakenDoc()),
       SEATTLE,
+      SP,
     );
     expect(sessions).toHaveLength(2);
     expect(sessions.every((s) => s.rinkId === "kraken")).toBe(true);
@@ -325,7 +306,12 @@ describe("daysmart adapter", () => {
     const resource = doc.included.find((i) => i.type === "resources");
     if (!resource) throw new Error("fixture");
     (resource.attributes as Record<string, unknown>).facility_id = 9;
-    const sessions = daysmart.parse(allDaysmart, JSON.stringify(doc), SEATTLE);
+    const sessions = daysmart.parse(
+      allDaysmart,
+      JSON.stringify(doc),
+      SEATTLE,
+      SP,
+    );
     expect(sessions.map((s) => s.ref)).not.toContain("485097");
   });
 
@@ -364,9 +350,11 @@ describe("daysmart adapter", () => {
   });
 
   it("throws on an HTML or truncated body", () => {
-    expect(() => daysmart.parse(kraken, "<html></html>", SEATTLE)).toThrow();
+    expect(() =>
+      daysmart.parse(kraken, "<html></html>", SEATTLE, SP),
+    ).toThrow();
     const cut = JSON.stringify(krakenDoc()).slice(0, 300);
-    expect(() => daysmart.parse(kraken, cut, SEATTLE)).toThrow();
+    expect(() => daysmart.parse(kraken, cut, SEATTLE, SP)).toThrow();
   });
 
   it("drops an ambiguous local time and logs it", () => {
@@ -378,12 +366,12 @@ describe("daysmart adapter", () => {
     expect(parseKraken(doc)).toEqual([]);
   });
 
-  it("plan for 2026-12-01..2026-12-15 is two requests", () => {
+  it("plan for 2026-12-01..2026-12-15 is four requests", () => {
     const requests = daysmart.plan(
       SEATTLE.rinks.filter((r) => r.source.adapter === "daysmart"),
       { from: "2026-12-01", to: "2026-12-15" },
     );
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(4);
     const sno = requests.find((r) => r.key.startsWith("daysmart:snoking"));
     expect(sno?.rinkIds).toEqual([
       "snoking-kirkland",
@@ -431,32 +419,36 @@ describe("daysmart adapter", () => {
   });
 
   it("throws on {}", () => {
-    expect(() => daysmart.parse(kraken, "{}", SEATTLE)).toThrow();
+    expect(() => daysmart.parse(kraken, "{}", SEATTLE, SP)).toThrow();
   });
 });
 
 describe("rectimes adapter", () => {
   const rinks = SEATTLE.rinks.filter((r) => r.source.adapter === "rectimes");
   const parse = (bookings: unknown) =>
-    rectimes.parse(rinks, JSON.stringify(bookings), SEATTLE);
+    rectimes.parse(rinks, JSON.stringify(bookings), SEATTLE, SP);
   const booking = (over: Record<string, unknown>) => ({
     ...rectimesBookings()[0],
     ...over,
   });
 
-  it("sample gives 3 Lynnwood and 1 Olympicview sessions, SJHA dropped", () => {
+  it("sample gives 3 Lynnwood and 2 Olympicview sessions, SJHA tagged", () => {
     const sessions = parse(rectimesBookings());
     expect(sessions.map((s) => [s.rinkId, s.ref])).toEqual([
       ["lynnwood", "8979383"],
       ["lynnwood", "8082019"],
       ["lynnwood", "8084480"],
+      ["olympicview", "8076894"],
       ["olympicview", "9333431"],
     ]);
+    expect(sessions.find((s) => s.ref === "8076894")?.group).toBe(
+      "youth-family",
+    );
     expect(sessions[0]).toMatchObject({
       startsAt: 1796133600,
       endsAt: 1796144400,
     });
-    expect(sessions[3]).toMatchObject({
+    expect(sessions[4]).toMatchObject({
       startsAt: 1798059600,
       endsAt: 1798069500,
     });
@@ -523,9 +515,9 @@ describe("rectimes adapter", () => {
   });
 
   it("throws on an HTML or truncated body", () => {
-    expect(() => rectimes.parse(rinks, "<html></html>", SEATTLE)).toThrow();
+    expect(() => rectimes.parse(rinks, "<html></html>", SEATTLE, SP)).toThrow();
     const cut = JSON.stringify(rectimesBookings()).slice(0, 300);
-    expect(() => rectimes.parse(rinks, cut, SEATTLE)).toThrow();
+    expect(() => rectimes.parse(rinks, cut, SEATTLE, SP)).toThrow();
   });
 
   it("plans one POST", () => {
@@ -550,21 +542,32 @@ describe("rectimes adapter", () => {
 
 describe("bond adapter", () => {
   const rinks = SEATTLE.rinks.filter((r) => r.id === "everett");
-  const parse = (html: string) => bond.parse(rinks, html, SEATTLE);
+  const parse = (html: string) => bond.parse(rinks, html, SEATTLE, SP);
 
-  it("a two-chunk page gives two Everett sessions", () => {
+  it("a two-chunk page gives three Everett sessions, one tagged", () => {
     const sessions = parse(bondPage(bondSlots(), 2));
     expect(sessions).toEqual([
       {
         rinkId: "everett",
         ref: "5670503",
+        kind: "stick-puck",
         startsAt: 1796824800,
         endsAt: 1796832000,
         surface: "Community Rink",
       },
       {
         rinkId: "everett",
+        ref: "7308177",
+        kind: "stick-puck",
+        group: "youth-family",
+        startsAt: 1798743600,
+        endsAt: 1798749000,
+        surface: "Main Rink",
+      },
+      {
+        rinkId: "everett",
         ref: "6457512",
+        kind: "stick-puck",
         startsAt: 1798509600,
         endsAt: 1798516800,
         surface: "Main Rink",
@@ -673,6 +676,7 @@ describe("bond adapter", () => {
       {
         key: "bond:everett-community-ice-rink",
         rinkIds: ["everett"],
+        kinds: ["stick-puck", "drop-in"],
         method: "GET",
         url: "https://schedule.bondsports.co/schedule/everett-community-ice-rink?layout=list",
         maxBytes: 8_000_000,
@@ -691,14 +695,15 @@ describe("parsed fixtures", () => {
     );
     const everett = SEATTLE.rinks.filter((r) => r.id === "everett");
     const all = [
-      daysmart.parse(daysmartRinks, JSON.stringify(krakenDoc()), SEATTLE),
-      daysmart.parse(daysmartRinks, JSON.stringify(snokingDoc()), SEATTLE),
+      daysmart.parse(daysmartRinks, JSON.stringify(krakenDoc()), SEATTLE, SP),
+      daysmart.parse(daysmartRinks, JSON.stringify(snokingDoc()), SEATTLE, SP),
       rectimes.parse(
         rectimesRinks,
         JSON.stringify(rectimesBookings()),
         SEATTLE,
+        SP,
       ),
-      bond.parse(everett, bondPage(bondSlots()), SEATTLE),
+      bond.parse(everett, bondPage(bondSlots()), SEATTLE, SP),
     ];
     for (const sessions of all) {
       expect(sessions.length).toBeGreaterThan(0);
@@ -711,13 +716,13 @@ describe("parsed fixtures", () => {
 });
 
 describe("planPack", () => {
-  it("gives 4 requests covering all 7 rinks once", () => {
+  it("gives 6 requests covering all 7 rinks", () => {
     const requests = planPack(SEATTLE, {
       from: "2026-12-01",
       to: "2026-12-15",
     });
-    expect(requests).toHaveLength(4);
-    expect(requests.flatMap((r) => r.rinkIds).sort()).toEqual(
+    expect(requests).toHaveLength(6);
+    expect([...new Set(requests.flatMap((r) => r.rinkIds))].sort()).toEqual(
       SEATTLE.rinks.map((r) => r.id).sort(),
     );
     expect(Object.keys(ADAPTERS).sort()).toEqual([
