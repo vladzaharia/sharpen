@@ -7,15 +7,23 @@ import {
 } from "../types";
 import { bond } from "./bond";
 import { daysmart } from "./daysmart";
+import { perfectmind } from "./perfectmind";
 import { rectimes } from "./rectimes";
 import { showpass } from "./showpass";
 import type { AdapterDescriptor } from "./types";
 import { ubc } from "./ubc";
 
-export { bond, daysmart, rectimes, showpass, ubc };
+export { bond, daysmart, perfectmind, rectimes, showpass, ubc };
 
 /** The one list of booking systems: a new one is a line here. */
-export const ADAPTERS = { daysmart, rectimes, bond, ubc, showpass } as const;
+export const ADAPTERS = {
+  daysmart,
+  rectimes,
+  bond,
+  ubc,
+  showpass,
+  perfectmind,
+} as const;
 
 export type AdapterId = keyof typeof ADAPTERS;
 /** The source configs of every registered system. */

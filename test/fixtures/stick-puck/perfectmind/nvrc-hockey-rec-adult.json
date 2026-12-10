@@ -1,0 +1,44 @@
+{
+  "courses": [
+    {
+      "EventId": "eea4adf6-7cb1-46a5-801d-4d62f5f06dec",
+      "CourseId": "00444083",
+      "EventName": "Noon Hockey 19yr+ Karen Magnussen Friday 11:45am-12:45pm GOALIE REGISTRATION",
+      "Spots": "Full",
+      "OccurrenceDate": null,
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "11:45 AM",
+      "FormattedEndTime": "12:45 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Arena",
+      "Location": "Karen Magnussen Community Recreation Centre"
+    },
+    {
+      "EventId": "46673b5d-9ce9-4ade-b7c0-1036a58d52c4",
+      "CourseId": "00444080",
+      "EventName": "Noon Hockey 19yr+ Karen Magnussen Friday 11:45am-12:45pm PLAYER REGISTRATION",
+      "Spots": "Full",
+      "OccurrenceDate": null,
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "11:45 AM",
+      "FormattedEndTime": "12:45 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Arena",
+      "Location": "Karen Magnussen Community Recreation Centre"
+    },
+    {
+      "EventId": "01abf552-9ca6-4e12-a193-168f4f89d5a2",
+      "CourseId": "00444086",
+      "EventName": "Noon Hockey 19yr+ Karen Magnussen Wednesday 11:45am-12:45pm GOALIE REGISTRATION",
+      "Spots": "2 spots left",
+      "OccurrenceDate": null,
+      "FormattedStartDate": "Wed, Dec 16th, 2026",
+      "FormattedStartTime": "11:45 AM",
+      "FormattedEndTime": "12:45 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Arena",
+      "Location": "Karen Magnussen Community Recreation Centre"
+    }
+  ],
+  "nextKey": "2026-12-18"
+}

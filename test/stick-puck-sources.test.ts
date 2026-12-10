@@ -729,6 +729,7 @@ describe("planPack", () => {
     expect(Object.keys(ADAPTERS).sort()).toEqual([
       "bond",
       "daysmart",
+      "perfectmind",
       "rectimes",
       "showpass",
       "ubc",

@@ -1,0 +1,57 @@
+{
+  "classes": [
+    {
+      "EventId": "364e22dc-ef1e-1878-04a6-bad7c5d82172",
+      "CourseId": "235698",
+      "EventName": "Toonie Adult Hockey (Goalies Only)",
+      "Spots": "",
+      "OccurrenceDate": "20261210",
+      "FormattedStartDate": "Thu, Dec 10th, 2026",
+      "FormattedStartTime": "10:00 AM",
+      "FormattedEndTime": "11:15 AM",
+      "DurationInMinutes": 75,
+      "Facility": "Poirier Ice Arena 3",
+      "Location": "Poirier Sport & Leisure Complex"
+    },
+    {
+      "EventId": "9218c351-7093-e260-72fa-9012f5c37f87",
+      "CourseId": "235699",
+      "EventName": "Toonie Adult Hockey (Players Only)",
+      "Spots": "",
+      "OccurrenceDate": "20261210",
+      "FormattedStartDate": "Thu, Dec 10th, 2026",
+      "FormattedStartTime": "10:00 AM",
+      "FormattedEndTime": "11:15 AM",
+      "DurationInMinutes": 75,
+      "Facility": "Poirier Ice Arena 3",
+      "Location": "Poirier Sport & Leisure Complex"
+    },
+    {
+      "EventId": "4f112ef9-cd5f-358a-ea2f-b10b41effc58",
+      "CourseId": "236262",
+      "EventName": "Adult Hockey (Goalies Only)",
+      "Spots": "FULL - Waitlist Available",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "09:45 PM",
+      "FormattedEndTime": "11:00 PM",
+      "DurationInMinutes": 75,
+      "Facility": "Poirier Ice Arena 3",
+      "Location": "Poirier Sport & Leisure Complex"
+    },
+    {
+      "EventId": "93c481f7-e82f-f307-4dd1-1f58e5357bfd",
+      "CourseId": "236263",
+      "EventName": "Adult Hockey (Players Only)",
+      "Spots": "Full",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "09:45 PM",
+      "FormattedEndTime": "11:00 PM",
+      "DurationInMinutes": 75,
+      "Facility": "Poirier Ice Arena 3",
+      "Location": "Poirier Sport & Leisure Complex"
+    }
+  ],
+  "nextKey": "2026-12-23"
+}

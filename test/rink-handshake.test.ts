@@ -5,6 +5,7 @@ import { ADAPTERS } from "../src/stick-puck/adapters/index";
 import type { Credential } from "../src/stick-puck/adapters/types";
 import { cookieJar, fetchSource } from "../src/stick-puck/fetch";
 import { extraPacks } from "../src/stick-puck/packs/index";
+import perfectmind from "./fixtures/stick-puck/perfectmind/contract";
 import { expectLogs, outbound } from "./setup";
 import {
   drainScale,
@@ -634,7 +635,11 @@ describe("the handshake contract", () => {
       const handshake = adapter.handshake as NonNullable<
         typeof adapter.handshake
       >;
-      const plan = adapter.plan(SCALE.rinks, RANGE);
+      // PerfectMind sites are real hosts: its rinks are its fixture pack's, not the scale pack's.
+      const plan = adapter.plan(
+        adapter.id === "perfectmind" ? perfectmind.pack.rinks : SCALE.rinks,
+        RANGE,
+      );
       expect(plan.length).toBeGreaterThan(0);
       for (const request of plan) {
         expect(JSON.stringify(request)).not.toMatch(/__token|cookie/i);

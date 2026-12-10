@@ -1,0 +1,97 @@
+{
+  "classes": [
+    {
+      "EventId": "318aed75-12d0-4471-a106-b3441c955524",
+      "CourseId": "00060418",
+      "EventName": "Adult Ring, Stick & Puck",
+      "Spots": "20 spots left",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "11:30 AM",
+      "FormattedEndTime": "01:00 PM",
+      "DurationInMinutes": 90,
+      "Facility": "Rec.Complex - Arena 1",
+      "Location": "Port Moody Recreation Complex"
+    },
+    {
+      "EventId": "3ac69c3b-54a4-466d-803f-43b9d4f9a7de",
+      "CourseId": "00060432",
+      "EventName": "Youth Ring, Stick & Puck",
+      "Spots": "",
+      "OccurrenceDate": "20261211",
+      "FormattedStartDate": "Fri, Dec 11th, 2026",
+      "FormattedStartTime": "06:45 PM",
+      "FormattedEndTime": "07:45 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Rec.Complex - Arena 2",
+      "Location": "Port Moody Recreation Complex"
+    },
+    {
+      "EventId": "0b1b5be9-5f29-4e39-93e8-47e66f4b588b",
+      "CourseId": "00060436",
+      "EventName": "Family Ring, Stick & Puck",
+      "Spots": "",
+      "OccurrenceDate": "20261212",
+      "FormattedStartDate": "Sat, Dec 12th, 2026",
+      "FormattedStartTime": "01:45 PM",
+      "FormattedEndTime": "02:45 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Rec.Complex - Arena 2",
+      "Location": "Port Moody Recreation Complex"
+    },
+    {
+      "EventId": "0b1b5be9-5f29-4e39-93e8-47e66f4b588b",
+      "CourseId": "00060436",
+      "EventName": "Family Ring, Stick & Puck",
+      "Spots": "",
+      "OccurrenceDate": "20261213",
+      "FormattedStartDate": "Sun, Dec 13th, 2026",
+      "FormattedStartTime": "01:45 PM",
+      "FormattedEndTime": "02:45 PM",
+      "DurationInMinutes": 60,
+      "Facility": "Rec.Complex - Arena 2",
+      "Location": "Port Moody Recreation Complex"
+    },
+    {
+      "EventId": "318aed75-12d0-4471-a106-b3441c955524",
+      "CourseId": "00060418",
+      "EventName": "Adult Ring, Stick & Puck",
+      "Spots": "",
+      "OccurrenceDate": "20261214",
+      "FormattedStartDate": "Mon, Dec 14th, 2026",
+      "FormattedStartTime": "11:30 AM",
+      "FormattedEndTime": "01:00 PM",
+      "DurationInMinutes": 90,
+      "Facility": "Rec.Complex - Arena 1",
+      "Location": "Port Moody Recreation Complex"
+    },
+    {
+      "EventId": "9d619b3d-8178-4bce-8934-d0eb084442ea",
+      "CourseId": "00060420",
+      "EventName": "Drop-in Adult Hockey (full hockey equipment required)",
+      "Spots": "",
+      "OccurrenceDate": "20261216",
+      "FormattedStartDate": "Wed, Dec 16th, 2026",
+      "FormattedStartTime": "11:30 AM",
+      "FormattedEndTime": "01:00 PM",
+      "DurationInMinutes": 90,
+      "Facility": "Rec.Complex - Arena 1",
+      "Location": "Port Moody Recreation Complex"
+    },
+    {
+      "EventId": "c3929ecc-e2a7-446f-a434-f3225b0b8fce",
+      "CourseId": "00060423",
+      "EventName": "Drop-in Adult Hockey Goalie-no charge",
+      "Spots": "",
+      "OccurrenceDate": "20261216",
+      "FormattedStartDate": "Wed, Dec 16th, 2026",
+      "FormattedStartTime": "11:30 AM",
+      "FormattedEndTime": "01:00 PM",
+      "DurationInMinutes": 90,
+      "Facility": "Rec.Complex - Arena 1",
+      "Location": "Port Moody Recreation Complex"
+    }
+  ],
+  "classesMaxEndDateString": "23-Dec-2026 02:15 PM",
+  "nextKey": "2026-12-23"
+}
