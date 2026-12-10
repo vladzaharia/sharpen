@@ -283,7 +283,7 @@ describe("handshake", () => {
 
   it("throws when the credential has no token", () => {
     expect(() =>
-      handshake.apply(data, { cookie: "PMSessionId=1", at: 0 }),
+      handshake.apply(data, { cookie: "PMSessionId=1", token: "", at: 0 }),
     ).toThrow();
   });
 

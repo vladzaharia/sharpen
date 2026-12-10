@@ -5,8 +5,8 @@ import { ADAPTERS } from "../src/stick-puck/adapters/index";
 import type { Credential } from "../src/stick-puck/adapters/types";
 import { cookieJar, fetchSource } from "../src/stick-puck/fetch";
 import { extraPacks } from "../src/stick-puck/packs/index";
-import perfectmind from "./fixtures/stick-puck/perfectmind/contract";
 import { rinks as activenetRinks } from "./fixtures/stick-puck/activenet/contract";
+import perfectmind from "./fixtures/stick-puck/perfectmind/contract";
 import { expectLogs, outbound } from "./setup";
 import {
   drainScale,
