@@ -14,7 +14,7 @@ export type ModuleDescriptor = {
   default: "on" | "off";
 };
 
-/** Display order: Teams, Sharpening, then Stick and Puck. Lists of modules follow this order. */
+/** Display order: Teams, Sharpening, then Ice times. Lists of modules follow this order. */
 export const MODULES: readonly ModuleDescriptor[] = [
   { id: "team", name: MODULE_NAMES.team, default: "on" },
   { id: "sharpening", name: MODULE_NAMES.sharpening, default: "on" },
@@ -39,15 +39,20 @@ export type ChannelSlot = {
   /** "core" slots never switch off. */
   module: ModuleId | "core";
   scope: "server" | "team";
-  /** A dotted path into the stored settings, or a table column (a team's own channel, the Stick and Puck channel). */
+  /** A dotted path into the stored settings, or a table column (a team's own channel, the Ice times channels). */
   stored:
     | { settings: string }
-    | { column: "teams.channel_id" | "sp_settings.channel_id" };
+    | {
+        column:
+          | "teams.channel_id"
+          | "sp_settings.channel_id"
+          | "sp_settings.drop_in_channel_id";
+      };
   /** Tried in order by their own stored value only, not by their chains: a Captains thread never lands in the Game posts channel. */
   fallback: readonly SlotId[];
   end: SlotEnd;
   needs: SlotNeeds;
-  /** Who may change it, on the web and in Discord; Stick and Puck's own save holds it to administrators. */
+  /** Who may change it, on the web and in Discord; the Ice times save holds it to administrators. */
   editor: "admin" | "manager";
 };
 
@@ -127,7 +132,17 @@ export const CHANNEL_SLOTS: readonly ChannelSlot[] = [
     module: "stick-puck",
     scope: "server",
     stored: { column: "sp_settings.channel_id" },
-    fallback: ["core.announcements"],
+    fallback: [],
+    end: "none",
+    needs: "post",
+    editor: "admin",
+  },
+  {
+    id: "stick-puck.dropIn",
+    module: "stick-puck",
+    scope: "server",
+    stored: { column: "sp_settings.drop_in_channel_id" },
+    fallback: [],
     end: "none",
     needs: "post",
     editor: "admin",
@@ -260,7 +275,14 @@ const INTERACTIONS: Record<string, Owner> = {
     "profile:reservation",
     "profile:activity",
   ]),
-  ...owned("stick-puck", ["sp:going", "sp:going-day", "sp:going-pick"]),
+  ...owned("stick-puck", [
+    "sp:going",
+    "sp:going-day",
+    "sp:going-pick",
+    "sp:dropin",
+    "sp:dropin-day",
+    "sp:dropin-pick",
+  ]),
   ...owned("team", [
     "/team",
     "/rules",
@@ -460,7 +482,7 @@ const CALLS: Record<string, Owner> = {
 /** Scheduled post kinds; a post row also carries its module, and the alarm publishes only enabled modules' posts. */
 const POSTS: Record<string, Owner> = {
   ...owned("sharpening", ["session", "panel"]),
-  ...owned("stick-puck", ["sp-week"]),
+  ...owned("stick-puck", ["sp-week", "di-week"]),
   ...owned("team", [
     "game-card",
     "game-result",
