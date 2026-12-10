@@ -305,11 +305,11 @@ export async function request(
     headers.set("Authorization", `Bearer ${session.session}`);
     if (options.method === "POST") headers.set("X-CSRF-Token", session.csrf);
   }
-  const response = await fetchWithin(url, {
-    cache: "no-store",
-    ...options,
-    headers,
-  });
+  const init = { cache: "no-store" as const, ...options, headers };
+  // Only reads time out: a write that is still committing must not be reported as failed.
+  const response = await (!options.method || options.method === "GET"
+    ? fetchWithin(url, init)
+    : fetch(url, init));
   if (!response.ok) {
     const body = await response
       .json<{ error?: string; field?: string; code?: string }>()
