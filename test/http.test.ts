@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import { SCHEDULE_REFUSED } from "../src/copy";
 import { COMPONENTS_V2 } from "../src/discord-layout";
+import { dashboardPage } from "../src/web-routes";
 import {
   admin,
   channelId,
@@ -376,12 +377,30 @@ describe("dashboard authentication", () => {
         "frame-ancestors 'self' https://discord.com",
       );
     }
-    for (const path of ["/apps", "/apps/gameday", "/apps/gameday/abc_123"]) {
+    for (const path of [
+      "/apps",
+      "/apps/gameday",
+      "/apps/gameday/abc_123",
+      "/apps/gameday/team/players",
+      "/apps/gameday/team/add-player",
+    ]) {
       const page = await SELF.fetch(`https://sharpen.example${path}`);
+      expect(page.status, path).toBe(200);
       expect(page.headers.get("Content-Security-Policy"), path).toContain(
         "frame-ancestors 'self' https://discord.com",
       );
     }
+    for (const path of [
+      "/apps/gameday/team/players",
+      "/apps/gameday/team/add-player",
+    ])
+      expect(dashboardPage(path), path).toBe(true);
+    for (const path of [
+      "/apps/gameday/team/",
+      "/apps/gameday/team/players/x/y",
+      "/apps/gameday/team/play.ers",
+    ])
+      expect(dashboardPage(path), path).toBe(false);
     const scan = await SELF.fetch("https://sharpen.example/scan?guild=1", {
       redirect: "manual",
     });
