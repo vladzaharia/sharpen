@@ -343,3 +343,6 @@ export const UNOFFICIAL = "unofficial";
 /** Enter result or Edit result, the same words in Discord and on the web. */
 export const resultAction = (scored: boolean) =>
   scored ? "Edit result" : "Enter result";
+
+/** The toast for a nudge that quiet hours left no time to send. */
+export const NUDGE_QUIET = "Too late to nudge";

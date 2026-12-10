@@ -1178,6 +1178,12 @@
   .toast--error > svg {
     color: var(--danger);
   }
+  .toast--neutral {
+    border-inline-start-color: var(--line);
+  }
+  .toast--neutral > svg {
+    color: var(--muted);
+  }
   .toast-title {
     flex: 1 1 auto;
     min-inline-size: 0;
@@ -3373,6 +3379,13 @@
   .form-grid--two {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .form-grid--two > .field:only-child {
+    grid-column: 1 / -1;
+  }
+  /* Controls share a row while one field shows an error under it. */
+  .form-grid--top {
+    align-items: start;
+  }
   .fieldset-plain {
     border: 0;
     margin: 0;
@@ -3926,5 +3939,34 @@
   .conflict-list p {
     margin: 0;
     color: var(--muted);
+  }
+  /* Games a Captain called off: plain rows with dividers under the pick list. */
+  .called-off-section {
+    margin-block-start: var(--space-md);
+  }
+  .called-off-section .player-group {
+    padding-inline: 0;
+    background: none;
+  }
+  .called-off {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .called-off-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: 3.5rem;
+  }
+  .called-off-row + .called-off-row {
+    border-block-start: 1px solid var(--line);
+  }
+  .called-off .work-option-label {
+    flex: 1;
+  }
+  .nudge {
+    display: grid;
+    gap: var(--space-xs, 0.25rem);
   }
 }

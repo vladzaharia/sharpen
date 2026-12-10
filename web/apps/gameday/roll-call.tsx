@@ -13,12 +13,14 @@ import { clock, plural } from "../../team/format";
 import { Badge, Button, ConfirmDialog, Empty, InFlight, Sheet } from "../../ui";
 import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
+import { useGameActions } from "./game-actions";
 import { gameTitle, type Held } from "./gameday";
 import { answerPhrase } from "./lineup-model";
 import {
   type Conflict,
   effectiveMarks,
   type Game,
+  type GamePayload,
   type Live,
   MARK_BADGE,
   MARK_WORDS,
@@ -55,12 +57,14 @@ const minutes = (seconds: number) => {
 
 export function RollCall({
   game,
+  guild,
   online,
   ops,
   live,
   held,
   conflicts,
   send,
+  sendInOrder,
   discard,
   resolve,
   change,
@@ -76,6 +80,8 @@ export function RollCall({
   held: Held | null;
   conflicts: Conflict[];
   send: (payload: Payload) => Promise<void>;
+  /** Edit, Cancel and Restore go out in turn behind every change queued before them. */
+  sendInOrder: (payload: GamePayload) => Promise<unknown>;
   discard: () => Promise<void>;
   resolve: (conflict: Conflict, replace: boolean) => Promise<void>;
   change: { to: "/apps/gameday"; search: Record<string, string | undefined> };
@@ -140,6 +146,7 @@ export function RollCall({
   const started = now >= game.startsAt * 1000;
   const confirmed = Boolean(game.rollCall.at);
   const closed = game.status === "cancelled" || game.status === "postponed";
+  const gameActions = useGameActions({ game, guild, sendInOrder, online });
   const queued = ops.length;
   const people = new Map(game.people.map((person) => [person.id, person]));
   const runningLate = new Set(
@@ -329,6 +336,7 @@ export function RollCall({
                   >
                     All showed
                   </Button>
+                  {gameActions.menu(() => setOptions(false))}
                 </>
               ),
             }
@@ -354,9 +362,12 @@ export function RollCall({
             {closed ? (
               <Empty
                 action={
-                  <Link className="button button--secondary" {...change}>
-                    Change game
-                  </Link>
+                  <>
+                    {gameActions.restore}
+                    <Link className="button button--secondary" {...change}>
+                      Change game
+                    </Link>
+                  </>
                 }
               >
                 {game.status === "cancelled" ? "Cancelled." : "Postponed."}
@@ -543,6 +554,7 @@ export function RollCall({
           </p>
         </ConfirmDialog>
       )}
+      {gameActions.layers}
     </AppShell>
   );
 }

@@ -1354,6 +1354,7 @@ describe("the MVP candidates in the snapshot", () => {
         g,
         null,
         "America/Los_Angeles",
+        Math.floor(Date.now() / 1000),
       ) as { mvpCandidates: string[] };
       return { app: snapshot.mvpCandidates, discord: mvpCandidates(sql, g) };
     });

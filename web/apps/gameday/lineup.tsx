@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { JerseyNumber } from "../../player";
 import { clock } from "../../team/format";
 import { Badge, Button, Empty, Sheet, toast } from "../../ui";
+import { NudgeButton } from "./game-actions";
 import {
   type AnswerState,
   answerWord,
@@ -428,6 +429,9 @@ export function Lineup(props: ScreenProps) {
             </li>
           ))}
         </ul>
+      )}
+      {chip === "none" && !frozen && (
+        <NudgeButton game={game} online={online} send={sendInOrder} />
       )}
       {chip && chip !== "short" ? (
         listed.length === 0 ? (

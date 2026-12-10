@@ -5,8 +5,16 @@ import { clock } from "../../team/format";
 import { Button, InFlight } from "../../ui";
 import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
+import { useGameActions } from "./game-actions";
 import { gameTitle, type Held } from "./gameday";
-import type { Conflict, Game, Live, Payload, RosterPayload } from "./ops";
+import type {
+  Conflict,
+  Game,
+  GamePayload,
+  Live,
+  Payload,
+  RosterPayload,
+} from "./ops";
 import { ConflictLine, ConflictReview } from "./review";
 
 export type GameTab = "lineup" | "roll" | "after";
@@ -103,7 +111,7 @@ export type ScreenProps = {
   conflicts: Conflict[];
   send: (payload: Payload) => Promise<void>;
   /** Rebuild, Publish and Update: sent in turn after every change queued before them; the answer, or undefined while it waits. */
-  sendInOrder: (payload: RosterPayload) => Promise<unknown>;
+  sendInOrder: (payload: RosterPayload | GamePayload) => Promise<unknown>;
   resolve: (conflict: Conflict, replace: boolean) => Promise<void>;
   discard: () => Promise<void>;
   change: { to: "/apps/gameday"; search: Record<string, string | undefined> };
@@ -186,6 +194,7 @@ export function GameFrame({
   layers?: ReactNode;
 }) {
   const { game, change, conflicts, resolve, tabs, tab } = props;
+  const gameActions = useGameActions(props);
   const [options, setOptions] = useState(false);
   const [review, setReview] = useState(false);
   return (
@@ -218,6 +227,7 @@ export function GameFrame({
               children: (
                 <>
                   {extra}
+                  {gameActions.menu(() => setOptions(false))}
                   <Link className="button button--secondary" {...change}>
                     Change game
                   </Link>
@@ -246,6 +256,7 @@ export function GameFrame({
         </div>
       </div>
       {layers}
+      {gameActions.layers}
       {review && conflicts.length > 0 && (
         <ConflictReview
           game={game}

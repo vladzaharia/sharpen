@@ -1,0 +1,246 @@
+import type { Core } from "../core/module";
+import { InputError } from "../errors";
+import {
+  CA_REFUSAL,
+  type GamedayCaller,
+  GamedayRefusal,
+  isCa,
+  type OpResult,
+  resolveGame,
+  revisionOf,
+} from "./gameday";
+import {
+  addGame,
+  cancelGame,
+  editGame,
+  type GameEdit,
+  type NewGame,
+  restoreGame,
+  type Who,
+} from "./games";
+import { nudgeReach, queueNudge } from "./nudges";
+
+/**
+ * The Game Day actions that add, change, cancel and restore a game and nudge
+ * its players. Each calls the function the dashboard's game forms call, with
+ * the caller's rank on the team and no manager tier, so a manager without a
+ * rank is refused here as a player is, and the rules and refusals are the same.
+ */
+export const GAME_ACTIONS = [
+  "game-add",
+  "game-edit",
+  "game-cancel",
+  "game-restore",
+  "game-nudge",
+] as const;
+export type GameAction = (typeof GAME_ACTIONS)[number];
+export const isGameAction = (action: unknown): action is GameAction =>
+  GAME_ACTIONS.includes(action as GameAction);
+
+/** The caller as the game actions need it: the server's zone and the module's core. */
+export type GameCaller = GamedayCaller & { zone: string; core: Core };
+
+type Sql = Core["storage"]["sql"];
+const notCaptain = () => new GamedayRefusal(CA_REFUSAL, "not-captain");
+
+/** The fields of a form, in the order the dashboard form sends them; anything else in a payload is ignored. */
+const pick = <T extends string>(payload: Record<string, unknown>, keys: T[]) =>
+  Object.fromEntries(
+    keys
+      .filter((key) => payload[key] !== undefined)
+      .map((key) => [key, payload[key]]),
+  );
+
+/** A domain refusal is a bad-input refusal that keeps the field the form shows it on. */
+function refusing<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof InputError && !(error instanceof GamedayRefusal))
+      throw new GamedayRefusal(error.message, "bad-input", error.field);
+    throw error;
+  }
+}
+
+/** The game an op is for, refused unless the caller is Captain or Alternate of its team right now. */
+function ownGame(caller: GameCaller, gameId: unknown) {
+  const game = resolveGame(caller.core.storage.sql, gameId);
+  if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
+  if (!isCa(caller.rank(game.team_id))) throw notCaptain();
+  return game;
+}
+
+const revisionNow = (sql: Sql, gameId: string) =>
+  sql
+    .exec<{ revision: number }>(
+      "SELECT revision FROM games WHERE id = ?",
+      gameId,
+    )
+    .one().revision;
+const statusNow = (sql: Sql, gameId: string) =>
+  sql
+    .exec<{ status: string }>("SELECT status FROM games WHERE id = ?", gameId)
+    .one().status;
+
+function whoOf(caller: GameCaller): Who {
+  return {
+    access: { manager: false },
+    rank: caller.rank,
+    actorId: caller.discordId,
+  };
+}
+
+function add(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+) {
+  const sql = caller.core.storage.sql;
+  const input = pick(payload, [
+    "teamId",
+    "kind",
+    "date",
+    "time",
+    "pick",
+    "minutes",
+    "opponent",
+    "opponentTeamId",
+    "rink",
+    "force",
+  ]) as unknown as NewGame;
+  if (typeof input.teamId !== "string" || !isCa(caller.rank(input.teamId)))
+    throw notCaptain();
+  // A game paired with another team lands on that team's schedule too: only its Captain or Alternate may.
+  if (
+    input.opponentTeamId &&
+    input.opponentTeamId !== input.teamId &&
+    !isCa(caller.rank(String(input.opponentTeamId)))
+  )
+    throw notCaptain();
+  const game = refusing(() =>
+    addGame(sql, whoOf(caller), caller.zone, now, input),
+  );
+  return {
+    saved: true,
+    changed: true,
+    current: { gameId: game.id, status: game.status },
+    revision: revisionOf(sql, game.id),
+  } satisfies OpResult;
+}
+
+function edit(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+) {
+  const sql = caller.core.storage.sql;
+  const game = ownGame(caller, payload.gameId);
+  const before = revisionNow(sql, game.id);
+  const change = pick(payload, [
+    "date",
+    "time",
+    "pick",
+    "minutes",
+    "opponent",
+    "rink",
+    "kind",
+    "force",
+  ]) as GameEdit;
+  const row = refusing(() =>
+    editGame(sql, whoOf(caller), now, game.id, change),
+  );
+  return {
+    saved: true,
+    changed: row.revision !== before,
+    current: { gameId: game.id, status: row.status },
+    revision: revisionOf(sql, game.id),
+  } satisfies OpResult;
+}
+
+function cancel(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+) {
+  const sql = caller.core.storage.sql;
+  const game = ownGame(caller, payload.gameId);
+  const was = statusNow(sql, game.id);
+  const row = refusing(() => cancelGame(sql, whoOf(caller), now, game.id));
+  return {
+    saved: true,
+    changed: was !== row.status,
+    current: { gameId: game.id, status: row.status },
+    revision: revisionOf(sql, game.id),
+  } satisfies OpResult;
+}
+
+function restore(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+) {
+  const sql = caller.core.storage.sql;
+  const game = ownGame(caller, payload.gameId);
+  const row = refusing(() => restoreGame(sql, whoOf(caller), now, game.id));
+  return {
+    saved: true,
+    changed: true,
+    current: { gameId: game.id, status: row.status },
+    revision: revisionOf(sql, game.id),
+  } satisfies OpResult;
+}
+
+/** Messages the players who have not answered, as Discord's Send Nudge does; a player is nudged once per start time, whoever sends it. */
+function nudge(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+) {
+  const sql = caller.core.storage.sql;
+  const game = ownGame(caller, payload.gameId);
+  if (game.status === "cancelled")
+    throw new GamedayRefusal("Game cancelled.", "game-closed");
+  if (game.status === "postponed")
+    throw new GamedayRefusal("Game postponed.", "game-closed");
+  if (game.archived_at || game.starts_at <= now)
+    throw new GamedayRefusal("The game has started.", "game-closed");
+  const self = sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM profiles WHERE discord_id = ?",
+      caller.discordId,
+    )
+    .toArray()[0]?.person_id;
+  // The sender is never one of the people nudged.
+  const targets = nudgeReach(sql, game.id, now).filter((id) => id !== self);
+  const result = targets.length
+    ? queueNudge(caller.core, game.id, self ?? caller.discordId, targets, now)
+    : { queued: 0, at: now, quiet: false };
+  return {
+    saved: true,
+    changed: result.queued > 0,
+    current: result,
+    revision: revisionOf(sql, game.id),
+  } satisfies OpResult;
+}
+
+/** Applies one game action inside the caller's `runMutation` transaction; rank is read here, when the op is applied. */
+export function applyGameOp(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  switch (payload.action) {
+    case "game-add":
+      return add(caller, now, payload);
+    case "game-edit":
+      return edit(caller, now, payload);
+    case "game-cancel":
+      return cancel(caller, now, payload);
+    case "game-restore":
+      return restore(caller, now, payload);
+    case "game-nudge":
+      return nudge(caller, now, payload);
+    default:
+      throw new GamedayRefusal("Unknown action.", "unknown-action");
+  }
+}
