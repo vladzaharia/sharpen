@@ -49,6 +49,10 @@ const never = (_: unknown, init?: RequestInit) =>
     );
   });
 
+const Boom = (): ReactNode => {
+  throw new Error("boom");
+};
+
 describe("a load that never answers", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
@@ -166,9 +170,6 @@ describe("shared states", () => {
 
   it("the error boundary shows Failure in place of a child that throws", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const Boom = (): ReactNode => {
-      throw new Error("boom");
-    };
     let thrown: unknown;
     try {
       renderToStaticMarkup(<Boom />);

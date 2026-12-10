@@ -42,7 +42,7 @@ describe("static and access pages", () => {
       headers: { Accept: "text/html" },
     });
     expect(page.status).toBe(404);
-    const hollow = HOLLOW_CATALOG[0].id;
+    const hollow = HOLLOW_CATALOG[0]?.id;
     const failed = await SELF.fetch(`${origin}/hollow-images/${hollow}`, {
       headers: { Accept: "text/html" },
     });
