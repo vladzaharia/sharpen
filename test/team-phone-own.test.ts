@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   PHONE_CHANGE_LABEL,
   PHONE_CLEARED_LINE,
@@ -87,6 +87,36 @@ const press = async (id: string, custom: string) =>
       }),
     ),
   );
+const submit = async (
+  id: string,
+  value: string,
+  custom = `tm:dm:${guildId}:-:phone-submit`,
+) =>
+  text(
+    await workshop().handle(
+      interaction({
+        member: member(id),
+        type: 5,
+        data: {
+          custom_id: custom,
+          components: [
+            { type: 18, component: { type: 4, custom_id: "phone", value } },
+          ],
+        },
+        message: { flags: 64 } as never,
+      }),
+    ),
+  );
+const ownNumber = (person: string) =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ phone: string }>(
+          "SELECT phone FROM person_phones WHERE person_id = ?",
+          person,
+        )
+        .toArray()[0]?.phone ?? null,
+  );
 const save = (person: string, by: string, phone: string, manager = false) =>
   inServer((sql) =>
     setPhone(sql, by, person, phone, 1, {
@@ -153,9 +183,15 @@ describe("own phone on the Discord profile", () => {
     expect(theirOwn).toContain(PHONE_NONE);
   });
 
-  it("no notice or outbound post carries a number", async () => {
+  it("no notice, outbound post or log line carries a number", async () => {
     const { me } = await seed();
-    await save(me, me, MINE);
+    const logged = (["log", "info", "warn", "error"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
+    await submit(mine, MINE);
+    expect(await ownNumber(me)).toBe(NUMBER);
+    await press(mine, `tm:dm:${guildId}:-:phone-clear`);
+    await submit(mine, MINE);
     const queued = await inServer((sql) =>
       sql
         .exec<{ message: string }>("SELECT message FROM notices")
@@ -165,6 +201,69 @@ describe("own phone on the Discord profile", () => {
     );
     expect(queued).not.toContain(NUMBER);
     expect(text(outbound.mock.calls)).not.toContain(NUMBER);
+    for (const spy of logged) {
+      expect(text(spy.mock.calls)).not.toContain(NUMBER);
+      expect(text(spy.mock.calls)).not.toContain("415");
+    }
+    vi.restoreAllMocks();
+  });
+
+  it("another member's Clear and submit change their own number only", async () => {
+    const { me, other } = await seed();
+    await save(me, me, MINE);
+    const card = await profileOf(mine);
+    const clear = /tm:dm:\d+:-:phone-clear/.exec(card)?.[0] ?? "";
+    expect(clear).not.toBe("");
+    await press(theirs, clear);
+    await submit(theirs, "415 555 0199", clear.replace("clear", "submit"));
+    expect(await ownNumber(me)).toBe(NUMBER);
+    expect(await ownNumber(other)).toBe("+14155550199");
+  });
+
+  it("the modal submit pressed in a server saves the clicker's number", async () => {
+    const { me } = await seed();
+    const reply = await submit(mine, MINE);
+    expect(reply).toContain("saved");
+    expect(await ownNumber(me)).toBe(NUMBER);
+  });
+
+  it("a non-phone DM control pressed in a server is refused", async () => {
+    await seed();
+    for (const action of ["ranks", "claim"]) {
+      const reply = await press(mine, `tm:dm:${guildId}:-:${action}`);
+      expect(reply).not.toContain("Number");
+      expect(reply).toContain("This button expired");
+    }
+  });
+
+  it("a phone id from another server is refused", async () => {
+    const { me } = await seed();
+    await save(me, me, MINE);
+    const reply = await press(mine, "tm:dm:100000000000000999:-:phone-clear");
+    expect(reply).not.toContain("Number cleared");
+    expect(await ownNumber(me)).toBe(NUMBER);
+  });
+
+  it("phone ids pressed in a DM still work", async () => {
+    const { me } = await seed();
+    await save(me, me, MINE);
+    outbound.mockImplementation(async () =>
+      Response.json({ roles: [], user: { id: mine } }),
+    );
+    const reply = text(
+      await workshop().handleDm({
+        ...interaction({
+          type: 3,
+          data: { custom_id: `tm:dm:${guildId}:-:phone-clear` },
+          message: { flags: 64 } as never,
+        }),
+        guild_id: undefined,
+        member: undefined,
+        user: { id: mine, username: "u" },
+      } as never),
+    );
+    expect(reply).toContain("Number cleared");
+    expect(await ownNumber(me)).toBeNull();
   });
 
   it("Clear from the profile clears it, and the profile then shows none", async () => {

@@ -105,13 +105,15 @@ function phoneSection(core: Core, personId: string): ProfileSection {
       ...(number === null && source.refused ? [PHONE_CLEARED_LINE] : []),
       PHONE_WHO,
     ],
-    buttons: [
-      ...phoneChangeRow(
-        guildId,
-        number === null ? undefined : PHONE_CHANGE_LABEL,
-      ).components,
-      ...(number === null ? [] : phoneClearRow(guildId).components),
-    ],
+    buttons: guildId
+      ? [
+          ...phoneChangeRow(
+            guildId,
+            number === null ? undefined : PHONE_CHANGE_LABEL,
+          ).components,
+          ...(number === null ? [] : phoneClearRow(guildId).components),
+        ]
+      : [],
   };
 }
 

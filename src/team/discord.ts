@@ -294,8 +294,14 @@ export function routeTeam(
   if (i.type === 2) return teamCommand(core, actor, access.manager);
   const target = parseTeamId(i.data?.custom_id ?? "");
   // A DM id clicked in a server, or a server id in a DM, is not a control here.
-  // The phone controls also sit on the profile card the member opens in a server.
-  const phoneControl = target?.action?.startsWith("phone-") === true;
+  // The phone controls also sit on the profile card the member opens in a server,
+  // carrying this server's id.
+  const phoneControl =
+    !dm &&
+    target?.scope === "dm" &&
+    target.action?.startsWith("phone-") === true &&
+    target.subject === "-" &&
+    DM_ID.exec(i.data?.custom_id ?? "")?.[1] === i.guild_id;
   if (!target || ((target.scope === "dm") !== dm && !phoneControl))
     throw unknownControl();
   const handler =
