@@ -21,6 +21,7 @@ import {
   kindOf,
   type Pack,
   type PackId,
+  type RinkStatus,
   SESSION_KINDS,
   type Session,
   type SessionKind,
@@ -69,6 +70,35 @@ export const parseArenaPostId = (id: string) => {
 /** Parsed snapshots by object, week and version: a stored snapshot is parsed once while the object lives. */
 const parsed = new WeakMap<object, Map<string, WeekSnapshot>>();
 const KEPT = 8;
+
+/** A parsed snapshot's sessions and statuses by "rinkId:kind", built once with the parse. */
+type SnapshotIndex = {
+  sessions: Map<string, Session[]>;
+  status: Map<string, RinkStatus>;
+};
+const indexes = new WeakMap<WeekSnapshot, SnapshotIndex>();
+/** How many indexes were built; a test reads it to see each parse indexed once. */
+export const snapshotIndexBuilds = { count: 0 };
+const arenaKey = (rinkId: string, kind: SessionKind) => `${rinkId}:${kind}`;
+
+function indexOf(snapshot: WeekSnapshot): SnapshotIndex {
+  const kept = indexes.get(snapshot);
+  if (kept) return kept;
+  snapshotIndexBuilds.count++;
+  const built: SnapshotIndex = { sessions: new Map(), status: new Map() };
+  for (const session of snapshot.sessions) {
+    const key = arenaKey(session.rinkId, kindOf(session));
+    const list = built.sessions.get(key);
+    if (list) list.push(session);
+    else built.sessions.set(key, [session]);
+  }
+  for (const rink of snapshot.rinks) {
+    const key = arenaKey(rink.id, kindOf(rink));
+    if (!built.status.has(key)) built.status.set(key, rink);
+  }
+  indexes.set(snapshot, built);
+  return built;
+}
 
 /** The stored snapshot of a week, every session and rink carrying its kind. */
 export function spSnapshot(
@@ -186,6 +216,7 @@ export function arenaWeekOf(
   const rink = followedRinks(pack, settings).find((r) => r.id === rinkId);
   const snapshot = spSnapshot(core, packId, monday);
   if (!rink || !snapshot) return null;
+  const index = indexOf(snapshot);
   return {
     pack,
     rink,
@@ -194,15 +225,10 @@ export function arenaWeekOf(
     monday,
     today: localDate(Math.floor(now / 1000), pack.timeZone),
     now,
-    sessions: snapshot.sessions.filter(
-      (s) =>
-        s.rinkId === rinkId &&
-        kindOf(s) === kind &&
-        groupOn(settings, kind, s.group, s.name),
+    sessions: (index.sessions.get(arenaKey(rinkId, kind)) ?? []).filter((s) =>
+      groupOn(settings, kind, s.group, s.name),
     ),
-    status: snapshot.rinks.find(
-      (r) => r.id === rinkId && kindOf(r) === kind,
-    ) ?? {
+    status: index.status.get(arenaKey(rinkId, kind)) ?? {
       id: rinkId,
       fetchedAt: null,
       stale: false,
