@@ -34,8 +34,9 @@ export type GameRef = {
   id: string;
   /** The league's own id for it, when planning has read it. */
   ref?: string;
-  startsAt: number;
-  endsAt: number;
+  /** Set when planning has read the game's times; a need that needs none leaves them out. */
+  startsAt?: number;
+  endsAt?: number;
 };
 
 /** The steps of a game's results: early polls after its end (1 to 3), the settled pull, the correction two days on. */

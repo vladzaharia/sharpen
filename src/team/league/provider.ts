@@ -124,7 +124,7 @@ export type LeagueRosterRecord = {
   position: "Goalie" | "Skater";
 };
 
-/** The coverage season of a rolling window (the KHL ticker): never a full season, so it counts no miss. Stored as "". */
+/** The coverage season of a rolling window (the KHL ticker): never a full season, so it counts no miss. Stored as "". Must stay falsy: `coverage.season || job.seasonRef` and the miss count read it as "no season". */
 export const ROLLING_WINDOW = "";
 
 export type SyncBatch = {

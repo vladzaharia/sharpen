@@ -368,7 +368,7 @@ export function planLink(
       {
         kind: "preview",
         link: sl,
-        game: { id: game.id, ref: game.game_ref, startsAt: 0, endsAt: 0 },
+        game: { id: game.id, ref: game.game_ref },
       },
       undefined,
       now,

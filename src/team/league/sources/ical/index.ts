@@ -9,6 +9,7 @@
 // 4. `ical` joins the descriptor and registry so icalSource types as LeagueSource without the Omit wrapper.
 // 5. Fetch rules 5.4 (SSRF, redirects, content type) and the secret storage exist. None is in L10a.
 import type { LeagueSource } from "../../source";
+import { DEFAULT_ZONE } from "../../sources";
 import { sha256Hex } from "../../util";
 import { calendarBatch } from "./parse";
 
@@ -30,7 +31,7 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
   name: "Calendar",
   link: "calendar-url",
   hosts: { perLink: true },
-  zone: "America/Los_Angeles",
+  zone: DEFAULT_ZONE,
   scopes: { schedule: ["schedule"] },
   politeness: {
     minGapMs: 10_000,
@@ -57,13 +58,27 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
   jobsFor(need, ctx) {
     // One scope: the schedule. Nothing at scope off.
     if (ctx.scope === "off") return [];
-    return [
-      {
-        kind: "schedule-check",
-        key: `${need.link.teamId}:${CAL_SEASON}`,
-        cls: 4,
-      },
-    ];
+    switch (need.kind) {
+      case "schedule":
+      case "sync":
+        return [
+          {
+            kind: "schedule-check",
+            key: `${need.link.teamId}:${CAL_SEASON}`,
+            cls: 4,
+          },
+        ];
+      case "season":
+      case "results":
+      case "roster":
+      case "logo":
+      case "preview":
+        return [];
+      default: {
+        const unreachable: never = need;
+        return unreachable;
+      }
+    }
   },
   pageOf: () => ({ page: "schedule", leagueWide: false }),
   async request({ payload }, { guildId, secret }) {

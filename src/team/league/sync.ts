@@ -1784,14 +1784,7 @@ export function planJobs(
   if (gate.scope === "off") return;
   const sql = core.storage.sql;
   const may = (page: PageKind) =>
-    ([
-      "roster",
-      "preview",
-      "summary",
-      "scoresheet",
-      "team-stats",
-      "suspensions",
-    ].includes(page)
+    (["summary", "scoresheet", "team-stats", "suspensions"].includes(page)
       ? gate.scope === "full"
       : true) && !gate.disallowed.includes(page);
   const links = activeLinks(core, teamId);

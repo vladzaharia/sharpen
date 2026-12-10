@@ -786,11 +786,10 @@ export function leagueReserve(core: Core, now: number): number {
               },
               game: {
                 id: game.id,
-                startsAt: 0,
                 endsAt: game.ends_at,
               },
             },
-            { scope: "schedule" },
+            { scope: planState(core)?.scope ?? "schedule" },
           )
           .some(
             (spec) =>

@@ -520,6 +520,138 @@ const OLD = {
   ],
 };
 
+/** What `planJobs` stored for the other branches before planning was split: several links, a manual link, logos, probes, results chains and gates. Captured from the unsplit code at 97230ed and equal there. */
+const OLD_BRANCHES = {
+  links: {
+    first: [
+      'preview:g1 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g1","gameRef":"880001"}',
+      'preview:g2 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g2","gameRef":"880002"}',
+      'preview:g3 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g3","gameRef":"880003"}',
+      'preview:g4 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011","gameId":"g4","gameRef":"880004"}',
+      'results:g1:1893542400:t1 | 5 | 1893544200 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g1"}',
+      'results:g2:1893639600:t1 | 5 | 1893641400 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g2"}',
+      'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'roster:t1:77:w2030-01-07 | 3 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'roster:t1:78:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011"}',
+      'roster:t1:78:w2030-01-07 | 3 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011"}',
+      'roster:t2:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990012"}',
+      'schedule-check:t1:77:d2030-01-02 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'schedule-check:t1:77:pre:g2:1893636000 | 5 | 1893614400 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'schedule-check:t1:77:pre:g3:1893700800 | 5 | 1893679200 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'schedule-check:t1:78:d2030-01-02 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011"}',
+      'season-import:t1:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'season-import:t1:78:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011"}',
+      'season-import:t2:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990012"}',
+      'suspensions:khl:9941:first:p1 | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"","pageNumber":1,"round":"first"}',
+    ],
+    second: [
+      'preview:g1 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g1","gameRef":"880001"}',
+      'preview:g2 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g2","gameRef":"880002"}',
+      'preview:g3 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g3","gameRef":"880003"}',
+      'preview:g4 | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011","gameId":"g4","gameRef":"880004"}',
+      'results:g1:1893542400:t1 | 5 | 1893544200 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g1"}',
+      'results:g2:1893639600:t1 | 5 | 1893641400 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g2"}',
+      'results:g3:1893704400:t1 | 5 | 1893706200 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g3"}',
+      'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'roster:t1:77:w2030-01-07 | 3 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'roster:t1:78:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011"}',
+      'roster:t1:78:w2030-01-07 | 3 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011"}',
+      'roster:t2:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990012"}',
+      'schedule-check:t1:77:d2030-01-02 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'schedule-check:t1:77:pre:g2:1893636000 | 5 | 1893614400 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'schedule-check:t1:77:pre:g3:1893700800 | 5 | 1893679200 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'schedule-check:t1:78:d2030-01-02 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011"}',
+      'season-import:t1:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+      'season-import:t1:78:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"990011"}',
+      'season-import:t2:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990012"}',
+      'suspensions:khl:9941:first:p1 | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"78","leagueTeamRef":"","pageNumber":1,"round":"first"}',
+    ],
+  },
+  logos: [
+    'logo:khl:9941:990001:owls.png:w2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","file":"owls.png"}',
+    "logo:khl:9941:990003:hawks.png | 1 | 1893528000 | due | {}",
+    'results:g1:1893618000:t1 | 5 | 1893619800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g1"}',
+    'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'roster:t1:77:w2030-01-07 | 3 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'schedule-check:t1:77:d2030-01-02 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'schedule-check:t1:77:pre:g1:1893614400 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'schedule-check:t1:77:pre:g2:1893700800 | 5 | 1893679200 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'season-import:t1:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'suspensions:khl:9941:first:p1 | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"","pageNumber":1,"round":"first"}',
+  ],
+  monthly: [
+    'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1"}',
+    'season-import:t1:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1"}',
+    'season-probe:t1:77:+1:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","probe":1}',
+    'season-probe:t1:77:+2:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","probe":2}',
+    'season-probe:t1:77:+3:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","probe":3}',
+  ],
+  unnumbered: [
+    'roster:t1:2030W:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"2030W","leagueTeamRef":"T1"}',
+    'season-import:t1:2030W:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"2030W","leagueTeamRef":"T1"}',
+  ],
+  lateOnly: [
+    'results:g1:1893459600:t1 | 5 | 1893461400 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","step":"ticker","gameId":"g1"}',
+    'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1"}',
+    'schedule-check:t1:77:d2030-01-02 | 2 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1"}',
+    'season-import:t1:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1"}',
+    'season-probe:t1:77:+1:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","probe":1}',
+    'season-probe:t1:77:+2:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","probe":2}',
+    'season-probe:t1:77:+3:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","probe":3}',
+    'suspensions:khl:9941:first:p1 | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"","pageNumber":1,"round":"first"}',
+  ],
+  chains: [
+    'results:g1:1893520800:csv | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","step":"csv","gameId":"g1"}',
+    "results:g1:1893520800:t1 | 5 | 0 | done | {}",
+    "results:g1:1893520800:t2 | 5 | 0 | failed | {}",
+    "results:g1:1893520800:t3 | 5 | 0 | skipped | {}",
+    'results:g2:1893513600:csv | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","step":"csv","gameId":"g2"}',
+    "results:g2:1893513600:t1 | 5 | 0 | done | {}",
+    "results:g3:1893510000:csv | 5 | 0 | done | {}",
+    'results:g3:1893510000:late | 2 | 1893682800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","step":"csv","gameId":"g3"}',
+    "results:g3:1893510000:t1 | 5 | 0 | done | {}",
+    "results:g3:1893510000:t2 | 5 | 0 | done | {}",
+    "results:g3:1893510000:t3 | 5 | 0 | done | {}",
+    "results:g4:1893502800:t1 | 5 | 0 | done | {}",
+    'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1"}',
+    'schedule-check:t1:77:d2030-01-02 | 2 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1"}',
+    "season-import:t1:77:1893527900 | 5 | 1893528000 | due | {}",
+    'season-probe:t1:77:+1:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","probe":1}',
+    'season-probe:t1:77:+2:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","probe":2}',
+    'season-probe:t1:77:+3:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","probe":3}',
+    'sheet-backfill:g2:1893527900:scoresheet | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","gameId":"g2","gameRef":"880002","page":"scoresheet","round":"backfill"}',
+    'sheet-backfill:g2:1893527900:summary | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","gameId":"g2","gameRef":"880002","page":"summary","round":"backfill"}',
+    'sheet-backfill:g2:1893527900:team-stats | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","gameId":"g2","gameRef":"880002","page":"team-stats","round":"backfill"}',
+    'sheet-backfill:g4:1893527900:scoresheet | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","gameId":"g4","gameRef":"880004","page":"scoresheet","round":"backfill"}',
+    'sheet-backfill:g4:1893527900:summary | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","gameId":"g4","gameRef":"880004","page":"summary","round":"backfill"}',
+    'sheet-backfill:g4:1893527900:team-stats | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"T1","gameId":"g4","gameRef":"880004","page":"team-stats","round":"backfill"}',
+    'suspensions:khl:9941:first:p1 | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"","pageNumber":1,"round":"first"}',
+  ],
+  scoped: [
+    'logo:khl:9941:990001:owls.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","file":"owls.png"}',
+    'logo:khl:9941:990002:wolves.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990002","file":"wolves.png"}',
+    'schedule-check:t1:77:d2030-01-02 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'schedule-check:t1:77:pre:g3:1893614400 | 5 | 1893592800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'season-import:t1:77:1893527900 | 5 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'season-probe:t1:77:+1:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","probe":1}',
+    'season-probe:t1:77:+2:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","probe":2}',
+    'season-probe:t1:77:+3:2030-01-07 | 1 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","probe":3}',
+  ],
+  barred: [
+    'logo:khl:9941:990001:owls.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","file":"owls.png"}',
+    'logo:khl:9941:990002:wolves.png | 1 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990002","file":"wolves.png"}',
+    'results:g1:1893524400:t1 | 5 | 1893526200 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g1"}',
+    'results:g3:1893618000:t1 | 5 | 1893619800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g3"}',
+    'results:g4:1893542400:t1 | 5 | 1893544200 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","step":"ticker","gameId":"g4"}',
+    'roster:t1:77:1893527900 | 3 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'roster:t1:77:w2030-01-07 | 3 | 1894024800 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001"}',
+    'sheet-backfill:g2:1893527900:scoresheet | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g2","gameRef":"880002","page":"scoresheet","round":"backfill"}',
+    'sheet-backfill:g2:1893527900:summary | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g2","gameRef":"880002","page":"summary","round":"backfill"}',
+    'sheet-backfill:g2:1893527900:team-stats | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"990001","gameId":"g2","gameRef":"880002","page":"team-stats","round":"backfill"}',
+    'suspensions:khl:9941:first:p1 | 0 | 1893528000 | due | {"provider":"khl","leagueRef":"9941","seasonRef":"77","leagueTeamRef":"","pageNumber":1,"round":"first"}',
+  ],
+};
+
 describe("the Kraken Hockey League's jobs", () => {
   const LEAGUE = "9941";
   const SEASON = "77";
@@ -596,5 +728,213 @@ describe("the Kraken Hockey League's jobs", () => {
       return stored(sql);
     });
     expect({ full, schedule, robots }).toEqual(OLD);
+  });
+
+  /** A job row as an earlier run left it. */
+  const leftBy = (
+    sql: SqlStorage,
+    id: string,
+    kind: string,
+    state: string,
+    updatedAt: number,
+    cls = 5,
+  ) =>
+    sql.exec(
+      "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, 't1', ?, '{}', 0, ?, ?, ?)",
+      id,
+      kind,
+      cls,
+      state,
+      updatedAt,
+    );
+  const logoOf = (
+    sql: SqlStorage,
+    ref: string,
+    file: string,
+    hash: string | null,
+  ) =>
+    sql.exec(
+      "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, logo_file, logo_hash, seen_at) VALUES ('khl', ?, ?, ?, ?, ?, ?, 0)",
+      LEAGUE,
+      SEASON,
+      ref,
+      ref,
+      file,
+      hash,
+    );
+
+  it("plans the rest of the branches as before", async () => {
+    const links = await inServer((core, sql) => {
+      seed(sql, { provider: "khl", league: LEAGUE, season: SEASON });
+      sql.exec("UPDATE team_league_links SET league_team_ref = ?", OURS);
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES ('t1', 'khl', ?, '78', '990011', 'm', ?, 'auto')",
+        LEAGUE,
+        NOW - 100,
+      );
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, last_game_at) VALUES ('khl', ?, '78', 0, ?)",
+        LEAGUE,
+        NOW + 90 * DAY,
+      );
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Ice Wolves')");
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES ('t2', 'khl', ?, ?, '990012', 'm', ?, 'manual')",
+        LEAGUE,
+        SEASON,
+        NOW - 100,
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO team_league_sources (team_id, source, set_by, set_at) VALUES ('t2', 'khl', 'm', 0)",
+      );
+      khlGame(sql, NOW + 3 * HOUR, THEIRS);
+      khlGame(sql, NOW + 30 * HOUR, THEIRS);
+      khlGame(sql, NOW + 2 * DAY, null);
+      addGame(sql, NOW + 3 * DAY, "990013", {
+        provider: "khl",
+        league: LEAGUE,
+        season: "78",
+      });
+      plan(core);
+      const first = stored(sql);
+      plan(core, NOW + HOUR);
+      return { first, second: stored(sql) };
+    });
+    const logos = await inServer((core, sql) => {
+      seed(sql, { provider: "khl", league: LEAGUE, season: SEASON });
+      sql.exec("UPDATE team_league_links SET league_team_ref = ?", OURS);
+      logoOf(sql, OURS, "owls.png", "own");
+      logoOf(sql, THEIRS, "wolves.png", "theirs");
+      logoOf(sql, "990003", "hawks.png", null);
+      khlGame(sql, NOW + DAY, THEIRS);
+      khlGame(sql, NOW + 2 * DAY, "990003");
+      leftBy(
+        sql,
+        `logo:khl:${LEAGUE}:990003:hawks.png`,
+        "logo",
+        "failed",
+        NOW - 2 * DAY,
+        1,
+      );
+      plan(core);
+      return stored(sql);
+    });
+    const monthly = await inServer((core, sql) => {
+      seed(sql, {
+        provider: "khl",
+        league: LEAGUE,
+        season: SEASON,
+        last: NOW - 60 * DAY,
+      });
+      plan(core);
+      return stored(sql);
+    });
+    const unnumbered = await inServer((core, sql) => {
+      seed(sql, {
+        provider: "khl",
+        league: LEAGUE,
+        season: "2030W",
+        last: NOW + 5 * DAY,
+      });
+      khlGame(sql, NOW + DAY, THEIRS);
+      plan(core);
+      return stored(sql);
+    });
+    const lateOnly = await inServer((core, sql) => {
+      seed(sql, {
+        provider: "khl",
+        league: LEAGUE,
+        season: SEASON,
+        last: NOW - DAY,
+      });
+      khlGame(sql, NOW - 20 * HOUR, THEIRS);
+      plan(core);
+      return stored(sql);
+    });
+    const chains = await inServer((core, sql) => {
+      seed(sql, {
+        provider: "khl",
+        league: LEAGUE,
+        season: SEASON,
+        last: NOW + 5 * DAY,
+      });
+      const old = NOW - 5 * DAY;
+      const afterFailed = khlGame(sql, NOW - 3 * HOUR, THEIRS);
+      leftBy(
+        sql,
+        `results:${afterFailed.id}:${afterFailed.ends}:t1`,
+        "results",
+        "done",
+        old,
+      );
+      leftBy(
+        sql,
+        `results:${afterFailed.id}:${afterFailed.ends}:t2`,
+        "results",
+        "failed",
+        old,
+      );
+      leftBy(
+        sql,
+        `results:${afterFailed.id}:${afterFailed.ends}:t3`,
+        "results",
+        "skipped",
+        old,
+      );
+      const finalGame = khlGame(sql, NOW - 5 * HOUR, THEIRS, "final");
+      leftBy(
+        sql,
+        `results:${finalGame.id}:${finalGame.ends}:t1`,
+        "results",
+        "done",
+        old,
+      );
+      const corrected = khlGame(sql, NOW - 6 * HOUR, THEIRS);
+      for (const part of ["t1", "t2", "t3", "csv"])
+        leftBy(
+          sql,
+          `results:${corrected.id}:${corrected.ends}:${part}`,
+          "results",
+          "done",
+          old,
+        );
+      const moved = khlGame(sql, NOW - 7 * HOUR, THEIRS, "final");
+      leftBy(
+        sql,
+        `results:${moved.id}:${moved.ends - HOUR}:t1`,
+        "results",
+        "done",
+        NOW - HOUR,
+      );
+      leftBy(
+        sql,
+        `season-import:t1:${SEASON}:${NOW - 100}`,
+        "season-import",
+        "skipped",
+        NOW - 2 * DAY,
+      );
+      plan(core);
+      return stored(sql);
+    });
+    const scoped = await inServer((core, sql) => {
+      timeline(sql);
+      plan(core, NOW, { scope: "schedule", disallowed: ["ticker"] });
+      return stored(sql);
+    });
+    const barred = await inServer((core, sql) => {
+      timeline(sql);
+      plan(core, NOW, { scope: "full", disallowed: ["schedule", "preview"] });
+      return stored(sql);
+    });
+    expect({
+      links,
+      logos,
+      monthly,
+      unnumbered,
+      lateOnly,
+      chains,
+      scoped,
+      barred,
+    }).toEqual(OLD_BRANCHES);
   });
 });
