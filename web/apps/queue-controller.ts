@@ -5,6 +5,8 @@ export const MAX_BACKOFF = 60000;
 export const MAX_RETRY_AFTER = 300000;
 /** A refusal that holds an operation is tried this many times in a row, then waits for the person. */
 export const MAX_HOLD_TRIES = 5;
+/** A post that has not answered by then is abandoned and treated as a lost answer; the same as the client's own request timeout. */
+export const POST_TIMEOUT = 20_000;
 
 export type QueueState = {
   queued: number;
@@ -25,8 +27,11 @@ export type Outcome = "retry" | "hold" | "drop";
 export type QueueDeps<R> = {
   store: QueueStore;
   name: string;
-  /** Sends one operation; `requestId` is the operation's own id on every attempt. */
-  post(payload: object, requestId: string): Promise<R>;
+  /**
+   * Sends one operation; `requestId` is the operation's own id on every attempt.
+   * `signal` aborts when the post times out, which counts as a lost answer.
+   */
+  post(payload: object, requestId: string, signal: AbortSignal): Promise<R>;
   online(): boolean;
   now(): number;
   setTimer(run: () => void, ms: number): unknown;
@@ -197,7 +202,16 @@ export function createQueue<R>(deps: QueueDeps<R>) {
       return;
     }
     running = true;
-    await exclusive(drain);
+    let entered = false;
+    try {
+      await exclusive(() => {
+        entered = true;
+        return drain();
+      });
+    } catch {
+      // The lock could not be requested: send without it; `drain` resets `running`.
+      if (!entered) await drain();
+    }
   }
 
   async function drain(): Promise<void> {
@@ -240,8 +254,28 @@ export function createQueue<R>(deps: QueueDeps<R>) {
           }
           op = sent;
           let result: R;
+          const guard = new AbortController();
+          let limit: unknown;
           try {
-            result = await deps.post(deps.prepare?.(op) ?? op.payload, op.opId);
+            // A hung post must not hold the cross-tab lock: after the timeout the op stays marked sent and is sent again as is.
+            const expired = new Promise<never>((_, reject) => {
+              limit = deps.setTimer(() => {
+                guard.abort();
+                reject(
+                  Object.assign(new Error("The server took too long."), {
+                    status: 408,
+                  }),
+                );
+              }, POST_TIMEOUT);
+            });
+            result = await Promise.race([
+              deps.post(
+                deps.prepare?.(op) ?? op.payload,
+                op.opId,
+                guard.signal,
+              ),
+              expired,
+            ]);
           } catch (error) {
             sending = null;
             const outcome = classify(error);
@@ -270,6 +304,8 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             await store.remove(name, op.opId);
             forget(op.opId);
             continue;
+          } finally {
+            deps.clearTimer(limit);
           }
           backoff = MIN_BACKOFF;
           if (holdFor === op.opId) {
