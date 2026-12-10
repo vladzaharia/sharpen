@@ -8,7 +8,6 @@ import {
   hasPanelPermissions,
   hasPostPermissions,
   knownSlotHealth,
-  roleFits,
   validateSlotChannel,
 } from "./channel-permissions";
 import {
@@ -22,21 +21,20 @@ import {
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
   MODULE_OFF,
+  OPEN_SETTINGS,
   PASSES,
   POST_DELETED,
   POST_FAILED,
   pairs,
   passesPerBlade,
   SCHEDULE_REFUSED,
-  SECTION_REFUSED,
   SERVER_PAUSED,
   SERVER_PAUSED_OPEN,
   SESSION_IN_PROGRESS,
-  SETTINGS_STALE,
+  SETTINGS_ON_DASHBOARD,
   SETTINGS_UNKNOWN,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
-  SLOT_ROLE_REFUSED,
   TEAMS_OFF,
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
@@ -75,7 +73,6 @@ import {
   interactionAction,
   isModuleId,
   MODULE_IDS,
-  MODULE_REGISTRY,
   moduleOn,
   modulesOf,
   refusingModule,
@@ -105,17 +102,12 @@ import {
   recordOperatorAction,
   recordPage,
   recordSummary,
+  unchangedServers,
 } from "./core/platform";
 import {
-  type GroupId,
-  groupFields,
-  groupRevision,
-  groupSection,
-  isGroupId,
-  isSectionId,
+  mayEdit,
   SECTIONS,
   type SectionId,
-  sectionOff,
   validateSection,
   valueAt,
   viewableFields,
@@ -149,7 +141,6 @@ import {
   COMPONENTS_V2,
   escapeMarkdown,
   forServer,
-  keepOrder,
   webUrl,
   withWebOrigin,
 } from "./discord-layout";
@@ -167,8 +158,6 @@ import {
   hollowModal,
   managementMessage,
   modalValue,
-  moduleOffMessage,
-  modulesMessage,
   privateMessage,
   privateReply,
   remainingModal,
@@ -254,15 +243,6 @@ import {
   isOperator,
   type Settings,
 } from "./settings";
-import {
-  type CardContext,
-  editableGroups,
-  modalFieldValue,
-  sectionSelect,
-  settingsMessage,
-  settingsModal,
-  viewableSections,
-} from "./settings-card";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import {
   caThreadNote,
@@ -479,48 +459,46 @@ export function errorControls(customId = ""): MessageRows {
           ? [button("My profile", "profile:view")]
           : /^hollows:/.test(customId)
             ? [button("Hollows", "hollows:list")]
-            : /^sharpen:settings:module/.test(customId)
-              ? [button("Modules", "sharpen:settings:modules")]
-              : settingsGroupOf(customId)
-                ? [
-                    button(
-                      "Edit",
-                      `sharpen:settings:${settingsGroupOf(customId)}`,
-                    ),
-                  ]
-                : /^sharpen:settings/.test(customId)
-                  ? [button("Open settings", "sharpen:settings:modules")]
-                  : /^sharpen:stats/.test(customId)
-                    ? [button("Stats", "sharpen:stats:overview")]
-                    : /^sharpen:equipment/.test(customId)
-                      ? [button("Equipment pool", "sharpen:equipment")]
-                      : /^sharpen:create/.test(customId)
-                        ? [button("New session", "sharpen:new")]
-                        : [
-                            button("View sessions", "sharpen:upcoming"),
-                            button("My profile", "profile:view"),
-                          ];
+            : /^sharpen:stats/.test(customId)
+              ? [button("Stats", "sharpen:stats:overview")]
+              : /^sharpen:equipment/.test(customId)
+                ? [button("Equipment pool", "sharpen:equipment")]
+                : /^sharpen:create/.test(customId)
+                  ? [button("New session", "sharpen:new")]
+                  : [
+                      button("View sessions", "sharpen:upcoming"),
+                      button("My profile", "profile:view"),
+                    ];
   return [{ type: 1, components }];
 }
-/** The settings group a modal submit (`sharpen:settings-submit:<group>[:<revision>]`) belongs to. */
-function settingsGroupOf(customId: string): GroupId | undefined {
-  const group = /^sharpen:settings-submit:([a-z-]+)(?::[a-z0-9]+)?$/.exec(
-    customId,
-  )?.[1];
-  return isGroupId(group) ? group : undefined;
-}
-// A group modal's submission as section saves: each component the modal carried, read as the web sends it.
-function sectionValues(i: Interaction, group: GroupId) {
-  const sections = new Map<SectionId, Record<string, unknown>>();
-  for (const { section, field, discord } of groupFields(group)) {
-    const component = modalValue(i, discord);
-    if (!component) continue;
-    const values = sections.get(section) ?? {};
-    values[field.id] = modalFieldValue(field, component);
-    sections.set(section, values);
-  }
-  return [...sections];
-}
+/** The one link from Discord to the dashboard's settings page, for someone who may change settings. */
+const settingsLink = () => ({
+  type: 2 as const,
+  style: 5 as const,
+  label: OPEN_SETTINGS,
+  url: webUrl("/settings"),
+});
+/** The private answer to an old settings or module control on a posted message. */
+const settingsOnDashboard = (admin: boolean) =>
+  richMessage(
+    SETTINGS_ON_DASHBOARD,
+    [],
+    [
+      {
+        type: 1,
+        components: admin
+          ? [settingsLink()]
+          : [
+              {
+                type: 2 as const,
+                style: 2 as const,
+                label: "My profile",
+                custom_id: "profile:view",
+              },
+            ],
+      },
+    ],
+  );
 // The channel an interaction will post in, when it names one.
 function channelTarget(i: Interaction): unknown {
   return (
@@ -531,25 +509,9 @@ function channelTarget(i: Interaction): unknown {
       : undefined)
   );
 }
-// The channels an interaction names that Discord must confirm, each with its slot: a settings group's changed channels, or the one it posts in.
-function channelChecks(
-  i: Interaction,
-  settings: Settings,
-): [SlotId, unknown][] {
+// The channel an interaction names that Discord must confirm, with its slot.
+function channelChecks(i: Interaction): [SlotId, unknown][] {
   const custom = i.data?.custom_id ?? "";
-  const group = settingsGroupOf(custom);
-  if (group)
-    return groupFields(group).flatMap(({ field, discord }) => {
-      const id =
-        field.kind === "channel"
-          ? modalValue(i, discord)?.values?.[0]
-          : undefined;
-      return id &&
-        id !== i.channel_id &&
-        id !== valueAt(settings, field.path ?? field.id)
-        ? [[field.slot as SlotId, id] as [SlotId, unknown]]
-        : [];
-    });
   const destination = channelTarget(i);
   return destination !== undefined && destination !== i.channel_id
     ? [
@@ -773,24 +735,22 @@ export class Workshop extends DurableObject<Env> {
         this.env.DISCORD_BOT_TOKEN,
       );
       if (!Array.isArray(guilds)) throw new Error("Invalid server list");
+      const listed = guilds
+        .filter((guild) => isSnowflake(guild.id))
+        .map((guild) => ({
+          id: guild.id,
+          name: cleanServerName(guild.name) ?? null,
+          icon: avatarHash(guild.icon) ?? null,
+        }));
+      // A server is told its name when it is new, seen again or renamed, not on every pass. A name is recorded only after its server took it, so a failed call is made again.
+      const same = unchangedServers(this.ctx.storage, listed);
       for (const guild of guilds)
-        if (isSnowflake(guild.id))
+        if (isSnowflake(guild.id) && !same.has(guild.id))
           await this.env.WORKSHOPS.getByName(guild.id).bootstrap(
             guild.id,
             guild,
           );
-      recordPage(
-        this.ctx.storage,
-        gen,
-        guilds
-          .filter((guild) => isSnowflake(guild.id))
-          .map((guild) => ({
-            id: guild.id,
-            name: cleanServerName(guild.name) ?? null,
-            icon: avatarHash(guild.icon) ?? null,
-          })),
-        Date.now(),
-      );
+      recordPage(this.ctx.storage, gen, listed, Date.now());
       const last = guilds.at(-1)?.id;
       const more = guilds.length === 200 && last && last !== job.after;
       const seen = new Set([
@@ -1676,7 +1636,7 @@ export class Workshop extends DurableObject<Env> {
       );
     const result = runMutation(this.ctx.storage, "mutations", key, () => {
       // A replay is answered before this, so a request that already ran is never refused later.
-      // Team management may have been turned off while this request awaited.
+      // Teams may have been turned off while this request awaited.
       const late = this.teamOff();
       if (late) throw new InputError(late);
       const sql = this.ctx.storage.sql;
@@ -2321,7 +2281,7 @@ export class Workshop extends DurableObject<Env> {
   }
   /**
    * A server control of a module that is off (settings design 2.5): typing gets no
-   * choices; anything else gets the module's off message with Open settings for
+   * choices; anything else gets the module's off message with a settings link for
    * someone who may switch modules and My profile for anyone. Undefined when the action answers.
    */
   private moduleRefusal(i: Interaction, actor: Actor): object | undefined {
@@ -2331,21 +2291,18 @@ export class Workshop extends DurableObject<Env> {
     );
     if (!off) return undefined;
     if (i.type === 4) return { type: 8, data: { choices: [] } };
-    const button = (label: string, custom_id: string) => ({
-      type: 2 as const,
-      style: 2 as const,
-      label,
-      custom_id,
-    });
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
     return privateReply(MODULE_OFF[off], [
       {
         type: 1,
         components: [
-          ...(admin
-            ? [button("Open settings", "sharpen:settings:modules")]
-            : []),
-          button("My profile", "profile:view"),
+          ...(admin ? [settingsLink()] : []),
+          {
+            type: 2 as const,
+            style: 2 as const,
+            label: "My profile",
+            custom_id: "profile:view",
+          },
         ],
       },
     ]);
@@ -3013,6 +2970,30 @@ export class Workshop extends DurableObject<Env> {
               )
               .toArray()[0]?.message ?? notice.message;
         }
+        // A notice that edits a sent DM goes to that message, never as a new one.
+        const target = notice.team
+          ? notice.module.noticeEdit?.({ storage: this.ctx.storage }, notice.id)
+          : undefined;
+        if (target === "drop") {
+          drop();
+          continue;
+        }
+        if (target) {
+          await discordRequest(
+            "PATCH",
+            `/channels/${target.channelId}/messages/${target.messageId}`,
+            JSON.parse(notice.message),
+            this.env.DISCORD_BOT_TOKEN,
+          );
+          drop();
+          notice.module.noticeSent?.(
+            { storage: this.ctx.storage },
+            notice.id,
+            notice.user_id,
+            target,
+          );
+          continue;
+        }
         const carried = notice.team
           ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
           : undefined;
@@ -3066,6 +3047,13 @@ export class Workshop extends DurableObject<Env> {
         );
         drop();
         done();
+        if (notice.team && sent?.id && channelId)
+          notice.module.noticeSent?.(
+            { storage: this.ctx.storage },
+            notice.id,
+            notice.user_id,
+            { channelId, messageId: sent.id },
+          );
         // Discord accepted a DM: the person can be reached, whatever was marked before.
         if (notice.team)
           sql.exec(
@@ -3084,7 +3072,12 @@ export class Workshop extends DurableObject<Env> {
           );
         }
       } catch (error) {
-        if (error instanceof DiscordError && error.status === 403)
+        // An edit that Discord refuses says nothing about whether new DMs reach the person.
+        if (
+          error instanceof DiscordError &&
+          error.status === 403 &&
+          !/:gdedit:/.test(notice.id)
+        )
           sql.exec(
             "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",
             notice.user_id,
@@ -3281,7 +3274,7 @@ export class Workshop extends DurableObject<Env> {
     if (refused) return refused;
     // Checking another channel is a Discord call: acknowledge now, then check
     // and route from the alarm. A /sharpen form opens at once; its submission is checked.
-    const checks = channelChecks(interaction, this.settings());
+    const checks = channelChecks(interaction);
     const destination = checks[0]?.[1] ?? channelTarget(interaction);
     if (
       checks.length &&
@@ -3357,18 +3350,9 @@ export class Workshop extends DurableObject<Env> {
       if (!(error instanceof InputError)) throw error;
       response = privateReply(
         error.discord ?? error.message,
-        this.errorControlsFor(
-          custom ||
-            (interaction.type === 2 &&
-            interaction.data?.name === "sharpen-settings"
-              ? "sharpen:settings"
-              : ""),
-          actor,
-        ),
+        this.errorControlsFor(custom),
       );
     }
-    if (custom === "sharpen:settings:module:team:off-confirm")
-      await this.afterModuleSwitch(interaction.guild_id);
     await this.schedule();
     return response;
   }
@@ -3541,7 +3525,7 @@ export class Workshop extends DurableObject<Env> {
       if (!(error instanceof InputError)) throw error;
       message = privateReply(
         error.discord ?? error.message,
-        this.errorControlsFor(interaction.data?.custom_id, actor),
+        this.errorControlsFor(interaction.data?.custom_id),
       ).data;
     }
     // The interaction token keeps its original lifetime.
@@ -3799,17 +3783,14 @@ export class Workshop extends DurableObject<Env> {
         ),
       );
     }
-    if (
-      (i.type === 2 && name === "register") ||
-      (i.type === 3 && custom === "profile:edit")
-    )
+    if (i.type === 3 && custom === "profile:edit")
       return registrationModal(
         this.profiles.read(actor.id),
         "",
         this.profiles.teams(),
       );
     if (
-      (i.type === 2 && (name === "profile" || name === "sharpen-profile")) ||
+      (i.type === 2 && name === "profile") ||
       (i.type === 3 && custom === "profile:view")
     )
       return privateMessage(
@@ -3845,10 +3826,7 @@ export class Workshop extends DurableObject<Env> {
         ? { type: 7, data: message }
         : privateMessage(message);
     }
-    if (
-      (i.type === 2 && name === "teams") ||
-      (i.type === 3 && custom === "teams:list")
-    ) {
+    if (i.type === 3 && custom === "teams:list") {
       this.operator(actor);
       return privateMessage(teamsMessage(this.profiles.teams()));
     }
@@ -3874,11 +3852,7 @@ export class Workshop extends DurableObject<Env> {
       });
       return this.queue(i, teamsMessage(this.profiles.teams()));
     }
-    const requestStart =
-      (i.type === 2 &&
-        (name === "hollow-request" ||
-          (name === "hollows" && i.data?.options?.[0]?.name === "request"))) ||
-      (i.type === 3 && custom === "hollows:request");
+    const requestStart = i.type === 3 && custom === "hollows:request";
     if (requestStart && !this.profiles.read(actor.id).registered_at)
       return registrationModal(
         this.profiles.read(actor.id),
@@ -3953,7 +3927,7 @@ export class Workshop extends DurableObject<Env> {
     const stats = /^sharpen:stats:(overview|hollows|people|member)$/.exec(
       custom,
     );
-    if ((i.type === 2 && name === "sharpen-stats") || (i.type === 3 && stats)) {
+    if (i.type === 3 && stats) {
       this.operator(actor);
       const message = statisticsMessage(
         this.snapshot(actor),
@@ -4053,107 +4027,21 @@ export class Workshop extends DurableObject<Env> {
         actor,
       );
     }
-    // Settings > Modules answers whatever is off, so a module can be turned back on from Discord.
-    const moduleAction =
-      /^sharpen:settings:(?:modules|module:(team|sharpening):(off|off-confirm|on))$/.exec(
-        custom,
-      );
-    if (moduleAction && i.type === 3) {
-      const settings = this.settings();
-      const admin = canSwitchModules(computeAccess(actor, settings));
-      const [, id, step] = moduleAction;
-      if (id && !admin)
-        throw new InputError("Only a server administrator can change this.");
-      const lines = () => {
-        const stored = modulesOf(this.ctx.storage);
-        return MODULE_IDS.map((module) => ({
-          id: module,
-          name: MODULE_REGISTRY[module].name,
-          on: moduleOn(stored, module),
-        }));
-      };
-      const nav = sectionSelect(this.cardContext(actor), "switches");
-      if (!id) return { type: 7, data: modulesMessage(lines(), admin, nav) };
-      const line = lines().find((module) => module.id === id);
-      if (step === "off" && line?.on)
-        return { type: 7, data: moduleOffMessage(line) };
-      return runMutation(this.ctx.storage, "mutations", `int:${i.id}`, () => {
-        this.submitModuleState(actor, settings, {
-          module: id,
-          on: step === "on",
-        });
-        return { type: 7, data: modulesMessage(lines(), admin, nav) };
-      });
-    }
-    // A section card from the select; Modules is its own card.
-    if (i.type === 3 && custom === "sharpen:settings:section") {
-      const section = i.data?.values?.[0];
-      if (section === "switches")
-        return this.route(
-          { ...i, data: { ...i.data, custom_id: "sharpen:settings:modules" } },
-          actor,
-        );
-      const ctx = this.cardContext(actor);
-      if (!isSectionId(section) || !viewableSections(ctx).includes(section))
-        throw new InputError(SECTION_REFUSED);
-      return { type: 7, data: settingsMessage(this.settings(), section, ctx) };
-    }
-    // A group's modal and its submit; old messages' ids (access, ranks, booking, announcements, equipment) are groups too.
-    // A submit carries the revision its modal opened at; one without (opened before revisions) is checked by value only.
-    const settingsGroup =
-      /^sharpen:(settings|settings-submit):([a-z-]+)(?::([a-z0-9]+))?$/.exec(
-        custom,
-      );
+    // Old settings and module controls on posted messages: settings are on the dashboard.
     if (
-      settingsGroup &&
-      isGroupId(settingsGroup[2]) &&
-      (i.type === 3 || i.type === 5)
-    ) {
-      const group = settingsGroup[2] as GroupId;
-      const ctx = this.cardContext(actor);
-      const section = groupSection(group);
-      const off = sectionOff(section.owner, ctx.modules);
-      if (off) throw new InputError(MODULE_OFF[off]);
-      if (i.type === 3 && settingsGroup[1] === "settings") {
-        if (!editableGroups(section.id, ctx).includes(group))
-          throw new InputError(
-            EDITOR_REFUSED[
-              section.fields.find((field) => field.group === group)?.editor ??
-                "admin"
-            ],
-          );
-        return settingsModal(this.settings(), group, ctx);
-      }
-      if (i.type !== 5 || settingsGroup[1] !== "settings-submit")
-        throw new InputError(
-          "This control is no longer available.",
-          undefined,
-          "This button expired",
-        );
-      const before = this.settings();
-      if (settingsGroup[3] && settingsGroup[3] !== groupRevision(before, group))
-        throw new InputError(SETTINGS_STALE);
-      // The web checks each new role with Discord; a modal carries what Discord resolved.
-      for (const { field, discord } of groupFields(group)) {
-        if (field.kind !== "role" && field.kind !== "roles") continue;
-        const held = [valueAt(before, field.path ?? field.id)].flat();
-        // @everyone is left to `validateSettings`, which names it.
-        const added = (modalValue(i, discord)?.values ?? []).filter(
-          (id) => !held.includes(id) && id !== i.guild_id,
-        );
-        if (
-          added.some(
-            (id) => !roleFits(i.data?.resolved?.roles?.[id], i.guild_id ?? ""),
-          )
-        )
-          throw new InputError(SLOT_ROLE_REFUSED, field.id);
-      }
-      this.saveSections(actor, i.guild_id, sectionValues(i, group));
-      return this.queue(
-        i,
-        settingsMessage(this.settings(), section.id, this.cardContext(actor)),
+      (i.type === 3 || i.type === 5) &&
+      /^sharpen:settings(?:-submit)?(?::(?!stick-puck(?::|$))|$)/.test(custom)
+    )
+      return privateMessage(
+        settingsOnDashboard(
+          // Whoever may edit at least one section gets the link.
+          SECTIONS.some((section) =>
+            section.fields.some((field) =>
+              mayEdit(field.editor, computeAccess(actor, this.settings())),
+            ),
+          ),
+        ),
       );
-    }
     if (i.type === 5 && custom === "hollows:usage-submit") {
       this.operator(actor);
       const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
@@ -4390,137 +4278,15 @@ export class Workshop extends DurableObject<Env> {
         ),
       );
     }
-    if (
-      i.type === 2 &&
-      (name === "sharpen-setup" || name === "sharpen-panel")
-    ) {
-      this.operator(actor);
-      const targetChannel = String(
-        options.get("channel") ||
-          channelOf(
-            resolveChannel(
-              this.slotCore(),
-              "sharpening.panel",
-              undefined,
-              i.channel_id,
-            ),
-          ),
-      );
-      if (!isSnowflake(targetChannel))
-        throw new InputError("Choose a Discord channel.");
-      const permissions = i.app_permissions ?? "0";
-      if (
-        !/^\d+$/.test(permissions) ||
-        ((BigInt(permissions) & (1n << 51n)) === 0n &&
-          targetChannel === i.channel_id)
-      )
-        throw new InputError(
-          "Give the bot Pin Messages permission in this channel first.",
-        );
-      const id = `panel:${targetChannel}`;
-      const existing = this.ctx.storage.sql
-        .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
-        .toArray()[0];
-      if (existing?.message_id && existing.active) {
-        this.ctx.storage.sql.exec(
-          "UPDATE posts SET pin = 1, revision = revision + 1 WHERE id = ?",
-          id,
-        );
-        return privateMessage(
-          richMessage(
-            "Service panel",
-            [`Pinned in <#${targetChannel}>.`],
-            [
-              {
-                type: 1,
-                components: [
-                  {
-                    type: 2,
-                    style: 5,
-                    label: "Open panel",
-                    url: `https://discord.com/channels/${i.guild_id}/${targetChannel}/${existing.message_id}`,
-                  },
-                ],
-              },
-            ],
-          ),
-        );
-      }
-      this.addPost(
-        id,
-        "panel",
-        targetChannel,
-        Math.floor(Date.now() / 1000),
-        targetChannel === i.channel_id ? i : undefined,
-        true,
-      );
-      return targetChannel === i.channel_id
-        ? { type: 5 }
-        : this.queue(
-            i,
-            richMessage(
-              "Service panel",
-              [`Posting in <#${targetChannel}>.`],
-              this.noticeLink(
-                "Open channel",
-                `https://discord.com/channels/${i.guild_id}/${targetChannel}`,
-              ),
-            ),
-          );
-    }
-    if (
-      (i.type === 2 && name === "hollow-request") ||
-      i.data?.custom_id === "hollows:request"
-    )
+    if (i.data?.custom_id === "hollows:request")
       return hollowModal(
         "hollows:request-submit",
         "Request a hollow",
         this.stock(),
         "request",
       );
-    if (i.type === 2 && name === "sharpen-settings") {
-      const ctx = this.cardContext(actor);
-      const first = viewableSections(ctx)[0];
-      if (!first) throw new InputError(SECTION_REFUSED);
-      if (!i.data?.options?.length)
-        return privateMessage(settingsMessage(this.settings(), first, ctx));
-      if (
-        options.get("everyone_can_create") === true &&
-        options.has("organizer_role")
-      )
-        throw new InputError(
-          "Restrict session creation to a role or allow every member, not both.",
-        );
-      const roles: Record<string, unknown> = {};
-      if (options.has("organizer_role"))
-        roles.organizerRoleId = String(options.get("organizer_role"));
-      if (options.has("operator_role"))
-        roles.operatorRoleId = String(options.get("operator_role"));
-      const entries: [SectionId, Record<string, unknown>][] = [];
-      if (Object.keys(roles).length) entries.push(["roles", roles]);
-      // Choosing an organizer role turns the everyone choice off, even when the role is the stored one.
-      if (options.has("everyone_can_create") || options.has("organizer_role"))
-        entries.push([
-          "sharpening",
-          { everyoneCanSchedule: options.get("everyone_can_create") === true },
-        ]);
-      const settings = this.saveSections(actor, i.guild_id, entries);
-      return this.queue(
-        i,
-        settingsMessage(settings, first, this.cardContext(actor)),
-      );
-    }
     if (i.type === 2 && name === "hollows") {
       const sub = i.data?.options?.[0];
-      if (sub?.name === "list")
-        return privateMessage(renderPanel(this.stock()));
-      if (sub?.name === "request")
-        return hollowModal(
-          "hollows:request-submit",
-          "Request a hollow",
-          this.stock(),
-          "request",
-        );
       this.operator(actor);
       if (sub?.name === "manage") {
         const stock = this.stock();
@@ -4544,30 +4310,6 @@ export class Workshop extends DurableObject<Env> {
         );
       if (sub?.name === "requests")
         return privateMessage(requestsMessage(this.requestRows(), true));
-      if (sub?.name === "log") {
-        if (!sub.options?.length)
-          return usageModal(this.stock(), this.settings().cyclesPerBlade);
-        const values = this.values(sub.options);
-        this.logUsage(
-          i.id,
-          String(values.get("hollow")),
-          Number(values.get("uses")),
-          actor.id,
-          Number(
-            values.get("cycles_per_blade") ?? this.settings().cyclesPerBlade,
-          ),
-        );
-        const hollow = String(values.get("hollow"));
-        return this.queue(
-          i,
-          ringMessage(
-            this.stock(),
-            this.stock().find((h) => h.id === hollow) as HollowStock,
-            this.settings().cyclesPerBlade,
-            this.settings().lowRingPercent,
-          ),
-        );
-      }
     }
     const catalogue =
       /^hollows:catalog:(common|radius|fire|radius-more|radius-last)$/.exec(
@@ -6119,15 +5861,6 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
-  /** Who reads a settings card, what is on, and where each unset channel slot posts in effect. */
-  private cardContext(actor: Actor): CardContext {
-    const core = { storage: this.ctx.storage } as Core;
-    return {
-      access: computeAccess(actor, this.settings(), this.sharpeningOn()),
-      modules: modulesOf(this.ctx.storage),
-      channel: (slot) => resolveChannel(core, slot),
-    };
-  }
   /**
    * Section saves (settings design 4.3) in the current transaction, from the web or a Discord
    * modal: each through `validateSection`, then the settings, the message defaults and what a
@@ -7263,16 +6996,7 @@ export class Workshop extends DurableObject<Env> {
     await this.schedule();
   }
   // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
-  private errorControlsFor(custom = "", actor?: Actor): MessageRows {
-    // A settings refusal keeps the section select, and a refused submit its Edit.
-    if (actor && /^sharpen:settings(?!:module)/.test(custom)) {
-      const ctx = this.cardContext(actor);
-      const group = settingsGroupOf(custom);
-      return keepOrder([
-        sectionSelect(ctx, group ? groupSection(group).id : undefined),
-        ...errorControls(custom),
-      ]);
-    }
+  private errorControlsFor(custom = ""): MessageRows {
     const pending =
       /^sharpen:(?:finish-(?:confirm|back|cancel)|(?:confirm|revise)-hollow):(\d{17,20})$/.exec(
         custom,

@@ -122,15 +122,6 @@ const configure = async () => {
 };
 
 describe("the Stick and Puck settings section", () => {
-  it("is a button on the settings card", async () => {
-    const open = await handled(
-      as("32", { data: { name: "sharpen-settings" } }),
-    );
-    expect(words(open)).toContain('"label":"Ice times"');
-    expect(words(open)).toContain("sharpen:settings:stick-puck");
-    expectRich(open.data);
-  });
-
   it("shows Missing for an area and a channel that are not set", async () => {
     const card = await handled(press("sharpen:settings:stick-puck"));
     expect(card.type).toBe(7);

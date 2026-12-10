@@ -11,6 +11,7 @@ import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName } from "./card";
 import { myGamesId } from "./my-games";
+import { placeLine } from "./place";
 import { reminderIds } from "./reminders";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
 
@@ -133,10 +134,9 @@ export function testDmMessage(guildId: string): Message {
   );
 }
 
-/** Where and in what: only what is set. */
+/** Home or away and the jerseys: only what is set. */
 function details(game: DmGame): string | null {
   const parts = [
-    game.rink ? `${textEmoji("rink")} ${escapeMarkdown(game.rink)}` : "",
     game.home === 1
       ? `${textEmoji("game_home")} Home`
       : game.home === 0
@@ -147,9 +147,6 @@ function details(game: DmGame): string | null {
       : game.jersey === "light"
         ? `${textEmoji("jersey_light")} Light jerseys`
         : "",
-    game.locker_room
-      ? `${textEmoji("locker")} ${escapeMarkdown(game.locker_room)}`
-      : "",
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }
@@ -180,9 +177,7 @@ export function nudgeMessage(
     ...(flags.length ? [flags.join(" · ")] : []),
     `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
-  const where = game.rink
-    ? `${textEmoji("rink")} ${escapeMarkdown(game.rink)}`
-    : null;
+  const where = placeLine(game);
   if (where) lines.push(where);
   return richMessage(
     title(game),
@@ -237,6 +232,8 @@ export function gameDayMessage(
   const lines = [
     `${textEmoji("game_day")} Game today <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
   ];
+  const place = placeLine(game);
+  if (place) lines.push(place);
   const detail = details(game);
   if (detail) lines.push(detail);
   if (mine?.status !== "out")

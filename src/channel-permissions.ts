@@ -8,6 +8,17 @@ import {
   storedChannel,
 } from "./core/slots";
 import { DiscordError, discordRequest } from "./discord";
+import {
+  ADMINISTRATOR,
+  CREATE_PRIVATE_THREADS,
+  INSTALL_PERMISSIONS,
+  PIN_MESSAGES,
+  SEND_IN_THREADS,
+  SEND_MESSAGES,
+  VIEW_CHANNEL,
+} from "./install-permissions.ts";
+
+export { INSTALL_PERMISSIONS };
 
 export interface ChannelOverwrite {
   id: string;
@@ -15,23 +26,6 @@ export interface ChannelOverwrite {
   allow: string;
   deny: string;
 }
-
-const ADMINISTRATOR = 1n << 3n;
-const VIEW_CHANNEL = 1n << 10n;
-const SEND_MESSAGES = 1n << 11n;
-const EMBED_LINKS = 1n << 14n;
-const PIN_MESSAGES = 1n << 51n;
-const CREATE_PRIVATE_THREADS = 1n << 36n;
-const SEND_IN_THREADS = 1n << 38n;
-
-/** What the install link asks for: the panel, posts with thumbnails and galleries, and the Captains thread. */
-export const INSTALL_PERMISSIONS =
-  VIEW_CHANNEL |
-  SEND_MESSAGES |
-  EMBED_LINKS |
-  PIN_MESSAGES |
-  CREATE_PRIVATE_THREADS |
-  SEND_IN_THREADS;
 
 /** The bot's install link; with a guild it re-authorises the bot in that server only. */
 export function installUrl(applicationId: string, guildId?: string | null) {

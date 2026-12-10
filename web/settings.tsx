@@ -258,7 +258,7 @@ export function AccessPanel({
     ),
   );
   const [managers, setManagers] = useState(data.settings.managerRoleIds);
-  // Captain and Alternate rank team members: they show only while Team management is on, and keep their values.
+  // Captain and Alternate rank team members: they show only while Teams is on, and keep their values.
   const team = moduleOn(data, "team");
   const same =
     roles.captainRoleId && roles.captainRoleId === roles.alternateRoleId;

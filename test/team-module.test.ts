@@ -109,7 +109,7 @@ describe("team module switch", () => {
     expect(moduleOn(dashboard, "team")).toBe(true);
     expect(dashboard.teamModule).toMatchObject({ broken: false });
     expect(text(await workshop().handle(teamCommand()))).not.toContain(
-      "Team management is off",
+      "Teams are off",
     );
   });
 
@@ -126,7 +126,7 @@ describe("team module switch", () => {
       });
       expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
       expect(text(await workshop().handle(teamCommand()))).not.toContain(
-        "Team management is off",
+        "Teams are off",
       );
     },
   );
@@ -134,16 +134,16 @@ describe("team module switch", () => {
   it("turning off refuses /team and tm:, and turning on restores them", async () => {
     expect(await setTeams(false)).toBe("");
     expect(text(await workshop().handle(teamCommand()))).toContain(
-      "Team management is off",
+      "Teams are off",
     );
     expect(
       text(await workshop().handle(component("tm:game:g1:card"))),
-    ).toContain("Team management is off");
+    ).toContain("Teams are off");
     const off = await workshop().dashboard(admin);
     expect(moduleOn(off, "team")).toBe(false);
     expect(await setTeams(true)).toBe("");
     expect(text(await workshop().handle(teamCommand()))).not.toContain(
-      "Team management is off",
+      "Teams are off",
     );
   });
 
@@ -737,9 +737,7 @@ describe("direct messages", () => {
     const press = dm(dmId("check"));
     member([role]);
     expect(await setTeams(false)).toBe("");
-    expect(text(await workshop().handleDm(press))).toContain(
-      "Team management is off",
-    );
+    expect(text(await workshop().handleDm(press))).toContain("Teams are off");
     expect(await setTeams(true)).toBe("");
     await on();
     member([role]);
@@ -793,12 +791,12 @@ describe("direct-message entry", () => {
     const press = dm(dmId("check"));
     outbound.mockImplementation(async () => Response.json({ roles: [] }));
     const routed = await SELF.fetch(await signed(press));
-    expect(await routed.text()).toContain("Team management is off");
+    expect(await routed.text()).toContain("Teams are off");
     const other = dm("sharpen:upcoming");
     const refused = await SELF.fetch(await signed(other));
     const body = await refused.text();
     expect(body).toContain("Open Sharpen");
-    expect(body).not.toContain("Team management is off");
+    expect(body).not.toContain("Teams are off");
   });
 
   it("opens Sharpen, with no server, when the press cannot be completed", async () => {

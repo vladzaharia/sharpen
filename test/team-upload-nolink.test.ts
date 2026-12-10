@@ -310,7 +310,7 @@ describe("an upload for a team with no league link", () => {
     ).toEqual([]);
   });
 
-  it("is refused while Team management is off", async () => {
+  it("is refused while Teams are off", async () => {
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.kv.put("modules", {
         team: { on: false, at: 0, by: "test" },
@@ -318,7 +318,7 @@ describe("an upload for a team with no league link", () => {
     );
     expect(
       await upload("schedule", `${SCHEDULE}2030-01-09,7:00 PM,r,Wolves,yes\n`),
-    ).toEqual({ error: "Team management is off." });
+    ).toEqual({ error: "Teams are off." });
     expect(await rows("SELECT id FROM games")).toEqual([]);
   });
 
