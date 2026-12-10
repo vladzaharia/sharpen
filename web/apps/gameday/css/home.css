@@ -27,7 +27,8 @@
       align-items: start;
     }
     .gd-day-hero,
-    .gd-day-steps {
+    .gd-day-steps,
+    .gd-day > .gd-lineup {
       grid-column: 1 / -1;
     }
   }
@@ -49,6 +50,7 @@
     }
     .gd-day > .gd-lineup {
       grid-area: lineup;
+      grid-column: auto;
     }
     .gd-day > .gd-needs {
       grid-area: needs;
@@ -75,7 +77,6 @@
     min-block-size: 3rem;
   }
   .gd-line + .gd-line,
-  .gd-need + .gd-need,
   .gd-game-list > li + li {
     border-block-start: 1px solid var(--line);
   }
@@ -137,6 +138,9 @@
     gap: 0.3rem var(--space-sm);
     padding: 0.55rem 0.35rem 0.55rem 0.85rem;
     border-inline-start: 3px solid var(--warning);
+  }
+  .gd-need + .gd-need {
+    border-block-start: 1px solid var(--line);
   }
   .gd-need > .gd-line-label {
     grid-column: 1 / -1;
@@ -233,9 +237,6 @@
     gap: 0.4rem;
     min-inline-size: 0;
   }
-  .gd-versus > strong {
-    min-inline-size: 0;
-  }
   .gd-sublabel {
     margin: 0;
     padding: 0.35rem 0.85rem;
@@ -257,7 +258,7 @@
     align-items: center;
     gap: var(--space-sm);
   }
-  .gd-cancel-game > span {
+  .gd-cancel-game > span:last-child {
     display: grid;
   }
   .gd-cancel-game small {

@@ -51,11 +51,6 @@ function Versus({
 }) {
   return (
     <span className="gd-versus">
-      <Crest
-        team={{ name: team.name, logoUrl: team.logo }}
-        size={22}
-        decorative
-      />
       <strong>
         {team.name} vs {line.opponent || "TBD"}
       </strong>

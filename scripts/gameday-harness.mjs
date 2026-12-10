@@ -149,6 +149,17 @@ export async function open(size, setup) {
     shown: new Map(),
   };
   setup?.(server);
+  // The pages are framed requests, which the server serves without a session.
+  await page.route(`${origin}/apps/**`, (route) =>
+    route.request().resourceType() === "document"
+      ? route.continue({
+          headers: {
+            ...route.request().headers(),
+            "sec-fetch-dest": "iframe",
+          },
+        })
+      : route.fallback(),
+  );
   await page.route(`${origin}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;

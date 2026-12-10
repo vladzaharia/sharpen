@@ -40,15 +40,15 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(url());
-    const red = t.page.getByRole("button", { name: /Red Team/ });
+    const red = t.page.locator(".gd-choice", { hasText: "Red Team" });
     await red.waitFor();
     await noOverflow(t, "chooser");
     await shot(t, "home-chooser");
     await red.click();
-    await t.page.getByRole("button", { name: /Red Team/ }).waitFor();
+    await t.page.locator(".gd-choice", { hasText: "Red Team" }).waitFor();
     assert.equal(
       await t.page
-        .getByRole("button", { name: /Red Team/ })
+        .locator(".gd-choice", { hasText: "Red Team" })
         .getAttribute("aria-pressed"),
       "true",
     );
