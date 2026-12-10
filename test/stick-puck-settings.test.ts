@@ -341,12 +341,12 @@ describe("the section's lines", () => {
     await verifyStored();
   };
 
-  it("names the Announcements channel the posts go to when Stick and Puck has none", async () => {
+  it("shows Channel · Missing when only Announcements is set: Ice times has no fallback", async () => {
     await announce();
     await save({ area: "seattle" });
     const text = await card();
-    expect(text).toContain(`Posts Sunday at 6 PM in <#${ELSEWHERE}>`);
-    expect(text).not.toContain("Missing");
+    expect(text).toContain("Channel · Missing");
+    expect(text).not.toContain("Posts ");
   });
 
   it("shows Channel · Missing when no channel resolves", async () => {
@@ -356,7 +356,7 @@ describe("the section's lines", () => {
     expect(text).not.toContain("Posts ");
   });
 
-  it("names the fallback channel of a post that gave up", async () => {
+  it("does not name a post that gave up in a channel the module no longer posts to", async () => {
     await announce();
     await save({ area: "seattle" });
     await sql((db) =>
@@ -366,8 +366,8 @@ describe("the section's lines", () => {
       ),
     );
     const text = await card();
-    expect(text).toContain(`Couldn’t post in <#${ELSEWHERE}>`);
-    expect(text).not.toContain("Posts Sunday");
+    expect(text).toContain("Channel · Missing");
+    expect(text).not.toContain("Couldn’t post");
   });
 
   it("says where it posts, before and after the first post, and never that it posted", async () => {

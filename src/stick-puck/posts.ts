@@ -4,28 +4,62 @@ import type { Core, Post, PostKind } from "../core/module";
 import type { Message } from "../protocol";
 import { forgetMessage } from "./cleanup";
 import { partsFor, splitDays } from "./layout";
-import { PACKS, packOf } from "./packs";
+import { PACKS, packOf, rinkSource } from "./packs";
 import { type ArenaWeek, arenaMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
-import { type SpSettings, serverZone, spChannel, spSettings } from "./settings";
+import {
+  groupOn,
+  kindChannel,
+  type SpSettings,
+  serverZone,
+  sharedChannel,
+  spSettings,
+} from "./settings";
 import { addDays, localDate, weekBounds } from "./time";
-import type { Pack, PackId, Session, WeekSnapshot } from "./types";
+import {
+  kindOf,
+  type Pack,
+  type PackId,
+  SESSION_KINDS,
+  type Session,
+  type SessionKind,
+  type WeekSnapshot,
+} from "./types";
 
 export const SP_KIND = "sp-week";
+export const DI_KIND = "di-week";
 const MODULE = "stick-puck";
+const POST_KINDS: Record<SessionKind, string> = {
+  "stick-puck": SP_KIND,
+  "drop-in": DI_KIND,
+};
+const ID_PREFIX: Record<SessionKind, string> = {
+  "stick-puck": "sp",
+  "drop-in": "di",
+};
 /** Part 1 is the arena's message; a continuation is `${id}:${part}`, part >= 2. */
+export const arenaPostId = (
+  kind: SessionKind,
+  monday: string,
+  rinkId: string,
+  part = 1,
+) =>
+  part === 1
+    ? `${ID_PREFIX[kind]}:${monday}:${rinkId}`
+    : `${ID_PREFIX[kind]}:${monday}:${rinkId}:${part}`;
 export const spPostId = (monday: string, rinkId: string, part = 1) =>
-  part === 1 ? `sp:${monday}:${rinkId}` : `sp:${monday}:${rinkId}:${part}`;
-const POST_ID = /^sp:(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d+))?$/;
+  arenaPostId("stick-puck", monday, rinkId, part);
+const POST_ID = /^(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d+))?$/;
 const LATE_MS = 15 * 60_000;
 
-export const parseSpPostId = (id: string) => {
+export const parseArenaPostId = (id: string) => {
   const match = POST_ID.exec(id);
   return match
     ? {
-        monday: match[1] as string,
-        rinkId: match[2] as string,
-        part: Number(match[3] ?? 1),
+        kind: (match[1] === "di" ? "drop-in" : "stick-puck") as SessionKind,
+        monday: match[2] as string,
+        rinkId: match[3] as string,
+        part: Number(match[4] ?? 1),
       }
     : null;
 };
@@ -34,7 +68,7 @@ export const parseSpPostId = (id: string) => {
 const parsed = new WeakMap<object, Map<string, WeekSnapshot>>();
 const KEPT = 8;
 
-/** The stored snapshot of a week. */
+/** The stored snapshot of a week, every session and rink carrying its kind. */
 export function spSnapshot(
   core: Core,
   pack: PackId,
@@ -62,35 +96,31 @@ export function spSnapshot(
     )
     .one();
   const full = JSON.parse(stored.snapshot) as WeekSnapshot;
-  // Interim: only plain Stick and Puck reaches Discord until drop-ins have their own posts, in the shape stored before drop-ins so the post hashes do not change.
+  // Snapshots stored before drop-ins carry no kind: they are Stick and Puck.
   const snapshot: WeekSnapshot = {
     ...full,
-    sessions: full.sessions
-      .filter((s) => (s.kind ?? "stick-puck") === "stick-puck" && !s.group)
-      .map((s) => ({
-        rinkId: s.rinkId,
-        ref: s.ref,
-        startsAt: s.startsAt,
-        endsAt: s.endsAt,
-        ...(s.surface === undefined ? {} : { surface: s.surface }),
-        ...(s.spots === undefined ? {} : { spots: s.spots }),
-      })) as Session[],
-    rinks: full.rinks
-      .filter((r) => (r.kind ?? "stick-puck") === "stick-puck")
-      .map((r) => ({ id: r.id, fetchedAt: r.fetchedAt, stale: r.stale })),
+    sessions: full.sessions.map((x) => ({ ...x, kind: kindOf(x) })),
+    rinks: full.rinks.map((r) => ({ ...r, kind: kindOf(r) })),
   };
   if (cache.size >= KEPT) cache.delete(cache.keys().next().value as string);
   cache.set(key, snapshot);
   return snapshot;
 }
 
-const arenaRow = (core: Core, pack: PackId, monday: string, rinkId: string) =>
+const arenaRow = (
+  core: Core,
+  pack: PackId,
+  monday: string,
+  rinkId: string,
+  kind: SessionKind,
+) =>
   core.storage.sql
     .exec<{ parts: number; going_rev: number }>(
-      "SELECT parts, going_rev FROM sp_arenas WHERE pack_id = ? AND week_start = ? AND rink_id = ?",
+      "SELECT parts, going_rev FROM sp_arenas WHERE pack_id = ? AND week_start = ? AND rink_id = ? AND kind = ?",
       pack,
       monday,
       rinkId,
+      kind,
     )
     .toArray()[0];
 
@@ -117,28 +147,37 @@ export function goingFor(
   return going;
 }
 
-/** One arena's week from the stored snapshot and picks; null without a snapshot or for a rink the pack lacks. */
+/** One arena's week of a kind from the stored snapshot and picks, with the groups the server posts; null without a snapshot or for a rink the pack lacks. */
 export function arenaWeekOf(
   core: Core,
   packId: PackId,
   monday: string,
   rinkId: string,
   now: number,
+  kind: SessionKind = "stick-puck",
 ): ArenaWeek | null {
   const pack = PACKS[packId];
   const rink = pack.rinks.find((r) => r.id === rinkId);
   const snapshot = spSnapshot(core, packId, monday);
   if (!rink || !snapshot) return null;
+  const settings = spSettings(core.storage.sql);
   return {
     pack,
     rink,
-    kind: "stick-puck",
-    titled: false,
+    kind,
+    titled: sharedChannel(core),
     monday,
     today: localDate(Math.floor(now / 1000), pack.timeZone),
     now,
-    sessions: snapshot.sessions.filter((s) => s.rinkId === rinkId),
-    status: snapshot.rinks.find((r) => r.id === rinkId) ?? {
+    sessions: snapshot.sessions.filter(
+      (s) =>
+        s.rinkId === rinkId &&
+        kindOf(s) === kind &&
+        groupOn(settings, kind, s.group),
+    ),
+    status: snapshot.rinks.find(
+      (r) => r.id === rinkId && kindOf(r) === kind,
+    ) ?? {
       id: rinkId,
       fetchedAt: null,
       stale: false,
@@ -150,35 +189,41 @@ export function arenaWeekOf(
 const weekEndMs = (monday: string, zone: string) =>
   weekBounds(monday, zone).end * 1000;
 
-/** Inside the caller's transaction, for each due week with a snapshot and each rink of the pack: stores the part count and upserts the rows. A row that was retired comes back when its part is needed again; with `rearm`, a failed one does too. An arena that throws is logged and skipped. No-op without area or channel. */
+/** Inside the caller's transaction, for each kind that has a channel, each due week with a snapshot and each rink of the pack that lists the kind: stores the part count and upserts the rows. A row that was retired comes back when its part is needed again; with `rearm`, a failed one does too. An arena that throws is logged and skipped. No-op without an area. */
 export function syncArenaPosts(core: Core, now: number, rearm = false): void {
   const s = spSettings(core.storage.sql);
-  const channel = spChannel(core);
   const pack = packOf(s.area);
-  if (!pack || !channel) return;
+  if (!pack) return;
   const zone = serverZone(core);
-  for (const monday of dueWeeks(now, s, pack, zone)) {
-    const snapshot = spSnapshot(core, pack.id, monday);
-    if (!snapshot) continue;
-    for (const rink of pack.rinks)
-      try {
-        syncArena(
-          core,
-          now,
-          rearm,
-          { s, channel, pack, zone, monday, snapshot },
-          rink.id,
-        );
-      } catch (error) {
-        console.error(
-          JSON.stringify({
-            event: "sp_arena_sync_failed",
-            rinkId: rink.id,
-            week: monday,
-            error: error instanceof Error ? error.message : String(error),
-          }),
-        );
+  for (const kind of SESSION_KINDS) {
+    const channel = kindChannel(core, kind);
+    if (!channel) continue;
+    for (const monday of dueWeeks(now, s, pack, zone)) {
+      const snapshot = spSnapshot(core, pack.id, monday);
+      if (!snapshot) continue;
+      for (const rink of pack.rinks) {
+        if (!rinkSource(rink, kind)) continue;
+        try {
+          syncArena(
+            core,
+            now,
+            rearm,
+            { s, kind, channel, pack, zone, monday, snapshot },
+            rink.id,
+          );
+        } catch (error) {
+          console.error(
+            JSON.stringify({
+              event: "sp_arena_sync_failed",
+              kind,
+              rinkId: rink.id,
+              week: monday,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
       }
+    }
   }
 }
 
@@ -188,6 +233,7 @@ function syncArena(
   rearm: boolean,
   week: {
     s: SpSettings;
+    kind: SessionKind;
     channel: string;
     pack: Pack;
     zone: string;
@@ -196,33 +242,37 @@ function syncArena(
   },
   rinkId: string,
 ): void {
-  const { s, channel, pack, zone, monday, snapshot } = week;
+  const { s, kind, channel, pack, zone, monday, snapshot } = week;
   const sql = core.storage.sql;
   const at = publishAt(monday, s.postDay, s.postHour, zone);
-  if (!snapshot.rinks.some((r) => r.fetchedAt !== null) && now < at + LATE_MS)
+  if (
+    !snapshot.rinks.some((r) => kindOf(r) === kind && r.fetchedAt !== null) &&
+    now < at + LATE_MS
+  )
     return;
-  const arena = arenaWeekOf(core, pack.id, monday, rinkId, now);
+  const arena = arenaWeekOf(core, pack.id, monday, rinkId, now, kind);
   if (!arena) return;
-  const previous = arenaRow(core, pack.id, monday, rinkId);
+  const previous = arenaRow(core, pack.id, monday, rinkId, kind);
   const parts = partsFor(arena, previous?.parts ?? 1);
   sql.exec(
-    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, parts) VALUES (?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id) DO UPDATE SET parts = excluded.parts",
+    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind, parts) VALUES (?, ?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id, kind) DO UPDATE SET parts = excluded.parts",
     pack.id,
     monday,
     rinkId,
+    kind,
     parts,
   );
   const first = sql
     .exec<{ publish_at: number }>(
       "SELECT publish_at FROM posts WHERE id = ?",
-      spPostId(monday, rinkId),
+      arenaPostId(kind, monday, rinkId),
     )
     .toArray()[0]?.publish_at;
   const days = parts > 1 ? splitDays(arena, parts) : [];
   for (let part = 1; part <= parts; part++) {
     // A continuation with no days renders nothing; it is not woken until it has some.
     if (part > 1 && !days[part - 1]?.length) continue;
-    const id = spPostId(monday, rinkId, part);
+    const id = arenaPostId(kind, monday, rinkId, part);
     const old = sql
       .exec<{ channel_id: string; message_id: string | null }>(
         "SELECT channel_id, message_id FROM posts WHERE id = ?",
@@ -241,7 +291,7 @@ function syncArena(
        WHERE posts.channel_id <> excluded.channel_id
          OR (posts.active = 0 AND (posts.last_error IS NULL OR ?))`,
       id,
-      SP_KIND,
+      POST_KINDS[kind],
       channel,
       weekEndMs(monday, pack.timeZone),
       first ?? Math.max(at, now),
@@ -263,58 +313,90 @@ function fnv(text: string): string {
   return hash.toString(16);
 }
 
+/** A session as stored before drop-ins, with a drop-in's own fields added only when it has them: a plain Stick and Puck arena hashes as it always did, so an upgrade edits nothing. */
+const hashed = (s: Session) => ({
+  rinkId: s.rinkId,
+  ref: s.ref,
+  startsAt: s.startsAt,
+  endsAt: s.endsAt,
+  ...(s.surface === undefined ? {} : { surface: s.surface }),
+  ...(s.spots === undefined ? {} : { spots: s.spots }),
+  ...(s.name === undefined ? {} : { name: s.name }),
+  ...(s.goalies === undefined ? {} : { goalies: s.goalies }),
+  ...(s.group === undefined ? {} : { group: s.group }),
+});
+
 /** Everything one arena's message shows from the snapshot: its sessions and whether its rink loaded. */
 function arenaHash(week: ArenaWeek): string {
   return fnv(
     JSON.stringify([
-      week.sessions,
+      week.sessions.map(hashed),
       week.status.fetchedAt !== null,
       week.status.stale,
     ]),
   );
 }
 
-export const spWeek: PostKind = {
+const arenaKind = (kind: SessionKind): PostKind => ({
   render(core: Core, post: Post): Message | null {
-    const id = parseSpPostId(post.id);
+    const id = parseArenaPostId(post.id);
     const s = spSettings(core.storage.sql);
     const now = Date.now();
-    if (!id || !s.area || post.channel_id !== spChannel(core)) return null;
+    if (
+      !id ||
+      id.kind !== kind ||
+      !s.area ||
+      post.channel_id !== kindChannel(core, kind)
+    )
+      return null;
     const pack = PACKS[s.area];
     if (now >= weekEndMs(id.monday, pack.timeZone)) return null;
-    const arena = arenaRow(core, pack.id, id.monday, id.rinkId);
+    const arena = arenaRow(core, pack.id, id.monday, id.rinkId, kind);
     if (!arena || id.part > arena.parts) return null;
-    const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now);
+    const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
     if (!week) return null;
     const days = splitDays(week, arena.parts)[id.part - 1] ?? [];
     if (id.part > 1 && !days.length) return null;
     return arenaMessage(week, id.part, arena.parts, days);
   },
   phase(core: Core, post: Post): string {
-    const id = parseSpPostId(post.id);
+    const id = parseArenaPostId(post.id);
     const s = spSettings(core.storage.sql);
-    if (!id || !s.area) return "none";
+    if (
+      !id ||
+      id.kind !== kind ||
+      !s.area ||
+      post.channel_id !== kindChannel(core, kind)
+    )
+      return "none";
     const pack = PACKS[s.area];
     const now = Date.now();
     if (now >= weekEndMs(id.monday, pack.timeZone)) return "ended";
-    const arena = arenaRow(core, pack.id, id.monday, id.rinkId);
-    const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now);
+    const arena = arenaRow(core, pack.id, id.monday, id.rinkId, kind);
+    const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
     if (!arena || !week) return "none";
     const day = [week.today, id.monday].sort().at(-1);
     const started = week.sessions.filter(
-      (s) => s.spots && s.startsAt * 1000 <= now,
+      (x) => (x.spots || x.goalies) && x.startsAt * 1000 <= now,
     ).length;
-    return `${arenaHash(week)}:${arena.going_rev}:${arena.parts}:${day}:${started}`;
+    return `${arenaHash(week)}:${arena.going_rev}:${arena.parts}:${day}:${started}${week.titled ? ":titled" : ""}`;
   },
   edges(core: Core, post: Post): number[] {
-    const id = parseSpPostId(post.id);
+    const id = parseArenaPostId(post.id);
     const s = spSettings(core.storage.sql);
-    if (!id || !s.area) return [];
+    if (!id || id.kind !== kind || !s.area) return [];
     const zone = PACKS[s.area].timeZone;
     // The start of each session with spots: its spots text goes then.
-    const arena = arenaWeekOf(core, s.area, id.monday, id.rinkId, Date.now());
+    const arena = arenaWeekOf(
+      core,
+      s.area,
+      id.monday,
+      id.rinkId,
+      Date.now(),
+      kind,
+    );
     const starts = (arena?.sessions ?? [])
-      .filter((x) => x.spots)
+      .filter((x) => x.spots || x.goalies)
       .map((x) => x.startsAt * 1000);
     // Each local midnight, the last of them the week's end.
     return starts.concat(
@@ -327,4 +409,7 @@ export const spWeek: PostKind = {
       ),
     );
   },
-};
+});
+
+export const spWeek = arenaKind("stick-puck");
+export const diWeek = arenaKind("drop-in");

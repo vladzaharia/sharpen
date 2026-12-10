@@ -51,6 +51,70 @@ describe("stick-puck migrations", () => {
     );
   });
 
+  it("sp-0003 keeps arena rows as Stick and Puck", async () => {
+    await runInDurableObject(
+      namespace().getByName("sp-upgrade"),
+      async (_, state) => {
+        const sql = state.storage.sql;
+        runMigrations(state.storage, STICK_PUCK_MIGRATIONS, "stick-puck");
+        // Put the object back as it was before sp-0003: the old tables, no record of it.
+        sql.exec("DROP TABLE sp_arenas");
+        sql.exec(
+          "CREATE TABLE sp_arenas (pack_id TEXT NOT NULL, week_start TEXT NOT NULL, rink_id TEXT NOT NULL, parts INTEGER NOT NULL DEFAULT 1, going_rev INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (pack_id, week_start, rink_id))",
+        );
+        sql.exec("ALTER TABLE sp_settings DROP COLUMN drop_in_channel_id");
+        sql.exec("ALTER TABLE sp_settings DROP COLUMN group_keys");
+        sql.exec("DELETE FROM _migrations WHERE name = 'sp-0003-drop-in'");
+        state.storage.sql.exec(
+          "INSERT INTO sp_arenas (pack_id, week_start, rink_id, parts, going_rev) VALUES ('seattle', '2026-12-14', 'kraken', 2, 5)",
+        );
+        state.storage.sql.exec(
+          "INSERT INTO sp_settings (id, area, channel_id) VALUES (1, 'seattle', '100000000000000777')",
+        );
+        runMigrations(state.storage, STICK_PUCK_MIGRATIONS, "stick-puck");
+        expect(ledger(state.storage, "stick-puck")).toContain(
+          "sp-0003-drop-in",
+        );
+        expect(
+          state.storage.sql
+            .exec("SELECT rink_id, kind, parts, going_rev FROM sp_arenas")
+            .toArray(),
+        ).toEqual([
+          { rink_id: "kraken", kind: "stick-puck", parts: 2, going_rev: 5 },
+        ]);
+        expect(
+          state.storage.sql
+            .exec(
+              "SELECT channel_id, drop_in_channel_id, group_keys FROM sp_settings",
+            )
+            .toArray(),
+        ).toEqual([
+          {
+            channel_id: "100000000000000777",
+            drop_in_channel_id: null,
+            group_keys: "[]",
+          },
+        ]);
+        // Running it again changes nothing.
+        runMigrations(state.storage, STICK_PUCK_MIGRATIONS, "stick-puck");
+        expect(
+          state.storage.sql
+            .exec("SELECT rink_id, kind, parts, going_rev FROM sp_arenas")
+            .toArray(),
+        ).toEqual([
+          { rink_id: "kraken", kind: "stick-puck", parts: 2, going_rev: 5 },
+        ]);
+        // One row per kind.
+        state.storage.sql.exec(
+          "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind) VALUES ('seattle', '2026-12-14', 'kraken', 'drop-in')",
+        );
+        expect(
+          state.storage.sql.exec("SELECT 1 FROM sp_arenas").toArray(),
+        ).toHaveLength(2);
+      },
+    );
+  });
+
   it("a failing stick-puck migration marks only stick-puck broken", async () => {
     expectLogs("module_migration_failed");
     await runInDurableObject(workshop(), async (_, state) => {
