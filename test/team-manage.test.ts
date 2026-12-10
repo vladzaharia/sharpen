@@ -633,8 +633,8 @@ describe("After tab", () => {
     await seed();
     const id = await game(nowSeconds() - 2 * 3600);
     const tab = text(await send(click(`tm:game:${id}:after`)));
-    expect(tab).toContain("Enter Result");
-    expect(tab).toContain("Confirm Attendance");
+    expect(tab).toContain("Enter result");
+    expect(tab).toContain("Confirm attendance");
     expect(tab).toContain("No MVP yet");
     for (const who of [player, admin]) {
       for (const action of ["after", "result"])
@@ -677,7 +677,7 @@ describe("After tab", () => {
     expect(changes).toBe(1);
     // A finished game keeps the After tab, whichever tab was asked for.
     expect(text(await send(click(`tm:game:${id}:answers`)))).toContain(
-      "Enter Result",
+      "Edit result",
     );
   });
 
@@ -743,7 +743,7 @@ describe("After tab", () => {
     await send(click(`tm:game:${id}:confirm-roll`));
     expect(await confirmed()).not.toBeNull();
     expect(text(await send(click(`tm:game:${id}:after`)))).not.toContain(
-      "Confirm Attendance",
+      "Confirm attendance",
     );
   });
 });

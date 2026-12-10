@@ -4,7 +4,7 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
-import { ANSWERS_CLOSED, CA_ONLY, counted } from "../copy";
+import { ANSWERS_CLOSED, CA_ONLY, counted, resultAction } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import {
@@ -40,7 +40,12 @@ import {
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing } from "./game-discord";
-import { applyGamedayOp } from "./gameday";
+import {
+  applyGamedayOp,
+  GamedayRefusal,
+  mvpCandidates,
+  unmarkedLineup,
+} from "./gameday";
 import { restoreGame } from "./games";
 import { effectiveScope } from "./league/jobs";
 import {
@@ -51,7 +56,7 @@ import {
   queueNudge,
 } from "./nudges";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
-import { enterResult, resultLineOf } from "./result";
+import { enterResult, mayEnterResult, resultLineOf } from "./result";
 import {
   ensureRoster,
   isPositionsNote,
@@ -889,21 +894,14 @@ const publish = lineupWrite((context, game, seat, now) => {
 const isFinished = (game: { status: string }) =>
   game.status === "final" || game.status === "forfeit";
 
-/** Who the MVP may be: the players marked here or late, else the players who are In, else the team. */
-function mvpChoices(sql: Sql, game: CardGame): string[] {
-  const here = sql
-    .exec<{ person_id: string }>(
-      "SELECT person_id FROM attendance WHERE game_id = ? AND status IN ('here', 'late')",
-      game.id,
-    )
-    .toArray()
-    .map((row) => row.person_id);
-  if (here.length) return here;
-  const ins = answersFor(sql, game.id)
-    .filter((row) => row.status === "in")
-    .map((row) => row.person_id);
-  return ins.length ? ins : teamMemberIds(sql, game.team_id);
-}
+/** The reader as a gameday caller: the rank is read now, never a tier. */
+const callerOfContext = (context: TeamContext) => {
+  const seat = standing(context, context.actor);
+  return {
+    discordId: context.actor.id,
+    rank: seat ? seat.who.rank : () => null,
+  };
+};
 
 /** The After tab: the result, the attendance roll call and the MVP, the state the app's Game day shows. */
 function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
@@ -934,31 +932,50 @@ function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
       game.id,
     )
     .toArray()[0];
-  const choices = mvpChoices(sql, game).slice(0, MAX_OPTIONS - 1);
+  // Room for the current MVP and No MVP: never more than Discord's 25 options.
+  const choices = mvpCandidates(sql, game.id).slice(
+    0,
+    award?.person_id ? MAX_OPTIONS - 2 : MAX_OPTIONS,
+  );
   if (award?.person_id && !choices.includes(award.person_id))
     choices.push(award.person_id);
   const label = names(sql, choices);
+  const now = nowSeconds();
+  const started = game.starts_at <= now;
+  const unmarked = unmarkedLineup(sql, game.id).length;
   const lines = [
     result ?? status,
     ...(panel.notice ? [panel.notice] : []),
     count("here") + count("late") + count("no_show")
-      ? `${textEmoji("roll_here")} ${count("here") + count("late")} here · ${textEmoji("roll_noshow")} ${count("no_show")} no-show${confirmed ? " · Confirmed" : ""}`
-      : "No attendance marked",
+      ? `${textEmoji("roll_here")} ${count("here") + count("late")} here · ${textEmoji("roll_noshow")} ${count("no_show")} no-show${confirmed ? " · attendance confirmed" : ""}`
+      : `${textEmoji("roll_unmarked")} No attendance marked`,
     award?.person_id
-      ? `${textEmoji("mvp")} MVP ${label.get(award.person_id)?.mark ?? "Player"}`
-      : "No MVP yet",
+      ? `${textEmoji("mvp")} MVP ${label.get(award.person_id)?.label ?? "Player"}`
+      : `${textEmoji("mvp")} No MVP yet`,
+  ];
+  const actions = [
+    ...(mayEnterResult(sql, callerOfContext(context), now, game.id)
+      ? [
+          button(
+            game.id,
+            "result",
+            resultAction(result !== null),
+            result ? 2 : 1,
+          ),
+        ]
+      : []),
+    // Attendance is confirmed with everyone marked; All Showed marks the rest here first, as in the app.
+    ...(confirmed || !started
+      ? []
+      : [
+          unmarked
+            ? button(game.id, "all-showed", "All showed")
+            : button(game.id, "confirm-roll", "Confirm attendance"),
+        ]),
   ];
   const out: MessageRows = [
     tabs(context.core, game.id, "after"),
-    {
-      type: 1,
-      components: [
-        button(game.id, "result", "Enter Result", result ? 2 : 1),
-        ...(confirmed
-          ? []
-          : [button(game.id, "confirm-roll", "Confirm Attendance")]),
-      ],
-    },
+    ...(actions.length ? [{ type: 1 as const, components: actions }] : []),
   ];
   if (choices.length)
     out.push({
@@ -1015,7 +1032,7 @@ const openResult: TeamHandler = (context) => {
       .setCustomId(customId(`tm:game:${game.id}:result-submit`))
       .setTitle("Enter result")
       .addLabelComponents(
-        scoreField("goalsFor", escapeMarkdown(game.team_name).slice(0, 45)),
+        scoreField("goalsFor", game.team_name.slice(0, 45)),
         scoreField("goalsAgainst", (game.opponent || "Opponent").slice(0, 45)),
         select(
           "decidedIn",
@@ -1057,7 +1074,8 @@ const afterWrite =
         try {
           notice = write(context, game, callerOf(context, seat), nowSeconds());
         } catch (error) {
-          if (!(error instanceof InputError)) throw error;
+          if (!(error instanceof InputError || error instanceof GamedayRefusal))
+            throw error;
           return refuseGame(error.message, game.id);
         }
         const fresh = find(context.core.storage.sql, game.id) ?? game;
@@ -1074,6 +1092,15 @@ const submitResult = afterWrite((context, game, caller, now) => {
     goalsFor: field("goalsFor"),
     goalsAgainst: field("goalsAgainst"),
     decidedIn: value("decidedIn") || "REG",
+  });
+  return undefined;
+});
+
+const allShowedNow = afterWrite((context, game, caller, now) => {
+  applyGamedayOp(context.core.storage.sql, caller, now, {
+    action: "attendance-all-showed",
+    gameId: game.id,
+    noShow: [],
   });
   return undefined;
 });
@@ -1102,11 +1129,12 @@ const chooseMvp = afterWrite((context, game, caller, now) => {
   });
   if ("conflict" in result) {
     const current = result.conflict.current as { personId?: string | null };
-    const who = current.personId
-      ? (names(sql, [current.personId]).get(current.personId)?.label ??
-        "a player")
-      : "no one";
-    return `${result.conflict.by ?? "Someone"} just made ${who} MVP`;
+    const by = result.conflict.by ?? "Someone";
+    if (!current.personId)
+      return `${textEmoji("mvp")} ${by} just cleared the MVP`;
+    const who =
+      names(sql, [current.personId]).get(current.personId)?.label ?? "a player";
+    return `${textEmoji("mvp")} ${by} just made ${who} MVP`;
   }
   return undefined;
 });
@@ -1476,6 +1504,7 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   result: openResult,
   "result-submit": submitResult,
   "confirm-roll": confirmAttendance,
+  "all-showed": allShowedNow,
   mvp: chooseMvp,
   lineup: openLineup,
   move: pickMove,

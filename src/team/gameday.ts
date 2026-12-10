@@ -480,6 +480,36 @@ function lineupPeople(sql: Sql, gameId: string): string[] {
     .map((row) => row.person_id);
 }
 
+/** Who may be MVP, the one rule for Discord, the web and the app: those marked here or late, or the lineup while nobody is; never a no-show. */
+export function mvpCandidates(sql: Sql, gameId: string): string[] {
+  const marks = new Map(
+    sql
+      .exec<{ person_id: string; status: string | null }>(
+        "SELECT person_id, status FROM attendance WHERE game_id = ?",
+        gameId,
+      )
+      .toArray()
+      .map((row) => [row.person_id, row.status]),
+  );
+  const attended = [...marks].flatMap(([id, status]) =>
+    status === "here" || status === "late" ? [id] : [],
+  );
+  if (attended.length) return attended;
+  const lineup = lineupPeople(sql, gameId);
+  const game = findGame(sql, gameId) as Game;
+  // No lineup and no answers: the team and anyone the game lists.
+  return (lineup.length ? lineup : gamePeople(sql, game)).filter(
+    (id) => marks.get(id) !== "no_show",
+  );
+}
+
+/** Lineup players with no attendance mark: attendance is confirmed only once there are none (All Showed marks them). */
+export function unmarkedLineup(sql: Sql, gameId: string): string[] {
+  return lineupPeople(sql, gameId).filter(
+    (id) => !attendanceOf(sql, gameId, id)?.status,
+  );
+}
+
 function allShowed(
   sql: Sql,
   caller: GamedayCaller,
@@ -545,6 +575,8 @@ function setMvp(
   const game = opGame(sql, caller, now, payload.gameId);
   const personId =
     payload.personId === null ? null : inGame(sql, game, payload.personId);
+  if (personId !== null && !mvpCandidates(sql, game.id).includes(personId))
+    throw new GamedayRefusal("Pick someone who played.", "bad-input");
   const version = expected(payload);
   const before = awardOf(sql, game.id);
   const same = (before?.person_id ?? null) === personId;
@@ -628,6 +660,8 @@ function applyOp(
   if (action === "mvp-set") return setMvp(sql, caller, now, payload);
   if (action === "attendance-confirm") {
     const game = opGame(sql, caller, now, payload.gameId);
+    if (unmarkedLineup(sql, game.id).length)
+      throw new GamedayRefusal("Mark everyone first.", "bad-input");
     const changed = confirm(sql, game, caller.discordId, now);
     return {
       saved: true,

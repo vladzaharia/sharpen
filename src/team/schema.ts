@@ -588,4 +588,23 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    // When a game became final, recorded once: a result post is planned only within a day of it (8.3). A game that was
+    // already final is dated at least a day back, so the deploy posts nothing and pings no one.
+    name: "team-0020-final-at",
+    run(sql) {
+      if (
+        !sql
+          .exec(
+            "SELECT 1 FROM pragma_table_info('games') WHERE name = 'final_at'",
+          )
+          .toArray().length
+      )
+        sql.exec("ALTER TABLE games ADD COLUMN final_at INTEGER");
+      sql.exec(
+        "UPDATE games SET final_at = MIN(ends_at, ?) WHERE status IN ('final', 'forfeit')",
+        Math.floor(Date.now() / 1000) - 86400,
+      );
+    },
+  },
 ];

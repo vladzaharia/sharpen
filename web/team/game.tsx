@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { Pencil, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { OPEN_IN_DISCORD } from "../../src/copy";
+import { OPEN_IN_DISCORD, resultAction } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
@@ -310,7 +310,8 @@ function ResultPanel({ data, cancelled }: { data: Game; cancelled: boolean }) {
   const scored = data.goals_for !== null && data.goals_against !== null;
   if (cancelled || data.kind === "practice" || (!scored && !started))
     return null;
-  const mayEnter = data.result_source !== "league";
+  const mayEnter = data.mayEnterResult;
+  const score = data.resultInfo.score;
   const goals = data.resultInfo.goals;
   return (
     <>
@@ -319,7 +320,7 @@ function ResultPanel({ data, cancelled }: { data: Game; cancelled: boolean }) {
         actions={
           mayEnter && (
             <Button onClick={() => setOpen(true)}>
-              {scored ? "Edit result" : "Enter result"}
+              {resultAction(scored)}
             </Button>
           )
         }
@@ -329,14 +330,10 @@ function ResultPanel({ data, cancelled }: { data: Game; cancelled: boolean }) {
             <>
               <dt>Score</dt>
               <dd>
-                {data.result ?? ""} {data.goals_for}–{data.goals_against}
-                {data.decided_in && data.decided_in !== "REG" && (
-                  <span className="muted"> {data.decided_in}</span>
+                {score?.text}
+                {score?.unofficial && (
+                  <span className="muted"> Unofficial</span>
                 )}
-                {data.result_source !== "league" &&
-                  data.kind !== "scrimmage" && (
-                    <span className="muted"> Unofficial</span>
-                  )}
               </dd>
             </>
           )}

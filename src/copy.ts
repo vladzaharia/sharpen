@@ -215,3 +215,19 @@ export const stickPuckPostFailed = (channelId: string) =>
   `Couldn’t post in <#${channelId}>`;
 /** A setting that is not set yet. */
 export const MISSING = "Missing";
+
+/** How a game ended, written out once for Discord and the web: never W, OTL, OT or SO. */
+export const OUTCOME_WORDS = {
+  won: "Won",
+  lost: "Lost",
+  tied: "Tied",
+} as const;
+export const DECIDED_IN_WORDS: Record<string, string> = {
+  OT: "in overtime",
+  SO: "in a shootout",
+};
+export const BY_FORFEIT = "by forfeit";
+export const UNOFFICIAL = "unofficial";
+/** Enter result or Edit result, the same words in Discord and on the web. */
+export const resultAction = (scored: boolean) =>
+  scored ? "Edit result" : "Enter result";

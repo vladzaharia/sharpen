@@ -1,16 +1,17 @@
+import {
+  BY_FORFEIT,
+  counted,
+  DECIDED_IN_WORDS,
+  OUTCOME_WORDS,
+  UNOFFICIAL,
+} from "../copy";
 import { runModuleStep } from "../core/delivery";
 import type { Core, PostKind } from "../core/module";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { numberEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { AllowedMentions, Message, MessageRows } from "../protocol";
-import {
-  type CardGame,
-  GAME_SQL,
-  gameName,
-  profileRow,
-  teamLogo,
-} from "./card";
+import { type CardGame, GAME_SQL, gameName } from "./card";
 import {
   applyGamedayOp,
   type GamedayCaller,
@@ -32,6 +33,8 @@ export const RESULT_WAIT = 3 * HOUR;
 const TEXT_CAP = 3700;
 const KIND = "game-result";
 const SEVEN_DAYS_MS = 7 * 86400_000;
+/** A result post is planned only within a day of the game becoming final (8.3). */
+const POST_WINDOW = 24 * HOUR;
 
 export const resultPostId = (gameId: string) => `game:${gameId}:result`;
 
@@ -43,6 +46,7 @@ type ResultGame = CardGame & {
   result_source: string | null;
   game_ref: string | null;
   updated_at: number;
+  final_at: number | null;
 };
 
 const isFinal = (game: Pick<CardGame, "status">) =>
@@ -181,23 +185,48 @@ const PERIOD_WORD: Record<string, string> = {
   OT: "Overtime",
 };
 
-/** `won`, `lost`, `tied` with the emoji of the outcome, in words after the score (8.5). */
+type Scored = Pick<
+  ResultGame,
+  "goals_for" | "goals_against" | "decided_in" | "status" | "result_source"
+>;
+
+/** Whether a score is a Captain's or Alternate's, not yet the league's: the one rule for Discord and the web. */
+export const isUnofficial = (game: Pick<ResultGame, "result_source">) =>
+  game.result_source === "ca";
+
+/** The score in words, "Won 4–2 in overtime", or null while there is none: shared by Discord and the web. */
+export function scoreWords(
+  game: Scored,
+  bold = false,
+): { text: string; unofficial: boolean } | null {
+  const { goals_for: gf, goals_against: ga } = game;
+  if (gf === null || ga === null) return null;
+  const score = bold ? `**${gf}–${ga}**` : `${gf}–${ga}`;
+  const word =
+    gf === ga
+      ? OUTCOME_WORDS.tied
+      : gf > ga
+        ? OUTCOME_WORDS.won
+        : OUTCOME_WORDS.lost;
+  const where =
+    game.status === "forfeit"
+      ? BY_FORFEIT
+      : (DECIDED_IN_WORDS[game.decided_in ?? ""] ?? "");
+  return {
+    text: [word, score, where].filter(Boolean).join(" "),
+    unofficial: isUnofficial(game),
+  };
+}
+
+/** The outcome's emoji, then the score in words (8.5). */
 export function scoreLine(game: ResultGame): string {
   const { goals_for: gf, goals_against: ga } = game;
-  const score = gf === null || ga === null ? null : `**${gf}–${ga}**`;
-  const unofficial = game.result_source === "ca" ? " · unofficial" : "";
-  if (gf === null || ga === null || !score)
+  const words = scoreWords(game, true);
+  if (gf === null || ga === null || !words)
     return `${textEmoji("game_final")} Final`;
   const forfeit = game.status === "forfeit";
   const win = gf > ga;
   const tie = gf === ga;
-  const where = forfeit
-    ? " by forfeit"
-    : game.decided_in === "OT"
-      ? " in overtime"
-      : game.decided_in === "SO"
-        ? " in a shootout"
-        : "";
   const emoji = forfeit
     ? "game_forfeit"
     : tie
@@ -209,8 +238,7 @@ export function scoreLine(game: ResultGame): string {
         : win
           ? "result_win"
           : "result_loss";
-  const word = tie ? "Tied" : win ? "Won" : "Lost";
-  return `${textEmoji(emoji)} ${word} ${score}${where}${unofficial}`;
+  return `${textEmoji(emoji)} ${words.text}${words.unofficial ? ` · ${UNOFFICIAL}` : ""}`;
 }
 
 /** The score line of a finished game, or null while it has no result (the After tab). */
@@ -245,16 +273,15 @@ function person(sql: Sql, personId: string, mention: boolean) {
   };
 }
 
-/** The buttons under a finished game's card and result post: the one place a link is added later. */
+/** The one row under a finished game's card and result post: My Games opens the reader's games. */
 export function finishedRow(): MessageRows {
   return [
     {
       type: 1,
       components: [
-        { type: 2, style: 2, label: "Next Game", custom_id: "tm:me:-:next" },
+        { type: 2, style: 2, label: "My games", custom_id: "tm:me:-:my-games" },
       ],
     },
-    profileRow(),
   ];
 }
 
@@ -276,7 +303,7 @@ function goalLines(
       withAssists && g.assists.length
         ? ` · ${textEmoji("stat_assist")} ${g.assists.length > 1 ? "Assists" : "Assist"} ${g.assists.map((ref) => who(ref)).join(" ")}`
         : "";
-    return `${textEmoji("stat_goal")} ${g.clock ? `${g.clock} ` : ""}${who(g.scorer)}${assists}`;
+    return `${textEmoji("stat_goal")} Goal ${g.clock ? `${g.clock} ` : ""}${who(g.scorer)}${assists}`;
   };
   const build = (withAssists: boolean, limit = Infinity) => {
     const out: string[] = [];
@@ -345,19 +372,27 @@ export function resultMessage(
     const goals = goalLines(game, sheet, (ref) => names.who(ref));
     more = goals.more;
     lines.push(...goals.lines);
-    if (goals.more) lines.push(`+${goals.more} more goals`);
+    if (goals.more)
+      lines.push(
+        `${textEmoji("stat_goal")} ${counted(goals.more, "more goal")}`,
+      );
     const clean = shutout(sheet, (ref) => names.who(ref));
     if (clean) lines.push(clean);
   }
   const message = richMessage(
-    `${teamLogo(game)} ${gameName(game)}`,
+    gameName(game),
     lines,
     finishedRow(),
     [],
     isFinal(game) ? GREEN : GREY,
   );
   void more;
-  return { message, users: [...names.used] };
+  // Only the people the final text names: a cut ladder step leaves none behind.
+  const content = JSON.stringify(message);
+  return {
+    message,
+    users: [...names.used].filter((id) => content.includes(`<@${id}>`)),
+  };
 }
 
 const mention = (
@@ -390,7 +425,7 @@ export function finalCard(core: Core, game: CardGame): Message | null {
     .filter(Boolean)
     .join(" · ");
   return richMessage(
-    `${teamLogo(full)} ${gameName(full)}`,
+    gameName(full),
     [head, ...(tail ? [tail] : [])],
     finishedRow(),
     [],
@@ -401,7 +436,12 @@ export function finalCard(core: Core, game: CardGame): Message | null {
 /** What the Game page's Result panel lists beside the score: the MVP and our goals, in plain words (no mentions). */
 export function resultSummary(sql: Sql, gameId: string) {
   const game = resultGame(sql, gameId);
-  if (!game) return { mvp: null, goals: [] as string[] };
+  if (!game)
+    return {
+      mvp: null,
+      goals: [] as string[],
+      score: null as ReturnType<typeof scoreWords>,
+    };
   const mvp = mvpOf(sql, gameId);
   const sheet = sheetOf(sql, game);
   const name = (ref: string | null) =>
@@ -409,6 +449,7 @@ export function resultSummary(sql: Sql, gameId: string) {
     ref?.replace(/^name:/, "") ||
     "Unknown";
   return {
+    score: scoreWords(game),
     mvp: mvp
       ? (sql
           .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", mvp)
@@ -441,8 +482,8 @@ function sheetAttemptEnded(core: Core, game: ResultGame): boolean {
     return true;
   if (!game.provider || !game.game_ref) return true;
   const jobs = core.storage.sql
-    .exec<{ state: string }>(
-      "SELECT state FROM league_jobs WHERE id LIKE ?",
+    .exec<{ state: string; attempts: number }>(
+      "SELECT state, attempts FROM league_jobs WHERE id LIKE ?",
       `game-sheet:${game.id}:final:%`,
     )
     .toArray();
@@ -454,7 +495,11 @@ function sheetAttemptEnded(core: Core, game: ResultGame): boolean {
           game.team_id,
         )
         .toArray().length
-    : jobs.every((job) => ["done", "skipped", "failed"].includes(job.state));
+    : // A failed first attempt has ended too; its retries do not hold the post (8.3).
+      jobs.every(
+        (job) =>
+          ["done", "skipped", "failed"].includes(job.state) || job.attempts > 0,
+      );
 }
 
 /**
@@ -475,18 +520,23 @@ export function planResultPosts(core: Core, now: number): number {
     );
   let planned = 0;
   for (const row of sql
-    .exec<{ id: string; channel_id: string }>(
-      `SELECT g.id, t.channel_id FROM games g JOIN teams t ON t.id = g.team_id
+    .exec<{ id: string; channel_id: string; final_at: number }>(
+      `SELECT g.id, t.channel_id, g.final_at FROM games g JOIN teams t ON t.id = g.team_id
        WHERE g.status IN ('final', 'forfeit') AND g.archived_at IS NULL AND t.archived_at IS NULL
          AND t.channel_id IS NOT NULL AND t.channel_confirmed_at IS NOT NULL AND t.channel_conflict IS NULL
-         AND g.starts_at > ?`,
-      now - 14 * 86400,
+         AND g.final_at > ?`,
+      now - POST_WINDOW,
     )
     .toArray()) {
     if (!gameSeasonStarted(sql, row.id)) continue;
     const game = resultGame(sql, row.id);
     if (!game) continue;
-    const at = quiet(sheetAttemptEnded(core, game) ? now : now + RESULT_WAIT);
+    // The wait for the first sheet attempt counts from when the game became final, not from this tick.
+    const at = quiet(
+      sheetAttemptEnded(core, game)
+        ? now
+        : Math.max(now, row.final_at + RESULT_WAIT),
+    );
     const existing = sql
       .exec<{ message_id: string | null; publish_at: number }>(
         "SELECT message_id, publish_at FROM posts WHERE id = ?",
@@ -619,6 +669,30 @@ export function enterResult(
   );
   onChanged(sql, game.id, old, now);
   return { changed: true };
+}
+
+/** Whether this caller may enter the score now: a Captain or Alternate, the game started and open, no league result. */
+export function mayEnterResult(
+  sql: Sql,
+  caller: GamedayCaller,
+  now: number,
+  gameId: string,
+): boolean {
+  try {
+    const game = opGame(sql, caller, now, gameId);
+    if (game.starts_at > now) return false;
+  } catch (error) {
+    if (error instanceof GamedayRefusal) return false;
+    throw error;
+  }
+  return (
+    sql
+      .exec<{ result_source: string | null }>(
+        "SELECT result_source FROM games WHERE id = ?",
+        gameId,
+      )
+      .toArray()[0]?.result_source !== "league"
+  );
 }
 
 /** The MVP is the gameday op itself, so Discord and the app share one state, one check and one compare-and-set. */

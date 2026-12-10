@@ -1,8 +1,13 @@
-import { runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { cardMessage } from "../src/team/card";
 import type { GamedayCaller } from "../src/team/gameday";
+import { applyGamedayOp } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
 import {
@@ -17,7 +22,8 @@ import {
   scoreLine,
   setMvp,
 } from "../src/team/result";
-import { channelId, workshop } from "./helpers";
+import { channelId, nextId, workshop } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -64,6 +70,7 @@ beforeEach(async () => {
     for (const [id, name, discord] of [
       ["ann", "Ann", "100000000000000001"],
       ["bo", "Bo", ""],
+      ["cy", "Cy", "100000000000000007"],
     ] as const) {
       sql.exec(
         "INSERT INTO people (id, name, number) VALUES (?, ?, '7')",
@@ -84,14 +91,19 @@ beforeEach(async () => {
     sql.exec(
       "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('ann', 'p', 'l', 'ref-ann', 't', 0)",
     );
+    // Cy is linked and played, but neither scored nor assisted: never mentioned.
+    sql.exec(
+      "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('cy', 'p', 'l', 'ref-cy', 't', 0)",
+    );
     sql.exec(
       "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'p', 'l', 's', 'mine', 't', 0)",
     );
     sql.exec(
-      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, goals_for, goals_against, decided_in, result, result_source, provider, league_ref, game_ref, created_at, updated_at)
-       VALUES ('g1', 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'final', 3, 2, 'OT', 'W', 'league', 'p', 'l', 'gr', 0, 0)`,
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, goals_for, goals_against, decided_in, result, result_source, provider, league_ref, game_ref, final_at, created_at, updated_at)
+       VALUES ('g1', 't1', ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'final', 3, 2, 'OT', 'W', 'league', 'p', 'l', 'gr', ?, 0, 0)`,
       NOW - 5 * HOUR,
       NOW - 3 * HOUR,
+      NOW,
     );
     const goal = (
       seq: number,
@@ -130,6 +142,7 @@ beforeEach(async () => {
       );
     stat("ref-ann", "mine", "Ann", 2, 0, null);
     stat("name:bo", "mine", "Bo", 4, 0, null);
+    stat("ref-cy", "mine", "Cy", 0, 0, null);
   });
   await runInDurableObject(workshop(), (_, state) => {
     state.storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } });
@@ -182,8 +195,8 @@ describe("result post", () => {
     const top = ((built?.message ?? {}) as Node).components ?? [];
     expect(components(built?.message).length).toBeLessThanOrEqual(6);
     expect(top.length).toBe(1);
-    expect(text(built?.message)).toContain("tm:me:-:next");
-    expect(text(finishedRow())).toContain("profile");
+    expect(text(built?.message)).toContain("tm:me:-:my-games");
+    expect(finishedRow()).toHaveLength(1);
     expect(text(built?.message)).not.toContain("Game stats");
   });
 
@@ -227,6 +240,139 @@ describe("result post", () => {
     });
     expect(line).toContain("unofficial");
   });
+
+  it("writes the outcome in words, never a code", async () => {
+    const out = text(
+      (await inServer((core) => resultMessage(core, "g1")))?.message,
+    );
+    expect(out).toContain("Won **3–2** in overtime");
+    expect(out).toContain("Goal 5:00");
+    expect(out).not.toMatch(/\b(OTL|SOL|OT|SO)\b/);
+  });
+});
+
+type Call = { method: string; body: Record<string, unknown> };
+const calls: Call[] = [];
+const discord = () => {
+  calls.length = 0;
+  outbound.mockImplementation(async (url, init) => {
+    if (!String(url).includes("/channels/")) return Response.json({});
+    calls.push({
+      method: String(init?.method),
+      body: init?.body ? JSON.parse(String(init.body)) : {},
+    });
+    return Response.json({ id: nextId() });
+  });
+};
+const alarm = async () => {
+  await inServer((core) => core.storage.setAlarm(Date.now()));
+  await runDurableObjectAlarm(workshop());
+};
+const resultCalls = () =>
+  calls.filter((call) => text(call.body).includes("Wolves"));
+
+describe("result post through the alarm", () => {
+  it("pings only the named linked players once; a duplicate alarm, a restart and an MVP edit ping no one", async () => {
+    // The object's clock, which the alarm reads.
+    const at = await inServer(() => Math.floor(Date.now() / 1000));
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ?, final_at = ? WHERE id = 'g1'",
+        at - 5 * HOUR,
+        at - 3 * HOUR,
+        at,
+      );
+      sql.exec(
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'done', 0)",
+      );
+    });
+    discord();
+    await alarm();
+    // The league tick plans the sheet fetch; three hours on, the post is due.
+    await inServer((_, sql) => {
+      sql.exec("UPDATE posts SET publish_at = 0 WHERE id = 'game:g1:result'");
+    });
+    await alarm();
+    const first = resultCalls();
+    expect(first.map((call) => call.method)).toEqual(["POST"]);
+    expect(first[0]?.body.allowed_mentions).toEqual({
+      parse: [],
+      users: ["100000000000000001"],
+    });
+    expect(text(first[0]?.body)).not.toContain("100000000000000007");
+    calls.length = 0;
+    await alarm();
+    await evictDurableObject(workshop());
+    await alarm();
+    expect(resultCalls()).toEqual([]);
+    await inServer((_, sql) => {
+      setMvp(sql, captain, at, "g1", "cy", null);
+      sql.exec("UPDATE posts SET next_attempt = 0");
+    });
+    await alarm();
+    const edits = resultCalls();
+    expect(edits.map((call) => call.method)).toEqual(["PATCH"]);
+    for (const call of edits)
+      expect(call.body.allowed_mentions).toEqual({ parse: [] });
+  });
+
+  it("posts nothing and pings no one for a game that turned final ten days ago (a deploy, a late channel)", async () => {
+    discord();
+    const at = await inServer(() => Math.floor(Date.now() / 1000));
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ?, final_at = ? WHERE id = 'g1'",
+        at - 240 * HOUR,
+        at - 238 * HOUR,
+        at - 238 * HOUR,
+      );
+    });
+    await alarm();
+    await alarm();
+    expect(resultCalls()).toEqual([]);
+    expect(await posts()).toHaveLength(0);
+  });
+
+  it("a result entered or imported days after the game is dated at the game's end and posts nothing", async () => {
+    discord();
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET status = 'scheduled', goals_for = NULL, goals_against = NULL, decided_in = NULL, result = NULL, result_source = NULL, final_at = NULL, starts_at = ?, ends_at = ? WHERE id = 'g1'",
+        NOW - 50 * HOUR,
+        NOW - 48 * HOUR,
+      );
+      enterResult(sql, captain, NOW, {
+        gameId: "g1",
+        goalsFor: "2",
+        goalsAgainst: "1",
+      });
+      expect(
+        sql.exec("SELECT final_at FROM games WHERE id = 'g1'").one().final_at,
+      ).toBe(NOW - 48 * HOUR);
+    });
+    await alarm();
+    expect(resultCalls()).toEqual([]);
+  });
+
+  it("a result entered just after the game is dated now and the wait counts from it", async () => {
+    await inServer((core, sql) => {
+      sql.exec(
+        "UPDATE games SET status = 'scheduled', goals_for = NULL, goals_against = NULL, decided_in = NULL, result = NULL, result_source = NULL, final_at = NULL WHERE id = 'g1'",
+      );
+      enterResult(sql, captain, NOW - 2 * HOUR, {
+        gameId: "g1",
+        goalsFor: "2",
+        goalsAgainst: "1",
+      });
+      sql.exec(
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'due', 0)",
+      );
+      planResultPosts(core, NOW);
+    });
+    expect((await posts())[0]?.publish_at).toBe(
+      (NOW - 2 * HOUR + RESULT_WAIT) * 1000,
+    );
+  });
 });
 
 describe("result post timing", () => {
@@ -238,6 +384,16 @@ describe("result post timing", () => {
       planResultPosts(core, NOW);
     });
     expect((await posts())[0]?.publish_at).toBe((NOW + RESULT_WAIT) * 1000);
+  });
+
+  it("a failed first attempt ends the wait", async () => {
+    await inServer((core, sql) => {
+      sql.exec(
+        "INSERT INTO league_jobs (id, kind, due_at, state, attempts, last_error, updated_at) VALUES ('game-sheet:g1:final:summary', 'game-sheet', 0, 'due', 1, 'timeout', 0)",
+      );
+      planResultPosts(core, NOW);
+    });
+    expect((await posts())[0]?.publish_at).toBe(NOW * 1000);
   });
 
   it("goes out at once when the first attempt has ended, and once only", async () => {
@@ -381,5 +537,40 @@ describe("Enter Result and MVP", () => {
     expect(out.first).toMatchObject({ saved: true, changed: true });
     expect(out.second).toMatchObject({ conflict: expect.anything() });
     expect(out.same).toMatchObject({ changed: false });
+  });
+
+  const mark = (sql: Sql, person: string, status: string) =>
+    sql.exec(
+      "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, version) VALUES ('g1', ?, ?, 'roll-call', 'cap', 0, 0)",
+      person,
+      status,
+    );
+
+  it("a no-show is never MVP", async () => {
+    await inServer((_, sql) => {
+      mark(sql, "ann", "here");
+      mark(sql, "bo", "no_show");
+      expect(() => setMvp(sql, captain, NOW, "g1", "bo", null)).toThrow(
+        "played",
+      );
+      expect(setMvp(sql, captain, NOW, "g1", "ann", null)).toMatchObject({
+        saved: true,
+      });
+    });
+  });
+
+  it("attendance is confirmed only with every lineup player marked", async () => {
+    await inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, first_set_at, set_at, set_by) VALUES ('g1', 'ann', 'in', 'card', 0, 0, 'x'), ('g1', 'bo', 'in', 'card', 0, 0, 'x')",
+      );
+      mark(sql, "ann", "here");
+      const op = { action: "attendance-confirm", gameId: "g1" };
+      expect(() => applyGamedayOp(sql, captain, NOW, op)).toThrow("Mark");
+      mark(sql, "bo", "late");
+      expect(applyGamedayOp(sql, captain, NOW, op)).toMatchObject({
+        saved: true,
+      });
+    });
   });
 });
