@@ -72,6 +72,7 @@ describe("one arena's message", () => {
       rink,
       monday: "2026-11-30",
       today: "2026-11-30",
+      now: 0,
       sessions,
       status: { id: "kraken", fetchedAt: 1, stale: false },
       going: new Map<string, string[]>(),

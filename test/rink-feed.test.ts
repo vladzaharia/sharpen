@@ -478,6 +478,42 @@ describe("spots", () => {
     ).toBeLessThanOrEqual(4);
   });
 
+  it("a two-page Sno-King refreshes every 2 hours and a day stays under 70 requests", async () => {
+    const doc = snokingDoc();
+    const [first, ...rest] = doc.data;
+    const page = (data: typeof doc.data, current: number) =>
+      Response.json({
+        ...doc,
+        data,
+        meta: { page: { "current-page": current, "last-page": 2 } },
+      });
+    site.snoking = (n) => (n === 1 ? page([first as never], 1) : page(rest, 2));
+    await start();
+    await drain(START + DAY);
+    expect(site.calls.length).toBeLessThanOrEqual(70);
+    expect(daysmartCalls("snoking").length).toBeLessThanOrEqual(26);
+  });
+
+  it("a source that alternates success and failure asks no more than on steady success", async () => {
+    expectLogs("rink_source_failed");
+    await start();
+    await drain(START + DAY);
+    const steady = daysmartCalls("snoking").length;
+    site.calls = [];
+    await runInDurableObject(feed(), (_instance, state) => {
+      state.storage.sql.exec("UPDATE rinks SET next_attempt = 0, failures = 0");
+      state.storage.kv.delete("budget");
+    });
+    let n = 0;
+    site.snoking = () =>
+      n++ % 2 === 0
+        ? Response.json(snokingDoc())
+        : new Response("down", { status: 500 });
+    vi.setSystemTime(START + DAY);
+    await drain(START + 2 * DAY);
+    expect(daysmartCalls("snoking").length).toBeLessThanOrEqual(steady);
+  });
+
   it("a table made before spots gets the columns and keeps its rows", async () => {
     await runInDurableObject(feed(), (_instance, state) => {
       state.storage.sql.exec("DROP TABLE sessions");

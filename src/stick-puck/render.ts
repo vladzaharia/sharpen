@@ -25,7 +25,7 @@ export type ArenaWeek = {
   rink: Rink;
   monday: string;
   today: string;
-  now?: number; // epoch ms; with it, a session that has started shows no spots
+  now: number; // epoch ms; a session that has started shows no spots
   sessions: Session[];
   status: RinkStatus;
   going: Map<string, string[]>; // sessionKey → user ids in joined order
@@ -123,9 +123,7 @@ export function dayBlocks(week: ArenaWeek): { date: string; text: string }[] {
           ? ` · ${escapeMarkdown(session.surface)}`
           : "";
       const spots =
-        week.now !== undefined && session.startsAt * 1000 <= week.now
-          ? null
-          : spotsLabel(session);
+        session.startsAt * 1000 <= week.now ? null : spotsLabel(session);
       const tail =
         spots === FULL ? ` · **${FULL}**` : spots ? ` · ${spots}` : "";
       lines.push(

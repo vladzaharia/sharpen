@@ -22,8 +22,9 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const PRUNE_MS = 14 * DAY;
 const REFRESH_MS = 6 * HOUR;
-/** A source whose sessions carry spots is asked every hour. */
+/** A source whose sessions carry spots is asked every hour, every 2 hours when a refresh took more than one page. */
 const SPOTS_REFRESH_MS = HOUR;
+const SPOTS_PAGED_REFRESH_MS = 2 * HOUR;
 const STALE_MS = 24 * HOUR;
 const ROBOTS_TTL_MS = 24 * HOUR;
 const BACKOFF_FIRST_MS = 15 * MINUTE;
@@ -38,6 +39,7 @@ type Cursor = {
   request: SourceRequest;
   rinkIds: string[];
   sessions: Session[];
+  pages?: number;
   from: string;
   to: string;
   startedAt?: number;
@@ -408,11 +410,17 @@ export class RinkFeed extends DurableObject<Env> {
         ...adapter.parse(rinks, result.body, pack),
       ];
       const next = adapter.next?.(cursor.request, result.body) ?? null;
+      const pages = (cursor.pages ?? 0) + 1;
       if (next) {
-        this.kv.put<Cursor>(cursorKey, { ...cursor, request: next, sessions });
+        this.kv.put<Cursor>(cursorKey, {
+          ...cursor,
+          request: next,
+          sessions,
+          pages,
+        });
         return;
       }
-      this.store(pack, cursor, sessions, now);
+      this.store(pack, { ...cursor, pages }, sessions, now);
     } catch {
       this.kv.delete(cursorKey);
       this.fail(pack, cursor.rinkIds, "unreadable", undefined, now);
@@ -433,7 +441,9 @@ export class RinkFeed extends DurableObject<Env> {
         const rink = pack.rinks.find((r) => r.id === id);
         const refresh =
           rink && ADAPTERS[rink.source.adapter].reportsSpots
-            ? SPOTS_REFRESH_MS
+            ? (cursor.pages ?? 1) > 1
+              ? SPOTS_PAGED_REFRESH_MS
+              : SPOTS_REFRESH_MS
             : REFRESH_MS;
         this.sql.exec(
           "UPDATE rinks SET last_success=?, last_attempt=?, failures=0, next_attempt=?, last_error=NULL WHERE id=?",
@@ -459,7 +469,7 @@ export class RinkFeed extends DurableObject<Env> {
     });
   }
 
-  /** Keeps the rows; the next try waits 15 min, doubling to 6 h, or the source's Retry-After. */
+  /** Keeps the rows; the next try waits 15 min, doubling to 6 h, or the source's Retry-After. A spots source waits at least its hour, so failures never make it busier than success. */
   private fail(
     pack: Pack,
     rinkIds: string[],
@@ -469,8 +479,14 @@ export class RinkFeed extends DurableObject<Env> {
   ) {
     for (const id of rinkIds) {
       const failures = this.row(id).failures + 1;
+      const rink = pack.rinks.find((r) => r.id === id);
+      const floor =
+        rink && ADAPTERS[rink.source.adapter].reportsSpots
+          ? SPOTS_REFRESH_MS
+          : 0;
       const wait = Math.max(
         retryAfterMs ?? 0,
+        floor,
         Math.min(REFRESH_MS, BACKOFF_FIRST_MS * 2 ** (failures - 1)),
       );
       this.sql.exec(

@@ -282,19 +282,30 @@ export const spWeek: PostKind = {
     const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now);
     if (!arena || !week) return "none";
     const day = [week.today, id.monday].sort().at(-1);
-    return `${arenaHash(week)}:${arena.going_rev}:${arena.parts}:${day}`;
+    const started = week.sessions.filter(
+      (s) => s.spots && s.startsAt * 1000 <= now,
+    ).length;
+    return `${arenaHash(week)}:${arena.going_rev}:${arena.parts}:${day}:${started}`;
   },
   edges(core: Core, post: Post): number[] {
     const id = parseSpPostId(post.id);
     const s = spSettings(core.storage.sql);
     if (!id || !s.area) return [];
     const zone = PACKS[s.area].timeZone;
+    // The start of each session with spots: its spots text goes then.
+    const arena = arenaWeekOf(core, s.area, id.monday, id.rinkId, Date.now());
+    const starts = (arena?.sessions ?? [])
+      .filter((x) => x.spots)
+      .map((x) => x.startsAt * 1000);
     // Each local midnight, the last of them the week's end.
-    return Array.from(
-      { length: 7 },
-      (_, i) =>
-        Temporal.PlainDate.from(addDays(id.monday, i + 1)).toZonedDateTime(zone)
-          .epochMilliseconds,
+    return starts.concat(
+      Array.from(
+        { length: 7 },
+        (_, i) =>
+          Temporal.PlainDate.from(addDays(id.monday, i + 1)).toZonedDateTime(
+            zone,
+          ).epochMilliseconds,
+      ),
     );
   },
 };
