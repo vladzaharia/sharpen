@@ -44,3 +44,21 @@ await writeFile(
   path("src/label-icon.json"),
   `${JSON.stringify({ data: await labelMark("four-reverse.svg"), light: await labelMark("four.svg") }, null, 2)}\n`,
 );
+
+// The three installable apps' icons. The artwork sits inside the central 80%
+// on a full-bleed ground, so the maskable file is the same square.
+for (const app of ["player", "gameday", "sharpening"]) {
+  const dir = `public/app-icons/${app}`;
+  await mkdir(path(dir), { recursive: true });
+  const source = file(`assets/app-icons/${app}.svg`);
+  for (const [name, size] of [
+    ["180", 180],
+    ["192", 192],
+    ["512", 512],
+    ["512-maskable", 512],
+  ])
+    await sharp(source, { density: (72 * size) / 512 })
+      .resize(size, size)
+      .png()
+      .toFile(file(`${dir}/${name}.png`));
+}

@@ -23,7 +23,10 @@ export function GameHero({
   return (
     <section className="game-hero" aria-label={`${left.name} vs ${right.name}`}>
       {[left, right].map((team, i) => (
-        <div className="game-hero__team" key={i === 0 ? "left" : "right"}>
+        <div
+          className={`game-hero__team${i === 0 ? "" : " game-hero__team--right"}`}
+          key={i === 0 ? "left" : "right"}
+        >
           <Crest team={team} size={56} decorative />
           <span>{team.name}</span>
         </div>

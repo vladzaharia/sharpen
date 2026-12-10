@@ -122,7 +122,7 @@ export function digitPaths(digit: string, x0: number): string[] {
   });
 }
 
-/** Paths for a whole value ("10:15", "5-3") and the width they take. A 1 is narrow. */
+/** Paths for a whole value ("10:15", "5-3") and the width they take. A 1 is narrow. Characters other than digits, ":" and "-" are skipped. */
 export function segmentLayout(text: string): {
   width: number;
   paths: string[];
@@ -131,6 +131,7 @@ export function segmentLayout(text: string): {
   let x = 0;
   let previous = "";
   for (const ch of text) {
+    if (!/[0-9:-]/.test(ch)) continue;
     if (previous) x += ch === "-" || previous === "-" ? 12 : 10;
     if (ch === ":") {
       paths.push(`M${num(x)} 12.3h9v9h-9Z`, `M${num(x)} 34.7h9v9h-9Z`);

@@ -50,6 +50,12 @@ describe("segment digits", () => {
       'aria-label="5 to 3"',
     );
   });
+  it("skips characters it cannot draw and keeps the raw label", () => {
+    const pm = renderToStaticMarkup(<SegmentTime time="10:15 PM" />);
+    expect(pm).toContain('aria-label="10:15 PM"');
+    expect(segmentLayout("10:15 PM")).toEqual(segmentLayout("10:15"));
+    expect(segmentLayout("7.30")).toEqual(segmentLayout("730"));
+  });
   it("sizes hero and compact", () => {
     expect(
       renderToStaticMarkup(<SegmentTime time="9:00" size="compact" />),
@@ -94,6 +100,13 @@ describe("capacity ticks and day block", () => {
     expect(html).toContain("Skaters <b>15</b> of 15");
     expect(html.match(/<i/g)).toHaveLength(15);
   });
+  it("lights only the filled ticks", () => {
+    const html = renderToStaticMarkup(
+      <CapacityTicks label="Goalies" filled={3} capacity={5} />,
+    );
+    expect(html.match(/<i/g)).toHaveLength(5);
+    expect(html.match(/class="on"/g)).toHaveLength(3);
+  });
   it("marks today", () => {
     expect(
       renderToStaticMarkup(<DayBlock weekday="Thu" date={10} today />),
@@ -119,6 +132,34 @@ describe("motion", () => {
     const el = { textContent: "" };
     countRoll(el, 15, 0, reduced);
     expect(el.textContent).toBe("15");
+  });
+  it("cancels an earlier roll when a new one starts on the same element", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    const el = { textContent: "" };
+    countRoll(el, 10, 0, motion);
+    vi.advanceTimersByTime(MOTION.countMs / 2);
+    countRoll(el, 4, 0, motion);
+    vi.advanceTimersByTime(MOTION.countMs / 2);
+    expect(el.textContent).not.toBe("10");
+    vi.advanceTimersByTime(MOTION.countMs / 2);
+    expect(el.textContent).toBe("4");
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+  it("returns a cancel that stops the roll", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    const el = { textContent: "" };
+    const cancel = countRoll(el, 15, 0, motion);
+    cancel();
+    el.textContent = "x";
+    vi.advanceTimersByTime(MOTION.countMs);
+    expect(el.textContent).toBe("x");
+    expect(countRoll(el, 3, 0, reduced)).toBeTypeOf("function");
+    expect(el.textContent).toBe("3");
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
   it("reaches the final number without a frame", () => {
     vi.useFakeTimers();

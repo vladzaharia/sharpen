@@ -7,8 +7,12 @@ export type Fact = { icon: LucideIcon; text: string };
 export function FactsRow({ items }: { items: readonly Fact[] }) {
   return (
     <ul className="facts-row">
-      {items.map(({ icon: Icon, text }) => (
-        <li className="facts-row__item" key={text}>
+      {items.map(({ icon: Icon, text }, i) => (
+        <li
+          className="facts-row__item"
+          // biome-ignore lint/suspicious/noArrayIndexKey: index plus text, so duplicate facts do not collide
+          key={`${i}-${text}`}
+        >
           <Icon aria-hidden />
           {text}
         </li>
