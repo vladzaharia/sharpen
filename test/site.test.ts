@@ -44,15 +44,28 @@ describe("the marketing page at /", () => {
     const policy = response.headers.get("Content-Security-Policy") ?? "";
     expect(policy).not.toContain("nonce-");
     const scriptSrc = /script-src ([^;]+)/.exec(policy)?.[1] ?? "";
-    expect(scriptSrc).toContain("'sha256-");
+    const styleSrc = /style-src-elem ([^;]+)/.exec(policy)?.[1] ?? "";
     expect(scriptSrc).not.toContain("'self'");
-    const inline = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(inline),
-    );
-    const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
-    expect(scriptSrc).toContain(`'sha256-${hash}'`);
+    expect(styleSrc).not.toContain("'self'");
+    expect(policy).toContain("frame-src 'none'");
+    const sha = async (body: string) => {
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(body),
+      );
+      return `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`;
+    };
+    for (const [tag, src] of [
+      ["script", scriptSrc],
+      ["style", styleSrc],
+    ] as const) {
+      const bodies = [
+        ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
+      ];
+      expect(bodies.length).toBeGreaterThan(0);
+      for (const [, body] of bodies)
+        expect(src).toContain(await sha(body ?? ""));
+    }
     expect(policy).toContain("frame-ancestors 'none'");
     expect(outbound).not.toHaveBeenCalled();
   });
@@ -99,11 +112,18 @@ describe("the marketing page at /", () => {
   });
 
   it("replaces a policy a non-marketing response sets itself with the strict default", async () => {
+    const session = await signCookie(
+      { id: userId, name: "Operator", csrf: "c", expires: Date.now() + 600000 },
+      secret,
+    );
     const ctx = createExecutionContext();
     const page = await worker.fetch(
-      new Request(`${origin}/profile`),
+      new Request(`${origin}/platform`, {
+        headers: { Cookie: `sharpen_session=${session}` },
+      }),
       {
         ...env,
+        PLATFORM_OPERATORS: userId,
         ASSETS: {
           fetch: async () =>
             new Response("<html></html>", {
@@ -113,6 +133,7 @@ describe("the marketing page at /", () => {
       } as unknown as Env,
       ctx,
     );
+    expect(page.status).toBe(200);
     await page.arrayBuffer();
     await waitOnExecutionContext(ctx);
     const policy = page.headers.get("Content-Security-Policy") ?? "";

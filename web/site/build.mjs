@@ -2,13 +2,7 @@
 // the page uses (already Night rink coloured in assets/emojis) and draws the
 // scoreboard numerals. The Worker fills {{install}} per request.
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -187,26 +181,34 @@ if (left.length) throw new Error(`Unexpanded placeholders: ${left.join(", ")}`);
 
 mkdirSync(join(DIR, "../generated"), { recursive: true });
 const out = join(DIR, "../generated/site.html");
-writeFileSync(out, html);
 // The Worker's policy admits exactly these inline blocks, by hash. {{install}}
 // only appears in href attributes, never inside a script or style block.
-const blocks = (tag) =>
-  [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g"))].map(
-    (m) => m[1],
-  );
-const hashes = (tag) =>
-  [
+const hashes = (tag) => {
+  const bodies = [
+    ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
+  ].map((m) => m[1]);
+  if (
+    bodies.length !==
+    (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length
+  )
+    throw new Error(
+      `A <${tag}> tag has attributes or no closing tag and would not be hashed`,
+    );
+  return [
     ...new Set(
-      blocks(tag).map((body) => {
+      bodies.map((body) => {
         if (body.includes("{{install}}"))
           throw new Error(`{{install}} inside a ${tag} block`);
         return `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
       }),
     ),
   ].join(" ");
-writeFileSync(
-  join(DIR, "../generated/site-csp.json"),
-  JSON.stringify({ script: hashes("script"), style: hashes("style") }),
-);
-const kb = statSync(out).size / 1024;
+};
+const csp = JSON.stringify({
+  script: hashes("script"),
+  style: hashes("style"),
+});
+const kb = Buffer.byteLength(html) / 1024;
 if (kb > 300) throw new Error(`Site over 300 KB: ${kb.toFixed(1)}`);
+writeFileSync(out, html);
+writeFileSync(join(DIR, "../generated/site-csp.json"), csp);
