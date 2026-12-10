@@ -58,7 +58,7 @@ describe("the Vancouver pack", () => {
     expect(VANCOUVER.dailyBudget).toBe(400);
     expect(VANCOUVER.hostDaily).toEqual({
       default: 40,
-      hosts: { "anc.ca.apm.activecommunities.com": 140 },
+      hosts: { "anc.ca.apm.activecommunities.com": 170 },
     });
     expect(VANCOUVER.refreshMs).toEqual({
       spots: 21_600_000,
@@ -103,15 +103,22 @@ describe("the Vancouver pack", () => {
     }
   });
 
-  it("links a Park Board rink to its own page where the notes name one, else to the Park Board's activity search", () => {
+  it("links each Park Board rink to its own page", () => {
     const link = (id: string) => VANCOUVER.rinks.find((r) => r.id === id)?.url;
-    expect(link("hillcrest-arena")).toBe(
-      "https://vancouver.ca/parks-recreation-culture/hillcrest-rink.aspx",
-    );
-    const search = link("britannia-arena");
-    expect(search).toContain("/vancouver/activity/search");
-    for (const id of ["killarney-arena", "kitsilano-arena", "west-end-arena"])
-      expect(link(id)).toBe(search);
+    const pages: Record<string, string> = {
+      "britannia-arena": "britannia-rink",
+      "hillcrest-arena": "hillcrest-rink",
+      "killarney-arena": "killarney-rink",
+      "kitsilano-arena": "kitsilano-rink",
+      "kerrisdale-arena": "kerrisdale-cyclone-taylor-arena",
+      "sunset-arena": "sunset-rink",
+      "trout-lake-arena": "trout-lake-rink",
+      "west-end-arena": "west-end-rink",
+    };
+    for (const [id, page] of Object.entries(pages))
+      expect(link(id)).toBe(
+        `https://vancouver.ca/parks-recreation-culture/${page}.aspx`,
+      );
   });
 
   it("names the groups in order", () => {
@@ -243,7 +250,13 @@ const STICK_PUCK: [string, Classified | null][] = [
   ["LR 3", null],
   ["Dressing Room 2", null],
   ["Sub-goalie sign-up", null],
-  ["Pond Hockey 10-17yrs Canlan", { group: "youth" }],
+  // DaySmart type 56 holds both kinds: a title is Stick and Puck only when it says so.
+  ["Pond Hockey 10-17yrs Canlan", null],
+  ["Adult Drop-In Hockey", null],
+  ["Adult Drop-In Hockey Goalies", null],
+  ["Shinny Goalies", null],
+  ["Figure Skating Open", null],
+  ["Birthday Party", null],
 ];
 
 /** A plain drop-in posts by default; `label` is the name it keeps when the title says which plain drop-in it is. */
@@ -315,7 +328,7 @@ const DROP_IN: [string, Classified | null][] = [
   // Coquitlam (PerfectMind)
   ["Adult Hockey", plain()],
   ["Adult Drop-in Hockey", plain()],
-  ["30 + Drop In Hockey", group("30-40", "30 + hockey")],
+  ["30 + Drop In Hockey", group("30-40", "30+ hockey")],
   ["Toonie Adult Hockey", group("toonie", "Toonie adult hockey")],
   // New Westminster (PerfectMind)
   ["Ice Hockey - Adult", plain()],
@@ -324,6 +337,11 @@ const DROP_IN: [string, Classified | null][] = [
   // Richmond (PerfectMind)
   ["REGISTERED VISIT - HOCKEY - ADULTS", plain()],
   ["REGISTERED VISIT - EVENING HOCKEY - ADULTS", plain("Evening hockey")],
+  ["Early Morning Adult Hockey", plain("Early morning adult hockey")],
+  [
+    "REGISTERED VISIT - EARLY MORNING ADULT HOCKEY",
+    plain("Early morning adult hockey"),
+  ],
   ["REGISTERED VISIT - WEEKEND HOCKEY - ADULTS", plain("Weekend hockey")],
   ["REGISTERED VISIT - HOCKEY - 55+", group("seniors", "Hockey 55+")],
   ["REGISTERED VISIT - HOCKEY - 65+", group("seniors", "Hockey 65+")],
@@ -337,7 +355,7 @@ const DROP_IN: [string, Classified | null][] = [
   ["Drop In Ice Hockey - Adult", plain()],
   ["Drop In Ice Hockey - 40+", group("30-40", "Ice hockey 40+")],
   ["Drop In Ice Hockey - 60+", group("seniors", "Ice hockey 60+")],
-  ["Drop In Ice Hockey - Youth", group("youth", "Ice hockey - youth")],
+  ["Drop In Ice Hockey - Youth", group("youth", "Youth ice hockey")],
   [
     "Drop In Ice Hockey for Women - Adult",
     group("women", "Ice hockey for women"),
@@ -346,16 +364,16 @@ const DROP_IN: [string, Classified | null][] = [
   ["Shinny", plain("Shinny")],
   ["Sledge Shinny", group("para", "Sledge shinny")],
   ["Stick & Puck", NEVER],
+  ["Adult Stick & Puck", NEVER],
+  ["Shinny Goalies", plain("Shinny")],
+  ["Birthday Party", NEVER],
   ["Figure Skating Open", NEVER],
   ["Public Skating", NEVER],
   ["Competitive Dance", NEVER],
   ["Holiday Skate", NEVER],
   // Langley Events Centre (Showpass)
   ["Adult (Ages 19+) Drop In Hockey", plain()],
-  [
-    "Senior (Ages 60+) Drop In Hockey",
-    group("seniors", "Senior (Ages 60+) hockey"),
-  ],
+  ["Senior (Ages 60+) Drop In Hockey", group("seniors", "Senior hockey (60+)")],
   // UBC
   ["Hockey", plain()],
   ["Family Hockey", group("family", "Family hockey")],
@@ -484,10 +502,70 @@ describe("the facility and location names", () => {
   });
 });
 
+describe("Surrey and Delta sheets", () => {
+  it("map every surface string of the samples to a plain name, none a code", () => {
+    const seen = new Map<string, string>();
+    for (const doc of [pmSurrey, pmDelta])
+      for (const item of (
+        doc as { classes: { Location: string; Facility: string }[] }
+      ).classes) {
+        const rink = VANCOUVER.rinks.find((r) =>
+          SESSION_KINDS.some((k) => {
+            const c = rinkSource(r, k);
+            return c?.adapter === "perfectmind" && c.location === item.Location;
+          }),
+        );
+        const shown = rink?.surfaces?.[item.Facility];
+        expect(shown, `${item.Location}: ${item.Facility}`).toBeDefined();
+        seen.set(`${item.Location}: ${item.Facility}`, shown as string);
+      }
+    expect(Object.fromEntries(seen)).toEqual({
+      "Surrey Sport and Leisure Complex - Arenas: SSLCAr - Ice Rink 1 - Zone A":
+        "Rink 1 zone A",
+      "Surrey Sport and Leisure Complex - Arenas: SSLCAr - Ice Rink 1 - Zone B":
+        "Rink 1 zone B",
+      "Surrey Sport and Leisure Complex - Arenas: SSLCAr - Ice Rink 2":
+        "Rink 2",
+      "North Surrey Sport and Ice Complex: NSSIC - Ice Rink 1": "Rink 1",
+      "North Surrey Sport and Ice Complex: NSSIC - Ice Rink - Zone 2A":
+        "Rink 2 zone A",
+      "North Surrey Sport and Ice Complex: NSSIC - Ice Rink - Zone 2B":
+        "Rink 2 zone B",
+      "Cloverdale Sport and Ice Complex: CSIC - Ice Rink 1": "Rink 1",
+      "Cloverdale Sport and Ice Complex: CSIC - Ice Rink - Zone 1A":
+        "Rink 1 zone A",
+      "Cloverdale Sport and Ice Complex: CSIC - Ice Rink - Zone 1B":
+        "Rink 1 zone B",
+      "Cloverdale Arena: CAr - Ice Rink": "Rink",
+      "Cloverdale Arena: CAr - Ice Rink - Zone A": "Rink zone A",
+      "Cloverdale Arena: CAr - Ice Rink - Zone B": "Rink zone B",
+      "Newton Arena: NAr - Ice Rink": "Rink",
+      "South Surrey Arena: SSAr - Ice Rink": "Rink",
+      "Ladner Leisure Centre: LLC Arena Ice": "Rink",
+      "North Delta Recreation Centre & Outdoor Pool: NDRC Arena Ice": "Rink",
+      "South Delta Recreation Centre: SDRC Arena Ice": "Rink",
+      "Sungod Recreation Centre: SRC Arena Ice": "Rink",
+    });
+  });
+});
+
 describe("the plan", () => {
   it("requests what the golden plan says", () => {
     const plan = planPack(VANCOUVER, { from: "2026-12-14", to: "2026-12-27" });
     expect(JSON.parse(JSON.stringify(plan))).toEqual(golden);
+  });
+
+  it("sends one ActiveNet search for both kinds where an instance asks the same of each", () => {
+    const plan = planPack(VANCOUVER, { from: "2026-12-14", to: "2026-12-27" });
+    const kindsOf = (instance: string) =>
+      plan
+        .filter((r) => r.url.includes(`/${instance}/rest/`))
+        .map((r) => r.kinds);
+    expect(kindsOf("burnaby")).toEqual([["stick-puck", "drop-in"]]);
+    expect(kindsOf("cityofportcoquitlam")).toEqual([["stick-puck", "drop-in"]]);
+    // The searches that differ by keyword stay one per kind.
+    expect(kindsOf("vancouver")).toEqual([["stick-puck"], ["drop-in"]]);
+    expect(kindsOf("westvanrec")).toEqual([["stick-puck"], ["drop-in"]]);
   });
 
   it("asks only the hosts of the sites the notes name", () => {
@@ -524,6 +602,18 @@ const activenetDocs: Record<
   westvanrec: activenetWestVan,
   burnaby: activenetBurnaby,
   cityofportcoquitlam: activenetPoco,
+};
+/**
+ * Pages of 20 that each ActiveNet search spans over the feed's 15-day range. The notes count records for one week
+ * (Vancouver puck 15, hockey 68; West Vancouver puck 4, hockey 27; Burnaby 33; Port Coquitlam 26), scaled by 15/7.
+ */
+const ACTIVENET_PAGES: Record<string, number> = {
+  "vancouver:puck": 2,
+  "vancouver:hockey": 8,
+  "westvanrec:puck": 1,
+  "westvanrec:hockey": 3,
+  "burnaby:": 4,
+  "cityofportcoquitlam:": 3,
 };
 const pmByService: Record<string, unknown> = {
   "1bde64a3-89e3-40dd-acf5-6de7faacb795": pmNvrcPuck,
@@ -579,14 +669,25 @@ function fakeSite(
       : new Response("User-agent: *\nAllow: /\n");
   if (url.hostname === ANC) {
     if (method === "GET") return new Response(activenetHandshake);
-    const doc = activenetDocs[url.pathname.split("/")[1] ?? ""];
+    const instance = url.pathname.split("/")[1] ?? "";
+    const doc = activenetDocs[instance];
     if (!doc) throw new Error(`Unexpected ActiveNet request ${url.href}`);
     const headers = new Headers(init?.headers);
     const page = JSON.parse(headers.get("page_info") ?? "{}").page_number ?? 1;
+    const keyword: string =
+      JSON.parse(String(init?.body)).activity_search_pattern
+        ?.activity_keyword ?? "";
+    const pages = ACTIVENET_PAGES[`${instance}:${keyword}`];
+    if (pages === undefined)
+      throw new Error(`Unexpected ActiveNet search ${instance}:${keyword}`);
     return Response.json({
       headers: {
         ...doc.headers,
-        page_info: { ...doc.headers.page_info, page_number: page },
+        page_info: {
+          ...doc.headers.page_info,
+          page_number: page,
+          total_page: pages,
+        },
       },
       body: page === 1 ? doc.body : { activity_items: [] },
     });
@@ -677,11 +778,12 @@ const failing = () =>
       .toArray(),
   );
 
-/** The caps the day keeps: the pack's requests, the ActiveNet host's and every other host's. */
+/** The caps the day keeps, with 40% to spare: the pack's requests, the ActiveNet host's and every other host's. */
 const expectCaps = () => {
   const counts = perHost();
-  expect(calls.length).toBeLessThanOrEqual(280);
-  expect(counts.get(ANC) ?? 0).toBeLessThanOrEqual(140);
+  const cap = VANCOUVER.hostDaily?.hosts?.[ANC] ?? 0;
+  expect(calls.length).toBeLessThanOrEqual(VANCOUVER.dailyBudget * 0.6);
+  expect(counts.get(ANC) ?? 0).toBeLessThanOrEqual(cap * 0.6);
   for (const [host, n] of counts)
     if (host !== ANC) expect(n, host).toBeLessThanOrEqual(40);
 };

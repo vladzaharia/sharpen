@@ -46,12 +46,10 @@ describe("planning", () => {
   const requests = activenet.plan(rinks, range);
   const byKey = Object.fromEntries(requests.map((r) => [r.key, r]));
 
-  it("plans one stream per instance and kind, shared by its rinks", () => {
+  it("plans one stream per instance and kind, shared by its rinks, and one for both where they ask the same", () => {
     expect(Object.keys(byKey).sort()).toEqual([
-      "activenet:burnaby:drop-in",
-      "activenet:burnaby:stick-puck",
-      "activenet:cityofportcoquitlam:drop-in",
-      "activenet:cityofportcoquitlam:stick-puck",
+      "activenet:burnaby",
+      "activenet:cityofportcoquitlam",
       "activenet:vancouver:drop-in",
       "activenet:vancouver:stick-puck",
       "activenet:westvanrec:drop-in",
@@ -64,7 +62,9 @@ describe("planning", () => {
     ]);
     for (const request of requests) {
       expect(request.method).toBe("POST");
-      expect(request.kinds).toHaveLength(1);
+      expect(request.kinds).toHaveLength(
+        request.key.split(":").length === 2 ? 2 : 1,
+      );
       expect(new URL(request.url).host).toBe(
         "anc.ca.apm.activecommunities.com",
       );
@@ -74,7 +74,7 @@ describe("planning", () => {
   });
 
   it("sends the dates, the filters and the first page", () => {
-    const request = byKey["activenet:burnaby:stick-puck"] as SourceRequest;
+    const request = byKey["activenet:burnaby"] as SourceRequest;
     expect(request.url).toBe(
       "https://anc.ca.apm.activecommunities.com/burnaby/rest/activities/list?locale=en-US",
     );

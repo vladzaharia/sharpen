@@ -121,7 +121,7 @@ describe("the bot page", () => {
 
   it("states each pack's numbers: Seattle's budget, Vancouver's budget, host cap and refresh period", async () => {
     const sentence =
-      "450 requests for Seattle rink schedule sites and 400 for Vancouver, and at most 140 to any one Vancouver site";
+      "450 requests for Seattle rink schedule sites and 400 for Vancouver, and at most 170 to any one Vancouver site";
     expect(rinkLimits({})).toBe(sentence);
     expect(botLines().rinkWaits).not.toContain("Seattle schedules");
     expect(botLines().rinkWaits).toContain(
@@ -150,12 +150,12 @@ describe("the bot page", () => {
 
   it("states the largest host cap and the pack's refresh period", async () => {
     try {
-      seattle.hostDaily = { default: 40, hosts: { "x.test": 140 } };
+      seattle.hostDaily = { default: 40, hosts: { "x.test": 200 } };
       seattle.refreshMs = { spots: 6 * HOUR, plain: 6 * HOUR };
       expect(rinkLimits({})).toBe(
-        "450 requests for Seattle rink schedule sites and 400 for Vancouver, and at most 140 to any one site",
+        "450 requests for Seattle rink schedule sites and 400 for Vancouver, and at most 200 to any one site",
       );
-      expect(await page()).toContain("at most 140 to any one site");
+      expect(await page()).toContain("at most 200 to any one site");
       expect(botLines().rinkWaits).toContain(
         `${PACKS.seattle.name} schedules are read every 6 hours.`,
       );
@@ -183,7 +183,7 @@ describe("the bot page with a pack that has host caps", () => {
       packs.vancouver = own;
     }
     expect(rinkLimits({})).toBe(
-      "450 requests for Seattle rink schedule sites and 400 for Vancouver, and at most 140 to any one Vancouver site",
+      "450 requests for Seattle rink schedule sites and 400 for Vancouver, and at most 170 to any one Vancouver site",
     );
   });
 });

@@ -468,7 +468,7 @@
     "until": "2026-12-27"
   },
   {
-    "key": "activenet:burnaby:stick-puck",
+    "key": "activenet:burnaby",
     "adapter": "activenet",
     "rinkIds": [
       "bill-copeland-sports-centre",
@@ -476,7 +476,8 @@
       "rosemary-brown-rec-centre"
     ],
     "kinds": [
-      "stick-puck"
+      "stick-puck",
+      "drop-in"
     ],
     "method": "POST",
     "url": "https://anc.ca.apm.activecommunities.com/burnaby/rest/activities/list?locale=en-US",
@@ -490,13 +491,14 @@
     "until": "2026-12-27"
   },
   {
-    "key": "activenet:cityofportcoquitlam:stick-puck",
+    "key": "activenet:cityofportcoquitlam",
     "adapter": "activenet",
     "rinkIds": [
       "port-coquitlam-cc"
     ],
     "kinds": [
-      "stick-puck"
+      "stick-puck",
+      "drop-in"
     ],
     "method": "POST",
     "url": "https://anc.ca.apm.activecommunities.com/cityofportcoquitlam/rest/activities/list?locale=en-US",
@@ -546,48 +548,6 @@
     "method": "POST",
     "url": "https://anc.ca.apm.activecommunities.com/westvanrec/rest/activities/list?locale=en-US",
     "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"activity_keyword\":\"hockey\",\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[],\"center_ids\":[],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
-    "headers": {
-      "content-type": "application/json;charset=utf-8",
-      "accept": "application/json",
-      "page_info": "{\"order_by\":\"Date range\",\"page_number\":1,\"total_records_per_page\":50}"
-    },
-    "maxBytes": 1000000,
-    "until": "2026-12-27"
-  },
-  {
-    "key": "activenet:burnaby:drop-in",
-    "adapter": "activenet",
-    "rinkIds": [
-      "bill-copeland-sports-centre",
-      "kensington-complex",
-      "rosemary-brown-rec-centre"
-    ],
-    "kinds": [
-      "drop-in"
-    ],
-    "method": "POST",
-    "url": "https://anc.ca.apm.activecommunities.com/burnaby/rest/activities/list?locale=en-US",
-    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[28],\"center_ids\":[56,147,180],\"site_ids\":[],\"activity_type_ids\":[7],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
-    "headers": {
-      "content-type": "application/json;charset=utf-8",
-      "accept": "application/json",
-      "page_info": "{\"order_by\":\"Date range\",\"page_number\":1,\"total_records_per_page\":50}"
-    },
-    "maxBytes": 1000000,
-    "until": "2026-12-27"
-  },
-  {
-    "key": "activenet:cityofportcoquitlam:drop-in",
-    "adapter": "activenet",
-    "rinkIds": [
-      "port-coquitlam-cc"
-    ],
-    "kinds": [
-      "drop-in"
-    ],
-    "method": "POST",
-    "url": "https://anc.ca.apm.activecommunities.com/cityofportcoquitlam/rest/activities/list?locale=en-US",
-    "body": "{\"activity_search_pattern\":{\"activity_select_param\":2,\"date_after\":\"2026-12-14\",\"date_before\":\"2026-12-27\",\"activity_category_ids\":[49],\"center_ids\":[],\"site_ids\":[],\"activity_type_ids\":[],\"season_ids\":[],\"skills\":[],\"days_of_week\":null,\"open_spots\":null,\"min_age\":null,\"max_age\":null,\"activity_id\":null,\"for_map\":false,\"time_after_str\":\"\",\"time_before_str\":\"\",\"geographic_area_ids\":[],\"activity_department_ids\":[],\"activity_other_category_ids\":[],\"child_season_ids\":[],\"instructor_ids\":[],\"custom_price_from\":\"\",\"custom_price_to\":\"\"},\"activity_transfer_pattern\":{}}",
     "headers": {
       "content-type": "application/json;charset=utf-8",
       "accept": "application/json",

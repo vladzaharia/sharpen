@@ -836,7 +836,7 @@ describe("pages", () => {
     expect(html).toContain("150 requests for each server");
     expect(html).toContain("2,000 requests for all servers together");
     expect(html).toContain(
-      "450 requests for Seattle rink schedule sites and 400 for Vancouver, and at most 140 to any one Vancouver site",
+      "450 requests for Seattle rink schedule sites and 400 for Vancouver, and at most 170 to any one Vancouver site",
     );
     expect(html).not.toMatch(/\{\{\w+\}\}/);
   });

@@ -32,20 +32,19 @@ const parkBoard = (
   query,
   facility,
 });
-/** The Park Board's own activity search, for a rink whose page the notes do not name. */
-const PARK_BOARD_LINK =
-  "https://anc.ca.apm.activecommunities.com/vancouver/activity/search?onlineSiteId=0&activity_select_param=2&viewMode=list&locale=en-US";
+const parkBoardPage = (page: string) =>
+  `https://vancouver.ca/parks-recreation-culture/${page}.aspx`;
 const parkBoardRink = (
   id: string,
   name: string,
   facility: string,
   dropIn: boolean,
-  url = PARK_BOARD_LINK,
+  page: string,
 ): Rink => ({
   id,
   name,
   region: "vancouver",
-  url,
+  url: parkBoardPage(page),
   source: parkBoard(facility, "puck"),
   ...(dropIn ? { dropIn: parkBoard(facility, "hockey") } : {}),
 });
@@ -201,42 +200,82 @@ const surrey = (location: string): SourceConfig => ({
 });
 const SURREY_LINK =
   "https://www.surrey.ca/parks-recreation/activities-registration/drop-schedules";
-const surreyRink = (id: string, name: string, location: string): Rink => ({
+const surreyRink = (
+  id: string,
+  name: string,
+  location: string,
+  surfaces: Record<string, string>,
+): Rink => ({
   id,
   name,
   region: "surrey-white-rock",
   url: SURREY_LINK,
   source: surrey(location),
   dropIn: surrey(location),
+  surfaces,
 });
+/** Delta lists its one sheet as "<code> Arena Ice": a plain name, never shown while it is the only sheet. */
+const deltaSurfaces = (code: string) => ({ [`${code} Arena Ice`]: "Rink" });
 
 const LEC_VENUE = "the-arenas-at-langley-events-centre";
 
 const rinks: Rink[] = [
-  parkBoardRink("britannia-arena", "Britannia Arena", "Britannia Rink", true),
+  parkBoardRink(
+    "britannia-arena",
+    "Britannia Arena",
+    "Britannia Rink",
+    true,
+    "britannia-rink",
+  ),
   parkBoardRink(
     "hillcrest-arena",
     "Hillcrest Arena",
     "Hillcrest Rink",
     true,
-    "https://vancouver.ca/parks-recreation-culture/hillcrest-rink.aspx",
+    "hillcrest-rink",
   ),
-  parkBoardRink("killarney-arena", "Killarney Arena", "Killarney Rink", false),
-  parkBoardRink("kitsilano-arena", "Kitsilano Arena", "Kitsilano Rink", true),
+  parkBoardRink(
+    "killarney-arena",
+    "Killarney Arena",
+    "Killarney Rink",
+    false,
+    "killarney-rink",
+  ),
+  parkBoardRink(
+    "kitsilano-arena",
+    "Kitsilano Arena",
+    "Kitsilano Rink",
+    true,
+    "kitsilano-rink",
+  ),
   parkBoardRink(
     "kerrisdale-arena",
     "Kerrisdale Cyclone Taylor Arena",
     "Kerrisdale Cyclone Taylor Arena",
     false,
+    "kerrisdale-cyclone-taylor-arena",
   ),
-  parkBoardRink("sunset-arena", "Sunset Arena", "Sunset Rink", true),
+  parkBoardRink(
+    "sunset-arena",
+    "Sunset Arena",
+    "Sunset Rink",
+    true,
+    "sunset-rink",
+  ),
   parkBoardRink(
     "trout-lake-arena",
     "Trout Lake Arena",
     "Trout Lake Rink",
     true,
+    "trout-lake-rink",
   ),
-  parkBoardRink("west-end-arena", "West End Arena", "West End Rink", true),
+  parkBoardRink(
+    "west-end-arena",
+    "West End Arena",
+    "West End Rink",
+    true,
+    "west-end-rink",
+  ),
   {
     id: "ubc-thunderbird",
     name: "Doug Mitchell Thunderbird Sports Centre",
@@ -439,6 +478,7 @@ const rinks: Rink[] = [
     region: "delta",
     url: DELTA_LINK,
     source: delta("Sungod Recreation Centre"),
+    surfaces: deltaSurfaces("SRC"),
   },
   {
     id: "ladner-leisure-centre",
@@ -446,6 +486,7 @@ const rinks: Rink[] = [
     region: "delta",
     url: DELTA_LINK,
     source: delta("Ladner Leisure Centre"),
+    surfaces: deltaSurfaces("LLC"),
   },
   {
     id: "south-delta-rec-centre",
@@ -454,6 +495,7 @@ const rinks: Rink[] = [
     url: DELTA_LINK,
     source: delta("South Delta Recreation Centre"),
     dropIn: delta("South Delta Recreation Centre"),
+    surfaces: deltaSurfaces("SDRC"),
   },
   {
     id: "north-delta-rec-centre",
@@ -461,6 +503,7 @@ const rinks: Rink[] = [
     region: "delta",
     url: DELTA_LINK,
     dropIn: delta("North Delta Recreation Centre & Outdoor Pool"),
+    surfaces: deltaSurfaces("NDRC"),
   },
   {
     id: "planet-ice-delta",
@@ -474,20 +517,43 @@ const rinks: Rink[] = [
     "surrey-sport-leisure-complex",
     "Surrey Sport and Leisure Complex",
     "Surrey Sport and Leisure Complex - Arenas",
+    {
+      "SSLCAr - Ice Rink 1 - Zone A": "Rink 1 zone A",
+      "SSLCAr - Ice Rink 1 - Zone B": "Rink 1 zone B",
+      "SSLCAr - Ice Rink 2": "Rink 2",
+    },
   ),
   surreyRink(
     "north-surrey-sport-ice-complex",
     "North Surrey Sport and Ice Complex",
     "North Surrey Sport and Ice Complex",
+    {
+      "NSSIC - Ice Rink 1": "Rink 1",
+      "NSSIC - Ice Rink - Zone 2A": "Rink 2 zone A",
+      "NSSIC - Ice Rink - Zone 2B": "Rink 2 zone B",
+    },
   ),
   surreyRink(
     "cloverdale-sport-ice-complex",
     "Cloverdale Sport and Ice Complex",
     "Cloverdale Sport and Ice Complex",
+    {
+      "CSIC - Ice Rink 1": "Rink 1",
+      "CSIC - Ice Rink - Zone 1A": "Rink 1 zone A",
+      "CSIC - Ice Rink - Zone 1B": "Rink 1 zone B",
+    },
   ),
-  surreyRink("cloverdale-arena", "Cloverdale Arena", "Cloverdale Arena"),
-  surreyRink("newton-arena", "Newton Arena", "Newton Arena"),
-  surreyRink("south-surrey-arena", "South Surrey Arena", "South Surrey Arena"),
+  surreyRink("cloverdale-arena", "Cloverdale Arena", "Cloverdale Arena", {
+    "CAr - Ice Rink": "Rink",
+    "CAr - Ice Rink - Zone A": "Rink zone A",
+    "CAr - Ice Rink - Zone B": "Rink zone B",
+  }),
+  surreyRink("newton-arena", "Newton Arena", "Newton Arena", {
+    "NAr - Ice Rink": "Rink",
+  }),
+  surreyRink("south-surrey-arena", "South Surrey Arena", "South Surrey Arena", {
+    "SSAr - Ice Rink": "Rink",
+  }),
 
   {
     id: "canlan-langley",
@@ -613,6 +679,12 @@ const NEVER: RegExp[] = [
   /\bsub[\s-]*goalie/i,
 ];
 
+/** A title that does not say stick and puck (or shoot and score). */
+const NOT_STICK_PUCK =
+  /^(?!.*\bstick\b.*\bpuck\b|.*\bpuck\b.*\bstick\b|.*\bshoot\b.*\bscore\b)/i;
+/** A title that names neither hockey nor shinny. */
+const NOT_HOCKEY = /^(?!.*\b(?:hockey|shinny)\b)/i;
+
 const WEEKDAY = "(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?";
 const CLOCK = "\\d{1,2}(?::\\d{2})?\\s*(?:[ap]m)?";
 const NAME_STEPS: [RegExp, string][] = [
@@ -640,8 +712,12 @@ const NAME_STEPS: [RegExp, string][] = [
   [/\(\s*ages?\s*(?:18|19)\s*\+\s*\)|\b(?:18|19)\s*(?:yrs?|y)?\s*\+/gi, ""],
   [/\s+-\s+adults?\s*$/i, ""],
   [/\bdrop[- ]?in\b/gi, ""],
+  // An audience reads after the sport: "Senior hockey (60+)", "Youth ice hockey".
+  [/^\s*(\S+)\s*\(\s*ages?\s*(\d+\+)\s*\)\s*(.*)$/i, "$1 $3 ($2)"],
+  [/^\s*(.+?)\s+-\s+youth\s*$/i, "Youth $1"],
   [/\s+-\s+(?=\d)/g, " "],
   [/(\w)\+(?=\w)/g, "$1 + "],
+  [/\b(\d+) \+/g, "$1+"],
 ];
 
 /** A title as the sites write it, reduced to the name a person knows: no rink, day or time, role or site wording; sentence case. */
@@ -661,7 +737,7 @@ const PLAIN: PlainRule[] = [
     test: /^(adult )?(hockey|public hockey|recreational hockey|ice hockey)$/i,
   },
   {
-    test: /^(adult )?(noon hockey|noon hour|evening hockey|weekend hockey|early morning hockey|shinny)$/i,
+    test: /^(adult )?(noon hockey|noon hour|evening hockey|weekend hockey|early morning hockey|shinny)$|^early morning adult hockey$/i,
     named: true,
   },
 ];
@@ -673,7 +749,8 @@ export const VANCOUVER: Pack<"vancouver"> = {
   dailyBudget: 400,
   hostDaily: {
     default: 40,
-    hosts: { "anc.ca.apm.activecommunities.com": 140 },
+    // Four ActiveNet sites share one host: a day of paged searches is about 100 requests.
+    hosts: { "anc.ca.apm.activecommunities.com": 170 },
   },
   refreshMs: { spots: 21_600_000, plain: 21_600_000 },
   regions: REGIONS,
@@ -683,11 +760,12 @@ export const VANCOUVER: Pack<"vancouver"> = {
   plain: PLAIN,
   dropInName: vancouverName,
   never: {
-    // A DaySmart event type holds both kinds, so each kind turns the other away by its name.
-    "stick-puck": [...NEVER, /\bshinny\b/i],
+    // A DaySmart event type holds both kinds, so each kind admits only the titles that say so: Stick and Puck says stick and puck, a drop-in says hockey or shinny.
+    "stick-puck": [...NEVER, /\bshinny\b/i, NOT_STICK_PUCK],
     "drop-in": [
       ...NEVER,
       /\bstick\b[\s,]*(?:&|and|n)?\s*puck\b|\bshoot\s*(?:&|and)\s*score\b/i,
+      NOT_HOCKEY,
     ],
   },
 };

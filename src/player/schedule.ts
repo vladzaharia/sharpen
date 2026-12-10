@@ -31,7 +31,7 @@ export function iceOrOff(
     return iceTimes(core, query, nowMs);
   } catch (error) {
     if (error instanceof InputError) throw error;
-    return { area: null, timeZone: null, arenas: [] };
+    return { area: null, timeZone: null, regions: [], arenas: [] };
   }
 }
 
