@@ -2,8 +2,10 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import four from "../assets/brand/four-reverse.svg?raw";
 import icon from "../assets/icon.svg?raw";
+import index from "../index.html?raw";
 import labelIcon from "../src/label-icon.json";
 import { qrSvg } from "../src/labels";
+import { signInPage } from "../src/web-routes";
 import bot from "../web/bot.html?raw";
 import emojis from "../web/emojis.html?raw";
 import privacy from "../web/privacy.html?raw";
@@ -25,7 +27,31 @@ describe("brand mark", () => {
   it("serves the app icon", async () => {
     const response = await SELF.fetch("https://sharpen.example/icon.svg");
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe(icon);
+    const body = await response.text();
+    expect(body).toBe(icon);
+    const d = four.match(/ d="[^"]+"/g) ?? [];
+    expect(d.length).toBeGreaterThan(0);
+    for (const path of d) expect(body).toContain(path);
+  });
+  it("the sign-in shell and index link the favicons and preload the fonts", async () => {
+    const shell = await signInPage().text();
+    for (const html of [index, shell]) {
+      expect(html).toContain('href="/brand/four-favicon-32.svg"');
+      expect(html).toContain('href="/brand/favicon-32.png"');
+      expect(html).toContain('content="#0f161c"');
+      expect(html).toContain('href="/fonts/public-sans-latin.woff2"');
+      expect(html).toContain('href="/fonts/big-shoulders-latin.woff2"');
+    }
+  });
+  it("every /brand file the pages reference exists", () => {
+    const present = Object.keys(
+      import.meta.glob("../public/brand/*", { query: "?url" }),
+    ).map((key) => key.replace("../public", ""));
+    const files = new Set<string>();
+    for (const html of [index, bot, emojis, privacy, terms])
+      for (const m of html.matchAll(/\/brand\/[\w.-]+/g)) files.add(m[0]);
+    expect(files.size).toBeGreaterThan(0);
+    for (const f of files) expect(present, f).toContain(f);
   });
   it("puts the new mark in the middle of every label code", () => {
     const old =
