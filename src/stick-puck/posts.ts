@@ -261,7 +261,7 @@ function syncArena(
     s: SpSettings;
     kind: SessionKind;
     channel: string;
-    pack: Pack;
+    pack: Pack<PackId>;
     zone: string;
     monday: string;
     snapshot: WeekSnapshot;

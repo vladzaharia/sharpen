@@ -28,7 +28,7 @@ import { arenaWeekOf } from "./posts";
 import { type ArenaWeek, dayLabel } from "./render";
 import { spSettings } from "./settings";
 import { localDate } from "./time";
-import { type SessionKind, sessionKey } from "./types";
+import { type PackId, type SessionKind, sessionKey } from "./types";
 
 /** Discord's most options in one select. */
 const MOST = 25;
@@ -71,7 +71,7 @@ export function goingMessage(
   const prefix = PREFIX[kind];
   const area = spSettings(core.storage.sql).area;
   const week = area ? arenaWeekOf(core, area, monday, rinkId, now, kind) : null;
-  if (!week) return refusal(SCHEDULE_NOT_AVAILABLE, rinkId, kind);
+  if (!week) return refusal(SCHEDULE_NOT_AVAILABLE, rinkId, kind, area);
   const options = arenaOptions(week, now);
   const mine = new Set(
     options
@@ -179,10 +179,11 @@ function refusal(
   title: string,
   rinkId?: string,
   kind: SessionKind = "stick-puck",
+  area: PackId | null = null,
 ): Message {
-  const rink = Object.values(PACKS)
-    .flatMap((pack) => pack.rinks)
-    .find((r) => r.id === rinkId);
+  const rink = (area ? PACKS[area] : undefined)?.rinks.find(
+    (r) => r.id === rinkId,
+  );
   const url = kind === "drop-in" ? (rink?.dropInUrl ?? rink?.url) : rink?.url;
   const rows: MessageRows = url
     ? [
@@ -201,8 +202,9 @@ export function refuse(
   title: string,
   rinkId?: string,
   kind: SessionKind = "stick-puck",
+  area: PackId | null = null,
 ) {
-  const message = refusal(title, rinkId, kind);
+  const message = refusal(title, rinkId, kind, area);
   return ((i.message?.flags ?? 0) & 64) === 64
     ? { type: 7, data: message }
     : privateMessage(message);
@@ -218,9 +220,11 @@ export function routeGoing(core: Core, i: Interaction, userId: string): object {
     ? "drop-in"
     : "stick-puck";
   const opens = action === "going" || action === "dropin";
-  if (!match) return refuse(i, GOING_EXPIRED, undefined, kind);
+  const area = spSettings(core.storage.sql).area;
+  if (!match) return refuse(i, GOING_EXPIRED, undefined, kind, area);
   const gate = goingGate(core, monday, rinkId, kind, now);
-  if ("refusal" in gate) return refuse(i, gate.refusal, gate.rinkId, kind);
+  if ("refusal" in gate)
+    return refuse(i, gate.refusal, gate.rinkId, kind, area);
   const { week, options } = gate;
   const open = (day?: string, notice?: string) =>
     goingMessage(core, monday, rinkId, userId, now, day, notice, kind);

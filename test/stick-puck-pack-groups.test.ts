@@ -21,10 +21,11 @@ import { swapModule } from "./team-stub";
 const OTHER = "100000000000000777";
 
 /** A second area, for tests only: its own groups, its own rules, its own never-posted titles. */
-const HARBOR: Pack = {
+const HARBOR: Pack<PackId> = {
   id: "harbor" as PackId,
   name: "Harbor",
   timeZone: "America/Vancouver",
+  dailyBudget: 50,
   rinks: SEATTLE.rinks.slice(0, 1),
   groups: [
     { kind: "stick-puck", group: "women", name: "Women" },
