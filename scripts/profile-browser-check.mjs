@@ -3647,7 +3647,7 @@ try {
     const phoneModal = page.getByRole("dialog", { name: "Edit profile" });
     await phoneModal.getByLabel("Phone", { exact: true }).waitFor();
     await phoneModal
-      .getByText("Only their Captains and Alternates see it.")
+      .getByText("Their Captains, Alternates and managers see it.")
       .waitFor();
     for (const name of ["Name", "Number", "Team", "Hollow"])
       assert.equal(
