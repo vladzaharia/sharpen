@@ -72,6 +72,22 @@ export default async function ({ browser, origin, output }) {
           .waitFor();
       await settle(page);
       await noOverflow(page, `home ${name} ${width}`);
+      const logos = await page
+        .locator('img[src="/brand/four-reverse.svg"]')
+        .evaluateAll(
+          (all) =>
+            all.filter((img) => {
+              const box = img.getBoundingClientRect();
+              return (
+                box.width > 0 && getComputedStyle(img).visibility !== "hidden"
+              );
+            }).length,
+        );
+      assert.equal(
+        logos,
+        name === "loading" || name === "failure" ? logos : 1,
+        `home ${name} ${width}: one logo`,
+      );
       await page.screenshot({
         path: `${output}/home-${name}-${width}.png`,
         fullPage: true,
@@ -140,6 +156,46 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("All duties covered.").first().waitFor();
   assert.ok((await page.locator("img.crest--logo").count()) >= 2);
 
+  // The green bar marks exactly what waits on my answer: the sub ask, the moved game, the unanswered game.
+  const rails = page.locator(".player-row--rail");
+  assert.equal(await rails.count(), 3);
+  for (const text of ["Can you sub?", "Hawks", "Bears"])
+    assert.equal(
+      await page
+        .locator(".player-row", { hasText: text })
+        .first()
+        .evaluate((el) => el.matches(".player-row--rail")),
+      true,
+      `${text} carries the bar`,
+    );
+  for (const text of [
+    "Sharpen before puck drop?",
+    "Friday drop in",
+    "Last game",
+  ])
+    assert.equal(
+      await page
+        .locator(".player-row", { hasText: text })
+        .first()
+        .evaluate((el) => el.matches(".player-row--rail")),
+      false,
+      `${text} carries no bar`,
+    );
+  // The goalie's number sits beside the name.
+  const disc = await page
+    .locator(
+      ".player-lineup__row--goalie .jersey-disc, .player-lineup__row--goalie .player-lineup__disc",
+    )
+    .first()
+    .boundingBox();
+  const name = await page
+    .locator(".player-lineup__row--goalie b")
+    .boundingBox();
+  assert.ok(
+    name.x - (disc.x + disc.width) < 24,
+    "goalie number beside the name",
+  );
+
   // Answering: version rides along, the receipt replaces the chirp.
   await page.locator(".player-ice").getByText("Maybe", { exact: true }).click();
   await page
@@ -193,6 +249,12 @@ export default async function ({ browser, origin, output }) {
   await page.getByRole("button", { name: "Still in" }).click();
   await stillIn;
   assert.ok(state.actions.some((a) => a.action === "still-in"));
+  await page.waitForFunction(
+    () =>
+      ![...document.querySelectorAll(".player-row--rail")].some((el) =>
+        el.textContent?.includes("Hawks"),
+      ),
+  );
   await clearToasts(page);
   await page.getByRole("button", { name: "Going" }).click();
   const picked = actionDone(page, (a) => a.action === "ice-pick");

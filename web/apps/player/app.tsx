@@ -46,42 +46,53 @@ export function PlayerApp({
       title={title}
       label="Sharpen"
       dock={
-        <nav className="player-tabs" aria-label="Sharpen">
-          {TABS.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              search={search}
-              className="player-tab"
-              activeOptions={{ exact: to === playerPaths.home }}
-              activeProps={{ "aria-current": "page", "data-active": "" }}
-              {...(onSettings && to === playerPaths.profile
-                ? { "aria-current": "page", "data-active": "" }
-                : {})}
-            >
-              {to === playerPaths.profile && numeral ? (
-                <JerseyDisc number={numeral} size={24} variant="default" />
-              ) : (
-                <Icon aria-hidden />
-              )}
-              <span>{label}</span>
-            </Link>
-          ))}
-          {gameDay ? (
-            <Link
-              to="/apps/gameday"
-              search={search}
-              className="player-tab player-tab--gameday"
-            >
-              <Swords aria-hidden />
-              <span>Game Day</span>
-            </Link>
-          ) : null}
-        </nav>
+        <>
+          <Link
+            to={playerPaths.home}
+            search={search}
+            className="brand player-brand"
+          >
+            <img src="/brand/four-reverse.svg" width="30" height="30" alt="" />{" "}
+            <strong>Sharpen</strong>
+          </Link>
+          <nav className="player-tabs" aria-label="Sharpen">
+            {TABS.map(({ to, label, icon: Icon }) => (
+              <Link
+                key={to}
+                to={to}
+                search={search}
+                className="player-tab"
+                activeOptions={{ exact: to === playerPaths.home }}
+                activeProps={{ "aria-current": "page", "data-active": "" }}
+                {...(onSettings && to === playerPaths.profile
+                  ? { "aria-current": "page", "data-active": "" }
+                  : {})}
+              >
+                {to === playerPaths.profile && numeral ? (
+                  <JerseyDisc number={numeral} size={24} variant="default" />
+                ) : (
+                  <Icon aria-hidden />
+                )}
+                <span>{label}</span>
+              </Link>
+            ))}
+            {gameDay ? (
+              <Link
+                to="/apps/gameday"
+                search={search}
+                className="player-tab player-tab--gameday"
+              >
+                <Swords aria-hidden />
+                <span>Game Day</span>
+              </Link>
+            ) : null}
+          </nav>
+        </>
       }
     >
       <header className="app-header player-header">
         <img
+          className="player-header__logo"
           src="/brand/four-reverse.svg"
           width="28"
           height="28"

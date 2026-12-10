@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { Temporal } from "@js-temporal/polyfill";
 import { serverIcon } from "../browser-media.mjs";
 
@@ -428,7 +429,8 @@ export function homePayload(stage, now) {
               sessionId: "s1",
               gameId: "g-hero",
               description: "Before puck drop",
-              startsAt: now + 2 * DAY - HOUR,
+              // An hour before puck drop of the game beside it.
+              startsAt: (heroGame?.game.startsAt ?? now + 2 * DAY) - HOUR,
               free: 2,
               hollow: null,
               expiresAt: now + DAY,
@@ -901,6 +903,33 @@ function sharpeningWrite(state, body) {
   return null;
 }
 
+/** Shows the answers written so far: an answered game has my answer and no pending time change. */
+function answered(state, value) {
+  if (!state.answers) return value;
+  if (Array.isArray(value)) return value.map((one) => answered(state, one));
+  if (value && typeof value === "object") {
+    const next = Object.fromEntries(
+      Object.entries(value).map(([key, one]) => [key, answered(state, one)]),
+    );
+    const status = state.answers[next.id];
+    if (status && "reconfirm" in next)
+      return {
+        ...next,
+        reconfirm: false,
+        mine: {
+          status,
+          late: false,
+          leavesEarly: false,
+          note: "",
+          away: false,
+          version: 2,
+        },
+      };
+    return next;
+  }
+  return value;
+}
+
 /**
  * Mocks every API call a Player page makes. `state.scenario` picks the Home hero, and `state.refuse` makes the next write answer with a refusal:
  * "changed" (answers moved), "confirm" (drop out of the lineup) or "fail".
@@ -918,6 +947,17 @@ export async function mockPlayer(page, origin, initial = {}) {
     gamesRequests: [],
     ...initial,
   };
+  // Opponents carry a logo of their own, so the home team's is never shown for them.
+  await page.route(`${origin}/team-logos/{hogs,wolves}.png`, (route) =>
+    route.fulfill({
+      path: fileURLToPath(
+        new URL(
+          "../../test/fixtures/khl/logos/team-24000-shake-n-bake.jpeg.png",
+          import.meta.url,
+        ),
+      ),
+    }),
+  );
   await page.route(`${origin}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -973,11 +1013,11 @@ export async function mockPlayer(page, origin, initial = {}) {
           },
         });
       return route.fulfill({
-        json: {
+        json: answered(state, {
           ...base,
           ...homePayload(state.scenario, state.now),
           ...(state.offers ? { sharpening: state.offers } : {}),
-        },
+        }),
       });
     }
     if (path === "/api/player/sharpening") {
@@ -1010,7 +1050,7 @@ export async function mockPlayer(page, origin, initial = {}) {
           },
         });
       return route.fulfill({
-        json: {
+        json: answered(state, {
           ...base,
           ...gamesPayload(
             segment,
@@ -1018,7 +1058,7 @@ export async function mockPlayer(page, origin, initial = {}) {
             team,
             url.searchParams.get("season") || undefined,
           ),
-        },
+        }),
       });
     }
     if (path === "/api/player/schedule") {
@@ -1095,6 +1135,8 @@ export async function mockPlayer(page, origin, initial = {}) {
         state.onReserve?.(body);
         return route.fulfill({ json: sharpened });
       }
+      if (body.action === "answer" || body.action === "still-in")
+        (state.answers ??= {})[body.gameId] = body.status ?? "in";
       if (body.action === "answer")
         return route.fulfill({
           json: {

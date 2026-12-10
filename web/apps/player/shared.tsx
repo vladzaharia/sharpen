@@ -517,6 +517,13 @@ export function splitClock(text: string) {
 
 /* Rows. */
 
+/** The one rule for the green bar: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out). */
+export function needsAnswer(
+  row: Pick<PlayerGameRow, "state" | "mine" | "reconfirm">,
+): boolean {
+  return row.state === "scheduled" && (!row.mine || row.reconfirm);
+}
+
 export function Row({
   day,
   rail,
@@ -669,12 +676,10 @@ export function GameStreamRow({
   row,
   now,
   title,
-  rail,
 }: {
   row: PlayerGameRow;
   now?: number;
   title?: string;
-  rail?: boolean;
 }) {
   const unanswered = !row.mine && row.state === "scheduled";
   const reconfirm = row.reconfirm;
@@ -682,7 +687,7 @@ export function GameStreamRow({
   return (
     <Row
       day={{ ...row, now }}
-      rail={rail ?? (unanswered || reconfirm)}
+      rail={needsAnswer(row)}
       className={unanswered || reconfirm ? "player-row--stack" : ""}
       action={
         !unanswered && !reconfirm && row.state === "scheduled" ? (

@@ -66,16 +66,18 @@ function GoalieRow({ lineup }: { lineup: Lineup }) {
   const goalie = lineup.goalie;
   if (!goalie) return null;
   return (
-    <div className={`player-lineup__row ${motionClass.enter}`}>
-      <span className="player-lineup__who">
-        <span className="player-lineup__label">In goal</span>
-        <b>{goalie.name}</b>
-      </span>
+    <div
+      className={`player-lineup__row player-lineup__row--goalie ${motionClass.enter}`}
+    >
       {goalie.numeral ? (
         <span className={`player-lineup__disc ${motionClass.pop}`}>
           <JerseyDisc number={goalie.numeral} size={24} />
         </span>
       ) : null}
+      <span className="player-lineup__who">
+        <span className="player-lineup__label">In goal</span>
+        <b>{goalie.name}</b>
+      </span>
     </div>
   );
 }

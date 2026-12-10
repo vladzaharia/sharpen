@@ -34,6 +34,9 @@
     border-radius: 0;
     background: var(--surface);
   }
+  .player-brand {
+    display: none;
+  }
   .player-tabs {
     display: flex;
     inline-size: 100%;
@@ -88,16 +91,18 @@
   @media (min-width: 48rem) {
     [data-app="player"] .app-header {
       inset-inline-start: 14rem;
-      /* Above the dock, so the logo it holds shows in the sidebar corner. */
-      z-index: 4;
     }
     [data-app="player"] .app-dock {
       inset: 0 auto 0 0;
       inline-size: 14rem;
-      padding: 4.4rem 0.6rem 1rem;
+      padding: 1.5rem 0.6rem 1rem;
       border: 0;
       border-inline-end: 1px solid var(--line);
-      align-items: start;
+      display: block;
+    }
+    .player-brand {
+      display: inline-flex;
+      margin-block-end: 1rem;
     }
     .player-tabs {
       flex-direction: column;
@@ -131,9 +136,8 @@
     [data-app="player"] .app::before {
       content: none;
     }
-    [data-app="player"] .app-header img {
-      position: fixed;
-      inset: 0.9rem auto auto 1rem;
+    .player-header__logo {
+      display: none;
     }
   }
   @media (max-width: 47.99rem) {

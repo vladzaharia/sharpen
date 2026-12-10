@@ -29,6 +29,7 @@ import {
   GameStatusBadge,
   gameStatus,
   IceGoing,
+  needsAnswer,
   opponentTeam,
   Reconfirm,
   TeamsLine,
@@ -277,7 +278,7 @@ function ItemRow({
     (item.type === "event" && item.event.cancelled);
   return (
     <li
-      className={`sched-row${day === false ? " sched-row--bare" : ""}${muted ? " sched-row--muted" : ""}`}
+      className={`sched-row${day === false ? " sched-row--bare" : ""}${item.type === "game" && needsAnswer(item.game) ? " sched-row--rail" : ""}${muted ? " sched-row--muted" : ""}`}
       style={{ "--i": Math.min(index, 8) } as React.CSSProperties}
     >
       {day === false ? null : <span className="sched-day">{day}</span>}

@@ -75,6 +75,25 @@ export default async function ({ browser, origin, output }) {
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
+  // The green bar marks exactly what waits on my answer: Bears and the moved Hawks, not Owls.
+  const bears = page.locator(".player-game", { hasText: "Bears" });
+  assert.equal(
+    await bears.evaluate((el) => el.matches(".player-game--rail")),
+    true,
+  );
+  assert.equal(
+    await page
+      .locator(".player-game", { hasText: "Hawks" })
+      .evaluate((el) => el.matches(".player-game--rail")),
+    true,
+  );
+  assert.equal(
+    await page
+      .locator(".player-game", { hasText: "Owls" })
+      .evaluate((el) => el.matches(".player-game--rail")),
+    false,
+  );
+  assert.equal(await page.locator(".player-game--rail").count(), 2);
   // Answering an unanswered row.
   const answeredBears = actionDone(page, (a) => a.action === "answer");
   await page
@@ -83,6 +102,12 @@ export default async function ({ browser, origin, output }) {
     .click();
   await answeredBears;
   assert.equal(state.actions.at(-1).status, "maybe");
+  await page.waitForFunction(
+    () =>
+      ![...document.querySelectorAll(".player-game--rail")].some((el) =>
+        el.textContent?.includes("Bears"),
+      ),
+  );
   // Skip games.
   await page.getByRole("button", { name: "Skip games" }).click();
   await page.getByLabel("From").fill("2026-12-20");

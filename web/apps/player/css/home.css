@@ -20,14 +20,7 @@
     padding: 1rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-panel);
-    background: var(--raised);
-  }
-  .player-ice::before {
-    content: "";
-    position: absolute;
-    inset: 0 1.5rem auto;
-    block-size: 2px;
-    background: var(--accent);
+    background: var(--surface);
   }
   .player-count {
     display: flex;
@@ -50,9 +43,8 @@
     min-block-size: var(--control-height);
     padding-block: 0.25rem;
   }
-  /* The card is the button's own ground: give it an edge so it reads as a control. */
-  .player-lineup__row > .button {
-    border-color: var(--line-strong);
+  .player-lineup__row--goalie {
+    justify-content: flex-start;
   }
   .player-lineup__row:nth-child(2) {
     animation-delay: 60ms;

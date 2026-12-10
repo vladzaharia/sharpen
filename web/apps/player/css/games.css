@@ -71,9 +71,6 @@
     text-align: start;
     font-weight: var(--weight-strong);
   }
-  .player-table__me > :first-child {
-    border-inline-start: var(--rail-width) solid var(--rail-answer);
-  }
   .player-game {
     position: relative;
     display: grid;

@@ -34,6 +34,7 @@ import {
   dutyWords,
   myLineWords,
   NoShowBadge,
+  needsAnswer,
   numberWord,
   opponentTeam,
   ownTeam,
@@ -167,6 +168,7 @@ function UpcomingRow({
   compact: boolean;
 }) {
   const cancelled = row.state === "cancelled" || row.state === "postponed";
+  const asking = needsAnswer(row);
   const unanswered = !row.mine && row.state === "scheduled";
   if (compact || cancelled)
     return (
@@ -186,7 +188,6 @@ function UpcomingRow({
       </GameItem>
     );
   const waitlist = waitlistWords(row);
-  const asking = unanswered || row.reconfirm;
   return (
     <GameItem rail={asking}>
       {row.reconfirm ? (
