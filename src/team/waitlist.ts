@@ -1,0 +1,386 @@
+import { ANSWERS_CLOSED, CA_ONLY, SEAT } from "../copy";
+import { enqueueNotice } from "../core/delivery";
+import { InputError } from "../errors";
+import { noMentions } from "../protocol";
+import { type Answerer, answersOpen, registeredFor } from "./availability";
+import { suspendedAmong } from "./eligibility";
+import { playerKind, skaterPositions } from "./positions";
+import { publishSpare, rosterAnswered } from "./roster";
+import { gameSettings } from "./settings";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+/** Which maximum a player counts against: Goalie when Goalie is their first position on that team. */
+export type Seat = "skater" | "goalie";
+/** Goalies settle first: a goalie spot is the one a game cannot do without. */
+const SEATS: readonly Seat[] = ["goalie", "skater"];
+const KEY = { skater: "skaters", goalie: "goalies" } as const;
+
+export type Waiter = {
+  personId: string;
+  kind: Seat;
+  /** First choice: "G" for a goalie, C, W or D for a skater, "S" for a skater with no ranking. */
+  position: string;
+  /** One-based place on that seat's waitlist. */
+  place: number;
+};
+export type SeatMove = {
+  personId: string;
+  kind: Seat;
+  /** Published as a Spare because the lineup was already out. */
+  spare: boolean;
+};
+
+type Game = {
+  id: string;
+  team_id: string;
+  starts_at: number;
+  status: string;
+  archived_at: number | null;
+};
+type HeldRow = {
+  person_id: string;
+  wait_seq: number | null;
+  guest: number;
+  reconfirm: number;
+  seat: Seat;
+};
+
+function findGame(sql: Sql, gameId: string): Game {
+  const game = sql
+    .exec<Game>(
+      "SELECT id, team_id, starts_at, status, archived_at FROM games WHERE id = ?",
+      gameId,
+    )
+    .toArray()[0];
+  if (!game) throw new InputError("Game not found.");
+  return game;
+}
+
+export const seatOf = (sql: Sql, personId: string, teamId: string): Seat =>
+  playerKind(sql, personId, teamId) === "goalie" ? "goalie" : "skater";
+
+/** The seat someone takes in a game: a sub the kind of the ask they accepted, anyone else their own on the team. */
+export function seatIn(
+  sql: Sql,
+  game: { id: string; team_id: string },
+  personId: string,
+  guest: boolean,
+): Seat {
+  const asked = guest
+    ? sql
+        .exec<{ kind: Seat }>(
+          "SELECT a.kind FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ? AND p.person_id = ? AND p.state = 'accepted' ORDER BY p.answered_at DESC LIMIT 1",
+          game.id,
+          personId,
+        )
+        .toArray()[0]?.kind
+    : undefined;
+  return asked ?? seatOf(sql, personId, game.team_id);
+}
+
+/** The team's maximums after inheritance; null is no maximum, so nobody waits. */
+export function maximums(
+  sql: Sql,
+  teamId: string,
+): { skaters: number | null; goalies: number | null } {
+  const settings = gameSettings(sql, teamId);
+  return { skaters: settings.max_skaters, goalies: settings.max_goalies };
+}
+
+/** Every In held for the game, a reconfirm included (it keeps its place), playing first, then the waitlist in order. A player suspended for the game holds no seat and no place (18.7). */
+const held = (sql: Sql, game: Game): HeldRow[] => {
+  const rows = sql
+    .exec<Omit<HeldRow, "seat">>(
+      "SELECT person_id, wait_seq, guest, reconfirm FROM availability WHERE game_id = ? AND status = 'in' ORDER BY wait_seq, first_set_at, person_id",
+      game.id,
+    )
+    .toArray();
+  const out = suspendedAmong(
+    sql,
+    game.id,
+    rows.map((row) => row.person_id),
+  );
+  return rows
+    .filter((row) => !out.has(row.person_id))
+    .map((row) => ({
+      ...row,
+      seat: seatIn(sql, game, row.person_id, row.guest === 1),
+    }));
+};
+
+/** In and not waiting. A reconfirm row (the game's date changed) keeps its seat, or its place if waiting, but does not move up. */
+const holdsSeat = (row: HeldRow) => row.wait_seq === null;
+
+/** The one count the card, the web and Game Day show: playing and waiting per seat, with the maximums. */
+export function benchCount(sql: Sql, gameId: string) {
+  const game = findGame(sql, gameId);
+  const max = maximums(sql, game.team_id);
+  const count = {
+    skaters: { in: 0, max: max.skaters },
+    goalies: { in: 0, max: max.goalies },
+    waitlist: { skaters: 0, goalies: 0 },
+  };
+  for (const row of held(sql, game))
+    if (holdsSeat(row)) count[KEY[row.seat]].in++;
+    else count.waitlist[KEY[row.seat]]++;
+  return count;
+}
+
+/** Who the lineup is built from: holding a seat and not reconfirming. Narrower than the seat count, which keeps a reconfirming player's seat. */
+export const seated = (sql: Sql, gameId: string): Set<string> =>
+  new Set(registeredFor(sql, gameId));
+
+/** The waitlist in place order; `kind` or `position` narrows it (`S` is any skater, `G` a goalie). */
+export function waitingFor(
+  sql: Sql,
+  gameId: string,
+  opts: { kind?: Seat; position?: string } = {},
+): Waiter[] {
+  const game = findGame(sql, gameId);
+  const places = { skater: 0, goalie: 0 };
+  return held(sql, game)
+    .filter((row) => row.wait_seq !== null)
+    .map((row) => {
+      const ranked =
+        row.seat === "goalie"
+          ? []
+          : skaterPositions(sql, row.person_id, game.team_id);
+      return {
+        waiter: {
+          personId: row.person_id,
+          kind: row.seat,
+          position: row.seat === "goalie" ? "G" : (ranked[0] ?? "S"),
+          place: ++places[row.seat],
+        },
+        ranked: ranked as string[],
+      };
+    })
+    .filter(({ waiter, ranked }) => {
+      if (opts.kind && waiter.kind !== opts.kind) return false;
+      const position = opts.position;
+      if (!position) return true;
+      if (position === "G") return waiter.kind === "goalie";
+      if (waiter.kind !== "skater") return false;
+      return position === "S" || ranked.includes(position);
+    })
+    .map(({ waiter }) => waiter);
+}
+
+/** The one-based place of a waiting player on their seat's waitlist; null when they are playing or not In. */
+export function waitlistPlace(
+  sql: Sql,
+  gameId: string,
+  personId: string,
+): number | null {
+  return (
+    waitingFor(sql, gameId).find((w) => w.personId === personId)?.place ?? null
+  );
+}
+
+/**
+ * A new In (called from `afterAnswer`, in the answer's transaction): over the maximum of their seat,
+ * or behind someone already waiting, they go to the end of the waitlist. A sub never waits.
+ */
+export function joinSeat(sql: Sql, gameId: string, personId: string) {
+  const game = findGame(sql, gameId);
+  const rows = held(sql, game);
+  const mine = rows.find((row) => row.person_id === personId);
+  if (!mine || mine.guest || mine.wait_seq !== null) return;
+  const max = maximums(sql, game.team_id)[KEY[mine.seat]];
+  if (max === null) return;
+  const others = rows.filter(
+    (row) => row.seat === mine.seat && row.person_id !== personId,
+  );
+  const playing = others.filter(holdsSeat).length;
+  if (playing < max && !others.some((row) => row.wait_seq !== null)) return;
+  sql.exec(
+    "UPDATE availability SET wait_seq = (SELECT COALESCE(MAX(wait_seq), 0) + 1 FROM availability WHERE game_id = ?), moved_up_at = NULL WHERE game_id = ? AND person_id = ?",
+    game.id,
+    game.id,
+    personId,
+  );
+}
+
+/** Maybe or Out leaves the waitlist and forgets a move up. */
+export const leaveSeat = (sql: Sql, gameId: string, personId: string) =>
+  sql.exec(
+    "UPDATE availability SET wait_seq = NULL, moved_up_at = NULL WHERE game_id = ? AND person_id = ? AND status <> 'in'",
+    gameId,
+    personId,
+  );
+
+/** Held until the team tick sets a send time, like the other change DMs. */
+const HOLD = 4_102_444_800_000;
+/** The Moved up DM: one per move (the id holds its time); `noticeReady` builds it, or drops it, when it goes out. */
+export const movedUpNoticeId = (gameId: string, at: number, userId: string) =>
+  `game:${gameId}:movedup:${at}:${userId}`;
+
+function queueMovedUp(sql: Sql, gameId: string, personId: string, at: number) {
+  for (const { discord_id } of sql
+    .exec<{ discord_id: string }>(
+      "SELECT discord_id FROM profiles WHERE person_id = ?",
+      personId,
+    )
+    .toArray())
+    enqueueNotice(
+      { sql },
+      {
+        id: movedUpNoticeId(gameId, at, discord_id),
+        userId: discord_id,
+        module: "team",
+        at: HOLD,
+        message: { allowed_mentions: noMentions },
+      },
+    );
+}
+
+const cardChanged = (sql: Sql, gameId: string) =>
+  sql.exec(
+    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id = ?",
+    `game:${gameId}:card`,
+  );
+
+/** One waiting player plays: a Spare at once when the lineup is out, else the draft takes them in; told by DM. */
+function moveUp(sql: Sql, game: Game, row: HeldRow, now: number): SeatMove {
+  sql.exec(
+    "UPDATE availability SET wait_seq = NULL, moved_up_at = ?, version = version + 1 WHERE game_id = ? AND person_id = ?",
+    now,
+    game.id,
+    row.person_id,
+  );
+  const spare = publishSpare(sql, game.id, row.person_id, now);
+  if (!spare) rosterAnswered(sql, game.id, row.person_id, now);
+  cardChanged(sql, game.id);
+  queueMovedUp(sql, game.id, row.person_id, now);
+  return { personId: row.person_id, kind: row.seat, spare };
+}
+
+/**
+ * While answers are open, each seat under its maximum (or with none) moves its first waiting
+ * player up, goalies first. In the caller's transaction; a second run changes nothing.
+ */
+export function settleSeats(sql: Sql, gameId: string, now: number): SeatMove[] {
+  const game = findGame(sql, gameId);
+  if (!answersOpen(game, now)) return [];
+  const max = maximums(sql, game.team_id);
+  const moves: SeatMove[] = [];
+  for (const seat of SEATS) {
+    const limit = max[KEY[seat]];
+    for (;;) {
+      const rows = held(sql, game).filter((row) => row.seat === seat);
+      const first = rows.find((row) => row.wait_seq !== null && !row.reconfirm);
+      if (!first) break;
+      const playing = rows.filter(holdsSeat).length;
+      if (limit !== null && playing >= limit) break;
+      moves.push(moveUp(sql, game, first, now));
+    }
+  }
+  return moves;
+}
+
+/** A Captain's or Alternate's waitlist control: their own team's game, while answers are open. */
+function control(
+  sql: Sql,
+  who: Pick<Answerer, "rank">,
+  gameId: string,
+  now: number,
+) {
+  const game = findGame(sql, gameId);
+  const rank = who.rank(game.team_id);
+  if (rank !== "captain" && rank !== "alternate") throw new InputError(CA_ONLY);
+  if (!answersOpen(game, now)) throw new InputError(ANSWERS_CLOSED);
+  return game;
+}
+
+const heldRow = (sql: Sql, game: Game, personId: string) => {
+  const row = held(sql, game).find((r) => r.person_id === personId);
+  if (!row) throw new InputError("Answers changed.");
+  return row;
+};
+
+/** Move in: a waiting player plays, even past the maximum. */
+export function moveIn(
+  sql: Sql,
+  who: Pick<Answerer, "rank">,
+  gameId: string,
+  personId: string,
+  now: number,
+): SeatMove {
+  const game = control(sql, who, gameId, now);
+  const row = heldRow(sql, game, personId);
+  if (row.wait_seq === null) throw new InputError("Answers changed.");
+  return moveUp(sql, game, row, now);
+}
+
+/** To waitlist: only while the player's seat is over its maximum; they come back 1st. */
+export function toWaitlist(
+  sql: Sql,
+  who: Pick<Answerer, "rank">,
+  gameId: string,
+  personId: string,
+  now: number,
+) {
+  const game = control(sql, who, gameId, now);
+  const row = heldRow(sql, game, personId);
+  if (row.wait_seq !== null || row.guest)
+    throw new InputError("Answers changed.");
+  const count = benchCount(sql, game.id)[KEY[row.seat]];
+  if (count.max === null || count.in <= count.max)
+    throw new InputError(`${SEAT[row.seat]} are not over the maximum.`);
+  sql.exec(
+    "UPDATE availability SET wait_seq = (SELECT COALESCE(MIN(wait_seq), 1) - 1 FROM availability WHERE game_id = ?), moved_up_at = NULL, version = version + 1 WHERE game_id = ? AND person_id = ?",
+    game.id,
+    game.id,
+    personId,
+  );
+  rosterAnswered(sql, game.id, personId, now);
+  cardChanged(sql, game.id);
+}
+
+/** Move up (-1) or down (1) one place on their seat's waitlist; at either end nothing changes. */
+export function moveWaiter(
+  sql: Sql,
+  who: Pick<Answerer, "rank">,
+  gameId: string,
+  personId: string,
+  by: -1 | 1,
+  now: number,
+) {
+  const game = control(sql, who, gameId, now);
+  const mine = heldRow(sql, game, personId);
+  if (mine.wait_seq === null) throw new InputError("Answers changed.");
+  const line = held(sql, game).filter(
+    (row) => row.seat === mine.seat && row.wait_seq !== null,
+  );
+  const at = line.findIndex((row) => row.person_id === personId);
+  const other = line[at + by];
+  if (!other) return;
+  for (const [row, seq] of [
+    [mine, other.wait_seq],
+    [other, mine.wait_seq],
+  ] as const)
+    sql.exec(
+      "UPDATE availability SET wait_seq = ?, version = version + 1 WHERE game_id = ? AND person_id = ?",
+      seq,
+      game.id,
+      row.person_id,
+    );
+  cardChanged(sql, game.id);
+}
+
+/** After a team's maximum changed: every game still open settles. Lowering one moves nobody out. */
+export function rebalanceTeam(
+  sql: Sql,
+  teamId: string,
+  now: number,
+): SeatMove[] {
+  return sql
+    .exec<{ id: string }>(
+      "SELECT id FROM games WHERE team_id = ? AND status = 'scheduled' AND archived_at IS NULL AND starts_at > ? ORDER BY starts_at, id",
+      teamId,
+      now,
+    )
+    .toArray()
+    .flatMap((game) => settleSeats(sql, game.id, now));
+}

@@ -8,6 +8,7 @@ import {
   answerRowView,
   type GamedayCaller,
   GamedayRefusal,
+  gamedayAccess,
   type OpResult,
   opGame,
   personNameOf,
@@ -269,6 +270,7 @@ function answerForOp(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const game = openGame(caller, now, payload);
+  const access = gamedayAccess(sql, caller, game.team_id);
   const personId = text(payload.personId);
   const status = payload.status as Answer;
   if (!ANSWERS.includes(status)) throw bad("Choose In, Maybe or Out.");
@@ -299,6 +301,7 @@ function answerForOp(
         personId: caller.personId,
         rank: caller.rank,
         onTeam: caller.onTeam,
+        actingManager: access === "manager",
       },
       now,
       {
@@ -312,7 +315,11 @@ function answerForOp(
     );
     if (result.changed) {
       const rank =
-        caller.rank(game.team_id) === "captain" ? "captain" : "alternate";
+        access === "manager"
+          ? "manager"
+          : access === "captain"
+            ? "captain"
+            : "alternate";
       queueAnsweredFor(
         caller.core,
         game.id,

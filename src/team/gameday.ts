@@ -23,6 +23,8 @@ type Sql = Pick<SqlStorage, "exec">;
  * Routes (session cookie, same guild gate as /api/team/*):
  *   GET  /api/gameday/today        the current game of each team the caller is Captain or Alternate of
  *   GET  /api/gameday/game?id&since   one game, or {unchanged, revision} when `since` is current
+ *   GET  /api/gameday/home?team    one team's Home: today's game, upcoming with standing, called off, played, attention (gameday-home.ts)
+ *   GET  /api/gameday/players?team one team's players by position (gameday-home.ts)
  *   POST /api/gameday/action       one op: {opId (uuid), action, gameId, ...}
  *
  * Actions (all need Captain or Alternate of the game's team, read when applied):
@@ -45,8 +47,9 @@ type Sql = Pick<SqlStorage, "exec">;
  *   game-restore            {}
  *   game-nudge              {}                          message the players who have not answered
  * The game actions call the functions the dashboard's game forms call (`addGame`, `editGame`,
- * `cancelGame`, `restoreGame`) with the caller's rank on the game's team and no manager tier, so
- * the rules and refusals are the same and only a Captain or Alternate of that team may: `date` is
+ * `cancelGame`, `restoreGame`) with the caller's rank on the game's team and the manager flag, so
+ * the rules and refusals are the same and only a Captain or Alternate of that team, or a manager or
+ * administrator, may: `date` is
  * YYYY-MM-DD and `time` HH:mm in the server's time zone, a time that does not exist or happens
  * twice (without `pick`) is a bad-input refusal carrying `field` (time, pick or force), and a game
  * that is over, cancelled or past its start refuses what its state forbids. They work on a game at
@@ -100,8 +103,17 @@ type Sql = Pick<SqlStorage, "exec">;
  *   `cardUrl`: the Discord link to the game's card message, or null before it is posted.
  *   `time`: the start's HH:mm in the server's time zone; `minutes`: the length; `source`: manual or league.
  *   `nudgeable`: person ids a nudge would reach now (the caller's own included).
- *   today carries `teams: [{id, name, logo}]` (the caller's Captain or Alternate teams) and
- *     `calledOff`: their upcoming cancelled or postponed games, soonest first (at most 10).
+ *   today carries `teams: [{id, name, logo}]` (every team the caller may open: their Captain or
+ *     Alternate teams, and for a manager or administrator every team) and `calledOff`: the
+ *     upcoming cancelled or postponed games of their Captain or Alternate teams, soonest first (at most 10).
+ *   Team access (GD1a): a Captain or Alternate opens their own teams; a manager or administrator
+ *     opens any team that is not archived, one at a time, to read it (today, game, home, players) and
+ *     to act on it, their own id recorded as the actor (owner decision, 2026-12-10). A manager is not
+ *     made a Captain or Alternate: the game forms apply the dashboard's manager rules, discipline
+ *     decisions a Captain's, and answering for a player needs the player on that team.
+ *     Every read and action names its team and `gamedayTeam` checks it: a team the caller may not open and one
+ *     that does not exist both answer 403 not-captain. A game id is no different: one that names no game and
+ *     one of a team the caller may not open give the same 403 not-captain body (`unseenGame`).
  *   today and game answers (unchanged ones too) carry
  *     `viewer: {discordId, personId | null}`, the signed-in person.
  *   A device keeps the `revision` of every result and ignores a poll answer
@@ -113,7 +125,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   teams-off       403  Teams is off                                           keep and retry
  *   stale-page      403  CSRF or origin check failed (page out of date)         keep and retry after reload
  *   unknown-action  400  this server does not know the action                   keep until 48 h
- *   unknown-game    404  no such game (a merged game is followed to its survivor) drop
+ *   unknown-game    404  the caller's own team's game was archived (a merged game is followed to its survivor) drop
  *   game-closed     409  cancelled, postponed, archived, or more than 18 h ahead  drop
  *   bad-input       400  a value the action does not accept                     drop
  *   not-on-roster   409  the player is not on the game's team or lineup list     drop
@@ -160,6 +172,8 @@ export const ATTENDANCE = ["here", "late", "no_show", "excused"] as const;
 export type Attendance = (typeof ATTENDANCE)[number];
 /** A game with no post-game work left is no longer current 18 hours after its start (10.5). */
 const CURRENT_SECONDS = 18 * 3600;
+/** How far back to look for a game played today: past a long game's start and a day's length. */
+const TODAY_LOOKBACK_SECONDS = 48 * 3600;
 /** Ledger rows older than this are pruned by the team tick; the device drops its ops after 48 h. */
 export const OP_AGE_MS = 7 * 86400_000;
 const OP_ID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
@@ -205,7 +219,55 @@ export class GamedayRefusal extends InputError {
 export type GamedayCaller = {
   discordId: string;
   rank: (teamId: string) => Rank | null;
+  /** A manager or administrator: may open any team's Game Day, to read it and to act. */
+  manager?: boolean;
 };
+
+/** How the caller may open a team: through a seat, or as a manager acting without one. */
+export type GamedayAccess = "captain" | "alternate" | "manager";
+
+/**
+ * The one access check of Game Day, for every read and every action: Captains and Alternates
+ * of the team, and for a manager or administrator any team that exists and is not archived (the
+ * switch lists the same). A manager is `"manager"`, never a seat: no rank is made up for them,
+ * so each caller decides what a manager acting may do. Null when the caller may not open the team.
+ */
+export function gamedayAccess(
+  sql: Sql,
+  caller: Pick<GamedayCaller, "rank" | "manager">,
+  teamId: unknown,
+): GamedayAccess | null {
+  if (typeof teamId !== "string") return null;
+  const team = sql
+    .exec<{ archived_at: number | null }>(
+      "SELECT archived_at FROM teams WHERE id = ?",
+      teamId,
+    )
+    .toArray()[0];
+  if (!team) return null;
+  const rank = caller.rank(teamId);
+  if (rank === "captain" || rank === "alternate") return rank;
+  return caller.manager === true && !team.archived_at ? "manager" : null;
+}
+
+/**
+ * The team a read or action names, or a refusal. A team the caller may not open and a team
+ * that does not exist (or was not named) answer the same, so the answer says nothing about which.
+ */
+export function gamedayTeam(
+  sql: Sql,
+  caller: Pick<GamedayCaller, "rank" | "manager">,
+  teamId: unknown,
+): string {
+  if (!gamedayAccess(sql, caller, teamId)) throw unseenGame();
+  return teamId as string;
+}
+
+/**
+ * The refusal for a game id that names no game and for one the caller may not open: the same body
+ * and status either way, so an id cannot be probed for whether it exists.
+ */
+export const unseenGame = () => new GamedayRefusal(CA_REFUSAL, "not-captain");
 
 type Game = {
   id: string;
@@ -305,10 +367,8 @@ export function opGame(
   gameId: unknown,
 ): Game {
   const game = resolveGame(sql, gameId);
-  if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
-  // Never a tier: administrators and managers have no path to roll call or MVP (design 4.3).
-  if (!isCa(caller.rank(game.team_id)))
-    throw new GamedayRefusal(CA_REFUSAL, "not-captain");
+  if (!game) throw unseenGame();
+  gamedayTeam(sql, caller, game.team_id);
   if (game.status === "cancelled")
     throw new GamedayRefusal("Game cancelled.", "game-closed");
   if (game.status === "postponed")
@@ -776,24 +836,64 @@ export function moveGamedayPerson(sql: Sql, from: string, to: string) {
   return { attendance };
 }
 
-/** The teams the caller is Captain or Alternate of, right now. */
-export function caTeams(sql: Sql, caller: GamedayCaller): string[] {
+/**
+ * The teams the caller may open right now (the switch list): `seats` is the ones they are Captain or
+ * Alternate of; `all` adds every team to a manager or administrator, archived teams left out.
+ */
+export function gamedayTeams(
+  sql: Sql,
+  caller: Pick<GamedayCaller, "rank" | "manager">,
+  scope: "seats" | "all",
+): string[] {
   return sql
-    .exec<{ id: string }>("SELECT id FROM teams ORDER BY name, id")
+    .exec<{ id: string; archived_at: number | null }>(
+      "SELECT id, archived_at FROM teams ORDER BY name, id",
+    )
     .toArray()
-    .map((row) => row.id)
-    .filter((id) => isCa(caller.rank(id)));
+    .filter(
+      (row) =>
+        isCa(caller.rank(row.id)) ||
+        (scope === "all" && caller.manager === true && !row.archived_at),
+    )
+    .map((row) => row.id);
 }
 
 type AlertViewRow = {
   id: string;
   kind: string;
+  game_id: string | null;
   detail: string;
   claimed_by: string | null;
   claimed_at: number | null;
 };
 
-/** The open alerts of a game; a late alert names its place, the player and the offer Move In would make. */
+const ALERT_COLUMNS = "id, kind, game_id, detail, claimed_by, claimed_at";
+
+/** One open alert as Game Day shows it; a late alert names its place, the player and the offer Move In would make. */
+const alertView = (
+  sql: Sql,
+  row: AlertViewRow,
+  roster: ReturnType<typeof readRoster>,
+) => {
+  const detail = JSON.parse(row.detail) as {
+    slot?: string;
+    suggest?: { slot: string; personId: string; revision: number };
+  };
+  const seat = roster?.slots.find((s) => s.slot === detail.slot);
+  return {
+    id: row.id,
+    kind: row.kind,
+    claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
+    claimedById: row.claimed_by,
+    claimedAt: row.claimed_at,
+    slot: detail.slot ?? null,
+    personId:
+      (row.kind === "late-out" ? seat?.vacatedBy : seat?.personId) ?? null,
+    suggest: detail.suggest ?? null,
+  };
+};
+
+/** The open alerts of a game. */
 function alertViews(
   sql: Sql,
   gameId: string,
@@ -801,28 +901,29 @@ function alertViews(
 ) {
   return sql
     .exec<AlertViewRow>(
-      "SELECT id, kind, detail, claimed_by, claimed_at FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL ORDER BY created_at, id",
+      `SELECT ${ALERT_COLUMNS} FROM ca_alerts WHERE game_id = ? AND resolved_at IS NULL ORDER BY created_at, id`,
       gameId,
     )
     .toArray()
-    .map((row) => {
-      const detail = JSON.parse(row.detail) as {
-        slot?: string;
-        suggest?: { slot: string; personId: string; revision: number };
-      };
-      const seat = roster?.slots.find((s) => s.slot === detail.slot);
-      return {
-        id: row.id,
-        kind: row.kind,
-        claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
-        claimedById: row.claimed_by,
-        claimedAt: row.claimed_at,
-        slot: detail.slot ?? null,
-        personId:
-          (row.kind === "late-out" ? seat?.vacatedBy : seat?.personId) ?? null,
-        suggest: detail.suggest ?? null,
-      };
-    });
+    .map((row) => alertView(sql, row, roster));
+}
+
+/** A team's open alerts, those of its games that are not over included: the same rows Discord's alerts are made from. */
+export function teamAlertViews(sql: Sql, teamId: string, now: number) {
+  return sql
+    .exec<AlertViewRow>(
+      `SELECT a.id, a.kind, a.game_id, a.detail, a.claimed_by, a.claimed_at FROM ca_alerts a LEFT JOIN games g ON g.id = a.game_id
+       WHERE a.team_id = ? AND a.resolved_at IS NULL
+         AND (a.game_id IS NULL OR (g.archived_at IS NULL AND g.ends_at > ?))
+       ORDER BY a.created_at, a.id`,
+      teamId,
+      now,
+    )
+    .toArray()
+    .map((row) => ({
+      gameId: row.game_id,
+      ...alertView(sql, row, row.game_id ? readRoster(sql, row.game_id) : null),
+    }));
 }
 
 type AnswerViewRow = {
@@ -1033,33 +1134,37 @@ export function gamedayGame(
   links?: GamedayLinks,
 ): GamedaySnapshot | { unchanged: true; revision: number } | null {
   const game = findGame(sql, gameId);
-  if (!game || game.archived_at) return null;
-  if (!isCa(caller.rank(game.team_id)))
-    throw new GamedayRefusal(CA_REFUSAL, "not-captain");
+  if (!game) throw unseenGame();
+  gamedayTeam(sql, caller, game.team_id);
+  if (game.archived_at) return null;
   if (since !== null && since === game.gameday_revision)
     return { unchanged: true, revision: game.gameday_revision };
   return gamedaySnapshot(sql, gameId, zone, now, links);
 }
 
+/** A game of alias `g` whose wrap-up is not done: roll call unconfirmed or no MVP; the current game and Home's played list share it. */
+export const WRAP_UP_OPEN = `(g.roll_call_confirmed_at IS NULL OR NOT EXISTS (
+  SELECT 1 FROM game_awards a WHERE a.game_id = g.id AND a.award = 'mvp' AND a.person_id IS NOT NULL))`;
+
 /**
- * The current game of each team (design 10.5): one that started in the last
- * 18 hours with roll call unconfirmed or no MVP; otherwise the next game today
- * in the server's time zone; otherwise the next upcoming game.
+ * The current game of a team (design 10.5): one that started in the last 18 hours with roll call
+ * unconfirmed or no MVP; otherwise the next game today in the server's time zone; otherwise the
+ * next upcoming game. `started` is the first case.
  */
-function currentGame(sql: Sql, teamId: string, now: number, zone: string) {
+function currentPick(sql: Sql, teamId: string, now: number, zone: string) {
   const started = sql
-    .exec<{ id: string }>(
-      `SELECT g.id FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND g.status NOT IN ('cancelled','postponed')
+    .exec<{ id: string; starts_at: number }>(
+      `SELECT g.id, g.starts_at FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND g.status NOT IN ('cancelled','postponed')
          AND g.starts_at <= ? AND g.starts_at > ?
-         AND (g.roll_call_confirmed_at IS NULL OR NOT EXISTS (
-           SELECT 1 FROM game_awards a WHERE a.game_id = g.id AND a.award = 'mvp' AND a.person_id IS NOT NULL))
+         AND ${WRAP_UP_OPEN}
        ORDER BY g.starts_at DESC LIMIT 1`,
       teamId,
       now,
       now - CURRENT_SECONDS,
     )
     .toArray()[0];
-  if (started) return started.id;
+  if (started)
+    return { id: started.id, startsAt: started.starts_at, started: true };
   const upcoming = sql
     .exec<{ id: string; starts_at: number }>(
       `SELECT id, starts_at FROM games WHERE team_id = ? AND archived_at IS NULL AND status NOT IN ('cancelled','postponed')
@@ -1069,23 +1174,77 @@ function currentGame(sql: Sql, teamId: string, now: number, zone: string) {
     )
     .toArray();
   const today = dayOf(now, zone);
+  const next =
+    upcoming.find((g) => dayOf(g.starts_at, zone) === today) ?? upcoming[0];
+  return next && { id: next.id, startsAt: next.starts_at, started: false };
+}
+
+const currentGame = (sql: Sql, teamId: string, now: number, zone: string) =>
+  currentPick(sql, teamId, now, zone)?.id ?? null;
+
+/**
+ * A team's game for today, the one rule of Home and /today: the current game when it started
+ * (it stays today's across midnight until roll call and MVP are done) or starts today; else the
+ * last game that was played today, by the date it started or ended; else none.
+ */
+export function todaysGame(
+  sql: Sql,
+  teamId: string,
+  now: number,
+  zone: string,
+): string | null {
+  const pick = currentPick(sql, teamId, now, zone);
+  const today = dayOf(now, zone);
+  if (pick && (pick.started || dayOf(pick.startsAt, zone) === today))
+    return pick.id;
   return (
-    upcoming.find((g) => dayOf(g.starts_at, zone) === today)?.id ??
-    upcoming[0]?.id ??
-    null
+    sql
+      .exec<{ id: string; starts_at: number; ends_at: number }>(
+        `SELECT id, starts_at, ends_at FROM games WHERE team_id = ? AND archived_at IS NULL AND status NOT IN ('cancelled','postponed')
+           AND starts_at <= ? AND starts_at > ? ORDER BY starts_at DESC, id`,
+        teamId,
+        now,
+        now - TODAY_LOOKBACK_SECONDS,
+      )
+      .toArray()
+      .find(
+        (g) =>
+          dayOf(g.starts_at, zone) === today ||
+          dayOf(g.ends_at, zone) === today,
+      )?.id ?? null
   );
 }
 
-const dayOf = (seconds: number, zone: string) =>
+/** A moment's calendar date (YYYY-MM-DD) in the server's time zone: what "today" means everywhere in Game Day. */
+export const dayOf = (seconds: number, zone: string) =>
   Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
     .toZonedDateTimeISO(zone)
     .toPlainDate()
     .toString();
 
-/** How many cancelled or postponed games Game Day lists for Restore. */
-const CALLED_OFF_LIMIT = 10;
+/** A team as the switch lists it: id, name and the logo path the logo route serves. */
+export function teamRef(sql: Sql, id: string) {
+  const team = sql
+    .exec<{ name: string; logo_emoji_id: string | null }>(
+      "SELECT name, logo_emoji_id FROM teams WHERE id = ?",
+      id,
+    )
+    .one();
+  return {
+    id,
+    name: team.name,
+    logo: team.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
+  };
+}
 
-/** `GET /api/gameday/today`: the current games of the caller's C/A teams only; null when the caller is Captain or Alternate of none. */
+/** How many cancelled or postponed games Game Day lists for Restore. */
+export const CALLED_OFF_LIMIT = 10;
+
+/**
+ * `GET /api/gameday/today`: the current games of the teams the caller is Captain or Alternate of, and
+ * `teams`, every team the caller may open (a manager's include them all, to draw the team switch);
+ * null when the caller may open none.
+ */
 export function gamedayToday(
   sql: Sql,
   caller: GamedayCaller,
@@ -1093,8 +1252,9 @@ export function gamedayToday(
   zone: string,
   links?: GamedayLinks,
 ) {
-  const teams = caTeams(sql, caller);
-  if (!teams.length) return null;
+  const openable = gamedayTeams(sql, caller, "all");
+  if (!openable.length) return null;
+  const teams = gamedayTeams(sql, caller, "seats");
   const games = teams
     .map((teamId) => currentGame(sql, teamId, now, zone))
     .filter((id) => id !== null)
@@ -1119,20 +1279,6 @@ export function gamedayToday(
     date: dayOf(now, zone),
     games,
     calledOff,
-    teams: teams.map((id) => {
-      const team = sql
-        .exec<{ name: string; logo_emoji_id: string | null }>(
-          "SELECT name, logo_emoji_id FROM teams WHERE id = ?",
-          id,
-        )
-        .one();
-      return {
-        id,
-        name: team.name,
-        logo: team.logo_emoji_id
-          ? `/team-logos/${team.logo_emoji_id}.png`
-          : null,
-      };
-    }),
+    teams: openable.map((id) => teamRef(sql, id)),
   };
 }

@@ -53,6 +53,7 @@ import {
 } from "./core/access";
 import { type AppGrants, appGrants } from "./core/apps";
 import {
+  activeBackoff,
   callKind,
   enqueueNotice,
   type KindResult,
@@ -262,7 +263,10 @@ import {
   applyDisciplineAction,
   disciplineView,
   isDisciplineAction,
+  todayIn,
 } from "./team/discipline";
+import { ownDiscipline } from "./team/discipline-own";
+import { openWarnings } from "./team/discipline-record";
 import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
@@ -278,6 +282,7 @@ import {
   type RefusalCode,
 } from "./team/gameday";
 import { applyGameOp, isGameAction } from "./team/gameday-games";
+import { gamedayHome, gamedayPlayers } from "./team/gameday-home";
 import { applyLineupOp, isLineupAction } from "./team/gameday-lineup";
 import { applyPenaltyOp, isPenaltyAction } from "./team/gameday-penalties";
 import {
@@ -364,6 +369,8 @@ import {
   gameSettings,
   saveGameSettings,
 } from "./team/settings";
+import { runTeamSweeps, teamWake } from "./team/sweeps";
+import { rebalanceTeam } from "./team/waitlist";
 import {
   acceptSuggestions,
   type ChannelState,
@@ -377,6 +384,9 @@ import type { ServerBrand } from "./web-routes";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
 const PERMANENT = [400, 403, 404];
+/** A settings save that names a seat maximum: seats settle in its transaction. */
+const changesSeats = (patch: Record<string, unknown>) =>
+  "max_skaters" in patch || "max_goalies" in patch;
 // A completed session's final post is published once and never needs another pass.
 const LIVE_POSTS =
   "(COALESCE(published_phase, '') <> 'complete' OR revision IS NOT published_revision OR pin = 1)";
@@ -564,6 +574,15 @@ type OwnValues = Record<
   Record<string, string | number | boolean | string[] | null>
 >;
 type Assignable = Set<string> | "failed" | null;
+/** The discipline writes only the dashboard's managers make; Discord and Game Day reach the domain directly. */
+const DASHBOARD_DISCIPLINE = new Set([
+  "susp-add",
+  "susp-edit",
+  "susp-lift",
+  "susp-restore",
+  "susp-game-mark",
+]);
+
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
   private readonly modules: Module[];
@@ -947,6 +966,8 @@ export class Workshop extends DurableObject<Env> {
           guild: guildId,
         }),
       );
+      // A maximum saved while paused moved nobody; the seats settle now.
+      if (!on) this.ctx.storage.transactionSync(() => this.settleTeams());
       await this.schedule();
     }
     return { suspended: on };
@@ -1023,6 +1044,15 @@ export class Workshop extends DurableObject<Env> {
   }
   private suspended(): boolean {
     return this.ctx.storage.kv.get("suspended") !== undefined;
+  }
+  /** Moves waiters in up to each team's maximum; a paused server or one with Teams off moves nobody until it resumes. */
+  private settleTeams() {
+    if (this.suspended() || this.teamOff() !== null) return;
+    const now = Math.floor(Date.now() / 1000);
+    for (const { id } of this.ctx.storage.sql
+      .exec<{ id: string }>("SELECT id FROM teams")
+      .toArray())
+      rebalanceTeam(this.ctx.storage.sql, id, now);
   }
   /** After a tick, at most every 15 minutes: this server's counts go to the directory. Never throws, and a failure is tried again after the next tick. */
   private async heartbeat(): Promise<void> {
@@ -1394,7 +1424,7 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
     );
   }
-  /** `/api/gameday/today`: null when the caller is Captain or Alternate of no team. */
+  /** `/api/gameday/today`: null when the caller may open no team's Game Day. */
   async gamedayToday(actor: Actor) {
     const who = this.teamGamesWho(actor);
     const zone = this.settings().timeZone;
@@ -1402,7 +1432,11 @@ export class Workshop extends DurableObject<Env> {
       timeZone: zone,
       view: gamedayToday(
         this.ctx.storage.sql,
-        { discordId: actor.id, rank: who.rank },
+        {
+          discordId: actor.id,
+          rank: who.rank,
+          manager: who.access.manager,
+        },
         Math.floor(Date.now() / 1000),
         zone,
         this.gamedayLinks(),
@@ -1438,7 +1472,11 @@ export class Workshop extends DurableObject<Env> {
     try {
       const game = gamedayGame(
         this.ctx.storage.sql,
-        { discordId: actor.id, rank: who.rank },
+        {
+          discordId: actor.id,
+          rank: who.rank,
+          manager: who.access.manager,
+        },
         id,
         since,
         this.settings().timeZone,
@@ -1462,6 +1500,62 @@ export class Workshop extends DurableObject<Env> {
         return { error: error.message, code: error.code, game: null };
       throw error;
     }
+  }
+  /**
+   * One Game Day read of the team the caller names. Access is `gamedayTeam`'s, inside the reader:
+   * a team the caller may not open and one that does not exist answer the same refusal.
+   * Other Game Day readers go through this too, each as a method below the two here.
+   */
+  private gamedayRead<T>(
+    actor: Actor,
+    read: (
+      caller: { discordId: string; rank: Who["rank"]; manager: boolean },
+      now: number,
+      zone: string,
+    ) => T,
+  ) {
+    const who = this.teamGamesWho(actor);
+    const zone = this.settings().timeZone;
+    try {
+      return {
+        error: null,
+        code: null,
+        timeZone: zone,
+        viewer: this.gamedayViewer(actor),
+        view: read(
+          {
+            discordId: actor.id,
+            rank: who.rank,
+            manager: who.access.manager,
+          },
+          Math.floor(Date.now() / 1000),
+          zone,
+        ),
+      };
+    } catch (error) {
+      if (error instanceof GamedayRefusal)
+        return { error: error.message, code: error.code, view: null };
+      throw error;
+    }
+  }
+  /** `/api/gameday/home`: one team's Home. */
+  async gamedayHome(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayHome(
+        this.ctx.storage.sql,
+        caller,
+        team,
+        now,
+        zone,
+        this.gamedayLinks(),
+      ),
+    );
+  }
+  /** `/api/gameday/players`: one team's players. */
+  async gamedayPlayers(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller) =>
+      gamedayPlayers(this.ctx.storage.sql, caller, team, this.settings()),
+    );
   }
   /**
    * `/api/gameday/action`: one Game Day op, replayed by `opId`. Rank is read
@@ -1488,6 +1582,7 @@ export class Workshop extends DurableObject<Env> {
             {
               discordId: actor.id,
               rank: who.rank,
+              manager: who.access.manager,
               zone: this.settings().timeZone,
               core: this.leagueCore(),
             },
@@ -1499,6 +1594,7 @@ export class Workshop extends DurableObject<Env> {
             {
               discordId: actor.id,
               rank: who.rank,
+              manager: who.access.manager,
               zone: this.settings().timeZone,
               core: this.leagueCore(),
             },
@@ -1508,7 +1604,11 @@ export class Workshop extends DurableObject<Env> {
         if (!isLineupAction(payload.action))
           return applyGamedayOp(
             this.ctx.storage.sql,
-            { discordId: actor.id, rank: who.rank },
+            {
+              discordId: actor.id,
+              rank: who.rank,
+              manager: who.access.manager,
+            },
             now,
             payload,
           );
@@ -1524,6 +1624,7 @@ export class Workshop extends DurableObject<Env> {
           {
             discordId: actor.id,
             rank: who.rank,
+            manager: who.access.manager,
             personId,
             onTeam: (teamId, id) => isOnTeam(sql, settings, id, teamId),
             core: this.leagueCore(),
@@ -1553,6 +1654,16 @@ export class Workshop extends DurableObject<Env> {
       ...overview(sql, who, Math.floor(Date.now() / 1000)),
       players: canSeePlayers(sql, who),
       games: readableTeams(sql, who).length > 0,
+      // A count only managers act on (design 11.9); everyone else gets nothing to count.
+      likelySuspensions: who.access.manager
+        ? openWarnings(
+            sql,
+            todayIn(
+              Math.floor(Date.now() / 1000),
+              this.settings().timeZone,
+            ).toString(),
+          )
+        : null,
     };
   }
   async teamGames(actor: Actor, filter: GameFilter) {
@@ -1585,11 +1696,35 @@ export class Workshop extends DurableObject<Env> {
   async teamDiscipline(actor: Actor, teamId: string) {
     const who = this.teamGamesWho(actor);
     seedRules(this.ctx.storage);
-    return disciplineView(this.ctx.storage.sql, who, teamId);
+    return disciplineView(this.ctx.storage.sql, who, teamId, {
+      now: Math.floor(Date.now() / 1000),
+      zone: this.settings().timeZone,
+    });
+  }
+  /** The member's own discipline for the web profile: never anyone else's; undefined while the team module is off (design 18.12). */
+  async profileDiscipline(actor: Actor) {
+    if (!this.enabledModules().has("team")) return undefined;
+    const sql = this.ctx.storage.sql;
+    const personId = personOf(sql, actor.id);
+    if (!personId) return null;
+    return ownDiscipline(
+      sql,
+      personId,
+      Math.floor(Date.now() / 1000),
+      this.settings().timeZone,
+    );
   }
   /** The Players page; null for anyone but managers and C/A (design 11.6). */
   async teamPlayers(actor: Actor, filter: PlayerFilter) {
-    return playersView(this.ctx.storage.sql, this.teamGamesWho(actor), filter);
+    return playersView(
+      this.ctx.storage.sql,
+      this.teamGamesWho(actor),
+      filter,
+      todayIn(
+        Math.floor(Date.now() / 1000),
+        this.settings().timeZone,
+      ).toString(),
+    );
   }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
@@ -1765,6 +1900,9 @@ export class Workshop extends DurableObject<Env> {
         allow(who, teamId);
         if (payload.useDefaults === true) clearGameSettings(sql, teamId);
         else saveGameSettings(sql, teamId, patch);
+        // A raised or cleared maximum moves waiters in with the save.
+        if (payload.useDefaults === true || changesSeats(patch))
+          rebalanceTeam(sql, teamId, now);
       } else if (SEASON_ACTIONS.includes(action)) {
         extra = seasonAction(sql, access, actor.id, payload, now);
         // A newly linked team's games come with the next league plan (the feed keeps one request per page).
@@ -1795,6 +1933,9 @@ export class Workshop extends DurableObject<Env> {
         seedRules(this.ctx.storage);
         extra = applyRuleAction(sql, access, actor.id, payload);
       } else if (isDisciplineAction(action)) {
+        // The dashboard is for managers; appeals stay open to the suspended person's own profile.
+        if (DASHBOARD_DISCIPLINE.has(action))
+          deny(access.manager, "Only a manager can do this.");
         seedRules(this.ctx.storage);
         extra = applyDisciplineAction(
           {
@@ -6017,6 +6158,8 @@ export class Workshop extends DurableObject<Env> {
     }
     for (const patch of messages)
       saveGameSettings(this.ctx.storage.sql, "*", patch);
+    // A raised or cleared default maximum moves waiters in with the save, on every team that uses it.
+    if (messages.some(changesSeats)) this.settleTeams();
     if (settings.team.fetchScope !== before.team.fetchScope)
       requestReplan(this.leagueCore(), Math.floor(Date.now() / 1000));
     return settings;
@@ -7124,6 +7267,11 @@ export class Workshop extends DurableObject<Env> {
         async () =>
           this.ctx.storage.transactionSync(() => this.fulfilRequests()),
       );
+    // Before delivery, so a sub ask's DM queued now goes out in this pass.
+    if (enabled.has("team"))
+      await runModuleStep(this.ctx.storage, "team", "sweeps", async () =>
+        runTeamSweeps(this.leagueCore(), Math.floor(Date.now() / 1000)),
+      );
     await this.deliverNotices();
     // Module ticks come after every sharpening step; a throwing one is isolated and backed off.
     for (const module of this.modules)
@@ -7844,6 +7992,16 @@ export class Workshop extends DurableObject<Env> {
       if (enabled.has(module.id))
         for (const time of moduleWake(this.ctx.storage, module))
           times.push(Math.max(now + 100, time));
+    // An overdue sweep runs now; one that threw waits for its backoff, not a spin.
+    const sweep = enabled.has("team") ? teamWake(this.ctx.storage.sql) : null;
+    if (sweep !== null)
+      times.push(
+        Math.max(
+          now + 100,
+          sweep * 1000,
+          activeBackoff(this.ctx.storage, "team", "sweeps")?.until ?? 0,
+        ),
+      );
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
         `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,

@@ -1,13 +1,14 @@
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
-  CA_REFUSAL,
   type GamedayCaller,
   GamedayRefusal,
-  isCa,
+  gamedayAccess,
+  gamedayTeam,
   type OpResult,
   resolveGame,
   revisionOf,
+  unseenGame,
 } from "./gameday";
 import {
   addGame,
@@ -23,8 +24,8 @@ import { nudgeReach, queueNudge } from "./nudges";
 /**
  * The Game Day actions that add, change, cancel and restore a game and nudge
  * its players. Each calls the function the dashboard's game forms call, with
- * the caller's rank on the team and no manager tier, so a manager without a
- * rank is refused here as a player is, and the rules and refusals are the same.
+ * the caller's rank on the team and manager flag, so a manager or administrator
+ * gets what the dashboard gives them, with their own id as the actor, and the rules and refusals are the same.
  */
 export const GAME_ACTIONS = [
   "game-add",
@@ -41,7 +42,6 @@ export const isGameAction = (action: unknown): action is GameAction =>
 export type GameCaller = GamedayCaller & { zone: string; core: Core };
 
 type Sql = Core["storage"]["sql"];
-const notCaptain = () => new GamedayRefusal(CA_REFUSAL, "not-captain");
 
 /** The fields of a form, in the order the dashboard form sends them; anything else in a payload is ignored. */
 const pick = <T extends string>(payload: Record<string, unknown>, keys: T[]) =>
@@ -65,8 +65,8 @@ export function refusing<T>(run: () => T): T {
 /** The game an op is for, refused unless the caller is Captain or Alternate of its team right now. */
 export function ownGame(caller: GameCaller, gameId: unknown) {
   const game = resolveGame(caller.core.storage.sql, gameId);
-  if (!game) throw new GamedayRefusal("Game not found.", "unknown-game");
-  if (!isCa(caller.rank(game.team_id))) throw notCaptain();
+  if (!game) throw unseenGame();
+  gamedayTeam(caller.core.storage.sql, caller, game.team_id);
   return game;
 }
 
@@ -84,8 +84,23 @@ const statusNow = (sql: Sql, gameId: string) =>
 
 export function whoOf(caller: GameCaller): Who {
   return {
-    access: { manager: false },
+    access: { manager: caller.manager === true },
     rank: caller.rank,
+    actorId: caller.discordId,
+  };
+}
+
+/**
+ * The caller for a discipline decision in Game Day: a manager acting on the game's team decides
+ * what a Captain of that team does there (the dashboard keeps the manager's wider powers). Held
+ * only for that team and only for this call; no rank is stored or shown.
+ */
+export function captainWho(caller: GameCaller, teamId: string): Who {
+  const acting =
+    gamedayAccess(caller.core.storage.sql, caller, teamId) === "manager";
+  return {
+    access: { manager: false },
+    rank: (id) => (acting && id === teamId ? "captain" : caller.rank(id)),
     actorId: caller.discordId,
   };
 }
@@ -108,15 +123,10 @@ function add(
     "rink",
     "force",
   ]) as unknown as NewGame;
-  if (typeof input.teamId !== "string" || !isCa(caller.rank(input.teamId)))
-    throw notCaptain();
+  gamedayTeam(sql, caller, input.teamId);
   // A game paired with another team lands on that team's schedule too: only its Captain or Alternate may.
-  if (
-    input.opponentTeamId &&
-    input.opponentTeamId !== input.teamId &&
-    !isCa(caller.rank(String(input.opponentTeamId)))
-  )
-    throw notCaptain();
+  if (input.opponentTeamId && input.opponentTeamId !== input.teamId)
+    gamedayTeam(sql, caller, String(input.opponentTeamId));
   const game = refusing(() =>
     addGame(sql, whoOf(caller), caller.zone, now, input),
   );

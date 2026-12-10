@@ -1188,3 +1188,298 @@ describe("gates that ask first", () => {
     ).toMatchObject({ status: "in" });
   });
 });
+
+describe("a manager acts on a team they hold no seat on", () => {
+  const managerRole = "100000000000000050";
+  const operatorRole = "100000000000000051";
+  const manager = actor("100000000000000052", "Boss", [managerRole]);
+  const sharpener = actor("100000000000000053", "Sharp", [operatorRole]);
+  const plain = actor("100000000000000054", "Plain", [teamRole]);
+  const REFUSED = {
+    error: "Captains and Alternates only.",
+    code: "not-captain",
+  };
+
+  async function manage() {
+    await seed();
+    await inServer((sql) => {
+      for (const [who, person] of [
+        [manager, "mgr"],
+        [sharpener, "shp"],
+        [plain, "pln"],
+      ] as const) {
+        sql.exec(
+          "INSERT INTO people (id, name) VALUES (?, ?)",
+          person,
+          who.name,
+        );
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+          who.id,
+          person,
+          JSON.stringify(who.roles),
+        );
+      }
+    });
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<Record<string, unknown>>("settings");
+      state.storage.kv.put("settings", {
+        ...stored,
+        managerRoleIds: [managerRole],
+        operatorRoleId: operatorRole,
+      });
+    });
+  }
+
+  it("marks roll call, sets the MVP, moves a slot and publishes, as themselves", async () => {
+    await manage();
+    const past = await game(nowSeconds() - 3600);
+    const [first] = await players(past, ...tenth);
+    const next = await game();
+    await players(next, ...tenth);
+    await build(next, manager);
+    const spare = (await roster(next))?.slots.find(
+      (s) => s.slot.startsWith("S") && s.personId,
+    )?.slot;
+    const bodies = (g: string, seen: number | null) => [
+      {
+        action: "attendance-mark",
+        gameId: past,
+        personId: first,
+        status: "here",
+        expectedVersion: null,
+      },
+      {
+        action: "mvp-set",
+        gameId: past,
+        personId: first,
+        expectedVersion: null,
+      },
+      {
+        action: "roster-move",
+        gameId: g,
+        from: spare,
+        to: "scratch",
+        expectedRevision: seen,
+      },
+      { action: "roster-publish", gameId: g, expectedRevision: seen },
+    ];
+    const seen = await rosterRevision(next);
+    // A sharpener and a plain player are refused every one, with the one body.
+    for (const who of [sharpener, plain])
+      for (const body of bodies(next, seen))
+        expect(await op(who, body), `${who.name} ${body.action}`).toEqual(
+          REFUSED,
+        );
+    expect(await roster(next)).toMatchObject({ state: "draft", publishes: 0 });
+    // The manager's own moves pass the same revision check: a stale revision is a conflict, not a write.
+    const [mark, mvp, move, publish] = bodies(next, seen);
+    expect(
+      await result(op(manager, mark as Record<string, unknown>)),
+    ).toMatchObject({
+      saved: true,
+      changed: true,
+    });
+    expect(
+      await result(op(manager, mvp as Record<string, unknown>)),
+    ).toMatchObject({
+      saved: true,
+      changed: true,
+    });
+    const stale = await result(
+      op(manager, {
+        ...(move as Record<string, unknown>),
+        expectedRevision: seen - 1,
+      }),
+    );
+    expect(stale.conflict).toBeDefined();
+    expect(
+      await result(op(manager, move as Record<string, unknown>)),
+    ).toMatchObject({
+      saved: true,
+    });
+    expect(
+      await result(
+        op(manager, {
+          ...(publish as Record<string, unknown>),
+          expectedRevision: await rosterRevision(next),
+        }),
+      ),
+    ).toMatchObject({ saved: true, changed: true });
+    expect((await roster(next))?.state).toBe("published");
+    const [other] = await players(next, W);
+    const answered = {
+      action: "availability-for",
+      gameId: next,
+      personId: other,
+      status: "out",
+      expectedVersion: 0,
+    };
+    expect(await op(plain, answered)).toEqual(REFUSED);
+    expect(await result(op(manager, answered))).toMatchObject({
+      saved: true,
+      changed: true,
+    });
+    const recorded = await inServer((sql) => ({
+      attendance: sql
+        .exec<{ recorded_by: string }>("SELECT recorded_by FROM attendance")
+        .toArray(),
+      mvp: sql
+        .exec<{ set_by: string }>("SELECT set_by FROM game_awards")
+        .toArray(),
+    }));
+    expect(recorded.attendance).toEqual([{ recorded_by: manager.id }]);
+    expect(recorded.mvp).toEqual([{ set_by: manager.id }]);
+    expect((await snapshot(next, manager)).roster?.published?.by).toBe("Boss");
+  });
+
+  it("answers only for a player on that team, never for themselves, and says a manager did", async () => {
+    await manage();
+    const g = await game();
+    const [one] = await players(g, W);
+    const answers = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ person_id: string }>("SELECT person_id FROM availability")
+          .toArray()
+          .map((row) => row.person_id),
+      );
+    const before = await answers();
+    const body = (personId: string) => ({
+      action: "availability-for",
+      gameId: g,
+      personId,
+      status: "in",
+      expectedVersion: null,
+    });
+    // Their own id on a team they are not on, and a player of the other team: refused, nothing written.
+    expect(await op(manager, body("mgr"))).toMatchObject({
+      error: "You are not on this team.",
+      code: "bad-input",
+    });
+    expect(await code(op(manager, body("riv")))).toBe("not-on-roster");
+    expect(await answers()).toEqual(before);
+    // The same op delivered twice answers once and tells the player once.
+    const opId = crypto.randomUUID();
+    const first = await result(
+      op(
+        manager,
+        { ...body(one as string), status: "out", expectedVersion: 0 },
+        opId,
+      ),
+    );
+    const again = await result(
+      op(
+        manager,
+        { ...body(one as string), status: "out", expectedVersion: 0 },
+        opId,
+      ),
+    );
+    expect(first).toMatchObject({ saved: true, changed: true });
+    expect(again).toEqual(first);
+    expect(await answeredNotices()).toHaveLength(1);
+    const message = await inServer(
+      (sql) =>
+        sql
+          .exec<{ message: string }>(
+            "SELECT message FROM notices WHERE id LIKE '%:answered:%'",
+          )
+          .one().message,
+    );
+    expect(message).toContain("Boss (a manager) marked you Out");
+    expect(message).not.toContain("Alternate");
+    expect(await answers()).toEqual(before);
+  });
+
+  it("writes no roll-call row, award or lineup slot for a person off the team, for a Captain or a manager", async () => {
+    await manage();
+    const past = await game(nowSeconds() - 3600);
+    await players(past, ...tenth);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await build(g);
+    await publish(g);
+    await reply(g, ids[1] as string, "out");
+    await detect();
+    const alert = (await snapshot(g)).alerts.find((a) => a.kind === "late-out");
+    const offer = alert?.suggest as NonNullable<typeof alert>["suggest"];
+    const written = () =>
+      inServer((sql) => ({
+        attendance: sql.exec("SELECT * FROM attendance").toArray(),
+        awards: sql.exec("SELECT * FROM game_awards").toArray(),
+        availability: sql.exec("SELECT * FROM availability").toArray(),
+        roster: sql.exec("SELECT * FROM roster_slots").toArray(),
+        revision: sql
+          .exec<{ r: number }>(
+            "SELECT gameday_revision r FROM games WHERE id = ?",
+            g,
+          )
+          .one().r,
+      }));
+    const before = await written();
+    for (const who of [skater, manager])
+      for (const off of ["riv", "mgr", "nobody"]) {
+        const name = `${who.name} ${off}`;
+        const attempts: [Record<string, unknown>, string][] = [
+          [
+            {
+              action: "attendance-mark",
+              gameId: past,
+              personId: off,
+              status: "here",
+              expectedVersion: null,
+            },
+            "not-on-roster",
+          ],
+          [
+            {
+              action: "mvp-set",
+              gameId: past,
+              personId: off,
+              expectedVersion: null,
+            },
+            "not-on-roster",
+          ],
+          // A slot is named by its place; a person's id names none.
+          [
+            {
+              action: "roster-move",
+              gameId: g,
+              from: off,
+              to: "scratch",
+              expectedRevision: await rosterRevision(g),
+            },
+            "bad-input",
+          ],
+          [
+            {
+              action: "roster-move",
+              gameId: g,
+              from: offer?.slot,
+              to: off,
+              expectedRevision: await rosterRevision(g),
+            },
+            "bad-input",
+          ],
+        ];
+        for (const [body, refused] of attempts)
+          expect(await code(op(who, body)), `${name} ${body.action}`).toBe(
+            refused,
+          );
+        // The offer's place and revision with another person: the offer is the server's, so it is stale.
+        const apply = await op(who, {
+          action: "alert-apply",
+          gameId: g,
+          alertId: alert?.id,
+          slot: offer?.slot,
+          personId: off,
+          revision: offer?.revision,
+        });
+        expect(
+          "result" in apply ? apply.result : apply,
+          name,
+        ).not.toMatchObject({ saved: true });
+      }
+    expect(await written()).toEqual(before);
+  });
+});

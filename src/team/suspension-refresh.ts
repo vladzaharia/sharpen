@@ -1,6 +1,7 @@
 import { onSuspensionChanged } from "./discipline";
 import { cardPostId } from "./posts";
 import { rosterAnswered } from "./roster";
+import { settleSeats } from "./waitlist";
 
 /**
  * A suspension written, edited or lifted changes who counts as In (design 18.7): the team's
@@ -36,6 +37,8 @@ onSuspensionChanged((sql, change) => {
         "UPDATE posts SET revision = revision + 1 WHERE id = ?",
         cardPostId(game.id),
       );
+      // A suspended player gives up their seat to the first waiting; a lifted one may need to wait.
+      settleSeats(sql, game.id, at);
       if (game.draft) rosterAnswered(sql, game.id, personId, at);
     }
   }

@@ -465,12 +465,12 @@ describe("over the maximum", () => {
   it("suggests scratches, the latest answers first, and Apply or Choose applies them", async () => {
     await seed(small);
     await inServer((sql) =>
-      saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 8 }),
+      saveGameSettings(sql, "t1", { min_dressed: 4, max_skaters: 7 }),
     );
     const g = await game();
     await players(g, ...tenth);
     const tab = await send(click(`tm:game:${g}:lineup`));
-    expect(tab).toContain("2 more than the 8 allowed");
+    expect(tab).toContain("2 more than the 7 allowed");
     expect(tab).toContain(`tm:game:${g}:scratch:`);
     const r = await roster(g);
     const spares =
@@ -495,7 +495,7 @@ describe("over the maximum", () => {
   it("scratches the players picked under Choose", async () => {
     await seed(small);
     await inServer((sql) =>
-      saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 9 }),
+      saveGameSettings(sql, "t1", { min_dressed: 4, max_skaters: 8 }),
     );
     const g = await game();
     const ids = await players(g, ...tenth);
@@ -1094,7 +1094,7 @@ describe("over the maximum, subs and stale views", () => {
   it("suggests a sub first, in words, and refuses a stale Apply", async () => {
     await seed(small);
     await inServer((sql) =>
-      saveGameSettings(sql, "t1", { min_dressed: 4, max_dressed: 9 }),
+      saveGameSettings(sql, "t1", { min_dressed: 4, max_skaters: 8 }),
     );
     const g = await game();
     const ids = await players(g, ...tenth);
@@ -1564,5 +1564,56 @@ describe("gates that ask first", () => {
     expect(
       await inServer((sql) => answerOf(sql, g, p as string)),
     ).toMatchObject({ status: "in" });
+  });
+
+  it("refuses Publish anyway to a plain player and to another team's Captain, and publishes nothing", async () => {
+    const { g, ids } = await held();
+    const id = anywayOf(await publish(g)) as string;
+    const rival = member("100000000000000099", "Rival", true);
+    rival.roles = ["100000000000000999", captainRole];
+    for (const who of [playerOf(ids[1] as string), rival]) {
+      const body = await pressId(id, who);
+      expect(body).not.toContain("Lineup published");
+      expect(body).not.toContain("Issues changed");
+    }
+    expect((await roster(g))?.state).toBe("draft");
+    expect((await roster(g))?.publishes).toBe(0);
+  });
+
+  it("stores an In anyway once for a click delivered twice, and asks again when the hash it showed is gone", async () => {
+    await seed(small);
+    const g = await game();
+    await later(g);
+    const [p] = await players(g, W);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", p),
+    );
+    await suspend(p as string);
+    await send(click(`tm:game:${g}:in:${p}`));
+    const logged = () =>
+      inServer(
+        (sql) =>
+          sql
+            .exec<{ n: number }>(
+              "SELECT COUNT(*) n FROM availability_log WHERE game_id = ? AND person_id = ? AND status = 'in'",
+              g,
+              p,
+            )
+            .one().n,
+      );
+    // A hash that no longer matches what stands now: asked again, nothing stored.
+    await inServer((_, core) =>
+      core.storage.kv.put(`tm-anyway:${g}:${userId}:${p}`, "00000000"),
+    );
+    const changed = await send(click(`tm:game:${g}:in-anyway:${p}`));
+    expect(changed).toContain("Issues changed");
+    expect(await logged()).toBe(0);
+    // Asked again with the hash as it stands, then delivered twice across a restart.
+    await send(click(`tm:game:${g}:in:${p}`));
+    const again = "300000000000000020";
+    await send(click(`tm:game:${g}:in-anyway:${p}`, captain, { id: again }));
+    await evictDurableObject(workshop());
+    await send(click(`tm:game:${g}:in-anyway:${p}`, captain, { id: again }));
+    expect(await logged()).toBe(1);
   });
 });

@@ -35,6 +35,7 @@ import { applyRuleAction } from "../src/team/rules/actions";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { saveGameSettings } from "../src/team/settings";
+import { benchCount, waitlistPlace } from "../src/team/waitlist";
 import { channelId, guildId, workshop } from "./helpers";
 import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -706,6 +707,113 @@ describe("what the card and the lineup see", () => {
     const placed = roster.slots.map((slot) => slot.personId);
     expect(placed).not.toContain(out);
     expect(placed).toContain(ids[0]);
+  });
+});
+
+describe("the waitlist and the eligibility gate", () => {
+  const cap = (max: number) =>
+    inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: max }));
+  const own = (personId: string, gameId: string) =>
+    reply({ personId, rank: "player" }, { gameId, status: "in" });
+  const row = (g: string, p: string) =>
+    inServer(
+      (sql) =>
+        sql
+          .exec<{ wait_seq: number | null; reconfirm: number }>(
+            "SELECT wait_seq, reconfirm FROM availability WHERE game_id = ? AND person_id = ?",
+            g,
+            p,
+          )
+          .toArray()[0],
+    );
+
+  it("takes no seat and no waitlist place for a refused In", async () => {
+    await seed();
+    const g = await game();
+    await cap(1);
+    const [a, b, c] = [await person(), await person(), await person()] as [
+      string,
+      string,
+      string,
+    ];
+    expect(await own(a, g)).not.toBeInstanceOf(Error);
+    await suspend(b, 1);
+    expect(await own(b, g)).toBeInstanceOf(SuspendedError);
+    const asked = await reply(
+      { personId: c, rank: "captain" },
+      { gameId: g, personId: b, status: "in" },
+    );
+    expect(asked).toBeInstanceOf(AnswerAnywayError);
+    expect(await row(g, b)).toBeUndefined();
+    expect(await inServer((sql) => waitlistPlace(sql, g, b))).toBeNull();
+    expect(await inServer((sql) => benchCount(sql, g))).toMatchObject({
+      skaters: { in: 1, max: 1 },
+      waitlist: { skaters: 0 },
+    });
+    // The next player still waits first in line, not behind the refused one.
+    expect(await own(c, g)).not.toBeInstanceOf(Error);
+    expect(await inServer((sql) => waitlistPlace(sql, g, c))).toBe(1);
+  });
+
+  it("builds the lineup and counts the seats from the seated, less those the gate excludes", async () => {
+    await seed();
+    const g = await game("t1", 1);
+    await cap(2);
+    const [a, b, c] = [await person(), await person(), await person()] as [
+      string,
+      string,
+      string,
+    ];
+    for (const id of [a, b, c]) await own(id, g);
+    await inServer((sql) => ensureRoster(sql, g, "cap", nowSeconds()));
+    expect(await inServer((sql) => waitlistPlace(sql, g, c))).toBe(1);
+    // A seated player suspended gives the seat to the first waiting, and the draft follows.
+    await suspend(b, 1);
+    expect(await inServer((sql) => waitlistPlace(sql, g, c))).toBeNull();
+    expect(await inServer((sql) => benchCount(sql, g))).toMatchObject({
+      skaters: { in: 2, max: 2 },
+      waitlist: { skaters: 0 },
+    });
+    const placed = await inServer((sql) =>
+      readRoster(sql, g)?.slots.map((slot) => slot.personId),
+    );
+    expect(placed).toContain(a);
+    expect(placed).toContain(c);
+    expect(placed).not.toContain(b);
+  });
+
+  it("keeps a reconfirming player's seat when someone else's suspension is entered", async () => {
+    await seed();
+    const g = await game();
+    await cap(1);
+    const [a, b, x] = [await person(), await person(), await person()] as [
+      string,
+      string,
+      string,
+    ];
+    await own(a, g);
+    await own(b, g);
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE availability SET reconfirm = 1 WHERE game_id = ? AND person_id = ?",
+        g,
+        a,
+      );
+      // Someone else In with an answer on the game, so the listener settles it.
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, ?, 'maybe', 'card', ?, 1, 1)",
+        g,
+        x,
+        x,
+      );
+    });
+    await suspend(x, 1);
+    expect((await row(g, a))?.wait_seq).toBeNull();
+    expect((await row(g, b))?.wait_seq).not.toBeNull();
+    expect(await inServer((sql) => benchCount(sql, g))).toMatchObject({
+      skaters: { in: 1, max: 1 },
+      waitlist: { skaters: 1 },
+    });
   });
 });
 
