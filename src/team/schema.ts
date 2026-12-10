@@ -1298,4 +1298,52 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Reserved as team-0032: the hidden lineup model. Only src/team/smartmatch/store.ts reads or writes these tables.
+    name: "team-0032-lineup-model",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS lineup_ratings (
+          team_id TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES people(id),
+          role TEXT NOT NULL CHECK (role IN ('F','D')),
+          -- mu relative to the team's baseline for the role, not the absolute mu
+          mu REAL NOT NULL, n_eff REAL NOT NULL,
+          PRIMARY KEY (team_id, person_id, role)
+        );
+        CREATE TABLE IF NOT EXISTS lineup_pairs (
+          team_id TEXT NOT NULL, unit TEXT NOT NULL CHECK (unit IN ('F','D')),
+          person_id TEXT NOT NULL REFERENCES people(id), partner_id TEXT NOT NULL REFERENCES people(id),
+          score REAL NOT NULL, together REAL NOT NULL, CHECK (person_id < partner_id),
+          PRIMARY KEY (team_id, unit, person_id, partner_id)
+        );
+        CREATE TABLE IF NOT EXISTS lineup_model (
+          team_id TEXT PRIMARY KEY, version INTEGER NOT NULL, content_hash TEXT NOT NULL, computed_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS lineup_dirty (
+          team_id TEXT PRIMARY KEY, since INTEGER NOT NULL,
+          fails INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS lineup_excluded (
+          person_id TEXT PRIMARY KEY REFERENCES people(id), at INTEGER NOT NULL,
+          inherited INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS lineup_excluded_via (
+          person_id TEXT NOT NULL REFERENCES people(id), via TEXT NOT NULL REFERENCES people(id),
+          PRIMARY KEY (person_id, via)
+        );
+      `);
+    },
+  },
+  {
+    // Reserved as team-0033: how a team's lineups are built. No row means SmartMatch.
+    name: "team-0033-lineup-method",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS team_lineup_method (
+          team_id TEXT PRIMARY KEY, method TEXT NOT NULL CHECK (method IN ('smartmatch','traditional')),
+          set_by TEXT NOT NULL, set_at INTEGER NOT NULL
+        );
+      `);
+    },
+  },
 ];

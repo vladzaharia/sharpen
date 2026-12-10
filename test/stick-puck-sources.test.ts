@@ -210,8 +210,8 @@ describe("daysmart adapter", () => {
         "resource,homeTeam,summary",
       );
       expect(daysmart.reportsSpots).toBe(true);
-      expect(bond.reportsSpots).toBeUndefined();
-      expect(rectimes.reportsSpots).toBeUndefined();
+      expect(bond.reportsSpots).toBe(false);
+      expect(rectimes.reportsSpots).toBe(false);
     });
   });
 
@@ -675,6 +675,7 @@ describe("bond adapter", () => {
     expect(bond.plan(rinks, { from: "2026-12-01", to: "2026-12-15" })).toEqual([
       {
         key: "bond:everett-community-ice-rink",
+        adapter: "bond",
         rinkIds: ["everett"],
         kinds: ["stick-puck", "drop-in"],
         method: "GET",

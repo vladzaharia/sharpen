@@ -50,6 +50,7 @@ import { refusalRows } from "./dm";
 import { type PublishGate, PublishIssuesError } from "./eligibility";
 import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
+import { onGameMerged } from "./league/game-merged";
 import { chooseSheet } from "./league/sheet";
 import {
   header,
@@ -2811,3 +2812,10 @@ export const alertLate: TeamHandler = (context) => {
     }
   });
 };
+
+onGameMerged(
+  "ca_alerts",
+  (sql, from, to) =>
+    sql.exec("UPDATE ca_alerts SET game_id = ? WHERE game_id = ?", to, from),
+  { tables: ["ca_alerts"] },
+);

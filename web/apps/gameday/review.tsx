@@ -10,26 +10,13 @@ const CHANGED = {
   mark: "a mark",
 } as const;
 
-/** The dock line that opens the review, on every tab. */
-export function ConflictLine({
-  conflicts,
-  onReview,
-}: {
-  conflicts: Conflict[];
-  onReview: () => void;
-}) {
+/** What the dock says while changes by others wait for review; null when none do. */
+export function conflictLine(conflicts: Conflict[]) {
   const [first] = conflicts;
   if (!first) return null;
-  return (
-    <div className="dock-line conflict-line" role="status">
-      <span>
-        {conflicts.length === 1
-          ? `${first.by ?? "Someone"} changed ${CHANGED[first.kind ?? "mark"]}`
-          : `${plural(conflicts.length, "change")} by others`}
-      </span>
-      <Button onClick={onReview}>Review</Button>
-    </div>
-  );
+  return conflicts.length === 1
+    ? `${first.by ?? "Someone"} changed ${CHANGED[first.kind ?? "mark"]}`
+    : `${plural(conflicts.length, "change")} by others`;
 }
 
 /** Every change someone else got to first: Keep or Replace, or for the lineup Discard or Retry. */

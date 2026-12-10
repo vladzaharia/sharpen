@@ -1,20 +1,7 @@
+import type { SourceConfig } from "./adapters/index";
 import type { PackId } from "./packs/index";
 
-export type { PackId };
-export type SourceConfig =
-  | {
-      adapter: "daysmart";
-      company: string;
-      eventTypeId?: string;
-      teamNameLike?: string;
-      facilityId?: number;
-      /** Filters by event type in code only; never sent in the request. */
-      keepEventType?: string;
-      /** The team name must contain Skater or Goalie. */
-      needsRole?: boolean;
-    }
-  | { adapter: "rectimes"; facility: string; venueId: number }
-  | { adapter: "bond"; slug: string };
+export type { PackId, SourceConfig };
 /** url: the arena's information link. surfaces: trimmed source surface name → display name; unknown names pass through. */
 export type Rink = {
   id: string;
@@ -29,6 +16,8 @@ export type Rink = {
   /** A region id of its pack. */
   region?: string;
 };
+/** The rinks a server follows: every rink, or the rinks of the chosen regions (by id) plus the chosen rinks. */
+export type Follow = { all: boolean; regions: string[]; rinks: string[] };
 /** A group of rinks a pack declares, for choosing among them. */
 export type Region = { id: string; name: string };
 /** A group a pack declares: the switch is `kind:group`, and `name` is what people read. */
@@ -89,6 +78,8 @@ export type Session = {
 export type DateRange = { from: string; to: string }; // ISO dates, inclusive, pack-local
 export type SourceRequest = {
   key: string;
+  /** The booking system that plans, pages and reads it. */
+  adapter: SourceConfig["adapter"];
   rinkIds: string[];
   kinds: SessionKind[];
   method: "GET" | "POST";
@@ -96,23 +87,13 @@ export type SourceRequest = {
   body?: string;
   headers?: Record<string, string>;
   maxBytes: number;
+  /** The plan's last date (`range.to`), which `next` compares against; set by the adapter in `plan`. Not part of `key`; the feed ignores it. */
+  until?: string;
   /** League games of one DaySmart company; the feed stores events, not sessions. */
   games?: { company: string };
   /** A team search of one DaySmart company; the feed caches the teams. */
   lookup?: { company: string; name: string };
 };
-export interface Adapter {
-  reportsSpots?: boolean; // its sessions can carry spots: the feed refreshes them hourly
-  plan(rinks: Rink[], range: DateRange): SourceRequest[];
-  merge?(bodies: string[]): string; // one document from the pages of a paged request, so parse can pair across pages
-  parse(
-    rinks: Rink[],
-    body: string,
-    pack: Pack,
-    kinds: readonly SessionKind[],
-  ): Session[]; // throws on an unreadable payload
-  next?(request: SourceRequest, body: string): SourceRequest | null; // daysmart paging only
-}
 /** kind absent = Stick and Puck (snapshots stored before drop-ins, and the many test literals). */
 export type RinkStatus = {
   id: string;

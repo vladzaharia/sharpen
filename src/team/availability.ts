@@ -2,6 +2,7 @@ import { ANSWERS_CLOSED, CA_ONLY } from "../copy";
 import { InputError } from "../errors";
 import { afterAnswer } from "./answer-effects";
 import { checkAnswerIn, suspendedAmong } from "./eligibility";
+import { onGameMerged } from "./league/game-merged";
 import type { Rank } from "./ranks";
 import { waitlistPlace } from "./waitlist";
 
@@ -334,3 +335,32 @@ export function requestReconfirm(sql: Sql, gameId: string) {
     gameId,
   );
 }
+
+// Where both games hold an answer for a person, the one set last stays.
+onGameMerged(
+  "availability",
+  (sql, from, to) => {
+    sql.exec(
+      "DELETE FROM availability WHERE game_id = ? AND EXISTS (SELECT 1 FROM availability l WHERE l.game_id = ? AND l.person_id = availability.person_id AND l.set_at > availability.set_at)",
+      to,
+      from,
+    );
+    sql.exec(
+      "DELETE FROM availability WHERE game_id = ? AND person_id IN (SELECT person_id FROM availability WHERE game_id = ?)",
+      from,
+      to,
+    );
+    sql.exec("UPDATE availability SET game_id = ? WHERE game_id = ?", to, from);
+  },
+  { tables: ["availability"] },
+);
+onGameMerged(
+  "availability_log",
+  (sql, from, to) =>
+    sql.exec(
+      "UPDATE availability_log SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    ),
+  { tables: ["availability_log"] },
+);

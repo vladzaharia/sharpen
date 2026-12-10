@@ -1,30 +1,68 @@
 import { rinkSource } from "../packs/index";
 import {
-  type Adapter,
   type DateRange,
   type Pack,
   SESSION_KINDS,
-  type SourceConfig,
   type SourceRequest,
 } from "../types";
 import { bond } from "./bond";
 import { daysmart } from "./daysmart";
 import { rectimes } from "./rectimes";
+import type { AdapterDescriptor } from "./types";
 
 export { bond, daysmart, rectimes };
 
-export const ADAPTERS: Record<SourceConfig["adapter"], Adapter> = {
-  daysmart,
-  rectimes,
-  bond,
-};
+/** The one list of booking systems: a new one is a line here. */
+export const ADAPTERS = { daysmart, rectimes, bond } as const;
+
+export type AdapterId = keyof typeof ADAPTERS;
+/** The source configs of every registered system. */
+export type SourceConfig = {
+  [Id in AdapterId]: (typeof ADAPTERS)[Id] extends AdapterDescriptor<
+    Id,
+    infer C
+  >
+    ? C
+    : never;
+}[AdapterId];
+
+export type AnyAdapter = AdapterDescriptor<string, { adapter: string }>;
+/** Systems a test registered (`registerForTests`); empty in production. */
+export const extraAdapters = new Map<string, AnyAdapter>();
+
+/** The adapter of an id: a registered system, or one a test added. */
+export const adapterOf = (id: string): AnyAdapter | undefined =>
+  Object.hasOwn(ADAPTERS, id)
+    ? (ADAPTERS as Record<string, AnyAdapter>)[id]
+    : extraAdapters.get(id);
+
+/** Every registered system, then those a test added. */
+const allAdapters = (): AnyAdapter[] => [
+  ...(Object.values(ADAPTERS) as AnyAdapter[]),
+  ...extraAdapters.values(),
+];
+
+/** The hosts each system of the pack's rinks goes to: adapter id to hosts, from every rink's source configs. */
+export function packHosts(pack: Pack): Map<string, Set<string>> {
+  const hosts = new Map<string, Set<string>>();
+  for (const rink of pack.rinks)
+    for (const kind of SESSION_KINDS) {
+      const config = rinkSource(rink, kind);
+      const adapter = config && adapterOf(config.adapter);
+      if (!config || !adapter) continue;
+      const set = hosts.get(adapter.id) ?? new Set<string>();
+      for (const host of adapter.hostsOf(config)) set.add(host);
+      hosts.set(adapter.id, set);
+    }
+  return hosts;
+}
 
 /** One request per key; rinks sharing a request are merged. */
 export function planPack(pack: Pack, range: DateRange): SourceRequest[] {
   const byKey = new Map<string, SourceRequest>();
-  for (const [name, adapter] of Object.entries(ADAPTERS)) {
+  for (const adapter of allAdapters()) {
     const rinks = pack.rinks.filter((r) =>
-      SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === name),
+      SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === adapter.id),
     );
     for (const request of adapter.plan(rinks, range)) {
       const planned = byKey.get(request.key);
@@ -37,4 +75,46 @@ export function planPack(pack: Pack, range: DateRange): SourceRequest[] {
     }
   }
   return [...byKey.values()];
+}
+
+const list = (items: string[]) =>
+  items.length > 1
+    ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
+    : (items[0] ?? "");
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+/** A refresh period in words: "hour", "6 hours", "15 minutes". */
+const period = (ms: number) => {
+  const [unit, size] =
+    ms % HOUR_MS === 0 ? ["hour", HOUR_MS] : ["minute", MINUTE_MS];
+  const n = ms / (size as number);
+  return n === 1 ? (unit as string) : `${n} ${unit}s`;
+};
+
+/** The bot page's lines about the booking systems, from the registry. */
+export function botLines(): Record<
+  "rinkSites" | "rinkHourly" | "rinkWaits",
+  string
+> {
+  const all = allAdapters();
+  const asked = all.filter((a) => a.botLine);
+  const every = (a: (typeof all)[number]) => period(a.refreshMs.spots);
+  return {
+    rinkSites: list(all.map((a) => a.name)),
+    rinkHourly: asked.length
+      ? `, except ${asked
+          .map(
+            (a) =>
+              `${a.name}, which it ${a.botLine?.replaceAll("{every}", every(a))}`,
+          )
+          .join("; ")}`
+      : "",
+    rinkWaits: asked
+      .map(
+        (a) =>
+          `After an error from ${a.name} it waits at least ${every(a) === "hour" ? "an hour" : every(a)} before asking for ${a.botWait} again.`,
+      )
+      .join(" "),
+  };
 }

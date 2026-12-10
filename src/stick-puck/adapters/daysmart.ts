@@ -3,7 +3,6 @@ import { classify } from "../groups";
 import { rinkSource } from "../packs/index";
 import { assertUniqueRefs, logRejected, splitLocal, zonedEpoch } from "../time";
 import {
-  type Adapter,
   type DateRange,
   type GameSide,
   type Pack,
@@ -16,7 +15,20 @@ import {
   type TeamCandidate,
 } from "../types";
 
-type Source = Extract<Rink["source"], { adapter: "daysmart" }>;
+import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
+
+export type DaysmartConfig = {
+  adapter: "daysmart";
+  company: string;
+  eventTypeId?: string;
+  teamNameLike?: string;
+  facilityId?: number;
+  /** Filters by event type in code only; never sent in the request. */
+  keepEventType?: string;
+  /** The team name must contain Skater or Goalie. */
+  needsRole?: boolean;
+};
+type Source = DaysmartConfig;
 const sourceOf = (rink: Rink, kind: SessionKind): Source | null => {
   const source = rinkSource(rink, kind);
   return source?.adapter === "daysmart" ? source : null;
@@ -75,8 +87,43 @@ const withPage = (url: string, page: number) => {
   return u.toString();
 };
 
-export const daysmart: Adapter = {
+export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
+  id: "daysmart",
+  name: "DaySmart Recreation",
+  botLine:
+    "asks every {every} for the spots left in each session, for the league games of teams that use Sharpen, and, when a manager adds a team, for that team by name",
+  botWait: "that schedule, those games or that team",
+  domains: ["daysmartrecreation.com"],
+  hostsOf: () => ["api.daysmartrecreation.com"],
+  refreshMs: REFRESH,
   reportsSpots: true,
+  maxPages: 5,
+
+  isConfig(value): value is DaysmartConfig {
+    const v = recordOf(value);
+    const optional = (key: string, type: string) =>
+      v?.[key] === undefined || typeof v[key] === type;
+    return (
+      v?.adapter === "daysmart" &&
+      hasOnly(v, [
+        "adapter",
+        "company",
+        "eventTypeId",
+        "teamNameLike",
+        "facilityId",
+        "keepEventType",
+        "needsRole",
+      ]) &&
+      typeof v.company === "string" &&
+      v.company !== "" &&
+      optional("eventTypeId", "string") &&
+      optional("teamNameLike", "string") &&
+      optional("facilityId", "number") &&
+      (v.facilityId === undefined || Number.isInteger(v.facilityId)) &&
+      optional("keepEventType", "string") &&
+      optional("needsRole", "boolean")
+    );
+  },
 
   plan(rinks, range) {
     const byKey = new Map<string, SourceRequest>();
@@ -103,6 +150,7 @@ export const daysmart: Adapter = {
         params.set("page[number]", "1");
         byKey.set(key, {
           key,
+          adapter: "daysmart",
           rinkIds: [rink.id],
           kinds: [kind],
           method: "GET",
@@ -306,6 +354,7 @@ export function gamesRequest(company: string, range: DateRange): SourceRequest {
   params.set("page[number]", "1");
   return {
     key: `games:${company}`,
+    adapter: "daysmart",
     rinkIds: [],
     kinds: [],
     games: { company },
@@ -324,6 +373,7 @@ export function teamsRequest(company: string, name: string): SourceRequest {
   params.set("page[size]", "20");
   return {
     key: `search-${company}-${name.toLowerCase()}`,
+    adapter: "daysmart",
     rinkIds: [],
     kinds: [],
     lookup: { company, name },
