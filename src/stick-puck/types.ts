@@ -115,8 +115,11 @@ export type WeekSnapshot = {
   rinks: RinkStatus[];
   version: string;
 };
+/** The rinks a server follows, as it tells the feed when it reads a week. */
+export type Interest = { serverId: string; rinks: readonly string[] };
 export interface RinkWeekSource {
-  week(from: string): Promise<WeekSnapshot>;
+  /** With interest: records it and returns only those rinks' sessions and statuses. Without: every rink (tests, tools). */
+  week(from: string, interest?: Interest): Promise<WeekSnapshot>;
 }
 /** One side of a game; id and name are null while a playoff slot has no team. */
 export type GameSide = {
@@ -177,6 +180,8 @@ export interface RinkGamesSource {
   }): Promise<RinkEvent[]>;
 }
 export type RinkPort = {
+  /** This server's id, passed only to the feed. */
+  serverId: string;
   feed(packId: PackId): RinkWeekSource & RinkGamesSource;
 };
 export const kindOf = (x: { kind?: SessionKind }): SessionKind =>

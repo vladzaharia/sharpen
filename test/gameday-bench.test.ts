@@ -9,9 +9,11 @@ import {
   vi,
 } from "vitest";
 import { signCookie } from "../src/auth";
+import { PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { saveDutiesOn } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
+import { setPhone } from "../src/team/phone";
 import { saveGameSettings } from "../src/team/settings";
 import { guildId, sessionCookie, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -1166,6 +1168,74 @@ describe("Add player and a Captain's phone number", () => {
       code: "bad-input",
       field: "phone",
     });
+  });
+
+  it("refuses a Captain, an Alternate and a manager once the player refused, and says who saved a number", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT OR IGNORE INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000260', 'p2', '[]')",
+      );
+      setPhone(sql, "p2", "p2", "", 1, {
+        roles: { captainRoleId: "c", alternateRoleId: "a" },
+      });
+    });
+    for (const who of [captain, alternate, manager])
+      expect(
+        asOutcome(
+          await people(who, {
+            team: "t1",
+            action: "phone-set",
+            personId: "p2",
+            phone: TYPED,
+          }),
+        ),
+      ).toMatchObject({
+        error: PHONE_REFUSED,
+        code: "bad-input",
+        field: "phone",
+      });
+    await inServer((sql) =>
+      setPhone(sql, "p2", "p2", TYPED, 2, {
+        roles: { captainRoleId: "c", alternateRoleId: "a" },
+      }),
+    );
+    saved(
+      asOutcome(
+        await people(alternate, {
+          team: "t1",
+          action: "phone-set",
+          personId: "p2",
+          phone: "403-555-0188",
+        }),
+      ),
+    );
+    const source = await inServer((sql) =>
+      sql
+        .exec<{ set_role: string }>(
+          "SELECT set_role FROM person_phone_meta WHERE person_id = 'p2'",
+        )
+        .one(),
+    );
+    expect(source.set_role).toBe("alternate");
+    const told = await inServer((sql) =>
+      sql
+        .exec<{ message: string }>(
+          "SELECT message FROM notices WHERE id LIKE 'phone-set:%'",
+        )
+        .toArray(),
+    );
+    expect(told).toHaveLength(1);
+    expect(told[0]?.message).toContain("An Alternate saved your phone number");
+  });
+
+  it("queues no DM for a new player added with a number, who has no account", async () => {
+    await seed();
+    saved(asOutcome(await people(captain, add)));
+    const told = await inServer((sql) =>
+      sql.exec("SELECT id FROM notices WHERE id LIKE 'phone-set:%'").toArray(),
+    );
+    expect(told).toEqual([]);
   });
 
   it("caps the players a team adds by hand", async () => {

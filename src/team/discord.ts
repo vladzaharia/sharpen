@@ -20,6 +20,7 @@ import {
 import { alertSync } from "./league/discord";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
 import { noThanks } from "./offer-discord";
+import { dmPhoneChange, dmPhoneClear, dmPhoneSubmit } from "./phone-discord";
 import {
   dmClaim,
   dmNotMe,
@@ -131,6 +132,9 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_GAME_HANDLERS,
   ...DM_SUB_HANDLERS,
   "no-thanks": noThanks,
+  "phone-clear": dmPhoneClear,
+  "phone-change": dmPhoneChange,
+  "phone-submit": dmPhoneSubmit,
   ranks: dmRanks,
   "ranks-submit": dmRanksSubmit,
   "ranks-skater": dmRanksSkater,

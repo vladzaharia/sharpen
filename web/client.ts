@@ -361,6 +361,7 @@ export async function post<T>(
   guild: string,
   csrf: string,
   payload: object,
+  signal?: AbortSignal,
 ): Promise<T> {
   return (
     await request(
@@ -369,6 +370,7 @@ export async function post<T>(
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
         body: JSON.stringify(payload),
+        signal,
       },
       guild,
     )

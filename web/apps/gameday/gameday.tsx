@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { LINEUP_METHOD_FAILED } from "../../../src/copy";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { dayLabel, plural } from "../../team/format";
 import {
@@ -289,13 +290,16 @@ function GameScreen({ id }: { id: string }) {
   );
 
   const postOp = useCallback(
-    (payload: object, opId: string) =>
+    (payload: object, opId: string, signal?: AbortSignal) =>
       sendFresh(
         () =>
-          post("/api/gameday/action", guild, csrf.current, {
-            ...payload,
-            opId,
-          }),
+          post(
+            "/api/gameday/action",
+            guild,
+            csrf.current,
+            { ...payload, opId },
+            signal,
+          ),
         async () => {
           const fresh = await query.refetch();
           if (fresh.data?.csrf) csrf.current = fresh.data.csrf;
@@ -322,10 +326,11 @@ function GameScreen({ id }: { id: string }) {
           await loadConflicts(store);
         },
         notice: (message) => toast_error(message),
+        refresh: () => query.refetch(),
         now: () => Date.now(),
         counts: counts.current,
       }),
-    [client, guild, loadConflicts, reviewName],
+    [client, guild, loadConflicts, query, reviewName],
   );
 
   const offline = useOfflineQueue<unknown>(
@@ -352,6 +357,8 @@ function GameScreen({ id }: { id: string }) {
       onDrop(op, error) {
         const ask = anywayOf(op.payload as Payload, error);
         if (ask) setAnyway(ask);
+        else if ((op.payload as Payload).action === "lineup-method")
+          toast_error(LINEUP_METHOD_FAILED);
         else toast_error((error as Error).message);
       },
       onHold(_op, error) {

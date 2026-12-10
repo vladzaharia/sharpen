@@ -1395,4 +1395,20 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         `);
     },
   },
+  {
+    // Reserved as team-0035: who set a number, in what role, and whether the person refused to have one kept.
+    name: "team-0035-phone-refusal",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS person_phone_meta (
+          person_id TEXT PRIMARY KEY REFERENCES people(id),
+          set_role TEXT CHECK (set_role IN ('self','captain','alternate','manager')),
+          refused_at INTEGER,
+          told_day TEXT
+        );
+        INSERT OR IGNORE INTO person_phone_meta (person_id, set_role)
+          SELECT person_id, CASE WHEN set_by = person_id THEN 'self' END FROM person_phones;
+      `);
+    },
+  },
 ];
