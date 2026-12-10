@@ -127,6 +127,7 @@ const ONLY_MANAGER = { error: "Only a manager can do this." };
 const reads = [
   "/api/team/games",
   "/api/team/overview-games",
+  "/api/team/manager-overview",
   "/api/team/game?id=x",
   "/api/team/team?id=t1",
   "/api/team/players?team=t1",

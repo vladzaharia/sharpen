@@ -389,7 +389,7 @@ import {
   ridesGameDay,
   withdrawMisfitOffers,
 } from "./team/offer-store";
-import { overviewGames } from "./team/overview-games";
+import { managerOverview, overviewGames } from "./team/overview-games";
 import { teamPage, writeRank } from "./team/page";
 import { forgetPhone, phoneDigest, setPhone } from "./team/phone";
 import {
@@ -2443,6 +2443,17 @@ export class Workshop extends DurableObject<Env> {
     return overviewGames(
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
+      Math.floor(Date.now() / 1000),
+      this.settings().timeZone,
+    );
+  }
+  /** `/api/team/manager-overview`: a manager's Overview, with no sharpening data; null for anyone who is not a manager. */
+  async teamManagerOverview(actor: Actor) {
+    const who = this.teamGamesWho(actor);
+    if (!who.access.manager) return null;
+    return managerOverview(
+      this.ctx.storage.sql,
+      who,
       Math.floor(Date.now() / 1000),
       this.settings().timeZone,
     );

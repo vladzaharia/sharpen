@@ -1,5 +1,6 @@
 import { teamMemberIds } from "./card";
 import { todayIn } from "./discipline";
+import { openWarnings } from "./discipline-record";
 import { failedGamePosts, readableTeams, type Who } from "./games";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -112,3 +113,17 @@ export function overviewGames(sql: Sql, who: Who, now: number, zone: string) {
     }),
   };
 }
+
+/**
+ * `/api/team/manager-overview`: what a manager's Overview draws, for the teams they read: the
+ * same games and teams as `overviewGames`, and the count behind the "likely suspension" row.
+ * The caller has already been checked as a manager; no sharpening data is read here.
+ */
+export function managerOverview(sql: Sql, who: Who, now: number, zone: string) {
+  const view = overviewGames(sql, who, now, zone);
+  return {
+    ...view,
+    likelySuspensions: openWarnings(sql, view.today),
+  };
+}
+export type ManagerOverview = ReturnType<typeof managerOverview>;

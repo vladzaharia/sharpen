@@ -225,6 +225,7 @@ export async function profileRoute(
     "/api/teams",
     "/api/team/overview",
     "/api/team/overview-games",
+    "/api/team/manager-overview",
     "/api/team/me",
     "/api/team/games",
     "/api/team/game",
@@ -409,6 +410,11 @@ export async function profileRoute(
         return Response.json(await workshop.teamOverview(auth.actor));
       if (url.pathname === "/api/team/overview-games")
         return Response.json(await workshop.teamOverviewGames(auth.actor));
+      if (url.pathname === "/api/team/manager-overview") {
+        const view = await workshop.teamManagerOverview(auth.actor);
+        if (!view) return jsonError("Only a manager can see this.", 403);
+        return Response.json(view);
+      }
       const meta = {
         timeZone: await workshop.timeZone(),
         csrf: auth.csrf,
