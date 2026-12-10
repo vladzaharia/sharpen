@@ -391,6 +391,27 @@ describe("detection", () => {
     expect((await alerts())[0]?.resolved_at).not.toBeNull();
   });
 
+  it("does not count a suspended In toward the minimum", async () => {
+    await seed();
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE team_game_settings SET min_dressed = 10 WHERE team_id = '*'",
+      ),
+    );
+    const g = await game(nowSeconds() + 30 * HOUR);
+    await answer(g, "pat", "in");
+    await answer(g, "kim", "in");
+    await inServer((_, sql) =>
+      sql.exec(
+        `INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at)
+         VALUES ('s1', 'pat', 't1', 'entered', 'active', '2029-12-31', 1, 'test', 1)`,
+      ),
+    );
+    await inServer((core) => detectAlerts(core, nowSeconds()));
+    expect(text(await alerts())).toContain("In 1");
+    expect(text(await alerts())).not.toContain("In 2");
+  });
+
   it("names the rink and the locker room on the alert once they are known", async () => {
     await seed();
     await inServer((_, sql) =>
