@@ -325,7 +325,7 @@ export type GamedayPlayer = {
   rank: Rank | null;
   /** Ranked positions, first choice first; a Goalie is G. */
   positions: Position[];
-  /** A way to reach the player exists: a Discord account whose messages are not blocked. */
+  /** A way to reach the player exists: a Discord account whose messages are not blocked, or a phone number on file (never shown). */
   hasContact: boolean;
   /** Has a suspension a Captain of this team sees; why is not here. */
   suspended: boolean;
@@ -398,6 +398,14 @@ export function gamedayPlayers(
       )
       .toArray()
       .map((row) => row.user_id),
+  );
+  const phones = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM person_phones WHERE phone <> ''",
+      )
+      .toArray()
+      .map((row) => row.person_id),
   );
   const overrides = new Map(
     sql
@@ -476,7 +484,9 @@ export function gamedayPlayers(
       number: person.number,
       rank: rankOf(personId),
       positions: positions.map((p) => p.position),
-      hasContact: discordId !== undefined && !blocked.has(discordId),
+      hasContact:
+        (discordId !== undefined && !blocked.has(discordId)) ||
+        phones.has(personId),
       suspended: suspended.has(personId),
     };
     return [player];

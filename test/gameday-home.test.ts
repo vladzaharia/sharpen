@@ -412,8 +412,15 @@ describe("players", () => {
         alternate.id,
       ),
     );
+    // Sub has no account but a phone number on file: reachable, and the number is not in the read.
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO person_phones (person_id, phone, set_by, set_at) VALUES ('sub', '+15550100', 'cap', 1)",
+      ),
+    );
     const read = await workshop().gamedayPlayers(captain, "t1");
     const view = read.view;
+    expect(JSON.stringify(view)).not.toContain("5550100");
     expect(view?.count).toBe(4);
     expect(view?.groups).toEqual([
       {
@@ -465,7 +472,7 @@ describe("players", () => {
             number: "31",
             rank: null,
             positions: [],
-            hasContact: false,
+            hasContact: true,
             suspended: false,
           },
         ],
