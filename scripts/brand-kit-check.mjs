@@ -5,14 +5,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createServer } from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 
 const root = path.resolve(import.meta.dirname, "..");
 const output =
-  process.env.BRAND_KIT_SCREENSHOTS ||
-  "/Users/vlad/kb/projects/sharpen/work/brand/impl/BR3";
+  process.env.SHARPEN_SCREENSHOTS ||
+  path.join(os.tmpdir(), "sharpen-brand-kit");
 
 /** One entry per kit part: `source` is the body of a React component named `Section`. */
 const sections = [
@@ -50,7 +51,9 @@ function Section() {
       <div className="row" key={n}>{sizes.map((s) => <JerseyDisc key={s} number={n} size={s} />)}
         <JerseyDisc number={n} variant="me" size={48} /><JerseyDisc number="" variant="gap" size={48} /></div>))}
     <div className="row">{sizes.map((s) => <JerseyDisc key={s} number="00" size={s} variant="gap" />)}</div>
-    {[32, 44, 48].map((s) => (<div className="row" key={s}>{states.map((st) => <JerseyDisc key={st} number="00" size={s} rollCall={st} />)}</div>))}
+    {sizes.map((s) => (<div className="row" key={s}>{states.map((st) => <JerseyDisc key={st} number="00" size={s} rollCall={st} />)}
+      {states.map((st) => <JerseyDisc key={"me" + st} number="7" size={s} variant="me" rollCall={st} />)}
+      <JerseyDisc number="7" size={s} variant="me" /><JerseyDisc number="" size={s} variant="gap" rollCall="here" /></div>))}
     <h2>Game hero</h2>
     <GameHero left={teams[0]} right={teams[1]} top={{ icon: CalendarDays, text: "Tomorrow \\u00b7 Thu Dec 10" }} under="Puck drop in 2 h" rink="Rink 2 at Oak Arena"><b style={{fontSize:"3rem"}}>10:15 PM</b></GameHero>
     <GameHero left={teams[2]} right={teams[3]} top={{ text: "Final" }} rink="Rink 1"><b style={{fontSize:"3rem"}}>5-3</b></GameHero>
@@ -130,6 +133,19 @@ function Section() {
         15,
       );
       assert.equal(
+        await page
+          .locator(".nr-capacity__ticks")
+          .nth(1)
+          .locator("i.on")
+          .count(),
+        1,
+        "partially filled tick row",
+      );
+      assert.equal(
+        await page.locator(".nr-capacity__ticks").nth(1).locator("i").count(),
+        2,
+      );
+      assert.equal(
         await page.locator(".nr-headcount__bar").nth(1).locator("i").count(),
         2,
         "zero segments omitted",
@@ -204,6 +220,13 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
+const isOrigin = (url) => {
+  try {
+    return new URL(url).origin === origin;
+  } catch {
+    return false;
+  }
+};
 
 await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
@@ -222,10 +245,13 @@ try {
     const errors = [];
     tab.on("pageerror", (e) => errors.push(e.message));
     tab.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    const external = [];
+    tab.on("request", (r) => {
+      if (!isOrigin(r.url()) && !/^(data|blob):/.test(r.url()))
+        external.push(r.url());
+    });
     await tab.route("**/*", (route) =>
-      route.request().url().startsWith(origin)
-        ? route.continue()
-        : route.abort(),
+      isOrigin(route.request().url()) ? route.continue() : route.abort(),
     );
     await tab.goto(origin);
     await tab.waitForSelector("[data-section]");
@@ -235,6 +261,10 @@ try {
     );
     if (overflow > 0)
       failures.push(`${name}: horizontal overflow ${overflow}px`);
+    if (external.length)
+      failures.push(`${name}: external requests ${external.join(", ")}`);
+    const discs = await tab.locator(".jersey-disc").count();
+    if (discs < 6 * 12) failures.push(`${name}: only ${discs} jersey discs`);
     if (errors.length) failures.push(`${name}: ${errors.join("; ")}`);
     // Keyboard: arrows move and choose in the answer group.
     if (name === "phone") {

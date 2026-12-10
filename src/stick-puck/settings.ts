@@ -4,6 +4,7 @@ import {
   hourName,
   KIND_NAMES,
   kindPosts,
+  NO_AREA_NO_POSTS,
   NO_CHANNEL,
   postFailedIn,
   WEEKDAY_NAMES,
@@ -180,6 +181,7 @@ function weekFailing(
 export function iceReceivesLines(core: Core, now: number): string[] {
   const s = spSettings(core.storage.sql);
   const channels = SESSION_KINDS.map((kind) => kindChannel(core, kind));
+  if (!s.area) return [NO_AREA_NO_POSTS];
   const lines: string[] = [];
   SESSION_KINDS.forEach((kind, i) => {
     const channel = channels[i];
@@ -189,16 +191,14 @@ export function iceReceivesLines(core: Core, now: number): string[] {
       return;
     }
     lines.push(
-      !s.area
-        ? `${name} channel · <#${channel}>`
-        : weekFailing(core, s, kind, now)
-          ? postFailedIn(name, `<#${channel}>`)
-          : kindPosts(
-              name,
-              WEEKDAY_NAMES[s.postDay] ?? "",
-              hourName(s.postHour),
-              `<#${channel}>`,
-            ),
+      weekFailing(core, s, kind, now)
+        ? postFailedIn(name, `<#${channel}>`)
+        : kindPosts(
+            name,
+            WEEKDAY_NAMES[s.postDay] ?? "",
+            hourName(s.postHour),
+            `<#${channel}>`,
+          ),
     );
     const also = s.groups
       .filter((key) => key.startsWith(`${kind}:`))
