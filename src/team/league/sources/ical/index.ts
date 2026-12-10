@@ -47,6 +47,13 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
     basis: "user-supplied",
     note: "A calendar link a server admin supplies; robots.txt obeyed.",
   },
+  feed: {
+    kinds: ["robots", "schedule"],
+    schedule: ["robots", "schedule"],
+    leagueWide: ["robots"],
+    neverFetched: () => false,
+    samples: {},
+  },
   jobsFor(need, ctx) {
     // One scope: the schedule. Nothing at scope off.
     if (ctx.scope === "off") return [];

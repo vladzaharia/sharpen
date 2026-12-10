@@ -91,7 +91,24 @@ export type UploadTemplate = {
   parse(text: string, ctx: ParseContext): SyncBatch;
 };
 
+/** What the feed knows of a source's pages: the kinds a request may name, which of them each scope allows, and the paths the source never fetches. */
+export type FeedRules = {
+  /** Every page kind a request may name. */
+  kinds: readonly PageKind[];
+  /** The kinds a server at schedule scope may fetch. */
+  schedule: readonly PageKind[];
+  /** Read for the whole source: charged to its ceiling, not the server's budget. */
+  leagueWide: readonly PageKind[];
+  /** Paths and URLs that are never fetched, whatever robots.txt says. */
+  neverFetched(url: string): boolean;
+  /** Full-scope pages by path, so a request cannot claim schedule scope for them. */
+  fullPage?(path: string): PageKind | null;
+  /** One path per kind, to report what robots.txt disallows. */
+  samples: Partial<Record<PageKind, string>>;
+};
+
 export interface LeagueSource extends SourceDescriptor {
+  feed: FeedRules;
   /** The jobs a need takes; [] when the scope or a capability excludes it. */
   jobsFor(need: Need, ctx: PlanCtx): JobSpec[];
   /** The page a job reads and whether it is read for the whole league. */
