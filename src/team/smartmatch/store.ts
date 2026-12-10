@@ -24,7 +24,6 @@ const BATCH = 5;
 const NIGHT_HOUR = 4;
 const WINDOW_DAYS = 400;
 const NIGHT_KEY = "lineup-model:night";
-const FAILED = "lineup model refresh failed";
 
 type Night = { date: string; after: string | null };
 
@@ -232,20 +231,52 @@ export function markPersonDirty(sql: Sql, personId: string, now: number) {
   for (const teamId of teamsOf(sql, personId)) markDirty(sql, teamId, now);
 }
 
-/** A merge: both people's teams are recomputed from the re-keyed rows, and an excluded person excludes the survivor. */
+/** A finished game's attendance changed: its team is recomputed on the next tick. */
+export function markGameDirty(sql: Sql, gameId: string, now: number) {
+  if (!present(sql)) return;
+  sql.exec(
+    "INSERT OR IGNORE INTO lineup_dirty (team_id, since) SELECT team_id, ? FROM games WHERE id = ? AND status IN ('final','forfeit') AND kind IN ('game','playoff')",
+    now,
+    gameId,
+  );
+}
+
+/**
+ * A merge: both people's teams are recomputed from the re-keyed rows, and a survivor takes on the exclusion of the
+ * person merged into them, remembering whose it was.
+ */
 export function onMerged(sql: Sql, from: string, to: string, now: number) {
   if (!present(sql)) return;
-  const hidden = sql
-    .exec("SELECT 1 FROM lineup_excluded WHERE person_id IN (?, ?)", from, to)
-    .toArray().length;
-  if (hidden)
+  if (
+    sql
+      .exec("SELECT 1 FROM lineup_excluded WHERE person_id = ?", from)
+      .toArray().length
+  )
     sql.exec(
-      "INSERT OR IGNORE INTO lineup_excluded (person_id, at) VALUES (?, ?)",
+      "INSERT OR IGNORE INTO lineup_excluded (person_id, at, via) VALUES (?, ?, ?)",
       to,
       now,
+      from,
     );
   markPersonDirty(sql, from, now);
   markPersonDirty(sql, to, now);
+}
+
+/** An unlink: the survivor stops carrying an exclusion it took from the person split off, and both are recomputed. */
+export function onUnmerged(
+  sql: Sql,
+  survivor: string,
+  split: string,
+  now: number,
+) {
+  if (!present(sql)) return;
+  sql.exec(
+    "DELETE FROM lineup_excluded WHERE person_id = ? AND via = ?",
+    survivor,
+    split,
+  );
+  markPersonDirty(sql, survivor, now);
+  markPersonDirty(sql, split, now);
 }
 
 /** Deletion on request: the person's rows go, and from now on they count as having no usable stats. */
@@ -259,11 +290,18 @@ export function forget(sql: Sql, personId: string, now: number) {
     personId,
   );
   sql.exec(
-    "INSERT OR IGNORE INTO lineup_excluded (person_id, at) VALUES (?, ?)",
+    "INSERT INTO lineup_excluded (person_id, at, via) VALUES (?, ?, NULL) ON CONFLICT (person_id) DO UPDATE SET via = NULL",
     personId,
     now,
   );
-  for (const teamId of teams) markDirty(sql, teamId, now);
+  for (const teamId of teams) {
+    // The rows changed now, so the version moves now; the next tick bumps it again for the rebuilt rows.
+    sql.exec(
+      "UPDATE lineup_model SET version = version + 1, content_hash = '' WHERE team_id = ?",
+      teamId,
+    );
+    markDirty(sql, teamId, now);
+  }
 }
 
 /** A deleted team leaves nothing behind. */
@@ -290,30 +328,63 @@ const nightOf = (core: Core, date: string): Night => {
   return stored?.date === date ? stored : { date, after: "" };
 };
 
+/** A team that failed waits one minute, doubling up to an hour, and the others carry on. */
+function recordFailure(
+  sql: Sql,
+  teamId: string,
+  nowSec: number,
+  error: unknown,
+) {
+  const fails =
+    (sql
+      .exec<{ fails: number }>(
+        "SELECT fails FROM lineup_dirty WHERE team_id = ?",
+        teamId,
+      )
+      .toArray()[0]?.fails ?? 0) + 1;
+  sql.exec(
+    "INSERT INTO lineup_dirty (team_id, since, fails, retry_at) VALUES (?, ?, ?, ?) ON CONFLICT (team_id) DO UPDATE SET fails = excluded.fails, retry_at = excluded.retry_at",
+    teamId,
+    nowSec,
+    fails,
+    nowSec + Math.min(3600, 60 * 2 ** Math.min(fails - 1, 6)),
+  );
+  // The team and the kind of error, never its message: that may carry what the model holds.
+  console.error(
+    JSON.stringify({
+      event: "lineup_model_failed",
+      team: teamId,
+      error: error instanceof Error ? error.constructor.name : "unknown",
+    }),
+  );
+}
+
 /**
  * One tick of the model: the dirty teams first, then the nightly walk, five teams at most. Each team is one
- * transaction holding its rows, its dirty mark and the walk's place, so a failure leaves all three as they were.
- * A failure throws fixed text; nothing the model holds reaches a log.
+ * transaction holding its rows, its dirty mark and the walk's place, so a failure leaves the old rows as they were.
+ * A team that fails is put back with a wait of its own and the walk goes on without it.
  */
 export function refreshModels(core: Core, nowMs: number) {
   const sql = core.storage.sql;
   const nowSec = Math.floor(nowMs / 1000);
   let room = BATCH;
-  let failed = false;
+  const handled = new Set<string>();
   for (const { team_id: teamId } of sql
     .exec<{ team_id: string }>(
-      "SELECT team_id FROM lineup_dirty ORDER BY since, team_id LIMIT ?",
+      "SELECT team_id FROM lineup_dirty WHERE retry_at <= ? ORDER BY since, team_id LIMIT ?",
+      nowSec,
       room,
     )
     .toArray()) {
     room--;
+    handled.add(teamId);
     try {
       core.storage.transactionSync(() => {
         recompute(sql, teamId, nowSec);
         sql.exec("DELETE FROM lineup_dirty WHERE team_id = ?", teamId);
       });
-    } catch {
-      failed = true;
+    } catch (error) {
+      recordFailure(sql, teamId, nowSec, error);
     }
   }
   const local = Temporal.Instant.fromEpochMilliseconds(
@@ -332,21 +403,25 @@ export function refreshModels(core: Core, nowMs: number) {
       .toArray()
       .map((row) => row.team_id);
     for (const teamId of teams.slice(0, room)) {
+      // A team the dirty pass just did is not done twice.
+      if (handled.has(teamId)) {
+        core.storage.kv.put<Night>(NIGHT_KEY, { date, after: teamId });
+        continue;
+      }
       try {
         core.storage.transactionSync(() => {
           core.storage.kv.put<Night>(NIGHT_KEY, { date, after: teamId });
           recompute(sql, teamId, nowSec);
           sql.exec("DELETE FROM lineup_dirty WHERE team_id = ?", teamId);
         });
-      } catch {
-        failed = true;
-        break;
+      } catch (error) {
+        core.storage.kv.put<Night>(NIGHT_KEY, { date, after: teamId });
+        recordFailure(sql, teamId, nowSec, error);
       }
     }
-    if (!failed && teams.length <= room)
+    if (teams.length <= room)
       core.storage.kv.put<Night>(NIGHT_KEY, { date, after: null });
   }
-  if (failed) throw new Error(FAILED);
 }
 
 /**
@@ -355,8 +430,15 @@ export function refreshModels(core: Core, nowMs: number) {
  */
 export function modelWake(core: Core, nowMs: number): number[] {
   const sql = core.storage.sql;
-  if (sql.exec("SELECT 1 FROM lineup_dirty LIMIT 1").toArray().length)
-    return [nowMs];
+  const times: number[] = [];
+  // A team waiting out a failure is due when its wait ends, not before.
+  const dirty = sql
+    .exec<{ at: number | null }>("SELECT MIN(retry_at) AS at FROM lineup_dirty")
+    .toArray()[0]?.at;
+  if (dirty !== null && dirty !== undefined) {
+    if (dirty * 1000 <= nowMs) return [nowMs];
+    times.push(dirty * 1000);
+  }
   if (
     !sql
       .exec(
@@ -365,7 +447,7 @@ export function modelWake(core: Core, nowMs: number): number[] {
       )
       .toArray().length
   )
-    return [];
+    return times;
   const zone = zoneOf(core);
   const local =
     Temporal.Instant.fromEpochMilliseconds(nowMs).toZonedDateTimeISO(zone);
@@ -373,10 +455,11 @@ export function modelWake(core: Core, nowMs: number): number[] {
   const open = nightOf(core, today.toString()).after !== null;
   if (open && local.hour >= NIGHT_HOUR) return [nowMs];
   const day = open ? today : today.add({ days: 1 });
-  return [
+  times.push(
     day.toZonedDateTime({
       timeZone: zone,
       plainTime: Temporal.PlainTime.from({ hour: NIGHT_HOUR }),
     }).epochMilliseconds,
-  ];
+  );
+  return times;
 }

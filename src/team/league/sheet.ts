@@ -10,7 +10,7 @@ import { writeMark } from "../gameday";
 import { applyPenalties } from "../penalties";
 import { gameSeasonStarted } from "../posts";
 import { isOnTeam } from "../ranks";
-import { markDirty } from "../smartmatch/store";
+import { markDirty, markGameDirty } from "../smartmatch/store";
 import { teamZone } from "./active";
 import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
 import { leagueSource, reviveSheet, stageKey } from "./source";
@@ -936,5 +936,6 @@ export function chooseSheet(
     personId,
   );
   recountGame(sql, gameId, now);
+  markGameDirty(sql, gameId, now);
   return "here";
 }

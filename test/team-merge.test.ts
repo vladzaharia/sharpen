@@ -952,6 +952,8 @@ describe("every table that names a person", () => {
       "hidden model rows are rebuilt, as lineup_ratings",
     "lineup_excluded.person_id":
       "a forgotten person stays forgotten; the store excludes the survivor itself",
+    "lineup_excluded.via":
+      "the person an exclusion was inherited from; the store sets and clears it itself",
     "ca_thread_members.user_id": "Discord id",
     "dm_channels.user_id": "Discord id",
     "gameday_dms.user_id":

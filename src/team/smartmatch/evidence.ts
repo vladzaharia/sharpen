@@ -26,6 +26,8 @@ type GameRow = {
   starts_at: number;
 };
 type StatRow = {
+  game_id: string;
+  league_team_ref: string;
   player_ref: string;
   goalie: number;
   goals: number | null;
@@ -33,6 +35,7 @@ type StatRow = {
   pim: number | null;
 };
 type GoalRow = {
+  game_id: string;
   league_team_ref: string;
   scorer_ref: string | null;
   assist1_ref: string | null;
@@ -121,6 +124,63 @@ export function readEvidence(
     return oursByLeague.get(key) ?? null;
   };
 
+  // One read of each table for the whole team, grouped by game here: a recompute costs the same few queries
+  // however many games the team has played.
+  const FINAL =
+    "g.team_id = ? AND g.status IN ('final','forfeit') AND g.kind IN ('game','playoff')";
+  const byGame = <T extends { game_id: string }>(found: T[]) => {
+    const grouped = new Map<string, T[]>();
+    for (const row of found) {
+      const list = grouped.get(row.game_id);
+      if (list) list.push(row);
+      else grouped.set(row.game_id, [row]);
+    }
+    return grouped;
+  };
+  const statsOf = byGame(
+    sql
+      .exec<StatRow>(
+        `SELECT g.id AS game_id, s.league_team_ref, s.player_ref, s.goalie, s.goals, s.assists, s.pim
+         FROM games g JOIN game_player_stats s ON s.provider = g.provider AND s.league_ref = g.league_ref AND s.game_ref = g.game_ref
+         WHERE ${FINAL}
+           AND s.league_team_ref IN (SELECT l.league_team_ref FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.conflict IS NULL)
+         ORDER BY g.id, s.player_ref`,
+        teamId,
+      )
+      .toArray(),
+  );
+  const goalsOf = byGame(
+    sql
+      .exec<GoalRow>(
+        `SELECT g.id AS game_id, c.league_team_ref, c.scorer_ref, c.assist1_ref, c.assist2_ref, c.strength
+         FROM games g JOIN game_goals c ON c.provider = g.provider AND c.league_ref = g.league_ref AND c.game_ref = g.game_ref
+         WHERE ${FINAL}
+         ORDER BY g.id, c.seq`,
+        teamId,
+      )
+      .toArray(),
+  );
+  const statusOf = new Map<string, Map<string, string | null>>();
+  for (const row of sql
+    .exec<{ game_id: string; person_id: string; status: string | null }>(
+      `SELECT a.game_id, a.person_id, a.status FROM attendance a JOIN games g ON g.id = a.game_id WHERE ${FINAL}`,
+      teamId,
+    )
+    .toArray()) {
+    const marks = statusOf.get(row.game_id) ?? new Map();
+    marks.set(row.person_id, row.status);
+    statusOf.set(row.game_id, marks);
+  }
+  const publishedOf = new Map(
+    sql
+      .exec<{ game_id: string; published_slots: string | null }>(
+        `SELECT r.game_id, r.published_slots FROM rosters r JOIN games g ON g.id = r.game_id WHERE ${FINAL}`,
+        teamId,
+      )
+      .toArray()
+      .map((row) => [row.game_id, row.published_slots]),
+  );
+
   const rows: GameEvidence[] = [];
   const pairGames: PairGame[] = [];
   let latestDay: number | undefined;
@@ -129,44 +189,12 @@ export function readEvidence(
     latestDay = Math.max(latestDay ?? day, day);
     const ours = ourSide(game);
     const stats = ours
-      ? sql
-          .exec<StatRow>(
-            "SELECT player_ref, goalie, goals, assists, pim FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? AND league_team_ref = ? ORDER BY player_ref",
-            game.provider,
-            game.league_ref,
-            game.game_ref,
-            ours,
-          )
-          .toArray()
+      ? (statsOf.get(game.id) ?? []).filter((r) => r.league_team_ref === ours)
       : [];
-    const goalRows = ours
-      ? sql
-          .exec<GoalRow>(
-            "SELECT league_team_ref, scorer_ref, assist1_ref, assist2_ref, strength FROM game_goals WHERE provider = ? AND league_ref = ? AND game_ref = ? ORDER BY seq",
-            game.provider,
-            game.league_ref,
-            game.game_ref,
-          )
-          .toArray()
-      : [];
+    const goalRows = ours ? (goalsOf.get(game.id) ?? []) : [];
     const ourGoals = goalRows.filter((g) => g.league_team_ref === ours);
-    const status = new Map(
-      sql
-        .exec<{ person_id: string; status: string | null }>(
-          "SELECT person_id, status FROM attendance WHERE game_id = ?",
-          game.id,
-        )
-        .toArray()
-        .map((row) => [row.person_id, row.status]),
-    );
-    const seats = seatsOf(
-      sql
-        .exec<{ published_slots: string | null }>(
-          "SELECT published_slots FROM rosters WHERE game_id = ?",
-          game.id,
-        )
-        .toArray()[0]?.published_slots ?? null,
-    );
+    const status = statusOf.get(game.id) ?? new Map<string, string | null>();
+    const seats = seatsOf(publishedOf.get(game.id) ?? null);
     const personOf = (ref: string | null) =>
       ref && game.provider && game.league_ref
         ? links.get(`${game.provider}\u0000${game.league_ref}\u0000${ref}`)

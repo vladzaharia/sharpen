@@ -13,6 +13,7 @@ const CALLED_OFF = ["cancelled", "postponed"];
 import type { Rank } from "./ranks";
 import { readRoster, slotKind, stagedChanges } from "./roster";
 import { gameSettings } from "./settings";
+import { markGameDirty } from "./smartmatch/store";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -483,6 +484,7 @@ export function writeMark(
     now,
     deviceAt,
   );
+  markGameDirty(sql, game.id, now);
   // After Confirm Attendance a mark still applies, and is logged on the game.
   if (game.roll_call_confirmed_at !== null)
     sql.exec(

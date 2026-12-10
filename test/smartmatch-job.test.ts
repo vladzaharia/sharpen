@@ -1,10 +1,12 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { clear, confirm, markConflict } from "../src/core/links";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
+import { writeMark } from "../src/team/gameday";
+import { type GameRow, onChanged } from "../src/team/games";
 import type { LeagueSheetRecord } from "../src/team/league/provider";
-import { applySheet } from "../src/team/league/sheet";
+import { applySheet, chooseSheet } from "../src/team/league/sheet";
 import { DEFAULT_CHOICES, linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import {
@@ -14,9 +16,11 @@ import {
   modelVersion,
   modelWake,
   pairsFor,
+  recompute,
   refreshModels,
 } from "../src/team/smartmatch/store";
 import { turnTeamsOff, workshop } from "./helpers";
+import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -31,7 +35,6 @@ const NOON = Date.UTC(2030, 0, 15, 20);
 const EARLY = Date.UTC(2030, 0, 15, 11);
 const SEC = NOON / 1000;
 const NIGHT = "lineup-model:night";
-const FAILED = "lineup model refresh failed";
 const PEOPLE = ["a", "b", "c", "d"];
 
 type Sql = SqlStorage;
@@ -129,6 +132,11 @@ const dirtyOf = (sql: Sql) =>
   rowsOf(sql, "SELECT team_id FROM lineup_dirty ORDER BY team_id").map(
     (row) => row.team_id,
   );
+const waiting = (sql: Sql) =>
+  rowsOf(
+    sql,
+    "SELECT team_id, fails, retry_at FROM lineup_dirty WHERE fails > 0 ORDER BY team_id",
+  );
 const dump = (sql: Sql, teamId: string) => ({
   version: modelVersion(sql, teamId),
   ratings: rowsOf(
@@ -141,6 +149,41 @@ const dump = (sql: Sql, teamId: string) => ({
     "SELECT unit, person_id, partner_id, score, together FROM lineup_pairs WHERE team_id = ? ORDER BY unit, person_id, partner_id",
     teamId,
   ),
+});
+
+const sheetGame = (gameRef: string) => ({
+  id: gameRef,
+  team_id: gameRef.split("-")[0] ?? "",
+  provider: "p",
+  league_ref: "l",
+  season_ref: null,
+  game_ref: gameRef,
+  home: 1,
+  opponent_ref: null,
+  roll_call_confirmed_at: null,
+});
+/** A complete sheet naming our four players by their league refs. */
+const sheetOf = (
+  gameRef: string,
+  players: [string, number, number][],
+): LeagueSheetRecord => ({
+  gameRef,
+  sections: { goals: false, dressed: false, stats: true, penalties: false },
+  complete: true,
+  teams: [],
+  dressed: [],
+  players: players.map(([n, goals, assists]) => ({
+    side: "home" as const,
+    playerRef: `ref-${gameRef.split("-")[0]}-${n}`,
+    name: n,
+    number: "7",
+    goals,
+    assists,
+    pim: 0,
+  })),
+  goalies: [],
+  goals: [],
+  penalties: [],
 });
 
 describe("the refresh job", () => {
@@ -162,7 +205,8 @@ describe("the refresh job", () => {
     });
   });
 
-  it("keeps the old rows, the dirty mark and the cursor when a team throws", async () => {
+  it("keeps the old rows and the cursor when a team throws, and logs only its id and error class", async () => {
+    expectLogs("lineup_model_failed");
     await inServer((core, sql) => {
       season(sql, "t1");
       markDirty(sql, "t1", SEC);
@@ -177,21 +221,88 @@ describe("the refresh job", () => {
       sql.exec(
         "CREATE TRIGGER boom BEFORE UPDATE ON lineup_model BEGIN SELECT RAISE(ABORT, 'secret detail'); END",
       );
-      let message = "";
-      try {
-        refreshModels(core, NOON);
-      } catch (error) {
-        message = (error as Error).message;
-      }
-      // Fixed text: nothing of the cause or of the model reaches a log line.
-      expect(message).toBe(FAILED);
-      expect(dump(sql, "t1")).toEqual(before);
-      expect(dirtyOf(sql)).toEqual(["t1"]);
-      expect(core.storage.kv.get(NIGHT)).toEqual(cursor);
-      sql.exec("DROP TRIGGER boom");
+      // The step does not throw: the team waits and the walk goes on.
       refreshModels(core, NOON);
+      expect(dump(sql, "t1")).toEqual(before);
+      expect(waiting(sql)).toEqual([
+        { team_id: "t1", fails: 1, retry_at: SEC + 60 },
+      ]);
+      // The walk passed the team, whose own wait is what holds it back.
+      expect(core.storage.kv.get(NIGHT)).toEqual({
+        date: "2030-01-15",
+        after: null,
+      });
+      // Nothing of the cause or the model reaches a log line: the team and the kind of error only.
+      const lines = vi
+        .spyOn(console, "error")
+        .mock.calls.map((c) => String(c[0]))
+        .filter((line) => line.includes("lineup_model_failed"));
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0] ?? "")).toEqual({
+        event: "lineup_model_failed",
+        team: "t1",
+        error: expect.stringMatching(/^[A-Za-z]+$/),
+      });
+      expect(lines.join()).not.toContain("secret");
+      sql.exec("DROP TRIGGER boom");
+      // Still inside its wait: left alone. Past it: computed.
+      refreshModels(core, NOON + 30_000);
+      expect(modelVersion(sql, "t1")).toBe(1);
+      refreshModels(core, NOON + 61_000);
       expect(modelVersion(sql, "t1")).toBe(2);
       expect(dirtyOf(sql)).toEqual([]);
+    });
+  });
+
+  it("does not let a failing team stop the others, and backs it off", async () => {
+    expectLogs("lineup_model_failed");
+    await inServer((core, sql) => {
+      for (const id of ["t1", "t2", "t3"]) season(sql, id);
+      sql.exec(
+        "CREATE TRIGGER poison BEFORE INSERT ON lineup_model WHEN NEW.team_id = 't1' BEGIN SELECT RAISE(ABORT, 'secret detail'); END",
+      );
+      // The nightly walk meets the poisoned team first and goes on to the other two.
+      refreshModels(core, NOON);
+      expect([1, 2, 3].map((i) => modelVersion(sql, `t${i}`))).toEqual([
+        0, 1, 1,
+      ]);
+      expect(core.storage.kv.get(NIGHT)).toEqual({
+        date: "2030-01-15",
+        after: null,
+      });
+      expect(waiting(sql)).toEqual([
+        { team_id: "t1", fails: 1, retry_at: SEC + 60 },
+      ]);
+      // The wake is when its wait ends.
+      expect(modelWake(core, NOON)[0]).toBe((SEC + 60) * 1000);
+      // Each failure doubles the wait, up to an hour.
+      refreshModels(core, NOON + 61_000);
+      expect(waiting(sql)).toEqual([
+        { team_id: "t1", fails: 2, retry_at: SEC + 61 + 120 },
+      ]);
+      for (let i = 0; i < 10; i++)
+        refreshModels(core, NOON + (i + 1) * 4_000_000);
+      expect(waiting(sql)[0]?.fails).toBe(12);
+      const last = waiting(sql)[0];
+      expect(Number(last?.retry_at) - (SEC + 40_000)).toBe(3600);
+    });
+  });
+
+  it("does not fill the batch with failing teams", async () => {
+    expectLogs("lineup_model_failed");
+    await inServer((core, sql) => {
+      for (let i = 1; i <= 6; i++) season(sql, `t${i}`);
+      sql.exec(
+        "CREATE TRIGGER poison BEFORE INSERT ON lineup_model WHEN NEW.team_id != 't6' BEGIN SELECT RAISE(ABORT, 'x'); END",
+      );
+      for (let i = 1; i <= 5; i++) markDirty(sql, `t${i}`, SEC);
+      markDirty(sql, "t6", SEC + 1);
+      refreshModels(core, NOON);
+      expect(modelVersion(sql, "t6")).toBe(0);
+      expect(waiting(sql).map((row) => row.fails)).toEqual([1, 1, 1, 1, 1]);
+      // The five wait; the next tick reaches the sixth.
+      refreshModels(core, NOON);
+      expect(modelVersion(sql, "t6")).toBe(1);
     });
   });
 
@@ -201,14 +312,28 @@ describe("the refresh job", () => {
       markDirty(sql, "t1", SEC);
       refreshModels(core, NOON);
       expect(modelVersion(sql, "t1")).toBe(1);
-      sql.exec(
-        "UPDATE game_player_stats SET goals = 4, assists = 3 WHERE game_ref = 't1-g1' AND player_ref = 'ref-t1-b'",
-      );
-      markDirty(sql, "t1", SEC);
+      expect(dirtyOf(sql)).toEqual([]);
+      // The league corrects a line after the game and the sheet is applied again.
+      const correct = () =>
+        applySheet(
+          core,
+          sheetGame("t1-g1"),
+          sheetOf("t1-g1", [
+            ["a", 2, 1],
+            ["b", 4, 3],
+            ["c", 0, 0],
+            ["d", 0, 1],
+          ]),
+          "league",
+          SEC,
+        );
+      correct();
+      expect(dirtyOf(sql)).toEqual(["t1"]);
       refreshModels(core, NOON);
       expect(modelVersion(sql, "t1")).toBe(2);
-      // The same correction arriving again, and the nightly walk, change nothing.
-      markDirty(sql, "t1", SEC);
+      // The same sheet arriving again, and the nightly walk, change nothing.
+      correct();
+      expect(dirtyOf(sql)).toEqual(["t1"]);
       refreshModels(core, NOON);
       core.storage.kv.delete(NIGHT);
       refreshModels(core, NOON);
@@ -351,7 +476,10 @@ describe("what a person, a link or a team does to the model", () => {
       refreshModels(core, NOON);
       expect(levelsFor(sql, "t1")["t1-a"]).toBeDefined();
 
+      const beforeForget = modelVersion(sql, "t1");
       forget(sql, "t1-a", SEC);
+      // The rows changed, so the version did too, before the next tick.
+      expect(modelVersion(sql, "t1")).toBe(beforeForget + 1);
       expect(levelsFor(sql, "t1")["t1-a"]).toBeUndefined();
       expect(
         Object.keys(pairsFor(sql, "t1")).some((key) => key.includes("t1-a")),
@@ -425,6 +553,72 @@ describe("what a person, a link or a team does to the model", () => {
     });
   });
 
+  it("gives the survivor back what a merge made them inherit", async () => {
+    await inServer((core, sql) => {
+      season(sql, "t1");
+      for (const [id, discord] of [
+        ["acc", "100000000000000702"],
+        ["acc2", "100000000000000703"],
+      ] as const) {
+        sql.exec(
+          "INSERT INTO people (id, name, number) VALUES (?, ?, '')",
+          id,
+          id,
+        );
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, '[]')",
+          discord,
+          id,
+        );
+      }
+      markDirty(sql, "t1", SEC);
+      refreshModels(core, NOON);
+      forget(sql, "acc", SEC);
+      // The survivor takes the exclusion and remembers whose it was.
+      linkAccount(
+        sql,
+        "100000000000000702",
+        "t1-b",
+        DEFAULT_CHOICES,
+        "mgr",
+        SEC,
+      );
+      const excluded = () =>
+        rowsOf(
+          sql,
+          "SELECT person_id, via FROM lineup_excluded ORDER BY person_id",
+        );
+      expect(excluded()).toEqual([
+        { person_id: "acc", via: null },
+        { person_id: "t1-b", via: "acc" },
+      ]);
+      refreshModels(core, NOON);
+      expect(levelsFor(sql, "t1")["t1-b"]).toBeUndefined();
+      // Unlinking gives it back: the person split off stays forgotten, the survivor is rated again.
+      unlinkAccount(sql, "100000000000000702", "mgr", SEC);
+      expect(excluded()).toEqual([{ person_id: "acc", via: null }]);
+      refreshModels(core, NOON);
+      expect(levelsFor(sql, "t1")["t1-b"]).toBeDefined();
+      // A survivor forgotten in their own right stays forgotten.
+      forget(sql, "t1-c", SEC);
+      forget(sql, "acc2", SEC);
+      linkAccount(
+        sql,
+        "100000000000000703",
+        "t1-c",
+        DEFAULT_CHOICES,
+        "mgr",
+        SEC,
+      );
+      unlinkAccount(sql, "100000000000000703", "mgr", SEC);
+      expect(excluded().map((row) => row.person_id)).toEqual([
+        "acc",
+        "acc2",
+        "t1-c",
+      ]);
+    });
+  });
+
   it("marks the teams of a player whose league link changes", async () => {
     await inServer((core, sql) => {
       season(sql, "t1");
@@ -478,13 +672,203 @@ describe("what a person, a link or a team does to the model", () => {
       for (const [table, columns] of [
         ["lineup_ratings", ["person_id"]],
         ["lineup_pairs", ["person_id", "partner_id"]],
-        ["lineup_excluded", ["person_id"]],
+        ["lineup_excluded", ["person_id", "via"]],
       ] as const) {
         const keys = rowsOf(sql, `PRAGMA foreign_key_list(${table})`).filter(
           (row) => row.table === "people",
         );
         expect(keys.map((row) => row.from).sort()).toEqual([...columns].sort());
       }
+    });
+  });
+});
+
+describe("the evidence and the walk", () => {
+  it("reads the same few queries however many games a team has played", async () => {
+    await inServer((_, sql) => {
+      const reads = (teamId: string) => {
+        let count = 0;
+        const counted = {
+          exec: (query: string, ...values: SqlStorageValue[]) => {
+            count++;
+            return sql.exec(query, ...values);
+          },
+        } as unknown as Sql;
+        recompute(counted, teamId, SEC);
+        return count;
+      };
+      season(sql, "t1");
+      recompute(sql, "t1", SEC);
+      // An unchanged recompute writes nothing, so every query it makes is a read.
+      const few = reads("t1");
+      for (let i = 3; i <= 40; i++)
+        played(sql, "t1", `t1-g${i}`, i, lines(i % 2 ? FIRST : SECOND));
+      recompute(sql, "t1", SEC);
+      const many = reads("t1");
+      // Before batching: 15 queries for 2 games and 167 for 40 (4 per game plus a fixed part). Now: 11 for both.
+      expect(few).toBe(many);
+      expect(many).toBe(11);
+    });
+  });
+
+  it("marks the team when a game turns final, changes its result or is called off", async () => {
+    await inServer((core, sql) => {
+      season(sql, "t1");
+      sql.exec("UPDATE games SET status = 'scheduled' WHERE id = 't1-g2'");
+      markDirty(sql, "t1", SEC);
+      refreshModels(core, NOON);
+      const game = () =>
+        rowsOf(sql, "SELECT * FROM games WHERE id = 't1-g2'")[0] as GameRow;
+      // Nothing about a game still to come matters to the model.
+      const scheduled = game();
+      sql.exec("UPDATE games SET opponent = 'Bears' WHERE id = 't1-g2'");
+      onChanged(sql, "t1-g2", scheduled, SEC);
+      expect(dirtyOf(sql)).toEqual([]);
+      // It turns final.
+      sql.exec("UPDATE games SET status = 'final' WHERE id = 't1-g2'");
+      onChanged(sql, "t1-g2", scheduled, SEC);
+      expect(dirtyOf(sql)).toEqual(["t1"]);
+      refreshModels(core, NOON);
+      // Its result is corrected.
+      const final = game();
+      sql.exec(
+        "UPDATE games SET goals_for = 4, goals_against = 1, result = 'W' WHERE id = 't1-g2'",
+      );
+      onChanged(sql, "t1-g2", final, SEC);
+      expect(dirtyOf(sql)).toEqual(["t1"]);
+      refreshModels(core, NOON);
+      // The same row again changes nothing.
+      onChanged(sql, "t1-g2", game(), SEC);
+      expect(dirtyOf(sql)).toEqual([]);
+      // It is called off after being final.
+      const before = game();
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 't1-g2'");
+      onChanged(sql, "t1-g2", before, SEC);
+      expect(dirtyOf(sql)).toEqual(["t1"]);
+    });
+  });
+
+  it("marks the team when attendance changes after the game is final", async () => {
+    await inServer((core, sql) => {
+      season(sql, "t1");
+      played(sql, "t1", "t1-g3", -2, {});
+      sql.exec("UPDATE games SET status = 'scheduled' WHERE id = 't1-g3'");
+      markDirty(sql, "t1", SEC);
+      refreshModels(core, NOON);
+      const mark = (gameId: string) =>
+        writeMark(
+          sql,
+          { id: gameId, roll_call_confirmed_at: null },
+          "t1-c",
+          "no_show",
+          "roll-call",
+          "mgr",
+          SEC,
+          null,
+        );
+      // A game still to be played is not evidence yet.
+      mark("t1-g3");
+      expect(dirtyOf(sql)).toEqual([]);
+      mark("t1-g1");
+      expect(dirtyOf(sql)).toEqual(["t1"]);
+      refreshModels(core, NOON);
+      // A disagreement settled for the sheet turns a mark into here.
+      sql.exec(
+        "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at, disagreement) VALUES ('t1-g2', 't1-d', 'excused', 'roll-call', 'mgr', 0, 'sheet-played')",
+      );
+      expect(
+        chooseSheet(sql, "t1-g2", "t1-d:sheet-played", "use-sheet", "mgr", SEC),
+      ).toBe("here");
+      expect(dirtyOf(sql)).toEqual(["t1"]);
+    });
+  });
+
+  it("keeps a player on two teams apart", async () => {
+    await inServer((core, sql) => {
+      season(sql, "t1");
+      season(sql, "t2");
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t2', 't1-a', 't', 0)",
+      );
+      played(sql, "t2", "t2-g3", 3, {});
+      sql.exec(
+        "INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, sheet_number, goalie, goals, assists, pim, source, sheet_hash, fetched_at) VALUES ('p', 'l', 't2-g3', 'ref-t1-a', 'mine-t2', 'a', '7', 0, 6, 6, 0, 'league', 'h', 0)",
+      );
+      markDirty(sql, "t1", SEC);
+      markDirty(sql, "t2", SEC);
+      refreshModels(core, NOON);
+      const mine = dump(sql, "t1");
+      expect(levelsFor(sql, "t1")["t1-a"]).toBeDefined();
+      expect(levelsFor(sql, "t2")["t1-a"]).toBeDefined();
+      // Each team's rating comes from that team's own games.
+      const mu = (teamId: string) =>
+        rowsOf(
+          sql,
+          "SELECT mu FROM lineup_ratings WHERE team_id = ? AND person_id = 't1-a'",
+          teamId,
+        ).map((row) => row.mu);
+      expect(mu("t1")).not.toEqual(mu("t2"));
+      // More games for the other team leave this team's model as it was.
+      played(sql, "t2", "t2-g4", 2, lines(SECOND));
+      markDirty(sql, "t2", SEC);
+      refreshModels(core, NOON);
+      expect(dump(sql, "t1")).toEqual(mine);
+      // Forgetting the person reaches both teams.
+      forget(sql, "t1-a", SEC);
+      expect(dirtyOf(sql)).toEqual(["t1", "t2"]);
+      refreshModels(core, NOON);
+      expect(levelsFor(sql, "t1")["t1-a"]).toBeUndefined();
+      expect(levelsFor(sql, "t2")["t1-a"]).toBeUndefined();
+    });
+  });
+
+  it("carries on the nightly walk after a restart", async () => {
+    await inServer((core, sql) => {
+      for (let i = 1; i <= 7; i++) season(sql, `t${i}`);
+      refreshModels(core, NOON);
+      expect(core.storage.kv.get(NIGHT)).toEqual({
+        date: "2030-01-15",
+        after: "t5",
+      });
+      // Changes the walk has already passed are not looked at again today.
+      sql.exec(
+        "UPDATE game_player_stats SET goals = 9 WHERE league_team_ref = 'mine-t1'",
+      );
+    });
+    // A fresh object over the same storage: only what the walk stored survives.
+    await inServer((core, sql) => {
+      refreshModels(core, NOON);
+      expect(core.storage.kv.get(NIGHT)).toEqual({
+        date: "2030-01-15",
+        after: null,
+      });
+      expect(
+        [1, 2, 3, 4, 5, 6, 7].map((i) => modelVersion(sql, `t${i}`)),
+      ).toEqual([1, 1, 1, 1, 1, 1, 1]);
+      // Tomorrow's walk starts again and finds the change.
+      refreshModels(core, NOON + DAY * 1000);
+      expect(modelVersion(sql, "t1")).toBe(2);
+    });
+  });
+
+  it("recomputes a team once in a tick", async () => {
+    await inServer((_, sql) => {
+      for (const id of ["t1", "t2", "t3"]) season(sql, id);
+      markDirty(sql, "t2", SEC);
+      let recomputed = 0;
+      const counted = {
+        sql: {
+          exec: (query: string, ...values: SqlStorageValue[]) => {
+            if (query.includes("FROM lineup_excluded")) recomputed++;
+            return sql.exec(query, ...values);
+          },
+        },
+        kv: { get: () => undefined, put: () => {} },
+        transactionSync: <T>(run: () => T) => run(),
+      };
+      refreshModels({ storage: counted } as unknown as Core, NOON);
+      // The dirty pass did t2; the walk covers the other two and skips it.
+      expect(recomputed).toBe(3);
     });
   });
 });

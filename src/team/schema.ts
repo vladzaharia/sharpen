@@ -1269,7 +1269,9 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       sql.exec(`
         CREATE TABLE IF NOT EXISTS lineup_ratings (
           team_id TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES people(id),
-          role TEXT NOT NULL CHECK (role IN ('F','D')), mu REAL NOT NULL, n_eff REAL NOT NULL,
+          role TEXT NOT NULL CHECK (role IN ('F','D')),
+          -- mu relative to the team's baseline for the role, not the absolute mu
+          mu REAL NOT NULL, n_eff REAL NOT NULL,
           PRIMARY KEY (team_id, person_id, role)
         );
         CREATE TABLE IF NOT EXISTS lineup_pairs (
@@ -1281,9 +1283,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         CREATE TABLE IF NOT EXISTS lineup_model (
           team_id TEXT PRIMARY KEY, version INTEGER NOT NULL, content_hash TEXT NOT NULL, computed_at INTEGER NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS lineup_dirty (team_id TEXT PRIMARY KEY, since INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS lineup_dirty (
+          team_id TEXT PRIMARY KEY, since INTEGER NOT NULL,
+          fails INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0
+        );
         CREATE TABLE IF NOT EXISTS lineup_excluded (
-          person_id TEXT PRIMARY KEY REFERENCES people(id), at INTEGER NOT NULL
+          person_id TEXT PRIMARY KEY REFERENCES people(id), at INTEGER NOT NULL,
+          via TEXT REFERENCES people(id)
         );
       `);
     },

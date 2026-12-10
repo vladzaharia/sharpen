@@ -329,8 +329,10 @@ describe("migrations", () => {
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const names = () => applied(state.storage, "team").map((r) => r.name);
       const listed = TEAM_SCHEMA_MIGRATIONS.map((m) => m.name);
-      // The lineup model's two migrations follow them.
-      expect(listed.slice(-7, -2)).toEqual(added);
+      // They are listed together and in order; later migrations may follow.
+      const start = listed.indexOf(added[0] ?? "");
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(listed.slice(start, start + added.length)).toEqual(added);
       // Take the snapshot back to team-0026.
       for (const table of [
         "team_duties",

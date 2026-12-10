@@ -6,7 +6,7 @@ import { moveGamedayPerson } from "./gameday";
 import type { Who } from "./games";
 import { mergeEvents, unmergeEvents } from "./penalties";
 import { sourcePrecedence } from "./positions";
-import { markPersonDirty, onMerged } from "./smartmatch/store";
+import { onMerged, onUnmerged } from "./smartmatch/store";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Row = Record<string, SqlStorageValue>;
@@ -806,8 +806,7 @@ export function unlinkAccount(
     to,
   );
   repointProfile(sql, discordId, from);
-  markPersonDirty(sql, from, now);
-  markPersonDirty(sql, to, now);
+  onUnmerged(sql, to, from, now);
   recountMoved(sql, from, to, now, set);
   sql.exec(
     "UPDATE player_merges SET undone_at = ? WHERE id = ?",
