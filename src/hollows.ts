@@ -1,4 +1,5 @@
 import images from "./hollow-images.json" with { type: "json" };
+import { ringStatus } from "./ring-status";
 
 // Sparx US product variants verified 2026-12-07:
 // https://sparxhockey.com/products/1-2-radius-ring
@@ -105,7 +106,14 @@ export const COMMON_HOLLOWS = [
 ];
 export const RING_CYCLE_CAPACITY = 320;
 export function bookable(hollow: HollowStock): boolean {
-  return Boolean(hollow.enabled) && hollow.cycles_used < hollow.cycle_capacity;
+  return (
+    Boolean(hollow.enabled) &&
+    ringStatus(
+      hollow.cycle_capacity - hollow.cycles_used,
+      hollow.cycle_capacity,
+      0,
+    ) !== "empty"
+  );
 }
 export function commonHollowIds(stock: HollowStock[]): string[] {
   const available = new Set(stock.filter(bookable).map((hollow) => hollow.id));

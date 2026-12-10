@@ -52,6 +52,7 @@ import {
   type ModalComponent,
   noMentions,
 } from "./protocol";
+import { ringPercent, ringStatus } from "./ring-status";
 import { sessionLifecycle } from "./session-state";
 import type { Settings } from "./settings";
 import { zoneName } from "./zones";
@@ -223,10 +224,7 @@ export function ringMessage(
   lowRingPercent: number,
 ): Message {
   const remaining = Math.max(0, ring.cycle_capacity - ring.cycles_used);
-  const percent = Math.max(
-    0,
-    Math.min(100, Math.round((remaining / ring.cycle_capacity) * 100)),
-  );
+  const percent = ringPercent(remaining, ring.cycle_capacity);
   const selector = new StringSelectMenuBuilder()
     .setCustomId("hollows:ring")
     .setPlaceholder("Choose a ring")
@@ -242,16 +240,17 @@ export function ringMessage(
       })),
     );
   // Ring life carries its status: empty, low, or nothing when healthy.
+  const status = ringStatus(remaining, ring.cycle_capacity, lowRingPercent);
   const life =
-    remaining === 0
+    status === "empty"
       ? `${textEmoji("warning")} `
-      : percent <= lowRingPercent
+      : status === "low"
         ? `${textEmoji("ring_low")} `
         : "";
   return richMessage(
     `${hollowSize(ring.id)} ring`,
     [
-      `${life}Ring life **${percent}%**${remaining === 0 ? " · empty" : percent <= lowRingPercent ? " · low" : ""}`,
+      `${life}Ring life **${percent}%**${status ? ` · ${status}` : ""}`,
       `${textEmoji("cycles")} ${remaining} of ${ring.cycle_capacity} ${CYCLES_LEFT.toLowerCase()} · about ${pairs(Math.floor(remaining / (cycles * 2)))}`,
       `Ring ${ring.generation} · ${pairs(ring.ring_uses)} on this ring · ${ring.uses} in all`,
       ...(bookable(ring)

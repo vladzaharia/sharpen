@@ -16,6 +16,7 @@ import { runMutation } from "../src/core/ledger";
 import type { Core } from "../src/core/module";
 import { deleteGame } from "../src/team/games";
 import { uploadFile } from "../src/team/league/jobs";
+import { uploadForTeam } from "../src/team/league/upload-team";
 import { teamModule } from "../src/team/module";
 import { noticeReady } from "../src/team/nudges";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
@@ -320,6 +321,32 @@ describe("an upload for a team with no league link", () => {
       await upload("schedule", `${SCHEDULE}2030-01-09,7:00 PM,r,Wolves,yes\n`),
     ).toEqual({ error: "Teams are off." });
     expect(await rows("SELECT id FROM games")).toEqual([]);
+  });
+
+  it("refuses inside uploadForTeam too when Teams are off", async () => {
+    const message = await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("modules", {
+        team: { on: false, at: 0, by: "test" },
+      });
+      try {
+        uploadForTeam(
+          { storage: state.storage } as unknown as Core,
+          "t1",
+          "Ice Owls",
+          "schedule",
+          {
+            coverage: { complete: true, confirmed: true },
+            warnings: [],
+            games: [],
+          } as never,
+          Math.floor(NOW / 1000),
+        );
+        return "";
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    });
+    expect(message).toBe("Teams are off.");
   });
 
   it("posts nothing at upload: 30 games wait for the planner like 30 games added by hand", async () => {

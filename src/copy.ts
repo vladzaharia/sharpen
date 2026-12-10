@@ -93,7 +93,7 @@ export const FIELD_LABELS = {
   everyoneCanSchedule: "Every member can create sessions",
   announcementDaysBefore: "Post",
   cyclesPerBlade: "Passes",
-  lowRingPercent: "Low ring threshold",
+  lowRingPercent: "Low at or below",
   fetchScope: "League",
   autoRollover: "Start next season automatically",
   messages: "Messages",
@@ -835,3 +835,28 @@ export const askedOf = (
 /** "Find goalie", "Find center", "Find skater": the seat a sub is wanted for. */
 export const findWho = (kind: "skater" | "goalie", position: string | null) =>
   `Find ${subNoun(kind, position)[0]}`;
+
+/** Game Day alerts: a failed post and a difference from the league. */
+export const POST_RETRY = "Retry";
+export const POST_RETRYING = "Retrying";
+/** What the Game Day screen says of a failed post, beside its Retry button; Discord's own posts say Repost. */
+export const POST_FAILED_FACT = "Discord kept failing";
+export const POST_NOT_SENT_FACT = "Couldn’t post";
+export const POST_RETRIED = "Post sent again.";
+export const LEAGUE_DECIDED = "Decided.";
+/** A queued answer while there is no connection; the dock says the same: not saved. */
+export const ALERT_NOT_SAVED = "Not saved";
+export const LEAGUE_DECIDING = "Deciding";
+export const ALERTS_TITLE = "Alerts";
+/** The top-bar count of alerts that need a Captain. */
+export const alertsLabel = (count: number) =>
+  `${count} ${count === 1 ? "alert" : "alerts"}`;
+/** The line under a league change: its value and ours. */
+export const leagueChangeNote = (league: string | null, ours: string | null) =>
+  league && ours ? `League ${league} · Ours ${ours}` : null;
+/** The title of a league change, by what differs. */
+export const leagueChangeTitle = (what: string) =>
+  `League ${what.toLowerCase()} differs`;
+
+export const appMoved = (app: string, host: string) =>
+  `${app} has moved. Add ${host} to your home screen.`;
