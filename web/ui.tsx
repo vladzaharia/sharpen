@@ -1016,7 +1016,12 @@ export function AccessCard({
   return (
     <main id="main" className="entry">
       <section className="panel entry-card">
-        <img src="/icon.svg" width="46" height="46" alt="Sharpen" />
+        <img
+          src="/brand/four-reverse.svg"
+          width="46"
+          height="46"
+          alt="Sharpen"
+        />
         <h1>{title}</h1>
         <div className="access-actions">
           {children}
