@@ -17,6 +17,8 @@
     "../test/gameday-queue.test.ts",
     "../test/gameday-lineup-client.test.ts",
     "../test/gameday-device.test.ts",
+    "../test/gameday-steps.test.ts",
+    "../test/gameday-dock.test.ts",
     "../test/settings-fields.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],

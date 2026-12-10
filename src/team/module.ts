@@ -1,4 +1,5 @@
 import { runModuleStep } from "../core/delivery";
+import { onLinkChanged } from "../core/links";
 import type { Module } from "../core/module";
 import {
   ALERT_POSTS,
@@ -24,6 +25,7 @@ import {
 } from "./nudges";
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
+import "./merge-owners";
 import { matchTick } from "./players-discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
@@ -32,12 +34,24 @@ import { markTimeChanged } from "./roster";
 import { seedRules } from "./rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "./schema";
 import { seasonTick } from "./season";
+import {
+  markDirty,
+  markPersonDirty,
+  modelWake,
+  refreshModels,
+} from "./smartmatch/store";
 
 /** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
 onGameChanged(({ sql, gameId, now, kind }) => {
   if (kind === "restored") return;
   withdrawGameOffers(sql, gameId, now);
   if (kind === "moved") markTimeChanged(sql, gameId);
+});
+
+/** A league link changed: the lineup model reads it on its next tick. */
+onLinkChanged(({ sql, kind, subjectId, now }) => {
+  if (kind === "player-league") markPersonDirty(sql, subjectId, now);
+  else markDirty(sql, subjectId, now);
 });
 
 /** Teams. On by default; a manager turns it off in Settings (settings design 2.2). */
@@ -66,6 +80,7 @@ export const teamModule: Module = {
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
+      () => modelWake(core, Date.now()),
     ]) {
       try {
         times.push(...source());
@@ -104,6 +119,9 @@ export const teamModule: Module = {
       runLeagueJobs(core),
     );
     await resultStep(core);
+    await runModuleStep(core.storage, "team", "tick:lineup-model", async () => {
+      refreshModels(core, Date.now());
+    });
     await runModuleStep(core.storage, "team", "tick:match", async () => {
       matchTick(core);
     });

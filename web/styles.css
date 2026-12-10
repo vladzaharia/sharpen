@@ -3247,9 +3247,58 @@
     max-inline-size: 100%;
     min-inline-size: 0;
   }
-  .person-name > span:last-child {
+  .person-name > .avatar,
+  .person-name > .jersey-disc {
+    flex: none;
+  }
+  .person-name__text {
+    flex: 0 1 auto;
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .person-name__note {
+    flex: none;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  @media (max-width: 600px) {
+    .page-heading:has(.event-actions) {
+      row-gap: var(--space-sm);
+    }
+    .page-heading:has(.event-actions) > h1 {
+      flex: 1 1 100%;
+    }
+    .page-heading:has(.event-actions) > .actions {
+      flex: 1 1 100%;
+    }
+  }
+  @container (max-width: 34rem) {
+    .reservation-rows .reservation-row {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
+      row-gap: 0;
+      padding-block: 0.5rem;
+    }
+    .reservation-rows .reservation-row > .slot-number {
+      grid-column: 1;
+      grid-row: 1 / span 2;
+    }
+    .reservation-rows .reservation-row > .reservation-row-label {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .reservation-rows .reservation-row > :nth-child(3) {
+      grid-column: 2;
+      grid-row: 2;
+      justify-self: start;
+    }
+    .reservation-rows .reservation-row > :nth-child(4) {
+      grid-column: 3;
+      grid-row: 1 / span 2;
+      align-self: center;
+    }
   }
   .reservation-rows .reservation-row {
     min-block-size: 3.25rem;
@@ -3923,437 +3972,6 @@
     transform: rotate(225deg);
   }
 }
-
-/* game day */
-@layer features {
-  .game-page {
-    padding-block-end: calc(var(--dock-space, 9rem) + 1rem);
-  }
-  .game-body {
-    inline-size: min(39rem, 100%);
-    display: grid;
-    gap: var(--space);
-    align-content: start;
-    min-inline-size: 0;
-    padding-block-start: var(--space-sm);
-  }
-  .game-panel {
-    display: grid;
-    gap: var(--space);
-    min-inline-size: 0;
-  }
-  .game-header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .game-header .game-logos {
-    display: flex;
-    flex: none;
-  }
-  .game-header .game-logos > .team-logo {
-    inline-size: 2.25rem;
-    block-size: 2.25rem;
-  }
-  .game-header .game-logos > .team-logo + .team-logo {
-    margin-inline-start: -0.5rem;
-    outline: 2px solid var(--background);
-  }
-  .game-header .game-title {
-    display: grid;
-    min-inline-size: 0;
-  }
-  .game-header h2 {
-    font-size: var(--text-lg);
-  }
-  .game-header p,
-  .game-line {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .work-option-label {
-    display: grid;
-    min-inline-size: 0;
-  }
-  .work-option-label small {
-    color: var(--muted);
-  }
-  .filter-chips {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-inline-size: 0;
-  }
-  .filter-chips .segmented {
-    display: flex;
-    gap: var(--space-sm);
-  }
-  .filter-chips .segmented > .button {
-    flex: 1 1 0;
-    flex-direction: column;
-    gap: 0;
-    min-inline-size: 0;
-    block-size: auto;
-    padding-block: 0.2rem;
-    padding-inline: 0.3rem;
-    line-height: 1.2;
-    white-space: normal;
-    text-align: center;
-  }
-  .filter-chips .segmented > .button > b {
-    font-variant-numeric: tabular-nums;
-  }
-  .player-panel {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-    overflow: clip;
-  }
-  .player-section + .player-section {
-    border-block-start: 1px solid var(--line);
-  }
-  .player-group {
-    display: block;
-    margin: 0;
-    padding: 0.35rem 0.85rem;
-    background: var(--raised);
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
-  summary.player-group {
-    cursor: pointer;
-    min-block-size: var(--control-height);
-    align-content: center;
-  }
-  .player-rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .player-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    padding-inline-end: 0.35rem;
-    min-inline-size: 0;
-  }
-  .player-row + .player-row {
-    border-block-start: 1px solid var(--line);
-  }
-  .player-row-label {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 0.7rem;
-    min-block-size: 3.5rem;
-    min-inline-size: 0;
-    padding: 0.4rem 0.35rem 0.4rem 0.85rem;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-  .player-row-label .jersey-number {
-    flex: none;
-    min-inline-size: 2.6rem;
-    justify-content: center;
-  }
-  .player-name {
-    display: grid;
-    flex: 1;
-    min-inline-size: 0;
-  }
-  .player-name small {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .player-row--running .player-name small {
-    color: var(--warning);
-  }
-  .player-row.is-exception .player-name small {
-    color: var(--warning);
-  }
-  /* The mark: filled when saved, an outline with a dashed edge while it is not. */
-  .roll-mark {
-    flex: none;
-    display: inline-grid;
-    place-items: center;
-    inline-size: 2.15rem;
-    block-size: 2.15rem;
-    border: 2px solid var(--line-strong);
-    border-radius: 50%;
-    color: var(--muted);
-  }
-  .player-row--here .roll-mark {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--background);
-  }
-  .player-row--late .roll-mark {
-    border-color: var(--warning);
-    background: var(--warning);
-    color: var(--background);
-  }
-  .player-row--none .roll-mark,
-  .player-row--running .roll-mark {
-    border-color: transparent;
-  }
-  .player-row--no_show .roll-mark,
-  .player-row--excused .roll-mark {
-    border-color: var(--muted);
-    color: var(--ink);
-  }
-  .player-row.is-queued .roll-mark {
-    border-style: dashed;
-    background: transparent;
-  }
-  .player-row--here.is-queued .roll-mark {
-    color: var(--accent);
-  }
-  .player-row--late.is-queued .roll-mark {
-    color: var(--warning);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .player-row.is-sending .roll-mark {
-      animation: roll-sending 1s ease-in-out infinite alternate;
-    }
-  }
-  @keyframes roll-sending {
-    to {
-      opacity: 0.45;
-    }
-  }
-  .player-row.is-exception .roll-mark {
-    border-style: dotted;
-    border-color: var(--warning);
-    background: transparent;
-    color: var(--warning);
-  }
-  .game-tabs {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    border-block-end: 1px solid var(--line);
-  }
-  .game-tabs [role="tab"] {
-    min-block-size: 2.75rem;
-    border: 0;
-    border-block-end: 3px solid transparent;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-weight: var(--weight-strong);
-    cursor: pointer;
-  }
-  .game-tabs [role="tab"][aria-selected="true"] {
-    border-block-end-color: var(--accent);
-    color: var(--ink);
-  }
-  /* An alert in the page, with its one fix and Dismiss. */
-  .alert-banner {
-    padding-block: 0.4rem;
-    padding-inline-end: 0.4rem;
-  }
-  /* A dealt-with banner keeps its fix buttons, hidden, so the list never jumps. */
-  .alert-banner.is-dealt .alert-actions > :not(.button--quiet) {
-    visibility: hidden;
-  }
-  .alert-banner.is-dealt {
-    color: var(--muted);
-    background: var(--raised);
-    border-inline-start-color: var(--line-strong);
-  }
-  .alert-text {
-    flex: 1 1 10rem;
-    display: grid;
-    min-inline-size: 0;
-    font-weight: var(--weight-strong);
-  }
-  .alert-claim {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: normal;
-  }
-  .alert-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-  .alert-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: var(--space-sm);
-  }
-  .filter-chips .button.is-warning b {
-    color: var(--warning);
-  }
-  .jersey-number-gap {
-    flex: none;
-    inline-size: 2.6rem;
-  }
-  .dock-line {
-    flex: 1 1 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
-  .scanner-status--warning {
-    color: var(--warning);
-  }
-  .more-actions {
-    display: grid;
-    gap: var(--space-sm);
-  }
-  .work-choice--list {
-    flex-direction: column;
-  }
-  /* A pick list in a sheet: plain rows with dividers, the choice shown by its radio. */
-  .pick-list {
-    gap: 0;
-  }
-  .pick-list .work-option {
-    background: none;
-    border: 0;
-    border-radius: 0;
-    padding-inline: 0;
-  }
-  .pick-list .work-option + .work-option {
-    border-block-start: 1px solid var(--line);
-  }
-  .conflict-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-  }
-  .conflict-list li {
-    display: grid;
-    gap: 0.25rem;
-    padding-block: var(--space-sm);
-  }
-  .conflict-list li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .conflict-list p {
-    margin: 0;
-    color: var(--muted);
-  }
-  /* Games a Captain called off: plain rows with dividers under the pick list. */
-  .called-off-section {
-    margin-block-start: var(--space-md);
-  }
-  .called-off-section .player-group {
-    padding-inline: 0;
-    background: none;
-  }
-  .called-off {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .called-off-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: 3.5rem;
-  }
-  .called-off-row + .called-off-row {
-    border-block-start: 1px solid var(--line);
-  }
-  .called-off .work-option-label {
-    flex: 1;
-  }
-  /* Penalties: a heading with its one action, then one panel of rows with dividers. */
-  .penalty-section {
-    margin-block-start: var(--space-md);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-xs, 0.25rem);
-  }
-  .penalty-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-  }
-  .penalty-heading .player-group {
-    padding-inline: 0;
-    background: none;
-  }
-  .penalty-row {
-    flex-wrap: wrap;
-    padding-inline-end: 0.5rem;
-  }
-  .penalty-label {
-    cursor: default;
-  }
-  .penalty-row .penalty-label {
-    flex: 1 1 12rem;
-  }
-  .penalty-title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem 0.5rem;
-  }
-  .penalty-held {
-    display: grid;
-    gap: var(--space-sm);
-    padding: var(--space-sm) 0.85rem;
-    border-block-end: 1px solid var(--line);
-  }
-  .penalty-compare {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-md);
-  }
-  .penalty-compare h4 {
-    margin: 0 0 0.25rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .penalty-compare ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 0.35rem;
-  }
-  .penalty-item {
-    display: grid;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  .penalty-detail,
-  .penalty-none {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .penalty-none {
-    margin: 0;
-  }
-  .penalty-decision {
-    display: flex;
-    gap: var(--space-sm);
-    flex-wrap: wrap;
-  }
-  .nudge {
-    display: grid;
-    gap: var(--space-xs, 0.25rem);
-  }
-}
-
 /* discipline: the team sheet and the profile panel */
 @layer features {
   .discipline-cell {

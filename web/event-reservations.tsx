@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { HOLLOW_CHANGE_BADGE } from "../src/copy";
+import { HOLLOW_CHANGE_BADGE, WALK_IN } from "../src/copy";
 import { HOLLOW_CATALOG } from "../src/hollows";
+import { JerseyDisc } from "./brand";
 import { type EventRoster, get, workspaceKey } from "./client";
-import { JerseyNumber } from "./player";
 import {
   Avatar,
   Empty,
@@ -54,7 +54,7 @@ type Person = {
   hollow_id?: string | null;
 };
 
-function Name({ person }: { person: Person }) {
+function Name({ person, note }: { person: Person; note?: string }) {
   return (
     <span className="person-name">
       <Avatar
@@ -66,8 +66,9 @@ function Name({ person }: { person: Person }) {
             : undefined
         }
       />
-      {person.number && <JerseyNumber number={String(person.number)} />}
-      <span>{person.name}</span>
+      {person.number && <JerseyDisc number={String(person.number)} size={24} />}
+      <span className="person-name__text">{person.name}</span>
+      {note && <span className="person-name__note">{note}</span>}
     </span>
   );
 }
@@ -122,9 +123,7 @@ export function ReservationRows({
       {event.walkups.map((w) => (
         <li key={`walkup:${w.user_id}`}>
           <ReservationRow
-            slot="+"
-            name={<Name person={w} />}
-            meta="Walk-in"
+            name={<Name person={w} note={WALK_IN} />}
             hollow={<HollowValue id={w.hollow_id} catalog={HOLLOW_CATALOG} />}
             status={<StatusBadge status="sharpened" />}
             onClick={() => onSelect(w.user_id)}
