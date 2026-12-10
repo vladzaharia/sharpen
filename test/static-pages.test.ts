@@ -1,0 +1,51 @@
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { errorPage, signInPage } from "../src/web-routes";
+import bot from "../web/bot.html?raw";
+import emojis from "../web/emojis.html?raw";
+import privacy from "../web/privacy.html?raw";
+import styles from "../web/styles.css?raw";
+import terms from "../web/terms.html?raw";
+
+const origin = "https://sharpen.example";
+const footerText = "Sharpen is operated by Polaris Key LLC.";
+
+describe("static and access pages", () => {
+  it("serves the not-found page in the brand with one link home", async () => {
+    const response = await SELF.fetch(`${origin}/no-such-page`, {
+      headers: { Accept: "text/html" },
+    });
+    expect(response.status).toBe(404);
+    const html = await response.text();
+    expect(html).toContain("<h1>Page not found</h1>");
+    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    expect(main.match(/<a /g)).toHaveLength(1);
+    expect(main).toContain('href="/"');
+    expect(html).toContain('class="site-top"');
+    expect(html).toContain(footerText);
+  });
+  it("serves a generic error page that names what happened", async () => {
+    const response = errorPage();
+    expect(response.status).toBe(500);
+    const html = await response.text();
+    expect(html).toContain("<h1>Something went wrong</h1>");
+    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    expect(main.match(/<a /g)).toHaveLength(1);
+    expect(main).toContain('href="/"');
+  });
+  it("shares one header and footer across the static pages and sign-in", async () => {
+    const signIn = await signInPage().text();
+    for (const html of [terms, privacy, bot, emojis, signIn]) {
+      expect(html).toContain('<header class="site-top">');
+      expect(html).toContain('href="/"><img src="/brand/four-reverse.svg"');
+      expect(html).toContain(footerText);
+      expect(html).toContain('href="mailto:support@sharpen.here"');
+    }
+    expect(signIn).toContain("button--discord");
+  });
+  it("adds no colour or font of its own to the shared styles", () => {
+    const block = styles.slice(styles.indexOf("/* Static and access pages"));
+    expect(block).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    expect(block).not.toMatch(/font-family:\s*(?!var\()/);
+  });
+});
