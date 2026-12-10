@@ -21,6 +21,7 @@ import {
   registeredHandle,
   reservations,
   userId,
+  verifyPosted,
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -298,6 +299,9 @@ describe("reservations and ring usage", () => {
 
 describe("durable announcements", () => {
   it("delivers later batches after earlier posts are already clean", async () => {
+    outbound.mockImplementation(async () =>
+      Response.json({ id: nextId(), guild_id: guildId, type: 0 }),
+    );
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "schedule",
@@ -310,12 +314,13 @@ describe("durable announcements", () => {
         slots: 3,
       })),
     });
-    await runInDurableObject(workshop(), (_instance, state) =>
+    await runInDurableObject(workshop(), (_instance, state) => {
       state.storage.sql.exec(
         "UPDATE posts SET publish_at = 0, next_attempt = 0",
-      ),
-    );
-    outbound.mockImplementation(async () => Response.json({ id: nextId() }));
+      );
+      verifyPosted(state.storage);
+    });
+    outbound.mockClear();
     await runDurableObjectAlarm(workshop());
     await runDurableObjectAlarm(workshop());
     expect(outbound).toHaveBeenCalledTimes(35);
@@ -324,6 +329,9 @@ describe("durable announcements", () => {
     ).toHaveLength(35);
   });
   it("queues a batch three days ahead, deduplicates submissions, and posts only when due", async () => {
+    outbound.mockImplementation(async () =>
+      Response.json({ id: nextId(), guild_id: guildId, type: 0 }),
+    );
     const payload = {
       requestId: crypto.randomUUID(),
       action: "schedule",
@@ -340,6 +348,7 @@ describe("durable announcements", () => {
     };
     await workshop().mutate(admin, guildId, payload);
     await workshop().mutate(admin, guildId, payload);
+    outbound.mockClear();
     const snapshot = await workshop().dashboard(admin);
     expect(snapshot.sessions).toHaveLength(1);
     const session = snapshot.sessions[0];
@@ -352,6 +361,7 @@ describe("durable announcements", () => {
       state.storage.sql.exec(
         "UPDATE posts SET publish_at = 0, next_attempt = 0",
       );
+      verifyPosted(state.storage);
     });
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await runDurableObjectAlarm(workshop());
@@ -798,7 +808,7 @@ describe("Discord delivery", () => {
     await runDurableObjectAlarm(workshop());
     expect(webhooks()).toHaveLength(1);
     expect(String(webhooks()[0]?.[1]?.body)).toContain(
-      "Choose a text channel I can see",
+      "Choose a text channel in this server",
     );
     expect(String(webhooks()[0]?.[1]?.body)).toContain("sharpen:upcoming");
   });

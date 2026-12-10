@@ -21,7 +21,7 @@ import { spWeek } from "../src/stick-puck/posts";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
 import type { Session, WeekSnapshot } from "../src/stick-puck/types";
-import { admin, nextId, workshop } from "./helpers";
+import { admin, nextId, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
@@ -105,8 +105,8 @@ const text = (call: Call | undefined) => JSON.stringify(call?.body ?? {});
 const named = (call: Call) =>
   SEATTLE.rinks.find((r) => text(call).includes(r.name))?.id;
 
-const configure = (patch: Parameters<typeof saveSpSettings>[1] = {}) =>
-  runInDurableObject(workshop(), (_instance, state) => {
+const configure = async (patch: Parameters<typeof saveSpSettings>[1] = {}) => {
+  await runInDurableObject(workshop(), (_instance, state) => {
     saveSpSettings(
       state.storage.sql,
       { area: "seattle", channelId: CHANNEL, ...patch },
@@ -114,6 +114,8 @@ const configure = (patch: Parameters<typeof saveSpSettings>[1] = {}) =>
       Date.now(),
     );
   });
+  await verifyStored();
+};
 type Row = {
   id: string;
   channel_id: string;

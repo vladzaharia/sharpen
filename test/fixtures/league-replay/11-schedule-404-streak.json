@@ -3512,7 +3512,7 @@
     {
       "id": "league:failed:t1:1893942910",
       "kind": "league-alert",
-      "channel_id": "alerts",
+      "channel_id": "300000000000000001",
       "subject": "failed:t1",
       "active": 1,
       "publish_at": 1893945600000,
@@ -3576,7 +3576,7 @@
     "GET guilds/100000000000000002/members?limit=1000&after=0",
     "GET guilds/100000000000000002/members?limit=1000&after=0",
     "GET guilds/100000000000000002/members?limit=1000&after=0",
-    "POST channels/alerts/messages"
+    "POST channels/300000000000000001/messages"
   ],
   "feed": {
     "kv": {

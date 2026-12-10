@@ -90,7 +90,7 @@ function discord() {
       url: String(url),
       body: init?.body ? JSON.parse(String(init.body)) : {},
     });
-    return Response.json({ id: nextId() });
+    return Response.json({ id: nextId(), guild_id: guildId, type: 0 });
   });
 }
 const dms = () =>
@@ -262,6 +262,7 @@ describe("Sharpening off", () => {
   });
 
   it("sets no alarm for a due series while off", async () => {
+    discord();
     await series();
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.sql.exec("UPDATE session_series SET wake_at = 0"),
@@ -648,7 +649,7 @@ describe("switching", () => {
             permissions: String((1n << 11n) | (1n << 10n) | (1n << 51n)),
           },
         ]);
-      return Response.json({ permission_overwrites: [] });
+      return Response.json({ guild_id: guildId, permission_overwrites: [] });
     });
     expect(
       await failure((instance) =>

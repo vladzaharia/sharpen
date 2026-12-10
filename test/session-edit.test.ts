@@ -20,7 +20,7 @@ const grant = () =>
     if (url.includes("/members/")) return Response.json({ roles: [] });
     if (url.endsWith("/roles"))
       return Response.json([{ id: guildId, permissions: String(sendOnly) }]);
-    return Response.json({ permission_overwrites: [] });
+    return Response.json({ guild_id: guildId, permission_overwrites: [] });
   });
 const edit = (payload: Record<string, unknown>) =>
   workshop().mutate(admin, guildId, {
@@ -189,7 +189,7 @@ describe("session edit", () => {
       if (url.includes("/members/")) return Response.json({ roles: [] });
       if (url.endsWith("/roles"))
         return Response.json([{ id: guildId, permissions: String(1n << 10n) }]);
-      return Response.json({ permission_overwrites: [] });
+      return Response.json({ guild_id: guildId, permission_overwrites: [] });
     });
     expect(await fails(fields(session.id, { channelId: nextId() }))).toContain(
       "Send Messages",

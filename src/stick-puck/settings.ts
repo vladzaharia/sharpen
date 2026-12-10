@@ -1,4 +1,5 @@
 import type { Core } from "../core/module";
+import { channelOf, resolveChannel } from "../core/slots";
 import { InputError } from "../errors";
 import type { Settings } from "../settings";
 import { DEFAULT_TIMEZONE } from "../zones";
@@ -77,16 +78,9 @@ export function saveSpSettings(
   return next;
 }
 
-/** The post channel: the one place that becomes resolveChannel(core, "stick-puck.schedule") with S02a. */
-export function spChannel(core: Core): string | null {
-  return (
-    core.storage.sql
-      .exec<{ channel_id: string | null }>(
-        "SELECT channel_id FROM sp_settings WHERE id = 1",
-      )
-      .toArray()[0]?.channel_id ?? null
-  );
-}
+/** The post channel: the slot `stick-puck.schedule`, else Announcements; null posts nothing. */
+export const spChannel = (core: Core): string | null =>
+  channelOf(resolveChannel(core, "stick-puck.schedule")) || null;
 
 /** The server's zone, for the post day and time. */
 export const serverZone = (core: Core): string =>

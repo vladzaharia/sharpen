@@ -30,6 +30,7 @@ import {
   guildId,
   interaction,
   nextId,
+  verifyStored,
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
@@ -117,6 +118,7 @@ beforeEach(async () => {
       Date.now(),
     );
   });
+  await verifyStored();
   await pass();
   calls.length = 0;
 });
