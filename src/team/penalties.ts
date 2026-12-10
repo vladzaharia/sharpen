@@ -9,6 +9,7 @@ import {
   type RuleValues,
 } from "./evaluate";
 import { teamZone } from "./league/active";
+import { onGameMerged } from "./league/game-merged";
 import type { LeagueSheetRecord, Side } from "./league/provider";
 import { leagueSource, reviveSheet } from "./league/source";
 import { type Run, review } from "./league/sync";
@@ -949,6 +950,10 @@ export function moveGamePenalties(sql: Sql, from: string, to: string) {
       );
   }
 }
+
+onGameMerged("penalties", moveGamePenalties, {
+  tables: ["penalties", "discipline_events"],
+});
 
 /** Everyone with a penalty or an event in this game. */
 export function gamePeople(sql: Sql, gameId: string) {
