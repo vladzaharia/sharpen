@@ -1,8 +1,8 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import { canSchedule, type Settings } from "../src/settings";
-import type { Workshop } from "../src/workshop";
+import { Workshop } from "../src/workshop";
 import {
   admin,
   guildId,
@@ -11,7 +11,7 @@ import {
   nextId,
   userId,
 } from "./helpers";
-import { expectLogs } from "./setup";
+import { expectLogs, outbound } from "./setup";
 
 const secret = "test-session-secret-at-least-32-characters";
 const other = "100000000000000555";
@@ -85,5 +85,39 @@ describe("no single-server environment", () => {
         .handleDm({ ...rest, user: { id: userId, username: "Skater" } }),
     );
     expect(reply).toContain("Use Sharpen in a server channel");
+  });
+
+  it("refuses a direct-message button for a server that never used Sharpen, before any member read", async () => {
+    expectLogs("dm_interaction_refused");
+    const fresh = nextId();
+    const {
+      guild_id: _g,
+      member: _m,
+      ...rest
+    } = interaction({
+      type: 3,
+      data: { custom_id: `tm:dm:${fresh}:-:check` },
+    });
+    const reply = JSON.stringify(
+      await namespace()
+        .getByName(fresh)
+        .handleDm({ ...rest, user: { id: userId, username: "Skater" } }),
+    );
+    expect(reply).toContain("Use Sharpen in a server channel");
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("does not ask a server about a live roster before the person is known to belong", async () => {
+    const fresh = nextId();
+    const cookie = `sharpen_session=${await signCookie({ id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 }, secret)}`;
+    const asked = vi.spyOn(Workshop.prototype, "liveRoster");
+    outbound.mockResolvedValue(new Response(null, { status: 404 }));
+    const response = await SELF.fetch(
+      `https://sharpen.example/api/event-roster?guild=${fresh}&event=x&live=1`,
+      { headers: { Cookie: cookie } },
+    );
+    expect(response.status).toBe(403);
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
   });
 });

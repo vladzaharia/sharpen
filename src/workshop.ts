@@ -24,6 +24,7 @@ import {
   POST_FAILED,
   pairs,
   passesPerBlade,
+  SCHEDULE_REFUSED,
   SESSION_IN_PROGRESS,
   SHARPENING_OFF,
   SLOT_CHANNEL_REFUSED,
@@ -2949,7 +2950,7 @@ export class Workshop extends DurableObject<Env> {
     };
     if (!guildId || !user || user.bot)
       return refuse("shape", "Use Sharpen in a server channel");
-    if (this.serverIdOrNull() !== guildId)
+    if (this.ctx.storage.kv.get("guild-id") !== guildId)
       return refuse("guild", "Use Sharpen in a server channel");
     const prior = () =>
       this.ctx.storage.sql
@@ -3555,14 +3556,23 @@ export class Workshop extends DurableObject<Env> {
         });
       components.push({
         type: 1,
-        components: [
-          {
-            type: 2,
-            style: 1,
-            label: "Create session",
-            custom_id: "sharpen:new",
-          },
-        ],
+        components: canSchedule(actor, this.settings(), this.sharpeningOn())
+          ? [
+              {
+                type: 2,
+                style: 1,
+                label: "Create session",
+                custom_id: "sharpen:new",
+              },
+            ]
+          : [
+              {
+                type: 2,
+                style: 2,
+                label: "My profile",
+                custom_id: "profile:view",
+              },
+            ],
       });
       return privateMessage(
         richMessage(
@@ -3838,11 +3848,7 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 2 && name === "sharpen") {
       const settings = this.settings();
       if (!canSchedule(actor, settings, this.sharpeningOn()))
-        throw new InputError(
-          "Only the organizer role can create sessions.",
-          undefined,
-          `Only ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "server managers"} can create sessions`,
-        );
+        throw new InputError(SCHEDULE_REFUSED);
       if (!i.data?.options?.some((option) => option.name !== "channel"))
         return sessionModal(
           settings,
@@ -5417,14 +5423,14 @@ export class Workshop extends DurableObject<Env> {
     if (!operator) this.rosterOperators.delete(actor.id);
     return operator;
   }
-  // "organizer": holds the configured organizer role; "creator": no organizer role is set, so any member may schedule.
+  // "organizer": may schedule without running equipment.
   async access(actor: Actor) {
     const settings = this.settings();
     if (isOperator(actor, settings, this.sharpeningOn())) return "operator";
     // Every server list refresh asks here, so a lost role ends live roster polling at once.
     this.rosterOperators.delete(actor.id);
     if (!canSchedule(actor, settings, this.sharpeningOn())) return null;
-    return settings.organizerRoleId ? "organizer" : "creator";
+    return "organizer";
   }
   async accessTiers(actor: Actor): Promise<Access> {
     return computeAccess(actor, this.settings(), this.sharpeningOn());
@@ -5514,7 +5520,7 @@ export class Workshop extends DurableObject<Env> {
   async schedulingView(actor: Actor) {
     const settings = this.settings();
     if (!canSchedule(actor, settings, this.sharpeningOn()))
-      throw new InputError("Only the organizer role can create sessions.");
+      throw new InputError(SCHEDULE_REFUSED);
     return {
       settings: {
         timeZone: settings.timeZone,
@@ -5827,7 +5833,7 @@ export class Workshop extends DurableObject<Env> {
     // Scheduling uses the /sharpen organizer gate; a module switch checks canSwitchModules; everything else needs an operator.
     if (payload.action === "schedule") {
       if (!canSchedule(actor, this.settings(), this.sharpeningOn()))
-        throw new InputError("Only the organizer role can create sessions.");
+        throw new InputError(SCHEDULE_REFUSED);
     } else if (payload.action !== "module-state") this.operator(actor);
     // A module switch is a write to this server alone; the pool sync must not block or fail it.
     if (payload.action !== "module-state") await this.syncEquipment(guildId);

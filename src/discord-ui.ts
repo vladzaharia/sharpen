@@ -247,7 +247,7 @@ export function settingsMessage(
   return richMessage(
     "Settings",
     [
-      `Create sessions · ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "everyone"}`,
+      `Create sessions · ${settings.organizerRoleId ? `<@&${settings.organizerRoleId}>` : "Sharpeners"}`,
       `Run equipment · ${settings.operatorRoleId ? `<@&${settings.operatorRoleId}> + managers` : "server managers"}`,
       settings.managerRoleIds.length
         ? `Managers: ${settings.managerRoleIds.map((id) => `<@&${id}>`).join(" ")}`
@@ -406,7 +406,7 @@ export function settingsModal(
         "organizer",
         "Who can create sessions",
         settings.organizerRoleId,
-        "Everyone",
+        "Sharpeners",
       ),
       role(
         "operator",

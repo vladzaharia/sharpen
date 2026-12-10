@@ -1,5 +1,13 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { moduleOn } from "../src/core/module-registry";
 import { recordVerified } from "../src/core/slots";
 import { type Actor, validateSettings } from "../src/settings";
@@ -641,6 +649,7 @@ describe("/team and tm: routing", () => {
 });
 
 describe("direct messages", () => {
+  beforeEach(() => workshop().bootstrap(guildId));
   const on = async () => {
     await team();
     outbound.mockClear();
@@ -772,6 +781,7 @@ async function signed(payload: object) {
 }
 
 describe("direct-message entry", () => {
+  beforeEach(() => workshop().bootstrap(guildId));
   it("sends a tm:dm: press to its server and keeps every other DM refused", async () => {
     await runInDurableObject(workshop(), (_, state) =>
       turnTeamsOff(state.storage),

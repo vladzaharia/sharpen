@@ -64,18 +64,20 @@ export function isOperator(
       ))
   );
 }
-// The one session-creation gate for /sharpen and the dashboard: without an organizer role every member may create.
+// The one session-creation gate for /sharpen and the dashboard. Administrators and managers always may; the organizer role's holders may; with none set, Sharpeners may.
 export function canSchedule(
   actor: Actor,
   settings: Settings,
   sharpening = true,
 ): boolean {
-  if (!sharpening) return isAdmin(actor);
-  return (
-    !settings.organizerRoleId ||
+  if (
     isAdmin(actor) ||
-    actor.roles.includes(settings.organizerRoleId)
-  );
+    settings.managerRoleIds.some((id) => actor.roles.includes(id))
+  )
+    return true;
+  if (!sharpening) return false;
+  if (!settings.organizerRoleId) return isOperator(actor, settings, sharpening);
+  return actor.roles.includes(settings.organizerRoleId);
 }
 const RANK_ROLES = [
   "operatorRoleId",

@@ -222,6 +222,8 @@ const cookie = async () =>
 const discord = () =>
   outbound.mockImplementation(async (input) => {
     const url = String(input);
+    if (url.includes("/users/@me/guilds"))
+      return Response.json([{ id: guildId, name: "First team" }]);
     if (url.endsWith(`/members/${userId}`))
       return Response.json({ roles: [], user: { username: "Skater" } });
     if (url.endsWith("/roles"))
@@ -242,6 +244,7 @@ describe("live event roster", () => {
     const url = (live: boolean) =>
       `https://sharpen.example/api/event-roster?guild=${guildId}&event=${session.id}${live ? "&live=1" : ""}`;
     discord();
+    await SELF.fetch("https://sharpen.example/api/servers", { headers });
     const full = await SELF.fetch(url(true), { headers });
     expect(full.status).toBe(200);
     const verified = outbound.mock.calls.length;
@@ -273,6 +276,7 @@ describe("live event roster", () => {
     const headers = { Cookie: await cookie() };
     const url = `https://sharpen.example/api/event-roster?guild=${guildId}&event=${session.id}&live=1`;
     discord();
+    await SELF.fetch("https://sharpen.example/api/servers", { headers });
     expect((await SELF.fetch(url, { headers })).status).toBe(200);
     const verified = outbound.mock.calls.length;
     expect((await SELF.fetch(url, { headers })).status).toBe(200);

@@ -112,7 +112,7 @@ export function ModuleSwitches({ data }: { data: ManagerSettings }) {
 const MAX_MANAGERS = 5;
 const ROLES = [
   ["operatorRoleId", "Sharpener role", "Server managers"],
-  ["organizerRoleId", "Organizer role", "Every member"],
+  ["organizerRoleId", "Organizer role", "Sharpeners"],
 ] as const;
 const RANKS = [
   ["captainRoleId", "Captain role"],

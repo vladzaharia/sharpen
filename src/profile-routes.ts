@@ -4,6 +4,7 @@ import {
   loginSession,
   managedServers,
   type ServerList,
+  signIns,
   tooManyRequests,
   validCsrf,
   validOrigin,
@@ -245,11 +246,18 @@ export async function profileRoute(
     try {
       const session = await loginSession(request, env);
       if (!session) return jsonError("Sign in with Discord.", 401);
-      const roster = await env.WORKSHOPS.getByName(guildId).liveRoster(
-        session.id,
-        url.searchParams.get("event") ?? "",
+      // Only a server the session's own list already holds may be asked, so no other id creates an object.
+      const known = await signIns(env, session.key).sessionServers(
+        session.key,
+        "operators",
       );
-      if (roster) return Response.json(roster);
+      if (known.servers?.some((server) => server.id === guildId)) {
+        const roster = await env.WORKSHOPS.getByName(guildId).liveRoster(
+          session.id,
+          url.searchParams.get("event") ?? "",
+        );
+        if (roster) return Response.json(roster);
+      }
     } catch {
       // The full request below reports the failure.
     }
