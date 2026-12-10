@@ -8,17 +8,17 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import bondSample from "./fixtures/stick-puck/bond.json";
-import dropInBond from "./fixtures/stick-puck/dropin-bond.json";
-import dropInKraken from "./fixtures/stick-puck/dropin-kraken.json";
-import dropInRectimes from "./fixtures/stick-puck/dropin-rectimes.json";
-import dropInSnoking from "./fixtures/stick-puck/dropin-snoking.json";
-import dropInLocker from "./fixtures/stick-puck/dropin-snoking-locker-child.json";
-import gamesKraken from "./fixtures/stick-puck/games-kraken.json";
-import gamesSnoking from "./fixtures/stick-puck/games-snoking.json";
-import krakenSample from "./fixtures/stick-puck/kraken.json";
-import rectimesSample from "./fixtures/stick-puck/rectimes.json";
-import snokingSample from "./fixtures/stick-puck/snoking.json";
+import bondSample from "./fixtures/stick-puck/bond/bond.json";
+import dropInBond from "./fixtures/stick-puck/bond/dropin-bond.json";
+import dropInKraken from "./fixtures/stick-puck/daysmart/dropin-kraken.json";
+import dropInSnoking from "./fixtures/stick-puck/daysmart/dropin-snoking.json";
+import dropInLocker from "./fixtures/stick-puck/daysmart/dropin-snoking-locker-child.json";
+import gamesKraken from "./fixtures/stick-puck/daysmart/games-kraken.json";
+import gamesSnoking from "./fixtures/stick-puck/daysmart/games-snoking.json";
+import krakenSample from "./fixtures/stick-puck/daysmart/kraken.json";
+import snokingSample from "./fixtures/stick-puck/daysmart/snoking.json";
+import dropInRectimes from "./fixtures/stick-puck/rectimes/dropin-rectimes.json";
+import rectimesSample from "./fixtures/stick-puck/rectimes/rectimes.json";
 
 /** Fresh copies of the trimmed real responses, safe to edit in a test. */
 const copy = <T>(value: T): T => structuredClone(value);
