@@ -15,10 +15,11 @@ export type Fetched =
 /** The longest cookie the feed stores for a session. */
 export const COOKIE_MAX = 4096;
 
-/** The cookie header value after the Set-Cookie lines: `name=value` pairs only, attributes ignored, a `Max-Age` of 0 or less removing the name. Pure. */
+/** The cookie header value after the Set-Cookie lines: `name=value` pairs only, attributes ignored, a `Max-Age` of 0 or less or an `Expires` at or before `now` removing the name. Pure: `now` comes from the caller. */
 export function cookieJar(
   previous: string,
   setCookie: readonly string[],
+  now: number,
 ): string {
   const jar = new Map<string, string>();
   for (const pair of previous.split(";")) {
@@ -31,10 +32,11 @@ export function cookieJar(
     if (at <= 0) continue;
     const name = pair.slice(0, at).trim();
     const gone = attributes.some((a) => {
-      const [key = "", value = ""] = a.split("=");
-      return (
-        key.trim().toLowerCase() === "max-age" && Number(value.trim()) <= 0
-      );
+      const eq = a.indexOf("=");
+      const key = (eq < 0 ? a : a.slice(0, eq)).trim().toLowerCase();
+      const value = eq < 0 ? "" : a.slice(eq + 1).trim();
+      if (key === "max-age") return Number(value) <= 0;
+      return key === "expires" && Date.parse(value) <= now;
     });
     if (gone) jar.delete(name);
     else jar.set(name, pair.slice(at + 1).trim());

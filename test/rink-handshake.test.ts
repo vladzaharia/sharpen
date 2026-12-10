@@ -4,6 +4,7 @@ import type { Env } from "../src/env";
 import { ADAPTERS } from "../src/stick-puck/adapters/index";
 import type { Credential } from "../src/stick-puck/adapters/types";
 import { cookieJar, fetchSource } from "../src/stick-puck/fetch";
+import { extraPacks } from "../src/stick-puck/packs/index";
 import { expectLogs, outbound } from "./setup";
 import {
   drainScale,
@@ -19,6 +20,7 @@ import {
   scaleToken,
   sessionHops,
   sessionPage,
+  setCookieOn,
   startScale,
   useScale,
 } from "./support/rink-scale";
@@ -29,6 +31,8 @@ const HOUR = 60 * MINUTE;
 const START = Date.parse("2026-12-01T16:00:00Z");
 const RANGE = { from: "2026-12-01", to: "2026-12-15" };
 const T01 = "t01.scale.test";
+const NOW = Date.parse("2026-12-01T16:00:00Z");
+const T02 = "t02.scale.test";
 const CRED = `cred:scaletoken:${T01}`;
 
 const onT01 = (): ScaleCall[] => scaleData().filter((c) => c.host === T01);
@@ -387,6 +391,214 @@ describe("the handshake", () => {
     expect((await rinkRow("r31")).last_success).not.toBeNull();
   });
 
+  it.each([302, 419, 440])(
+    "a %i on a page clears the credential and re-opens once",
+    async (status) => {
+      await startToken();
+      await until(heldPages);
+      expireTokens(T01, status);
+      await until(reauthed);
+      expect(await kvGet(CRED)).toBeUndefined();
+      await drainScale(START + HOUR);
+      expect(sessionsOf()).toHaveLength(2);
+      expect((await rinkRow("r31")).failures).toBe(0);
+      expect((await rinkRow("r31")).last_success).not.toBeNull();
+    },
+  );
+
+  it("a refusal of page 3 after a refusal of page 2 fails: one re-opened session a refresh", async () => {
+    expectLogs("rink_source_failed");
+    await startToken();
+    await until(heldPages);
+    expireTokens(T01, 401);
+    await until((s) =>
+      [
+        ...s.kv.list<{ pages?: number; reauthed?: boolean }>({
+          prefix: "cursor:scaletoken:t01",
+        }),
+      ].some(([, c]) => c.reauthed === true && (c.pages ?? 0) >= 2),
+    );
+    expireTokens(T01, 401);
+    await until(
+      (s) =>
+        s.sql
+          .exec("SELECT 1 FROM rink_kinds WHERE rink_id='r31' AND failures=1")
+          .toArray().length > 0,
+    );
+    expect((await rinkRow("r31")).last_error).toBe("session expired");
+    expect(await kvGet(CRED)).toBeUndefined();
+    expect(sessionsOf()).toHaveLength(2);
+  });
+
+  it("merges a Set-Cookie on a data response into the credential for the next page", async () => {
+    setCookieOn(T01, "data", "extra=1; Path=/");
+    await startToken();
+    await until(heldPages);
+    expect((await kvGet<Stored>(CRED))?.cookie).toBe(
+      "sid=sid-1; theme=dark; extra=1",
+    );
+    await until((s) =>
+      [
+        ...s.kv.list<{ pages?: number }>({ prefix: "cursor:scaletoken:t01" }),
+      ].some(([, c]) => (c.pages ?? 0) >= 2),
+    );
+    expect(postsOf()[1]?.cookie).toBe("sid=sid-1; theme=dark; extra=1");
+  });
+
+  it("a cookie over the cap on a data response deletes the credential and fails without the value", async () => {
+    expectLogs("rink_source_failed");
+    setCookieOn(T01, "data", `big=${"x".repeat(5000)}`);
+    await startToken();
+    await drainScale(START + 50 * MINUTE);
+    expect(await kvGet(CRED)).toBeUndefined();
+    const row = await rinkRow("r31");
+    expect(row.failures).toBe(1);
+    expect(row.last_error).toBe("unreadable");
+    expect(JSON.stringify(await kvList("cursor:"))).not.toContain("xxxx");
+  });
+
+  it("a cookie over the cap on the session page fails and stores nothing", async () => {
+    expectLogs("rink_source_failed");
+    setCookieOn(T01, "session", `big=${"x".repeat(5000)}`);
+    await startToken();
+    await drainScale(START + 50 * MINUTE);
+    expect(await kvGet(CRED)).toBeUndefined();
+    expect(postsOf()).toHaveLength(0);
+    const row = await rinkRow("r31");
+    expect(row.last_error).toBe("session unreadable");
+    expect(row.last_error).not.toContain("xxxx");
+  });
+
+  for (const hook of ["scope", "apply", "expired"] as const)
+    it(`a throwing ${hook} hook costs at most one request, fails once and waits for the backoff`, async () => {
+      expectLogs("rink_source_failed");
+      const spy = vi
+        .spyOn(scaleToken.handshake, hook)
+        .mockImplementation((() => {
+          throw new Error("boom");
+        }) as never);
+      try {
+        await startToken();
+        await drainScale(START + 50 * MINUTE);
+        const row = await rinkRow("r31");
+        expect(row.failures).toBe(1);
+        expect(row.last_error).toBe("unreadable");
+        expect(row.next_attempt - row.last_attempt).toBe(HOUR);
+        expect(postsOf().length).toBeLessThanOrEqual(2);
+        expect(await kvList("cursor:scaletoken:t01")).toHaveLength(0);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+  it("a slow host whose Crawl-delay outlasts the credential fails instead of repeating the handshake", async () => {
+    expectLogs("rink_source_failed");
+    robots(T01, "User-agent: *\nCrawl-delay: 1200\n");
+    await startToken();
+    await drainScale(START + 6 * HOUR);
+    const row = await rinkRow("r31");
+    expect(row.failures).toBeGreaterThan(0);
+    expect(row.last_error).toBe("session expired");
+    expect(postsOf()).toHaveLength(0);
+    expect(sessionsOf().length).toBeLessThanOrEqual(2 * 6);
+  });
+
+  it("an expired redirect hop fails instead of restarting the chain", async () => {
+    expectLogs("rink_source_failed");
+    robots(T01, "User-agent: *\nCrawl-delay: 1200\n");
+    sessionHops(T01, 1);
+    await startToken();
+    await drainScale(START + 6 * HOUR);
+    const row = await rinkRow("r31");
+    expect(row.failures).toBeGreaterThan(0);
+    expect(row.last_error).toBe("session redirect");
+    expect(postsOf()).toHaveLength(0);
+    expect(sessionsOf().length).toBeLessThanOrEqual(2 * 6 * 2);
+  });
+
+  it("a handshake page on another host than the data request fails before anything is sent", async () => {
+    expectLogs("rink_source_failed");
+    const original = scaleToken.handshake.request;
+    const spy = vi
+      .spyOn(scaleToken.handshake, "request")
+      .mockImplementation((request) => {
+        const page = original(request);
+        return new URL(request.url).host === T01
+          ? { ...page, url: `https://${T02}/session` }
+          : page;
+      });
+    try {
+      await startToken();
+      await drainScale(START + 50 * MINUTE);
+      expect(onT01()).toHaveLength(0);
+      expect((await rinkRow("r31")).last_error).toBe("host");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a redirect hop is a plain GET: no body", async () => {
+    const original = scaleToken.handshake.request;
+    const spy = vi
+      .spyOn(scaleToken.handshake, "request")
+      .mockImplementation((request) => ({
+        ...original(request),
+        method: "POST" as never,
+        body: "form=1",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+      }));
+    try {
+      sessionHops(T01, 1);
+      await startToken();
+      await until(hasKey(CRED));
+      const pages = sessionsOf();
+      expect(pages.map((c) => [c.method, c.body])).toEqual([
+        ["POST", "form=1"],
+        ["GET", null],
+      ]);
+      expect(pages[1]?.cookie).toBe("hop1=1");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("deletes credentials and robots redirects of sources that left the pack", async () => {
+    const reduced = {
+      ...SCALE,
+      rinks: SCALE.rinks.filter((r) => !["r48", "r49", "r50"].includes(r.id)),
+    };
+    await startToken();
+    await runInDurableObject(scaleFeed(), (_i, state) => {
+      for (const host of [
+        T01,
+        "p10.scale.test",
+        "t05.scale.test",
+        "gone.scale.test",
+      ]) {
+        state.storage.kv.put(`cred:scaletoken:${host}`, {
+          cookie: "sid=1",
+          token: "t",
+          at: 0,
+          expiresAt: START + 10 * HOUR,
+        });
+        state.storage.kv.put(`robotsRedirect:${host}`, {
+          url: `https://${host}/robots.txt`,
+          hops: 1,
+        });
+      }
+    });
+    extraPacks.set("scale", reduced);
+    try {
+      await drainScale(START);
+    } finally {
+      extraPacks.set("scale", SCALE);
+    }
+    expect((await kvList("cred:")).map(([k]) => k)).toEqual([CRED]);
+    expect((await kvList("robotsRedirect:")).map(([k]) => k)).toEqual([
+      "robotsRedirect:p10.scale.test",
+    ]);
+  });
+
   it("an alarm delivered twice at once sends one handshake", async () => {
     await startToken();
     await until(
@@ -469,14 +681,33 @@ describe("the handshake contract", () => {
 describe("cookies", () => {
   it("cookieJar keeps name=value pairs, ignores attributes and drops Max-Age=0", () => {
     expect(
-      cookieJar("a=1; b=2", [
-        "c=3; Path=/; HttpOnly; Secure",
-        "a=9; Max-Age=60",
-        "b=x; Max-Age=0",
-        "junk",
-      ]),
+      cookieJar(
+        "a=1; b=2",
+        [
+          "c=3; Path=/; HttpOnly; Secure",
+          "a=9; Max-Age=60",
+          "b=x; Max-Age=0",
+          "junk",
+        ],
+        NOW,
+      ),
     ).toBe("a=9; c=3");
-    expect(cookieJar("", [])).toBe("");
+    expect(cookieJar("", [], NOW)).toBe("");
+  });
+
+  it("cookieJar removes a name on a past Expires or a negative Max-Age and keeps a future one", () => {
+    expect(
+      cookieJar(
+        "a=1; b=2; c=3",
+        [
+          "a=; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+          "b=x; Max-Age=-5",
+          "c=9; Expires=Fri, 01 Jan 2100 00:00:00 GMT",
+          "d=4; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+        ],
+        NOW,
+      ),
+    ).toBe("c=9");
   });
 
   it("fetchSource drops a cookie header unless the feed applied a credential", async () => {

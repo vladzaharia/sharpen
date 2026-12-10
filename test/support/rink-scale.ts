@@ -419,6 +419,7 @@ type Switches = {
   expire: Map<string, { status: number; times: number }>;
   hops: Map<string, number | { to: string }>;
   page: Map<string, string>;
+  cookie: Map<string, { page: "session" | "data"; line: string }[]>;
 };
 const switches: Switches = {
   fail: new Map(),
@@ -426,6 +427,7 @@ const switches: Switches = {
   expire: new Map(),
   hops: new Map(),
   page: new Map(),
+  cookie: new Map(),
 };
 /** Sessions a token host opened: sid to token. */
 const sessions = new Map<string, Map<string, string>>();
@@ -447,6 +449,17 @@ export const sessionHops = (host: string, hops: number | { to: string }) =>
 /** What the host's /session page answers instead of its token page. */
 export const sessionPage = (host: string, html: string) =>
   switches.page.set(host, html);
+
+/** An extra Set-Cookie line on every `/session` or `/data/` answer of the host. */
+export const setCookieOn = (
+  host: string,
+  page: "session" | "data",
+  line: string,
+) =>
+  switches.cookie.set(host, [
+    ...(switches.cookie.get(host) ?? []),
+    { page, line },
+  ]);
 
 const plainDoc = (url: URL, kind: SessionKind): PlainDoc => {
   const from = url.searchParams.get("from") ?? "";
@@ -525,6 +538,8 @@ function tokenSite(url: URL, init?: RequestInit): Response | null {
     const headers = new Headers({ "content-type": "text/html" });
     headers.append("set-cookie", `sid=${sid}; Path=/; HttpOnly; Secure`);
     headers.append("set-cookie", "theme=dark; Path=/; Max-Age=3600");
+    for (const extra of switches.cookie.get(url.hostname) ?? [])
+      if (extra.page === "session") headers.append("set-cookie", extra.line);
     return new Response(
       switches.page.get(url.hostname) ??
         `<html><form><input type="hidden" name="__token" value="${token}"></form></html>`,
@@ -549,7 +564,10 @@ function tokenSite(url: URL, init?: RequestInit): Response | null {
   const token = sid ? sessions.get(url.hostname)?.get(sid) : undefined;
   if (!token || form.get("__token") !== token)
     return new Response("no session", { status: 401 });
-  return Response.json(tokenDoc(url, form, kind));
+  const headers = new Headers();
+  for (const extra of switches.cookie.get(url.hostname) ?? [])
+    if (extra.page === "data") headers.append("set-cookie", extra.line);
+  return Response.json(tokenDoc(url, form, kind), { headers });
 }
 
 /** A deterministic router for the scale hosts; answers like the sites a feed would read. */
@@ -614,6 +632,7 @@ export function useScale({ token = false } = {}) {
     switches.expire.clear();
     switches.hops.clear();
     switches.page.clear();
+    switches.cookie.clear();
     sessions.clear();
     opened = 0;
     vi.setSystemTime(Date.parse("2026-12-01T16:00:00Z"));
