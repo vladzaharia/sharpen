@@ -53,7 +53,7 @@ export async function phoneDigest(
         encoder.encode(data),
       ),
     );
-  const key = await sign(encoder.encode(secret), "sharpen:phone-digest:v1");
+  const key = await sign(encoder.encode(secret), "phone digest v1");
   const bytes = await sign(key, `${requestId}:${number}`);
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
