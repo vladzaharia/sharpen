@@ -1,6 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PHONE_WHO, PHONE_WHO_THEIRS } from "../src/copy";
+import { PHONE_WHO, REQUEST_OUT_OF_DATE, PHONE_WHO_THEIRS } from "../src/copy";
 import { teamModule } from "../src/team/module";
 import { admin, guildId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -100,6 +100,20 @@ describe("a manager's phone field", () => {
       JSON.stringify(sql.exec("SELECT * FROM mutations").toArray()),
     );
     expect(ledger).not.toContain("5550132");
+  });
+
+  it("the same request with another number is refused and writes nothing", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const id = crypto.randomUUID();
+    await save(manager, "415 555 0132", id);
+    expect(await save(manager, "415 555 0199", id)).toEqual({
+      error: REQUEST_OUT_OF_DATE,
+    });
+    expect(await stored()).toBe("+14155550132");
+    expect(await save(manager, "(415) 555-0132", id)).toEqual({
+      result: { saved: true },
+    });
   });
 
   it("refuses a player, a Captain, a bad number, an unknown person and a paused server", async () => {

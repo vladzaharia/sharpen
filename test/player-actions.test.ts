@@ -9,7 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { SERVER_PAUSED } from "../src/copy";
+import { REQUEST_OUT_OF_DATE, SERVER_PAUSED } from "../src/copy";
 import { parsePlayerAction } from "../src/player/actions";
 import type { PlayerSchedule } from "../src/player/views";
 import type { Actor } from "../src/settings";
@@ -336,6 +336,43 @@ describe("player actions", () => {
           .toArray(),
       ),
     ).toHaveLength(0);
+  });
+
+  it("phone-save keeps no number in the ledger and replays by digest", async () => {
+    const id = crypto.randomUUID();
+    const first = await act(
+      "player",
+      { action: "phone-save", phone: "206 555 0147" },
+      id,
+    );
+    expect(first).toEqual({ result: { saved: true } });
+    const ledger = await inServer((sql) =>
+      JSON.stringify(sql.exec("SELECT * FROM mutations").toArray()),
+    );
+    expect(ledger).not.toMatch(/5550147|2065550147|206 555/);
+    expect(
+      await act(
+        "player",
+        { action: "phone-save", phone: "(206) 555-0147" },
+        id,
+      ),
+    ).toEqual(first);
+    expect(
+      await refusal(
+        "player",
+        { action: "phone-save", phone: "206 555 0148" },
+        id,
+      ),
+    ).toBe(REQUEST_OUT_OF_DATE);
+    expect(
+      await inServer((sql) =>
+        sql
+          .exec<{ phone: string }>(
+            "SELECT phone FROM person_phones WHERE person_id = 'player'",
+          )
+          .one(),
+      ),
+    ).toEqual({ phone: "+12065550147" });
   });
 
   it("ice-pick uses the session actor: a body naming another person changes nothing for them", async () => {

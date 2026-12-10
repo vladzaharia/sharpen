@@ -380,7 +380,7 @@ import {
   withdrawMisfitOffers,
 } from "./team/offer-store";
 import { teamPage, writeRank } from "./team/page";
-import { setPhone } from "./team/phone";
+import { phoneDigest, setPhone } from "./team/phone";
 import {
   applyPlayerAction,
   type ClaimOutcome,
@@ -1564,7 +1564,12 @@ export class Workshop extends DurableObject<Env> {
           kind: pick.kind as SessionKind,
         });
       }
-      const sent = JSON.stringify(action);
+      // The ledger never keeps a phone number: it keeps a digest of it.
+      const sent = JSON.stringify(
+        action.action === "phone-save"
+          ? { ...action, phone: await phoneDigest(requestId, action.phone) }
+          : action,
+      );
       const key = `player:${actor.id}:${requestId}`;
       const stored = runMutation(this.ctx.storage, "mutations", key, () => {
         this.writeRefusal(
@@ -4502,9 +4507,7 @@ export class Workshop extends DurableObject<Env> {
       const message = statisticsMessage(
         this.snapshot(actor),
         (stats?.[1] === "member" ? "people" : (stats?.[1] ?? "overview")) as
-          | "overview"
-          | "hollows"
-          | "people",
+          "overview" | "hollows" | "people",
         stats?.[1] === "member" ? i.data?.values?.[0] : undefined,
       );
       return (i.message?.flags ?? 0) & 64
@@ -4889,11 +4892,7 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         catalogue[1] as
-          | "common"
-          | "radius"
-          | "fire"
-          | "radius-more"
-          | "radius-last",
+          "common" | "radius" | "fire" | "radius-more" | "radius-last",
       );
       return (i.message?.flags ?? 0) & 64
         ? { type: 7, data: message }
@@ -5436,8 +5435,7 @@ export class Workshop extends DurableObject<Env> {
     action: string,
     pendingId: string,
     pending:
-      | { hollow_id: string; current_confirmation: string | null }
-      | undefined,
+      { hollow_id: string; current_confirmation: string | null } | undefined,
     confirming: boolean,
     onOffer: boolean,
   ): object {
@@ -6492,6 +6490,10 @@ export class Workshop extends DurableObject<Env> {
     )
       return { error: REQUEST_OUT_OF_DATE };
     try {
+      const digest = await phoneDigest(
+        payload.requestId,
+        typeof payload.phone === "string" ? payload.phone : "",
+      );
       const stored = runMutation(
         this.ctx.storage,
         "mutations",
@@ -6519,11 +6521,11 @@ export class Workshop extends DurableObject<Env> {
             Math.floor(Date.now() / 1000),
             { roles: settings, manager: true },
           );
-          // The number is never kept in the ledger: a replay answers with who it was for.
-          return { personId: payload.personId, saved: true as const };
+          // The number is never kept in the ledger: a replay compares a digest of it.
+          return { personId: payload.personId, digest, saved: true as const };
         },
       );
-      if (stored.personId !== payload.personId)
+      if (stored.personId !== payload.personId || stored.digest !== digest)
         return { error: REQUEST_OUT_OF_DATE };
       return { result: { saved: true } };
     } catch (error) {

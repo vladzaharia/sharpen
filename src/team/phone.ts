@@ -21,6 +21,31 @@ function normalizePhone(input: string): string {
   throw new InputError("Enter a valid phone number.");
 }
 
+/**
+ * What a request ledger keeps in place of a number: SHA-256 of the request id and the
+ * normalised number (an empty one for a clear), so a replay can tell whether the number
+ * changed without the number being stored. An invalid number hashes as typed; the save refuses it.
+ */
+export async function phoneDigest(
+  requestId: string,
+  input: string,
+): Promise<string> {
+  let number = input.trim();
+  if (number !== "")
+    try {
+      number = normalizePhone(number);
+    } catch {
+      // The save itself refuses it.
+    }
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${requestId}:${number}`),
+  );
+  return [...new Uint8Array(bytes)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 /** Teams the person is on, by role or by roster. */
 function onTeams(sql: Sql, roles: RankRoles, personId: string): string[] {
   const listed = new Set(
