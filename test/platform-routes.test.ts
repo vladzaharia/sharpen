@@ -19,7 +19,7 @@ import {
   platformRoute,
   requirePlatformOperator,
 } from "../src/platform-routes";
-import { namespace } from "./helpers";
+import { namespace, sessionCookie } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 
 const secret = "test-session-secret-at-least-32-characters";
@@ -59,7 +59,7 @@ const session = async (id: string, extra: object = {}) =>
     secret,
   );
 const cookie = async (id: string) => ({
-  Cookie: `sharpen_session=${await session(id)}`,
+  Cookie: sessionCookie(await session(id)),
 });
 const asOperator = () => cookie(operator);
 const names: Record<string, string> = {
@@ -144,7 +144,7 @@ describe("platform routes answer only operators", () => {
           Authorization: `Bearer ${await session(operator, { audience: "activity" })}`,
         },
       ],
-      ["a forged cookie", { Cookie: "sharpen_session=forged.value" }],
+      ["a forged cookie", { Cookie: sessionCookie("forged.value") }],
     ] as const;
 
   it("answers 404 to every other visitor, as for an unknown page", async () => {
@@ -265,7 +265,7 @@ describe("platform routes answer only operators", () => {
 describe("an operator's pages and API", () => {
   it("drops a session another isolate signed out, without waiting for this one's cache", async () => {
     const token = await session(operator);
-    const headers = { Cookie: `sharpen_session=${token}` };
+    const headers = { Cookie: sessionCookie(token) };
     expect((await get("/api/platform/servers", headers)).status).toBe(200);
     // The sign-out happens beside this isolate: its own cache is not told.
     const key = [

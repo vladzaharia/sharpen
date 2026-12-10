@@ -15,6 +15,8 @@ import {
   activityLogin,
   authenticate,
   authRoute,
+  clearPlantedSession,
+  endSession,
   forgetServers,
   loginSession,
   managedServers,
@@ -57,7 +59,13 @@ import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
-import { hostRole, internalPath, originOf, ownerOf } from "./hosts";
+import {
+  hostRole,
+  internalPath,
+  oauthStartHost,
+  originOf,
+  ownerOf,
+} from "./hosts";
 import { InputError } from "./model";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
@@ -268,8 +276,12 @@ function hostRedirect(request: Request, url: URL): Response | null {
     ownerOf(path) === "admin" ||
     dashboardPage(path);
   if (!page) return null;
+  // Sign-in runs where it starts; a host that starts its own needs no redirect.
+  const auth = path.startsWith("/auth/");
+  const start = auth ? oauthStartHost(role) : "apex";
+  if (auth && start === role) return null;
   return Response.redirect(
-    `${originOf(url.origin, "apex")}${path}${url.search}`,
+    `${originOf(url.origin, start)}${path}${url.search}`,
     302,
   );
 }
@@ -504,15 +516,9 @@ async function route(
       } catch {
         return unavailable();
       }
-      return Response.json(
-        { signedOut: true },
-        {
-          headers: {
-            "Set-Cookie":
-              "sharpen_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
-          },
-        },
-      );
+      const headers = new Headers();
+      endSession(headers, url);
+      return Response.json({ signedOut: true }, { headers });
     }
     if (url.pathname === "/api/session" && request.method === "GET") {
       const session = await loginSession(request, env).catch(() => undefined);
@@ -1021,6 +1027,7 @@ export default {
       );
     }
     const secured = new Response(head ? null : response.body, response);
+    clearPlantedSession(secured.headers, request);
     const immutable =
       response.ok &&
       response.headers.get("Cache-Control") ===

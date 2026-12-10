@@ -9,7 +9,7 @@ import { signCookie } from "../src/auth";
 import { installUrl } from "../src/channel-permissions";
 import type { Env } from "../src/env";
 import worker from "../src/index";
-import { userId } from "./helpers";
+import { sessionCookie, userId } from "./helpers";
 import { outbound } from "./setup";
 
 const origin = "https://sharpen.example";
@@ -85,7 +85,7 @@ describe("the marketing page at /", () => {
     );
     const response = await SELF.fetch(`${origin}/`, {
       redirect: "manual",
-      headers: { Cookie: `sharpen_session=${session}` },
+      headers: { Cookie: sessionCookie(session) },
     });
     expect(response.status).toBe(302);
     expect(response.headers.get("Location")).toBe(`${origin}/profile`);
@@ -132,7 +132,7 @@ describe("the marketing page at /", () => {
     const ctx = createExecutionContext();
     const page = await worker.fetch(
       new Request(`${origin}/platform`, {
-        headers: { Cookie: `sharpen_session=${session}` },
+        headers: { Cookie: sessionCookie(session) },
       }),
       {
         ...env,
