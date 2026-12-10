@@ -768,3 +768,107 @@ describe("buildLineup properties over lines 1 to 4", () => {
     }
   });
 });
+
+describe("buildLineup one lock per person", () => {
+  const people = () => crowd(2, 4, 4, 1);
+  const where = (result: ReturnType<typeof run>, id: string) =>
+    result.slots.filter((s) => s.personId === id).map((s) => s.slot);
+
+  it("a person locked into two slots dresses in the first only, and the second slot is filled like any other", () => {
+    const result = run(people(), template2, [
+      { slot: "L1C", personId: "c1" },
+      { slot: "L2C", personId: "c1" },
+    ]);
+    expect(where(result, "c1")).toEqual(["L1C"]);
+    expect(at(result, "L2C")).toBe("c2");
+    expect(result.slots.find((s) => s.slot === "L2C")?.locked).toBe(false);
+    expect(result.issues).toContain("c1 locked twice, kept at L1C");
+  });
+
+  it("a person locked into two slots dresses once when only the position counts", () => {
+    const result = buildLineup({
+      gameId: "game-1",
+      players: people(),
+      template: template2,
+      locked: [
+        { slot: "L2C", personId: "c1" },
+        { slot: "L1C", personId: "c1" },
+      ],
+      continuity: "position",
+    });
+    expect(where(result, "c1")).toEqual(["L2C"]);
+    expect(result.slots.filter((s) => s.locked)).toHaveLength(1);
+  });
+
+  it("two locks for different people are both kept", () => {
+    const result = run(people(), template2, [
+      { slot: "L1C", personId: "c1" },
+      { slot: "L2C", personId: "c2" },
+    ]);
+    expect(at(result, "L1C")).toBe("c1");
+    expect(at(result, "L2C")).toBe("c2");
+    expect(result.issues).toEqual([]);
+  });
+
+  it("two open locked slots are not duplicates of each other", () => {
+    const result = run(people(), template2, [
+      { slot: "L1C", personId: null },
+      { slot: "L2C", personId: null },
+    ]);
+    expect(result.issues).toEqual([]);
+  });
+});
+
+describe("buildLineup a number that is not finite", () => {
+  const nan = Number.NaN;
+  const forwards = (debts: number[]) => [
+    ...debts.map((debt, i) =>
+      player(
+        `f${i + 1}`,
+        { C: 1, W: 1, D: 2, G: null },
+        { debt, answeredAt: 10 + i },
+      ),
+    ),
+    ...crowd(0, 0, 4, 1),
+  ];
+  const goalies = (debts: number[]) => [
+    ...crowd(2, 4, 4, 0),
+    ...debts.map((debt, i) =>
+      player(`g${i + 1}`, first("G"), { debt, answeredAt: 50 + i }),
+    ),
+  ];
+
+  it("a debt that is not a number counts as no debt, and the build ends", () => {
+    expect(run(forwards([0, 0, 0, 0, 0, nan]))).toEqual(
+      run(forwards([0, 0, 0, 0, 0, 0])),
+    );
+  });
+
+  it("an infinite debt counts as no debt too", () => {
+    expect(run(forwards([0, 0, 0, 0, 0, Number.POSITIVE_INFINITY]))).toEqual(
+      run(forwards([0, 0, 0, 0, 0, 0])),
+    );
+  });
+
+  it("a goalie whose debt is not a number is ordered as one with no debt", () => {
+    const withNan = run(goalies([nan, 3]), { ...template2, goalies: 1 });
+    const withZero = run(goalies([0, 3]), { ...template2, goalies: 1 });
+    expect(withNan).toEqual(withZero);
+  });
+
+  it("an answer time that is not a number is the earliest", () => {
+    const early = run(
+      forwards([0, 0, 0, 0, 0, 0]).map((p) =>
+        p.personId === "f6"
+          ? { ...p, answeredAt: Number.NEGATIVE_INFINITY }
+          : p,
+      ),
+    );
+    const unknown = run(
+      forwards([0, 0, 0, 0, 0, 0]).map((p) =>
+        p.personId === "f6" ? { ...p, answeredAt: nan } : p,
+      ),
+    );
+    expect(unknown).toEqual(early);
+  });
+});
