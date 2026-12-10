@@ -1,5 +1,10 @@
+import registered from "../src/discord-emoji-ids.json" with { type: "json" };
 import { actionEmoji, linkEmoji } from "../src/discord-layout";
-import { componentEmoji } from "../src/emojis";
+import {
+  componentEmoji,
+  EMOJI_FAMILY_MEANING,
+  EMOJI_MEANING,
+} from "../src/emojis";
 
 type Node = Record<string, unknown> & { type?: number };
 
@@ -46,6 +51,9 @@ const PROPER = new Set([
   "G",
   "S",
   "Pacific",
+  // Module names.
+  "Sharpening",
+  "Team",
   // Position and answer terms defined in src/copy.ts and the answer buttons.
   "Center",
   "Wing",
@@ -86,6 +94,43 @@ function controls(node: unknown, out: Node[]) {
   controls(part.accessory, out);
 }
 
+const KEY_OF_ID = new Map(
+  Object.entries(registered.emojis).map(([key, emoji]) => [emoji.id, key]),
+);
+/** The table name of a rendered custom emoji, or undefined when it is not in the table. */
+export function tableName(id: string): string | undefined {
+  const key = KEY_OF_ID.get(id);
+  if (key === undefined) return undefined;
+  return key in EMOJI_MEANING ||
+    Object.keys(EMOJI_FAMILY_MEANING).some((prefix) => key.startsWith(prefix))
+    ? key
+    : undefined;
+}
+/**
+ * Wording that each checkable emoji may sit beside (`line` is the text of its own line, without emojis).
+ * The meanings are in EMOJI_MEANING; a rule here is the part of one that a line of words can show.
+ */
+const BESIDE: Record<string, (line: string, message: string) => boolean> = {
+  // Attention and action: never beside the words of another meaning.
+  warning: (line) =>
+    !/\b(?:draft|lineup (?:out|published|updated)|cancel(?:led)?|moved|same day|not available|unavailable)\b/i.test(
+      line,
+    ),
+  lineup_draft: (line) => /\bdraft\b/i.test(line),
+  lineup_published: (line) =>
+    /\blineup\b/i.test(line) &&
+    !/\b(?:draft|not out|not placed|not set)\b/i.test(line),
+  // A heading with the emoji carries the status the message states in its own words.
+  cancel: (line, message) =>
+    /\b(?:cancel(?:led)?|withdr\w+|clos\w+)\b/i.test(line) ||
+    /\b(?:cancel(?:led)?|withdr\w+|clos\w+)\b/i.test(message),
+};
+/** What a button's label must say beside each checkable emoji. */
+const BUTTON_WORDS: Record<string, RegExp> = {
+  cancel: /\b(?:cancel|withdraw|close)\b/i,
+  game_manage: /^(?:Manage game|Game)$/,
+};
+
 const sameEmoji = (
   a: { id?: string } | undefined,
   b: { id?: string } | undefined,
@@ -105,6 +150,18 @@ export function messageViolations(message: unknown): string[] {
     found.push(`no control: ${lines[0]?.split("\n")[0] ?? ""}`);
   for (const line of lines.flatMap((text) => text.split("\n"))) {
     if (GLYPHS.test(line)) found.push(`unicode glyph: ${line}`);
+    // Each emoji sits beside the words that follow it, up to the next emoji.
+    const parts = line.split(/(<a?:\w+:\d+>)/);
+    for (let at = 1; at < parts.length; at += 2) {
+      const whole = parts[at] ?? "";
+      const key = tableName(/:(\d+)>/.exec(whole)?.[1] ?? "");
+      if (key === undefined) {
+        found.push(`emoji not in the table: ${whole} in ${line}`);
+        continue;
+      }
+      if (BESIDE[key] && !BESIDE[key](parts[at + 1] ?? "", lines.join("\n")))
+        found.push(`${key} beside wording of another meaning: ${line}`);
+    }
     const rest = line.replace(CUSTOM_EMOJI, "").replace(/^[#\-\s]+/, "");
     if (line !== rest && /^(?:[\d\s·#:/,.-]|<t:\d+:\w>)*$/.test(rest))
       found.push(`emoji with a bare value: ${line}`);
@@ -123,8 +180,15 @@ export function messageViolations(message: unknown): string[] {
       const icon = /^(?:Previous|Next)$/.test(label)
         ? undefined
         : actionEmoji(control.custom_id);
-      if (!sameEmoji(emoji, icon && componentEmoji(icon)))
+      // A button may carry less than the map gives (a control that shares an id with another meaning), never more.
+      if (emoji && !sameEmoji(emoji, icon && componentEmoji(icon)))
         found.push(`emoji not from the action map: ${control.custom_id}`);
+      const key = emoji?.id ? tableName(emoji.id) : undefined;
+      const words = key ? BUTTON_WORDS[key] : undefined;
+      if (words && !words.test(label))
+        found.push(`${key} on a button of another meaning: ${label}`);
+      if (/^Cancel\b/i.test(label) && key !== "cancel")
+        found.push(`cancel button without the cancel emoji: ${label}`);
     } else if (typeof control.url === "string") {
       if (!sameEmoji(emoji, componentEmoji(linkEmoji(control.url))))
         found.push(`emoji not from the link map: ${label}`);

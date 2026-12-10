@@ -339,7 +339,7 @@ export function lineupLines(
         case "spare":
           return `${textEmoji("roster_spare")} Spare`;
         case "unplaced":
-          return `${textEmoji("lineup_draft")} Not placed`;
+          return "Not placed";
         default:
           return `${textEmoji("roster_scratch")} Not playing`;
       }

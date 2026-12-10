@@ -13,6 +13,7 @@ import {
   forServer,
   richMessage,
   webUrl,
+  withoutEmoji,
 } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, lineEmoji, pairEmoji, textEmoji } from "../emojis";
@@ -437,7 +438,7 @@ function fillRows(
   const state =
     from && slotKind(from.slot) === "spare"
       ? `${textEmoji("roster_spare")} Spare`
-      : `${textEmoji("lineup_draft")} Not placed`;
+      : "Not placed";
   const partners = partnersOf(roster, s.slot).map(mark);
   return [
     `${state} ${mark(s.personId)}`,
@@ -657,12 +658,12 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
               ]
             : game && GAME_KINDS.includes(alert.kind) && dm
               ? [
-                  {
+                  withoutEmoji({
                     type: 2,
                     style: 2,
                     label: "I'm on it",
                     custom_id: `tm:alert:${ref}:manage`,
-                  },
+                  }),
                   {
                     type: 2,
                     style: 5,

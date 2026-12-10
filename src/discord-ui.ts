@@ -153,19 +153,19 @@ const sharpeningRow = {
     {
       type: 2 as const,
       style: 2 as const,
-      label: "Manage Rings",
+      label: "Manage rings",
       custom_id: "hollows:manage",
     },
     {
       type: 2,
       style: 2,
-      label: "Available Hollows",
+      label: "Available hollows",
       custom_id: "hollows:configure",
     },
     {
       type: 2,
       style: 2,
-      label: "Hollow Requests",
+      label: "Hollow requests",
       custom_id: "hollows:requests",
     },
     { type: 2, style: 2, label: "Teams", custom_id: "teams:list" },
@@ -312,7 +312,7 @@ export function settingsMessage(
                 {
                   type: 2 as const,
                   style: 2 as const,
-                  label: "Equipment Pool",
+                  label: "Equipment pool",
                   custom_id: "sharpen:equipment",
                 },
               ]

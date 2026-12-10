@@ -57,6 +57,14 @@ export function webUrl(path: string, guildId = web.guildId) {
   const signature = linkSignature(guildId);
   return `${web.origin}${path}?guild=${guildId}${signature ? `&sig=${signature}` : ""}`;
 }
+declare global {
+  // Set only by the test setup, which sees every message a builder returns, also inside a Durable Object.
+  var __messageBuilt: ((message: Message) => void) | undefined;
+}
+const built = (message: Message) => {
+  globalThis.__messageBuilt?.(message);
+  return message;
+};
 export type MessageImage = { url: string; description: string };
 export function richMessage(
   title: string,
@@ -104,11 +112,11 @@ export function richMessage(
       );
   }
   for (const row of messageRows(rows)) container.addActionRowComponents(row);
-  return {
+  return built({
     flags: COMPONENTS_V2,
     components: [container.toJSON()],
     allowed_mentions: noMentions,
-  };
+  });
 }
 
 const LINK_STYLE = 5;
@@ -141,11 +149,11 @@ export function linkedMessage(
       new TextDisplayBuilder().setContent(block),
     );
   for (const row of messageRows(rows)) container.addActionRowComponents(row);
-  return {
+  return built({
     flags: COMPONENTS_V2,
     components: [container.toJSON()],
     allowed_mentions: noMentions,
-  };
+  });
 }
 
 /** Text characters of every text display, and every component counted recursively (accessories included). */
@@ -191,6 +199,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "out-other",
   ]),
   ...anyOf("answer_late", ["late"]),
+  ...anyOf("cancel", ["cancel"]),
   ...anyOf("note", ["note"]),
   ...anyOf("positions", ["ranks"]),
   ...anyOf("reminder", ["reminders"]),
@@ -295,6 +304,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sharpen:upcoming": "calendar",
   "sharpen:cancel": "cancel",
   "sharpen:close": "cancel",
+  "sharpen:finish-cancel": "cancel",
   "sharpen:confirm-close": "cancel",
   "hollows:withdraw": "cancel",
   "sharpen:confirm-hollow": "reserved",
@@ -324,6 +334,14 @@ export function actionEmoji(customId: string): EmojiName | undefined {
   const emoji = ACTION_EMOJI[`${scope}:${action}`];
   return typeof emoji === "function" ? emoji(rest) : emoji;
 }
+
+// A button that opens the same panel as another control with a different meaning ("I'm on it", "Keep cancelled" open
+// Manage game) carries no emoji: its id is the action map's key, and one emoji means one thing.
+const NO_EMOJI = new WeakSet<object>();
+export const withoutEmoji = <T extends object>(button: T): T => {
+  NO_EMOJI.add(button);
+  return button;
+};
 
 // A message whose rows must stay in the order they were written (tabs first, a button under its select, a fixed answer order).
 const KEEP_ORDER = new WeakSet<object>();
@@ -373,7 +391,10 @@ export function messageRows(rows: MessageRows): MessageRows {
       if ("custom_id" in button) {
         const { emoji: _, ...plain } = button;
         // Page buttons reuse their view's id, and paging is plain navigation.
-        const icon = paging.test(label) ? undefined : actionEmoji(id);
+        const icon =
+          paging.test(label) || NO_EMOJI.has(component)
+            ? undefined
+            : actionEmoji(id);
         const emoji = icon && componentEmoji(icon);
         button = emoji ? { ...plain, emoji } : plain;
       } else if (button.style === 5) {

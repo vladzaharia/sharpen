@@ -220,6 +220,7 @@ describe("emoji carry meaning", () => {
         "sharpen:confirm-close",
         "sharpen:confirm-hollow",
         "sharpen:equipment",
+        "sharpen:finish-cancel",
         "sharpen:finish-confirm",
         "sharpen:manage",
         "sharpen:new",

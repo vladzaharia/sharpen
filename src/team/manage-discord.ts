@@ -11,6 +11,7 @@ import {
   keepOrder,
   richMessage,
   webUrl,
+  withoutEmoji,
 } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -909,7 +910,7 @@ function calledOffPanel(context: TeamContext, game: CardGame, confirm = false) {
         components: confirm
           ? [
               button(game.id, "restore-confirm", "Restore game", 1),
-              button(game.id, "manage", "Keep cancelled"),
+              withoutEmoji(button(game.id, "manage", "Keep cancelled")),
             ]
           : [
               button(game.id, "restore", "Restore game", 1),

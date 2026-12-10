@@ -220,7 +220,7 @@ export function spotLine(spot: Spot, changed = false): string {
     case "spare":
       return `${textEmoji("roster_spare")} You're ${now}a spare`;
     case "unplaced":
-      return `${textEmoji("lineup_draft")} Your spot is not set yet`;
+      return "Your spot is not set yet";
     case "scratch":
       return `${textEmoji("roster_scratch")} You're out of the lineup`;
   }
@@ -240,11 +240,7 @@ export function gameDayMessage(
   const detail = details(game);
   if (detail) lines.push(detail);
   if (mine?.status !== "out")
-    lines.push(
-      spot === undefined
-        ? `${textEmoji("lineup_draft")} Lineup not out yet`
-        : spotLine(spot),
-    );
+    lines.push(spot === undefined ? "Lineup not out yet" : spotLine(spot));
   const late = mine ? isLate(mine.timing) : false;
   if (mine?.status === "out")
     lines.push(`${textEmoji("answer_out")} You're out`);

@@ -483,7 +483,7 @@ describe("claim", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -524,7 +524,7 @@ describe("claim", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -568,7 +568,7 @@ describe("the Captains thread", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: ["Was now"],
         now: nowSeconds(),
       }),
@@ -621,7 +621,7 @@ describe("the Captains thread", () => {
     await alarm();
     const sent = path(`/channels/${thread}/messages`, "POST");
     expect(sent.length).toBeGreaterThanOrEqual(1);
-    const alertSend = sent.find((c) => text(c.body).includes("Cancelled"));
+    const alertSend = sent.find((c) => text(c.body).includes("Late out"));
     expect(alertSend).toBeDefined();
     expect(
       (
@@ -975,7 +975,7 @@ describe("the direct message fallback", () => {
           teamId: "t1",
           gameId: g,
           mention: true,
-          title: "Cancelled",
+          title: "Late out",
           lines: ["Was soon"],
           now: nowSeconds(),
         }),
@@ -1032,7 +1032,7 @@ describe("the direct message fallback", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -1052,7 +1052,7 @@ describe("the direct message fallback", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),
@@ -1078,7 +1078,7 @@ describe("the direct message fallback", () => {
         teamId: "t1",
         gameId: g,
         mention: true,
-        title: "Cancelled",
+        title: "Late out",
         lines: [],
         now: nowSeconds(),
       }),

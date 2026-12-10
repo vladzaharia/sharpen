@@ -161,9 +161,7 @@ export function myGamesMessage(
         ? undefined
         : clashWith(sql, personId, game, now, rank);
     if (clash)
-      lines.push(
-        `${textEmoji("warning")} Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`,
-      );
+      lines.push(`Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`);
     container.addTextDisplayComponents(
       new TextDisplayBuilder().setContent(lines.join("\n")),
     );

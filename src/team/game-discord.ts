@@ -117,9 +117,7 @@ function confirmation(
   const clash =
     status === "in" ? clashWith(sql, personId, game, now) : undefined;
   if (clash)
-    lines.push(
-      `${textEmoji("warning")} Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`,
-    );
+    lines.push(`Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`);
   const note = gameButton(game.id, "note", "Note");
   const out = gameButton(game.id, "out", "Out");
   const again = gameButton(game.id, "in", "In");
