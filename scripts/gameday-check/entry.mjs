@@ -55,7 +55,7 @@ export async function run(h, size) {
     await t.context.close();
   }
   for (const [name, status, code, text] of [
-    ["denied", 403, "not-captain", "Captains and alternates only."],
+    ["denied", 403, "not-captain", "Captains and Alternates only"],
     ["teams-off", 403, "teams-off", "Teams is off."],
   ]) {
     const t = await open(size, (s) => {
