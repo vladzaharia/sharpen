@@ -7,6 +7,7 @@ import type {
   PlayerHome,
   PlayerMe,
   PlayerProfile,
+  PlayerRules,
   PlayerSchedule,
   PlayerSharpening,
   SharpeningOffer,
@@ -111,6 +112,18 @@ export const sharpeningQuery = (guild: string) =>
     queryFn: ({ signal }) =>
       get<Read<PlayerSharpening>>("/api/player/sharpening", {
         guild,
+        signal,
+      }).then(remember),
+  });
+
+/** The rules that match the words typed, closest titles first; every rule when none are typed. */
+export const rulesQuery = (guild: string, q: string) =>
+  queryOptions({
+    queryKey: [...root(guild), "rules", q],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerRules>>("/api/player/rules", {
+        guild,
+        values: q ? { q } : undefined,
         signal,
       }).then(remember),
   });

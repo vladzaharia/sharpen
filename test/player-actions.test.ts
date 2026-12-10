@@ -25,6 +25,7 @@ import { waitingFor } from "../src/team/waitlist";
 import {
   admin,
   channelId,
+  failure,
   guildId,
   interaction,
   nextId,
@@ -763,6 +764,41 @@ describe("player actions", () => {
       SERVER_PAUSED,
     );
     expect(await mine("player", id)).toBeNull();
+  });
+});
+
+describe("player rules read", () => {
+  beforeEach(seed);
+  const rules = (q?: string, who: Name = "player") =>
+    workshop().player(
+      actor(who),
+      "rules",
+      q === undefined ? {} : { q },
+    ) as Promise<{
+      rulebookUrl: string | null;
+      entries: { key: string; title: string; source: string; url: string }[];
+    }>;
+
+  it("looks rules up as /rules does: closest titles first, with the source and the page", async () => {
+    const found = await rules("three pen");
+    expect(found.entries[0]?.title).toBe("Three penalties in a game");
+    expect(found.entries[0]?.source).toBe("KHL rules p.13");
+    expect(found.entries[0]?.url).toContain("#page=13");
+    expect(found.rulebookUrl).toMatch(/^https:\/\//);
+    expect((await rules()).entries.length).toBeGreaterThan(25);
+    expect((await rules("zzzzqx")).entries).toEqual([]);
+  });
+
+  it("is the same for every member and refused while Teams is off", async () => {
+    expect(await rules("appeal", "stranger")).toEqual(await rules("appeal"));
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(
+      await failure((instance) => instance.player(actor("player"), "rules")),
+    ).toBe("Teams are off.");
   });
 });
 

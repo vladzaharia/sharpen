@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+  BookOpen,
   CalendarDays,
   CircleUserRound,
   House,
@@ -105,6 +106,14 @@ export function PlayerApp({
             Game Day
           </Link>
         ) : null}
+        <Link
+          to={playerPaths.rules}
+          search={search}
+          className="player-server"
+          aria-label="Rules"
+        >
+          <BookOpen aria-hidden size={20} />
+        </Link>
         <Link
           to="/apps"
           search={{ from: "app" }}
