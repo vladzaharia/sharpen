@@ -1,0 +1,31 @@
+{
+  "league": "9941",
+  "generatedAt": "2030-01-02T00:00:00Z",
+  "today": "2030-01-02",
+  "liveColor": "#c8102e",
+  "hidden": false,
+  "show": true,
+  "showDivs": false,
+  "live": [],
+  "upcoming": [],
+  "recent": [
+    {
+      "id": 53470,
+      "date": "2030-01-02",
+      "time": "15:00",
+      "home": "Orcas",
+      "away": "Scrooge McPuck",
+      "homeScore": 2,
+      "awayScore": 4,
+      "homeLogo": "Orcas-Logo.png",
+      "awayLogo": "McPucks24.png",
+      "gameType": "REG",
+      "liveState": null,
+      "liveTime": null,
+      "homeTeam": 15309,
+      "awayTeam": 9939,
+      "practice": false,
+      "broadcastUrl": ""
+    }
+  ]
+}

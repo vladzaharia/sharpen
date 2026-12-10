@@ -1,0 +1,649 @@
+{
+  "step": "sheet-r48",
+  "now": "2030-01-05T01:00:00.000Z",
+  "jobs": [
+    {
+      "id": "game-sheet:game-53470:final:scoresheet",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470",
+        "gameRef": "53470",
+        "page": "scoresheet",
+        "round": "final"
+      },
+      "due_at": 1893640500,
+      "cls": 5,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "game-sheet:game-53470:final:summary",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470",
+        "gameRef": "53470",
+        "page": "summary",
+        "round": "final"
+      },
+      "due_at": 1893640500,
+      "cls": 5,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "game-sheet:game-53470:final:team-stats",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470",
+        "gameRef": "53470",
+        "page": "team-stats",
+        "round": "final"
+      },
+      "due_at": 1893640500,
+      "cls": 4,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "game-sheet:game-53470:r12:scoresheet",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470",
+        "gameRef": "53470",
+        "page": "scoresheet",
+        "round": "r12"
+      },
+      "due_at": 1893672900,
+      "cls": 2,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "game-sheet:game-53470:r12:summary",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470",
+        "gameRef": "53470",
+        "page": "summary",
+        "round": "r12"
+      },
+      "due_at": 1893672900,
+      "cls": 2,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "game-sheet:game-53470:r12:team-stats",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470",
+        "gameRef": "53470",
+        "page": "team-stats",
+        "round": "r12"
+      },
+      "due_at": 1893672900,
+      "cls": 2,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "game-sheet:game-53470:r48:summary",
+      "kind": "game-sheet",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470",
+        "gameRef": "53470",
+        "page": "summary",
+        "round": "r48"
+      },
+      "due_at": 1893802500,
+      "cls": 2,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "logo:khl:9941:15309:Orcas-Logo.png",
+      "kind": "logo",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "15309",
+        "file": "Orcas-Logo.png"
+      },
+      "due_at": 1893528060,
+      "cls": 1,
+      "state": "done",
+      "request_key": "khl:logo:Orcas-Logo.png"
+    },
+    {
+      "id": "logo:khl:9941:9939:McPucks24.png",
+      "kind": "logo",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "file": "McPucks24.png"
+      },
+      "due_at": 1893528060,
+      "cls": 1,
+      "state": "done",
+      "request_key": "khl:logo:McPucks24.png"
+    },
+    {
+      "id": "preview:game-53470",
+      "kind": "preview",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-53470",
+        "gameRef": "53470"
+      },
+      "due_at": 1893528010,
+      "cls": 1,
+      "state": "done",
+      "request_key": "khl:preview:53470"
+    },
+    {
+      "id": "results:game-53470:1893629700:csv",
+      "kind": "results",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "step": "csv",
+        "gameId": "game-53470"
+      },
+      "due_at": 1893640500,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:schedule:2132:9939"
+    },
+    {
+      "id": "results:game-53470:1893629700:late",
+      "kind": "results",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "step": "csv",
+        "gameId": "game-53470"
+      },
+      "due_at": 1893802500,
+      "cls": 2,
+      "state": "done",
+      "request_key": "khl:schedule:2132:9939"
+    },
+    {
+      "id": "results:game-53470:1893629700:t1",
+      "kind": "results",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "step": "ticker",
+        "gameId": "game-53470"
+      },
+      "due_at": 1893631500,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:ticker"
+    },
+    {
+      "id": "results:game-53470:1893629700:t2",
+      "kind": "results",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "step": "ticker",
+        "gameId": "game-53470"
+      },
+      "due_at": 1893635100,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:ticker"
+    },
+    {
+      "id": "results:game-53470:1893629700:t3",
+      "kind": "results",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "step": "ticker",
+        "gameId": "game-53470"
+      },
+      "due_at": 1893640500,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:ticker"
+    },
+    {
+      "id": "roster:t1:2132:1893528000",
+      "kind": "roster",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1893528000,
+      "cls": 3,
+      "state": "done",
+      "request_key": "khl:roster:9939:2132"
+    },
+    {
+      "id": "roster:t1:2132:w2030-01-07",
+      "kind": "roster",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1894024800,
+      "cls": 3,
+      "state": "due",
+      "request_key": null
+    },
+    {
+      "id": "schedule-check:t1:2132:d2030-01-02",
+      "kind": "schedule-check",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1893592800,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:schedule:2132:9939"
+    },
+    {
+      "id": "schedule-check:t1:2132:d2030-01-03",
+      "kind": "schedule-check",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1893679200,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:schedule:2132:9939"
+    },
+    {
+      "id": "schedule-check:t1:2132:d2030-01-04",
+      "kind": "schedule-check",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1893765600,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:schedule:2132:9939"
+    },
+    {
+      "id": "schedule-check:t1:2132:d2030-01-05",
+      "kind": "schedule-check",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1893852000,
+      "cls": 5,
+      "state": "due",
+      "request_key": null
+    },
+    {
+      "id": "schedule-check:t1:2132:pre:game-53470:1893625200",
+      "kind": "schedule-check",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1893603600,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:schedule:2132:9939"
+    },
+    {
+      "id": "season-import:t1:2132:1893528000",
+      "kind": "season-import",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939"
+      },
+      "due_at": 1893528000,
+      "cls": 5,
+      "state": "done",
+      "request_key": "khl:schedule:2132:9939"
+    },
+    {
+      "id": "sheet-backfill:game-56740:1893528000:scoresheet",
+      "kind": "sheet-backfill",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-56740",
+        "gameRef": "56740",
+        "page": "scoresheet",
+        "round": "backfill"
+      },
+      "due_at": 1893528010,
+      "cls": 0,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "sheet-backfill:game-56740:1893528000:summary",
+      "kind": "sheet-backfill",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-56740",
+        "gameRef": "56740",
+        "page": "summary",
+        "round": "backfill"
+      },
+      "due_at": 1893528010,
+      "cls": 0,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "sheet-backfill:game-56740:1893528000:team-stats",
+      "kind": "sheet-backfill",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "9939",
+        "gameId": "game-56740",
+        "gameRef": "56740",
+        "page": "team-stats",
+        "round": "backfill"
+      },
+      "due_at": 1893528010,
+      "cls": 0,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "suspensions:khl:9941:d2030-01-02:p1",
+      "kind": "suspensions",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "pageNumber": 1,
+        "round": "d2030-01-02"
+      },
+      "due_at": 1893592800,
+      "cls": 5,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "suspensions:khl:9941:d2030-01-02:p2",
+      "kind": "suspensions",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "pageNumber": 2,
+        "round": "d2030-01-02"
+      },
+      "due_at": 1893592810,
+      "cls": 5,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "suspensions:khl:9941:d2030-01-03:p1",
+      "kind": "suspensions",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "pageNumber": 1,
+        "round": "d2030-01-03"
+      },
+      "due_at": 1893679200,
+      "cls": 5,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "suspensions:khl:9941:d2030-01-03:p2",
+      "kind": "suspensions",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "pageNumber": 2,
+        "round": "d2030-01-03"
+      },
+      "due_at": 1893679210,
+      "cls": 5,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "suspensions:khl:9941:d2030-01-04:p1",
+      "kind": "suspensions",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "pageNumber": 1,
+        "round": "d2030-01-04"
+      },
+      "due_at": 1893765600,
+      "cls": 5,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "suspensions:khl:9941:d2030-01-04:p2",
+      "kind": "suspensions",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "pageNumber": 2,
+        "round": "d2030-01-04"
+      },
+      "due_at": 1893765620,
+      "cls": 5,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "suspensions:khl:9941:d2030-01-05:p1",
+      "kind": "suspensions",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "pageNumber": 1,
+        "round": "d2030-01-05"
+      },
+      "due_at": 1893852000,
+      "cls": 5,
+      "state": "due",
+      "request_key": null
+    },
+    {
+      "id": "suspensions:khl:9941:first:p1",
+      "kind": "suspensions",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "pageNumber": 1,
+        "round": "first"
+      },
+      "due_at": 1893528010,
+      "cls": 0,
+      "state": "done",
+      "request_key": null
+    },
+    {
+      "id": "suspensions:khl:9941:first:p2",
+      "kind": "suspensions",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "pageNumber": 2,
+        "round": "first"
+      },
+      "due_at": 1893528100,
+      "cls": 0,
+      "state": "done",
+      "request_key": null
+    }
+  ],
+  "kv": {
+    "sheet-pages:khl:9941:53470": {
+      "summary": "057ed6a02bd4d76bb324f1f0fb7942cbe05ae723fdda00fee36e4f97d7b8999c",
+      "scoresheet": "bf5157e8e5cb1d3c07eeefd410e255457e75c29793852e5940d7761894dd67b2",
+      "teamStats": "03a118061e0ea352670b5ed445321be5947d2d6c748a5d0a5aaf7461db849623"
+    }
+  },
+  "feed": {
+    "queue": [],
+    "responses": [
+      {
+        "key": "khl:logo:McPucks24.png",
+        "status": 200
+      },
+      {
+        "key": "khl:logo:Orcas-Logo.png",
+        "status": 200
+      },
+      {
+        "key": "khl:preview:53470",
+        "status": 200
+      },
+      {
+        "key": "khl:roster:9939:2132",
+        "status": 200
+      },
+      {
+        "key": "khl:schedule:2132:9939",
+        "status": 200
+      },
+      {
+        "key": "khl:scoresheet:53470",
+        "status": 200
+      },
+      {
+        "key": "khl:scoresheet:56740",
+        "status": 404
+      },
+      {
+        "key": "khl:summary:53470",
+        "status": 200
+      },
+      {
+        "key": "khl:summary:56740",
+        "status": 404
+      },
+      {
+        "key": "khl:suspensions:1",
+        "status": 200
+      },
+      {
+        "key": "khl:suspensions:2",
+        "status": 200
+      },
+      {
+        "key": "khl:team-stats:53470",
+        "status": 200
+      },
+      {
+        "key": "khl:team-stats:56740",
+        "status": 404
+      },
+      {
+        "key": "khl:ticker",
+        "status": 200
+      }
+    ],
+    "deliveries": 0,
+    "sent": 35,
+    "robots": 3,
+    "fetched": [
+      "/hlm/schedule_export.asp?season=2132&team=9939",
+      "/suspensions/?page=1",
+      "/suspensions/?page=2",
+      "/hlm/schedule_export.asp?season=2132&team=9939",
+      "/suspensions/?page=1",
+      "/suspensions/?page=2",
+      "/game/53470/summary",
+      "/hlm/schedule_export.asp?season=2132&team=9939"
+    ]
+  }
+}
