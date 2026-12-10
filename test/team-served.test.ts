@@ -149,6 +149,62 @@ describe("recountServed", () => {
     ]);
   });
 
+  it("a forfeit is judged by its own game's rule, not the team's current one", () => {
+    expect(
+      recount(
+        [susp("s", { games: 2 })],
+        [
+          game("g1", 2, { status: "forfeit", servedOnForfeit: "served" }),
+          game("g2", 3, { status: "forfeit", servedOnForfeit: "not-served" }),
+          game("g3", 4, { status: "forfeit" }),
+        ],
+        [],
+        "not-served",
+      ),
+    ).toEqual([
+      ["g1", "s", "served", "forfeit"],
+      ["g2", "s", "not-served", "forfeit"],
+      ["g3", "s", "not-served", "forfeit"],
+    ]);
+  });
+
+  it("a stale Captain's mark is kept and flagged, and counts nothing", () => {
+    const marks = (gameId: string): RecountInput["marks"] => [
+      { suspensionId: "s", gameId, state: "served" },
+    ];
+    // A cancelled game, a game before the Date, and a mark on an already paid suspension.
+    expect(
+      recount(
+        [susp("s", { games: 1 })],
+        [game("g1", 2, { status: "cancelled" }), game("g2", 3, absent)],
+        marks("g1"),
+      ),
+    ).toEqual([
+      ["g1", "s", "served", "ca-stale"],
+      ["g2", "s", "served", "absent"],
+    ]);
+    expect(
+      recount(
+        [susp("s", { games: 1, onDate: "2026-12-05" })],
+        [game("g1", 2, absent), game("g2", 6, absent)],
+        marks("g1"),
+      ),
+    ).toEqual([
+      ["g1", "s", "served", "ca-stale"],
+      ["g2", "s", "served", "absent"],
+    ]);
+    expect(
+      recount(
+        [susp("s", { games: 1 })],
+        [game("g1", 2, absent), game("g2", 3, absent)],
+        marks("g2"),
+      ),
+    ).toEqual([
+      ["g1", "s", "served", "absent"],
+      ["g2", "s", "served", "ca-stale"],
+    ]);
+  });
+
   it("carries to the next season's games of the team", () => {
     // Every game of the origin team counts, whatever its season.
     expect(

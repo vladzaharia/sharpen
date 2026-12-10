@@ -496,6 +496,7 @@ function moveGameday(
     .toArray();
   const result = moveGamedayPerson(sql, from, to);
   const lost = new Set(result.attendance.map((row) => row.game_id));
+  rekeySheetAlerts(sql, from, to, lost);
   for (const row of result.attendance)
     dropped.push({ table: "attendance", row: row as unknown as Row });
   for (const row of attendance)
@@ -503,6 +504,31 @@ function moveGameday(
       moved.push({ table: "attendance", key: pick(row, ["game_id"]) });
   for (const row of awards)
     moved.push({ table: "game_awards", key: pick(row, ["game_id", "award"]) });
+}
+
+/** An open "sheet differs" alert is keyed by person and disagreement: it follows the moved attendance row so Use Sheet and Keep Mine still find it. */
+function rekeySheetAlerts(
+  sql: Sql,
+  from: string,
+  to: string,
+  lost: Set<unknown>,
+) {
+  for (const row of sql
+    .exec<{ id: string; game_id: string | null; detail: string }>(
+      "SELECT id, game_id, detail FROM ca_alerts WHERE kind = 'sheet-differs' AND resolved_at IS NULL AND instr(detail, ?) > 0",
+      from,
+    )
+    .toArray()) {
+    if (lost.has(row.game_id)) continue;
+    const detail = JSON.parse(row.detail) as { key?: string };
+    if (!detail.key?.startsWith(`${from}:`)) continue;
+    detail.key = `${to}${detail.key.slice(from.length)}`;
+    sql.exec(
+      "UPDATE ca_alerts SET detail = ? WHERE id = ?",
+      JSON.stringify(detail),
+      row.id,
+    );
+  }
 }
 
 /**

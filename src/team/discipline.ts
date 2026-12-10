@@ -937,6 +937,8 @@ export type RecountInput = {
     onSheet: boolean;
     attendance: "here" | "late" | "absent" | "unmarked";
     confirmed: boolean;
+    /** The rule of the game's own season; absent: `values`. */
+    servedOnForfeit?: "served" | "not-served" | null;
   }[];
   /** The `source='ca'` rows. */
   marks: { suspensionId: string; gameId: string; state: ServedState }[];
@@ -975,8 +977,15 @@ export function recountServed(input: RecountInput): { rows: ServedRow[] } {
     if (mark) {
       // Never overwritten; counts as its state does, for its own suspension.
       if (!known.has(mark.suspensionId)) continue;
-      rows.push({ ...mark, reason: "ca" });
-      if (mark.state === "served")
+      const own = order.find((row) => row.id === mark.suspensionId);
+      // A stale mark (a game now cancelled or before the Date, or a suspension already paid) is kept and flagged, never counted.
+      const stale =
+        !own ||
+        (game.status !== "final" && game.status !== "forfeit") ||
+        game.localDate < own.onDate ||
+        (own.games !== null && (served.get(own.id) ?? 0) >= own.games);
+      rows.push({ ...mark, reason: stale ? "ca-stale" : "ca" });
+      if (mark.state === "served" && !stale)
         served.set(mark.suspensionId, (served.get(mark.suspensionId) ?? 0) + 1);
       continue;
     }
@@ -989,7 +998,9 @@ export function recountServed(input: RecountInput): { rows: ServedRow[] } {
       row("league-decides", "same-day");
       continue;
     }
-    const [state, reason] = evidenceOf(game, input.values);
+    const [state, reason] = evidenceOf(game, {
+      servedOnForfeit: game.servedOnForfeit ?? input.values.servedOnForfeit,
+    });
     row(state, reason);
     if (state === "served")
       served.set(owing.id, (served.get(owing.id) ?? 0) + 1);
@@ -1011,12 +1022,14 @@ function evidenceOf(
 
 type GameRow = {
   id: string;
+  team_id: string;
   kind: RecountInput["games"][number]["kind"];
   local_date: string;
   starts_at: number;
   status: RecountInput["games"][number]["status"];
   provider: string | null;
   league_ref: string | null;
+  season_ref: string | null;
   game_ref: string | null;
   roll_call_confirmed_at: number | null;
   attendance: string | null;
@@ -1059,22 +1072,25 @@ function linkedSets(sql: Sql, season: string | null) {
   return season ? boundSets(sql, season) : { league: null, usah: null };
 }
 
-/** `served_on_forfeit` of the team's latest linked season. */
-function forfeitValue(
-  sql: Sql,
-  teamId: string,
-): "served" | "not-served" | null {
-  const link = sql
-    .exec<{ provider: string; league_ref: string; season_ref: string }>(
-      "SELECT provider, league_ref, season_ref FROM team_league_links WHERE team_id = ? ORDER BY confirmed_at DESC LIMIT 1",
-      teamId,
-    )
-    .toArray()[0];
+/** `served_on_forfeit` of the forfeit game's own season, while the team is linked to that league. */
+function forfeitValue(sql: Sql, game: GameRow): "served" | "not-served" | null {
   const value = ruleValue<boolean>(
     sql,
     linkedSets(
       sql,
-      link ? `${link.provider}:${link.league_ref}:${link.season_ref}` : null,
+      game.provider &&
+        game.league_ref &&
+        game.season_ref &&
+        sql
+          .exec(
+            "SELECT 1 FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? LIMIT 1",
+            game.team_id,
+            game.provider,
+            game.league_ref,
+          )
+          .toArray().length
+        ? `${game.provider}:${game.league_ref}:${game.season_ref}`
+        : null,
     ),
     "served_on_forfeit",
   );
@@ -1093,7 +1109,7 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
   const byId = new Map(suspensions.map((row) => [row.id, row]));
   const games = sql
     .exec<GameRow>(
-      `SELECT games.id, kind, local_date, starts_at, games.status, provider, league_ref, game_ref, roll_call_confirmed_at,
+      `SELECT games.id, games.team_id, kind, local_date, starts_at, games.status, provider, league_ref, season_ref, game_ref, roll_call_confirmed_at,
               attendance.status attendance, attendance.sheet_played
          FROM games LEFT JOIN attendance ON attendance.game_id = games.id AND attendance.person_id = ?
         WHERE games.team_id = ? AND kind IN ('game','playoff')`,
@@ -1130,6 +1146,9 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
       startsAt: game.starts_at,
       status: game.status,
       sheet: sheetOf(sql, game),
+      ...(game.status === "forfeit"
+        ? { servedOnForfeit: forfeitValue(sql, game) }
+        : {}),
       onSheet: game.sheet_played === 1,
       attendance:
         game.attendance === "here" || game.attendance === "late"
@@ -1150,7 +1169,7 @@ function recountTeam(sql: Sql, personId: string, teamId: string, now: number) {
           ]
         : [],
     ),
-    values: { servedOnForfeit: forfeitValue(sql, teamId) },
+    values: { servedOnForfeit: null },
   });
   const wanted = new Map(rows.map((row) => [row.gameId, row]));
   let changed = 0;
