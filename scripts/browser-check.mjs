@@ -213,6 +213,12 @@ try {
     await page
       .getByRole("heading", { name: "Overview", exact: true })
       .waitFor();
+    // One name per concept: finished work is "Sharpened", never "Completed".
+    assert.equal(
+      (await page.getByText("Sharpened", { exact: true }).count()) > 0,
+      true,
+    );
+    assert.equal(await page.getByText("Completed", { exact: true }).count(), 0);
     await screenshot("overview");
 
     await navigation("Hollows");
@@ -239,6 +245,18 @@ try {
 
     await navigation("Sessions");
     await page.locator(".session summary").first().waitFor();
+    // Badge only exceptions: a default state is plain text in the row.
+    const sessionBadges = await page
+      .locator(".session summary .badge")
+      .allTextContents();
+    for (const text of sessionBadges)
+      assert.match(text, /^(Full|Cancelled|Post failed|Retrying)$/);
+    assert.equal(
+      (await page.locator(".session summary").allTextContents()).some((text) =>
+        /\d+\/\d+ booked/.test(text),
+      ),
+      true,
+    );
     const closed = page
       .locator(".session")
       .filter({ has: page.getByText("Tuesday game", { exact: true }) });
@@ -343,6 +361,17 @@ try {
       .getByRole("heading", { name: "Hollow requests", exact: true })
       .waitFor();
     await screenshot("requests");
+    // The menu reads the same module list as Settings.
+    async function gamesInMenu() {
+      if (compact) await menu.click();
+      const count = await page
+        .getByRole("link", { name: "Games", exact: true })
+        .count();
+      if (compact)
+        await page.getByRole("button", { name: "Close menu" }).click();
+      return count;
+    }
+    assert.equal(await gamesInMenu(), 1);
     await navigation("Settings");
     await page.locator('[name="slotMinutes"]').waitFor();
     // Both modules ship on: each switch says what stops before it turns off.
@@ -479,7 +508,6 @@ try {
       "Announcements",
       "Ring defaults",
       "Offers",
-      "Equipment pool",
       "Sharpener role",
       "Organizer role",
     ])
@@ -497,7 +525,7 @@ try {
     assert.equal((await flip("on", "Team management")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);
     await sharpeningOff.waitFor();
-    for (const title of ["Bookings", "Ring defaults", "Equipment pool"])
+    for (const title of ["Bookings", "Ring defaults"])
       assert.equal(
         await page.getByText(title, { exact: true }).count(),
         1,
@@ -505,8 +533,11 @@ try {
       );
     await page.locator('[name="slotMinutes"]').fill("6");
     const zoneField = page.getByLabel("Time zone", { exact: true });
-    await zoneField.fill("America/Toronto");
-    await zoneField.blur();
+    await zoneField.selectOption("America/Toronto");
+    assert.equal(
+      await page.locator('[name="timeZone"] option:checked').textContent(),
+      "Toronto · Eastern Time",
+    );
     await zoneField.evaluate((input) =>
       input.scrollIntoView({ block: "center" }),
     );
@@ -525,34 +556,40 @@ try {
     await page
       .locator('[name="sourceGuildId"]')
       .selectOption("100000000000000002");
-    const poolSaved = await written(() =>
-      page.getByRole("button", { name: "Save pool" }).click(),
-    );
+    await page.getByRole("button", { name: "Save settings" }).click();
     await page
       .getByRole("status")
       .filter({ hasText: "Equipment pool saved." })
       .waitFor();
-    assert.equal(poolSaved.action, "equipment-pool");
+    const poolSaved = writes.findLast((w) => w.action === "equipment-pool");
     assert.equal(poolSaved.sourceGuildId, "100000000000000002");
+    // The pool is a field of Bookings, not a panel of its own.
+    assert.equal(
+      await page.getByRole("button", { name: "Save pool" }).count(),
+      0,
+    );
 
     await page.locator('[name="sourceGuildId"]').selectOption("own");
-    const beforeLeave = writes.length;
-    await page.getByRole("button", { name: "Save pool" }).click();
+    const poolWrites = () =>
+      writes.filter((w) => w.action === "equipment-pool").length;
+    const beforeLeave = poolWrites();
+    await page.getByRole("button", { name: "Save settings" }).click();
     const leave = page.getByRole("dialog", {
       name: "Permanently leave shared equipment?",
     });
     await leave.getByRole("button", { name: "Leave permanently" }).waitFor();
     await screenshot("equipment-leave");
     await leave.getByRole("button", { name: "Cancel" }).click();
-    assert.equal(writes.length, beforeLeave);
-    await page.getByRole("button", { name: "Save pool" }).click();
-    const left = await written(() =>
-      leave.getByRole("button", { name: "Leave permanently" }).click(),
-    );
+    assert.equal(poolWrites(), beforeLeave);
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await leave.getByRole("button", { name: "Leave permanently" }).click();
     await page
       .getByText("Sharing permanently disabled.", { exact: true })
       .waitFor();
-    assert.equal(left.confirmLeavePool, equipment.id);
+    assert.equal(
+      writes.findLast((w) => w.action === "equipment-pool").confirmLeavePool,
+      equipment.id,
+    );
     await page.goto(`${origin}/emojis`, { waitUntil: "networkidle" });
     await page.locator("#emoji-grid li").first().waitFor();
     assert.ok((await page.locator("#emoji-grid li").count()) >= 41);

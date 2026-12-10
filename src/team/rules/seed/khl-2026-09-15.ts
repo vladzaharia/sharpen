@@ -1,3 +1,4 @@
+import { KHL_LEAGUE_REF } from "../../league/refs";
 import { KHL_VALUES } from "./khl-values";
 import type { SeedSet } from "./types";
 
@@ -6,7 +7,7 @@ export const KHL_2026_09_15: SeedSet = {
   id: "khl:9941:2026-09-15",
   authority: "league",
   provider: "khl",
-  leagueRef: "9941",
+  leagueRef: KHL_LEAGUE_REF,
   title: "Kraken Hockey League guidelines",
   revisionLabel: "rev 9/15/2026",
   sourceUrl:

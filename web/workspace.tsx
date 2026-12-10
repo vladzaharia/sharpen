@@ -31,6 +31,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { MY_PROFILE } from "../src/copy";
 import { moduleOn } from "../src/core/module-registry";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import { clearQueues } from "./apps/queue";
@@ -280,7 +281,7 @@ function Problem({
         action={
           forbidden && home ? (
             <Link className="button button--primary" to="/profile">
-              My profile
+              {MY_PROFILE}
             </Link>
           ) : (
             <Retry onClick={retry} />
@@ -316,7 +317,7 @@ function NoServers({
       )}
       {profile && (
         <Link className="button button--secondary" to="/profile">
-          My profile
+          {MY_PROFILE}
         </Link>
       )}
     </AccessCard>
@@ -581,7 +582,7 @@ type Destination = NavItem | typeof apps | typeof profile;
 const apps = { to: "/apps", label: "Apps", icon: LayoutGrid } as const;
 const profile = {
   to: "/profile",
-  label: "My Profile",
+  label: MY_PROFILE,
   icon: CircleUser,
 } as const;
 
@@ -667,14 +668,10 @@ function NavigationLink({
           : undefined
       }
     >
-      {photo ? (
+      {photo?.avatar ? (
         <Avatar
           name={photo.name}
-          src={
-            photo.avatar
-              ? `/avatars/${photo.id}/${photo.avatar}.png`
-              : undefined
-          }
+          src={`/avatars/${photo.id}/${photo.avatar}.png`}
         />
       ) : (
         <item.icon size={18} aria-hidden />
@@ -708,6 +705,7 @@ function DashboardShell({
     enabled: true,
     retry: false,
   });
+  const modules = useQuery({ ...dashboardQuery(guild), enabled: operator });
   // A Captain or Alternate who is not an operator reaches their pages from the header; the server's rank decides.
   const leadTeams = (teamsOn.data?.teams ?? []).filter(
     (team) => team.rank === "captain" || team.rank === "alternate",
@@ -717,8 +715,8 @@ function DashboardShell({
     scheduler: !!server?.scheduler,
     sharpening: moduleOn(dashboard.data, "sharpening"),
     teams: {
-      // The one place the menu reads whether Teams is on: the server refuses the overview while it is off.
-      on: !teamsOn.isError,
+      // Read as Settings reads it: from the enabled modules the dashboard sends.
+      on: moduleOn(modules.data, "team"),
       players: !!teamsOn.data?.players,
       manager: !!teamsOn.data?.manager,
     },

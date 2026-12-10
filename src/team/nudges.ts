@@ -14,6 +14,8 @@ import {
   type DmGame,
   gameDayMessage,
   lineupChangedMessage,
+  type MovedLine,
+  movedManyMessage,
   movedMessage,
   nudgeMessage,
 } from "./dm-messages";
@@ -454,6 +456,59 @@ const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
 const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
 const ANSWERED_ID = /^game:([^:]+):answered:/;
 
+/** `kv` key of the games one person's single Moved DM of an upload names, with the times as the upload wrote them. */
+export const movedManyKey = (noticeId: string) => `upload-moved:${noticeId}`;
+export type MovedMany = {
+  gameId: string;
+  /** The start the upload gave the game; a game that moved again since is left out. */
+  startsAt: number;
+  /** The start it had before. */
+  was: number;
+}[];
+
+/** The Moved DM is sent or given up: its list of games goes with it. */
+export const movedManyDone = (core: Core, noticeId: string) =>
+  core.storage.kv.delete(movedManyKey(noticeId));
+
+/** The one Moved DM of a person whose several answered games an upload moved: only the moves that still hold are listed. */
+function movedMany(
+  core: Core,
+  noticeId: string,
+  discordId: string,
+  reask: boolean,
+  nowMs: number,
+  entries: MovedMany,
+): "send" | "drop" {
+  const sql = core.storage.sql;
+  const guildId = guildOf(core);
+  const lines: MovedLine[] = [];
+  for (const entry of entries) {
+    const game = findGame(sql, entry.gameId);
+    const who = game
+      ? members(sql, game.team_id).find((m) => m.discordId === discordId)
+      : undefined;
+    if (!game || !who || game.archived_at) continue;
+    if (
+      !live(game, Math.floor(nowMs / 1000)) ||
+      entry.startsAt !== game.starts_at
+    )
+      continue;
+    const mine = answerOf(sql, game.id, who.personId);
+    if (reask ? mine && !mine.reconfirm : mine?.status === "out") continue;
+    lines.push({ game, was: entry.was, to: entry.startsAt });
+  }
+  if (!guildId || !lines.length) {
+    movedManyDone(core, noticeId);
+    return "drop";
+  }
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(movedManyMessage(guildId, lines)),
+    noticeId,
+  );
+  return "send";
+}
+
 /**
  * The Moved and Cancelled DMs are rebuilt from the stored game when they go out, and
  * dropped when the change no longer holds: the game moved again or came back, the
@@ -468,6 +523,18 @@ function changeReady(
   const cancelled = moved ? null : CANCELLED.exec(noticeId);
   if (!moved && !cancelled) return undefined;
   const sql = core.storage.sql;
+  const many = moved
+    ? core.storage.kv.get<MovedMany>(movedManyKey(noticeId))
+    : undefined;
+  if (moved && many)
+    return movedMany(
+      core,
+      noticeId,
+      moved[4] ?? "",
+      moved[3] === "r",
+      nowMs,
+      many,
+    );
   const gameId = (moved ?? cancelled)?.[1] ?? "";
   const discordId = moved ? (moved[4] ?? "") : (cancelled?.[2] ?? "");
   const game = findGame(sql, gameId);

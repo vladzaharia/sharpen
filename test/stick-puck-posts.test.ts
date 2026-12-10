@@ -284,6 +284,33 @@ describe("weekly posts", () => {
     expect(sent("DELETE")).toHaveLength(0);
   });
 
+  it("publishes no due post while the module is off, and posts it when it is on", async () => {
+    now("2026-12-10T20:00:00Z");
+    // The tick lays the rows out; only the alarm publishes them.
+    await runInDurableObject(workshop(), (_instance, state) =>
+      stickPuckTick({ storage: state.storage, rinks }),
+    );
+    const unposted = () =>
+      runInDurableObject(workshop(), (_instance, state) =>
+        state.storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM posts WHERE module = 'stick-puck' AND message_id IS NULL AND active = 1 AND publish_at <= ?",
+            Date.now(),
+          )
+          .toArray(),
+      );
+    expect(await unposted()).toHaveLength(7);
+    await turnModule(false);
+    calls.length = 0;
+    await pass();
+    expect(sent("POST")).toHaveLength(0);
+    expect(await unposted()).toHaveLength(7);
+    await turnModule(true);
+    await pass();
+    expect(sent("POST")).toHaveLength(7);
+    expect(await unposted()).toEqual([]);
+  });
+
   it("splits a long arena into a continuation message", async () => {
     const renton = fixtureSessions().filter(
       (s) => s.rinkId === "snoking-renton",

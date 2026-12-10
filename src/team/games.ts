@@ -617,9 +617,19 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
   for (const table of GAME_DEPENDENTS)
     if (tableExists(sql, table))
       sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
-  sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
-  sql.exec("DELETE FROM games WHERE id = ?", id);
   const now = Math.floor(Date.now() / 1000);
+  // A game an upload made stays, archived: the file still names it, and the next upload must not bring it back.
+  if (game.game_ref?.startsWith("upload:"))
+    sql.exec(
+      "UPDATE games SET archived_at = ?, updated_at = ? WHERE id = ?",
+      now,
+      now,
+      id,
+    );
+  else {
+    sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
+    sql.exec("DELETE FROM games WHERE id = ?", id);
+  }
   withdrawGameOffers(sql, id, now);
   if (tableExists(sql, "suspensions"))
     recountTeamPeople(sql, game.team_id, now);
@@ -710,6 +720,7 @@ export function listGames(sql: Sql, who: Who, now: number, filter: GameFilter) {
     if (filter.season) values.push(filter.season);
   }
   if (filter.when !== "past") where.push("archived_at IS NULL");
+  else where.push("NOT (archived_at IS NOT NULL AND game_ref LIKE 'upload:%')");
   if (filter.when) {
     where.push(filter.when === "past" ? "ends_at < ?" : "ends_at >= ?");
     values.push(now);

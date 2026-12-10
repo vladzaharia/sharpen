@@ -27,6 +27,7 @@ import {
   planJobs,
 } from "./sync";
 import { uploadProvider } from "./upload";
+import { confirmedMoves, uploadForTeam } from "./upload-team";
 
 /** Running the planned league jobs (design 5.3, 5.5): send what is due through `LeagueFeed`, apply what it delivers, Sync Now and uploads. */
 
@@ -79,7 +80,8 @@ export function requestReplan(core: Core, now = Math.floor(Date.now() / 1000)) {
   core.storage.kv.put(REPLAN_KEY, now);
 }
 
-export const SYNC_PAUSED = "League sync paused for today. Resumes at 12:00 AM";
+export const SYNC_PAUSED =
+  "League updates are paused until tomorrow. Upload the schedule to add games now.";
 
 const seconds = () => Math.floor(Date.now() / 1000);
 const payloadOf = (row: JobRow) => JSON.parse(row.payload) as JobPayload;
@@ -941,10 +943,13 @@ export function uploadFile(
       ? payload.season
       : undefined;
   const link = linkOf(core, teamId, season);
-  if (!link) throw new InputError("Link this team to a league season first.");
+  const linked =
+    core.storage.sql
+      .exec("SELECT 1 FROM team_league_links WHERE team_id = ? LIMIT 1", teamId)
+      .toArray().length > 0;
   const now = Math.floor(nowMs / 1000);
   const batch = uploadProvider.parse(
-    { kind: "upload", seasonRef: link.season_ref },
+    { kind: "upload", seasonRef: link?.season_ref ?? "" },
     [
       {
         key: "upload",
@@ -955,8 +960,8 @@ export function uploadFile(
       },
     ],
     {
-      seasonRef: link.season_ref,
-      leagueTeamRef: link.league_team_ref,
+      seasonRef: link?.season_ref ?? "",
+      leagueTeamRef: link?.league_team_ref,
       teamName: team.name,
     },
   );
@@ -976,6 +981,22 @@ export function uploadFile(
         : "That file isn't a roster.",
       "file",
     );
+  // No league link at all: the rows are kept as the team's own (design 3.5).
+  if (!link) {
+    if (linked)
+      throw new InputError(
+        "Check this team's league link first. It needs attention.",
+      );
+    return uploadForTeam(
+      core,
+      teamId,
+      team.name,
+      kind,
+      batch,
+      now,
+      confirmedMoves(payload.confirmMoves),
+    );
+  }
   const { applied: _applied, ...result } = applyBatch(
     core,
     {

@@ -44,6 +44,8 @@ export const RANKS = "Ranks";
 
 /** Shown on a post that could not be rendered. */
 export const POST_FAILED = "Discord kept failing. Repost to try again.";
+/** The error recorded for a post whose message a moderator deleted. */
+export const POST_DELETED = "Announcement was deleted.";
 export const POST_NOT_SENT = "Couldn’t post. Repost to try again.";
 
 /** The team module's switch and health, in Discord and on Settings. */
@@ -57,6 +59,13 @@ export const MODULE_NAMES = {
 export const TEAMS_OFF = `${MODULE_NAMES.team} is off`;
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
+export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
+/** The private refusal each module answers while it is off. */
+export const MODULE_OFF = {
+  team: TEAMS_OFF,
+  sharpening: SHARPENING_OFF,
+  "stick-puck": STICK_PUCK_OFF,
+} as const;
 export const SESSION_IN_PROGRESS =
   "A session is in progress. Turn off after it ends.";
 /** What a module switch changes for people, beside the switch in both directions. */
@@ -84,7 +93,7 @@ export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const TEAMS_UNAVAILABLE_NOTICE = "Teams are unavailable on this server.";
 
 /** Refusals for answering a game. */
-export const CA_ONLY = "Captains and Alternates only";
+export const CA_ONLY = "Captains and alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
 /**
@@ -139,8 +148,23 @@ export const GOING = "Going";
 export const IM_GOING = "I’m going";
 export const CONTINUED = "continued";
 export const ARENA_SITE = "Arena site";
+
+/** The profile destination, one spelling in the header, the menu and the page. */
+export const MY_PROFILE = "My profile";
+
+/** Accepting the league matches the app suggests: one verb and noun on the Players and Season pages. */
+export const acceptMatches = (count: number) =>
+  `Accept ${counted(count, "match", "matches")}`;
+
+/** The one name for the link from a row to its Discord message. */
+export const OPEN_IN_DISCORD = "Open in Discord";
+/** Status labels shared by every screen that shows the state. */
+export const POST_FAILED_LABEL = "Post failed";
+
+export const LEAGUE_UPDATE_ALL = "Update all";
+export const LEAGUE_UPDATE_NOW = "Update now";
+export const LEAGUE_UPDATED = "Updated";
 export const STICK_PUCK_UNAVAILABLE = "Stick and Puck is unavailable";
-export const STICK_PUCK_OFF = `${MODULE_NAMES["stick-puck"]} is off`;
 /** The private Going message. */
 export const goingTo = (count: number) =>
   `Going to ${counted(count, "session")}`;

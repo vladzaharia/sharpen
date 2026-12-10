@@ -13,7 +13,13 @@ import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
-import { noticeReady, noticeWakes, planNotices, prunePicks } from "./nudges";
+import {
+  movedManyDone,
+  noticeReady,
+  noticeWakes,
+  planNotices,
+  prunePicks,
+} from "./nudges";
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { matchTick } from "./players-discord";
@@ -115,6 +121,7 @@ export const teamModule: Module = {
     noticeId.startsWith("ca:")
       ? alertNoticeReady(core, noticeId)
       : noticeReady(core, noticeId),
+  noticeDone: (core, noticeId) => movedManyDone(core, noticeId),
   league: (core, jobId, response) => leagueJobResponse(core, jobId, response),
   profileSection: (core, personId) => teamProfileSection(core, personId),
 };

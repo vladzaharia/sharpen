@@ -11,6 +11,7 @@ import { type FormEvent, useId, useState } from "react";
 import {
   HOLLOW_CHANGE_BADGE,
   HOLLOW_CHANGE_PASSES,
+  MY_PROFILE,
   passes,
   passesPerBlade,
 } from "../src/copy";
@@ -212,7 +213,7 @@ function reservationStatus(
 ) {
   if (r.outcome === "not-sharpened") return "not-sharpened" as const;
   if (r.completed_at) return "sharpened" as const;
-  if (r.cancelled) return <Badge tone="error">Cancelled</Badge>;
+  if (r.cancelled) return "cancelled" as const;
   return undefined;
 }
 
@@ -233,7 +234,7 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
     profile.preferred_hollow !== profile.current_hollow;
   return (
     <>
-      <PageHeading title={self ? "My Profile" : "Player profile"}>
+      <PageHeading title={self ? MY_PROFILE : "Player profile"}>
         {self && data.operator && (
           <Link
             className="button button--secondary desktop-only"

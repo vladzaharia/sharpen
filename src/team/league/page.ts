@@ -183,16 +183,24 @@ export function leagueView(
   if (globalScope === "off")
     notices.push({
       tone: "warning",
-      text: "Fetching is off for every server",
+      text: "League updates are off",
     });
   if (status?.hold?.reason === "refused")
-    notices.push({ tone: "error", text: "League site refused Sharpen" });
+    notices.push({
+      tone: "error",
+      text: "Couldn’t read the league site. Upload the schedule instead.",
+    });
   if (status?.disallowed.length)
     notices.push({
       tone: "warning",
-      text: "League site disallows game pages",
+      text: "The league site doesn’t allow reading game pages. Upload the schedule instead.",
     });
   if (status?.paused) notices.push({ tone: "warning", text: SYNC_PAUSED });
+  const uploadTeams = sql
+    .exec<{ id: string; name: string }>(
+      "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
+    )
+    .toArray();
   const { seasons, newSeason } = leagueSeasons(sql);
   const provider = rows[0]?.provider ?? null;
   return {
@@ -212,6 +220,7 @@ export function leagueView(
     notices,
     paused: Boolean(status?.paused),
     teams,
+    uploadTeams,
     held,
     runs,
     seasons,

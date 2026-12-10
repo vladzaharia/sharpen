@@ -94,15 +94,13 @@ function Team({ data }: { data: Page }) {
             key: member.personId,
             cells: [
               <span className="member-name" key="name">
-                <Avatar
-                  name={member.name}
-                  src={
-                    member.discordId && member.avatar
-                      ? `/avatars/${member.discordId}/${member.avatar}.png`
-                      : null
-                  }
-                  size={28}
-                />
+                {member.discordId && member.avatar && (
+                  <Avatar
+                    name={member.name}
+                    src={`/avatars/${member.discordId}/${member.avatar}.png`}
+                    size={28}
+                  />
+                )}
                 {member.name}
               </span>,
               member.number,
