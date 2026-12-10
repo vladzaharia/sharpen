@@ -26,11 +26,12 @@ import { PlayerApp } from "./app";
 import {
   AnswerChip,
   clock,
+  GameStatusBadge,
+  gameStatus,
   IceGoing,
   opponentTeam,
   Reconfirm,
   TeamsLine,
-  TimeChangedBadge,
   useNow,
 } from "./shared";
 import "./css/schedule.css";
@@ -163,17 +164,9 @@ function groupByDay(items: ScheduleItem[], timeZone: string) {
 
 /* Rows. */
 
-/** The one badge a game earns: a call-off or a waitlist place. Same name and meaning as the shared function Y1 adds. */
-export function gameStatus(row: PlayerGameRow): string | null {
-  if (row.state === "cancelled") return "Cancelled";
-  if (row.state === "postponed") return "Postponed";
-  if (row.waitlist) return `Waitlist ${row.waitlist.place}`;
-  return null;
-}
-
 function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
-  const called = row.state === "cancelled" || row.state === "postponed";
   const status = gameStatus(row);
+  const called = status === "cancelled" || status === "postponed";
   return (
     <>
       <TeamsLine row={row} />
@@ -187,14 +180,14 @@ function GameBody({ row, zone }: { row: PlayerGameRow; zone: string }) {
           <span> · {row.result.score}</span>
         ) : null}
       </p>
-      {status ? (
+      {status || row.waitlist ? (
         <p className="sched-flags">
-          <Badge>{status}</Badge>
+          <GameStatusBadge row={row} />
+          {row.waitlist ? <Badge>Waitlist {row.waitlist.place}</Badge> : null}
         </p>
       ) : null}
       {row.reconfirm && !called ? (
         <div className="sched-reconfirm">
-          <TimeChangedBadge />
           <Reconfirm row={row} />
         </div>
       ) : null}

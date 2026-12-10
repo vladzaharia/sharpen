@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   Field,
@@ -9,24 +9,11 @@ import {
   toast,
 } from "../../ui";
 import type { PlayerMe } from "./api";
-import { useWrite } from "./shared";
+import { useTabletUp, useWrite } from "./shared";
 import "./css/register.css";
 
 const CUSTOM = "custom";
 const NONE = "none";
-
-/** Phone: a sheet. Tablet and up: a modal. */
-function useWide() {
-  const query = "(min-width: 48rem)";
-  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const update = () => setWide(list.matches);
-    list.addEventListener("change", update);
-    return () => list.removeEventListener("change", update);
-  }, []);
-  return wide;
-}
 
 /** Register, or edit what was registered: the fields of the Discord form, saved by the same rules. */
 export function RegisterDialog({
@@ -36,7 +23,7 @@ export function RegisterDialog({
   me: PlayerMe;
   onClose: () => void;
 }) {
-  const wide = useWide();
+  const wide = useTabletUp();
   const { busy, write } = useWrite();
   const saved = me.registration;
   const [name, setName] = useState(saved.name);

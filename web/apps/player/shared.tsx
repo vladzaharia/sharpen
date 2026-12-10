@@ -502,6 +502,19 @@ export function GameStatusBadge({
   }
 }
 
+/** What a final score earns, one chirp per outcome. */
+export const RESULT_CHIRP = {
+  win: "One loud room.",
+  loss: "Short memory.",
+  tie: "A point each, no celly.",
+} as const;
+
+/** Split a clock reading such as "7:30 PM" into its time and period. */
+export function splitClock(text: string) {
+  const [time = "", period = "PM"] = text.split(" ");
+  return { time, period: period === "AM" ? ("AM" as const) : ("PM" as const) };
+}
+
 /* Rows. */
 
 export function Row({
@@ -900,7 +913,7 @@ function HollowChange({ from, to }: { from: Hollow; to: Hollow }) {
 }
 
 /** Phone: a sheet. Tablet and up: a modal. */
-function useTabletUp() {
+export function useTabletUp() {
   const query = "(min-width: 48rem)";
   const [wide, setWide] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {

@@ -39,26 +39,17 @@ import {
   PlayerLoading,
   PuckDrop,
   plural,
+  RESULT_CHIRP,
   Reconfirm,
   relativeDay,
   StreamRow,
+  splitClock,
   TimeChangedBadge,
   useAnswerer,
   useNow,
   waitlistWords,
 } from "./shared";
 import "./css/home.css";
-
-const RESULT_CHIRP = {
-  win: "One loud room.",
-  loss: "Short memory.",
-  tie: "A point each, no celly.",
-} as const;
-
-function splitClock(text: string) {
-  const [time = "", period = "PM"] = text.split(" ");
-  return { time, period: period === "AM" ? ("AM" as const) : ("PM" as const) };
-}
 
 type Lineup = NonNullable<Hero["lineup"]>;
 

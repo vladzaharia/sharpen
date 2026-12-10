@@ -66,9 +66,11 @@ import {
   PlayerLoading,
   PuckDrop,
   plural,
+  RESULT_CHIRP,
   Reconfirm,
   relativeDay,
   SubAskRow,
+  splitClock,
   TimeChangedBadge,
   useAnswerer,
   useNow,
@@ -87,12 +89,6 @@ const GROUP_WORDS: Record<string, string> = {
   D: "Defense",
   any: "Skaters",
 };
-const RESULT_CHIRP = {
-  win: "One loud room.",
-  loss: "Short memory.",
-  tie: "A point each, no celly.",
-} as const;
-
 const dutyName = (duty: string) =>
   DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty;
 
@@ -104,11 +100,6 @@ function daysAway(startsAt: number, now: number, timeZone: string) {
       86_400_000,
   );
   return `In ${plural(days, "day")}`;
-}
-
-function splitClock(text: string) {
-  const [time = "", period = "PM"] = text.split(" ");
-  return { time, period: period === "AM" ? ("AM" as const) : ("PM" as const) };
 }
 
 /** A number that rolls to its new value; the first paint is the value itself. */

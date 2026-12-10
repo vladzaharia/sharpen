@@ -1,12 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Clock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import {
-  HOLLOW_CHANGE_PASSES,
-  passesPerBlade,
-  WALK_IN,
-} from "../../../src/copy";
+import { WALK_IN } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { Crest, motionClass, play } from "../../brand";
 import type { Hollow } from "../../client";
@@ -19,7 +14,6 @@ import {
   Failure,
   Field,
   Form,
-  HollowSelect,
   Modal,
   Panel,
   SelectField,
@@ -39,11 +33,12 @@ import { PlayerApp } from "./app";
 import {
   clock,
   dateShort,
-  Fact,
   PlayerLoading,
   plural,
+  ReserveLayer,
   Row,
   useNow,
+  useTabletUp,
   useWrite,
   weekday,
 } from "./shared";
@@ -63,188 +58,6 @@ type Target = {
 
 const catalogOf = (ids: string[]): Hollow[] =>
   HOLLOW_CATALOG.filter((hollow) => ids.includes(hollow.id));
-
-/** Radii: a smaller number cuts deeper. Fire rings have no depth to draw. */
-function radiusOf(hollow: Hollow | undefined) {
-  if (hollow?.kind !== "Radius") return null;
-  const [whole = "0", fraction] = hollow.label.replace('"', "").split("-");
-  const part = (text: string) => {
-    const [top = 0, bottom = 0] = text.split("/").map(Number);
-    return bottom ? top / bottom : top;
-  };
-  return fraction ? Number(whole) + part(fraction) : part(whole);
-}
-
-function Blade({ radius }: { radius: number }) {
-  const depth = Math.min(14, 3.6 / radius);
-  return (
-    <svg viewBox="0 0 96 28" aria-hidden className="player-sharp__blade">
-      <path
-        d={`M4 3H92V25H62Q48 ${25 - 2 * depth} 34 25H4Z`}
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-function HollowChange({ from, to }: { from: Hollow; to: Hollow }) {
-  const a = radiusOf(from);
-  const b = radiusOf(to);
-  const sense = a && b ? (b > a ? "shallower" : "deeper") : null;
-  const fromSense = a && b ? (b > a ? "deeper" : "shallower") : null;
-  return (
-    <div className="player-sharp__change">
-      {a && b ? (
-        <div
-          className="player-sharp__blades"
-          role="img"
-          aria-label={`Hollow changes from ${from.label}, ${fromSense}, to ${to.label}, ${sense}`}
-        >
-          <figure>
-            <Blade radius={a} />
-            <figcaption>
-              {from.label} {fromSense}
-            </figcaption>
-          </figure>
-          <ArrowRight aria-hidden />
-          <figure>
-            <Blade radius={b} />
-            <figcaption>
-              <b>
-                {to.label} {sense}
-              </b>
-            </figcaption>
-          </figure>
-        </div>
-      ) : (
-        <p className="player-sharp__shift">
-          <b>{from.label}</b> <ArrowRight aria-hidden /> <b>{to.label}</b>
-        </p>
-      )}
-      <p className="player-sharp__rule">
-        {passesPerBlade(HOLLOW_CHANGE_PASSES)}
-      </p>
-    </div>
-  );
-}
-
-/** Phone: a sheet. Tablet and up: a modal. */
-function useWide() {
-  const query = "(min-width: 48rem)";
-  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const update = () => setWide(list.matches);
-    list.addEventListener("change", update);
-    return () => list.removeEventListener("change", update);
-  }, []);
-  return wide;
-}
-
-/** Choose a hollow, see what a change costs, then submit: only the submit reserves. */
-function ReserveLayer({
-  target,
-  available,
-  saved,
-  onSkates,
-  timeZone,
-  onClose,
-  onReserved,
-}: {
-  target: Target;
-  available: Hollow[];
-  saved: string;
-  onSkates: string | null;
-  timeZone: string;
-  onClose: () => void;
-  onReserved: (startsAt: number) => void;
-}) {
-  const wide = useWide();
-  const { busy, write } = useWrite();
-  const [hollow, setHollow] = useState(
-    available.some((entry) => entry.id === saved) ? saved : "",
-  );
-  const [current, setCurrent] = useState(onSkates ?? "");
-  const form = "player-reserve";
-  const from = HOLLOW_CATALOG.find((entry) => entry.id === current);
-  const to = available.find((entry) => entry.id === hollow);
-  const change = Boolean(from && to && from.id !== to.id);
-  const working = busy !== null;
-  const footer = (
-    <>
-      <Button onClick={onClose} disabled={working}>
-        Go back
-      </Button>
-      <Button type="submit" form={form} variant="primary" disabled={working}>
-        Confirm reservation
-      </Button>
-    </>
-  );
-  const body = (
-    <Form
-      id={form}
-      className="player-sharp__form"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const outcome = await write("reserve", "reserve", {
-          sessionId: target.sessionId,
-          hollow,
-          ...(onSkates ? {} : { currentHollow: current }),
-          changeConfirmed: change,
-        });
-        if (!outcome.ok) return;
-        onReserved(target.startsAt);
-        onClose();
-      }}
-    >
-      <p className="player-sharp__session">
-        <Fact icon={Clock}>
-          <b>{dateShort(target.startsAt, timeZone)}</b>
-          {clock(target.startsAt, timeZone)}
-        </Fact>
-      </p>
-      <HollowSelect
-        label="Hollow"
-        catalog={available}
-        value={hollow}
-        onChange={setHollow}
-        required
-      />
-      <HollowSelect
-        label="Hollow on skates"
-        catalog={HOLLOW_CATALOG}
-        value={current}
-        onChange={setCurrent}
-        disabled={onSkates !== null}
-        required
-      />
-      {change && from && to ? (
-        <div key={`${from.id}-${to.id}`} className={motionClass.enter}>
-          <HollowChange from={from} to={to} />
-        </div>
-      ) : null}
-    </Form>
-  );
-  return wide ? (
-    <Modal
-      title="Reserve slot"
-      onClose={onClose}
-      busy={working}
-      footer={footer}
-    >
-      {body}
-    </Modal>
-  ) : (
-    <Sheet
-      title="Reserve slot"
-      onClose={onClose}
-      busy={working}
-      footer={footer}
-    >
-      {body}
-    </Sheet>
-  );
-}
 
 function NextSlot({
   mine,
@@ -521,7 +334,7 @@ function RequestLayer({
   options: PlayerSharpening["hollows"];
   onClose: () => void;
 }) {
-  const wide = useWide();
+  const wide = useTabletUp();
   const { busy, write } = useWrite();
   const [hollow, setHollow] = useState("");
   const [note, setNote] = useState("");
