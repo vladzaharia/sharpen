@@ -518,7 +518,11 @@ describe("No thread", () => {
           { id: guildId, permissions: String(permissions) },
         ]);
       if (target === `/channels/${channel}`)
-        return Response.json({ guild_id: guildId, permission_overwrites: [] });
+        return Response.json({
+          guild_id: guildId,
+          type: 0,
+          permission_overwrites: [],
+        });
       if (method === "POST" && target === `/channels/${channel}/threads`)
         return Response.json({ id: thread });
       throw new Error(`Unexpected network request in test: ${target}`);

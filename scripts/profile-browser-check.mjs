@@ -48,6 +48,9 @@ const team = {
 let teamsOn = false;
 // The Captains thread note of the first team: null, "permission" or "channel".
 let threadNote = null;
+// Who the first team's Captains thread could not add.
+let unadded = [];
+let unadded2 = [];
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let teamsManager = true;
 // Whether Players is in the navigation for the signed-in reader.
@@ -725,7 +728,23 @@ try {
         }),
       );
       await trigger();
-      return landed;
+      let timer;
+      const missing = new Promise((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `No write reached the app within 15s of the trigger. Writes seen: ${JSON.stringify(writes.slice(-3))}`,
+              ),
+            ),
+          15000,
+        );
+      });
+      try {
+        return await Promise.race([landed, missing]);
+      } finally {
+        clearTimeout(timer);
+      }
     };
     const profileRequests = [];
     let profileFixture = structuredClone(profile);
@@ -805,7 +824,7 @@ try {
         endsAt: sundayStarts + 7200,
       },
     ];
-    let positions = { ranking: { C: 1, W: 2, D: 3, G: null } };
+    let positions = { kind: "skater", ranking: { C: 1, W: 2, D: 3 } };
     let playersEmpty = false;
     // Jamie H's account merged into the league player Jamie Holt, until Unlink.
     let playersMerged = false;
@@ -928,6 +947,18 @@ try {
             sync: { completedAt: 1893499200000 },
           },
         });
+      if (
+        u.pathname === "/api/settings" &&
+        route.request().method() === "POST"
+      ) {
+        // Section saves post here, the same as the module switch.
+        const payload = route.request().postDataJSON();
+        writes.push(payload);
+        for (const waiter of [...writeWaiters])
+          if (waiter(payload))
+            writeWaiters.splice(writeWaiters.indexOf(waiter), 1);
+        return route.fulfill({ json: { saved: true } });
+      }
       if (u.pathname === "/api/dashboard" || u.pathname === "/api/settings")
         return route.fulfill({
           json: teamsOn
@@ -1161,6 +1192,7 @@ try {
                 stamp: "s1",
                 posts: 0,
                 thread: threadNote,
+                unadded,
               },
               {
                 id: team2.id,
@@ -1169,6 +1201,8 @@ try {
                 roles: [],
                 stamp: "s2",
                 posts: 0,
+                thread: null,
+                unadded: unadded2,
               },
             ],
             suggestions: [
@@ -1330,7 +1364,10 @@ try {
         if (payload.action === "profile-preference")
           profileFixture.preferred_hollow = payload.preferredHollow;
         if (payload.action === "positions")
-          positions = { ranking: payload.positions };
+          positions = {
+            kind: payload.positions.kind,
+            ranking: payload.positions,
+          };
         if (payload.action === "player-merge") playersMerged = true;
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
@@ -1648,6 +1685,42 @@ try {
         assert.equal(threadCheck.action, "thread-check");
         assert.equal(threadCheck.teamId, team.id);
         threadNote = null;
+        // A Captain the thread could not add: named in the badge, with Check again.
+        unadded = ["Raj"];
+        await page.goto(`${origin}/teams?guild=${guildId}`);
+        await page.getByText("Can't add Raj", { exact: true }).waitFor();
+        assert.equal(
+          await page.getByRole("link", { name: "Reinstall" }).count(),
+          0,
+        );
+        await screenshot("teams-cant-add");
+        const addCheck = await written(() =>
+          page
+            .locator(".problem-cell")
+            .getByRole("button", { name: "Check again", exact: true })
+            .click(),
+        );
+        assert.equal(addCheck.action, "thread-check");
+        unadded = [];
+        // A team without a channel whose thread lives in the Captains channel: both badges, one Check again.
+        unadded2 = ["Kim"];
+        await page.goto(`${origin}/teams?guild=${guildId}`);
+        const bothRow = page.getByRole("row").filter({ hasText: team2.name });
+        await bothRow.getByText("Can't add Kim", { exact: true }).waitFor();
+        assert.equal(
+          await bothRow.getByText("No channel", { exact: true }).count(),
+          1,
+        );
+        await screenshot("teams-no-channel-cant-add");
+        const bothCheck = await written(() =>
+          bothRow
+            .locator(".problem-cell")
+            .getByRole("button", { name: "Check again", exact: true })
+            .click(),
+        );
+        assert.equal(bothCheck.action, "thread-check");
+        assert.equal(bothCheck.teamId, team2.id);
+        unadded2 = [];
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page
           .getByRole("link", { name: "Open", exact: true })
@@ -2113,7 +2186,10 @@ try {
         .getByRole("checkbox", { name: "Start next season automatically" })
         .click(),
     );
-    assert.deepEqual([seasonAuto.action, seasonAuto.on], ["season-auto", true]);
+    assert.deepEqual(
+      [seasonAuto.action, seasonAuto.section, seasonAuto.values],
+      ["settings-section", "teams", { autoRollover: true }],
+    );
     await page.mouse.move(0, 0);
     await page
       .locator(".toast")
@@ -2557,8 +2633,9 @@ try {
         .getByRole("button", { name: "Save", exact: true })
         .click(),
     );
-    assert.equal(quiet.action, "quiet-hours");
-    assert.equal(quiet.quietStart, "23:00");
+    assert.equal(quiet.action, "settings-section");
+    assert.equal(quiet.section, "time");
+    assert.equal(quiet.values.quietStart, "23:00");
     await page.getByLabel("Alerts channel").selectOption("100000000000000003");
     const alertsChannel = await written(
       () =>
@@ -2568,10 +2645,10 @@ try {
           })
           .getByRole("button", { name: "Save", exact: true })
           .click(),
-      (payload) => payload.action === "alerts-channel",
+      (payload) => payload.section === "channels",
     );
-    assert.equal(alertsChannel.action, "alerts-channel");
-    assert.equal(alertsChannel.channelId, "100000000000000003");
+    assert.equal(alertsChannel.action, "settings-section");
+    assert.equal(alertsChannel.values.alertsChannelId, "100000000000000003");
     await screenshot("settings-alerts");
     const defaults = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Message defaults" }),
@@ -2583,8 +2660,9 @@ try {
     const defaultsSaved = await written(() =>
       defaults.getByRole("button", { name: "Save", exact: true }).click(),
     );
-    assert.equal(defaultsSaved.action, "settings-defaults");
-    assert.deepEqual(defaultsSaved.patch, { max_lines: 2 });
+    assert.equal(defaultsSaved.action, "settings-section");
+    assert.equal(defaultsSaved.section, "teams");
+    assert.deepEqual(defaultsSaved.values, { messages: { max_lines: 2 } });
     const connection = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "League connection" }),
     });
@@ -2604,8 +2682,9 @@ try {
         .getByRole("button", { name: "Schedule only", exact: true })
         .click(),
     );
-    assert.equal(scoped.action, "league-scope");
-    assert.equal(scoped.scope, "schedule");
+    assert.equal(scoped.action, "settings-section");
+    assert.equal(scoped.section, "teams");
+    assert.deepEqual(scoped.values, { fetchScope: "schedule" });
     await page.goto(`${origin}/settings?guild=${guildId}`);
     const offersPanel = page.locator("section.panel", {
       has: page.getByRole("heading", { name: "Offers", exact: true }),
@@ -3232,11 +3311,28 @@ try {
       .getByRole("status")
       .filter({ hasText: "Positions saved." })
       .waitFor();
-    assert.deepEqual(positionsSaved.positions, { C: 2, W: 1, D: 3, G: null });
-    await pick("Goalie", "1st");
+    assert.deepEqual(positionsSaved.positions, {
+      kind: "skater",
+      C: 2,
+      W: 1,
+      D: 3,
+    });
+    await pick("Wing", "2nd");
     await panel.getByText("Use each rank once", { exact: true }).waitFor();
     assert.equal(await save.isDisabled(), true);
     await screenshot("positions-error");
+    // A Goalie answers in one step: the ranking goes away.
+    await pick("Plays", "Goalie");
+    assert.equal(
+      await panel
+        .getByRole("combobox", { name: "Center", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(await save.isDisabled(), false);
+    const goalieSaved = await written(() => save.click());
+    assert.equal(goalieSaved.positions.kind, "goalie");
+    await screenshot("positions-goalie");
     // A Captain who is not an operator opens the team page, read-only, in the member shell.
     await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
     await page

@@ -590,7 +590,7 @@ export function LeagueConnectionPanel({
   editable: boolean;
 }) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, csrf, "team");
+  const write = useWrite(guild, csrf, "settings");
   const query = useQuery(fetchLeague(guild));
   const globalOff = query.data?.connection.global === "off";
   const choices = [
@@ -610,7 +610,12 @@ export function LeagueConnectionPanel({
               onClick={() =>
                 scope !== value &&
                 write.mutate(
-                  { action: "league-scope", scope: value },
+                  {
+                    action: "settings-section",
+                    section: "teams",
+                    values: { fetchScope: value },
+                    base: { fetchScope: scope },
+                  },
                   {
                     onSuccess: () => toast("League connection saved."),
                     onError: (error) => toast(message(error), "error"),

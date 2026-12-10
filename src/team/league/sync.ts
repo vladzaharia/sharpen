@@ -19,7 +19,19 @@ import {
 } from "../penalties";
 import { moveRoster } from "../roster";
 import { gameSettings } from "../settings";
-import { ACTIVE_FROM, activeLinks, activeWhere } from "./active";
+import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
+import {
+  basePayload,
+  CHECK_HOUR,
+  CORRECTION_AFTER,
+  DAY_S,
+  HOUR_S,
+  LATE_RESULT_DAYS,
+  leagueDate,
+  nextLeagueTime,
+  planLink,
+  planner,
+} from "./plan";
 import type {
   JobKind,
   LeagueGameRecord,
@@ -32,12 +44,12 @@ import type {
   SyncJob,
 } from "./provider";
 import { SHEET_PAGES, takeDressed, takeLeagueSheet } from "./sheet";
+import { leagueSource } from "./source";
+import { DEFAULT_ZONE } from "./sources";
 import { normalizeName, sha256Hex } from "./util";
 
 type Sql = Pick<SqlStorage, "exec">;
 
-/** League times are local to the league (design 5.2). */
-export const LEAGUE_ZONE = "America/Los_Angeles";
 const ADOPT_SECONDS = 90 * 60;
 const MISSES_HELD = 2;
 const LOG_ROWS = 500;
@@ -50,6 +62,8 @@ const GAME_KINDS = ["result", "sheet", "dressed", "penalties"];
 /** A job to apply: the provider job plus the league it belongs to, and the `league_jobs` row when there is one. */
 export type ApplyJob = SyncJob & {
   id?: string;
+  /** The team the job was planned for: its link's zone reads the league's times. */
+  teamId?: string;
   provider: string;
   leagueRef: string;
 };
@@ -100,6 +114,8 @@ export type Run = {
   provider: string;
   league: string;
   now: number;
+  /** The zone the league's dates and times are read in: the link's. */
+  zone: string;
   result: ApplyResult;
   /** An uploaded file, which never removes what the league published. */
   upload?: boolean;
@@ -112,6 +128,7 @@ const seconds = (zoned: Temporal.ZonedDateTime) =>
 
 /** A league date and time as an instant; a time that happens twice or not at all is kept with `time_issue` (design 5.2). */
 function leagueInstant(
+  zone: string,
   date: string,
   time: string,
 ): { at: number; issue: string | null } | null {
@@ -127,15 +144,13 @@ function leagueInstant(
   }
   try {
     return {
-      at: seconds(
-        local.toZonedDateTime(LEAGUE_ZONE, { disambiguation: "reject" }),
-      ),
+      at: seconds(local.toZonedDateTime(zone, { disambiguation: "reject" })),
       issue: null,
     };
   } catch {
     return {
       at: seconds(
-        local.toZonedDateTime(LEAGUE_ZONE, { disambiguation: "compatible" }),
+        local.toZonedDateTime(zone, { disambiguation: "compatible" }),
       ),
       issue: "ambiguous",
     };
@@ -666,7 +681,7 @@ function valuesFor(
   side: Side,
   season: string,
 ): Values | null {
-  const time = leagueInstant(record.localDate, record.localTime);
+  const time = leagueInstant(run.zone, record.localDate, record.localTime);
   if (!time) {
     run.result.warnings.push(`game ${record.gameRef}: unreadable time`);
     return null;
@@ -712,18 +727,18 @@ const scoreOf = (row: {
 });
 
 /** A stored game's date and time in the league's zone; a game kept in another zone is converted, so both sides are compared in one. */
-function leagueLocal(row: GameRow | Values) {
-  if (!("time_zone" in row) || row.time_zone === LEAGUE_ZONE)
+function leagueLocal(run: Run, row: GameRow | Values) {
+  if (!("time_zone" in row) || row.time_zone === run.zone)
     return `${row.local_date} ${row.local_time}`;
   const local = Temporal.Instant.fromEpochMilliseconds(
     row.starts_at * 1000,
-  ).toZonedDateTimeISO(LEAGUE_ZONE);
+  ).toZonedDateTimeISO(run.zone);
   return `${local.toPlainDate().toString()} ${local.toPlainTime().toString({ smallestUnit: "minute" })}`;
 }
 
-const heldValue = (row: GameRow | Values, field: string) =>
+const heldValue = (run: Run, row: GameRow | Values, field: string) =>
   field === "time"
-    ? leagueLocal(row)
+    ? leagueLocal(run, row)
     : field === "rink"
       ? row.rink
       : field === "status"
@@ -772,14 +787,14 @@ function applyToRow(
         gameId: row.id,
         teamId: row.team_id,
       },
-      heldValue(league, field),
-      heldValue(row, field),
+      heldValue(run, league, field),
+      heldValue(run, row, field),
     );
     if (agreed === "agree") held.delete(field);
   }
   if (
     !held.has("time") &&
-    heldValue(league, "time") !== heldValue(row, "time")
+    heldValue(run, league, "time") !== heldValue(run, row, "time")
   ) {
     // Moved: the same game, so answers and the lineup stay attached (5.6 step 3).
     set.starts_at = league.starts_at;
@@ -972,7 +987,7 @@ function addLeagueGame(
     team_id: teamId,
     ...columns,
     ends_at: league.starts_at + minutes * 60,
-    time_zone: LEAGUE_ZONE,
+    time_zone: run.zone,
     created_at: run.now,
     updated_at: run.now,
   };
@@ -1032,7 +1047,7 @@ function addUploadedGame(
     teamId,
     values.starts_at,
     values.starts_at + minutes * 60,
-    LEAGUE_ZONE,
+    run.zone,
     values.local_date,
     values.local_time,
     values.time_issue,
@@ -1190,7 +1205,9 @@ function probeSpan(run: Run, batch: SyncBatch) {
   for (const record of batch.seasons ?? []) {
     const times = (batch.games ?? [])
       .filter((game) => game.seasonRef === record.seasonRef)
-      .map((game) => leagueInstant(game.localDate, game.localTime)?.at)
+      .map(
+        (game) => leagueInstant(run.zone, game.localDate, game.localTime)?.at,
+      )
       .filter((at): at is number => at !== undefined);
     if (!times.length) continue;
     const [first, last] = [Math.min(...times), Math.max(...times)];
@@ -1285,6 +1302,7 @@ export function applyBatch(
         provider: job.provider,
         league: job.leagueRef,
         now,
+        zone: teamZone(sql, job.teamId, job.provider),
         result,
         upload: job.kind === "upload",
       };
@@ -1370,7 +1388,11 @@ function takeLeagueField(
   };
   if (field === "time") {
     const [date = "", time = ""] = value.split(" ");
-    const at = leagueInstant(date, time);
+    const at = leagueInstant(
+      teamZone(sql, game.team_id, game.provider ?? ""),
+      date,
+      time,
+    );
     if (!at) throw new InputError("That time can't be used.");
     Object.assign(set, {
       starts_at: at.at,
@@ -1637,7 +1659,6 @@ export function decideReview(
         core,
         row.game_id,
         detail.sheet as LeagueSheetRecord,
-        detail.complete !== false,
         now,
       );
     } else if (row.kind === "penalties") {
@@ -1678,20 +1699,8 @@ export function decideReview(
     .toArray()[0] as ReviewRow;
 }
 
-// Planning (design 5.5). Times are seconds; league days and hours are league time.
+// Planning (design 5.5). Times are seconds; when each need is due is plan.ts, and league days and hours are in the link's zone.
 
-const MINUTE_S = 60;
-const HOUR_S = 60 * MINUTE_S;
-const DAY_S = 24 * HOUR_S;
-/** Pre-game checks and results are planned only for games inside this window, like posts (8.4). */
-export const JOB_HORIZON = 2 * DAY_S;
-/** The daily check keeps running while a game this recent has no final result. */
-const LATE_RESULT_DAYS = 14;
-/** The ticker after a game's scheduled end, until it shows the game final. */
-const TICKER_STEPS = [30 * MINUTE_S, 90 * MINUTE_S, 3 * HOUR_S] as const;
-const CORRECTION_AFTER = 48 * HOUR_S;
-const PRE_GAME = 6 * HOUR_S;
-const CHECK_HOUR = 6;
 /** Sheets of games played before the link, fetched at class 0: the feed sheds the rest to later days. */
 const SHEET_BACKFILL_DAY = 40;
 
@@ -1720,45 +1729,6 @@ export type JobPayload = {
   pageNumber?: number;
   newest?: string;
 };
-type PlanGame = {
-  id: string;
-  starts_at: number;
-  ends_at: number;
-  status: GameRow["status"];
-};
-
-/** The next instant after `now` at `hour`:00 league time, on `weekday` (1 Monday) when given. */
-export function nextLeagueTime(
-  now: number,
-  hour: number,
-  weekday?: number,
-): number {
-  let date = Temporal.Instant.fromEpochMilliseconds(now * 1000)
-    .toZonedDateTimeISO(LEAGUE_ZONE)
-    .toPlainDate();
-  for (;;) {
-    const at =
-      date.toZonedDateTime({
-        timeZone: LEAGUE_ZONE,
-        plainTime: Temporal.PlainTime.from({ hour }),
-      }).epochMilliseconds / 1000;
-    if (at > now && (weekday === undefined || date.dayOfWeek === weekday))
-      return at;
-    date = date.add({ days: 1 });
-  }
-}
-/** Probing for the next season starts this long before the current one's last game. */
-const PROBE_BEFORE = 14 * DAY_S;
-/** Weekly probes for this long after the last game; monthly after that. */
-const PROBE_WEEKLY = 56 * DAY_S;
-/** Games this far ahead get their opponent's logo and preview. */
-const LOGO_HORIZON = 8 * DAY_S;
-const leagueDate = (at: number) =>
-  Temporal.Instant.fromEpochMilliseconds(at * 1000)
-    .toZonedDateTimeISO(LEAGUE_ZONE)
-    .toPlainDate()
-    .toString();
-
 /** Consecutive failures after which a job is failed until a person or the daily retry asks again. */
 export const FAILED_AFTER = 5;
 /** The failure streak of a logo or preview job: its own, so another file's failures never count against it. */
@@ -1773,7 +1743,16 @@ export const syncNowKey = (teamId: string) => `league-sync-now:${teamId}`;
  * five times every cycle. False when today's attempt was already used or the job is not failed.
  */
 export function reviveLogo(core: Core, id: string, now: number): boolean {
-  const day = leagueDate(now);
+  const owner = core.storage.sql
+    .exec<{ team_id: string | null; provider: string | null }>(
+      "SELECT team_id, json_extract(payload, '$.provider') AS provider FROM league_jobs WHERE id = ?",
+      id,
+    )
+    .toArray()[0];
+  const day = leagueDate(
+    now,
+    teamZone(core.storage.sql, owner?.team_id, owner?.provider ?? ""),
+  );
   if (core.storage.kv.get(triedKey(id)) === day) return false;
   const revived = core.storage.sql.exec(
     "UPDATE league_jobs SET state = 'due', attempts = ?, due_at = ?, last_error = NULL, request_key = NULL, updated_at = ? WHERE id = ? AND kind = 'logo' AND state = 'failed'",
@@ -1804,50 +1783,14 @@ export function planJobs(
   if (gate.scope === "off") return;
   const sql = core.storage.sql;
   const may = (page: PageKind) =>
-    ([
-      "roster",
-      "preview",
-      "summary",
-      "scoresheet",
-      "team-stats",
-      "suspensions",
-    ].includes(page)
+    (["summary", "scoresheet", "team-stats", "suspensions"].includes(page)
       ? gate.scope === "full"
       : true) && !gate.disallowed.includes(page);
   const links = activeLinks(core, teamId);
-  const wanted = new Set<string>();
-  const states = new Map<string, string>();
-  const stateOf = (id: string) => {
-    if (!states.has(id))
-      states.set(
-        id,
-        sql
-          .exec<{ state: string }>(
-            "SELECT state FROM league_jobs WHERE id = ?",
-            id,
-          )
-          .toArray()[0]?.state ?? "",
-      );
-    return states.get(id) ?? "";
-  };
-  // A failed ticker step also lets the chain, and the results CSV, go on.
-  const settled = (id: string) =>
-    ["done", "skipped", "failed"].includes(stateOf(id));
-  const today = Temporal.Instant.fromEpochMilliseconds(now * 1000)
-    .toZonedDateTimeISO(LEAGUE_ZONE)
-    .startOfDay().epochMilliseconds;
-  // A job skipped on an earlier day (budget, robots) that may be sent again today is retried (5.5).
-  const retry = (id: string) => {
-    sql.exec(
-      "UPDATE league_jobs SET state = 'due', due_at = ?, request_key = NULL, last_error = NULL, updated_at = ? WHERE id = ? AND state = 'skipped' AND updated_at < ?",
-      now,
-      now,
-      id,
-      today / 1000,
-    );
-    states.delete(id);
-  };
+  const planning = planner(core, now, gate, (id) => reviveLogo(core, id, now));
+  const { wanted, stateOf, settled } = planning;
   // The server's backfill for today: the jobs waiting or already tried since the league day began (at most 40 a day).
+  const today = planning.dayStart(DEFAULT_ZONE);
   let backfillUsed = sql
     .exec<{ n: number }>(
       "SELECT COUNT(*) AS n FROM league_jobs WHERE kind = 'sheet-backfill' AND (state IN ('due', 'waiting') OR updated_at >= ?)",
@@ -1863,245 +1806,18 @@ export function planJobs(
       )
       .toArray().length > 0;
   for (const link of links) {
-    const base: JobPayload = {
-      provider: link.provider,
-      leagueRef: link.league_ref,
-      seasonRef: link.season_ref,
-      leagueTeamRef: link.league_team_ref,
-    };
+    // What each need takes and when it is due: plan.ts and the link's source. The sheets and the suspensions list follow.
+    if (!planLink(planning, link, leagueSource(link.provider))) continue;
+    const zone = planning.zoneOf(link);
+    const base = basePayload(link);
+    const retry = (id: string) => planning.retry(id, zone);
     const add = (
       id: string,
       kind: JobKind,
       due: number,
       cls: number,
       extra: Partial<JobPayload> = {},
-    ) => {
-      wanted.add(id);
-      sql.exec(
-        "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'due', ?)",
-        id,
-        link.team_id,
-        kind,
-        JSON.stringify({ ...base, ...extra }),
-        due,
-        cls,
-        now,
-      );
-      states.delete(id);
-    };
-    const key = `${link.team_id}:${link.season_ref}`;
-    // On confirming the link: the season at once, and its roster at full scope.
-    if (may("schedule")) {
-      retry(`season-import:${key}:${link.confirmed_at}`);
-      add(`season-import:${key}:${link.confirmed_at}`, "season-import", now, 5);
-    }
-    if (may("roster")) {
-      retry(`roster:${key}:${link.confirmed_at}`);
-      add(`roster:${key}:${link.confirmed_at}`, "roster", now, 3);
-    }
-    if (link.sync !== "auto") continue;
-    // The next season: from 14 days before the last game, each Monday at 06:00, then monthly 8 weeks after it (5.5).
-    if (may("schedule") && /^\d+$/.test(link.season_ref)) {
-      const span = sql
-        .exec<{ last: number | null }>(
-          `SELECT s.last_game_at AS last FROM league_seasons s WHERE s.provider = ? AND s.league_ref = ? AND s.season_ref = ?
-             AND NOT EXISTS (SELECT 1 FROM league_seasons n WHERE n.provider = s.provider AND n.league_ref = s.league_ref
-               AND CAST(n.season_ref AS INTEGER) > CAST(s.season_ref AS INTEGER)
-               AND (n.started_at IS NOT NULL OR EXISTS (SELECT 1 FROM league_teams t WHERE t.provider = n.provider AND t.league_ref = n.league_ref AND t.season_ref = n.season_ref AND t.league_team_ref = ?)))`,
-          link.provider,
-          link.league_ref,
-          link.season_ref,
-          link.league_team_ref,
-        )
-        .toArray()[0];
-      if (span?.last != null && now >= span.last - PROBE_BEFORE) {
-        let at = nextLeagueTime(now, CHECK_HOUR, 1);
-        if (now >= span.last + PROBE_WEEKLY)
-          while (Number(leagueDate(at).slice(8)) > 7)
-            at = nextLeagueTime(at, CHECK_HOUR, 1);
-        for (const probe of [1, 2, 3])
-          add(
-            `season-probe:${key}:+${probe}:${leagueDate(at)}`,
-            "season-probe",
-            at,
-            1,
-            { probe },
-          );
-      }
-    }
-    const games = sql
-      .exec<PlanGame>(
-        "SELECT id, starts_at, ends_at, status FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL",
-        link.team_id,
-        link.provider,
-        link.league_ref,
-        link.season_ref,
-      )
-      .toArray();
-    const future = games.some(
-      (game) =>
-        game.starts_at > now &&
-        (game.status === "scheduled" || game.status === "postponed"),
-    );
-    const late = games.some(
-      (game) =>
-        game.status === "scheduled" &&
-        game.starts_at <= now &&
-        game.starts_at >= now - LATE_RESULT_DAYS * DAY_S,
-    );
-    if (may("schedule") && (future || late)) {
-      const at = nextLeagueTime(now, CHECK_HOUR);
-      add(
-        `schedule-check:${key}:d${leagueDate(at)}`,
-        "schedule-check",
-        at,
-        future ? 5 : 2,
-      );
-    }
-    if (may("roster") && future) {
-      const at = nextLeagueTime(now, CHECK_HOUR, 1);
-      add(`roster:${key}:w${leagueDate(at)}`, "roster", at, 3);
-    }
-    // Logos: each team's file once (a 404 settles as "no image"), the own team's again weekly with a conditional request (5.5).
-    if (may("logo")) {
-      const near = sql
-        .exec<{ ref: string }>(
-          "SELECT DISTINCT opponent_ref AS ref FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND archived_at IS NULL AND opponent_ref IS NOT NULL AND starts_at BETWEEN ? AND ?",
-          link.team_id,
-          link.provider,
-          link.league_ref,
-          link.season_ref,
-          now - DAY_S,
-          now + LOGO_HORIZON,
-        )
-        .toArray()
-        .map((row) => row.ref);
-      for (const ref of new Set([link.league_team_ref, ...near])) {
-        const row = sql
-          .exec<{ logo_file: string | null; logo_hash: string | null }>(
-            "SELECT logo_file, logo_hash FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
-            link.provider,
-            link.league_ref,
-            link.season_ref,
-            ref,
-          )
-          .toArray()[0];
-        if (!row?.logo_file) continue;
-        const extra = { leagueTeamRef: ref, file: row.logo_file };
-        const id = `logo:${link.provider}:${link.league_ref}:${ref}:${row.logo_file}`;
-        if (!row.logo_hash) {
-          // A job that failed on an earlier day gets its one daily attempt.
-          if (
-            sql
-              .exec(
-                "SELECT 1 FROM league_jobs WHERE id = ? AND state = 'failed' AND updated_at < ?",
-                id,
-                today / 1000,
-              )
-              .toArray().length
-          )
-            reviveLogo(core, id, now);
-          states.delete(id);
-          retry(id);
-          add(id, "logo", now, 1, extra);
-        } else if (ref === link.league_team_ref && future) {
-          const at = nextLeagueTime(now, CHECK_HOUR, 1);
-          add(`${id}:w${leagueDate(at)}`, "logo", at, 1, extra);
-        }
-      }
-    }
-    // A preview names both teams for a coming game that still lacks the opponent's id or a logo file (full scope).
-    if (may("preview"))
-      for (const game of sql
-        .exec<{ id: string; game_ref: string }>(
-          "SELECT g.id, g.game_ref FROM games g WHERE g.team_id = ? AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND g.archived_at IS NULL AND g.status IN ('scheduled', 'postponed') AND g.starts_at > ? AND g.starts_at <= ? AND g.game_ref IS NOT NULL AND (g.opponent_ref IS NULL OR NOT EXISTS (SELECT 1 FROM league_teams t WHERE t.provider = g.provider AND t.league_ref = g.league_ref AND t.season_ref = g.season_ref AND t.league_team_ref = g.opponent_ref AND t.logo_file IS NOT NULL))",
-          link.team_id,
-          link.provider,
-          link.league_ref,
-          link.season_ref,
-          now,
-          now + LOGO_HORIZON,
-        )
-        .toArray()) {
-        const id = `preview:${game.id}`;
-        retry(id);
-        add(id, "preview", now, 1, { gameId: game.id, gameRef: game.game_ref });
-      }
-    for (const game of games) {
-      if (
-        may("schedule") &&
-        game.status === "scheduled" &&
-        game.starts_at > now &&
-        game.starts_at <= now + JOB_HORIZON
-      ) {
-        const id = `schedule-check:${key}:pre:${game.id}:${game.starts_at}`;
-        // Inside the 6 hours already (a new or moved game): the apply that brought it is fresher.
-        if (game.starts_at - PRE_GAME >= now)
-          add(id, "schedule-check", game.starts_at - PRE_GAME, 5);
-        else wanted.add(id);
-      }
-      if (
-        (game.status !== "scheduled" && game.status !== "final") ||
-        game.ends_at < now - 3 * DAY_S ||
-        game.ends_at > now + JOB_HORIZON
-      )
-        continue;
-      const results = `results:${game.id}:${game.ends_at}`;
-      // An edit of a game that just ended starts a new chain only when no other chain ran in the last day.
-      if (
-        sql
-          .exec(
-            "SELECT 1 FROM league_jobs WHERE id LIKE ? AND id != ? AND state != 'due' AND updated_at >= ? LIMIT 1",
-            `results:${game.id}:%:t1`,
-            `${results}:t1`,
-            now - DAY_S,
-          )
-          .toArray().length
-      )
-        continue;
-      const ticker = TICKER_STEPS.map((_, i) => `${results}:t${i + 1}`);
-      if (may("ticker")) for (const id of ticker) wanted.add(id);
-      if (may("schedule"))
-        for (const id of [`${results}:csv`, `${results}:late`]) wanted.add(id);
-      if (
-        game.status === "scheduled" &&
-        game.ends_at >= now - DAY_S &&
-        may("ticker")
-      )
-        for (const [i, id] of ticker.entries()) {
-          if (!stateOf(id)) {
-            if (i === 0 || settled(ticker[i - 1] as string))
-              add(id, "results", game.ends_at + (TICKER_STEPS[i] ?? 0), 5, {
-                step: "ticker",
-                gameId: game.id,
-              });
-            break;
-          }
-          if (!settled(id)) break;
-        }
-      // The CSV once, when the ticker shows the game final or after its last attempt; then +48 h for corrections.
-      if (
-        may("schedule") &&
-        settled(ticker[0] as string) &&
-        (game.status === "final" || settled(ticker[2] as string))
-      ) {
-        add(`${results}:csv`, "results", now, 5, {
-          step: "csv",
-          gameId: game.id,
-        });
-        if (settled(`${results}:csv`))
-          add(
-            `${results}:late`,
-            "results",
-            game.ends_at + CORRECTION_AFTER,
-            2,
-            {
-              step: "csv",
-              gameId: game.id,
-            },
-          );
-      }
-    }
+    ) => planning.add(link, id, kind, due, cls, { ...base, ...extra });
     // Game sheets (5.7): at the final result, again at 12 h and 48 h, then daily for 14 days while none is in.
     if (may("summary") && may("scoresheet") && may("team-stats")) {
       const finals = sql
@@ -2199,9 +1915,9 @@ export function planJobs(
             )
             .toArray().length
         ) {
-          const at = nextLeagueTime(now, CHECK_HOUR);
+          const at = nextLeagueTime(now, zone, CHECK_HOUR);
           if (at < game.ends_at + LATE_RESULT_DAYS * DAY_S) {
-            const round = `late-${leagueDate(at)}`;
+            const round = `late-${leagueDate(at, zone)}`;
             add(`${job}:${round}:summary`, "game-sheet", at, 2, {
               ...extra,
               page: "summary",
@@ -2268,7 +1984,8 @@ export function planJobs(
           league.league_ref,
         )
         .toArray().length;
-      const at = nextLeagueTime(now, CHECK_HOUR);
+      const zone = teamZone(sql, league.team_id, league.provider);
+      const at = nextLeagueTime(now, zone, CHECK_HOUR);
       // The first run is its jobs: a page that was refused or failed is read again where it stopped, never from page 1.
       const first = sql
         .exec<{ id: string; state: string; updated_at: number; page: number }>(
@@ -2313,7 +2030,12 @@ export function planJobs(
       // The daily run waits for the first page of the first run.
       const read = first.some((job) => job.state === "done");
       if (read || stored) {
-        plan(`${base}:d${leagueDate(at)}:p1`, at, 5, `d${leagueDate(at)}`);
+        plan(
+          `${base}:d${leagueDate(at, zone)}:p1`,
+          at,
+          5,
+          `d${leagueDate(at, zone)}`,
+        );
         // An early warning is answered by the league's list: one more read of its first page, 2 h after the warning opened (18.6).
         for (const warning of warningFetches(
           sql,

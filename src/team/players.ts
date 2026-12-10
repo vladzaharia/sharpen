@@ -20,7 +20,7 @@ import {
 import { leagueSource, leagueSources } from "./league/source";
 import { sourceOf } from "./league/sources";
 import { activeMerges, teamText } from "./merge";
-import { rankedPositions, readRanking } from "./positions";
+import { playerKind, rankedPositions, skaterPositions } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -132,11 +132,13 @@ export function canSeePlayers(sql: Sql, who: Who) {
   return who.access.manager || playerTeams(sql, who).length > 0;
 }
 
-const positionsText = (sql: Sql, personId: string) => {
-  const ranking = readRanking(sql, personId)?.ranking;
-  const ranked = ranking ? rankedPositions(ranking) : [];
-  return ranked.map((r) => r.position).join(" › ");
-};
+const positionsText = (sql: Sql, personId: string, teamId: string | null) =>
+  rankedPositions(
+    playerKind(sql, personId, teamId),
+    skaterPositions(sql, personId, teamId),
+  )
+    .map((r) => r.position)
+    .join(" › ");
 
 type PersonRow = {
   id: string;
@@ -467,7 +469,12 @@ export function playersView(sql: Sql, who: Who, filter: PlayerFilter = {}) {
       suggestions: seen,
       teams: who.access.manager ? teams : ownTeams,
       leagueTeams: who.access.manager ? leagueTeams : ownLeagueTeams,
-      positions: positionsText(sql, p.id),
+      // One team shown: that team's answer; otherwise the person's own.
+      positions: positionsText(
+        sql,
+        p.id,
+        teams.length === 1 ? (teams[0] ?? null) : null,
+      ),
       team: teamText(p),
       merge:
         who.access.manager && merged

@@ -167,7 +167,8 @@ function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
   const sheet: LeagueSheetRecord = {
     gameRef: ctx.gameRef,
     ...(ctx.seasonRef ? { seasonRef: ctx.seasonRef } : {}),
-    pages: { summary: false, scoresheet: false, teamStats: false },
+    sections: { goals: false, dressed: false, stats: false, penalties: false },
+    complete: true,
     teams: [],
     dressed: [],
     players: [],
@@ -274,6 +275,14 @@ function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
     }
   }
   batch.coverage.complete = complete;
+  // The game-sheet template is a whole sheet: a complete file replaces goals, lines and penalties, and a corrected file clears what it lacks.
+  sheet.sections = {
+    goals: true,
+    dressed: false,
+    stats: true,
+    penalties: true,
+  };
+  sheet.complete = complete;
   batch.sheet = sheet;
   return batch;
 }

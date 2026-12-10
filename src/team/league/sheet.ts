@@ -9,16 +9,9 @@ import { teamBroken } from "../discord";
 import { writeMark } from "../gameday";
 import { applyPenalties } from "../penalties";
 import { gameSeasonStarted } from "../posts";
+import { teamZone } from "./active";
 import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
-import { stageKey } from "./source";
-import {
-  parseScoresheet,
-  parseSummary,
-  parseTeamStats,
-  type ScoresheetPage,
-  type SummaryPage,
-  type TeamStatsPage,
-} from "./sources/khl/khl-pages";
+import { leagueSource, reviveSheet, stageKey } from "./source";
 import {
   type ApplyResult,
   closeRow,
@@ -32,14 +25,9 @@ import { normalizeName, sha256Hex } from "./util";
 /** The game sheet (design 5.7, 5.8): league pages staged per game, applied as one sheet to each linked team's game. */
 
 type Sql = Pick<SqlStorage, "exec">;
+/** The pages planning asks for, until the sheet rounds move into the source's plan (L03b). */
 export type SheetPage = "summary" | "scoresheet" | "team-stats";
 export const SHEET_PAGES: SheetPage[] = ["summary", "scoresheet", "team-stats"];
-/** The pages of one league game as last fetched: what the next fetch is compared with, and what the sheet is built from. */
-type Staged = {
-  summary?: { hash: string; page: SummaryPage };
-  scoresheet?: { hash: string; page: ScoresheetPage };
-  teamStats?: { hash: string; page: TeamStatsPage };
-};
 type SheetGame = {
   id: string;
   team_id: string;
@@ -80,8 +68,8 @@ function gameOf(sql: Sql, id: string | undefined): SheetGame | undefined {
     : undefined;
 }
 
-/** The game's two league team refs: ours from the link, theirs from the game or the summary. */
-function refsOf(sql: Sql, game: SheetGame, staged: Staged) {
+/** The game's two league team refs: ours from the link, theirs from the game or the sheet's teams. */
+function refsOf(sql: Sql, game: SheetGame, teams: LeagueSheetRecord["teams"]) {
   const ours =
     sql
       .exec<{ ref: string }>(
@@ -95,7 +83,7 @@ function refsOf(sql: Sql, game: SheetGame, staged: Staged) {
   const side: Side = game.home ? "home" : "away";
   const theirs =
     game.opponent_ref ??
-    staged.summary?.page.teams.find((t) => t.side !== side)?.leagueTeamRef ??
+    teams.find((t) => t.side !== side)?.leagueTeamRef ??
     "";
   return {
     side,
@@ -107,94 +95,6 @@ function refsOf(sql: Sql, game: SheetGame, staged: Staged) {
         ? { home: ours, away: theirs }
         : { home: theirs, away: ours },
   };
-}
-
-/** The sheet a league game's staged pages make: statistics from team stats, goals from the summary with the scoresheet's strength. */
-function composeSheet(gameRef: string, staged: Staged): LeagueSheetRecord {
-  const summary = staged.summary?.page;
-  const scoresheet = staged.scoresheet?.page;
-  const stats = staged.teamStats?.page;
-  const strength = (goal: SummaryPage["goals"][number]) =>
-    scoresheet?.goals.find(
-      (g) =>
-        g.side === goal.side &&
-        g.period === goal.period &&
-        g.clock === goal.clock,
-    )?.type ||
-    goal.strength ||
-    undefined;
-  return {
-    gameRef,
-    pages: {
-      summary: !!summary,
-      scoresheet: !!scoresheet,
-      teamStats: !!stats,
-    },
-    teams: summary?.teams ?? [],
-    ...(summary?.score ? { score: summary.score } : {}),
-    dressed: scoresheet?.dressed ?? [],
-    players: (stats?.players ?? []).flatMap((p) =>
-      p.side
-        ? [
-            {
-              side: p.side,
-              playerRef: p.playerRef,
-              name: p.name,
-              number: p.number,
-              goals: p.goals,
-              assists: p.assists,
-              pim: p.pim,
-            },
-          ]
-        : [],
-    ),
-    goalies: (stats?.goalies ?? []).flatMap((g) =>
-      g.side
-        ? [
-            {
-              side: g.side,
-              playerRef: g.playerRef,
-              name: g.name,
-              number: g.number,
-              shotsAgainst: g.shotsAgainst,
-              goalsAgainst: g.goalsAgainst,
-              saves: g.saves,
-              minutes: g.minutes,
-            },
-          ]
-        : [],
-    ),
-    goals: (summary?.goals ?? []).map((goal) => {
-      const s = strength(goal);
-      return {
-        seq: goal.seq,
-        side: goal.side,
-        period: goal.period,
-        clock: goal.clock,
-        ...(goal.scorerRef ? { scorerRef: goal.scorerRef } : {}),
-        assistRefs: goal.assistRefs,
-        ...(s ? { strength: s } : {}),
-      };
-    }),
-    penalties: (summary?.penalties ?? []).map((p) => ({
-      seq: p.seq,
-      side: p.side,
-      playerRef: p.playerRef,
-      period: p.period,
-      clock: p.clock,
-      infraction: p.infraction,
-      seconds: p.seconds,
-    })),
-  };
-}
-
-/** Whether every staged page parsed whole and the sheet names who dressed: only then does it say who played. */
-function stagedComplete(staged: Staged) {
-  return (
-    !!staged.summary?.page.coverage.complete &&
-    !!staged.teamStats?.page.coverage.complete &&
-    (!staged.scoresheet || staged.scoresheet.page.coverage.complete)
-  );
 }
 
 /**
@@ -253,7 +153,8 @@ function storedSheet(
     .toArray();
   return {
     gameRef: game.game_ref,
-    pages: { summary: false, scoresheet: false, teamStats: false },
+    sections: { goals: false, dressed: false, stats: false, penalties: false },
+    complete: true,
     teams: [],
     dressed: [],
     players: rows
@@ -321,7 +222,10 @@ const sourceOf = (sql: Sql, game: SheetGame) =>
     )
     .toArray()[0]?.source;
 
-/** Replaces the game's statistics and goals with the sheet's, once per distinct sheet: the same sheet again writes nothing. */
+/**
+ * Replaces the game's statistics and goals with the sheet's, once per distinct sheet: the same sheet again writes
+ * nothing. A section the sheet lacks never clears the rows already stored for it.
+ */
 function writeStats(
   sql: Sql,
   game: SheetGame,
@@ -343,6 +247,20 @@ function writeStats(
     .toArray()[0]?.hash;
   if (stored === hash) return;
   const key = [game.provider, game.league_ref, game.game_ref] as const;
+  if (sheet.sections.stats)
+    writeLines(sql, key, sheet, source, refOf, hash, now);
+  if (sheet.sections.goals) writeGoals(sql, key, sheet, source, refOf);
+}
+
+function writeLines(
+  sql: Sql,
+  key: readonly [string, string, string],
+  sheet: LeagueSheetRecord,
+  source: "league" | "upload",
+  refOf: (side: Side) => string,
+  hash: string,
+  now: number,
+) {
   sql.exec(
     "DELETE FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ?",
     ...key,
@@ -375,7 +293,7 @@ function writeStats(
       saves: null,
       minutes: null,
     });
-  // Per-goalie lines come from team stats only (5.7): a scoresheet's goalie line can be the team's totals.
+  // Per-goalie lines come from the stats section only (5.7).
   for (const g of sheet.goalies) {
     const line = lines.get(g.playerRef);
     lines.set(g.playerRef, {
@@ -413,38 +331,57 @@ function writeStats(
       hash,
       now,
     );
-    if (/^\d+$/.test(ref))
+    // A league id is a player of the league; a name ref is only what a sheet printed.
+    if (!ref.startsWith("name:"))
       sql.exec(
         "INSERT OR IGNORE INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES (?, ?, ?, ?, ?)",
-        game.provider,
-        game.league_ref,
+        key[0],
+        key[1],
         ref,
         l.name,
         now,
       );
   }
-  // Goals only when the sheet has them: a league sheet without its summary keeps the goals it had.
-  if (source === "upload" || sheet.pages.summary) {
-    sql.exec(
-      "DELETE FROM game_goals WHERE provider = ? AND league_ref = ? AND game_ref = ?",
+}
+
+function writeGoals(
+  sql: Sql,
+  key: readonly [string, string, string],
+  sheet: LeagueSheetRecord,
+  source: "league" | "upload",
+  refOf: (side: Side) => string,
+) {
+  const rows = sheet.goals.map((goal) => [
+    goal.seq,
+    refOf(goal.side),
+    goal.period,
+    goal.clock,
+    goal.scorerRef ?? null,
+    goal.assistRefs[0] ?? null,
+    goal.assistRefs[1] ?? null,
+    goal.strength ?? "",
+    source,
+  ]);
+  // A sheet with no statistics has no hash to compare: the same goals again write nothing.
+  const stored = sql
+    .exec(
+      "SELECT seq, league_team_ref, period, clock, scorer_ref, assist1_ref, assist2_ref, strength, source FROM game_goals WHERE provider = ? AND league_ref = ? AND game_ref = ? ORDER BY seq",
       ...key,
+    )
+    .toArray()
+    .map((row) => Object.values(row));
+  if (JSON.stringify(stored) === JSON.stringify(rows)) return;
+  sql.exec(
+    "DELETE FROM game_goals WHERE provider = ? AND league_ref = ? AND game_ref = ?",
+    ...key,
+  );
+  for (const row of rows)
+    sql.exec(
+      `INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, clock, scorer_ref, assist1_ref, assist2_ref, strength, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ...key,
+      ...row,
     );
-    for (const goal of sheet.goals)
-      sql.exec(
-        `INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, clock, scorer_ref, assist1_ref, assist2_ref, strength, source)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ...key,
-        goal.seq,
-        refOf(goal.side),
-        goal.period,
-        goal.clock,
-        goal.scorerRef ?? null,
-        goal.assistRefs[0] ?? null,
-        goal.assistRefs[1] ?? null,
-        goal.strength ?? "",
-        source,
-      );
-  }
 }
 
 /** Who dressed for the team: matched by exact name among the team's own league players, never by number (5.7). */
@@ -455,16 +392,17 @@ function matchDressed(
   side: Side,
   ours: string,
 ) {
-  const dressed = sheet.dressed.length
-    ? sheet.dressed.filter((d) => d.side === side)
-    : [
-        ...sheet.players.filter((p) => p.side === side),
-        ...sheet.goalies.filter(
-          (g) =>
-            g.side === side &&
-            !sheet.players.some((p) => p.playerRef === g.playerRef),
-        ),
-      ].map((p) => ({ name: p.name, number: p.number }));
+  const dressed =
+    sheet.sections.dressed && sheet.dressed.length
+      ? sheet.dressed.filter((d) => d.side === side)
+      : [
+          ...sheet.players.filter((p) => p.side === side),
+          ...sheet.goalies.filter(
+            (g) =>
+              g.side === side &&
+              !sheet.players.some((p) => p.playerRef === g.playerRef),
+          ),
+        ].map((p) => ({ name: p.name, number: p.number }));
   const candidates = new Map<string, Set<string>>();
   const add = (name: string, ref: string) => {
     const key = normalizeName(name);
@@ -472,7 +410,8 @@ function matchDressed(
     candidates.set(key, (candidates.get(key) ?? new Set()).add(ref));
   };
   for (const p of [...sheet.players, ...sheet.goalies])
-    if (p.side === side && /^\d+$/.test(p.playerRef)) add(p.name, p.playerRef);
+    if (p.side === side && !p.playerRef.startsWith("name:"))
+      add(p.name, p.playerRef);
   for (const r of sql
     .exec<{ ref: string; name: string }>(
       "SELECT r.player_ref AS ref, p.name FROM league_roster r JOIN league_players p ON p.provider = r.provider AND p.league_ref = r.league_ref AND p.player_ref = r.player_ref WHERE r.provider = ? AND r.league_ref = ? AND r.season_ref = ? AND r.league_team_ref = ? AND r.removed_at IS NULL",
@@ -706,9 +645,7 @@ export function applySheet(
   game: SheetGame,
   sheet: LeagueSheetRecord,
   source: "league" | "upload",
-  complete: boolean,
   now: number,
-  staged: Staged = {},
   decided = false,
 ): ApplyResult {
   const sql = core.storage.sql;
@@ -718,18 +655,19 @@ export function applySheet(
     provider: game.provider,
     league: game.league_ref,
     now,
+    zone: teamZone(sql, game.team_id, game.provider),
     result,
     ...(source === "upload" ? { upload: true } : {}),
   };
-  const refs = refsOf(sql, game, staged);
+  const refs = refsOf(sql, game, sheet.teams);
   const ours = sheet.teams.find((t) => t.side === refs.side)?.leagueTeamRef;
-  // A summary naming the other side as ours would put the team's attendance on the wrong players.
+  // A sheet naming the other side as ours would put the team's attendance on the wrong players.
   if (source === "league" && ours && refs.ours && ours !== refs.ours) {
     result.warnings.push("sheet: the team is not in this game");
     return result;
   }
   // An incomplete sheet changes nothing (5.7): what is stored stays until the whole sheet is in.
-  if (!complete) return result;
+  if (!sheet.complete) return result;
   if (source === "league" && !decided) {
     const open = openRow(sql, "sheet", game.id, "");
     if (sourceOf(sql, game) === "upload" || open) {
@@ -745,7 +683,7 @@ export function applySheet(
           subject: game.id,
           gameId: game.id,
           teamId: game.team_id,
-          extra: { sheet, complete },
+          extra: { sheet },
         },
         league,
         yours,
@@ -800,21 +738,9 @@ export function applySheet(
   return result;
 }
 
-/** The pages of one league game as staged. */
-export const stagedSheet = (
-  core: Core,
-  provider: string,
-  league: string,
-  gameRef: string,
-) => {
-  const key = stageKey(provider, league, gameRef);
-  return key ? core.storage.kv.get<Staged>(key) : undefined;
-};
-
 /**
- * A game-sheet page delivered by the feed: staged, compared with the last copy, and the game's sheet applied again.
- * A re-check whose summary changed, or whose other pages were never fetched, asks for them now. Returns the reason a
- * job settles without a page (not published yet), or null.
+ * A game-sheet page delivered by the feed: staged by its source, and the game's sheet applied again. A source may ask
+ * for more pages now. Returns the reason a job settles without a page (not published yet), or null.
  */
 export function sheetResponse(
   core: Core,
@@ -829,47 +755,24 @@ export function sheetResponse(
   const game = gameOf(sql, payload.gameId);
   if (!game) return "no game";
   const key = stageKey(game.provider, game.league_ref, game.game_ref);
-  if (!key) return "no source";
-  const staged = core.storage.kv.get<Staged>(key) ?? {};
-  const hash = hashOf(response.body);
-  const page = payload.page as SheetPage;
-  let changed = false;
-  // A page that does not fully parse is a failed attempt: the throw rolls everything back, so nothing is staged or
-  // applied, the job system counts it and retries, and the next attempt parses again even though the hash is unchanged.
-  const whole = <T extends { coverage: { complete: boolean } }>(
-    parsed: T,
-  ): T => {
-    if (!parsed.coverage.complete)
-      throw new Error(`${page} page did not fully parse`);
-    return parsed;
-  };
-  if (page === "summary") {
-    changed =
-      staged.summary?.hash !== hash || !staged.summary.page.coverage.complete;
-    if (changed)
-      staged.summary = { hash, page: whole(parseSummary(response.body)) };
-  } else if (page === "scoresheet") {
-    changed = staged.scoresheet?.hash !== hash;
-    if (changed)
-      staged.scoresheet = {
-        hash,
-        page: whole(parseScoresheet(response.body)),
-      };
-  } else {
-    changed = staged.teamStats?.hash !== hash;
-    if (changed)
-      staged.teamStats = {
-        hash,
-        page: whole(
-          parseTeamStats(response.body, refsOf(sql, game, staged).sides),
-        ),
-      };
-  }
-  core.storage.kv.put(key, staged);
+  const sheetOf = leagueSource(game.provider)?.sheet;
+  if (!key || !sheetOf) return "no source";
+  const before = core.storage.kv.get<object>(key) ?? {};
+  const page = payload.page ?? "";
   const round = payload.round ?? "final";
+  // A page that does not fully parse throws: everything rolls back, so nothing is staged or applied.
+  const { staged, ask } = sheetOf.stage({
+    staged: before,
+    page,
+    body: response.body,
+    round,
+    sides: refsOf(sql, game, sheetOf.compose(game.game_ref, before).teams)
+      .sides,
+  });
+  core.storage.kv.put(key, staged);
   // A changed sheet is asked for again for every game in this server that it belongs to (both teams when both are
   // here); the feed shares the one fetch.
-  if (page === "summary" && round !== "final" && round !== "backfill")
+  if (ask.length)
     for (const mine of sql
       .exec<SheetGame>(
         "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref, roll_call_confirmed_at FROM games WHERE provider = ? AND league_ref = ? AND game_ref = ? AND archived_at IS NULL",
@@ -878,10 +781,7 @@ export function sheetResponse(
         game.game_ref,
       )
       .toArray())
-      for (const other of ["scoresheet", "team-stats"] as const) {
-        const have =
-          other === "scoresheet" ? staged.scoresheet : staged.teamStats;
-        if (!changed && have) continue;
+      for (const other of ask)
         sql.exec(
           "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, ?, ?, ?, 2, 'due', ?)",
           `${kind}:${mine.id}:${round}:${other}`,
@@ -889,7 +789,7 @@ export function sheetResponse(
           kind,
           JSON.stringify({
             ...payload,
-            leagueTeamRef: refsOf(sql, mine, staged).ours,
+            leagueTeamRef: refsOf(sql, mine, []).ours,
             seasonRef: mine.season_ref ?? payload.seasonRef,
             gameId: mine.id,
             page: other,
@@ -897,9 +797,7 @@ export function sheetResponse(
           now,
           now,
         );
-      }
-  const sheet = composeSheet(game.game_ref, staged);
-  applySheet(core, game, sheet, "league", stagedComplete(staged), now, staged);
+  applySheet(core, game, sheetOf.compose(game.game_ref, staged), "league", now);
   return null;
 }
 
@@ -909,14 +807,13 @@ export function uploadSheet(
   gameId: string,
   teamId: string,
   sheet: LeagueSheetRecord,
-  complete: boolean,
   now: number,
 ): ApplyResult {
   const game = gameOf(core.storage.sql, gameId);
   if (!game || game.team_id !== teamId) throw new InputError("Game not found.");
   if (sourceOf(core.storage.sql, game) === "league")
     throw new InputError("The league's sheet is already in.", "file");
-  return applySheet(core, game, sheet, "upload", complete, now);
+  return applySheet(core, game, sheet, "upload", now);
 }
 
 /** The side of the team in a game, for parsing an uploaded sheet. */
@@ -934,12 +831,21 @@ export function takeLeagueSheet(
   core: Core,
   gameId: string | null,
   sheet: LeagueSheetRecord,
-  complete: boolean,
   now: number,
 ) {
   const game = gameOf(core.storage.sql, gameId ?? undefined);
   if (!game) throw new InputError("Game not found.");
-  applySheet(core, game, sheet, "league", complete, now, {}, true);
+  // A source with no sheet applies nothing, so the row stays open rather than marked decided.
+  if (!leagueSource(game.provider)?.sheet)
+    throw new InputError("That change can't be decided here.");
+  applySheet(
+    core,
+    game,
+    reviveSheet(game.provider, sheet),
+    "league",
+    now,
+    true,
+  );
 }
 
 /** Use league on a `dressed` row: the person picked is marked here from the sheet, unless a Captain already marked them. */

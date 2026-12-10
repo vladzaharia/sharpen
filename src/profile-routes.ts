@@ -15,9 +15,8 @@ import {
   channelPermissions,
   hasPostPermissions,
   installUrl,
-  validateSlotChannel,
 } from "./channel-permissions";
-import { CA_ONLY, SLOT_CHANNEL_REFUSED } from "./copy";
+import { CA_ONLY } from "./copy";
 import { moduleOn } from "./core/module-registry";
 import {
   type LogoPorts,
@@ -43,8 +42,10 @@ import type { Workshop } from "./workshop";
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
 /** Every Game Day refusal: a sentence for a person and the code a client queue branches on. */
-const gamedayRefusal = (error: string, code: RefusalCode) =>
-  Response.json({ error, code }, { status: REFUSAL_STATUS[code] });
+const gamedayRefusal = (error: string, code: RefusalCode, field?: string) =>
+  Response.json(field ? { error, code, field } : { error, code }, {
+    status: REFUSAL_STATUS[code],
+  });
 /** The league logo bytes by hash, from whichever league provider holds them. */
 async function leagueImage(env: Env, hash: string) {
   if (!hash) return null;
@@ -718,31 +719,14 @@ export async function profileRoute(
   }
   if (url.pathname === "/api/gameday/action") {
     const outcome = await workshop.submitGameday(auth.actor, payload);
-    if ("error" in outcome) return gamedayRefusal(outcome.error, outcome.code);
+    if ("error" in outcome)
+      return gamedayRefusal(outcome.error, outcome.code, outcome.field);
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/team/action") {
     const off = await workshop.teamRefusal();
     if (off) throw new InputError(off);
-    // The League alerts channel must be in this server; the Workshop checks the tier.
-    if (
-      payload.action === "alerts-channel" &&
-      payload.channelId &&
-      !(await validateSlotChannel(
-        env.DISCORD_BOT_TOKEN,
-        guildId,
-        "team.leagueAlerts",
-        String(payload.channelId),
-      ))
-    )
-      throw new InputError(SLOT_CHANNEL_REFUSED, "channelId");
-    const outcome = await workshop.submitTeam(
-      auth.actor,
-      payload,
-      payload.action === "alerts-channel" && payload.channelId
-        ? [String(payload.channelId)]
-        : [],
-    );
+    const outcome = await workshop.submitTeam(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);
   }

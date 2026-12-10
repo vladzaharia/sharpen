@@ -22,6 +22,7 @@ import {
   budgetValue,
   DEFAULT_MIN_INTERVAL_MS,
   DEFAULT_PER_HOST_DAY,
+  DEFAULT_ZONE,
   sourceOff,
 } from "./sources.ts";
 import { sha256Hex } from "./util.ts";
@@ -72,7 +73,6 @@ type Stored = Omit<FeedResponse, "body"> & {
   accept: FeedRequest["accept"];
   cached?: boolean;
 };
-export const LEAGUE_ZONE = "America/Los_Angeles";
 export const USER_AGENT = `SharpenBot/${pkg.version} (+${CANONICAL_ORIGIN}/bot)`;
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -103,14 +103,14 @@ const ACCEPT: Record<FeedRequest["accept"], string> = {
   pdf: "application/pdf, */*;q=0.1",
 };
 
-/** The league-time day (America/Los_Angeles) of an instant, and when it ends. */
+/** The server's league-time day (the default zone) of an instant, and when it ends: the day its budgets count in. */
 export function leagueDay(now: number): { day: string; endsAt: number } {
   const date = Temporal.Instant.fromEpochMilliseconds(now)
-    .toZonedDateTimeISO(LEAGUE_ZONE)
+    .toZonedDateTimeISO(DEFAULT_ZONE)
     .toPlainDate();
   return {
     day: date.toString(),
-    endsAt: date.add({ days: 1 }).toZonedDateTime({ timeZone: LEAGUE_ZONE })
+    endsAt: date.add({ days: 1 }).toZonedDateTime({ timeZone: DEFAULT_ZONE })
       .epochMilliseconds,
   };
 }

@@ -3,12 +3,13 @@
 //    the untouched default, so a later X-WR-TIMEZONE never overrides an admin. That first fetch parses with the
 //    feed's zone (or re-parses) before applying, or the first batch is written in Los Angeles time and moves on
 //    the next sync. A later zone edit re-derives the stored wall clocks or forces a full re-apply.
-// 2. L03a has landed: leagueInstant reads LEAGUE_ZONE (sync.ts), so any other link zone stores wrong instants.
+// 2. Applying reads run.zone (L03a: the team's source row, else the descriptor); that row's zone is set and edited by L10b.
 // 3. The link supplies the team's name (parse gets teamName; without it "at" summaries are never games and the
 //    batch names the team by its ref), and a game whose side is unknown is handled by every reader of games.home.
 // 4. `ical` joins the descriptor and registry so icalSource types as LeagueSource without the Omit wrapper.
 // 5. Fetch rules 5.4 (SSRF, redirects, content type) and the secret storage exist. None is in L10a.
 import type { LeagueSource } from "../../source";
+import { DEFAULT_ZONE } from "../../sources";
 import { sha256Hex } from "../../util";
 import { calendarBatch } from "./parse";
 
@@ -30,7 +31,7 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
   name: "Calendar",
   link: "calendar-url",
   hosts: { perLink: true },
-  zone: "America/Los_Angeles",
+  zone: DEFAULT_ZONE,
   scopes: { schedule: ["schedule"] },
   politeness: {
     minGapMs: 10_000,
@@ -57,13 +58,27 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
   jobsFor(need, ctx) {
     // One scope: the schedule. Nothing at scope off.
     if (ctx.scope === "off") return [];
-    return [
-      {
-        kind: "schedule-check",
-        key: `${need.link.teamId}:${CAL_SEASON}`,
-        cls: 4,
-      },
-    ];
+    switch (need.kind) {
+      case "schedule":
+      case "sync":
+        return [
+          {
+            kind: "schedule-check",
+            key: `${need.link.teamId}:${CAL_SEASON}`,
+            cls: 4,
+          },
+        ];
+      case "season":
+      case "results":
+      case "roster":
+      case "logo":
+      case "preview":
+        return [];
+      default: {
+        const unreachable: never = need;
+        return unreachable;
+      }
+    }
   },
   pageOf: () => ({ page: "schedule", leagueWide: false }),
   async request({ payload }, { guildId, secret }) {

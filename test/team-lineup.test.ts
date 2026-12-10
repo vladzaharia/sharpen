@@ -17,7 +17,11 @@ import {
 } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { lineupNoticeId, noticeReady } from "../src/team/nudges";
-import { saveRanking } from "../src/team/positions";
+import {
+  lineupRanks,
+  savePositions,
+  saveTeamKind,
+} from "../src/team/positions";
 import { importPositions } from "../src/team/positions-import";
 import { cardPostId } from "../src/team/posts";
 import { publishedSpot, readRoster } from "../src/team/roster";
@@ -112,10 +116,16 @@ const players = (gameId: string, ...ranks: Ranks[]) =>
         id,
         JSON.stringify([teamRole]),
       );
-      saveRanking(
+      savePositions(
         sql,
         id,
-        { C: null, W: null, D: null, G: null, ...rank },
+        {
+          kind: rank.G === 1 ? "goalie" : "skater",
+          C: null,
+          W: null,
+          D: null,
+          ...rank,
+        },
         "self",
         id,
       );
@@ -301,10 +311,10 @@ describe("lineup draft", () => {
     expect(await slotOf(g, a as string)).toBe(to);
     // A ranking change rebuilds the draft but keeps the locked slots.
     await inServer((sql) =>
-      saveRanking(
+      savePositions(
         sql,
         b as string,
-        { C: null, W: 1, D: null, G: null },
+        { kind: "skater", C: null, W: 1, D: null },
         "self",
         b as string,
       ),
@@ -433,10 +443,10 @@ describe("lineup draft", () => {
     });
     await reply(g, late as string, "in");
     await inServer((sql) =>
-      saveRanking(
+      savePositions(
         sql,
         other as string,
-        { C: null, W: null, D: 1, G: null },
+        { kind: "skater", C: null, W: null, D: 1 },
         "self",
         other as string,
       ),
@@ -586,6 +596,26 @@ describe("lineup draft", () => {
     await open(h);
     expect(await slotOf(h, h1 as string)).toBe("G1");
     expect(await slotOf(h, h2 as string)).toBe("S1");
+  });
+
+  it("honours a team's own Skater or Goalie over the person's: in goal for that team, still a Skater for another", async () => {
+    await seed();
+    const g = await game();
+    const [skater, other] = await players(g, C, C);
+    await inServer((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
+      saveTeamKind(sql, skater as string, "t1", "goalie", "ca", "cap");
+    });
+    await open(g);
+    expect(await slotOf(g, skater as string)).toBe("G1");
+    expect(await slotOf(g, other as string)).not.toBe("G1");
+    expect(
+      await inServer((sql) => [
+        lineupRanks(sql, skater as string, "t1").G,
+        lineupRanks(sql, skater as string, "t2").G,
+        lineupRanks(sql, skater as string, "t2").C,
+      ]),
+    ).toEqual([1, null, 1]);
   });
 
   it("shows nobody In with Publish disabled, and refuses a publish", async () => {
@@ -828,6 +858,7 @@ describe("positions import and lineups", () => {
   const importAs = (names: string[], c: string, w: string) =>
     inServer((sql) => {
       sql.exec("UPDATE position_ranks SET source = 'import'");
+      sql.exec("UPDATE player_kinds SET source = 'import'");
       return importPositions(
         sql,
         `Name,Center,Wing,Defense,Goalie\n${names.map((n) => `${n},${c},${w},No,No`).join("\n")}`,

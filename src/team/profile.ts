@@ -3,11 +3,17 @@ import type { Core, ProfileSection } from "../core/module";
 import { positionEmoji, textEmoji } from "../emojis";
 import { teamMemberIds } from "./card";
 import { linkSection } from "./players-card";
-import { type Ranking, rankedPositions, readRanking } from "./positions";
+import { playerKind, rankedPositions, skaterPositions } from "./positions";
 
-/** The words and glyphs of a ranking: "Center 1st · Wing 2nd"; a green board for a first choice, white for lower. */
-export function positionsLine(ranking: Ranking | null): string {
-  const ranked = ranking ? rankedPositions(ranking) : [];
+/** The words and glyphs of a player's positions on a team (null: their own answer): "Center 1st · Wing 2nd" or "Goalie". */
+export function positionsLine(
+  sql: Pick<SqlStorage, "exec">,
+  personId: string,
+  teamId: string | null,
+): string {
+  const kind = playerKind(sql, personId, teamId);
+  const ranked = rankedPositions(kind, skaterPositions(sql, personId, teamId));
+  if (kind === "goalie") return `${textEmoji("pos_g")} ${POSITION_NAMES.G}`;
   if (!ranked.length) return "No positions set";
   return ranked
     .map(({ position, rank }) =>
@@ -54,7 +60,7 @@ export function teamProfileSection(
   const link = linkSection(core, personId);
   return {
     lines: [
-      positionsLine(readRanking(sql, personId)?.ranking ?? null),
+      positionsLine(sql, personId, null),
       ...(blocked ? [`${textEmoji("dm_blocked")} DMs blocked`] : []),
       ...link.lines,
     ],

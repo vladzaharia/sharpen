@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { Suspense } from "react";
+import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError } from "./client";
 import { router } from "./router";
@@ -16,13 +16,19 @@ const queryClient = new QueryClient({
   },
 });
 
+const PlatformApp = lazy(async () => ({
+  default: (await import("./platform")).PlatformApp,
+}));
+const platform =
+  location.pathname === "/platform" ||
+  location.pathname.startsWith("/platform/");
 const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <ComponentProvider>
       <QueryClientProvider client={queryClient}>
         <Suspense fallback={<Pending />}>
-          <RouterProvider router={router} />
+          {platform ? <PlatformApp /> : <RouterProvider router={router} />}
         </Suspense>
       </QueryClientProvider>
     </ComponentProvider>,

@@ -34,7 +34,6 @@ const SITE =
 // number happens in the same change that removes a site, and a new site cannot hide in a gap.
 const BASELINE = {
   "src/team/league/images.ts": 1,
-  "src/team/league/sheet.ts": 1,
   "src/team/rules/books/books.ts": 3,
   // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path.
   "src/team/rules/books/team.ts": 3,

@@ -5,11 +5,16 @@ import { InputError } from "../src/errors";
 import type { ModalComponent } from "../src/protocol";
 import { teamModule } from "../src/team/module";
 import {
-  readRanking,
-  saveRanking,
+  playerKind,
+  readPositions,
+  savePositions,
+  saveTeamKind,
+  skaterPositions,
+  validatePositions,
   validateRanking,
 } from "../src/team/positions";
 import { positionsModal } from "../src/team/positions-discord";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
   admin,
   failure,
@@ -31,12 +36,15 @@ afterAll(() => restore());
 
 const text = (response: unknown) => JSON.stringify(response);
 const role = "100000000000000031";
-const ranking = (
-  c: number | null,
-  w: number | null,
-  d: number | null,
-  g: number | null,
-) => ({ C: c, W: w, D: d, G: g });
+const ranking = (c: number | null, w: number | null, d: number | null) => ({
+  C: c,
+  W: w,
+  D: d,
+});
+const skater = (c: number | null, w: number | null, d: number | null) => ({
+  kind: "skater",
+  ...ranking(c, w, d),
+});
 
 async function teamsOn() {
   await runInDurableObject(workshop(), (_, state) => {
@@ -100,12 +108,7 @@ const submit = (
       ),
     },
   });
-const all = (c: string, w: string, d: string, g: string) => ({
-  C: c,
-  W: w,
-  D: d,
-  G: g,
-});
+const all = (c: string, w: string, d: string) => ({ C: c, W: w, D: d });
 const stored = () =>
   runInDurableObject(workshop(), (_, state) => {
     const person = state.storage.sql
@@ -114,43 +117,62 @@ const stored = () =>
         userId,
       )
       .one().person_id;
-    return readRanking(state.storage.sql, person);
+    return readPositions(state.storage.sql, person);
   });
 
-describe("position ranking rules", () => {
-  it("accepts ranks 1 to 4 and No, each rank once, with a 1st choice", () => {
-    expect(validateRanking(ranking(1, 2, 3, null))).toEqual(
-      ranking(1, 2, 3, null),
-    );
-    expect(validateRanking(all("1", "no", "2", "no"))).toEqual(
-      ranking(1, null, 2, null),
-    );
-    expect(() => validateRanking(ranking(1, 1, 3, 4))).toThrow(
+const personIn = (sql: SqlStorage) =>
+  sql.exec<{ person_id: string }>("SELECT person_id FROM profiles").one()
+    .person_id;
+
+describe("position rules", () => {
+  it("accepts ranks 1 to 3 and No for a Skater, each rank once, with a 1st choice", () => {
+    expect(validateRanking(ranking(1, 2, 3))).toEqual(ranking(1, 2, 3));
+    expect(validateRanking(all("1", "no", "2"))).toEqual(ranking(1, null, 2));
+    expect(() => validateRanking(ranking(1, 1, 3))).toThrow(
       "Use each rank once",
     );
-    expect(() => validateRanking(ranking(null, 2, 3, null))).toThrow(
+    expect(() => validateRanking(ranking(null, 2, 3))).toThrow(
       "Pick a 1st choice",
     );
-    expect(() => validateRanking(ranking(null, null, null, null))).toThrow(
+    expect(() => validateRanking(ranking(null, null, null))).toThrow(
       "Pick a 1st choice",
     );
-    expect(() => validateRanking(ranking(5, 2, 3, 4))).toThrow(InputError);
-    expect(() => validateRanking({ C: 1, W: 2, D: 3 })).toThrow(
-      "Choose a rank for Goalie",
+    expect(() => validateRanking(ranking(4, 2, 1))).toThrow(InputError);
+    expect(() => validateRanking({ C: 1, W: 2 })).toThrow(
+      "Choose a rank for Defense",
     );
   });
 
-  it("writes the whole ranking at once, so a 1st and 2nd swap meets no unique index", async () => {
+  it("needs Skater or Goalie, ranks only a Skater and clears a Goalie's ranking", () => {
+    expect(() => validatePositions(ranking(1, 2, 3))).toThrow(
+      "Choose Skater or Goalie",
+    );
+    expect(() => validatePositions({ kind: "both" })).toThrow(
+      "Choose Skater or Goalie",
+    );
+    expect(validatePositions({ kind: "goalie", ...ranking(1, 2, 3) })).toEqual({
+      kind: "goalie",
+      ranking: null,
+    });
+    expect(validatePositions(skater(2, 1, null))).toEqual({
+      kind: "skater",
+      ranking: ranking(2, 1, null),
+    });
+    expect(() => validatePositions({ kind: "skater" })).toThrow(
+      "Choose a rank for Center",
+    );
+  });
+
+  it("writes the whole answer at once, so a 1st and 2nd swap meets no unique index", async () => {
     await registerPlayer();
     await runInDurableObject(workshop(), (_, state) => {
       const sql = state.storage.sql;
-      const person = sql
-        .exec<{ person_id: string }>("SELECT person_id FROM profiles")
-        .one().person_id;
-      saveRanking(sql, person, ranking(1, 2, 3, null), "self", "a", 10);
-      saveRanking(sql, person, ranking(2, 1, 3, null), "self", "a", 20);
-      expect(readRanking(sql, person)).toEqual({
-        ranking: ranking(2, 1, 3, null),
+      const person = personIn(sql);
+      savePositions(sql, person, skater(1, 2, 3), "self", "a", 10);
+      savePositions(sql, person, skater(2, 1, 3), "self", "a", 20);
+      expect(readPositions(sql, person)).toEqual({
+        kind: "skater",
+        ranking: ranking(2, 1, 3),
         source: "self",
         updatedAt: 20,
       });
@@ -158,47 +180,126 @@ describe("position ranking rules", () => {
         sql
           .exec("SELECT 1 FROM position_ranks WHERE person_id = ?", person)
           .toArray(),
-      ).toHaveLength(4);
-      // A failed save keeps the previous ranking.
+      ).toHaveLength(3);
+      // A failed save keeps the previous answer.
       expect(() =>
-        saveRanking(sql, person, ranking(1, 1, 3, 4), "self", "a", 30),
+        savePositions(sql, person, skater(1, 1, 3), "self", "a", 30),
       ).toThrow(InputError);
-      expect(readRanking(sql, person)?.ranking).toEqual(ranking(2, 1, 3, null));
+      expect(readPositions(sql, person)?.ranking).toEqual(ranking(2, 1, 3));
+      // Goalie keeps the skating ranks: readers check the kind, and a team that has them skate still can.
+      savePositions(sql, person, { kind: "goalie" }, "self", "a", 40);
+      expect(
+        sql
+          .exec("SELECT 1 FROM position_ranks WHERE person_id = ?", person)
+          .toArray(),
+      ).toHaveLength(3);
+      expect(playerKind(sql, person, null)).toBe("goalie");
+      expect(skaterPositions(sql, person, null)).toEqual([]);
+      saveTeamKind(sql, person, "t1", "skater", "ca", "a", 50);
+      expect(skaterPositions(sql, person, "t1")).toEqual(["W", "C", "D"]);
     });
   });
 
-  it("an import never replaces a ranking a person or a Captain entered", async () => {
+  it("reads Skater or Goalie per team over the person's own, and a Skater's ranked positions", async () => {
     await registerPlayer();
     await runInDurableObject(workshop(), (_, state) => {
       const sql = state.storage.sql;
-      const person = sql
-        .exec<{ person_id: string }>("SELECT person_id FROM profiles")
-        .one().person_id;
+      const person = personIn(sql);
+      expect(playerKind(sql, person, "t1")).toBeNull();
+      expect(skaterPositions(sql, person, "t1")).toEqual([]);
+      savePositions(sql, person, skater(2, null, 1), "self", "a", 1);
+      expect(playerKind(sql, person, "t1")).toBe("skater");
+      expect(playerKind(sql, person, null)).toBe("skater");
+      expect(skaterPositions(sql, person, "t1")).toEqual(["D", "C"]);
+      saveTeamKind(sql, person, "t2", "goalie", "ca", "captain", 2);
+      expect(playerKind(sql, person, "t2")).toBe("goalie");
+      expect(skaterPositions(sql, person, "t2")).toEqual([]);
+      expect(playerKind(sql, person, "t1")).toBe("skater");
+      // The person's own answer applies to every team again.
+      savePositions(sql, person, skater(1, 2, 3), "self", "a", 3);
+      expect(playerKind(sql, person, "t2")).toBe("skater");
+      expect(skaterPositions(sql, person, "t2")).toEqual(["C", "W", "D"]);
+    });
+  });
+
+  it("an import never replaces an answer a person or a Captain gave", async () => {
+    await registerPlayer();
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      const person = personIn(sql);
       expect(
-        saveRanking(sql, person, ranking(1, 2, null, null), "import", "i", 1),
+        savePositions(sql, person, skater(1, 2, null), "import", "i", 1),
       ).toBe(true);
       expect(
-        saveRanking(sql, person, ranking(2, 1, null, null), "import", "i", 2),
+        savePositions(sql, person, { kind: "goalie" }, "import", "i", 2),
       ).toBe(true);
       expect(
-        saveRanking(sql, person, ranking(3, 1, 2, null), "self", userId, 3),
+        savePositions(sql, person, skater(3, 1, 2), "self", userId, 3),
       ).toBe(true);
       expect(
-        saveRanking(sql, person, ranking(1, 2, null, null), "import", "i", 4),
+        savePositions(sql, person, skater(1, 2, null), "import", "i", 4),
       ).toBe(false);
-      expect(readRanking(sql, person)).toMatchObject({
+      expect(readPositions(sql, person)).toMatchObject({
         source: "self",
-        ranking: ranking(3, 1, 2, null),
+        ranking: ranking(3, 1, 2),
       });
       expect(
-        saveRanking(sql, person, ranking(1, null, null, 2), "ca", "captain", 5),
+        savePositions(sql, person, { kind: "goalie" }, "ca", "captain", 5),
       ).toBe(true);
       expect(
-        saveRanking(sql, person, ranking(2, 1, null, null), "import", "i", 6),
+        savePositions(sql, person, skater(2, 1, null), "import", "i", 6),
       ).toBe(false);
+      expect(playerKind(sql, person, null)).toBe("goalie");
+    });
+  });
+});
+
+describe("team-0025-player-kind", () => {
+  it("turns Goalie 1st into Goalie, drops Goalie from any other ranking and leaves no ranking unanswered", async () => {
+    await registerPlayer();
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      const legacy = (person: string, ranks: Record<string, number | null>) => {
+        sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", person, person);
+        for (const [position, rank] of Object.entries(ranks))
+          sql.exec(
+            "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES (?, ?, ?, 'ca', 'x', 5)",
+            person,
+            position,
+            rank,
+          );
+      };
+      legacy("goalie", { C: 2, W: null, D: null, G: 1 });
+      legacy("between", { C: 1, W: 3, D: null, G: 2 });
+      legacy("fourth", { C: 3, W: 1, D: 2, G: 4 });
+      legacy("never", { C: 1, W: null, D: null, G: null });
+      sql.exec("INSERT INTO people (id, name) VALUES ('blank', 'blank')");
+      sql.exec("DROP TABLE player_kinds");
+      TEAM_SCHEMA_MIGRATIONS.find(
+        (m) => m.name === "team-0025-player-kind",
+      )?.run(sql);
+      expect(playerKind(sql, "goalie", "t1")).toBe("goalie");
+      expect(skaterPositions(sql, "goalie", "t1")).toEqual([]);
+      // The Goalie keeps the skating ranks, closed up after the G row went.
       expect(
-        saveRanking(sql, person, ranking(2, 1, null, null), "self", userId, 7),
-      ).toBe(true);
+        sql
+          .exec(
+            "SELECT position, rank FROM position_ranks WHERE person_id = 'goalie' AND rank IS NOT NULL",
+          )
+          .toArray(),
+      ).toEqual([{ position: "C", rank: 1 }]);
+      expect(readPositions(sql, "between")).toMatchObject({
+        kind: "skater",
+        ranking: ranking(1, 2, null),
+        source: "ca",
+      });
+      expect(skaterPositions(sql, "fourth", null)).toEqual(["W", "D", "C"]);
+      expect(readPositions(sql, "fourth")?.ranking).toEqual(ranking(3, 1, 2));
+      expect(skaterPositions(sql, "never", null)).toEqual(["C"]);
+      expect(playerKind(sql, "blank", null)).toBeNull();
+      expect(
+        sql.exec("SELECT 1 FROM position_ranks WHERE position = 'G'").toArray(),
+      ).toHaveLength(0);
     });
   });
 });
@@ -217,6 +318,16 @@ describe("Positions in Discord", () => {
     );
   });
 
+  it("refuses the Skater button before opening the modal while teams are off", async () => {
+    await registerPlayer();
+    await teamsOff();
+    const reply = (await workshop().handle(
+      press("tm:me:-:ranks-skater"),
+    )) as unknown as { type: number };
+    expect(reply.type).not.toBe(9);
+    expect(text(reply as never)).toContain("Team management is off");
+  });
+
   it("gives no select option an emoji", () => {
     const { data } = positionsModal("x", null);
     const options = JSON.stringify(data).match(/"label":"(1st|No)"[^}]*/g);
@@ -224,7 +335,7 @@ describe("Positions in Discord", () => {
     expect(JSON.stringify(data)).not.toContain('"emoji"');
   });
 
-  it("opens the modal, saves a swap, and shows the ranking on the profile card", async () => {
+  it("asks Skater or Goalie first, ranks only a Skater, and shows the answer on the profile card", async () => {
     await registerPlayer();
     await teamsOn();
     const card = text(
@@ -233,8 +344,23 @@ describe("Positions in Discord", () => {
     expect(card).toContain("tm:me:-:ranks");
     expect(card).toContain("No positions set");
 
-    const modal = (await workshop().handle(
+    const ask = (await workshop().handle(
       press("tm:me:-:ranks"),
+    )) as unknown as {
+      type: number;
+      data: { flags: number };
+    };
+    expect(ask.type).toBe(4);
+    expect(ask.data.flags & 64).toBe(64);
+    expect(ask.data.flags & 32768).toBe(32768);
+    const asked = text(ask);
+    expect(asked).toContain('"label":"Skater"');
+    expect(asked).toContain('"label":"Goalie"');
+    expect(asked).toContain("tm:me:-:ranks-skater");
+    expect(asked).toContain("tm:me:-:ranks-goalie");
+
+    const modal = (await workshop().handle(
+      press("tm:me:-:ranks-skater"),
     )) as unknown as {
       type: number;
       data: {
@@ -250,61 +376,75 @@ describe("Positions in Discord", () => {
       };
     };
     expect(modal.type).toBe(9);
-    expect(modal.data.title).toBe("Positions");
+    expect(modal.data.title).toBe("Skater");
     expect(modal.data.custom_id).toBe("tm:me:-:ranks-submit");
     expect(modal.data.components.map((c) => c.label)).toEqual([
       "Center",
       "Wing",
       "Defense",
-      "Goalie",
     ]);
     expect(
       modal.data.components[0]?.component.options.map((o) => o.label),
-    ).toEqual(["1st", "2nd", "3rd", "4th", "No"]);
+    ).toEqual(["1st", "2nd", "3rd", "No"]);
 
-    const saved = await workshop().handle(submit(all("1", "2", "3", "no")));
+    const saved = await workshop().handle(submit(all("1", "2", "3")));
     expect(saved).toMatchObject({ type: 7 });
     const line = text(saved);
     expect(line).toContain("Center 1st");
     expect(line).toContain("Wing 2nd");
     expect(line).toContain("Defense 3rd");
     expect(line).not.toContain("Goalie");
-    expect((await stored())?.ranking).toEqual(ranking(1, 2, 3, null));
+    expect(await stored()).toMatchObject({
+      kind: "skater",
+      ranking: ranking(1, 2, 3),
+    });
 
     const reopened = (await workshop().handle(
-      press("tm:me:-:ranks"),
+      press("tm:me:-:ranks-skater"),
     )) as unknown as typeof modal;
     expect(
       reopened.data.components.map((c) =>
         c.component.options.findIndex((o) => o.default),
       ),
-    ).toEqual([0, 1, 2, 4]);
+    ).toEqual([0, 1, 2]);
 
     expect(
-      text(await workshop().handle(submit(all("2", "1", "3", "no")))),
+      text(await workshop().handle(submit(all("2", "1", "no")))),
     ).toContain("Wing 1st");
-    expect((await stored())?.ranking).toEqual(ranking(2, 1, 3, null));
+    expect((await stored())?.ranking).toEqual(ranking(2, 1, null));
     // The same submission twice writes the same ranking.
-    await workshop().handle(submit(all("2", "1", "3", "no")));
-    expect((await stored())?.ranking).toEqual(ranking(2, 1, 3, null));
+    await workshop().handle(submit(all("2", "1", "no")));
+    expect((await stored())?.ranking).toEqual(ranking(2, 1, null));
+
+    // Goalie is one step, and clears the ranking.
+    const goalie = text(await workshop().handle(press("tm:me:-:ranks-goalie")));
+    expect(goalie).toContain("Goalie");
+    expect(goalie).not.toContain("Wing 1st");
+    expect(await stored()).toMatchObject({ kind: "goalie", ranking: null });
+    // Changing back to Skater asks for a ranking again.
+    const back = (await workshop().handle(
+      press("tm:me:-:ranks-skater"),
+    )) as unknown as typeof modal;
+    expect(back.type).toBe(9);
+    expect(
+      back.data.components.map((c) =>
+        c.component.options.findIndex((o) => o.default),
+      ),
+    ).toEqual([-1, -1, -1]);
   });
 
   it("refuses a repeated rank or no 1st choice and reopens with the submitted values", async () => {
     await registerPlayer();
     await teamsOn();
-    await workshop().handle(submit(all("1", "2", "3", "4")));
-    const twice = text(
-      await workshop().handle(submit(all("1", "1", "no", "2"))),
-    );
+    await workshop().handle(submit(all("1", "2", "3")));
+    const twice = text(await workshop().handle(submit(all("1", "1", "no"))));
     expect(twice).toContain("Use each rank once");
-    expect(twice).toContain("tm:me:11n2:ranks");
-    const none = text(
-      await workshop().handle(submit(all("2", "no", "3", "no"))),
-    );
+    expect(twice).toContain("tm:me:11n:ranks");
+    const none = text(await workshop().handle(submit(all("2", "no", "3"))));
     expect(none).toContain("Pick a 1st choice");
-    expect((await stored())?.ranking).toEqual(ranking(1, 2, 3, 4));
+    expect((await stored())?.ranking).toEqual(ranking(1, 2, 3));
     const reopened = (await workshop().handle(
-      press("tm:me:11n2:ranks"),
+      press("tm:me:11n:ranks"),
     )) as unknown as {
       data: {
         components: { component: { options: { default?: boolean }[] } }[];
@@ -314,36 +454,39 @@ describe("Positions in Discord", () => {
       reopened.data.components.map((c) =>
         c.component.options.findIndex((o) => o.default),
       ),
-    ).toEqual([0, 0, 4, 1]);
+    ).toEqual([0, 0, 3]);
   });
 
   it("works from a direct message", async () => {
     await registerPlayer();
     await teamsOn();
-    const {
-      guild_id: _g,
-      member: _m,
-      ...rest
-    } = press(`tm:dm:${guildId}:-:ranks`);
     const user = { id: userId, username: "Skater" };
     outbound.mockImplementation(async () =>
       Response.json({ roles: [role], user }),
     );
-    const modal = (await workshop().handleDm({ ...rest, user })) as unknown as {
+    const dm = async (body: ReturnType<typeof press>) => {
+      const { guild_id: _g, member: _m, ...rest } = body;
+      return workshop().handleDm({ ...rest, user });
+    };
+    const ask = text(await dm(press(`tm:dm:${guildId}:-:ranks`)));
+    expect(ask).toContain(`tm:dm:${guildId}:-:ranks-skater`);
+    expect(ask).toContain(`tm:dm:${guildId}:-:ranks-goalie`);
+    const modal = (await dm(
+      press(`tm:dm:${guildId}:-:ranks-skater`),
+    )) as unknown as {
       type: number;
       data: { custom_id: string };
     };
     expect(modal.type).toBe(9);
     expect(modal.data.custom_id).toBe(`tm:dm:${guildId}:-:ranks-submit`);
-    const {
-      guild_id: _g2,
-      member: _m2,
-      ...sub
-    } = submit(all("3", "1", "no", "no"), modal.data.custom_id);
-    expect(text(await workshop().handleDm({ ...sub, user }))).toContain(
-      "Wing 1st",
+    expect(
+      text(await dm(submit(all("3", "1", "no"), modal.data.custom_id))),
+    ).toContain("Wing 1st");
+    expect((await stored())?.ranking).toEqual(ranking(3, 1, null));
+    expect(text(await dm(press(`tm:dm:${guildId}:-:ranks-goalie`)))).toContain(
+      "Positions saved",
     );
-    expect((await stored())?.ranking).toEqual(ranking(3, 1, null, null));
+    expect((await stored())?.kind).toBe("goalie");
   });
 });
 
@@ -356,48 +499,101 @@ describe("Positions on the web profile", () => {
       await workshop().submitProfile(player, {
         requestId: crypto.randomUUID(),
         action: "positions-save",
-        positions: ranking(1, 2, 3, 4),
+        positions: skater(1, 2, 3),
       }),
     ).toEqual({ error: `${TEAMS_OFF}.` });
   });
 
-  it("saves the member's own ranking and reads it back", async () => {
+  it("saves the member's own answer and reads it back", async () => {
     await registerPlayer();
     await teamsOn();
     expect(await workshop().profilePositions(player)).toEqual({
+      kind: null,
       ranking: null,
     });
     const requestId = crypto.randomUUID();
     const payload = {
       requestId,
       action: "positions-save",
-      positions: ranking(1, null, 2, 3),
+      positions: skater(1, null, 2),
     };
     await workshop().profileMutation(player, payload);
     await workshop().profileMutation(player, payload);
     expect(await workshop().profilePositions(player)).toEqual({
-      ranking: ranking(1, null, 2, 3),
+      kind: "skater",
+      ranking: ranking(1, null, 2),
     });
     await workshop().profileMutation(player, {
       requestId: crypto.randomUUID(),
       action: "positions-save",
-      positions: ranking(2, null, 1, 3),
+      positions: skater(2, null, 1),
     });
     expect((await workshop().profilePositions(player))?.ranking).toEqual(
-      ranking(2, null, 1, 3),
+      ranking(2, null, 1),
     );
     const bad = await workshop().submitProfile(player, {
       requestId: crypto.randomUUID(),
       action: "positions-save",
-      positions: ranking(1, 1, 2, 3),
+      positions: skater(1, 1, 2),
     });
     expect(bad).toEqual({ error: "Use each rank once" });
-    expect((await workshop().profilePositions(player))?.ranking).toEqual(
-      ranking(2, null, 1, 3),
-    );
+    await workshop().profileMutation(player, {
+      requestId: crypto.randomUUID(),
+      action: "positions-save",
+      positions: { kind: "goalie", ...ranking(1, 2, 3) },
+    });
+    expect(await workshop().profilePositions(player)).toEqual({
+      kind: "goalie",
+      ranking: null,
+    });
   });
 
-  it("never writes another member's ranking", async () => {
+  it("refuses the same input in Discord and on the web with the same words", async () => {
+    await registerPlayer();
+    await teamsOn();
+    for (const [values, refusal] of [
+      [all("1", "1", "no"), "Use each rank once"],
+      [all("2", "no", "3"), "Pick a 1st choice"],
+    ] as const) {
+      expect(text(await workshop().handle(submit(values)))).toContain(refusal);
+      expect(
+        await workshop().submitProfile(player, {
+          requestId: crypto.randomUUID(),
+          action: "positions-save",
+          positions: {
+            kind: "skater",
+            ...Object.fromEntries(
+              Object.entries(values).map(([k, v]) => [
+                k,
+                v === "no" ? null : Number(v),
+              ]),
+            ),
+          },
+        }),
+      ).toEqual({ error: refusal });
+    }
+    expect(
+      await workshop().submitProfile(player, {
+        requestId: crypto.randomUUID(),
+        action: "positions-save",
+        positions: ranking(1, 2, 3),
+      }),
+    ).toEqual({ error: "Choose Skater or Goalie" });
+    // The same answer saved from each surface reads back the same.
+    await workshop().handle(submit(all("2", "1", "no")));
+    const fromDiscord = await stored();
+    await workshop().profileMutation(player, {
+      requestId: crypto.randomUUID(),
+      action: "positions-save",
+      positions: skater(2, 1, null),
+    });
+    expect({ ...(await stored()), updatedAt: 0 }).toEqual({
+      ...fromDiscord,
+      updatedAt: 0,
+    });
+  });
+
+  it("never writes another member's answer", async () => {
     await registerPlayer();
     await teamsOn();
     const other = "100000000000000077";
@@ -406,7 +602,7 @@ describe("Positions on the web profile", () => {
       requestId: crypto.randomUUID(),
       action: "positions-save",
       profileId: other,
-      positions: ranking(1, 2, 3, 4),
+      positions: skater(1, 2, 3),
     });
     expect(refused).toHaveProperty("error");
   });

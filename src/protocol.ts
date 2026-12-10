@@ -37,6 +37,8 @@ export interface Interaction {
     options?: CommandOption[];
     values?: string[];
     components?: ModalComponent[];
+    /** What Discord resolved for the selects of a modal or component: each chosen role. */
+    resolved?: { roles?: Record<string, { id: string; managed?: boolean }> };
   };
 }
 

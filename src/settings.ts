@@ -193,7 +193,7 @@ export function validateSettings(
       value < min ||
       value > max
     )
-      throw new InputError(`${name}: choose ${min}–${max}.`);
+      throw new InputError(`${name}: choose ${min}–${max}.`, key);
     settings[key] = value;
   }
   settings.announcementDaysBefore = leadDays(

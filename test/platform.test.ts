@@ -353,11 +353,7 @@ describe("suspend", () => {
     const audit = await rows<{ action: string; operator_id: string }>(
       "SELECT action, operator_id FROM platform_audit ORDER BY id",
     );
-    expect(audit.map((entry) => entry.action)).toEqual([
-      "suspend",
-      "suspend",
-      "resume",
-    ]);
+    expect(audit.map((entry) => entry.action)).toEqual(["suspend", "resume"]);
     expect(audit.every((entry) => entry.operator_id === operator)).toBe(true);
   });
   it("retries failed posts and notices, keeps each attempt count, and leaves expired posts", async () => {
@@ -560,8 +556,14 @@ describe("a paused server", () => {
     reportSummary: "platform: the directory's write",
     recordPlatformAction: "platform: the directory's write",
     platformSummary: "platform: read",
+    platformServers: "platform: the directory's read",
+    platformServer: "platform: the directory's read",
+    platformAudit: "platform: the directory's read",
+    platformRemoved: "platform: the directory's write",
     platformSuspend: "platform: an operator must be able to resume",
     platformRetry: "platform: an operator's action",
+    platformLeave: "platform: Remove pauses the server itself",
+    platformLeaveEnded: "platform: Remove ends",
     alarm: "answers the pause itself: no ticks and no alarm",
     revokeSession: "sign-in state: signing out must work",
     rememberSessionServers: "sign-in state, not the server's data",

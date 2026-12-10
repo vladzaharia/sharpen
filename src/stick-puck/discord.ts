@@ -1,9 +1,11 @@
 import { GOING_EXPIRED, STICK_PUCK_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
+import { modulesOf } from "../core/module-registry";
 import { InputError } from "../errors";
 import type { Interaction } from "../protocol";
 import type { Actor } from "../settings";
+import { sectionSelect } from "../settings-card";
 import { isGoingId, refuse, routeGoing } from "./going-discord";
 import { routeSettings } from "./settings-discord";
 
@@ -21,7 +23,7 @@ export function routeStickPuck(
   core: Core,
   i: Interaction,
   actor: Actor,
-  _access: Access,
+  access: Access,
 ): object {
   // The module gate refuses these while it is off; a broken module answers its own refusal.
   if (isGoingId(i.data?.custom_id ?? "")) {
@@ -35,7 +37,12 @@ export function routeStickPuck(
       STICK_PUCK_UNAVAILABLE,
     );
   if ((i.data?.custom_id ?? "").startsWith("sharpen:settings"))
-    return routeSettings(core, i, actor);
+    return routeSettings(
+      core,
+      i,
+      actor,
+      sectionSelect({ access, modules: modulesOf(core.storage) }),
+    );
   throw new InputError(
     "This control is no longer available.",
     undefined,

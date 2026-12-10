@@ -492,8 +492,8 @@ export function QuietHoursPanel({
   editable: boolean;
 }) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, csrf, "team");
-  const alerts = useWrite(guild, csrf, "team");
+  const write = useWrite(guild, csrf, "settings");
+  const alerts = useWrite(guild, csrf, "settings");
   const [from, setFrom] = useState(start);
   const [until, setUntil] = useState(end);
   const [alertsTo, setAlertsTo] = useState(channel ?? "");
@@ -510,12 +510,22 @@ export function QuietHoursPanel({
           event.preventDefault();
           if (quietChanged)
             write.mutate(
-              { action: "quiet-hours", quietStart: from, quietEnd: until },
+              {
+                action: "settings-section",
+                section: "time",
+                values: { quietStart: from, quietEnd: until },
+                base: { quietStart: start, quietEnd: end },
+              },
               { onSuccess: () => toast("Quiet hours saved.") },
             );
           if (channelChanged)
             alerts.mutate(
-              { action: "alerts-channel", channelId: alertsTo || null },
+              {
+                action: "settings-section",
+                section: "channels",
+                values: { alertsChannelId: alertsTo },
+                base: { alertsChannelId: channel ?? "" },
+              },
               {
                 onSuccess: () => toast("Alerts channel saved."),
                 onError: (error) => toast(error.message, "error"),
@@ -584,7 +594,7 @@ export function MessageDefaultsPanel({
   editable: boolean;
 }) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, csrf, "team");
+  const write = useWrite(guild, csrf, "settings");
   const [values, setValues] = useState(() => toValues(defaults));
   const patch = patchOf(defaults, values);
   return (
@@ -594,7 +604,11 @@ export function MessageDefaultsPanel({
         onSubmit={(event) => {
           event.preventDefault();
           write.mutate(
-            { action: "settings-defaults", patch },
+            {
+              action: "settings-section",
+              section: "teams",
+              values: { messages: patch },
+            },
             {
               onSuccess: () => toast("Defaults saved."),
               onError: (error) => toast(error.message, "error"),

@@ -12,10 +12,11 @@ import {
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import { keepOrder } from "../discord-layout";
 import { modalValue, richMessage } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
-import type { Interaction } from "../protocol";
+import type { Interaction, MessageRows } from "../protocol";
 import { type Actor, isAdmin } from "../settings";
 import { zoneName } from "../zones";
 import { PACKS, packOf } from "./packs";
@@ -78,13 +79,14 @@ export function sectionLines(core: Core, s: SpSettings): string[] {
   ];
 }
 
-/** The settings card's Stick and Puck section. */
-export function stickPuckCard(core: Core) {
+/** The settings card's Stick and Puck section; `nav` is the settings section select. */
+export function stickPuckCard(core: Core, nav?: MessageRows[number]) {
   const s = spSettings(core.storage.sql);
   return richMessage(
     MODULE_NAMES["stick-puck"],
     sectionLines(core, s),
-    [
+    keepOrder([
+      ...(nav ? [nav] : []),
       {
         type: 1,
         components: [
@@ -96,7 +98,7 @@ export function stickPuckCard(core: Core) {
           },
         ],
       },
-    ],
+    ]),
     [],
     GREY,
   );
@@ -163,12 +165,13 @@ export function routeSettings(
   core: Core,
   i: Interaction,
   actor: Actor,
+  nav?: MessageRows[number],
 ): object {
   if (!isAdmin(actor))
     throw new InputError("Only server managers can change settings.");
   const id = i.data?.custom_id ?? "";
   if (i.type === 3 && id === "sharpen:settings:stick-puck")
-    return { type: 7, data: stickPuckCard(core) };
+    return { type: 7, data: stickPuckCard(core, nav) };
   if (i.type === 3 && id === "sharpen:settings:stick-puck:edit")
     return editModal(core);
   if (i.type !== 5 || id !== "sharpen:settings-submit:stick-puck")
@@ -191,6 +194,6 @@ export function routeSettings(
       Date.now(),
     );
     syncArenaPosts(core, Date.now(), true);
-    return { type: 7, data: stickPuckCard(core) };
+    return { type: 7, data: stickPuckCard(core, nav) };
   });
 }

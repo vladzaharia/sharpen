@@ -10,8 +10,9 @@ import {
 } from "../src/team/discipline";
 import { addGame, deleteGame, type Who } from "../src/team/games";
 import type { LeagueSheetRecord, Side } from "../src/team/league/provider";
-import { applySheet } from "../src/team/league/sheet";
+import { applySheet, uploadSheet } from "../src/team/league/sheet";
 import { decideReview, planJobs } from "../src/team/league/sync";
+import { uploadProvider } from "../src/team/league/upload";
 import { DEFAULT_CHOICES, linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import {
@@ -151,7 +152,13 @@ async function inServer<T>(body: (ctx: Ctx) => Promise<T> | T): Promise<T> {
     };
     const sheet: Ctx["sheet"] = (g, rows, players = [], summary = true) => ({
       gameRef: g.game_ref,
-      pages: { summary, scoresheet: false, teamStats: false },
+      sections: {
+        goals: summary,
+        dressed: false,
+        stats: false,
+        penalties: summary,
+      },
+      complete: true,
       teams: [],
       dressed: [],
       players,
@@ -316,17 +323,18 @@ describe("penalties from a league sheet", () => {
     });
   });
 
-  it("a sheet without the summary page changes nothing", async () => {
+  it("a sheet without a penalties section changes nothing, from either source", async () => {
     await inServer((c) => {
       const g = c.game("g1", "2030-01-05");
-      applyPenalties(
-        c.core,
-        g,
-        c.sheet(g, MINOR, [], false),
-        SIDE,
-        "league",
-        NOW,
-      );
+      for (const source of ["league", "upload"] as const)
+        applyPenalties(
+          c.core,
+          g,
+          c.sheet(g, MINOR, [], false),
+          SIDE,
+          source,
+          NOW,
+        );
       expect(c.rows()).toEqual([]);
     });
   });
@@ -630,6 +638,43 @@ describe("sources", () => {
   });
 });
 
+describe("uploaded game sheets", () => {
+  const file = (...lines: string[]) =>
+    uploadProvider.parse(
+      { kind: "upload", seasonRef: SEASON },
+      [
+        {
+          key: "upload",
+          status: 200,
+          body: lines.join("\n"),
+          fetchedAt: 0,
+          fromCache: false,
+        },
+      ],
+      { seasonRef: SEASON, leagueTeamRef: OURS, gameRef: "ref-g1", side: SIDE },
+    ).sheet as LeagueSheetRecord;
+
+  it("a corrected file without the penalty removes it and withdraws what it raised", async () => {
+    await inServer((c) => {
+      const g = c.game("g1", "2030-01-05");
+      const send = (now: number, ...lines: string[]) =>
+        c.core.storage.transactionSync(() =>
+          uploadSheet(c.core, g.id, c.team, file(...lines), now),
+        );
+      send(
+        NOW,
+        "player,Player 29,29,0,0,5",
+        "penalty,Player 29,1,6:00,Fighting,5",
+      );
+      expect(live(c.rows("g1"))).toMatchObject([{ person_id: "a" }]);
+      expect(c.events()).toMatchObject([{ person_id: "a", warning: "open" }]);
+      send(NOW + 60, "player,Player 29,29,0,0,0");
+      expect(live(c.rows("g1"))).toEqual([]);
+      expect(c.events()).not.toMatchObject([{ warning: "open" }]);
+    });
+  });
+});
+
 describe("PIM cross-check", () => {
   const players = (pim: number): LeagueSheetRecord["players"] => [
     {
@@ -686,7 +731,7 @@ describe("applySheet", () => {
       const g = c.game("g1", "2030-01-05");
       const sheet = {
         ...c.sheet(g, THREE),
-        pages: { summary: true, scoresheet: true, teamStats: true },
+        sections: { goals: true, dressed: true, stats: true, penalties: true },
       };
       const row = c.sql
         .exec(
@@ -694,7 +739,7 @@ describe("applySheet", () => {
         )
         .one() as never;
       for (let i = 0; i < 3; i++)
-        applySheet(c.core, row, sheet, "league", true, NOW + i);
+        applySheet(c.core, row, sheet, "league", NOW + i);
       expect(c.rows("g1")).toHaveLength(3);
       expect(c.events()).toHaveLength(1);
     });
@@ -1140,14 +1185,14 @@ describe("the cross-check of two versions", () => {
       ]);
       const sheet = {
         ...c.sheet(g, MINOR),
-        pages: { summary: true, scoresheet: true, teamStats: true },
+        sections: { goals: true, dressed: true, stats: true, penalties: true },
       };
       const row = c.sql
         .exec(
           "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref, roll_call_confirmed_at FROM games WHERE id = 'g1'",
         )
         .one() as never;
-      applySheet(c.core, row, sheet, "league", true, NOW, {}, true);
+      applySheet(c.core, row, sheet, "league", NOW, true);
       expect(
         c.sql
           .exec(

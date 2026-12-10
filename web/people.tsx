@@ -287,7 +287,11 @@ function ProfileView({ data, self }: { data: ProfileContext; self: boolean }) {
         )}
       </Panel>
       {self && data.positions && (
-        <PositionsPanel data={data} ranking={data.positions.ranking} />
+        <PositionsPanel
+          data={data}
+          kind={data.positions.kind}
+          ranking={data.positions.ranking}
+        />
       )}
       {sharpening && (
         <div className="panel-grid">

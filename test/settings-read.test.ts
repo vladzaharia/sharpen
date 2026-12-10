@@ -1,7 +1,7 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
-import { TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
+import { SLOT_ROLE_REFUSED, TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
 import { MODULE_IDS, moduleOn } from "../src/core/module-registry";
 import type { Actor } from "../src/settings";
 import {
@@ -185,6 +185,32 @@ describe("POST /api/settings", () => {
     expectLogs("request_failed:input");
     member([adminRole]);
     expect((await post({ action: "settings", settings: {} })).status).toBe(400);
+  });
+
+  it("checks a section's new roles with Discord before saving, and saves one that fits", async () => {
+    await configure();
+    expectLogs("request_failed:input");
+    member([adminRole]);
+    const unknown = await post({
+      action: "settings-section",
+      section: "roles",
+      values: { managerRoleIds: [nextId()] },
+    });
+    expect(unknown.status).toBe(400);
+    expect(await unknown.json()).toMatchObject({ error: SLOT_ROLE_REFUSED });
+    member([adminRole]);
+    expect(
+      (
+        await post({
+          action: "settings-section",
+          section: "roles",
+          values: { managerRoleIds: [managerRole, adminRole] },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await workshop().settingsRead(admin, guildId)).settings,
+    ).toMatchObject({ managerRoleIds: [managerRole, adminRole] });
   });
 
   it("serialises concurrent switches and treats a duplicate delivery as one", async () => {
