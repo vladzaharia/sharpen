@@ -39,7 +39,7 @@ export async function phoneDigest(
       // The save itself refuses it.
     }
   const encoder = new TextEncoder();
-  const sign = async (key: Uint8Array, data: string) =>
+  const sign = async (key: BufferSource, data: string) =>
     new Uint8Array(
       await crypto.subtle.sign(
         "HMAC",
