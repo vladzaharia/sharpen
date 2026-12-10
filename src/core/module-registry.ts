@@ -473,6 +473,7 @@ const POSTS: Record<string, Owner> = {
     "game-result",
     "league-alert",
     "ca-alert",
+    "ca-moved",
     "ca-status",
   ]),
 };

@@ -9,7 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { NO_THREAD } from "../src/copy";
+import { CANT_ADD, NO_THREAD } from "../src/copy";
 import type { Team } from "../src/profiles";
 import {
   type Choice,
@@ -31,7 +31,7 @@ import {
   roleName,
   type Suggestion,
   type Link as TeamLink,
-  teamProblem,
+  teamBadges,
   useLinkAction,
 } from "./team-links";
 import {
@@ -230,6 +230,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
       stamp: "",
       posts: 0,
       thread: null,
+      unadded: [],
     };
   const taken = (item: Suggestion) =>
     item.kind === "team-role"
@@ -252,7 +253,9 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
       )
     : [];
   const close = () => setDialog(undefined);
-  const anyProblem = data.teams.some((team) => teamProblem(data, linkOf(team)));
+  const anyProblem = data.teams.some(
+    (team) => teamBadges(data, linkOf(team)).length > 0,
+  );
   const withRole = data.teams.filter((team) => team.role_ids.length > 0).length;
   const rank = (id: string) => {
     const name = roleName(data, id);
@@ -330,7 +333,9 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
               ]}
               rows={data.teams.map((team) => {
                 const link = linkOf(team);
-                const problem = teamProblem(data, link);
+                const badges = teamBadges(data, link);
+                const has = (problem: string) =>
+                  badges.some((badge) => badge.problem === problem);
                 const roleSuggestion = data.suggestions.find(
                   (item) =>
                     item.kind === "team-role" &&
@@ -449,16 +454,14 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                     ...(!anyProblem
                       ? []
                       : [
-                          problem ? (
+                          badges.length ? (
                             <span className="problem-cell" key="problem">
-                              <Badge
-                                tone={
-                                  problem === "Can't post" ? "error" : "warning"
-                                }
-                              >
-                                {problem}
-                              </Badge>
-                              {problem === "Can't post" && data.manager && (
+                              {badges.map((badge) => (
+                                <Badge key={badge.problem} tone={badge.tone}>
+                                  {badge.text}
+                                </Badge>
+                              ))}
+                              {has("Can't post") && data.manager && (
                                 <Button
                                   disabled={busy}
                                   onClick={() =>
@@ -471,35 +474,37 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                                   Check again
                                 </Button>
                               )}
-                              {problem === NO_THREAD && data.manager && (
-                                <>
-                                  {data.reinstallUrl && (
-                                    <ExternalLink
-                                      className="button"
-                                      href={data.reinstallUrl}
+                              {(has(NO_THREAD) || has(CANT_ADD)) &&
+                                !has("Can't post") &&
+                                data.manager && (
+                                  <>
+                                    {has(NO_THREAD) && data.reinstallUrl && (
+                                      <ExternalLink
+                                        className="button"
+                                        href={data.reinstallUrl}
+                                      >
+                                        Reinstall
+                                      </ExternalLink>
+                                    )}
+                                    <Button
+                                      disabled={threadCheck.isPending}
+                                      onClick={() =>
+                                        threadCheck.mutate(
+                                          {
+                                            action: "thread-check",
+                                            teamId: team.id,
+                                          },
+                                          {
+                                            onError: (error) =>
+                                              toast(error.message, "error"),
+                                          },
+                                        )
+                                      }
                                     >
-                                      Reinstall
-                                    </ExternalLink>
-                                  )}
-                                  <Button
-                                    disabled={threadCheck.isPending}
-                                    onClick={() =>
-                                      threadCheck.mutate(
-                                        {
-                                          action: "thread-check",
-                                          teamId: team.id,
-                                        },
-                                        {
-                                          onError: (error) =>
-                                            toast(error.message, "error"),
-                                        },
-                                      )
-                                    }
-                                  >
-                                    Check again
-                                  </Button>
-                                </>
-                              )}
+                                      Check again
+                                    </Button>
+                                  </>
+                                )}
                             </span>
                           ) : null,
                         ]),
