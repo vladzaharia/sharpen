@@ -7,7 +7,7 @@ import {
   TEAMS_UNAVAILABLE_NOTICE,
 } from "../src/copy";
 import { MODULES, type ModuleId, moduleOn } from "../src/core/module-registry";
-import type { Choice, ManagerSettings, SettingsData } from "./client";
+import type { Choice, ManagerSettings } from "./client";
 import {
   Button,
   ConfirmDialog,
