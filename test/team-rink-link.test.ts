@@ -1103,14 +1103,71 @@ describe("a league merge and the rink rows", () => {
     ]);
   });
 
-  it("frees the absorbed game's event when the surviving game has one already", async () => {
-    const { to } = await merged(true);
+  type Held = "none" | "auto" | "person";
+  /** Two games and two events of one team: 801 is held by the absorbed game, 802 by the survivor, as given. */
+  const held = async (absorbed: Held, survivor: Held, times = 1) => {
+    await server();
+    await install();
+    const from = await addGame("t1", "2030-01-15", "19:00");
+    const to = await addGame("t1", "2030-01-15", "21:00");
+    current.state.events = [
+      rinkEvent("2030-01-15", "19:00", BLUE_HOME, { n: 801 }),
+      rinkEvent("2030-01-15", "21:00", BLUE_HOME, { n: 802 }),
+    ];
+    await link("t1", BLUE);
+    await runInDurableObject(workshop(), (_, state) => {
+      const set = (event: number, game: string, how: Held) =>
+        state.storage.sql.exec(
+          "UPDATE game_rink_events SET game_id = ?, matched = ? WHERE event_id = ?",
+          how === "none" ? null : game,
+          how === "none" ? null : how,
+          `${COMPANY}:${event}`,
+        );
+      set(801, from, absorbed);
+      set(802, to, survivor);
+      for (let at = 0; at < times; at++)
+        moveDependents(state.storage.sql, from, to);
+      state.storage.sql.exec("DELETE FROM games WHERE id = ?", from);
+    });
     const rows = await stored();
-    expect(rows.find((row) => row.event_id === `${COMPANY}:802`)?.game_id).toBe(
-      to,
-    );
-    expect(
-      rows.find((row) => row.event_id === `${COMPANY}:801`)?.game_id,
-    ).toBeNull();
+    const of = (event: number) => {
+      const row = rows.find((r) => r.event_id === `${COMPANY}:${event}`);
+      return [row?.game_id, row?.matched];
+    };
+    return { to, absorbed: of(801), survivor: of(802) };
+  };
+  const free = [null, null];
+
+  it.each<[Held, Held, "absorbed" | "survivor" | "neither"]>([
+    ["none", "none", "neither"],
+    ["none", "auto", "survivor"],
+    ["none", "person", "survivor"],
+    ["auto", "none", "absorbed"],
+    ["person", "none", "absorbed"],
+    ["auto", "auto", "survivor"],
+    ["person", "person", "survivor"],
+    ["person", "auto", "absorbed"],
+    ["auto", "person", "survivor"],
+  ])(
+    "with %s on the absorbed game and %s on the survivor, keeps the %s's event",
+    async (absorbed, survivor, keeps) => {
+      const done = await held(absorbed, survivor);
+      if (keeps === "neither") {
+        expect(done.absorbed).toEqual(free);
+        expect(done.survivor).toEqual(free);
+      } else if (keeps === "survivor") {
+        expect(done.survivor).toEqual([done.to, survivor]);
+        expect(done.absorbed).toEqual(free);
+      } else {
+        expect(done.absorbed).toEqual([done.to, absorbed]);
+        expect(done.survivor).toEqual(free);
+      }
+    },
+  );
+
+  it("changes nothing when the merge is delivered twice", async () => {
+    const done = await held("person", "auto", 2);
+    expect(done.absorbed).toEqual([done.to, "person"]);
+    expect(done.survivor).toEqual(free);
   });
 });
