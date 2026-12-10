@@ -171,11 +171,11 @@ const NEEDS = (link: SourceLink): [Need, Capability][] => [
   [{ kind: "schedule", link, window: "season", upcoming: true }, "schedule"],
   [
     {
-      kind: "results",
+      kind: "post",
       link,
-      game: { id: "g1", ref: "1" },
-      step: "poll",
-      poll: 1,
+      game: { id: "g1", ref: "1", endsAt: 1 },
+      round: "h3",
+      missing: ["score"],
     },
     "results",
   ],
@@ -401,11 +401,11 @@ describe.each(sources)("league source contract: %s", (id) => {
       const link = linkOf(id);
       const [spec] = source.jobsFor(
         {
-          kind: "results",
+          kind: "post",
           link,
-          game: { id: "g1", ref: "1" },
-          step: "poll",
-          poll: 1,
+          game: { id: "g1", ref: "1", endsAt: 1 },
+          round: "h3",
+          missing: ["score"],
         },
         { scope: "full" },
       );
