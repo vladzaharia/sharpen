@@ -2,6 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WRITE_REFUSAL } from "../src/copy";
 import type { Core } from "../src/core/module";
+import { textEmoji } from "../src/emojis";
 import { type Answerer, answer } from "../src/team/availability";
 import { type CardGame, cardMessage, GAME_SQL } from "../src/team/card";
 import { dutyDmAction, dutyMessage } from "../src/team/dm-messages";
@@ -210,7 +211,9 @@ describe("captain controls", () => {
       setDuty(sql, captainWho, "g1", "water", "p2", nowSeconds());
     });
     const shown = await card();
-    expect(shown).toContain("Pucks Kim · Water Bo");
+    expect(shown).toContain(
+      `${textEmoji("duty_pucks")} Pucks Kim · ${textEmoji("duty_water")} Water Bo`,
+    );
     await inServer((sql) =>
       expect(duties(sql)).toEqual(["pucks:p1", "water:p2"]),
     );
@@ -372,7 +375,7 @@ describe("captain controls", () => {
       );
       expect(shown).toContain("Can't do it");
       expect(shown).toContain(`tm:dm:${guildId}:du:g1:cant-pucks`);
-      expect(shown).not.toContain("duty_");
+      expect(shown).toContain(`${textEmoji("duty_pucks")} Pucks duty is yours`);
     });
 
     it("the first tap hands the duty on and edits the DM; a redelivery and a later tap change nothing", async () => {

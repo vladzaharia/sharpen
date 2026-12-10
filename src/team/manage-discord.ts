@@ -78,7 +78,7 @@ import {
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { DUTIES, type Duty, gameDuties } from "./duties";
-import { applyDutyPick, dutyVersion } from "./duties-discord";
+import { applyDutyPick, dutyVersion, dutyWord } from "./duties-discord";
 import {
   AnswerAnywayError,
   type IssueKind,
@@ -1385,6 +1385,7 @@ function seatSelect(context: TeamContext, game: CardGame) {
   const duties = gameDuties(sql, game.id).map((row) => ({
     label: `${DUTY_NAMES[row.duty]} duty`,
     value: `d:${row.duty}`,
+    emoji: componentEmoji(`duty_${row.duty}`),
     description: who.duties.find((d) => d.duty === row.duty)?.name ?? "Open",
   }));
   const players = who.groups
@@ -1525,7 +1526,7 @@ function dutyPanel(
     .sort((a, b) => a[1].label.localeCompare(b[1].label))
     .slice(0, MAX_OPTIONS - 1);
   lines.push(
-    `${DUTY_NAMES[duty]} duty · ${holder ? (names(sql, [holder]).get(holder)?.label ?? "Player") : "Open"}`,
+    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder]).get(holder)?.label ?? "Player") : "Open"}`,
   );
   return richMessage(
     title,

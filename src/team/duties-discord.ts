@@ -1,6 +1,6 @@
 import { DUTY_NAMES } from "../copy";
 import { escapeMarkdown } from "../discord-layout";
-import { EMOJI_MEANING, textEmoji } from "../emojis";
+import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Answerer } from "./availability";
 import { cantDoIt, DUTIES, type Duty, gameDuties, setDuty } from "./duties";
@@ -10,13 +10,9 @@ type Sql = Pick<SqlStorage, "exec">;
 
 export const DUTY_CHANGED = "Duty changed";
 
-/** A duty's word, with its emoji beside it once the emoji is in the meaning table. */
-const dutyWord = (duty: Duty) => {
-  const key = `duty_${duty}`;
-  return key in EMOJI_MEANING
-    ? `${textEmoji(key as Parameters<typeof textEmoji>[0])} ${DUTY_NAMES[duty]}`
-    : DUTY_NAMES[duty];
-};
+/** A duty's word, with its emoji beside it once the emoji has a registered id. */
+export const dutyWord = (duty: Duty) =>
+  [textEmoji(`duty_${duty}`), DUTY_NAMES[duty]].filter(Boolean).join(" ");
 
 /** The card's duty line, "Pucks Kim · Water Bo", in the fixed duty order; null while nobody holds one. */
 export function dutyLine(who: WhosIn): string | null {

@@ -1,4 +1,4 @@
-import { A_MANAGER, DUTY_NAMES } from "../copy";
+import { A_MANAGER } from "../copy";
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import {
   componentEmoji,
@@ -12,6 +12,7 @@ import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName } from "./card";
 import type { Duty } from "./duties";
+import { dutyWord } from "./duties-discord";
 import { myGamesId } from "./my-games";
 import { placeLine } from "./place";
 import { reminderIds } from "./reminders";
@@ -381,7 +382,7 @@ export function dutyMessage(
     title(game),
     [
       outcome ??
-        `${DUTY_NAMES[duty]} duty is yours · <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
+        `${dutyWord(duty)} duty is yours · <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
     ],
     keepOrder([
       {
