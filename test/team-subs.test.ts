@@ -5,6 +5,7 @@ import { CA_ONLY } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import { type Answerer, answer } from "../src/team/availability";
+import { gameDuties, saveDutiesOn, saveDutyOptIns } from "../src/team/duties";
 import { addGame, deleteGame, removeTeamGames } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { saveTeamKind } from "../src/team/positions";
@@ -30,7 +31,7 @@ import {
 } from "../src/team/timing";
 import { benchCount, seated, waitingFor } from "../src/team/waitlist";
 import { namespace } from "./helpers";
-import { allowNoControl } from "./setup";
+import { allowNoControl, expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -671,6 +672,56 @@ describe("sub asks", () => {
         s2: { state: "asked", until: until + 90 + 3600 },
       });
       expect(teamWake(sql)).toBe(until + 90 + 3600);
+    });
+  });
+
+  it("a game that fails in duties holds back neither sub asks nor other games' duties", async () => {
+    expectLogs("team_duties_failed");
+    const { inside, gameId, teamId, startsAt } = await server();
+    const now = startsAt - 2 * 86400 - 6 * 3600;
+    const until = now + 3600;
+    const askId = await inside(({ storage, sql }) => {
+      saveDutiesOn(sql, teamId, ["beer"], now);
+      for (const id of ["p1", "p2"]) {
+        saveDutyOptIns(sql, id, teamId, ["beer"], now);
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, first_set_at, set_at) VALUES (?, ?, 'in', 'web', ?, ?, ?)",
+          gameId,
+          id,
+          id,
+          now,
+          now,
+        );
+      }
+      // Sorts before the real game and cannot be given duties: its zone is unknown.
+      sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+         VALUES ('bad', ?, ?, ?, 'Mars/Base', '2027-01-12', '19:30', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+        teamId,
+        startsAt - 3600,
+        startsAt - 1800,
+      );
+      return storage.transactionSync(
+        () =>
+          startAsk(
+            sql,
+            as("cap"),
+            gameId,
+            { kind: "skater", mode: "order", personIds: ["s1", "s2"] },
+            now,
+            QUIET,
+          ).id,
+      );
+    });
+    await inside(({ storage, sql }) => {
+      runTeamSweeps({ storage }, until + 90);
+      expect(people(sql, askId)).toMatchObject({
+        s1: { state: "expired" },
+        s2: { state: "asked" },
+      });
+      expect(gameDuties(sql, gameId)).toEqual([
+        { duty: "beer", personId: "p1" },
+      ]);
     });
   });
 

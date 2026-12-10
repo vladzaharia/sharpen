@@ -1,5 +1,5 @@
 import { classify } from "../groups";
-import { rinkSource } from "../packs";
+import { rinkSource } from "../packs/index";
 import { addDays, assertUniqueRefs, logRejected, zonedEpoch } from "../time";
 import {
   type Adapter,
@@ -123,7 +123,7 @@ export const bond: Adapter = {
         .replace(/\(LR[^)]*\)/g, "")
         .replace(/\s*-\s*pay at desk\b/i, "")
         .trim();
-      const c = classify(kind, kind === "drop-in" ? title : raw);
+      const c = classify(pack, kind, kind === "drop-in" ? title : raw);
       if (!c) continue;
       const ref = String(slot.id);
       if (

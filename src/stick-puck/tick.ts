@@ -1,7 +1,7 @@
 import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
-import { packOf, rinkSource } from "./packs";
+import { packOf, rinkSource } from "./packs/index";
 import { DI_KIND, diWeek, spWeek, syncArenaPosts } from "./posts";
 import { dueWeeks, publishAt, pullWeeks, weekStarts } from "./schedule";
 import {
@@ -11,7 +11,12 @@ import {
   spSettings,
 } from "./settings";
 import { localDate, mondayOf } from "./time";
-import { type Pack, SESSION_KINDS, type WeekSnapshot } from "./types";
+import {
+  type Pack,
+  type PackId,
+  SESSION_KINDS,
+  type WeekSnapshot,
+} from "./types";
 
 const HOUR = 3_600_000;
 const LATE_MS = 15 * 60_000;
@@ -53,7 +58,11 @@ export async function stickPuckTick(core: Core): Promise<void> {
 const retired = (core: Core, post: Post) =>
   (post.kind === DI_KIND ? diWeek : spWeek).render(core, post) === null;
 
-async function work(core: Core, s: SpSettings, pack: Pack): Promise<void> {
+async function work(
+  core: Core,
+  s: SpSettings,
+  pack: Pack<PackId>,
+): Promise<void> {
   const sql = core.storage.sql;
   await runModuleStep(core.storage, "stick-puck", "tick:pull", async () => {
     if (!core.rinks) return;
@@ -102,6 +111,18 @@ export function stickPuckWake(core: Core): number[] {
     if (at - HOUR > now) times.push(at - HOUR);
     if (at > now) times.push(at);
   }
+  // The current week is pulled as soon as the area and a channel are set, so the settings can offer its names.
+  const [current = ""] = weekStarts(now, pack);
+  if (
+    !core.storage.sql
+      .exec(
+        "SELECT 1 FROM sp_weeks WHERE pack_id = ? AND week_start = ?",
+        pack.id,
+        current,
+      )
+      .toArray().length
+  )
+    times.push(now);
   for (const monday of dueWeeks(now, s, pack, zone)) {
     const sql = core.storage.sql;
     // Each kind with a channel and a rink listing it has a row per arena once posted.

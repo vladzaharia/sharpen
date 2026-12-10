@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { classify } from "../groups";
-import { rinkSource } from "../packs";
+import { rinkSource } from "../packs/index";
 import { assertUniqueRefs, logRejected, splitLocal, zonedEpoch } from "../time";
 import {
   type Adapter,
@@ -210,7 +210,7 @@ export const daysmart: Adapter = {
       }
       if (kind === "stick-puck") {
         for (const p of parts) {
-          const c = classify(kind, p.title);
+          const c = classify(pack, kind, p.title);
           if (!c) continue;
           sessions.push({
             rinkId: p.rink.id,
@@ -231,7 +231,7 @@ export const daysmart: Adapter = {
       for (const p of parts) {
         if (p.role !== "skater") continue;
         const goalie = goalies.get(p.pair);
-        const c = classify(kind, p.title, {
+        const c = classify(pack, kind, p.title, {
           inviteOnly:
             p.summary?.registration_status === "invite-only" ||
             goalie?.summary?.registration_status === "invite-only",

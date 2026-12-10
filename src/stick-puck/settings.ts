@@ -1,12 +1,12 @@
 import {
   alsoPosts,
-  GROUP_NAMES,
   hourName,
   KIND_NAMES,
   kindPosts,
   NO_AREA_NO_POSTS,
   NO_CHANNEL,
   postFailedIn,
+  SETTING_INVALID,
   WEEKDAY_NAMES,
 } from "../copy";
 import type { Core } from "../core/module";
@@ -15,12 +15,15 @@ import { channelOf, resolveChannel } from "../core/slots";
 import { InputError } from "../errors";
 import type { Settings } from "../settings";
 import { DEFAULT_TIMEZONE } from "../zones";
-import { packOf } from "./packs";
+import { NAME_MAX, nameKey } from "./groups";
+import { groupKey, groupWords, packIdOf, packOf } from "./packs/index";
 import { localDate, mondayOf } from "./time";
 import {
   DI_KIND,
-  GROUP_KEYS,
   type GroupKey,
+  NAMED_MAX,
+  NAMED_PREFIX,
+  type NamedKey,
   type PackId,
   SESSION_KINDS,
   type SessionGroup,
@@ -36,7 +39,11 @@ export type SpSettings = {
   dropInChannelId: string | null;
   postDay: number;
   postHour: number;
-  groups: GroupKey[];
+  groups: (GroupKey | NamedKey)[];
+};
+/** What a save may carry besides the settings: the name of each named key that is on, as the feed gave it (the store sets it, never the client). */
+export type SpPatch = Partial<SpSettings> & {
+  groupNames?: Record<string, string>;
 };
 export { SP_DAYS, SP_HOURS };
 
@@ -49,49 +56,116 @@ type Row = {
   group_keys: string;
 };
 
+/** The key of a named switch, or null when the text is not one. */
+export const namedKeyOf = (key: unknown): string | null => {
+  if (typeof key !== "string" || !key.startsWith(NAMED_PREFIX)) return null;
+  const name = key.slice(NAMED_PREFIX.length);
+  return name && name.length <= NAME_MAX ? name : null;
+};
+
+/** The chosen groups of an area in settings order: its fixed ones, then the named ones by name. None without an area. */
+const orderGroups = (
+  area: unknown,
+  keys: readonly unknown[],
+): (GroupKey | NamedKey)[] => [
+  ...(packOf(area)?.groups.map(groupKey) ?? []).filter((key): key is GroupKey =>
+    keys.includes(key),
+  ),
+  ...(packOf(area) ? [...new Set(keys)] : [])
+    .filter((key): key is NamedKey => namedKeyOf(key) !== null)
+    .sort(),
+];
+
+/** The stored switches: a list (older rows) or the keys with the names beside them. */
+const parseGroups = (area: unknown, raw: string | undefined) => {
+  const stored = JSON.parse(raw ?? "[]") as
+    | unknown[]
+    | { keys?: unknown[]; names?: Record<string, string> };
+  const keys = Array.isArray(stored) ? stored : (stored.keys ?? []);
+  const names = Array.isArray(stored) ? {} : (stored.names ?? {});
+  return { groups: orderGroups(area, keys), names };
+};
+/** Only the names of the named keys that are on. */
+const namesOn = (
+  groups: readonly string[],
+  names: Record<string, string>,
+): Record<string, string> =>
+  Object.fromEntries(
+    groups.flatMap((key) => {
+      const named = namedKeyOf(key);
+      const name = named === null ? undefined : names[named];
+      return named !== null && typeof name === "string" ? [[named, name]] : [];
+    }),
+  );
+
 export function spSettings(sql: Pick<SqlStorage, "exec">): SpSettings {
   const row = sql
     .exec<Row>(
       "SELECT area, channel_id, drop_in_channel_id, post_day, post_hour, group_keys FROM sp_settings WHERE id = 1",
     )
     .toArray()[0];
+  const area = packIdOf(row?.area) ?? null;
+  const stored = parseGroups(area, row?.group_keys);
   return {
-    area: packOf(row?.area)?.id ?? null,
+    area,
     channelId: row?.channel_id ?? null,
     dropInChannelId: row?.drop_in_channel_id ?? null,
     postDay: row?.post_day ?? 7,
     postHour: row?.post_hour ?? 18,
-    groups: GROUP_KEYS.filter((key) =>
-      (JSON.parse(row?.group_keys ?? "[]") as string[]).includes(key),
-    ),
+    groups: stored.groups,
   };
+}
+
+/** The names kept beside the named keys that are on, by key. */
+export function spGroupNames(
+  sql: Pick<SqlStorage, "exec">,
+): Record<string, string> {
+  const row = sql
+    .exec<Row>("SELECT area, group_keys FROM sp_settings WHERE id = 1")
+    .toArray()[0];
+  const stored = parseGroups(packIdOf(row?.area), row?.group_keys);
+  return namesOn(stored.groups, stored.names);
 }
 
 /** Validates each field it is given and stores the result. */
 export function saveSpSettings(
   sql: Pick<SqlStorage, "exec">,
-  patch: Partial<SpSettings>,
+  patch: SpPatch,
   actorId: string,
   now: number,
 ): SpSettings {
   const current = spSettings(sql);
+  if (patch.area !== undefined && patch.area !== null && !packOf(patch.area))
+    throw new InputError("Choose an area from the list.", "area");
+  // The chosen groups belong to the area they were chosen for.
+  const area = patch.area === undefined ? current.area : patch.area;
+  const pack = packOf(area);
+  const moved = area !== current.area;
   if (
     patch.groups !== undefined &&
     !(
       Array.isArray(patch.groups) &&
-      patch.groups.every((key) => GROUP_KEYS.includes(key))
-    )
+      pack &&
+      patch.groups.length <= pack.groups.length + NAMED_MAX &&
+      patch.groups.every(
+        (key) =>
+          pack.groups.some((g) => groupKey(g) === key) || namedKeyOf(key),
+      )
+    ) &&
+    !(Array.isArray(patch.groups) && patch.groups.length === 0)
   )
-    throw new InputError("Choose groups from the list.", "groups");
+    throw new InputError(SETTING_INVALID, "groups");
   const next = {
     ...current,
     ...patch,
-    groups: GROUP_KEYS.filter((key) =>
-      (patch.groups ?? current.groups).includes(key),
-    ),
+    groups: orderGroups(area, patch.groups ?? (moved ? [] : current.groups)),
   };
-  if (patch.area !== undefined && patch.area !== null && !packOf(patch.area))
-    throw new InputError("Choose an area from the list.", "area");
+  const groupNames = namesOn(next.groups, {
+    ...(moved ? {} : spGroupNames(sql)),
+    ...patch.groupNames,
+  });
+  if (next.groups.filter((key) => namedKeyOf(key)).length > NAMED_MAX)
+    throw new InputError(SETTING_INVALID, "groups");
   for (const [value, field] of [
     [patch.channelId, "channelId"],
     [patch.dropInChannelId, "dropInChannelId"],
@@ -118,7 +192,7 @@ export function saveSpSettings(
     next.dropInChannelId,
     next.postDay,
     next.postHour,
-    JSON.stringify(next.groups),
+    JSON.stringify({ keys: next.groups, names: groupNames }),
     actorId,
     now,
   );
@@ -148,7 +222,14 @@ export const groupOn = (
   s: SpSettings,
   kind: SessionKind,
   group?: SessionGroup,
-) => !group || s.groups.includes(`${kind}:${group}`);
+  name?: string,
+) =>
+  !group ||
+  s.groups.includes(
+    group === "named"
+      ? `${NAMED_PREFIX}${nameKey(name ?? "")}`
+      : (`${kind}:${group}` as GroupKey),
+  );
 
 /** The server's zone, for the post day and time. */
 export const serverZone = (core: Core): string =>
@@ -178,10 +259,16 @@ function weekFailing(
 }
 
 /** What the server will receive, as the settings read says it: each kind's post, or its missing channel, then the groups that also post. */
-export function iceReceivesLines(core: Core, now: number): string[] {
+export function iceReceivesLines(
+  core: Core,
+  now: number,
+  names: ReadonlyMap<string, string> = new Map(),
+): string[] {
   const s = spSettings(core.storage.sql);
+  const kept = spGroupNames(core.storage.sql);
   const channels = SESSION_KINDS.map((kind) => kindChannel(core, kind));
-  if (!s.area) return [NO_AREA_NO_POSTS];
+  const pack = packOf(s.area);
+  if (!pack) return [NO_AREA_NO_POSTS];
   const lines: string[] = [];
   SESSION_KINDS.forEach((kind, i) => {
     const channel = channels[i];
@@ -202,10 +289,13 @@ export function iceReceivesLines(core: Core, now: number): string[] {
     );
     const also = s.groups
       .filter((key) => key.startsWith(`${kind}:`))
-      .map(
-        (key) =>
-          GROUP_NAMES[key.slice(kind.length + 1) as keyof typeof GROUP_NAMES],
-      );
+      .map((key) => {
+        const named = namedKeyOf(key);
+        return named === null
+          ? groupWords(pack, kind, key.slice(kind.length + 1))
+          : (names.get(named) ?? kept[named] ?? named);
+      })
+      .filter((words): words is string => words !== undefined);
     if (also.length) lines.push(alsoPosts(name, also));
   });
   return lines;

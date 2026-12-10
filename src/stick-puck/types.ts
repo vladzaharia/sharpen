@@ -1,4 +1,6 @@
-export type PackId = "seattle";
+import type { PackId } from "./packs/index";
+
+export type { PackId };
 export type SourceConfig =
   | {
       adapter: "daysmart";
@@ -24,30 +26,40 @@ export type Rink = {
   /** The Drop in message's Arena site link; defaults to `url`. */
   dropInUrl?: string;
   surfaces?: Record<string, string>;
+  /** A region id of its pack. */
+  region?: string;
 };
-export type Pack = {
-  id: PackId;
+/** A group of rinks a pack declares, for choosing among them. */
+export type Region = { id: string; name: string };
+/** A group a pack declares: the switch is `kind:group`, and `name` is what people read. */
+export type PackGroup = { kind: SessionKind; group: string; name: string };
+/** The rule that puts a session of a kind in a group. A pack lists them in order; the first that matches wins. */
+export type GroupRule = {
+  kind: SessionKind;
+  group: string;
+  test: (title: string, flags?: { inviteOnly?: boolean }) => boolean;
+};
+export type Pack<Id extends string = string> = {
+  id: Id;
   name: string;
   timeZone: string;
+  /** Requests a day this pack may use. */
+  dailyBudget: number;
+  regions?: readonly Region[];
   rinks: Rink[];
+  /** The fixed groups of this area, in settings order. */
+  groups: readonly PackGroup[];
+  rules: readonly GroupRule[];
+  /** Titles that are never posted, by kind. */
+  never: Record<SessionKind, readonly RegExp[]>;
 };
 export type SessionKind = "stick-puck" | "drop-in";
 /** The post kind of each session kind's week post. */
 export const SP_KIND = "sp-week";
 export const DI_KIND = "di-week";
 export const SESSION_KINDS: readonly SessionKind[] = ["stick-puck", "drop-in"];
-export type SessionGroup =
-  | "youth-family"
-  | "female"
-  | "named"
-  | "45-plus"
-  | "invite-only"
-  | "skills"
-  | "youth";
-export const KIND_GROUPS: Record<SessionKind, readonly SessionGroup[]> = {
-  "stick-puck": ["youth-family", "female"],
-  "drop-in": ["named", "45-plus", "invite-only", "skills", "female", "youth"],
-};
+/** A pack group's id, or "named" for a drop-in that carries its own name. */
+export type SessionGroup = string;
 /** The hours a post can go out: a US clock change never lands in them, so a stored choice stays valid. */
 export const SP_HOURS: readonly number[] = Array.from(
   { length: 18 },
@@ -55,18 +67,12 @@ export const SP_HOURS: readonly number[] = Array.from(
 );
 /** ISO weekdays the post can go out on, in the order the form lists them: Thursday through Monday. */
 export const SP_DAYS: readonly number[] = [4, 5, 6, 7, 1];
-export type GroupKey = `${SessionKind}:${SessionGroup}`;
-/** Settings order, and the order of the card select's options. */
-export const GROUP_KEYS: readonly GroupKey[] = [
-  "stick-puck:youth-family",
-  "stick-puck:female",
-  "drop-in:named",
-  "drop-in:45-plus",
-  "drop-in:invite-only",
-  "drop-in:skills",
-  "drop-in:female",
-  "drop-in:youth",
-];
+export type GroupKey = `${SessionKind}:${string}`;
+/** One named drop-in's switch: its name's key (`nameKey`). */
+export type NamedKey = `drop-in:named:${string}`;
+export const NAMED_PREFIX = "drop-in:named:";
+/** At most this many named switches are stored. */
+export const NAMED_MAX = 50;
 export type Spots = { left: number; capacity: number };
 export type Session = {
   rinkId: string;

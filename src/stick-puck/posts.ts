@@ -4,7 +4,7 @@ import type { Core, Post, PostKind } from "../core/module";
 import type { Message } from "../protocol";
 import { forgetMessage } from "./cleanup";
 import { partsFor, splitDays } from "./layout";
-import { PACKS, packOf, rinkSource } from "./packs";
+import { PACKS, packOf, rinkSource } from "./packs/index";
 import { type ArenaWeek, arenaMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
 import {
@@ -198,7 +198,7 @@ export function arenaWeekOf(
       (s) =>
         s.rinkId === rinkId &&
         kindOf(s) === kind &&
-        groupOn(settings, kind, s.group),
+        groupOn(settings, kind, s.group, s.name),
     ),
     status: snapshot.rinks.find(
       (r) => r.id === rinkId && kindOf(r) === kind,
@@ -261,7 +261,7 @@ function syncArena(
     s: SpSettings;
     kind: SessionKind;
     channel: string;
-    pack: Pack;
+    pack: Pack<PackId>;
     zone: string;
     monday: string;
     snapshot: WeekSnapshot;

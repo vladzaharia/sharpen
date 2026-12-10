@@ -6,7 +6,7 @@ import {
 } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
-import { PACKS, rinkSource } from "../../stick-puck/packs";
+import { PACKS, type PackId, rinkSource } from "../../stick-puck/packs";
 import { spSettings } from "../../stick-puck/settings";
 import {
   type GamesLookup,
@@ -96,7 +96,7 @@ const packOfCompany = (company: string): Pack | undefined =>
 /** The feed that holds a company's games: its pack's, whatever area the server has now, so a link is always let go where it was made. */
 export function rinkFeed(core: Pick<Core, "rinks">, company: string) {
   const pack = packOfCompany(company);
-  return pack && core.rinks ? core.rinks.feed(pack.id) : undefined;
+  return pack && core.rinks ? core.rinks.feed(pack.id as PackId) : undefined;
 }
 
 const tableReady = (sql: Sql) =>
@@ -524,7 +524,7 @@ export async function syncRinks(core: Core, nowMs = Date.now(), force = false) {
   const events: RinkEvent[] = [];
   for (const [pack, own] of byPack)
     events.push(
-      ...(await core.rinks.feed(pack.id).rinkEvents({
+      ...(await core.rinks.feed(pack.id as PackId).rinkEvents({
         teams: own,
         from: now - READ_BACK,
         to: now + READ_AHEAD,

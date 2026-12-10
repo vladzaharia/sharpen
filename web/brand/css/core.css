@@ -131,7 +131,8 @@
   /* GameHero */
   .game-hero {
     display: grid;
-    grid-template-columns: 88px minmax(0, 1fr) 88px;
+    grid-template-columns: 5rem minmax(0, 1fr) 5rem;
+    column-gap: 0.5rem;
     align-items: start;
     text-align: center;
   }
@@ -140,11 +141,21 @@
     flex-direction: column;
     align-items: center;
     gap: 0.4rem;
+    min-inline-size: 0;
     padding-block-start: 0.25rem;
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     line-height: 1.2;
-    overflow-wrap: anywhere;
+  }
+  .game-hero__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
   }
   .game-hero__team:first-child {
     grid-column: 1;
@@ -156,6 +167,7 @@
     flex-direction: column;
     align-items: center;
     gap: 0.4rem;
+    min-inline-size: 0;
     color: var(--muted);
     font-size: var(--text-sm);
   }

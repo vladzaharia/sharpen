@@ -241,7 +241,7 @@ function profileAgain(context: TeamContext, personId: string): Reply {
       "",
       i.guild_id,
       access.sharpener,
-      teamProfileSection(core, personId),
+      teamProfileSection(core, personId, personId),
     ),
   };
 }

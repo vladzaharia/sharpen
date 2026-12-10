@@ -1,5 +1,5 @@
-import type { Pack, PackId, Rink, SessionKind, SourceConfig } from "./types";
-import { SESSION_KINDS } from "./types";
+import { GROUP_NAMES } from "../../copy";
+import type { GroupRule, Pack, PackGroup, Rink } from "../types";
 
 const SNOKING = {
   adapter: "daysmart",
@@ -91,27 +91,67 @@ const rinks: Rink[] = [
   },
 ];
 
-export const SEATTLE: Pack = {
+const INVITE_ONLY = /invite[- ]only/i;
+const FEMALE = /\b(female|women(['’]?s)?|girls?|ladies)\b/i;
+const YOUTH =
+  /\b(youth|ltp|famil(y|ies)|sjha|kids?)\b|\b\d{1,2}\s*(and|&)\s*under\b|\bu\d{1,2}\b|\b\d{1,2}u\b|\bunder\s*\d{1,2}\b/i;
+const AGE_PLUS = /\b(\d{2})\s*\+/g;
+const AGE_OVER = /\b\d{2}\s*(and|&)\s*(over|older|up)\b/i;
+const SKILLS = /\bskills?\b/i;
+const older = (title: string) =>
+  [...title.matchAll(AGE_PLUS)].some((m) => m[1] !== "18") ||
+  AGE_OVER.test(title);
+
+const SEATTLE_GROUPS: PackGroup[] = [
+  {
+    kind: "stick-puck",
+    group: "youth-family",
+    name: GROUP_NAMES["youth-family"],
+  },
+  { kind: "stick-puck", group: "female", name: GROUP_NAMES.female },
+  { kind: "drop-in", group: "45-plus", name: GROUP_NAMES["45-plus"] },
+  { kind: "drop-in", group: "invite-only", name: GROUP_NAMES["invite-only"] },
+  { kind: "drop-in", group: "skills", name: GROUP_NAMES.skills },
+  { kind: "drop-in", group: "female", name: GROUP_NAMES.female },
+  { kind: "drop-in", group: "youth", name: GROUP_NAMES.youth },
+];
+
+/** First rule wins. An age-limited invite-only drop-in is "45 and over"; other invite-only wins over the rest. */
+const SEATTLE_RULES: GroupRule[] = [
+  {
+    kind: "drop-in",
+    group: "45-plus",
+    test: (title, flags) =>
+      (INVITE_ONLY.test(title) || !!flags?.inviteOnly) && older(title),
+  },
+  {
+    kind: "drop-in",
+    group: "invite-only",
+    test: (title, flags) => INVITE_ONLY.test(title) || !!flags?.inviteOnly,
+  },
+  { kind: "stick-puck", group: "female", test: (t) => FEMALE.test(t) },
+  { kind: "drop-in", group: "female", test: (t) => FEMALE.test(t) },
+  { kind: "stick-puck", group: "youth-family", test: (t) => YOUTH.test(t) },
+  { kind: "drop-in", group: "youth", test: (t) => YOUTH.test(t) },
+  { kind: "drop-in", group: "45-plus", test: older },
+  { kind: "drop-in", group: "skills", test: (t) => SKILLS.test(t) },
+];
+
+export const SEATTLE: Pack<"seattle"> = {
   id: "seattle",
   name: "Seattle",
   timeZone: "America/Los_Angeles",
+  dailyBudget: 450,
   rinks,
+  groups: SEATTLE_GROUPS,
+  rules: SEATTLE_RULES,
+  never: {
+    // Stick and Puck keeps every title it kept before groups existed.
+    "stick-puck": [],
+    "drop-in": [
+      /sub\s*goalie/i,
+      /\bdbhl\b/i,
+      /\b(freestyle|aspire|ice dance|figure|learn to skate|lts)\b/i,
+    ],
+  },
 };
-
-export const PACKS: Record<PackId, Pack> = { seattle: SEATTLE };
-
-export function packOf(id: unknown): Pack | undefined {
-  return typeof id === "string" && Object.hasOwn(PACKS, id)
-    ? PACKS[id as PackId]
-    : undefined;
-}
-
-/** The rink's source for a kind; undefined when it lists none. */
-export const rinkSource = (
-  rink: Rink,
-  kind: SessionKind,
-): SourceConfig | undefined => (kind === "drop-in" ? rink.dropIn : rink.source);
-
-/** The kinds a rink lists, in SESSION_KINDS order. */
-export const rinkKinds = (rink: Rink): SessionKind[] =>
-  SESSION_KINDS.filter((kind) => rinkSource(rink, kind));

@@ -1,5 +1,5 @@
 import { classify } from "../groups";
-import { rinkSource } from "../packs";
+import { rinkSource } from "../packs/index";
 import {
   addDays,
   assertUniqueRefs,
@@ -92,7 +92,7 @@ export const rectimes: Adapter = {
         if (!(kind === "drop-in" ? DROP_IN : STICK_PUCK).test(title)) continue;
         if (typeof b.venueId !== "number")
           throw new Error(`rectimes: bad venueId ${b.venueId}`);
-        const c = classify(kind, title);
+        const c = classify(pack, kind, title);
         const [startDate, startTime] = splitLocal(b.startTimeLocal);
         const [endDate, endTime] = splitLocal(b.endTimeLocal);
         const startsAt = zonedEpoch(startDate, startTime, pack.timeZone);

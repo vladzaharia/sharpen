@@ -25,9 +25,9 @@ import { SECTION_STORES } from "../src/core/section-stores";
 import { SECTIONS } from "../src/core/sections";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE } from "../src/stick-puck/packs/index";
 import { saveSpSettings, spSettings } from "../src/stick-puck/settings";
-import { stickPuckTick } from "../src/stick-puck/tick";
+import { stickPuckTick, stickPuckWake } from "../src/stick-puck/tick";
 import type { Session } from "../src/stick-puck/types";
 import {
   admin,
@@ -46,10 +46,11 @@ const OTHER = "100000000000000777";
 const RINKS = SEATTLE.rinks.map((r) => r.id);
 
 /** The RinkFeed port, faked: every week has every rink loaded and no sessions. */
+const pulled: { sessions: Session[] } = { sessions: [] };
 const rinks = fakeRinks({
   week: async (from: string) => ({
     from,
-    sessions: [],
+    sessions: pulled.sessions,
     version: "v",
     rinks: RINKS.map((id) => ({
       id,
@@ -160,6 +161,134 @@ describe("the Ice times section's values", () => {
       postDay: 5,
       groups: ["stick-puck:female", "drop-in:youth"],
     });
+  });
+
+  it("offers this and next week's names and the stored ones, in words", async () => {
+    const rows = RINKS.map((id) => ({ id, fetchedAt: 1, stale: false }));
+    const base = arenaWeek("snoking-renton", 0).sessions[0] as Session;
+    const named = (name: string, ref: string): Session => ({
+      ...base,
+      kind: "drop-in",
+      ref,
+      name,
+      group: "named",
+    });
+    const week = (from: string, sessions: Session[]) =>
+      sql((db) =>
+        db.exec(
+          "INSERT INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, 'v', 0)",
+          from,
+          JSON.stringify({ from, sessions, version: "v", rinks: rows }),
+        ),
+      );
+    await week("2026-12-07", [
+      named("SKAHL beginner", "a"),
+      named("MH's Chill", "b"),
+    ]);
+    await week("2026-12-14", [named("MH's  Chill", "c")]);
+    await week("2026-12-21", [named("Later", "d")]);
+    await save(FULL);
+    const read = async () => {
+      const answer = await workshop().settingsRead(admin, guildId);
+      const own = "own" in answer ? answer.own["ice-times"] : undefined;
+      const all = own?.groupChoices as { value: string; label: string }[];
+      // Every label is words, never a key.
+      for (const c of all) expect(c.label).not.toMatch(/:|^$/);
+      return all.filter((c) => c.value.startsWith("drop-in:named:"));
+    };
+    expect(await read()).toEqual([
+      { value: "drop-in:named:mh's chill", label: "Drop in · MH's Chill" },
+      {
+        value: "drop-in:named:skahl beginner",
+        label: "Drop in · SKAHL beginner",
+      },
+    ]);
+    // Offered names save; a name nobody offers is refused; the old single switch is not a choice.
+    expect(await save({ groups: ["drop-in:named:skahl beginner"] })).toEqual({
+      error: "",
+      field: undefined,
+    });
+    for (const key of [
+      "drop-in:named:later",
+      "drop-in:named:",
+      "drop-in:named",
+    ])
+      expect(await save({ groups: [key] })).toEqual({
+        error: SETTING_INVALID,
+        field: "groups",
+      });
+    expect((await stored()).groups).toEqual(["drop-in:named:skahl beginner"]);
+    // A stored name that is no longer offered is still listed, and can be turned off.
+    await sql((db) => db.exec("DELETE FROM sp_weeks"));
+    expect(await read()).toEqual([
+      {
+        value: "drop-in:named:skahl beginner",
+        label: "Drop in · SKAHL beginner",
+      },
+    ]);
+
+    expect(await save({ groups: [] })).toEqual({ error: "", field: undefined });
+    expect(await read()).toEqual([]);
+  });
+
+  it("pulls the current week once the area and a channel are saved, and then offers its names", async () => {
+    const base = arenaWeek("snoking-renton", 0).sessions[0] as Session;
+    pulled.sessions = [
+      {
+        ...base,
+        kind: "drop-in",
+        ref: "w",
+        name: "MH's Chill",
+        group: "named",
+      },
+    ];
+    await save(FULL);
+    const wake = await runInDurableObject(workshop(), (_instance, state) =>
+      stickPuckWake({ storage: state.storage } as Core),
+    );
+    expect(wake.some((at) => at <= Date.now())).toBe(true);
+    await pass(1);
+    // The week is stored, so the early wake is gone and the next one is at the normal time.
+    const later = await runInDurableObject(workshop(), (_instance, state) =>
+      stickPuckWake({ storage: state.storage } as Core),
+    );
+    expect(later.some((at) => at <= Date.now())).toBe(false);
+    const answer = await workshop().settingsRead(admin, guildId);
+    const own = "own" in answer ? answer.own["ice-times"] : undefined;
+    expect(
+      ((own?.groupChoices ?? []) as { value: string }[]).map((c) => c.value),
+    ).toContain("drop-in:named:mh's chill");
+    pulled.sessions = [];
+  });
+
+  it("drops the old single named switch on read", async () => {
+    await save(FULL);
+    await sql((db) =>
+      db.exec(
+        "UPDATE sp_settings SET group_keys = ? WHERE id = 1",
+        JSON.stringify(["drop-in:named", "drop-in:youth", "drop-in:named:x"]),
+      ),
+    );
+    expect((await stored()).groups).toEqual([
+      "drop-in:youth",
+      "drop-in:named:x",
+    ]);
+  });
+
+  it("stores at most fifty names of at most forty characters", async () => {
+    const keys = Array.from({ length: 51 }, (_, i) => `drop-in:named:n${i}`);
+    const refused = (groups: string[]) =>
+      sql((db) => {
+        try {
+          saveSpSettings(db, { area: "seattle", groups } as never, admin.id, 1);
+          return false;
+        } catch {
+          return true;
+        }
+      });
+    expect(await refused(keys)).toBe(true);
+    expect(await refused(keys.slice(1))).toBe(false);
+    expect(await refused([`drop-in:named:${"x".repeat(41)}`])).toBe(true);
   });
 
   it("clears the area and the channels", async () => {
@@ -462,7 +591,8 @@ describe("what a save starts", () => {
     vi.setSystemTime(new Date("2026-12-14T03:00:00Z"));
     const sessions = RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
     const base = sessions.find((x) => x.rinkId === "snoking-renton") as Session;
-    const huge = Array.from({ length: 120 }, (_, i) => ({
+    // Enough sessions on one day to break the message limits; each more only adds layout time.
+    const huge = Array.from({ length: 90 }, (_, i) => ({
       ...base,
       ref: `huge-${i}`,
     }));
@@ -603,13 +733,21 @@ describe("what the settings read says about Ice times", () => {
     await save({
       ...FULL,
       dropInChannelId: OTHER,
-      groups: ["stick-puck:female", "drop-in:named", "drop-in:45-plus"],
+      groups: ["stick-puck:female", "drop-in:45-plus"],
     });
+    await sql((db) =>
+      db.exec(
+        "UPDATE sp_settings SET group_keys = json_object('keys', json_array('stick-puck:female', 'drop-in:45-plus', ?), 'names', json_object(?, ?)) WHERE id = 1",
+        "drop-in:named:mh's chill",
+        "mh's chill",
+        "MH's Chill",
+      ),
+    );
     expect(await lines()).toEqual([
       `Stick and Puck posts Sunday at 6 PM in <#${CHANNEL}>`,
       "Stick and Puck also posts Female only",
       `Drop in posts Sunday at 6 PM in <#${OTHER}>`,
-      "Drop in also posts Named groups, 45 and over",
+      "Drop in also posts 45 and over, MH's Chill",
     ]);
     // One channel for both.
     await save({ dropInChannelId: CHANNEL, groups: [] });

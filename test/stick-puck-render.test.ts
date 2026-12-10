@@ -3,7 +3,7 @@ import { messageSize } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
 import { BUDGET, LIMITS, partsFor, splitDays } from "../src/stick-puck/layout";
-import { SEATTLE } from "../src/stick-puck/packs";
+import { SEATTLE } from "../src/stick-puck/packs/index";
 import {
   type ArenaWeek,
   arenaHeading,
@@ -675,10 +675,10 @@ describe("drop-in lines", () => {
   });
 
   it("the spots line sits beneath the session and above going", () => {
-    const week = one(base(), { name: "DBHL" });
+    const week = one(base(), { name: "SKAHL beginner" });
     week.going.set(sessionKey(week.sessions[0] as Session), ["9"]);
     const lines = day(week);
-    expect(lines[1]).toBe(`<t:${S}:t> to <t:${E}:t> · DBHL`);
+    expect(lines[1]).toBe(`<t:${S}:t> to <t:${E}:t> · SKAHL beginner`);
     expect(lines[2]).toBe("-# 12 skater spots left · 1 goalie spot left");
     expect(lines[3]).toMatch(/^-# .*Going 1/);
     const started = { ...week, now: (S + 1) * 1000 };
@@ -688,8 +688,8 @@ describe("drop-in lines", () => {
   });
 
   it("a group session names itself", () => {
-    const named = one(base(), { group: "named", name: "DBHL" });
-    expect(day(named)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · DBHL`);
+    const named = one(base(), { group: "named", name: "SKAHL beginner" });
+    expect(day(named)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · SKAHL beginner`);
     const unnamed = clean({ group: "female" });
     expect(day(unnamed)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · Female only`);
     const sp = {
@@ -839,16 +839,16 @@ describe("drop-in lines", () => {
       surface: undefined,
     });
     for (const order of [
-      [mk("Novice", "a"), mk(undefined, "b"), mk("DBHL", "c")],
-      [mk("DBHL", "c"), mk("Novice", "a"), mk(undefined, "b")],
+      [mk("Novice", "a"), mk(undefined, "b"), mk("SKAHL beginner", "c")],
+      [mk("SKAHL beginner", "c"), mk("Novice", "a"), mk(undefined, "b")],
     ]) {
       const lines = (dayBlocks({ ...week, sessions: order })[0]?.text ?? "")
         .split("\n")
         .filter((l) => l.startsWith("<t:"));
       expect(lines.map((l) => l.split(" · ")[1])).toEqual([
         undefined,
-        "DBHL",
         "Novice",
+        "SKAHL beginner",
       ]);
     }
   });
