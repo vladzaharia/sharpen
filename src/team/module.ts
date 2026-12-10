@@ -139,5 +139,7 @@ export const teamModule: Module = {
     recordGameDayDm(core, noticeId, userId, sent),
   noticeEdit: (core, noticeId) => gameDayEditTarget(core, noticeId),
   league: (core, jobId, response) => leagueJobResponse(core, jobId, response),
-  profileSection: (core, personId) => teamProfileSection(core, personId),
+  // The profile card is the member's own, shown to them alone.
+  profileSection: (core, personId) =>
+    teamProfileSection(core, personId, personId),
 };

@@ -22,6 +22,8 @@ import {
 import { type GameRow, onChanged } from "./games";
 import { effectiveScope } from "./league/jobs";
 import { gameSeasonStarted, quietTimes } from "./posts";
+import { gameStats } from "./stats";
+import { gameStatsButton } from "./stats-discord";
 import { quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -275,12 +277,19 @@ function person(sql: Sql, personId: string, mention: boolean) {
   };
 }
 
+/** The game id when the game has sheet lines for Game stats to show, else undefined: no button for a box score that is not there. */
+const withSheet = (sql: Sql, gameId: string) => {
+  const sheet = gameStats(sql, gameId);
+  return sheet.goalies.length + sheet.skaters.length ? gameId : undefined;
+};
+
 /** The one row under a finished game's card and result post: My Games opens the reader's games. */
-export function finishedRow(): MessageRows {
+export function finishedRow(gameId?: string): MessageRows {
   return [
     {
       type: 1,
       components: [
+        ...(gameId ? [gameStatsButton(gameId)] : []),
         { type: 2, style: 2, label: "My games", custom_id: "tm:me:-:my-games" },
       ],
     },
@@ -384,7 +393,7 @@ export function resultMessage(
   const message = richMessage(
     gameName(game),
     lines,
-    finishedRow(),
+    finishedRow(withSheet(sql, game.id)),
     [],
     isFinal(game) ? GREEN : GREY,
   );
@@ -429,7 +438,7 @@ export function finalCard(core: Core, game: CardGame): Message | null {
   return richMessage(
     gameName(full),
     [head, ...(tail ? [tail] : [])],
-    finishedRow(),
+    finishedRow(withSheet(sql, full.id)),
     [],
     GREEN,
   );
