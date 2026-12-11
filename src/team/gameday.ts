@@ -23,6 +23,7 @@ import { readRoster, slotKind, stagedChanges } from "./roster";
 import { gameSettings } from "./settings";
 import { methodOf, wireOf } from "./smartmatch/method";
 import { markGameDirty } from "./smartmatch/store";
+import { watchOf } from "./watch";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -1173,6 +1174,8 @@ export function gamedaySnapshot(
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     method: wireOf(methodOf(sql, game.team_id)),
     leagueLinked: leagueLinked(sql, game.team_id),
+    /** The opponent's players to look out for, up to three; empty when there is nothing to show. */
+    watch: watchOf(sql, game),
     roster: roster && {
       state: roster.state,
       revision: roster.revision,
