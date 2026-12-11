@@ -149,64 +149,63 @@ function HollowInventory({ data }: { data: Dashboard }) {
       )}
       {owned.length > 0 && (
         <Panel>
-          <div data-tour="hollows-ring">
-            <RowList
-              label="Rings"
-              cells={{ lead: true, badge: true, action: true, last: true }}
-            >
-              {owned.map((ring) => {
-                const left = remaining(ring);
-                const capacity = ring.cycle_capacity ?? 320;
-                const status = lifeStatus(ring, data.settings.lowRingPercent);
-                const pairs = plural(
-                  Math.floor(left / (data.settings.cyclesPerBlade * 2)),
-                  "pair",
-                );
-                return (
-                  <ListRow
-                    key={ring.id}
-                    className="list-row--wrap"
-                    lead={<RingImage ring={ring} />}
-                    name={ring.label}
-                    meta={[
-                      `${left} / ${capacity} ${CYCLES}`,
-                      `≈ ${pairs}`,
-                      guideText(ring),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    badge={status && <StatusBadge status={status} />}
-                    action={
-                      status === "empty" ? (
-                        <Button
-                          variant="primary"
+          <RowList
+            label="Rings"
+            cells={{ lead: true, badge: true, action: true, last: true }}
+          >
+            {owned.map((ring, index) => {
+              const left = remaining(ring);
+              const capacity = ring.cycle_capacity ?? 320;
+              const status = lifeStatus(ring, data.settings.lowRingPercent);
+              const pairs = plural(
+                Math.floor(left / (data.settings.cyclesPerBlade * 2)),
+                "pair",
+              );
+              return (
+                <ListRow
+                  key={ring.id}
+                  tour={index === 0 ? "hollows-ring" : undefined}
+                  className="list-row--wrap"
+                  lead={<RingImage ring={ring} />}
+                  name={ring.label}
+                  meta={[
+                    `${left} / ${capacity} ${CYCLES}`,
+                    `≈ ${pairs}`,
+                    guideText(ring),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  badge={status && <StatusBadge status={status} />}
+                  action={
+                    status === "empty" ? (
+                      <Button
+                        variant="primary"
+                        onClick={() => choose({ kind: "replace", ring })}
+                      >
+                        Replace ring
+                      </Button>
+                    ) : undefined
+                  }
+                  menu={
+                    <RowMenu label={`${ring.label} actions`}>
+                      {status !== "empty" && (
+                        <RowMenuItem
                           onClick={() => choose({ kind: "replace", ring })}
                         >
                           Replace ring
-                        </Button>
-                      ) : undefined
-                    }
-                    menu={
-                      <RowMenu label={`${ring.label} actions`}>
-                        {status !== "empty" && (
-                          <RowMenuItem
-                            onClick={() => choose({ kind: "replace", ring })}
-                          >
-                            Replace ring
-                          </RowMenuItem>
-                        )}
-                        <RowMenuItem
-                          onClick={() => choose({ kind: "remaining", ring })}
-                        >
-                          Set remaining
                         </RowMenuItem>
-                      </RowMenu>
-                    }
-                  />
-                );
-              })}
-            </RowList>
-          </div>
+                      )}
+                      <RowMenuItem
+                        onClick={() => choose({ kind: "remaining", ring })}
+                      >
+                        Set remaining
+                      </RowMenuItem>
+                    </RowMenu>
+                  }
+                />
+              );
+            })}
+          </RowList>
         </Panel>
       )}
       {data.ringHistory.length > 0 && (

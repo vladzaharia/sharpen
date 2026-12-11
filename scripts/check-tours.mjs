@@ -29,6 +29,8 @@ const { DEMO_TOUR, KNOWN_TOURS, tourProblems } = await import(
 
 const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../web"));
 const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
+// A row's `tour="..."` prop (ListRow) draws the same attribute.
+const PROP = /[{,]\s*tour:\s*((?:[^,}"]|"[^"]*")*)/g;
 
 /** The `data-tour` values a file's JSX sets, literal or chosen by a condition. */
 function anchorsIn(source, loader = "tsx") {
@@ -39,6 +41,8 @@ function anchorsIn(source, loader = "tsx") {
   });
   const found = new Set();
   for (const [, value] of code.matchAll(ATTRIBUTE))
+    for (const [, literal] of value.matchAll(/"([\w-]+)"/g)) found.add(literal);
+  for (const [, value] of code.matchAll(PROP))
     for (const [, literal] of value.matchAll(/"([\w-]+)"/g)) found.add(literal);
   return found;
 }
