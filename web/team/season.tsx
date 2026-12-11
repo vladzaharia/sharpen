@@ -1,9 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { acceptMatches } from "../../src/copy";
+import {
+  acceptMatches,
+  gamesOfMinimum,
+  MARK_EXEMPT,
+  SEASON_TYPE,
+  SEASON_TYPES,
+  SHORT_FOR_PLAYOFFS,
+} from "../../src/copy";
 import type { SeasonView } from "../../src/team/season";
-import { Crest } from "../brand";
+import { Crest, JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import {
@@ -62,6 +69,11 @@ function Season({ data }: { data: View }) {
   const write = useWrite(guild, data.csrf, "team");
   const [confirming, setConfirming] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [exempting, setExempting] = useState<{
+    teamId: string;
+    personId: string;
+    name: string;
+  } | null>(null);
   const open = data.status === "not-started";
   const suggestions = data.teams.filter((team) => team.suggestion).length;
   const send = (
@@ -77,6 +89,15 @@ function Season({ data }: { data: View }) {
       onError: (error) => toast(message(error), "error"),
     });
   const before = data.previous?.name ?? null;
+  const minimum = data.playoff?.minimumGames ?? null;
+  const short =
+    minimum === null
+      ? []
+      : (data.playoff?.teams ?? []).flatMap((team) =>
+          team.players
+            .filter((player) => player.short)
+            .map((player) => ({ ...player, team })),
+        );
   return (
     <>
       <PageHeading title={data.name}>
@@ -165,31 +186,54 @@ function Season({ data }: { data: View }) {
         <Panel
           title="Schedule"
           actions={
-            data.rules.options.length > 0 ? (
-              <SelectField
-                label="Rules"
-                hideLabel
-                empty="No rules"
-                value={data.rules.value ?? ""}
-                disabled={write.isPending || data.status === "archived"}
-                options={[
-                  { value: "", label: "No rules" },
-                  ...data.rules.options.map((set) => ({
-                    value: set.id,
-                    label: set.name,
-                  })),
-                ]}
-                onValueChange={(value) =>
-                  send(
-                    {
-                      action: "season-rules",
-                      season: data.key,
-                      setId: value || null,
-                    },
-                    "Rules saved.",
-                  )
-                }
-              />
+            data.playoff || data.rules.options.length > 0 ? (
+              <div className="season-controls">
+                {data.playoff && (
+                  <SelectField
+                    label={SEASON_TYPE}
+                    hideLabel
+                    empty={SEASON_TYPE}
+                    value={data.playoff.seasonType ?? ""}
+                    disabled={write.isPending || data.status === "archived"}
+                    options={SEASON_TYPES.map((type) => ({
+                      value: type.value,
+                      label: type.label,
+                    }))}
+                    onValueChange={(value) =>
+                      send(
+                        { action: "season-type", season: data.id, type: value },
+                        "Season type saved.",
+                      )
+                    }
+                  />
+                )}
+                {data.rules.options.length > 0 ? (
+                  <SelectField
+                    label="Rules"
+                    hideLabel
+                    empty="No rules"
+                    value={data.rules.value ?? ""}
+                    disabled={write.isPending || data.status === "archived"}
+                    options={[
+                      { value: "", label: "No rules" },
+                      ...data.rules.options.map((set) => ({
+                        value: set.id,
+                        label: set.name,
+                      })),
+                    ]}
+                    onValueChange={(value) =>
+                      send(
+                        {
+                          action: "season-rules",
+                          season: data.key,
+                          setId: value || null,
+                        },
+                        "Rules saved.",
+                      )
+                    }
+                  />
+                ) : null}
+              </div>
             ) : undefined
           }
         >
@@ -226,7 +270,78 @@ function Season({ data }: { data: View }) {
             </ul>
           )}
         </Panel>
+        {short.length > 0 && minimum !== null && (
+          <Panel title={SHORT_FOR_PLAYOFFS}>
+            <ul
+              className="record-list season-list"
+              aria-label={SHORT_FOR_PLAYOFFS}
+            >
+              {short.map((player) => (
+                <li
+                  key={`${player.team.teamId}:${player.personId}`}
+                  className="season-row"
+                >
+                  <span className="season-row__crest">
+                    {player.number ? (
+                      <JerseyDisc number={player.number} size={48} />
+                    ) : (
+                      <Crest
+                        team={{ name: player.team.name, logoUrl: null }}
+                        size={48}
+                        decorative
+                      />
+                    )}
+                  </span>
+                  <span className="season-row__text">
+                    <strong>{player.name}</strong>
+                    <span className="muted">
+                      {data.playoff && data.playoff.teams.length > 1
+                        ? `${player.team.name} · `
+                        : ""}
+                      {gamesOfMinimum(player.skaterGames, minimum)}
+                    </span>
+                  </span>
+                  <span className="season-row__end">
+                    <Button
+                      disabled={write.isPending || data.status === "archived"}
+                      onClick={() =>
+                        setExempting({
+                          teamId: player.team.teamId,
+                          personId: player.personId,
+                          name: player.name,
+                        })
+                      }
+                    >
+                      {MARK_EXEMPT}
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
       </div>
+      {exempting && (
+        <ConfirmDialog
+          title={`Mark ${exempting.name} exempt?`}
+          confirm={MARK_EXEMPT}
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setExempting(null)}
+          onConfirm={() =>
+            send(
+              {
+                action: "season-exempt",
+                season: data.id,
+                teamId: exempting.teamId,
+                personId: exempting.personId,
+              },
+              `${exempting.name} marked exempt.`,
+              () => setExempting(null),
+            )
+          }
+        />
+      )}
       {renaming && (
         <Modal
           title="Rename season"

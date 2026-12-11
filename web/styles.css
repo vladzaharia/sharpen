@@ -5411,3 +5411,19 @@
     }
   }
 }
+
+/* season playoffs (T49a) */
+@layer features {
+  .season-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+  }
+  @media (max-width: 600px) {
+    .season-controls {
+      inline-size: 100%;
+      justify-content: flex-start;
+    }
+  }
+}

@@ -10,6 +10,7 @@ import {
   GAME_DAY,
   OPEN_THREAD,
   PUBLISH_ANYWAY_ASK,
+  RULE,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
@@ -150,6 +151,8 @@ type Detail = {
   /** A late alert's place: the slot left open, or the not-placed slot a late player waits in. */
   slot?: string;
   suggest?: Suggest;
+  /** The rulebook page a roster or forfeit alert cites: its Rule button. */
+  rule?: string;
   /** How a filled late out reads once done. */
   done?: { title: string; lines: string[] };
 };
@@ -202,6 +205,7 @@ export type RaiseInput = {
   now: number;
   slot?: string;
   suggest?: Suggest;
+  rule?: string;
 };
 
 /**
@@ -220,6 +224,7 @@ export function raiseAlert(
     ...(input.key === undefined ? {} : { key: input.key }),
     ...(input.slot === undefined ? {} : { slot: input.slot }),
     ...(input.suggest === undefined ? {} : { suggest: input.suggest }),
+    ...(input.rule === undefined ? {} : { rule: input.rule }),
   };
   const same = sql
     .exec<AlertRow>(
@@ -387,7 +392,7 @@ const TITLE_EMOJI: Partial<Record<AlertKind, EmojiName>> = {
   "late-in": "answer_in",
   "sheet-differs": "warning",
   "roster-size": "warning",
-  forfeits: "game_forfeit",
+  forfeits: "warning",
 };
 
 /** The title as shown: a kind with an emoji gets it unless the alert is resolved or the title already carries one; a filled late out shows the published lineup. */
@@ -724,13 +729,36 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                     ),
                   },
                 ];
-  // No screen for Captains and Alternates shows the league roster count or the forfeit count: these alerts carry no control.
+  // The roster and forfeit alerts carry Game Day and the rule they cite; no dashboard link.
   const message = richMessage(
     title,
     lines,
-    alert.kind === "roster-size" || alert.kind === "forfeits"
-      ? []
-      : [{ type: 1, components: buttons }],
+    [
+      {
+        type: 1,
+        components:
+          alert.kind === "roster-size" || alert.kind === "forfeits"
+            ? [
+                {
+                  type: 2,
+                  style: 5,
+                  label: GAME_DAY,
+                  url: webUrl("/apps/gameday"),
+                },
+                ...(detail.rule?.startsWith("https://")
+                  ? [
+                      {
+                        type: 2 as const,
+                        style: 5 as const,
+                        label: RULE,
+                        url: detail.rule,
+                      },
+                    ]
+                  : []),
+              ]
+            : buttons,
+      },
+    ],
     [],
     resolved ? GREY : AMBER,
   );

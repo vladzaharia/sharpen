@@ -362,6 +362,37 @@ const seasonStates = {
     schedule: [seasonBase.schedule[1]],
   },
 };
+const playoffPlayer = (personId, name, number, skaterGames, short) => ({
+  personId,
+  name,
+  number,
+  skaterGames,
+  goalieGames: 0,
+  fromRollCall: 0,
+  exempt: null,
+  short,
+});
+const playoffSeason = (players) => ({
+  ...seasonStates.running,
+  playoff: {
+    seasonType: "fw",
+    countedSeason: "78",
+    minimumGames: 8,
+    teams: [
+      {
+        teamId: "t-blue",
+        name: "Blue Team",
+        forfeits: 0,
+        forfeitRisk: 3,
+        rosterSkaters: 12,
+        rosterGoalies: 2,
+        skaterLimit: { min: 8, max: 20 },
+        goalieLimit: { min: 1, max: 3 },
+        players,
+      },
+    ],
+  },
+});
 let seasonState = seasonStates.open;
 let seasonHold = null;
 
@@ -2935,6 +2966,56 @@ try {
     await page.getByRole("list", { name: "Teams" }).waitFor();
     await page.getByRole("link", { name: "Link", exact: true }).focus();
     await screenshot("season-focus");
+    // A playoff season with two players short: marking one exempt takes the row away.
+    const mia = playoffPlayer("p-mia", "Mia Stone", "7", 5, true);
+    const noor = playoffPlayer("p-noor", "Noor Vale", "12", 3, true);
+    const ready = playoffPlayer("p-ada", "Ada Fox", "4", 9, false);
+    seasonState = playoffSeason([mia, noor, ready]);
+    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+    const shortList = page.getByRole("list", {
+      name: "Short of the playoff minimum",
+    });
+    await shortList.waitFor();
+    assert.equal(await shortList.locator("li").count(), 2);
+    await shortList.getByText("5 of 8 games", { exact: true }).waitFor();
+    await screenshot("season-playoff");
+    seasonState = playoffSeason([
+      { ...mia, exempt: "", short: null },
+      noor,
+      ready,
+    ]);
+    await shortList
+      .locator("li", { hasText: "Mia Stone" })
+      .getByRole("button", { name: "Mark exempt" })
+      .click();
+    const exemptDialog = page.getByRole("dialog", {
+      name: "Mark Mia Stone exempt?",
+    });
+    await screenshot("season-playoff-exempt");
+    const exempted = await written(() =>
+      exemptDialog.getByRole("button", { name: "Mark exempt" }).click(),
+    );
+    assert.deepEqual(
+      [exempted.action, exempted.teamId, exempted.personId],
+      ["season-exempt", "t-blue", "p-mia"],
+    );
+    await exemptDialog.waitFor({ state: "hidden" });
+    await shortList.getByText("Mia Stone").waitFor({ state: "detached" });
+    assert.equal(await shortList.locator("li").count(), 1);
+    seasonState = playoffSeason([
+      { ...mia, exempt: "", short: null },
+      { ...noor, exempt: "", short: null },
+      ready,
+    ]);
+    await page.reload();
+    await page.getByRole("list", { name: "Schedule" }).waitFor();
+    assert.equal(
+      await page
+        .getByRole("list", { name: "Short of the playoff minimum" })
+        .count(),
+      0,
+    );
+    await screenshot("season-playoff-clear");
     seasonState = seasonStates.open;
     leagueState = leagueStates.healthy;
     // An operator who is not a manager has no Team pages in the navigation.

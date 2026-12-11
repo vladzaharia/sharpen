@@ -6,6 +6,8 @@ import type { BookId } from "./team/rules/books/books";
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 /** The Game Day app: the label of every link to it. */
 export const GAME_DAY = "Game day";
+/** The button that opens the rulebook page an alert cites. */
+export const RULE = "Rule";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -882,3 +884,15 @@ export const eventCancelledElsewhere = (by: string | null) =>
   `${by ?? "Someone"} cancelled this event.`;
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
+
+/** The season types the Season page offers, and the one name for exempting a player from the playoff minimum. */
+export const SEASON_TYPES = [
+  { value: "fw", label: "Fall and winter" },
+  { value: "summer", label: "Summer" },
+] as const;
+export const SEASON_TYPE = "Season type";
+export const SHORT_FOR_PLAYOFFS = "Short of the playoff minimum";
+export const MARK_EXEMPT = "Mark exempt";
+/** "3 of 5 games" on a player short of the playoff minimum. */
+export const gamesOfMinimum = (games: number, minimum: number) =>
+  `${games} of ${minimum} ${minimum === 1 ? "game" : "games"}`;

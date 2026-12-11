@@ -1,6 +1,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { ALERT_POSTS } from "../src/team/alerts";
 import { linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { playoffAlerts } from "../src/team/playoff";
@@ -238,6 +239,46 @@ describe("the season read", () => {
       expect(view()?.minimumGames).toBe(8);
     }));
 
+  it("takes a player off the short list when a manager marks them exempt, once however often it is delivered, and only for a manager", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      person(sql, "pa", "ref-a");
+      sheet(sql, game(sql), "ref-a");
+      seasonAction(
+        sql,
+        manager,
+        "m",
+        { action: "season-type", season: SEASON, type: "summer" },
+        NOW,
+      );
+      const exempt = {
+        action: "season-exempt",
+        season: SEASON,
+        teamId: "blue",
+        personId: "pa",
+      };
+      const player = () =>
+        seasonView(sql, SEASON, NOW, false)?.playoff?.teams[0]?.players[0];
+      expect(player()?.short).toBe(true);
+      expect(() =>
+        seasonAction(sql, { manager: false }, "c", exempt, NOW),
+      ).toThrow("Only a manager");
+      expect(player()?.short).toBe(true);
+      seasonAction(sql, manager, "m", exempt, NOW);
+      seasonAction(sql, manager, "m", exempt, NOW + 1);
+      expect(player()).toMatchObject({ short: null, exempt: "" });
+      expect(
+        sql.exec("SELECT * FROM playoff_exemptions").toArray(),
+      ).toHaveLength(1);
+      expect(
+        sql
+          .exec(
+            "SELECT * FROM team_audit WHERE subject LIKE 'season:%' AND after LIKE '%exempt%'",
+          )
+          .toArray(),
+      ).toHaveLength(1);
+    }));
+
   it("shows nothing without an enabled rulebook", () =>
     inServer((sql, storage) => {
       setup(sql, storage, false);
@@ -383,6 +424,29 @@ describe("roster and forfeit alerts", () => {
       );
       playoffAlerts(core(storage), NOW + 40);
       expect(alerts(sql, "roster-size")).toHaveLength(2);
+    }));
+
+  it("gives the roster and forfeit alerts Game Day and the rule they cite, and no other link", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      rosterRows(sql, 5, 1);
+      game(sql, "forfeit");
+      game(sql, "forfeit");
+      const c = core(storage);
+      playoffAlerts(c, NOW);
+      for (const kind of ["roster-size", "forfeits"]) {
+        const id = sql
+          .exec<{ id: string }>("SELECT id FROM ca_alerts WHERE kind = ?", kind)
+          .one().id;
+        const message = ALERT_POSTS["ca-alert"].render(c, {
+          id: `ca:${id}`,
+        } as never);
+        const buttons = JSON.stringify(message?.components);
+        expect(buttons).toContain('"label":"Game day"');
+        expect(buttons).toContain('"label":"Rule"');
+        expect(buttons).toContain("/apps/gameday");
+        expect(buttons).not.toContain("tm:alert");
+      }
     }));
 
   it("titles each roster problem by what is wrong", () =>

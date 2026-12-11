@@ -119,8 +119,8 @@ export function playoffView(sql: Sql, row: SeasonRow) {
           .map((e) => [e.person_id, e.by]),
       );
       const people = sql
-        .exec<{ id: string; name: string }>(
-          `SELECT DISTINCT p.id, p.name FROM people p
+        .exec<{ id: string; name: string; number: string | null }>(
+          `SELECT DISTINCT p.id, p.name, p.number FROM people p
            WHERE p.id IN (SELECT person_id FROM attendance a JOIN games g ON g.id = a.game_id WHERE g.team_id = ? AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ?)
               OR p.id IN (SELECT pl.person_id FROM player_league_links pl JOIN game_player_stats s ON s.provider = pl.provider AND s.league_ref = pl.league_ref AND s.player_ref = pl.player_ref
                           JOIN games g ON g.provider = s.provider AND g.league_ref = s.league_ref AND g.game_ref = s.game_ref
@@ -149,6 +149,7 @@ export function playoffView(sql: Sql, row: SeasonRow) {
           return {
             personId: person.id,
             name: person.name,
+            number: person.number ?? "",
             skaterGames: games.skater,
             goalieGames: games.goalie,
             fromRollCall: games.fromRollCall,
@@ -262,7 +263,8 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
         state.out = true;
         core.storage.kv.put(stretch, state);
       }
-      const citation = ruleFor(sql, sets, "roster-size")?.citation;
+      const cited = ruleFor(sql, sets, "roster-size");
+      const citation = cited?.citation;
       raiseAlert(core, {
         kind: "roster-size",
         teamId: link.team_id,
@@ -274,6 +276,7 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
         ],
         mention: false,
         now,
+        ...(cited ? { rule: cited.url } : {}),
       });
     } else {
       if (state.out) core.storage.kv.put(stretch, { ...state, out: false });
@@ -281,7 +284,8 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
     }
     // The alert comes one forfeit before the one the rulebook says may remove the team, and ends when the count falls back.
     const forfeits = forfeitsOf(sql, row, link.team_id);
-    if (risk && risk > 1 && forfeits >= risk - 1)
+    if (risk && risk > 1 && forfeits >= risk - 1) {
+      const cited = ruleFor(sql, sets, "forfeits");
       raiseAlert(core, {
         kind: "forfeits",
         teamId: link.team_id,
@@ -296,7 +300,8 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
         ],
         mention: false,
         now,
+        ...(cited ? { rule: cited.url } : {}),
       });
-    else endAlerts(core, link.team_id, now, ["forfeits"]);
+    } else endAlerts(core, link.team_id, now, ["forfeits"]);
   }
 }
