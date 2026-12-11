@@ -2973,7 +2973,7 @@ try {
     seasonState = playoffSeason([mia, noor, ready]);
     await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
     const shortList = page.getByRole("list", {
-      name: "Short of the playoff minimum",
+      name: "Playoff minimum",
     });
     await shortList.waitFor();
     assert.equal(await shortList.locator("li").count(), 2);
@@ -3000,21 +3000,51 @@ try {
       ["season-exempt", "t-blue", "p-mia"],
     );
     await exemptDialog.waitFor({ state: "hidden" });
-    await shortList.getByText("Mia Stone").waitFor({ state: "detached" });
-    assert.equal(await shortList.locator("li").count(), 1);
+    // The exempt player moves to the end of the same list, with a badge and the way back.
+    const miaRow = shortList.locator("li", { hasText: "Mia Stone" });
+    await miaRow.getByText("Exempt", { exact: true }).waitFor();
+    assert.equal(await shortList.locator("li").count(), 2);
+    assert.equal(
+      await shortList
+        .locator("li")
+        .last()
+        .textContent()
+        .then((t) => t.includes("Mia Stone")),
+      true,
+    );
+    await screenshot("season-playoff-exempted");
+    seasonState = playoffSeason([mia, noor, ready]);
+    const unexempted = await written(() =>
+      miaRow.getByRole("button", { name: "Remove exemption" }).click(),
+    );
+    assert.deepEqual(
+      [unexempted.action, unexempted.teamId, unexempted.personId],
+      ["season-unexempt", "t-blue", "p-mia"],
+    );
+    await shortList
+      .locator("li", { hasText: "Mia Stone" })
+      .getByRole("button", { name: "Mark exempt" })
+      .waitFor();
+    assert.equal(
+      await shortList.getByText("Exempt", { exact: true }).count(),
+      0,
+    );
+    // Changing the season type of a season with games asks first.
+    await page.getByRole("combobox", { name: "Season type" }).click();
+    await page.getByRole("option", { name: "Summer" }).click();
+    const typeDialog = page.getByRole("dialog", { name: "Change to Summer?" });
+    await typeDialog.getByText("Who counts as short will change.").waitFor();
+    await screenshot("season-playoff-type");
+    await typeDialog.getByRole("button", { name: "Cancel" }).click();
+    await typeDialog.waitFor({ state: "hidden" });
     seasonState = playoffSeason([
       { ...mia, exempt: "", short: null },
       { ...noor, exempt: "", short: null },
       ready,
     ]);
     await page.reload();
-    await page.getByRole("list", { name: "Schedule" }).waitFor();
-    assert.equal(
-      await page
-        .getByRole("list", { name: "Short of the playoff minimum" })
-        .count(),
-      0,
-    );
+    await shortList.waitFor();
+    assert.equal(await shortList.locator("li").count(), 3);
     await screenshot("season-playoff-clear");
     seasonState = seasonStates.open;
     leagueState = leagueStates.healthy;

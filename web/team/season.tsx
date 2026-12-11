@@ -3,9 +3,12 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   acceptMatches,
+  EXEMPT,
   gamesOfMinimum,
   MARK_EXEMPT,
+  REMOVE_EXEMPTION,
   SEASON_TYPE,
+  SEASON_TYPE_CHANGE,
   SEASON_TYPES,
   SHORT_FOR_PLAYOFFS,
 } from "../../src/copy";
@@ -69,6 +72,7 @@ function Season({ data }: { data: View }) {
   const write = useWrite(guild, data.csrf, "team");
   const [confirming, setConfirming] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [typing, setTyping] = useState<string | null>(null);
   const [exempting, setExempting] = useState<{
     teamId: string;
     personId: string;
@@ -92,14 +96,18 @@ function Season({ data }: { data: View }) {
   const logoOf = (id: string) =>
     data.teams.find((team) => team.id === id)?.logo ?? null;
   const minimum = data.playoff?.minimumGames ?? null;
-  const short =
+  const listed =
     minimum === null
       ? []
       : (data.playoff?.teams ?? []).flatMap((team) =>
           team.players
-            .filter((player) => player.short)
+            .filter((player) => player.short || player.exempt !== null)
             .map((player) => ({ ...player, team })),
         );
+  const short = [
+    ...listed.filter((player) => player.exempt === null),
+    ...listed.filter((player) => player.exempt !== null),
+  ];
   return (
     <>
       <PageHeading title={data.name}>
@@ -201,12 +209,18 @@ function Season({ data }: { data: View }) {
                       value: type.value,
                       label: type.label,
                     }))}
-                    onValueChange={(value) =>
-                      send(
-                        { action: "season-type", season: data.id, type: value },
-                        "Season type saved.",
-                      )
-                    }
+                    onValueChange={(value) => {
+                      if (data.schedule.length > 0) setTyping(value);
+                      else
+                        send(
+                          {
+                            action: "season-type",
+                            season: data.id,
+                            type: value,
+                          },
+                          "Season type saved.",
+                        );
+                    }}
                   />
                 )}
                 {data.rules.options.length > 0 ? (
@@ -307,18 +321,42 @@ function Season({ data }: { data: View }) {
                     </span>
                   </span>
                   <span className="season-row__end">
-                    <Button
-                      disabled={write.isPending || data.status === "archived"}
-                      onClick={() =>
-                        setExempting({
-                          teamId: player.team.teamId,
-                          personId: player.personId,
-                          name: player.name,
-                        })
-                      }
-                    >
-                      {MARK_EXEMPT}
-                    </Button>
+                    {player.exempt !== null ? (
+                      <>
+                        <Badge>{EXEMPT}</Badge>
+                        <Button
+                          disabled={
+                            write.isPending || data.status === "archived"
+                          }
+                          onClick={() =>
+                            send(
+                              {
+                                action: "season-unexempt",
+                                season: data.id,
+                                teamId: player.team.teamId,
+                                personId: player.personId,
+                              },
+                              `${player.name} is no longer exempt.`,
+                            )
+                          }
+                        >
+                          {REMOVE_EXEMPTION}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        disabled={write.isPending || data.status === "archived"}
+                        onClick={() =>
+                          setExempting({
+                            teamId: player.team.teamId,
+                            personId: player.personId,
+                            name: player.name,
+                          })
+                        }
+                      >
+                        {MARK_EXEMPT}
+                      </Button>
+                    )}
                   </span>
                 </li>
               ))}
@@ -326,6 +364,24 @@ function Season({ data }: { data: View }) {
           </Panel>
         )}
       </div>
+      {typing !== null && (
+        <ConfirmDialog
+          title={`Change to ${SEASON_TYPES.find((type) => type.value === typing)?.label ?? ""}?`}
+          confirm="Change"
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setTyping(null)}
+          onConfirm={() =>
+            send(
+              { action: "season-type", season: data.id, type: typing },
+              "Season type saved.",
+              () => setTyping(null),
+            )
+          }
+        >
+          <p>{SEASON_TYPE_CHANGE}</p>
+        </ConfirmDialog>
+      )}
       {exempting && (
         <ConfirmDialog
           title={`Mark ${exempting.name} exempt?`}

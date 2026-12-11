@@ -410,26 +410,14 @@ export function seasonAction(
     audit(sql, row, before, type, actorId, now);
     return {};
   }
-  if (action === "season-exempt") {
+  if (action === "season-exempt" || action === "season-unexempt") {
+    if (row.state === "archived") throw new InputError("This season is over.");
     const teamId = String(payload.teamId ?? "");
     const personId = String(payload.personId ?? "");
-    const linked = sql
-      .exec<{ n: number }>(
-        "SELECT COUNT(*) AS n FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ? AND conflict IS NULL",
-        teamId,
-        row.provider,
-        row.league_ref,
-        row.season_ref,
-      )
-      .one().n;
-    if (!linked) throw new InputError("Team not found.");
-    const person = sql
-      .exec<{ n: number }>(
-        "SELECT COUNT(*) AS n FROM people WHERE id = ?",
-        personId,
-      )
-      .one().n;
-    if (!person) throw new InputError("Player not found.");
+    const onTeam = playoffView(sql, row)
+      ?.teams.find((team) => team.teamId === teamId)
+      ?.players.some((player) => player.personId === personId);
+    if (!onTeam) throw new InputError("Player not found.");
     const counted =
       sql
         .exec<{ regular_ref: string | null }>(
@@ -439,16 +427,31 @@ export function seasonAction(
           row.season_ref,
         )
         .one().regular_ref ?? row.season_ref;
-    const added = sql.exec(
-      "INSERT OR IGNORE INTO playoff_exemptions (team_id, person_id, season_ref, noted_by, noted_at) VALUES (?, ?, ?, ?, ?)",
-      teamId,
-      personId,
-      counted,
-      actorId,
-      now,
-    ).rowsWritten;
-    if (added)
-      audit(sql, row, null, { exempt: personId, teamId }, actorId, now);
+    const marking = action === "season-exempt";
+    const changed = marking
+      ? sql.exec(
+          "INSERT OR IGNORE INTO playoff_exemptions (team_id, person_id, season_ref, noted_by, noted_at) VALUES (?, ?, ?, ?, ?)",
+          teamId,
+          personId,
+          counted,
+          actorId,
+          now,
+        ).rowsWritten
+      : sql.exec(
+          "DELETE FROM playoff_exemptions WHERE team_id = ? AND person_id = ? AND season_ref = ?",
+          teamId,
+          personId,
+          counted,
+        ).rowsWritten;
+    if (changed)
+      audit(
+        sql,
+        row,
+        marking ? null : { exempt: personId, teamId },
+        marking ? { exempt: personId, teamId } : null,
+        actorId,
+        now,
+      );
     return {};
   }
   if (action === "season-link") {
@@ -468,6 +471,7 @@ export const SEASON_ACTIONS = [
   "season-link",
   "season-type",
   "season-exempt",
+  "season-unexempt",
 ];
 
 type Counts = { games: number; teams: number; posts: number; channels: number };

@@ -279,6 +279,75 @@ describe("the season read", () => {
       ).toHaveLength(1);
     }));
 
+  it("takes an exemption back so a still-short player returns to the list, once however often it is delivered, and only for a manager", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      person(sql, "pa", "ref-a");
+      sheet(sql, game(sql), "ref-a");
+      seasonAction(
+        sql,
+        manager,
+        "m",
+        { action: "season-type", season: SEASON, type: "summer" },
+        NOW,
+      );
+      const mark = {
+        action: "season-exempt",
+        season: SEASON,
+        teamId: "blue",
+        personId: "pa",
+      };
+      const remove = { ...mark, action: "season-unexempt" };
+      const player = () =>
+        seasonView(sql, SEASON, NOW, false)?.playoff?.teams[0]?.players[0];
+      seasonAction(sql, manager, "m", mark, NOW);
+      expect(() =>
+        seasonAction(sql, { manager: false }, "c", remove, NOW),
+      ).toThrow("Only a manager");
+      expect(player()?.short).toBeNull();
+      seasonAction(sql, manager, "m", remove, NOW + 1);
+      seasonAction(sql, manager, "m", remove, NOW + 2);
+      expect(player()).toMatchObject({ short: true, exempt: null });
+      expect(
+        sql
+          .exec(
+            "SELECT * FROM team_audit WHERE subject LIKE 'season:%' AND before LIKE '%exempt%'",
+          )
+          .toArray(),
+      ).toHaveLength(1);
+    }));
+
+  it("refuses a person who is not on the team, and both actions in an archived season", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      person(sql, "pa", "ref-a");
+      person(sql, "pz");
+      sheet(sql, game(sql), "ref-a");
+      const mark = {
+        action: "season-exempt",
+        season: SEASON,
+        teamId: "blue",
+        personId: "pz",
+      };
+      expect(() => seasonAction(sql, manager, "m", mark, NOW)).toThrow(
+        "Player not found",
+      );
+      expect(sql.exec("SELECT * FROM playoff_exemptions").toArray()).toEqual(
+        [],
+      );
+      sql.exec("UPDATE league_seasons SET state = 'archived'");
+      for (const action of ["season-exempt", "season-unexempt"])
+        expect(() =>
+          seasonAction(
+            sql,
+            manager,
+            "m",
+            { ...mark, action, personId: "pa" },
+            NOW,
+          ),
+        ).toThrow("This season is over");
+    }));
+
   it("shows nothing without an enabled rulebook", () =>
     inServer((sql, storage) => {
       setup(sql, storage, false);

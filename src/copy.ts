@@ -996,7 +996,10 @@ export const SEASON_TYPES = [
   { value: "summer", label: "Summer" },
 ] as const;
 export const SEASON_TYPE = "Season type";
-export const SHORT_FOR_PLAYOFFS = "Short of the playoff minimum";
+export const SHORT_FOR_PLAYOFFS = "Playoff minimum";
+export const EXEMPT = "Exempt";
+export const REMOVE_EXEMPTION = "Remove exemption";
+export const SEASON_TYPE_CHANGE = "Who counts as short will change.";
 export const MARK_EXEMPT = "Mark exempt";
 /** "3 of 5 games" on a player short of the playoff minimum. */
 export const gamesOfMinimum = (games: number, minimum: number) =>
