@@ -13,7 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { GAME_DAY, LEAGUE_NOT_FOLLOWING } from "../src/copy";
+import { CAL_UNREADABLE, GAME_DAY, LEAGUE_NOT_FOLLOWING } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
@@ -142,6 +142,7 @@ function fake(fetch = "full"): Fake {
     disallowed: [],
     robotsReadAt: 0,
   };
+  let told = "khl";
   const feed = {
     request: async (_guild: string, jobId: string, request: Sent) => {
       // Logos and previews are covered in league-logos.test.ts, the suspensions list in team-served.test.ts; here they are not counted.
@@ -156,8 +157,9 @@ function fake(fetch = "full"): Fake {
     reserve: async (_guild: string, day: string, count: number) => {
       reserves.push([day, count]);
     },
+    // Only the Kraken feed is under test: a source no team uses is told off, and is not counted.
     scope: async (_guild: string, scope: Scope) => {
-      scopes.push(scope);
+      if (told === "khl") scopes.push(scope);
     },
     forget: async () => {},
     status: async () => structuredClone(status),
@@ -166,7 +168,14 @@ function fake(fetch = "full"): Fake {
     "request" | "reserve" | "scope" | "status" | "image" | "forget"
   >;
   return {
-    port: { guildId: "g", fetch, feed: () => feed },
+    port: {
+      guildId: "g",
+      fetch,
+      feed: (provider: string) => {
+        told = provider;
+        return feed;
+      },
+    },
     sent,
     reserves,
     scopes,
@@ -1526,6 +1535,33 @@ describe("league alerts", () => {
       ) as Sent;
       ctx.answer(retried, exportOf(SEASON_ROWS), NOW + DAY);
       expect(leagueAlert.phase(ctx.core, post)).toBe("recovered");
+      expect(alerts(ctx)).toHaveLength(1);
+    });
+  });
+
+  it("says the calendar cannot be read when a link failed for a reason only a new link cures, and keeps the retry wording otherwise", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      await failFive(ctx);
+      const post = () =>
+        ctx.sql
+          .exec<Post>("SELECT * FROM posts WHERE kind = 'league-alert'")
+          .one();
+      const sealedWith = (failure: string | null) =>
+        ctx.sql.exec(
+          "INSERT INTO team_league_sources (team_id, source, set_by, set_at, secret, secret_iv, link_json) VALUES (?, 'khl', 'm', 0, x'00', x'00', ?) ON CONFLICT(team_id) DO UPDATE SET secret = x'00', secret_iv = x'00', link_json = excluded.link_json",
+          ctx.team,
+          JSON.stringify(failure ? { failure } : {}),
+        );
+      sealedWith("unreachable");
+      expect(JSON.stringify(leagueAlert.render(ctx.core, post()))).toContain(
+        "League sync failed <t:",
+      );
+      sealedWith("robots");
+      const message = JSON.stringify(leagueAlert.render(ctx.core, post()));
+      expect(message).toContain(CAL_UNREADABLE);
+      expect(message).not.toContain("League sync failed");
+      expect(message).not.toContain("tm:alert");
       expect(alerts(ctx)).toHaveLength(1);
     });
   });

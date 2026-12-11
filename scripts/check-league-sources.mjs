@@ -105,7 +105,7 @@ function scan(root, dirs) {
 
 // Sources whose folder exists before the registry lists them. A source leaves this list when it is registered, and the
 // check fails while it is on it and listed. ical: registered by L10b, with its link storage and fetch rules.
-const UNLISTED = ["ical"];
+const UNLISTED = [];
 
 const SOURCES_DIR = join("src", "team", "league", "sources");
 const read = (root, ...path) => readFileSync(join(root, ...path), "utf8");

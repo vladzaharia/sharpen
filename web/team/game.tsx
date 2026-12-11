@@ -400,6 +400,7 @@ export function GameSummary({
       ? [{ icon: Star, text: `MVP ${data.resultInfo.mvp}` }]
       : []),
   ];
+  // Left and right follow the sides; with no side known (data.home null) it reads us, then them.
   const homeScore = away ? data.goals_against : data.goals_for;
   const awayScore = away ? data.goals_for : data.goals_against;
   const moved = data.previous_starts_at !== null && !cancelled && !scored;

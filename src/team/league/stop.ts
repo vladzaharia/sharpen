@@ -58,6 +58,37 @@ export function forgetDue(core: Pick<Core, "storage">, nowMs: number) {
   return pending ? Math.max(pending.at ?? nowMs, nowMs) : null;
 }
 
+/**
+ * A team's calendar link changed (replaced, or cleared): what was read through the old one is let go, so the new link
+ * is read afresh. Its jobs and failure counts go, queued requests are dropped after the commit, and the calendar's own
+ * time zone is adopted again on the first read of the new link. Call inside a transaction.
+ */
+export function resetLinkRead(core: Core, teamId: string, provider: string) {
+  const { sql, kv } = core.storage;
+  const keys: string[] = [];
+  for (const row of sql
+    .exec<{ id: string; request_key: string | null }>(
+      "SELECT id, request_key FROM league_jobs WHERE team_id = ? AND json_extract(payload, '$.provider') = ?",
+      teamId,
+      provider,
+    )
+    .toArray()) {
+    if (row.request_key) keys.push(row.request_key);
+    kv.delete(jobStreakKey(row.id));
+    kv.delete(triedKey(row.id));
+  }
+  sql.exec(
+    "DELETE FROM league_jobs WHERE team_id = ? AND json_extract(payload, '$.provider') = ?",
+    teamId,
+    provider,
+  );
+  for (const [key] of kv.list({ prefix: `league-fail:${teamId}:` }))
+    kv.delete(key);
+  kv.delete(syncNowKey(teamId));
+  kv.delete(`league-zone-first:${teamId}`);
+  queueForget(kv, provider, keys);
+}
+
 type JobRow = {
   id: string;
   kind: string;

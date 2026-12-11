@@ -24,7 +24,9 @@ registerHooks({
   },
 });
 const { SECTIONS } = await import("../src/core/sections.ts");
-const { SETTINGS_STALE, MODULE_NAMES } = await import("../src/copy.ts");
+const { SETTINGS_STALE, MODULE_NAMES, LEAGUE_SOURCE_NAMES } = await import(
+  "../src/copy.ts"
+);
 const { SEATTLE } = await import("../src/stick-puck/packs/index.ts");
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -228,8 +230,30 @@ try {
           { id: "t2", name: "Blue Liners", source: "none", linked: null },
         ],
         scoped: true,
+        // The link source and its links, for an administrator on a server that may use them.
+        linkSource: null,
+        links: null,
         csrf: "fixture-csrf",
       };
+      await page.route(`${origin}/api/team/league-link**`, (route) => {
+        const payload = route.request().postDataJSON();
+        writes.push({ link: payload });
+        const team = league.teams.find((item) => item.id === payload.teamId);
+        if (payload.zone) {
+          league.links.find((item) => item.teamId === team.id).zone =
+            payload.zone;
+          return route.fulfill({ json: { zone: payload.zone } });
+        }
+        team.source = league.linkSource.id;
+        league.links = league.links.filter((item) => item.teamId !== team.id);
+        league.links.push({
+          teamId: team.id,
+          host: new URL(payload.url).hostname,
+          zone: "America/Los_Angeles",
+          failure: null,
+        });
+        return route.fulfill({ json: { host: new URL(payload.url).hostname } });
+      });
       await page.route(`${origin}/api/team/league-source**`, (route) => {
         if (route.request().method() !== "POST")
           return route.fulfill({ json: league });
@@ -460,6 +484,7 @@ try {
           behaviour,
           writes,
           enabled,
+          league,
         });
       } catch (error) {
         await shot("failed").catch(() => {});
@@ -471,8 +496,18 @@ try {
 
     // Every section loads, and one field per panel saves.
     await scenario("admin", {}, async (t) => {
-      const { page, save, panel, open, pick, written, shot, layout, writes } =
-        t;
+      const {
+        page,
+        save,
+        panel,
+        open,
+        pick,
+        written,
+        shot,
+        layout,
+        writes,
+        league,
+      } = t;
       await open("");
       await page
         .getByRole("heading", { name: "Modules", exact: true })
@@ -645,6 +680,130 @@ try {
         await teams.getByRole("combobox", { name: "League" }).count(),
         0,
       );
+      // The calendar link: only an administrator on an allowed server is offered it, and only its host is shown.
+      const calendarName = LEAGUE_SOURCE_NAMES.ical;
+      await leagues
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      await dialog.getByRole("combobox", { name: "League" }).click();
+      await page.getByRole("listbox").waitFor();
+      assert.equal(
+        await page.getByRole("option", { name: calendarName }).count(),
+        0,
+      );
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      league.linkSource = { id: "ical", name: calendarName };
+      league.links = [];
+      await page.reload();
+      await leagues.waitFor();
+      await leagues
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      await pick(dialog, "League", calendarName);
+      await dialog.getByLabel("Calendar link").waitFor();
+      // The note keeps its space until a host is saved, then shows.
+      const seen = dialog.getByText("Only administrators see the host");
+      assert.equal(await seen.isHidden(), true);
+      assert.ok((await seen.boundingBox()) !== null);
+      assert.equal(await dialog.getByLabel("Time zone").isDisabled(), true);
+      assert.equal(
+        await dialog.getByLabel("Time zone").inputValue(),
+        "America/Los_Angeles",
+      );
+      assert.equal(
+        await dialog.getByRole("button", { name: "Replace" }).isDisabled(),
+        true,
+      );
+      await shot("calendar-link-empty");
+      await layout("calendar-link-empty");
+      const calendarUrl = "https://calendar.example.test/t-private-token.ics";
+      await dialog.getByLabel("Calendar link").fill(calendarUrl);
+      await written(() => dialog.getByRole("button", { name: "Save" }).click());
+      assert.deepEqual(withoutId(writes.at(-1).link), {
+        teamId: "t2",
+        url: calendarUrl,
+      });
+      await dialog.waitFor({ state: "hidden" });
+      await leagues
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      assert.equal(
+        await dialog.getByLabel("Calendar link").inputValue(),
+        "calendar.example.test",
+      );
+      assert.equal((await page.content()).includes("t-private-token"), false);
+      await dialog.getByRole("button", { name: "Replace" }).waitFor();
+      await dialog.getByLabel("Time zone").waitFor();
+      await dialog.getByText("Only administrators see the host").waitFor();
+      await shot("calendar-link-saved");
+      await layout("calendar-link-saved");
+      await written(() =>
+        dialog.getByLabel("Time zone").selectOption("America/New_York"),
+      );
+      assert.deepEqual(withoutId(writes.at(-1).link), {
+        teamId: "t2",
+        zone: "America/New_York",
+      });
+      // A link that could not be read says what to do, in the note's place.
+      league.links[0].failure = "type";
+      await dialog.getByLabel("Time zone").waitFor();
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await page.reload();
+      await leagues.waitFor();
+      await leagues
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      await dialog
+        .getByText("That link is not a calendar. Replace it.")
+        .waitFor();
+      assert.equal(
+        await dialog.getByText("Only administrators see the host").count(),
+        0,
+      );
+      await shot("calendar-link-failed");
+      await layout("calendar-link-failed");
+      await dialog.getByRole("button", { name: "Replace" }).click();
+      assert.equal(await dialog.getByLabel("Calendar link").inputValue(), "");
+      await dialog.getByRole("button", { name: "Cancel" }).waitFor();
+      await shot("calendar-link-replacing");
+      await layout("calendar-link-replacing");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      // A manager who is not an administrator sees the team's choice and no link or trace of the field.
+      league.linkSource = { id: "ical", name: calendarName };
+      league.links = null;
+      await page.reload();
+      await leagues.waitFor();
+      await leagues
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      await dialog.getByRole("combobox", { name: "League" }).waitFor();
+      assert.equal(await dialog.getByLabel("Calendar link").count(), 0);
+      assert.equal(
+        await dialog.getByRole("button", { name: "Replace" }).count(),
+        0,
+      );
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      league.teams.find((item) => item.id === "t2").source = "none";
+      league.linkSource = null;
+      await page.reload();
+      await leagues.waitFor();
+      await leagues
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      await dialog.getByRole("combobox", { name: "League" }).click();
+      await page.getByRole("listbox").waitFor();
+      assert.equal(
+        await page.getByRole("option", { name: calendarName }).count(),
+        0,
+      );
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
       // The maximums and the duties that are on show and save with the page.
       assert.equal(await teams.getByLabel("Skater maximum").inputValue(), "12");
       assert.equal(await teams.getByLabel("Goalie maximum").inputValue(), "2");

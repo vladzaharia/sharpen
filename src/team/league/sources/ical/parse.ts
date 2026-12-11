@@ -401,14 +401,15 @@ const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * The opponent and side of a game summary: "A vs B", "A vs. B", "A v B" or "A @ B" (A is the team, home on
- * a vs and away on an @), or "A at B", which counts only when one side is the team's name. When the team's name is
- * the right side the sides swap. Null when the summary is not one of these: it is not a game.
+ * The opponent and side of a game summary: "A vs B", "A vs. B", "A v B" or "A @ B" (an @ names the visitor on its
+ * left), or "A at B", which counts only when one side is the team's name. A vs says nothing of home or away, so `home`
+ * is null there. When the team's name is the right side the sides swap. Null when the summary is not one of these:
+ * it is not a game.
  */
 export function opponentOf(
   summary: string,
   teamName: string,
-): { opponent: string; home: boolean; rink?: string } | null {
+): { opponent: string; home: boolean | null; rink?: string } | null {
   const words = summary.split(" ").filter((w) => w !== "");
   for (let i = 1; i < words.length - 1; i++) {
     const word = (words[i] as string).toLowerCase();
@@ -421,9 +422,10 @@ export function opponentOf(
     const teamRight = teamName !== "" && same(right, teamName);
     // " at " is also a word in practice names: it is a game only when a side is the team.
     if (word === "at" && !teamLeft && !teamRight) continue;
-    // The visitor is on the left of an @ or "at", the host on the left of a vs.
-    const leftHome = vs;
-    if (teamRight) return { opponent: left, home: !leftHome };
+    // The visitor is on the left of an @ or "at"; a vs names no side.
+    const leftHome = vs ? null : false;
+    const teamHome = vs ? null : true;
+    if (teamRight) return { opponent: left, home: teamHome };
     // "A vs B at C": C is where, not part of the opponent's name.
     const where = vs ? /^(.+?) at (.+)$/i.exec(right) : null;
     if (where) {
@@ -433,6 +435,17 @@ export function opponentOf(
     return { opponent: right, home: leftHome };
   }
   return null;
+}
+
+/** Calendar text shown in messages: no links and no markup, so a stranger's calendar cannot put either in front of a team. */
+function plainText(value: string) {
+  return value
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<[^>]*>/g, "")
+    .replace(/(?:https?|ftp):\/\/\S*|www\.\S*/gi, "")
+    .replace(/[<>[\]`*_~|\\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export type IcalCtx = {
@@ -557,15 +570,16 @@ export function calendarBatch(
     }
     const found = opponentOf(event.summary, teamName);
     if (!found) continue;
-    const other = { name: found.opponent };
+    const other = { name: plainText(found.opponent) };
     games.push({
       gameRef: gameRefOf(event.uid),
       seasonRef: ctx.seasonRef,
       localDate: at.zdt.toPlainDate().toString(),
       localTime: `${String(at.zdt.hour).padStart(2, "0")}:${String(at.zdt.minute).padStart(2, "0")}`,
-      rink: event.location || found.rink || "",
-      home: found.home ? team : other,
-      away: found.home ? other : team,
+      rink: plainText(event.location || found.rink || ""),
+      home: found.home === false ? other : team,
+      away: found.home === false ? team : other,
+      ...(found.home === null ? { homeKnown: false as const } : {}),
       status: event.status === "CANCELLED" ? "cancelled" : "scheduled",
     });
   }

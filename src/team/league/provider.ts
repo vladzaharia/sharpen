@@ -100,6 +100,23 @@ export type FeedRequest = {
   bypassTtl?: boolean;
 };
 /** An image body is a binary string: one character per byte. */
+/** Why the last read of a calendar link failed: a small closed set, kept with the link and shown to its administrator. */
+export const LINK_FAILURES = [
+  "robots",
+  "large",
+  "type",
+  "unreachable",
+  "redirect",
+] as const;
+export type LinkFailure = (typeof LINK_FAILURES)[number];
+/** The failures a new read cannot cure: the link has to change. The rest may pass on their own. */
+export const LINK_FAILURE_FINAL: readonly LinkFailure[] = [
+  "robots",
+  "large",
+  "type",
+  "redirect",
+];
+
 export type FeedResponse = {
   key: string;
   status: number;
@@ -110,6 +127,8 @@ export type FeedResponse = {
   fromCache: boolean;
   /** Status 0, nothing sent. */
   refused?: "disallowed" | "scope" | "budget";
+  /** Status 0 from a link a person supplies: why it could not be read. */
+  reason?: LinkFailure;
 };
 
 export type LeagueSeasonRecord = { seasonRef: string; name?: string };
@@ -166,6 +185,8 @@ export type LeagueGameRecord = {
   score?: { home: number; away: number };
   decidedIn?: "REG" | "OT" | "SO";
   practice?: boolean;
+  /** False when the source does not say which side is home: the game is stored with no home or away. */
+  homeKnown?: false;
 };
 export type Side = "home" | "away";
 export type LeagueSheetRecord = {

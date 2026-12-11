@@ -131,6 +131,35 @@ export const LEAGUE_SOURCES: Readonly<Record<SourceId, SourceDescriptor>> = {
     playerPage: (playerRef, leagueTeamRef, seasonRef) =>
       `https://krakenhockeyleague.com/player/${encodeURIComponent(playerRef)}/home/?team=${encodeURIComponent(leagueTeamRef)}&season=${encodeURIComponent(seasonRef)}`,
   },
+  ical: {
+    id: "ical",
+    name: LEAGUE_SOURCE_NAMES.ical,
+    link: "calendar-url",
+    hosts: { perLink: true },
+    zone: DEFAULT_ZONE,
+    scopes: { schedule: ["schedule"], full: ["schedule"] },
+    politeness: {
+      minGapMs: 10_000,
+      perServerDay: 24,
+      sourceDay: 500,
+      perHostDay: 48,
+      minIntervalMs: 6 * 60 * 60 * 1000,
+    },
+    auth: { kind: "none" },
+    // A calendar has no results or sheets: the schedule only, once a day.
+    cadence: {
+      refresh: { every: "day", hour: 6 },
+      preGame: null,
+      postGame: null,
+    },
+    parserVersion: 1,
+    botLine:
+      "SharpenBot reads the calendar feed a team supplies, to keep its schedule current.",
+    terms: {
+      basis: "user-supplied",
+      note: "A calendar link a server admin supplies; robots.txt obeyed.",
+    },
+  },
 };
 
 /** The registered source with that stored id; undefined for anything else (`upload`, an unknown value). */

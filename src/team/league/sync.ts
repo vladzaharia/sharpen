@@ -45,6 +45,7 @@ import { retireLeagueJobs } from "./retire";
 import { planRulesFile } from "./rules-file";
 import { rekeySheet, takeDressed, takeLeagueSheet } from "./sheet";
 import { leagueSource } from "./source";
+import { DEFAULT_ZONE } from "./sources";
 import { normalizeName, sha256Hex } from "./util";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -156,7 +157,12 @@ function leagueInstant(
   }
 }
 
-function hashOf(record: LeagueGameRecord, season: string): string {
+/** What the league said of a game, and the zone it was read in: a changed zone is a changed game. */
+function hashOf(
+  record: LeagueGameRecord,
+  season: string,
+  zone: string,
+): string {
   const normalized = [
     record.gameRef,
     season,
@@ -172,6 +178,9 @@ function hashOf(record: LeagueGameRecord, season: string): string {
     record.score?.away ?? null,
     record.decidedIn ?? null,
     record.practice === true,
+    // Added only when set, so a game hashed before these existed keeps its hash.
+    ...(record.homeKnown === false ? ["home unknown"] : []),
+    ...(zone === DEFAULT_ZONE ? [] : [zone]),
   ];
   return sha256Hex(new TextEncoder().encode(JSON.stringify(normalized)));
 }
@@ -695,7 +704,7 @@ type Values = {
   opponent: string;
   opponent_ref: string | null;
   opponent_team_id: string | null;
-  home: number;
+  home: number | null;
   kind: string;
   status: string;
   goals_for: number | null;
@@ -739,7 +748,7 @@ function valuesFor(
     opponent: other.name.trim(),
     opponent_ref: otherRef,
     opponent_team_id: otherRef ? linkedTeam(run, season, otherRef) : null,
-    home: side === "home" ? 1 : 0,
+    home: record.homeKnown === false ? null : side === "home" ? 1 : 0,
     kind: record.practice
       ? "practice"
       : seasonRow(run, season)?.kind === "playoffs"
@@ -784,6 +793,22 @@ const heldValue = (run: Run, row: GameRow | Values, field: string) =>
         ? row.status
         : row.opponent;
 
+/** The side of a stored game's team in a record: the stored side, or for a game whose home was unknown, the side whose team ref is the team's. */
+function sideOfRow(
+  run: Run,
+  row: GameRow,
+  record: LeagueGameRecord,
+  season: string,
+): Side {
+  if (row.home !== null) return row.home === 0 ? "away" : "home";
+  for (const side of ["home", "away"] as const) {
+    const ref =
+      record[side].ref ?? teamRefByName(run, season, record[side].name);
+    if (ref && linkedTeam(run, season, ref) === row.team_id) return side;
+  }
+  return "home";
+}
+
 /** Writes one league record onto a stored game of one team (5.6 steps 2 to 8). */
 function applyToRow(
   run: Run,
@@ -792,7 +817,7 @@ function applyToRow(
   season: string,
   rolling: boolean,
 ) {
-  const hash = hashOf(record, season);
+  const hash = hashOf(record, season, run.zone);
   const edited = JSON.parse(row.edited) as string[];
   if (
     row.league_hash === hash &&
@@ -801,7 +826,7 @@ function applyToRow(
     row.result_source !== "ca"
   )
     return;
-  const side: Side = row.home === 0 ? "away" : "home";
+  const side: Side = sideOfRow(run, row, record, season);
   const league = valuesFor(run, record, side, season);
   if (!league) return;
   const set: Record<string, string | number | null> = {};
@@ -883,6 +908,7 @@ function applyToRow(
     set.ends_at = league.starts_at + (row.ends_at - row.starts_at);
     set.local_date = league.local_date;
     set.local_time = league.local_time;
+    set.time_zone = run.zone;
     set.time_issue = league.time_issue;
     set.previous_starts_at = row.starts_at;
     set.moved_at = run.now;
@@ -1024,7 +1050,7 @@ const leagueColumns = (
   result_source: league.goals_for === null ? null : "league",
   source: "league",
   edited: "[]",
-  league_hash: hashOf(record, season),
+  league_hash: hashOf(record, season, run.zone),
   missing_syncs: 0,
 });
 

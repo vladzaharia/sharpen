@@ -27,14 +27,17 @@ import {
   seasonOpen,
 } from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
+import { linkAad, linkHash, linkServers, openLink } from "./link-secret";
 import { offers, teamOffers } from "./offer";
 import { autoPlanned, stagedMissing } from "./plan";
-import type {
-  FeedRequest,
-  FeedResponse,
-  JobKind,
-  Scope,
-  SyncBatch,
+import {
+  type FeedRequest,
+  type FeedResponse,
+  type JobKind,
+  LINK_FAILURE_FINAL,
+  type LinkFailure,
+  type Scope,
+  type SyncBatch,
 } from "./provider";
 import { retired } from "./retire";
 import { rulesFileResponse } from "./rules-file";
@@ -210,8 +213,42 @@ const streakKey = (row: JobRow) => {
 const streakOf = (core: Core, row: JobRow) =>
   core.storage.kv.get<number>(streakKey(row)) ?? 0;
 
-/** Attempts +1 and `due_at = now + min(6 h, 5 min × 2^attempts)`; the fifth failure in a row is final until Sync Now. */
-function fail(core: Core, row: JobRow, error: string, now: number) {
+/** Keeps why the last read of a team's calendar link failed with the link, or forgets it (null); never the link itself. */
+export function setLinkFailure(
+  core: Core,
+  teamId: string | null,
+  provider: string,
+  failure: LinkFailure | null,
+) {
+  if (!teamId) return;
+  const sql = core.storage.sql;
+  const stored = sql
+    .exec<{ link_json: string | null }>(
+      "SELECT link_json FROM team_league_sources WHERE team_id = ? AND source = ? AND secret IS NOT NULL",
+      teamId,
+      provider,
+    )
+    .toArray()[0]?.link_json;
+  if (!stored) return;
+  const link = JSON.parse(stored) as { failure?: LinkFailure };
+  if ((link.failure ?? null) === failure) return;
+  const { failure: _old, ...rest } = link;
+  sql.exec(
+    "UPDATE team_league_sources SET link_json = ? WHERE team_id = ? AND source = ?",
+    JSON.stringify(failure ? { ...rest, failure } : rest),
+    teamId,
+    provider,
+  );
+}
+
+/** Attempts +1 and `due_at = now + min(6 h, 5 min × 2^attempts)`; the fifth failure in a row is final until Sync Now. A `reason` that no new read can cure is final at once. */
+function fail(
+  core: Core,
+  row: JobRow,
+  error: string,
+  now: number,
+  reason?: LinkFailure,
+) {
   if (row.kind === "division-stats") {
     // An invisible read: one retry a day later, then it is let go until next week. It never pages the team.
     const attempts = row.attempts + 1;
@@ -228,9 +265,15 @@ function fail(core: Core, row: JobRow, error: string, now: number) {
     log(core, row, gone ? "skipped" : "retry", { error, attempts }, now);
     return;
   }
-  const attempts = streakOf(core, row) + 1;
+  const attempts =
+    reason && LINK_FAILURE_FINAL.includes(reason)
+      ? FAILED_AFTER
+      : streakOf(core, row) + 1;
   core.storage.kv.put(streakKey(row), attempts);
   const failed = attempts >= FAILED_AFTER;
+  const provider = payloadOf(row).provider;
+  if (failed && leagueSource(provider)?.guard)
+    setLinkFailure(core, row.team_id, provider, reason ?? "unreachable");
   core.storage.sql.exec(
     "UPDATE league_jobs SET state = ?, attempts = ?, last_error = ?, request_key = NULL, due_at = ?, updated_at = ? WHERE id = ?",
     failed ? "failed" : "due",
@@ -262,23 +305,50 @@ const sourceJob = (row: JobRow): SourceJob => ({
 
 /** The one request a job sends, asked of the job's source. */
 async function requestFor(
+  core: Core,
   row: JobRow,
   scope: Scope,
   guildId: string,
 ): Promise<FeedRequest | null> {
-  const source = leagueSource(payloadOf(row).provider);
+  const provider = payloadOf(row).provider;
+  const source = leagueSource(provider);
   if (!source || row.kind === "upload") return null;
-  // No link stores a secret yet.
-  return source.request(sourceJob(row), {
-    scope,
-    guildId,
-    secret: async () => null,
-  });
+  // A server taken off the operator's allow list stops being read at once; its stored link stays sealed.
+  if (source.guard && !linkServers(core.env ?? {}).includes(guildId))
+    return null;
+  // The team's link, opened here and nowhere else; absent or unopenable (key changed): no request.
+  const secret = async () => {
+    if (!row.team_id) return null;
+    const stored = core.storage.sql
+      .exec<{ secret: ArrayBuffer | null; secret_iv: ArrayBuffer | null }>(
+        "SELECT secret, secret_iv FROM team_league_sources WHERE team_id = ? AND source = ?",
+        row.team_id,
+        provider,
+      )
+      .toArray()[0];
+    if (!stored?.secret || !stored.secret_iv) return null;
+    return openLink(
+      core.env?.LEAGUE_LINK_KEY,
+      { secret: stored.secret, iv: stored.secret_iv },
+      linkAad(row.team_id, provider),
+    );
+  };
+  const linkName = (url: string) =>
+    linkHash(core.env?.LEAGUE_LINK_KEY, guildId, url);
+  return source.request(sourceJob(row), { scope, guildId, secret, linkName });
+}
+
+function teamName(core: Core, teamId: string | null): string | undefined {
+  if (!teamId) return undefined;
+  return core.storage.sql
+    .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", teamId)
+    .toArray()[0]?.name;
 }
 
 /** What a source's parse reads besides the response: the job's link and its source's staged pages. */
 function parseCtx(core: Core, row: JobRow): ParseCtx {
   const payload = payloadOf(row);
+  const source = leagueSource(payload.provider);
   return {
     link: {
       teamId: row.team_id ?? "",
@@ -287,6 +357,7 @@ function parseCtx(core: Core, row: JobRow): ParseCtx {
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
       zone: teamZone(core.storage.sql, row.team_id, payload.provider),
+      ...(source?.guard ? { teamName: teamName(core, row.team_id) } : {}),
     },
     stage: {
       get<T>(gameRef: string) {
@@ -349,7 +420,27 @@ function parsed(
   row: JobRow,
   response: FeedResponse,
 ) {
-  return source.parse(sourceJob(row), response, parseCtx(core, row));
+  const ctx = parseCtx(core, row);
+  const result = source.parse(sourceJob(row), response, ctx);
+  // A link that was read is not failing now.
+  if (source.guard) setLinkFailure(core, row.team_id, ctx.link.provider, null);
+  // A link a person supplies names its own zone: it is adopted once, on the first read, and read again in that zone
+  // before anything is written. A later zone is never taken over a person's choice (design L10b zone rule).
+  const zone = result.link?.zone;
+  const key = `league-zone-first:${row.team_id}`;
+  if (!source.guard || !row.team_id || core.storage.kv.get(key)) return result;
+  core.storage.kv.put(key, 1);
+  if (!zone || zone === ctx.link.zone) return result;
+  core.storage.sql.exec(
+    "UPDATE team_league_sources SET zone = ? WHERE team_id = ? AND source = ?",
+    zone,
+    row.team_id,
+    ctx.link.provider,
+  );
+  return source.parse(sourceJob(row), response, {
+    ...ctx,
+    link: { ...ctx.link, zone },
+  });
 }
 
 /**
@@ -373,6 +464,11 @@ export function leagueJobResponse(
     )
     .toArray();
   for (const row of rows) {
+    if (response.reason && leagueSource(payloadOf(row).provider)?.guard) {
+      // A link a person supplies could not be read: the reason is kept with the link, and one that no new read can cure is final.
+      fail(core, row, `calendar ${response.reason}`, now, response.reason);
+      continue;
+    }
     if (response.refused || response.status === 0) {
       skip(core, row, response.refused ?? "not sent", now);
       continue;
@@ -829,7 +925,7 @@ async function dispatch(
   now: number,
 ) {
   const sql = core.storage.sql;
-  const request = await requestFor(row, scope, league.guildId);
+  const request = await requestFor(core, row, scope, league.guildId);
   if (streakOf(core, row) >= FAILED_AFTER) {
     // The page already failed five times in a row: a new job for it is not sent until Sync Now.
     core.storage.transactionSync(() => {
@@ -1380,8 +1476,8 @@ export function checkedToday(
   return (
     sql
       .exec(
-        "SELECT 1 FROM league_jobs WHERE id GLOB ? LIMIT 1",
-        `game-sheet:${gameId}:again-${leagueDay(nowMs).day}:*`,
+        "SELECT 1 FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1 LIMIT 1",
+        `game-sheet:${gameId}:again-${leagueDay(nowMs).day}:`,
       )
       .toArray().length > 0
   );
@@ -1548,6 +1644,11 @@ function uploadGameSheet(
     teamId,
   );
   if (!game) throw new InputError(CHOOSE_GAME, "gameId");
+  // A game whose home was never given has no side to read the sheet for: the uploader says which.
+  const side =
+    game.side ??
+    (payload.side === "home" || payload.side === "away" ? payload.side : null);
+  if (!side) throw new InputError("Choose home or away.", "side");
   const link = linkOf(core, teamId);
   if (!link && !game.manual)
     throw new InputError("Link this team to a league season first.");
@@ -1566,7 +1667,7 @@ function uploadGameSheet(
       seasonRef: link?.season_ref ?? "",
       leagueTeamRef: link?.league_team_ref ?? "",
       gameRef: game.gameRef,
-      side: game.side,
+      side,
     },
   );
   if (!batch.sheet)
@@ -1577,6 +1678,7 @@ function uploadGameSheet(
     teamId,
     batch.sheet,
     Math.floor(nowMs / 1000),
+    side,
   );
   return {
     ...result,

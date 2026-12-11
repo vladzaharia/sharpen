@@ -643,7 +643,10 @@ export const NO_LEAGUE_TO_LINK = "Choose a league first.";
 export const SYNC_STOPPED = "Sync stopped";
 
 /** One user-facing name per league source. */
-export const LEAGUE_SOURCE_NAMES = { khl: "Kraken Hockey League" } as const;
+export const LEAGUE_SOURCE_NAMES = {
+  khl: "Kraken Hockey League",
+  ical: "Calendar",
+} as const;
 /** A team's league choice on the settings and setup pages. */
 export const LEAGUE_NONE = "None";
 export const LEAGUE_PANEL = "Leagues";
@@ -657,6 +660,36 @@ export const LEAGUE_STOPPED = "Syncing stopped.";
 export const LEAGUE_SAVED = "League saved.";
 export const LEAGUE_CHOOSE = "Choose a league.";
 export const LEAGUE_FETCH_NEEDS_LEAGUE = "Choose a league for a team first.";
+/** A calendar link the server refused, one sentence each. */
+export const CAL_LINK_REFUSED = {
+  link: "That link cannot be used.",
+  scheme: "Use a link that starts with https.",
+  host: "That link cannot be used here.",
+  admin: "Only a server administrator can change this.",
+  unavailable: "Calendar links are not available here.",
+  full: "This server has the most calendar links it can.",
+  limit: "Too many link changes today. Try again tomorrow.",
+  team: "Team not found.",
+} as const;
+/** The alert for a team whose calendar link cannot be read and has to change. */
+export const CAL_UNREADABLE =
+  "Can't read this team's calendar. An administrator can replace the link.";
+/** Why a calendar link was not read, and what its administrator does about it. */
+export const CAL_LINK_FAILED = {
+  robots: "That site does not allow reading its calendar. Replace the link.",
+  large: "That calendar is too large. Replace the link.",
+  type: "That link is not a calendar. Replace it.",
+  redirect: "That link sends to a site that cannot be used. Replace it.",
+  unreachable:
+    "The calendar did not load. Replace the link if it keeps failing.",
+} as const;
+export const CAL_LINK = "Calendar link";
+export const CAL_CANCEL = "Cancel";
+export const CAL_REPLACE = "Replace";
+export const CAL_ZONE = "Time zone";
+export const CAL_LINK_SEEN = "Only administrators see the host";
+export const CAL_ZONE_SAVED = "Time zone saved.";
+export const CAL_ZONE_REFUSED = "Choose a time zone.";
 export const leagueEditLabel = (team: string) => `League for ${team}`;
 export const leagueStopTitle = (team: string) => `Stop syncing ${team}?`;
 export const LEAGUE_STOP_EFFECT =

@@ -49,6 +49,10 @@ export default defineConfig({
       SESSION_SECRET: bindings.secret(),
       // Discord user ids who may open /platform, comma separated. Empty or unset means nobody.
       PLATFORM_OPERATORS: bindings.secret(),
+      // Seals a team's calendar link at rest (32 or more random characters). Empty or short: no calendar link can be saved.
+      LEAGUE_LINK_KEY: bindings.secret(),
+      // Server ids a platform operator has allowed to use calendar links, comma separated. Empty or unset means none.
+      LEAGUE_URL_SERVERS: bindings.secret(),
       // The deployed commit, reported by /health. scripts/deploy.mjs sets SHARPEN_COMMIT; "dev" everywhere else.
       COMMIT: bindings.text<string>(process.env.SHARPEN_COMMIT || "dev"),
       LEAGUE_FETCH: bindings.text<string>("full"),

@@ -356,7 +356,7 @@ const zoneName = (id: string) => {
     .find((item) => item.type === "timeZoneName")?.value;
   return part ? `${city} · ${part}` : city;
 };
-const ZONES = [
+export const ZONES = [
   ...new Set([DEFAULT_TIMEZONE, "UTC", ...Intl.supportedValuesOf("timeZone")]),
 ]
   .map((id) => ({ id, name: zoneName(id) }))

@@ -26,6 +26,7 @@ import type {
   QueuedRequest,
 } from "../src/team/league/feed";
 import { leagueJobResponse, runLeagueJobs } from "../src/team/league/jobs";
+import { linkAad, linkHash, sealLink } from "../src/team/league/link-secret";
 import type {
   Capability,
   FeedRequest,
@@ -52,6 +53,7 @@ import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import bot from "../web/bot.html?raw";
 import { divisionFake } from "./division-fake";
+import calendarFixture from "./fixtures/ical/utc.ics?raw";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
 import ticker from "./fixtures/khl/ticker_api.sample.json?raw";
 import { namespace, nextId } from "./helpers";
@@ -110,7 +112,23 @@ const FIXTURES: Record<SourceId, Fixture> = {
     schedule: { body: schedule, games: 4 },
     results: { body: ticker, games: 5 },
   },
+  ical: {
+    links: [],
+    notLinks: [],
+    link: { leagueRef: "cal-fixture", seasonRef: "cal", leagueTeamRef: "team" },
+    schedule: { body: calendarFixture, games: 2 },
+  },
 };
+
+/** A link a person supplies is read from the team's sealed secret; a fixed-host source has none. */
+const secretOf =
+  (id: string, n = 0) =>
+  async () =>
+    id === "ical" ? `https://calendar.example.test/team-${n}.ics` : null;
+
+/** The name a per-link source keys a link by: a keyed hash, so it is the same for the same server and link only. */
+const linkNameOf = (guild: string) => (url: string) =>
+  linkHash(env.LEAGUE_LINK_KEY, guild, url);
 
 const NOW = Date.UTC(2030, 0, 1, 20);
 const s = (ms: number) => Math.floor(ms / 1000);
@@ -164,7 +182,8 @@ async function answerOf(id: string, job: SourceJob, body: string) {
   const request = await runtime(id).request(job, {
     scope: "full",
     guildId: "100000000000000001",
-    secret: async () => null,
+    secret: secretOf(id),
+    linkName: linkNameOf("100000000000000001"),
   });
   return response(request?.key ?? "", 200, body);
 }
@@ -228,7 +247,8 @@ async function divisionReadContract(source: LeagueSource, link: SourceLink) {
   const request = await source.request(job, {
     scope: "full",
     guildId: "g",
-    secret: async () => null,
+    secret: secretOf(source.id),
+    linkName: linkNameOf("g"),
   });
   expect(request?.page).toBe("division");
   expect(request?.ttlMs).toBeGreaterThanOrEqual(7 * 24 * 3600 * 1000);
@@ -447,7 +467,8 @@ describe.each(sources)("league source contract: %s", (id) => {
       const request = await source.request(job, {
         scope: "full",
         guildId: "100000000000000001",
-        secret: async () => null,
+        secret: secretOf(id),
+        linkName: linkNameOf("100000000000000001"),
       });
       expect(request).not.toBeNull();
       const sent = request as FeedRequest;
@@ -598,9 +619,18 @@ async function inServer(
         : never;
     const core: Core = {
       storage: state.storage,
-      league: { guildId: "g", fetch, feed },
+      env: env as unknown as NonNullable<Core["env"]>,
+      league: { guildId: "100000000000000001", fetch, feed },
     };
     const link = fixture(id).link;
+    // A link a person supplies is stored sealed, bound to its team.
+    const sealed = (await secretOf(id)())
+      ? await sealLink(
+          env.LEAGUE_LINK_KEY,
+          (await secretOf(id)()) as string,
+          linkAad(team, id),
+        )
+      : null;
     await run({
       core,
       sql,
@@ -617,9 +647,11 @@ async function inServer(
           s(NOW),
         );
         sql.exec(
-          "INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, ?, 'm', 0) ON CONFLICT(team_id) DO UPDATE SET source = excluded.source",
+          "INSERT INTO team_league_sources (team_id, source, set_by, set_at, secret, secret_iv) VALUES (?, ?, 'm', 0, ?, ?) ON CONFLICT(team_id) DO UPDATE SET source = excluded.source, secret = excluded.secret, secret_iv = excluded.secret_iv",
           team,
           id,
+          sealed?.secret ?? null,
+          sealed?.iv ?? null,
         );
       },
       row: (jobId) =>
@@ -764,6 +796,13 @@ beforeEach(() => {
   site.robots = "User-agent: *\nAllow: /\n";
   outbound.mockImplementation(async (input) => {
     const url = String(input instanceof Request ? input.url : input);
+    // A link a person supplies is looked up over DNS-over-HTTPS first: a public address, never a page.
+    if (new URL(url).hostname === "cloudflare-dns.com")
+      return Response.json(
+        new URL(url).searchParams.get("type") === "A"
+          ? { Status: 0, Answer: [{ type: 1, data: "93.184.216.34" }] }
+          : { Status: 0 },
+      );
     site.calls.push({ url, at: Date.now() });
     return new URL(url).pathname === "/robots.txt"
       ? new Response(site.robots)
@@ -779,8 +818,17 @@ const setEnv = (id: string, values: Partial<Env>) =>
     const target = instance as unknown as { env: Env };
     target.env = { ...target.env, ...values };
   });
+/** The servers a per-link source may serve: it fetches only for a server a platform operator allowed. */
+const allowed: string[] = [];
+const allow = async () => {
+  for (const [id] of sources)
+    if (!("fixed" in LEAGUE_SOURCES[id].hosts))
+      await setEnv(id, { LEAGUE_URL_SERVERS: allowed.join(" ") });
+};
 async function server(): Promise<string> {
   const guild = nextId();
+  allowed.push(guild);
+  await allow();
   await runInDurableObject(env.WORKSHOPS.getByName(guild), (_i, state) =>
     state.storage.kv.put("guild", guild),
   );
@@ -814,7 +862,8 @@ async function requestOf(
   const request = await source.request(job, {
     scope: "full",
     guildId: guild,
-    secret: async () => null,
+    secret: secretOf(id, n),
+    linkName: linkNameOf(guild),
   });
   return { ...(request as FeedRequest), cls };
 }
@@ -911,7 +960,10 @@ describe.each(sources)("league source feed rules: %s", (id) => {
 
   it("stops at its budget: the request over it is refused and not fetched", async () => {
     expectLogs("league_budget");
-    await setEnv(id, { LEAGUE_DAILY_BUDGET: "2" });
+    // A link's own robots.txt is read for the server that asked, so it is part of that server's budget.
+    await setEnv(id, {
+      LEAGUE_DAILY_BUDGET: "fixed" in descriptor.hosts ? "2" : "3",
+    });
     const guild = await server();
     for (const n of [1, 2, 3])
       await feedOf(id).request(
@@ -959,6 +1011,7 @@ describe.each(sources)("league source feed rules: %s", (id) => {
     await feedOf(id).request(guild, "job-1", await requestOf(id, guild, 1));
     await feedOf(id).request(guild, "job-2", await requestOf(id, guild, 2));
     await evictDurableObject(feedOf(id));
+    await allow();
     await drain(id);
     expect(pages()).toHaveLength(2);
     expect(answers(guild)).toHaveLength(2);

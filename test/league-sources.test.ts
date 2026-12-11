@@ -21,7 +21,7 @@ import { serverSubject } from "../src/team/players-card";
 
 describe("league source registry", () => {
   it("holds the Kraken Hockey League with today's values", () => {
-    expect(Object.keys(LEAGUE_SOURCES)).toEqual(["khl"]);
+    expect(Object.keys(LEAGUE_SOURCES)).toEqual(["khl", "ical"]);
     const khl = sourceOf("khl");
     expect(khl?.id).toBe("khl");
     expect(khl?.name).toBe("Kraken Hockey League");

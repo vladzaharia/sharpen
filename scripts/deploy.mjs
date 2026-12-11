@@ -47,6 +47,12 @@ if (missing.length) {
   const sendOperators =
     operators !== undefined ||
     !existing.some((secret) => secret.name === "PLATFORM_OPERATORS");
+  // The same for the calendar link key and the servers allowed calendar links: created empty (none) the first time.
+  const optional = ["LEAGUE_LINK_KEY", "LEAGUE_URL_SERVERS"].filter(
+    (name) =>
+      process.env[name] !== undefined ||
+      !existing.some((secret) => secret.name === name),
+  );
   const temporary = await fs.mkdtemp(
     path.join(os.tmpdir(), "sharpen-secrets-"),
   );
@@ -57,6 +63,9 @@ if (missing.length) {
       JSON.stringify({
         ...Object.fromEntries(names.map((name) => [name, process.env[name]])),
         ...(sendOperators ? { PLATFORM_OPERATORS: operators ?? "" } : {}),
+        ...Object.fromEntries(
+          optional.map((name) => [name, process.env[name] ?? ""]),
+        ),
       }),
       { mode: 0o600 },
     );

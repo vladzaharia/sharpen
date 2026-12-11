@@ -1,6 +1,13 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  CAL_CANCEL,
+  CAL_LINK,
+  CAL_LINK_FAILED,
+  CAL_LINK_SEEN,
+  CAL_REPLACE,
+  CAL_ZONE,
+  CAL_ZONE_SAVED,
   LEAGUE_EDIT,
   LEAGUE_FIELD,
   LEAGUE_NO_TEAMS,
@@ -16,6 +23,7 @@ import {
   leagueStopTitle,
 } from "../../src/copy";
 import type { LeagueSourceView } from "../../src/team/league/source-view";
+import { DEFAULT_TIMEZONE } from "../../src/zones";
 import { get, workspaceKey } from "../client";
 import {
   Button,
@@ -25,12 +33,14 @@ import {
   Field,
   Form,
   Modal,
+  Options,
   Pending,
   SelectField,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
+import { ZONES } from "./fields";
 import { RinkScheduleRead } from "./rink-schedule";
 
 export type LeagueSources = LeagueSourceView & { csrf: string };
@@ -47,7 +57,9 @@ type Team = LeagueSourceView["teams"][number];
 
 /** The reader's words for what a team stores: the league's name, or None. */
 const sourceName = (data: LeagueSourceView, id: string) =>
-  data.sources.find((source) => source.id === id)?.name ?? LEAGUE_NONE;
+  [...data.sources, ...(data.linkSource ? [data.linkSource] : [])].find(
+    (source) => source.id === id,
+  )?.name ?? LEAGUE_NONE;
 
 /** One team's league: the choice, its link, and stopping. */
 function TeamLeague({
@@ -61,10 +73,23 @@ function TeamLeague({
 }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "league-source");
+  const linkWrite = useWrite(guild, data.csrf, "league-link");
+  const zoneWrite = useWrite(guild, data.csrf, "league-link");
   const [source, setSource] = useState(team.source);
   const [stopping, setStopping] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const linking = source !== "none";
   const changed = source !== team.source;
+  // The calendar is offered to an administrator on a server that may use it, and to a team that already has it.
+  const calendar = data.linkSource;
+  const mayLink = !!data.links;
+  const onCalendar = !!calendar && source === calendar.id;
+  const held = data.links?.find((link) => link.teamId === team.id);
+  const [chosenZone, setZone] = useState(held?.zone ?? "");
+  // The zone the calendar is read in: the saved one, else the one that will apply.
+  const zone = chosenZone || held?.zone || DEFAULT_TIMEZONE;
+  const editing = onCalendar && mayLink && (!held || replacing);
+  const busy = write.isPending || linkWrite.isPending || zoneWrite.isPending;
   const save = (url: string) =>
     write.mutate(
       { teamId: team.id, source, ...(url ? { url } : {}) },
@@ -81,13 +106,13 @@ function TeamLeague({
       <Modal
         title={team.name}
         onClose={onClose}
-        busy={write.isPending}
+        busy={busy}
         footer={
           <Button
             type="submit"
             form="league-form"
             variant="primary"
-            disabled={write.isPending}
+            disabled={busy}
           >
             {LEAGUE_SAVE}
           </Button>
@@ -106,6 +131,19 @@ function TeamLeague({
             const url = String(
               new FormData(event.currentTarget).get("url") ?? "",
             ).trim();
+            if (onCalendar) {
+              if (!editing) return onClose();
+              linkWrite.mutate(
+                { teamId: team.id, url },
+                {
+                  onSuccess: () => {
+                    onClose();
+                    toast(LEAGUE_SAVED);
+                  },
+                },
+              );
+              return;
+            }
             if (!changed && !url) return onClose();
             save(url);
           }}
@@ -116,6 +154,8 @@ function TeamLeague({
               value={source}
               onValueChange={(next) => {
                 write.reset();
+                linkWrite.reset();
+                setReplacing(false);
                 setSource(next);
               }}
               options={[
@@ -124,16 +164,107 @@ function TeamLeague({
                   value: item.id,
                   label: item.name,
                 })),
+                ...(calendar && (mayLink || team.source === calendar.id)
+                  ? [{ value: calendar.id, label: calendar.name }]
+                  : []),
               ]}
-              disabled={write.isPending}
+              disabled={busy}
             />
-            <p className="setup-note">
-              {source === "none"
-                ? LEAGUE_RECEIVES.none
-                : LEAGUE_RECEIVES.synced}
-            </p>
+            {!onCalendar && (
+              <p className="setup-note">
+                {source === "none"
+                  ? LEAGUE_RECEIVES.none
+                  : LEAGUE_RECEIVES.synced}
+              </p>
+            )}
           </div>
-          {linking && (
+          {onCalendar && mayLink && (
+            <>
+              <div className="inline-form">
+                <Field
+                  label={CAL_LINK}
+                  error={
+                    linkWrite.error instanceof Error
+                      ? linkWrite.error.message
+                      : null
+                  }
+                >
+                  {editing ? (
+                    <input
+                      key="edit"
+                      name="url"
+                      type="url"
+                      inputMode="url"
+                      autoComplete="off"
+                      required
+                      disabled={busy}
+                    />
+                  ) : (
+                    <input key="held" readOnly value={held?.host ?? ""} />
+                  )}
+                </Field>
+                {held && editing ? (
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      linkWrite.reset();
+                      setReplacing(false);
+                    }}
+                  >
+                    {CAL_CANCEL}
+                  </Button>
+                ) : (
+                  <Button
+                    disabled={!held || busy}
+                    onClick={() => setReplacing(true)}
+                  >
+                    {CAL_REPLACE}
+                  </Button>
+                )}
+              </div>
+              {held?.failure && !editing ? (
+                <Failure error={new Error(CAL_LINK_FAILED[held.failure])} />
+              ) : (
+                <p
+                  className="setup-note"
+                  aria-hidden={!held}
+                  style={held ? undefined : { visibility: "hidden" }}
+                >
+                  {CAL_LINK_SEEN}
+                </p>
+              )}
+              <Field
+                label={CAL_ZONE}
+                error={
+                  zoneWrite.error instanceof Error
+                    ? zoneWrite.error.message
+                    : null
+                }
+              >
+                <Options
+                  value={zone}
+                  options={
+                    ZONES.some((item) => item.id === zone)
+                      ? ZONES
+                      : [{ id: zone, name: zone }, ...ZONES]
+                  }
+                  disabled={!held || busy}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setZone(next);
+                    zoneWrite.mutate(
+                      { teamId: team.id, zone: next },
+                      {
+                        onSuccess: () => toast(CAL_ZONE_SAVED),
+                        onError: () => setZone(held?.zone ?? ""),
+                      },
+                    );
+                  }}
+                />
+              </Field>
+            </>
+          )}
+          {linking && !onCalendar && (
             <Field
               label={LEAGUE_TEAM_LINK}
               error={

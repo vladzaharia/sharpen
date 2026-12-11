@@ -1,5 +1,6 @@
 import type { Core } from "../../core/module";
 import { fetchChoiceOpen, teamSource } from "./active";
+import type { LinkFailure } from "./provider";
 import { LEAGUE_SOURCES, sourceOff } from "./sources";
 
 /**
@@ -18,11 +19,25 @@ export type LeagueSourceTeam = {
 export type LeagueSourceView = {
   sources: LeagueSourceChoice[];
   teams: LeagueSourceTeam[];
+  /** The source that reads a link a person supplies, when this reader may choose it or a team already uses it. */
+  linkSource: LeagueSourceChoice | null;
+  /** Each team's calendar link host, zone and why its last read failed; present only for a server administrator on a server that uses links. */
+  links:
+    | {
+        teamId: string;
+        host: string;
+        zone: string;
+        failure: LinkFailure | null;
+      }[]
+    | null;
   /** Some team uses a source that can be read in two scopes: only then does the Fetch row choose anything. */
   scoped: boolean;
 };
 
-export function leagueSourceView(core: Pick<Core, "storage" | "env">) {
+export function leagueSourceView(
+  core: Pick<Core, "storage" | "env">,
+  links: LeagueSourceView["links"] = null,
+) {
   const sql = core.storage.sql;
   const env = core.env ?? {};
   // A source that reads a link a person supplies is for server administrators and has no place here.
@@ -43,8 +58,17 @@ export function leagueSourceView(core: Pick<Core, "storage" | "env">) {
       source: teamSource(sql, team.id) ?? "none",
     }));
   const scoped = fetchChoiceOpen(core);
+  const perLink = Object.values(LEAGUE_SOURCES).find(
+    (source) => "perLink" in source.hosts && !sourceOff(env, source.id),
+  );
+  const linkSource =
+    perLink && (links || teams.some((team) => team.source === perLink.id))
+      ? { id: perLink.id, name: perLink.name }
+      : null;
   return {
     sources: offered.map((source) => ({ id: source.id, name: source.name })),
+    linkSource,
+    links,
     teams,
     scoped,
   } satisfies LeagueSourceView;

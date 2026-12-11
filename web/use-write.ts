@@ -26,6 +26,7 @@ export function useWrite(
     | "settings"
     | "setup"
     | "league-source"
+    | "league-link"
     | "rink" = false,
 ) {
   const path =
@@ -35,13 +36,15 @@ export function useWrite(
         ? "/api/setup"
         : target === "league-source"
           ? "/api/team/league-source"
-          : target === "rink"
-            ? "/api/team/rink"
-            : target === "team"
-              ? "/api/team/action"
-              : target
-                ? "/api/profile-action"
-                : "/api/action";
+          : target === "league-link"
+            ? "/api/team/league-link"
+            : target === "rink"
+              ? "/api/team/rink"
+              : target === "team"
+                ? "/api/team/action"
+                : target
+                  ? "/api/profile-action"
+                  : "/api/action";
   const queryClient = useQueryClient();
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const mutation = useMutation({

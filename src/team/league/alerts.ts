@@ -1,4 +1,5 @@
 import {
+  CAL_UNREADABLE,
   GAME_DAY,
   LEAGUE_UNREADABLE,
   SYNC_NOW,
@@ -15,6 +16,7 @@ import { quietAdjust } from "../timing";
 import { activeLinks } from "./active";
 import type { FeedStatus } from "./feed";
 import { dashboardLink, leagueFeatures } from "./offer";
+import { LINK_FAILURE_FINAL, type LinkFailure } from "./provider";
 import { sourceOf } from "./sources";
 
 const KIND = "league-alert";
@@ -204,6 +206,19 @@ function stillFailed(core: Core, teamId: string): boolean {
   );
 }
 
+/** Why a team's calendar link cannot be read, when only a new link cures it; null otherwise. */
+function calendarFailure(core: Core, teamId: string): LinkFailure | null {
+  const stored = core.storage.sql
+    .exec<{ link_json: string | null }>(
+      "SELECT link_json FROM team_league_sources WHERE team_id = ? AND secret IS NOT NULL",
+      teamId,
+    )
+    .toArray()[0]?.link_json;
+  if (!stored) return null;
+  const failure = (JSON.parse(stored) as { failure?: LinkFailure }).failure;
+  return failure && LINK_FAILURE_FINAL.includes(failure) ? failure : null;
+}
+
 function failedMessage(core: Core, teamId: string): Message | null {
   const sql = core.storage.sql;
   const team = sql
@@ -226,6 +241,15 @@ function failedMessage(core: Core, teamId: string): Message | null {
     )
     .one().at;
   const still = stillFailed(core, teamId);
+  // A calendar that has to be replaced: Captains cannot cure it, so the control leads to the dashboard.
+  if (still && calendarFailure(core, teamId))
+    return richMessage(
+      `${textEmoji("sync_failed")} ${team.name} sync failed`,
+      [CAL_UNREADABLE],
+      [{ type: 1, components: [dashboard(core, teamId)] }],
+      [],
+      RED,
+    );
   const title = still
     ? `${textEmoji("sync_failed")} ${team.name} sync failed`
     : team.name;

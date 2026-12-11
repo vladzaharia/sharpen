@@ -232,6 +232,7 @@ export async function profileRoute(
     "/api/team/discipline",
     "/api/team/league",
     "/api/team/league-source",
+    "/api/team/league-link",
     "/api/team/rink",
     "/api/team/season",
     "/api/team/players",
@@ -836,6 +837,14 @@ export async function profileRoute(
     if (wanted && "perLink" in wanted.hosts)
       throw new InputError(LEAGUE_CHOOSE);
     const outcome = await workshop.teamLeagueSourceSet(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error);
+    return Response.json(outcome.result);
+  }
+  if (url.pathname === "/api/team/league-link") {
+    const outcome =
+      payload.zone === undefined
+        ? await workshop.teamLeagueLinkSet(auth.actor, payload)
+        : await workshop.teamLeagueZoneSet(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error);
     return Response.json(outcome.result);
   }

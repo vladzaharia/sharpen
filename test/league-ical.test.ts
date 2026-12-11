@@ -50,7 +50,8 @@ describe("calendar parser: time forms", () => {
       status: "scheduled",
       seasonRef: "cal",
     });
-    expect(first).not.toHaveProperty("homeKnown");
+    // A vs names no side.
+    expect(first).toMatchObject({ homeKnown: false });
     expect(second).toMatchObject({
       localDate: "2030-01-21",
       localTime: "20:00",
@@ -161,7 +162,7 @@ describe("calendar parser: events", () => {
     for (const form of ["vs", "vs.", "v", "VS"])
       expect(opponentOf(`Pelicans ${form} Otters`, team)).toEqual({
         opponent: "Otters",
-        home: true,
+        home: null,
       });
     expect(opponentOf("Pelicans @ Otters", team)).toEqual({
       opponent: "Otters",
@@ -174,7 +175,7 @@ describe("calendar parser: events", () => {
     });
     expect(opponentOf("Hawks vs Pelicans", team)).toEqual({
       opponent: "Hawks",
-      home: false,
+      home: null,
     });
     // " at " is a game only when a side is the team, case and spaces ignored.
     expect(opponentOf("pelicans  AT Otters", team)).toEqual({
@@ -245,7 +246,7 @@ describe("calendar parser: events", () => {
   it("reads the opponent before a trailing at, and the rink from it only when there is no location", () => {
     expect(
       opponentOf("Pelicans vs Otters at Main Rink", "Pelicans"),
-    ).toMatchObject({ opponent: "Otters", home: true, rink: "Main Rink" });
+    ).toMatchObject({ opponent: "Otters", home: null, rink: "Main Rink" });
     const text = (loc: string) =>
       wrap(
         `BEGIN:VEVENT\nUID:r@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Otters at Main Rink\n${loc}END:VEVENT\n`,
@@ -276,12 +277,23 @@ describe("calendar parser: events", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps links and markup out of an opponent and a rink", () => {
+    const text = wrap(
+      "BEGIN:VEVENT\nUID:m@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs [Free pucks](https://evil.example.test/x) **Otters** @everyone\nLOCATION:Rink <b>1</b> www.evil.example.test\nEND:VEVENT\n",
+    );
+    const [game] = gamesOf(text);
+    expect(game?.away.name).toBe("Free pucks Otters @everyone");
+    expect(game?.rink).toBe("Rink 1");
+    for (const value of [game?.away.name, game?.rink])
+      expect(value).not.toMatch(/https?:|www\.|[<>*\\[\]`]/);
+  });
+
   it("strips control characters and reads CR-only line endings", () => {
     const text = wrap(
       "BEGIN:VEVENT\nUID:c@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Ot\u0007ters\u001b[31m\nLOCATION:\u0000\u0085Rink\u007f 1\nEND:VEVENT\n",
     );
     const [game] = gamesOf(text);
-    expect(game?.away.name).toBe("Otters[31m");
+    expect(game?.away.name).toBe("Otters31m");
     expect(game?.rink).toBe("Rink 1");
     expect(gamesOf(text.replaceAll("\n", "\r"))).toEqual(gamesOf(text));
     expect(gamesOf(text.replaceAll("\n", "\r"))).toHaveLength(1);
@@ -451,11 +463,11 @@ describe("calendar source", () => {
     leagueTeamRef: "team",
   };
 
-  it("is not registered or selectable", () => {
-    expect(LEAGUE_SOURCE_IDS).not.toContain("ical");
-    expect(sourceOf("ical")).toBeUndefined();
-    expect(leagueSource("ical")).toBeUndefined();
-    expect(Object.keys(SOURCE_RUNTIMES)).not.toContain("ical");
+  it("is registered, with its runtime", () => {
+    expect(LEAGUE_SOURCE_IDS).toContain("ical");
+    expect(sourceOf("ical")?.hosts).toEqual({ perLink: true });
+    expect(leagueSource("ical")).toBe(icalSource);
+    expect(SOURCE_RUNTIMES.ical).toBe(icalSource);
   });
 
   it("plans one schedule job, and none at scope off", () => {
@@ -464,7 +476,7 @@ describe("calendar source", () => {
     expect(icalSource.jobsFor(need, { scope: "schedule" })).toMatchObject([
       { kind: "schedule-check", key: "t:cal" },
     ]);
-    expect(icalSource.scopes.full).toBeUndefined();
+    expect(icalSource.scopes.full).toEqual(["schedule"]);
   });
 
   it("requests the link's URL from the secret, keyed without it", async () => {
@@ -473,15 +485,25 @@ describe("calendar source", () => {
       scope: "schedule",
       guildId: "g1",
       secret: async () => url,
+      linkName: async () => "a".repeat(64),
     });
     expect(request).toMatchObject({ url, page: "schedule", accept: "text" });
-    expect(request?.key).toMatch(/^ical:g1:[0-9a-f]{64}$/);
+    expect(request?.key).toBe(`ical:g1:${"a".repeat(64)}`);
     expect(request?.key).not.toContain("private-token");
     expect(
       await icalSource.request(job, {
         scope: "schedule",
         guildId: "g1",
         secret: async () => null,
+        linkName: async () => "a".repeat(64),
+      }),
+    ).toBeNull();
+    // Without a keyed name there is no key: the link is never named by its own hash.
+    expect(
+      await icalSource.request(job, {
+        scope: "schedule",
+        guildId: "g1",
+        secret: async () => url,
       }),
     ).toBeNull();
   });

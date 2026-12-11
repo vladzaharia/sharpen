@@ -71,8 +71,8 @@ const FAKES = {
     { perLink: true },
     {
       minGapMs: 4 * SECOND,
-      perServerDay: 4,
-      sourceDay: 12,
+      perServerDay: 40,
+      sourceDay: 120,
       perHostDay: 4,
       minIntervalMs: 6 * HOUR,
     },
@@ -177,8 +177,24 @@ const linkRequest = (
     ...extra,
   };
 };
+/** A per-link source reads for the servers an operator allowed, and no others. */
+const allowed: string[] = [];
+const setEnv = (
+  stub: DurableObjectStub<LeagueFeed>,
+  values: Record<string, string>,
+) =>
+  runInDurableObject(stub, (instance) => {
+    const target = instance as unknown as { env: Record<string, unknown> };
+    target.env = { ...target.env, ...values };
+  });
+const allowServers = async () => {
+  for (const stub of [linka(), linkb()])
+    await setEnv(stub, { LEAGUE_URL_SERVERS: allowed.join(" ") });
+};
 async function server(): Promise<string> {
   const id = nextId();
+  allowed.push(id);
+  await allowServers();
   await runInDurableObject(env.WORKSHOPS.getByName(id), (_instance, state) =>
     state.storage.kv.put("guild", id),
   );
@@ -244,19 +260,68 @@ describe("limits come from the descriptor", () => {
     expect(pages()).toHaveLength(6);
   });
 
-  it("stops a host at the source's per-host day while another host goes on", async () => {
+  it("stops a host at the source's per-host day for the server asking, while another host goes on", async () => {
     expectLogs("league_budget");
-    const guilds = await Promise.all([server(), server(), server(), server()]);
-    for (const guild of guilds)
-      await linka().request(guild, "j", linkRequest(guild, "a.test"));
-    const other = await server();
-    await linka().request(other, "j", linkRequest(other, "b.test"));
+    const guild = await server();
+    for (let n = 1; n <= 4; n++)
+      await linka().request(
+        guild,
+        `j${n}`,
+        linkRequest(guild, "a.test", `/${n}.ics`),
+      );
+    await linka().request(guild, "b", linkRequest(guild, "b.test"));
     const end = midnight();
     await drain(linka(), end - 1);
+    // The host's robots.txt read counts toward its day: it and three pages.
     expect(pages().filter((c) => c.url.includes("a.test"))).toHaveLength(3);
     expect(pages().filter((c) => c.url.includes("b.test"))).toHaveLength(1);
     await drain(linka(), end + HOUR);
     expect(pages().filter((c) => c.url.includes("a.test"))).toHaveLength(4);
+  });
+
+  it("counts a host's day for each server on its own, under one day for the host across all of them", async () => {
+    expectLogs("league_budget");
+    const guilds = await Promise.all([server(), server(), server()]);
+    for (const guild of guilds)
+      for (let n = 1; n <= 3; n++)
+        await linka().request(
+          guild,
+          `j${n}`,
+          linkRequest(guild, "a.test", `/${n}.ics`),
+        );
+    const end = midnight();
+    await drain(linka(), end - 1);
+    // Nine links on a host with a day of four: its robots.txt and three pages, whoever asked.
+    expect(site.calls.filter((c) => c.url.includes("a.test"))).toHaveLength(4);
+    // The rest wait for the next day, and are read then.
+    await drain(linka(), end + 6 * HOUR);
+    const total = site.calls.filter((c) => c.url.includes("a.test")).length;
+    expect(total).toBeGreaterThan(4);
+    expect(total).toBeLessThanOrEqual(8);
+  });
+
+  it("reads a host for several servers when none has spent its share", async () => {
+    const guilds = await Promise.all([server(), server()]);
+    for (const guild of guilds)
+      await linka().request(guild, "j", linkRequest(guild, "a.test"));
+    await drain(linka(), midnight() - 1);
+    expect(pages().filter((c) => c.url.includes("a.test"))).toHaveLength(2);
+  });
+
+  it("never reads a link without a server to charge", async () => {
+    const read = await runInDurableObject(linka(), async (instance) => {
+      const feed = instance as unknown as {
+        get: (...args: unknown[]) => Promise<unknown>;
+      };
+      return feed
+        .get("https://a.test/cal.ics", "text", 1000, undefined, undefined)
+        .then(
+          () => "read",
+          (error: Error) => error.message,
+        );
+    });
+    expect(read).toMatch(/server that pays/);
+    expect(site.calls).toHaveLength(0);
   });
 
   it("serves a link from its copy inside the minimum interval, even for Sync now", async () => {
@@ -657,8 +722,10 @@ describe("duplicate delivery and restarts", () => {
       );
     await runDurableObjectAlarm(linka());
     await evictDurableObject(linka());
+    await allowServers();
     await runDurableObjectAlarm(linka());
     await evictDurableObject(linka());
+    await allowServers();
     await drain(linka());
     expect(pages().map((call) => call.url)).toEqual([
       "https://a.test/1.ics",
