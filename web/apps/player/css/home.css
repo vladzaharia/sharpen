@@ -4,6 +4,25 @@
     gap: 1rem;
     align-items: start;
   }
+  .player-home__empty > .empty {
+    display: grid;
+    justify-content: start;
+    justify-items: start;
+    gap: var(--space-sm);
+  }
+  .player-home__empty h3 {
+    font: 800 var(--text-display) / 1.08 var(--font-display);
+    text-wrap: balance;
+  }
+  .player-home__empty p {
+    overflow-wrap: anywhere;
+  }
+  .player-home__empty p:empty {
+    display: none;
+  }
+  .player-home__empty .actions {
+    margin-block-start: var(--space-sm);
+  }
   .player-home__hero {
     display: grid;
     gap: 1rem;

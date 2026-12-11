@@ -1174,7 +1174,7 @@ export async function mockPlayer(page, origin, initial = {}) {
             stream: [],
             lastGame: null,
             sharpening: [],
-            teams,
+            teams: state.homeTeams ?? teams,
             timeZone: zone,
             now: state.now,
           },
