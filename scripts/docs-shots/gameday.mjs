@@ -190,6 +190,7 @@ export async function run(kinds) {
           },
         }),
       );
+    shared.serveDuties = serveDuties;
     const wait = (t) => t.page.waitForTimeout(1200);
 
     // Home, with Duties

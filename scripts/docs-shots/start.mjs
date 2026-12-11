@@ -133,11 +133,10 @@ export async function run(kinds) {
       const { context, page } = await fresh();
       await page.goto(`${origin}/signin`, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(2000);
-      await capture(
-        page,
-        `start-sign-in-${kind}`,
-        kind === "desktop" ? { selector: ".entry-card", pad: 48 } : {},
-      );
+      await capture(page, `start-sign-in-${kind}`, {
+        selector: ".entry-card",
+        pad: kind === "desktop" ? 48 : 24,
+      });
       await context.close();
     }
     // Launcher
@@ -280,6 +279,22 @@ export async function run(kinds) {
         },
       }),
     );
+    await page.route(`${origin}/api/team/rink**`, (r) =>
+      r.fulfill({
+        json: {
+          teamId: "5c4533ae-612f-4a56-9e89-249a55dac16d",
+          companies: ["rinkco"],
+          names: { rinkco: "Lakeside Ice Arena" },
+          links: [],
+          candidates: [],
+          matched: [],
+          unmatched: [],
+          ties: [],
+          csrf: "fixture-csrf",
+          guildId,
+        },
+      }),
+    );
     await page.route(`${origin}/api/action**`, (route) =>
       route.fulfill({ json: { saved: true } }),
     );
@@ -315,12 +330,12 @@ export async function run(kinds) {
       await heading(name);
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(800);
-      if (slug === "teams")
-        await page.evaluate(() => {
-          for (const el of document.querySelectorAll("body *"))
-            if (getComputedStyle(el).position === "fixed" && el.matches("nav"))
-              el.style.display = "none";
-        });
+      // The fixed bottom bar would pad a phone shot out to the full screen.
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll("body *"))
+          if (getComputedStyle(el).position === "fixed" && el.matches("nav"))
+            el.style.display = "none";
+      });
       await capture(
         page,
         `start-setup-${slug}-${kind}`,
@@ -336,8 +351,18 @@ export async function run(kinds) {
     await page.getByRole("button", { name: "League for Ice Owls" }).click();
     await page.getByRole("dialog").waitFor();
     await page.waitForTimeout(500);
+    // The phone sheet fills the screen; shrink it to its content for the shot.
+    if (kind === "phone")
+      await page.evaluate(() => {
+        const el = document.querySelector("[role=dialog]");
+        el.style.height = "auto";
+        el.style.minHeight = "0";
+        el.style.maxHeight = "none";
+        el.style.bottom = "auto";
+      });
     await capture(page, `start-setup-league-${kind}`, {
       selector: "[role=dialog]",
+      pad: kind === "phone" ? 0 : 12,
     });
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "detached" });

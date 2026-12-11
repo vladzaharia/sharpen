@@ -209,7 +209,10 @@
           if (at === items.length - 1) return;
           const reached = items[++at];
           puck.classList.remove("parked");
+          // The puck is out of sight while it crosses the numeral above and lands clear of the next.
+          puck.classList.add("hop");
           place();
+          setTimeout(() => puck.classList.remove("hop"), 240);
           setTimeout(() => reached.classList.add("on"), 300);
           setTimeout(pass, 560);
         };
