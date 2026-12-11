@@ -1,13 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  CheckCheck,
-  ImagePlus,
-  Plus,
-  Trash2,
-  Upload,
-} from "lucide-react";
+import { ArrowRight, ImagePlus, Plus, Trash2, Upload } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../src/copy";
 import { APP_NAMES } from "../src/core/app-names";
@@ -27,6 +20,7 @@ import {
 } from "./client";
 import { QueryContent } from "./dashboard";
 import { appHref } from "./hosts";
+import { ListRow, PageActions, RowList } from "./list";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { diverted } from "./team-badges";
 import {
@@ -282,23 +276,24 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
   return (
     <>
       <PageHeading title="Teams">
-        {strong.length > 0 && (
-          <Button
-            className="heading-action"
-            onClick={() => setDialog({ kind: "accept" })}
-          >
-            <CheckCheck size={17} aria-hidden />{" "}
-            <span>Accept all ({strong.length})</span>
-          </Button>
-        )}
-        <Button
-          className="heading-action"
-          variant="primary"
-          data-tour="teams-add"
-          onClick={() => setDialog({ kind: "edit" })}
+        <PageActions
+          primary={
+            <Button
+              className="heading-action"
+              variant="primary"
+              data-tour="teams-add"
+              onClick={() => setDialog({ kind: "edit" })}
+            >
+              <Plus size={17} aria-hidden /> <span>Add team</span>
+            </Button>
+          }
         >
-          <Plus size={17} aria-hidden /> <span>Add team</span>
-        </Button>
+          {strong.length > 1 && (
+            <RowMenuItem onClick={() => setDialog({ kind: "accept" })}>
+              Accept all ({strong.length})
+            </RowMenuItem>
+          )}
+        </PageActions>
       </PageHeading>
       {data.setup && data.manager && (
         <Panel title="Setup" data-tour="teams-setup">
@@ -335,7 +330,10 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
       )}
       {data.teams.length > 0 && (
         <Panel className="teams-panel">
-          <ul className="teams-list" aria-label="Teams">
+          <RowList
+            label="Teams"
+            cells={{ lead: true, badge: true, action: true, last: true }}
+          >
             {data.teams.map((team) => {
               const link = linkOf(team);
               const badges = teamBadges(data, link);
@@ -436,35 +434,34 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                       : undefined
                   : undefined;
               return (
-                <li className="team-row" key={team.id}>
-                  <Crest
-                    team={{
-                      name: team.name,
-                      logoUrl: team.logo_emoji_id
-                        ? `/team-logos/${team.logo_emoji_id}.png`
-                        : null,
-                      colour: team.label_color,
-                    }}
-                    size={48}
-                    decorative
-                  />
-                  <div className="team-row__main">
-                    <div className="team-row__name">
-                      <button
-                        type="button"
-                        className="link-value"
-                        aria-label={`Edit ${team.name}`}
-                        onClick={() => setDialog({ kind: "edit", team })}
-                      >
-                        {team.name}
-                      </button>
-                      {badges.map((badge) => (
-                        <Badge key={badge.problem} tone={badge.tone}>
-                          {badge.text}
-                        </Badge>
-                      ))}
-                    </div>
-                    <div className="team-row__links">
+                <ListRow
+                  key={team.id}
+                  className="team-line"
+                  name={team.name}
+                  open={
+                    <button
+                      type="button"
+                      aria-label={`Edit ${team.name}`}
+                      onClick={() => setDialog({ kind: "edit", team })}
+                    >
+                      {null}
+                    </button>
+                  }
+                  lead={
+                    <Crest
+                      team={{
+                        name: team.name,
+                        logoUrl: team.logo_emoji_id
+                          ? `/team-logos/${team.logo_emoji_id}.png`
+                          : null,
+                        colour: team.label_color,
+                      }}
+                      size={32}
+                      decorative
+                    />
+                  }
+                  meta={
+                    <span className="team-line__meta">
                       {link.roles.length > 0 && (
                         <LinkCell
                           manager={data.manager}
@@ -502,7 +499,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                           </LinkCell>
                         )}
                       {pending.length > 0 && (
-                        <span className="team-row__suggested">
+                        <span className="team-line__suggested">
                           <span className="link-empty">Suggested:</span>
                           {roleSuggestion && (
                             <SuggestionChip
@@ -532,10 +529,16 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                           )}
                         </span>
                       )}
-                    </div>
-                  </div>
-                  <div className="team-row__actions">
-                    {pending.length > 0 ? (
+                      {badges[1] && <span>{badges[1].text}</span>}
+                    </span>
+                  }
+                  badge={
+                    badges[0] && (
+                      <Badge tone={badges[0].tone}>{badges[0].text}</Badge>
+                    )
+                  }
+                  action={
+                    pending.length > 0 ? (
                       <Button
                         variant="primary"
                         aria-label={`Accept ${pending
@@ -547,10 +550,10 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         Accept
                       </Button>
                     ) : reinstallPrimary ? (
-                      reinstallLink("button button--primary")
+                      reinstallLink("button button--secondary")
                     ) : canRecheck ? (
                       <Button
-                        variant="primary"
+                        variant="secondary"
                         disabled={busy || threadCheck.isPending}
                         onClick={recheck}
                       >
@@ -558,7 +561,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                       </Button>
                     ) : linkPrimary ? (
                       <Button
-                        variant="primary"
+                        variant="secondary"
                         onClick={() => setDialog({ kind: linkPrimary, team })}
                       >
                         {linkPrimary === "roles"
@@ -566,8 +569,10 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                           : "Link channel"}
                       </Button>
                     ) : (
-                      data.teamModule && openLink("button")
-                    )}
+                      data.teamModule && openLink("button button--secondary")
+                    )
+                  }
+                  menu={
                     <RowMenu label={`Actions for ${team.name}`}>
                       {data.teamModule &&
                         (pending.length > 0 || canRecheck || linkPrimary) && (
@@ -640,11 +645,11 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                         </RowMenuItem>
                       )}
                     </RowMenu>
-                  </div>
-                </li>
+                  }
+                />
               );
             })}
-          </ul>
+          </RowList>
         </Panel>
       )}
       {dialog?.kind === "edit" && (
