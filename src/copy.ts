@@ -666,6 +666,8 @@ export const SUB_REQUESTS = {
   teams: "My teams",
   any: "Any team",
 } as const;
+/** What switching a duty on lets a Captain do. */
+export const DUTY_ON_WORDS = "Captains can pick you.";
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
 /** The rink schedule link: the refusal when the server has no rink area, the one that asks for a fresh look-up, an archived team and a rink team another team holds. */
 export const RINK_UNAVAILABLE = "Rink schedules are not available.";

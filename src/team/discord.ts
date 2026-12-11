@@ -40,6 +40,7 @@ import {
   meRanksSkater,
   meRanksSubmit,
 } from "./positions-discord";
+import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
 import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
@@ -114,6 +115,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...ME_GAME_HANDLERS,
+  ...PREFS_HANDLERS,
   ranks: meRanks,
   reminders: dmReminders,
   "reminders-submit": dmRemindersSubmit,
@@ -131,6 +133,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_GAME_HANDLERS,
   ...DM_SUB_HANDLERS,
+  ...PREFS_HANDLERS,
   "no-thanks": noThanks,
   "phone-clear": dmPhoneClear,
   "phone-change": dmPhoneChange,

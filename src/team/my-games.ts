@@ -148,6 +148,13 @@ export const myGamesId = (where: Where) => meId(where, "-", "my-games");
 const button = (customId: string, label: string, style: 1 | 2 = 2) =>
   ({ type: 2, style, label, custom_id: customId }) as const;
 
+/** Whether the player is on a team that is not archived. */
+const onATeam = (sql: Sql, rank: (teamId: string) => Rank | null) =>
+  sql
+    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+    .toArray()
+    .some((team) => rank(team.id));
+
 /** My Games (design 8.8): the next five games across the player's teams, each with its answer and the controls to change it. Answering edits this message in place. */
 export function myGamesMessage(
   sql: Sql,
@@ -222,6 +229,9 @@ export function myGamesMessage(
           : []),
         button(meId(where, "-", "ranks"), "Positions"),
         button(meId(where, "-", "reminders"), "Reminders"),
+        ...(onATeam(sql, rank)
+          ? [button(meId(where, "-", "duties"), "Duties")]
+          : []),
       ],
     },
     ...refusalRows(where.dm),

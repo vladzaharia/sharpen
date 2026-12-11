@@ -3,6 +3,7 @@ import { ChevronUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   DUTY_NAMES,
+  DUTY_ON_WORDS,
   PHONE,
   PHONE_CLEARED_LINE,
   PHONE_SAVED_BY,
@@ -439,7 +440,7 @@ function DutiesSection({ data }: { data: PlayerMe }) {
                           else
                             toast(
                               next
-                                ? `${label} on. Captains can pick you.${DUTY_CHIRP[duty] ? ` ${DUTY_CHIRP[duty]}` : ""}`
+                                ? `${label} on. ${DUTY_ON_WORDS}${DUTY_CHIRP[duty] ? ` ${DUTY_CHIRP[duty]}` : ""}`
                                 : `${label} off.`,
                             );
                         }}
