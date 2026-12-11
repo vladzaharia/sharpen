@@ -1,0 +1,296 @@
+/* The captain revises the second edit. The spare comes in before Hone tries the wings. */
+.np-hone {
+  --pen-speed: 0.17s;
+  margin: 0;
+}
+.np-h-heading {
+  fill: var(--ice);
+  font: 750 28px var(--display);
+}
+.np-h-label {
+  fill: var(--frost);
+  font: 650 18px var(--text);
+}
+.np-h-name {
+  fill: var(--ice);
+  font: 650 22px var(--text);
+  dominant-baseline: central;
+}
+.np-h-number {
+  fill: var(--ice);
+  font: 21px var(--font-jersey);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.np-h-disc {
+  fill: var(--glass);
+  stroke: var(--glass-strong);
+  stroke-width: 1.5;
+}
+.np-h-spare-disc {
+  fill: var(--clock-deep);
+  stroke: var(--clock-light);
+}
+.np-h-paper {
+  --np-name: np-h-leave;
+  --np-time: 0.2s;
+  --np-delay: 6.53s;
+  opacity: 0;
+}
+.np-hone :is(.np-toss, .np-crush, .np-facets) {
+  --np-time: 1.96s;
+  --np-delay: 5.02s;
+}
+.np-h-pencil {
+  --np-name: np-h-pencil;
+  --np-time: 5.14s;
+  --np-delay: 0s;
+  opacity: 0;
+}
+.np-h-strike {
+  --np-name: np-h-strike;
+  --np-time: 0.3s;
+  stroke-dasharray: 1 2;
+}
+.np-h-prior {
+  --np-name: np-h-prior;
+  --np-time: 0.29s;
+  --np-delay: 0.64s;
+  opacity: 0.5;
+}
+.np-h-later {
+  --np-delay: 2.08s;
+}
+.np-h-revised {
+  --np-delay: 3.57s;
+}
+.np-h-call {
+  --np-delay: 4.48s;
+}
+.np-h-board {
+  --np-name: np-h-arrive;
+  --np-time: 0.5s;
+  --np-delay: 5.99s;
+}
+.np-h-call-up,
+.np-h-to-spare {
+  --np-time: 0.92s;
+  --np-delay: 6.89s;
+}
+.np-h-call-up {
+  --np-name: np-h-call-up;
+}
+.np-h-to-spare {
+  --np-name: np-h-to-spare;
+}
+.np-h-left-up,
+.np-h-left-down {
+  --np-time: 1.1s;
+  --np-delay: 8.02s;
+}
+.np-h-right-up,
+.np-h-right-down {
+  --np-time: 1.12s;
+  --np-delay: 9.47s;
+}
+.np-h-left-up {
+  --np-name: np-h-wing-up;
+  --lane: 116px;
+}
+.np-h-right-up {
+  --np-name: np-h-wing-up;
+  --lane: -116px;
+}
+.np-h-left-down {
+  --np-name: np-h-wing-down;
+  --lane: -3px;
+}
+.np-h-right-down {
+  --np-name: np-h-wing-down;
+  --lane: 6px;
+}
+@keyframes np-h-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes np-h-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes np-h-prior {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+@keyframes np-h-strike {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 1;
+  }
+  3% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes np-h-pencil {
+  0%,
+  4% {
+    opacity: 1;
+    transform: translate(290px, 34px) rotate(8deg);
+  }
+  9.7% {
+    transform: translate(212px, 68px);
+  }
+  15.6% {
+    transform: translate(288px, 65px) rotate(-4deg);
+  }
+  17.5% {
+    transform: translate(213px, 88px);
+  }
+  21.5% {
+    transform: translate(231px, 101px);
+  }
+  24% {
+    transform: translate(242px, 85px);
+  }
+  27.7% {
+    transform: translate(253px, 99px);
+  }
+  30% {
+    transform: translate(269px, 89px);
+  }
+  34% {
+    transform: translate(286px, 101px);
+  }
+  37.7% {
+    transform: translate(212px, 160px);
+  }
+  43.6% {
+    transform: translate(290px, 157px) rotate(-4deg);
+  }
+  45.7% {
+    transform: translate(213px, 178px);
+  }
+  49% {
+    transform: translate(228px, 194px);
+  }
+  52.4% {
+    transform: translate(239px, 178px);
+  }
+  55.6% {
+    transform: translate(252px, 193px);
+  }
+  59% {
+    transform: translate(264px, 184px);
+  }
+  62% {
+    transform: translate(282px, 194px);
+  }
+  65.7% {
+    transform: translate(213px, 187px);
+  }
+  72% {
+    transform: translate(287px, 184px) rotate(-5deg);
+  }
+  76.6% {
+    transform: translate(213px, 203px);
+  }
+  80% {
+    transform: translate(229px, 218px);
+  }
+  83% {
+    transform: translate(241px, 204px);
+  }
+  87% {
+    transform: translate(252px, 219px);
+  }
+  90% {
+    transform: translate(263px, 210px);
+  }
+  93% {
+    opacity: 1;
+    transform: translate(276px, 218px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(335px, 149px) rotate(-15deg);
+  }
+}
+@keyframes np-h-call-up {
+  0%,
+  8% {
+    transform: translate(-258px, 75px);
+    animation-timing-function: ease-in-out;
+  }
+  34% {
+    transform: translate(-203px, 40px);
+  }
+  67% {
+    transform: translate(-61px, 38px);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes np-h-to-spare {
+  0%,
+  12% {
+    transform: translate(258px, -75px);
+    animation-timing-function: ease-in-out;
+  }
+  33% {
+    transform: translate(251px, -6px);
+  }
+  72% {
+    transform: translate(96px, 9px);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes np-h-wing-up {
+  0%,
+  9% {
+    transform: translate(0, 100px);
+    animation-timing-function: ease-in-out;
+  }
+  52% {
+    transform: translate(var(--lane), 54px);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes np-h-wing-down {
+  0%,
+  15% {
+    transform: translate(0, -100px);
+    animation-timing-function: ease-in-out;
+  }
+  56% {
+    transform: translate(var(--lane), -54px);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: none;
+  }
+}

@@ -2,16 +2,15 @@ import { readFileSync } from "node:fs";
 import { transformSync } from "esbuild";
 
 const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
-const styles = transformSync(source("studies.css"), {
-  loader: "css",
-  minify: true,
-}).code;
+const css = (sheet) =>
+  transformSync(sheet, { loader: "css", minify: true }).code;
 const playback = transformSync(source("review.js"), { minify: true }).code;
 
-// Pen strokes are shared by all four takes, including the two names the pencil writes.
+// The graphite names and the pencil edits use the same set of pen strokes.
 const pen = {
   S: [11, "M9-12C6-15 1-12 1-9c0 3 8 3 8 6 0 4-6 5-9 2"],
   K: [12, "M2-13 1 0m9-13L2-5m3-3 6 8"],
+  L: [10, "m3-13-2 13 8-1"],
   M: [14, "M1 0 2-13l4 9 6-9-1 13"],
   B: [11, "M2-13 1 0M2-13c11-3 11 6 0 6 12-2 9 9-1 7"],
   R: [12, "M2-13 1 0m1-13c12-2 10 8 1 7m2 0 6 7"],
@@ -36,6 +35,7 @@ const skaters = {
   Bo: "12",
   Rae: "9",
   Tay: "44",
+  Lee: "27",
 };
 const top = ["Sam", "Kim", "Moe"];
 const bottom = ["Bo", "Rae", "Tay"];
@@ -103,8 +103,8 @@ function paperDefs() {
     <clipPath id="np-bottom-half"><path d="M-4 137h321v144H-4z"/></clipPath>
     </defs></svg>`;
 }
-const svg = (desc, art) =>
-  `<figure class="np-figure" role="img" aria-label="${desc}"><svg viewBox="0 0 480 326" aria-hidden="true" focusable="false"><rect width="480" height="326" rx="16" fill="var(--boards)"/>${art}</svg></figure>`;
+const svg = (desc, art, featured = false) =>
+  `<figure class="np-figure${featured ? " fig np-hone" : ""}"${featured ? " data-once" : ""} role="img" aria-label="${desc}"><svg viewBox="0 0 480 326" aria-hidden="true" focusable="false"><rect width="480" height="326" rx="16" fill="var(--boards)"/>${art}</svg></figure>`;
 const animated = (cls, inner) => `<g class="np-anim ${cls}">${inner}</g>`;
 const printRoster = () =>
   [top, bottom]
@@ -118,9 +118,9 @@ const printRoster = () =>
     })
     .join("");
 
+const faces =
+  '<path d="m0 0 112 15-43 82zM313 0l-79 109 66-24zM14 272l61-114 16 98zM156 137l76-50 64 163z" fill="var(--steel)"/><path d="m5 3 102 15 49 119-85-39zM302 265l-62-60 5-94zM61 252l101-113 5 111z" fill="var(--frost)"/><path d="m80 90 75 47 84-34m-83 34-72 99" fill="none" stroke="var(--slate)" stroke-width="2"/>';
 function crumple() {
-  const faces =
-    '<path d="m0 0 112 15-43 82zM313 0l-79 109 66-24zM14 272l61-114 16 98zM156 137l76-50 64 163z" fill="var(--steel)"/><path d="m5 3 102 15 49 119-85-39zM302 265l-62-60 5-94zM61 252l101-113 5 111z" fill="var(--frost)"/><path d="m80 90 75 47 84-34m-83 34-72 99" fill="none" stroke="var(--slate)" stroke-width="2"/>';
   const roster = `<path d="M24 126h432" stroke="var(--glass)"/>${printRoster()}`;
   const messy = `${use("paper")}${use("stain")}${paperRow("Line 1", ["Sam", "Kim", "Tay"], 61)}${paperRow("Line 2", ["Bo", "Rae", "Moe"], 152)}<g class="np-grease"><path d="M211 96q32-10 78-6m-75 11 71-7m-76 92q38-11 81-9"/><path d="M277 114q24 28-1 46m0-9-2 11 11-3"/></g>`;
   return svg(
@@ -129,7 +129,7 @@ function crumple() {
   );
 }
 
-function correction(name, x, y, start) {
+function correction(name, x, y, start, step = 0.24) {
   let offset = 0,
     letter = 0;
   return `<g transform="translate(${x} ${y}) scale(1.48) skewX(-6)">${[
@@ -141,7 +141,7 @@ function correction(name, x, y, start) {
         return "";
       }
       const [width, d] = pen[c];
-      const path = `<path class="np-letter" style="--start:${(start + 0.24 * letter).toFixed(2)}s" transform="translate(${offset})" d="${d}" pathLength="1"/>`;
+      const path = `<path class="np-letter" style="--start:${(start + step * letter).toFixed(2)}s" transform="translate(${offset})" d="${d}" pathLength="1"/>`;
       offset += width + 0.8;
       letter++;
       return path;
@@ -159,6 +159,62 @@ function pencil() {
   return svg(
     "A teal pencil crosses out Tay and Moe on a napkin and writes each wing onto the other line. The earlier handwriting remains visible beneath the edits.",
     `<g transform="translate(73 28) rotate(-3 155 136)">${start}${edits}</g>`,
+  );
+}
+
+function captainEdits() {
+  const strike = (path, start) =>
+    `<path class="np-anim np-h-strike" style="--np-delay:${start}s" d="${path}" pathLength="1"/>`;
+  return `${use("paper")}${use("stain", 'opacity=".5"')}
+    ${label("Line 1", 24, 42)}${line(["Sam", "Kim"], 75)}${animated("np-h-prior", note("Tay", 214, 75))}
+    ${label("Line 2", 24, 139)}${line(["Bo", "Rae"], 167)}${animated("np-h-prior np-h-later", note("Moe", 214, 167))}
+    ${label("Spare", 26, 246)}${animated("np-h-prior np-h-call", note("Lee", 111, 247))}
+    <g class="np-grease">${strike("m212 68 76-3", 0.5)}${strike("m212 160 78-3", 1.94)}${strike("m213 187 74-3", 3.38)}</g>
+    ${correction("Moe", 213, 102, 0.9, 0.15)}
+    ${animated("np-h-prior np-h-revised", correction("Tay", 213, 194, 2.35, 0.15))}
+    ${correction("Lee", 213, 219, 3.94, 0.15)}
+    ${animated("np-h-pencil", use("pencil"))}`;
+}
+
+const lineOne = 109;
+const lineTwo = 209;
+
+function draftPlayer(name, x, y, move = "") {
+  const locked = name === "Kim";
+  const callup = name === "Lee";
+  const token = `<circle class="np-h-disc${callup ? " np-h-spare-disc" : ""}" cx="19" r="17.5"/>
+    <text class="np-h-number" x="19" y="1">${skaters[name]}</text><text class="np-h-name" x="43" y="1">${name}</text>
+    ${locked ? '<g transform="translate(25 7)"><circle cx="7" cy="7" r="8" fill="var(--clock-light)"/><use href="#i-lock" x="1.5" y="1.5" width="11" height="11" color="var(--rafters)"/></g>' : ""}`;
+  // Only Lee begins in the spare row. The captain's call-up finishes before the wing exchanges.
+  let player = callup ? animated("np-h-call-up", token) : token;
+  if (move) player = animated(move, player);
+  return `<g data-hone-player="${name}" transform="translate(${x} ${y})">${player}</g>`;
+}
+
+function honeDraft() {
+  const title = `<g fill="var(--ice)" transform="translate(27 20) scale(1.7)"><path d="M6 2h9l-3 3H3zM4.5 6h9l-3 3h-9z"/><path d="M3 10h9l-3 3H0z" fill="var(--clock)"/></g>${label("Hone draft", 62, 43, "np-h-heading")}`;
+  const labels = `<path d="M24 65h432M24 159h432M24 250h432" stroke="var(--glass)"/>${label("Line 1", 21, lineOne + 6, "np-h-label")}${label("Line 2", 21, lineTwo + 6, "np-h-label")}${label("Spare", 21, 290, "np-h-label")}`;
+  return animated(
+    "np-h-board",
+    `${title}${labels}
+    ${draftPlayer("Bo", 94, lineOne, "np-h-left-up")}${draftPlayer("Kim", 223, lineOne)}${draftPlayer("Lee", 352, lineOne, "np-h-right-up")}
+    ${draftPlayer("Sam", 94, lineTwo, "np-h-left-down")}${draftPlayer("Rae", 223, lineTwo)}${draftPlayer("Moe", 352, lineTwo, "np-h-right-down")}
+    ${draftPlayer("Tay", 94, 284, "np-h-to-spare")}`,
+  );
+}
+
+function handoff() {
+  const paper = animated(
+    "np-h-paper",
+    animated(
+      "np-toss",
+      animated("np-crush", captainEdits() + animated("np-facets", faces)),
+    ),
+  );
+  return svg(
+    "The captain pencils in two wing changes, then crosses out the new Tay entry and calls Lee in from Spare. The napkin crumples. Lee and Tay exchange places between Spare and Line 2, then Hone swaps the left wings and the right wings. Line 1 settles on Bo, Kim and Lee. Line 2 is Sam, Rae and Moe. Kim stays locked at center.",
+    `${honeDraft()}<g transform="translate(79 28) rotate(-4 155 136)">${paper}</g>`,
+    true,
   );
 }
 
@@ -183,6 +239,7 @@ function stack() {
 }
 
 const versions = [
+  ["hone", "Hone", "Pencil to Hone", () => "<!-- featured napkin -->"],
   ["revamp", "Revamp", "Crumple and toss", crumple],
   ["pencil", "Pencil", "Pencil edit", pencil],
   ["fold", "Fold", "Unfold the draft", fold],
@@ -208,13 +265,26 @@ function reviewArt(original) {
     .join("");
   return `<div class="fig np-review">
     <fieldset class="np-picker"><legend class="sr">Choose a napkin animation</legend>${options}</fieldset>
-    ${paperDefs()}<div class="np-stage">${panels}</div>
+    <div class="np-stage">${panels}</div>
     <div class="np-controls"><span class="np-title">${names}</span><button type="button" class="np-replay" hidden>Replay</button></div>
   </div>`;
 }
 
 export const napkinParts = {
-  art: reviewArt("<!-- original napkin -->"),
-  styles,
+  art: reviewArt(source("original.html").trim()),
+  styles: css(source("studies.css")),
   playback,
 };
+
+export function featureNapkin(page) {
+  return page
+    .replace(
+      "<!-- hone feature -->",
+      () =>
+        `${paperDefs()}<!-- hone:napkin -->${handoff()}<!-- /hone:napkin -->`,
+    )
+    .replace(
+      "</style>",
+      () => `${css(source("paper.css") + source("handoff.css"))}</style>`,
+    );
+}

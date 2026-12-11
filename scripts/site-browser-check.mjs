@@ -22,15 +22,57 @@ const sections = [
   "start",
 ];
 
-async function checkHoneOriginal(page, reduce) {
-  const figure = page.locator("#hone .smart");
+async function checkHoneDraft(page, reduce) {
+  const figure = page.locator("#hone > .np-hone");
   await figure.scrollIntoViewIfNeeded();
-  await page.locator("#hone .smart.done").waitFor();
-  assert.equal(await figure.locator(".seat").count(), 6);
-  assert.equal(
-    await figure.locator(".nap").evaluate((el) => getComputedStyle(el).display),
-    reduce ? "none" : "grid",
-  );
+  await page.locator("#hone > .np-hone.done").waitFor();
+  assert.equal(await figure.locator(".np-h-strike").count(), 3);
+  assert.equal(await figure.locator("[data-hone-player]").count(), 7);
+  const poses = await figure.evaluate((art) => {
+    const animations = art.getAnimations({ subtree: true });
+    const row = (name) =>
+      Math.round(
+        art
+          .querySelector(`[data-hone-player="${name}"] circle`)
+          .getBoundingClientRect().y,
+      );
+    const lineup = () => [
+      row("Bo"),
+      row("Sam"),
+      row("Lee"),
+      row("Moe"),
+      row("Kim"),
+      row("Rae"),
+      row("Tay"),
+    ];
+    if (!animations.length) return [lineup()];
+    return ["np-h-arrive", "np-h-call-up", "np-h-wing-up", "finish"].map(
+      (beat) => {
+        const motion = animations.find(
+          (animation) => animation.animationName === beat,
+        );
+        for (const animation of animations) {
+          if (motion) {
+            animation.pause();
+            animation.currentTime = motion.effect.getComputedTiming().endTime;
+          } else animation.finish();
+        }
+        return lineup();
+      },
+    );
+  });
+  assert.equal(poses.length, reduce ? 1 : 4);
+  if (!reduce) {
+    const [draft, called, left] = poses;
+    assert.ok(draft[2] > draft[5]); // Lee is still in Spare.
+    assert.equal(called[2], called[5]);
+    assert.equal(called[0], called[5]); // Both left wings are still on the original lines.
+    assert.equal(left[0], left[4]);
+    assert.equal(left[2], left[5]); // The right wings move on the following beat.
+  }
+  const [bo, sam, lee, moe, kim, rae, tay] = poses.at(-1);
+  assert.ok(kim < rae && rae < tay);
+  assert.deepEqual([bo, sam, lee, moe], [kim, rae, kim, rae]);
 }
 
 async function checkNapkinReview(page, reduce) {
@@ -43,7 +85,7 @@ async function checkNapkinReview(page, reduce) {
   assert.ok(await review.getByRole("radio", { name: "Fold" }).isChecked());
   assert.equal(await replay.isDisabled(), reduce);
   const height = (await stage.boundingBox()).height;
-  for (const cut of ["pencil", "stack", "original", "revamp"]) {
+  for (const cut of ["pencil", "stack", "hone", "original", "revamp"]) {
     await review.locator(`label:has(input[value="${cut}"])`).click();
     const active = stage.locator(".np-panel:visible");
     assert.equal(await active.count(), 1);
@@ -156,7 +198,7 @@ try {
         true,
       );
       const rinkScenes = page.locator("main figure.rinkside-art");
-      await checkHoneOriginal(page, reduce);
+      await checkHoneDraft(page, reduce);
       assert.deepEqual(
         await rinkScenes.evaluateAll((figures) =>
           figures.map((fig) => fig.dataset.scene),

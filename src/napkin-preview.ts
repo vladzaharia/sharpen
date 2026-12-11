@@ -17,8 +17,8 @@ export function napkinPreview(
   return home
     .replace(
       /<!-- hone:napkin -->([\s\S]*?)<!-- \/hone:napkin -->/,
-      (_, original: string) =>
-        art.replace("<!-- original napkin -->", () => original),
+      (_, feature: string) =>
+        art.replace("<!-- featured napkin -->", () => feature),
     )
     .replace("</style>", () => `${parts.styles}</style>`)
     .replace("</body>", () => `<script>${parts.playback}</script></body>`);

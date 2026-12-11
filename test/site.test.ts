@@ -101,7 +101,8 @@ describe("the marketing page at /", () => {
 
   it.each([
     ["stack", "stack"],
-    ["unknown", "revamp"],
+    ["hone", "hone"],
+    ["unknown", "hone"],
   ])(
     "serves the selected napkin for a direct %s link before scripts run",
     async (take, selected) => {
