@@ -171,7 +171,10 @@ export type Actions = {
     result: AnswerSaved;
   };
   "on-time": { body: { gameId: string }; result: AnswerSaved };
-  note: { body: { gameId: string; note: string }; result: AnswerSaved };
+  note: {
+    body: { gameId: string; note: string; timing?: Timing };
+    result: AnswerSaved;
+  };
   "skip-games": {
     body: { gameIds: string[] } | { from: string; to: string };
     result: { skipped: number };

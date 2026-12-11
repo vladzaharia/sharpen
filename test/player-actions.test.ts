@@ -361,6 +361,38 @@ describe("player actions", () => {
     expect(await shape(viaWeb)).toEqual(discord);
   });
 
+  it("a note can set the timing, as Discord's note form does", async () => {
+    const id = await game();
+    await act("player", { action: "answer", gameId: id, status: "in" });
+    for (const timing of ["early", "late_early", "late", "on_time"]) {
+      await act("player", {
+        action: "note",
+        gameId: id,
+        note: "Gate",
+        timing,
+      });
+      const row = await mine("player", id);
+      expect(row?.timing).toBe(timing);
+      expect(row?.note).toBe("Gate");
+    }
+    await act("player", {
+      action: "note",
+      gameId: id,
+      note: "Gate",
+      timing: "late",
+    });
+    await act("player", { action: "note", gameId: id, note: "Same" });
+    expect((await mine("player", id))?.timing).toBe("late");
+    expect(
+      await refusal("player", {
+        action: "note",
+        gameId: id,
+        note: "x",
+        timing: "sideways",
+      }),
+    ).toBeTruthy();
+  });
+
   it("note, running late and still in go through the same answer", async () => {
     const id = await gameDay();
     expect(

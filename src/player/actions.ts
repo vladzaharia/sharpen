@@ -79,7 +79,7 @@ export type PlayerAction =
     }
   | { action: "test-dm" }
   | { action: "still-in"; gameId: string }
-  | { action: "note"; gameId: string; note: string }
+  | { action: "note"; gameId: string; note: string; timing?: Timing }
   | { action: "running-late"; gameId: string; minutes?: number }
   | { action: "on-time"; gameId: string }
   | {
@@ -194,10 +194,13 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         gameId: text(body.gameId, "gameId"),
       } as PlayerAction;
     case "note":
+      if (body.timing !== undefined && !TIMINGS.includes(body.timing as Timing))
+        throw new InputError(REQUEST_OUT_OF_DATE, "timing");
       return {
         action: name,
         gameId: text(body.gameId, "gameId"),
         note: typeof body.note === "string" ? body.note : "",
+        ...(body.timing === undefined ? {} : { timing: body.timing as Timing }),
       };
     case "skip-games": {
       const ids = body.gameIds;
@@ -468,6 +471,9 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       return answerGame(env, game, {
         status: mine.status,
         note: action.note,
+        ...(action.timing === undefined
+          ? {}
+          : { late: isLate(action.timing), early: leavesEarly(action.timing) }),
         confirmed: true,
       });
     }

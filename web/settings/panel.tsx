@@ -137,6 +137,7 @@ export function SettingsForm({
     sending.current = true;
     try {
       if (changed.length) {
+        const sent = touched;
         await write.mutateAsync({
           action: "settings-section",
           section: section.id,
@@ -155,7 +156,14 @@ export function SettingsForm({
         });
         // Typed values stay until the saved ones have been read back, so no field shows its old value.
         await refetch();
-        setTouched({});
+        // Only what was sent is cleared: a field typed in while the save ran keeps its edit.
+        setTouched((current) =>
+          Object.fromEntries(
+            Object.entries(current).filter(
+              ([id, draft]) => !Object.hasOwn(sent, id) || sent[id] !== draft,
+            ),
+          ),
+        );
       }
       if (pool.changed) {
         await poolWrite.mutateAsync(
