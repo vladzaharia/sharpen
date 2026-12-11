@@ -456,6 +456,7 @@ const CALLS: Record<string, Owner> = {
     "teams",
     "teamLinks",
     "teamUpload",
+    "teamLeagueSources",
     "teamLeagueSourceSet",
     "teamLeagueStop",
     "teamSeason",

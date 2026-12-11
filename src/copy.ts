@@ -467,6 +467,17 @@ export const SYNC_STOPPED = "Sync stopped";
 
 /** One user-facing name per league source. */
 export const LEAGUE_SOURCE_NAMES = { khl: "Kraken Hockey League" } as const;
+/** A team's league choice on the settings and setup pages. */
+export const LEAGUE_NONE = "None";
+export const LEAGUE_TEAM_LINK = "Team link";
+export const LEAGUE_STOP = "Stop syncing";
+export const leagueStopTitle = (team: string) => `Stop syncing ${team}?`;
+export const LEAGUE_STOP_EFFECT = "Its games and players stay.";
+/** What a team receives from the league it chose, said where the choice is made. */
+export const LEAGUE_RECEIVES = {
+  none: "Games and players are added by hand",
+  synced: "Games, scores and players come from the league",
+} as const;
 
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";

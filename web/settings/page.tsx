@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   Link,
   useNavigate,
@@ -30,6 +31,7 @@ import { Empty, PageHeading, Panel } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { ownOf, type PageData } from "./data";
 import { LeagueOffNotice, ServicePanel } from "./extras";
+import { LeagueSourceRead, leagueSourcesQuery } from "./league-source";
 import { ModulesSection } from "./modules";
 import { SettingsForm } from "./panel";
 
@@ -219,6 +221,12 @@ function Receives({ data, id }: { data: PageData; id: SectionId }) {
 }
 
 function SectionPage({ data, id }: { data: PageData; id?: string }) {
+  const { guild } = useWorkspace();
+  // The Fetch row has a choice to make only while a team follows a league that can be read in two scopes.
+  const leagues = useQuery({
+    ...leagueSourcesQuery(guild),
+    enabled: id === "teams" && data.access.manager,
+  });
   const section =
     isSectionId(id) && openSections(data).find((item) => item.id === id);
   if (!section)
@@ -229,7 +237,8 @@ function SectionPage({ data, id }: { data: PageData; id?: string }) {
     );
   const visible = viewableFields(data.access, data)
     .filter((item) => item.section === section.id)
-    .map((item) => item.field);
+    .map((item) => item.field)
+    .filter((field) => field.id !== "fetchScope" || leagues.data?.scoped);
   const groups = [...new Set(visible.map((field) => field.group))] as GroupId[];
   const channels = data.channels;
   // The service panel goes where the panel channel says, else where Announcements go.
@@ -243,6 +252,11 @@ function SectionPage({ data, id }: { data: PageData; id?: string }) {
     !data.equipment.exclusive;
   return (
     <Shell data={data} active={section.id} title={SECTION_NAMES[section.id]}>
+      {section.id === "teams" && data.access.manager && (
+        <Panel title="Leagues">
+          <LeagueSourceRead />
+        </Panel>
+      )}
       <Panel>
         <SettingsForm
           data={data}

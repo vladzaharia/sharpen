@@ -367,6 +367,7 @@ import {
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
+import { leagueSourceView } from "./team/league/source-view";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import { setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
@@ -400,6 +401,7 @@ import {
   isPlayerAction,
   type PlayerFilter,
   playersView,
+  seasonLink,
 } from "./team/players";
 import { queueClaimOutcomes } from "./team/players-discord";
 import {
@@ -1512,13 +1514,21 @@ export class Workshop extends DurableObject<Env> {
             );
           if (!access.manager)
             throw new InputError("Only a manager can change this.");
+          const teamId = String(payload.teamId ?? "");
+          const now = Math.floor(Date.now() / 1000);
           const changed = setTeamSource(
             this.leagueCore(),
-            String(payload.teamId ?? ""),
+            teamId,
             String(payload.source ?? ""),
             actor.id,
-            Math.floor(Date.now() / 1000),
+            now,
           );
+          // A pasted team link is read by the source just chosen, in the same step.
+          const url = typeof payload.url === "string" ? payload.url.trim() : "";
+          if (url) {
+            seasonLink(this.ctx.storage.sql, actor.id, { teamId, url });
+            requestReplan(this.leagueCore(), now);
+          }
           return { changed };
         },
       );
@@ -1529,6 +1539,14 @@ export class Workshop extends DurableObject<Env> {
       if (error instanceof InputError) return { error: error.message };
       throw error;
     }
+  }
+  /** The league sources a manager may choose from and each team's choice (design section 4); managers only. */
+  async teamLeagueSources(actor: Actor) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.manager) return null;
+    return leagueSourceView(this.leagueCore());
   }
   /** Stops syncing a team with its league (design 3.3): the source `none`. */
   async teamLeagueStop(

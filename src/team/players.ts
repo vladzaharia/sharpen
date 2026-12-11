@@ -1133,7 +1133,7 @@ export function applyPlayerAction(
 }
 
 /** Links a team to a league team for a season, from a pasted league team URL or the refs (6.1); the import is planned on the next wake. */
-function seasonLink(
+export function seasonLink(
   sql: Sql,
   actorId: string,
   payload: Record<string, unknown>,

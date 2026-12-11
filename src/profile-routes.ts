@@ -231,6 +231,7 @@ export async function profileRoute(
     "/api/team/team",
     "/api/team/discipline",
     "/api/team/league",
+    "/api/team/league-source",
     "/api/team/rink",
     "/api/team/season",
     "/api/team/players",
@@ -378,6 +379,11 @@ export async function profileRoute(
           csrf: auth.csrf,
           guildId,
         });
+      }
+      if (url.pathname === "/api/team/league-source") {
+        const view = await workshop.teamLeagueSources(auth.actor);
+        if (!view) return jsonError("Only a manager can see this.", 403);
+        return Response.json({ ...view, csrf: auth.csrf });
       }
       if (url.pathname === "/api/team/rink") {
         const view = await workshop.teamRink(auth.actor, team ?? "");
@@ -794,6 +800,11 @@ export async function profileRoute(
   if (url.pathname === "/api/team/upload") {
     const outcome = await workshop.teamUpload(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    return Response.json(outcome.result);
+  }
+  if (url.pathname === "/api/team/league-source") {
+    const outcome = await workshop.teamLeagueSourceSet(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error);
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/team/rink") {
