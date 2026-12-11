@@ -750,10 +750,10 @@ describe("the Captains thread", () => {
     await dispatch();
     await alarm();
     const links = path(`/channels/${thread}/messages`, "POST").flatMap(
-      (c) => text(c.body).match(/https:\/\/sharpen\.here\/[^"]*/g) ?? [],
+      (c) => text(c.body).match(/https:\/\/[a-z.]*sharpen\.here\/[^"]*/g) ?? [],
     );
     expect(links).toEqual([
-      `https://sharpen.here/apps/gameday?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
+      `https://gameday.sharpen.here/?guild=${guildId}&sig=${signServer(env.SESSION_SECRET, guildId)}`,
     ]);
   });
 

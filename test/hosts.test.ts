@@ -105,7 +105,7 @@ describe("host table", () => {
           "sharpening",
         ] as const
       ).filter(oauthHost),
-    ).toEqual(["apex", "auth"]);
+    ).toEqual(["auth"]);
   });
 
   it("covers every route the router and the server know", () => {
@@ -136,9 +136,13 @@ describe("host table", () => {
   });
 
   it("leaves pages on the apex while only the apex serves them", () => {
-    expect(publicUrl("/apps/gameday?guild=1", "https://sharpen.here")).toBe(
-      "https://sharpen.here/apps/gameday?guild=1",
-    );
+    expect(
+      publicUrl(
+        "/apps/gameday?guild=1",
+        "https://sharpen.here",
+        new Set<HostRole>(["apex"]),
+      ),
+    ).toBe("https://sharpen.here/apps/gameday?guild=1");
     expect(publicUrl("/apps", "https://sharpen.example")).toBe("/apps");
     expect(ownerOf("/apps/gameday?guild=1")).toBe("gameday");
     expect(ownerOf("/profile#x")).toBe("player");
@@ -169,12 +173,12 @@ describe("host table", () => {
     expect(at("go.sharpen.here", "/")).toBe("/go");
   });
 
-  it("serves pages from the apex only, for now", () => {
-    expect([...PAGE_HOSTS]).toEqual(["apex"]);
+  it("serves pages from every host", () => {
+    expect([...PAGE_HOSTS]).toEqual([...ALL_ROLES]);
   });
 });
 
-describe("hosts answer today", () => {
+describe("hosts answer", () => {
   const get = (url: string, init?: RequestInit) =>
     SELF.fetch(url, { redirect: "manual", ...init });
   const location = async (url: string) => {
@@ -190,56 +194,31 @@ describe("hosts answer today", () => {
     }
   });
 
-  it("sends each root to the equivalent page on the apex", async () => {
-    const apex = "https://sharpen.here";
+  it("sends a page to the host that owns it", async () => {
     expect(await location("https://go.sharpen.here/?guild=1")).toBe(
       "https://auth.sharpen.here/?next=%2Fgo",
     );
     expect(await location("https://auth.sharpen.here/dashboard?x=1")).toBe(
-      `${apex}/dashboard?x=1`,
+      "https://admin.sharpen.here/?x=1",
     );
-    expect(await location("https://home.sharpen.here/?from=app")).toBe(
-      "https://auth.sharpen.here/?next=%2Fgo",
+    expect(await location("https://admin.sharpen.here/dashboard")).toBe(
+      "https://admin.sharpen.here/",
     );
-    expect(await location("https://admin.sharpen.here/")).toBe(
-      `${apex}/dashboard`,
-    );
-    expect(await location("https://admin.sharpen.here/teams/abc")).toBe(
-      `${apex}/teams/abc`,
-    );
-    expect(await location("https://gameday.sharpen.here/")).toBe(
-      `${apex}/apps/gameday`,
-    );
-    expect(await location(`https://gameday.sharpen.here/${GAME}`)).toBe(
-      `${apex}/apps/gameday/${GAME}`,
+    expect(await location("https://admin.sharpen.here/apps/gameday")).toBe(
+      "https://gameday.sharpen.here/",
     );
     expect(await location("https://gameday.sharpen.here/settings?x=1")).toBe(
-      `${apex}/settings?x=1`,
+      "https://admin.sharpen.here/settings?x=1",
     );
     expect(await location("https://gameday.sharpen.here/index.html")).toBe(
-      `${apex}/apps/gameday`,
-    );
-    expect(await location("https://admin.sharpen.here/platform")).toBe(
-      `${apex}/platform`,
-    );
-    expect(await location("https://admin.sharpen.here/setup")).toBe(
-      `${apex}/setup`,
+      "https://gameday.sharpen.here/",
     );
     expect(await location("https://gameday.sharpen.here/auth//evil")).toBe(
       "https://auth.sharpen.here/auth//evil",
     );
     expect(
-      await location("https://gameday.sharpen.localhost/apps/gameday?guild=1"),
-    ).toBe("https://sharpen.localhost/apps/gameday?guild=1");
-    expect(await location("https://player.sharpen.here/")).toBe(
-      `${apex}/apps/player`,
-    );
-    expect(await location("https://sharpening.sharpen.here/")).toBe(
-      `${apex}/apps/sharpening`,
-    );
-    expect(
-      await location("https://sharpening.sharpen.here/s/0123456789AB"),
-    ).toBe(`${apex}/s/0123456789AB`);
+      await location("https://gameday.sharpen.localhost/settings?guild=1"),
+    ).toBe("https://admin.sharpen.localhost/settings?guild=1");
     expect(
       await location("https://go.sharpen.here/auth/discord?next=%2F"),
     ).toBe("https://auth.sharpen.here/auth/discord?next=%2F");
@@ -272,12 +251,12 @@ describe("hosts answer today", () => {
   });
 
   it("redirects HEAD like GET", async () => {
-    const response = await get("https://admin.sharpen.here/", {
+    const response = await get("https://admin.sharpen.here/dashboard", {
       method: "HEAD",
     });
     expect(response.status).toBe(302);
     expect(response.headers.get("Location")).toBe(
-      "https://sharpen.here/dashboard",
+      "https://admin.sharpen.here/",
     );
   });
 
@@ -292,12 +271,11 @@ describe("hosts answer today", () => {
   });
 });
 
-describe("host redirect with a custom page-host set", () => {
+describe("host redirect", () => {
   const go = (path: string, host: string) =>
     hostRedirect(
       new Request(`https://${host}${path}`),
       new URL(`https://${host}${path}`),
-      new Set(ALL_ROLES),
     )?.headers.get("location") ?? null;
   it("leaves an app host's page alone but still moves auth paths and the auth host's other pages", () => {
     expect(go("/", "gameday.sharpen.here")).toBeNull();
