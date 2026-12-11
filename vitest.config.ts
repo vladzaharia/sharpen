@@ -1,7 +1,18 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
 
-export default defineConfig({
+// Replay fault-sensitive flows with Teams and Stick and Puck both failing.
+const brokenTests = [
+  "test/{isolation,*-isolation}.test.ts",
+  // These assert different outcomes when a module is broken.
+  "test/{settings-read,setup-onboarding,tours}.test.ts",
+  // Shared app and Discord entry points, booking and completion, and post retries.
+  "test/{apps,completion,http,module-tick,operator-flows,profile-http,slots,workshop}.test.ts",
+  // Each keeps its own module working while the other one fails.
+  "test/{stick-puck-posts,team-module}.test.ts",
+];
+
+export default defineConfig(({ mode }) => ({
   plugins: [
     cloudflareTest({
       config: "./cloudflare.config.ts",
@@ -28,10 +39,16 @@ export default defineConfig({
   ],
   test: {
     exclude: [...configDefaults.exclude, "**/.claude/**", "**/.delta/**"],
-    reporters: ["default", "./test/message-reporter.ts"],
+    include: mode === "broken" ? brokenTests : configDefaults.include,
+    // setup.ts checks every message in both modes. Suite-wide message shares
+    // use the complete healthy suite.
+    reporters:
+      mode === "broken"
+        ? ["default"]
+        : ["default", "./test/message-reporter.ts"],
     setupFiles: ["./test/setup.ts"],
     deps: {
       optimizer: { ssr: { enabled: true, include: ["@discordjs/builders"] } },
     },
   },
-});
+}));
