@@ -172,8 +172,7 @@ export function leadersHandler(context: TeamContext) {
   if (!team) return refuse("Not on a team");
   const found = leaders(sql, team.id, currentSeason(sql, team.id));
   const lines: string[] = [];
-  if (!found.points.length && !found.goalies.length)
-    lines.push(LEADERS_EMPTY);
+  if (!found.points.length && !found.goalies.length) lines.push(LEADERS_EMPTY);
   const more = (shown: number, total: number) => {
     if (total > shown) lines.push(`… ${total - shown} more`);
   };
