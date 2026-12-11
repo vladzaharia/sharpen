@@ -1,9 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  JOIN_ACTION,
+  JOIN_CHOOSE_PLAYER,
+  JOIN_KEEP,
+  JOIN_KEEP_ACCOUNT,
   JOIN_RECORDS,
+  JOIN_TWO_ACCOUNTS,
+  JOINED,
   joinBody,
-  joinDiffering,
+  joinOption,
+  joinReplaced,
+  joinSame,
   joinTitle,
 } from "../../src/copy";
 import type { PlayerRow } from "../../src/team/players";
@@ -21,12 +29,23 @@ import { useWrite } from "../use-write";
 type Moved = {
   teams: number;
   answers: number;
-  differing: number;
+  replaced: number;
   stats: number;
+  penalties: number;
   suspensions: number;
+  phone: boolean;
+  leagueLink: boolean;
+  lineupSpots: number;
 };
-const label = (row: PlayerRow) =>
-  [row.name || row.discord?.name || "Player", row.number && `#${row.number}`]
+type Person = {
+  personId: string;
+  name: string;
+  number: string;
+  account: boolean;
+  games: number;
+};
+const label = (row: { name: string; number: string }) =>
+  [row.name || "Player", row.number && `#${row.number}`]
     .filter(Boolean)
     .join(" ");
 
@@ -35,25 +54,43 @@ export function JoinPlayers({
   guild,
   csrf,
   row,
-  rows,
   onClose,
 }: {
   guild: string;
   csrf: string;
   row: PlayerRow;
-  rows: PlayerRow[];
   onClose: () => void;
 }) {
   const write = useWrite(guild, csrf, "team");
   const [otherId, setOtherId] = useState("");
   const [keepThis, setKeepThis] = useState(true);
   const [confirming, setConfirming] = useState(false);
-  const others = rows.filter(
-    (item) => item.personId && item.personId !== row.personId,
+  const people = useQuery({
+    queryKey: [...workspaceKey(guild), "team-join-people"],
+    queryFn: ({ signal }) =>
+      get<{ people: Person[] }>("/api/team/players/join-people", {
+        guild,
+        signal,
+      }),
+    gcTime: 0,
+  });
+  const here: Person = {
+    personId: row.personId ?? "",
+    name: row.name || row.discord?.name || "",
+    number: row.number,
+    account: !!row.discord,
+    games: 0,
+  };
+  const others = (people.data?.people ?? []).filter(
+    (item) => item.personId !== row.personId,
   );
   const other = others.find((item) => item.personId === otherId);
-  const keep = keepThis ? row : other;
-  const drop = keepThis ? other : row;
+  // The record with the Discord account is the one to keep; with two accounts there is nothing to join.
+  const mustKeep = other && here.account !== other.account;
+  const bothAccounts = !!other && here.account && other.account;
+  const keepHere = mustKeep ? here.account : keepThis;
+  const keep = keepHere ? here : other;
+  const drop = keepHere ? other : here;
   const preview = useQuery({
     queryKey: [
       ...workspaceKey(guild),
@@ -67,7 +104,7 @@ export function JoinPlayers({
         signal,
         values: { keep: keep?.personId ?? "", drop: drop?.personId ?? "" },
       }),
-    enabled: confirming && !!keep && !!drop,
+    enabled: confirming && !!keep && !!drop && !bothAccounts,
     retry: false,
     gcTime: 0,
   });
@@ -76,7 +113,7 @@ export function JoinPlayers({
       { action: "player-join", keepId: keep?.personId, dropId: drop?.personId },
       {
         onSuccess: () => {
-          toast("Records joined.");
+          toast(JOINED);
           onClose();
         },
       },
@@ -89,35 +126,38 @@ export function JoinPlayers({
       footer={
         <Button
           variant="primary"
-          disabled={!other || write.isPending}
+          disabled={!other || bothAccounts || write.isPending}
           onClick={() => setConfirming(true)}
         >
-          Join
+          {JOIN_ACTION}
         </Button>
       }
     >
       <SelectField
-        label={`Same person as ${label(row)}`}
+        label={joinSame(label(here))}
         value={otherId}
-        empty="Choose a player"
+        empty={JOIN_CHOOSE_PLAYER}
         options={others.map((item) => ({
-          value: item.personId ?? "",
-          label: label(item),
+          value: item.personId,
+          label: joinOption(label(item), item.account, item.games),
         }))}
         onValueChange={setOtherId}
       />
-      {other && (
+      {bothAccounts && <Notice tone="error">{JOIN_TWO_ACCOUNTS}</Notice>}
+      {mustKeep && <Notice tone="neutral">{JOIN_KEEP_ACCOUNT}</Notice>}
+      {other && !bothAccounts && (
         <fieldset className="work-choice">
-          <legend>Keep</legend>
+          <legend>{JOIN_KEEP}</legend>
           {[
-            { value: true, item: row },
+            { value: true, item: here },
             { value: false, item: other },
           ].map(({ value, item }) => (
             <label className="work-option" key={String(value)}>
               <input
                 type="radio"
                 name="join-keep"
-                checked={keepThis === value}
+                checked={keepHere === value}
+                disabled={!!mustKeep && item.account !== true}
                 onChange={() => setKeepThis(value)}
               />
               {label(item)}
@@ -128,9 +168,10 @@ export function JoinPlayers({
       {confirming && keep && drop && (
         <ConfirmDialog
           title={joinTitle(label(keep), label(drop))}
-          confirm="Join"
+          confirm={JOIN_ACTION}
           tone="danger"
           busy={write.isPending}
+          disabled={!preview.data}
           error={write.error}
           onClose={() => {
             setConfirming(false);
@@ -146,8 +187,8 @@ export function JoinPlayers({
           {preview.data && (
             <>
               <p>{joinBody(label(keep), preview.data)}</p>
-              {preview.data.differing > 0 && (
-                <p>{joinDiffering(label(keep), preview.data.differing)}</p>
+              {preview.data.replaced > 0 && (
+                <p>{joinReplaced(label(keep), preview.data.replaced)}</p>
               )}
             </>
           )}

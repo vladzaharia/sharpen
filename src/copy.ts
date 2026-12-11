@@ -352,8 +352,24 @@ export const JOIN_GONE =
   "One of these records was already joined into another.";
 export const JOIN_TWO_ACCOUNTS =
   "Both players have a Discord account. Only one of them can stay linked.";
+export const JOIN_KEEP_ACCOUNT =
+  "Keep the record with the Discord account and join the other into it.";
+export const JOIN_CHOOSE_PLAYER = "Choose a player";
+export const JOIN_KEEP = "Keep";
+export const JOIN_ACTION = "Join";
+export const JOINED = "Records joined.";
+export const joinSame = (name: string) => `Same person as ${name}`;
 export const joinTitle = (keep: string, drop: string) =>
   `Join ${drop} into ${keep}?`;
+/** One option of the picker: enough to tell two records apart. */
+export const joinOption = (name: string, account: boolean, games: number) =>
+  [name, account && "Discord account", games > 0 && counted(games, "game")]
+    .filter(Boolean)
+    .join(" · ");
+const andList = (parts: string[]) =>
+  parts.length > 1
+    ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
+    : (parts[0] ?? "");
 /** What a join moves, in one line, ending with the fact that it cannot be undone. */
 export const joinBody = (
   keep: string,
@@ -361,24 +377,28 @@ export const joinBody = (
     teams: number;
     answers: number;
     stats: number;
+    penalties: number;
     suspensions: number;
+    phone: boolean;
+    leagueLink: boolean;
+    lineupSpots: number;
   },
 ) => {
   const parts = [
     moved.teams && counted(moved.teams, "team"),
     moved.answers && counted(moved.answers, "answer"),
     moved.stats && counted(moved.stats, "game record"),
+    moved.penalties && counted(moved.penalties, "penalty", "penalties"),
     moved.suspensions && counted(moved.suspensions, "suspension"),
-  ].filter(Boolean);
+    moved.lineupSpots && counted(moved.lineupSpots, "lineup spot"),
+    moved.leagueLink && "the league link",
+    moved.phone && "the phone number",
+  ].filter(Boolean) as string[];
   if (!parts.length) return "Nothing else to move. This cannot be undone.";
-  const list =
-    parts.length > 1
-      ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
-      : parts[0];
-  return `Moves ${list} to ${keep}. This cannot be undone.`;
+  return `Moves ${andList(parts)} to ${keep}. This cannot be undone.`;
 };
-export const joinDiffering = (keep: string, differing: number) =>
-  `${counted(differing, "game")} answered differently: ${keep}'s answer stays.`;
+export const joinReplaced = (keep: string, replaced: number) =>
+  `${counted(replaced, "record")} for a game both have: ${keep}'s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;

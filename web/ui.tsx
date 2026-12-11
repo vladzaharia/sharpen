@@ -956,6 +956,7 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
   busy = false,
+  disabled = false,
   error,
 }: {
   title: string;
@@ -966,6 +967,8 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
   busy?: boolean;
+  /** The action cannot run yet; it keeps its label. */
+  disabled?: boolean;
   error?: Error | null;
 }) {
   const cancelButton = useRef<HTMLButtonElement>(null);
@@ -986,7 +989,7 @@ export function ConfirmDialog({
             ref={confirmButton}
             variant={tone}
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || disabled}
           >
             {confirm}
           </Button>

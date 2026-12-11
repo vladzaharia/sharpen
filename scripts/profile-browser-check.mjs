@@ -1339,14 +1339,32 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/team/players/join-people")
+        return route.fulfill({
+          json: {
+            people: playersFixture.players
+              .filter((row) => row.personId)
+              .map((row) => ({
+                personId: row.personId,
+                name: row.name,
+                number: row.number,
+                account: !!row.discord,
+                games: 2,
+              })),
+          },
+        });
       if (u.pathname === "/api/team/players/join")
         return route.fulfill({
           json: {
             teams: 1,
             answers: 5,
-            differing: 1,
+            replaced: 1,
             stats: 3,
+            penalties: 0,
             suspensions: 1,
+            phone: true,
+            leagueLink: true,
+            lineupSpots: 2,
           },
         });
       if (u.pathname === "/api/team/players")
@@ -2404,8 +2422,10 @@ try {
     await page.getByRole("dialog").waitFor({ state: "detached" });
     // Join two records: the menu, the other record, which one stays, then the confirm with real numbers.
     const joinable = playersFixture.players.filter((row) => row.personId);
-    const first = joinable[0];
-    const second = joinable[1];
+    const first = joinable.find((row) => !row.discord);
+    const second =
+      joinable.find((row) => row !== first && !row.discord) ??
+      joinable.find((row) => row !== first);
     const label = (row) => `${row.name} #${row.number}`;
     await players
       .getByRole("button", { name: `Actions: ${first.name}`, exact: true })
@@ -2428,12 +2448,12 @@ try {
     });
     await joinDialog
       .getByText(
-        `Moves 1 team, 5 answers, 3 game records and 1 suspension to ${label(second)}. This cannot be undone.`,
+        `Moves 1 team, 5 answers, 3 game records, 1 suspension, 2 lineup spots, the league link and the phone number to ${label(second)}. This cannot be undone.`,
       )
       .waitFor();
     await joinDialog
       .getByText(
-        `1 game answered differently: ${label(second)}'s answer stays.`,
+        `1 record for a game both have: ${label(second)}'s stays, except a served suspension game or an accepted sub request.`,
       )
       .waitFor();
     await screenshot("players-join");

@@ -133,10 +133,14 @@ describe("joining two player records", () => {
   it("moves the other record's rows to the kept one, and the kept answer stands", async () => {
     expect(await inServer((sql) => joinPreview(sql, "keep", "drop"))).toEqual({
       teams: 1,
-      answers: 2,
-      differing: 1,
+      answers: 1,
+      replaced: 1,
       stats: 0,
+      penalties: 0,
       suspensions: 1,
+      phone: false,
+      leagueLink: false,
+      lineupSpots: 0,
     });
     const outcome = await send(manager, { keepId: "keep", dropId: "drop" });
     expect(error(outcome)).toBe("");
@@ -174,7 +178,7 @@ describe("joining two player records", () => {
     });
   });
 
-  it("moves the account of the joined record to the kept one", async () => {
+  it("refuses a join that would move a Discord account, and the join the other way works", async () => {
     await inServer((sql) =>
       sql.exec(
         "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'drop', '[]')",
@@ -182,6 +186,9 @@ describe("joining two player records", () => {
       ),
     );
     expect(error(await send(manager, { keepId: "keep", dropId: "drop" }))).toBe(
+      "Keep the record with the Discord account and join the other into it.",
+    );
+    expect(error(await send(manager, { keepId: "drop", dropId: "keep" }))).toBe(
       "",
     );
     await inServer((sql) =>
@@ -191,7 +198,42 @@ describe("joining two player records", () => {
           "SELECT person_id FROM profiles WHERE discord_id = ?",
           ACCOUNT,
         )[0]?.person_id,
-      ).toBe("keep"),
+      ).toBe("drop"),
+    );
+  });
+
+  it("keeps an earlier account link undoable after a join into its record", async () => {
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('acct', 'Cara')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'acct', '[]')",
+        ACCOUNT,
+      );
+    });
+    const linked = await workshop().submitTeam(manager, {
+      requestId: crypto.randomUUID(),
+      action: "player-merge",
+      discordId: ACCOUNT,
+      personId: "keep",
+    });
+    expect(error(linked)).toBe("");
+    expect(error(await send(manager, { keepId: "keep", dropId: "drop" }))).toBe(
+      "",
+    );
+    const undone = await workshop().submitTeam(manager, {
+      requestId: crypto.randomUUID(),
+      action: "player-account-unlink",
+      discordId: ACCOUNT,
+    });
+    expect(error(undone)).toBe("");
+    await inServer((sql) =>
+      expect(
+        one(
+          sql,
+          "SELECT person_id FROM profiles WHERE discord_id = ?",
+          ACCOUNT,
+        )[0]?.person_id,
+      ).toBe("acct"),
     );
   });
 
@@ -244,6 +286,12 @@ describe("joining two player records", () => {
           )[0]?.refused_at,
         ).toBe(5);
         expect(one(sql, "SELECT 1 FROM person_phones")).toHaveLength(0);
+        // No number is kept in the stored snapshot either.
+        expect(
+          one(sql, "SELECT dropped, moved FROM player_merges")
+            .map((row) => `${row.dropped}${row.moved}`)
+            .join(""),
+        ).not.toContain("5550100");
       });
     }
   });
@@ -274,6 +322,63 @@ describe("joining two player records", () => {
     expect(
       error(await send(manager, { keepId: "third", dropId: "drop" })),
     ).toBe("One of these records was already joined into another.");
+  });
+
+  it("keeps a served suspension game served and an accepted sub accepted, whichever record is kept", async () => {
+    await inServer((sql) => {
+      for (const [who, state] of [
+        ["keep", "not-served"],
+        ["drop", "served"],
+      ])
+        sql.exec(
+          "INSERT INTO suspension_games (person_id, game_id, suspension_id, state, source, marked_by, marked_at) VALUES (?, 'g1', 's1', ?, 'ca', 'x', 1)",
+          who,
+          state,
+        );
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', 'g1', 'skater', 'all', 'asking', 'x', 1)",
+      );
+      for (const [who, state] of [
+        ["keep", "waiting"],
+        ["drop", "accepted"],
+      ])
+        sql.exec(
+          "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES ('a1', ?, 1, ?)",
+          who,
+          state,
+        );
+    });
+    expect(error(await send(manager, { keepId: "keep", dropId: "drop" }))).toBe(
+      "",
+    );
+    await inServer((sql) => {
+      expect(
+        one(sql, "SELECT state FROM suspension_games WHERE person_id = 'keep'"),
+      ).toEqual([{ state: "served" }]);
+      expect(
+        one(sql, "SELECT state FROM sub_ask_people WHERE person_id = 'keep'"),
+      ).toEqual([{ state: "accepted" }]);
+    });
+  });
+
+  it("never changes a rank: the joined record's override is removed and recorded", async () => {
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t2', 'drop', 'captain', 'x', 1)",
+      ),
+    );
+    expect(error(await send(manager, { keepId: "keep", dropId: "drop" }))).toBe(
+      "",
+    );
+    await inServer((sql) => {
+      expect(one(sql, "SELECT 1 FROM team_rank_overrides")).toHaveLength(0);
+      expect(
+        one(
+          sql,
+          "SELECT before FROM team_audit WHERE before LIKE '%rankOverridesRemoved%'",
+        ),
+      ).toHaveLength(1);
+    });
   });
 
   it("is refused for everyone but a manager", async () => {

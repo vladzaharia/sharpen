@@ -3876,6 +3876,7 @@
     justify-content: flex-end;
   }
   .player-row__end {
+    grid-column: -2 / -1;
     position: relative;
     z-index: 1;
     display: flex;

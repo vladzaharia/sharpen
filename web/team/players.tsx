@@ -436,7 +436,6 @@ function Players({
           guild={guild}
           csrf={data.csrf}
           row={joinRow}
-          rows={data.players}
           onClose={() => setJoining(null)}
         />
       )}
