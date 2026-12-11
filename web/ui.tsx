@@ -393,22 +393,73 @@ export const TEAM_COLOR_FALLBACK = "#c3e8de";
 
 /* One tone map and one status vocabulary */
 
-export const STATUS = {
-  "in-progress": { label: "In progress", tone: "warning" },
-  sharpened: { label: "Sharpened", tone: "success" },
-  "not-sharpened": { label: "Not sharpened", tone: "neutral" },
-  low: { label: "Low", tone: "warning" },
-  empty: { label: "Empty", tone: "error" },
-  full: { label: "Full", tone: "neutral" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
-  postponed: { label: "Postponed", tone: "neutral" },
-  "post-failed": { label: POST_FAILED_LABEL, tone: "error" },
-  retrying: { label: "Retrying", tone: "warning" },
-  held: { label: "Held", tone: "warning" },
-  "no-channel": { label: "No channel", tone: "warning" },
-} as const satisfies Record<string, { label: string; tone: Tone }>;
+/** Every state a badge can show, with its words. Add a state here and in BADGE_TONE; nothing else maps a state to a colour. */
+const STATUS_LABEL = {
+  "in-progress": "In progress",
+  sharpened: "Sharpened",
+  "not-sharpened": "Not sharpened",
+  low: "Low",
+  empty: "Empty",
+  full: "Full",
+  cancelled: "Cancelled",
+  postponed: "Postponed",
+  "post-failed": POST_FAILED_LABEL,
+  retrying: "Retrying",
+  held: "Held",
+  "no-channel": "No channel",
+  conflict: "Conflict",
+  "not-linked": "Not linked",
+  "not-on-team": "Not on team",
+  "not-in-season": "Not in season",
+  "likely-suspension": "Likely suspension",
+  suspended: "Suspended",
+  "not-on-league": "Not on league",
+  ignored: "Ignored",
+} as const;
 
-export type Status = keyof typeof STATUS;
+/** A state a badge can show. */
+export type BadgeState = keyof typeof STATUS_LABEL;
+
+/** Amber: the reader must act. Red: something failed. Neutral: a fact or an outcome. Green: completed work only. */
+const BADGE_TONE: Record<BadgeState, Tone> = {
+  "in-progress": "warning",
+  sharpened: "success",
+  "not-sharpened": "neutral",
+  low: "warning",
+  empty: "error",
+  full: "neutral",
+  cancelled: "neutral",
+  postponed: "neutral",
+  "post-failed": "error",
+  retrying: "warning",
+  held: "neutral",
+  "no-channel": "warning",
+  conflict: "warning",
+  "not-linked": "warning",
+  "not-on-team": "warning",
+  "not-in-season": "warning",
+  "likely-suspension": "warning",
+  suspended: "neutral",
+  "not-on-league": "neutral",
+  ignored: "neutral",
+};
+
+/** The one function that maps a state to a badge tone (list standard rule 4). A quantity ("2 overlaps", "10 passes") is a neutral badge or plain text, never a state. */
+export function badgeTone(state: BadgeState): Tone {
+  return BADGE_TONE[state];
+}
+
+/** The states in one list, for tests and pickers. */
+export const BADGE_STATES = Object.keys(BADGE_TONE) as BadgeState[];
+
+export const STATUS = Object.fromEntries(
+  BADGE_STATES.map((state) => [
+    state,
+    { label: STATUS_LABEL[state], tone: BADGE_TONE[state] },
+  ]),
+) as { [K in BadgeState]: { label: string; tone: Tone } };
+
+export type Status = BadgeState;
 
 export function Badge({
   children,

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-export type CrestSize = 22 | 48 | 56;
+export type CrestSize = 22 | 32 | 48 | 56;
 
 /** A team as the kit draws it. `colour` is any CSS colour from team data; without it the plate is Glass. */
 export type CrestTeam = {
@@ -21,7 +21,7 @@ function inkOn(colour: string): string {
   return luma > 150 ? "var(--canvas)" : "var(--ink)";
 }
 
-/** The team logo plain, or without one (or when it fails to load) an angular plate with a keyline and its initials in the display font. Size 22 inline, 48, 56 hero. `decorative` hides it from assistive tech when the name sits beside it. */
+/** The team logo plain, or without one (or when it fails to load) an angular plate with a keyline and its initials in the display font. Size 22 inline, 32 in a list row, 48 on a detail page, 56 hero. `decorative` hides it from assistive tech when the name sits beside it. */
 export function Crest({
   team,
   size = 48,

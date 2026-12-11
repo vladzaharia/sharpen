@@ -1,29 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { lockerRoomName } from "../../src/copy";
 import type { gamesView } from "../../src/team/games";
 import { Crest } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
+import { FilterBar, ListRow, PageActions, RowList } from "../list";
 import { TeamLogo } from "../teams";
 import {
   Button,
   Empty,
   Failure,
-  Field,
   Modal,
   PageHeading,
   Panel,
-  SelectField,
+  Pending,
   StatusBadge,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
-import { calledOffKey, clock, dayLabel, monthLabel, plural } from "./format";
+import { calledOffKey, clock, dayLabel, monthLabel } from "./format";
 import { AddGameForm, type ScheduleError } from "./game-form";
-import { Segmented } from "./segmented";
 
 type View = ReturnType<typeof gamesView> & {
   timeZone: string;
@@ -53,8 +52,21 @@ export function GamesPage() {
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
+  if (query.isPending) {
+    return (
+      <>
+        <PageHeading title="Games" />
+        <Pending page />
+      </>
+    );
+  }
   if (query.isError && query.data === undefined)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
+    return (
+      <>
+        <PageHeading title="Games" />
+        <Failure error={query.error} retry={() => void query.refetch()} />
+      </>
+    );
   return (
     <QueryContent query={query}>{(data) => <Games data={data} />}</QueryContent>
   );
@@ -107,7 +119,7 @@ function Games({ data }: { data: View }) {
     if (scrolled.current || !nextId) return;
     scrolled.current = true;
     root.current
-      ?.querySelector(".row--next")
+      ?.querySelector(".list-row--next")
       ?.scrollIntoView({ block: "center" });
   }, [nextId]);
   // Name the team on a row only when several teams are in view.
@@ -124,58 +136,69 @@ function Games({ data }: { data: View }) {
   return (
     <>
       <PageHeading title="Games">
-        <Button
-          variant="primary"
-          data-tour="games-add"
-          disabled={data.teams.length === 0}
-          onClick={() => setAdding(true)}
-        >
-          Add game
-        </Button>
+        <PageActions
+          primary={
+            <Button
+              variant="primary"
+              data-tour="games-add"
+              onClick={() => setAdding(true)}
+            >
+              Add game
+            </Button>
+          }
+        />
       </PageHeading>
-      <div className="game-filters">
-        <SelectField
-          label="Team"
-          value={team}
-          onValueChange={setTeam}
-          empty="All teams"
-          options={data.teams.map((item) => ({
-            value: item.id,
-            label: item.name,
-            content: <TeamName team={item} />,
-          }))}
-          renderValue={(value) => {
-            const picked = logo.get(value);
-            return picked ? <TeamName team={picked} /> : <span>All teams</span>;
-          }}
-        />
-        <SelectField
-          label="Season"
-          value={season}
-          onValueChange={setSeason}
-          empty="All seasons"
-          options={data.seasons.map((item) => ({
-            value: item.ref,
-            label: item.name,
-          }))}
-        />
-        <Segmented label="Show">
-          <Button aria-pressed={upcoming} onClick={() => setShow("upcoming")}>
-            Upcoming
-          </Button>
-          <Button aria-pressed={!upcoming} onClick={() => setShow("past")}>
-            Past
-          </Button>
-        </Segmented>
-        <Field label="Search">
-          <input
-            type="search"
-            placeholder="Opponent or rink"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </Field>
-      </div>
+      <FilterBar
+        search={{
+          placeholder: "Search opponent or rink",
+          value: search,
+          onChange: setSearch,
+        }}
+        selects={[
+          ...(data.teams.length > 1
+            ? [
+                {
+                  label: "Team",
+                  value: team,
+                  onChange: setTeam,
+                  empty: "All teams",
+                  options: data.teams.map((item) => ({
+                    value: item.id,
+                    label: item.name,
+                    content: <TeamName team={item} />,
+                  })),
+                  renderValue: (value: string) => {
+                    const picked = logo.get(value);
+                    return picked ? (
+                      <TeamName team={picked} />
+                    ) : (
+                      <span>All teams</span>
+                    );
+                  },
+                },
+              ]
+            : []),
+          {
+            label: "Season",
+            value: season,
+            onChange: setSeason,
+            empty: "All seasons",
+            options: data.seasons.map((item) => ({
+              value: item.ref,
+              label: item.name,
+            })),
+          },
+        ]}
+        segment={{
+          label: "Show",
+          value: show,
+          onChange: (value) => setShow(value as "upcoming" | "past"),
+          options: [
+            { value: "upcoming", label: "Upcoming" },
+            { value: "past", label: "Past" },
+          ],
+        }}
+      />
       <div className="stack" ref={root}>
         {months.length === 0 ? (
           <Panel>
@@ -191,11 +214,11 @@ function Games({ data }: { data: View }) {
           </Panel>
         ) : (
           months.map(([month, games]) => (
-            <Panel
-              key={month}
-              title={`${month} · ${plural(games.length, "game")}`}
-            >
-              <ul className="game-list" aria-label={month}>
+            <Panel key={month} title={month}>
+              <RowList
+                label={month}
+                cells={{ lead: true, badge: true, last: true }}
+              >
                 {games.map((game) => (
                   <GameRow
                     key={game.id}
@@ -210,7 +233,7 @@ function Games({ data }: { data: View }) {
                     }
                   />
                 ))}
-              </ul>
+              </RowList>
             </Panel>
           ))
         )}
@@ -241,20 +264,6 @@ const crestOf = (team: TeamRef | undefined, name: string) => ({
   logoUrl: team?.logo_emoji_id ? `/team-logos/${team.logo_emoji_id}.png` : null,
 });
 
-function GameLink({ game, children }: { game: Game; children: ReactNode }) {
-  const { guild } = useWorkspace();
-  return (
-    <Link
-      to="/games/$gameId"
-      params={{ gameId: game.id }}
-      search={scopedSearch({}, guild)}
-      className="game-row__link"
-    >
-      {children}
-    </Link>
-  );
-}
-
 function GameRow({
   game,
   next,
@@ -265,96 +274,67 @@ function GameRow({
   game: Game;
   next: boolean;
   timeZone: string;
+  /** Given only on a server with several teams. */
   team?: TeamRef;
   opponent?: TeamRef;
 }) {
+  const { guild } = useWorkspace();
   const calledOff = calledOffKey(game.status);
   const problem = !calledOff && game.problem ? PROBLEMS[game.problem] : null;
-  const place = [game.rink.trim(), lockerRoomName(game.locker_room)].filter(
-    Boolean,
-  );
+  const note = KIND_NOTE[game.kind];
+  const practice = game.kind === "practice";
+  const who = game.opponent || (note ?? "");
+  const official = game.result_source === "league" || game.kind === "scrimmage";
+  const scored = game.goals_for !== null && game.goals_against !== null;
+  const meta = [
+    `${dayLabel(game.starts_at, timeZone)} ${clock(game.starts_at, timeZone)}`,
+    ...[game.rink.trim(), lockerRoomName(game.locker_room)].filter(Boolean),
+    note && game.opponent ? note : "",
+    scored && !calledOff && !official ? "Unofficial" : "",
+    team?.name ?? "",
+  ].filter(Boolean);
   return (
-    <li
+    <ListRow
       className={[
-        "game-row",
-        next ? "row--next" : "",
-        calledOff ? "row--cancelled" : "",
+        next ? "list-row--next" : "",
+        calledOff ? "list-row--cancelled" : "",
       ]
         .filter(Boolean)
         .join(" ")}
-    >
-      <GameLink game={game}>
-        <span className="game-when">
-          <span>{dayLabel(game.starts_at, timeZone)}</span>
-          <strong>{clock(game.starts_at, timeZone)}</strong>
-        </span>
-        <span className="game-row__teams">
-          {team && (
-            <span className="game-row__team muted">
-              <Crest team={crestOf(team, team.name)} size={22} decorative />
-              {team.name}
-            </span>
+      name={
+        <>
+          {!practice && (
+            <span className="muted">{game.home === 0 ? "@ " : "vs "}</span>
           )}
-          <Opponent game={game} opponent={opponent} crest />
-          {place.length > 0 && (
-            <span className="muted game-row__place">{place.join(" · ")}</span>
-          )}
-        </span>
-        <span className="game-row__state">
+          {who}
+        </>
+      }
+      meta={meta.join(" · ")}
+      open={
+        <Link
+          to="/games/$gameId"
+          params={{ gameId: game.id }}
+          search={scopedSearch({}, guild)}
+        />
+      }
+      lead={
+        practice ? null : (
+          <Crest team={crestOf(opponent, who)} size={32} decorative />
+        )
+      }
+      badge={
+        <>
           {problem && <StatusBadge status={problem} />}
-          <Outcome game={game} />
-        </span>
-      </GameLink>
-    </li>
-  );
-}
-
-function Opponent({
-  game,
-  opponent,
-  crest = false,
-}: {
-  game: Pick<Game, "home" | "opponent" | "kind">;
-  opponent?: TeamRef | null;
-  crest?: boolean;
-}) {
-  const note = KIND_NOTE[game.kind];
-  return (
-    <span className="logo-name">
-      {game.kind !== "practice" && (
-        <span className="muted">{game.home === 0 ? "@" : "vs"}</span>
-      )}
-      {crest
-        ? game.kind !== "practice" && (
-            <Crest
-              team={crestOf(
-                opponent ?? undefined,
-                game.opponent || (note ?? ""),
-              )}
-              size={22}
-              decorative
-            />
-          )
-        : opponent && <TeamLogo id={opponent.logo_emoji_id} size={20} />}
-      <strong>{game.opponent || (note ?? "")}</strong>
-      {note && game.opponent && <span className="muted">{note}</span>}
-    </span>
-  );
-}
-
-function Outcome({ game }: { game: Game }) {
-  const calledOff = calledOffKey(game.status);
-  if (calledOff) return <StatusBadge status={calledOff} />;
-  if (game.goals_for === null || game.goals_against === null) return null;
-  return (
-    <span className="result">
-      <span>
-        {game.result ?? ""} {game.goals_for}–{game.goals_against}
-      </span>
-      {game.result_source !== "league" && game.kind !== "scrimmage" && (
-        <span className="muted">Unofficial</span>
-      )}
-    </span>
+          {calledOff ? (
+            <StatusBadge status={calledOff} />
+          ) : scored ? (
+            <span className="result">
+              {game.result ?? ""} {game.goals_for}–{game.goals_against}
+            </span>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 
