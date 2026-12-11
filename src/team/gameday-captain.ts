@@ -64,7 +64,7 @@ function retry(
             `game:${game.id}:`,
           )
           .toArray()[0]
-          ?.id.split(":")[2] ??
+          ?.id.slice(`game:${game.id}:`.length) ??
         "");
   refusing(() =>
     retryGamePost(sql, captainWho(caller, game.team_id), now, game.id, key),

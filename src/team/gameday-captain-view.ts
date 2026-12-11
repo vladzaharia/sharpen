@@ -88,7 +88,7 @@ export function postView(
       key: null,
       retryable: false,
     };
-  const key = failed.id.split(":")[2] ?? "";
+  const key = failed.id.slice(`game:${game.id}:`.length);
   return {
     failed: true,
     reason: reasonWords(failed.last_error),

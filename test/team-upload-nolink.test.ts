@@ -628,6 +628,32 @@ describe("a game people have answered", () => {
     ).toHaveLength(1);
   });
 
+  it("tells a person once for moved games whose ids are longer than 60 characters", async () => {
+    await answered();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.transactionSync(() => {
+        const sql = state.storage.sql;
+        sql.exec("PRAGMA defer_foreign_keys = ON");
+        for (const { id } of sql
+          .exec<{ id: string }>("SELECT id FROM games")
+          .toArray()) {
+          const long = `league:${"season-2143-division-5033-".repeat(3)}${id}`;
+          for (const table of ["availability", "game_changes"])
+            sql.exec(
+              `UPDATE ${table} SET game_id = ? WHERE game_id = ?`,
+              long,
+              id,
+            );
+          sql.exec("UPDATE games SET id = ? WHERE id = ?", long, id);
+        }
+      }),
+    );
+    await confirm(moved);
+    expect(
+      await rows("SELECT id FROM notices WHERE id LIKE '%:moved:%'"),
+    ).toHaveLength(1);
+  });
+
   it("tells a person who answered several moved games in one message that names every one", async () => {
     await answered();
     await confirm(moved);

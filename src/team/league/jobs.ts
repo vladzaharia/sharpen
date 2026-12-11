@@ -1175,8 +1175,8 @@ export function syncNow(
     status.all.budget - status.all.sent - status.all.reserve > kinds.length &&
     !core.storage.sql
       .exec(
-        "SELECT 1 FROM league_jobs WHERE id GLOB ? AND due_at > ? LIMIT 1",
-        `suspensions:${link.provider}:${link.league_ref}:now*`,
+        "SELECT 1 FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1 AND due_at > ? LIMIT 1",
+        `suspensions:${link.provider}:${link.league_ref}:now`,
         now - HOUR,
       )
       .toArray().length

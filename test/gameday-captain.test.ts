@@ -373,7 +373,7 @@ describe("Game Day post retry", () => {
 
   it("finds the posts of a game whose id is longer than 60 characters", async () => {
     const made = await setup();
-    const gameId = `${"season-2143-division-5033-".repeat(3)}game_100%`;
+    const gameId = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
     await inServer((sql) =>
       sql.exec("UPDATE games SET id = ? WHERE id = ?", gameId, made),
     );

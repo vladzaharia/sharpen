@@ -706,8 +706,8 @@ export function planSuspensions(core: Core, p: Planner) {
         updated_at: number;
         page: number | null;
       }>(
-        "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), CASE WHEN id GLOB '*:p[0-9]*' THEN CAST(substr(id, length(rtrim(id, '0123456789')) + 1) AS INTEGER) END) AS page FROM league_jobs WHERE id GLOB ?",
-        `${base}:first:*`,
+        "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), CASE WHEN id GLOB '*:p[0-9]*' THEN CAST(substr(id, length(rtrim(id, '0123456789')) + 1) AS INTEGER) END) AS page FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1",
+        `${base}:first:`,
       )
       .toArray();
     const running = first.filter((job) =>
@@ -735,8 +735,8 @@ export function planSuspensions(core: Core, p: Planner) {
             Math.max(...stopped.map((job) => job.updated_at)) + HOUR_S,
           );
       sql.exec(
-        "DELETE FROM league_jobs WHERE id GLOB ? AND state IN ('skipped','failed')",
-        `${base}:first:*`,
+        "DELETE FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1 AND state IN ('skipped','failed')",
+        `${base}:first:`,
       );
       if (failed)
         core.storage.kv.delete(
