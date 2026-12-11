@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../src/copy";
+import { APP_NAMES } from "../src/core/app-names";
 import type { Team } from "../src/profiles";
 import { Crest } from "./brand";
 import {
@@ -25,6 +26,7 @@ import {
   workspaceKey,
 } from "./client";
 import { QueryContent } from "./dashboard";
+import { appHref } from "./hosts";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { diverted } from "./team-badges";
 import {
@@ -392,6 +394,9 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                   Open
                 </Link>
               );
+              const gameDay = appHref(
+                `/apps/gameday?guild=${guild}&team=${team.id}`,
+              );
               const reinstallPrimary = pending.length === 0 && !!reinstall;
               const reinstallLink = (className?: string) =>
                 reinstall ? (
@@ -583,6 +588,24 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                       >
                         Edit team
                       </RowMenuItem>
+                      {data.manager && data.teamModule && (
+                        <RowMenuItem
+                          render={
+                            <a
+                              href={gameDay}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(event) => {
+                                if (!embedded) return;
+                                event.preventDefault();
+                                void openOutside(gameDay);
+                              }}
+                            />
+                          }
+                        >
+                          {APP_NAMES.gameday}
+                        </RowMenuItem>
+                      )}
                       {data.manager &&
                         link.roles.length === 0 &&
                         linkPrimary !== "roles" && (

@@ -25,6 +25,7 @@ import {
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
+  KEEP_OURS,
   LEAGUE_CHOOSE,
   LEAGUE_FETCH_NEEDS_LEAGUE,
   MODULE_OFF,
@@ -60,6 +61,7 @@ import {
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
   teamOffRefusal,
+  USE_LEAGUE,
 } from "./copy";
 import {
   type Access,
@@ -2865,7 +2867,7 @@ export class Workshop extends DurableObject<Env> {
       } else if (action === "league-decide") {
         const decision = payload.decision;
         if (decision !== "apply" && decision !== "keep")
-          throw new InputError("Choose Use league or Keep mine.");
+          throw new InputError(`Choose ${USE_LEAGUE} or ${KEEP_OURS}.`);
         decideReview(
           sql,
           who,

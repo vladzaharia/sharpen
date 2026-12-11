@@ -470,7 +470,7 @@ describe("team routes while Teams is off", () => {
     });
     expect(await refused(player, decide("keep"))).toContain("manager");
     expect(await refused(captain, decide("keep"))).toContain("manager");
-    expect(await refused(manager, decide("later"))).toContain("Keep mine");
+    expect(await refused(manager, decide("later"))).toContain("Keep ours");
     expect(await refused(manager, decide("keep"))).toBe("");
     expect(await refused(manager, decide("keep"))).toContain("Already");
   });

@@ -459,7 +459,19 @@ const disciplineFixture = {
       served: [{ gameId: "g1", state: "served", source: "system", version: 1 }],
     },
   ],
-  reviews: [],
+  reviews: [
+    {
+      id: "r1",
+      field: "games",
+      personId: "p4",
+      suspensionId: "s1",
+      league: 2,
+      yours: 3,
+      teams: null,
+      version: "2026-12-10 08:00:00",
+      options: null,
+    },
+  ],
   standing: {
     p4: {
       owed: 3,
@@ -2196,6 +2208,17 @@ try {
         await teamRow(team.name)
           .getByRole("button", { name: `Actions for ${team.name}` })
           .click();
+        const gameDay = new URL(
+          await page
+            .getByRole("menuitem", { name: "Game Day", exact: true })
+            .getAttribute("href"),
+        );
+        // Game Day lives on its own host, at the root.
+        assert.equal(gameDay.hostname.split(".")[0], "gameday");
+        assert.equal(gameDay.pathname, "/");
+        assert.equal(gameDay.searchParams.get("team"), team.id);
+        assert.equal(gameDay.searchParams.get("guild"), guildId);
+        await screenshot("teams-game-day-menu");
         const threadCheck = await written(() =>
           page
             .getByRole("menuitem", { name: "Check again", exact: true })
@@ -2326,6 +2349,25 @@ try {
         assert.equal(await record.getByText("2 games left").count(), 1);
         await record.scrollIntoViewIfNeeded();
         await screenshot("team-discipline");
+        const held = page
+          .locator(".discipline-list > li")
+          .filter({ hasText: "League:" });
+        await held.getByText(/League: 2 games left/).waitFor();
+        await held.scrollIntoViewIfNeeded();
+        await screenshot("team-discipline-league-change");
+        const deciding = await written(async () => {
+          await held.getByRole("button", { name: "Use league" }).click();
+          const confirm = page.getByRole("dialog", {
+            name: "Use league for Grace Liu?",
+          });
+          await confirm.waitFor();
+          await screenshot("team-discipline-league-confirm");
+          await confirm.getByRole("button", { name: "Use league" }).click();
+        });
+        assert.equal(deciding.version, "2026-12-10 08:00:00");
+        assert.equal(deciding.action, "susp-review");
+        assert.equal(deciding.reviewId, "r1");
+        assert.equal(deciding.decision, "apply");
         await record.getByRole("button", { name: "Grace Liu" }).click();
         const sheet = page.getByRole("dialog", { name: "Grace Liu" });
         await sheet.getByText("Games served").waitFor();

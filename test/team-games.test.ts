@@ -18,6 +18,7 @@ import {
   type Who,
 } from "../src/team/games";
 import { leagueDay } from "../src/team/league/feed";
+import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../src/team/limits";
 import { teamMessages } from "../src/team/messages";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
@@ -325,6 +326,27 @@ describe("editing, cancelling and deleting", () => {
           }),
         ),
       ).toBe("That time has passed.");
+    }));
+
+  it("validates rink, opponent and locker room with the limits the form uses", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      for (const [field, max] of [
+        ["rink", RINK_MAX],
+        ["opponent", OPPONENT_MAX],
+        ["lockerRoom", LOCKER_ROOM_MAX],
+      ] as const) {
+        expect(
+          fails(() =>
+            editGame(sql, manager, NOW, made.id, {
+              [field]: "x".repeat(max + 1),
+            }),
+          ),
+        ).toBe(`Keep it under ${max} characters.`);
+        expect(() =>
+          editGame(sql, manager, NOW, made.id, { [field]: "x".repeat(max) }),
+        ).not.toThrow();
+      }
     }));
 
   it("remembers what a person changed on a league game", () =>

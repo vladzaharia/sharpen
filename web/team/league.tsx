@@ -4,10 +4,12 @@ import { Link } from "@tanstack/react-router";
 import { Upload } from "lucide-react";
 import { useState } from "react";
 import {
+  KEEP_OURS,
   LEAGUE_UPDATE_ALL,
   LEAGUE_UPDATE_NOW,
   LEAGUE_UPDATED,
   RINK_SCHEDULE,
+  USE_LEAGUE,
   USE_RINK_SCHEDULE,
 } from "../../src/copy";
 import type { LeagueView } from "../../src/team/league/page";
@@ -411,8 +413,8 @@ function HeldChange({ row, data }: { row: Held; data: View }) {
 }
 
 const ACTIONS: Record<string, [string, string]> = {
-  edited: ["Use league", "Keep mine"],
-  result: ["Use league", "Keep mine"],
+  edited: [USE_LEAGUE, KEEP_OURS],
+  result: [USE_LEAGUE, KEEP_OURS],
   missing: ["Cancel game", "Keep"],
   adopt: ["Merge", "Keep both"],
   roster_removed: ["Remove from team", "Keep"],
@@ -430,8 +432,8 @@ function HeldActions({
   const write = useWrite(guild, csrf, "team");
   const [apply, keep] =
     row.kind === "edited" && row.source === "rink"
-      ? [USE_RINK_SCHEDULE, "Keep mine"]
-      : (ACTIONS[row.kind] ?? ["Use league", "Keep mine"]);
+      ? [USE_RINK_SCHEDULE, KEEP_OURS]
+      : (ACTIONS[row.kind] ?? [USE_LEAGUE, KEEP_OURS]);
   const destructive = row.kind === "missing" || row.kind === "roster_removed";
   const decide = (decision: "apply" | "keep", target?: string) =>
     write.mutate(

@@ -37,6 +37,18 @@ export const goalsOf = (count: number) => counted(count, "goal");
 export const assistsOf = (count: number) => counted(count, "assist");
 export const pointsOf = (count: number) => counted(count, "point");
 
+/** "Dec 12": a plain date as the server stores it (YYYY-MM-DD). */
+export const dateLabel = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+/** A suspension named for a person choosing among them: "3 games from Dec 1". */
+export const suspensionFrom = (games: number | null, date: string) =>
+  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date)}`;
+
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
   left === null ? "Until the league rules" : `${counted(left, "game")} left`;
@@ -735,6 +747,18 @@ export const RINK_SCHEDULE = "Rink schedule";
 export const USE_RINK_SCHEDULE = "Use rink schedule";
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
+/** A held suspension change on the dashboard: the answer that ends a suspension, and the choices a row asks for. */
+export const LIFT_SUSPENSION = "Lift";
+export const HELD_CHOICE = "Choose";
+export const heldChoiceTitle = (
+  field: "person" | "origin" | "pair",
+  name: string,
+) =>
+  field === "person"
+    ? `Which player is ${name}?`
+    : field === "origin"
+      ? `Which team did ${name} play for?`
+      : `Which suspension is ${name}'s?`;
 /** What a league change is about, by its kind (a Captain or Alternate decides these two). */
 export const LEAGUE_CHANGE_WHAT = {
   result: "Result",
