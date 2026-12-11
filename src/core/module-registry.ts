@@ -440,6 +440,7 @@ const CALLS: Record<string, Owner> = {
     "apps",
     "logoImage",
     "logoState",
+    "leagueLogoOffered",
     "logoStore",
     "logoCommit",
     "logoRetry",

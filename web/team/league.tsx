@@ -144,7 +144,7 @@ function League({ data }: { data: View }) {
             {LEAGUE_UPDATE_ALL}
           </Button>
         )}
-        {data.uploadTeams.length > 0 && (
+        {data.uploadTeams.length > 0 && data.teams.length > 0 && (
           <Button variant="primary" onClick={() => setUploading("")}>
             <Upload size={16} aria-hidden /> Upload
           </Button>

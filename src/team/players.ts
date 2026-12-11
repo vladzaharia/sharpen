@@ -167,6 +167,8 @@ export function playersView(
   who: Who,
   filter: PlayerFilter = {},
   today = Temporal.Now.plainDateISO("UTC").toString(),
+  /** The teams whose league source reads rosters; every team when left out. */
+  rosterTeams?: ReadonlySet<string>,
 ) {
   if (!canSeePlayers(sql, who)) return null;
   const visibleTeams = playerTeams(sql, who);
@@ -478,17 +480,27 @@ export function playersView(
       !seen.length &&
       !keep &&
       teams.some((t) => linkedTeams.has(t));
+    const rosterIds = [
+      ...teams,
+      ...linked.map((l) => l.teamId).filter((id): id is string => !!id),
+    ];
+    const readsRoster =
+      !rosterTeams ||
+      !rosterIds.length ||
+      rosterIds.some((id) => rosterTeams.has(id));
     const status: Status | null = ignored
       ? "ignored"
-      : conflict
-        ? "conflict"
-        : seen.length
-          ? "review"
-          : !p.discord_id && !byHand.has(p.id)
-            ? "league-only"
-            : notOnLeague
-              ? "not-on-league"
-              : null;
+      : !readsRoster
+        ? null
+        : conflict
+          ? "conflict"
+          : seen.length
+            ? "review"
+            : !p.discord_id && !byHand.has(p.id)
+              ? "league-only"
+              : notOnLeague
+                ? "not-on-league"
+                : null;
     shownPeople.add(p.id);
     rows.push({
       key: p.id,

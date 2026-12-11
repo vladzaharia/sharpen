@@ -1,7 +1,8 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
+import { LEAGUE_NOT_OFFERED } from "../src/copy";
 import {
   effectiveLogo,
   type LogoPorts,
@@ -9,6 +10,7 @@ import {
 } from "../src/core/team-logos";
 import type { Env } from "../src/env";
 import { storeImage } from "../src/team/league/images";
+import { teamModule } from "../src/team/module";
 import {
   admin,
   failure,
@@ -17,7 +19,9 @@ import {
   userId,
   workshop,
 } from "./helpers";
+import { SCHEDULE_ONLY, withScheduleOnlySource } from "./schedule-only-source";
 import { expectLogs, outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
 
 const csrf = "test-logo-csrf";
 const png = (...tail: number[]) =>
@@ -153,6 +157,14 @@ async function team(name = "Owls", extra: Record<string, unknown> = {}) {
   });
   return (result as { teamId: string }).teamId;
 }
+/** The team follows the league that offers logos. */
+const follow = (teamId: string) =>
+  runInDurableObject(workshop(), (_, state) =>
+    state.storage.sql.exec(
+      "INSERT OR REPLACE INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, 'khl', 'test', 0)",
+      teamId,
+    ),
+  );
 const state = (teamId: string) => workshop().logoState(admin, teamId);
 const leagueLogo = (bytes: Uint8Array) =>
   runInDurableObject(
@@ -160,6 +172,12 @@ const leagueLogo = (bytes: Uint8Array) =>
     (_, s) =>
       storeImage(s.storage.sql, "khl", "owls.png", bytes, undefined, 0)?.hash,
   );
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
 
 describe("league image storage", () => {
   it("stores an image of a sensible size and refuses bytes with no size or a bad one", async () => {
@@ -196,6 +214,36 @@ describe("team logo tiles", () => {
     ).toEqual(png(2));
   });
 
+  it("refuses the league logo for a team whose league does not offer logos, and for one with no league", async () => {
+    const id = await team("Hawks");
+    await withScheduleOnlySource(async () => {
+      for (const source of [null, SCHEDULE_ONLY]) {
+        await runInDurableObject(workshop(), (_, s) => {
+          s.storage.sql.exec(
+            "DELETE FROM team_league_sources WHERE team_id = ?",
+            id,
+          );
+          if (source)
+            s.storage.sql.exec(
+              "INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, ?, 'test', 0)",
+              id,
+              source,
+            );
+        });
+        const d = await discord();
+        expectLogs("request_failed:input");
+        const response = await d.act("team-logo-source", {
+          teamId: id,
+          source: "league",
+        });
+        expect(response.status).toBe(400);
+        expect(((await response.json()) as { error: string }).error).toBe(
+          LEAGUE_NOT_OFFERED,
+        );
+      }
+    });
+  });
+
   it("copies a legacy upload before reclaiming it, creates the other emoji on demand, and switches back", async () => {
     const d = await discord();
     // An upload from before logo tiles: an emoji and no stored bytes.
@@ -206,6 +254,7 @@ describe("team logo tiles", () => {
       logoEmojiId: legacy.emoji.id,
       logoEmojiName: legacy.emoji.name,
     });
+    await follow(id);
     expect((await state(id))?.upload).toBeNull();
     const leagueHash = await leagueLogo(leaguePng(7, 7));
     await workshop().logoLeagueImage(id, leagueHash ?? "");
@@ -284,6 +333,7 @@ describe("team logo tiles", () => {
       logoEmojiId: legacy.emoji.id,
       logoEmojiName: legacy.emoji.name,
     });
+    await follow(id);
     await workshop().logoLeagueImage(
       id,
       (await leagueLogo(leaguePng(7))) ?? "",
@@ -303,6 +353,7 @@ describe("team logo tiles", () => {
     expectLogs("request_failed:input");
     const d = await discord();
     const id = await team();
+    await follow(id);
     await d.upload(id, png(1));
     d.calls.length = 0;
     const response = await d.act("team-logo-source", {

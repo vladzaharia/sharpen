@@ -565,6 +565,7 @@ describe("a paused server", () => {
     profileTeams: "read",
     teamLogos: "read",
     logoState: "read",
+    leagueLogoOffered: "read",
     logoUsed: "read",
     logoImage: "read",
     teamLinks: "read",

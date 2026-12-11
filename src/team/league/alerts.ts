@@ -1,7 +1,7 @@
-import { LEAGUE_UNREADABLE, SYNC_STOPPED } from "../../copy";
+import { GAME_DAY, LEAGUE_UNREADABLE, SYNC_STOPPED } from "../../copy";
 import type { Core, Post, PostKind } from "../../core/module";
 import { resolveChannel } from "../../core/slots";
-import { richMessage } from "../../discord-layout";
+import { richMessage, webUrl } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
@@ -9,7 +9,7 @@ import { seasonAlertMessage, seasonAlertPhase } from "../season";
 import { quietAdjust } from "../timing";
 import { activeLinks } from "./active";
 import type { FeedStatus } from "./feed";
-import { dashboardLink } from "./offer";
+import { dashboardLink, leagueFeatures } from "./offer";
 import { sourceOf } from "./sources";
 
 const KIND = "league-alert";
@@ -151,6 +151,14 @@ type TeamRow = {
   logo_emoji_name: string | null;
 };
 
+/** The link a team's alert carries: Captains and Alternates read it, so it leads to Game Day. */
+const gameDay = () => ({
+  type: 2 as const,
+  style: 5 as const,
+  label: GAME_DAY,
+  url: webUrl("/apps/gameday"),
+});
+
 /** The link to the dashboard page that has what the alert is about: League where the team's source offers it. */
 const dashboard = (
   core: Core,
@@ -204,7 +212,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
     return richMessage(
       team.name,
       [SYNC_STOPPED],
-      [{ type: 1, components: [dashboard(core, teamId)] }],
+      [{ type: 1, components: [gameDay()] }],
     );
   const failed = sql
     .exec<{ at: number }>(
@@ -220,7 +228,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
     return richMessage(
       title,
       [`${textEmoji("sync")} League sync is back`],
-      [{ type: 1, components: [dashboard(core, teamId)] }],
+      [{ type: 1, components: [gameDay()] }],
     );
   return richMessage(
     title,
@@ -229,13 +237,17 @@ function failedMessage(core: Core, teamId: string): Message | null {
       {
         type: 1,
         components: [
-          {
-            type: 2,
-            style: 2,
-            label: "Sync now",
-            custom_id: `tm:alert:${teamId}:sync`,
-          },
-          dashboard(core, teamId),
+          ...(leagueFeatures(core, teamId).sync
+            ? [
+                {
+                  type: 2 as const,
+                  style: 2 as const,
+                  label: "Sync now",
+                  custom_id: `tm:alert:${teamId}:sync`,
+                },
+              ]
+            : []),
+          gameDay(),
         ],
       },
     ],

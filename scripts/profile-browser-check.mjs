@@ -1414,6 +1414,10 @@ try {
               status: 400,
               json: { error: "Teams are off." },
             });
+      if (u.pathname === "/api/tours")
+        return route.fulfill({
+          json: { progress: {}, available: [], csrf: "csrf" },
+        });
       if (u.pathname === "/api/team/overview")
         return !teamsManager
           ? route.fulfill({

@@ -3,9 +3,10 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  redirect,
 } from "@tanstack/react-router";
 import { PAGE_HOSTS } from "../src/hosts";
-import { embedded } from "./client";
+import { embedded, get } from "./client";
 import { hostRewrite, installedWindow } from "./hosts";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
@@ -107,6 +108,16 @@ const players = createRoute({
 const league = createRoute({
   getParentRoute: () => root,
   path: "/league",
+  // No team's league source has a League page: Teams opens before this page loads.
+  beforeLoad: async ({ search }) => {
+    const guild = search.guild;
+    if (!guild) return;
+    const overview = await get<{ league: boolean }>("/api/team/overview", {
+      guild,
+    }).catch(() => null);
+    if (overview?.league === false)
+      throw redirect({ to: "/teams", search, replace: true });
+  },
   component: lazyRouteComponent(() => import("./team/league"), "LeaguePage"),
 });
 const season = createRoute({

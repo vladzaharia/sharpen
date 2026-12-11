@@ -372,7 +372,12 @@ import {
   uploadFile,
 } from "./team/league/jobs";
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
-import { dashboardLink, leagueFeatures } from "./team/league/offer";
+import {
+  dashboardLink,
+  leagueFeatures,
+  offers,
+  teamOffers,
+} from "./team/league/offer";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
 import { leagueSourceView } from "./team/league/source-view";
@@ -1303,6 +1308,11 @@ export class Workshop extends DurableObject<Env> {
     retryLogo(this.leagueCore(), teamId, Math.floor(Date.now() / 1000));
     await this.schedule();
   }
+  /** Whether the team's league source offers its logos. */
+  async leagueLogoOffered(actor: Actor, teamId: string) {
+    this.teamReader(actor);
+    return offers(teamOffers(this.leagueCore(), teamId).get(teamId), "logos");
+  }
   async logoState(actor: Actor, teamId: string) {
     this.teamReader(actor);
     return new TeamLogos(this.ctx.storage.sql).state(teamId);
@@ -1439,6 +1449,7 @@ export class Workshop extends DurableObject<Env> {
     const access = computeAccess(actor, settings, this.sharpeningOn());
     if (!access.manager) return null;
     const core = this.leagueCore();
+    if (!leagueFeatures(core).page) return null;
     const provider = this.ctx.storage.sql
       .exec<{ provider: string }>(
         `SELECT l.provider FROM ${ACTIVE_FROM} WHERE ${activeWhere(this.env)} ORDER BY l.confirmed_at DESC LIMIT 1`,
@@ -2615,6 +2626,11 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The Players page; null for anyone but managers and C/A (design 11.6). */
   async teamPlayers(actor: Actor, filter: PlayerFilter) {
+    const rosterTeams = new Set(
+      [...teamOffers(this.leagueCore())]
+        .filter(([, offer]) => offers(offer, "roster"))
+        .map(([id]) => id),
+    );
     const view = playersView(
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
@@ -2623,12 +2639,13 @@ export class Workshop extends DurableObject<Env> {
         Math.floor(Date.now() / 1000),
         this.settings().timeZone,
       ).toString(),
+      rosterTeams,
     );
-    // League statuses exist only where a source reads rosters.
+    // League statuses exist only for teams whose source reads rosters.
     return (
       view && {
         ...view,
-        league: { roster: leagueFeatures(this.leagueCore()).roster },
+        league: { roster: rosterTeams.size > 0 },
       }
     );
   }

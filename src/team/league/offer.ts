@@ -71,6 +71,12 @@ export function teamOffers(
 export const offers = (offer: TeamOffer | undefined, capability: Capability) =>
   Boolean(offer?.capabilities.includes(capability));
 
+/** The source can be read in two scopes (the Fetch choice means something). */
+export const readsTwoScopes = (offer: TeamOffer) => {
+  const scopes = sourceOf(offer.source)?.scopes;
+  return !!scopes?.schedule && !!scopes?.full;
+};
+
 /** The features of a set of offers. */
 export function featuresOf(offered: Iterable<TeamOffer>): LeagueFeatures {
   const list = [...offered];

@@ -1,5 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { LEAGUE_UNREADABLE } from "../../copy";
+import {
+  LEAGUE_NOT_FOLLOWING,
+  LEAGUE_NOT_OFFERED,
+  LEAGUE_UNREADABLE,
+} from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { applySuspensions } from "../discipline";
@@ -21,6 +25,7 @@ import {
   seasonOpen,
 } from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
+import { offers, teamOffers } from "./offer";
 import { autoPlanned } from "./plan";
 import type {
   FeedRequest,
@@ -1100,7 +1105,9 @@ export function syncNow(
       "Only a Captain, an Alternate or a manager can sync this team.",
     );
   const link = linkOf(core, teamId);
-  if (!link) throw new InputError("Link this team to a league season first.");
+  const offer = teamOffers(core, teamId).get(teamId);
+  if (!link || !offer || !offers(offer, "schedule") || !offer.linked)
+    throw new InputError(LEAGUE_NOT_FOLLOWING);
   const scope = effectiveScope(core, core.league?.fetch ?? "off");
   if (scope === "off" || !status || status.fetch === "off")
     throw new InputError("League sync is off.");
@@ -1240,6 +1247,8 @@ export function uploadFile(
     .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", teamId)
     .toArray()[0];
   if (!team) throw new InputError("Team not found.");
+  const offer = teamOffers(core, teamId).get(teamId);
+  if (offer && !offers(offer, kind)) throw new InputError(LEAGUE_NOT_OFFERED);
   const season =
     typeof payload.season === "string" && payload.season
       ? payload.season
