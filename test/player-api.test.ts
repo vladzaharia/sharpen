@@ -144,6 +144,7 @@ const read = (
   who: {
     id: string;
     person?: string;
+    sharpeningOn?: boolean;
     ranks?: Record<string, "captain" | "alternate" | "player">;
   } = {
     id: userId,
@@ -159,6 +160,7 @@ const read = (
       actorId: who.id,
       actorName: "Skater",
       personId: who.person,
+      sharpeningOn: who.sharpeningOn,
       rank: (team) => who.ranks?.[team] ?? null,
       now,
       zone: ZONE,
@@ -1515,10 +1517,18 @@ describe("Player API routes", () => {
       { headers: { Cookie: cookie } },
     );
 
-  it("payloads contain no phone key", async () => {
+  it("phone and skate details appear only in the authenticated player's own read", async () => {
     await workshop().bootstrap(guildId);
     await seed();
     const soon = Math.floor(Date.now() / 1000) + 2 * 86400;
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE profiles SET registered_at = 1, current_hollow = 'radius-1_2', preferred_hollow = 'radius-5_8' WHERE person_id = 'me'",
+      );
+      sql.exec(
+        "UPDATE profiles SET registered_at = 1, current_hollow = 'private-teammate-hollow' WHERE person_id = 'mate'",
+      );
+    });
     const upcoming = await addGame(soon, "t1");
     await addGame(soon - 5 * 86400, "t1", { status: "final", goals: [4, 2] });
     const cookie = await login([PLAYER_ROLE, OTHER_ROLE]);
@@ -1541,9 +1551,23 @@ describe("Player API routes", () => {
       if (path !== "/api/player/me") {
         expect(text, path).not.toMatch(/"phone"/);
         expect(text, path).not.toContain(MY_PHONE);
+        expect(text, path).not.toMatch(/"skates"/);
+      } else {
+        expect(JSON.parse(text).skates).toEqual({
+          current: "1/2″",
+          preferred: "5/8″",
+        });
       }
       expect(text, path).not.toContain(MATE_PHONE);
+      expect(text, path).not.toContain("private-teammate-hollow");
     }
+    const withoutSharpening = (await read("me", soon, {
+      id: userId,
+      person: "me",
+      ranks: { t1: "player", t2: "player" },
+      sharpeningOn: false,
+    })) as PlayerMe;
+    expect(withoutSharpening.skates).toBeUndefined();
   });
 
   it("refuses without a session or with the wrong method, never takes me from the query", async () => {

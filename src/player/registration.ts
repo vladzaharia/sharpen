@@ -12,9 +12,10 @@ export function savedRegistration(sql: SqlStorage, discordId: string) {
       team_id: string | null;
       team_override: string | null;
       preferred_hollow: string | null;
+      current_hollow: string | null;
       registered_at: number | null;
     }>(
-      `SELECT p.id AS person_id, p.name, p.number, p.team_id, p.team_override, f.preferred_hollow, f.registered_at
+      `SELECT p.id AS person_id, p.name, p.number, p.team_id, p.team_override, f.preferred_hollow, f.current_hollow, f.registered_at
        FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ? AND p.merged_into IS NULL`,
       discordId,
     )

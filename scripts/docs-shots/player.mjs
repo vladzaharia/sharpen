@@ -345,7 +345,12 @@ export async function run(browser, kinds) {
       ["games", "/games", {}, {}],
       ["schedule", "/schedule", {}, {}],
       ["sharpening", "/sharpening", {}, {}],
-      ["profile", "/profile", { meFields: { stats } }, {}],
+      [
+        "profile",
+        "/profile",
+        { meFields: { stats, skates: { current: "1/2″", preferred: "5/8″" } } },
+        {},
+      ],
       ["settings", "/settings", { meFields: {} }, {}],
     ]) {
       const t = await open(initial, at);

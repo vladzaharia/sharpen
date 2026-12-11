@@ -27,13 +27,7 @@ import {
   playerTeams,
 } from "./games";
 import { savedRegistration } from "./registration";
-import type {
-  MyTeam,
-  PlayerMe,
-  PlayerProfile,
-  PlayerRegistration,
-  StatsLine,
-} from "./views";
+import type { MyTeam, PlayerMe, PlayerProfile, StatsLine } from "./views";
 
 const NO_ROLES = { captainRoleId: "", alternateRoleId: "" };
 
@@ -161,13 +155,21 @@ const nextGame = (ctx: PlayerCtx) => {
 };
 
 /** The registration form's saved values and choices: every team and every hollow, as Discord's form lists them. */
-function registrationOf(ctx: PlayerCtx): {
-  registered: boolean;
-  registration: PlayerRegistration;
-} {
+function registrationOf(
+  ctx: PlayerCtx,
+): Pick<PlayerMe, "registered" | "registration" | "skates"> {
   const row = savedRegistration(ctx.sql, ctx.actorId);
   return {
     registered: Boolean(row?.registered_at),
+    skates:
+      row?.registered_at && ctx.sharpeningOn !== false
+        ? {
+            preferred: row.preferred_hollow
+              ? hollowSize(row.preferred_hollow)
+              : null,
+            current: row.current_hollow ? hollowSize(row.current_hollow) : null,
+          }
+        : undefined,
     registration: {
       name: row?.name || ctx.actorName,
       number: row?.number ?? "",
