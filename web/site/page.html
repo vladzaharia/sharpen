@@ -430,32 +430,9 @@ button.fb.submit:active{background:var(--blurple-a)}
 .ready .lineup:not(.done) .disc::before{opacity:1;transition:none}
 .ready .lineup:not(.done) .nm>span:first-child{opacity:1;transition:none}
 .ready .lineup:not(.done) .nm>span:last-child{opacity:0;transition:none}
-/* Hone: two wing magnets change lines around the center the Captain locked. */
 .hmk{width:32px;height:32px;flex:none}
 .hlock{display:flex;align-items:center;gap:10px}
-.hone-board{width:100%;overflow:hidden;border:1px solid var(--glass);border-radius:clamp(16px,2.4vw,24px);background:var(--boards)}
-.hone-board>svg{width:100%;height:auto}
-.hone-board text{fill:var(--ice)}
-.hone-board .hone-title{font:750 23px var(--display)}
-.hone-board .hone-label{fill:var(--frost);font:600 17px var(--text)}
-.hone-board .hone-number{fill:var(--rafters);font:26px var(--font-jersey);text-anchor:middle}
-.hone-board .hone-small-number{fill:var(--rafters);font:16px var(--font-jersey);text-anchor:middle}
-.hone-board .hone-name{font:650 19px var(--text);text-anchor:middle}
-.hone-board .hone-mate{color:var(--clock-light)}
-.hone-link{fill:none;stroke:var(--clock-light);stroke-width:3;stroke-linecap:round;stroke-dasharray:1 2}
-.hone-wing-up{--start-y:98px;--lane:39px}
-.hone-wing-down{--start-y:-98px;--lane:-39px}
-@media (prefers-reduced-motion:no-preference){
-  html[data-motion=on].ready .hone-board:not(.done) .hone-wing{transform:translateY(var(--start-y))}
-  html[data-motion=on].ready .hone-board:not(.done) .hone-link{stroke-dashoffset:1;opacity:0}
-  html[data-motion=on].ready .hone-board.done .hone-history{animation:hone-link .65s ease-out .25s both}
-  html[data-motion=on].ready .hone-board.done .hone-wing{animation:hone-change 1.6s cubic-bezier(.45,0,.25,1) 1.45s both}
-  html[data-motion=on].ready .hone-board.done .hone-pass{animation:hone-pass 1.6s ease-in-out 1.45s both}
-  html[data-motion=on].ready .hone-board.done .hone-pair{animation:hone-link .7s ease-out 3.05s both}
-}
-@keyframes hone-change{from{transform:translateY(var(--start-y))}to{transform:translateY(0)}}
-@keyframes hone-pass{0%,100%{transform:translateX(0)}50%{transform:translateX(var(--lane))}}
-@keyframes hone-link{from{stroke-dashoffset:1;opacity:0}12%{opacity:1}to{stroke-dashoffset:0;opacity:1}}
+{{hone-styles}}
 /* Web */
 .appwrap{container-type:inline-size;margin-top:clamp(40px,6vw,72px)}
 .web-copy{display:grid;gap:12px}
@@ -926,72 +903,7 @@ main{overflow-x:clip}
           <h3>Lines that learn every game</h3>
           <p>Hone remembers who’s played together when it drafts your lines. With your league connected, each game sheet helps shape the next draft. The final call stays yours.</p>
         </div>
-        <figure class="fig hone-board" data-once role="img" aria-label="Kim and Moe played on the same line last game. Kim’s center spot stays locked while wings Moe and Tay trade lines. The draft puts Sam, Kim and Moe on Line 1, and Bo, Rae and Tay on Line 2.">
-          <svg viewBox="0 0 480 314" aria-hidden="true" focusable="false">
-            <defs>
-              <g id="hone-magnet">
-                <circle cy="3" r="25" fill="var(--glass-strong)"/>
-                <circle cy="-1" r="24" fill="currentColor"/>
-                <circle cy="-1" r="20.5" fill="none" stroke="var(--rafters)" stroke-opacity=".24"/>
-              </g>
-              <g id="hone-slot" fill="none" stroke="var(--glass-strong)">
-                <circle r="21" stroke-dasharray="3 5"/><path d="M-5 0H5M0-5V5"/>
-              </g>
-            </defs>
-            <path d="M0 0h480v62H0z" fill="var(--bench)"/>
-            <g class="hone-mate">
-              <text class="hone-title" x="22" y="39">Last game’s linemates</text>
-              <circle cx="250" cy="31" r="16" fill="currentColor"/>
-              <text class="hone-small-number" x="250" y="39">19</text>
-              <text class="hone-name" x="293" y="37">Kim</text>
-              <path class="hone-link hone-history" d="M321 31h18" pathLength="1"/>
-              <circle cx="362" cy="31" r="16" fill="currentColor"/>
-              <text class="hone-small-number" x="362" y="39">88</text>
-              <text class="hone-name" x="407" y="37">Moe</text>
-            </g>
-            <path d="M0 62h480M20 212h440" fill="none" stroke="var(--glass)"/>
-            <text class="hone-title" x="22" y="98">Next draft</text>
-            <g text-anchor="middle">
-              <text class="hone-label" x="151" y="98">Wing</text>
-              <text class="hone-label" x="264" y="98">Center</text>
-              <text class="hone-label" x="381" y="98">Wing</text>
-            </g>
-            <text class="hone-title" x="22" y="160">Line 1</text>
-            <text class="hone-title" x="22" y="258">Line 2</text>
-            <use href="#hone-slot" x="381" y="153"/><use href="#hone-slot" x="381" y="251"/>
-            <path class="hone-link hone-pair" d="M286 153h73" pathLength="1"/>
-            <g transform="translate(151 153)">
-              <use href="#hone-magnet"/><text class="hone-number" y="12">7</text>
-              <text class="hone-name" y="47">Sam</text>
-            </g>
-            <g class="hone-mate hone-locked" transform="translate(264 153)">
-              <use href="#hone-magnet"/><text class="hone-number" y="12">19</text>
-              <circle cx="22" cy="-20" r="11" fill="var(--ice)" stroke="var(--boards)" stroke-width="2"/>
-              <use href="#i-lock" x="15" y="-27" width="14" height="14" color="var(--rafters)"/>
-              <text class="hone-name" y="47">Kim</text>
-            </g>
-            <g transform="translate(151 251)">
-              <use href="#hone-magnet"/><text class="hone-number" y="12">12</text>
-              <text class="hone-name" y="47">Bo</text>
-            </g>
-            <g transform="translate(264 251)">
-              <use href="#hone-magnet"/><text class="hone-number" y="12">9</text>
-              <text class="hone-name" y="47">Rae</text>
-            </g>
-            <g transform="translate(381 251)">
-              <g class="hone-wing hone-wing-down"><g class="hone-pass">
-                <use href="#hone-magnet"/><text class="hone-number" y="12">44</text>
-                <text class="hone-name" y="47">Tay</text>
-              </g></g>
-            </g>
-            <g transform="translate(381 153)">
-              <g class="hone-mate hone-wing hone-wing-up"><g class="hone-pass">
-                <use href="#hone-magnet"/><text class="hone-number" y="12">88</text>
-                <text class="hone-name" y="47">Moe</text>
-              </g></g>
-            </g>
-          </svg>
-        </figure>
+        {{hone-shift}}
       </div>
 
       <div class="row half">
@@ -1669,6 +1581,17 @@ main{overflow-x:clip}
     watch.observe(el);
   };
 
+
+  const hone = document.querySelector(".hone-shift");
+  const replayHone = document.querySelector(".hone-replay");
+  replayHone.hidden = false;
+  replayHone.addEventListener("click", () => {
+    hone.classList.add("done");
+    for (const animation of hone.getAnimations({ subtree: true })) {
+      animation.currentTime = 0;
+      animation.play();
+    }
+  });
 
   // Section headings land word by word, once.
   for (const h of all("main h2:not(.mt)")) {

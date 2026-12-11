@@ -23,37 +23,55 @@ const sections = [
 ];
 
 async function checkHoneDraft(page, reduce) {
-  const board = page.locator("#hone .hone-board");
-  await board.scrollIntoViewIfNeeded();
-  await page.locator("#hone .hone-board.done").waitFor();
-  const frames = await board.evaluate((figure) => {
+  const shift = page.locator("#hone .hone-shift");
+  const replay = page.locator("#hone .hone-replay");
+  await shift.scrollIntoViewIfNeeded();
+  await page.locator("#hone .hone-shift.done").waitFor();
+  assert.equal(await replay.isVisible(), !reduce);
+
+  const [passer, receiver, draft] = await shift.evaluate((figure) => {
     const animations = figure.getAnimations({ subtree: true });
-    const token = (selector) =>
-      figure.querySelector(`${selector} use`).getBoundingClientRect();
-    return [0, 0.5, 1].map((fraction) => {
+    const screenPoint = (selector, x, y) =>
+      new DOMPoint(x, y).matrixTransform(
+        figure.querySelector(selector).getScreenCTM(),
+      );
+    return [0, 0.46, 1].map((fraction) => {
       for (const animation of animations) {
-        const { delay, activeDuration } = animation.effect.getComputedTiming();
         animation.pause();
-        animation.currentTime = delay + fraction * activeDuration;
+        animation.currentTime =
+          fraction * animation.effect.getComputedTiming().activeDuration;
       }
-      const moe = token(".hone-wing-up");
-      const tay = token(".hone-wing-down");
-      const kim = token(".hone-locked");
+      const puck = screenPoint(".hone-puck", 0, 0);
+      const onBlade = (selector) => {
+        const blade = screenPoint(selector, 54, -1);
+        return (
+          Math.hypot(puck.x - blade.x, puck.y - blade.y) <
+          figure.clientWidth / 60
+        );
+      };
       return {
-        moves: animations.length > 0,
-        moeOnFirstLine: moe.y < tay.y,
-        wingsPassClear: tay.right < moe.left,
-        lockedCenter: [kim.x, kim.y],
+        animated: animations.length > 0,
+        withKim: onBlade(".hone-feed"),
+        withMoe: onBlade(".hone-shot"),
+        showsDraft:
+          getComputedStyle(figure.querySelector(".hone-next-line")).opacity ===
+          "1",
       };
     });
   });
-  const [start, crossing, end] = frames;
-  assert.equal(start.moves, !reduce);
-  assert.equal(start.moeOnFirstLine, reduce);
-  if (!reduce) assert.ok(crossing.wingsPassClear);
-  assert.deepEqual(crossing.lockedCenter, start.lockedCenter);
-  assert.deepEqual(end.lockedCenter, start.lockedCenter);
-  assert.ok(end.moeOnFirstLine);
+  assert.equal(passer.animated, !reduce);
+  assert.equal(passer.showsDraft, reduce);
+  assert.ok(draft.showsDraft);
+  if (reduce) return;
+  assert.ok(passer.withKim);
+  assert.ok(receiver.withMoe);
+  await replay.click();
+  assert.equal(
+    await shift
+      .locator(".hone-next-line")
+      .evaluate((line) => getComputedStyle(line).opacity),
+    "0",
+  );
 }
 
 const browser = await chromium.launch();

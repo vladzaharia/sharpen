@@ -12,6 +12,12 @@ const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
 let html = readFileSync(join(DIR, "page.html"), "utf8");
 html = html.replace("{{night-rink-palette}}", () => palette);
+html = html.replace("{{hone-styles}}", () =>
+  readFileSync(join(DIR, "hone.css"), "utf8"),
+);
+html = html.replace("{{hone-shift}}", () =>
+  readFileSync(join(DIR, "hone.html"), "utf8").trim(),
+);
 
 /* ---------- Custom emoji ---------- */
 const used = new Set();

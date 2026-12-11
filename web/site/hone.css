@@ -1,0 +1,306 @@
+.hone-film {
+  position: relative;
+  width: 100%;
+  align-self: center;
+}
+.hone-shift {
+  overflow: hidden;
+  border-radius: clamp(12px, 2vw, 20px);
+  background: var(--boards);
+}
+.hone-shift svg {
+  width: 100%;
+  height: auto;
+}
+.hone-shirt-no {
+  fill: var(--rafters);
+  font: 18px var(--font-jersey);
+  text-anchor: middle;
+}
+.hone-sheet-heading,
+.hone-caption {
+  fill: var(--clock-light);
+  font: 700 17px var(--text);
+}
+.hone-sheet-credit {
+  fill: var(--frost);
+  font: 550 17px var(--text);
+}
+.hone-credit-name,
+.hone-line-names {
+  fill: var(--ice);
+  font: 650 20px var(--text);
+}
+.hone-line-no {
+  fill: var(--clock-light);
+  font: 16px var(--font-jersey);
+}
+.hone-fixture {
+  fill: var(--ice);
+  font: 800 27px var(--display);
+}
+.hone-replay {
+  position: absolute;
+  right: clamp(4px, 1.2vw, 12px);
+  bottom: 2px;
+  min-height: var(--ctl);
+  min-width: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--frost);
+  font: 650 0.8125rem var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.hone-replay:hover,
+.hone-replay:focus-visible {
+  color: var(--ice);
+}
+.hone-kim {
+  --take: hone-skate-kim;
+  transform: translate(66px, -8px);
+}
+.hone-moe {
+  --take: hone-skate-moe;
+  transform: translate(94px, -10px);
+}
+.hone-goalie {
+  --take: hone-save;
+  transform: translate(-11px, 5px) rotate(-8deg);
+}
+.hone-stride-far {
+  --take: hone-push;
+  transform-origin: -4px -44px;
+}
+.hone-stride-near {
+  --take: hone-glide;
+  transform-origin: 0 -43px;
+}
+.hone-feed {
+  --take: hone-feed;
+  transform-origin: 14px -64px;
+}
+.hone-shot {
+  --take: hone-shot;
+  transform-origin: 14px -64px;
+  transform: rotate(-9deg);
+}
+.hone-puck {
+  --take: hone-puck;
+  transform: translate(425px, 129px);
+}
+.hone-game-sheet {
+  --take: hone-credit;
+}
+.hone-last-game {
+  --take: hone-game;
+  opacity: 0;
+}
+.hone-next-line {
+  --take: hone-draft;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="on"].ready
+    .hone-shift
+    :is(
+      .hone-kim,
+      .hone-moe,
+      .hone-goalie,
+      .hone-stride-far,
+      .hone-stride-near,
+      .hone-feed,
+      .hone-shot,
+      .hone-puck,
+      .hone-game-sheet,
+      .hone-last-game,
+      .hone-next-line
+    ) {
+    animation: var(--take) 6.4s linear both;
+    animation-play-state: var(--play, paused);
+  }
+  .hone-shift.done {
+    --play: running;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hone-replay {
+    display: none;
+  }
+}
+@keyframes hone-skate-kim {
+  0% {
+    transform: translate(-12px, 4px);
+  }
+  22% {
+    transform: translate(21px, -1px);
+  }
+  30% {
+    transform: translate(35px, -3px);
+  }
+  54% {
+    transform: translate(58px, -7px);
+  }
+  74%,
+  100% {
+    transform: translate(66px, -8px);
+  }
+}
+@keyframes hone-skate-moe {
+  0% {
+    transform: translate(-15px, 1px);
+  }
+  30% {
+    transform: translate(22px, -3px);
+  }
+  46% {
+    transform: translate(45px, -5px);
+  }
+  56% {
+    transform: translate(66px, -6px);
+  }
+  64% {
+    transform: translate(85px, -7px);
+  }
+  80%,
+  100% {
+    transform: translate(94px, -10px);
+  }
+}
+@keyframes hone-push {
+  0%,
+  26%,
+  50%,
+  74%,
+  100% {
+    transform: rotate(0);
+  }
+  12%,
+  37%,
+  61% {
+    transform: rotate(-24deg);
+  }
+}
+@keyframes hone-glide {
+  0%,
+  26%,
+  50%,
+  74%,
+  100% {
+    transform: rotate(0);
+  }
+  12%,
+  37%,
+  61% {
+    transform: rotate(12deg);
+  }
+}
+@keyframes hone-feed {
+  0%,
+  12% {
+    transform: rotate(0);
+  }
+  22% {
+    transform: rotate(5deg);
+  }
+  30% {
+    transform: rotate(-8deg);
+  }
+  43%,
+  100% {
+    transform: rotate(0);
+  }
+}
+@keyframes hone-shot {
+  0%,
+  46% {
+    transform: rotate(0);
+  }
+  56% {
+    transform: rotate(5deg);
+  }
+  66% {
+    transform: rotate(-19deg);
+  }
+  78%,
+  100% {
+    transform: rotate(-9deg);
+  }
+}
+@keyframes hone-save {
+  0%,
+  47% {
+    transform: translate(0, 0);
+  }
+  61% {
+    transform: translate(-4px, 1px) rotate(-2deg);
+  }
+  72% {
+    transform: translate(-14px, 6px) rotate(-13deg);
+  }
+  80%,
+  100% {
+    transform: translate(-11px, 5px) rotate(-8deg);
+  }
+}
+@keyframes hone-puck {
+  0% {
+    transform: translate(135px, 212px);
+  }
+  22% {
+    transform: translate(162px, 211px);
+  }
+  30% {
+    transform: translate(189px, 199px);
+  }
+  46% {
+    transform: translate(293px, 159px);
+  }
+  56% {
+    transform: translate(311px, 161px);
+  }
+  64% {
+    transform: translate(343px, 147px);
+  }
+  70% {
+    transform: translate(417px, 126px);
+  }
+  73%,
+  100% {
+    transform: translate(425px, 129px);
+  }
+}
+@keyframes hone-credit {
+  0%,
+  70% {
+    transform: translateY(-43px);
+  }
+  79%,
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes hone-game {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  84%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes hone-draft {
+  0%,
+  84% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  94%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
