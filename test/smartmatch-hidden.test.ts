@@ -10,6 +10,10 @@ import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import { readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
+import {
+  readDivisionPrior,
+  readEvidence,
+} from "../src/team/smartmatch/evidence";
 import { recompute } from "../src/team/smartmatch/store";
 import type { Workshop } from "../src/workshop";
 import { registerDivisionFake } from "./division-fake";
@@ -253,6 +257,18 @@ function history(sql: Sql, ids: string[]) {
   for (let n = 0; n < 6; n++)
     played(sql, ids, 6 * 7 - n * 7, n % 2, (index) => line(index));
   recompute(sql, "t1", nowSeconds());
+  // The division records reached the model: a linked member's neighbour-division row is stored as a carried record.
+  const ev = readEvidence(sql, "t1", new Set());
+  expect(
+    readDivisionPrior(
+      sql,
+      "t1",
+      new Set(),
+      ev.members,
+      ev.firstChoice,
+      ev.links,
+    ).carried,
+  ).not.toHaveLength(0);
   // Counts that are plain integers are made distinctive, so a leaked one cannot pass for a harmless small number.
   sql.exec(
     "UPDATE lineup_ratings SET n_eff = 5003 + rowid * 13 WHERE team_id = 't1'",

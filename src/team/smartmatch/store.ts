@@ -151,6 +151,7 @@ export function recompute(
     excluded,
     evidence.members,
     evidence.firstChoice,
+    evidence.links,
   );
   const { mu0, spread, people } = rateTeam(
     evidence.rows,

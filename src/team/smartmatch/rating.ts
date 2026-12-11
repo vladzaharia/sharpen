@@ -36,25 +36,34 @@ export const ROLE_SHARE: Record<Role, number> = {
   F: 0.3 / 0.27,
   D: 0.21 / 0.27,
 };
-// A division's spread is measured against the spread the band widths were sized on (sim-report.md section 0), and the
-// ratio is kept between these limits.
-export const SPREAD_REFERENCE = 0.45;
+// A division's spread is measured as measuredSpread (prior.ts) and compared with this reference, then kept between the
+// limits below. 0.344 is that same measure on the simulation's calibration divisions (the six 8-team divisions the band
+// widths were sized on, stored sheets of the first 13 rounds), the mean over its five seeds: the row "measured spread of
+// game value" of `npm run sim:lineups` (cal.spread). Regenerate it the same way whenever the per-game value weights
+// (GOAL_WEIGHT, TOTALS_ASSIST_WEIGHT, PIM_WEIGHT, PIM_CAP) or the simulation's generator change.
+export const SPREAD_REFERENCE = 0.344;
+// Defaults, not measurements: the limits keep one odd division from rescaling every band.
 export const SPREAD_SCALE_MIN = 0.5;
 export const SPREAD_SCALE_MAX = 1.5;
 // Fewer games than this say nothing about a player's spread.
+// A default.
 export const SPREAD_MIN_GAMES = 3;
-// Borrowing: a neighbour counts fully below W_min skater-games already pooled and not at all from DIVISION_THIN (design
-// I.5; sim-report.md 6a found 150 to 600 and 600 to 2400 rank alike). Each step further halves it.
+// Borrowing: a neighbour counts fully below W_min skater-games already pooled and not at all from W_full. Both are guesses
+// (design I.5) that the simulation found insensitive (150 to 600 and 600 to 2400 rank alike), not measurements. Each step
+// further halves it.
 export const BORROW_W_MIN = 300;
 export const BORROW_W_FULL = 1200;
+// A default: two divisions out is as far as a record is trusted.
 export const BORROW_MAX_STEPS = 2;
 // A record carried from another team counts as one game worth up to CARRY_CAP, half its games, halved per division step.
+// All three are defaults, not measurements.
 export const CARRY_CAP = 6;
 export const CARRY_SHARE = 0.5;
 export const CARRY_STEP_DECAY = 0.5;
 // A default, not a measurement: design I.6 wants this read from results, which are not stored yet. Cautious, between
 // design I.5's 1.20 and the 1.9 sim-report.md 6b fitted. A record moves by this much per division of skill gap.
 export const Q_STEP = 1.25;
+// A default: a gap beyond two divisions is not extrapolated.
 export const GAP_CAP = 2;
 
 // A, shrinkage strength k_r. Real league spread puts k at 2 to 3 games on points, so F 4 and D 6 replace 12 and 18 (design I.6, sim-report.md).
@@ -260,7 +269,12 @@ export function rateTeam(
     // Pass 0 has no ratings yet, so every mate counts as the baseline.
     const grouped = new Map<
       string,
-      { role: Role; id: string; games: { w: number; y: number }[] }
+      {
+        role: Role;
+        id: string;
+        games: { w: number; y: number }[];
+        carried: { w: number; y: number }[];
+      }
     >();
     for (const { r, w, y } of scored) {
       const base = mu0[r.role];
@@ -274,7 +288,7 @@ export function rateTeam(
       const key = keyOf(r.personId, r.role);
       let entry = grouped.get(key);
       if (!entry) {
-        entry = { role: r.role, id: r.personId, games: [] };
+        entry = { role: r.role, id: r.personId, games: [], carried: [] };
         grouped.set(key, entry);
       }
       entry.games.push({
@@ -287,17 +301,23 @@ export function rateTeam(
       const key = keyOf(c.personId, role);
       let entry = grouped.get(key);
       if (!entry) {
-        entry = { role, id: c.personId, games: [] };
+        entry = { role, id: c.personId, games: [], carried: [] };
         grouped.set(key, entry);
       }
-      entry.games.push({ w: c.w, y: c.y });
+      entry.carried.push({ w: c.w, y: c.y });
     }
     ratings = new Map();
     mus = new Map();
     for (const [key, e] of grouped) {
-      const rating = rateRole(e.role, mu0[e.role], e.games);
+      const rating = rateRole(e.role, mu0[e.role], [...e.games, ...e.carried]);
       ratings.set(key, rating);
-      mus.set(key, rating.mu);
+      // A carried record rates its person only: it never corrects a mate's games.
+      mus.set(
+        key,
+        e.carried.length
+          ? rateRole(e.role, mu0[e.role], e.games).mu
+          : rating.mu,
+      );
     }
   }
 

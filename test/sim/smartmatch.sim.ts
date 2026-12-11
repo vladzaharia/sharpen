@@ -16,6 +16,8 @@ import {
 import {
   borrowWeight,
   carriedGame,
+  lineValue,
+  measuredSpread,
   type PooledLine,
   priorOf,
   type SkaterLine,
@@ -2537,6 +2539,20 @@ function calibrationMetrics(w: World, out: Metrics): void {
         da += r.a1 + r.a2;
       }
   }
+  // The spread reference: the measured spread of each calibration division, by the estimator the engine uses.
+  const spreads: number[] = [];
+  for (let d = 0; d < 6; d++) {
+    const lines = linesOf(
+      w.games.flatMap((x) =>
+        x.sheet && x.round < CAL_ROUNDS && x.division === d ? x.rows : [],
+      ),
+    );
+    const weight = sum(lines.map((l) => l.games));
+    const centre = sum(lines.map((l) => l.games * lineValue(l))) / weight;
+    const measured = measuredSpread(lines, centre);
+    if (measured !== null) spreads.push(measured);
+  }
+  out.set("cal.spread", mean(spreads));
   out.set("cal.dGoals", dg / goals);
   out.set("cal.dAssists", da / assists);
 }
@@ -2640,6 +2656,11 @@ function report(per: readonly Metrics[]): string {
         ["between-player sd of points per game", "0.41", k("cal.sd", d2)],
         ["median games played", "8", k("cal.median", d1)],
         ["game score per skater-game", "about 0.27", k("cal.y", d3)],
+        [
+          "measured spread of game value (the spread reference)",
+          "none",
+          k("cal.spread", d3),
+        ],
         [
           "between-player sd, forwards / defence (assumed split; the league gives no position)",
           "none",

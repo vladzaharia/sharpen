@@ -480,7 +480,9 @@ export function leagueJobResponse(
             batch.division,
             now,
           );
-          if (!stored) markSeasonDirty(sql, payloadOf(row), now);
+          // The model is rebuilt once the whole read is stored, not after every page of it.
+          if (!stored && !next?.length)
+            markSeasonDirty(sql, payloadOf(row), now);
           if (!stored && next?.length) queueNext(core, row, next, now);
           return stored;
         });

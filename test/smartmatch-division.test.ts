@@ -15,6 +15,7 @@ import {
   type GameEvidence,
   NO_PRIOR,
   rateTeam,
+  SPREAD_REFERENCE,
 } from "../src/team/smartmatch/rating";
 import {
   levelsFor,
@@ -27,7 +28,12 @@ import { divisionFake, registerDivisionFake } from "./division-fake";
 import golden from "./fixtures/smartmatch-empty-golden.json";
 import { workshop } from "./helpers";
 import { expectLogs } from "./setup";
-import { seedGame, seedTeam, snapshot } from "./smartmatch-golden";
+import {
+  seedGame,
+  seedTeam,
+  snapshot,
+  storedModels,
+} from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -45,6 +51,24 @@ const NOON = Date.UTC(2030, 0, 15, 20);
 const SEC = NOON / 1000;
 const P = divisionFake.id;
 type Sql = SqlStorage;
+/** The linked people the way the evidence read keys them. */
+const peopleOf = (sql: Sql) =>
+  new Map(
+    sql
+      .exec<{
+        person_id: string;
+        provider: string;
+        league_ref: string;
+        player_ref: string;
+      }>(
+        "SELECT person_id, provider, league_ref, player_ref FROM player_league_links WHERE conflict IS NULL",
+      )
+      .toArray()
+      .map((l) => [
+        `${l.provider}\u0000${l.league_ref}\u0000${l.player_ref}`,
+        l.person_id,
+      ]),
+  );
 const inServer = <T>(run: (core: Core, sql: Sql) => T | Promise<T>) =>
   runInDurableObject(workshop(), async (_, state) =>
     run({ storage: state.storage } as Core, state.storage.sql),
@@ -56,11 +80,23 @@ describe("empty division tables", () => {
     expect(now).toEqual(golden);
   });
 
+  it("give byte-identical model rows from a source with division stats, an own division and every read present", async () => {
+    const stored = JSON.parse(JSON.stringify(await storedModels(P, true)));
+    expect(stored).toEqual(golden.stored);
+  });
+
   it("are the same as no source with division stats", async () => {
     await inServer((_, sql) => {
       seedTeam(sql, "t1", P);
       expect(
-        readDivisionPrior(sql, "t1", new Set(), new Set(["t1-a"]), new Map()),
+        readDivisionPrior(
+          sql,
+          "t1",
+          new Set(),
+          new Set(["t1-a"]),
+          new Map(),
+          peopleOf(sql),
+        ),
       ).toEqual(NO_PRIOR);
     });
   });
@@ -81,10 +117,11 @@ const line = (games: number, goals: number, assists = 0, pim = 0) => ({
 describe("centre and spread", () => {
   it("follow a hand fixture", () => {
     const prior = priorOf([line(5, 5), line(5, 0), line(2, 2)]);
-    // c = 7/12; spread of the two longer lines less the luck share: sqrt(0.140278) / 0.45
+    // c = 7/12. The two longer lines sit 0.4167 and 0.5833 from it: 5 * (0.17361 + 0.34028) = 2.5694 of squares, less the
+    // luck of each line's mean, (G + 0.36 A) / GP, summed: 1 + 0. sqrt((2.5694 - 1) / 10) / SPREAD_REFERENCE.
     expect(prior.baseline?.F).toBeCloseTo(0.648, 3);
     expect(prior.baseline?.D).toBeCloseTo(0.454, 3);
-    expect(prior.spread).toBeCloseTo(0.832, 3);
+    expect(prior.spread).toBeCloseTo(Math.sqrt(0.156944) / SPREAD_REFERENCE, 3);
   });
 
   it("values a line from goals, a share of assists and capped minutes", () => {
@@ -92,6 +129,18 @@ describe("centre and spread", () => {
       (2 + 3 - 0.075 * 16) / 4,
       6,
     );
+  });
+
+  it("gives a factor of about one on a division shaped like the calibration one", () => {
+    // 20 skaters of 10 games: 30% with no point, a long tail, and a mean game value near the 0.27 the bands were sized on.
+    const lines = [
+      ...Array.from({ length: 6 }, () => line(10, 0, 0)),
+      ...Array.from({ length: 5 }, () => line(10, 1, 0)),
+      ...Array.from({ length: 3 }, () => line(10, 1, 2)),
+      ...Array.from({ length: 3 }, () => line(10, 3, 3)),
+      ...Array.from({ length: 3 }, () => line(10, 7, 7)),
+    ];
+    expect(priorOf(lines).spread).toBeCloseTo(1, 1);
   });
 
   it("clamps the scale", () => {
@@ -119,11 +168,36 @@ describe("centre and spread", () => {
     expect(rateTeam(rows, 2, NO_PRIOR)).toEqual(rateTeam(rows, 2));
     const prior = priorOf([line(5, 5), line(5, 0), line(2, 2)]);
     const rated = rateTeam(rows, 2, prior);
-    expect(rated.spread).toBeCloseTo(0.832, 3);
+    expect(rated.spread).toBeCloseTo(prior.spread, 9);
     expect(rated.mu0.F).toBeCloseTo(
       (3 + 30 * (prior.baseline?.F ?? 0)) / 33,
       3,
     );
+  });
+});
+
+describe("a carried record and the linemate term", () => {
+  it("rates its own person only: a teammate's rating does not move", () => {
+    const rows: GameEvidence[] = ["p", "q"].flatMap((personId) =>
+      [0, 1, 2].map((g) => ({
+        gameId: `g${g}`,
+        personId,
+        role: "F" as const,
+        day: g,
+        pim: 0,
+        credits: null,
+        goals: personId === "p" ? 1 : 0,
+        assists: 0,
+        mates: [personId === "p" ? "q" : "p"],
+      })),
+    );
+    const carried = [{ personId: "p", role: "F" as const, w: 6, y: 3 }];
+    const plain = rateTeam(rows, 2, NO_PRIOR);
+    const lifted = rateTeam(rows, 2, { ...NO_PRIOR, carried });
+    const mu = (r: typeof plain, id: string) =>
+      r.people.find((x) => x.personId === id)?.mu;
+    expect(mu(lifted, "q")).toBe(mu(plain, "q"));
+    expect(mu(lifted, "p")).toBeGreaterThan(mu(plain, "p") ?? 0);
   });
 });
 
@@ -186,7 +260,14 @@ const skater = (
     goals,
   );
 const read = (sql: Sql, who = ["t1-a", "t1-b", "t1-c"]) =>
-  readDivisionPrior(sql, "t1", new Set(), new Set(who), new Map());
+  readDivisionPrior(
+    sql,
+    "t1",
+    new Set(),
+    new Set(who),
+    new Map(),
+    peopleOf(sql),
+  );
 
 describe("reading a division", () => {
   it("borrows by weight and takes step two only when step one is thin", async () => {
@@ -243,6 +324,7 @@ describe("reading a division", () => {
           new Set(["t1-a"]),
           new Set(["t1-a", "t1-b"]),
           new Map(),
+          peopleOf(sql),
         ).carried.map((c) => c.personId),
       ).toEqual(["t1-b"]);
       sql.exec("DELETE FROM lineup_excluded");
@@ -255,6 +337,37 @@ describe("reading a division", () => {
       } finally {
         fake.divisionRank = rank;
       }
+    });
+  });
+
+  it("carries from a neighbour even when our own division is not thin", async () => {
+    await inServer((_, sql) => {
+      division(sql);
+      sql.exec(
+        "UPDATE player_league_links SET player_ref = 'ra' WHERE person_id = 't1-a'",
+      );
+      skater(sql, "B", "z", "rb", 1300, 520); // our division holds 1300 skater-games
+      skater(sql, "A", "x", "ra", 20, 8);
+      const prior = read(sql);
+      expect(prior.carried.map((c) => c.personId)).toEqual(["t1-a"]);
+      expect(prior.carried[0]?.w).toBe(3);
+      expect(prior.carried[0]?.y).toBeCloseTo(0.4 * 1.25, 9);
+      // The neighbour is not pooled: the average is our division's alone.
+      expect(prior.baseline?.F).toBeCloseTo((0.3 / 0.27) * 0.4, 3);
+    });
+  });
+
+  it("leaves our own team's rows out of the average and the spread", async () => {
+    await inServer((_, sql) => {
+      division(sql);
+      skater(sql, "B", "mine-t1", "m1", 10, 10);
+      skater(sql, "B", "x", "r1", 10, 1);
+      skater(sql, "B", "x", "r2", 10, 1);
+      const prior = read(sql);
+      expect(prior.baseline?.F).toBeCloseTo((0.3 / 0.27) * 0.1, 6);
+      // Ours alone is no division at all.
+      sql.exec("DELETE FROM division_skaters WHERE league_team_ref = 'x'");
+      expect(read(sql).baseline).toBeNull();
     });
   });
 

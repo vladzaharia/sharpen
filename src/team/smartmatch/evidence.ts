@@ -28,6 +28,8 @@ export type TeamEvidence = {
   members: Set<string>;
   /** Each person's first-ranked position, for the role a record carried from another team joins. */
   firstChoice: ReadonlyMap<string, string>;
+  /** Each linked person by `provider NUL league NUL player`, as read once for the games. */
+  links: ReadonlyMap<string, string>;
 };
 
 type GameRow = {
@@ -314,7 +316,7 @@ export function readEvidence(
       .toArray()
       .map((row) => row.person_id),
   );
-  return { rows, games: pairGames, latestDay, members, firstChoice };
+  return { rows, games: pairGames, latestDay, members, firstChoice, links };
 }
 
 type DivisionLine = {
@@ -352,8 +354,12 @@ function divisionLines(
 
 /**
  * What the division's stored records add to this team's rating, from stored rows alone: the team's own division, then the
- * neighbours the source names that were read, one step at a time while the one before is thin. Five queries at most per
- * linked season, and none when the source has no division read or nothing is stored: the prior is then NO_PRIOR.
+ * neighbours the source names that were read. Neighbours are pooled into the average one step at a time while the one
+ * before is thin; their records of our own people carry whether or not they were pooled. Our own team's rows are left
+ * out of the average and spread, since our games already count through our own evidence, but they count toward how thin
+ * a division is. One query for the team's links, then at most five per linked season (its division, the reads, and up to
+ * three divisions' lines), and none past the first when the source has no division read or nothing is stored: the
+ * prior is then NO_PRIOR.
  */
 export function readDivisionPrior(
   sql: Sql,
@@ -361,6 +367,7 @@ export function readDivisionPrior(
   excluded: ReadonlySet<string>,
   members: ReadonlySet<string>,
   firstChoice: ReadonlyMap<string, string>,
+  people: ReadonlyMap<string, string>,
 ): Prior {
   const links = sql
     .exec<{
@@ -421,22 +428,22 @@ export function readDivisionPrior(
         .map((l) => l.league_team_ref),
     );
     let pooled = 0;
-    let before = 0;
+    let thin = true;
     for (const [steps, division] of [own, ...near].entries()) {
       if (steps > BORROW_MAX_STEPS) break;
-      if (steps > 0) {
-        // The division before this one holds too few skater-games to rate from alone.
-        if (before >= BORROW_W_FULL) break;
-      }
       const skaters = divisionLines(sql, link, division);
-      before = skaters.reduce((n, skater) => n + skater.games, 0);
       const lambda = steps === 0 ? 1 : borrowWeight(steps, pooled);
       const rank = source.divisionRank?.(division);
+      let before = 0;
       for (const skater of skaters) {
         if (skater.games <= 0) continue;
-        pooled += skater.games;
-        lines.push({ ...skater, lambda });
+        before += skater.games;
+        if (thin && !ours.has(skater.leagueTeamRef))
+          lines.push({ ...skater, lambda });
       }
+      if (thin) pooled += before;
+      // The division before the next holds enough skater-games to rate from alone: the next is read for carry only.
+      if (before >= BORROW_W_FULL) thin = false;
       found.push({
         provider: link.provider,
         leagueRef: link.league_ref,
@@ -452,24 +459,9 @@ export function readDivisionPrior(
       });
     }
   }
-  if (!lines.length) return priorOf([]);
+  if (!found.length) return priorOf([]);
 
   // Records of our own people under a team we do not link.
-  const people = new Map<string, string>();
-  for (const link of sql
-    .exec<{
-      person_id: string;
-      provider: string;
-      league_ref: string;
-      player_ref: string;
-    }>(
-      "SELECT person_id, provider, league_ref, player_ref FROM player_league_links WHERE conflict IS NULL",
-    )
-    .toArray())
-    people.set(
-      `${link.provider}\u0000${link.league_ref}\u0000${link.player_ref}`,
-      link.person_id,
-    );
   const best = new Map<string, Prior["carried"][number]>();
   for (const part of found) {
     if (part.gap === null) continue;

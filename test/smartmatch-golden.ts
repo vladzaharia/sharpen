@@ -196,8 +196,11 @@ export function seedGame(
     );
 }
 
-/** Two teams of several seeded games each, recomputed: the stored rows, version and hash. */
-export function storedModels() {
+/**
+ * Two teams of several seeded games each, recomputed: the stored rows, version and hash. With `division`, the source is
+ * one with division stats, each team's own division is known and every neighbour has been read, but no skater is stored.
+ */
+export function storedModels(provider = "p", division = false) {
   return runInDurableObject(workshop(), async (_, state) => {
     const sql = state.storage.sql;
     const out: Record<string, unknown> = {};
@@ -205,13 +208,26 @@ export function storedModels() {
       ["t1", 7],
       ["t2", 11],
     ] as const) {
-      seedTeam(sql, id);
+      seedTeam(sql, id, provider);
+      if (division) {
+        sql.exec(
+          "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, division, seen_at) VALUES (?, 'l', 's', ?, 'Mine', 'B', 0)",
+          provider,
+          `mine-${id}`,
+        );
+        for (const d of ["A", "B", "C", "D"])
+          sql.exec(
+            "INSERT OR IGNORE INTO division_reads (provider, league_ref, season_ref, division_ref, fetched_at) VALUES (?, 'l', 's', ?, 0)",
+            provider,
+            d,
+          );
+      }
       const rng = mulberry32(seed);
       for (let g = 0; g < 6; g++) {
         const line: Record<string, [number, number]> = {};
         for (const n of ["a", "b", "c", "d"])
           line[n] = [rng() < 0.3 ? int(rng, 1, 2) : 0, int(rng, 0, 1)];
-        seedGame(sql, id, `${id}-g${g}`, 7 * (6 - g), line);
+        seedGame(sql, id, `${id}-g${g}`, 7 * (6 - g), line, provider);
       }
       recompute(sql, id, SEC);
       out[id] = {

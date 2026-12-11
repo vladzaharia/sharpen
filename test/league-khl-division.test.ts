@@ -137,6 +137,12 @@ describe("the division pages", () => {
     expect(rank?.("10B")).toBe(42);
     expect((rank?.("10B") ?? 0) - (rank?.("10A") ?? 0)).toBe(1);
     expect(rank?.("Main Division")).toBeUndefined();
+    // Divisions 1 and 2 have no letter, and each is one step from the next.
+    expect(rank?.("2")).toBe(12);
+    expect((rank?.("3A") ?? 0) - (rank?.("2") ?? 0)).toBe(1);
+    expect((rank?.("2") ?? 0) - (rank?.("1") ?? 0)).toBe(1);
+    // A tier from 3 up with no letter is not on the ladder.
+    expect(rank?.("10")).toBeUndefined();
   });
 
   it("asks only for pages robots.txt allows", () => {
@@ -341,8 +347,17 @@ describe("the division read of the league", () => {
       ).toBe(2);
       const [team] = await run.send(NOW + 40);
       run.plan(NOW + 50);
+      const dirty = () =>
+        run.sql
+          .exec<{ team_id: string }>("SELECT team_id FROM lineup_dirty")
+          .toArray()
+          .map((row) => row.team_id);
+      run.sql.exec("DELETE FROM lineup_dirty");
       run.answer(team as string, stats10b, NOW + 40);
+      expect(dirty()).toEqual(["t1"]);
+      run.sql.exec("DELETE FROM lineup_dirty");
       run.answer(team as string, stats10b, NOW + 40);
+      expect(dirty()).toEqual([]);
       const players = count(run.sql, "division_skaters");
       expect(players).toBe(
         parseTeamSeasonStats(stats10b, "24004").skaters.length,
