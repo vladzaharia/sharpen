@@ -84,6 +84,10 @@ describe("the guides under /docs", () => {
     for (const [path, html] of Object.entries(pages)) {
       for (const [, href] of html.matchAll(/href="(\/docs[^"]*|#[^"]+)"/g)) {
         const [target = "", hash] = (href ?? "").split("#");
+        if (target.startsWith("/docs/img/")) {
+          expect(images, `${path} -> ${href}`).toContain(target);
+          continue;
+        }
         const linked = target === "" ? path : target;
         expect(pages[linked], `${path} -> ${href}`).toBeDefined();
         if (hash)
@@ -120,11 +124,40 @@ describe("the guides under /docs", () => {
   });
 
   it("never explains how Hone works", () => {
+    // Hone may be named ("the Hone switch", "Hone or Traditional") and said to
+    // learn from previous games and league records; a sentence that names it
+    // never also says how it judges players or builds lines.
+    const mechanism =
+      /\b(rat(e|es|ed|ing|ings)|scor\w*|rank\w*|skill\w*|strong\w*|strength\w*|weak\w*|balanc\w*|pair\w*|algorithm\w*|models?|calculat\w*|weigh\w*|predict\w*|optimi\w*|match(es|ed|ing)? (them |players )?up|formula\w*|statistic\w*|probab\w*|averag\w*|compar\w*|machine learning|artificial intelligence|AI|neural)\b/i;
+    const visible = (html: string) =>
+      html
+        .replace(/<(style|script)[\s\S]*?<\/\1>/g, " ")
+        .replace(/\s(?:alt|aria-label)="([^"]*)"/g, ">$1. <")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&amp;/g, "&")
+        .replace(/&#39;|&rsquo;/g, "'")
+        .replace(/\s+/g, " ");
+    const sentences = (html: string) =>
+      visible(html)
+        .split(/(?<=[.!?])\s+/)
+        .filter((sentence) => /\bHone\b/.test(sentence));
+    const explains = (sentence: string) => mechanism.test(sentence);
+    expect(
+      explains("Hone learns from previous games and league records."),
+    ).toBe(false);
+    expect(
+      explains("Turn on the Hone switch, or choose Hone or Traditional."),
+    ).toBe(false);
+    expect(explains("Hone balances lines by each player's rating.")).toBe(true);
+    expect(explains("Hone weighs who played together.")).toBe(true);
+    let named = 0;
     for (const [path, html] of Object.entries(pages))
-      for (const [sentence] of html.matchAll(/[^.>]*\bHone\b[^.<]*/g))
-        expect(sentence, path).toMatch(
-          /previous games|league records|^\s*Hone\s*$/,
-        );
+      for (const sentence of sentences(html)) {
+        named += 1;
+        expect(explains(sentence), `${path}: ${sentence}`).toBe(false);
+      }
+    expect(named).toBeGreaterThan(0);
   });
 
   it("sends sign-in to the auth host and each app to its own host in production", async () => {

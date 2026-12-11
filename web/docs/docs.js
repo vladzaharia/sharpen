@@ -41,6 +41,39 @@
       });
     }
 
+    /* ---------- The current guide is in view in a long sidebar ---------- */
+    const side = document.querySelector(".side");
+    const here = side?.querySelector("a.on");
+    if (side && here && side.scrollHeight > side.clientHeight) {
+      const top =
+        here.offsetTop + here.offsetHeight / 2 - side.clientHeight / 2;
+      side.scrollTop = Math.max(0, top);
+    }
+
+    /* ---------- Screenshots open full size ---------- */
+    const box = document.getElementById("lb");
+    if (box?.showModal) {
+      const big = box.querySelector("img");
+      for (const link of all(".zoom")) {
+        link.addEventListener("click", (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+          event.preventDefault();
+          const img = link.querySelector("img");
+          big.src = link.href;
+          big.alt = img.alt;
+          big.width = img.width;
+          big.height = img.height;
+          box.classList.toggle("phone", !!link.closest(".phone"));
+          box.showModal();
+        });
+      }
+      box.querySelector(".x").addEventListener("click", () => box.close());
+      // A tap anywhere closes it: the backdrop, the margin or the image.
+      box.addEventListener("click", (event) => {
+        if (!event.target.closest(".x")) box.close();
+      });
+    }
+
     /* ---------- Copy buttons ---------- */
     for (const button of all(".cp")) {
       const label = button.getAttribute("aria-label");
@@ -162,9 +195,8 @@
       let at = 0;
       const place = () => {
         const base = track.getBoundingClientRect();
-        const li = items[at].getBoundingClientRect();
         const num = items[at].querySelector(".num").getBoundingClientRect();
-        puck.style.transform = `translate(${num.left - base.left}px, ${li.top - base.top - 19}px)`;
+        puck.style.transform = `translate(${num.left - base.left}px, ${num.top - base.top - 22}px)`;
       };
       puck.classList.add("parked");
       new ResizeObserver(() => {

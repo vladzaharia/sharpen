@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 
-// The guides under /docs: no overflow, no console errors, no request to another
+// Every guide under /docs: no overflow, no console errors, no request to another
 // origin, a pointer on everything clickable, the sheet on a phone, a page-to-page
 // navigation that lands, and with reduced motion nothing left running. Every
 // scene on the kit plays once in view, or stands still under reduced motion
@@ -13,7 +13,24 @@ const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-docs");
 await fs.mkdir(output, { recursive: true });
-const pages = { home: "/docs", kit: "/docs/kit" };
+// Every guide in the sitemap, and the kit.
+const sitemap = await fs.readFile(
+  new URL("../public/sitemap.xml", import.meta.url),
+  "utf8",
+);
+const routes = [
+  ...[
+    ...sitemap.matchAll(/<loc>https:\/\/sharpen\.here(\/docs[^<]*)<\/loc>/g),
+  ].map((m) => m[1]),
+  "/docs/kit",
+];
+assert.ok(routes.length > 2, "the sitemap lists the guides");
+const pages = Object.fromEntries(
+  routes.map((route) => [
+    route.replace(/^\/docs\/?/, "").replaceAll("/", "-") || "home",
+    route,
+  ]),
+);
 const scenes = ["bench", "board", "locker", "phone", "sharpener"];
 
 const browser = await chromium.launch();
@@ -68,13 +85,34 @@ try {
             .map((el) => el.outerHTML.slice(0, 80)),
         );
         assert.deepEqual(noPointer, [], `${where}: pointer cursor`);
-        // Scroll through so every once-only entrance plays, then shoot the page.
-        const height = await page.evaluate(() => document.body.scrollHeight);
-        for (let y = 0; y < height; y += 500) {
-          await page.evaluate((top) => scrollTo(0, top), y);
-          await page.waitForTimeout(reduce ? 30 : 160);
+        // The current guide is in view in the sidebar.
+        if (width >= 900 && route !== "/docs/kit") {
+          const inView = await page.evaluate(() => {
+            const side = document.querySelector(".side");
+            const on = side.querySelector("a.on");
+            if (!on) return false;
+            const a = on.getBoundingClientRect();
+            const b = side.getBoundingClientRect();
+            return (
+              a.top >= b.top && a.bottom <= Math.min(b.bottom, innerHeight)
+            );
+          });
+          assert.ok(inView, `${where}: current guide in the sidebar`);
         }
-        await page.waitForTimeout(reduce ? 200 : 1600);
+        // Scroll a screen at a time so every once-only entrance plays, and
+        // shoot each screen as a reader sees it.
+        const height = await page.evaluate(() => document.body.scrollHeight);
+        const screen = await page.evaluate(() => innerHeight);
+        let shot = 0;
+        for (let y = 0; y < height; y += Math.round(screen * 0.8)) {
+          await page.evaluate((top) => scrollTo(0, top), y);
+          await page.waitForTimeout(reduce ? 30 : 450);
+          if (!reduce)
+            await page.screenshot({
+              path: `${output}/${width}-${name}-${++shot}.png`,
+            });
+        }
+        await page.waitForTimeout(reduce ? 200 : 900);
         if (reduce) assert.equal(await running(), 0, `${where}: still`);
         const waiting = await page.evaluate(
           () => document.querySelectorAll("[data-once]:not(.done)").length,
@@ -102,14 +140,42 @@ try {
             assert.ok(height > 120, `${where}: a scene ${height}px tall`);
         }
         await page.evaluate(() => scrollTo(0, 0));
-        await page.waitForTimeout(300);
-        await page.screenshot({
-          path: `${output}/${reduce ? "reduced-" : ""}${width}-${name}.png`,
-          fullPage: true,
-        });
+        if (reduce)
+          await page.screenshot({
+            path: `${output}/reduced-${width}-${name}.png`,
+          });
       }
 
+      // A screenshot opens full size and closes again.
+      await page.goto(`${origin}/docs/kit`, { waitUntil: "load" });
+      await page.locator(".shot .zoom").first().scrollIntoViewIfNeeded();
+      await page.locator(".shot .zoom").first().click();
+      await page.waitForTimeout(400);
+      assert.ok(
+        await page.locator("#lb").evaluate((d) => d.open),
+        `${label}: lightbox`,
+      );
+      const big = await page
+        .locator("#lb img")
+        .evaluate((img) => img.getBoundingClientRect().width);
+      const small = await page
+        .locator(".shot .zoom img")
+        .first()
+        .evaluate((img) => img.getBoundingClientRect().width);
+      assert.ok(big >= small, `${label}: full size ${big} >= ${small}`);
+      await page.screenshot({
+        path: `${output}/${reduce ? "reduced-" : ""}${width}-lightbox.png`,
+      });
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+      assert.equal(
+        await page.locator("#lb").evaluate((d) => d.open),
+        false,
+        `${label}: lightbox closes`,
+      );
+
       // The kit's Discord card answers in place.
+      await page.locator(".dc [data-answer]").first().scrollIntoViewIfNeeded();
       await page.locator(".dc [data-answer]").first().click();
       await page.waitForTimeout(700);
       assert.equal(

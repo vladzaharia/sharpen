@@ -10,11 +10,22 @@
       "!test/fixtures",
       "!web/site/page.html",
       "!web/docs/**/*.html",
-      "!web/docs/**/*.css",
       "!assets/activity/*.svg"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2 },
+  "overrides": [
+    {
+      "includes": ["web/docs/**/*.css"],
+      "formatter": { "enabled": false },
+      "linter": {
+        "rules": {
+          "style": { "noDescendingSpecificity": "off" },
+          "complexity": { "noImportantStyles": "off" }
+        }
+      }
+    }
+  ],
   "linter": {
     "enabled": true,
     "rules": {

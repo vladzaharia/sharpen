@@ -166,16 +166,24 @@ function pager(page) {
 
 /* ---------- Custom emoji (as web/site/build.mjs draws them) ---------- */
 
+// An emoji drawn only as a PNG is embedded once in its page's symbol and reused.
 function emojiSource(name) {
   for (const file of [name, `sharpen_${name}`]) {
-    const path = join(EMOJI, `${file}.svg`);
-    if (existsSync(path)) return readFileSync(path, "utf8");
+    const svg = join(EMOJI, `${file}.svg`);
+    if (existsSync(svg)) return readFileSync(svg, "utf8");
+  }
+  for (const file of [name, `sharpen_${name}`]) {
+    const png = join(EMOJI, `${file}.png`);
+    if (existsSync(png))
+      return `<svg><image href="data:image/png;base64,${readFileSync(png).toString("base64")}" width="64" height="64"/></svg>`;
   }
   return null;
 }
 
 function symbol(name) {
   let s = emojiSource(name);
+  if (s.startsWith("<svg><image "))
+    return `<symbol id="e-${name}" viewBox="0 0 64 64">${s.slice(5, -6)}</symbol>`;
   const radius = /<feMorphology[^>]*radius="([\d.]+)"/.exec(s)?.[1];
   const filter = radius === "3.5" ? "k35" : "k";
   s = s
@@ -307,6 +315,17 @@ function blocks(page, html) {
     return `<h2${attrs} data-once>${text}</h2>`;
   });
 
+  // Subheadings: an id each so pages can link to them, unique on the page.
+  html = html.replace(/<h3([^>]*)>([\s\S]*?)<\/h3>/g, (whole, attrs, inner) => {
+    if (/\sid="/.test(attrs)) return whole;
+    const base = slug(inner);
+    if (!base) fail(file, `a heading needs words: ${inner}`);
+    let id = base;
+    for (let n = 2; ids.has(id); n += 1) id = `${base}-${n}`;
+    ids.add(id);
+    return `<h3${attrs} id="${id}">${inner}</h3>`;
+  });
+
   // Steps: numerals lit by a puck passed down the list.
   html = html.replace(/<ol class="steps">([\s\S]*?)<\/ol>/g, (_, items) => {
     let n = 0;
@@ -365,10 +384,19 @@ function blocks(page, html) {
       '<figure class="shot$1" data-once data-enter="rise">',
     )
     .replace(
-      /<figure class="dc"([^>]*)>/g,
-      '<figure class="dc"$1 data-once data-enter="tick">',
+      /<figure class="dc( [^"]*)?"([^>]*)>/g,
+      '<figure class="dc$1"$2 data-once data-enter="tick">',
     );
-  for (const [figure] of html.matchAll(/<figure class="dc"[\s\S]*?<\/figure>/g))
+  // A screenshot opens full size: a link to the file, and a lightbox with JavaScript.
+  html = html.replace(/<figure class="shot[\s\S]*?<\/figure>/g, (figure) =>
+    figure.replace(
+      /<img\b[^>]*\ssrc="([^"]+)"[^>]*>/g,
+      (img, src) => `<a class="zoom" href="${src}">${img}</a>`,
+    ),
+  );
+  for (const [figure] of html.matchAll(
+    /<figure class="dc[ "][\s\S]*?<\/figure>/g,
+  ))
     if (!/<figcaption/.test(figure))
       fail(file, "a Discord message needs a <figcaption> saying what it shows");
   for (const [div] of html.matchAll(
@@ -413,8 +441,10 @@ const script = readFileSync(join(DIR, "docs.js"), "utf8").trim();
 const hash = (body) =>
   `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
 
-// A page stays small enough to load quickly on a phone at the rink.
+// A page stays small enough to load quickly on a phone at the rink. The kit
+// is no guide: it holds every scene and block, so it gets more room.
 const MAX_PAGE = 160_000;
+const MAX_KIT = 200_000;
 const built = {};
 const index = [];
 for (const page of pages) {
@@ -483,10 +513,11 @@ for (const page of pages) {
     (token) => token !== "{{install}}" && !LINK_TOKENS.has(token),
   );
   if (left.length) fail(page.file, `unexpanded tokens: ${left.join(", ")}`);
-  if (Buffer.byteLength(html) > MAX_PAGE)
+  const limit = page.path === "/docs/kit" ? MAX_KIT : MAX_PAGE;
+  if (Buffer.byteLength(html) > limit)
     fail(
       page.file,
-      `the built page is ${Buffer.byteLength(html)} bytes; the limit is ${MAX_PAGE}`,
+      `the built page is ${Buffer.byteLength(html)} bytes; the limit is ${limit}`,
     );
   built[page.path] = html;
   if (page.group !== "none") index.push(page.path);
@@ -502,6 +533,9 @@ for (const page of pages) {
     const [path, fragment] = href.split("#");
     const target = path === "" ? page.path : path;
     if (path !== "" && !path.startsWith("/docs")) continue;
+    // A screenshot's own file was checked when its image was.
+    if (path.startsWith("/docs/img/") && existsSync(join(PUBLIC, path)))
+      continue;
     const to = built[target];
     if (to === undefined) fail(page.file, `dead link ${href}`);
     if (fragment && !idsOf(to).has(fragment))
