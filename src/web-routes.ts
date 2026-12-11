@@ -177,14 +177,16 @@ export function accessError(
     setup: "Sign-in unavailable",
     missing: "Page not found",
   }[kind];
-  if (kind === "missing" || kind === "setup")
+  if (kind === "missing" || kind === "setup") {
+    const home = origin ? publicUrl("/", origin) : "/";
     return shell(
       title,
-      `<div class="access-actions"><a class="button button--primary" href="${kind === "missing" ? "/" : login(next)}">${kind === "missing" ? "Home" : "Try again"}</a></div>${signOut(signOutToken)}`,
+      `<div class="access-actions"><a class="button button--primary" href="${kind === "missing" ? home : login(next)}">${kind === "missing" ? "Home" : "Try again"}</a></div>${signOut(signOutToken)}`,
       status,
       undefined,
       origin,
     );
+  }
   return shell(
     title,
     `<div class="access-actions">${discordAction(next, kind === "expired" ? "Sign in with Discord" : "Try again")}</div>${signOut(signOutToken)}`,

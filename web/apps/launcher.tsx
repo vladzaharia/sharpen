@@ -129,6 +129,7 @@ export function Launcher() {
             <h1>{MY_APPS}</h1>
             {all.length > 1 ? (
               <SelectField
+                className="launcher-select"
                 label="Server"
                 hideLabel
                 value={guild ?? ""}

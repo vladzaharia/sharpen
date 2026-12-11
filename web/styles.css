@@ -2183,7 +2183,7 @@
     flex-wrap: wrap;
     min-height: var(--control-height);
   }
-  .launcher-title .field {
+  .launcher-select {
     max-width: 100%;
   }
   .launcher-title .select-trigger {
