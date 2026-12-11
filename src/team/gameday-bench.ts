@@ -60,6 +60,7 @@ import {
   moveIn,
   moveWaiter,
   seated,
+  seatFull,
   seatOf,
   toWaitlist,
   waitingFor,
@@ -493,6 +494,11 @@ export type BenchResult =
   | {
       conflict: { current: object; by: string | null; at: number };
       revision?: number;
+    }
+  /** A move in past the seat's maximum asks first: nothing changed, and the same move with `anyway` takes it. */
+  | {
+      confirm: { seat: "skaters" | "goalies"; in: number; max: number };
+      revision?: number;
     };
 
 const BENCH_ACTIONS = [
@@ -600,6 +606,18 @@ export function benchAction(
       },
       revision: revisionOf(sql, game.id),
     };
+  if (action === "move-in" && input.anyway !== true) {
+    const full = seatFull(sql, { id: game.id, team_id: team }, personId);
+    if (full)
+      return {
+        confirm: {
+          seat: full.seat === "goalie" ? "goalies" : "skaters",
+          in: full.in,
+          max: full.max,
+        },
+        revision: revisionOf(sql, game.id),
+      };
+  }
   const before = rowView(sql, game.id, personId);
   if (action === "move-in") moveIn(sql, who, game.id, personId, now);
   else if (action === "to-waitlist")

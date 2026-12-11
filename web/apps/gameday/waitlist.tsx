@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
 import {
   WAITLIST_DOWN,
   WAITLIST_EMPTY,
@@ -13,16 +13,27 @@ import type { WaitlistRead } from "../../../src/team/gameday-bench";
 import { ApiError, get } from "../../client";
 import { clock, dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Empty, Failure } from "../../ui";
-import { waitlistKey } from "./gameday";
-import type { Game, WaitlistPayload } from "./ops";
+import { askKey, waitlistKey } from "./gameday";
+import type { Game, WaitlistAsk, WaitlistPayload } from "./ops";
 import { isWaitlistPayload } from "./ops";
 import { PlayerRow } from "./parts";
 
 type Read = WaitlistRead & { timeZone: string };
 type Row = Read["whoIsIn"]["groups"][number]["rows"][number];
 
-/** The game's waitlist as the server reads it: who waits, the seat counts, and what each row may do. Polled with the game. */
-export function useWaitlist(game: Game, online: boolean) {
+/**
+ * The game's waitlist as the server reads it: who waits, the seat counts, and what each row may do.
+ * One read on entry, again whenever the game's answers change, and every 10 seconds only while the panel is open.
+ */
+export function useWaitlist(game: Game, online: boolean, open: boolean) {
+  const client = useQueryClient();
+  const answers = useMemo(() => JSON.stringify(game.answers), [game.answers]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the answers are the signal
+  useEffect(() => {
+    void client.invalidateQueries({
+      queryKey: waitlistKey(game.guildId, game.id),
+    });
+  }, [answers, client, game.guildId, game.id]);
   return useQuery({
     queryKey: waitlistKey(game.guildId, game.id),
     queryFn: ({ signal }) =>
@@ -31,7 +42,7 @@ export function useWaitlist(game: Game, online: boolean) {
         values: { team: game.teamId, game: game.id },
         signal,
       }),
-    refetchInterval: online ? 10_000 : false,
+    refetchInterval: open && online ? 10_000 : false,
     refetchIntervalInBackground: false,
     retry: (count, error) => !(error instanceof ApiError) && count < 1,
   });
@@ -71,8 +82,17 @@ export function WaitlistPanel({
   ops: { payload: object }[];
   send: (payload: WaitlistPayload) => Promise<void>;
 }) {
-  const list = useWaitlist(game, online);
-  const [anyway, setAnyway] = useState<Row | null>(null);
+  const list = useWaitlist(game, online, true);
+  const client = useQueryClient();
+  const { data: anyway = null } = useQuery<WaitlistAsk | null>({
+    queryKey: askKey(game.guildId, game.id),
+    queryFn: () => null,
+    enabled: false,
+    initialData: null,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const clearAnyway = () =>
+    client.setQueryData(askKey(game.guildId, game.id), null);
   const read = list.data;
   if (!read)
     return list.error ? (
@@ -87,21 +107,31 @@ export function WaitlistPanel({
       (payload) => isWaitlistPayload(payload) && payload.gameId === game.id,
     );
   const queuedFor = new Set(queued.map((payload) => payload.personId));
-  const busy = queued.length > 0;
+  const busy = queued.length > 0 || list.isFetching;
   const stamp = (id: string) => {
     const at = read.answered[id]?.at;
     return at
       ? `${dayLabel(at, read.timeZone).split(" ")[0]} ${clock(at, read.timeZone)}`
       : null;
   };
-  const move = (action: WaitlistPayload["action"], row: Row) =>
+  const move = (
+    action: WaitlistPayload["action"],
+    row: { personId: string },
+    over = false,
+  ) =>
     void send({
       action,
       gameId: game.id,
       team: game.teamId,
       personId: row.personId,
       expectedVersion: read.answered[row.personId]?.version ?? null,
+      ...(over ? { anyway: true } : {}),
     });
+  const asked =
+    anyway &&
+    read.whoIsIn.groups
+      .flatMap((g) => g.rows)
+      .find((r) => r.personId === anyway.personId);
   const detail = (row: Row, lead?: string) =>
     [lead, row.position === "S" ? null : row.position, stamp(row.personId)]
       .filter(Boolean)
@@ -141,7 +171,6 @@ export function WaitlistPanel({
   return (
     <div className="player-panel gd-waitlist">
       {waiting.map((seat) => {
-        const count = read.bench[seat.seat];
         return (
           <section className="player-section" key={seat.key}>
             <h3 className="player-group">
@@ -150,7 +179,6 @@ export function WaitlistPanel({
             <ul className="player-rows">
               {seat.rows.map((row) => {
                 const may = read.may[row.personId];
-                const full = count.max !== null && count.in >= count.max;
                 return (
                   <PlayerRow
                     key={row.personId}
@@ -162,9 +190,7 @@ export function WaitlistPanel({
                       <span className="gd-wait-actions">
                         <Button
                           disabled={busy || !may?.moveIn}
-                          onClick={() =>
-                            full ? setAnyway(row) : move("move-in", row)
-                          }
+                          onClick={() => move("move-in", row)}
                         >
                           {WAITLIST_MOVE_IN}
                         </Button>
@@ -221,21 +247,15 @@ export function WaitlistPanel({
       )}
       {anyway && (
         <ConfirmDialog
-          title={`${anyway.position === "G" ? "Goalies" : "Skaters"} ${
-            (anyway.position === "G" ? read.bench.goalies : read.bench.skaters)
-              .in + 1
-          } of ${
-            (anyway.position === "G" ? read.bench.goalies : read.bench.skaters)
-              .max
-          }`}
+          title={`${anyway.seat === "goalies" ? "Goalies" : "Skaters"} ${anyway.in + 1} of ${anyway.max}`}
           confirm={WAITLIST_MOVE_IN_ANYWAY}
           onConfirm={() => {
-            move("move-in", anyway);
-            setAnyway(null);
+            move("move-in", anyway, true);
+            clearAnyway();
           }}
-          onClose={() => setAnyway(null)}
+          onClose={clearAnyway}
         >
-          <strong>{anyway.name}</strong>
+          <strong>{asked ? asked.name : ""}</strong>
         </ConfirmDialog>
       )}
     </div>

@@ -104,7 +104,9 @@ export function Lineup(props: ScreenProps) {
   const lineup = useMemo(() => effectiveLineup(game, ops), [game, ops]);
   const method = useMemo(() => effectiveMethod(game, ops), [game, ops]);
   const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
-  const waiting = waitingCount(useWaitlist(game, online).data);
+  const waiting = waitingCount(
+    useWaitlist(game, online, chip === "waitlist").data,
+  );
   /** What a player said with their answer: how they arrive or leave, and their note. Nothing for on time. */
   const said = (personId: string | null | undefined) => {
     const saved = game.answers.find((item) => item.personId === personId);

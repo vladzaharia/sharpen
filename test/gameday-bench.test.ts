@@ -633,6 +633,7 @@ describe("waitlist moves", () => {
           game: g1,
           action: "move-in",
           personId: "p2",
+          anyway: true,
         }),
       ),
     );
@@ -692,6 +693,92 @@ describe("waitlist moves", () => {
       ),
     );
     expect(down.current).toMatchObject({ personId: "p3", place: 2 });
+  });
+});
+
+describe("a move in at a full seat", () => {
+  const moveIn = (g1: string, input: Record<string, unknown> = {}) => ({
+    requestId: uuid(),
+    team: "t1",
+    game: g1,
+    action: "move-in",
+    personId: "p2",
+    ...input,
+  });
+  /** Every stored answer of the game, to see that a request wrote nothing. */
+  const stored = (g1: string) =>
+    inServer((sql) =>
+      JSON.stringify(
+        sql
+          .exec(
+            "SELECT * FROM availability WHERE game_id = ? ORDER BY person_id",
+            g1,
+          )
+          .toArray(),
+      ),
+    );
+
+  it("asks first at the maximum and writes nothing, then moves in with anyway", async () => {
+    const { g1 } = await seed();
+    const before = await stored(g1);
+    const asked = saved(
+      asOutcome(await workshop().gamedayBenchAction(captain, moveIn(g1))),
+    );
+    expect(asked).toMatchObject({
+      confirm: { seat: "skaters", in: 1, max: 1 },
+    });
+    expect(await stored(g1)).toBe(before);
+    const moved = saved(
+      asOutcome(
+        await workshop().gamedayBenchAction(
+          captain,
+          moveIn(g1, { anyway: true }),
+        ),
+      ),
+    );
+    expect(moved).toMatchObject({ saved: true, changed: true });
+    expect(await stored(g1)).not.toBe(before);
+  });
+
+  it("asks when a seat fills between the read and the press", async () => {
+    const { g1 } = await seed();
+    // p3 takes the last seat first, so p2's press finds it full.
+    const first = saved(
+      asOutcome(
+        await workshop().gamedayBenchAction(
+          captain,
+          moveIn(g1, { personId: "p3", anyway: true }),
+        ),
+      ),
+    );
+    expect(first).toMatchObject({ changed: true });
+    const asked = saved(
+      asOutcome(await workshop().gamedayBenchAction(captain, moveIn(g1))),
+    );
+    expect(asked).toMatchObject({
+      confirm: { seat: "skaters", in: 2, max: 1 },
+    });
+  });
+
+  it("answers a repeated request the same way, asked or moved", async () => {
+    const { g1 } = await seed();
+    const ask = moveIn(g1);
+    const first = saved(
+      asOutcome(await workshop().gamedayBenchAction(captain, ask)),
+    );
+    const again = saved(
+      asOutcome(await workshop().gamedayBenchAction(captain, ask)),
+    );
+    expect(again).toEqual(first);
+    const go = moveIn(g1, { anyway: true });
+    const moved = saved(
+      asOutcome(await workshop().gamedayBenchAction(captain, go)),
+    );
+    const replay = saved(
+      asOutcome(await workshop().gamedayBenchAction(captain, go)),
+    );
+    expect(replay).toEqual(moved);
+    expect(moved).toMatchObject({ changed: true });
   });
 });
 

@@ -56,18 +56,24 @@ export async function run(h, size) {
       "Sam Ortiz",
     ]);
 
-    // The seat is full: the move asks, and says how many it makes.
-    await t.page.getByRole("button", { name: "Move in" }).first().click();
+    // The seat is full: the server says so, the move asks and says how many it makes.
+    const asked = await t.benched(
+      () => t.page.getByRole("button", { name: "Move in" }).first().click(),
+      (p) => p.action === "move-in",
+    );
+    assert.equal(asked.anyway, undefined);
     await t.page.getByRole("dialog").getByText("Skaters 2 of 1").waitFor();
     await shot(t, "waitlist-anyway");
     const quiet = t.benchWrites.length;
     await t.page.getByRole("button", { name: "Cancel" }).click();
     assert.equal(t.benchWrites.length, quiet);
+    assert.deepEqual(t.server.bench.seated, ["p1"]);
     await t.page.getByRole("button", { name: "Move in" }).first().click();
     const moved = await t.benched(
       () => t.page.getByRole("button", { name: "Move in anyway" }).click(),
-      (p) => p.action === "move-in",
+      (p) => p.action === "move-in" && p.anyway === true,
     );
+    assert.notEqual(moved.requestId, asked.requestId);
     assert.equal(moved.personId, "p3");
     // Over the seat count, the latest In can go back to the waitlist.
     await t.page.getByRole("heading", { name: /^Latest in/ }).waitFor();
@@ -101,6 +107,33 @@ export async function run(h, size) {
       "Jo Park",
     ]);
     assert.deepEqual(t.server.bench.waiting, ["p2", "p3"]);
+    await t.context.close();
+  }
+
+  // A second press right after the first sends the version the first one made, never the old one.
+  {
+    const t = await open(size, (s) => {
+      s.games = [lineupGame()];
+      s.bench = benchSeed();
+    });
+    await waitlist(t);
+    const first = await t.benched(
+      () => t.page.getByRole("button", { name: "Move up: Jo Park" }).click(),
+      (p) => p.action === "move-up",
+    );
+    assert.equal(first.expectedVersion, 1);
+    const second = await t.benched(
+      () => t.page.getByRole("button", { name: "Move down: Jo Park" }).click(),
+      (p) => p.action === "move-down",
+    );
+    assert.equal(second.expectedVersion, 2);
+    await t.page
+      .getByText("changed this")
+      .waitFor({ timeout: 1200 })
+      .then(
+        () => assert.fail("the second press was stale"),
+        () => {},
+      );
     await t.context.close();
   }
 

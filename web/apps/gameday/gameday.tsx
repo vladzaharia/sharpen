@@ -111,6 +111,13 @@ export const waitlistKey = (guild: string, id: string) => [
   "waitlist",
 ];
 
+/** A move in the server held back because the seat is full; the waitlist panel asks, then resends it with `anyway`. */
+export const askKey = (guild: string, id: string) => [
+  ...workspaceKey(guild),
+  "gameday-waitlist-ask",
+  id,
+];
+
 /** Whether the browser has a network; the polling and the dock follow it. */
 export function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -346,6 +353,7 @@ function GameScreen({ id }: { id: string }) {
           await loadConflicts(store);
         },
         notice: (message) => toast_error(message),
+        ask: (gameId, ask) => client.setQueryData(askKey(guild, gameId), ask),
         refresh: () => query.refetch(),
         now: () => Date.now(),
         counts: counts.current,
@@ -366,6 +374,11 @@ function GameScreen({ id }: { id: string }) {
         setHeld(null);
         await wiring.onResult(op, result);
         const payload = op.payload as Payload;
+        // The move stays in the queue until the list shows it, so a second press never sends a stale version.
+        if (isWaitlistPayload(payload))
+          await client.refetchQueries({
+            queryKey: waitlistKey(guild, payload.gameId),
+          });
         if (payload.action !== "attendance-mark")
           void client.invalidateQueries({
             queryKey: gameKey(guild, payload.gameId),

@@ -775,7 +775,7 @@ export const benchSeed = (overrides = {}) => ({
   seated: ["p1"],
   waiting: ["p2", "p3"],
   versions: { p1: 1, p2: 1, p3: 1 },
-  seen: new Set(),
+  results: new Map(),
   ...overrides,
 });
 
@@ -855,35 +855,47 @@ export function benchRead(state) {
   return read;
 }
 
-/** A waitlist move as the server answers it (BenchResult in src/team/gameday-bench.ts): saved, or the current state of a stale version. */
+/**
+ * A waitlist move as the server answers it (BenchResult in src/team/gameday-bench.ts): saved, the current state of a
+ * stale version, or `confirm` for a move in at a full seat without `anyway`. A replay of a request id gets the stored
+ * answer back. Moving up or down raises the version of both rows that swapped.
+ */
 export function benchAction(state, payload, server) {
   const bench = state ?? benchSeed({ seated: [], waiting: [] });
-  const { requestId, action, personId, expectedVersion } = payload;
-  const place = () => bench.waiting.indexOf(personId) + 1;
-  const current = () => ({
-    personId,
-    place: place() || null,
-    version: bench.versions[personId] ?? null,
+  const { requestId, action, personId, expectedVersion, anyway } = payload;
+  const stored = bench.results.get(requestId);
+  if (stored) return stored;
+  const place = (id) => bench.waiting.indexOf(id) + 1;
+  const view = (id) => ({
+    personId: id,
+    place: place(id) || null,
+    version: bench.versions[id] ?? null,
   });
   server.revision += 1;
-  if (bench.seen.has(requestId))
-    return {
-      saved: true,
-      changed: false,
-      current: current(),
-      revision: server.revision,
-    };
-  bench.seen.add(requestId);
+  const answer = (result) => {
+    bench.results.set(requestId, result);
+    return result;
+  };
   if (
     expectedVersion !== undefined &&
     expectedVersion !== null &&
     expectedVersion !== bench.versions[personId]
   )
-    return {
-      conflict: { current: current(), by: "Sam", at: now },
+    return answer({
+      conflict: { current: view(personId), by: "Sam", at: now },
       revision: server.revision,
-    };
+    });
+  if (
+    action === "move-in" &&
+    anyway !== true &&
+    bench.seated.length >= bench.max
+  )
+    return answer({
+      confirm: { seat: "skaters", in: bench.seated.length, max: bench.max },
+      revision: server.revision,
+    });
   const at = bench.waiting.indexOf(personId);
+  let other = null;
   if (action === "move-in" && at >= 0) {
     bench.waiting.splice(at, 1);
     bench.seated.push(personId);
@@ -891,6 +903,7 @@ export function benchAction(state, payload, server) {
     bench.seated.splice(bench.seated.indexOf(personId), 1);
     bench.waiting.unshift(personId);
   } else if (action === "move-up" && at > 0) {
+    other = bench.waiting[at - 1];
     [bench.waiting[at - 1], bench.waiting[at]] = [
       bench.waiting[at],
       bench.waiting[at - 1],
@@ -900,24 +913,26 @@ export function benchAction(state, payload, server) {
     at >= 0 &&
     at < bench.waiting.length - 1
   ) {
+    other = bench.waiting[at + 1];
     [bench.waiting[at + 1], bench.waiting[at]] = [
       bench.waiting[at],
       bench.waiting[at + 1],
     ];
   } else
-    return {
+    return answer({
       saved: true,
       changed: false,
-      current: current(),
+      current: view(personId),
       revision: server.revision,
-    };
+    });
   bench.versions[personId] += 1;
-  return {
+  if (other) bench.versions[other] += 1;
+  return answer({
     saved: true,
     changed: true,
-    current: current(),
+    current: view(personId),
     revision: server.revision,
-  };
+  });
 }
 
 /** Words that describe the system, or that the guide renamed, never show. */

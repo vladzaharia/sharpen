@@ -172,6 +172,15 @@ export type WaitlistPayload = {
   team: string;
   personId: string;
   expectedVersion: number | null;
+  /** Set on the resend after the server said the seat is full and the person chose to go over. */
+  anyway?: boolean;
+};
+/** The server's answer to a move in past a seat's maximum: nothing changed, ask first. */
+export type WaitlistAsk = {
+  personId: string;
+  seat: "skaters" | "goalies";
+  in: number;
+  max: number;
 };
 export const isWaitlistPayload = (
   payload: Payload,
@@ -1272,6 +1281,8 @@ export function gamedayWiring(deps: {
   saveConflict(record: Op): Promise<void>;
   /** A result the person is told about with no review: an alert already dealt with. */
   notice?(message: string): void;
+  /** A move in that the server held back because the seat is full. */
+  ask?(gameId: string, ask: WaitlistAsk): void;
   /** Reads the game again from the server and puts it in the cache. */
   refresh?(gameId: string): Promise<unknown>;
   now(): number;
@@ -1291,7 +1302,12 @@ export function gamedayWiring(deps: {
       const body = result as OpResult;
       if (isWaitlistPayload(payload)) {
         // The waitlist is read apart from the game: a stale move shows what stands and never overwrites it.
-        if ("conflict" in body)
+        if ("confirm" in body)
+          deps.ask?.(payload.gameId, {
+            personId: payload.personId,
+            ...(body as { confirm: Omit<WaitlistAsk, "personId"> }).confirm,
+          });
+        else if ("conflict" in body)
           deps.notice?.(
             body.conflict.by
               ? `${body.conflict.by} changed this`
