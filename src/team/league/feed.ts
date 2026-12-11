@@ -10,7 +10,13 @@ import {
   readImage,
   storeImage,
 } from "./images.ts";
-import { linkServers, openLink, queueAad, sealLink } from "./link-secret.ts";
+import {
+  denyHosts,
+  linkServers,
+  openLink,
+  queueAad,
+  sealLink,
+} from "./link-secret.ts";
 import type {
   FeedRequest,
   FeedResponse,
@@ -30,6 +36,7 @@ import {
   DEFAULT_MIN_INTERVAL_MS,
   DEFAULT_PER_HOST_DAY,
   DEFAULT_ZONE,
+  hostServerShare,
   sourceOff,
 } from "./sources.ts";
 import { sha256Hex } from "./util.ts";
@@ -755,6 +762,10 @@ export class LeagueFeed extends DurableObject<Env> {
       ? `${guildId}:${name}`
       : name;
   }
+  /** The host's own name, without the server a per-link count is kept under. */
+  private bareHost(key: string): string {
+    return this.perLink ? key.slice(key.indexOf(":") + 1) : key;
+  }
   private hostSent(day: string, host: string): number {
     return this.sql
       .exec<{ n: number }>(
@@ -802,18 +813,25 @@ export class LeagueFeed extends DurableObject<Env> {
     const all = this.sent(day);
     const server = leagueWide ? 0 : this.sent(day, guildId);
     const perHost = this.hostDay;
-    // A per-link host also has a day across every server: the product as a whole never asks it for more than that.
-    const hostCount =
+    // A per-link host has a day across every server, and each server a smaller share of it: one server never fills it for the rest.
+    const shared =
       perHost !== undefined && host
-        ? Math.max(
-            this.hostSent(day, host),
-            this.perLink
-              ? this.hostSent(day, host.slice(host.indexOf(":") + 1))
-              : 0,
-          )
+        ? this.hostSent(day, this.bareHost(host))
         : 0;
-    const hostFull =
-      perHost !== undefined && host !== "" && hostCount >= perHost;
+    const own =
+      this.perLink &&
+      perHost !== undefined &&
+      host &&
+      host !== this.bareHost(host)
+        ? this.hostSent(day, host)
+        : 0;
+    const share = perHost === undefined ? 0 : hostServerShare(perHost);
+    const hostAt = (fraction: number) =>
+      perHost !== undefined &&
+      host !== "" &&
+      (shared >= perHost * fraction ||
+        (own > 0 && own >= Math.max(1, Math.floor(share * fraction))));
+    const hostFull = hostAt(1);
     if (cls === 5) {
       if (all >= this.globalBudget || hostFull) return "hold";
       if (!leagueWide && server >= this.dailyBudget) return "hold";
@@ -821,8 +839,7 @@ export class LeagueFeed extends DurableObject<Env> {
     }
     const ceiling = CLASS_CEILING[cls];
     if (all + this.reserved(day) >= this.globalBudget * ceiling) return "drop";
-    if (perHost !== undefined && host && hostCount >= perHost * ceiling)
-      return "drop";
+    if (hostAt(ceiling)) return "drop";
     if (leagueWide) return "send";
     if (server + this.reserved(day, guildId) >= this.dailyBudget * ceiling)
       return "drop";
@@ -1161,6 +1178,7 @@ export class LeagueFeed extends DurableObject<Env> {
           ...(rules ? { allowPath: (path) => allowed(rules, path) } : {}),
           ...(payer.robots ? { robots: true } : {}),
           hop: () => this.spendHop(payer.guildId, payer.cls, name),
+          deny: denyHosts(this.env),
         },
       );
       const bytes = await readBody(response, limit);

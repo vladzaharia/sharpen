@@ -112,6 +112,25 @@ async function inStub<T>(
 const inServer = <T>(run: (core: Core, sql: SqlStorage) => T) =>
   inStub(stubOf(), run);
 
+describe("a linked season that has not started", () => {
+  it("plans no backfill, and plans it once the season starts", async () => {
+    const backfill = (sql: SqlStorage) =>
+      allRows(sql).filter((row) => row.kind === "sheet-backfill");
+    const planned = await inServer((core, sql) => {
+      seed(sql, { provider: "khl", last: NOW + 30 * DAY });
+      addGame(sql, NOW - 3 * DAY, null, { provider: "khl", status: "final" });
+      sql.exec("UPDATE league_seasons SET started_at = NULL");
+      plan(core);
+      const before = backfill(sql);
+      sql.exec("UPDATE league_seasons SET started_at = 1");
+      plan(core);
+      return { before, after: backfill(sql) };
+    });
+    expect(planned.before).toEqual([]);
+    expect(planned.after.length).toBeGreaterThan(0);
+  });
+});
+
 /** A team linked to `provider`, with its season row. The fake is not in the registry the source trigger reads, so the server sets its row. */
 function seed(
   sql: SqlStorage,
@@ -135,7 +154,7 @@ function seed(
     provider,
   );
   sql.exec(
-    "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, last_game_at) VALUES (?, ?, ?, 0, ?)",
+    "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, last_game_at, started_at) VALUES (?, ?, ?, 0, ?, 1)",
     provider,
     league,
     season,

@@ -1,5 +1,5 @@
 import type { LeagueSource } from "../source";
-import type { SourceId } from "../sources";
+import { assertPoliteness, type SourceId } from "../sources";
 import { icalSource } from "./ical/index";
 import { khlSource } from "./khl/index";
 
@@ -8,3 +8,7 @@ export const SOURCE_RUNTIMES: Readonly<Record<SourceId, LeagueSource>> = {
   khl: khlSource,
   ical: icalSource,
 };
+
+// A runtime whose limits are missing or not positive never loads: the same check the descriptors pass.
+for (const [id, runtime] of Object.entries(SOURCE_RUNTIMES))
+  assertPoliteness(id, runtime.politeness);

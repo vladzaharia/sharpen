@@ -1007,10 +1007,14 @@ describe("the feed is told once after a stop during a request (3.3)", () => {
       await runLeagueJobs(core, SOON);
       const first = told.length;
       expect(first).toBeGreaterThan(0);
-      // The stop left the request's key pending as well, so the next tick repeats the call once; then nothing is pending.
-      await runLeagueJobs(core, SOON + 1000);
+      // The stop left the request's key pending and the tick's own settle told the feed: once, with nothing pending.
+      expect(told.flat().length).toBe(
+        told.flat().filter((k, i, all) => all.indexOf(k) === i).length,
+      );
       expect(storage.kv.get(FORGET_KEY)).toBeUndefined();
+      await runLeagueJobs(core, SOON + 1000);
       const settled = told.length;
+      expect(settled).toBe(first);
       await runLeagueJobs(core, SOON + 2000);
       await runLeagueJobs(core, SOON + 3000);
       expect(told.length).toBe(settled);

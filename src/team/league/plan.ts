@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { warningFetches } from "../penalties";
+import { seasonStarted } from "../posts";
 import { rinkCovers } from "../rink/provenance";
 import { ACTIVE_FROM, type ActiveLink, activeWhere, teamZone } from "./active";
 import type { LeagueSheetRecord } from "./provider";
@@ -575,6 +576,9 @@ export function planSheets(
   backfill: ReturnType<typeof sheetBackfill>,
 ) {
   const { sql } = p;
+  // A linked season that has not started reads no backfill: its games write nothing until a person starts it.
+  if (!seasonStarted(sql, link.provider, link.league_ref, link.season_ref))
+    return;
   const zone = p.zoneOf(link);
   const sl = sourceLink(link);
   const resolve = resolver(p, source, basePayload(link));
@@ -713,7 +717,7 @@ export function planSuspensions(core: Core, p: Planner) {
         updated_at: number;
         page: number | null;
       }>(
-        "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), CASE WHEN id GLOB '*:p[0-9]*' THEN CAST(substr(id, length(rtrim(id, '0123456789')) + 1) AS INTEGER) END) AS page FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1",
+        "SELECT id, state, updated_at, json_extract(payload, '$.pageNumber') AS page FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1",
         `${base}:first:`,
       )
       .toArray();
@@ -731,7 +735,11 @@ export function planSuspensions(core: Core, p: Planner) {
           0,
           ...first
             .filter((job) => job.state === "done")
-            .map((job) => job.page ?? 0),
+            .map((job) => {
+              // A complete page part wins. Other job IDs leave the page to the payload.
+              const page = /:p([1-9]\d*)$/.exec(job.id)?.[1];
+              return page === undefined ? (job.page ?? 0) : Number(page);
+            }),
         ) + 1;
       const failed = stopped.some((job) => job.state === "failed");
       // Refused by the budget: asked again in an hour. Failed five times: once more at the next daily time, with a fresh count.

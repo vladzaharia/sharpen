@@ -240,6 +240,7 @@ export interface LinkGuard {
   /** The stored form of a pasted link and its host, or the code it was refused with. Syntax and host rules only; no lookup. */
   check(
     input: unknown,
+    deny?: readonly string[],
   ): { ok: true; url: string; host: string } | { ok: false; code: string };
   /** One request with its lookups, redirects and limits guarded; throws when refused. `allowPath` is the host's robots rule for a redirect's path. */
   fetch(
@@ -251,6 +252,8 @@ export interface LinkGuard {
       hop?: () => boolean;
       /** The request is the host's robots.txt. */
       robots?: boolean;
+      /** Host names an operator refuses, with their subdomains. */
+      deny?: readonly string[];
     },
   ): Promise<Response>;
   /** Whether a body is what the source reads. */

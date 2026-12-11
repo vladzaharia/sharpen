@@ -237,10 +237,15 @@ function storedSheet(
 
 const other = (side: Side): Side => (side === "home" ? "away" : "home");
 
+/** Who the stored sheet of the game came from: its lines, else its goals (a sheet with no players still has a source). */
 const sourceOf = (sql: Sql, game: SheetGame) =>
   sql
     .exec<{ source: string }>(
-      "SELECT source FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? LIMIT 1",
+      `SELECT source FROM (
+         SELECT source, 0 AS part FROM game_player_stats WHERE provider = ?1 AND league_ref = ?2 AND game_ref = ?3
+         UNION ALL
+         SELECT source, 1 AS part FROM game_goals WHERE provider = ?1 AND league_ref = ?2 AND game_ref = ?3
+       ) ORDER BY part LIMIT 1`,
       game.provider,
       game.league_ref,
       game.game_ref,

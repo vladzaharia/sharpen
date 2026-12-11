@@ -16,7 +16,11 @@ export const ICAL_MAX_BYTES = 512 * 1024;
 export const icalSource: LeagueSource = {
   id: "ical",
   name: LEAGUE_SOURCE_NAMES.ical,
-  guard: { check: checkLink, fetch: guardedFetch, content: isCalendar },
+  guard: {
+    check: (input, deny) => checkLink(input, false, deny),
+    fetch: guardedFetch,
+    content: isCalendar,
+  },
   link: "calendar-url",
   hosts: { perLink: true },
   zone: DEFAULT_ZONE,
