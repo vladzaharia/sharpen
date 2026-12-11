@@ -27,7 +27,42 @@ async function checkHoneDraft(page, reduce) {
   await figure.scrollIntoViewIfNeeded();
   await page.locator("#hone > .np-hone.done").waitFor();
   assert.equal(await figure.locator(".np-h-strike").count(), 3);
+  assert.equal(await figure.locator(".np-h-crossout").count(), 1);
+  assert.equal(await figure.locator(".np-h-red-writing .np-letter").count(), 5);
   assert.equal(await figure.locator("[data-hone-player]").count(), 7);
+  if (!reduce) {
+    const ink = await figure.evaluate((art) => {
+      const redo = art.querySelector(".np-h-redo");
+      const crossout = art.querySelector(".np-h-crossout");
+      const atEnd = (stroke) => {
+        const time = stroke
+          .getAnimations()[0]
+          .effect.getComputedTiming().endTime;
+        for (const animation of art.getAnimations({ subtree: true })) {
+          animation.pause();
+          animation.currentTime = time;
+        }
+        return Number.parseFloat(getComputedStyle(crossout).strokeDashoffset);
+      };
+      return {
+        redRewrite:
+          getComputedStyle(redo).stroke ===
+          getComputedStyle(art.querySelector(".np-h-red-writing .np-letter"))
+            .stroke,
+        afterRedo: atEnd(redo),
+        afterCrossout: atEnd(crossout),
+        paper: getComputedStyle(art.querySelector(".np-h-paper")).opacity,
+        draft: getComputedStyle(art.querySelector(".np-h-board")).opacity,
+      };
+    });
+    assert.deepEqual(ink, {
+      redRewrite: true,
+      afterRedo: 1,
+      afterCrossout: 0,
+      paper: "1",
+      draft: "0",
+    });
+  }
   const poses = await figure.evaluate((art) => {
     const animations = art.getAnimations({ subtree: true });
     const row = (name) =>

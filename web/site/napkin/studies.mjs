@@ -96,9 +96,9 @@ function paperDefs() {
       <g fill="none" stroke="var(--steel)" opacity=".65" stroke-linecap="round"><rect x="10" y="11" width="290" height="249" rx="5" stroke-dasharray=".7 4" stroke-width="1.4"/><rect x="14" y="15" width="282" height="241" rx="4" stroke-dasharray=".6 5" stroke-width="1.2"/></g>${foldLines}</g>
     <g id="np-stain">${coffee}</g>
     <g id="np-pencil" transform="rotate(-46)">
-      <path d="M1 0 15-4h78q3 0 3 3v3q0 2-3 2H15z" fill="var(--clock-deep)" stroke="var(--rafters)" stroke-width="1.1" stroke-linejoin="round"/>
-      <path d="M14-2h69v2H14z" fill="var(--clock-light)"/><path d="M1 0 15-4l3 2-3 2 2 3-2 1z" fill="var(--frost)"/>
-      <path d="m0 0 6-1.7L7 1.5z" fill="var(--rafters)"/><path d="M84-4h6v8h-6z" fill="var(--steel)"/><path d="M90-3h4q2 0 2 3t-2 3h-4z" fill="var(--ice)"/></g>
+      <path d="M1 0 15-4h78q3 0 3 3v3q0 2-3 2H15z" fill="var(--pencil-body,var(--clock-deep))" stroke="var(--rafters)" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="M14-2h69v2H14z" fill="var(--pencil-stripe,var(--clock-light))"/><path d="M1 0 15-4l3 2-3 2 2 3-2 1z" fill="var(--frost)"/>
+      <path d="m0 0 6-1.7L7 1.5z" fill="var(--pencil-tip,var(--rafters))"/><path d="M84-4h6v8h-6z" fill="var(--steel)"/><path d="M90-3h4q2 0 2 3t-2 3h-4z" fill="var(--ice)"/></g>
     <clipPath id="np-top-half"><path d="M-4-2h321v139H-4z"/></clipPath>
     <clipPath id="np-bottom-half"><path d="M-4 137h321v144H-4z"/></clipPath>
     </defs></svg>`;
@@ -129,7 +129,7 @@ function crumple() {
   );
 }
 
-function correction(name, x, y, start, step = 0.24) {
+function correction(name, x, y, start, step = 0.24, rough = false) {
   let offset = 0,
     letter = 0;
   return `<g transform="translate(${x} ${y}) scale(1.48) skewX(-6)">${[
@@ -141,7 +141,10 @@ function correction(name, x, y, start, step = 0.24) {
         return "";
       }
       const [width, d] = pen[c];
-      const path = `<path class="np-letter" style="--start:${(start + step * letter).toFixed(2)}s" transform="translate(${offset})" d="${d}" pathLength="1"/>`;
+      const placement = rough
+        ? `translate(${offset} ${[-1, 1, 0, -2, 1][letter]}) rotate(${[-5, 4, -4, 5, -2][letter]})`
+        : `translate(${offset})`;
+      const path = `<path class="np-letter" style="--start:${(start + step * letter).toFixed(2)}s" transform="${placement}" d="${d}" pathLength="1"/>`;
       offset += width + 0.8;
       letter++;
       return path;
@@ -162,6 +165,110 @@ function pencil() {
   );
 }
 
+// The drawn stroke and the pencil tip use the same points at the same speed.
+const redo = {
+  start: 3.38,
+  duration: 0.55,
+  points: [
+    [212, 188],
+    [229, 183],
+    [257, 182],
+    [288, 177],
+    [278, 184],
+    [250, 190],
+    [214, 195],
+    [237, 188],
+    [269, 184],
+    [287, 183],
+    [272, 190],
+    [247, 195],
+  ],
+};
+const crossout = {
+  start: 5.36,
+  duration: 1.1,
+  points: [
+    [31, 66],
+    [94, 49],
+    [192, 40],
+    [280, 33],
+    [264, 47],
+    [142, 85],
+    [29, 122],
+    [91, 101],
+    [206, 83],
+    [288, 74],
+    [271, 89],
+    [141, 143],
+    [24, 184],
+    [113, 158],
+    [215, 141],
+    [282, 131],
+    [264, 149],
+    [138, 200],
+    [35, 234],
+    [85, 218],
+    [207, 196],
+    [283, 186],
+    [265, 202],
+    [185, 233],
+    [144, 247],
+    [137, 246],
+    [110, 203],
+    [67, 115],
+    [50, 75],
+    [49, 67],
+    [61, 76],
+    [142, 144],
+    [222, 200],
+    [262, 229],
+  ],
+};
+const redPencilEnd = 6.72;
+
+function scratch({ start, duration, points }, cls) {
+  return `<path class="np-anim np-h-red-line ${cls}" style="--np-delay:${start}s;--np-time:${duration}s" d="M${points.map(([x, y]) => `${x} ${y}`).join(" L")}" pathLength="1"/>`;
+}
+
+function trace({ start, duration, points }) {
+  let length = 0;
+  const distances = points.map(([x, y], i) => {
+    if (i) length += Math.hypot(x - points[i - 1][0], y - points[i - 1][1]);
+    return length;
+  });
+  return points.map(([x, y], i) => [
+    start + (duration * distances[i]) / length,
+    x,
+    y,
+  ]);
+}
+
+function redPencilMotion() {
+  const poses = [
+    [0, 329, 145, 0],
+    [3.2, 329, 145, 0],
+    [3.33, 218, 178, 1],
+    ...trace(redo),
+    [4.04, 213, 203],
+    [4.19, 226, 218],
+    [4.32, 238, 203],
+    [4.47, 251, 220],
+    [4.62, 265, 208],
+    [4.78, 277, 218],
+    [4.98, 283, 207],
+    [5.19, 92, 63],
+    ...trace(crossout),
+    [6.55, 271, 213, 1],
+    [redPencilEnd, 334, 127, 0],
+  ];
+  return `@keyframes np-h-red-pencil{${poses
+    .map(
+      ([t, x, y, alpha]) =>
+        `${((100 * t) / redPencilEnd).toFixed(3)}%{transform:translate(${x}px,${y}px)${alpha === undefined ? "" : `;opacity:${alpha}`}}`,
+    )
+    .join("")}}`;
+}
+
 function captainEdits() {
   const strike = (path, start) =>
     `<path class="np-anim np-h-strike" style="--np-delay:${start}s" d="${path}" pathLength="1"/>`;
@@ -169,11 +276,14 @@ function captainEdits() {
     ${label("Line 1", 24, 42)}${line(["Sam", "Kim"], 75)}${animated("np-h-prior", note("Tay", 214, 75))}
     ${label("Line 2", 24, 139)}${line(["Bo", "Rae"], 167)}${animated("np-h-prior np-h-later", note("Moe", 214, 167))}
     ${label("Spare", 26, 246)}${animated("np-h-prior np-h-call", note("Lee", 111, 247))}
-    <g class="np-grease">${strike("m212 68 76-3", 0.5)}${strike("m212 160 78-3", 1.94)}${strike("m213 187 74-3", 3.38)}</g>
+    <g class="np-grease">${strike("m212 68 76-3", 0.5)}${strike("m212 160 78-3", 1.94)}</g>
     ${correction("Moe", 213, 102, 0.9, 0.15)}
     ${animated("np-h-prior np-h-revised", correction("Tay", 213, 194, 2.35, 0.15))}
-    ${correction("Lee", 213, 219, 3.94, 0.15)}
-    ${animated("np-h-pencil", use("pencil"))}`;
+    ${scratch(redo, "np-h-strike np-h-redo")}
+    <g class="np-h-red-writing" transform="rotate(-3 213 219)">${correction("Lee", 213, 219, 4.04, 0.14, true)}</g>
+    ${scratch(crossout, "np-h-crossout")}
+    ${animated("np-h-pencil", use("pencil"))}
+    ${animated("np-h-red-pencil", use("pencil"))}`;
 }
 
 const lineOne = 109;
@@ -212,7 +322,7 @@ function handoff() {
     ),
   );
   return svg(
-    "The captain pencils in two wing changes, then crosses out the new Tay entry and calls Lee in from Spare. The napkin crumples. Lee and Tay exchange places between Spare and Line 2, then Hone swaps the left wings and the right wings. Line 1 settles on Bo, Kim and Lee. Line 2 is Sam, Rae and Moe. Kim stays locked at center.",
+    "The captain pencils in two wing changes, scrubs out the new Tay entry and scrawls Lee in red. One long red scribble crosses out the whole napkin before it crumples. Lee and Tay exchange places between Spare and Line 2, then Hone swaps both pairs of wings. Line 1 settles on Bo, Kim and Lee. Line 2 is Sam, Rae and Moe. Kim stays locked at center.",
     `${honeDraft()}<g transform="translate(79 28) rotate(-4 155 136)">${paper}</g>`,
     true,
   );
@@ -282,7 +392,8 @@ export function prepareNapkins(template) {
     )
     .replace(
       "</style>",
-      () => `${css(source("paper.css") + source("handoff.css"))}</style>`,
+      () =>
+        `${css(source("paper.css") + source("handoff.css") + redPencilMotion())}</style>`,
     );
   return {
     html,
