@@ -16,6 +16,7 @@ import type { GamedayPlayer } from "../../../../src/team/gameday-home";
 import { ApiError, get } from "../../../client";
 import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
+import { ReliabilityRows } from "../duties";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
@@ -300,6 +301,7 @@ function PlayerSheet({
             <dd>{value}</dd>
           </div>
         ))}
+        <ReliabilityRows guild={guild} team={team} personId={player.personId} />
       </dl>
     </Sheet>
   );
