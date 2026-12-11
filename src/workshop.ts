@@ -313,7 +313,7 @@ import {
   isDisciplineAction,
   todayIn,
 } from "./team/discipline";
-import { ownDiscipline } from "./team/discipline-own";
+import { ownDiscipline, recordOwnAppeal } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
 import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
@@ -1979,7 +1979,7 @@ export class Workshop extends DurableObject<Env> {
     });
     return { saved: true };
   }
-  /** The appeal sent for the session's own suspension: the same domain write as the dashboard and Discord. */
+  /** The appeal sent for the session's own suspension: the same own-only write Discord's Record appeal button makes. */
   private playerAppeal(
     actor: Actor,
     action: Extract<ReturnType<typeof parsePlayerAction>, { action: "appeal" }>,
@@ -1987,30 +1987,16 @@ export class Workshop extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     seedRules(this.ctx.storage);
     // The Player surface is the person's own record only, whatever else their access allows.
-    const personId = personOf(sql, actor.id);
-    const owner = sql
-      .exec<{ person_id: string }>(
-        "SELECT person_id FROM suspensions WHERE id = ?",
-        action.id,
-      )
-      .toArray()[0]?.person_id;
-    if (owner !== undefined && owner !== personId)
-      throw new InputError(
-        "Only the player, a Captain, an Alternate or a manager can record this.",
-      );
-    applyDisciplineAction(
+    recordOwnAppeal(
       {
         sql,
         who: this.teamGamesWho(actor),
-        personId,
+        personId: personOf(sql, actor.id),
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
       },
-      {
-        action: "susp-appeal",
-        id: action.id,
-        expectedVersion: action.expectedVersion,
-      },
+      action.id,
+      action.expectedVersion,
     );
     return { saved: true };
   }

@@ -1,3 +1,4 @@
+import { playedWhileSuspended } from "./alerts";
 import { onSuspensionChanged } from "./discipline";
 import { cardPostId } from "./posts";
 import { rosterAnswered } from "./roster";
@@ -8,6 +9,7 @@ import { settleSeats } from "./waitlist";
  * cards show the new counts and an unpublished draft is built again without the suspended
  * player (or with the one just lifted). Runs inside the suspension's own transaction.
  */
+onSuspensionChanged(playedWhileSuspended);
 onSuspensionChanged((sql, change) => {
   if (change.kind === "served") return;
   const personId = change.suspension.person_id;
