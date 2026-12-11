@@ -1803,7 +1803,7 @@ main{overflow-x:clip}
           <rect y="216" width="1440" height="110" fill="#F2F5F4"/>
           <rect y="216" width="1440" height="9" fill="#DCE3E5"/>
           <path d="M520 238q40-4 90 2M840 300q60 6 120-2M300 290q30-6 70-4M1100 246q40 2 70 8M610 312q40-3 70 0" fill="none" stroke="#DCE3E5" stroke-width="3" stroke-linecap="round"/>
-          <path d="M384 216H396L136 326H116ZM1044 216H1056L1324 326H1304Z" fill="#8E9AA5"/>
+          <path d="M382 216H398L139 326H113ZM1042 216H1058L1327 326H1301Z" fill="#8E9AA5"/>
           <ellipse cx="720" cy="271" rx="277" ry="26" fill="none" stroke="#C2CFD8" stroke-width="3"/>
           <path d="M717 216H723L725 326H715Z" fill="#169B88"/>
           <ellipse cx="405.3" cy="242.4" rx="8.3" ry="3.6" fill="#C3CCD3"/><ellipse cx="1034.7" cy="242.4" rx="8.3" ry="3.6" fill="#C3CCD3"/><ellipse cx="295.5" cy="299.6" rx="11.3" ry="4.8" fill="#C3CCD3"/><ellipse cx="1144.5" cy="299.6" rx="11.3" ry="4.8" fill="#C3CCD3"/>
@@ -2029,7 +2029,8 @@ main{overflow-x:clip}
       <g class="arm">${limb("M5.6 -33L1.6 -28.4L2.2 -24", t.jersey, 3.8, t)}${band("M1.75 -27.4L1.95 -25.9")}${torso}${helmet}${stick("M.9 -24.3L22.6 -1.6", "M21.8 -2.6Q22.2 -.1 24.4 -.1H29.6Q30.4 -.2 30.1 -1.3L29.7 -1.9H24.8Z")}${glove(2, -23, 46)}${limb("M7 -32.4L10.2 -24.4L10 -17.4", t.jersey, 3.8, t)}${band("M10.15 -23.2L10.1 -21.6")}${glove(9.8, -15.3, 46)}</g>
       <g class="up" opacity="0">${hand ? raised(-5.6, -48, -1) : ""}${limb(far, t.jersey, 3.8, t)}${glove(-5.6, -48, hand ? 40 : -10)}<g transform="rotate(-32 -3 -22)">${torso}</g><g transform="translate(-9 -5.6)">${helmet}</g>${limb("M0 -36.4L6 -40L8.4 -47", t.jersey, 3.8, t)}${hand ? "" : raised(8.4, -47, 1)}${glove(8.4, -47, hand ? 10 : -40)}</g>`;
   };
-  // The goalie: his stance (.arm), and the butterfly he drops into on a shot (.up). Both hold a goalie stick:
+  // The goalie: his stance (.arm), the butterfly he drops into on a shot (.up), and, beaten, standing
+  // slumped with his head down and the stick loose (.low). Both hold a goalie stick:
   // a short shaft above the blocker, a wide paddle down to the ice, and a long, tall blade.
   const goalieArt = (team) => {
     const t = TEAM[team];
@@ -2038,10 +2039,11 @@ main{overflow-x:clip}
     // A pad down on the ice in the butterfly: knee roll at the front, the pad flared out along the ice.
     const flat = `<path d="M-9.6 0H10.6Q12.6 0 12.4 -2.4L11.6 -8.4Q11 -10.8 8.4 -10.6L-6.4 -8.8Q-9.6 -8.4 -10 -5.6Z" fill="${t.jersey}" ${o}/><path d="M-4 -9.2V0M3.4 -10V0" stroke="${t.trim}" stroke-width="1.4"/><path d="M8.4 -10.6Q7 -5.6 8.6 0" fill="none" ${o}/>`;
     const pants = `<path d="M-9.4 -19.6Q-10.4 -26.6 -3.4 -27.4L4.6 -26L6.4 -19.4Q-1.6 -15.2 -9.4 -19.6Z" fill="${t.pants}" ${o}/>`;
+    const helmet = `<path d="M1 -38.2C.4 -43.2 4.8 -45.4 8 -43.6Q10 -42.6 10.2 -40.4L9.6 -36.2Q8.4 -34.2 6.4 -34.4L3.6 -35.6Q1.4 -36 1 -38.2Z" fill="${t.helmet}" ${o}/><path d="M6.8 -41.4L10.2 -40.4L9.6 -36.2Q8.4 -34.2 6.4 -34.4Z" fill="#1F262E"/><path d="M6.8 -41.4L10.2 -40.4L9.6 -36.2Q8.4 -34.2 6.4 -34.4M8.6 -40.9L8 -34.6M6.8 -38H9.9" fill="none" stroke="#C3CCD3" stroke-width=".7"/><path d="M6.4 -34.4L8.2 -34.6L7.8 -32.2L6.4 -32.4Z" fill="#C3CCD3"/>`;
     const upper = `${limb("M2.6 -33L10.8 -26", t.jersey, 5, t)}
       <path d="M11.4 -21.4L11.4 -28.6Q12.8 -32.4 17 -31.4Q19.8 -30.2 19 -26.4L18 -21.4Q14.4 -19.2 11.4 -21.4Z" fill="${t.jersey}" ${o}/><path d="M11.4 -23.6Q14.6 -22.6 18.4 -24" fill="none" stroke="${t.trim}" stroke-width="1.6"/><path d="M15.4 -31.2Q17.6 -28.4 16.4 -25.2" fill="none" ${o}/>
       <path d="M-7.8 -24.4Q-9.4 -34.4 -3 -38.4Q3 -41 8.4 -37Q10.4 -35 9.6 -31.2L8.4 -23.6Q0 -21.4 -7.8 -24.4Z" fill="${t.jersey}" ${o}/><path d="M-7.6 -26.6Q0 -23.6 8.6 -25.6" fill="none" stroke="${t.trim}" stroke-width="1.6"/>
-      <path d="M1 -38.2C.4 -43.2 4.8 -45.4 8 -43.6Q10 -42.6 10.2 -40.4L9.6 -36.2Q8.4 -34.2 6.4 -34.4L3.6 -35.6Q1.4 -36 1 -38.2Z" fill="${t.helmet}" ${o}/><path d="M6.8 -41.4L10.2 -40.4L9.6 -36.2Q8.4 -34.2 6.4 -34.4Z" fill="#1F262E"/><path d="M6.8 -41.4L10.2 -40.4L9.6 -36.2Q8.4 -34.2 6.4 -34.4M8.6 -40.9L8 -34.6M6.8 -38H9.9" fill="none" stroke="#C3CCD3" stroke-width=".7"/><path d="M6.4 -34.4L8.2 -34.6L7.8 -32.2L6.4 -32.4Z" fill="#C3CCD3"/>
+      ${helmet}
       ${limb("M3.6 -32.8L7 -26.6L9.6 -20", t.jersey, 5, t)}`;
     const blocker = (x, y) => `<rect x="-2.6" y="-4" width="5.2" height="8" rx="1" fill="${t.jersey}" ${o} transform="translate(${x} ${y}) rotate(-14)"/><path d="M-2.6 -1.2H2.6" stroke="${t.trim}" stroke-width="1.2" transform="translate(${x} ${y}) rotate(-14)"/>`;
     const blade = `<path d="M14.6 -2.8L15 0H28Q29 0 28.8 -1.3L28.4 -2.8Z" fill="${t.stick}"/>`;
@@ -2050,7 +2052,10 @@ main{overflow-x:clip}
     return `<g class="arm"><path d="M-4.8 .2H5.4" stroke="#2C353F" stroke-width="1"/><g transform="translate(-3 -.6)">${pad}</g>
       ${pants}${pad}${upper}${stance}${blocker(11.4, -19.6)}</g>
       <g class="up" opacity="0"><path d="M-10 .2H12" stroke="#2C353F" stroke-width="1"/><g transform="translate(-3 -1.2)">${flat}</g>
-      <g transform="translate(1 11)">${pants}</g>${flat}<g transform="translate(1 11)">${upper}</g>${down}${blocker(12.4, -8.6)}</g>`;
+      <g transform="translate(1 11)">${pants}</g>${flat}<g transform="translate(1 11)">${upper}</g>${down}${blocker(12.4, -8.6)}</g>
+      <g class="low" opacity="0"><path d="M-4.8 .2H5.4" stroke="#2C353F" stroke-width="1"/><g transform="translate(-3 -1)">${pad}</g>
+      <g transform="translate(0 -1.4)">${pants}</g>${pad}<g transform="translate(0 -1.4) rotate(14 -1 -24)">${upper.replace(helmet, `<g transform="rotate(34 5 -35)">${helmet}</g>`)}</g>
+      <path d="M8.6 -21.4L18.4 -2.4" stroke="${t.stick}" stroke-width="1.4" stroke-linecap="round"/><path d="M14 -10.6L16.2 -11.4L19.8 -2.8L17 -2.2Z" fill="${t.stick}"/><path d="M16.8 -2.8L17.2 0H29.4Q30.4 0 30.2 -1.3L29.8 -2.8Z" fill="${t.stick}"/>${blocker(8.4, -20.6)}</g>`;
   };
   // A net from the side: the post and the crossbar's end at the mouth, the top shelf running back,
   // the frame curving down to the base, mesh between. The mouth is at x 0 and the net runs back along +x.
@@ -2097,8 +2102,8 @@ main{overflow-x:clip}
   const crossOn = () => {
     const set = [];
     const w = strip.getBoundingClientRect().width;
-    const ms = Math.round(((w + 360) / 170) * 1000);
-    anims(set, pack, [{ transform: "translateX(-340px)" }, { transform: `translateX(${w + 40}px)` }], { duration: ms, easing: "linear", fill: "both" });
+    const ms = Math.round(((w + 440) / 170) * 1000);
+    anims(set, pack, [{ transform: "translateX(-400px)" }, { transform: `translateX(${w + 40}px)` }], { duration: ms, easing: "linear", fill: "both" });
     const frames = [];
     passes.forEach(([o, k], i) => {
       frames.push({ offset: o, transform: `translate(${blades[k][0]}px, ${blades[k][1]}px)` });
@@ -2108,9 +2113,15 @@ main{overflow-x:clip}
     });
     anims(set, packPuck, frames, { duration: ms, easing: "linear", fill: "both" });
     crewEls.forEach((g, i) => stride(set, g, 360, crew[i][5]));
-    set[0].finished.then(() => set.forEach((a) => a.cancel()), () => {});
+    // The pack crosses once and is gone: it never comes back to rest part-way on the strip.
+    set[0].finished.then(() => {
+      pack.setAttribute("visibility", "hidden");
+      for (const a of set) a.cancel();
+    }, () => {});
   };
-  const packStill = () => { pack.setAttribute("transform", `translate(${Math.round((strip.getBoundingClientRect().width - 330) / 2)} 0)`); };
+  // Off-stage left until the crossing starts.
+  pack.setAttribute("transform", "translate(-400 0)");
+  const packStill = () => { pack.setAttribute("transform", `translate(${Math.round((strip.getBoundingClientRect().width - 346) / 2) + 10} 0)`); };
 
   // ---- The end of the page: two plays from the same faceoff ----
   const play = document.getElementById("play");
@@ -2138,7 +2149,7 @@ main{overflow-x:clip}
   };
   // Reset formation: a faceoff at centre ice. Every play starts and ends here.
   // Goalies stand at the top of the crease, just out from the goal line.
-  const R = { ww: [650, 246, 1], dd: [880, 240, -1], wg: [197, 266, 1], dg: [1243, 266, -1], wc: [700, 274, 1], dc: [740, 274, -1], wd: [600, 306, 1], dw: [828, 308, -1] };
+  const R = { ww: [650, 246, 1], dd: [880, 240, -1], wg: [197, 266, 1], dg: [1243, 266, -1], wc: [684, 274, 1], dc: [756, 274, -1], wd: [600, 306, 1], dw: [828, 308, -1] };
   const A = 11;
   const B = 9;
   const T = A + B;
@@ -2150,8 +2161,8 @@ main{overflow-x:clip}
     dd: P("dd", [0.6, 840, 246, -1], [3, 1000, 244, -1], [5, 1110, 242, -1], [6.4, 1130, 240, -1], [8, 1070, 238, -1], [10, 900, 242, -1]),
     wg: P("wg", [5, 214, 263, 1], [8, 212, 268, 1]),
     dg: P("dg", [5.4, 1243, 266, -1], [6, 1241, 267, -1], [7.8, 1241, 267, -1], [8.4, 1243, 266, -1]),
-    wc: P("wc", [0.6, 700, 274, 1], [2.4, 830, 270, 1], [4.4, 980, 266, 1], [6.1, 1140, 268, 1], [6.6, 1170, 264, 1], [7.6, 1182, 258, 1], [8.4, 1110, 306, -1], [9.6, 800, 316, -1], [10.3, 660, 300, -1]),
-    dc: P("dc", [0.6, 740, 274, -1], [1.3, 756, 258, 1], [3, 850, 254, 1], [5, 960, 288, 1], [6.4, 1030, 290, 1], [8, 1010, 288, 1], [9.4, 930, 284, -1]),
+    wc: P("wc", [0.6, 684, 274, 1], [2.4, 830, 270, 1], [4.4, 980, 266, 1], [6.1, 1140, 268, 1], [6.6, 1170, 264, 1], [7.6, 1182, 258, 1], [8.4, 1110, 306, -1], [9.6, 800, 316, -1], [10.3, 660, 300, -1]),
+    dc: P("dc", [0.6, 756, 274, -1], [1.3, 756, 258, 1], [3, 850, 254, 1], [5, 960, 288, 1], [6.4, 1030, 290, 1], [8, 1010, 288, 1], [9.4, 930, 284, -1]),
     wd: P("wd", [1.5, 680, 304, 1], [4, 820, 278, 1], [6.2, 980, 280, 1], [6.9, 1100, 284, 1], [7.9, 1130, 280, 1], [8.8, 1000, 310, -1], [10, 760, 314, -1]),
     dw: P("dw", [0.8, 846, 312, 1], [3, 830, 320, 1], [5.6, 880, 318, 1], [7, 900, 318, 1], [9, 860, 316, -1]),
   };
@@ -2161,8 +2172,8 @@ main{overflow-x:clip}
     dd: P("dd", [1, 820, 246, -1], [3.4, 700, 250, -1], [5.2, 610, 256, -1], [7, 620, 250, 1], [8.4, 780, 246, 1]),
     wg: P("wg", [4.4, 198, 265, 1], [4.75, 200, 267, 1], [5.8, 200, 267, 1], [6.3, 197, 266, 1]),
     dg: P("dg", [4, 1241, 265, -1], [7, 1243, 267, -1]),
-    wc: P("wc", [0.6, 700, 274, 1], [1.1, 690, 278, -1], [3.9, 450, 292, -1], [4.8, 380, 290, -1], [6.4, 370, 288, 1], [8.4, 660, 274, 1]),
-    dc: P("dc", [0.6, 740, 274, -1], [2, 630, 268, -1], [3.9, 470, 262, -1], [4.6, 390, 260, -1], [5.4, 330, 254, -1], [6.6, 420, 250, 1], [8.4, 700, 268, 1]),
+    wc: P("wc", [0.6, 684, 274, 1], [1.1, 690, 278, -1], [3.9, 450, 292, -1], [4.8, 380, 290, -1], [6.4, 370, 288, 1], [8.4, 660, 274, 1]),
+    dc: P("dc", [0.6, 756, 274, -1], [2, 630, 268, -1], [3.9, 470, 262, -1], [4.6, 390, 260, -1], [5.4, 330, 254, -1], [6.6, 420, 250, 1], [8.4, 700, 268, 1]),
     wd: P("wd", [0.6, 600, 304, 1], [4.4, 380, 314, 1], [5.6, 300, 304, 1], [6, 310, 302, 1], [6.6, 390, 300, 1], [7.6, 500, 302, 1]),
     dw: P("dw", [0.9, 800, 304, -1], [3.2, 600, 256, -1], [4.4, 520, 250, -1], [5, 510, 248, -1], [6.4, 520, 252, 1], [8.4, 740, 304, 1]),
   };
@@ -2182,17 +2193,19 @@ main{overflow-x:clip}
     for (let t = t0; t < t1 + 0.001; t += 0.1) out.push([t, ...blade(plan[who], Math.min(t, t1))]);
     return out;
   });
-  // A turn is instant, never a tween: a tween between facings would pass through zero width.
+  // A turn is a short pivot: the figure narrows and opens out the other way over about a seventh of a second.
   // It happens at the end of the leg it belongs to (mid-leg when the leg is short).
   const flips = (keys) => keys.flatMap((k, i) => {
     const prev = keys[i - 1];
     if (!prev || Math.sign(prev[3]) === Math.sign(k[3])) return [k];
     const at = k[0] - prev[0] < 0.4 ? (prev[0] + k[0]) / 2 : k[0] - 0.25;
-    const turn = [at, ...atT([prev, k], at).slice(0, 2)];
-    return [[...turn, prev[3]], [at + 0.001, turn[1], turn[2], k[3]], k];
+    const h = Math.min(0.07, (k[0] - prev[0]) / 4);
+    return [[at - h, ...atT([prev, k], at - h).slice(0, 2), prev[3]], [at + h, ...atT([prev, k], at + h).slice(0, 2), k[3]], k];
   });
   // Sticks up for the scorers, and each goalie's butterfly: White's on time, Dark's a beat after the puck is by.
-  const cheer = { wc: [6.6, 8.4], ww: [6.9, 8.6], wd: [7, 8.8], dg: [6.36, 7.6], wg: [A + 4.68, A + 5.8] };
+  // Dark's goalie stays down a moment, then stands slumped until the puck drops for the next faceoff.
+  const cheer = { wc: [6.6, 8.4], ww: [6.9, 8.6], wd: [7, 8.8], dg: [6.36, 7.9], wg: [A + 4.68, A + 5.8] };
+  const slump = { dg: [7.9, A + 0.4] };
   // The camera on a phone: where the middle of the view sits over the loop.
   const camA = [[0, 720], [0.9, 720], [2.6, 800], [4, 930], [5.6, 1060], [6.4, 1110], [8.8, 1110], [10.6, 720], [A, 720]];
   const camB = [[0, 720], [0.9, 720], [3.2, 600], [4.4, 450], [5, 340], [5.8, 330], [6.6, 400], [7.4, 620], [8.4, 720], [B, 720]];
@@ -2219,12 +2232,12 @@ main{overflow-x:clip}
   const INTRO = 5;
   const DOOR = [870, 336];
   const skateOut = {
-    wg: [[846, 300, -1], [420, 276, -1], [220, 266, -1], [197, 266, 1]],
-    dg: [[900, 300, 1], [1080, 280, 1], [1222, 266, 1], [1243, 266, -1]],
+    wg: [[846, 300, -1], [420, 276, -1], [262, 268, -1], [236, 267, 1], [197, 266, 1]],
+    dg: [[900, 300, 1], [1080, 280, 1], [1186, 268, 1], [1206, 267, -1], [1243, 266, -1]],
     ww: [[856, 294, -1], [760, 228, -1], [610, 234, -1], [620, 248, 1], [650, 246, 1]],
     dd: [[884, 292, 1], [1000, 252, 1], [960, 226, -1], [880, 240, -1]],
-    wc: [[850, 300, -1], [660, 292, -1], [620, 276, 1], [700, 274, 1]],
-    dc: [[890, 298, 1], [970, 282, 1], [900, 262, -1], [740, 274, -1]],
+    wc: [[850, 300, -1], [660, 292, -1], [620, 276, 1], [684, 274, 1]],
+    dc: [[890, 298, 1], [970, 282, 1], [900, 262, -1], [756, 274, -1]],
     wd: [[846, 310, -1], [570, 308, -1], [550, 298, 1], [600, 306, 1]],
     dw: [[896, 310, 1], [1000, 300, 1], [960, 314, -1], [828, 308, -1]],
   };
@@ -2245,11 +2258,14 @@ main{overflow-x:clip}
       const keys = [...flips(playA[name]), ...flips(playB[name]).map(([t, ...r]) => [t + A, ...r])];
       anims(playSet, figures[name], frames(keys, (k) => ({ transform: pose(k[1], k[2], k[3]) })), opts);
       if (!name.endsWith("g")) stride(playSet, figures[name], 380);
-      const c = cheer[name];
-      if (c) {
-        const sw = (on) => [[0, on ? 0 : 1], [c[0] - 0.01, on ? 0 : 1], [c[0], on ? 1 : 0], [c[1], on ? 1 : 0], [c[1] + 0.01, on ? 0 : 1], [T, on ? 0 : 1]].map(([t, o]) => ({ offset: t / T, opacity: o }));
-        for (const el of figures[name].querySelectorAll(".up")) anims(playSet, el, sw(true), opts);
-        for (const el of figures[name].querySelectorAll(".arm")) anims(playSet, el, sw(false), opts);
+      // Each pose shows over its span of the loop; the ready pose (.arm) shows whenever no other does.
+      const spans = { ".up": cheer[name], ".low": slump[name] };
+      const sw = (c, on) => [[0, on ? 0 : 1], [c[0] - 0.01, on ? 0 : 1], [c[0], on ? 1 : 0], [c[1], on ? 1 : 0], [c[1] + 0.01, on ? 0 : 1], [T, on ? 0 : 1]].map(([t, o]) => ({ offset: t / T, opacity: o }));
+      for (const [sel, c] of Object.entries(spans)) if (c) for (const el of figures[name].querySelectorAll(sel)) anims(playSet, el, sw(c, true), opts);
+      const off = [cheer[name], slump[name]].filter(Boolean);
+      if (off.length) {
+        const c = [Math.min(...off.map((r) => r[0])), Math.max(...off.map((r) => r[1]))];
+        for (const el of figures[name].querySelectorAll(".arm")) anims(playSet, el, sw(c, false), opts);
       }
     }
     const pk = [...puckKeys(puckA, playA), ...puckKeys(puckB, playB).map(([t, ...r]) => [t + A, ...r])];
@@ -2264,9 +2280,8 @@ main{overflow-x:clip}
       const ck = [...camA, ...camB.map(([t, x]) => [t + A, x])];
       anims(playSet, cam, ck.map(([t, x]) => ({ offset: t / T, transform: `translate(${720 - x}px, 0)`, easing: "ease-in-out" })), opts);
     }
-    const blink = [[0, 0], [6.4, 0]];
-    for (let t = 6.4; t < 8.6; t += 0.36) blink.push([t + 0.001, 1], [t + 0.18, 1], [t + 0.181, 0]);
-    blink.push([T, 0]);
+    // The goal light comes on with the goal and stays lit until the celebration is over.
+    const blink = [[0, 0], [6.4, 0], [6.401, 1], [9.2, 1], [9.201, 0], [T, 0]];
     anims(playSet, lamp.querySelector(".goal-lamp"), blink.map(([t, o]) => ({ offset: t / T, opacity: o })), opts);
     // Strides run in both phases, so they keep one clock; the intro plays once per page view.
     const legs = playSet.filter((a) => a.effect.target.closest?.(".lg"));
