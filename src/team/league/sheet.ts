@@ -83,6 +83,8 @@ function sideOf(
   ours: string,
 ): Side {
   if (game.home !== null) return game.home ? "home" : "away";
+  // A hand-made game has no league sheet to read a side from: it keeps its team on the away side, as it always has.
+  if (game.provider === LOCAL) return "away";
   return teams.find((t) => ours && t.leagueTeamRef === ours)?.side ?? "home";
 }
 
@@ -865,7 +867,10 @@ export function sheetGame(sql: Sql, gameId: string, teamId: string) {
   if (!game || game.team_id !== teamId) return null;
   return {
     gameRef: game.game_ref,
-    side: game.home === null ? null : ((game.home ? "home" : "away") as Side),
+    side:
+      game.home === null && game.provider !== LOCAL
+        ? null
+        : ((game.home ? "home" : "away") as Side),
     /** A hand-made game, which needs no league link. */
     manual: game.provider === LOCAL,
   };
