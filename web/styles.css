@@ -4449,44 +4449,11 @@
   .people {
     gap: var(--space);
   }
-  .people-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .people-list > li {
-    border-block-start: 1px solid var(--line);
-  }
-  .people-list > li:first-child {
-    border-block-start: 0;
-  }
-  /* The whole row is the link; the hover bleeds outward so the text keeps the panel's edge. */
-  .people-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
-    min-block-size: var(--control-height);
-    padding: var(--space-sm);
-    margin-inline: calc(var(--space-sm) * -1);
-    border-radius: var(--radius-control);
-    color: inherit;
-    text-decoration: none;
-  }
-  .people-row:hover {
-    background: var(--raised);
-  }
-  .people-row:focus-visible {
-    outline-offset: -2px;
-  }
   .person-line {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
     min-inline-size: 0;
-  }
-  .people-row > .person-line {
-    flex: 1 1 14rem;
   }
   .person-line__text {
     display: grid;
@@ -4517,92 +4484,6 @@
     align-items: center;
     gap: var(--space-sm);
     margin-inline-end: var(--space);
-  }
-}
-
-/* teams: the team list (DB9) */
-@layer features {
-  .teams-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .teams-list > li {
-    border-block-start: 1px solid var(--line);
-  }
-  .teams-list > li:first-child {
-    border-block-start: 0;
-  }
-  .team-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm) var(--space);
-    padding-block: var(--space-sm);
-    min-block-size: calc(var(--control-height) + var(--space));
-  }
-  .team-row:first-child {
-    padding-block-start: 0;
-  }
-  .team-row:last-child {
-    padding-block-end: 0;
-  }
-  .team-row__suggested {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    color: var(--muted);
-  }
-  .team-row__suggested > .link-value {
-    color: inherit;
-    margin-inline-start: 0;
-  }
-  .team-row > .crest {
-    flex: none;
-  }
-  .team-row__main {
-    display: grid;
-    flex: 1 1 0;
-    gap: calc(var(--space-sm) / 4);
-    min-inline-size: 0;
-  }
-  .team-row__name,
-  .team-row__links {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .team-row__name > .link-value {
-    font-weight: var(--weight-strong);
-  }
-  .team-row__links > .link-value,
-  .team-row__links > .link-cell {
-    color: var(--muted);
-  }
-  .team-row__links .link-value {
-    min-block-size: 0;
-    margin-inline-start: -0.45rem;
-    padding-block: 0.1rem;
-  }
-  .team-row__actions {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--space-sm);
-  }
-  .team-row__actions > :is(.button, .icon-button) {
-    min-block-size: var(--control-height);
-  }
-  @media (max-width: 36rem) {
-    .team-row {
-      flex-wrap: wrap;
-    }
-    .team-row__actions {
-      flex-basis: 100%;
-      padding-inline-start: calc(48px + var(--space));
-    }
   }
 }
 
@@ -4658,70 +4539,6 @@
   .session-actions {
     justify-content: flex-end;
     align-items: center;
-  }
-}
-
-/* team page: history (DB13) */
-@layer features {
-  .team-history {
-    border-block-start: 1px solid var(--line);
-    margin-block-start: var(--space-sm);
-    padding-block-start: var(--space-sm);
-  }
-}
-
-/* team page: member rows (DB13) */
-@layer features {
-  .team-members {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    gap: 0;
-  }
-  .team-member {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-    min-block-size: 3.5rem;
-    padding-block: var(--space-sm);
-    border-block-start: 1px solid var(--line);
-  }
-  .team-member:first-child {
-    border-block-start: 0;
-  }
-  .team-member > .jersey-disc {
-    flex: none;
-  }
-  .team-member__text {
-    display: grid;
-    flex: 1 1 auto;
-    gap: calc(var(--space-sm) / 4);
-    min-inline-size: 0;
-  }
-  .team-member__name {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0 var(--space-sm);
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  .team-member__rank {
-    display: block;
-    min-block-size: 1lh;
-    font-size: var(--text-sm);
-  }
-  .team-member__rank--dim,
-  .team-member__dim {
-    color: var(--muted);
-  }
-  .team-member__menu {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: flex-end;
-    inline-size: var(--control-height);
-    block-size: var(--control-height);
   }
 }
 
@@ -5142,5 +4959,50 @@
     .session-badge:empty {
       display: none;
     }
+  }
+}
+
+/* list standard: teams, people, team (DB21) */
+@layer features {
+  .team-line .list-row__name,
+  .people-line .list-row__name {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .team-line .list-row__meta {
+    display: -webkit-box;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .team-line__meta > * {
+    margin-inline-end: var(--space-sm);
+  }
+  .team-line__meta :is(.link-value, .link-cell, .team-line__suggested) {
+    position: relative;
+    z-index: 1;
+  }
+  .team-line__meta .link-value {
+    min-block-size: 0;
+    margin-inline-start: 0;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    font-size: inherit;
+  }
+  .team-line__meta .link-value:hover {
+    background: none;
+    text-decoration: underline;
+  }
+  .team-line__suggested > * {
+    margin-inline-end: var(--space-sm);
+  }
+  .people-line .list-row__badge {
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
 }

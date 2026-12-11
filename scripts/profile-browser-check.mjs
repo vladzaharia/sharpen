@@ -2215,7 +2215,7 @@ try {
         await page.goto(`${origin}/teams?guild=${guildId}`);
         await page.getByText("No thread", { exact: true }).waitFor();
         const teamRow = (name) =>
-          page.locator(".team-row").filter({ hasText: name });
+          page.locator(".team-line").filter({ hasText: name });
         const reinstall = new URL(
           await teamRow(team.name)
             .getByRole("link", { name: "Reinstall", exact: true })
@@ -2304,8 +2304,8 @@ try {
         assert.equal(
           await page
             .getByRole("button", { name: "Change rank: Mia Tran" })
-            .count(),
-          0,
+            .isDisabled(),
+          true,
         );
         // The lineup method is the manager's choice here: two options, saved on change, no helper line.
         const method = page.getByRole("combobox", { name: "Lineup method" });
@@ -2453,7 +2453,6 @@ try {
           page.getByRole("menuitem", { name: "Clear rank" }).click(),
         );
         assert.equal(rankClear.personId, "p7");
-        await page.getByText("History", { exact: true }).click();
         await page.getByRole("region", { name: "History" }).waitFor();
         await screenshot("team-history");
         teamsOn = false;
