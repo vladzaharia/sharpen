@@ -15,7 +15,7 @@ import {
   SegmentTime,
 } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Badge, Button, Empty, Failure, Panel } from "../../ui";
+import { Badge, Empty, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   type AnswerStatus,
@@ -28,13 +28,15 @@ import {
 import { PlayerApp } from "./app";
 import {
   ANSWER_OPTIONS,
+  ClashLine,
   clock,
+  DutyLine,
   dateShort,
   GameStatusBadge,
   LastGameRow,
   LateControl,
   myLineWords,
-  OfferRow,
+  OfferRows,
   opponentTeam,
   ownTeam,
   PlayerLoading,
@@ -152,6 +154,10 @@ function IceCard({ hero }: { hero: Hero }) {
         </p>
       ) : null}
       {waitlist ? <p className="player-count">{waitlist}</p> : null}
+      <ClashLine row={row} />
+      {row.duties.map((duty) => (
+        <DutyLine className="player-count" duty={duty} key={duty} />
+      ))}
       {dutyLine ? <p className="player-count">{dutyLine}</p> : null}
       {row.spot || lineup ? (
         <div className="player-lineup">
@@ -465,14 +471,7 @@ function HomeBody({ data }: { data: PlayerHome }) {
           <Panel className="player-home__stream">
             <ul className="player-rows" aria-label="Next 7 days">
               {rows(urgent)}
-              {offers.map((offer) => (
-                <OfferRow
-                  key={offer.sessionId}
-                  offer={offer}
-                  now={now}
-                  timeZone={data.timeZone}
-                />
-              ))}
+              <OfferRows offers={offers} now={now} timeZone={data.timeZone} />
               {rows(rest)}
               {last ? <LastGameRow row={last} now={now} /> : null}
               {quiet ? (

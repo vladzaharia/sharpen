@@ -156,6 +156,15 @@ const managerSeesPhone = () => true;
 
 // Reads ---------------------------------------------------------------------
 
+const dutyVersion = (sql: Sql, gameId: string, duty: string) =>
+  sql
+    .exec<{ version: number }>(
+      "SELECT version FROM game_duties WHERE game_id = ? AND duty = ?",
+      gameId,
+      duty,
+    )
+    .toArray()[0]?.version ?? null;
+
 /** Each duty the team has on: who holds it for the game, and whether the actor may set it. */
 export function duties(
   sql: Sql,
@@ -171,6 +180,8 @@ export function duties(
     duties: gameDuties(sql, game.id).map(({ duty, personId }) => ({
       duty,
       holder: personId ? { personId, name: nameOrEmpty(sql, personId) } : null,
+      /** The version a set must name as expectedVersion; null while the duty was never set. */
+      version: dutyVersion(sql, game.id, duty),
       mayEdit,
     })),
     /** Who may be given a duty: players who are in and hold a seat. */
@@ -554,14 +565,7 @@ export function benchAction(
       duty,
       holder:
         gameDuties(sql, game.id).find((d) => d.duty === duty)?.personId ?? null,
-      version:
-        sql
-          .exec<{ version: number }>(
-            "SELECT version FROM game_duties WHERE game_id = ? AND duty = ?",
-            game.id,
-            duty,
-          )
-          .toArray()[0]?.version ?? null,
+      version: dutyVersion(sql, game.id, duty),
     });
     if (!dutiesOn(sql, team).includes(duty))
       throw bad("That duty is not on for this team.", "duty");

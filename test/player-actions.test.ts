@@ -29,6 +29,7 @@ import { waitingFor } from "../src/team/waitlist";
 import {
   admin,
   channelId,
+  failure,
   guildId,
   interaction,
   nextId,
@@ -358,6 +359,38 @@ describe("player actions", () => {
     const discord = await shape(viaDiscord);
     expect(discord.places).toEqual(["player:1"]);
     expect(await shape(viaWeb)).toEqual(discord);
+  });
+
+  it("a note can set the timing, as Discord's note form does", async () => {
+    const id = await game();
+    await act("player", { action: "answer", gameId: id, status: "in" });
+    for (const timing of ["early", "late_early", "late", "on_time"]) {
+      await act("player", {
+        action: "note",
+        gameId: id,
+        note: "Gate",
+        timing,
+      });
+      const row = await mine("player", id);
+      expect(row?.timing).toBe(timing);
+      expect(row?.note).toBe("Gate");
+    }
+    await act("player", {
+      action: "note",
+      gameId: id,
+      note: "Gate",
+      timing: "late",
+    });
+    await act("player", { action: "note", gameId: id, note: "Same" });
+    expect((await mine("player", id))?.timing).toBe("late");
+    expect(
+      await refusal("player", {
+        action: "note",
+        gameId: id,
+        note: "x",
+        timing: "sideways",
+      }),
+    ).toBeTruthy();
   });
 
   it("note, running late and still in go through the same answer", async () => {
@@ -920,6 +953,110 @@ describe("player actions", () => {
       SERVER_PAUSED,
     );
     expect(await mine("player", id)).toBeNull();
+  });
+});
+
+describe("player rules read", () => {
+  beforeEach(seed);
+  const rules = (q?: string, who: Name = "player") =>
+    workshop().player(
+      actor(who),
+      "rules",
+      q === undefined ? {} : { q },
+    ) as Promise<{
+      rulebookUrl: string | null;
+      entries: { key: string; title: string; source: string; url: string }[];
+    }>;
+
+  it("looks rules up as /rules does: closest titles first, with the source and the page", async () => {
+    const found = await rules("three pen");
+    expect(found.entries[0]?.title).toBe("Three penalties in a game");
+    expect(found.entries[0]?.source).toBe("KHL rules p.13");
+    expect(found.entries[0]?.url).toContain("#page=13");
+    expect(found.rulebookUrl).toMatch(/^https:\/\//);
+    expect((await rules()).entries.length).toBeGreaterThan(25);
+    expect((await rules("zzzzqx")).entries).toEqual([]);
+  });
+
+  it("cuts a long query to 10 words and 100 characters without an error", async () => {
+    const found = await rules("three pen");
+    // Words past the tenth are dropped, so they cannot empty the result.
+    const tenth = `${"three pen ".repeat(5)}zzzzqx`.trim();
+    expect((await rules(tenth)).entries.length).toBeGreaterThan(0);
+    // Characters past the hundredth are dropped.
+    const padded = `three pen${" ".repeat(95)}zzzzqx`;
+    expect((await rules(padded)).entries).toEqual(found.entries);
+    expect((await rules("a".repeat(5000))).entries).toEqual([]);
+  });
+
+  it("is the same for every member and refused while Teams is off", async () => {
+    expect(await rules("appeal", "stranger")).toEqual(await rules("appeal"));
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(
+      await failure((instance) => instance.player(actor("player"), "rules")),
+    ).toBe("Teams are off.");
+  });
+});
+
+describe("player test DM", () => {
+  beforeEach(seed);
+  const queued = (who: Name) =>
+    inServer((sql) =>
+      sql
+        .exec<{ id: string; user_id: string }>(
+          "SELECT id, user_id FROM notices WHERE id LIKE 'test:%'",
+        )
+        .toArray()
+        .filter((row) => row.user_id === people[who].id),
+    );
+
+  it("queues one Test DM for the session's own account, once per request id", async () => {
+    const requestId = crypto.randomUUID();
+    expect(await act("player", { action: "test-dm" }, requestId)).toEqual({
+      result: { sent: true },
+    });
+    expect(await queued("player")).toHaveLength(1);
+    expect(await queued("stranger")).toEqual([]);
+    // A replay answers from the ledger: with the notice gone, nothing is queued again.
+    await inServer((sql) => sql.exec("DELETE FROM notices"));
+    expect(await act("player", { action: "test-dm" }, requestId)).toEqual({
+      result: { sent: true },
+    });
+    expect(await queued("player")).toEqual([]);
+  });
+
+  it("refuses a second Test DM within a minute, says when to try again, and allows one after", async () => {
+    vi.setSystemTime(new Date("2026-12-14T15:00:00Z"));
+    const requestId = crypto.randomUUID();
+    await act("player", { action: "test-dm" }, requestId);
+    vi.setSystemTime(new Date("2026-12-14T15:00:15Z"));
+    expect(await refusal("player", { action: "test-dm" })).toBe(
+      "Test DM sent a moment ago. Try again in 45 seconds.",
+    );
+    // A replayed request id answers from the ledger and is no second press.
+    expect(await act("player", { action: "test-dm" }, requestId)).toEqual({
+      result: { sent: true },
+    });
+    expect(await queued("player")).toHaveLength(1);
+    vi.setSystemTime(new Date("2026-12-14T15:01:00Z"));
+    await act("player", { action: "test-dm" });
+    expect(await queued("player")).toHaveLength(1);
+  });
+
+  it("is refused while Teams is off", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("modules", {
+        team: { on: false, at: 0, by: "test" },
+      }),
+    );
+    expect(await refusal("player", { action: "test-dm" })).toBe(
+      "Teams are off.",
+    );
+    expect(await queued("player")).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 /** Shared wording for the web client and the Discord messages. */
 
+import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
@@ -286,6 +287,8 @@ export const RANK_NAMES = {
   alternate: "Alternate",
 } as const;
 export const NO_PLAYERS = "No players.";
+/** The rank a member holds when no Captain or Alternate role applies. */
+export const PLAYER_RANK_NAME = "Player";
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 /** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
 export const ordinal = (n: number) => {
@@ -378,6 +381,25 @@ export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
 /** The lineup shapes, one name on every surface. */
 export const FORWARD_LINES = "Forward lines";
 export const DEFENSE_PAIRS = "Defense pairs";
+
+/** Team page: what each game message choice gives people, said where it is chosen. */
+export const MESSAGE_CHOICE = {
+  openDays: "Players get the Who's in card",
+  pingRole: "Mention team roles in the game post",
+  nudge: "Nudge players who haven't answered",
+  gameday: "Players get a game-day reminder",
+  lineup: "Players get the lineup",
+  lineupByHand: "By Captain or Alternate",
+  minimum: "Players needed to play",
+  lineupGroup: "Lineup",
+  messagesGroup: "Messages",
+} as const;
+
+/** Team page: the one rank menu on a member. */
+export const CHANGE_RANK = "Change rank";
+export const USE_ROLES = "Use roles";
+export const DISCORD_ROLES_SAY = (rank: string) => `Discord roles say ${rank}`;
+export const CLEAR_RANK = "Clear rank";
 
 /** Players page: removing a league link and undoing a merge are two different actions. */
 export const UNLINK_LEAGUE = "Unlink";
@@ -521,6 +543,14 @@ export const alsoPosts = (kind: string, groups: string[]) =>
 /** The line for a week's post that did not go out. */
 export const postFailedIn = (kind: string, channel: string) =>
   `${kind} couldn’t post in ${channel}`;
+/** A session's post that failed: the next step, and the cause when the channel no longer exists. */
+export const sessionPostFailed = (channel: string | undefined) =>
+  channel
+    ? `${postFailedIn("Sharpen", `#${channel}`)}. Repost or change channel.`
+    : "The channel was deleted. Change channel.";
+/** A session's post that is being retried. */
+export const postRetryingIn = (channel: string) =>
+  `Retrying the post in ${channel}`;
 /** The post time label, with the server's zone. */
 export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 
@@ -603,7 +633,7 @@ export const MARK_GAMES = "Mark games";
 export const GAME_SERVED = "Served";
 export const GAME_NOT_SERVED = "Not served";
 export const GAME_LEAGUE_DECIDES = "League decides";
-export const SUSPENSION_CHANGED = "This changed. Showing the latest.";
+export const CHANGED_SHOWING_LATEST = "This changed. Showing the latest.";
 export const NO_GAMES_TO_MARK = "No games to mark yet.";
 export const servedCount = (count: number) => `${count} served`;
 export const PENALTY_SOURCE_NAMES = {
@@ -696,7 +726,20 @@ export const runningLateWords = (minutes: number | null | undefined) =>
     : minutes >= 30
       ? "30+ minutes late"
       : lateMinutesWords(minutes);
-export const LEAVES_EARLY = "Leaves early";
+/** The planned arrival and leaving on an answer, as Discord's note form words them: [stored value, label]. */
+export const TIMING_CHOICES: readonly (readonly [Timing, string])[] = [
+  ["on_time", "On time"],
+  ["late", "Running late"],
+  ["early", "Leaves early"],
+  ["late_early", "Running late, leaves early"],
+];
+/** The line on a game that clashes with another the player is In for: "Same day · Blue Team vs Hawks 7:30 PM". */
+export const sameDayWords = (name: string, time: string) =>
+  `Same day · ${name} ${time}`;
+/** The question before leaving the lineup of the other game in a clash: "Drop out of Owls vs Pucks?". */
+export const dropOutOfWords = (name: string) => `Drop out of ${name}?`;
+/** The label of leaving early, as the note form words it. */
+export const LEAVES_EARLY: string = TIMING_CHOICES[2]?.[1] ?? "";
 /**
  * How a player said they arrive and leave, in words, for a Captain's answers list; "On time" and no timing say
  * nothing. Running late says how late when it was said.
@@ -741,6 +784,16 @@ export const PHONE_SAVED_BY = {
   manager: "A manager saved it",
 } as const;
 export const PHONE_CHANGE_LABEL = "Change";
+/** A sharpening offer's decline, as Discord's offer DM and the Player app word it. */
+export const NO_THANKS = "No thanks";
+/** The rules lookup, as the Player app names it in its menus. */
+export const RULES = "Rules";
+/** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
+export const TEST_DM = "Test DM";
+export const TEST_DM_SENT = "Test DM sent";
+/** The refusal of a second Test DM within a minute: when to try again, in words. */
+export const testDmWait = (seconds: number) =>
+  `Test DM sent a moment ago. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
 /** A team event that can no longer be answered. */
 export const EVENT_ENDED = "This event has ended";
 export const EVENT_CANCELLED = "This event is cancelled";
@@ -799,6 +852,114 @@ export const LINEUP_METHOD_HELD_SAVING =
 export const LINEUP_METHOD_HELD_CLOSED =
   "The method can't change for this game.";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+/** Subs and Find sub in Game Day. */
+export const SUBS = "Subs";
+export const FIND_SUB = "Find sub";
+export const NO_SUBS = "No subs.";
+export const NO_SUB_GAME = "No games.";
+export const ASK_ALL = "Ask all";
+export const ASK_ORDER = "Ask in order";
+export const ASK_START = "Start asking";
+export const ASK_STOP = "Stop asking";
+export const ASK_MODE_LABEL = "How to ask";
+export const ASK_ALL_GETS = "Everyone at once. The first yes takes the spot.";
+export const ASK_NOBODY = "Nobody to ask.";
+export const ASK_CLOSED = "Too close to the game to ask.";
+export const ASK_REQUESTS_OFF = "Requests off";
+export const ASK_CLASH = "Clash";
+export const SUB_NOT_SAVED = "Not saved yet";
+export const SUB_HELD = "Not saved. Your changes are waiting.";
+export const SUB_DISCARD = "Discard";
+export const SUB_UP = "Up";
+export const SUB_DOWN = "Down";
+export const SUB_ADD = "Add sub";
+export const SUB_REMOVE = "Remove";
+export const SUB_ACCEPTED = "Accepted";
+export const SUB_UP_NOW = "Up now";
+export const SUB_NEXT = "Next";
+export const SUB_SKIPPED = "Passed over";
+export const SUB_ANSWER = {
+  asked: "Asked",
+  yes: "Yes",
+  no: "No",
+  "no-reply": "No reply",
+} as const;
+export const SUB_LIST_FAILED = "Couldn't save the sub list";
+export const SUB_ASK_FAILED = "Couldn't ask";
+const SUB_CHANGE_WORDS = {
+  add: "add",
+  remove: "remove",
+  move: "move",
+} as const;
+export const subChange = (
+  action: keyof typeof SUB_CHANGE_WORDS,
+  name: string,
+) => `${SUB_CHANGE_WORDS[action]} ${name}`;
+export const subsNotSaved = (changes: string[]) =>
+  `Not saved: ${changes.join(", ")}`;
+export const SUB_TEAM_LIST = "Team subs";
+export const SUB_SERVER_LIST = "Server list";
+export const SUB_WAITLIST = "Waitlist";
+export const subMove = (name: string, way: "up" | "down") =>
+  `Move ${name} ${way}`;
+/** Said after a move, for a screen reader: "Cole, 1st". */
+export const subMoved = (name: string, place: number) =>
+  `${name}, ${ordinal(place)}`;
+export const subRemove = (name: string) => `Remove ${name}`;
+export const subAddAs = (name: string, position: string) =>
+  `Add ${name} as ${position}`;
+export const askOrderGets = (step: string, stops: string) =>
+  `One at a time, ${step} each. Stops ${stops}.`;
+/** How long one person has to answer: "20 minutes", "1 hour". */
+export const askStepWords = (seconds: number) => {
+  const hours = seconds / 3600;
+  if (Number.isInteger(hours))
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  const minutes = Math.round(seconds / 60);
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+};
+export const askingWho = (name: string, until: string) =>
+  `Asking ${name} until ${until}`;
+export const ASKING_EVERYONE = "Asking everyone";
+/** The seat a sub is wanted for, singular and plural: "goalie", "center". */
+export const SUB_NOUNS = {
+  goalie: ["goalie", "goalies"],
+  skater: ["skater", "skaters"],
+  C: ["center", "centers"],
+  W: ["wing", "wings"],
+  D: ["defender", "defenders"],
+} as const;
+const subNoun = (kind: "skater" | "goalie", position: string | null) =>
+  SUB_NOUNS[
+    kind === "goalie"
+      ? "goalie"
+      : position && position in SUB_NOUNS
+        ? (position as "C" | "W" | "D")
+        : "skater"
+  ];
+/** "Asked 2 of 4 goalies". */
+export const askedOf = (
+  asked: number,
+  of: number,
+  kind: "skater" | "goalie",
+  position: string | null,
+) => `Asked ${asked} of ${of} ${subNoun(kind, position)[of === 1 ? 0 : 1]}`;
+/** "Find goalie", "Find center", "Find skater": the seat a sub is wanted for. */
+export const findWho = (kind: "skater" | "goalie", position: string | null) =>
+  `Find ${subNoun(kind, position)[0]}`;
+/** Game Day: a game's duties and a player's record. */
+export const DUTIES_HEADING = "Duties";
+export const DUTY_SET = "Set";
+export const DUTY_OPEN = "Open";
+export const DUTY_NOBODY = "Nobody";
+export const DUTY_TOLD = "They get a message on Discord.";
+export const DUTY_SAVING = "Saving…";
+export const DUTY_FAILED = "Couldn't save the duty";
+export const DUTY_NO_ONE_IN = "No one is in yet.";
+export const ANSWERED = "Answered";
+export const NO_SHOWS = "No-shows";
+export const gamesOf = (count: number, of: number) =>
+  `${count} of ${counted(of, "game")}`;
 
 /** Game Day alerts: a failed post and a difference from the league. */
 export const POST_RETRY = "Retry";
@@ -824,3 +985,37 @@ export const leagueChangeTitle = (what: string) =>
 
 export const appMoved = (app: string, host: string) =>
   `${app} has moved. Add ${host} to your home screen.`;
+
+/** Team events in Game Day: the form, the row, the cancel dialog and what each save says. */
+export const EVENT_ADD = "Add event";
+export const EVENT_EDIT = "Edit event";
+export const EVENT_EDIT_ROW = "Edit";
+export const EVENT_SAVE = "Save changes";
+export const EVENT_KIND = "Event";
+export const EVENT_TITLE_LABEL = "Title";
+export const EVENT_PLACE_LABEL = "Place";
+export const EVENT_DATE_LABEL = "Date";
+export const EVENT_START_LABEL = "Start";
+export const EVENT_END_LABEL = "End";
+export const EVENT_WHO = "The team sees the title and place.";
+export const EVENT_END_AFTER = "The end must be after the start.";
+export const EVENT_BAD_DATE = "That date doesn’t exist.";
+export const EVENT_CANCEL = "Cancel event";
+export const EVENT_CANCEL_TITLE = "Cancel this event?";
+export const EVENT_KEEP = "Keep event";
+export const EVENT_NO_MESSAGE = "No one is messaged.";
+export const EVENT_CANCELLED_BADGE = "Cancelled";
+export const EVENT_ADDED = "Event added.";
+export const EVENT_SAVED = "Event saved.";
+export const EVENT_CANCEL_DONE = "Event cancelled.";
+export const EVENT_TO_SEND = "To send";
+export const eventTimeGap = (day: string) =>
+  `That time doesn’t exist on ${day}.`;
+export const eventTimeFold = (day: string) =>
+  `That time happens twice on ${day}. Choose another.`;
+export const eventChanged = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Your changes are still here.`;
+export const eventCancelledElsewhere = (by: string | null) =>
+  `${by ?? "Someone"} cancelled this event.`;
+export const eventChangedCancel = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Check it, then cancel again.`;

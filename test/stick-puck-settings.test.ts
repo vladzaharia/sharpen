@@ -716,7 +716,9 @@ describe("what the settings read says about Ice times", () => {
     await save(FULL);
     const read = (who: typeof admin) =>
       runInDurableObject(workshop(), async (instance) => {
-        const answer = (await instance.dashboard(who, guildId)) as {
+        const answer = (await (who === admin
+          ? instance.dashboard(who, guildId)
+          : instance.sharpenerDashboard(who, guildId))) as {
           own?: Record<string, Record<string, unknown>>;
         };
         return answer.own?.["ice-times"];

@@ -96,6 +96,30 @@ describe("session edit", () => {
     expect(post?.revision).toBe((before ?? 0) + 1);
     expect(post?.revision).not.toBe(post?.published_revision);
   });
+  it("keeps the stored channel when a sharpener edits without sending one", async () => {
+    const session = creation();
+    await registeredHandle(session);
+    const role = nextId();
+    await workshop().mutate(admin, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "settings",
+      settings: { operatorRoleId: role },
+    });
+    const sharpener = {
+      id: nextId(),
+      name: "Sharpener",
+      roles: [role],
+      permissions: "0",
+    };
+    await workshop().mutate(sharpener, guildId, {
+      requestId: crypto.randomUUID(),
+      action: "session-edit",
+      ...fields(session.id, { description: "Renamed", slots: 4 }),
+    });
+    const after = await first();
+    expect(after).toMatchObject({ description: "Renamed", capacity: 4 });
+    expect(after?.channelId).toBe(session.channel_id);
+  });
   it("rejects the same invalid input as scheduling", async () => {
     const session = creation();
     await registeredHandle(session);

@@ -12,6 +12,7 @@ import {
   type Timing,
 } from "../team/availability";
 import { type CardGame, GAME_SQL } from "../team/card";
+import { queueTestDm } from "../team/dm-messages";
 import { cantDoIt, gameDuties, saveDutyOptIns } from "../team/duties";
 import { answerEvent, eventAnswerCounts } from "../team/event-answers";
 import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
@@ -49,6 +50,8 @@ export const PLAYER_ACTIONS = [
   "cancel-reservation",
   "request-hollow",
   "withdraw-request",
+  "offer-decline",
+  "test-dm",
   "register",
   "appeal",
   "event-answer",
@@ -74,8 +77,9 @@ export type PlayerAction =
       expectedVersion?: number | null;
       confirmed: boolean;
     }
+  | { action: "test-dm" }
   | { action: "still-in"; gameId: string }
-  | { action: "note"; gameId: string; note: string }
+  | { action: "note"; gameId: string; note: string; timing?: Timing }
   | { action: "running-late"; gameId: string; minutes?: number }
   | { action: "on-time"; gameId: string }
   | {
@@ -121,6 +125,7 @@ export type PlayerAction =
   | { action: "cancel-reservation"; sessionId: string; slot?: number }
   | { action: "request-hollow"; hollow: string; note: string }
   | { action: "withdraw-request"; hollow: string }
+  | { action: "offer-decline"; sessionId: string }
   | {
       action: "register";
       name: string;
@@ -189,10 +194,13 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         gameId: text(body.gameId, "gameId"),
       } as PlayerAction;
     case "note":
+      if (body.timing !== undefined && !TIMINGS.includes(body.timing as Timing))
+        throw new InputError(REQUEST_OUT_OF_DATE, "timing");
       return {
         action: name,
         gameId: text(body.gameId, "gameId"),
         note: typeof body.note === "string" ? body.note : "",
+        ...(body.timing === undefined ? {} : { timing: body.timing as Timing }),
       };
     case "skip-games": {
       const ids = body.gameIds;
@@ -325,6 +333,10 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
     case "request-hollow":
     case "withdraw-request":
       return parseSharpening(name, body);
+    case "test-dm":
+      return { action: name };
+    case "offer-decline":
+      return { action: name, sessionId: text(body.sessionId, "sessionId") };
     case "register": {
       // The values are the registration form's, checked by the one domain function that saves them.
       const word = (value: unknown) => (typeof value === "string" ? value : "");
@@ -345,6 +357,8 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
 export type PlayerEnv = {
   storage: DurableObjectStorage;
   actorId: string;
+  /** The server the DM is queued for. */
+  guildId: string;
   personId: string;
   /** The actor's rank on a team; null when not on it. */
   rank: Answerer["rank"];
@@ -424,6 +438,9 @@ const localDate = (game: CardGame) =>
 export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
   const sql = env.storage.sql;
   switch (action.action) {
+    case "test-dm":
+      queueTestDm(env.storage, env.actorId, env.guildId);
+      return { sent: true };
     case "answer": {
       const timing = action.timing;
       return answerGame(env, gameOf(env, action.gameId), {
@@ -454,6 +471,9 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       return answerGame(env, game, {
         status: mine.status,
         note: action.note,
+        ...(action.timing === undefined
+          ? {}
+          : { late: isLate(action.timing), early: leavesEarly(action.timing) }),
         confirmed: true,
       });
     }

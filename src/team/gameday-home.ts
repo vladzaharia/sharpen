@@ -1,5 +1,6 @@
 import { answersFor, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
+import { gameDuties } from "./duties";
 import { suspendedAmong } from "./eligibility";
 import {
   CALLED_OFF_LIMIT,
@@ -58,6 +59,8 @@ export type GameStanding = {
   hasGoalie: boolean;
   /** Who a nudge would reach now: the same people the Nudge button messages. */
   nudge: { count: number; people: PersonRef[] };
+  /** How many duties the team has on for this game, so Home reserves their panel before it is read. */
+  duties: number;
 };
 
 /** The few facts of a game Home draws a row from. */
@@ -92,6 +95,8 @@ export type GamedayHome = {
   })[];
   /** Everyone on the team. */
   players: number;
+  /** The team's listed subs. */
+  subs: number;
   /** Open alerts of the team: the rows Discord's alerts are made from. */
   attention: ReturnType<typeof teamAlertViews>;
 };
@@ -168,6 +173,7 @@ function standing(
     in: playing.size,
     noReply: context.members.filter((id) => !answered.has(id)).length,
     lineup: roster?.state ?? null,
+    duties: gameDuties(sql, gameId).length,
     hasGoalie: roster
       ? roster.slots.some((s) => slotKind(s.slot) === "goal" && s.personId)
       : [...playing].some((id) => context.goalies.has(id)),
@@ -480,6 +486,14 @@ export function gamedayHome(
       wrapUp: wrapUp.has(row.id),
     })),
     players: members.length,
+    // Someone who has since joined the team is not a sub.
+    subs: sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM team_subs WHERE team_id = ?",
+        id,
+      )
+      .toArray()
+      .filter((row) => !members.includes(row.person_id)).length,
     attention: teamAlertViews(sql, id, now),
   };
 }

@@ -1,12 +1,13 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Clock } from "lucide-react";
 import { useMemo, useRef } from "react";
-import { SUSPENDED } from "../../../src/copy";
+import { SUBS, SUSPENDED } from "../../../src/copy";
 import { CapacityTicks } from "../../brand";
 import { clock } from "../../team/format";
 import { scopedSearch } from "../../workspace";
 import { hasNeeds, NeedRows } from "./alerts";
 import type { Home } from "./data";
+import { DutiesPanel } from "./duties";
 import { ListNudge } from "./game-actions";
 import { gameTitle } from "./gameday";
 import { Facts, Hero, useNow } from "./hero";
@@ -339,7 +340,20 @@ export function HomeGame({
         <Steps step={step} onStep={open} game={game} />
       </div>
       {game.roster && <LineupPanel game={game} />}
-      <NeedsPanel game={game} guild={guild} online={online} />
+      <div className="gd-side">
+        <NeedsPanel game={game} guild={guild} online={online} />
+        <DutiesPanel
+          guild={guild}
+          team={home.team.id}
+          gameId={game.id}
+          count={game.standing.duties}
+          people={game.people.map((person) => ({
+            id: person.id,
+            name: person.name,
+            number: person.number,
+          }))}
+        />
+      </div>
       <nav className="player-panel gd-nav" aria-label="Team">
         <Link
           className="gd-nav-row"
@@ -358,6 +372,16 @@ export function HomeGame({
         >
           <strong>Players</strong>
           <span className="gd-count">{home.players}</span>
+          <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link
+          className="gd-nav-row"
+          to="/apps/gameday/team/$view"
+          params={{ view: "subs" }}
+          search={views}
+        >
+          <strong>{SUBS}</strong>
+          <span className="gd-count">{home.subs}</span>
           <ChevronRight size={18} aria-hidden />
         </Link>
       </nav>

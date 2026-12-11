@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
+import { EVENT_ADD, SUBS } from "../../../src/copy";
 import { Crest, DayBlock } from "../../brand";
 import { clock, plural } from "../../team/format";
 import { Badge, Button } from "../../ui";
@@ -15,6 +16,7 @@ import {
 } from "./game-actions";
 import { Hero } from "./hero";
 import { Jersey } from "./parts";
+import { EventItem, useTeamEvents } from "./views/event";
 
 const CHIRP = "Stickhandle in the kitchen.";
 const SHOWN_NUDGED = 2;
@@ -85,8 +87,19 @@ export function GamesSection({
   const [layer, setLayer] = useState<Layer>(null);
   const zone = home.timeZone;
   const calledOff = new Set(home.calledOff.map((game) => game.id));
-  const coming = [...home.upcoming, ...home.calledOff].sort(
-    (a, b) => a.startsAt - b.startsAt,
+  const events = useTeamEvents({
+    guild,
+    team: home.team.id,
+    timeZone: zone,
+  });
+  const coming = [
+    ...home.upcoming.map((game) => ({ kind: "game" as const, game })),
+    ...home.calledOff.map((game) => ({ kind: "game" as const, game })),
+    ...events.rows.map((row) => ({ kind: "event" as const, row })),
+  ].sort(
+    (a, b) =>
+      (a.kind === "game" ? a.game.startsAt : a.row.event.startsAt) -
+      (b.kind === "game" ? b.game.startsAt : b.row.event.startsAt),
   );
   const open = (id: string, search: Record<string, string> = {}) => ({
     to: "/apps/gameday/$gameId" as const,
@@ -101,13 +114,28 @@ export function GamesSection({
       >
         <header className="gd-panel-head">
           <h3 id="games-head">Games</h3>
-          <Button disabled={!online} onClick={() => setAdding(true)}>
-            <Plus size={16} aria-hidden /> Add game
-          </Button>
+          <span className="gd-panel-actions">
+            <Button onClick={events.add}>
+              <Plus size={16} aria-hidden /> {EVENT_ADD}
+            </Button>
+            <Button disabled={!online} onClick={() => setAdding(true)}>
+              <Plus size={16} aria-hidden /> Add game
+            </Button>
+          </span>
         </header>
         {coming.length > 0 && (
           <ul className="gd-game-list">
-            {coming.map((game) => {
+            {coming.map((item) => {
+              if (item.kind === "event")
+                return (
+                  <EventItem
+                    key={item.row.event.id}
+                    row={item.row}
+                    zone={zone}
+                    onEdit={() => events.edit(item.row.event.id)}
+                  />
+                );
+              const game = item.game;
               const off = calledOff.has(game.id);
               const standing = off ? null : (game as Upcoming).standing;
               const title = `game vs ${game.opponent || "TBD"}`;
@@ -218,6 +246,18 @@ export function GamesSection({
           <Link
             className="gd-nav-row gd-nav-row--foot"
             to="/apps/gameday/team/$view"
+            params={{ view: "subs" }}
+            search={scopedSearch({}, guild, { team: home.team.id })}
+          >
+            <strong>{SUBS}</strong>
+            <span className="gd-count">{home.subs}</span>
+            <ChevronRight size={18} aria-hidden />
+          </Link>
+        )}
+        {players && (
+          <Link
+            className="gd-nav-row gd-nav-row--foot"
+            to="/apps/gameday/team/$view"
             params={{ view: "players" }}
             search={scopedSearch({}, guild, { team: home.team.id })}
           >
@@ -227,6 +267,7 @@ export function GamesSection({
           </Link>
         )}
       </section>
+      {events.layers}
       {adding && (
         <AddGameSheet
           guild={guild}
