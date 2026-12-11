@@ -136,7 +136,13 @@ describe("the league reference of a linked team", () => {
       sql.exec(
         "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, logo_file, seen_at) VALUES ('khl', 'khl', '2143', '11260', 'Blue', 'blue.png', 1)",
       );
-      const core = { storage: { sql, kv: storage.kv } } as never;
+      const core = {
+        storage: {
+          sql,
+          kv: storage.kv,
+          transactionSync: storage.transactionSync.bind(storage),
+        },
+      } as never;
       const ids = () =>
         sql
           .exec<{ id: string; state: string; request_key: string | null }>(
