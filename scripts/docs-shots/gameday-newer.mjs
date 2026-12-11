@@ -150,11 +150,28 @@ export async function run(kinds) {
       });
       await t.page.goto(h.url());
       const panel = t.page.locator(".gd-games-panel");
-      await panel.getByRole("button", { name: "Sync now" }).waitFor();
+      const menu = panel.getByRole("button", { name: "More games actions" });
+      await menu.waitFor();
       await wait(t);
       await panel.evaluate((el) => el.scrollIntoView({ block: "start" }));
       await t.page.evaluate(() => window.scrollBy(0, -140));
+      await menu.click();
+      await t.page.getByRole("menuitem", { name: "Sync now" }).waitFor();
+      await t.page.getByRole("menuitem", { name: "Add event" }).waitFor();
       await shot(t, "sync-now");
+      await t.context.close();
+    }
+    // Tour: the first step on a first visit.
+    {
+      const t = await open((s) => {
+        s.tours = { progress: {}, available: ["gameday-captain"], saved: [] };
+      });
+      await t.page.goto(h.url());
+      const coach = t.page.locator(".coach");
+      await coach.getByText("1 of 7", { exact: true }).waitFor();
+      await coach.getByRole("button", { name: "Next", exact: true }).waitFor();
+      await wait(t);
+      await shot(t, "tour");
       await t.context.close();
     }
   }
