@@ -125,7 +125,7 @@ order: 1
 </div>
 
 <h2>Add a game or an event</h2>
-<p><strong>Games</strong> on Home lists the team's games. <strong>Add game</strong> takes a type, <strong>Scrimmage</strong>, <strong>Practice</strong> or <strong>Game</strong>, then, for a Scrimmage or Game, an <strong>Opponent</strong> (another team on the server, or <strong>Team name</strong> for any other), <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> and <strong>Rink</strong>. Times are in the team's time zone, and a time that does not exist or happens twice is refused. <strong>Opponent</strong>, <strong>Rink</strong> and <strong>Locker room</strong> take up to 120 characters, and more is refused with "Keep it under 120 characters." Each game has <strong>Edit game</strong>, which also sets the locker room, and <strong>Cancel game</strong>. Cancelling asks "Cancel this game?" and tells players it is cancelled.</p>
+<p><strong>Games</strong> on Home lists the team's games. <strong>Add game</strong> is the button in its header. <strong>Add event</strong> is in the menu beside it for a team that follows a league, and a plain button for a team with no league. <strong>Add game</strong> takes a type, <strong>Scrimmage</strong>, <strong>Practice</strong> or <strong>Game</strong>, then, for a Scrimmage or Game, an <strong>Opponent</strong> (another team on the server, or <strong>Team name</strong> for any other), <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> and <strong>Rink</strong>. Times are in the team's time zone, and a time that does not exist or happens twice is refused. <strong>Opponent</strong>, <strong>Rink</strong> and <strong>Locker room</strong> take up to 120 characters, and more is refused with "Keep it under 120 characters." Each game has <strong>Edit game</strong>, which also sets the locker room, and <strong>Cancel game</strong>. Cancelling asks "Cancel this game?" and tells players it is cancelled.</p>
 <ul>
 <li>A game within 3 hours of a league game for the team asks before it adds: "A league game is within 3 hours."</li>
 </ul>
@@ -133,19 +133,30 @@ order: 1
 <figure class="shot phone"><img src="/docs/img/captain-add-game-phone.webp" alt="The Add game form on a phone with Scrimmage, Practice and Game, Team name Lakers, a date, 9:30 PM, a length field and the rink"></figure>
 <figure class="shot"><img src="/docs/img/captain-add-game-desktop.webp" alt="The Add game form on a desktop"></figure>
 </div>
-<p><strong>Add event</strong> is for something that is not a game. It takes a <strong>Title</strong>, a <strong>Place</strong>, a <strong>Date</strong>, a <strong>Start</strong> and an <strong>End</strong>. The team sees the title and place. Cancelling an event messages no one.</p>
+<p><strong>Add event</strong> is for something that is not a game. On a phone the form is one column. It takes a <strong>Title</strong>, a <strong>Place</strong>, a <strong>Date</strong>, a <strong>Start</strong> and an <strong>End</strong>. The team sees the title and place. Cancelling an event messages no one.</p>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/captain-add-event-phone.webp" alt="The Add event form on a phone with the title Skills clinic, a date, start and end times and the place"></figure>
 <figure class="shot"><img src="/docs/img/captain-add-event-desktop.webp" alt="The Add event form on a desktop"></figure>
 </div>
 
 <h2>Sync now</h2>
-<p>For a team that follows a league schedule, the <strong>Games</strong> panel has <strong>Sync now</strong>. It asks the league for changes, and the toast reads "Checking the league for changes". It is greyed out with no signal. A team with no league has no button. If the team's league gives no schedule to read, or the team is not linked to it, pressing it says <strong>This team is not following a league.</strong></p>
+<p>For a team that follows a league schedule, <strong>Sync now</strong> is in the menu at the end of the <strong>Games</strong> header, beside <strong>Add game</strong>. It asks the league for changes. While it runs, the header reads "Checking the league for changes", and the toast says the same. It is greyed out with no signal. A team with no league has no menu and no <strong>Sync now</strong>. If the team's league gives no schedule to read, or the team is not linked to it, pressing it says <strong>This team is not following a league.</strong></p>
 <ul>
 <li>Within 15 minutes of the last one you are told "Synced at 9:15 PM. Try again after 9:30 PM."</li>
 <li>After 6 in a day, "Synced 6 times today. Try again tomorrow."</li>
 </ul>
-<figure class="shot phone"><img src="/docs/img/captain-sync-now-phone.webp" alt="Game Day Home on a day with no game: the Games panel with Sync now, Add event and Add game above the coming games"></figure>
+<figure class="shot phone"><img src="/docs/img/captain-sync-now-phone.webp" alt="Game Day Home on a day with no game: the Games header with Add game and a menu button, and the open menu with Add event and Sync now"></figure>
+
+<h2 id="tour">Tour</h2>
+<p>Game Day has a seven-step tour for Captains, Alternates and managers. It opens by itself the first time Home shows a game, at the first step, with no card asking first. On a day with no game it waits for one.</p>
+<ol class="steps">
+<li><h3>Follow the card</h3><p>A card points at one control and says what it is for, with a count such as <strong>1 of 7</strong>. Choose <strong>Next</strong> to go on and <strong>Back</strong> to return. The last card has <strong>Done</strong>.</p></li>
+<li><h3>Use the control when it asks</h3><p>On <strong>Build the lineup</strong>, <strong>Mark arrivals</strong> and <strong>Finish the game</strong> the card has <strong>Skip</strong> in place of <strong>Next</strong>. Open the highlighted control to go on, or choose <strong>Skip</strong>.</p></li>
+<li><h3>Leave when you like</h3><p>Choose the <strong>X</strong> (<strong>Close tour</strong>) or press Escape.</p></li>
+</ol>
+<figure class="shot phone"><img src="/docs/img/captain-tour-phone.webp" alt="The first step of the tour on Home: the lineup panel is outlined and a card headed Who's in reads See who's in for this game, 1 of 7, with Next and a close X"></figure>
+<p>The steps are <strong>Who's in</strong>, <strong>Build the lineup</strong>, <strong>Mark arrivals</strong>, <strong>Player sheet</strong>, <strong>Alerts</strong>, <strong>Finish the game</strong> and <strong>Result</strong>. The first two are on Home and the rest on the game's page, which the tour opens for you.</p>
+<p>To take it again, open Home and choose <strong>Tour</strong> in the header. The button is greyed out while the tour runs and is not on a game's page.</p>
 
 <h2 id="alerts">Alerts</h2>
 <p>The bell in the top bar reads "1 alert", "2 alerts" and so on, and opens <strong>Alerts</strong>. Each alert says what is wrong and what you can do about it.</p>
@@ -169,8 +180,8 @@ order: 1
 <figure class="shot phone"><img src="/docs/img/captain-needs-you-phone.webp" alt="Needs you on Home: Suspended player in the lineup with Open lineup, Likely suspension for Tay with Add suspension and Dismiss, and Jo running late"></figure>
 <p>Appeal, roster-size and forfeit alerts are Discord only. In Game Day the suspension and eligibility facts also show as lineup badges, the <strong>Issues</strong> chip, <strong>Suspended</strong> on <strong>Needs you</strong> and in <strong>Suspensions</strong>.</p>
 <figure class="shot phone"><img src="/docs/img/captain-late-out-phone.webp" alt="A Late out alert for Sam on Line 1 with the fix Jo to Line 1, I'm on it and Dismiss"></figure>
-<p>Every alert about the lineup has <strong>I'm on it</strong>, which shows "Kim is on it" to the other Captains, and <strong>Dismiss</strong>, which hides it on this device. An alert you dealt with reads <strong>Dealt with</strong> until you dismiss it.</p>
-<div class="note"><p>The league's game sheet is the one the Game Day alert calls "Game sheet differs". Discord calls the same state <a class="term" href="/docs/captain/discord#attendance-differs">Attendance differs</a>.</p></div>
+<p>Every alert about the lineup has <strong>I'm on it</strong>, which shows "Kim is on it" to the other Captains, on eligibility alerts and on <strong>Below the league minimum</strong> too, and <strong>Dismiss</strong>, which hides it on this device. An alert you dealt with reads <strong>Dealt with</strong> until you dismiss it.</p>
+<div class="note"><p>Game Day and Discord use one name for this alert, <a class="term" href="/docs/captain/discord#sheet-differs">Game sheet differs</a>.</p></div>
 
 <h2>Changed by others</h2>
 <p>When two Captains change the same thing at once, the second change is held and the bottom bar says who got there first, such as "Sam changed a mark". Tap it to open <strong>Changed by others</strong>. Each held change shows what they did and what you did.</p>

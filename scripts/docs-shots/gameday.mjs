@@ -18,8 +18,28 @@ export async function run(kinds) {
   // The harness reads the clock once when it loads, for every time it builds.
   const realNow = Date.now;
   Date.now = () => pinnedMs;
-  const h = await import("../gameday-harness.mjs");
+  const loaded = await import("../gameday-harness.mjs");
   Date.now = realNow;
+  // Every shot answers the Captain tour as already seen; only its own shot opens it.
+  const h = {
+    ...loaded,
+    open: (size, setup) =>
+      loaded.open(size, (s) => {
+        s.tours = {
+          progress: {
+            "gameday-captain": {
+              status: "done",
+              step: 6,
+              version: 1,
+              updatedAt: 1,
+            },
+          },
+          available: ["gameday-captain"],
+          saved: [],
+        };
+        setup?.(s);
+      }),
+  };
   const { browser } = h;
   const make = browser.newContext.bind(browser);
   let kind = "desktop";
