@@ -1,17 +1,10 @@
 import type { Core } from "../../core/module";
-import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
+import { mondayOf } from "../../local-time";
+import { teamZone } from "./active";
 import { idOf, leagueDate, type Planner, resolver } from "./plan";
 import type { FeedResponse } from "./provider";
 import { leagueSource, type SourceLink } from "./source";
 import { sha256Hex } from "./util";
-
-/** The week's date (its Monday) in the league's zone: a job id carries it, so planning twice in a week adds nothing. */
-function weekOf(now: number, zone: string): string {
-  const day = leagueDate(now, zone);
-  const date = new Date(`${day}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
-  return date.toISOString().slice(0, 10);
-}
 
 /** Where a league's changed file is remembered, for the rules page's notice. */
 export const fileChangedKey = (setId: string) => `rules-file-changed:${setId}`;
@@ -40,41 +33,19 @@ const publishedSets = (
  * from the address its published rules were read from. The source says whether it takes the job; robots.txt and the
  * shared budget apply as to every page.
  */
-export function planRulesFile(core: Core, p: Planner) {
+export function planRulesFile(p: Planner, leagues: SourceLink[]) {
   const { sql, now } = p;
-  for (const league of sql
-    .exec<{
-      provider: string;
-      league_ref: string;
-      team_id: string;
-      season_ref: string;
-    }>(
-      `SELECT l.provider, l.league_ref, MIN(l.team_id) AS team_id, MAX(l.season_ref) AS season_ref FROM ${ACTIVE_FROM}
-          WHERE ${activeWhere(core.env)} AND l.sync = 'auto' GROUP BY l.provider, l.league_ref`,
-    )
-    .toArray()) {
-    const source = leagueSource(league.provider);
-    const set = publishedSets(sql, league.provider, league.league_ref)[0];
+  for (const link of leagues) {
+    const source = leagueSource(link.provider);
+    const set = publishedSets(sql, link.provider, link.leagueRef)[0];
     if (!source || !set) continue;
-    const link: SourceLink = {
-      teamId: league.team_id,
-      provider: league.provider,
-      leagueRef: league.league_ref,
-      seasonRef: league.season_ref,
-      leagueTeamRef: "",
-    };
-    const resolve = resolver(p, source, {
-      provider: link.provider,
-      leagueRef: link.leagueRef,
-      seasonRef: link.seasonRef,
-      leagueTeamRef: link.leagueTeamRef,
-    });
-    const zone = teamZone(sql, league.team_id, league.provider);
-    const week = `w${weekOf(now, zone)}`;
+    const resolve = resolver(p, source);
+    const zone = teamZone(sql, link.teamId, link.provider);
+    const week = `w${mondayOf(leagueDate(now, zone))}`;
     for (const job of resolve({ kind: "rules", link, url: set.source_url })) {
       if (!job.allowed) continue;
       p.add(
-        { team_id: league.team_id },
+        { team_id: link.teamId },
         idOf(job, week),
         job.spec.kind,
         now,

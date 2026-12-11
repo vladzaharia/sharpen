@@ -1,4 +1,8 @@
-import { SCRATCH } from "../../../src/copy";
+import {
+  gameDaySlotOrder,
+  slotKind,
+  slotTitle,
+} from "../../../src/team/lineup-slots";
 import {
   type Conflict,
   type Game,
@@ -10,45 +14,7 @@ import {
 
 type Slot = NonNullable<Game["roster"]>["slots"][number];
 
-const kindOf = (slot: string) =>
-  slot.startsWith("L")
-    ? "line"
-    : slot.startsWith("P")
-      ? "pair"
-      : slot.startsWith("G")
-        ? "goal"
-        : slot.startsWith("SC")
-          ? "scratch"
-          : slot.startsWith("UN")
-            ? "unplaced"
-            : "spare";
-const ORDER = ["goal", "line", "pair", "spare", "unplaced", "scratch"];
-const lineOf = (slot: string) => Number(/^[LPG](\d+)/.exec(slot)?.[1] ?? 0);
-const within = (slot: string) =>
-  /W1$/.test(slot)
-    ? 0
-    : /C$/.test(slot)
-      ? 1
-      : /W2$/.test(slot)
-        ? 2
-        : /L$/.test(slot)
-          ? 0
-          : 1;
-
-export const slotTitle = (slot: string) => {
-  const kind = kindOf(slot);
-  return kind === "goal"
-    ? "Goalie"
-    : kind === "line"
-      ? `Line ${lineOf(slot)}`
-      : kind === "pair"
-        ? `Pair ${lineOf(slot)}`
-        : kind === "spare"
-          ? "Spare"
-          : kind === "scratch"
-            ? SCRATCH
-            : "Not placed";
-};
+export { slotTitle } from "../../../src/team/lineup-slots";
 
 export type LineupRow = {
   slot: string;
@@ -93,15 +59,11 @@ export function effectiveLineup(game: Game, ops: { payload: object }[]) {
     to.queued = true;
   }
   const groups = new Map<string, LineupGroup>();
-  const ordered = [...slots.values()].sort(
-    (a, b) =>
-      ORDER.indexOf(kindOf(a.slot)) - ORDER.indexOf(kindOf(b.slot)) ||
-      lineOf(a.slot) - lineOf(b.slot) ||
-      within(a.slot) - within(b.slot) ||
-      a.slot.localeCompare(b.slot),
+  const ordered = [...slots.values()].sort((a, b) =>
+    gameDaySlotOrder(a.slot, b.slot),
   );
   for (const slot of ordered) {
-    const kind = kindOf(slot.slot);
+    const kind = slotKind(slot.slot);
     // Spare, Not placed and Scratch list people only; the open places are for lines, pairs and the goalie.
     if (!slot.personId && !["line", "pair", "goal"].includes(kind)) continue;
     const title = slotTitle(slot.slot);

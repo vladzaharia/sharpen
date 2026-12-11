@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { slotOrder } from "../src/team/roster";
 import {
   bannerAlerts,
   effectiveAnswers,
@@ -13,6 +14,7 @@ import {
   followers,
   type Game,
   gamedayWiring,
+  rollGroups,
   stampMark,
 } from "../web/apps/gameday/ops";
 import { createQueue } from "../web/apps/queue-controller";
@@ -41,6 +43,77 @@ const game = {
 const op = (payload: object) => ({ payload });
 
 describe("Game Day lineup on the device", () => {
+  it("orders the same places on Game Day while retaining empty seats and scratches only in the lineup", () => {
+    const ids = [
+      "SC1",
+      "UN1",
+      "S2",
+      "S10",
+      "legacy",
+      "P1R",
+      "P1L",
+      "L10C",
+      "L2W2",
+      "L2C",
+      "L2W1",
+      "G2",
+      "G1",
+    ];
+    const occupied = ids.filter((id) => id !== "L10C");
+    const snapshot = {
+      ...game,
+      people: occupied.map((id) => ({ id, name: id })),
+      answers: [],
+      roster: {
+        ...game.roster,
+        slots: ids.map((slot) => ({
+          slot,
+          personId: occupied.includes(slot) ? slot : null,
+          position: "X",
+        })),
+      },
+    } as unknown as Game;
+    const filled = [
+      ["Goalie", ["G1", "G2"]],
+      ["Line 2", ["L2W1", "L2C", "L2W2"]],
+      ["Pair 1", ["P1L", "P1R"]],
+      ["Spare", ["legacy", "S10", "S2"]],
+      ["Not placed", ["UN1"]],
+    ];
+    expect(
+      rollGroups(snapshot).lineup.map((group) => [
+        group.title,
+        group.rows.map((row) => row.person.id),
+      ]),
+    ).toEqual(filled);
+    expect(
+      effectiveLineup(snapshot, []).groups.map((group) => [
+        group.title,
+        group.rows.map((row) => row.slot),
+      ]),
+    ).toEqual([
+      ...filled.slice(0, 2),
+      ["Line 10", ["L10C"]],
+      ...filled.slice(2),
+      ["Scratch", ["SC1"]],
+    ]);
+    expect([...ids].sort(slotOrder)).toEqual([
+      "L2W1",
+      "L2C",
+      "L2W2",
+      "L10C",
+      "P1L",
+      "P1R",
+      "G1",
+      "G2",
+      "legacy",
+      "S2",
+      "S10",
+      "UN1",
+      "SC1",
+    ]);
+  });
+
   it("shows unsent moves in order and never guesses the next revision", () => {
     const first = moveOp(game, "L1C", "L1W1");
     const second = moveOp(game, "L1W1", "L2C");

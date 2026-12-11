@@ -1,5 +1,5 @@
-import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
+import { mondayOf } from "../../local-time";
 import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { DAY_S, leagueDate, type Planner, resolver } from "./plan";
 import type { LeagueDivisionRecord } from "./provider";
@@ -280,12 +280,6 @@ export function applyDivision(
   return null;
 }
 
-/** The Monday of a league date, as `YYYY-MM-DD`. */
-const mondayOf = (date: string) => {
-  const day = Temporal.PlainDate.from(date);
-  return day.subtract({ days: day.dayOfWeek - 1 }).toString();
-};
-
 /**
  * Plans the weekly division read, per open season of a source that offers it: the divisions this server's teams play in,
  * then the source's neighbours of each, nearest first, while the one before is thin (a few at most). The engine owns the
@@ -382,10 +376,7 @@ export function planDivisions(core: Core, p: Planner) {
           p.dayStart(zone) / 1000,
         )
         .one().n;
-    const resolve = resolver(p, source, {
-      ...ref,
-      leagueTeamRef: "",
-    });
+    const resolve = resolver(p, source);
     let used = roots();
     for (const division of targets) {
       const [job] = resolve({
@@ -394,7 +385,7 @@ export function planDivisions(core: Core, p: Planner) {
         divisionRef: division,
         week,
       });
-      if (!job || job.spec.kind !== "division-stats") continue;
+      if (job?.spec.kind !== "division-stats") continue;
       const standingsRef = standingsRefOf(sql, ref, division);
       const payload = {
         ...job.payload,

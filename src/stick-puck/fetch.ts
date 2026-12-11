@@ -1,9 +1,5 @@
-import {
-  readBody,
-  readRetryAfter,
-  retryAfter,
-  USER_AGENT,
-} from "../team/league/feed";
+import { readBody } from "../body-stream";
+import { readRetryAfter, retryAfter, USER_AGENT } from "../team/league/feed";
 import type { SourceRequest } from "./types";
 
 export type Fetched =

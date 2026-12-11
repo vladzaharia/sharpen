@@ -1,3 +1,4 @@
+import { readBodyChunks } from "./body-stream";
 import { InputError } from "./errors";
 
 export function isJsonRequest(request: Request) {
@@ -17,26 +18,13 @@ export async function bodyText(
 ): Promise<string> {
   if (Number(request.headers.get("Content-Length")) > limit)
     throw new InputError(tooLarge);
-  const reader = request.body?.getReader();
-  if (!reader) return "";
   const decoder = new TextDecoder();
-  let total = 0;
   let result = "";
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > limit) {
-        await reader.cancel();
-        throw new InputError(tooLarge);
-      }
-      result += decoder.decode(value, { stream: true });
-    }
-    return result + decoder.decode();
-  } finally {
-    reader.releaseLock();
-  }
+  const size = await readBodyChunks(request.body, limit, (chunk) => {
+    result += decoder.decode(chunk, { stream: true });
+  });
+  if (size === null) throw new InputError(tooLarge);
+  return result + decoder.decode();
 }
 
 export async function jsonObject(

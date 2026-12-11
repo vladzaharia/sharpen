@@ -1,6 +1,6 @@
 import type { Core } from "../../core/module";
 import { readsTwoScopes, teamOffers } from "./offer";
-import { leagueSources } from "./source";
+import { leagueSources, type SourceLink } from "./source";
 import { DEFAULT_ZONE, sourceOf, sourceOff } from "./sources";
 
 /**
@@ -53,6 +53,16 @@ export function activeLinks(
     .exec<ActiveLink>(
       `SELECT l.team_id, l.provider, l.league_ref, l.season_ref, l.league_team_ref, l.confirmed_at, l.sync FROM ${ACTIVE_FROM} WHERE ${activeWhere(core.env)}${teamId ? " AND l.team_id = ?" : ""} ORDER BY CAST(l.season_ref AS INTEGER), l.season_ref`,
       ...(teamId ? [teamId] : []),
+    )
+    .toArray();
+}
+
+/** One link per automatically synced league for work shared across teams. */
+export function autoLeagues(core: Pick<Core, "storage" | "env">): SourceLink[] {
+  return core.storage.sql
+    .exec<SourceLink>(
+      `SELECT l.provider, l.league_ref AS leagueRef, MIN(l.team_id) AS teamId, MAX(l.season_ref) AS seasonRef, '' AS leagueTeamRef
+       FROM ${ACTIVE_FROM} WHERE ${activeWhere(core.env)} AND l.sync = 'auto' GROUP BY l.provider, l.league_ref`,
     )
     .toArray();
 }

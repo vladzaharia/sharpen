@@ -13,6 +13,7 @@ import {
 } from "./eligibility";
 import { onGameMerged } from "./league/game-merged";
 import { buildLineup, fnv1a, type LineupPlayer, type Position } from "./lineup";
+import { slotKind, slotLine, slotOrder } from "./lineup-slots";
 import { lineupRanks } from "./positions";
 import { gameSettings } from "./settings";
 import {
@@ -25,6 +26,8 @@ import { methodOf } from "./smartmatch/method";
 import { levelsFor, modelVersion, pairsFor } from "./smartmatch/store";
 import { acceptedSpot } from "./sub-seat";
 import { benchCount, type Seat, seatIn } from "./waitlist";
+
+export { type SlotKind, slotKind, slotLine, slotOrder } from "./lineup-slots";
 
 /**
  * The lineup store (design 9.3): one roster per game, built by `buildLineup` from the people In and
@@ -86,53 +89,6 @@ export const slotPosition = (slot: string): SlotPosition =>
         : /^G\d+$/.test(slot)
           ? "G"
           : "X";
-export type SlotKind =
-  | "line"
-  | "pair"
-  | "goal"
-  | "spare"
-  | "unplaced"
-  | "scratch";
-export const slotKind = (slot: string): SlotKind =>
-  slot.startsWith("L")
-    ? "line"
-    : slot.startsWith("P")
-      ? "pair"
-      : slot.startsWith("G")
-        ? "goal"
-        : slot.startsWith("SC")
-          ? "scratch"
-          : slot.startsWith("UN")
-            ? "unplaced"
-            : "spare";
-export const slotLine = (slot: string) =>
-  Number(/^[LPG](\d+)/.exec(slot)?.[1] ?? 0);
-const KIND_ORDER: SlotKind[] = [
-  "line",
-  "pair",
-  "goal",
-  "spare",
-  "unplaced",
-  "scratch",
-];
-// A line reads as it stands on the ice: wing, center, wing.
-const WITHIN = (slot: string) =>
-  /W1$/.test(slot)
-    ? 0
-    : /C$/.test(slot)
-      ? 1
-      : /W2$/.test(slot)
-        ? 2
-        : /L$/.test(slot)
-          ? 0
-          : 1;
-export const slotOrder = (a: string, b: string) =>
-  KIND_ORDER.indexOf(slotKind(a)) - KIND_ORDER.indexOf(slotKind(b)) ||
-  slotLine(a) - slotLine(b) ||
-  WITHIN(a) - WITHIN(b) ||
-  Number(/\d+$/.exec(a)?.[0] ?? 0) - Number(/\d+$/.exec(b)?.[0] ?? 0) ||
-  a.localeCompare(b);
-
 /** The slot in words: "Line 1 Center", "D pair 2", "Goalie", "Spare". */
 export function slotWords(slot: string): string {
   const n = slotLine(slot);
