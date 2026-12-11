@@ -46,15 +46,30 @@ const MODULES = [
   { id: "stick-puck", name: "Ice times" },
 ];
 const FILLED = {
-  fetchScope: "schedule",
-  cyclesPerBlade: 10,
+  fetchScope: "full",
+  cyclesPerBlade: 4,
   lowRingPercent: 20,
-  postDay: 4,
+  postDay: 7,
   postHour: 18,
   groups: [],
   panelChannelId: CHANNELS[0].id,
 };
 const apps = [
+  {
+    id: "player",
+    name: "Sharpen",
+    route: "/apps/player",
+    embedded: "browser",
+    servers: [
+      {
+        guildId,
+        name: "Owls Hockey",
+        icon: null,
+        context: "Ice Owls vs Northshore · Tonight 9:30 PM",
+        today: true,
+      },
+    ],
+  },
   {
     id: "gameday",
     name: "Game Day",
@@ -65,7 +80,7 @@ const apps = [
         guildId,
         name: "Owls Hockey",
         icon: null,
-        context: "Ice Owls vs Northshore, tonight 9:30 PM",
+        context: "Ice Owls vs Northshore · Tonight 9:30 PM",
         today: true,
       },
     ],
@@ -238,6 +253,29 @@ export async function run(kinds) {
         },
       }),
     );
+    await page.route(`${origin}/api/team/league-source**`, (r) =>
+      r.fulfill({
+        json: {
+          csrf: "fixture-csrf",
+          sources: [{ id: "khl", name: "Kraken Hockey League" }],
+          teams: [
+            {
+              id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
+              name: "Barn Owls",
+              source: "none",
+              linked: null,
+            },
+            {
+              id: "5c4533ae-612f-4a56-9e89-249a55dac16d",
+              name: "Ice Owls",
+              source: "khl",
+              linked: "Ice Owls",
+            },
+          ],
+          scoped: true,
+        },
+      }),
+    );
     await page.route(`${origin}/api/action**`, (route) =>
       route.fulfill({ json: { saved: true } }),
     );
@@ -273,7 +311,17 @@ export async function run(kinds) {
       await heading(name);
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(800);
-      await capture(page, `start-setup-${slug}-${kind}`, { fit: true });
+      if (slug === "teams")
+        await page.evaluate(() => {
+          for (const el of document.querySelectorAll("body *"))
+            if (getComputedStyle(el).position === "fixed" && el.matches("nav"))
+              el.style.display = "none";
+        });
+      await capture(
+        page,
+        `start-setup-${slug}-${kind}`,
+        slug === "teams" ? { full: true } : { fit: true },
+      );
     };
     await page.goto(`${origin}/setup?guild=${guildId}`);
     await step("Modules", "modules");
@@ -281,6 +329,14 @@ export async function run(kinds) {
     await step("Basics", "basics");
     await next("Continue").click();
     await step("Teams", "teams");
+    await page.getByRole("button", { name: "League for Ice Owls" }).click();
+    await page.getByRole("dialog").waitFor();
+    await page.waitForTimeout(500);
+    await capture(page, `start-setup-league-${kind}`, {
+      selector: "[role=dialog]",
+    });
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
     await next("Continue").click();
     await step("Sharpening", "sharpening");
     await next("Continue").click();

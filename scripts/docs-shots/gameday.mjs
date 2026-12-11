@@ -9,6 +9,8 @@ import {
   sizes,
 } from "./common.mjs";
 
+/** The loaded harness and a way to set the viewport kind, for gameday-more.mjs, which closes the browser. */
+export let shared = null;
 const iceTeam = { id: "t1", name: "Ice Owls" };
 
 export async function run(kinds) {
@@ -72,8 +74,8 @@ export async function run(kinds) {
       team,
       opponent,
       opponentLogo: h.logo("#7c3aed"),
-      startsAt: pinned + days * 86400 + (hour - 21) * 3600,
-      date: "2026-12-22",
+      startsAt:
+        pinned + days * 86400 + (hour - 20) * 3600 + (Number(minute) - 48) * 60,
       time: `${hour}:${minute}`,
       rink,
       people,
@@ -83,16 +85,18 @@ export async function run(kinds) {
     });
   const games = () => [
     northshore(),
-    later("g2", "Wolves", "Kirkland, Rink 1", 5, 22, "15", {
-      date: "2026-12-22",
+    later("g2", "Fog Hawks", "Kirkland, Rink 1", 6, 21, "30", {
+      date: "2026-12-23",
       lockerRoom: "1",
       jersey: "light",
     }),
-    later("g3", "Lakers", "Snoqualmie, Rink 1", 12, 20, "45", {
-      date: "2026-12-29",
+    later("g3", "Wolves", "Renton", 21, 21, "30", {
+      date: "2027-01-07",
     }),
   ];
 
+  shared = { h, setKind: (next) => (kind = next), team, northshore, games };
+  if (process.env.DOCS_MORE_ONLY) return;
   for (kind of kinds) {
     const size = [kind, sizes[kind].width, sizes[kind].height];
     const open = async (setup) => {
@@ -113,7 +117,7 @@ export async function run(kinds) {
             enabledModules: ["team", "sharpening"],
             server: { id: guildId, name: "Owls Hockey" },
             profile: { discord_id: "d1", name: "Kim", display_name: "Kim" },
-            equipment: { epoch: 0, cyclesPerBlade: 6 },
+            equipment: { epoch: 0, cyclesPerBlade: 4 },
             events: [],
             teams: [],
             hollows: [],
@@ -313,9 +317,9 @@ export async function run(kinds) {
                 canAppeal: true,
                 canMark: true,
                 matches: [
-                  match("m1", "2026-12-10", "Fog Hawks", "served", 1),
+                  match("m1", "2026-12-10", "Lakers", "served", 1),
                   match("m2", "2026-12-17", "Northshore"),
-                  match("m3", "2026-12-22", "Wolves"),
+                  match("m3", "2026-12-23", "Fog Hawks"),
                 ],
               },
               {
@@ -347,5 +351,4 @@ export async function run(kinds) {
       await t.context.close();
     }
   }
-  await browser.close();
 }

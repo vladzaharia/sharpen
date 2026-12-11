@@ -46,6 +46,7 @@ const words = [
   ["Sid Park", "Gus"],
   ["Yuki", "Moe"],
   ["Alex", "Tay"],
+  ["Kraken Hockey League", "Eastside Hockey League"],
   ["Kraken Blue", "Ice Owls"],
   ["Kraken Red", "Barn Owls"],
   ["Kraken Iceplex", "Kirkland"],
@@ -73,7 +74,7 @@ const swap = (text) => {
     (hit) => words.find(([from]) => from === hit)[1],
   );
 };
-const renamed = (page) => ({
+export const renamed = (page) => ({
   route: (url, handler) =>
     page.route(url, (route, request) =>
       handler(

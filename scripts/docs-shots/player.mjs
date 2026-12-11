@@ -22,8 +22,218 @@ const crest = (fill, letter) =>
 
 /** Thursday, December 17, 2026, 5:45 PM in Los Angeles: three hours forty-five minutes before the Northshore game. */
 const evening = Date.UTC(2026, 11, 18, 1, 45, 0) / 1000;
-/** Tuesday, December 15, 2026, 9:30 PM: two days before the Northshore game, so every list reads the same time. */
-const week = Date.UTC(2026, 11, 16, 5, 30, 0) / 1000;
+/** Thursday, December 17, 2026, 8:48 PM: the pinned clock of every shot, 42 minutes before the Northshore game. */
+const week = Date.UTC(2026, 11, 18, 4, 48, 0) / 1000;
+/** Every Ice Owls game, the same as the dashboard and Game Day shots: [id, date, 9:30 PM, opponent, rink, score]. */
+const OWN = [
+  ["o1", "2026-12-03", "Wolves", "Kirkland, Rink 1", [4, 2]],
+  ["o2", "2026-12-10", "Lakers", "Renton", [1, 3]],
+  ["o3", "2026-12-17", "Northshore", "Kirkland, Rink 2", null],
+  ["o4", "2026-12-23", "Fog Hawks", "Kirkland, Rink 1", null],
+  ["o5", "2027-01-07", "Wolves", "Renton", null],
+  ["o6", "2027-01-14", "Lakers", "Snoqualmie", null],
+  ["o7", "2027-01-21", "Fog Hawks", "Kirkland, Rink 2", "cancelled"],
+];
+const pst = (date, hour = 21, minute = 30) => {
+  const [y, m, d] = date.split("-").map(Number);
+  // December and January are Pacific standard time, eight hours behind UTC.
+  return Date.UTC(y, m - 1, d, hour + 8, minute) / 1000;
+};
+const owned = ([id, date, opponent, place, outcome]) => {
+  const startsAt = pst(date);
+  const past = startsAt < week;
+  const cancelled = outcome === "cancelled";
+  const [forGoals, against] = past ? outcome : [0, 0];
+  return game(id, startsAt, {
+    teamName: "Ice Owls",
+    teamLogo: "/team-logos/ice-owls.png",
+    opponent,
+    place,
+    startsAt,
+    endsAt: startsAt + 3600,
+    state: cancelled ? "cancelled" : past ? "final" : "scheduled",
+    result: past
+      ? {
+          score: `${forGoals > against ? "Won" : "Lost"} ${forGoals}–${against}`,
+          unofficial: false,
+          goalsFor: forGoals,
+          goalsAgainst: against,
+          mvp: null,
+        }
+      : null,
+    myLine: past
+      ? {
+          goalie: false,
+          goals: forGoals > against ? 2 : 0,
+          assists: forGoals > against ? 1 : 0,
+          points: forGoals > against ? 3 : 0,
+          pim: 0,
+          saves: 0,
+          goalsAgainst: 0,
+        }
+      : undefined,
+    mine:
+      past || cancelled || id === "o4"
+        ? null
+        : {
+            status: "in",
+            late: false,
+            runningLate: null,
+            leavesEarly: false,
+            note: "",
+            away: false,
+            version: 1,
+          },
+    duties: id === "o3" ? ["beer"] : [],
+    previousStartsAt: id === "o5" ? pst(date, 20, 45) : null,
+    reconfirm: id === "o5",
+    waitlist: null,
+  });
+};
+const ownGames = OWN.map(owned);
+
+/** The sharpening page, on the same sessions as the dashboard: Friday skills class and Sunday practice, and one before the Fog Hawks game. */
+const sharpening = () => {
+  const base = sharpeningPayload(week);
+  const session = (id, description, date, hour, minute, over) => ({
+    ...base.sessions[1],
+    id,
+    description,
+    startsAt: pst(date, hour, minute),
+    endsAt: pst(date, hour + 1, minute),
+    capacity: 6,
+    free: 2,
+    full: false,
+    closed: false,
+    mine: false,
+    game: null,
+    ...over,
+  });
+  const fog = ownGames[3];
+  return {
+    ...base,
+    sessions: [
+      session("s-mine", "Friday skills class", "2026-12-18", 18, 0, {
+        capacity: 3,
+        free: 2,
+        mine: true,
+      }),
+      session("s-open", "Sunday practice", "2026-12-20", 18, 0, {
+        capacity: 5,
+        free: 3,
+      }),
+      session("s-game", "Before puck drop", "2026-12-23", 20, 30, {
+        game: {
+          id: fog.id,
+          teamId: fog.teamId,
+          teamName: "Ice Owls",
+          opponent: "Fog Hawks",
+          teamLogo: fog.teamLogo,
+          opponentLogo: null,
+          name: "Ice Owls vs Fog Hawks",
+        },
+      }),
+    ],
+    reservations: [
+      {
+        ...base.reservations[0],
+        sessionId: "s-mine",
+        description: "Friday skills class",
+        startsAt: pst("2026-12-18", 18, 0),
+        at: pst("2026-12-18", 18, 10),
+      },
+    ],
+    requests: [{ ...base.requests[0], createdAt: pst("2026-12-09", 12, 0) }],
+    history: [
+      {
+        ...base.history[0],
+        description: "Sunday practice",
+        at: pst("2026-12-13", 18, 20),
+      },
+      { ...base.history[1], at: pst("2026-12-03", 18, 0) },
+      {
+        ...base.history[2],
+        description: "Friday skills class",
+        at: pst("2026-11-27", 18, 15),
+      },
+    ],
+  };
+};
+
+/** The games in every list are the Ice Owls games above, not the fixture's. */
+const retime = (request, json) => {
+  const url = new URL(request.url());
+  if (url.pathname === "/api/player/games" && json.segment !== "leaders") {
+    const team = url.searchParams.get("team");
+    const mine = team === "t2" ? [] : ownGames;
+    return {
+      ...json,
+      games:
+        json.segment === "results"
+          ? mine.filter((g) => g.startsAt < week).reverse()
+          : mine.filter((g) => g.startsAt >= week),
+    };
+  }
+  if (url.pathname === "/api/player/schedule") {
+    const from = url.searchParams.get("from") ?? "2026-12-17";
+    const to = url.searchParams.get("to") ?? "2026-12-30";
+    const types = url.searchParams.get("types")?.split(",");
+    const games =
+      !types || types.includes("game")
+        ? ownGames
+            .filter(
+              (g) =>
+                g.startsAt >= pst(from, 0, 0) && g.startsAt <= pst(to, 23, 59),
+            )
+            .map((g) => ({ type: "game", startsAt: g.startsAt, game: g }))
+        : [];
+    return {
+      ...json,
+      items: [
+        ...json.items.filter((item) => item.type !== "game"),
+        ...games,
+      ].sort((a, b) => a.startsAt - b.startsAt),
+    };
+  }
+  if (url.pathname === "/api/player/me" && json.nextGame)
+    return {
+      ...json,
+      nextGame: ownGames[2],
+      lastGames: json.lastGames.slice(0, 2).map((game, i) => ({
+        ...game,
+        opponent: i ? "Lakers" : "Wolves",
+        score: i ? "Lost 1–3" : "Won 4–2",
+        startsAt: ownGames[i].startsAt,
+      })),
+    };
+  if (url.pathname === "/api/player" && json.stream) {
+    return {
+      ...json,
+      stream: json.stream.map((item) =>
+        item.kind === "time-changed"
+          ? { ...item, game: ownGames[4] }
+          : item.kind === "unanswered"
+            ? { ...item, game: ownGames[3] }
+            : item.kind === "ask"
+              ? {
+                  ...item,
+                  ask: {
+                    ...item.ask,
+                    game: {
+                      ...item.ask.game,
+                      startsAt: pst("2026-12-20", 19, 15),
+                      endsAt: pst("2026-12-20", 20, 15),
+                      place: "Renton",
+                    },
+                  },
+                }
+              : item,
+      ),
+      lastGame: json.lastGame ? ownGames[1] : null,
+    };
+  }
+  return json;
+};
 
 /** The fixture's own names, swapped for the cast on the way out of the mock. */
 const words = [
@@ -34,7 +244,6 @@ const words = [
   ["Iceplex Rink 2", "Kirkland, Rink 2"],
   ["Iceplex Rink 1", "Kirkland, Rink 1"],
   ["Iceplex", "Kirkland"],
-  ["Hawks", "Fog Hawks"],
   ["Bears", "Lakers"],
   ["Sam Ortiz", "Sam"],
   ["Dee Moss", "Dee"],
@@ -49,7 +258,7 @@ const swap = (text) => {
     (hit) => words.find(([from]) => from === hit)[1],
   );
 };
-const renamed = (page) => ({
+export const renamed = (page) => ({
   route: (url, handler) =>
     page.route(url, (route, request) =>
       handler(
@@ -61,7 +270,9 @@ const renamed = (page) => ({
                     options?.json
                       ? {
                           ...options,
-                          json: JSON.parse(swap(JSON.stringify(options.json))),
+                          json: JSON.parse(
+                            swap(JSON.stringify(retime(request, options.json))),
+                          ),
                         }
                       : options,
                   )
@@ -94,7 +305,7 @@ export async function run(browser, kinds) {
         now,
         ...initial,
       });
-      state.sharpening ??= sharpeningPayload(now);
+      state.sharpening ??= sharpening();
       return { page, state, context };
     };
     const shot = (t, name, options) =>
@@ -152,8 +363,8 @@ export async function run(browser, kinds) {
     {
       const t = await open();
       const g = game("g1", week, {
-        startsAt: week + 2 * 86400,
-        endsAt: week + 2 * 86400 + 3600,
+        startsAt: pst("2026-12-17"),
+        endsAt: pst("2026-12-17") + 3600,
         place: "Kirkland, Rink 2 · Locker room 3",
         opponentTeamLogo: "/team-logos/hogs.png",
         spot: "Line 1, center",
@@ -180,7 +391,9 @@ export async function run(browser, kinds) {
             now: week,
             game: g,
             hero: {
-              ...hero("week", week),
+              ...hero("day", week),
+              startsAt: g.startsAt,
+              endsAt: g.endsAt,
               game: g,
               counts: {
                 skaters: { in: 11, max: 15 },

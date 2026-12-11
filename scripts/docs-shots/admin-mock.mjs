@@ -76,17 +76,17 @@ const leagueBase = {
   seasons: [
     {
       id: "78",
-      name: "Spring 2030",
+      name: "Spring 2027",
       status: "not-started",
-      first: 1898204400,
-      last: 1902272400,
+      first: 1804224600,
+      last: 1810877400,
     },
     {
       id: "77",
-      name: "Winter 2030",
+      name: "Winter 2026",
       status: "running",
-      first: 1893618000,
-      last: 1895187600,
+      first: 1793943000,
+      last: 1803619800,
     },
   ],
   newSeason: null,
@@ -113,7 +113,7 @@ const leagueBase = {
       id: team.id,
       name: team.name,
       leagueTeam: "Ice Owls",
-      season: "Fall 2026",
+      season: "Winter 2026",
       lastSync: nowSeconds - 3600,
       syncOpensAt: null,
       problem: null,
@@ -122,7 +122,7 @@ const leagueBase = {
       id: "t-blue",
       name: "Blue Team",
       leagueTeam: "Blue Line",
-      season: "Fall 2026",
+      season: "Winter 2026",
       lastSync: nowSeconds - 7200,
       syncOpensAt: null,
       problem: null,
@@ -198,8 +198,8 @@ const leagueStates = {
     held: [
       heldRow("r1", "edited", {
         field: "time",
-        league: "2026-12-12 20:30",
-        yours: "2026-12-12 21:00",
+        league: "2027-01-07 21:15",
+        yours: "2027-01-07 21:30",
       }),
       heldRow("r1b", "edited", {
         field: "status",
@@ -252,13 +252,13 @@ const uploadResult = {};
 const seasonBase = {
   id: "78",
   key: "khl:9941:78",
-  name: "Spring 2030",
+  name: "Spring 2027",
   status: "not-started",
   startedAt: null,
   startedAutomatically: false,
-  firstGameAt: 1898204400,
-  lastGameAt: 1902272400,
-  previous: { id: "77", name: "Winter 2030" },
+  firstGameAt: 1804224600,
+  lastGameAt: 1810877400,
+  previous: { id: "77", name: "Winter 2026" },
   autoRollover: false,
   teams: [
     {
@@ -291,16 +291,16 @@ const seasonBase = {
       teamId: "t-blue",
       name: "Blue Team",
       games: 13,
-      first: 1898204400,
-      last: 1902272400,
+      first: 1804224600,
+      last: 1810877400,
       overlaps: 2,
     },
     {
       teamId: "t-red",
       name: "Red Team",
       games: 13,
-      first: 1898290800,
-      last: 1902358800,
+      first: 1804311000,
+      last: 1810963800,
       overlaps: 0,
     },
   ],
@@ -309,9 +309,12 @@ const seasonBase = {
     teams: 2,
     posts: 26,
     channels: 2,
-    previousLeft: { name: "Winter 2030", games: 7 },
+    previousLeft: { name: "Winter 2026", games: 7 },
   },
-  rules: { options: [{ id: "rs1", name: "League rules 2030" }], value: null },
+  rules: {
+    options: [{ id: "rs1", name: "League rules 2026-27" }],
+    value: null,
+  },
   timeZone: "America/Los_Angeles",
   csrf: "fixture-csrf",
 };
@@ -320,7 +323,7 @@ const seasonStates = {
   running: {
     ...seasonBase,
     status: "running",
-    startedAt: 1897000000,
+    startedAt: 1793638800,
     autoRollover: false,
     teams: seasonBase.teams.map((t) => ({
       ...t,
@@ -332,7 +335,7 @@ const seasonStates = {
   archived: {
     ...seasonBase,
     id: "77",
-    name: "Winter 2030",
+    name: "Winter 2026",
     status: "archived",
     previous: null,
     autoRollover: null,
@@ -393,13 +396,13 @@ const disciplineFixture = {
       leagueTeam: null,
       source: "league",
       state: "active",
-      onDate: "2026-12-01",
+      onDate: "2026-12-04",
       games: 3,
       openEnded: false,
       edited: [],
       note: "",
       appealSentOn: null,
-      appealDeadline: "2026-12-14",
+      appealDeadline: "2026-12-24",
       appealable: true,
       liftReason: null,
       version: 2,
@@ -450,8 +453,8 @@ const disciplineFixture = {
       gameId: "g1",
       teamId: "t1",
       opponent: "Fog Hawks",
-      startsAt: 1900000000,
-      localDate: "2026-12-05",
+      startsAt: 1796362200,
+      localDate: "2026-12-03",
       ordinal: 1,
       minimum: 1,
       openEnded: false,
@@ -472,14 +475,14 @@ const disciplineFixture = {
   games: {
     g1: {
       opponent: "Fog Hawks",
-      startsAt: 1900000000,
-      localDate: "2026-12-05",
+      startsAt: 1796362200,
+      localDate: "2026-12-03",
       teamId: "t1",
     },
     g2: {
       opponent: "Ice Owls",
-      startsAt: 1900600000,
-      localDate: "2026-12-12",
+      startsAt: 1797571800,
+      localDate: "2026-12-17",
       teamId: "t1",
     },
   },
@@ -491,7 +494,7 @@ const ownDisciplineFixture = {
       version: 2,
       teamName: "Fog Hawks",
       left: 2,
-      appealDeadline: "2026-12-14",
+      appealDeadline: "2026-12-24",
       appealSentOn: null,
       appealable: true,
     },
@@ -500,7 +503,7 @@ const ownDisciplineFixture = {
     gameId: "g2",
     teamName: "Fog Hawks",
     opponent: "Ice Owls",
-    startsAt: 1900600000,
+    startsAt: 1797571800,
   },
   threePenalty: 2,
   majors: 1,
@@ -508,15 +511,20 @@ const ownDisciplineFixture = {
 const teamHistory = [
   {
     id: 2,
-    at: 1900000100000,
+    at: Date.now() - 6 * 86400000,
     who: "Operator",
     what: "Nadia Okafor set to Alternate",
   },
-  { id: 1, at: 1900000000000, who: "Operator", what: "Roles changed" },
+  {
+    id: 1,
+    at: Date.now() - 9 * 86400000,
+    who: "Operator",
+    what: "Roles changed",
+  },
 ];
 const team2 = {
   id: "6d5644bf-723a-4b67-8f9a-35ab66ebd27d",
-  name: "Fog Hawks",
+  name: "Barn Owls",
   role_ids: [],
   logo_emoji_id: null,
   logo_emoji_name: null,
@@ -545,7 +553,7 @@ const gameRow = (id, offsetDays, extra = {}) => {
     time_zone: "America/Los_Angeles",
     local_date: when.date,
     local_time: when.time,
-    rink: "Kraken Iceplex, Rink 2",
+    rink: "Kirkland, Rink 2",
     locker_room: "",
     opponent: "Fog Hawks",
     opponent_team_id: team2.id,
@@ -565,61 +573,69 @@ const gameRow = (id, offsetDays, extra = {}) => {
   };
 };
 const gamesFixture = [
-  gameRow("g-old", -40, {
+  gameRow("g-old", -14, {
+    time: "21:30",
     status: "final",
     goals_for: 4,
     goals_against: 2,
     result: "W",
     result_source: "league",
+    opponent: "Wolves",
+    opponent_team_id: null,
+    rink: "Kirkland, Rink 1",
     home: 0,
   }),
-  gameRow("g-last", -9, {
+  gameRow("g-last", -7, {
+    time: "21:30",
     status: "final",
     goals_for: 1,
     goals_against: 3,
     result: "L",
-    result_source: "ca",
-    opponent: "Wolves",
+    result_source: "league",
+    opponent: "Lakers",
     opponent_team_id: null,
-    source: "manual",
-    kind: "scrimmage",
+    rink: "Renton",
   }),
-  gameRow("g-next", 3, { problem: "failed", locker_room: "LR5" }),
-  gameRow("g-held", 10, {
-    opponent: "Orcas",
+  gameRow("g-next", 0, {
+    time: "21:30",
+    locker_room: "LR3",
+    opponent: "Northshore",
     opponent_team_id: null,
-    problem: "held",
-    home: 0,
   }),
-  gameRow("g-channel", 12, {
+  gameRow("g-channel", 5, {
     opponent: "",
     kind: "practice",
     source: "manual",
-    problem: "channel",
-    rink: "",
+    rink: "Kirkland, Rink 1",
   }),
-  gameRow("g-postponed", 20, {
-    status: "postponed",
-    source: "manual",
+  gameRow("g-held", 6, { time: "21:30", rink: "Kirkland, Rink 1" }),
+  gameRow("g-postponed", 21, {
+    time: "21:30",
     opponent: "Wolves",
     opponent_team_id: null,
+    rink: "Renton",
   }),
-  gameRow("g-moved", 25, {
-    source: "manual",
-    opponent: "Sharks",
+  gameRow("g-moved", 28, {
+    time: "21:30",
+    opponent: "Lakers",
     opponent_team_id: null,
-    previous_starts_at: gameDay(24, "19:00").starts,
-    moved_at: gameDay(-1).starts,
+    rink: "Snoqualmie",
   }),
-  gameRow("g-cancelled", 40, {
+  gameRow("g-cancelled", 35, {
+    time: "21:30",
     status: "cancelled",
-    source: "manual",
-    opponent: "Wolves",
-    opponent_team_id: null,
+    opponent: "Fog Hawks",
   }),
 ];
 // A game later today, outside the games list.
-const todayGame = gameRow("g-today", 0, { time: "23:30" });
+const todayGame = gamesFixture[2];
+// A game that has started and that the league has not reported: reachable by its address only.
+const startedGame = gameRow("g-started", 0, {
+  time: "19:15",
+  opponent: "Wolves",
+  opponent_team_id: null,
+  rink: "Kirkland, Rink 1",
+});
 const people = [
   ["p1", "Rae Park", "9", "W", "in"],
   ["p2", "Kim Lee", "19", "C", "in"],
@@ -645,7 +661,7 @@ const people = [
   mark: index === 1 ? "captain" : null,
   answer,
   place: answer === "waiting" ? 1 : null,
-  answeredAt: answer === "none" ? null : 1900000000,
+  answeredAt: answer === "none" ? null : nowSeconds - 3 * 86400,
   suspended: personId === "p10",
 }));
 const countsOf = (roster, extra = {}) => ({
@@ -677,7 +693,7 @@ const countsOf = (roster, extra = {}) => ({
 });
 const seat = (slot, label, personId) => ({ slot, label, personId });
 const lineupFixture = {
-  at: 1900000000,
+  at: nowSeconds - 3600,
   lines: [
     {
       kind: "line",
@@ -717,7 +733,9 @@ const rosterFor = (id) => {
   return people;
 };
 const gameDetail = (id) => {
-  const row = [...gamesFixture, todayGame].find((item) => item.id === id);
+  const row = [...gamesFixture, todayGame, startedGame].find(
+    (item) => item.id === id,
+  );
   const at = row.starts_at;
   const roster = rosterFor(id);
   const published = id === "g-next" || id === "g-today";
@@ -732,7 +750,7 @@ const gameDetail = (id) => {
     opponentTeam: row.opponent_team_id
       ? { id: team2.id, name: team2.name, logo_emoji_id: null }
       : null,
-    season: "Fall 2026",
+    season: "Winter 2026",
     // A league opponent's stored logo; a game without one shows none.
     opponentLogo:
       id === "g-last"
@@ -742,7 +760,7 @@ const gameDetail = (id) => {
     // The server's own words for the score; a Captain or Alternate may enter a started game the league has not reported.
     mayEnterResult:
       row.result_source !== "league" &&
-      row.starts_at * 1000 <= Date.now() &&
+      row.starts_at <= nowSeconds &&
       row.kind !== "practice",
     resultInfo: {
       // What scoreWords gives: the words, and unofficial only for a Captain's or Alternate's score ("ca").
@@ -780,10 +798,11 @@ const gameDetail = (id) => {
         key: "game-day",
         label: "Game day",
         at: at - 7 * 3600,
-        state: row.problem === "failed" ? "failed" : "planned",
-        channelId: null,
-        messageId: null,
-        error: row.problem === "failed" ? "The channel is missing." : null,
+        state:
+          (row.starts_at - 7 * 3600) * 1000 < Date.now() ? "posted" : "planned",
+        channelId: "100000000000000600",
+        messageId: "100000000000000701",
+        error: null,
       },
       {
         key: "result",
@@ -796,6 +815,68 @@ const gameDetail = (id) => {
       },
     ],
   };
+};
+// What the settings pages list: the server's channels and roles, and the Ice times store's own lines.
+const settingsChannels = [
+  ["100000000000000003", "sessions"],
+  ["100000000000000602", "general"],
+  ["100000000000000610", "game-posts"],
+  ["100000000000000611", "captains"],
+  ["100000000000000612", "league-alerts"],
+  ["100000000000000613", "ice-times"],
+  ["100000000000000614", "drop-in"],
+].map(([id, name]) => ({ id, name }));
+const settingsRoles = [
+  ["100000000000000500", "Ice Owls"],
+  ["100000000000000502", "Captains"],
+  ["100000000000000503", "Alternates"],
+  ["100000000000000504", "Managers"],
+  ["100000000000000505", "Sharpeners"],
+  ["100000000000000506", "Organizers"],
+  ["100000000000000507", "Early birds"],
+].map(([id, name]) => ({ id, name }));
+const seattleRinks = [
+  ["kraken", "Kraken Community Iceplex"],
+  ["snoking-kirkland", "Sno-King Kirkland"],
+  ["snoking-renton", "Sno-King Renton"],
+  ["snoking-snoqualmie", "Sno-King Snoqualmie"],
+  ["olympicview", "Olympicview Arena"],
+  ["lynnwood", "Lynnwood Ice Center"],
+  ["everett", "Everett Community Ice Rink"],
+];
+const settingsOwn = {
+  teams: {
+    maxSkaters: 12,
+    maxGoalies: 2,
+    dutiesOn: ["beer", "pucks", "water"],
+  },
+  "ice-times": {
+    area: "seattle",
+    channelId: "100000000000000613",
+    dropInChannelId: "100000000000000614",
+    postDay: 7,
+    postHour: 18,
+    groups: [],
+    follow: seattleRinks.map(([id]) => `rink:${id}`),
+    followChoices: seattleRinks.map(([id, name]) => ({
+      value: `rink:${id}`,
+      label: name,
+    })),
+    groupChoices: [
+      ["stick-puck:youth-family", "Stick and Puck · Youth and family"],
+      ["stick-puck:female", "Stick and Puck · Female only"],
+      ["drop-in:45-plus", "Drop in · 45 and over"],
+      ["drop-in:invite-only", "Drop in · Invite only"],
+      ["drop-in:skills", "Drop in · Skills classes"],
+      ["drop-in:female", "Drop in · Female only"],
+      ["drop-in:youth", "Drop in · Youth"],
+    ].map(([value, label]) => ({ value, label })),
+    postTimeLabel: "Post time (Pacific)",
+    receives: [
+      "Stick and Puck posts Sunday at 6 PM in <#100000000000000613>",
+      "Drop in posts Sunday at 6 PM in <#100000000000000614>",
+    ],
+  },
 };
 const defaultMessages = {
   open_days: 7,
@@ -811,7 +892,7 @@ const defaultMessages = {
   max_dressed: null,
   game_minutes: 75,
 };
-const nextTimes = gameDay(3, "19:15").starts;
+const nextTimes = gameDay(6, "21:30").starts;
 const messagesFixture = {
   settings: { ...defaultMessages, open_days: 5 },
   defaults: defaultMessages,
@@ -832,7 +913,7 @@ const labels = [
     code: "0123456789AB",
     profile_id: "100000000000000004",
     label: "Left skate",
-    created_at: 1900000000000,
+    created_at: Date.now() - 9 * 86400000,
     batch_id: "batch",
     revoked_at: null,
   },
@@ -841,7 +922,7 @@ const labels = [
     code: "9876543210AB",
     profile_id: null,
     label: "Skates",
-    created_at: 1900000000000,
+    created_at: Date.now() - 9 * 86400000,
     batch_id: "batch",
     revoked_at: null,
   },
@@ -867,6 +948,17 @@ function nextGame(weekday) {
 const fridayStarts = nextGame(5);
 const sundayStarts = nextGame(7);
 const slotSeconds = 5 * 60;
+fixture.sessions[0] = {
+  ...fixture.sessions[0],
+  description: "Sunday practice",
+  startsAt: sundayStarts,
+  publishAt: sundayStarts - 3 * 86400,
+};
+fixture.sessions[1] = {
+  ...fixture.sessions[1],
+  startsAt: fridayStarts,
+  publishAt: fridayStarts - 3 * 86400,
+};
 const profile = {
   discord_id: "100000000000000004",
   discord_name: "Alex S",
@@ -887,7 +979,7 @@ const profile = {
   reservations: [
     {
       session_id: "100000000000000050",
-      description: "Friday game",
+      description: "Friday skills class",
       channel_id: "100000000000000003",
       starts_at: fridayStarts + 2 * slotSeconds,
       slot: 2,
@@ -984,7 +1076,7 @@ export async function installAdmin(page, origin) {
   const upcoming = [
     {
       id: friday,
-      description: "Friday game",
+      description: "Friday skills class",
       startsAt: fridayStarts,
       endsAt: fridayStarts + 7200,
     },
@@ -1108,7 +1200,7 @@ export async function installAdmin(page, origin) {
             [jordan, sam].find(
               (p) => p.discord_id === u.searchParams.get("id"),
             ) ?? profileFixture,
-          equipment: { epoch: 0, cyclesPerBlade: 6 },
+          equipment: { epoch: 0, cyclesPerBlade: 4 },
           events: [
             {
               id: "100000000000000085",
@@ -1182,17 +1274,32 @@ export async function installAdmin(page, origin) {
                 shared: false,
                 exclusive: false,
               },
+              channels: settingsChannels,
+              roles: settingsRoles,
+              own: settingsOwn,
               settings: {
                 ...fixture.settings,
+                managerRoleIds: ["100000000000000504"],
+                captainRoleId: "100000000000000502",
+                alternateRoleId: "100000000000000503",
+                operatorRoleId: "100000000000000505",
+                organizerRoleId: "100000000000000506",
+                priorityRoleId: "100000000000000507",
+                announcementsChannelId: "100000000000000602",
+                announcementChannelId: "100000000000000003",
                 sharpening: {
                   offerHoldDays: 14,
                   offerExtra: 0,
                   offerSweepHours: 24,
+                  panelChannelId: "100000000000000003",
                 },
                 team: {
                   quietStart: "22:00",
-                  quietEnd: "07:00",
+                  quietEnd: "08:00",
                   fetchScope: "full",
+                  gamesChannelId: "100000000000000610",
+                  captainsChannelId: "100000000000000611",
+                  alertsChannelId: "100000000000000612",
                 },
               },
               messageDefaults: defaultMessages,
@@ -1214,7 +1321,13 @@ export async function installAdmin(page, origin) {
           labels: inventory,
           labelIcon,
           total: inventory.length,
-          batches: [{ batch_id: "batch", created_at: 1900000000000, count: 2 }],
+          batches: [
+            {
+              batch_id: "batch",
+              created_at: Date.now() - 9 * 86400000,
+              count: 2,
+            },
+          ],
         },
       });
     if (u.pathname === "/api/label-details") {
@@ -1246,6 +1359,17 @@ export async function installAdmin(page, origin) {
                       teams: [{ id: "blue", name: "Blue Team", count: 2 }],
                     },
                     players: [...playersFixture.players, ...handAdded]
+                      .map((p) => ({
+                        ...p,
+                        history: p.history.map((h) => ({
+                          ...h,
+                          at: nowSeconds * 1000 - 3 * 86400000,
+                        })),
+                        passedOver: p.passedOver.map((h) => ({
+                          ...h,
+                          at: nowSeconds * 1000 - 3 * 86400000,
+                        })),
+                      }))
                       .map((p) =>
                         p.name === "Jane Doe"
                           ? { ...p, suspended: true }
@@ -1326,6 +1450,28 @@ export async function installAdmin(page, origin) {
         });
       return route.fulfill({ json: leagueState });
     }
+    if (u.pathname === "/api/team/league-source")
+      return route.fulfill({
+        json: {
+          sources: [{ id: "khl", name: "Kraken Hockey League" }],
+          teams: [
+            {
+              id: team.id,
+              name: team.name,
+              source: "khl",
+              linked: "Kraken Blue",
+            },
+            {
+              id: team2.id,
+              name: team2.name,
+              source: "khl",
+              linked: "Kraken Red",
+            },
+          ],
+          scoped: true,
+          csrf: "fixture-csrf",
+        },
+      });
     if (u.pathname === "/api/team/upload")
       return route.fulfill({ json: uploadResult });
     if (u.pathname === "/api/team/season") {
@@ -1350,7 +1496,7 @@ export async function installAdmin(page, origin) {
             },
             { id: team2.id, name: team2.name, logo_emoji_id: null },
           ],
-          seasons: [{ ref: "s1", name: "Fall 2026" }],
+          seasons: [{ ref: "s1", name: "Winter 2026" }],
           season: "s1",
           games: gamesFixture,
           timeZone: "America/Los_Angeles",
@@ -1407,7 +1553,7 @@ export async function installAdmin(page, origin) {
           teams: [team, team2],
           roles: [
             { id: team.role_ids[0], name: team.name, color: "#7AA7D9" },
-            { id: "100000000000000501", name: "Fog Hawks", color: null },
+            { id: "100000000000000501", name: "Barn Owls", color: null },
             { id: "100000000000000502", name: "Captain", color: null },
           ],
           guildRoleIds: [
@@ -1430,7 +1576,7 @@ export async function installAdmin(page, origin) {
             },
             {
               id: "100000000000000603",
-              name: "fog-hawks",
+              name: "barn-owls",
               state: "no-access",
               viewRoleIds: [],
             },
@@ -1743,11 +1889,11 @@ export async function installAdmin(page, origin) {
             ),
             game(
               "g2",
-              "t-blue",
-              thursday + 4 * 86400 - 3600,
-              "2026-12-21",
-              "20:30",
-              "Wolves",
+              team.id,
+              thursday + 6 * 86400,
+              "2026-12-23",
+              "21:30",
+              "Fog Hawks",
               "Kirkland, Rink 1",
               "1",
               "light",
@@ -1757,11 +1903,11 @@ export async function installAdmin(page, origin) {
             game(
               "g3",
               team.id,
-              thursday + 11 * 86400,
-              "2026-12-28",
+              thursday + 21 * 86400,
+              "2027-01-07",
               "21:30",
-              "Lakers",
-              "Snoqualmie, Rink 1",
+              "Wolves",
+              "Renton",
               "",
               null,
               { in: 6, maybe: 1, out: 0, noReply: 8 },
