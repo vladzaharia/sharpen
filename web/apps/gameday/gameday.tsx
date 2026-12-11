@@ -59,6 +59,7 @@ import {
   gamedayWiring,
   gameScreen,
   isMarkConflict,
+  isWaitlistPayload,
   latestFor,
   type Payload,
   type RosterPayload,
@@ -71,6 +72,7 @@ import {
   type Today,
   type Viewer,
   volatileWarning,
+  type WaitlistPayload,
 } from "./ops";
 import { RollCall } from "./roll-call";
 import { defaultStep, type GameStep, isGameStep } from "./steps";
@@ -97,9 +99,22 @@ export type ViewProps = {
 };
 
 const REVIEW = ":review";
-const gameKey = (guild: string, id: string) => [
+export const gameKey = (guild: string, id: string) => [
   ...workspaceKey(guild),
   "gameday-game",
+  id,
+];
+
+/** The game's waitlist read; under the game's key, so a saved op that refreshes the game refreshes it too. */
+export const waitlistKey = (guild: string, id: string) => [
+  ...gameKey(guild, id),
+  "waitlist",
+];
+
+/** A move in the server held back because the seat is full; the waitlist panel asks, then resends it with `anyway`. */
+export const askKey = (guild: string, id: string) => [
+  ...workspaceKey(guild),
+  "gameday-waitlist-ask",
   id,
 ];
 
@@ -293,13 +308,25 @@ function GameScreen({ id }: { id: string }) {
     (payload: object, opId: string, signal?: AbortSignal) =>
       sendFresh(
         () =>
-          post(
-            "/api/gameday/action",
-            guild,
-            csrf.current,
-            { ...payload, opId },
-            signal,
-          ),
+          isWaitlistPayload(payload as Payload)
+            ? post(
+                "/api/gameday/bench/action",
+                guild,
+                csrf.current,
+                {
+                  ...payload,
+                  game: (payload as WaitlistPayload).gameId,
+                  requestId: opId,
+                },
+                signal,
+              )
+            : post(
+                "/api/gameday/action",
+                guild,
+                csrf.current,
+                { ...payload, opId },
+                signal,
+              ),
         async () => {
           const fresh = await query.refetch();
           if (fresh.data?.csrf) csrf.current = fresh.data.csrf;
@@ -326,6 +353,7 @@ function GameScreen({ id }: { id: string }) {
           await loadConflicts(store);
         },
         notice: (message) => toast_error(message),
+        ask: (gameId, ask) => client.setQueryData(askKey(guild, gameId), ask),
         refresh: () => query.refetch(),
         now: () => Date.now(),
         counts: counts.current,
@@ -346,6 +374,22 @@ function GameScreen({ id }: { id: string }) {
         setHeld(null);
         await wiring.onResult(op, result);
         const payload = op.payload as Payload;
+        // The move stays in the queue until the list shows it, so a second press never sends a stale version.
+        if (isWaitlistPayload(payload))
+          await client.refetchQueries({
+            queryKey: waitlistKey(guild, payload.gameId),
+          });
+        // A publish that went over issues has no screen waiting on it: the receipt comes from here.
+        if (
+          (payload.action === "roster-publish" ||
+            payload.action === "roster-update") &&
+          payload.anyway
+        )
+          toast(
+            payload.action === "roster-publish"
+              ? "Lineup published"
+              : "Lineup updated",
+          );
         if (payload.action !== "attendance-mark")
           void client.invalidateQueries({
             queryKey: gameKey(guild, payload.gameId),
@@ -355,6 +399,12 @@ function GameScreen({ id }: { id: string }) {
           void client.invalidateQueries({ queryKey: todayKey(guild) });
       },
       onDrop(op, error) {
+        const dropped = op.payload as Payload;
+        // A refused move shows the list as it stands.
+        if (isWaitlistPayload(dropped))
+          void client.invalidateQueries({
+            queryKey: waitlistKey(guild, dropped.gameId),
+          });
         const ask = anywayOf(op.payload as Payload, error);
         if (ask) setAnyway(ask);
         else if ((op.payload as Payload).action === "lineup-method")

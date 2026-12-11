@@ -33,6 +33,7 @@ import {
   shareOffers,
 } from "./offers";
 import { cardPostId, gameSeasonStarted } from "./posts";
+import { levelSends } from "./reminders";
 import { publishedSpot, slotKind } from "./roster";
 import { gameSettings } from "./settings";
 import { localInstant, quietAdjust } from "./timing";
@@ -316,7 +317,7 @@ function rankGame(
     eligible:
       (mode === "answer"
         ? member.status === "in" || member.status === null
-        : member.status === "in" && member.reminders !== "essentials") &&
+        : member.status === "in" && levelSends(member.reminders, "offer")) &&
       eligible(sql, ctx, config, game.id, member, now),
   }));
   return {
@@ -933,7 +934,7 @@ function converts(
       row.user_id,
     )
     .toArray()[0];
-  if (!member || member.reminders === "essentials") return false;
+  if (!member || !levelSends(member.reminders, "offer")) return false;
   if (!gameSeasonStarted(sql, row.game_id)) return false;
   if (!tableExists(sql, "availability")) return false;
   const status = sql
@@ -1183,6 +1184,18 @@ export function offerNoticeReady(
   if (!gameSeasonStarted(sql, row.game_id)) return "drop";
   const ctx = context(storage);
   const now = Math.floor(nowMs / 1000);
+  // The level may have changed since the offer was queued: it ends, and the sweep passes the spot on.
+  const level = sql
+    .exec<{ reminders: string | null }>(
+      "SELECT reminders FROM profiles WHERE discord_id = ?",
+      userId,
+    )
+    .toArray()[0]?.reminders;
+  if (!levelSends(level, "offer")) {
+    endOffers(sql, [row], "expired", now);
+    storage.kv.put(OFFER_SWEEP_KEY, nowMs);
+    return "drop";
+  }
   const due = quietEnd(ctx, now);
   if (due > cutoffOf(config) - LAST_DM_SECONDS) {
     endOffers(sql, [row], "expired", now);

@@ -1,0 +1,225 @@
+import assert from "node:assert/strict";
+
+const suspended = {
+  kind: "suspended",
+  hard: true,
+  personId: "p2",
+  game: 1,
+  of: 2,
+};
+const offRoster = { kind: "not-on-roster", hard: false, personId: "p5" };
+const withIssues = (people) =>
+  people.map((person) =>
+    person.id === "p2"
+      ? { ...person, suspended: true, issues: [suspended] }
+      : person.id === "p5"
+        ? { ...person, issues: [offRoster] }
+        : person,
+  );
+
+/** Eligibility in Game Day: lineup tags and chip, the publish gate, the roll-call warning and count, the player sheet. */
+export async function run(h, size) {
+  const { open, shot, noOverflow, url, now, lineupGame, people, origin, row } =
+    h;
+  const base = lineupGame();
+  // Lineup: tags, the Issues chip, the dock count, publish refused, then Publish anyway, then a stale one.
+  {
+    const t = await open(size, (s) => {
+      s.gate = {
+        hash: "aaaa1111",
+        lines: ["Sam Ortiz is suspended · game 1 of 2"],
+      };
+      s.games = [
+        lineupGame({
+          people: withIssues(people),
+          roster: { ...base.roster, state: "draft", staged: 0 },
+        }),
+      ];
+    });
+    await t.page.goto(`${url("/g1")}&tab=lineup`);
+    await row(t, "Sam Ortiz").getByText("Suspended · 1 of 2").waitFor();
+    await row(t, "Riley Fox").getByText("Not on roster").waitFor();
+    assert.equal(
+      await row(t, "Kim Lee")
+        .getByText(/Suspended|roster/)
+        .count(),
+      0,
+    );
+    await t.page.getByText(/· Draft · 2 issues/).waitFor();
+    const chip = t.page.getByRole("button", { name: /^Issues/ });
+    await chip.click();
+    assert.equal(await t.page.locator(".player-row").count(), 2);
+    await shot(t, "elig-lineup-issues");
+    await chip.click();
+    await noOverflow(t, "elig-lineup");
+    await shot(t, "elig-lineup");
+    await t.page.getByRole("button", { name: "Publish lineup" }).click();
+    const dialog = t.page.getByRole("dialog", { name: "Publish anyway?" });
+    await dialog.getByText("Sam Ortiz is suspended · game 1 of 2").waitFor();
+    await shot(t, "elig-publish-refused");
+    // A stale hash: the issues changed between the ask and the answer; the dialog asks again with the new ones.
+    t.server.gate = {
+      hash: "bbbb2222",
+      lines: [
+        "Sam Ortiz is suspended · game 1 of 2",
+        "Max Hill is suspended · game 2 of 2",
+      ],
+    };
+    await dialog.getByRole("button", { name: "Publish anyway" }).click();
+    const again = t.page.getByRole("dialog", { name: "Issues changed." });
+    await again.getByText("Max Hill is suspended · game 2 of 2").waitFor();
+    await shot(t, "elig-publish-stale");
+    const sent = await t.written(
+      () => again.getByRole("button", { name: "Publish anyway" }).click(),
+      (p) => p.action === "roster-publish" && p.anyway === true,
+    );
+    assert.equal(sent.hash, "bbbb2222");
+    await t.page.getByText("Lineup published").waitFor();
+    await t.context.close();
+  }
+  // Roll call: the warning before Mark here, and the start count held in its place.
+  {
+    const t = await open(size, (s) => {
+      s.games = [
+        lineupGame({
+          startsAt: now + 10 * 60,
+          startMinimum: 6,
+          rollCall: { by: null, at: null },
+          people: withIssues(people),
+        }),
+      ];
+    });
+    await t.page.goto(`${url("/g1")}&tab=roll`);
+    await t.page.getByText(/Puck drop in \d+ min · need 6 more/).waitFor();
+    const top = await t.page.locator(".filter-chips").boundingBox();
+    // All showed asks first, naming the suspended player, before anyone is marked.
+    await t.page.getByRole("button", { name: "Options" }).click();
+    await t.page.getByRole("button", { name: "All showed" }).click();
+    await t.page
+      .getByRole("dialog", { name: "All showed" })
+      .getByRole("button", { name: "All showed" })
+      .click();
+    const all = t.page.getByRole("dialog", {
+      name: /is suspended|are suspended/,
+    });
+    await all.getByText(/game 1 of 2/i).waitFor();
+    await shot(t, "elig-roll-all-showed");
+    await all.getByRole("button", { name: "Cancel" }).click();
+    await t.page.getByRole("button", { name: "Close" }).first().click();
+    await t.page.getByRole("button", { name: /Sam Ortiz.*Mark here/ }).click();
+    const dialog = t.page.getByRole("dialog", {
+      name: "Sam Ortiz is suspended",
+    });
+    await dialog.getByText(/game 1 of 2/i).waitFor();
+    await shot(t, "elig-roll-warning");
+    const mark = await t.written(
+      () => dialog.getByRole("button", { name: "Mark here" }).click(),
+      (p) => p.action === "attendance-mark",
+    );
+    assert.equal(mark.status, "here");
+    // A suspended player marked here does not count toward the start.
+    await t.page.getByText(/Puck drop in \d+ min · need 6 more/).waitFor();
+    assert.deepEqual(await t.page.locator(".filter-chips").boundingBox(), top);
+    await noOverflow(t, "elig-roll");
+    await shot(t, "elig-roll");
+    await t.context.close();
+  }
+  // Player sheet: the Discipline section is its own section.
+  {
+    const t = await open(size);
+    const player = (id, name, number, extra = {}) => ({
+      personId: id,
+      name,
+      number,
+      rank: null,
+      positions: ["W"],
+      hasContact: true,
+      suspended: false,
+      ...extra,
+    });
+    const body = {
+      viewer: { discordId: "200000000000000001", personId: null },
+      timeZone: "America/Los_Angeles",
+      csrf: "csrf",
+      team: { id: "t1", name: "Blue Team", logo: null },
+      teams: [],
+      count: 2,
+      groups: [
+        {
+          kind: "skater",
+          position: "W",
+          players: [
+            player("p2", "Sam Ortiz", "7", { suspended: true }),
+            player("p1", "Kim Lee", "19"),
+          ],
+        },
+      ],
+    };
+    await t.page.route(`${origin}/api/gameday/players**`, (route) =>
+      route.fulfill({ json: body }),
+    );
+    await t.page.route(`${origin}/api/gameday/discipline**`, (route) =>
+      route.fulfill({
+        json: {
+          teamId: "t1",
+          csrf: "csrf",
+          timeZone: "America/Los_Angeles",
+          viewer: { discordId: "200000000000000001", personId: null },
+          open: [
+            {
+              id: "s1",
+              personId: "p2",
+              name: "Sam Ortiz",
+              onDate: "2026-11-20",
+              games: 2,
+              openEnded: false,
+              served: 1,
+              remaining: 1,
+              appealSentOn: "2026-11-25",
+              appealDeadline: null,
+              version: 1,
+              canAppeal: true,
+              canMark: true,
+              matches: [
+                {
+                  gameId: "m1",
+                  date: "2026-11-27",
+                  opponent: "Wolves",
+                  state: "served",
+                  version: 1,
+                },
+                {
+                  gameId: "m2",
+                  date: "2026-12-11",
+                  opponent: "Owls",
+                  state: null,
+                  version: 0,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await t.page.goto(url("/team/players"));
+    await t.page.getByRole("button", { name: /Kim Lee/ }).click();
+    const plain = t.page.getByRole("dialog", { name: "Kim Lee" });
+    await plain.waitFor();
+    assert.equal(
+      await plain.getByRole("heading", { name: "Discipline" }).count(),
+      0,
+    );
+    await t.page.keyboard.press("Escape");
+    await t.page
+      .getByRole("button", { name: /Sam Ortiz/ })
+      .first()
+      .click();
+    const sheet = t.page.getByRole("dialog", { name: "Sam Ortiz" });
+    await sheet.getByRole("heading", { name: "Discipline" }).waitFor();
+    await sheet.getByText("Next vs Owls").waitFor();
+    await sheet.getByText("Appeal sent").waitFor();
+    await noOverflow(t, "elig-player");
+    await shot(t, "elig-player-sheet");
+    await t.context.close();
+  }
+}

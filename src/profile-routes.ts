@@ -235,6 +235,8 @@ export async function profileRoute(
     "/api/team/rink",
     "/api/team/season",
     "/api/team/players",
+    "/api/team/players/join",
+    "/api/team/players/join-people",
     "/api/profile-action",
     "/api/team/rules",
     "/api/team/action",
@@ -243,6 +245,7 @@ export async function profileRoute(
     "/api/gameday/game",
     "/api/gameday/home",
     "/api/gameday/players",
+    "/api/gameday/rules",
     "/api/gameday/action",
     "/api/profile-qr",
     "/api/profile-label",
@@ -358,6 +361,21 @@ export async function profileRoute(
         if (!view) return jsonError("Team not found.", 404);
         return Response.json({ ...view, csrf: auth.csrf, guildId });
       }
+      if (url.pathname === "/api/team/players/join-people")
+        return Response.json({
+          people: await workshop.teamJoinPeople(),
+          csrf: auth.csrf,
+          guildId,
+        });
+      if (url.pathname === "/api/team/players/join")
+        return Response.json({
+          ...(await workshop.teamJoinPreview(
+            url.searchParams.get("keep") ?? "",
+            url.searchParams.get("drop") ?? "",
+          )),
+          csrf: auth.csrf,
+          guildId,
+        });
       if (url.pathname === "/api/team/players") {
         const view = await workshop.teamPlayers(auth.actor, {
           team: url.searchParams.get("team") ?? "",
@@ -477,6 +495,7 @@ export async function profileRoute(
     if (
       url.pathname === "/api/gameday/home" ||
       url.pathname === "/api/gameday/players" ||
+      url.pathname === "/api/gameday/rules" ||
       url.pathname === "/api/gameday/discipline"
     ) {
       const off = await workshop.teamRefusal();
@@ -487,7 +506,9 @@ export async function profileRoute(
           ? await workshop.gamedayHome(auth.actor, team)
           : url.pathname === "/api/gameday/discipline"
             ? await workshop.gamedayDiscipline(auth.actor, team)
-            : await workshop.gamedayPlayers(auth.actor, team);
+            : url.pathname === "/api/gameday/rules"
+              ? await workshop.gamedayRules(auth.actor, team)
+              : await workshop.gamedayPlayers(auth.actor, team);
       if (read.code) return gamedayRefusal(read.error, read.code);
       return Response.json({
         ...read.view,

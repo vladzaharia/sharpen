@@ -1,4 +1,5 @@
 import { teamMembership } from "./league/matching";
+import { sheetRowOf } from "./league/sheet-key";
 import { effectiveRank, type RankRoles } from "./ranks";
 import { type Reliability, reliability, seasonClause } from "./reliability";
 
@@ -107,10 +108,14 @@ const IN_GOAL =
  */
 const LINES = `
   FROM game_player_stats gps
-  JOIN games g ON g.provider = gps.provider AND g.league_ref = gps.league_ref AND g.game_ref = gps.game_ref AND NOT (g.archived_at IS NOT NULL AND g.game_ref LIKE 'upload:%')
-  JOIN team_league_links l ON l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref
-    AND l.season_ref = g.season_ref AND l.league_team_ref = gps.league_team_ref
-  JOIN league_seasons ls ON ls.provider = g.provider AND ls.league_ref = g.league_ref AND ls.season_ref = g.season_ref AND ls.started_at IS NOT NULL
+  JOIN games g ON ${sheetRowOf("gps", "g")} AND NOT (g.archived_at IS NOT NULL AND g.game_ref LIKE 'upload:%')
+  JOIN (SELECT team_id, provider, league_ref, season_ref, league_team_ref FROM team_league_links
+        UNION ALL SELECT id, NULL, NULL, NULL, id FROM teams) l
+    ON l.team_id = g.team_id AND l.provider IS g.provider AND l.league_ref IS g.league_ref
+    AND l.season_ref IS g.season_ref AND l.league_team_ref = gps.league_team_ref
+  JOIN (SELECT provider, league_ref, season_ref FROM league_seasons WHERE started_at IS NOT NULL
+        UNION ALL SELECT NULL, NULL, NULL) ls
+    ON ls.provider IS g.provider AND ls.league_ref IS g.league_ref AND ls.season_ref IS g.season_ref
   LEFT JOIN player_league_links pl ON pl.provider = gps.provider AND pl.league_ref = gps.league_ref
     AND pl.player_ref = gps.player_ref AND pl.conflict IS NULL`;
 
@@ -167,7 +172,7 @@ function rowsOf(sql: Sql, personId: string, options: StatOptions) {
             AND o.game_ref = gps.game_ref AND o.league_team_ref = gps.league_team_ref AND o.goalie = 1
             AND (COALESCE(o.shots_against, 0) > 0 OR COALESCE(o.minutes, '') GLOB '*[1-9]*')) AS goalies_in_game
        ${LINES}
-       WHERE pl.person_id = ?${options.teamId ? " AND g.team_id = ?" : ""}${season}`,
+       WHERE COALESCE(pl.person_id, gps.person_id) = ?${options.teamId ? " AND g.team_id = ?" : ""}${season}`,
       personId,
       ...(options.teamId ? [options.teamId] : []),
       ...seasonArgs,
@@ -254,7 +259,7 @@ export function gameStats(
 ): GameStats {
   const rows = sql
     .exec<SheetRow>(
-      `SELECT pl.person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
+      `SELECT COALESCE(pl.person_id, gps.person_id) AS person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
          gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against
        ${LINES}
        WHERE g.id = ?
@@ -289,6 +294,17 @@ export function gameStats(
   return stats;
 }
 
+/** The season a team's newest game belongs to, as stats read it ("provider:league:season"). */
+export function currentSeason(sql: Sql, teamId: string): string {
+  const row = sql
+    .exec<{ provider: string; league_ref: string; season_ref: string }>(
+      "SELECT provider, league_ref, season_ref FROM games WHERE team_id = ? AND provider IS NOT NULL AND league_ref IS NOT NULL AND season_ref IS NOT NULL ORDER BY starts_at DESC LIMIT 1",
+      teamId,
+    )
+    .toArray()[0];
+  return row ? `${row.provider}:${row.league_ref}:${row.season_ref}` : "";
+}
+
 /** Team leaders in a season: points, then goalies. Linked people only, no penalty minutes. */
 export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
   const [season, seasonArgs] = seasonClause(seasonId);
@@ -301,13 +317,13 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
         goalies_in_game: number;
       }
     >(
-      `SELECT pl.person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
+      `SELECT COALESCE(pl.person_id, gps.person_id) AS person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
          gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.game_ref, gps.goals_against,
          (SELECT COUNT(*) FROM game_player_stats o WHERE o.provider = gps.provider AND o.league_ref = gps.league_ref
             AND o.game_ref = gps.game_ref AND o.league_team_ref = gps.league_team_ref AND o.goalie = 1
             AND (COALESCE(o.shots_against, 0) > 0 OR COALESCE(o.minutes, '') GLOB '*[1-9]*')) AS goalies_in_game
        ${LINES}
-       WHERE g.team_id = ? AND pl.person_id IS NOT NULL${season}`,
+       WHERE g.team_id = ? AND COALESCE(pl.person_id, gps.person_id) IS NOT NULL${season}`,
       teamId,
       ...seasonArgs,
     )
@@ -383,7 +399,7 @@ export function lastGames(sql: Sql, personId: string, n = 5): LastGame[] {
       `SELECT g.id, g.team_id, g.starts_at, g.opponent, ${IN_GOAL} AS in_goal,
          gps.goals, gps.assists, gps.saves, gps.goals_against
        ${LINES}
-       WHERE pl.person_id = ?
+       WHERE COALESCE(pl.person_id, gps.person_id) = ?
        ORDER BY g.starts_at DESC, g.id LIMIT ?`,
       personId,
       n,
@@ -423,7 +439,7 @@ export function gameLines(
     }>(
       `SELECT g.id, ${IN_GOAL} AS in_goal, gps.goals, gps.assists, gps.pim, gps.saves, gps.goals_against
        ${LINES}
-       WHERE pl.person_id = ? AND g.id IN (${gameIds.map(() => "?").join(",")})`,
+       WHERE COALESCE(pl.person_id, gps.person_id) = ? AND g.id IN (${gameIds.map(() => "?").join(",")})`,
       personId,
       ...gameIds,
     )

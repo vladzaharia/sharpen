@@ -1,0 +1,17 @@
+:root {
+  --rafters: #0f161c;
+  --boards: #171d23;
+  --bench: #1f262e;
+  --glass: #2c353f;
+  --glass-strong: #46515c;
+  --steel: #8e9aa5;
+  --frost: #c3ccd3;
+  --ice: #f2f5f4;
+  --slate: #5b6671;
+  --on-ice: #4a5560;
+  --clock: #169b88;
+  --clock-light: #7fd3c2;
+  --clock-deep: #0b6e60;
+  --amber: #f3b642;
+  color-scheme: dark;
+}

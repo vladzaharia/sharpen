@@ -15,6 +15,7 @@ const operatorPages = [
   "/games",
   "/players",
   "/league",
+  "/rules",
   "/labels",
   "/apps",
 ];

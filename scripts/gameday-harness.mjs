@@ -21,7 +21,14 @@ export const people = [
   ["p5", "Riley Fox", "31"],
   ["p6", "Dana Cruz", "1"],
   ["p7", "Max Hill", "4"],
-].map(([id, name, number]) => ({ id, name, number, discordId: `d${id}` }));
+].map(([id, name, number]) => ({
+  id,
+  name,
+  number,
+  discordId: `d${id}`,
+  suspended: false,
+  issues: [],
+}));
 export const slots = [
   ["G1", "p6", "G"],
   ["L1C", "p1", "C"],
@@ -47,6 +54,7 @@ export function game(id, overrides = {}) {
     kind: "league",
     status: "scheduled",
     startsAt: now + 38 * 60,
+    now,
     date: "2026-12-09",
     time: "18:30",
     minutes: 75,
@@ -118,6 +126,7 @@ export async function open(size, setup) {
   page.on("pageerror", (error) => errors.push(error.message));
   await fixtureMedia(page);
   const writes = [];
+  const benchWrites = [];
   const written = async (trigger, match = () => true) => {
     const landed = page.waitForRequest(
       (request) =>
@@ -137,6 +146,8 @@ export async function open(size, setup) {
       { timeout: 10_000 },
     );
   const server = {
+    // The waitlist of the game: see `benchSeed`; null is nobody waiting.
+    bench: null,
     games: [game("g1")],
     today: null,
     // The teams the server lists; one means no team switch.
@@ -452,6 +463,24 @@ export async function open(size, setup) {
       ) {
         const refused = lineupConflict(payload.expectedRevision);
         if (refused) return refused;
+        // A publish over hard issues is asked first, with the hash of the issues shown; a changed hash asks again.
+        const gate = server.gate;
+        if (
+          gate &&
+          payload.action === "roster-publish" &&
+          (!payload.anyway || payload.hash !== gate.hash)
+        ) {
+          server.gateAsks = (server.gateAsks ?? 0) + 1;
+          return route.fulfill({
+            status: 409,
+            json: {
+              error: payload.anyway ? "Issues changed." : "Publish anyway?",
+              code: "issues",
+              hash: gate.hash,
+              lines: gate.lines,
+            },
+          });
+        }
         if (payload.action === "roster-move") {
           const from = g.roster.slots.find((x) => x.slot === payload.from);
           const to = g.roster.slots.find((x) => x.slot === payload.to);
@@ -706,6 +735,29 @@ export async function open(size, setup) {
         },
       });
     }
+    if (path === "/api/gameday/bench/waitlist") {
+      return route.fulfill({
+        json: {
+          ...benchRead(server.bench),
+          timeZone: "America/Los_Angeles",
+          csrf: server.csrf,
+          viewer: server.viewer,
+          guildId,
+        },
+      });
+    }
+    if (path === "/api/gameday/bench/action") {
+      const payload = route.request().postDataJSON();
+      benchWrites.push(payload);
+      if (route.request().headers()["x-csrf-token"] !== server.csrf)
+        return route.fulfill({
+          status: 403,
+          json: { error: "This page is out of date.", code: "stale-page" },
+        });
+      return route.fulfill({
+        json: benchAction(server.bench, payload, server),
+      });
+    }
     if (process.env.SHARPEN_DEBUG) console.log("unmocked", path);
     return route.fulfill({ status: 503, json: { error: "Unavailable." } });
   });
@@ -717,7 +769,198 @@ export async function open(size, setup) {
     await close();
     assert.deepEqual(errors, [], `page errors at ${width}px`);
   };
-  return { page, context, server, writes, written, answered, errors, size };
+  /** The next matching write to the waitlist route, and what it carried. */
+  const benched = async (trigger, match = () => true) => {
+    const landed = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/gameday/bench/action" &&
+        match(request.postDataJSON()),
+      { timeout: 10_000 },
+    );
+    await trigger();
+    return (await landed).postDataJSON();
+  };
+  return {
+    page,
+    context,
+    server,
+    writes,
+    benchWrites,
+    written,
+    benched,
+    answered,
+    errors,
+    size,
+  };
+}
+
+/**
+ * One game's waitlist: who holds a seat and who waits, each with the version of their answer.
+ * `seated` and `waiting` list people by harness id; `max` is the skaters' seat count.
+ */
+export const benchSeed = (overrides = {}) => ({
+  max: 1,
+  seated: ["p1"],
+  waiting: ["p2", "p3"],
+  versions: { p1: 1, p2: 1, p3: 1 },
+  results: new Map(),
+  ...overrides,
+});
+
+const benchRow = (id, place) => {
+  const person = people.find((item) => item.id === id);
+  return {
+    personId: id,
+    numeral: person.number,
+    name: person.name,
+    position: "D",
+    sub: false,
+    late: false,
+    leavesEarly: false,
+    ...(place ? { place } : {}),
+  };
+};
+
+/** The waitlist read the server gives (WaitlistRead in src/team/gameday-bench.ts), from the mock's state. */
+export function benchRead(state) {
+  const bench = state ?? benchSeed({ seated: [], waiting: [] });
+  const over = bench.seated.length > bench.max;
+  /** @type {import("../src/team/gameday-bench").WaitlistRead} */
+  const read = {
+    game: "g1",
+    whoIsIn: {
+      header: {
+        skaters: { in: bench.seated.length, max: bench.max },
+        goalies: 0,
+      },
+      groups: [
+        ...(bench.seated.length
+          ? [{ key: "any", rows: bench.seated.map((id) => benchRow(id)) }]
+          : []),
+        ...(bench.waiting.length
+          ? [
+              {
+                key: "waitlist",
+                rows: bench.waiting.map((id, i) => benchRow(id, i + 1)),
+              },
+            ]
+          : []),
+      ],
+      gap: null,
+      duties: [],
+      viewerIsSub: false,
+    },
+    bench: {
+      skaters: { in: bench.seated.length, max: bench.max },
+      goalies: { in: 0, max: null },
+    },
+    may: {
+      ...Object.fromEntries(
+        bench.seated.map((id) => [
+          id,
+          { moveIn: false, toWaitlist: over, moveUp: false, moveDown: false },
+        ]),
+      ),
+      ...Object.fromEntries(
+        bench.waiting.map((id, i) => [
+          id,
+          {
+            moveIn: true,
+            toWaitlist: false,
+            moveUp: i > 0,
+            moveDown: i < bench.waiting.length - 1,
+          },
+        ]),
+      ),
+    },
+    answered: Object.fromEntries(
+      [...bench.seated, ...bench.waiting].map((id, i) => [
+        id,
+        { version: bench.versions[id], at: now - (i + 1) * 3600 },
+      ]),
+    ),
+  };
+  return read;
+}
+
+/**
+ * A waitlist move as the server answers it (BenchResult in src/team/gameday-bench.ts): saved, the current state of a
+ * stale version, or `confirm` for a move in at a full seat without `anyway`. A replay of a request id gets the stored
+ * answer back. Moving up or down raises the version of both rows that swapped.
+ */
+export function benchAction(state, payload, server) {
+  const bench = state ?? benchSeed({ seated: [], waiting: [] });
+  const { requestId, action, personId, expectedVersion, anyway } = payload;
+  const stored = bench.results.get(requestId);
+  if (stored) return stored;
+  const place = (id) => bench.waiting.indexOf(id) + 1;
+  const view = (id) => ({
+    personId: id,
+    place: place(id) || null,
+    version: bench.versions[id] ?? null,
+  });
+  server.revision += 1;
+  const answer = (result) => {
+    bench.results.set(requestId, result);
+    return result;
+  };
+  if (
+    expectedVersion !== undefined &&
+    expectedVersion !== null &&
+    expectedVersion !== bench.versions[personId]
+  )
+    return answer({
+      conflict: { current: view(personId), by: "Sam", at: now },
+      revision: server.revision,
+    });
+  if (
+    action === "move-in" &&
+    anyway !== true &&
+    bench.seated.length >= bench.max
+  )
+    return answer({
+      confirm: { seat: "skaters", in: bench.seated.length, max: bench.max },
+      revision: server.revision,
+    });
+  const at = bench.waiting.indexOf(personId);
+  let other = null;
+  if (action === "move-in" && at >= 0) {
+    bench.waiting.splice(at, 1);
+    bench.seated.push(personId);
+  } else if (action === "to-waitlist" && bench.seated.includes(personId)) {
+    bench.seated.splice(bench.seated.indexOf(personId), 1);
+    bench.waiting.unshift(personId);
+  } else if (action === "move-up" && at > 0) {
+    other = bench.waiting[at - 1];
+    [bench.waiting[at - 1], bench.waiting[at]] = [
+      bench.waiting[at],
+      bench.waiting[at - 1],
+    ];
+  } else if (
+    action === "move-down" &&
+    at >= 0 &&
+    at < bench.waiting.length - 1
+  ) {
+    other = bench.waiting[at + 1];
+    [bench.waiting[at + 1], bench.waiting[at]] = [
+      bench.waiting[at],
+      bench.waiting[at + 1],
+    ];
+  } else
+    return answer({
+      saved: true,
+      changed: false,
+      current: view(personId),
+      revision: server.revision,
+    });
+  bench.versions[personId] += 1;
+  if (other) bench.versions[other] += 1;
+  return answer({
+    saved: true,
+    changed: true,
+    current: view(personId),
+    revision: server.revision,
+  });
 }
 
 /** Words that describe the system, or that the guide renamed, never show. */

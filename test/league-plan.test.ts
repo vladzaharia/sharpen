@@ -226,6 +226,25 @@ describe("league planning cadence", () => {
       expect(ids.some((id) => id.includes(`pre:${soon.id}`))).toBe(false);
     }));
 
+  it("leaves out the pre-game check of a game the rink schedule read inside the last three hours", () =>
+    inServer((core, sql) => {
+      seed(sql);
+      const covered = addGame(sql, NOW + DAY);
+      const bare = addGame(sql, NOW + DAY + HOUR);
+      sql.exec(
+        "INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, locker_room, opponent, changed_at, fetched_at, matched) VALUES ('t1', 'c', 'e1', ?, 'home', ?, ?, 'Pond', '', '', '', ?, ?, 'auto')",
+        covered.id,
+        NOW + DAY,
+        NOW + DAY + 3600,
+        NOW - 60,
+        NOW - 60,
+      );
+      plan(core);
+      const ids = Object.keys(dues(sql));
+      expect(ids.some((id) => id.includes(`pre:${covered.id}`))).toBe(false);
+      expect(ids.some((id) => id.includes(`pre:${bare.id}`))).toBe(true);
+    }));
+
   describe("rounds after a game", () => {
     const results = (sql: SqlStorage) =>
       Object.fromEntries(

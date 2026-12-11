@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { LEAGUE_UNREADABLE } from "../../copy";
+import { CHOOSE_GAME, LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { applySuspensions } from "../discipline";
@@ -29,6 +29,7 @@ import type {
   Scope,
   SyncBatch,
 } from "./provider";
+import { rulesFileResponse } from "./rules-file";
 import { sheetGame, sheetResponse, uploadSheet } from "./sheet";
 import {
   type JobSpec,
@@ -454,6 +455,28 @@ export function leagueJobResponse(
           row.id,
         );
         core.storage.kv.delete(streakKey(row));
+      } catch (error) {
+        fail(
+          core,
+          row,
+          error instanceof Error ? error.message : String(error),
+          now,
+        );
+      }
+      continue;
+    }
+    if (row.kind === "rules-file" && [200, 304].includes(response.status)) {
+      try {
+        const payload = payloadOf(row);
+        const { changed } = core.storage.transactionSync(() =>
+          rulesFileResponse(
+            core,
+            payload.provider,
+            payload.leagueRef,
+            response,
+          ),
+        );
+        settle(core, row, { changed }, now);
       } catch (error) {
         fail(
           core,
@@ -1372,11 +1395,12 @@ function uploadGameSheet(
     String(payload.gameId ?? ""),
     teamId,
   );
-  if (!game) throw new InputError("Choose a league game.", "gameId");
+  if (!game) throw new InputError(CHOOSE_GAME, "gameId");
   const link = linkOf(core, teamId);
-  if (!link) throw new InputError("Link this team to a league season first.");
+  if (!link && !game.manual)
+    throw new InputError("Link this team to a league season first.");
   const batch = uploadProvider.parse(
-    { kind: "upload", seasonRef: link.season_ref },
+    { kind: "upload", seasonRef: link?.season_ref ?? "" },
     [
       {
         key: "upload",
@@ -1387,8 +1411,8 @@ function uploadGameSheet(
       },
     ],
     {
-      seasonRef: link.season_ref,
-      leagueTeamRef: link.league_team_ref,
+      seasonRef: link?.season_ref ?? "",
+      leagueTeamRef: link?.league_team_ref ?? "",
       gameRef: game.gameRef,
       side: game.side,
     },

@@ -81,6 +81,8 @@ function playerLink(path: string, guildId = web.guildId) {
 const playerRoute = () => APPS.find((app) => app.id === "player")?.route ?? "";
 export const playerProfileLink = (guildId?: string) =>
   playerLink(`${playerRoute()}/profile`, guildId);
+export const playerSharpeningLink = (guildId?: string) =>
+  playerLink(`${playerRoute()}/sharpening`, guildId);
 export const playerGameLink = (gameId: string, guildId?: string) =>
   playerLink(`${playerRoute()}/games/${encodeURIComponent(gameId)}`, guildId);
 declare global {
@@ -239,7 +241,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("positions", ["ranks"]),
   ...anyOf("pos_s", ["ranks-skater"]),
   ...anyOf("pos_g", ["ranks-goalie"]),
-  ...anyOf("reminder", ["reminders"]),
+  ...anyOf("reminder", ["reminders", "nudge"]),
   ...anyOf("game_manage", ["manage", "game"]),
   ...anyOf("people", ["answers"]),
   ...anyOf("game_day", ["gameday"]),
@@ -271,7 +273,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("link_linked", ["claim", "link"]),
   ...anyOf("link_unlinked", ["not-me", "unlink"]),
   ...anyOf("link_suggested", ["ask-access"]),
-  ...anyOf("stats", ["stats", "season", "game-stats"]),
+  ...anyOf("stats", ["stats", "season", "game-stats", "leaders"]),
   ...anyOf("next", ["next"]),
   ...anyOf("back", ["back"]),
   ...anyOf("activity", ["profile"]),

@@ -10,6 +10,12 @@ import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
 import { rankRoles } from "./card";
+import {
+  disciplineAlert,
+  dmAppealSent,
+  dmAppeals,
+  dmRules,
+} from "./discipline-alerts";
 import { DM_ID, dmRows, refusalRows } from "./dm";
 import {
   addGameButton,
@@ -45,7 +51,7 @@ import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
 import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
-import { statsHandler } from "./stats-discord";
+import { leadersHandler, statsHandler } from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 
 /**
@@ -86,7 +92,12 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     return handler(context);
   },
   alert: (context) => {
-    if (context.target.action === "manage") return alertManage(context);
+    if (
+      ["manage", "find-sub", "nudge", "rules"].includes(
+        context.target.action ?? "",
+      )
+    )
+      return alertManage(context);
     if (context.target.action === "retry") return alertRetry(context);
     if (["use-sheet", "keep-mine"].includes(context.target.action ?? ""))
       return alertSheet(context);
@@ -96,6 +107,16 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
       )
     )
       return alertLate(context);
+    if (
+      [
+        "add-susp",
+        "add-susp-submit",
+        "dismiss",
+        "dismiss-submit",
+        "appeal-sent",
+      ].includes(context.target.action ?? "")
+    )
+      return disciplineAlert(context);
     if (context.target.action !== "sync") throw unknownControl();
     return alertSync(context);
   },
@@ -130,6 +151,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   link: meLink,
   "ask-access": meAskAccess,
   stats: statsHandler,
+  leaders: leadersHandler,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
@@ -148,6 +170,9 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "not-me": dmNotMe,
   reminders: dmReminders,
   "reminders-submit": dmRemindersSubmit,
+  rules: dmRules,
+  appeals: dmAppeals,
+  "appeal-sent": dmAppealSent,
 };
 
 export function parseTeamId(customId: string): TeamTarget | null {

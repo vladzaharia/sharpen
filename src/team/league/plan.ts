@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { warningFetches } from "../penalties";
+import { rinkCovers } from "../rink/provenance";
 import { ACTIVE_FROM, type ActiveLink, activeWhere, teamZone } from "./active";
 import type { LeagueSheetRecord } from "./provider";
 import {
@@ -41,11 +42,6 @@ const PROBE_WEEKLY = 56 * DAY_S;
 const LOGO_HORIZON = 8 * DAY_S;
 /** Sheets of games played before the link, fetched at class 0: the feed sheds the rest to later days. */
 const SHEET_BACKFILL_DAY = 40;
-/**
- * Whether the rink schedule already tells a game's time: a covered game needs no read of the league just before it.
- * Nothing reads rink schedules yet (RG2 replaces this), so every game is uncovered.
- */
-const covered = (_game: PlanGame) => false;
 
 /** The next instant after `now` at `hour`:00 in `zone`, on `weekday` (1 Monday) when given. */
 export function nextLeagueTime(
@@ -255,7 +251,7 @@ export const resolver =
         ),
       };
     });
-const idOf = ({ spec }: Resolved, when?: string) =>
+export const idOf = ({ spec }: Resolved, when?: string) =>
   jobId(spec.kind, spec.key, when, spec.part);
 
 /**
@@ -456,7 +452,7 @@ export function planLink(
       game.status === "scheduled" &&
       game.starts_at > now &&
       game.starts_at <= now + JOB_HORIZON &&
-      (preGame.when === "always" || !covered(game))
+      (preGame.when === "always" || !rinkCovers(sql, game.id, now))
     )
       for (const job of resolve(schedule(true)))
         if (job.allowed) {

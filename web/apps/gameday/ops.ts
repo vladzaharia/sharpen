@@ -1,3 +1,4 @@
+import { WAITLIST_CHANGED } from "../../../src/copy";
 import type {
   Attendance,
   GamedaySnapshot,
@@ -155,7 +156,39 @@ export type PenaltyPayload =
       id: string;
       decision: "apply" | "keep";
     };
+/**
+ * A waitlist move, sent to the bench action (`/api/gameday/bench/action`) with the op id as its request id.
+ * `team` and the version come from the waitlist read; a stale version is a conflict that changes nothing.
+ */
+export const WAITLIST_ACTIONS = [
+  "move-in",
+  "to-waitlist",
+  "move-up",
+  "move-down",
+] as const;
+export type WaitlistPayload = {
+  action: (typeof WAITLIST_ACTIONS)[number];
+  gameId: string;
+  team: string;
+  personId: string;
+  expectedVersion: number | null;
+  /** Set on the resend after the server said the seat is full and the person chose to go over. */
+  anyway?: boolean;
+};
+/** The server's answer to a move in past a seat's maximum: nothing changed, ask first. */
+export type WaitlistAsk = {
+  personId: string;
+  seat: "skaters" | "goalies";
+  in: number;
+  max: number;
+};
+export const isWaitlistPayload = (
+  payload: Payload,
+): payload is WaitlistPayload =>
+  (WAITLIST_ACTIONS as readonly string[]).includes(payload.action);
+
 export type Payload =
+  | WaitlistPayload
   | GamePayload
   | PenaltyPayload
   | MarkPayload
@@ -1248,6 +1281,8 @@ export function gamedayWiring(deps: {
   saveConflict(record: Op): Promise<void>;
   /** A result the person is told about with no review: an alert already dealt with. */
   notice?(message: string): void;
+  /** A move in that the server held back because the seat is full. */
+  ask?(gameId: string, ask: WaitlistAsk): void;
   /** Reads the game again from the server and puts it in the cache. */
   refresh?(gameId: string): Promise<unknown>;
   now(): number;
@@ -1265,6 +1300,22 @@ export function gamedayWiring(deps: {
     async onResult(op: Op, result: unknown) {
       const payload = op.payload as Payload;
       const body = result as OpResult;
+      if (isWaitlistPayload(payload)) {
+        // The waitlist is read apart from the game: a stale move shows what stands and never overwrites it.
+        if ("confirm" in body)
+          deps.ask?.(payload.gameId, {
+            personId: payload.personId,
+            ...(body as { confirm: Omit<WaitlistAsk, "personId"> }).confirm,
+          });
+        else if ("conflict" in body)
+          deps.notice?.(
+            body.conflict.by
+              ? `${body.conflict.by} changed this`
+              : WAITLIST_CHANGED,
+          );
+        else deps.counts.saved += 1;
+        return;
+      }
       if ("conflict" in body) {
         const seen = deps.game(payload.gameId);
         deps.setGame(payload.gameId, (game) =>

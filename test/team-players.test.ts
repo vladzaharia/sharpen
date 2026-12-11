@@ -4,9 +4,11 @@ import { signCookie } from "../src/auth";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
+import { detectAlerts, dispatchAlerts, resolveAlert } from "../src/team/alerts";
 import { disciplineView } from "../src/team/discipline";
 import type { TeamContext } from "../src/team/discord";
 import { DM_ID } from "../src/team/dm";
+import { gamedayHome } from "../src/team/gameday-home";
 import type { Who } from "../src/team/games";
 import {
   isStrongMatch,
@@ -668,6 +670,13 @@ async function teamsOn() {
 const tick = () =>
   runInDurableObject(workshop(), (_, state) =>
     matchTick({ storage: state.storage } as unknown as Core),
+  );
+const dispatch = () =>
+  runInDurableObject(workshop(), (_, state) =>
+    dispatchAlerts(
+      { storage: state.storage } as unknown as Core,
+      Math.floor(Date.now() / 1000),
+    ),
   );
 const notices = () =>
   runInDurableObject(workshop(), (_, state) =>
@@ -1467,9 +1476,192 @@ describe("the direct messages keep quiet hours (review medium 3)", () => {
         target: { subject: "red" },
       } as unknown as TeamContext),
     );
-    const rows = (await due()).filter((r) => r.id.startsWith("access:"));
+    await dispatch();
+    const rows = (await due()).filter((r) => r.id.startsWith("ca:"));
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row.next_attempt).toBe(MORNING);
+  });
+
+  describe("the access-request alert", () => {
+    const ask = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        meAskAccess({
+          core: { storage: state.storage },
+          actor: { id: USER_B, name: "Theo" },
+          target: { subject: "red" },
+        } as unknown as TeamContext),
+      );
+    const open = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql
+          .exec<{ id: string; resolved_at: number | null }>(
+            "SELECT id, resolved_at FROM ca_alerts WHERE kind = 'access-request'",
+          )
+          .toArray(),
+      );
+    const seed = async () => {
+      await liveServer();
+      await teamsOn();
+      await runInDurableObject(workshop(), (_, state) => {
+        linkRow(state.storage.sql, "pb", "900011");
+        state.storage.sql.exec(
+          "UPDATE profiles SET roles = ? WHERE person_id = 'pd'",
+          JSON.stringify([RED_ROLE, CAPTAIN_ROLE]),
+        );
+      });
+    };
+
+    it("is raised once on the ask, not again by a second ask or a redelivery, and a Captain sees it, a player does not", async () => {
+      await seed();
+      await ask();
+      await ask();
+      const rows = await open();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.resolved_at).toBeNull();
+      const views = await runInDurableObject(workshop(), (_, state) => {
+        const sql = state.storage.sql;
+        const captain = gamedayHome(
+          sql,
+          { rank: () => "captain", manager: false },
+          "red",
+          Math.floor(Date.now() / 1000),
+          "America/Los_Angeles",
+        );
+        let player = "";
+        try {
+          gamedayHome(
+            sql,
+            { rank: () => null, manager: false },
+            "red",
+            Math.floor(Date.now() / 1000),
+            "America/Los_Angeles",
+          );
+        } catch (error) {
+          player = String(error);
+        }
+        return { captain: captain.attention.map((a) => a.kind), player };
+      });
+      expect(views.captain).toEqual(["access-request"]);
+      expect(views.player).not.toBe("");
+    });
+
+    it("reaches each Captain once, by the alert alone, and a second ask within 7 days adds nothing", async () => {
+      await seed();
+      await ask();
+      await dispatch();
+      await ask();
+      await dispatch();
+      const toCaptain = (await notices()).filter((n) => n.user_id === CAPTAIN);
+      expect(toCaptain).toHaveLength(1);
+      expect(toCaptain[0]?.id).toMatch(/^ca:access-request/);
+      expect(text(toCaptain[0]?.message)).toContain("Open in Discord");
+      expect(text(toCaptain[0]?.message)).toContain(
+        `discord.com/users/${USER_B}`,
+      );
+      expect(text(toCaptain[0]?.message)).not.toContain("/dashboard");
+      expect(
+        (await notices()).filter((n) => n.id.startsWith("access:")),
+      ).toHaveLength(0);
+    });
+
+    const setRoles = (roles: string[]) =>
+      runInDurableObject(workshop(), (_, state) => {
+        state.storage.sql.exec(
+          "UPDATE profiles SET roles = ? WHERE person_id = 'pb'",
+          JSON.stringify(roles),
+        );
+        detectAlerts(
+          { storage: state.storage } as Core,
+          Math.floor(Date.now() / 1000),
+        );
+      });
+    const fromCaptain = async () =>
+      (await notices()).filter((n) => n.user_id === CAPTAIN);
+
+    it("ends as its cause going away, and a fresh ask after 7 days reopens it with one new message", async () => {
+      await seed();
+      await ask();
+      await dispatch();
+      const [first] = await open();
+      expect(first?.resolved_at).toBeNull();
+      expect(await fromCaptain()).toHaveLength(1);
+      // Delivered: the row is gone.
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql.exec(
+          "DELETE FROM notices WHERE user_id = ?",
+          CAPTAIN,
+        ),
+      );
+      await setRoles([RED_ROLE]);
+      const [ended] = await open();
+      expect(ended?.resolved_at).not.toBeNull();
+      const detail = await runInDurableObject(workshop(), (_, state) =>
+        JSON.parse(
+          state.storage.sql
+            .exec<{ detail: string }>(
+              "SELECT detail FROM ca_alerts WHERE kind = 'access-request'",
+            )
+            .one().detail,
+        ),
+      );
+      expect(detail.ended).toBeUndefined();
+      expect(detail.done).toBeUndefined();
+      await setRoles([]);
+      vi.setSystemTime(Date.now() + 8 * 86_400_000);
+      await ask();
+      const rows = await open();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.id).toBe(first?.id);
+      expect(rows[0]?.resolved_at).toBeNull();
+      await dispatch();
+      await dispatch();
+      expect((await fromCaptain()).map((n) => n.user_id)).toEqual([CAPTAIN]);
+      await dispatch();
+      expect(await fromCaptain()).toHaveLength(1);
+      expect(
+        (await fromCaptain()).filter((n) => n.id.includes(first?.id ?? "")),
+      ).toHaveLength((await fromCaptain()).length);
+    });
+
+    it("is not reopened by another ask once a person ended it", async () => {
+      await seed();
+      await ask();
+      await runInDurableObject(workshop(), (_, state) => {
+        const id = state.storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM ca_alerts WHERE kind = 'access-request'",
+          )
+          .one().id;
+        resolveAlert(
+          { storage: state.storage } as Core,
+          id,
+          Math.floor(Date.now() / 1000),
+          undefined,
+          "person",
+        );
+      });
+      vi.setSystemTime(Date.now() + 8 * 86_400_000);
+      await ask();
+      const rows = await open();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.resolved_at).not.toBeNull();
+    });
+
+    it("ends when the member gains access to the team", async () => {
+      await seed();
+      await ask();
+      await runInDurableObject(workshop(), (_, state) => {
+        state.storage.sql.exec(
+          "UPDATE profiles SET roles = ? WHERE person_id = 'pb'",
+          JSON.stringify([RED_ROLE]),
+        );
+        detectAlerts(
+          { storage: state.storage } as Core,
+          Math.floor(Date.now() / 1000),
+        );
+      });
+      expect((await open())[0]?.resolved_at).not.toBeNull();
+    });
   });
 
   it("sends at once in the day", async () => {

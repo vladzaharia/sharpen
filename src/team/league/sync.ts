@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { CHOOSE_GAME } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { recountGame, recountOnce } from "../discipline";
@@ -16,6 +17,7 @@ import {
   takeLeaguePenalties,
   takeStoredPenalties,
 } from "../penalties";
+import { ANSWER_SECONDS, AT, BY, type Field, seen } from "../rink/provenance";
 import { gameSettings } from "../settings";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
 import { planDivisions } from "./division";
@@ -38,7 +40,8 @@ import type {
   SyncBatch,
   SyncJob,
 } from "./provider";
-import { takeDressed, takeLeagueSheet } from "./sheet";
+import { planRulesFile } from "./rules-file";
+import { rekeySheet, takeDressed, takeLeagueSheet } from "./sheet";
 import { leagueSource } from "./source";
 import { normalizeName, sha256Hex } from "./util";
 
@@ -274,11 +277,13 @@ function change(
   before: unknown,
   after: unknown,
   actor: string | null = null,
+  source: "league" | "rink" = "league",
 ) {
   sql.exec(
-    "INSERT INTO game_changes (game_id, at, source, field, before, after, actor_id) VALUES (?, ?, 'league', ?, ?, ?, ?)",
+    "INSERT INTO game_changes (game_id, at, source, field, before, after, actor_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
     gameId,
     now,
+    source,
     field,
     before === null || before === undefined ? null : String(before),
     after === null || after === undefined ? null : String(after),
@@ -296,6 +301,8 @@ export type Held = {
   teamId?: string;
   playerRef?: string;
   extra?: Record<string, unknown>;
+  /** What `Keep mine` is remembered against, where the shown `league` text is not enough to tell values apart. */
+  key?: unknown;
 };
 
 export const openRow = (
@@ -362,14 +369,38 @@ export function review(
       field,
     )
     .toArray()[0];
+  const key = held.key ?? league;
   if (
     last?.decision === "keep" &&
-    same((JSON.parse(last.detail) as Detail).kept, league)
+    same(String((JSON.parse(last.detail) as Detail).kept), String(key))
   ) {
     if (open) closeRow(run, open);
     return "kept";
   }
-  const detail = JSON.stringify({ ...held.extra, league, yours });
+  // A person typed over this source's value as it is now: it asks again only when the source changes.
+  const source = held.extra?.source;
+  if (
+    held.gameId &&
+    (source === "league" || source === "rink") &&
+    run.sql
+      .exec(
+        "SELECT 1 FROM game_field_values WHERE game_id = ? AND field = ? AND source = ? AND kept = ?",
+        held.gameId,
+        field,
+        source,
+        String(key),
+      )
+      .toArray().length
+  ) {
+    if (open) closeRow(run, open);
+    return "kept";
+  }
+  const detail = JSON.stringify({
+    ...held.extra,
+    ...(held.key === undefined ? {} : { key: held.key }),
+    league,
+    yours,
+  });
   if (open) {
     if (open.detail !== detail) {
       run.sql.exec(
@@ -774,6 +805,39 @@ function applyToRow(
   const set: Record<string, string | number | null> = {};
   const changes: [string, unknown, unknown][] = [];
   const held = new Set(edited);
+  // What the league says of time and rink. The later of the two sources' stored times decides, a tie goes to the league.
+  const leagueSaw = {
+    time: seen(
+      run.sql,
+      row.id,
+      "time",
+      "league",
+      String(league.starts_at),
+      run.now,
+      null,
+    ),
+    rink:
+      league.rink === ""
+        ? null
+        : seen(run.sql, row.id, "rink", "league", league.rink, run.now, null),
+  };
+  const rinkSeen = (field: "time" | "rink") =>
+    run.sql
+      .exec<{ seen_at: number }>(
+        "SELECT seen_at FROM game_field_values WHERE game_id = ? AND field = ? AND source = 'rink'",
+        row.id,
+        field,
+      )
+      .toArray()[0]?.seen_at;
+  const leagueMoved = (field: "time" | "rink") => {
+    const saw = leagueSaw[field];
+    const rinkAt = rinkSeen(field);
+    return (
+      row[BY[field]] !== "rink" ||
+      rinkAt === undefined ||
+      (saw !== null && saw.seenAt >= rinkAt)
+    );
+  };
   for (const field of HELD_FIELDS) {
     if (field === "rink" && league.rink === "") continue;
     if (!held.has(field)) continue;
@@ -792,6 +856,15 @@ function applyToRow(
         field,
         gameId: row.id,
         teamId: row.team_id,
+        ...(field === "time" || field === "rink"
+          ? {
+              extra: {
+                source: "league",
+                seenAt: leagueSaw[field]?.seenAt,
+              },
+              key: field === "time" ? String(league.starts_at) : league.rink,
+            }
+          : {}),
       },
       heldValue(run, league, field),
       heldValue(run, row, field),
@@ -800,6 +873,7 @@ function applyToRow(
   }
   if (
     !held.has("time") &&
+    leagueMoved("time") &&
     heldValue(run, league, "time") !== heldValue(run, row, "time")
   ) {
     // Moved: the same game, so answers and the lineup stay attached (5.6 step 3).
@@ -810,10 +884,19 @@ function applyToRow(
     set.time_issue = league.time_issue;
     set.previous_starts_at = row.starts_at;
     set.moved_at = run.now;
+    set.time_by = "league";
+    set.time_at = run.now;
     changes.push(["time", row.starts_at, league.starts_at]);
   }
-  if (!held.has("rink") && league.rink !== "" && league.rink !== row.rink) {
+  if (
+    !held.has("rink") &&
+    league.rink !== "" &&
+    league.rink !== row.rink &&
+    leagueMoved("rink")
+  ) {
     set.rink = league.rink;
+    set.rink_by = "league";
+    set.rink_at = run.now;
     changes.push(["rink", row.rink, league.rink]);
   }
   if (!held.has("opponent")) {
@@ -883,6 +966,12 @@ function applyToRow(
   }
   const nextEdited = JSON.stringify(edited.filter((field) => held.has(field)));
   if (nextEdited !== row.edited) set.edited = nextEdited;
+  // A field that left `edited` agreed with the league: it is the league's again.
+  for (const field of ["time", "rink"] as const)
+    if (edited.includes(field) && !held.has(field)) {
+      set[BY[field]] = "league";
+      set[AT[field]] = run.now;
+    }
   if (row.league_hash !== hash) set.league_hash = hash;
   const visible = changes.length > 0 || "result_source" in set;
   if (!Object.keys(set).length) return;
@@ -918,6 +1007,7 @@ const leagueColumns = (
   local_time: league.local_time,
   starts_at: league.starts_at,
   time_issue: league.time_issue,
+  time_by: "league",
   rink: league.rink,
   opponent: league.opponent,
   opponent_ref: league.opponent_ref,
@@ -967,6 +1057,7 @@ function addLeagueGame(
     const set: Record<string, string | number | null> = {
       ...columns,
       rink: league.rink || only.rink,
+      rink_by: league.rink ? "league" : only.rink_by,
       ends_at: league.starts_at + (only.ends_at - only.starts_at),
       revision: only.revision + 1,
       updated_at: run.now,
@@ -982,6 +1073,19 @@ function addLeagueGame(
       only.id,
     );
     change(run.sql, only.id, run.now, "adopted", null, record.gameRef);
+    if (rekeySheet(run.sql, only.id, only.id, run.now))
+      recountGame(run.sql, only.id, run.now);
+    seen(
+      run.sql,
+      only.id,
+      "time",
+      "league",
+      String(league.starts_at),
+      run.now,
+      null,
+    );
+    if (league.rink)
+      seen(run.sql, only.id, "rink", "league", league.rink, run.now, null);
     onChanged(run.sql, only.id, only, run.now);
     run.result.adopted.push(only.id);
     return;
@@ -1005,6 +1109,9 @@ function addLeagueGame(
     ...keys.map((key) => row[key] ?? null),
   );
   run.result.inserted.push(id);
+  seen(run.sql, id, "time", "league", String(league.starts_at), run.now, null);
+  if (league.rink)
+    seen(run.sql, id, "rink", "league", league.rink, run.now, null);
   // A game that arrives already played counts for a suspension (18.6).
   if (league.status !== "scheduled") recountGame(run.sql, id, run.now);
   if (candidates.length)
@@ -1047,8 +1154,8 @@ function addUploadedGame(
   const minutes = gameSettings(run.sql, teamId).game_minutes ?? DEFAULT_MINUTES;
   run.sql.exec(
     `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, time_issue, rink, opponent,
-       opponent_team_id, home, kind, source, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
+       opponent_team_id, home, kind, source, time_by, rink_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 'person', 'person', ?, ?)`,
     id,
     teamId,
     values.starts_at,
@@ -1332,6 +1439,7 @@ export function applyBatch(
       if (season) seasonSpan(run, season);
       if (job.kind === "season-probe") probeSpan(run, batch);
       finish(run, job, batch, season);
+      settleDueReviews(sql, now);
       return result;
     }),
   );
@@ -1350,8 +1458,13 @@ function gameOf(sql: Sql, id: string | null): GameRow {
 function allowDecision(who: Who, row: ReviewRow, teamId: string | null) {
   if (who.access.manager) return;
   const rank = teamId ? who.rank(teamId) : null;
+  // A difference between a person's time, rink or locker room and what a source says is the team's to answer.
+  const ownGame =
+    row.kind === "edited" &&
+    ["time", "rink", "locker_room"].includes(row.field) &&
+    (JSON.parse(row.detail) as Detail).source !== undefined;
   if (
-    GAME_KINDS.includes(row.kind) &&
+    (ownGame || GAME_KINDS.includes(row.kind)) &&
     (rank === "captain" || rank === "alternate")
   )
     return;
@@ -1411,17 +1524,170 @@ function takeLeagueField(
       previous_starts_at: game.starts_at,
       moved_at: now,
     });
+    set.time_by = "league";
+    set.time_at = now;
     change(sql, game.id, now, "time", game.starts_at, at.at, actor);
   } else if (field === "status") {
     set.status = value;
     change(sql, game.id, now, "status", game.status, value, actor);
   } else if (field === "rink" || field === "opponent") {
     set[field] = value;
+    if (field === "rink") {
+      set.rink_by = "league";
+      set.rink_at = now;
+    }
     if (field === "opponent") set.opponent_team_id = null;
     change(sql, game.id, now, field, game[field], value, actor);
   }
   updateGame(sql, game, now, set);
   onChanged(sql, game.id, game, now);
+}
+
+/**
+ * The rink's values apply: each field leaves `edited`, becomes the rink's, and later rink changes apply on their own.
+ * The one writer of a game's time, rink and locker room from the rink, used by an answer and by the rink apply. Several
+ * fields of one game are one change: one write and one `onChanged`.
+ */
+export function takeRinkFields(
+  sql: Sql,
+  game: GameRow,
+  values: Partial<Record<Field, string | number>>,
+  now: number,
+  actor: string,
+) {
+  const fields = (Object.keys(values) as Field[]).filter(
+    (field) => values[field] !== undefined,
+  );
+  const set: Record<string, string | number | null> = {
+    edited: JSON.stringify(
+      (JSON.parse(game.edited) as string[]).filter(
+        (name) => !fields.includes(name as Field),
+      ),
+    ),
+  };
+  for (const field of fields) {
+    set[BY[field]] = "rink";
+    set[AT[field]] = now;
+    const value = values[field] as string | number;
+    if (field === "time") {
+      const at = Number(value);
+      if (!Number.isFinite(at) || at <= now)
+        throw new InputError("That time has passed.");
+      const local = Temporal.Instant.fromEpochMilliseconds(
+        at * 1000,
+      ).toZonedDateTimeISO(game.time_zone);
+      Object.assign(set, {
+        starts_at: at,
+        ends_at: at + (game.ends_at - game.starts_at),
+        local_date: local.toPlainDate().toString(),
+        local_time: local.toPlainTime().toString({ smallestUnit: "minute" }),
+        time_issue: null,
+        previous_starts_at: game.starts_at,
+        moved_at: now,
+      });
+      change(sql, game.id, now, "time", game.starts_at, at, actor, "rink");
+    } else if (field === "rink") {
+      set.rink = String(value);
+      change(sql, game.id, now, "rink", game.rink, value, actor, "rink");
+    } else {
+      set.locker_room = String(value);
+      change(
+        sql,
+        game.id,
+        now,
+        "lockerRoom",
+        game.locker_room,
+        value,
+        actor,
+        "rink",
+      );
+    }
+  }
+  if (!fields.length) return;
+  updateGame(sql, game, now, set);
+  onChanged(sql, game.id, game, now);
+}
+
+export const takeRinkField = (
+  sql: Sql,
+  game: GameRow,
+  field: Field,
+  value: string | number,
+  now: number,
+  actor: string,
+) => takeRinkFields(sql, game, { [field]: value }, now, actor);
+
+const SHARPEN: Who = {
+  access: { manager: true },
+  rank: () => null,
+  actorId: "Sharpen",
+};
+
+/**
+ * The moment a question about a game's time, rink or locker room answers itself: three hours before the earlier of the
+ * time shown and the time the source gives, so nobody learns of a move after the fact. A difference first seen inside
+ * that window is due at once.
+ */
+export const answerAt = (
+  startsAt: number,
+  field: string,
+  key: unknown,
+): number =>
+  Math.min(startsAt, field === "time" ? Number(key) || startsAt : startsAt) -
+  ANSWER_SECONDS;
+
+/**
+ * Answers on its own every open question about a game's time, rink or locker room that has come due: the value it
+ * shows applies. The league's question goes before the rink's, and once one value is taken the other is not.
+ * Only for a team with a rink link; a team stops it by removing the link. A time that has already passed is left open,
+ * never closed silently.
+ */
+export function settleDueReviews(sql: Sql, now: number): number {
+  const rows = sql
+    .exec<ReviewRow & { starts_at: number }>(
+      `SELECT r.*, g.starts_at FROM league_review r JOIN games g ON g.id = r.game_id
+       WHERE r.kind = 'edited' AND r.decision IS NULL AND r.field IN ('time','rink','locker_room')
+         AND json_extract(r.detail, '$.source') IS NOT NULL AND g.archived_at IS NULL
+         AND g.status IN ('scheduled','postponed') AND g.starts_at > ?1
+         AND EXISTS (SELECT 1 FROM team_rink_teams t WHERE t.team_id = g.team_id)
+       ORDER BY r.game_id, r.field, json_extract(r.detail, '$.source') = 'rink', r.created_at, r.id`,
+      now,
+    )
+    .toArray();
+  let answered = 0;
+  const taken = new Set<string>();
+  for (const row of rows) {
+    const detail = JSON.parse(row.detail) as Detail;
+    if (answerAt(row.starts_at, row.field, detail.key) > now) continue;
+    if (row.field === "time" && Number(detail.key) <= now) continue;
+    const slot = `${row.game_id}:${row.field}`;
+    if (taken.has(slot)) continue;
+    try {
+      decideReview(
+        sql,
+        SHARPEN,
+        now,
+        row.id,
+        "apply",
+        undefined,
+        undefined,
+        detail.seenAt as number | undefined,
+      );
+      taken.add(slot);
+      answered++;
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      // A value that can no longer be applied is closed, not retried every hour.
+      sql.exec(
+        "UPDATE league_review SET decision = 'closed', decided_by = ?, decided_at = ?, updated_at = ? WHERE id = ? AND decision IS NULL",
+        SHARPEN.actorId,
+        now,
+        now,
+        row.id,
+      );
+    }
+  }
+  return answered;
 }
 
 /** Every table that follows a game follows it through a handler its owner registered (`onGameMerged`); they run in the caller's transaction. */
@@ -1440,9 +1706,11 @@ const reviewSubject = (subject: string, from: string, to: string) =>
     ? to
     : subject === `game:${from}`
       ? `game:${to}`
-      : subject.startsWith(`${from}:`)
-        ? `${to}:${subject.slice(from.length + 1)}`
-        : subject;
+      : subject.startsWith(`game:${from}:`)
+        ? `game:${to}:${subject.slice(from.length + 6)}`
+        : subject.startsWith(`${from}:`)
+          ? `${to}:${subject.slice(from.length + 1)}`
+          : subject;
 
 // A change held for the absorbed game is about the survivor now, decided or not. Where the survivor already holds the same open change, it stays and the absorbed one goes, so it is open once.
 onGameMerged(
@@ -1524,6 +1792,8 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
   ] as const)
     set[key] = leagueGame[key];
   set.rink = leagueGame.rink || manual.rink;
+  set.time_by = "league";
+  set.rink_by = leagueGame.rink ? "league" : manual.rink_by;
   set.edited = "[]";
   set.missing_syncs = 0;
   set.ends_at = leagueGame.starts_at + (manual.ends_at - manual.starts_at);
@@ -1550,6 +1820,8 @@ export function decideReview(
   decision: "apply" | "keep",
   target?: string,
   core?: Core,
+  /** The `seenAt` of the question the person answered: an answer to one that has since changed does nothing. */
+  seenAt?: number,
 ): ReviewRow {
   const row = sql
     .exec<ReviewRow>("SELECT * FROM league_review WHERE id = ?", id)
@@ -1561,8 +1833,23 @@ export function decideReview(
   allowDecision(who, row, row.team_id);
   if (row.decision) throw new InputError("Already decided.");
   const detail = JSON.parse(row.detail) as Detail;
+  // An answer says what it saw: a question about a source's value is rewritten when that value changes.
+  if (
+    (detail.source !== undefined || seenAt !== undefined) &&
+    detail.seenAt !== seenAt
+  )
+    throw new InputError("That changed. Look again.");
   if (decision === "apply") {
-    if (row.kind === "edited") {
+    if (row.kind === "edited" && detail.source === "rink") {
+      takeRinkField(
+        sql,
+        gameOf(sql, row.game_id),
+        row.field as Field,
+        detail.value as string | number,
+        now,
+        who.actorId,
+      );
+    } else if (row.kind === "edited") {
       takeLeagueField(
         sql,
         gameOf(sql, row.game_id),
@@ -1609,7 +1896,7 @@ export function decideReview(
       const candidates = detail.yours as string[];
       const pick = target ?? (candidates.length === 1 ? candidates[0] : "");
       if (!pick || !candidates.includes(pick))
-        throw new InputError("Choose a game.", "target");
+        throw new InputError(CHOOSE_GAME, "target");
       const leagueGame = gameOf(sql, row.game_id);
       const manual = gameOf(sql, pick);
       // The picked game may have changed since the row was raised.
@@ -1660,9 +1947,25 @@ export function decideReview(
       takeDressed(sql, row.game_id, row.team_id, target, now);
     } else throw new InputError("That change can't be decided here.");
   }
+  // One value was taken for the field, so the other source's question about it is over.
+  if (
+    decision === "apply" &&
+    row.kind === "edited" &&
+    detail.source !== undefined &&
+    row.game_id
+  )
+    sql.exec(
+      "UPDATE league_review SET decision = 'closed', decided_by = ?, decided_at = ?, updated_at = ? WHERE kind = 'edited' AND game_id = ? AND field = ? AND id <> ? AND decision IS NULL AND json_extract(detail, '$.source') IS NOT NULL",
+      who.actorId,
+      now,
+      now,
+      row.game_id,
+      row.field,
+      row.id,
+    );
   const kept =
     decision === "keep"
-      ? JSON.stringify({ ...detail, kept: detail.league })
+      ? JSON.stringify({ ...detail, kept: detail.key ?? detail.league })
       : row.detail;
   sql.exec(
     "UPDATE league_review SET decision = ?, decided_by = ?, decided_at = ?, updated_at = ?, detail = ? WHERE id = ?",
@@ -1705,6 +2008,8 @@ export type JobPayload = {
   /** suspensions: the page of the list, from 1, and the newest Date stored when the run began. */
   pageNumber?: number;
   newest?: string;
+  /** rules-file: the file the league's current rules were read from. */
+  url?: string;
   /** division-stats: the league's label for the division, the week (the Monday's date) and whether the job is a later page of the read. */
   divisionRef?: string;
   week?: string;
@@ -1775,6 +2080,7 @@ export function planJobs(
     planSheets(planning, link, source, backfill);
   }
   planSuspensions(core, planning);
+  planRulesFile(core, planning);
   planDivisions(core, planning);
   const { wanted } = planning;
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.

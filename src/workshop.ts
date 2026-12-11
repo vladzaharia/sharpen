@@ -185,6 +185,7 @@ import {
   COMPONENTS_V2,
   escapeMarkdown,
   forServer,
+  playerSharpeningLink,
   webUrl,
   withWebOrigin,
 } from "./discord-layout";
@@ -377,7 +378,12 @@ import { leagueSourceView } from "./team/league/source-view";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import { setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
-import { applyMergeAction, isMergeAction } from "./team/merge";
+import {
+  applyMergeAction,
+  isMergeAction,
+  joinCandidates,
+  joinPreview,
+} from "./team/merge";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
 import {
@@ -439,6 +445,7 @@ import {
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
+import { gamedayRules } from "./team/rules/gameday";
 import { seedRules } from "./team/rules/store";
 import { SEASON_ACTIONS, seasonAction, seasonView } from "./team/season";
 import {
@@ -1378,6 +1385,7 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.sql,
         computeAccess(actor, this.settings(), this.sharpeningOn()),
         query,
+        this.ctx.storage.kv,
       );
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };
@@ -2205,6 +2213,12 @@ export class Workshop extends DurableObject<Env> {
       gamedayPlayers(this.ctx.storage.sql, caller, team, this.settings()),
     );
   }
+  /** `/api/gameday/rules`: the published rules, for a team the caller may open. */
+  async gamedayRules(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller) =>
+      gamedayRules(this.ctx.storage.sql, caller, team),
+    );
+  }
   /** `/api/gameday/discipline`: one team's open suspensions and what its Captain may do about them. */
   async gamedayDiscipline(actor: Actor, team: unknown) {
     return this.gamedayRead(actor, (caller, now, zone) =>
@@ -2600,6 +2614,14 @@ export class Workshop extends DurableObject<Env> {
       ).toString(),
     );
   }
+  /** What joining two player records moves, for a manager's confirm; refuses what the join refuses. */
+  async teamJoinPreview(keepId: string, dropId: string) {
+    return joinPreview(this.ctx.storage.sql, keepId, dropId);
+  }
+  /** Every record a manager may join, with only what tells two apart. */
+  async teamJoinPeople() {
+    return joinCandidates(this.ctx.storage.sql);
+  }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
     const off = this.teamOff();
@@ -2824,6 +2846,7 @@ export class Workshop extends DurableObject<Env> {
           decision,
           typeof payload.target === "string" ? payload.target : undefined,
           this.leagueCore(),
+          typeof payload.seenAt === "number" ? payload.seenAt : undefined,
         );
       } else if (action === "sync-now")
         extra = syncNow(
@@ -2835,7 +2858,14 @@ export class Workshop extends DurableObject<Env> {
         );
       else if (isRuleAction(action)) {
         seedRules(this.ctx.storage);
-        extra = applyRuleAction(sql, access, actor.id, payload);
+        extra = applyRuleAction(
+          sql,
+          access,
+          actor.id,
+          payload,
+          Date.now(),
+          this.ctx.storage.kv,
+        );
       } else if (isDisciplineAction(action)) {
         // The dashboard is for managers; appeals stay open to the suspended person's own profile.
         if (DASHBOARD_DISCIPLINE.has(action))
@@ -3973,19 +4003,6 @@ export class Workshop extends DurableObject<Env> {
     module = "sharpening",
   ): void {
     enqueueNotice(this.ctx.storage, { id, userId, message, module });
-  }
-  private noticeLinks(links: [label: string, url: string][]): MessageRows {
-    return [
-      {
-        type: 1,
-        components: links.map(([label, url]) => ({
-          type: 2 as const,
-          style: 5 as const,
-          label,
-          url,
-        })),
-      },
-    ];
   }
   private noticeLink(
     label: string,
@@ -8317,13 +8334,22 @@ export class Workshop extends DurableObject<Env> {
             : "Hollow request dismissed",
           [hollowWords(hollow)],
           outcome === "dismissed"
-            ? this.noticeLinks([
-                [
-                  "Open server",
-                  `https://discord.com/channels/${this.serverId()}`,
-                ],
-                ["Open dashboard", webUrl("/dashboard")],
-              ])
+            ? [
+                {
+                  type: 1,
+                  components: [
+                    {
+                      type: 2 as const,
+                      style: 5 as const,
+                      label: "Open server",
+                      url: `https://discord.com/channels/${this.serverId()}`,
+                    },
+                    ...[playerSharpeningLink(this.serverId())].filter(
+                      (link) => !!link,
+                    ),
+                  ],
+                },
+              ]
             : this.noticeLink(
                 "Open server",
                 `https://discord.com/channels/${this.serverId()}`,

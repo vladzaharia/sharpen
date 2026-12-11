@@ -137,6 +137,21 @@ export function benchCount(sql: Sql, gameId: string) {
   return count;
 }
 
+/** The player's seat when it is at or over its maximum, with how many hold it: a move in then takes it past the maximum and asks first. Discord and Game Day both ask this. */
+export function seatFull(
+  sql: Sql,
+  game: { id: string; team_id: string },
+  personId: string,
+) {
+  const seat = seatOf(sql, personId, game.team_id);
+  const count = benchCount(sql, game.id)[
+    seat === "goalie" ? "goalies" : "skaters"
+  ];
+  return count.max !== null && count.in >= count.max
+    ? { seat, in: count.in, max: count.max }
+    : null;
+}
+
 /** The one list of who is In and playing: the In counts, All Showed and the lineup read it. `benchCount` is wider on purpose: a reconfirming player keeps their seat there, so a seat is never given away. */
 export { seated };
 

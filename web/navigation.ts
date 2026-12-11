@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Globe,
   IdCard,
   LayoutDashboard,
@@ -43,6 +44,11 @@ export const players = {
 } as const;
 export const teams = { to: "/teams", label: "Teams", icon: Shield } as const;
 export const league = { to: "/league", label: "League", icon: Globe } as const;
+export const rules = {
+  to: "/rules",
+  label: "Rules",
+  icon: BookOpen,
+} as const;
 export const hollows = {
   to: "/hollows",
   label: "Hollows",
@@ -69,6 +75,7 @@ export type NavItem =
   | typeof players
   | typeof teams
   | typeof league
+  | typeof rules
   | typeof hollows
   | typeof requests
   | typeof labels
@@ -103,6 +110,7 @@ const MANAGER_PAGES: readonly NavItem[] = [
   people,
   teams,
   league,
+  rules,
 ];
 
 /** Whether the path is one of the manager's pages (or under one), or a person's own profile, which a manager opens to fill in a phone number. */
