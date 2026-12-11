@@ -92,6 +92,8 @@ export function game(id, overrides = {}) {
     post: { failed: false, reason: null, retryable: false },
     leagueChanges: [],
     penalties: { league: false, rows: [], held: null },
+    // The opponent's top published scorers; none when there is nothing to show.
+    watch: [],
     revision: 1,
     ...overrides,
   };
@@ -257,6 +259,7 @@ export async function open(size, setup) {
           })),
           played: server.played ?? [],
           players: 12,
+          subs: 7,
           attention: [],
           timeZone: "America/Los_Angeles",
           csrf: server.csrf,

@@ -3,9 +3,9 @@ import { renderScene, scenes } from "./scenes.mjs";
 
 const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 export const palette = source("palette.css");
-export const rinkStyles = source("rinkside.css");
+const rinkStyles = source("rinkside.css");
 const paperStyles = source("scenes.css");
-export const playback = source("playback.js");
+const playback = source("playback.js");
 const editionStyles = source("editions.css");
 const mark = source("../../assets/brand/four-reverse.svg").replace(
   /<\?xml[^>]*>/,
@@ -33,6 +33,30 @@ const transport = () => `<div class="transport" data-js>
   <button type="button" data-prev>Previous</button><button type="button" data-next>Next</button>
   <button type="button" data-replay>Replay</button></div>`;
 
+// Named regions let the two editions share the live homepage, including its interactive demos.
+export function homepage(source, edition) {
+  const remake = edition === "rinkside";
+  return source
+    .replace(
+      /<!-- motion:(\w+):(art|copy) -->([\s\S]*?)<!-- \/motion -->/g,
+      (_, key, part, original) => {
+        if (!remake) return original;
+        const scene = scenes.find((item) => item.key === key);
+        if (!scene) throw new Error(`Unknown homepage scene: ${key}`);
+        return part === "art"
+          ? renderScene(scene, "rinkside", { anchor: true })
+          : scene.rinkside.copy;
+      },
+    )
+    .replace(
+      /\/\* motion:styles \*\/([\s\S]*?)\/\* \/motion \*\//,
+      (_, original) => (remake ? rinkStyles : original),
+    )
+    .replace("<!-- motion:playback -->", () =>
+      remake ? `<script>${playback}</script>` : "",
+    );
+}
+
 function page(title, bodyClass, content) {
   const review = bodyClass === "review";
   return `<!DOCTYPE html>
@@ -46,7 +70,7 @@ function page(title, bodyClass, content) {
 <style>${palette}\n${editionStyles}\n${paperStyles}\n${review ? rinkStyles : ""}</style></head>
 <body class="${bodyClass}"><a class="skip" href="#main">Skip to content</a>
 <header class="mastbar"><div class="shell"><a class="brandmark" href="/" aria-label="Sharpen homepage"><span aria-hidden="true">${mark}</span>Sharpen</a>
-<nav aria-label="Main navigation">${review ? '<a href="/">Homepage</a>' : '<a href="/signin">Sign in</a><a class="primary" href="{{install}}">Add to Discord</a>'}</nav></div></header>
+<nav aria-label="Main navigation">${review ? '<a href="/motion/current">Current homepage</a>' : '<a href="/signin">Sign in</a><a class="primary" href="{{install}}">Add to Discord</a>'}</nav></div></header>
 <main class="shell" id="main">${content}</main>
 <footer class="edition-foot"><div class="shell"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></div></footer>
 <script>${playback}</script></body></html>`;

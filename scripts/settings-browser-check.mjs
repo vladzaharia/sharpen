@@ -34,6 +34,7 @@ const fixture = JSON.parse(
     "utf8",
   ),
 );
+const withoutId = ({ requestId, ...rest }) => rest;
 const guild = "100000000000000002";
 const server = { id: guild, name: "North Shore" };
 const GONE = "100000000000000999";
@@ -217,6 +218,27 @@ try {
               json: { error: "Teams are off." },
             }),
       );
+      const league = {
+        sources: [{ id: "khl", name: "Kraken Hockey League" }],
+        teams: [
+          { id: "t1", name: "Rink Rats", source: "khl", linked: "Rink Rats A" },
+          { id: "t2", name: "Blue Liners", source: "none", linked: null },
+        ],
+        scoped: true,
+        csrf: "fixture-csrf",
+      };
+      await page.route(`${origin}/api/team/league-source**`, (route) => {
+        if (route.request().method() !== "POST")
+          return route.fulfill({ json: league });
+        const payload = route.request().postDataJSON();
+        writes.push({ league: payload });
+        const team = league.teams.find((item) => item.id === payload.teamId);
+        team.source = payload.source;
+        if (payload.source === "none") team.linked = null;
+        else if (payload.url) team.linked = "Linked team";
+        league.scoped = league.teams.some((item) => item.source !== "none");
+        return route.fulfill({ json: { saved: true } });
+      });
       const access = {
         tier,
         administrator: admin,
@@ -467,6 +489,73 @@ try {
       await pick(teams, "League", "Schedule only");
       saved = await written(() => save.click());
       assert.deepEqual(saved.values, { fetchScope: "schedule" });
+      // Each team's league source is chosen in a dialog; stopping asks first.
+      const leagues = page.locator("section.panel", {
+        has: page.getByRole("heading", { name: "Leagues", exact: true }),
+      });
+      await leagues.waitFor();
+      await shot("league-list");
+      await layout("league-list");
+      await leagues
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: /^(Blue Liners|Rink Rats)$/,
+      });
+      await dialog.getByRole("heading", { name: "Blue Liners" }).waitFor();
+      assert.equal(await dialog.getByLabel("Team link").count(), 0);
+      await pick(dialog, "League", "Kraken Hockey League");
+      await dialog.getByLabel("Team link").waitFor();
+      await shot("league-choose");
+      await dialog
+        .getByLabel("Team link")
+        .fill("https://example.com/league/team/9");
+      await written(() => dialog.getByRole("button", { name: "Save" }).click());
+      assert.deepEqual(withoutId(writes.at(-1).league), {
+        teamId: "t2",
+        source: "khl",
+        url: "https://example.com/league/team/9",
+      });
+      await dialog.waitFor({ state: "hidden" });
+      await leagues
+        .getByRole("button", { name: "League for Rink Rats" })
+        .click();
+      await pick(dialog, "League", "None");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      const stop = page.getByRole("dialog", { name: /^Stop syncing/ });
+      await stop
+        .getByRole("heading", { name: "Stop syncing Rink Rats?" })
+        .waitFor();
+      await shot("league-stop");
+      await written(() =>
+        stop.getByRole("button", { name: "Stop syncing" }).click(),
+      );
+      assert.deepEqual(withoutId(writes.at(-1).league), {
+        teamId: "t1",
+        source: "none",
+      });
+      await leagues
+        .getByRole("button", { name: "League for Rink Rats" })
+        .waitFor();
+      // With one team still on a league the Fetch choice stays; with none it goes.
+      assert.equal(
+        await teams.getByRole("combobox", { name: "League" }).count(),
+        1,
+      );
+      await leagues
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      await pick(dialog, "League", "None");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await written(() =>
+        stop.getByRole("button", { name: "Stop syncing" }).click(),
+      );
+      await page.reload();
+      await leagues.waitFor();
+      assert.equal(
+        await teams.getByRole("combobox", { name: "League" }).count(),
+        0,
+      );
       // The maximums and the duties that are on show and save with the page.
       assert.equal(await teams.getByLabel("Skater maximum").inputValue(), "12");
       assert.equal(await teams.getByLabel("Goalie maximum").inputValue(), "2");

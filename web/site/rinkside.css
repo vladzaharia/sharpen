@@ -5,6 +5,21 @@
   min-width: 0;
   margin: 0;
 }
+.hero .rinkside-art {
+  max-width: none;
+}
+.stage .sheet {
+  background: var(--bench);
+}
+.stage .glint {
+  background: var(--glass);
+}
+#rink-end [stroke] {
+  stroke: var(--glass-strong);
+}
+#rink-end path[fill] {
+  fill: var(--glass);
+}
 .rinkside-art .art-frame {
   position: relative;
   width: 100%;
@@ -243,20 +258,12 @@
 .s-fo-v-arm-b {
   transform: rotate(6.75deg) scaleX(0.98);
 }
-.s-net-go {
-  transform: translateX(420px);
-}
-.s-net-lean {
-  transform-origin: 240px 296px;
-}
-.s-net-push {
-  transform-origin: 220px 212px;
+.s-net-pk {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 .s-net-swing {
   transform-origin: 240px 10px;
-}
-.s-net-trail {
-  stroke-dasharray: 300;
 }
 .flap-field {
   --flip: 0.55s;
@@ -272,7 +279,7 @@
   transform-origin: 50% 50%;
 }
 .s-sharpener-ring {
-  transform-origin: 94px 260px;
+  transform-origin: 94px 259.4px;
 }
 .s-sharpener-edge {
   stroke-dasharray: 232;
@@ -420,20 +427,12 @@
         animation: receive-pass 0.72s ease-in-out 1.44s both;
       }
 
-      .s-net-go {
-        animation: leave-crease 1.83s 0.22s both;
+      .s-net-pk {
+        animation: warmup-shot 0.52s cubic-bezier(0.2, 0.68, 0.35, 1) var(--t)
+          both;
       }
-      .s-net-lean {
-        animation: shift-weight 0.66s ease-in-out 0.26s 2;
-      }
-      .s-net-push {
-        animation: push-stride 0.66s ease-in-out 0.26s 2;
-      }
-      .s-net-scrape {
-        animation: show-ink 0.3s ease 0.69s both;
-      }
-      .s-net-trail {
-        animation: crease-trail 1.24s ease-in 0.78s both;
+      .s-net-in {
+        animation-name: hit-net;
       }
       .s-net-sign {
         animation: alert-drops 0.58s 1.86s both;
@@ -454,6 +453,12 @@
       }
       .s-sharpener-carriage {
         animation: wheel-pass 0.7s 0.46s 4 both;
+      }
+      .s-sharpener-out {
+        animation: forward-sparks 0.7s steps(1, end) 0.46s 4 both;
+      }
+      .s-sharpener-back {
+        animation: return-sparks 0.7s steps(1, end) 0.46s 4 both;
       }
       .s-sharpener-sparks {
         animation: blade-contact 2.8s 0.46s both;
@@ -894,31 +899,23 @@
         transform: translateX(5px) rotate(-2deg);
       }
     }
-    @keyframes leave-crease {
-      0% {
-        transform: none;
-        animation-timing-function: ease-in-out;
-      }
-      17% {
-        transform: translate(-8px, 2px);
-      }
-      43% {
-        transform: translate(39px, -3px);
-        animation-timing-function: ease-in;
-      }
-      68% {
-        transform: translate(125px, 0);
+    @keyframes warmup-shot {
+      from {
+        transform: translate(var(--x), var(--y)) scale(1.5);
       }
       to {
-        transform: translate(420px, -12px);
+        transform: none;
       }
     }
-    @keyframes crease-trail {
+    @keyframes hit-net {
       from {
-        stroke-dashoffset: 300;
+        transform: translate(var(--x), var(--y)) scale(1.5);
+      }
+      78% {
+        transform: translateY(-4px);
       }
       to {
-        stroke-dashoffset: 0;
+        transform: none;
       }
     }
     @keyframes alert-drops {
@@ -1000,6 +997,24 @@
       50% {
         transform: translateX(281px);
         animation-timing-function: ease-in-out;
+      }
+    }
+    @keyframes forward-sparks {
+      0%,
+      100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0;
+      }
+    }
+    @keyframes return-sparks {
+      0%,
+      100% {
+        opacity: 0;
+      }
+      50% {
+        opacity: 1;
       }
     }
     @keyframes blade-contact {

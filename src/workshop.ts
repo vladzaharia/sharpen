@@ -25,6 +25,8 @@ import {
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
+  LEAGUE_CHOOSE,
+  LEAGUE_FETCH_NEEDS_LEAGUE,
   MODULE_OFF,
   NO_RESERVATION,
   OPEN_EQUIPMENT,
@@ -310,7 +312,7 @@ import {
   isDisciplineAction,
   todayIn,
 } from "./team/discipline";
-import { ownDiscipline } from "./team/discipline-own";
+import { ownDiscipline, recordOwnAppeal } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
 import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
@@ -356,7 +358,11 @@ import {
   retryGamePost,
   type Who,
 } from "./team/games";
-import { ACTIVE_FROM, activeWhere } from "./team/league/active";
+import {
+  ACTIVE_FROM,
+  activeWhere,
+  fetchChoiceOpen,
+} from "./team/league/active";
 import type { FeedStatus } from "./team/league/feed";
 import {
   requestReplan,
@@ -367,6 +373,7 @@ import {
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
+import { leagueSourceView } from "./team/league/source-view";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import { setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
@@ -381,6 +388,7 @@ import {
   swapOffer,
 } from "./team/offer-discord";
 import {
+  declineOffer,
   gameDayWithOffer,
   offerDelivered,
   offerGeneration,
@@ -400,6 +408,7 @@ import {
   isPlayerAction,
   type PlayerFilter,
   playersView,
+  seasonLink,
 } from "./team/players";
 import { queueClaimOutcomes } from "./team/players-discord";
 import {
@@ -467,12 +476,18 @@ const SHARPENER_OPERATING = [
   "lowRingPercent",
   "priorityRoleId",
 ] as const;
-/** The settings a rank below manager reads: the viewable fields and the operating ones, every other value at its default. */
+/** The settings a rank below manager reads: the viewable fields and the operating ones, and no other key. */
 export function sharpenerSettings(
   settings: Settings,
   access: Access,
-): Settings {
-  const out = structuredClone(DEFAULT_SETTINGS) as Settings;
+): Pick<
+  Settings,
+  | "timeZone"
+  | "announcementChannelId"
+  | "announcementDaysBefore"
+  | (typeof SHARPENER_OPERATING)[number]
+> {
+  const out = {} as Settings;
   const target = out as unknown as Record<string, unknown>;
   const paths = [
     ...viewableFields(access).map(({ field }) => field.path ?? field.id),
@@ -482,7 +497,10 @@ export function sharpenerSettings(
     const keys = path.split(".");
     const last = keys.pop() as string;
     let node = target;
-    for (const key of keys) node = node[key] as Record<string, unknown>;
+    for (const key of keys) {
+      node[key] ??= {};
+      node = node[key] as Record<string, unknown>;
+    }
     node[last] = valueAt(settings, path);
   }
   return out;
@@ -771,6 +789,7 @@ export class Workshop extends DurableObject<Env> {
     offset = 0,
   ) {
     this.operator(actor);
+    this.sharpeningRefusal();
     const guildId = this.serverIdOrNull() ?? "";
     const inventory = batch
       ? {
@@ -788,6 +807,7 @@ export class Workshop extends DurableObject<Env> {
     return { ...result, batches: this.profiles.batches() };
   }
   async labelDetails(actor: Actor, code: string) {
+    this.sharpeningRefusal();
     const label = this.profiles.label(code);
     if (label.revoked_at) throw new InputError("This QR code was revoked.");
     this.operator(actor);
@@ -1512,13 +1532,30 @@ export class Workshop extends DurableObject<Env> {
             );
           if (!access.manager)
             throw new InputError("Only a manager can change this.");
+          const teamId = String(payload.teamId ?? "");
+          const url = typeof payload.url === "string" ? payload.url.trim() : "";
+          if (url && String(payload.source ?? "") === "none")
+            throw new InputError(LEAGUE_CHOOSE);
+          const now = Math.floor(Date.now() / 1000);
           const changed = setTeamSource(
             this.leagueCore(),
-            String(payload.teamId ?? ""),
+            teamId,
             String(payload.source ?? ""),
             actor.id,
-            Math.floor(Date.now() / 1000),
+            now,
           );
+          // A pasted team link is read by the source just chosen, in the same step; a link already held is left alone.
+          let relinked = false;
+          if (url) {
+            const linked = seasonLink(
+              this.ctx.storage.sql,
+              actor.id,
+              { teamId, url },
+              { skipSame: true },
+            );
+            relinked = !linked.unchanged;
+          }
+          if (changed || relinked) requestReplan(this.leagueCore(), now);
           return { changed };
         },
       );
@@ -1529,6 +1566,14 @@ export class Workshop extends DurableObject<Env> {
       if (error instanceof InputError) return { error: error.message };
       throw error;
     }
+  }
+  /** The league sources a manager may choose from and each team's choice (design section 4); managers only. */
+  async teamLeagueSources(actor: Actor) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.manager) return null;
+    return leagueSourceView(this.leagueCore());
   }
   /** Stops syncing a team with its league (design 3.3): the source `none`. */
   async teamLeagueStop(
@@ -1800,9 +1845,11 @@ export class Workshop extends DurableObject<Env> {
             ? "profile-save"
             : action.action === "reserve"
               ? "player-reserve"
-              : SHARPENING_ACTIONS.includes(action.action)
-                ? "player-sharpening"
-                : "player-action",
+              : action.action === "offer-decline"
+                ? "player-offer"
+                : SHARPENING_ACTIONS.includes(action.action)
+                  ? "player-sharpening"
+                  : "player-action",
         );
         const result =
           action.action === "register"
@@ -1815,7 +1862,9 @@ export class Workshop extends DurableObject<Env> {
                     action.action === "request-hollow" ||
                     action.action === "withdraw-request"
                   ? this.playerSharpening(actor, action)
-                  : runPlayerAction(this.playerEnv(actor), action);
+                  : action.action === "offer-decline"
+                    ? this.playerOfferDecline(actor, action)
+                    : runPlayerAction(this.playerEnv(actor), action);
         return { sent, result };
       });
       if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
@@ -1872,8 +1921,12 @@ export class Workshop extends DurableObject<Env> {
     if (!personId) throw new InputError("Profile not found.");
     this.profiles.ensure(actor);
     return {
+      core: this.leagueCore(),
       storage: this.ctx.storage,
       actorId: actor.id,
+      actorName: actor.name,
+      actorRoles: actor.roles,
+      guildId: this.serverId(),
       personId,
       rank: who.rank,
       onTeam: (teamId, id) => isOnTeam(sql, roles, id, teamId),
@@ -1906,7 +1959,7 @@ export class Workshop extends DurableObject<Env> {
     });
     return { saved: true };
   }
-  /** The appeal sent for the session's own suspension: the same domain write as the dashboard and Discord. */
+  /** The appeal sent for the session's own suspension: the same own-only write Discord's Record appeal button makes. */
   private playerAppeal(
     actor: Actor,
     action: Extract<ReturnType<typeof parsePlayerAction>, { action: "appeal" }>,
@@ -1914,30 +1967,16 @@ export class Workshop extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     seedRules(this.ctx.storage);
     // The Player surface is the person's own record only, whatever else their access allows.
-    const personId = personOf(sql, actor.id);
-    const owner = sql
-      .exec<{ person_id: string }>(
-        "SELECT person_id FROM suspensions WHERE id = ?",
-        action.id,
-      )
-      .toArray()[0]?.person_id;
-    if (owner !== undefined && owner !== personId)
-      throw new InputError(
-        "Only the player, a Captain, an Alternate or a manager can record this.",
-      );
-    applyDisciplineAction(
+    recordOwnAppeal(
       {
         sql,
         who: this.teamGamesWho(actor),
-        personId,
+        personId: personOf(sql, actor.id),
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
       },
-      {
-        action: "susp-appeal",
-        id: action.id,
-        expectedVersion: action.expectedVersion,
-      },
+      action.id,
+      action.expectedVersion,
     );
     return { saved: true };
   }
@@ -1994,6 +2033,19 @@ export class Workshop extends DurableObject<Env> {
         hollow: action.hollow,
       },
     };
+  }
+  /** No thanks on a sharpening offer: Discord's decline for the player's own open offer; the DM is edited by the sweep. */
+  private playerOfferDecline(actor: Actor, action: { sessionId: string }) {
+    if (
+      !declineOffer(
+        this.ctx.storage,
+        action.sessionId,
+        actor.id,
+        Math.floor(Date.now() / 1000),
+      )
+    )
+      throw new InputError("Offer ended");
+    return { declined: { sessionId: action.sessionId } };
   }
   // N-API sharpening: the player's cancel and hollow requests, through the same methods as Discord.
   private playerSharpening(
@@ -3045,6 +3097,7 @@ export class Workshop extends DurableObject<Env> {
 
   async sharpeningSessions(actor: Actor, playerId?: string) {
     this.operator(actor);
+    this.sharpeningRefusal();
     return this.ctx.storage.sql
       .exec<{
         id: string;
@@ -3068,6 +3121,7 @@ export class Workshop extends DurableObject<Env> {
   private rosterOperators = new Map<string, number>();
   async eventRoster(actor: Actor, eventId: string) {
     this.operator(actor);
+    this.sharpeningRefusal();
     const roster = this.roster(eventId);
     if (this.rosterOperators.size >= 500) this.rosterOperators.clear();
     this.rosterOperators.set(actor.id, Date.now());
@@ -3075,6 +3129,8 @@ export class Workshop extends DurableObject<Env> {
   }
   // Null when the caller has to verify again with a full roster request.
   async liveRoster(actorId: string, eventId: string) {
+    // Null sends the poll to the full request, which says why.
+    if (!this.sharpeningOn()) return null;
     const verified = this.rosterOperators.get(actorId);
     if (verified === undefined || Date.now() - verified > LIVE_ROSTER_TRUST_MS)
       return null;
@@ -3395,7 +3451,7 @@ export class Workshop extends DurableObject<Env> {
     if (!off) return undefined;
     if (i.type === 4) return { type: 8, data: { choices: [] } };
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
-    return privateReply(MODULE_OFF[off], [
+    const reply = privateReply(MODULE_OFF[off], [
       {
         type: 1,
         components: [
@@ -3409,6 +3465,17 @@ export class Workshop extends DurableObject<Env> {
         ],
       },
     ]);
+    // A select inside a private picker turns that picker into the refusal, not a second private message.
+    return i.type === 3 && i.data?.values && (i.message?.flags ?? 0) & 64
+      ? {
+          type: 7,
+          data: { ...reply.data, flags: (reply.data.flags ?? 0) & ~64 },
+        }
+      : reply;
+  }
+  /** Refuses a Sharpening read while the module is off. */
+  private sharpeningRefusal() {
+    if (!this.sharpeningOn()) throw new InputError(MODULE_OFF.sharpening);
   }
   /** Refuses a web write whose module is off (settings design 2.5). Call it inside the write's transaction. */
   private writeRefusal(action: unknown) {
@@ -7477,6 +7544,11 @@ export class Workshop extends DurableObject<Env> {
       for (const [id, own] of Object.entries(result.own ?? {}))
         owned.push([id as SectionId, own]);
     }
+    if (
+      settings.team.fetchScope !== before.team.fetchScope &&
+      !fetchChoiceOpen(core)
+    )
+      throw new InputError(LEAGUE_FETCH_NEEDS_LEAGUE, "fetchScope");
     this.saveSettings(settings);
     for (const [id, own] of owned) {
       const store = SECTION_STORES[id];
@@ -7491,17 +7563,30 @@ export class Workshop extends DurableObject<Env> {
       requestReplan(this.leagueCore(), Math.floor(Date.now() / 1000));
     return settings;
   }
+  /** The manager's read: every section. A rank below manager reads `sharpenerDashboard`. */
   async dashboard(actor: Actor, guildId?: string) {
     this.operator(actor);
+    if (!computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
+      throw new InputError(EDITOR_REFUSED.manager);
     await this.syncEquipment(guildId);
-    const view = this.snapshot(actor, await this.assignableRoles(guildId));
+    return this.snapshot(actor, await this.assignableRoles(guildId));
+  }
+  /** What a sharpener who is not a manager reads: the viewable fields, the numbers and role the sessions and rings pages run on, and those pages' rows; no role, team or server data. */
+  async sharpenerDashboard(actor: Actor, guildId?: string) {
+    this.operator(actor);
+    await this.syncEquipment(guildId);
+    const view = this.snapshot(actor, null);
     const access = computeAccess(actor, this.settings(), this.sharpeningOn());
-    if (access.manager) return view;
-    // A sharpener who is not a manager reads what `viewableFields` gives that rank, and the numbers and role the sessions and rings pages run on.
     return {
-      ...view,
       settings: sharpenerSettings(view.settings, access),
-      messageDefaults: null,
+      equipment: { epoch: view.equipment.epoch },
+      enabledModules: view.enabledModules,
+      hollows: view.hollows,
+      sessions: view.sessions,
+      requests: view.requests,
+      ringHistory: view.ringHistory,
+      people: view.people,
+      stats: view.stats,
     };
   }
   /** Ids of the guild's roles a team can be linked to and given: they exist and are not managed; "failed" when Discord cannot say, null when no team has a role. */
@@ -8669,16 +8754,8 @@ export class Workshop extends DurableObject<Env> {
   ) {
     if (!canSwitchModules(computeAccess(actor, settings)))
       throw new InputError("Only a server administrator can change this.");
-    // An open tab from before the registry still sends {state}.
-    const module = payload.module ?? (payload.state ? "team" : undefined);
-    const on =
-      typeof payload.on === "boolean"
-        ? payload.on
-        : payload.state === "on" || payload.state === "setup"
-          ? true
-          : payload.state === "off"
-            ? false
-            : undefined;
+    const module = payload.module;
+    const on = typeof payload.on === "boolean" ? payload.on : undefined;
     if (!isModuleId(module) || on === undefined)
       throw new InputError("Couldn’t change modules. Try again.");
     if (module === "team" && on && teamBroken({ storage: this.ctx.storage }))
@@ -8696,20 +8773,14 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.kv.get("settings") !== undefined,
         now,
       );
-    // The audit table comes with the team module's migrations; a module that could not migrate has none, and may still be turned off.
-    if (
-      this.ctx.storage.sql
-        .exec("SELECT 1 FROM sqlite_master WHERE name = 'team_audit'")
-        .toArray().length
-    )
-      this.ctx.storage.sql.exec(
-        "INSERT INTO team_audit (subject, before, after, actor_id, at) VALUES (?, ?, ?, ?, ?)",
-        `module:${module}`,
-        on ? "off" : "on",
-        on ? "on" : "off",
-        actor.id,
-        Math.floor(now / 1000),
-      );
+    this.ctx.storage.sql.exec(
+      "INSERT INTO module_audit (subject, before, after, actor_id, at) VALUES (?, ?, ?, ?, ?)",
+      `module:${module}`,
+      on ? "off" : "on",
+      on ? "on" : "off",
+      actor.id,
+      Math.floor(now / 1000),
+    );
     // Published team posts stay as they are; nothing unpublished goes out. The planner rebuilds them on turn-on.
     if (module === "team" && !on) {
       this.ctx.storage.sql.exec(

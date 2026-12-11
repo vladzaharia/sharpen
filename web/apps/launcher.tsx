@@ -3,6 +3,7 @@ import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { CircleUser, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import { HOME_BASE } from "../../src/copy";
+import { hostMode, publicUrl } from "../../src/hosts";
 import {
   ApiError,
   type AppList,
@@ -51,7 +52,11 @@ export function Launcher() {
       ? directTarget(apps.data, search.guild)
       : undefined;
   useEffect(() => {
-    if (target) router.history.replace(target);
+    if (!target) return;
+    // Hosts are split: the only app opens on its own host, not as a route of this one.
+    if (!embedded && hostMode(location.hostname) !== "single")
+      location.replace(publicUrl(target, location.origin));
+    else router.history.replace(target);
   }, [router, target]);
   useEffect(() => {
     if (

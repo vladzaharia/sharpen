@@ -15,10 +15,10 @@ import {
   RUNNING_LATE,
   RUNNING_LATE_GAME_DAY,
   sameDayWords,
+  TEST_DM_SENT,
   TIMING_CHOICES,
   WAITLIST,
 } from "../copy";
-import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
@@ -62,8 +62,8 @@ import {
   lineupChangedMessage,
   movedMessage,
   nudgeMessage,
+  queueTestDm,
   spotLine,
-  testDmMessage,
 } from "./dm-messages";
 import {
   DUTIES,
@@ -73,6 +73,7 @@ import {
   cantDoIt as passOnDuty,
 } from "./duties";
 import { dutyVersion, passDuty } from "./duties-discord";
+import { SuspendedError } from "./eligibility";
 import { gameWho } from "./games";
 import { gameSync } from "./league/discord";
 import {
@@ -246,6 +247,24 @@ function dropConfirm(
 const refuse = (title: string, rows: MessageRows = dmRows()) =>
   privateReply(title, rows);
 
+/** An In refused for a suspension: the status as the title, the game it covers, and the way on. */
+const suspendedCard = (error: SuspendedError, startsAt: number, dm: boolean) =>
+  privateMessage(
+    richMessage(
+      `${textEmoji("susp_active")} ${error.message}`,
+      [
+        `${
+          error.issue.of == null
+            ? "Until the league rules"
+            : `Game ${error.issue.game ?? 1} of ${error.issue.of}`
+        } · <t:${startsAt}:f>`,
+      ],
+      refusalRows(dm),
+      [],
+      0x747f8d,
+    ),
+  );
+
 export type Standing = { personId: string; who: Answerer };
 /** The person behind the account and how they rank on teams; null for someone with no profile. */
 export function standing(
@@ -400,6 +419,8 @@ function record(
         ...(context.dm ? { source: "dm" as const } : {}),
       });
     } catch (error) {
+      if (error instanceof SuspendedError)
+        return suspendedCard(error, game.starts_at, context.dm);
       if (!(error instanceof InputError)) throw error;
       return refuse(error.message);
     }
@@ -728,16 +749,10 @@ function testDm(context: TeamContext) {
     if (!personOf(sql, actor.id))
       return refuse("Profile not found", refusalRows(context.dm));
     const guildId = i.guild_id ?? guildOf(context);
-    enqueueNotice(core.storage, {
-      id: `test:${actor.id}`,
-      userId: actor.id,
-      module: "team",
-      replace: true,
-      message: testDmMessage(guildId),
-    });
+    queueTestDm(core.storage, actor.id, guildId);
     return privateMessage(
       richMessage(
-        "Test DM sent",
+        TEST_DM_SENT,
         [],
         [
           {

@@ -1,15 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronUp } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   DUTY_NAMES,
+  DUTY_ON_WORDS,
   PHONE,
   PHONE_CLEARED_LINE,
   PHONE_SAVED_BY,
   PHONE_WHO,
   POSITION_NAMES,
   REMINDER_LEVELS,
+  SUB_REQUEST_WORDS,
   SUB_REQUESTS,
+  subAt,
+  TEST_DM,
+  TEST_DM_SENT,
 } from "../../../src/copy";
 import { Segmented } from "../../team/segmented";
 import { Button, Empty, Failure, Field, Form, Panel, toast } from "../../ui";
@@ -218,24 +223,20 @@ function PositionsSection({ data }: { data: PlayerMe }) {
 
 /* A choice that changes what someone receives says what, where it is chosen. Each starts on the saved value. */
 
-const SUB_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
-  off: "No sub asks",
-  teams: "Asks from your teams",
-  any: "Asks from any team",
-};
-
 function Choice<T extends string>({
   name,
   title,
   options,
   value,
   save,
+  footer,
 }: {
   name: string;
   title: string;
   options: { value: T; label: string; words: string }[];
   value: T;
   save: (value: T) => Promise<boolean>;
+  footer?: ReactNode;
 }) {
   const [picked, setPicked] = useState<T>(value);
   // The server's answer replaces the pick once it has been read back.
@@ -267,6 +268,7 @@ function Choice<T extends string>({
           </label>
         ))}
       </fieldset>
+      {footer}
     </Panel>
   );
 }
@@ -308,12 +310,7 @@ function SubPositionsSection({ held }: { held: string[] }) {
                     },
                   );
                   if (!outcome.ok) setPending(null);
-                  else
-                    toast(
-                      next.length
-                        ? `Sub at ${next.map((p) => POSITION_NAMES[p]).join(", ")}.`
-                        : "Sub at any position.",
-                    );
+                  else toast(subAt(next.map((p) => POSITION_NAMES[p])));
                 }}
               />
             </span>
@@ -325,7 +322,7 @@ function SubPositionsSection({ held }: { held: string[] }) {
 }
 
 function PreferenceSections({ data }: { data: PlayerMe }) {
-  const { write } = useWrite();
+  const { isBusy, write } = useWrite();
   const prefs = data.prefs;
   if (!prefs) return null;
   return (
@@ -334,6 +331,20 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
         name="reminders"
         value={prefs.reminders as (typeof REMINDER_LEVELS)[number]["value"]}
         title="Reminders"
+        footer={
+          <div className="settings-row">
+            <Button
+              variant="secondary"
+              disabled={isBusy("test-dm")}
+              onClick={async () => {
+                const outcome = await write("test-dm", "test-dm", {});
+                if (outcome.ok) toast(TEST_DM_SENT);
+              }}
+            >
+              {TEST_DM}
+            </Button>
+          </div>
+        }
         options={REMINDER_LEVELS.map((level) => ({
           value: level.value,
           label: level.label,
@@ -359,7 +370,7 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
         ).map((value) => ({
           value,
           label: SUB_REQUESTS[value],
-          words: SUB_WORDS[value],
+          words: SUB_REQUEST_WORDS[value],
         }))}
         save={async (subRequests) => {
           const outcome = await write("sub-requests", "settings-save", {
@@ -439,7 +450,7 @@ function DutiesSection({ data }: { data: PlayerMe }) {
                           else
                             toast(
                               next
-                                ? `${label} on. Captains can pick you.${DUTY_CHIRP[duty] ? ` ${DUTY_CHIRP[duty]}` : ""}`
+                                ? `${label} on. ${DUTY_ON_WORDS}${DUTY_CHIRP[duty] ? ` ${DUTY_CHIRP[duty]}` : ""}`
                                 : `${label} off.`,
                             );
                         }}

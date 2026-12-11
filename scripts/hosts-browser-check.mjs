@@ -1,0 +1,228 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHmac, randomBytes } from "node:crypto";
+import net from "node:net";
+import { chromium } from "playwright";
+import { publicUrl } from "../src/hosts.ts";
+
+// The multi-host flow on *.sharpen.localhost names. Chromium resolves them to loopback and the Worker reads the Host header, so a preview runs in dev host mode.
+// It proves: an unsigned visit to Game Day ends at the auth host, and the Worker's /auth/discord starts Discord sign-in with the auth host's redirect_uri; one session cookie holds on the admin, player, home and Game Day hosts; signing out on home signs out on the others; the launcher sends a person with one app to that app's host and links each app of several to its own host.
+// It does not run the real /auth/callback (that needs a Discord token exchange): the sign-in stub answers in its place with the cookie string the Worker sets in dev mode. The server's return path stays covered by test/one-sign-in.test.ts.
+// The app lists are stubbed at /api/apps, because the server's list needs Discord.
+// It starts its own preview with a random session secret, and stops it when it ends. SHARPEN_PREVIEW_URL is only a port to avoid.
+const secret = randomBytes(32).toString("hex");
+const taken = process.env.SHARPEN_PREVIEW_URL
+  ? Number(new URL(process.env.SHARPEN_PREVIEW_URL).port)
+  : 0;
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+let port = await freePort();
+while (port === taken) port = await freePort();
+const preview = new URL(`http://127.0.0.1:${port}`);
+const child = spawn(
+  "npx",
+  // Past the one-preview lock: CI runs this beside the shared preview.
+  [
+    "cf",
+    "dev",
+    "--port",
+    String(port),
+    "--host",
+    "127.0.0.1",
+    "--",
+    "--bypass-lock",
+  ],
+  {
+    detached: true,
+    // The preview's errors show in the check's output.
+    stdio: ["ignore", "ignore", "inherit"],
+    env: {
+      ...process.env,
+      SESSION_SECRET: secret,
+      DISCORD_APPLICATION_ID: "100000000000000999",
+      DISCORD_PUBLIC_KEY: "00",
+      DISCORD_BOT_TOKEN: "unused",
+      PLATFORM_OPERATORS: "1",
+    },
+  },
+);
+const stopPreview = () => {
+  try {
+    // The preview and its children share the group the child leads.
+    process.kill(-child.pid);
+  } catch {}
+};
+process.once("exit", stopPreview);
+for (let tries = 0; ; tries++) {
+  const up = await fetch(`${preview.origin}/health`)
+    .then((response) => response.ok)
+    .catch(() => false);
+  if (up) break;
+  assert.ok(tries < 120, "the preview did not start");
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+const at = (role, path = "/") =>
+  `${preview.protocol}//${role}.sharpen.localhost:${preview.port}${path}`;
+const sign = (payload) => {
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
+};
+const hostOf = (page) => new URL(page.url()).hostname;
+const guild = "100000000000000002";
+
+const server = { guildId: guild, name: "North Shore", icon: null };
+const app = (id, name, route, context) => ({
+  id,
+  name,
+  route,
+  embedded: "browser",
+  servers: [{ ...server, context, today: false }],
+});
+const sharpening = app(
+  "sharpening",
+  "Sharpening",
+  "/apps/sharpening",
+  "Walk-in",
+);
+const gameday = app("gameday", "Game Day", "/apps/gameday", "Blue Team");
+const dashboard = app("dashboard", "Dashboard", "/dashboard", "Manager");
+
+const browser = await chromium.launch({ headless: true });
+try {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const failures = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+
+  // The sign-in stub: Discord is never reached. The Worker answers /auth/discord for real and its redirect to Discord is checked. The stub then answers with a session cookie for a fixed test person and the destination.
+  await context.route(/^https?:\/\/([^/]*\.)?discord\.com\//, (route) =>
+    route.abort(),
+  );
+  await context.route(
+    /^http:\/\/auth\.sharpen\.localhost:\d+\/auth\/discord\?/,
+    async (route) => {
+      const url = new URL(route.request().url());
+      const real = await route.fetch({ maxRedirects: 0 });
+      assert.equal(real.status(), 302);
+      const authorize = new URL(real.headers().location);
+      assert.equal(authorize.hostname, "discord.com");
+      assert.equal(
+        authorize.searchParams.get("redirect_uri"),
+        at("auth", "/auth/callback"),
+      );
+      const signed = sign({
+        id: "100000000000000041",
+        name: "Skater",
+        csrf: "check-csrf-token",
+        expires: Date.now() + 12 * 60 * 60_000,
+      });
+      return route.fulfill({
+        status: 302,
+        headers: {
+          Location: publicUrl(
+            url.searchParams.get("next") || "/go",
+            url.origin,
+          ),
+          "Set-Cookie": `__Secure-sharpen_session=${signed}; Domain=sharpen.localhost; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax`,
+        },
+      });
+    },
+  );
+
+  // 1. An unsigned visit to Game Day ends at the auth host, and sign-in returns to Game Day.
+  await page.goto(at("gameday"));
+  await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
+  await page.locator('a[href^="/auth/discord"]').first().click();
+  await page.waitForURL((url) => url.hostname === "gameday.sharpen.localhost");
+  assert.equal(new URL(page.url()).pathname, "/");
+
+  // 2. The session holds on the admin, player, home and Game Day hosts with no second sign-in.
+  for (const role of ["admin", "player", "home", "gameday"]) {
+    await page.goto(at(role, "/?from=app"));
+    await page.waitForLoadState("networkidle");
+    assert.equal(hostOf(page), `${role}.sharpen.localhost`, `${role} stayed`);
+    const status = await page.evaluate(
+      async () => (await fetch("/api/session")).status,
+    );
+    assert.equal(status, 200, `${role} has the session`);
+  }
+
+  // 3. Home shows the launcher to a person whose servers give no app, and sends a person with one app straight to it.
+  await page.goto(at("go"));
+  await page.waitForURL((url) => url.hostname === "home.sharpen.localhost");
+  await page.getByRole("heading", { name: "Home base", exact: true }).waitFor();
+  for (const [name, apps] of [
+    ["one app", [sharpening]],
+    ["several apps", [gameday, sharpening, dashboard]],
+  ]) {
+    const visit = await context.newPage();
+    visit.on("pageerror", (error) => failures.push(error.message));
+    await visit.route(at("home", "/api/apps"), (route) =>
+      route.fulfill({ json: { apps } }),
+    );
+    // A signed-in visit to the home root is served the launcher page; the client then applies the rule to the list it gets.
+    await visit.route(at("home", "/"), async (route) =>
+      route.fulfill({
+        response: await route.fetch({ url: at("home", "/?from=app") }),
+      }),
+    );
+    await visit.goto(at("home"));
+    if (name === "one app") {
+      await visit.waitForURL(
+        (url) =>
+          url.hostname === "sharpening.sharpen.localhost" &&
+          url.searchParams.get("guild") === guild,
+      );
+    } else {
+      await visit
+        .getByRole("heading", { name: "Home base", exact: true })
+        .waitFor();
+      await visit
+        .locator(".app-row")
+        .nth(apps.length - 1)
+        .waitFor();
+      assert.equal(hostOf(visit), "home.sharpen.localhost");
+      assert.equal(await visit.locator(".app-row").count(), apps.length);
+      const links = await visit
+        .locator("a.app-row")
+        .evaluateAll((items) =>
+          items.map((item) => new URL(item.href).hostname),
+        );
+      assert.ok(
+        links.includes("gameday.sharpen.localhost") &&
+          links.includes("sharpening.sharpen.localhost") &&
+          links.includes("admin.sharpen.localhost"),
+        `launcher links ${links}`,
+      );
+    }
+    await visit.close();
+  }
+
+  // 4. Signing out on home signs out on Game Day and admin.
+  await page.route(at("home", "/api/apps"), (route) =>
+    route.fulfill({ json: { apps: [] } }),
+  );
+  await page.goto(at("home", "/?from=app"));
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
+  assert.equal(
+    await page.evaluate(async () => (await fetch("/api/session")).status),
+    401,
+  );
+  for (const role of ["gameday", "admin"]) {
+    await page.goto(at(role));
+    await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
+  }
+  assert.deepEqual(failures, []);
+  console.log("hosts: ok");
+} finally {
+  await browser.close();
+  stopPreview();
+}

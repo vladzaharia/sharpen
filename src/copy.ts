@@ -6,6 +6,7 @@ import type { BookId } from "./team/rules/books/books";
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 /** The Game Day app: the label of every link to it. */
 export const GAME_DAY = "Game day";
+export const CHOOSE_GAME = "Choose a game.";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -31,6 +32,10 @@ export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · 
 export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
+/** A skater's figures as a screen reader says them: "1 goal", "11 assists", "20 points". */
+export const goalsOf = (count: number) => counted(count, "goal");
+export const assistsOf = (count: number) => counted(count, "assist");
+export const pointsOf = (count: number) => counted(count, "point");
 
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
@@ -287,6 +292,8 @@ export const RANK_NAMES = {
   alternate: "Alternate",
 } as const;
 export const NO_PLAYERS = "No players.";
+/** The rank a member holds when no Captain or Alternate role applies. */
+export const PLAYER_RANK_NAME = "Player";
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 /** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
 export const ordinal = (n: number) => {
@@ -380,6 +387,25 @@ export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
 export const FORWARD_LINES = "Forward lines";
 export const DEFENSE_PAIRS = "Defense pairs";
 
+/** Team page: what each game message choice gives people, said where it is chosen. */
+export const MESSAGE_CHOICE = {
+  openDays: "Players get the Who's in card",
+  pingRole: "Mention team roles in the game post",
+  nudge: "Nudge players who haven't answered",
+  gameday: "Players get a game-day reminder",
+  lineup: "Players get the lineup",
+  lineupByHand: "By Captain or Alternate",
+  minimum: "Players needed to play",
+  lineupGroup: "Lineup",
+  messagesGroup: "Messages",
+} as const;
+
+/** Team page: the one rank menu on a member. */
+export const CHANGE_RANK = "Change rank";
+export const USE_ROLES = "Use roles";
+export const DISCORD_ROLES_SAY = (rank: string) => `Discord roles say ${rank}`;
+export const CLEAR_RANK = "Clear rank";
+
 /** Players page: removing a league link and undoing a merge are two different actions. */
 export const UNLINK_LEAGUE = "Unlink";
 export const UNDO_MERGE = "Undo merge";
@@ -468,6 +494,28 @@ export const SYNC_STOPPED = "Sync stopped";
 
 /** One user-facing name per league source. */
 export const LEAGUE_SOURCE_NAMES = { khl: "Kraken Hockey League" } as const;
+/** A team's league choice on the settings and setup pages. */
+export const LEAGUE_NONE = "None";
+export const LEAGUE_PANEL = "Leagues";
+export const LEAGUE_FIELD = "League";
+export const LEAGUE_TEAM_LINK = "Team link";
+export const LEAGUE_STOP = "Stop syncing";
+export const LEAGUE_SAVE = "Save";
+export const LEAGUE_EDIT = "Edit";
+export const LEAGUE_NO_TEAMS = "No teams";
+export const LEAGUE_STOPPED = "Syncing stopped.";
+export const LEAGUE_SAVED = "League saved.";
+export const LEAGUE_CHOOSE = "Choose a league.";
+export const LEAGUE_FETCH_NEEDS_LEAGUE = "Choose a league for a team first.";
+export const leagueEditLabel = (team: string) => `League for ${team}`;
+export const leagueStopTitle = (team: string) => `Stop syncing ${team}?`;
+export const LEAGUE_STOP_EFFECT =
+  "New league games and results stop arriving. Games and players already here stay.";
+/** What a team receives from the league it chose, said where the choice is made. */
+export const LEAGUE_RECEIVES = {
+  none: "Games and players are added by hand",
+  synced: "Games, scores and players come from the league",
+} as const;
 
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
@@ -522,6 +570,14 @@ export const alsoPosts = (kind: string, groups: string[]) =>
 /** The line for a week's post that did not go out. */
 export const postFailedIn = (kind: string, channel: string) =>
   `${kind} couldn’t post in ${channel}`;
+/** A session's post that failed: the next step, and the cause when the channel no longer exists. */
+export const sessionPostFailed = (channel: string | undefined) =>
+  channel
+    ? `${postFailedIn("Sharpen", `#${channel}`)}. Repost or change channel.`
+    : "The channel was deleted. Change channel.";
+/** A session's post that is being retried. */
+export const postRetryingIn = (channel: string) =>
+  `Retrying the post in ${channel}`;
 /** The post time label, with the server's zone. */
 export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 
@@ -593,6 +649,8 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 export const appealDeadlinePassed = (date: string) =>
   `Appeal deadline passed ${date}`;
 export const APPEAL_RECORD = "Record appeal";
+export const APPEAL_NOT_ALLOWED =
+  "Only the player, a Captain, an Alternate or a manager can record this.";
 export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
@@ -604,7 +662,7 @@ export const MARK_GAMES = "Mark games";
 export const GAME_SERVED = "Served";
 export const GAME_NOT_SERVED = "Not served";
 export const GAME_LEAGUE_DECIDES = "League decides";
-export const SUSPENSION_CHANGED = "This changed. Showing the latest.";
+export const CHANGED_SHOWING_LATEST = "This changed. Showing the latest.";
 export const NO_GAMES_TO_MARK = "No games to mark yet.";
 export const servedCount = (count: number) => `${count} served`;
 export const PENALTY_SOURCE_NAMES = {
@@ -667,6 +725,17 @@ export const SUB_REQUESTS = {
   teams: "My teams",
   any: "Any team",
 } as const;
+/** What switching a duty on lets a Captain do. */
+export const DUTY_ON_WORDS = "Captains can pick you.";
+/** What each sub-request choice means for the player, where they choose it. */
+export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
+  off: "No sub asks",
+  teams: "Asks from your teams",
+  any: "Asks from any team",
+};
+export const SUB_AT_ANY = "Sub at any position.";
+export const subAt = (positions: readonly string[]) =>
+  positions.length ? `Sub at ${positions.join(", ")}.` : SUB_AT_ANY;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
 /** The rink schedule link: the refusal when the server has no rink area, the one that asks for a fresh look-up, an archived team and a rink team another team holds. */
 export const RINK_UNAVAILABLE = "Rink schedules are not available.";
@@ -723,6 +792,27 @@ export const PHONE_SAVED_BY = {
   manager: "A manager saved it",
 } as const;
 export const PHONE_CHANGE_LABEL = "Change";
+/** League claims and access, as the Discord profile card and the Player app's Profile say them. */
+export const THATS_ME = "That's me";
+export const NOT_ME = "Not me";
+export const ASK_FOR_ACCESS = "Ask for access";
+export const ACCESS_ASKED = "Access asked";
+export const CLAIM_WAITING = "Waiting for a Captain";
+export const CLAIM_CONTESTED = "A Captain or manager will sort it out";
+export const CLAIM_LINKED = "Linked";
+export const CLAIM_PROMPT = "Is this you?";
+export const NO_ACCESS = "No access";
+export const CLAIM_TAKEN = "Linked to someone else";
+/** A sharpening offer's decline, as Discord's offer DM and the Player app word it. */
+export const NO_THANKS = "No thanks";
+/** The rules lookup, as the Player app names it in its menus. */
+export const RULES = "Rules";
+/** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
+export const TEST_DM = "Test DM";
+export const TEST_DM_SENT = "Test DM sent";
+/** The refusal of a second Test DM within a minute: when to try again, in words. */
+export const testDmWait = (seconds: number) =>
+  `Test DM sent a moment ago. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
 /** A team event that can no longer be answered. */
 export const EVENT_ENDED = "This event has ended";
 export const EVENT_CANCELLED = "This event is cancelled";
@@ -781,6 +871,101 @@ export const LINEUP_METHOD_HELD_SAVING =
 export const LINEUP_METHOD_HELD_CLOSED =
   "The method can't change for this game.";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+/** Subs and Find sub in Game Day. */
+export const SUBS = "Subs";
+export const FIND_SUB = "Find sub";
+export const NO_SUBS = "No subs.";
+export const NO_SUB_GAME = "No games.";
+export const ASK_ALL = "Ask all";
+export const ASK_ORDER = "Ask in order";
+export const ASK_START = "Start asking";
+export const ASK_STOP = "Stop asking";
+export const ASK_MODE_LABEL = "How to ask";
+export const ASK_ALL_GETS = "Everyone at once. The first yes takes the spot.";
+export const ASK_NOBODY = "Nobody to ask.";
+export const ASK_CLOSED = "Too close to the game to ask.";
+export const ASK_REQUESTS_OFF = "Requests off";
+export const ASK_CLASH = "Clash";
+export const SUB_NOT_SAVED = "Not saved yet";
+export const SUB_HELD = "Not saved. Your changes are waiting.";
+export const SUB_DISCARD = "Discard";
+export const SUB_UP = "Up";
+export const SUB_DOWN = "Down";
+export const SUB_ADD = "Add sub";
+export const SUB_REMOVE = "Remove";
+export const SUB_ACCEPTED = "Accepted";
+export const SUB_UP_NOW = "Up now";
+export const SUB_NEXT = "Next";
+export const SUB_SKIPPED = "Passed over";
+export const SUB_ANSWER = {
+  asked: "Asked",
+  yes: "Yes",
+  no: "No",
+  "no-reply": "No reply",
+} as const;
+export const SUB_LIST_FAILED = "Couldn't save the sub list";
+export const SUB_ASK_FAILED = "Couldn't ask";
+const SUB_CHANGE_WORDS = {
+  add: "add",
+  remove: "remove",
+  move: "move",
+} as const;
+export const subChange = (
+  action: keyof typeof SUB_CHANGE_WORDS,
+  name: string,
+) => `${SUB_CHANGE_WORDS[action]} ${name}`;
+export const subsNotSaved = (changes: string[]) =>
+  `Not saved: ${changes.join(", ")}`;
+export const SUB_TEAM_LIST = "Team subs";
+export const SUB_SERVER_LIST = "Server list";
+export const SUB_WAITLIST = "Waitlist";
+export const subMove = (name: string, way: "up" | "down") =>
+  `Move ${name} ${way}`;
+/** Said after a move, for a screen reader: "Cole, 1st". */
+export const subMoved = (name: string, place: number) =>
+  `${name}, ${ordinal(place)}`;
+export const subRemove = (name: string) => `Remove ${name}`;
+export const subAddAs = (name: string, position: string) =>
+  `Add ${name} as ${position}`;
+export const askOrderGets = (step: string, stops: string) =>
+  `One at a time, ${step} each. Stops ${stops}.`;
+/** How long one person has to answer: "20 minutes", "1 hour". */
+export const askStepWords = (seconds: number) => {
+  const hours = seconds / 3600;
+  if (Number.isInteger(hours))
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  const minutes = Math.round(seconds / 60);
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+};
+export const askingWho = (name: string, until: string) =>
+  `Asking ${name} until ${until}`;
+export const ASKING_EVERYONE = "Asking everyone";
+/** The seat a sub is wanted for, singular and plural: "goalie", "center". */
+export const SUB_NOUNS = {
+  goalie: ["goalie", "goalies"],
+  skater: ["skater", "skaters"],
+  C: ["center", "centers"],
+  W: ["wing", "wings"],
+  D: ["defender", "defenders"],
+} as const;
+const subNoun = (kind: "skater" | "goalie", position: string | null) =>
+  SUB_NOUNS[
+    kind === "goalie"
+      ? "goalie"
+      : position && position in SUB_NOUNS
+        ? (position as "C" | "W" | "D")
+        : "skater"
+  ];
+/** "Asked 2 of 4 goalies". */
+export const askedOf = (
+  asked: number,
+  of: number,
+  kind: "skater" | "goalie",
+  position: string | null,
+) => `Asked ${asked} of ${of} ${subNoun(kind, position)[of === 1 ? 0 : 1]}`;
+/** "Find goalie", "Find center", "Find skater": the seat a sub is wanted for. */
+export const findWho = (kind: "skater" | "goalie", position: string | null) =>
+  `Find ${subNoun(kind, position)[0]}`;
 /** Game Day: a game's duties and a player's record. */
 export const DUTIES_HEADING = "Duties";
 export const DUTY_SET = "Set";
@@ -853,3 +1038,19 @@ export const eventCancelledElsewhere = (by: string | null) =>
   `${by ?? "Someone"} cancelled this event.`;
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
+
+export const WATCH_HEADING = "Players to look out for";
+const count = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+/** An opposing player's published line in words; a zero is left out ("3 assists in 9 games"). */
+export function watchLine(player: {
+  games: number;
+  goals: number;
+  assists: number;
+}) {
+  const parts = [
+    player.goals > 0 && count(player.goals, "goal", "goals"),
+    player.assists > 0 && count(player.assists, "assist", "assists"),
+  ].filter(Boolean);
+  return `${parts.length ? parts.join(", ") : "No points"} in ${count(player.games, "game", "games")}`;
+}

@@ -80,6 +80,7 @@ describe("the marketing page at /", () => {
 
   it.each([
     ["/motion", "Homepage motion review", 16],
+    ["/motion/current", "Stop chasing your team for answers", 8],
     ["/motion/rinkside", "Stop chasing your team for answers", 8],
     ["/motion/game-sheet", "Thursday’s game sheet", 8],
   ] as const)(
@@ -99,6 +100,9 @@ describe("the marketing page at /", () => {
       expect(html).toContain(title);
       expect(html.match(/<figure [^>]*data-scene="/g)).toHaveLength(scenes);
       expect(html).not.toContain("{{");
+      if (path === "/motion/current")
+        expect(html).not.toContain("rinkside-art");
+      if (path === "/motion/rinkside") expect(html).toContain("rinkside-art");
       const policy = response.headers.get("Content-Security-Policy");
       for (const [, , body] of html.matchAll(
         /<(script|style)>([\s\S]*?)<\/\1>/g,

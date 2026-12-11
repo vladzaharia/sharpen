@@ -41,7 +41,7 @@ export const scenes = [
       title: "Who’s dressing Thursday?",
       copy: "Eleven skaters have answered. Dee takes the last spot in net. Everyone can see the same count in Discord.",
       description:
-        "A printed roster of the Ice Owls changes from eleven to twelve when number 31 Dee is added and circled.",
+        "The Ice Owls roster changes from eleven to twelve when number 31 Dee is added and circled.",
       art: `<div class="paper-head"><b>Ice Owls</b><span>Attendance</span></div>
         <div class="roll-call"><div class="big-count">${change("11", "12")}<small>players in</small></div>
         <div class="names">${roster.map(([n, name], i) => `<span class="${i === 11 ? "last-name late" : ""}"><b>${n}</b> ${name}</span>`).join("")}</div></div>
@@ -132,7 +132,7 @@ export const scenes = [
       title: "Goalie out",
       copy: "If the last goalie drops out within 72 hours of the game, the Captains get a private alert with the player’s name.",
       description:
-        "Goalie Dee pushes off and glides out of the crease. An alert drops into view for the Captains.",
+        "Warmup pucks slide into an empty net. A private Captain alert names the missing goalie, number 31 Dee.",
     },
     sheet: {
       title: "Fill a late scratch",

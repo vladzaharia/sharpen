@@ -8,11 +8,13 @@ import {
   PHONE_WHO,
   POSITION_NAMES,
   RANK_WORDS,
+  TEST_DM,
 } from "../copy";
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
 import { positionEmoji, textEmoji } from "../emojis";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { appealButton } from "./appeal-discord";
 import { rankRoles, teamMemberIds } from "./card";
 import { ownDiscipline } from "./discipline-own";
 import { phoneFor, phoneSource } from "./phone";
@@ -159,11 +161,12 @@ export function teamProfileSection(
             {
               type: 2 as const,
               style: 2 as const,
-              label: "Test DM",
+              label: TEST_DM,
               custom_id: "tm:me:-:testdm",
             },
           ]
         : []),
+      ...(personId === viewerId ? appealButton(core, personId) : []),
       ...(phone?.buttons ?? []),
       ...link.buttons,
     ],

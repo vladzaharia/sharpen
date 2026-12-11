@@ -9,6 +9,11 @@ on:
         required: true
         type: string
 permissions: {}
+concurrency:
+  # One push run in progress and at most one waiting; a newer push replaces the waiting one and never cancels the running one. A rollback has its own group.
+  # A commit whose run was replaced while waiting has no "checks / check" run, so it cannot be rolled back to.
+  group: deploy-${{ github.event_name == 'push' && 'push' || format('manual-{0}', github.run_id) }}
+  cancel-in-progress: false
 env:
   CF_SEND_TELEMETRY: "false"
 jobs:

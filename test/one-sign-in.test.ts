@@ -86,8 +86,8 @@ describe("one sign-in on every host", () => {
       new URL(start.headers.get("Location") ?? "").searchParams.get(
         "redirect_uri",
       ),
-    ).toBe("https://sharpen.here/auth/callback");
-    expect(callbackOrigin).toBe("https://sharpen.here");
+    ).toBe("https://auth.sharpen.here/auth/callback");
+    expect(callbackOrigin).toBe("https://auth.sharpen.here");
     expect(login).toBe(
       `__Host-sharpen_login=${login.split(";")[0]?.split("=").slice(1).join("=")}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`,
     );
@@ -98,15 +98,11 @@ describe("one sign-in on every host", () => {
       "sharpen_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
       "__Host-sharpen_login=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
     ]);
-    expect(done.headers.get("Location")).toBe(
-      "https://sharpen.here/apps/gameday",
-    );
+    expect(done.headers.get("Location")).toBe("https://gameday.sharpen.here/");
   });
 
-  it("starts on auth from every host but the apex, query kept", async () => {
-    for (const host of HOSTS.filter(
-      (h) => h !== "sharpen.here" && h !== "auth.sharpen.here",
-    )) {
+  it("starts on auth from every host but auth, the apex included, query kept", async () => {
+    for (const host of HOSTS.filter((h) => h !== "auth.sharpen.here")) {
       const response = await SELF.fetch(
         at(host, "/auth/discord?next=%2Fapps%2Fgameday"),
         { redirect: "manual" },
@@ -119,20 +115,87 @@ describe("one sign-in on every host", () => {
     }
   });
 
-  it("authorizes with the auth callback when started on auth, and the apex one when started there", async () => {
-    for (const [host, origin] of [
-      ["auth.sharpen.here", "https://auth.sharpen.here"],
-      ["sharpen.here", "https://sharpen.here"],
-    ]) {
-      const response = await SELF.fetch(at(host ?? "", "/auth/discord"), {
-        redirect: "manual",
-      });
-      expect(response.status, host).toBe(302);
-      const target = new URL(response.headers.get("Location") ?? "");
-      expect(target.host).toBe("discord.com");
-      expect(target.searchParams.get("redirect_uri"), host).toBe(
-        `${origin}/auth/callback`,
+  it("sends the callback asked on any other host on to auth, query kept", async () => {
+    for (const host of HOSTS.filter((h) => h !== "auth.sharpen.here")) {
+      const response = await SELF.fetch(
+        at(host, "/auth/callback?code=c&state=s"),
+        { redirect: "manual" },
       );
+      expect(response.status, host).toBe(302);
+      expect(response.headers.get("Location"), host).toBe(
+        "https://auth.sharpen.here/auth/callback?code=c&state=s",
+      );
+      expect(cookies(response), host).toEqual([]);
+    }
+  });
+
+  it("refuses OAuth on a non-auth host however the request is framed or sent", async () => {
+    const hosts = [
+      "sharpen.here",
+      "gameday.sharpen.here",
+      "gameday.sharpen.localhost:8787",
+    ];
+    for (const host of hosts)
+      for (const path of [
+        "/auth/discord?frame_id=1",
+        "/auth/callback?code=c&state=s&frame_id=1",
+      ])
+        for (const init of [
+          { method: "GET", headers: { "Sec-Fetch-Dest": "iframe" } },
+          { method: "GET" },
+          { method: "HEAD" },
+          { method: "POST" },
+        ]) {
+          const response = await SELF.fetch(at(host, path), {
+            ...init,
+            redirect: "manual",
+          });
+          const label = `${host} ${path} ${init.method}`;
+          expect(response.status, label).toBe(404);
+          expect(cookies(response), label).toEqual([]);
+          expect(response.headers.get("Location"), label).toBeNull();
+        }
+    const dev = await SELF.fetch(
+      at("auth.sharpen.localhost:8787", "/auth/discord"),
+      { redirect: "manual" },
+    );
+    expect(new URL(dev.headers.get("Location") ?? "").host).toBe("discord.com");
+  });
+
+  it("authorizes with the auth callback whichever host asked", async () => {
+    for (const host of HOSTS) {
+      const { start, callbackOrigin } = await signIn(host, "/apps/gameday");
+      const target = new URL(start.headers.get("Location") ?? "");
+      expect(target.searchParams.get("redirect_uri"), host).toBe(
+        "https://auth.sharpen.here/auth/callback",
+      );
+      expect(callbackOrigin, host).toBe("https://auth.sharpen.here");
+    }
+  });
+
+  it("ends a round trip on the host and page that asked", async () => {
+    const asked: Record<string, string> = {
+      "gameday.sharpen.here": "/apps/gameday?guild=100000000000000001",
+      "player.sharpen.here": "/apps/player",
+      "sharpening.sharpen.here": "/apps/sharpening",
+      "admin.sharpen.here": "/dashboard",
+      "home.sharpen.here": "/apps",
+      "go.sharpen.here": "/go",
+    };
+    const landed: Record<string, string> = {
+      "gameday.sharpen.here":
+        "https://gameday.sharpen.here/?guild=100000000000000001",
+      "player.sharpen.here": "https://player.sharpen.here/",
+      "sharpening.sharpen.here": "https://sharpening.sharpen.here/",
+      "admin.sharpen.here": "https://admin.sharpen.here/",
+      "home.sharpen.here": "https://home.sharpen.here/",
+      "go.sharpen.here": "https://go.sharpen.here/",
+    };
+    for (const [host, next] of Object.entries(asked)) {
+      const { done } = await signIn(host, next);
+      expect(done.status, host).toBe(302);
+      expect(done.headers.get("Location"), host).toBe(landed[host]);
+      expect(sessionOf(done), host).not.toBe("");
     }
   });
 
@@ -226,7 +289,7 @@ describe("one sign-in on every host", () => {
       `__Secure-sharpen_session=${sessionOf(dev.done)}; Domain=sharpen.localhost; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax`,
     );
     expect(dev.done.headers.get("Location")).toBe(
-      "https://sharpen.localhost/apps/gameday",
+      "https://gameday.sharpen.localhost/",
     );
   });
 });
@@ -350,18 +413,21 @@ describe("next never leaves the host table", () => {
     "/\tevil",
   ];
   it("lands on the default page of the same fixed host for every hostile value", async () => {
-    for (const next of hostile) {
-      const { done } = await signIn("sharpen.here", next);
-      expect(done.status, next).toBe(302);
-      expect(done.headers.get("Location"), next).toBe(
-        "https://sharpen.here/go",
-      );
-    }
+    for (const host of HOSTS)
+      for (const next of hostile) {
+        const { done } = await signIn(host, next);
+        expect(done.status, `${host} ${next}`).toBe(302);
+        expect(done.headers.get("Location"), `${host} ${next}`).toBe(
+          "https://go.sharpen.here/",
+        );
+      }
   });
   it("carries a valid destination, query and all", async () => {
     const next = "/apps/gameday?guild=100000000000000001";
     const { done } = await signIn("sharpen.here", next);
-    expect(done.headers.get("Location")).toBe(`https://sharpen.here${next}`);
+    expect(done.headers.get("Location")).toBe(
+      "https://gameday.sharpen.here/?guild=100000000000000001",
+    );
   });
 });
 
@@ -376,11 +442,10 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
         },
       );
       // Every host's /signin ends on the auth page, with `next` kept.
-      let page = first;
-      for (let hop = 0; page.status === 302 && hop < 4; hop++)
-        page = await SELF.fetch(page.headers.get("Location") ?? "", {
-          redirect: "manual",
-        });
+      expect(first.status, host).toBe(301);
+      const page = await SELF.fetch(first.headers.get("Location") ?? "", {
+        redirect: "manual",
+      });
       expect(page.status, host).toBe(200);
       expect(page.url, host).toContain("https://auth.sharpen.here/");
       const link = /href="(\/auth\/discord\?next=[^"]+)"/.exec(
@@ -391,26 +456,24 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
       );
       const { done } = await signIn(host, asked);
       expect(done.headers.get("Location"), host).toBe(
-        `https://sharpen.here${asked}`,
+        "https://gameday.sharpen.here/?guild=100000000000000001",
       );
     }
   });
-  it("sends an app host's own address to the page it stands for", async () => {
+  it("serves an app host's own address as the page it stands for", async () => {
     const response = await SELF.fetch(at("gameday.sharpen.here", "/"), {
       redirect: "manual",
     });
-    expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe(
-      "https://sharpen.here/apps/gameday",
-    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Location")).toBeNull();
   });
 });
 
 describe("where a sign-in starts", () => {
   const roles = Object.keys(OAUTH_START) as HostRole[];
-  it("the plan's table: auth for every host but the apex", () => {
+  it("the owner ruling: auth for every host", () => {
     expect(OAUTH_START).toEqual({
-      apex: "apex",
+      apex: "auth",
       auth: "auth",
       gameday: "auth",
       player: "auth",
@@ -488,14 +551,14 @@ describe("a planted second session cookie", () => {
   it("leaves the session the callback just issued alone", async () => {
     const stale = await token(USER, "stale");
     const start = await SELF.fetch(
-      at("sharpen.here", "/auth/discord?next=%2Fprofile"),
+      at("auth.sharpen.here", "/auth/discord?next=%2Fprofile"),
       { redirect: "manual" },
     );
     const target = new URL(start.headers.get("Location") ?? "");
     discordOk();
     const done = await SELF.fetch(
       at(
-        "sharpen.here",
+        "auth.sharpen.here",
         `/auth/callback?code=c&state=${target.searchParams.get("state")}`,
       ),
       {

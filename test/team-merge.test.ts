@@ -14,6 +14,7 @@ import { setPhone } from "../src/team/phone";
 import { playersView } from "../src/team/players";
 import { savePositions } from "../src/team/positions";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { myStats } from "../src/team/stats";
 import { replyAsk } from "../src/team/sub-asks";
 import {
   admin,
@@ -957,6 +958,31 @@ describe("penalties", () => {
     }));
 });
 
+describe("a hand-made game's sheet line", () => {
+  it("follows the kept person through a merge and back through Unlink, and counts once", () =>
+    inServer((sql) => {
+      seed(sql);
+      game(sql, "g3");
+      sql.exec(
+        "UPDATE games SET status = 'final', goals_for = 1, goals_against = 0 WHERE id = 'g3'",
+      );
+      sql.exec(
+        "INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, goals, source, sheet_hash, fetched_at, person_id) VALUES ('team', 'blue', 'g3', 'name:ann', 'blue', 'Ann', 1, 'upload', 'h', 1, 'pa')",
+      );
+      expect(myStats(sql, "pa").goals).toBe(1);
+      act(sql, manager, merge());
+      expect(rows(sql, "SELECT person_id FROM game_player_stats")).toEqual([
+        { person_id: "px" },
+      ]);
+      expect(myStats(sql, "px")).toMatchObject({ games: 1, goals: 1 });
+      expect(myStats(sql, "pa").games).toBe(0);
+      act(sql, manager, unlink);
+      expect(rows(sql, "SELECT person_id FROM game_player_stats")).toEqual([
+        { person_id: "pa" },
+      ]);
+    }));
+});
+
 describe("Player app rows on a merge", () => {
   const DUTY = (sql: Sql, who: string, duty = "beer", team = "blue") =>
     sql.exec(
@@ -1333,6 +1359,7 @@ describe("every table that names a person", () => {
     "league_review.subject": "a league player or team reference",
     "posts.subject": "the game or team a post is about",
     "team_audit.subject": "the kind of change",
+    "module_audit.subject": "the kind of change",
     "lineup_ratings.person_id":
       "hidden model rows are rebuilt from the re-keyed games; none is ever copied into the merge record",
     "lineup_pairs.person_id":
@@ -1365,6 +1392,7 @@ describe("every table that names a person", () => {
     "ring_history.actor_id": "Discord id of who made the change",
     "usage_log.actor_id": "Discord id of who made the change",
     "team_audit.actor_id": "Discord id of who made the change",
+    "module_audit.actor_id": "Discord id of who made the change",
     "player_merges.actor_id": "Discord id of who made the change",
   };
   /** A column of "whoever did it": a Discord id, kept as written. */
@@ -1455,14 +1483,15 @@ async function liveServer() {
     throw new Error("Unexpected network request in test");
   });
 }
-async function teamsState(...states: string[]) {
-  for (const state of states)
+async function teamsState(...states: boolean[]) {
+  for (const on of states)
     expect(
       await failure((w) =>
         w.mutate(admin, guildId, {
           requestId: crypto.randomUUID(),
           action: "module-state",
-          state,
+          module: "team",
+          on,
         }),
       ),
     ).toBe("");
@@ -1473,7 +1502,7 @@ const live = <T>(read: (sql: Sql) => T) =>
 describe("the team action route", () => {
   it("answers a duplicate delivery from the ledger and refuses a non-manager", async () => {
     await liveServer();
-    await teamsState("setup", "on");
+    await teamsState(true);
     const payload = { requestId: crypto.randomUUID(), ...merge() };
     const first = await workshop().submitTeam(boss, payload);
     expect(first).toMatchObject({
@@ -1500,7 +1529,7 @@ describe("the team action route", () => {
 
   it("lets one of two concurrent merges into the same player through", async () => {
     await liveServer();
-    await teamsState("setup", "on");
+    await teamsState(true);
     const results = await Promise.all([
       workshop().submitTeam(boss, {
         requestId: crypto.randomUUID(),
@@ -1551,7 +1580,7 @@ describe("the team action route", () => {
       ).toMatchObject({
         error: expect.any(String),
       });
-    await teamsState("setup", "on", "off");
+    await teamsState(true, false);
     expect(
       await workshop().submitTeam(boss, {
         requestId: crypto.randomUUID(),

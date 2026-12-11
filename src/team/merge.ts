@@ -98,6 +98,12 @@ const ROWS: Spec[] = [
   // Entered or uploaded penalties follow the person; a league penalty names its player and moves with the link. The
   // early warnings (`discipline_events`) are not in this list: `recountMoved` re-keys them to follow the penalties, then evaluates both people. An event the player already had in the same game stays theirs; the moved one is kept in `dropped` for Unlink.
   { table: "penalties", column: "person_id", key: ["id"] },
+  // A hand-made game's sheet line names the person it was matched to.
+  {
+    table: "game_player_stats",
+    column: "person_id",
+    key: ["provider", "league_ref", "game_ref", "player_ref"],
+  },
   {
     table: "league_approvals",
     column: "person_id",
@@ -176,6 +182,7 @@ const KINDS = [
   ["matches", "match", "matches"],
   ["suspensions", "suspension", "suspensions"],
   ["penalties", "penalty", "penalties"],
+  ["sheetLines", "game sheet line", "game sheet lines"],
   ["approvals", "approval", "approvals"],
   ["exemptions", "exemption", "exemptions"],
   ["alerts", "alert", "alerts"],
@@ -203,6 +210,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   suspensions: "suspensions",
   suspension_games: "suspensions",
   penalties: "penalties",
+  game_player_stats: "sheetLines",
   league_approvals: "approvals",
   playoff_exemptions: "exemptions",
   ca_alerts: "alerts",

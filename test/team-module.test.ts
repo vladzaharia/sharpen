@@ -74,7 +74,7 @@ const audits = () =>
   runInDurableObject(workshop(), (_, state) =>
     state.storage.sql
       .exec<{ before: string; after: string; actor_id: string }>(
-        "SELECT before, after, actor_id FROM team_audit WHERE subject = 'module:team' ORDER BY id",
+        "SELECT before, after, actor_id FROM module_audit WHERE subject = 'module:team' ORDER BY id",
       )
       .toArray(),
   );
@@ -147,22 +147,22 @@ describe("team module switch", () => {
     );
   });
 
-  it("accepts the legacy state body from an open tab", async () => {
-    const legacy = (state: string) =>
+  it("refuses a switch that names no module and no state to set", async () => {
+    const send = (body: Record<string, unknown>) =>
       failure((instance) =>
         instance.mutate(admin, guildId, {
           requestId: crypto.randomUUID(),
           action: "module-state",
-          state,
+          ...body,
         }),
       );
-    expect(await legacy("off")).toBe("");
-    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(false);
-    expect(await legacy("setup")).toBe("");
-    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
-    expect(await legacy("everything")).toBe(
+    expect(await send({ state: "off" })).toBe(
       "Couldn’t change modules. Try again.",
     );
+    expect(await send({ module: "team" })).toBe(
+      "Couldn’t change modules. Try again.",
+    );
+    expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
   });
 
   it("Teams off turns every registered league source off for the server", async () => {
@@ -253,9 +253,9 @@ describe("team module switch", () => {
       );
       expect(moduleOn(await workshop().dashboard(admin), "team")).toBe(true);
       if (who.roles.includes(sharpener))
-        expect((await workshop().dashboard(who)).actor.canSwitchModules).toBe(
-          false,
-        );
+        expect(
+          (await workshop().settingsRead(who)).actor.canSwitchModules,
+        ).toBe(false);
     }
     expect(await audits()).toEqual([]);
     // Administrator (8) and Manage Server (32) are the server's administrators.
@@ -691,7 +691,7 @@ describe("direct messages", () => {
     const refusal = text(await workshop().handleDm(press));
     expect(refusal).toContain("Use Sharpen in a server channel");
     // The link of a refusal never opens the server the button names.
-    expect(refusal).toContain("https://sharpen.here/");
+    expect(refusal).toContain("https://go.sharpen.here/");
     expect(refusal).not.toContain("guild=");
     expect(outbound).not.toHaveBeenCalled();
   });
@@ -706,7 +706,7 @@ describe("direct messages", () => {
     const notMember = text(await workshop().handleDm(press));
     expect(notMember).toContain("Not in this server");
     // Someone who is not a member is never given a link that names the server.
-    expect(notMember).toContain("https://sharpen.here/");
+    expect(notMember).toContain("https://go.sharpen.here/");
     expect(notMember).not.toContain("guild=");
     expect(notMember).not.toContain("sig=");
     expect(outbound).toHaveBeenCalledTimes(1);

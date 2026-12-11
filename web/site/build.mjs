@@ -5,31 +5,12 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  palette,
-  playback,
-  reviewPage,
-  rinkStyles,
-  sheetPage,
-} from "./editions.mjs";
-import { renderScene, scenes } from "./scenes.mjs";
+import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
 let html = readFileSync(join(DIR, "page.html"), "utf8");
-html = html
-  .replace("{{night-rink-palette}}", () => palette)
-  .replace("{{scene-styles}}", () => rinkStyles)
-  .replace("{{scene-playback}}", () => playback);
-for (const scene of scenes) {
-  html = html
-    .replace(`{{scene:${scene.key}}}`, () =>
-      renderScene(scene, "rinkside", {
-        anchor: true,
-      }),
-    )
-    .replace(`{{scene-copy:${scene.key}}}`, () => scene.rinkside.copy);
-}
+html = html.replace("{{night-rink-palette}}", () => palette);
 
 /* ---------- Custom emoji ---------- */
 const used = new Set();
@@ -231,7 +212,8 @@ function writeGenerated(name, contents) {
     writeFileSync(path, contents);
 }
 for (const [name, page] of [
-  ["site", html],
+  ["site", homepage(html, "current")],
+  ["rinkside", homepage(html, "rinkside")],
   ["motion-review", reviewPage()],
   ["game-sheet", sheetPage()],
 ]) {

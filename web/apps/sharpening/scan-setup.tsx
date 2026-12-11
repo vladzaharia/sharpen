@@ -39,7 +39,12 @@ import {
   Sheet,
   when,
 } from "../../ui";
-import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
+import {
+  ExternalLink,
+  scopedSearch,
+  signInUrl,
+  useWorkspace,
+} from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
 import { AppShell } from "../shell";
 import { type EntryMode, type Run, ScannerExperience } from "./scanner";
@@ -61,7 +66,7 @@ export function Scanner() {
   const { guild, servers = [] } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, searchStr } = useLocation();
   const code = /^\/s\/([0-9A-HJKMNP-TV-Z]{12})$/i.exec(pathname)?.[1];
   const events = useQuery({
     queryKey: [...workspaceKey(guild), "sharpening-events"],
@@ -78,7 +83,7 @@ export function Scanner() {
   if (embedded || !events.data)
     return (
       <AppShell app="sharpening" title="Sharpening" label="Sharpening">
-        <Sheet title="Scan setup" onClose={exit} className="sheet--setup">
+        <div className="scan-state">
           {embedded ? (
             <ExternalLink
               className="button button--primary"
@@ -89,18 +94,32 @@ export function Scanner() {
               Open scanner in browser
             </ExternalLink>
           ) : events.error ? (
-            <Failure
-              error={
-                events.error instanceof ApiError && events.error.status >= 500
-                  ? new Error("Sharpen is unavailable")
-                  : events.error
-              }
-              retry={() => void events.refetch()}
-            />
+            events.error instanceof ApiError && events.error.status === 401 ? (
+              <Failure
+                error={events.error}
+                action={
+                  <a
+                    className="button button--primary"
+                    href={signInUrl(`${pathname}${searchStr}`)}
+                  >
+                    Sign in
+                  </a>
+                }
+              />
+            ) : (
+              <Failure
+                error={
+                  events.error instanceof ApiError && events.error.status >= 500
+                    ? new Error("Sharpen is unavailable")
+                    : events.error
+                }
+                retry={() => void events.refetch()}
+              />
+            )
           ) : (
             <Pending />
           )}
-        </Sheet>
+        </div>
       </AppShell>
     );
   return (

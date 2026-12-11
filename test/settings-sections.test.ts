@@ -78,6 +78,13 @@ async function server(stub: Stub, teams = true) {
       team: { on: teams, at: 0, by: "test" },
       sharpening: { on: true, at: 0, by: "test" },
     });
+    // The Fetch choice only means something while a team follows a league.
+    state.storage.sql.exec(
+      "INSERT OR IGNORE INTO teams (id, name) VALUES ('fetcher', 'Fetcher')",
+    );
+    state.storage.sql.exec(
+      "INSERT OR REPLACE INTO team_league_sources (team_id, source, set_by, set_at) VALUES ('fetcher', 'khl', 'test', 0)",
+    );
   });
 }
 const stored = (stub: Stub) =>
@@ -502,15 +509,51 @@ describe("what a rank sees", () => {
         offerHoldDays: 21,
       });
     });
-    const read = await workshop().dashboard(sharpener, guildId);
+    const read = await workshop().sharpenerDashboard(sharpener, guildId);
     const own = read.settings as unknown as Record<string, unknown>;
-    expect(own.managerRoleIds).toEqual([]);
-    expect(own.captainRoleId).toBe("");
-    expect(own.organizerRoleId).toBe("");
-    expect(own.bookingRoleId).toBe("");
-    expect(own.announcementsChannelId).toBe("");
-    expect(own.slotMinutes).not.toBe(9);
-    expect(read.messageDefaults).toBeNull();
+    for (const key of [
+      "managerRoleIds",
+      "captainRoleId",
+      "alternateRoleId",
+      "organizerRoleId",
+      "bookingRoleId",
+      "announcementsChannelId",
+      "slotMinutes",
+      "team",
+      "offerHoldDays",
+    ])
+      expect(own).not.toHaveProperty(key);
+    expect(Object.keys(own).sort()).toEqual(
+      [
+        "announcementChannelId",
+        "announcementDaysBefore",
+        "cyclesPerBlade",
+        "lowRingPercent",
+        "maxSlots",
+        "priorityRoleId",
+        "timeZone",
+      ].sort(),
+    );
+    // Nothing of the manager's reads comes with it; the pages' own data does.
+    for (const key of [
+      "messageDefaults",
+      "teamModule",
+      "own",
+      "actor",
+      "panels",
+    ])
+      expect(read).not.toHaveProperty(key);
+    expect(read.equipment).toEqual({ epoch: expect.any(Number) });
+    for (const key of [
+      "hollows",
+      "sessions",
+      "requests",
+      "ringHistory",
+      "people",
+      "stats",
+      "enabledModules",
+    ])
+      expect(read).toHaveProperty(key);
     const settings = await stored(workshop());
     const access = computeAccess(sharpener, settings as Settings, true);
     for (const { field } of viewableFields(access)) {

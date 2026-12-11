@@ -5,6 +5,7 @@ import {
   EMOJI_FAMILY_MEANING,
   EMOJI_MEANING,
 } from "../src/emojis";
+import { internalPath } from "../src/hosts";
 import { PACKS } from "../src/stick-puck/packs/index";
 
 type Node = Record<string, unknown> & { type?: number };
@@ -145,7 +146,7 @@ const BUTTON_WORDS: Record<string, RegExp> = {
 
 /** The emojis a heading may carry: each states the message's status. A heading names its content in words. */
 const STATUS_EMOJI =
-  /^(?:denied|warning|complete|cancel|skipped|ring_low|blade|sync_failed|dm_blocked|game_cancelled|game_moved|roster_(?:full|short|scratch|spare)|lineup_(?:published|draft|rebuild)|link_\w+|answer_(?:in|out|maybe|none|late|early)|rank_\w+)$/;
+  /^(?:denied|warning|complete|cancel|skipped|ring_low|blade|sync_failed|dm_blocked|game_cancelled|game_moved|roster_(?:full|short|scratch|spare)|lineup_(?:published|draft|rebuild)|link_\w+|susp_active|answer_(?:in|out|maybe|none|late|early)|rank_\w+)$/;
 
 /** Whether the line has the team emoji, the one that stands for a team. */
 const teamEmoji = (line: string) =>
@@ -254,7 +255,7 @@ export function messageViolations(message: unknown): string[] {
         found.push(`emoji not from the link map: ${label}`);
       if (
         label === "Open dashboard" &&
-        !/^\/dashboard/.test(new URL(control.url).pathname)
+        !/^\/dashboard/.test(internalPath(new URL(control.url)))
       )
         found.push(`Open dashboard that leads elsewhere: ${control.url}`);
     }
