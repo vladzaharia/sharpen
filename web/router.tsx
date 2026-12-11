@@ -6,13 +6,14 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { PAGE_HOSTS } from "../src/hosts";
-import { embedded, get } from "./client";
+import { embedded } from "./client";
 import { hostRewrite, installedWindow } from "./hosts";
+import { queryClient } from "./query-client";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated, Home, operatorGated } from "./sharpening-gate";
 import { Crashed } from "./ui";
-import { NotFound, Workspace } from "./workspace";
+import { NotFound, teamOverviewQuery, Workspace } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
 const root = createRootRoute({
@@ -112,9 +113,9 @@ const league = createRoute({
   beforeLoad: async ({ search }) => {
     const guild = search.guild;
     if (!guild) return;
-    const overview = await get<{ league: boolean }>("/api/team/overview", {
-      guild,
-    }).catch(() => null);
+    const overview = await queryClient
+      .ensureQueryData(teamOverviewQuery(guild))
+      .catch(() => null);
     if (overview?.league === false)
       throw redirect({ to: "/teams", search, replace: true });
   },
