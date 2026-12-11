@@ -1476,8 +1476,8 @@ export function checkedToday(
   return (
     sql
       .exec(
-        "SELECT 1 FROM league_jobs WHERE id GLOB ? LIMIT 1",
-        `game-sheet:${gameId}:again-${leagueDay(nowMs).day}:*`,
+        "SELECT 1 FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1 LIMIT 1",
+        `game-sheet:${gameId}:again-${leagueDay(nowMs).day}:`,
       )
       .toArray().length > 0
   );

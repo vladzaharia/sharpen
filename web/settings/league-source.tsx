@@ -1,7 +1,9 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  CAL_CANCEL,
   CAL_LINK,
+  CAL_LINK_FAILED,
   CAL_LINK_SEEN,
   CAL_REPLACE,
   CAL_ZONE,
@@ -71,6 +73,7 @@ function TeamLeague({
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "league-source");
   const linkWrite = useWrite(guild, data.csrf, "league-link");
+  const zoneWrite = useWrite(guild, data.csrf, "league-link");
   const [source, setSource] = useState(team.source);
   const [stopping, setStopping] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -83,7 +86,7 @@ function TeamLeague({
   const held = data.links?.find((link) => link.teamId === team.id);
   const [zone, setZone] = useState(held?.zone ?? "");
   const editing = onCalendar && mayLink && (!held || replacing);
-  const busy = write.isPending || linkWrite.isPending;
+  const busy = write.isPending || linkWrite.isPending || zoneWrite.isPending;
   const save = (url: string) =>
     write.mutate(
       { teamId: team.id, source, ...(url ? { url } : {}) },
@@ -164,13 +167,13 @@ function TeamLeague({
               ]}
               disabled={busy}
             />
-            <p className="setup-note">
-              {source === "none"
-                ? LEAGUE_RECEIVES.none
-                : onCalendar
-                  ? LEAGUE_RECEIVES.schedule
+            {!onCalendar && (
+              <p className="setup-note">
+                {source === "none"
+                  ? LEAGUE_RECEIVES.none
                   : LEAGUE_RECEIVES.synced}
-            </p>
+              </p>
+            )}
           </div>
           {onCalendar && mayLink && (
             <>
@@ -197,34 +200,59 @@ function TeamLeague({
                     <input key="held" readOnly value={held?.host ?? ""} />
                   )}
                 </Field>
-                {!editing && (
-                  <Button onClick={() => setReplacing(true)}>
+                {held && editing ? (
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      linkWrite.reset();
+                      setReplacing(false);
+                    }}
+                  >
+                    {CAL_CANCEL}
+                  </Button>
+                ) : (
+                  <Button
+                    disabled={!held || busy}
+                    onClick={() => setReplacing(true)}
+                  >
                     {CAL_REPLACE}
                   </Button>
                 )}
               </div>
-              <p className="setup-note">{CAL_LINK_SEEN}</p>
-              {held && (
-                <Field label={CAL_ZONE}>
-                  <Options
-                    value={zone}
-                    options={
-                      ZONES.some((item) => item.id === zone)
-                        ? ZONES
-                        : [{ id: zone, name: zone }, ...ZONES]
-                    }
-                    disabled={busy}
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      setZone(next);
-                      linkWrite.mutate(
-                        { teamId: team.id, zone: next },
-                        { onSuccess: () => toast(CAL_ZONE_SAVED) },
-                      );
-                    }}
-                  />
-                </Field>
+              {held?.failure && !editing ? (
+                <Failure error={new Error(CAL_LINK_FAILED[held.failure])} />
+              ) : (
+                <p className="setup-note">{CAL_LINK_SEEN}</p>
               )}
+              <Field
+                label={CAL_ZONE}
+                error={
+                  zoneWrite.error instanceof Error
+                    ? zoneWrite.error.message
+                    : null
+                }
+              >
+                <Options
+                  value={zone}
+                  options={
+                    ZONES.some((item) => item.id === zone)
+                      ? ZONES
+                      : [{ id: zone, name: zone }, ...ZONES]
+                  }
+                  disabled={!held || busy}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setZone(next);
+                    zoneWrite.mutate(
+                      { teamId: team.id, zone: next },
+                      {
+                        onSuccess: () => toast(CAL_ZONE_SAVED),
+                        onError: () => setZone(held?.zone ?? ""),
+                      },
+                    );
+                  }}
+                />
+              </Field>
             </>
           )}
           {linking && !onCalendar && (

@@ -250,6 +250,7 @@ try {
           teamId: team.id,
           host: new URL(payload.url).hostname,
           zone: "America/Los_Angeles",
+          failure: null,
         });
         return route.fulfill({ json: { host: new URL(payload.url).hostname } });
       });
@@ -702,8 +703,12 @@ try {
         .click();
       await pick(dialog, "League", calendarName);
       await dialog.getByLabel("Calendar link").waitFor();
-      await dialog.getByText("Nobody sees this link").waitFor();
-      assert.equal(await dialog.getByLabel("Time zone").count(), 0);
+      await dialog.getByText("Only administrators see the host").waitFor();
+      assert.equal(await dialog.getByLabel("Time zone").isDisabled(), true);
+      assert.equal(
+        await dialog.getByRole("button", { name: "Replace" }).isDisabled(),
+        true,
+      );
       await shot("calendar-link-empty");
       await layout("calendar-link-empty");
       const calendarUrl = "https://calendar.example.test/t-private-token.ics";
@@ -733,8 +738,28 @@ try {
         teamId: "t2",
         zone: "America/New_York",
       });
+      // A link that could not be read says what to do, in the note's place.
+      league.links[0].failure = "type";
+      await dialog.getByLabel("Time zone").waitFor();
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await page.reload();
+      await leagues.waitFor();
+      await leagues
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      await dialog
+        .getByText("That link is not a calendar. Replace it.")
+        .waitFor();
+      assert.equal(
+        await dialog.getByText("Only administrators see the host").count(),
+        0,
+      );
+      await shot("calendar-link-failed");
+      await layout("calendar-link-failed");
       await dialog.getByRole("button", { name: "Replace" }).click();
       assert.equal(await dialog.getByLabel("Calendar link").inputValue(), "");
+      await dialog.getByRole("button", { name: "Cancel" }).waitFor();
       await shot("calendar-link-replacing");
       await layout("calendar-link-replacing");
       await page.keyboard.press("Escape");

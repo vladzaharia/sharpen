@@ -2,7 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
-import { leagueJobResponse } from "../src/team/league/jobs";
+import { checkedToday, leagueJobResponse } from "../src/team/league/jobs";
 import { ianaZone } from "../src/team/league/zone";
 import { teamModule } from "../src/team/module";
 import { admin, namespace, workshop } from "./helpers";
@@ -250,5 +250,24 @@ describe("calendar link: the settings read", () => {
     const view = await other.teamLeagueSources(admin);
     expect(view?.linkSource).toBeNull();
     expect(view?.links).toBeNull();
+  });
+});
+
+describe("checked today", () => {
+  it("finds a job for a game id longer than a pattern may be", async () => {
+    const stub = workshop();
+    const gameId = `game-${"x".repeat(80)}`;
+    const now = Date.UTC(2030, 0, 2, 12);
+    await runInDurableObject(stub, (_, state) => {
+      const sql = state.storage.sql;
+      expect(checkedToday(sql, gameId, now)).toBe(false);
+      const day = "2030-01-02";
+      sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, 't', 'game-sheet', '{}', 0, 4, 'done', 0)",
+        `game-sheet:${gameId}:again-${day}:summary`,
+      );
+      expect(checkedToday(sql, gameId, now)).toBe(true);
+      expect(checkedToday(sql, `${gameId}y`, now)).toBe(false);
+    });
   });
 });

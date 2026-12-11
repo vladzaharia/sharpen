@@ -674,10 +674,20 @@ export const CAL_LINK_REFUSED = {
 /** The alert for a team whose calendar link cannot be read and has to change. */
 export const CAL_UNREADABLE =
   "Can't read this team's calendar. An administrator can replace the link.";
+/** Why a calendar link was not read, and what its administrator does about it. */
+export const CAL_LINK_FAILED = {
+  robots: "That site does not allow reading its calendar. Replace the link.",
+  large: "That calendar is too large. Replace the link.",
+  type: "That link is not a calendar. Replace it.",
+  redirect: "That link sends to a site that cannot be used. Replace it.",
+  unreachable:
+    "The calendar did not load. Replace the link if it keeps failing.",
+} as const;
 export const CAL_LINK = "Calendar link";
+export const CAL_CANCEL = "Cancel";
 export const CAL_REPLACE = "Replace";
 export const CAL_ZONE = "Time zone";
-export const CAL_LINK_SEEN = "Nobody sees this link";
+export const CAL_LINK_SEEN = "Only administrators see the host";
 export const CAL_ZONE_SAVED = "Time zone saved.";
 export const CAL_ZONE_REFUSED = "Choose a time zone.";
 export const leagueEditLabel = (team: string) => `League for ${team}`;
@@ -688,7 +698,6 @@ export const LEAGUE_STOP_EFFECT =
 export const LEAGUE_RECEIVES = {
   none: "Games and players are added by hand",
   synced: "Games, scores and players come from the league",
-  schedule: "Games come from the calendar link",
 } as const;
 
 /** The profile destination, one spelling in the header, the menu and the page. */

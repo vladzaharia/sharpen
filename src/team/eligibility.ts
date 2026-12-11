@@ -1,5 +1,5 @@
-import { escapeMarkdown } from "../discord-layout";
 import { InputError } from "../errors";
+import { escapeMarkdown } from "../markdown";
 import { registeredAnswers } from "./availability";
 import type { Who } from "./games";
 import { onGameMerged } from "./league/game-merged";
