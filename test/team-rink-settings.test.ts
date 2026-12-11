@@ -44,12 +44,9 @@ function fakeFeed() {
     events: [] as RinkEvent[],
     fetchedAt: 1 as number | null,
     registerFails: false,
-    unregisterFails: false,
-    /** Runs inside an unregister, before it is recorded: a test holds the call here. */
-    hook: undefined as undefined | ((call: Call) => Promise<void>),
+    lookFails: false,
     registered: [] as Call[],
     unregistered: [] as Call[],
-    reads: 0,
     looks: 0,
   };
   const feed = {
@@ -60,6 +57,7 @@ function fakeFeed() {
     }).feed(),
     games: async () => {
       state.looks++;
+      if (state.lookFails) throw new Error("feed down");
       return state.lookup;
     },
     registerTeam: async (call: Call) => {
@@ -67,15 +65,10 @@ function fakeFeed() {
       state.registered.push(call);
     },
     unregisterTeam: async (call: Call) => {
-      if (state.unregisterFails) throw new Error("feed down");
-      await state.hook?.(call);
       state.unregistered.push(call);
     },
     gamesStatus: async () => ({ fetchedAt: state.fetchedAt, failing: false }),
-    rinkEvents: async () => {
-      state.reads++;
-      return state.events;
-    },
+    rinkEvents: async () => state.events,
   };
   return { state, feed };
 }
@@ -197,7 +190,22 @@ describe("the dashboard row over HTTP", () => {
           ...body,
         }),
       });
-    return { get, post };
+    const send = (headers: Record<string, string>) =>
+      SELF.fetch(`https://sharpen.example/api/team/rink?guild=${guildId}`, {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "Content-Type": "application/json",
+          ...headers,
+        },
+        body: JSON.stringify({
+          requestId: crypto.randomUUID(),
+          teamId: "t1",
+          company: COMPANY,
+          op: "look",
+        }),
+      });
+    return { get, post, send, csrf };
   }
 
   it.each(["player", "captain", "alternate", "sharpener"])(
@@ -239,8 +247,10 @@ describe("the dashboard row over HTTP", () => {
     const first = await json(await route.get());
     expect(first.companies).toEqual(rinkCompanies(SEATTLE));
     expect(Object.keys(first.names)).toEqual(first.companies);
-    for (const name of Object.values(first.names))
-      expect(String(name).length).toBeGreaterThan(0);
+    expect(first.names).toEqual({
+      kraken: "Kraken Community Iceplex",
+      snoking: "Sno-King",
+    });
     const looked = await (await route.post({ op: "look" })).json();
     expect(looked).toEqual({
       status: "candidates",
@@ -271,7 +281,7 @@ describe("the dashboard row over HTTP", () => {
     const twice = await (await send()).json();
     expect(once).toEqual({ changed: true });
     expect(twice).toEqual(once);
-    expect(current.state.registered.length).toBeLessThanOrEqual(1);
+    expect(current.state.registered).toHaveLength(1);
     expect((await json(await route.get())).links).toHaveLength(1);
     const gone = crypto.randomUUID();
     const drop = () => route.post({ op: "unlink", requestId: gone });
@@ -295,5 +305,82 @@ describe("the dashboard row over HTTP", () => {
     const confirm = await route.post({ op: "confirm", rinkTeamId: BLUE.id });
     expect(confirm.status).toBe(400);
     expect(await confirm.json()).toEqual({ error: AGAIN });
+  });
+
+  it("serves an administrator the read and the writes", async () => {
+    await server();
+    await install();
+    const route = await as("administrator");
+    expect((await route.get()).status).toBe(200);
+    expect((await route.post({ op: "look" })).status).toBe(200);
+    const confirmed = await route.post({ op: "confirm", rinkTeamId: RED.id });
+    expect(await confirmed.json()).toEqual({ changed: true });
+    expect((await json(await route.get())).links).toHaveLength(1);
+  });
+
+  it("refuses a write without the CSRF token, with a wrong one, or from another origin", async () => {
+    await server();
+    await install();
+    const route = await as("manager");
+    const same = {
+      Origin: "https://sharpen.example",
+      "Sec-Fetch-Site": "same-origin",
+    };
+    for (const headers of [
+      same,
+      { ...same, "X-CSRF-Token": "wrong" },
+      { "X-CSRF-Token": route.csrf, Origin: "https://evil.example" },
+    ]) {
+      const response = await route.send(headers);
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(response.status).toBeLessThan(500);
+    }
+    expect(current.state.looks).toBe(0);
+  });
+
+  it("keeps one link when two confirms for different rink teams arrive at once", async () => {
+    expectLogs("request_failed:input");
+    await server();
+    await install();
+    const route = await as("manager");
+    await route.post({ op: "look" });
+    const [a, b] = await Promise.all([
+      route.post({ op: "confirm", rinkTeamId: BLUE.id }),
+      route.post({ op: "confirm", rinkTeamId: RED.id }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 400]);
+    const read = await json(await route.get());
+    expect(read.links).toHaveLength(1);
+    expect(
+      current.state.registered.length - current.state.unregistered.length,
+    ).toBe(1);
+  });
+
+  it("removes a link while its candidates are still kept", async () => {
+    await server();
+    await install();
+    const route = await as("manager");
+    await route.post({ op: "look" });
+    await route.post({ op: "confirm", rinkTeamId: BLUE.id });
+    await route.post({ op: "look" });
+    expect((await json(await route.get())).candidates).toHaveLength(1);
+    const dropped = await route.post({ op: "unlink" });
+    expect(await dropped.json()).toEqual({ changed: true });
+    const read = await json(await route.get());
+    expect(read.links).toEqual([]);
+    expect(current.state.unregistered).toHaveLength(1);
+  });
+
+  it("refuses a look the feed cannot answer and keeps nothing", async () => {
+    expectLogs("request_failed:internal");
+    await server();
+    await install();
+    const route = await as("manager");
+    current.state.lookFails = true;
+    const failed = await route.post({ op: "look" });
+    expect(failed.status).toBeGreaterThanOrEqual(400);
+    const read = await json(await route.get());
+    expect(read.candidates).toEqual([]);
+    expect(read.links).toEqual([]);
   });
 });

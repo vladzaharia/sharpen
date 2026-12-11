@@ -744,8 +744,6 @@ export const RINK_TEAM_ARCHIVED = "This team is archived.";
 export const rinkTaken = (name: string) => `${name} belongs to another team.`;
 /** A team's rink schedule on the settings and setup pages. */
 export const RINK_FIELD = "Rink schedule";
-export const RINK_RECEIVES =
-  "Time, rink and locker room of its games, about hourly";
 export const RINK_LOOK_UP = "Look up";
 export const RINK_LINK = "Link";
 export const RINK_REMOVE = "Remove link";

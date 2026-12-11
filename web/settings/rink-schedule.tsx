@@ -6,7 +6,6 @@ import {
   RINK_LINKED,
   RINK_LOOK_UP,
   RINK_NONE_FOUND,
-  RINK_RECEIVES,
   RINK_REMOVE,
   RINK_REMOVE_EFFECT,
   RINK_REMOVED,
@@ -57,8 +56,8 @@ function RinkRows({
   const write = useWrite(guild, data.csrf, "rink");
   const [found, setFound] = useState<Record<string, Looked>>({});
   const [removing, setRemoving] = useState<string | null>(null);
-  const [asked, setAsked] = useState<string | null>(null);
-  const label = (company: string) => data.names[company] ?? company;
+  const named = data.companies.filter((company) => data.names[company]);
+  const label = (company: string) => data.names[company] as string;
   const kept = (company: string): Looked | undefined => {
     const stored = data.candidates.find(
       (item) => item.company === company,
@@ -66,7 +65,6 @@ function RinkRows({
     return found[company] ?? (stored?.length === 0 ? "none" : stored);
   };
   const look = (company: string) => {
-    setAsked(company);
     write.mutate(
       { op: "look", teamId: team, company },
       {
@@ -117,12 +115,9 @@ function RinkRows({
   const removed = data.links.find((item) => item.company === removing);
   return (
     <div className="stack">
-      <div>
-        <strong>{RINK_FIELD}</strong>
-        <p className="setup-note">{RINK_RECEIVES}</p>
-      </div>
-      <div className="record-list">
-        {data.companies.map((company) => {
+      <strong>{RINK_FIELD}</strong>
+      <div className={named.length > 1 ? "record-list" : undefined}>
+        {named.map((company) => {
           const link = data.links.find((item) => item.company === company);
           const options = kept(company);
           return (
@@ -175,7 +170,7 @@ function RinkRows({
           );
         })}
       </div>
-      {write.error instanceof Error && !removed && asked !== null && (
+      {write.error instanceof Error && !removed && (
         <p className="field-error" role="alert">
           {write.error.message}
         </p>
@@ -210,6 +205,7 @@ export function RinkScheduleRead({
   if (query.isPending) return <Pending />;
   if (query.error)
     return <Failure error={query.error} retry={() => void query.refetch()} />;
-  if (!query.data.companies.length) return null;
+  if (!query.data.companies.some((company) => query.data.names[company]))
+    return null;
   return <RinkRows team={team} teamName={teamName} data={query.data} />;
 }
