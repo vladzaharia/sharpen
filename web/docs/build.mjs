@@ -102,8 +102,6 @@ function readPage(file) {
     description: meta.description,
     group: meta.group,
     order,
-    role: meta.role ?? "",
-    lede: meta.lede ?? "",
     scene: meta.scene ?? "",
     body: text.slice(head[0].length).trim(),
   };
@@ -336,7 +334,21 @@ function blocks(page, html) {
   html = html.replace(/<table>([\s\S]*?)<\/table>/g, (_, inner) => {
     const caption = /<caption>([\s\S]*?)<\/caption>/.exec(inner)?.[1];
     if (!caption) fail(file, "a table needs a <caption>");
-    return `<div class="tbl" role="region" tabindex="0" aria-label="${esc(caption.replace(/<[^>]+>/g, ""))}"><table>${inner}</table></div>`;
+    // Each cell carries its column name, shown when the rows stack on a phone.
+    const heads = [...inner.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) =>
+      esc(m[1].replace(/<[^>]+>/g, "").trim()).replaceAll('"', "&quot;"),
+    );
+    const cells = inner.replace(
+      /<tr>(?:(?!<\/tr>)[\s\S])*?<td[\s>][\s\S]*?<\/tr>/g,
+      (row) => {
+        let i = 0;
+        return row.replace(
+          /<td>/g,
+          () => `<td data-label="${heads[i++] ?? ""}">`,
+        );
+      },
+    );
+    return `<div class="tbl" role="region" tabindex="0" aria-label="${esc(caption.replace(/<[^>]+>/g, ""))}"><table>${cells}</table></div>`;
   });
 
   // Screenshots: the file exists, has alt text and reserves its box.
@@ -409,7 +421,7 @@ function doors() {
   return `<ul class="doors">${landings
     .map(
       (p) =>
-        `<li><a href="${p.path}"><span class="dt">${esc(p.title)}</span>${p.role ? `<span class="dr">${esc(p.role)}</span>` : ""}${icon("right")}</a></li>`,
+        `<li><a href="${p.path}"><span class="dt">${esc(p.title)}</span>${icon("right")}</a></li>`,
     )
     .join("")}</ul>`;
 }
@@ -438,14 +450,18 @@ for (const page of pages) {
     });
   const { html: withEmoji, used: bodyEmoji } = expandEmoji(page.file, body);
   const { html: block, toc } = blocks(page, withEmoji);
-  body = block;
+  // A time never breaks between its number and AM or PM.
+  body = block.replace(
+    />([^<]*)</g,
+    (_, t) => `>${t.replace(/(\d:\d\d) (AM|PM)\b/g, "$1\u00a0$2")}<`,
+  );
   const drawing = expandEmoji(
     page.file,
     page.scene ? sceneHtml(page.file, page.scene) : "",
   );
   const used = new Set([...bodyEmoji, ...drawing.used]);
 
-  const hero = `<header class="hero${drawing.html ? " has-scene" : ""}"><div class="hero-text"><h1>${words(esc(page.title), "w")}</h1>${page.role ? `<p class="role">${icon("people")}${esc(page.role)}</p>` : ""}${page.lede ? `<p class="lede">${esc(page.lede)}</p>` : ""}</div>${drawing.html}</header>`;
+  const hero = `<header class="hero${drawing.html ? " has-scene" : ""}"><div class="hero-text"><h1>${words(esc(page.title), "w")}</h1></div>${drawing.html}</header>`;
   const onPage = toc.length
     ? `<nav class="toc" aria-label="On this page"><p class="grp">On this page</p><ul>${toc.map(([id, text]) => `<li><a href="#${id}">${text}</a></li>`).join("")}</ul></nav>`
     : "";

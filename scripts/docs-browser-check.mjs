@@ -128,7 +128,10 @@ try {
         await page.waitForTimeout(reduce ? 200 : 900);
         if (reduce) assert.equal(await running(), 0, `${where}: still`);
         const waiting = await page.evaluate(
-          () => document.querySelectorAll("[data-once]:not(.done)").length,
+          () =>
+            [...document.querySelectorAll("[data-once]:not(.done)")].filter(
+              (el) => el.getClientRects().length,
+            ).length,
         );
         assert.equal(waiting, 0, `${where}: every entrance played`);
         if (name === "kit") {
@@ -161,8 +164,11 @@ try {
 
       // A screenshot opens full size and closes again.
       await page.goto(`${origin}/docs/kit`, { waitUntil: "load" });
-      await page.locator(".shot .zoom").first().scrollIntoViewIfNeeded();
-      await page.locator(".shot .zoom").first().click();
+      await page
+        .locator(".shot .zoom:visible")
+        .first()
+        .scrollIntoViewIfNeeded();
+      await page.locator(".shot .zoom:visible").first().click();
       await page.waitForTimeout(400);
       assert.ok(
         await page.locator("#lb").evaluate((d) => d.open),
@@ -172,7 +178,7 @@ try {
         .locator("#lb img")
         .evaluate((img) => img.getBoundingClientRect().width);
       const small = await page
-        .locator(".shot .zoom img")
+        .locator(".shot .zoom:visible img")
         .first()
         .evaluate((img) => img.getBoundingClientRect().width);
       assert.ok(big >= small, `${label}: full size ${big} >= ${small}`);
