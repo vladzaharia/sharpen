@@ -10,6 +10,12 @@ import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
 import { rankRoles } from "./card";
+import {
+  disciplineAlert,
+  dmAppealSent,
+  dmAppeals,
+  dmRules,
+} from "./discipline-alerts";
 import { DM_ID, dmRows, refusalRows } from "./dm";
 import {
   addGameButton,
@@ -101,6 +107,16 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
       )
     )
       return alertLate(context);
+    if (
+      [
+        "add-susp",
+        "add-susp-submit",
+        "dismiss",
+        "dismiss-submit",
+        "appeal-sent",
+      ].includes(context.target.action ?? "")
+    )
+      return disciplineAlert(context);
     if (context.target.action !== "sync") throw unknownControl();
     return alertSync(context);
   },
@@ -153,6 +169,9 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "not-me": dmNotMe,
   reminders: dmReminders,
   "reminders-submit": dmRemindersSubmit,
+  rules: dmRules,
+  appeals: dmAppeals,
+  "appeal-sent": dmAppealSent,
 };
 
 export function parseTeamId(customId: string): TeamTarget | null {

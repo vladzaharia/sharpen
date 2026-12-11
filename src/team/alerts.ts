@@ -7,6 +7,7 @@ import {
   APPLY_ANYWAY,
   CA_MOVED,
   CA_ONLY,
+  DISC_RULE,
   GAME_DAY,
   issueWords,
   OPEN_THREAD,
@@ -52,6 +53,7 @@ import {
   versus,
 } from "./card";
 import type { SuspensionChange } from "./discipline";
+import { DISCIPLINE_KINDS, disciplineRows } from "./discipline-rows";
 import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import {
@@ -713,8 +715,11 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
     ? alertTitle(alert.kind, done.title, true, true)
     : alertTitle(alert.kind, detail.title, resolved);
   const ref = alertRef(alert.id);
-  const buttons: MessageRows[number]["components"] =
-    alert.kind === "cant-post" && game && !resolved
+  const buttons: MessageRows[number]["components"] = DISCIPLINE_KINDS.includes(
+    alert.kind,
+  )
+    ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
+    : alert.kind === "cant-post" && game && !resolved
       ? [
           {
             type: 2,
@@ -773,7 +778,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                         label: GAME_DAY,
                         url: webUrl(`/apps/gameday/${game.id}`),
                       },
-                      plain("Rule", `tm:alert:${ref}:rules`),
+                      plain(DISC_RULE, `tm:alert:${ref}:rules`),
                     ]
                   : []),
               ]
@@ -2823,7 +2828,7 @@ export const alertManage: TeamHandler = (context) => {
           options: [
             {
               name: "search",
-              value: alert.kind === "eligibility" ? "suspension" : "minimum",
+              value: ruleSearchOf(alert),
             },
           ],
         },
@@ -2843,6 +2848,14 @@ export const alertManage: TeamHandler = (context) => {
     return { ...opened, type: 4 };
   });
 };
+
+/** What the Rule button of an alert looks up: the suspension rule, the appeal rule, or the minimum-players rule. */
+const ruleSearchOf = (alert: { kind: string; detail: string }) =>
+  alert.kind === "appeal-due"
+    ? "appeal"
+    : ["eligibility", "suspension", "penalty-check"].includes(alert.kind)
+      ? "suspension"
+      : "minimum";
 
 export type LateOutcome =
   | { kind: "started" }

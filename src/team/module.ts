@@ -8,6 +8,12 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { autoPublish, autoPublishWakes } from "./auto-publish";
+import {
+  detectDiscipline,
+  disciplineNoticeReady,
+  disciplineWakes,
+  isDisciplineNotice,
+} from "./discipline-alerts";
 import { routeTeam, teamBroken, teamOn, teamOwns } from "./discord";
 import { gamedayWake, pruneGamedayOps } from "./gameday";
 import { onGameChanged } from "./games";
@@ -83,6 +89,7 @@ export const teamModule: Module = {
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
+      () => disciplineWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
       () => rinkWake(core),
@@ -142,9 +149,10 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:offers", async () => {
       offerTick(core.storage);
     });
-    await runModuleStep(core.storage, "team", "tick:alerts", () =>
-      dispatchAlerts(core, Math.floor(Date.now() / 1000)),
-    );
+    await runModuleStep(core.storage, "team", "tick:alerts", () => {
+      detectDiscipline(core, Math.floor(Date.now() / 1000));
+      return dispatchAlerts(core, Math.floor(Date.now() / 1000));
+    });
     await runModuleStep(core.storage, "team", "tick:offer-edits", () =>
       (async () => {
         await editEndedOffers(core);
@@ -164,7 +172,9 @@ export const teamModule: Module = {
       ? alertNoticeReady(core, noticeId)
       : noticeId.startsWith("sub:")
         ? subNoticeReady(core, noticeId)
-        : noticeReady(core, noticeId),
+        : isDisciplineNotice(noticeId)
+          ? disciplineNoticeReady(core, noticeId)
+          : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => movedManyDone(core, noticeId),
   noticeSent: (core, noticeId, userId, sent) =>
     recordGameDayDm(core, noticeId, userId, sent),
