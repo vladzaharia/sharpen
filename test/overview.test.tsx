@@ -148,7 +148,7 @@ describe("To do", () => {
       likely: 3,
     });
     expect(rows.map((row) => row.text)).toEqual([
-      "4 players with no reply · No lineup published · Post failed · Ice Owls vs Northshore",
+      "4 players with no reply · No lineup published · Post failed",
       "Post failed · Ice Owls vs Northshore",
       "2 rings running low",
       "1 hollow request",

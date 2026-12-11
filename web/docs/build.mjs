@@ -370,11 +370,17 @@ function blocks(page, html) {
   for (const [, src] of html.matchAll(/\ssrc="(\/[^"]+)"/g))
     if (!existsSync(join(PUBLIC, src))) fail(file, `missing file ${src}`);
 
+  // A pair shares one height: each figure grows by its picture's shape.
+  html = html.replace(
+    /<figure class="shot([^"]*)">(?=\s*<img\b[^>]*\swidth="(\d+)"[^>]*\sheight="(\d+)")/g,
+    (_, rest, w, h) =>
+      `<figure class="shot${rest}" style="--r:${(w / h).toFixed(4)}">`,
+  );
   // Figures arrive once: screenshots rise, Discord messages tick in.
   html = html
     .replace(
-      /<figure class="shot([^"]*)">/g,
-      '<figure class="shot$1" data-once data-enter="rise">',
+      /<figure class="shot([^"]*)"([^>]*)>/g,
+      '<figure class="shot$1"$2 data-once data-enter="rise">',
     )
     .replace(
       /<figure class="dc( [^"]*)?"([^>]*)>/g,

@@ -8,6 +8,21 @@ import { waitlistPlace } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
+/** The answers closed at the game's start; a caller tells it from other refusals by this class, never by its text. */
+export class AnswersClosedError extends InputError {
+  constructor() {
+    super(ANSWERS_CLOSED);
+    this.name = "AnswersClosedError";
+  }
+}
+/** The person answered for is not on the team. */
+export class NotOnTeamError extends InputError {
+  constructor() {
+    super("That player is not on this team.");
+    this.name = "NotOnTeamError";
+  }
+}
+
 export const ANSWERS = ["in", "maybe", "out"] as const;
 export type Answer = (typeof ANSWERS)[number];
 export type Timing = "on_time" | "late" | "early" | "late_early";
@@ -178,15 +193,14 @@ export function answer(
     const rank = who.rank(game.team_id);
     if (rank !== "captain" && rank !== "alternate" && !who.actingManager)
       throw new InputError(CA_ONLY);
-    if (!who.onTeam(game.team_id, target))
-      throw new InputError("That player is not on this team.");
+    if (!who.onTeam(game.team_id, target)) throw new NotOnTeamError();
   } else if (!who.rank(game.team_id)) {
     throw new InputError("You are not on this team.");
   }
   const source = input.source ?? (forOther ? "ca" : "card");
   if (!(forOther ? FOR_SOURCES : OWN_SOURCES).includes(source))
     throw new InputError("This request is out of date.", "source");
-  if (!answersOpen(game, now)) throw new InputError(ANSWERS_CLOSED);
+  if (!answersOpen(game, now)) throw new AnswersClosedError();
   const person = sql
     .exec("SELECT 1 FROM people WHERE id = ?", target)
     .toArray();

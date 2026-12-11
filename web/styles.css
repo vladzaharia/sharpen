@@ -1609,6 +1609,10 @@
   .settings-wide {
     grid-column: 1 / -1;
   }
+  /* Role and channel names are long: a select is wide enough to read its value. */
+  .settings-group .form-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  }
   /* Settings (DB3): module switches are rows, label left and the control right at control height. */
   .settings-switches .record {
     flex-wrap: nowrap;
@@ -1811,6 +1815,24 @@
   .entry-card > :is(.button, a.button) {
     inline-size: 100%;
   }
+  /* A card of only a heading and one button (Page not found, errors): no panel, the button at its own width. */
+  .entry-card:has(> h1:first-child + .access-actions:last-child) {
+    container-type: normal;
+    inline-size: min(25rem, 100%);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .entry-card:has(> h1:first-child + .access-actions:last-child)
+    .access-actions {
+    grid-template-columns: auto;
+    justify-content: start;
+  }
+  .entry-card:has(> h1:first-child + .access-actions:last-child)
+    .access-actions
+    > .button {
+    inline-size: auto;
+  }
   .legal {
     display: flex;
     align-items: center;
@@ -1860,7 +1882,7 @@
   .metrics {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-columns: minmax(7rem, 1fr);
     margin: 0;
     border-block: 1px solid var(--line);
   }
@@ -2253,6 +2275,9 @@
     }
     .metric:nth-child(n + 3) {
       border-block-start: 1px solid var(--line);
+    }
+    .metric:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
     }
   }
 }
@@ -3635,6 +3660,9 @@
     padding: var(--space-sm);
     border-block-end: 1px solid var(--line);
   }
+  .players {
+    gap: 0;
+  }
   .selection-bar > strong {
     margin-inline-end: auto;
   }
@@ -4016,10 +4044,6 @@
   }
   .game-person:last-child {
     border-block-end: 0;
-  }
-  .game-person__blank {
-    flex: none;
-    inline-size: 32px;
   }
   .game-person__name {
     display: grid;
@@ -4648,6 +4672,12 @@
   .filter-bar > .field:has(.segmented) {
     flex: 0 0 auto;
   }
+  /* Wide enough for "Season Fall 2026"; the segmented control then shares a row with a select. */
+  @media (min-width: 34.01rem) {
+    .filter-bar__select {
+      flex-basis: 13rem;
+    }
+  }
   @media (max-width: 34rem) {
     .filter-bar__search,
     .filter-bar > .field:has(.segmented) {
@@ -4701,6 +4731,11 @@
     align-items: center;
     justify-content: center;
     min-inline-size: 0;
+  }
+  /* A 32px row logo spans the plate's width (36 of 40), so its gap to the name matches a lettered crest. */
+  .list-row__lead > .crest--logo[width="32"] {
+    inline-size: 29px;
+    block-size: 29px;
   }
   .list-row__check > input {
     inline-size: 1.1rem;

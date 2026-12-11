@@ -98,6 +98,17 @@ export async function run(h, size) {
       .and(t.page.locator("[aria-pressed=true]"))
       .waitFor();
     await t.page.keyboard.press("Escape");
+    // The lineup waits for the answer: Publish keeps its label and looks disabled; the dock says why.
+    const publish = t.page.getByRole("button", {
+      name: /^(Publish|Update) lineup$/,
+    });
+    await publish.and(t.page.locator(":disabled")).waitFor();
+    await t.page
+      .locator(".conflict-line")
+      .getByText("Sam changed an answer")
+      .waitFor();
+    await noOverflow(t, "held lineup");
+    await shot(t, "lineup-held");
     await t.page.getByRole("button", { name: "Review" }).click();
     await t.page.getByText("Sam answered In").waitFor();
     await t.page.getByText("You answered out").waitFor();

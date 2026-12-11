@@ -315,9 +315,23 @@ export function settleSeats(sql: Sql, gameId: string, now: number): SeatMove[] {
 
 // The merged game may hold two places in a line or more players than its maximum; settling queues the moved-up notices (their ids repeat, so a second run adds none).
 // It runs once the answers are merged and before the lineup, the sub asks and the suspension rows follow, which keeps who is seated as it was.
-onGameMerged("seats", (sql, _from, to, now) => settleSeats(sql, to, now), {
-  after: ["availability", "penalties"],
-});
+onGameMerged(
+  "seats",
+  (sql, _from, to, now) => {
+    // Both games counted their own places from one, so the merged list may hold two waiters at one place: number them again in the order they read.
+    sql.exec(
+      `UPDATE availability SET wait_seq = (
+         SELECT n FROM (
+           SELECT person_id, ROW_NUMBER() OVER (ORDER BY wait_seq, first_set_at, person_id) AS n
+           FROM availability WHERE game_id = ?1 AND wait_seq IS NOT NULL
+         ) r WHERE r.person_id = availability.person_id)
+       WHERE game_id = ?1 AND wait_seq IS NOT NULL`,
+      to,
+    );
+    settleSeats(sql, to, now);
+  },
+  { after: ["availability", "penalties"] },
+);
 
 /** A Captain's or Alternate's waitlist control: their own team's game, while answers are open. */
 function control(

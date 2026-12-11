@@ -808,6 +808,37 @@ describe("suspension actions", () => {
       },
     ));
 
+  it("reads an appeal as open with no deadline on a server with no seeded rules", () =>
+    runInDurableObject(
+      namespace().getByName(`team-discipline-${sequence++}`),
+      async (_, state) => {
+        runMigrations(state.storage, CORE_MIGRATIONS);
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        const sql = state.storage.sql;
+        const teams = new Profiles(sql);
+        const blue = teams.saveTeam({ name: "Blue Team" });
+        linkTeam(sql, blue, "11260");
+        sql.exec(
+          "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+          blue,
+          BLUE_ROLE,
+        );
+        sql.exec("INSERT INTO people (id, name) VALUES ('p1', 'Skater 1')");
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000401', 'p1', ?)",
+          JSON.stringify([BLUE_ROLE]),
+        );
+        const id = enter(sql, blue, "p1", "2026-12-08", 1);
+        expect(() =>
+          act(sql, manager, { action: "susp-appeal", id, expectedVersion: 0 }),
+        ).not.toThrow();
+        const view = disciplineView(sql, manager, blue);
+        expect(view?.suspensions.map((row) => row.appealDeadline)).toEqual([
+          null,
+        ]);
+      },
+    ));
+
   it("marks a served game and counts the next games as covered", () =>
     inServer(({ sql, blue, red }) => {
       const id = enter(sql, blue, "p1", "2026-12-01", 2);

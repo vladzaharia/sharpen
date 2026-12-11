@@ -620,6 +620,16 @@ describe("suspensions pages", () => {
     ]);
   });
 
+  it("charges a page of the list to the global ceiling only", async () => {
+    const guild = await server();
+    await feed().request(guild, "a", listing(1));
+    await drain();
+    expect(pages()).toHaveLength(1);
+    const status = await feed().status(guild);
+    expect(status.server.sent).toBe(0);
+    expect(status.all.sent).toBeGreaterThan(0);
+  });
+
   it("sends the pages of the list 10 s apart by the feed's clock", async () => {
     const guild = await server();
     await feed().request(guild, "a", listing(1));

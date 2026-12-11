@@ -18,12 +18,15 @@ import {
   Component,
   type ComponentProps,
   cloneElement,
+  createContext,
   type FormEvent,
   type ReactElement,
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -203,6 +206,17 @@ export function IconButton({
   );
 }
 
+/** Set by `PageHeading`: a page menu that carries the Tour item calls it, and the heading drops its own Tour button. */
+export const PageMenuTour = createContext<(carried: boolean) => void>(() => {});
+
+export function usePageMenuTour(carried: boolean) {
+  const claim = useContext(PageMenuTour);
+  useLayoutEffect(() => {
+    claim(carried);
+    return () => claim(false);
+  }, [claim, carried]);
+}
+
 export function PageHeading({
   title,
   leading,
@@ -214,6 +228,7 @@ export function PageHeading({
   children?: ReactNode;
 }) {
   const tour = useTourHere();
+  const [inMenu, setInMenu] = useState(false);
   return (
     <header className="page-heading">
       <h1 className={leading ? "logo-name" : undefined}>
@@ -222,7 +237,7 @@ export function PageHeading({
       </h1>
       {(children || tour) && (
         <div className="actions">
-          {tour && (
+          {tour && !inMenu && (
             <Button
               variant="quiet"
               disabled={tour.running}
@@ -231,7 +246,9 @@ export function PageHeading({
               <Compass size={16} aria-hidden /> {TOUR_COPY.button}
             </Button>
           )}
-          {children}
+          <PageMenuTour.Provider value={setInMenu}>
+            {children}
+          </PageMenuTour.Provider>
         </div>
       )}
     </header>

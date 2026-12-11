@@ -125,6 +125,37 @@ export async function capture(page, name, options = {}) {
   // A shot of the app's error screen is never a shot to keep.
   if (await page.getByText("Something went wrong").count())
     throw new Error(`${name}: the page shows "Something went wrong"`);
+  // An error box (the app's Failure or an error Notice) or a signed-out refusal in a signed-in app page.
+  const signedIn =
+    !(await page
+      .getByRole("link", { name: /sign in with discord/i })
+      .count()) &&
+    !(await page
+      .getByRole("button", { name: /sign in with discord/i })
+      .count());
+  const failed = await page.evaluate((signedIn) => {
+    const shown = (el) => {
+      const r = el.getBoundingClientRect();
+      return (
+        r.width > 0 &&
+        r.height > 0 &&
+        getComputedStyle(el).visibility !== "hidden"
+      );
+    };
+    for (const el of document.querySelectorAll(".failure, .notice--error"))
+      if (shown(el)) return el.textContent.trim().slice(0, 80);
+    if (signedIn)
+      for (const el of document.querySelectorAll("body *"))
+        if (
+          !el.children.length &&
+          shown(el) &&
+          el.textContent.trim() === "Sign in with Discord."
+        )
+          return "Sign in with Discord.";
+    return null;
+  }, signedIn);
+  if (failed)
+    throw new Error(`${name}: the page shows an error box: ${failed}`);
   // The browser's own body margin means the app's stylesheet never applied.
   if (
     await page.evaluate(

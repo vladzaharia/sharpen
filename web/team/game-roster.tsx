@@ -77,7 +77,7 @@ function PersonRow({ row }: { row: RosterRow }) {
       {row.number ? (
         <JerseyDisc number={row.number} size={32} />
       ) : (
-        <span className="game-person__blank" aria-hidden />
+        <span className="jersey-slot" aria-hidden />
       )}
       <span className="game-person__name">
         <strong>{row.name}</strong>
@@ -249,7 +249,7 @@ export function LineupSheet({
                       {person.number ? (
                         <JerseyDisc number={person.number} size={32} />
                       ) : (
-                        <span className="game-person__blank" aria-hidden />
+                        <span className="jersey-slot" aria-hidden />
                       )}
                       <span className="game-person__name">
                         <strong>{person.name}</strong>

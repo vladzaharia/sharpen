@@ -195,13 +195,27 @@ try {
         console.error(await page.locator("body").textContent());
         throw error;
       });
-    // The fifth metric, likely suspensions, comes with the team overview.
-    const metrics = enabledModules.includes("team") ? 5 : 4;
-    await page
+    // Reservations and Sharpened always show; an exception tile (Rings running low, Hollow
+    // requests, Likely suspensions) only while its value is above 0.
+    await page.locator(".metric").nth(1).waitFor();
+    const tiles = await page
       .locator(".metric")
-      .nth(metrics - 1)
-      .waitFor();
-    assert.equal(await page.locator(".metric").count(), metrics);
+      .evaluateAll((nodes) =>
+        nodes.map((node) => [
+          node.querySelector("dt")?.textContent,
+          node.querySelector("dd")?.textContent,
+        ]),
+      );
+    assert.deepEqual(
+      tiles.slice(0, 2).map(([label]) => label),
+      ["Reservations", "Sharpened"],
+    );
+    for (const [label, value] of tiles.slice(2))
+      assert.notEqual(value, "0", `${label} is shown at 0`);
+    assert.ok(
+      tiles.some(([label]) => label === "Hollow requests"),
+      `${name}: Hollow requests is shown while above 0`,
+    );
     // Overview follows the date: next game, game today (two teams) and no game.
     if (enabledModules.includes("team")) {
       const phoneTablet = name === "tablet";
@@ -304,10 +318,7 @@ try {
         games: [overviewGame("g1", "t1", "Northshore", "2030-01-07", "21:30")],
       };
       await page.reload();
-      await page
-        .locator(".metric")
-        .nth(metrics - 1)
-        .waitFor();
+      await page.locator(".metric").nth(1).waitFor();
       if (phoneTablet) await page.setViewportSize({ width: 768, height: 1024 });
     }
     // The brand faces are served by the app itself, never by a third party.
