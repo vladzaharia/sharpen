@@ -250,8 +250,9 @@ export function raiseAlert(
   const n =
     sql
       .exec<{ n: number }>(
-        "SELECT COUNT(*) AS n FROM ca_alerts WHERE id LIKE ? ESCAPE '\\'",
-        `${prefix.replace(/[\\%_]/g, "\\$&")}%`,
+        // Not LIKE: the pattern limit is 50 bytes and a league game id is longer.
+        "SELECT COUNT(*) AS n FROM ca_alerts WHERE substr(id, 1, length(?1)) = ?1",
+        prefix,
       )
       .one().n + 1;
   const id = `${prefix}${n}`;
