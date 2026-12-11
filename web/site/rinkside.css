@@ -10,7 +10,7 @@
   width: 100%;
   aspect-ratio: 3 / 2;
   overflow: hidden;
-  background: #172527;
+  background: var(--boards);
   border-radius: clamp(9px, 1.4vw, 18px);
 }
 .rinkside-art .scene-svg {

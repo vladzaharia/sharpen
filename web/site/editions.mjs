@@ -2,11 +2,15 @@ import { readFileSync } from "node:fs";
 import { renderScene, scenes } from "./scenes.mjs";
 
 const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+export const palette = source("palette.css");
 export const rinkStyles = source("rinkside.css");
 const paperStyles = source("scenes.css");
 export const playback = source("playback.js");
 const editionStyles = source("editions.css");
-const mark = source("../../assets/brand/four.svg").replace(/<\?xml[^>]*>/, "");
+const mark = source("../../assets/brand/four-reverse.svg").replace(
+  /<\?xml[^>]*>/,
+  "",
+);
 
 const editionPaths = {
   rinkside: "/motion/rinkside",
@@ -34,12 +38,12 @@ function page(title, bodyClass, content) {
   return `<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, follow"><meta name="theme-color" content="${review ? "#14201f" : "#f8f7ef"}">
+<meta name="robots" content="noindex, follow"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#0F161C">
 <title>${title} · Sharpen</title><link rel="canonical" href="https://sharpen.here/">
 <link rel="icon" href="/brand/four-favicon-32.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<style>${editionStyles}\n${paperStyles}\n${review ? rinkStyles : ""}</style></head>
+<style>${palette}\n${editionStyles}\n${paperStyles}\n${review ? rinkStyles : ""}</style></head>
 <body class="${bodyClass}"><a class="skip" href="#main">Skip to content</a>
 <header class="mastbar"><div class="shell"><a class="brandmark" href="/" aria-label="Sharpen homepage"><span aria-hidden="true">${mark}</span>Sharpen</a>
 <nav aria-label="Main navigation">${review ? '<a href="/">Homepage</a>' : '<a href="/signin">Sign in</a><a class="primary" href="{{install}}">Add to Discord</a>'}</nav></div></header>

@@ -5,13 +5,20 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { playback, reviewPage, rinkStyles, sheetPage } from "./editions.mjs";
+import {
+  palette,
+  playback,
+  reviewPage,
+  rinkStyles,
+  sheetPage,
+} from "./editions.mjs";
 import { renderScene, scenes } from "./scenes.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
 let html = readFileSync(join(DIR, "page.html"), "utf8");
 html = html
+  .replace("{{night-rink-palette}}", () => palette)
   .replace("{{scene-styles}}", () => rinkStyles)
   .replace("{{scene-playback}}", () => playback);
 for (const scene of scenes) {

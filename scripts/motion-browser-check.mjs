@@ -5,6 +5,7 @@ export async function checkHomepageMotion(browser, origin, output) {
   for (const width of [390, 820, 1440]) {
     const context = await browser.newContext({
       viewport: { width, height: width < 700 ? 844 : 960 },
+      colorScheme: width === 820 ? "dark" : "light",
     });
     const page = await context.newPage();
     const problems = [];
@@ -18,6 +19,22 @@ export async function checkHomepageMotion(browser, origin, output) {
         problems.push(url.href);
     });
     assert.equal((await page.goto(`${origin}/motion#phone`)).status(), 200);
+    const checkPalette = async () => {
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const body = getComputedStyle(document.body);
+          return [body.colorScheme, body.backgroundColor, body.color];
+        }),
+        ["dark", "rgb(15, 22, 28)", "rgb(242, 245, 244)"],
+      );
+    };
+    await checkPalette();
+    assert.equal(
+      await page
+        .locator("#phone .paper-art .art-frame")
+        .evaluate((frame) => getComputedStyle(frame).backgroundColor),
+      "rgb(31, 38, 46)",
+    );
     const picker = page.locator("[data-picker]");
     assert.equal(await picker.inputValue(), "phone");
     const count = width < 700 ? 1 : 2;
@@ -92,9 +109,11 @@ export async function checkHomepageMotion(browser, origin, output) {
     if (width < 700) await page.locator('[data-version="sheet"]').click();
     await page.locator('#bench [data-take="sheet"] header a').click();
     assert.equal(new URL(page.url()).pathname, "/motion/game-sheet");
+    await checkPalette();
     await page.locator("[data-next]").click();
     assert.equal(await picker.inputValue(), "phone");
     await page.goto(`${origin}/motion/rinkside#sharpener`);
+    await checkPalette();
     assert.equal(await page.locator("#sharpener .art-frame").count(), 1);
     assert.deepEqual(problems, []);
     await context.close();

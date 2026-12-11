@@ -80,11 +80,11 @@ try {
         await section.scrollIntoViewIfNeeded();
         await page.waitForTimeout(reduce ? 400 : 1500);
         if (reduce) assert.equal(await running(), 0, `${label}: ${id} still`);
-        if (id === "week")
-          assert.ok(
-            await page.locator("#week .stage.lit").count(),
-            `${label}: Who's in card lit`,
-          );
+        if (id === "week") {
+          const card = section.locator(".stage");
+          await card.locator(".sheet").scrollIntoViewIfNeeded();
+          await section.locator(".stage.lit").waitFor();
+        }
         await section.screenshot({
           path: `${output}/${reduce ? "reduced-" : ""}${width}-${id}.png`,
         });

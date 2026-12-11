@@ -19,20 +19,14 @@
   --text: "Public Sans", Arial, sans-serif;
   --display: "Big Shoulders", "Arial Narrow", sans-serif;
   --font-jersey: "Jersey 93", var(--display);
-  --surface: #f6f6f0;
-  --type: #152724;
-  --dim: #435850;
-  --rule: #acb8af;
-  --accent: #155c49;
-  --bar: #14201f;
   --ctl: 44px;
 }
 * {
   box-sizing: border-box;
 }
 body {
-  background: var(--surface);
-  color: var(--type);
+  background: var(--rafters);
+  color: var(--ice);
   margin: 0;
   font: 450 1rem / 1.5 var(--text);
   -webkit-font-smoothing: antialiased;
@@ -58,7 +52,7 @@ button:disabled {
 button:focus-visible,
 select:focus-visible,
 a:focus-visible {
-  outline: 3px solid #238768;
+  outline: 3px solid var(--clock-light);
   outline-offset: 3px;
 }
 h1,
@@ -95,8 +89,8 @@ h3 {
 }
 .skip:focus {
   display: block;
-  background: white;
-  color: black;
+  background: var(--ice);
+  color: var(--rafters);
   padding: 8px;
   position: fixed;
   top: 8px;
@@ -108,8 +102,9 @@ h3 {
   margin: 0 auto;
 }
 .mastbar {
-  background: var(--bar);
-  color: #f1f5ef;
+  background: var(--rafters);
+  color: var(--ice);
+  border-bottom: 1px solid var(--glass);
 }
 .mastbar .shell,
 .mastbar nav,
@@ -143,23 +138,20 @@ h3 {
   width: 25px;
   height: 25px;
 }
-.review .brandmark svg path:first-of-type {
-  fill: #f1f5ef;
-}
 .primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: var(--ctl);
   padding: 0 20px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--clock);
+  color: var(--rafters);
   font-weight: 700;
   text-decoration: none;
   border-radius: 4px;
 }
 .primary:hover {
-  background: #0c463b;
+  background: var(--clock-light);
 }
 .review-title {
   padding: clamp(24px, 3.5vw, 50px) 0 clamp(18px, 2.4vw, 32px);
@@ -171,7 +163,7 @@ h3 {
 .reader-tools {
   align-items: center;
   gap: 16px;
-  border-block: 1px solid var(--rule);
+  border-block: 1px solid var(--glass-strong);
   padding: 10px 0;
 }
 .scene-picker {
@@ -184,8 +176,8 @@ h3 {
 .scene-picker select {
   height: var(--ctl);
   max-width: 100%;
-  border: 1px solid #778b80;
-  background: var(--surface);
+  border: 1px solid var(--slate);
+  background: var(--rafters);
   border-radius: 4px;
   padding-inline: 10px 20px;
   font-size: 1rem;
@@ -193,7 +185,7 @@ h3 {
 }
 .page-count {
   font-size: 0.875rem;
-  color: var(--dim);
+  color: var(--frost);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -212,11 +204,11 @@ h3 {
   font-weight: 650;
 }
 .transport button:hover:enabled {
-  background: #dfe7dc;
+  background: var(--glass);
 }
 .transport [data-replay] {
   margin-left: 8px;
-  border-color: #778b80;
+  border-color: var(--slate);
 }
 .take-switch {
   display: none;
@@ -243,6 +235,7 @@ h3 {
 .take > :where(header) a {
   font-size: 0.875rem;
   font-weight: 600;
+  color: var(--clock-light);
   display: inline-flex;
   align-items: center;
   min-height: var(--ctl);
@@ -255,7 +248,7 @@ h3 {
 .letterpress p,
 .program-title p,
 .install-row p {
-  color: var(--dim);
+  color: var(--frost);
   max-width: 55ch;
 }
 .take p {
@@ -264,7 +257,7 @@ h3 {
 }
 .edition-foot {
   margin-top: 46px;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--glass-strong);
 }
 .edition-foot .shell {
   display: flex;
@@ -272,7 +265,7 @@ h3 {
   gap: 0 22px;
   padding-block: 16px;
   font-size: 0.875rem;
-  color: var(--dim);
+  color: var(--frost);
 }
 .edition-foot a {
   display: inline-flex;
@@ -280,16 +273,6 @@ h3 {
   min-height: var(--ctl);
 }
 
-.sheet-edition {
-  --surface: #f8f7ef;
-  --type: #122e28;
-  --accent: #155c49;
-}
-.sheet-edition .mastbar {
-  background: var(--surface);
-  color: var(--type);
-  border-bottom: 1px solid var(--rule);
-}
 .sheet-edition .mastbar .shell {
   min-height: 74px;
 }
@@ -299,7 +282,7 @@ h3 {
   gap: 5%;
   align-items: end;
   padding: clamp(30px, 5vw, 74px) 0 clamp(28px, 3.5vw, 54px);
-  border-bottom: 5px double var(--type);
+  border-bottom: 5px double var(--ice);
 }
 .program-title h1 {
   font-size: clamp(4.2rem, 9.5vw, 9.25rem);
@@ -329,17 +312,17 @@ h3 {
   align-items: center;
   min-height: var(--ctl);
   padding: 3px 8px;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--glass-strong);
   text-decoration: none;
   font-weight: 650;
   font-size: 0.9375rem;
 }
 .chapters a[aria-current="step"] {
-  color: white;
-  background: var(--accent);
+  color: var(--rafters);
+  background: var(--clock-light);
 }
 .chapters a:hover:not([aria-current]) {
-  background: #e5ebdf;
+  background: var(--glass);
 }
 .reader {
   min-width: 0;
@@ -370,7 +353,7 @@ h3 {
   gap: 24px;
   padding-block: 28px;
   margin-top: 30px;
-  border-block: 1px solid var(--rule);
+  border-block: 1px solid var(--glass-strong);
 }
 .install-row h2 {
   margin-bottom: 6px;
@@ -420,15 +403,15 @@ h3 {
     display: flex;
     order: 2;
     width: 100%;
-    border-top: 1px solid var(--rule);
+    border-top: 1px solid var(--glass-strong);
     padding-top: 6px;
   }
   .take-switch button {
     flex: 1;
   }
   .take-switch button[aria-pressed="true"] {
-    background: var(--bar);
-    color: #fff;
+    background: var(--clock-light);
+    color: var(--rafters);
   }
   .pair {
     grid-template-columns: minmax(0, 1fr);
