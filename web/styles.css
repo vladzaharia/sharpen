@@ -2161,6 +2161,19 @@
   .launcher-bar .launcher-wrap {
     min-height: 3.75rem;
   }
+  .launcher-bar nav,
+  .launcher-profile {
+    min-width: 0;
+  }
+  .launcher-person {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .launcher-number {
+    color: var(--accent);
+    flex-shrink: 0;
+  }
   .launcher-content {
     padding-block: clamp(1.5rem, 4vw, 3.5rem)
       max(2rem, env(safe-area-inset-bottom));

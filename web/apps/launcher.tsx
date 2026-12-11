@@ -80,6 +80,8 @@ export function Launcher() {
       return server ? [{ app, server }] : [];
     }) ?? [];
   const scoped = guild ? { guild } : {};
+  const player = rows.find(({ app }) => app.id === "player");
+  const identity = player?.server.identity;
 
   const selected = guild && servers.get(guild);
   return (
@@ -91,17 +93,31 @@ export function Launcher() {
             <nav aria-label="Account">
               {selected && (
                 <Link
-                  className="button button--quiet"
-                  to={ownProfilePath(
-                    rows.some(({ app }) => app.id === "player"),
-                  )}
+                  className="button button--quiet launcher-profile"
+                  aria-label={
+                    identity
+                      ? `My profile, ${identity.name}${identity.number ? `, number ${identity.number}` : ""}`
+                      : "My profile"
+                  }
+                  to={ownProfilePath(!!player)}
                   search={scoped}
                 >
-                  <CircleUser size={18} aria-hidden /> My profile
+                  <CircleUser size={18} aria-hidden />
+                  <span className="launcher-person">
+                    {identity?.name || "My profile"}
+                  </span>
+                  {identity?.number && (
+                    <strong className="launcher-number">
+                      #{identity.number}
+                    </strong>
+                  )}
                 </Link>
               )}
               {!embedded && (
-                <a className="button button--quiet" href={appHref("/signin")}>
+                <a
+                  className="button button--quiet"
+                  href={appHref(guild ? `/signin?guild=${guild}` : "/signin")}
+                >
                   Account
                 </a>
               )}

@@ -59,8 +59,14 @@ const cases = {
         route: "/apps/player",
         embedded: "browser",
         servers: [
-          server(first, "North Shore", "No games yet"),
-          server(second, "Harbor Hockey", "No games yet"),
+          {
+            ...server(first, "North Shore", "No games yet"),
+            identity: { name: "Morgan Lee", number: "00" },
+          },
+          {
+            ...server(second, "Harbor Hockey", "No games yet"),
+            identity: { name: "Morgan Bennett", number: "17" },
+          },
         ],
       },
       gameday(
@@ -153,6 +159,12 @@ try {
             .filter({ hasText: "North Shore" })
             .waitFor();
         if (name === "several") {
+          await page
+            .getByRole("link", {
+              name: "My profile, Morgan Lee, number 00",
+              exact: true,
+            })
+            .waitFor();
           const player = page.getByRole("link", { name: /^Player App / });
           assert.equal(
             await player.getAttribute("href"),
@@ -175,6 +187,16 @@ try {
         await page.screenshot({
           path: `${output}/launcher-select-${size}.png`,
         });
+        await page.getByRole("option", { name: /Harbor Hockey/ }).click();
+        const profile = page.getByRole("link", {
+          name: "My profile, Morgan Bennett, number 17",
+        });
+        await profile.waitFor();
+        assert.match(await profile.getAttribute("href"), new RegExp(second));
+        assert.equal(
+          await page.getByText("Morgan Lee", { exact: true }).count(),
+          0,
+        );
       }
       await context.close();
     }
