@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { APP_NAMES } from "../src/core/app-names.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -18,21 +19,21 @@ const server = (guildId, name, context, today = false) => ({
 });
 const gameday = (...servers) => ({
   id: "gameday",
-  name: "Game Day",
+  name: APP_NAMES.gameday,
   route: "/apps/gameday",
   embedded: "frame",
   servers,
 });
 const sharpening = (...servers) => ({
   id: "sharpening",
-  name: "Sharpening",
+  name: APP_NAMES.sharpening,
   route: "/apps/sharpening",
   embedded: "browser",
   servers,
 });
 const dashboard = (...servers) => ({
   id: "dashboard",
-  name: "Dashboard",
+  name: APP_NAMES.dashboard,
   route: "/dashboard",
   embedded: "browser",
   servers,
@@ -52,6 +53,16 @@ const cases = {
   },
   several: {
     apps: [
+      {
+        id: "player",
+        name: APP_NAMES.player,
+        route: "/apps/player",
+        embedded: "browser",
+        servers: [
+          server(first, "North Shore", "No games yet"),
+          server(second, "Harbor Hockey", "No games yet"),
+        ],
+      },
       gameday(
         server(
           first,
@@ -135,6 +146,11 @@ try {
         );
         assert.equal(select, servers.size > 1 ? 1 : 0);
         if (name === "several") {
+          const player = page.getByRole("link", { name: /^Player App / });
+          assert.equal(
+            await player.getAttribute("href"),
+            `/apps/player?guild=${first}`,
+          );
           await page.getByRole("link", { name: /Game Day/ }).waitFor();
           await page.getByRole("link", { name: "Dashboard" }).waitFor();
         }
