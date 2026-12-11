@@ -1,4 +1,10 @@
-import { counted } from "../copy";
+import {
+  counted,
+  JOIN_CHOOSE,
+  JOIN_GONE,
+  JOIN_KEEP_ACCOUNT,
+  JOIN_TWO_ACCOUNTS,
+} from "../copy";
 import { InputError } from "../errors";
 import { repointProfile } from "../profiles";
 import { recountPerson } from "./discipline";
@@ -814,6 +820,22 @@ export function linkAccount(
     .toArray()[0];
   if (!to || to.merged_into) throw new InputError("Player not found.");
   if (to.account) throw new InputError("That player has an account.");
+  return mergePeople(sql, from, personId, discordId, choices, actorId, now);
+}
+
+/**
+ * The one mover: `from`'s rows go to `to` and `from` stays as the tombstone. An account's link passes its Discord id
+ * (Unlink undoes it); a join of two records passes none and cannot be undone.
+ */
+function mergePeople(
+  sql: Sql,
+  from: string,
+  personId: string,
+  discordId: string,
+  choices: MergeChoices,
+  actorId: string,
+  now: number,
+) {
   const account = fieldsOf(sql, from);
   const player = fieldsOf(sql, personId);
   if (!account || !player) throw new InputError("Player not found.");
@@ -860,7 +882,7 @@ export function linkAccount(
     now,
     from,
   );
-  repointProfile(sql, discordId, personId);
+  if (discordId) repointProfile(sql, discordId, personId);
   onMerged(sql, from, personId, now);
   for (const row of recountMoved(sql, from, personId, now))
     dropped.push({ table: "discipline_events", row });
@@ -881,7 +903,16 @@ export function linkAccount(
     now,
     JSON.stringify(prior),
     JSON.stringify(moved),
-    JSON.stringify(dropped),
+    // A join cannot be undone, so no phone number is kept in its snapshot.
+    JSON.stringify(
+      discordId
+        ? dropped
+        : dropped.filter(
+            (item) =>
+              item.table !== "person_phones" &&
+              item.table !== "person_phone_meta",
+          ),
+    ),
   );
   audit(
     sql,
@@ -1068,14 +1099,18 @@ export function activeMerges(sql: Sql) {
   return new Map(
     sql
       .exec<{ to_person: string; discord_id: string; at: number }>(
-        "SELECT to_person, discord_id, at FROM player_merges WHERE undone_at IS NULL",
+        "SELECT to_person, discord_id, at FROM player_merges WHERE undone_at IS NULL AND discord_id <> ''",
       )
       .toArray()
       .map((row) => [row.to_person, { discordId: row.discord_id, at: row.at }]),
   );
 }
 
-const MERGE_ACTIONS = ["player-merge", "player-account-unlink"] as const;
+const MERGE_ACTIONS = [
+  "player-merge",
+  "player-account-unlink",
+  "player-join",
+] as const;
 export const isMergeAction = (action: string) =>
   (MERGE_ACTIONS as readonly string[]).includes(action);
 
@@ -1095,12 +1130,20 @@ function choicesOf(raw: unknown): MergeChoices {
   return out;
 }
 
-/** Merge profiles and Unlink on the Players page; managers only. */
+/** Merge profiles, Unlink and Join records on the Players page; managers only. */
 export function applyMergeAction(
   { sql, who, now }: { sql: Sql; who: Who; now: number },
   payload: Record<string, unknown>,
 ): Record<string, unknown> {
   if (!who.access.manager) throw new InputError("Only a manager can do this.");
+  if (payload.action === "player-join")
+    return joinPlayers(
+      sql,
+      String(payload.keepId ?? ""),
+      String(payload.dropId ?? ""),
+      who.actorId,
+      now,
+    );
   const discordId = String(payload.discordId ?? "");
   if (!/^\d{17,20}$/.test(discordId))
     throw new InputError("Choose an account.");
@@ -1114,4 +1157,224 @@ export function applyMergeAction(
       now,
     );
   return unlinkAccount(sql, discordId, who.actorId, now);
+}
+
+/** Both records of a join, checked: the refusals a manager can read. */
+function checkJoin(sql: Sql, keepId: string, dropId: string) {
+  if (!keepId || !dropId || keepId === dropId)
+    throw new InputError(JOIN_CHOOSE);
+  const record = (id: string) =>
+    sql
+      .exec<{ merged_into: string | null; account: string | null }>(
+        "SELECT people.merged_into, profiles.discord_id AS account FROM people LEFT JOIN profiles ON profiles.person_id = people.id WHERE people.id = ?",
+        id,
+      )
+      .toArray()[0];
+  const keep = record(keepId);
+  const drop = record(dropId);
+  if (!keep || !drop) throw new InputError("Player not found.");
+  if (keep.merged_into || drop.merged_into) throw new InputError(JOIN_GONE);
+  if (keep.account && drop.account) throw new InputError(JOIN_TWO_ACCOUNTS);
+  // An account moved by a join could not be taken back, so the record with the account is the one to keep.
+  if (drop.account) throw new InputError(JOIN_KEEP_ACCOUNT);
+}
+
+const count = (sql: Sql, table: string, column: string, id: string) =>
+  exists(sql, table)
+    ? Number(
+        sql
+          .exec<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`,
+            id,
+          )
+          .one().n,
+      )
+    : 0;
+
+/** Rows of `table` the dropped record has for a key the kept record has too, and the ones it has alone. */
+function overlap(
+  sql: Sql,
+  table: string,
+  column: string,
+  key: string,
+  keepId: string,
+  dropId: string,
+) {
+  if (!exists(sql, table)) return { alone: 0, both: 0 };
+  const both = Number(
+    sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM ${table} a WHERE a.${column} = ? AND EXISTS (SELECT 1 FROM ${table} b WHERE b.${column} = ? AND b.${key} = a.${key})`,
+        dropId,
+        keepId,
+      )
+      .one().n,
+  );
+  return { alone: count(sql, table, column, dropId) - both, both };
+}
+
+/** What a join moves, and what it replaces, in numbers, for the confirm; refuses what the join itself refuses. */
+export function joinPreview(sql: Sql, keepId: string, dropId: string) {
+  checkJoin(sql, keepId, dropId);
+  const ids = (id: string) =>
+    exists(sql, "team_players")
+      ? sql
+          .exec<{ k: string }>(
+            "SELECT team_id AS k FROM team_players WHERE person_id = ?",
+            id,
+          )
+          .toArray()
+          .map((row) => row.k)
+      : [];
+  const kept = new Set(ids(keepId));
+  const answers = overlap(
+    sql,
+    "availability",
+    "person_id",
+    "game_id",
+    keepId,
+    dropId,
+  );
+  const events = overlap(
+    sql,
+    "event_answers",
+    "person_id",
+    "event_id",
+    keepId,
+    dropId,
+  );
+  const attendance = overlap(
+    sql,
+    "attendance",
+    "person_id",
+    "game_id",
+    keepId,
+    dropId,
+  );
+  const refused = exists(sql, "person_phone_meta")
+    ? sql
+        .exec(
+          "SELECT 1 FROM person_phone_meta WHERE person_id IN (?, ?) AND refused_at IS NOT NULL",
+          keepId,
+          dropId,
+        )
+        .toArray().length > 0
+    : false;
+  return {
+    teams: ids(dropId).filter((id) => !kept.has(id)).length,
+    answers: answers.alone + events.alone,
+    replaced: answers.both + events.both + attendance.both,
+    stats: attendance.alone,
+    penalties: count(sql, "penalties", "person_id", dropId),
+    suspensions: count(sql, "suspensions", "person_id", dropId),
+    // Said as facts, never printed: a held number moves unless someone refused it.
+    phone: !refused && count(sql, "person_phones", "person_id", dropId) > 0,
+    leagueLink: count(sql, "player_league_links", "person_id", dropId) > 0,
+    lineupSpots: overlap(
+      sql,
+      "roster_slots",
+      "person_id",
+      "game_id",
+      keepId,
+      dropId,
+    ).alone,
+  };
+}
+
+/** Every record a manager may join: tell-apart facts only (name, number, whether it has an account, games answered). */
+export function joinCandidates(sql: Sql) {
+  return sql
+    .exec<{
+      id: string;
+      name: string;
+      number: string;
+      account: number;
+      games: number;
+    }>(
+      `SELECT p.id, p.name, p.number,
+         EXISTS (SELECT 1 FROM profiles f WHERE f.person_id = p.id) AS account,
+         ${exists(sql, "availability") ? "(SELECT COUNT(*) FROM availability a WHERE a.person_id = p.id)" : "0"} AS games
+       FROM people p WHERE p.merged_into IS NULL ORDER BY p.name, p.id`,
+    )
+    .toArray()
+    .map((row) => ({
+      personId: row.id,
+      name: row.name,
+      number: row.number,
+      account: !!row.account,
+      games: Number(row.games),
+    }));
+}
+
+/**
+ * Joins a second record of the same person into the one to keep, with the same mover as an account link. It cannot be
+ * undone, so the record being dropped has no Discord account (the manager keeps the one that has it) and no phone number
+ * is kept in its snapshot. A refusal to hold a number survives on the kept record, and a forgotten person stays forgotten
+ * (`onMerged`). Nobody's rank changes: the dropped record's rank overrides are removed and recorded. Where both records hold
+ * a result of completed work, it wins: a served suspension game stays served and an accepted sub stays accepted.
+ */
+export function joinPlayers(
+  sql: Sql,
+  keepId: string,
+  dropId: string,
+  actorId: string,
+  now: number,
+) {
+  checkJoin(sql, keepId, dropId);
+  if (exists(sql, "suspension_games"))
+    for (const row of sql
+      .exec<Row>(
+        "SELECT * FROM suspension_games WHERE person_id = ? AND state = 'served'",
+        dropId,
+      )
+      .toArray())
+      sql.exec(
+        "UPDATE suspension_games SET state = 'served', source = ?, marked_by = ?, marked_at = ?, version = version + 1 WHERE person_id = ? AND game_id = ? AND state <> 'served'",
+        row.source as string,
+        row.marked_by as string,
+        row.marked_at as number,
+        keepId,
+        row.game_id as string,
+      );
+  if (exists(sql, "sub_ask_people"))
+    for (const row of sql
+      .exec<Row>(
+        "SELECT * FROM sub_ask_people WHERE person_id = ? AND state = 'accepted'",
+        dropId,
+      )
+      .toArray())
+      sql.exec(
+        "UPDATE sub_ask_people SET state = 'accepted', answered_at = ? WHERE person_id = ? AND ask_id = ? AND state IN ('waiting', 'asked')",
+        row.answered_at as number | null,
+        keepId,
+        row.ask_id as string,
+      );
+  const ranks = exists(sql, "team_rank_overrides")
+    ? sql
+        .exec<Row>(
+          "SELECT team_id, rank FROM team_rank_overrides WHERE person_id = ?",
+          dropId,
+        )
+        .toArray()
+    : [];
+  if (ranks.length)
+    sql.exec("DELETE FROM team_rank_overrides WHERE person_id = ?", dropId);
+  const result = mergePeople(
+    sql,
+    dropId,
+    keepId,
+    "",
+    { name: "player", number: "player", team: "player" },
+    actorId,
+    now,
+  );
+  if (ranks.length)
+    audit(
+      sql,
+      keepId,
+      JSON.stringify({ rankOverridesRemoved: ranks }),
+      JSON.stringify({ merge: result.mergeId }),
+      actorId,
+    );
+  return { personId: keepId, ...result };
 }
