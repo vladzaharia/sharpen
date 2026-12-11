@@ -80,6 +80,8 @@ async function currentDestination(page, phone) {
 }
 // Whether Players is in the navigation for the signed-in reader.
 let playersNav = true;
+// Whether some team's league source offers a league page and rosters.
+let leagueOffered = true;
 // A Captain or Alternate who holds Game Day and nothing on the dashboard.
 let captainOnly = false;
 let playerApp = false;
@@ -124,6 +126,13 @@ const leagueBase = {
     all: { sent: 612, budget: 2000 },
   },
   notices: [],
+  features: {
+    page: true,
+    sync: true,
+    roster: true,
+    logos: true,
+    sources: [{ id: "khl", name: "Kraken Hockey League" }],
+  },
   paused: false,
   uploadTeams: [
     { id: team.id, name: team.name },
@@ -188,6 +197,13 @@ const heldRow = (id, kind, extra) => ({
 });
 const leagueStates = {
   healthy: leagueBase,
+  // A source is chosen and no team is linked to it yet.
+  unlinked: {
+    ...leagueBase,
+    teams: [],
+    seasons: [],
+    features: { ...leagueBase.features, sync: false },
+  },
   failed: {
     ...leagueBase,
     teams: [
@@ -1389,6 +1405,7 @@ try {
                             p.status === "review",
                         ),
                     }),
+                league: { roster: leagueOffered },
                 csrf: "fixture-csrf",
                 guildId,
               },
@@ -1409,6 +1426,7 @@ try {
                   teams: [],
                   manager: teamsManager,
                   players: playersNav,
+                  league: leagueOffered,
                   games: true,
                   likelySuspensions: 1,
                 },
@@ -2647,9 +2665,9 @@ try {
     await screenshot("league-loading");
     release();
     leagueHold = null;
-    leagueState = { ...leagueStates.healthy, teams: [], seasons: [] };
+    leagueState = leagueStates.unlinked;
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByText("No teams linked to a league.").waitFor();
+    await page.getByText("No team is linked to Kraken Hockey League").waitFor();
     await screenshot("league-empty");
     leagueState = "error";
     await page.goto(`${origin}/league?guild=${guildId}`);
@@ -2958,11 +2976,48 @@ try {
       0,
     );
     playersNav = true;
+    // No team has a league source: League is out of the menu, its path opens Teams, and the roster statuses are gone.
+    leagueOffered = false;
+    await page.goto(`${origin}/games?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    assert.equal(
+      await page.locator(".nav-link", { hasText: "League" }).count(),
+      0,
+    );
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.waitForURL((url) => url.pathname === "/teams", {
+      timeout: 10000,
+    });
+    await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
+    await screenshot("no-source-teams");
+    await page.goto(`${origin}/players?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
+    await page.getByRole("combobox", { name: "Status" }).click();
+    assert.equal(
+      await page.getByRole("option", { name: "Not on league" }).count(),
+      0,
+    );
+    await page.getByRole("option", { name: "Suspended" }).waitFor();
+    await page.keyboard.press("Escape");
+    leagueOffered = true;
+    leagueState = leagueStates.unlinked;
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page
+      .getByText("No team is linked to Kraken Hockey League", { exact: true })
+      .waitFor();
+    await page
+      .getByRole("link", { name: "Link a team", exact: true })
+      .waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Update all" }).count(),
+      0,
+    );
+    await screenshot("league-source-unlinked");
     teamsManager = true;
     leagueState = leagueStates.healthy;
     // The menu groups by module: Teams before Sharpening, a heading naming each, none for the server's own.
     {
-      await page.reload();
+      await page.goto(`${origin}/games?guild=${guildId}`);
       await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
       const phone = device === "phone";
       const groupLinks = async (nav, name) =>

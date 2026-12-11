@@ -43,6 +43,8 @@ import { AddPlayer } from "./add-player";
 import { ImportPositions } from "./positions-import";
 
 type View = NonNullable<ReturnType<typeof playersView>> & {
+  /** What the teams' league sources offer: `roster` is whether any reads rosters. */
+  league: { roster: boolean };
   csrf: string;
   guildId: string;
 };
@@ -73,6 +75,8 @@ function PlayerBadges({ row }: { row: PlayerRow }) {
     </span>
   );
 }
+/** The statuses that come from reading a league roster: without a source that does, there is nothing to filter by. */
+const FROM_ROSTER = ["review", "conflict", "league-only", "not-on-league"];
 const STATUS_OPTIONS = [
   { value: "review", label: "Review" },
   { value: "conflict", label: "Conflict" },
@@ -273,7 +277,10 @@ function Players({
             setPage(1);
           }}
           empty="All"
-          options={STATUS_OPTIONS}
+          options={STATUS_OPTIONS.filter(
+            (option) =>
+              data.league.roster || !FROM_ROSTER.includes(option.value),
+          )}
         />
         <Field label="Search">
           <input

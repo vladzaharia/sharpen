@@ -1,7 +1,7 @@
 import { LEAGUE_UNREADABLE, SYNC_STOPPED } from "../../copy";
 import type { Core, Post, PostKind } from "../../core/module";
 import { resolveChannel } from "../../core/slots";
-import { richMessage, webUrl } from "../../discord-layout";
+import { richMessage } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { Message, MessageRows } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
@@ -9,6 +9,7 @@ import { seasonAlertMessage, seasonAlertPhase } from "../season";
 import { quietAdjust } from "../timing";
 import { activeLinks } from "./active";
 import type { FeedStatus } from "./feed";
+import { dashboardLink } from "./offer";
 import { sourceOf } from "./sources";
 
 const KIND = "league-alert";
@@ -150,11 +151,14 @@ type TeamRow = {
   logo_emoji_name: string | null;
 };
 
-const dashboard = (): MessageRows[number]["components"][number] => ({
+/** The link to the dashboard page that has what the alert is about: League where the team's source offers it. */
+const dashboard = (
+  core: Core,
+  teamId?: string,
+): MessageRows[number]["components"][number] => ({
   type: 2,
   style: 5,
-  label: "Open league",
-  url: webUrl("/league"),
+  ...dashboardLink(core, teamId),
 });
 
 /** A team's sync is still failed until a response has been applied after the last failure: Sync Now makes the jobs due again, which is not yet a recovery. */
@@ -200,7 +204,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
     return richMessage(
       team.name,
       [SYNC_STOPPED],
-      [{ type: 1, components: [dashboard()] }],
+      [{ type: 1, components: [dashboard(core, teamId)] }],
     );
   const failed = sql
     .exec<{ at: number }>(
@@ -216,7 +220,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
     return richMessage(
       title,
       [`${textEmoji("sync")} League sync is back`],
-      [{ type: 1, components: [dashboard()] }],
+      [{ type: 1, components: [dashboard(core, teamId)] }],
     );
   return richMessage(
     title,
@@ -231,7 +235,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
             label: "Sync now",
             custom_id: `tm:alert:${teamId}:sync`,
           },
-          dashboard(),
+          dashboard(core, teamId),
         ],
       },
     ],
@@ -240,7 +244,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
   );
 }
 
-function stoppedMessage(post: Post): Message {
+function stoppedMessage(core: Core, post: Post): Message {
   const [, , provider = "", reason = "refused", at = ""] = post.id.split(":");
   return richMessage(
     `${textEmoji("sync_failed")} ${providerHost(provider)}`,
@@ -248,7 +252,7 @@ function stoppedMessage(post: Post): Message {
       STOP_COPY[reason as StopReason] ?? STOP_COPY.refused,
       `Stopped <t:${at}:R>`,
     ],
-    [{ type: 1, components: [dashboard()] }],
+    [{ type: 1, components: [dashboard(core)] }],
     [],
     RED,
   );
@@ -269,7 +273,7 @@ export const leagueAlert: PostKind = {
     if (subject.startsWith("failed:"))
       return failedMessage(core, subject.slice(7));
     if (subject.startsWith("season:")) return seasonAlertMessage(core, subject);
-    return stoppedMessage(post);
+    return stoppedMessage(core, post);
   },
   phase(core, post) {
     const subject = subjectOf(core, post);

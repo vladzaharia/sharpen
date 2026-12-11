@@ -106,8 +106,8 @@ import {
   type Who,
 } from "./games";
 import { issueLines } from "./issues-view";
-import { activeLinks } from "./league/active";
 import { effectiveScope } from "./league/jobs";
+import { leagueFeatures } from "./league/offer";
 import {
   addManualPlayer,
   removable,
@@ -559,7 +559,7 @@ const SETTING_WORD = {
 /** Sync Now is offered for a team with an active league link while fetching is on. */
 const syncable = (core: TeamContext["core"], teamId: string) =>
   effectiveScope(core, core.league?.fetch ?? "full") !== "off" &&
-  activeLinks(core, teamId).length > 0;
+  leagueFeatures(core, teamId).sync;
 
 /** The Game tab: the team's game settings in words, and the way to change them. */
 function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {

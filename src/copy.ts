@@ -157,6 +157,12 @@ export const OPEN_EQUIPMENT = "Open equipment";
 export const TEAMS_ON_DASHBOARD = "Teams are on the dashboard";
 export const TEAM_SETTINGS_ON_DASHBOARD = "Team settings are on the dashboard";
 export const OPEN_TEAMS = "Open teams";
+export const OPEN_TEAM = "Open team";
+export const OPEN_LEAGUE = "Open league";
+/** The League page when a source is chosen and no team is linked to it yet. */
+export const LEAGUE_NO_TEAM_LINKED = (source: string) =>
+  `No team is linked to ${source}`;
+export const LINK_A_TEAM = "Link a team";
 
 /** The team module's switch and health, in Discord and on Settings. */
 export const TEAMS_UNAVAILABLE = "Teams are unavailable";

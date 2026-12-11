@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Upload } from "lucide-react";
+import { useState } from "react";
 import {
   CHANGE_RANK,
   CLEAR_RANK,
@@ -20,6 +21,7 @@ import { useOwnProfilePath } from "../own-profile";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
   Badge,
+  Button,
   Empty,
   Failure,
   PageHeading,
@@ -32,6 +34,7 @@ import {
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { DisciplinePanel } from "./discipline";
+import { UploadFile } from "./league";
 import { type MessagesData, MessagesPanel } from "./messages";
 
 type Page = TeamData & {
@@ -85,6 +88,7 @@ export function TeamPage() {
 function Team({ data }: { data: Page }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, data.csrf, "team");
+  const [uploading, setUploading] = useState(false);
   const act = async (payload: object) => {
     try {
       await write.mutateAsync({ teamId: data.team.id, ...payload });
@@ -97,7 +101,13 @@ function Team({ data }: { data: Page }) {
   };
   return (
     <>
-      <PageHeading title={data.team.name} />
+      <PageHeading title={data.team.name}>
+        {data.manager && (
+          <Button variant="primary" onClick={() => setUploading(true)}>
+            <Upload size={16} aria-hidden /> Upload
+          </Button>
+        )}
+      </PageHeading>
       {data.manager && (
         <SelectField
           className="rank-select"
@@ -157,6 +167,15 @@ function Team({ data }: { data: Page }) {
           .filter((member) => !member.inactive)
           .map(({ personId, name }) => ({ personId, name }))}
       />
+      {uploading && (
+        <UploadFile
+          csrf={data.csrf}
+          teams={[{ id: data.team.id, name: data.team.name }]}
+          initialTeam={data.team.id}
+          guild={guild}
+          onClose={() => setUploading(false)}
+        />
+      )}
       {data.messages && (
         <MessagesPanel
           teamId={data.team.id}
