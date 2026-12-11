@@ -16,7 +16,7 @@ import {
   hasPostPermissions,
   installUrl,
 } from "./channel-permissions";
-import { CA_ONLY } from "./copy";
+import { CA_ONLY, LEAGUE_CHOOSE } from "./copy";
 import { moduleOn } from "./core/module-registry";
 import {
   type LogoPorts,
@@ -35,7 +35,7 @@ import { validCode } from "./profiles";
 import { isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
-import { LEAGUE_SOURCE_IDS } from "./team/league/sources";
+import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import type { ChannelState } from "./team-links";
 import type { Workshop } from "./workshop";
 
@@ -810,6 +810,10 @@ export async function profileRoute(
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/team/league-source") {
+    // A source that takes a link on any host arrives with its own reviewed package: not through this route.
+    const wanted = sourceOf(String(payload.source ?? ""));
+    if (wanted && "perLink" in wanted.hosts)
+      throw new InputError(LEAGUE_CHOOSE);
     const outcome = await workshop.teamLeagueSourceSet(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error);
     return Response.json(outcome.result);

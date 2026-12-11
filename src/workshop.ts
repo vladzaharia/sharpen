@@ -1523,10 +1523,12 @@ export class Workshop extends DurableObject<Env> {
             this.settings(),
             this.sharpeningOn(),
           );
-          // A source that takes a link on any host arrives with its own reviewed package: not here, for anyone.
+          // O5: a source that fetches from a host the link names is for server admins; managers keep the others and None.
           const wanted = sourceOf(String(payload.source ?? ""));
-          if (wanted && "perLink" in wanted.hosts)
-            throw new InputError(LEAGUE_CHOOSE);
+          if (wanted && "perLink" in wanted.hosts && !access.administrator)
+            throw new InputError(
+              "Only a server administrator can change this.",
+            );
           if (!access.manager)
             throw new InputError("Only a manager can change this.");
           const teamId = String(payload.teamId ?? "");

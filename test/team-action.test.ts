@@ -2,6 +2,7 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
+import { LEAGUE_SOURCES } from "../src/team/league/sources";
 import { teamModule } from "../src/team/module";
 import {
   admin,
@@ -324,7 +325,11 @@ describe("deleting a team that has games", () => {
 
 describe("team routes while Teams is off", () => {
   const csrf = "team-action-csrf";
-  const call = async (path: string, method = "GET") => {
+  const call = async (
+    path: string,
+    method = "GET",
+    extra: Record<string, unknown> = {},
+  ) => {
     vi.setSystemTime(Date.now() + 61_000);
     outbound.mockImplementation(async (input) => {
       const url = String(input);
@@ -361,6 +366,7 @@ describe("team routes while Teams is off", () => {
             body: JSON.stringify({
               requestId: crypto.randomUUID(),
               action: "game-add",
+              ...extra,
             }),
           }
         : {}),
@@ -392,6 +398,29 @@ describe("team routes while Teams is off", () => {
     expect(response.status).toBe(400);
     const body = (await response.json()) as { field?: string };
     expect(typeof body.field).toBe("string");
+  });
+
+  it("refuses, on the league route, a source that takes a link on any host, for an administrator too", async () => {
+    await server(true);
+    const sources = LEAGUE_SOURCES as unknown as Record<string, unknown>;
+    sources.cal = {
+      ...LEAGUE_SOURCES.khl,
+      id: "cal",
+      hosts: { perLink: true },
+    };
+    try {
+      expectLogs("request_failed:input");
+      const response = await call("/api/team/league-source?", "POST", {
+        teamId: "t1",
+        source: "cal",
+      });
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as { error: string }).error).toBe(
+        "Choose a league.",
+      );
+    } finally {
+      delete sources.cal;
+    }
   });
 
   it("lets only an administrator set the fetch scope, and a quiet hours save keeps it", async () => {

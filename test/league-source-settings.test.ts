@@ -152,25 +152,6 @@ describe("league source settings", () => {
     expect(links.n).toBe(0);
   });
 
-  it("refuses a source that takes a link on any host, for an administrator too", async () => {
-    const sources = LEAGUE_SOURCES as unknown as Record<string, unknown>;
-    sources.cal = {
-      ...LEAGUE_SOURCES.khl,
-      id: "cal",
-      hosts: { perLink: true },
-    };
-    try {
-      const id = await addTeam("Calendar Team");
-      expect(await set({ teamId: id, source: "cal" })).toEqual({
-        error: "Choose a league.",
-      });
-      const view = await workshop().teamLeagueSources(admin);
-      expect(view?.sources.map((item) => item.id)).not.toContain("cal");
-    } finally {
-      delete sources.cal;
-    }
-  });
-
   it("refuses a Fetch change while no team follows a league, and takes it once one does", async () => {
     await runInDurableObject(workshop(), (_, state) =>
       state.storage.sql.exec("UPDATE team_league_sources SET source = 'none'"),
@@ -252,5 +233,32 @@ describe("league source settings", () => {
       result: { changed: false },
     });
     expect(await counts(id)).toEqual(first);
+  });
+
+  it("keeps a stored off in every case, so readers such as logos still see it", async () => {
+    const read = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        effectiveScope(
+          { storage: state.storage, env: {} } as unknown as Core,
+          "full",
+        ),
+      );
+    await runInDurableObject(workshop(), (_, state) => {
+      const settings =
+        state.storage.kv.get<Record<string, unknown>>("settings") ?? {};
+      state.storage.kv.put("settings", {
+        ...settings,
+        team: { ...(settings.team as object), fetchScope: "off" },
+      });
+      state.storage.sql.exec("UPDATE team_league_sources SET source = 'none'");
+    });
+    expect(await read()).toBe("off");
+    const id = await addTeam("Off Team");
+    await set({
+      teamId: id,
+      source: "khl",
+      url: URL.replace("11260", "11290"),
+    });
+    expect(await read()).toBe("off");
   });
 });

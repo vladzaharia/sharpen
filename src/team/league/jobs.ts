@@ -141,7 +141,8 @@ export function effectiveScope(core: Core, fetch: string): Scope {
   )?.team?.fetchScope;
   // A server's choice only means something while a team follows a source that has one to make.
   const own =
-    (SCOPES as string[]).includes(stored ?? "") && fetchChoiceOpen(core)
+    (SCOPES as string[]).includes(stored ?? "") &&
+    (stored === "off" || fetchChoiceOpen(core))
       ? (stored as Scope)
       : "full";
   return lower(own, global);
