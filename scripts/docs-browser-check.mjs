@@ -10,6 +10,9 @@ import { chromium } from "playwright";
 // scene on the kit plays once in view, or stands still under reduced motion
 // and without JavaScript.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
+// Screens are shot only when a folder is named: a full set is about 1,500
+// images and triples the run.
+const shoot = Boolean(process.env.SHARPEN_SCREENSHOTS);
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-docs");
 await fs.mkdir(output, { recursive: true });
@@ -106,8 +109,8 @@ try {
         let shot = 0;
         for (let y = 0; y < height; y += Math.round(screen * 0.8)) {
           await page.evaluate((top) => scrollTo(0, top), y);
-          await page.waitForTimeout(reduce ? 30 : 450);
-          if (!reduce)
+          await page.waitForTimeout(reduce ? 30 : shoot ? 450 : 120);
+          if (shoot && !reduce)
             await page.screenshot({
               path: `${output}/${width}-${name}-${++shot}.png`,
             });
