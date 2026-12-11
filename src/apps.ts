@@ -107,7 +107,7 @@ export async function landing(
   const next = checkedReturn(url.searchParams.get("next"));
   const named = url.searchParams.get("guild");
   const guild = isSnowflake(named) ? named : undefined;
-  const session = await loginSession(request, env).catch(() => null);
+  const session = await loginSession(request, env, true).catch(() => null);
   if (!session) {
     // A framed page has no browser session to send anywhere.
     if (

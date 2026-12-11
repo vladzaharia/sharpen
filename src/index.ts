@@ -320,6 +320,7 @@ async function route(
 ): Promise<Response> {
   const url = new URL(request.url);
   const role = hostRole(url.hostname);
+  if (!role) return new Response("Not found", { status: 404 });
   // The go root, the home root and /go all run the one routing rule; ?from=app always shows Home base.
   if (
     request.method === "GET" &&

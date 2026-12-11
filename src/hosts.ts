@@ -23,8 +23,12 @@ const SUBDOMAINS: Record<Exclude<HostRole, "apex">, string> = {
   sharpening: "sharpening",
 };
 
+/** A hostname in lower case without one trailing dot, so `go.sharpen.here.` is `go.sharpen.here`. */
+const bareHost = (hostname: string) =>
+  hostname.toLowerCase().replace(/\.$/, "");
+
 export function hostMode(hostname: string): HostMode {
-  const host = hostname.toLowerCase();
+  const host = bareHost(hostname);
   if (host === APEX || host.endsWith(`.${APEX}`)) return "production";
   if (host === DEV_APEX || host.endsWith(`.${DEV_APEX}`)) return "dev";
   return "single";
@@ -36,7 +40,7 @@ const rootOf = (mode: HostMode) => (mode === "dev" ? DEV_APEX : APEX);
 export function hostRole(hostname: string): HostRole | null {
   const mode = hostMode(hostname);
   if (mode === "single") return "apex";
-  const host = hostname.toLowerCase();
+  const host = bareHost(hostname);
   const root = rootOf(mode);
   if (host === root) return "apex";
   const label = host.slice(0, -root.length - 1);

@@ -1,6 +1,7 @@
-import { SELF } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { signCookie } from "../src/auth";
+import { signCookie, signIns } from "../src/auth";
+import type { Env } from "../src/env";
 import { sessionCookie } from "./helpers";
 
 const secret = "test-session-secret-at-least-32-characters";
@@ -464,6 +465,166 @@ describe("sign-in round trip through auth and back", () => {
       );
       const host = location ? new URL(location).host : null;
       expect(host && HOSTS.includes(host), `${next} -> ${location}`).toBe(true);
+    }
+  });
+});
+
+const hopLimit = 8;
+/** Follow redirects by hand, carrying the cookie, and return every URL visited. */
+const follow = async (start: string, cookie?: string) => {
+  const chain = [start];
+  let url = start;
+  for (let hop = 0; hop < hopLimit; hop++) {
+    const { status, location } = await answer(
+      url,
+      cookie ? { headers: { Cookie: cookie } } : undefined,
+    );
+    if (status < 300 || status > 399 || !location) return { chain, status };
+    url = new URL(location, url).href;
+    chain.push(url);
+  }
+  return { chain, status: -1 };
+};
+const revokedCookie = async () => {
+  const token = await signCookie(
+    {
+      id: "100000000000000042",
+      name: "Gone",
+      csrf: "c",
+      expires: Date.now() + 600000,
+    },
+    secret,
+  );
+  const key = [
+    ...new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
+    ),
+  ]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  await signIns(env as unknown as Env, key).revokeSession(
+    key,
+    Date.now() + 600000,
+  );
+  return sessionCookie(token);
+};
+
+describe("hostile paths on app hosts", () => {
+  it("never redirect outside the host table", async () => {
+    const paths = [
+      "/%2F%2Fevil.example",
+      "/\\evil.example/settings",
+      "//evil.example/sessions",
+      "/@evil.example",
+    ];
+    for (const host of HOSTS) {
+      for (const path of paths) {
+        const { location } = await answer(`https://${host}${path}`);
+        if (location)
+          expect(HOSTS, `${host}${path} -> ${location}`).toContain(
+            new URL(location).host,
+          );
+      }
+    }
+  });
+});
+
+describe("host variants", () => {
+  it("treats a trailing dot and upper case as the same host", async () => {
+    for (const host of [
+      "go.sharpen.here.",
+      "GO.Sharpen.Here",
+      "gameday.sharpen.here.",
+    ]) {
+      const { status } = await answer(`https://${host}/no-such-page`);
+      expect(status, host).toBe(404);
+    }
+    const dotted = await answer("https://sharpen.here./dashboard");
+    expect(dotted.location).toBe("https://admin.sharpen.here/");
+    const upper = await answer("https://SHARPEN.HERE/dashboard");
+    expect(upper.location).toBe("https://admin.sharpen.here/");
+  });
+
+  it("keeps the port out of the decision", async () => {
+    const { location } = await answer("https://sharpen.here:8443/dashboard");
+    expect(location).toBe("https://admin.sharpen.here:8443/");
+  });
+
+  it("answers 404 for a subdomain of a role, on every path", async () => {
+    for (const path of ["/", "/go", "/signin", "/dashboard", "/no-such-page"]) {
+      const { status, location } = await answer(
+        `https://x.gameday.sharpen.here${path}`,
+      );
+      expect(status, path).toBe(404);
+      expect(location, path).toBeNull();
+    }
+    expect((await answer("https://nobody.sharpen.here/go")).status).toBe(404);
+  });
+});
+
+describe("redirect chains end", () => {
+  const starts = [
+    "https://sharpen.here/dashboard",
+    "https://sharpen.here/apps",
+    "https://sharpen.here/profile",
+    "https://sharpen.here/signin",
+    "https://go.sharpen.here/",
+    "https://go.sharpen.here/go",
+    "https://home.sharpen.here/",
+    "https://home.sharpen.here/apps",
+    "https://auth.sharpen.here/",
+    "https://auth.sharpen.here/signin",
+    "https://gameday.sharpen.here/signin",
+    "https://gameday.sharpen.here/settings",
+  ];
+  const states = {
+    "signed in": signedIn,
+    "signed out": async () => undefined,
+    revoked: revokedCookie,
+  };
+  for (const [name, cookie] of Object.entries(states)) {
+    it(`ends within the hop limit and inside the host table, ${name}`, async () => {
+      const value = await cookie();
+      for (const start of starts) {
+        const { chain, status } = await follow(start, value);
+        expect(status, `${start}: ${chain.join(" > ")}`).not.toBe(-1);
+        for (const url of chain)
+          expect(HOSTS, `${start}: ${chain.join(" > ")}`).toContain(
+            new URL(url).host,
+          );
+      }
+    });
+  }
+
+  it("sends a revoked session to auth, never into a loop", async () => {
+    const { chain } = await follow(
+      "https://go.sharpen.here/",
+      await revokedCookie(),
+    );
+    expect(chain.at(-1)).toContain("https://auth.sharpen.here/");
+  });
+});
+
+describe("methods and CSP", () => {
+  it("does not redirect a POST to /dashboard on the apex", async () => {
+    const { location } = await answer("https://sharpen.here/dashboard", {
+      method: "POST",
+      body: "{}",
+    });
+    expect(location).toBeNull();
+  });
+
+  it("sends the framing policy with every app-host root", async () => {
+    for (const host of HOSTS.slice(1)) {
+      const { response } = await answer(`https://${host}/`);
+      const csp = response.headers.get("Content-Security-Policy");
+      expect(csp, host).toContain("default-src 'self'");
+      // App roots can open inside Discord; the auth host is never framed.
+      expect(csp, host).toContain(
+        host === "auth.sharpen.here"
+          ? "frame-ancestors 'none'"
+          : "frame-ancestors 'self' https://discord.com",
+      );
     }
   });
 });
