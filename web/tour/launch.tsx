@@ -166,18 +166,18 @@ export function TourProvider({
   const due = (() => {
     if (running || !progress) return null;
     const pending = mine.filter(
-      (tour) =>
-        !handled.has(tour.id) &&
-        shouldOffer(tour, progress[tour.id]) &&
-        (!surface || ready),
+      (tour) => !handled.has(tour.id) && shouldOffer(tour, progress[tour.id]),
     );
     for (const tour of pending) {
       const at = resumeStep(tour, progress[tour.id]);
       if (at > 0 && onPage(tour.steps[at]?.route ?? tour.where, pathname))
         return { tour, at };
     }
-    return pending.some((tour) => onPage(tour.where, pathname))
-      ? { tour: pending[0] as TourDescriptor, at: 0 }
+    // Only a first offer waits for its first anchor; a started tour resumes on its own page.
+    return ready || !surface
+      ? pending.some((tour) => onPage(tour.where, pathname))
+        ? { tour: pending[0] as TourDescriptor, at: 0 }
+        : null
       : null;
   })();
 
@@ -248,6 +248,7 @@ export function TourProvider({
       {offer && (
         <Offer
           key={offer.id}
+          surface={surface}
           tour={offer}
           onStart={() => begin(offer, 0)}
           onLater={() => later(offer)}
@@ -290,10 +291,12 @@ export function TourProvider({
 /** The card that asks once whether to take a tour: the last thing on the page, in the flow. */
 function Offer({
   tour,
+  surface,
   onStart,
   onLater,
 }: {
   tour: TourDescriptor;
+  surface?: "gameday";
   onStart: () => void;
   onLater: () => void;
 }) {
@@ -313,7 +316,7 @@ function Offer({
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [onLater]);
-  const slot = useLastInMain();
+  const slot = useLastIn(surface ? ".gd-page" : "#main");
   if (!slot) return null;
   return createPortal(
     <section
@@ -360,10 +363,10 @@ function useAnchorShown(anchor: string | undefined) {
 }
 
 /** A node that stays the last child of the page, however its content loads in after it. */
-function useLastInMain() {
+function useLastIn(selector: string) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const main = document.getElementById("main");
+    const main = document.querySelector<HTMLElement>(selector);
     if (!main) return;
     const node = document.createElement("div");
     node.className = "coach-slot";
@@ -378,6 +381,6 @@ function useLastInMain() {
       watch.disconnect();
       node.remove();
     };
-  }, []);
+  }, [selector]);
   return slot;
 }

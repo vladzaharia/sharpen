@@ -62,7 +62,36 @@ export async function run(h, size) {
   await page.goto(url());
   // Offered once, on the first visit.
   await page.getByRole("dialog", { name: "Take the Game day tour?" }).waitFor();
+  // The offer sits in the page's flow: it overlaps no button and moves nothing when it goes.
+  const overlaps = await page.evaluate(() => {
+    const card = document
+      .querySelector(".coach--offer")
+      ?.getBoundingClientRect();
+    if (!card) return ["no offer"];
+    return [...document.querySelectorAll("button, a, [role=button]")]
+      .filter((node) => !node.closest(".coach"))
+      .filter((node) => {
+        const r = node.getBoundingClientRect();
+        return (
+          r.width > 0 &&
+          r.left < card.right &&
+          card.left < r.right &&
+          r.top < card.bottom &&
+          card.top < r.bottom
+        );
+      })
+      .map(
+        (node) => node.textContent?.trim() || node.getAttribute("aria-label"),
+      );
+  });
+  assert.deepEqual(overlaps, [], `offer overlaps a button at ${size[0]}`);
+  const before = await page.locator(".gd-hero").first().boundingBox();
   await shot(t, "tour-offer");
+  assert.deepEqual(
+    await page.locator(".gd-hero").first().boundingBox(),
+    before,
+    "the offer moved the page",
+  );
   await page.getByRole("button", { name: "Start", exact: true }).click();
 
   await card("Who’s in").waitFor();
@@ -71,19 +100,24 @@ export async function run(h, size) {
   await next();
 
   // A do step: the person opens the highlighted step.
-  await card("Lineup").waitFor();
+  await card("Build the lineup").waitFor();
   await placed("lineup", "gd-step-lineup");
   await page.locator('[data-tour="gd-step-lineup"]').click();
-  await card("Roll call").waitFor();
+  await card("Mark arrivals").waitFor();
   await placed("roll", "gd-step-roll");
   await page.locator('[data-tour="gd-step-roll"]').click();
   await card("Player sheet").waitFor();
+  // A reload on the game page resumes the tour at its step.
+  await page.waitForFunction(() => true);
+  await page.reload();
+  await card("Player sheet").waitFor();
+  await coach.getByText("4 of 7", { exact: true }).waitFor();
   await placed("player", "gd-player");
   await next();
   await card("Alerts").waitFor();
   await placed("alerts", "gd-alerts");
   await next();
-  await card("Wrap-up").waitFor();
+  await card("Finish the game").waitFor();
   await placed("wrap", "gd-step-after");
   await page.locator('[data-tour="gd-step-after"]').click();
   await card("Result").waitFor();

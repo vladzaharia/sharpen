@@ -4065,20 +4065,6 @@
     margin-inline-start: auto;
     inline-size: min(20rem, 100%);
   }
-  /* Game Day fills the screen, so its offer floats under the header, clear of the dock, and is an overlay. */
-  .app > .coach-slot {
-    position: fixed;
-    inset-block-start: 4rem;
-    inset-inline: 0.75rem;
-    z-index: 10;
-    display: grid;
-    justify-items: end;
-    pointer-events: none;
-  }
-  .app > .coach-slot > .coach--offer {
-    margin-block-start: 0;
-    box-shadow: var(--shadow-overlay);
-  }
   .coach-arrow {
     position: absolute;
     inline-size: 0.9rem;

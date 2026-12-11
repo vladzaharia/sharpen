@@ -553,13 +553,16 @@ export const TOUR_STEP_COPY = {
   settingsSharpening: { title: "Sharpening settings" },
   gamedayWho: {
     title: "Who’s in",
-    body: "See who’s in and the count for each role.",
+    body: "See who’s in for this game.",
   },
   gamedayLineup: {
-    title: "Lineup",
+    title: "Build the lineup",
     body: "Open it to build, run Hone and publish.",
   },
-  gamedayRoll: { title: "Roll call", body: "Open it to mark who has arrived." },
+  gamedayRoll: {
+    title: "Mark arrivals",
+    body: "Open it to mark who has arrived.",
+  },
   gamedayPlayer: {
     title: "Player sheet",
     body: "Open a sheet to call, text or use Discord.",
@@ -568,7 +571,10 @@ export const TOUR_STEP_COPY = {
     title: "Alerts",
     body: "Eligibility and changed times or rinks show here.",
   },
-  gamedayWrap: { title: "Wrap-up", body: "Open it when the game ends." },
+  gamedayWrap: {
+    title: "Finish the game",
+    body: "Open it when the game ends.",
+  },
   gamedayResult: {
     title: "Result",
     body: "Enter the score, then pick the MVP.",

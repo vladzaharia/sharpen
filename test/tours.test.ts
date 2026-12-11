@@ -599,6 +599,32 @@ describe("/api/tours", () => {
       { discord_id: userId, status: "started", version: 1 },
     ]);
   });
+  it("refuses the Game Day tour to a member of no team, and to someone outside the server", async () => {
+    expectLogs("request_failed:input");
+    discord();
+    const read = await SELF.fetch(url, {
+      headers: { Cookie: sessionCookie(await session()) },
+    });
+    expect((await read.json()) as { available: string[] }).toMatchObject({
+      available: [],
+    });
+    const write = await save({ tour: "gameday-captain" });
+    expect(write.status).toBe(400);
+    expect(await write.json()).toEqual({
+      error: "Captains and Alternates only.",
+    });
+    expect(await rows()).toEqual([]);
+    // Someone the server does not know gets neither the read nor the write.
+    outbound.mockImplementation(
+      async () => new Response("{}", { status: 404 }),
+    );
+    const cookie = sessionCookie(await session(nextId()));
+    const stranger = await SELF.fetch(url, { headers: { Cookie: cookie } });
+    expect(stranger.ok).toBe(false);
+    const posted = await save({ tour: "gameday-captain" }, { Cookie: cookie });
+    expect(posted.ok).toBe(false);
+    expect(await rows()).toEqual([]);
+  });
   it("refuses an unknown tour or a step out of range", async () => {
     expectLogs("request_failed:input");
     discord(true);

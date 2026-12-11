@@ -116,6 +116,10 @@ describe("the Game Day Captain tour", () => {
     await workshop().bootstrap(guildId);
     await seed();
     await teamsOff();
+    expect(await workshop().submitTour(captain, body("done"))).toHaveProperty(
+      "error",
+    );
+    expect((await workshop().tours(captain)).progress[TOUR]).toBeUndefined();
     expect(await offered(captain)).not.toContain(TOUR);
     expect(await offered(manager)).not.toContain(TOUR);
   });
