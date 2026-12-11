@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { CHOOSE_GAME } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
+import { sha256Hex } from "../../sha256";
 import { recountGame, recountOnce } from "../discipline";
 import { touchGame } from "../gameday";
 import {
@@ -52,7 +53,7 @@ import { planRulesFile } from "./rules-file";
 import { rekeySheet, takeDressed, takeLeagueSheet } from "./sheet";
 import { leagueSource } from "./source";
 import { DEFAULT_ZONE } from "./sources";
-import { normalizeName, sha256Hex } from "./util";
+import { normalizeName } from "./util";
 
 type Sql = Pick<SqlStorage, "exec">;
 

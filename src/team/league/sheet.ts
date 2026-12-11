@@ -4,6 +4,7 @@ import { moduleOn, modulesOf } from "../../core/module-registry";
 import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
+import { sha256Hex } from "../../sha256";
 import { raiseAlert, resolveAlert } from "../alerts";
 import { recountGame } from "../discipline";
 import { teamBroken } from "../discord";
@@ -27,7 +28,7 @@ import {
   type Run,
   review,
 } from "./sync";
-import { normalizeName, sha256Hex } from "./util";
+import { normalizeName } from "./util";
 
 /** The game sheet (design 5.7, 5.8): league pages staged per game, applied as one sheet to each linked team's game. */
 

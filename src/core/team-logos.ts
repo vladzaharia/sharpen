@@ -1,4 +1,4 @@
-import { hex } from "../auth";
+import { hex } from "../bytes";
 import { LOGO_EMOJI_REFUSAL } from "../copy";
 import { DiscordError, discordRequest } from "../discord";
 import type { Env } from "../env";
