@@ -985,10 +985,10 @@ export function recountServed(input: RecountInput): { rows: ServedRow[] } {
       // Never overwritten; counts as its state does, for its own suspension.
       if (!known.has(mark.suspensionId)) continue;
       const own = order.find((row) => row.id === mark.suspensionId);
-      // A stale mark (a game not final or forfeit, or before the Date, or a suspension already paid) is kept and flagged, never counted.
+      // A stale mark (a game now cancelled or before the Date, or a suspension already paid) is kept and flagged, never counted.
       const stale =
         !own ||
-        (game.status !== "final" && game.status !== "forfeit") ||
+        game.status === "cancelled" ||
         game.localDate < own.onDate ||
         (own.games !== null && (served.get(own.id) ?? 0) >= own.games);
       rows.push({ ...mark, reason: stale ? "ca-stale" : "ca" });

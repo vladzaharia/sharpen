@@ -208,23 +208,6 @@ describe("recountServed", () => {
     ]);
   });
 
-  it("a mark on a game not yet final is kept and flagged until it is", () => {
-    expect(
-      recount(
-        [susp("s", { games: 1 })],
-        [game("g2", 2, { status: "scheduled" })],
-        [{ suspensionId: "s", gameId: "g2", state: "served" }],
-      ),
-    ).toEqual([["g2", "s", "served", "ca-stale"]]);
-    expect(
-      recount(
-        [susp("s", { games: 1 })],
-        [game("g2", 2)],
-        [{ suspensionId: "s", gameId: "g2", state: "served" }],
-      ),
-    ).toEqual([["g2", "s", "served", "ca"]]);
-  });
-
   it("carries to the next season's games of the team", () => {
     // Every game of the origin team counts, whatever its season.
     expect(
