@@ -94,7 +94,18 @@ jobs:
         env:
           MODE: ${{ matrix.mode }}
           SHARD: ${{ matrix.shard }}
-        run: npx vitest run --mode "$MODE" --shard "$SHARD" --reporter=default --reporter=blob --outputFile.blob="reports/blob-${SHARD%%/*}.json"
+        run: |
+          # Runner load every 5 s, so a stalled shard can be explained; stopped when the step ends.
+          bash scripts/ci/sample-load.sh load/load.log &
+          sampler=$!
+          trap 'kill $sampler 2>/dev/null || true' EXIT
+          npx vitest run --mode "$MODE" --shard "$SHARD" --reporter=default --reporter=blob --outputFile.blob="reports/blob-${SHARD%%/*}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: runner-load-${{ matrix.mode }}-${{ strategy.job-index }}
+          path: load
+          retention-days: 7
       # The message rules that need every message run when the shards are merged.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
