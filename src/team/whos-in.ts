@@ -1,7 +1,11 @@
 import { heldAnswersFor, isLate, leavesEarly, noReply } from "./availability";
 import { gameDuties } from "./duties";
 import { teamMembership } from "./league/matching";
-import type { Position } from "./positions";
+import {
+  type Position,
+  skaterRanksByPerson,
+  teamPlayerKinds,
+} from "./positions";
 import { isOnTeam } from "./ranks";
 import { gameSettings } from "./settings";
 import { benchCount, seatIn, suspendedAmong, waitingFor } from "./waitlist";
@@ -163,22 +167,8 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
       : answer,
   );
   const waiting = new Map(waitingFor(sql, gameId).map((w) => [w.personId, w]));
-  // One read each for every person's kind and first position, not one per row.
-  const kinds = new Map<string, string>();
-  for (const k of sql
-    .exec<{ person_id: string; kind: string; team_id: string }>(
-      "SELECT person_id, kind, team_id FROM player_kinds WHERE team_id IN (?, '') ORDER BY team_id = '' DESC",
-      game.team_id,
-    )
-    .toArray())
-    kinds.set(k.person_id, k.kind);
-  const ranked = new Map<string, string>();
-  for (const r of sql
-    .exec<{ person_id: string; position: string }>(
-      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank DESC",
-    )
-    .toArray())
-    ranked.set(r.person_id, r.position);
+  const kinds = teamPlayerKinds(sql, game.team_id);
+  const ranked = skaterRanksByPerson(sql);
   const row = (
     answer: (typeof answers)[number],
     position: string,
@@ -202,7 +192,7 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
       : {}),
   });
   const first = (personId: string) =>
-    kinds.get(personId) === "goalie" ? "G" : (ranked.get(personId) ?? "S");
+    kinds.get(personId) === "goalie" ? "G" : (ranked.get(personId)?.[0] ?? "S");
   const byKey = new Map<GroupKey, WhosInRow[]>();
   const put = (key: GroupKey, value: WhosInRow) =>
     byKey.set(key, [...(byKey.get(key) ?? []), value]);
@@ -216,7 +206,7 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
     const position = seat
       ? seat === "goalie"
         ? "G"
-        : (ranked.get(answer.person_id) ?? "S")
+        : (ranked.get(answer.person_id)?.[0] ?? "S")
       : first(answer.person_id);
     const shown = row(answer, position);
     if (answer.status === "in")

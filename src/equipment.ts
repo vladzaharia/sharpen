@@ -1,7 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./env";
-import { HOLLOW_CATALOG, type HollowStock, INITIAL_HOLLOWS } from "./hollows";
-import { InputError } from "./model";
+import { InputError } from "./errors";
+import {
+  HOLLOW_CATALOG,
+  type HollowStock,
+  INITIAL_HOLLOWS,
+  RING_CYCLE_CAPACITY,
+} from "./hollows";
+import { applyRingChange, type RingAction } from "./sharpening/ring-store";
 
 export type RingHistory = {
   hollow_id: string;
@@ -21,7 +27,7 @@ export type EquipmentSnapshot = EquipmentSeed & {
 export type EquipmentOperation = {
   id: string;
   guildId: string;
-  kind: "usage" | "unusage" | "replace" | "remaining" | "inventory";
+  kind: RingAction;
   payload: Record<string, unknown>;
 };
 
@@ -33,7 +39,7 @@ export function freshEquipment(owned = true): EquipmentSeed {
       uses: 0,
       ring_uses: 0,
       cycles_used: 0,
-      cycle_capacity: 320,
+      cycle_capacity: RING_CYCLE_CAPACITY,
       generation: 1,
       installed_at: Date.now(),
     })),
@@ -214,6 +220,31 @@ export class EquipmentPool extends DurableObject<Env> {
     this.member(guildId);
     return this.read();
   }
+  /** Identify a pre-pool-id booking receipt by its original delivery id. An undone receipt cannot establish ownership. */
+  async hasBookingUsage(
+    guildId: string,
+    bookingId: string,
+    at: number,
+  ): Promise<boolean> {
+    this.member(guildId);
+    const usage = `${guildId}:usage:${bookingId}:`;
+    const undo = `${guildId}:unusage:${bookingId}:`;
+    // Delivery keys end with an ASCII timestamp or UUID. Limit both index ranges to this booking.
+    const latest = this.ctx.storage.sql
+      .exec<{ id: string }>(
+        `SELECT id FROM (
+        SELECT id, rowid FROM operations WHERE id BETWEEN ? AND ?
+        UNION ALL
+        SELECT id, rowid FROM operations WHERE id BETWEEN ? AND ?
+      ) ORDER BY rowid DESC LIMIT 1`,
+        usage,
+        `${usage}~`,
+        undo,
+        `${undo}~`,
+      )
+      .toArray()[0];
+    return latest?.id === `${usage}${at}`;
+  }
   async apply(
     operation: EquipmentOperation,
   ): Promise<{ error?: string; snapshot: EquipmentSnapshot }> {
@@ -226,101 +257,12 @@ export class EquipmentPool extends DurableObject<Env> {
         )
         .toArray()[0];
       if (seen) return { ...JSON.parse(seen.result), snapshot: this.read() };
-      const payload = operation.payload;
-      let error: string | undefined;
-      if (operation.kind === "inventory") {
-        const ids = payload.ids;
-        if (
-          !Array.isArray(ids) ||
-          ids.some((id) => !HOLLOW_CATALOG.some((hollow) => hollow.id === id))
-        )
-          throw new InputError("Choose valid hollows.");
-        for (const hollow of HOLLOW_CATALOG)
-          this.ctx.storage.sql.exec(
-            "UPDATE rings SET enabled=? WHERE id=?",
-            Number(ids.includes(hollow.id)),
-            hollow.id,
-          );
-      } else {
-        const ring = this.ctx.storage.sql
-          .exec<HollowStock>(
-            "SELECT * FROM rings WHERE id=?",
-            String(payload.hollow),
-          )
-          .toArray()[0];
-        if (!ring) throw new InputError("Unknown hollow.");
-        const generation = Number(payload.generation);
-        if (operation.kind === "usage" || operation.kind === "unusage") {
-          const sign = operation.kind === "usage" ? 1 : -1;
-          const uses = Number(payload.uses),
-            cycles = Number(payload.cycles);
-          if (
-            !Number.isInteger(uses) ||
-            uses < 1 ||
-            !Number.isInteger(cycles) ||
-            cycles < 1 ||
-            !Number.isInteger(generation) ||
-            generation > ring.generation
-          )
-            throw new InputError("Invalid equipment usage.");
-          if (generation === ring.generation)
-            this.ctx.storage.sql.exec(
-              "UPDATE rings SET ring_uses=MAX(0,ring_uses+?), cycles_used=MAX(0,cycles_used+?) WHERE id=?",
-              sign * uses,
-              sign * cycles,
-              ring.id,
-            );
-          else if (
-            !this.ctx.storage.sql
-              .exec(
-                "UPDATE history SET ring_uses=MAX(0,ring_uses+?), cycles_used=MAX(0,cycles_used+?) WHERE hollow_id=? AND generation=? RETURNING hollow_id",
-                sign * uses,
-                sign * cycles,
-                ring.id,
-                generation,
-              )
-              .toArray().length
-          )
-            throw new InputError("That ring generation was not found.");
-          this.ctx.storage.sql.exec(
-            "UPDATE rings SET uses=MAX(0,uses+?) WHERE id=?",
-            sign * uses,
-            ring.id,
-          );
-        } else if (generation !== ring.generation)
-          error = "The ring changed in another server. Reopen its controls.";
-        else if (operation.kind === "replace") {
-          this.ctx.storage.sql.exec(
-            "INSERT INTO history VALUES (?,?,?,?,?,?,?,?)",
-            ring.id,
-            ring.generation,
-            ring.ring_uses,
-            ring.cycles_used,
-            ring.cycle_capacity,
-            ring.installed_at,
-            Number(payload.at),
-            String(payload.actorId),
-          );
-          this.ctx.storage.sql.exec(
-            "UPDATE rings SET generation=generation+1, ring_uses=0, cycles_used=0, installed_at=? WHERE id=?",
-            Number(payload.at),
-            ring.id,
-          );
-        } else if (operation.kind === "remaining") {
-          const remaining = Number(payload.remaining);
-          if (
-            !Number.isInteger(remaining) ||
-            remaining < 0 ||
-            remaining > ring.cycle_capacity
-          )
-            throw new InputError("Invalid remaining ring life.");
-          this.ctx.storage.sql.exec(
-            "UPDATE rings SET cycles_used=? WHERE id=?",
-            ring.cycle_capacity - remaining,
-            ring.id,
-          );
-        }
-      }
+      const error = applyRingChange(
+        this.ctx.storage.sql,
+        "pool",
+        operation.kind,
+        operation.payload,
+      );
       if (!error) this.changed(operation.guildId);
       this.ctx.storage.sql.exec(
         "INSERT INTO operations VALUES (?,?)",

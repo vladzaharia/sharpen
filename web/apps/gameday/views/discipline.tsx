@@ -18,8 +18,7 @@ import {
   NO_SUSPENSIONS_CHIRP,
   servedCount,
 } from "../../../../src/copy";
-import type { gamedayDiscipline } from "../../../../src/team/gameday-captain";
-import { ApiError, get, post } from "../../../client";
+import { ApiError, post } from "../../../client";
 import { dateLabel, isPast } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
 import {
@@ -31,18 +30,14 @@ import {
   toast,
 } from "../../../ui";
 import { useOfflineQueue } from "../../queue";
-import { todayKey } from "../game-actions";
+import { disciplineQuery, type TeamDiscipline } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure } from "../home";
 import { classifyGameday, sendFresh } from "../ops";
 
 export const title = "Suspensions";
 
-type Read = ReturnType<typeof gamedayDiscipline> & {
-  csrf: string;
-  viewer?: { discordId?: string | null };
-};
-type Suspension = Read["open"][number];
+type Suspension = TeamDiscipline["open"][number];
 type Match = Suspension["matches"][number];
 type Mark = "served" | "not-served";
 
@@ -65,12 +60,6 @@ type AppealOp = {
   expectedVersion: number;
 };
 
-export const keyOf = (guild: string, team: string) => [
-  ...todayKey(guild),
-  "discipline",
-  team,
-];
-
 /** What is left of a suspension, then the facts under the name: when, how long, how many served. */
 function facts(row: Suspension) {
   return [
@@ -86,18 +75,8 @@ function facts(row: Suspension) {
 export default function Discipline({ team, guild }: ViewProps) {
   const online = useOnline();
   const client = useQueryClient();
-  const key = keyOf(guild, team.id);
-  const read = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) =>
-      get<Read>("/api/gameday/discipline", {
-        guild,
-        values: { team: team.id },
-        signal,
-      }),
-    refetchOnMount: "always",
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
-  });
+  const query = disciplineQuery(guild, team.id);
+  const read = useQuery({ ...query, refetchOnMount: "always" });
   const csrf = useRef("");
   if (read.data?.csrf) csrf.current = read.data.csrf;
   const viewer = read.data?.viewer?.discordId ?? "";
@@ -134,10 +113,10 @@ export default function Discipline({ team, guild }: ViewProps) {
           .current;
         // Show the saved answer now; the read after it brings the counts.
         if (current)
-          client.setQueryData<Read>(key, (before) =>
+          client.setQueryData<TeamDiscipline>(query.queryKey, (before) =>
             before ? saved(before, payload, current) : before,
           );
-        void client.invalidateQueries({ queryKey: key });
+        void client.invalidateQueries({ queryKey: query.queryKey });
       },
       onDrop(_op, error) {
         const changed = /changed/i.test((error as Error).message);
@@ -145,7 +124,7 @@ export default function Discipline({ team, guild }: ViewProps) {
           changed ? CHANGED_SHOWING_LATEST : (error as Error).message,
           "error",
         );
-        void client.invalidateQueries({ queryKey: key });
+        void client.invalidateQueries({ queryKey: query.queryKey });
       },
       onHold(op, error) {
         toast((error as Error).message, "error");
@@ -346,10 +325,10 @@ function Game({
 
 /** The cached read with one saved answer folded in. */
 function saved(
-  before: Read,
+  before: TeamDiscipline,
   payload: MarkOp | AppealOp,
   current: Record<string, unknown>,
-): Read {
+): TeamDiscipline {
   return {
     ...before,
     open: before.open.map((row) => {

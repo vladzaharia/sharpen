@@ -88,7 +88,7 @@ import {
   PublishIssuesError,
   publishIssues,
 } from "./eligibility";
-import { standing } from "./game-discord";
+import { captainSeat, standing } from "./game-discord";
 import {
   applyGamedayOp,
   GamedayRefusal,
@@ -216,16 +216,9 @@ function allowed(context: TeamContext, gameId: string): Allowed {
   const checked = allowedWriter(context, gameId);
   if ("error" in checked) return checked;
   const { game } = checked;
-  const seat = captainSeat(context, game);
+  const seat = captainSeat(context, game.team_id);
   if (!seat) return { error: refuse(CA_ONLY) };
   return { game, seat };
-}
-
-/** The caller's seat when they are a Captain or Alternate of the game's team. */
-function captainSeat(context: TeamContext, game: CardGame) {
-  const seat = standing(context, context.actor);
-  const rank = seat?.who.rank(game.team_id);
-  return rank === "captain" || rank === "alternate" ? seat : undefined;
 }
 
 /** The game and the caller when they may write it (a Captain, an Alternate or a manager), the same rule as the web. */
@@ -481,7 +474,7 @@ function answersTab(
         ],
       });
   }
-  if (captainSeat(context, game))
+  if (captainSeat(context, game.team_id))
     out.push({
       type: 1,
       components: [button(game.team_id, `player-add:${game.id}`, PLAYER_ADD)],
@@ -539,7 +532,8 @@ function answerForPanel(
           button(game.id, "back", "Back"),
         ],
       },
-      ...(removable(sql, game.team_id, personId) && captainSeat(context, game)
+      ...(removable(sql, game.team_id, personId) &&
+      captainSeat(context, game.team_id)
         ? [
             {
               type: 1 as const,
@@ -584,7 +578,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     ...(syncable(context.core, game.team_id)
       ? [button(game.id, "sync", SYNC_NOW)]
       : []),
-    ...(captainSeat(context, game)
+    ...(captainSeat(context, game.team_id)
       ? []
       : [
           {
@@ -599,10 +593,10 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     title,
     lines,
     keepOrder([
-      ...(captainSeat(context, game)
+      ...(captainSeat(context, game.team_id)
         ? [tabs(context.core, game.id, "game")]
         : []),
-      ...(captainSeat(context, game) && game.status === "scheduled"
+      ...(captainSeat(context, game.team_id) && game.status === "scheduled"
         ? [
             {
               type: 1 as const,
@@ -614,7 +608,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
             },
           ]
         : []),
-      ...(captainSeat(context, game) && game.status === "scheduled"
+      ...(captainSeat(context, game.team_id) && game.status === "scheduled"
         ? [subsRow(game.id)]
         : []),
       ...(syncRow.length ? [{ type: 1 as const, components: syncRow }] : []),
@@ -1473,7 +1467,7 @@ const seatRow = (sql: Sql, gameId: string, personId: string) =>
 
 /** The pick of the Answers tab for the waitlist and duties: a waiting player, a player over the maximum, or a duty. */
 function seatSelect(context: TeamContext, game: CardGame) {
-  if (!captainSeat(context, game)) return undefined;
+  if (!captainSeat(context, game.team_id)) return undefined;
   const sql = context.core.storage.sql;
   const who = whoIsIn(sql, game.id, "");
   const duties = gameDuties(sql, game.id).map((row) => ({
@@ -1787,7 +1781,7 @@ const tabHandler =
     if ("error" in checked) return checked.error;
     const { game } = checked;
     // The After tab is a Captain's or Alternate's; a manager without a seat keeps the Game tab.
-    const seat = captainSeat(context, game);
+    const seat = captainSeat(context, game.team_id);
     if (
       seat &&
       (isFinished(game) || (tab === "after" && game.status === "scheduled"))
@@ -1866,7 +1860,7 @@ const confirmRestore: TeamHandler = (context) => {
 };
 /** The first panel of Manage game: Answers for a Captain or Alternate, the Game tab for a manager without a seat. */
 const tabHandlerMessage = (context: TeamContext, game: CardGame) =>
-  captainSeat(context, game)
+  captainSeat(context, game.team_id)
     ? answersTab(context, game, nowSeconds())
     : gameTab(context, game);
 

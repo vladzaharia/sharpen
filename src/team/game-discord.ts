@@ -286,6 +286,13 @@ export function standing(
   };
 }
 
+/** The caller's seat when they are a Captain or Alternate of this team. */
+export function captainSeat(context: TeamContext, teamId: string) {
+  const seat = standing(context, context.actor);
+  const rank = seat?.who.rank(teamId);
+  return rank === "captain" || rank === "alternate" ? seat : undefined;
+}
+
 type Checked = { game: CardGame; seat: Standing } | { error: object };
 /** The game and the player, or the card that explains why they cannot answer. */
 function check(context: TeamContext, gameId: string, now: number): Checked {
