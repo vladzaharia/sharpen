@@ -2077,7 +2077,13 @@
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
-        "final_at": 1892517300
+        "final_at": 1892517300,
+        "time_by": "league",
+        "time_at": null,
+        "rink_by": "league",
+        "rink_at": null,
+        "locker_by": "league",
+        "locker_at": null
       },
       {
         "id": "game-53470#1",
@@ -2123,7 +2129,13 @@
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
-        "final_at": 1893640510
+        "final_at": 1893640510,
+        "time_by": "league",
+        "time_at": null,
+        "rink_by": "league",
+        "rink_at": null,
+        "locker_by": "league",
+        "locker_at": null
       },
       {
         "id": "game-57001#1",
@@ -2169,7 +2181,13 @@
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
-        "final_at": null
+        "final_at": null,
+        "time_by": "league",
+        "time_at": null,
+        "rink_by": "league",
+        "rink_at": null,
+        "locker_by": "league",
+        "locker_at": null
       }
     ],
     "game_changes": [
@@ -2233,7 +2251,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2253,7 +2272,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2273,7 +2293,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2293,7 +2314,8 @@
         "minutes": "27:00",
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2313,7 +2335,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2333,7 +2356,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2353,7 +2377,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2373,7 +2398,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2393,7 +2419,8 @@
         "minutes": "54:00",
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2413,7 +2440,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2433,7 +2461,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2453,7 +2482,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2473,7 +2503,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2493,7 +2524,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2513,7 +2545,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2533,7 +2566,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2553,7 +2587,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2573,7 +2608,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2593,7 +2629,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2613,7 +2650,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2633,7 +2671,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2653,7 +2692,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2673,7 +2713,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2693,7 +2734,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2713,7 +2755,8 @@
         "minutes": "27:00",
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2733,7 +2776,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2753,7 +2797,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2773,7 +2818,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2793,7 +2839,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       },
       {
         "provider": "khl",
@@ -2813,7 +2860,8 @@
         "minutes": null,
         "source": "league",
         "sheet_hash": "759cbb40e83d518ec57b9f58f26b18fedbd44ed5f4784b84a078724637a8236d",
-        "fetched_at": 1893672920
+        "fetched_at": 1893672920,
+        "person_id": null
       }
     ],
     "game_goals": [

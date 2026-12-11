@@ -7,6 +7,8 @@ import {
   LEAGUE_UPDATE_ALL,
   LEAGUE_UPDATE_NOW,
   LEAGUE_UPDATED,
+  RINK_SCHEDULE,
+  USE_RINK_SCHEDULE,
 } from "../../src/copy";
 import type { LeagueView } from "../../src/team/league/page";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
@@ -295,6 +297,7 @@ function Problem({ team, data }: { team: Team; data: View }) {
 const FIELD_NOTE: Record<string, string> = {
   time: "Time",
   rink: "Rink",
+  locker_room: "Locker room",
   opponent: "Opponent",
   status: "Status",
 };
@@ -387,7 +390,8 @@ function HeldChange({ row, data }: { row: Held; data: View }) {
       <span className="league-game">
         <span className="muted">{FIELD_NOTE[row.field] ?? "Detail"}</span>
         <span>
-          League: {one} · Yours: {two}
+          {row.source === "rink" ? RINK_SCHEDULE : "League"}: {one} · Yours:{" "}
+          {two}
         </span>
       </span>
     );
@@ -424,11 +428,20 @@ function HeldActions({
   csrf: string;
 }) {
   const write = useWrite(guild, csrf, "team");
-  const [apply, keep] = ACTIONS[row.kind] ?? ["Use league", "Keep mine"];
+  const [apply, keep] =
+    row.kind === "edited" && row.source === "rink"
+      ? [USE_RINK_SCHEDULE, "Keep mine"]
+      : (ACTIONS[row.kind] ?? ["Use league", "Keep mine"]);
   const destructive = row.kind === "missing" || row.kind === "roster_removed";
   const decide = (decision: "apply" | "keep", target?: string) =>
     write.mutate(
-      { action: "league-decide", id: row.id, decision, target },
+      {
+        action: "league-decide",
+        id: row.id,
+        decision,
+        target,
+        seenAt: row.seenAt ?? undefined,
+      },
       { onError: (error) => toast(message(error), "error") },
     );
   const merges =

@@ -17,6 +17,8 @@ import {
 } from "../../stick-puck/types";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { teamBroken, teamOn } from "../discord";
+import { answerAt, settleDueReviews } from "../league/sync";
+import { applyRinkGames } from "./apply";
 import { applyRinkEvents } from "./events";
 
 /**
@@ -496,6 +498,10 @@ export async function syncRinks(core: Core, nowMs = Date.now(), force = false) {
   const on = wanted(core);
   const rows = links(sql).filter((row) => live(on, row));
   if (!rows.length) return;
+  // A question nobody answered is answered when its time comes, whether or not the feed is read now.
+  core.storage.transactionSync(() =>
+    settleDueReviews(sql, Math.floor(nowMs / 1000)),
+  );
   if (!force && nowMs - (kv.get<number>(SYNCED) ?? 0) < SYNC_MS) return;
   // A read that fails is tried again in ten minutes.
   kv.put(NEXT, nowMs + SYNC_MS);
@@ -535,9 +541,10 @@ export async function syncRinks(core: Core, nowMs = Date.now(), force = false) {
         to: now + READ_AHEAD,
       })),
     );
-  core.storage.transactionSync(() =>
-    applyRinkEvents(sql, { now, zone: DEFAULT_TIMEZONE, events, fetched }),
-  );
+  core.storage.transactionSync(() => {
+    applyRinkEvents(sql, { now, zone: DEFAULT_TIMEZONE, events, fetched });
+    applyRinkGames(sql, now);
+  });
   kv.put(SYNCED, nowMs);
   kv.put(NEXT, next);
 }
@@ -557,7 +564,8 @@ export function rinkWake(core: Pick<Core, "storage">): number[] {
   const on = wanted(core);
   const rows = links(sql);
   const wake: number[] = [];
-  const retry = kv.get<number>(RETRY) ?? Date.now();
+  const now = Date.now();
+  const retry = kv.get<number>(RETRY) ?? now;
   if (
     (kv.get<Key[]>(FORGET) ?? []).length ||
     rows.some((row) => (row.told_at === null) === live(on, row))
@@ -565,8 +573,26 @@ export function rinkWake(core: Pick<Core, "storage">): number[] {
     wake.push(retry);
   for (const item of kv.get<Asked[]>(ASKED) ?? [])
     wake.push(on ? (item.at + ASKED_SECONDS) * 1000 : retry);
-  if (rows.some((row) => live(on, row)))
+  if (rows.some((row) => live(on, row))) {
     wake.push(kv.get<number>(NEXT) ?? (kv.get<number>(CHECKED) ?? 0) + SYNC_MS);
+    // The moment an unanswered question about a game is answered by itself.
+    const next = sql
+      .exec<{ starts_at: number; field: string; detail: string }>(
+        `SELECT g.starts_at, r.field, r.detail FROM league_review r JOIN games g ON g.id = r.game_id
+         WHERE r.kind = 'edited' AND r.decision IS NULL AND r.field IN ('time','rink','locker_room')
+           AND json_extract(r.detail, '$.source') IS NOT NULL AND g.status IN ('scheduled','postponed')
+           AND g.archived_at IS NULL AND g.starts_at > ?
+           AND EXISTS (SELECT 1 FROM team_rink_teams t WHERE t.team_id = g.team_id)`,
+        Math.floor(now / 1000),
+      )
+      .toArray()
+      .map((row) =>
+        answerAt(row.starts_at, row.field, JSON.parse(row.detail).key),
+      )
+      .filter((at) => at * 1000 > now)
+      .sort((x, y) => x - y)[0];
+    if (next != null) wake.push(next * 1000);
+  }
   return wake;
 }
 

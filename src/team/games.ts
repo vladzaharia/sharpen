@@ -18,6 +18,8 @@ import { cardOpensAt } from "./posts";
 import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
 import { mayEnterResult, resultSummary } from "./result";
+import type { Provenance } from "./rink/provenance";
+import { releaseTyped } from "./rink/provenance";
 import { gameSettings } from "./settings";
 import { forgetTeam, markDirty } from "./smartmatch/store";
 import { forgetGameAsks } from "./sub-asks";
@@ -62,6 +64,13 @@ export type GameRow = {
   edited: string;
   note: string;
   locker_room: string;
+  /** Where the shown time, rink and locker room last came from, and when (epoch seconds). */
+  time_by: Provenance;
+  rink_by: Provenance;
+  locker_by: Provenance;
+  time_at: number | null;
+  rink_at: number | null;
+  locker_at: number | null;
   jersey: string | null;
   league_hash: string | null;
   missing_syncs: number;
@@ -395,8 +404,8 @@ export function addGame(
     const id = crypto.randomUUID();
     sql.exec(
       `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, rink, opponent,
-         opponent_team_id, kind, source, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
+         opponent_team_id, kind, source, time_by, rink_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 'person', 'person', ?, ?)`,
       id,
       teamId,
       startsAt,
@@ -514,6 +523,16 @@ export function editGame(
       if (LEAGUE_HELD.includes(field)) held.add(field);
     set.edited = JSON.stringify([...held]);
   }
+  // One writer keeps `edited` and the provenance columns in step: what a person typed is theirs, from this moment.
+  for (const [key, field] of [
+    ["time", "time"],
+    ["rink", "rink"],
+    ["lockerRoom", "locker"],
+  ] as const)
+    if (touched.has(key)) {
+      set[`${field}_by`] = "person";
+      set[`${field}_at`] = now;
+    }
   set.updated_at = now;
   set.revision = game.revision + 1;
   const columns = Object.keys(set);
@@ -544,6 +563,7 @@ export function editGame(
       (endsAt - startsAt) / 60,
       who.actorId,
     );
+  releaseTyped(sql, id, touched, now, who.actorId);
   onChanged(sql, id, game, now);
   return find(sql, id);
 }

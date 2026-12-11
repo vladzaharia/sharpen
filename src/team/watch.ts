@@ -1,6 +1,7 @@
 import type { Core } from "../core/module";
 import { leagueLinked } from "./league/active";
 import { type DivisionSkater, divisionSkaters } from "./league/division";
+import { opponentDivision } from "./opponent-division";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -43,32 +44,16 @@ export function watchOf(
   sql: Sql,
   game: Record<string, SqlStorageValue>,
 ): WatchPlayer[] {
-  const { team_id, provider, league_ref, season_ref, opponent_ref } = game;
-  if (
-    typeof team_id !== "string" ||
-    typeof provider !== "string" ||
-    typeof league_ref !== "string" ||
-    typeof season_ref !== "string" ||
-    typeof opponent_ref !== "string"
-  )
+  if (typeof game.team_id !== "string" || !leagueLinked(sql, game.team_id))
     return [];
-  if (!leagueLinked(sql, team_id)) return [];
-  const division = sql
-    .exec<{ division: string }>(
-      "SELECT division FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
-      provider,
-      league_ref,
-      season_ref,
-      opponent_ref,
-    )
-    .toArray()[0]?.division;
-  if (!division) return [];
+  const found = opponentDivision(sql, game);
+  if (!found) return [];
   return topWatch(
     divisionSkaters(
       sql as Core["storage"]["sql"],
-      { provider, leagueRef: league_ref, seasonRef: season_ref },
-      division,
-      opponent_ref,
+      found.season,
+      found.division,
+      found.opponentRef,
     ),
   );
 }

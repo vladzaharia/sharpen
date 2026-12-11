@@ -319,8 +319,8 @@ function uploadGames(
       const minutes = gameSettings(sql, teamId).game_minutes ?? DEFAULT_MINUTES;
       sql.exec(
         `INSERT INTO games (id, team_id, game_ref, starts_at, ends_at, time_zone, local_date, local_time, rink, opponent,
-           home, kind, source, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
+           home, kind, source, time_by, rink_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 'person', 'person', ?, ?)`,
         id,
         teamId,
         row.key,
