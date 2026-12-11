@@ -759,6 +759,28 @@ export async function open(size, setup) {
         json: benchAction(server.bench, payload, server),
       });
     }
+    // A scenario sets `server.tours` to take the tour: what the server offers and what it kept.
+    if (path === "/api/tours" && server.tours) {
+      if (route.request().method() === "GET")
+        return route.fulfill({
+          json: {
+            progress: server.tours.progress,
+            available: server.tours.available,
+            csrf: server.csrf,
+          },
+        });
+      const payload = route.request().postDataJSON();
+      server.tours.saved.push(payload);
+      server.tours.progress[payload.tour] = {
+        status: payload.status,
+        step: payload.step,
+        version: payload.version,
+        updatedAt: 1,
+      };
+      return route.fulfill({
+        json: { tour: payload.tour, progress: { ...payload, updatedAt: 1 } },
+      });
+    }
     if (process.env.SHARPEN_DEBUG) console.log("unmocked", path);
     return route.fulfill({ status: 503, json: { error: "Unavailable." } });
   });

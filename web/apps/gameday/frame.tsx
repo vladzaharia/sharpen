@@ -1,7 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Compass } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { TOUR_COPY } from "../../../src/copy";
 import { dayLabel } from "../../team/format";
+import { useTourHere } from "../../tour/context";
+import { IconButton } from "../../ui";
 import type { Op } from "../queue-store";
 import { AppShell } from "../shell";
 import { useGameAlerts } from "./alerts";
@@ -56,6 +59,7 @@ export function GameHeader({
   };
   children?: ReactNode;
 }) {
+  const tour = useTourHere();
   return (
     <header className="app-header gd-header">
       <Link
@@ -68,7 +72,21 @@ export function GameHeader({
       </Link>
       {lead}
       <h1>{title}</h1>
-      {children && <div className="gd-header-end">{children}</div>}
+      {(children || tour) && (
+        <div className="gd-header-end">
+          {tour && (
+            <IconButton
+              label={TOUR_COPY.button}
+              variant="quiet"
+              disabled={tour.running}
+              onClick={tour.start}
+            >
+              <Compass size={18} aria-hidden />
+            </IconButton>
+          )}
+          {children}
+        </div>
+      )}
     </header>
   );
 }

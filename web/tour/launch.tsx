@@ -72,7 +72,9 @@ const demoOn = () => {
  * Offers each tour once on the page it starts on, resumes a started one on its step's page after
  * a reload, and keeps a running tour going across the pages it visits. Ends it quietly when its
  * module goes off. The header Tour button on that page starts it again at any time. The internal
- * demo tour still starts by itself, behind its test-only flag, for the browser check.
+ * demo tour still starts by itself, behind its test-only flag, for the browser check. In Game Day
+ * (`surface`) the same provider runs that app's own tour: the server already says who may take it,
+ * and it is offered once the page it points at is on screen.
  */
 export function TourProvider({
   guild,
@@ -80,9 +82,12 @@ export function TourProvider({
   open,
   operator,
   manager,
+  surface,
   children,
 }: {
   guild: string;
+  /** The app the tours belong to; the dashboard's when absent. */
+  surface?: "gameday";
   /** Whether this person works the Sharpening pages. */
   operator: boolean;
   /** Whether this person is a manager or administrator. */
@@ -108,38 +113,63 @@ export function TourProvider({
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-  const modules = useQuery({ ...dashboardQuery(guild), enabled: !!running });
+  const modules = useQuery({
+    ...dashboardQuery(guild),
+    enabled: !!running && !surface,
+  });
   const progress = tours.data?.progress;
   const mine = useMemo(
     () =>
-      demo
+      demo && !surface
         ? [DEMO_TOUR]
-        : TOURS.filter((tour) => tours.data?.available.includes(tour.id)),
-    [demo, tours.data?.available],
+        : TOURS.filter(
+            (tour) =>
+              tour.surface === surface &&
+              tours.data?.available.includes(tour.id),
+          ),
+    [demo, surface, tours.data?.available],
   );
+  // Game Day offers its tour only where the first step's anchor is on screen: a day with no game
+  // has nothing to point at, and the tour waits for one.
+  const first = surface ? mine[0]?.steps[0] : undefined;
+  const ready = useAnchorShown(first?.anchor);
   // The page's Tour button comes from what the workspace already read, so it is there at first
   // paint and does not wait for the tours read.
-  const settings = useQuery({ ...settingsQuery(guild), retry: false });
+  const settings = useQuery({
+    ...settingsQuery(guild),
+    retry: false,
+    enabled: !surface,
+  });
   const ranks = new Set<TourRank>();
   if (manager) ranks.add("administrator").add("manager");
   if (operator) ranks.add("sharpener");
-  const eligible = demo
-    ? [DEMO_TOUR]
-    : toursFor(TOURS, {
-        modules: new Set(
-          MODULE_IDS.filter(
-            (id) => settings.data && moduleOn(settings.data, id),
-          ),
-        ),
-        ranks,
-      });
+  const eligible = surface
+    ? ready
+      ? mine
+      : []
+    : demo
+      ? [DEMO_TOUR]
+      : toursFor(
+          TOURS.filter((tour) => !tour.surface),
+          {
+            modules: new Set(
+              MODULE_IDS.filter(
+                (id) => settings.data && moduleOn(settings.data, id),
+              ),
+            ),
+            ranks,
+          },
+        );
   const here = eligible.find((t) => onPage(t.where, pathname));
   // What to start on this page: a started tour resumes on its step's page; otherwise the first
   // tour not yet seen is offered, Teams before Sharpening, on any page one of them starts on.
   const due = (() => {
     if (running || !progress) return null;
     const pending = mine.filter(
-      (tour) => !handled.has(tour.id) && shouldOffer(tour, progress[tour.id]),
+      (tour) =>
+        !handled.has(tour.id) &&
+        shouldOffer(tour, progress[tour.id]) &&
+        (!surface || ready),
     );
     for (const tour of pending) {
       const at = resumeStep(tour, progress[tour.id]);
@@ -293,7 +323,9 @@ function Offer({
       aria-labelledby={titleId}
     >
       <header className="coach-heading">
-        <h2 id={titleId}>{TOUR_COPY.offer(MODULE_NAMES[tour.module])}</h2>
+        <h2 id={titleId}>
+          {TOUR_COPY.offer(tour.label ?? MODULE_NAMES[tour.module])}
+        </h2>
       </header>
       <footer className="coach-footer">
         <Button variant="quiet" onClick={onLater}>
@@ -306,6 +338,25 @@ function Offer({
     </section>,
     slot,
   );
+}
+
+/** Whether an element with this `data-tour` value is on screen, watched as the page changes. */
+function useAnchorShown(anchor: string | undefined) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!anchor) return setShown(false);
+    const look = () =>
+      setShown(
+        [
+          ...document.querySelectorAll(`[data-tour="${CSS.escape(anchor)}"]`),
+        ].some((node) => node.getBoundingClientRect().width > 0),
+      );
+    look();
+    const watch = new MutationObserver(look);
+    watch.observe(document.body, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [anchor]);
+  return shown;
 }
 
 /** A node that stays the last child of the page, however its content loads in after it. */

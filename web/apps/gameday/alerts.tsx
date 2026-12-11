@@ -96,7 +96,7 @@ export function useGameAlerts({
     later.filter((alert) => game.alerts.some((item) => item.id === alert.id))
       .length;
   const bell = count > 0 && (
-    <Button variant="quiet" onClick={() => setOpen(true)}>
+    <Button variant="quiet" data-tour="gd-alerts" onClick={() => setOpen(true)}>
       <Bell size={16} aria-hidden />
       {alertsLabel(count)}
     </Button>
