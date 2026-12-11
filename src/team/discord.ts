@@ -13,6 +13,7 @@ import {
   alertRules,
   disciplineAlert,
   dmAppealSent,
+  dmAppeals,
   dmRules,
 } from "./discipline-alerts";
 import { DM_ID, dmRows, refusalRows } from "./dm";
@@ -161,6 +162,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   reminders: dmReminders,
   "reminders-submit": dmRemindersSubmit,
   rules: dmRules,
+  appeals: dmAppeals,
   "appeal-sent": dmAppealSent,
 };
 

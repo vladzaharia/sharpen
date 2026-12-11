@@ -17,8 +17,9 @@ import {
   detectDiscipline,
   disciplineAlert,
   dmAppealSent,
+  dmAppeals,
 } from "../src/team/discipline-alerts";
-import type { TeamContext } from "../src/team/discord";
+import { DM_HANDLERS, type TeamContext } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { seedRules } from "../src/team/rules/store";
 import { guildId, interaction, nextId, workshop } from "./helpers";
@@ -34,6 +35,9 @@ const role = "100000000000000031";
 const captainRole = "100000000000000051";
 const alternateRole = "100000000000000052";
 const channel = "100000000000000003";
+const role2 = "100000000000000032";
+const lee = "100000000000000064";
+const bo = "100000000000000065";
 const [kim, raj, pat] = [
   "100000000000000061",
   "100000000000000062",
@@ -455,5 +459,223 @@ describe("discipline messages", () => {
     );
     expect(sent.appeal_sent_on).toBe("2030-01-01");
     expect(reply).toContain("Appeal recorded");
+  });
+});
+
+const seedOthers = () =>
+  inServer((_, sql) => {
+    sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('t2', ?, 'test', 0)",
+      role2,
+    );
+    for (const [id, name, discord, roles] of [
+      ["lee", "Lee", lee, [role2, captainRole]],
+      ["bo", "Bo", bo, [role]],
+    ] as const) {
+      sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", id, name);
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+        discord,
+        id,
+        JSON.stringify(roles),
+      );
+    }
+  });
+
+const warn = async () => {
+  const g = await game(nowSeconds() - 2 * HOUR);
+  await inServer((_, sql) =>
+    sql.exec(
+      `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
+       VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+      g,
+    ),
+  );
+  await detect();
+  return alertRef((await alerts())[0]?.id ?? "");
+};
+
+describe("discipline controls and flags", () => {
+  it("refuses another team's Captain and a player on every action", async () => {
+    await seed();
+    await seedOthers();
+    const ref = await warn();
+    for (const action of [
+      "add-susp",
+      "dismiss",
+      "dismiss-submit",
+      "add-susp-submit",
+    ])
+      for (const [who, roles] of [
+        [lee, [role2, captainRole]],
+        [pat, [role]],
+      ] as const)
+        expect(
+          JSON.stringify(await press(action, ref, who, [...roles])),
+        ).toContain("Captains and Alternates only");
+    const row = await inServer((_, sql) =>
+      sql.exec("SELECT warning FROM discipline_events WHERE id = 'e1'").one(),
+    );
+    expect(row.warning).toBe("open");
+    // An appeal alert refuses them too.
+    await suspend("s1");
+    await inServer((core) =>
+      core.storage.sql.exec("UPDATE suspensions SET appeal_sent_on = NULL"),
+    );
+    expect(
+      JSON.stringify(
+        await press("appeal-sent", ref, lee, [role2, captainRole]),
+      ),
+    ).toContain("Captains and Alternates only");
+  });
+
+  it("answers appeal-sent on an alert that is not an appeal alert with a plain refusal", async () => {
+    await seed();
+    const ref = await warn();
+    const reply = JSON.stringify(
+      await press("appeal-sent", ref, kim, [role, captainRole]),
+    );
+    expect(reply).toContain("This control expired");
+    expect(
+      await inServer((_, sql) =>
+        sql.exec("SELECT 1 FROM suspensions").toArray(),
+      ),
+    ).toEqual([]);
+  });
+
+  it("does not let player B record player A's appeal", async () => {
+    await seed();
+    await seedOthers();
+    await suspend("s1");
+    const reply = JSON.stringify(
+      await inServer(
+        (core) =>
+          dmAppealSent({
+            core,
+            i: interaction({ id: nextId() }),
+            actor: { id: bo, name: "Bo", roles: [role], permissions: "0" },
+            access: {} as never,
+            dm: true,
+            target: { scope: "dm", subject: "s1", action: "appeal-sent" },
+          } as unknown as TeamContext) as object,
+      ),
+    );
+    expect(reply).toContain("Suspension not found");
+    const row = await inServer((_, sql) =>
+      sql.exec("SELECT appeal_sent_on FROM suspensions").one(),
+    );
+    expect(row.appeal_sent_on).toBeNull();
+  });
+
+  it("opens a rule from the appeal message's own button", async () => {
+    await seed();
+    await suspend("s1");
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '9941', '2143', '11260', 'test', 0)",
+      ),
+    );
+    const call = (handler: typeof dmAppeals, action: string) =>
+      inServer(
+        (core) =>
+          handler({
+            core,
+            i: interaction({ id: nextId() }),
+            actor: { id: pat, name: "Pat", roles: [role], permissions: "0" },
+            access: {} as never,
+            dm: true,
+            target: { scope: "dm", subject: "s1", action },
+          } as unknown as TeamContext) as object,
+      );
+    expect(
+      (await call(dmAppeals, "appeals")) as { type: number },
+    ).toMatchObject({ type: 4 });
+    expect(DM_HANDLERS.appeals).toBe(dmAppeals);
+    expect(DM_HANDLERS.rules).toBeDefined();
+    expect(DM_HANDLERS.rules).not.toBe(dmAppeals);
+  });
+
+  it("tells a player with no team about the suspension, and raises no alert", async () => {
+    await seed();
+    await inServer((_, sql) =>
+      sql.exec(
+        `INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at, provider, league_ref, league_key)
+         VALUES ('s9', 'pat', NULL, 'league', 'active', '2030-01-01', 2, 'league', 0, 'khl', '9941', 'k9')`,
+      ),
+    );
+    await detect();
+    await detect();
+    expect(await alerts()).toEqual([]);
+    expect(
+      (await dms()).filter((n) => n.id.startsWith("disc:s9:")),
+    ).toHaveLength(1);
+  });
+
+  it("tells a restored suspension again, and forgets the flags of an ended one", async () => {
+    await seed();
+    await suspend("s1");
+    await detect();
+    const flags = () =>
+      inServer(
+        (core) =>
+          [...core.storage.kv.list({ prefix: "disc-dm:disc:s1:" })].length,
+      );
+    expect(await flags()).toBe(1);
+    await inServer((_, sql) => {
+      sql.exec("DELETE FROM notices");
+      sql.exec(
+        "UPDATE suspensions SET state = 'lifted', lifted_at = ?, lift_reason = 'league' WHERE id = 's1'",
+        nowSeconds(),
+      );
+    });
+    await detect();
+    expect(await flags()).toBe(0);
+    await inServer((_, sql) => {
+      sql.exec("DELETE FROM notices");
+      sql.exec(
+        "UPDATE suspensions SET state = 'active', lifted_at = NULL, lift_reason = NULL WHERE id = 's1'",
+      );
+    });
+    await detect();
+    expect(
+      (await dms()).filter((n) => n.id.startsWith("disc:s1:")),
+    ).toHaveLength(1);
+    // Lifted for good: the "lifted" flag goes once its days are over.
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE suspensions SET state = 'lifted', lifted_at = ?, lift_reason = 'league' WHERE id = 's1'",
+        nowSeconds(),
+      ),
+    );
+    await detect();
+    expect(
+      await inServer(
+        (core) => [...core.storage.kv.list({ prefix: "disc-dm:lift:" })].length,
+      ),
+    ).toBe(1);
+    vi.setSystemTime(new Date("2030-01-10T18:00:00Z"));
+    await detect();
+    expect(
+      await inServer(
+        (core) => [...core.storage.kv.list({ prefix: "disc-dm:" })].length,
+      ),
+    ).toBe(0);
+  });
+
+  it("does not send a message later that was skipped because the player could not be reached", async () => {
+    await seed();
+    await inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, 'c1', 1, 1)",
+        pat,
+      );
+    });
+    await suspend("s1");
+    await detect();
+    expect(await dms()).toEqual([]);
+    await inServer((_, sql) => sql.exec("DELETE FROM dm_channels"));
+    await detect();
+    expect(await dms()).toEqual([]);
   });
 });

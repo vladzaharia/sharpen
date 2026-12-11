@@ -1,4 +1,10 @@
-import { GAME_DAY } from "../copy";
+import {
+  DISC_ADD,
+  DISC_APPEAL_SENT,
+  DISC_DISMISS,
+  DISC_RULE,
+  GAME_DAY,
+} from "../copy";
 import { webUrl } from "../discord-layout";
 import type { MessageRows } from "../protocol";
 
@@ -31,15 +37,16 @@ export function disciplineRows(
   if (dm) return [gameDay];
   if (key.startsWith("warn:"))
     return [
-      button("Add suspension", ref, "add-susp"),
-      button("Dismiss", ref, "dismiss"),
-      button("Rule", ref, "rules"),
+      button(DISC_ADD, ref, "add-susp"),
+      button(DISC_DISMISS, ref, "dismiss"),
+      button(DISC_RULE, ref, "rules"),
     ];
   if (key.startsWith("appeal:"))
     return [
-      button("Appeal sent", ref, "appeal-sent"),
-      button("Rule", ref, "rules"),
+      button(DISC_APPEAL_SENT, ref, "appeal-sent"),
+      button(DISC_RULE, ref, "rules"),
     ];
-  if (key.startsWith("susp:")) return [button("Rule", ref, "rules"), gameDay];
+  if (key.startsWith("susp:"))
+    return [button(DISC_RULE, ref, "rules"), gameDay];
   return [gameDay];
 }

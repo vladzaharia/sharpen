@@ -145,7 +145,7 @@ const BUTTON_WORDS: Record<string, RegExp> = {
 
 /** The emojis a heading may carry: each states the message's status. A heading names its content in words. */
 const STATUS_EMOJI =
-  /^(?:denied|warning|complete|cancel|skipped|ring_low|blade|sync_failed|dm_blocked|game_cancelled|game_moved|roster_(?:full|short|scratch|spare)|lineup_(?:published|draft|rebuild)|susp_(?:active|served|likely)|appeal|link_\w+|answer_(?:in|out|maybe|none|late|early)|rank_\w+)$/;
+  /^(?:denied|warning|complete|cancel|skipped|ring_low|blade|sync_failed|dm_blocked|game_cancelled|game_moved|roster_(?:full|short|scratch|spare)|lineup_(?:published|draft|rebuild)|susp_(?:active|served|likely)|appeal|pen_unknown|link_\w+|answer_(?:in|out|maybe|none|late|early)|rank_\w+)$/;
 
 /** Whether the line has the team emoji, the one that stands for a team. */
 const teamEmoji = (line: string) =>

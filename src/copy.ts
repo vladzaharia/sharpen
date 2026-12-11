@@ -882,3 +882,55 @@ export const eventCancelledElsewhere = (by: string | null) =>
   `${by ?? "Someone"} cancelled this event.`;
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
+
+// Discipline messages: suspension, appeal and penalty alerts and the player's messages.
+export const DISC_ADD = "Add suspension";
+export const DISC_DISMISS = "Dismiss";
+export const DISC_RULE = "Rule";
+export const DISC_APPEAL_SENT = "Appeal sent";
+export const DISC_MY_GAMES = "My games";
+export const DISC_ALERT_GONE = "Alert not found";
+export const DISC_SUSP_GONE = "Suspension not found";
+export const DISC_DECIDED = "Already decided";
+export const DISC_APPEAL_DONE = "Appeal already recorded";
+export const DISC_APPEAL_RECORDED = "Appeal recorded";
+export const DISC_APPEAL_LATE = "The appeal deadline has passed";
+export const DISC_ADDED = "Suspension added";
+export const DISC_DISMISSED = "Dismissed";
+export const DISC_EXPIRED = "This control expired";
+export const DISC_PICK_REASON = "Choose a reason";
+export const DISC_LIFTED = "Suspension lifted";
+export const DISC_LIFTED_LINE = "You can answer In again";
+export const DISC_SERVED = "Suspension served";
+export const DISC_LIKELY = "Likely suspension";
+export const DISC_UNLINKED = "Unlinked penalty";
+export const DISC_CHECK = "Penalty to check";
+export const DISC_SITS_OUT = "Sits out";
+export const DISC_LEAGUE_POSTED = "League posted";
+export const DISC_ADDED_BY = "Added by a Captain";
+export const DISC_ADDED_ON = "Added";
+export const DISC_LEAGUE_DECIDES = "League decides";
+export const DISC_UNTIL_LEAGUE = "until the league rules";
+export const DISC_UNTIL_LEAGUE_UP = "Until the league rules";
+export const DISC_LENGTH = "Length";
+export const DISC_GAMES = "Games";
+export const DISC_DATE = "Date";
+export const DISC_REASON = "Reason";
+export const DISC_TODAY = "Today";
+export const DISC_YESTERDAY = "Yesterday";
+export const DISC_REASONS = [
+  ["league-none", "League ruled none"],
+  ["sheet-wrong", "Sheet is wrong"],
+  ["other", "Other"],
+] as const;
+export const discSuspended = (length: string) => `Suspended ${length}`;
+export const discSuspendedShort = (length: string) => `suspended ${length}`;
+export const discAppealBy = (date: string) => `Appeal by ${date}`;
+export const discAppealDue = (name: string) => `Appeal due · ${name}`;
+export const discBackFor = (game: string) => `Back for ${game}`;
+export const discLikelyGames = (n: number, more: boolean) =>
+  `likely ${n}${more ? "+" : ""} ${n === 1 && !more ? "game" : "games"}`;
+export const DISC_OVERTIME = "Overtime";
+export const DISC_PENALTY = "Penalty";
+export const DISC_PLAYER = "Player";
+export const DISC_GAME = "Game";
