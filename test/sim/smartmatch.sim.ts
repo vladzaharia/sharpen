@@ -43,6 +43,18 @@ import {
   type TeamRatings,
   UNCERTAINTY_FACTOR,
 } from "../../src/team/smartmatch/rating";
+import {
+  type Candidate,
+  defaultRates,
+  type Lean,
+  type LeanParams,
+  type Pool as LeanPool,
+  type Rates as LeanRates,
+  leanOf,
+  probF as leanProbF,
+  planSwaps,
+  SPEC_LEAN,
+} from "./lean";
 
 // ---------------------------------------------------------------------------------------------
 // Pinned parameters (design.md section G, "Simulation (P6)")
@@ -51,7 +63,7 @@ const BASE_SEED = 20261210;
 const SEED_COUNT = 5;
 const TEAMS = 50;
 const DIVISION_SIZE = 8; // 6 divisions of 8 and one of 2
-const GAMES = 24;
+const GAMES = Number(process.env.SIM_GAMES ?? 24);
 const POOL_MIN = 16;
 const POOL_MAX = 22;
 const UNLINKED = 0.3;
@@ -78,6 +90,8 @@ for (const pair of (process.env.SIM_GEN ?? "").split(",")) {
   const [key, value] = pair.split("=");
   if (key && key in GEN) (GEN as Record<string, number>)[key] = Number(value);
 }
+/** Share of skaters with no stated position (empty ranks), for the lean measurement; 0 leaves every world as it was. */
+let UNSTATED = 0;
 const MINORS = 0.3;
 const STACKED_SHARE = 0.6; // opponent.md: 60% of opponents stack their lines
 const DAY = 7; // one game a week
@@ -351,13 +365,14 @@ function makeSkaters(seed: number, team: number, skillSd: number): Skater[] {
             D: rng() < 0.5 ? 3 : null,
           }
         : { D: rng() < 0.7 ? 1 : 2, C: null, W: rng() < 0.5 ? 3 : null };
+    const unstated = UNSTATED > 0 && rngFor(seed, "unstated", id)() < UNSTATED;
     out.push({
       id,
       team,
       pos,
       skill: skillSd * normal(rng),
       linked: rng() >= UNLINKED,
-      ranks,
+      ranks: unstated ? {} : ranks,
     });
   }
   return out;
@@ -3392,7 +3407,7 @@ test("lineup ablation", {
 
 test("lineup simulation", {
   timeout: 3_600_000,
-  skip: !!process.env.SIM_ABLATE,
+  skip: !!process.env.SIM_ABLATE || !!process.env.SIM_LEAN,
 }, () => {
   POOL.clear();
   if (process.env.SIM_CALIB) {
@@ -3421,4 +3436,368 @@ test("lineup simulation", {
   for (const m of per)
     for (const key of required) expect(Number.isFinite(m.get(key))).toBe(true);
   expect(per.every((m) => Number.isFinite(m.get("m5.sets")))).toBe(true);
+});
+
+// ---------------------------------------------------------------------------------------------
+// P7b-2 measurement (SIM_LEAN=<seeds>, SIM_GAMES=<rounds>, SIM_OUT=<file>): the lean from a stat line, and what the
+// placement swap does to lineups. Prototype in ./lean.ts; src/ is untouched.
+// ---------------------------------------------------------------------------------------------
+const LEAN_SETTINGS: Record<string, LeanParams> = {
+  "spec (0.8, 0.4, shrink 0.7)": SPEC_LEAN,
+  "(0.85, 0.35)": { hi: 0.85, lo: 0.35, shrink: 0.7 },
+  "(0.9, 0.3)": { hi: 0.9, lo: 0.3, shrink: 0.7 },
+  "shrink 0.5": { ...SPEC_LEAN, shrink: 0.5 },
+  "shrink 1.0": { ...SPEC_LEAN, shrink: 1.0 },
+};
+const LEAN_BINS: [string, number, number][] = [
+  ["3-5", 3, 5],
+  ["6-9", 6, 9],
+  ["10-14", 10, 14],
+  ["15-24", 15, 24],
+  ["25+", 25, 1e9],
+  ["10+", 10, 1e9],
+  ["all", 3, 1e9],
+];
+const LEAN_CUT_STEP = 4;
+const LEAN_FIRST = 10; // first round the placement is measured: GP >= 10 needs about this many
+
+type Cum = { n: number[]; g: number[]; a: number[] };
+/** Pool goals and assists per skater-game over the rows of rounds before r (every stored sheet, all skaters). */
+function cumulative(w: World): Cum {
+  const n = new Array<number>(GAMES + 1).fill(0);
+  const gg = new Array<number>(GAMES + 1).fill(0);
+  const aa = new Array<number>(GAMES + 1).fill(0);
+  for (const game of w.games)
+    for (const row of game.rows)
+      for (let r = row.round + 1; r <= GAMES; r++) {
+        n[r] = g(n, r) + 1;
+        gg[r] = g(gg, r) + row.g;
+        aa[r] = g(aa, r) + row.a1 + row.a2;
+      }
+  return { n, g: gg, a: aa };
+}
+const poolAt = (c: Cum, r: number): LeanPool => ({
+  gbar: g(c.g, r) / Math.max(1, g(c.n, r)),
+  abar: g(c.a, r) / Math.max(1, g(c.n, r)),
+});
+function lineBefore(rows: readonly Row[], r: number) {
+  let gp = 0;
+  let goals = 0;
+  let assists = 0;
+  for (const row of rows) {
+    if (row.round >= r) break;
+    gp++;
+    goals += row.g;
+    assists += row.a1 + row.a2;
+  }
+  return { gp, goals, assists };
+}
+
+/** Rates fitted on the true roles of the skaters of the teams with id parity `fit`, rows before round `cut`. */
+const fitCache = new Map<string, LeanRates>();
+function fittedRates(w: World, ix: Index, cut: number, fit: number): LeanRates {
+  const key = `${w.seed}|${cut}|${fit}`;
+  const hit = fitCache.get(key);
+  if (hit) return hit;
+  const acc = { F: { gp: 0, g: 0, a: 0 }, D: { gp: 0, g: 0, a: 0 } };
+  for (const s of w.skaters.values()) {
+    if (s.team % 2 !== fit) continue;
+    const l = lineBefore(ix.bySkater.get(s.id) ?? [], cut);
+    acc[s.pos].gp += l.gp;
+    acc[s.pos].g += l.goals;
+    acc[s.pos].a += l.assists;
+  }
+  const out = {
+    gF: acc.F.g / Math.max(1, acc.F.gp),
+    gD: acc.D.g / Math.max(1, acc.D.gp),
+    aF: acc.F.a / Math.max(1, acc.F.gp),
+    aD: acc.D.a / Math.max(1, acc.D.gp),
+  };
+  fitCache.set(key, out);
+  return out;
+}
+const LEAN_ARMS = ["default", "fitted", "NB"] as const;
+
+/** Items 1 and 2: accuracy of the rule and of the confident leans, by games played. */
+function leanTables(w: World, ix: Index, cum: Cum, out: Metrics): void {
+  const add = (k: string, v = 1) => out.set(k, (out.get(k) ?? 0) + v);
+  for (let cut = LEAN_CUT_STEP; cut <= GAMES; cut += LEAN_CUT_STEP) {
+    const pool = poolAt(cum, cut);
+    for (const fit of [0, 1]) {
+      const calib = calibrate(w, ix, cut, fit);
+      const fitted = fittedRates(w, ix, cut, fit);
+      for (const s of w.skaters.values()) {
+        if (s.team % 2 === fit) continue;
+        const rows = (ix.bySkater.get(s.id) ?? []).filter((r) => r.round < cut);
+        const line = lineBefore(rows, cut);
+        if (cut === 12 && line.gp >= 1) {
+          add("share.played");
+          if (line.gp >= 10) add("share.gp10");
+        }
+        for (const arm of LEAN_ARMS)
+          for (const [name, params] of Object.entries(LEAN_SETTINGS)) {
+            if (arm === "NB" && params.shrink !== SPEC_LEAN.shrink) continue;
+            const p =
+              arm === "NB"
+                ? probF(
+                    calib,
+                    line.gp,
+                    line.goals,
+                    sum(rows.map((r) => r.a1)),
+                    sum(rows.map((r) => r.a2)),
+                  )
+                : leanProbF(
+                    line,
+                    arm === "default" ? defaultRates(pool) : fitted,
+                    params.shrink,
+                  );
+            const lean = leanOf(p, params);
+            const right = (p >= 0.5 ? "F" : "D") === s.pos;
+            for (const [bin, lo, hi] of LEAN_BINS) {
+              if (line.gp < lo || line.gp > hi) continue;
+              const k = `${arm}|${name}|${bin}|`;
+              add(`${k}n`);
+              add(`${k}fwd`, s.pos === "F" ? 1 : 0);
+              add(`${k}rule`, right ? 1 : 0);
+              if (lean === null) continue;
+              add(`${k}${lean}n`);
+              add(`${k}${lean}right`, lean === s.pos ? 1 : 0);
+            }
+          }
+      }
+    }
+  }
+}
+
+/** Items 3: the placement swap, replayed on every game of the world with the engine's own inputs. */
+function placementMetrics(
+  w: World,
+  ix: Index,
+  cum: Cum,
+  tag: string,
+  relaxed: boolean,
+  arm: "default" | "fitted",
+  out: Metrics,
+): void {
+  const add = (k: string, v = 1) =>
+    out.set(`${tag}|${k}`, (out.get(`${tag}|${k}`) ?? 0) + v);
+  const skill = skillFn(w);
+  const DRAWS = 10;
+  for (const team of w.teams)
+    for (let r = LEAN_FIRST; r < GAMES; r++) {
+      const side = g(team.sideAt, r);
+      const base = side.detail.result;
+      const pool = poolAt(cum, r);
+      const seatOf = new Map<string, "F" | "D">();
+      for (const s of base.slots)
+        if (s.personId !== null && s.position !== "G")
+          seatOf.set(s.personId, roleOfSlot(s.slot) as "F" | "D");
+      const cands: Candidate[] = [];
+      let eligible = 0;
+      let leaning = 0;
+      for (const p of side.input.players) {
+        const seat = seatOf.get(p.personId);
+        if (seat === undefined) continue;
+        if (Object.keys(p.ranks).length > 0) continue;
+        if (!relaxed && p.previous !== undefined) continue;
+        eligible++;
+        const line = lineBefore(ix.bySkater.get(p.personId) ?? [], r);
+        const lean: Lean =
+          line.gp >= 10
+            ? leanOf(
+                leanProbF(
+                  line,
+                  arm === "default"
+                    ? defaultRates(pool)
+                    : fittedRates(w, ix, r, 1 - (team.id % 2)),
+                  SPEC_LEAN.shrink,
+                ),
+                SPEC_LEAN,
+              )
+            : null;
+        if (lean !== null) leaning++;
+        cands.push({ id: p.personId, seat, lean });
+      }
+      const swaps = planSwaps(cands);
+      add("games");
+      add("eligible", eligible);
+      add("leaning", leaning);
+      if (eligible > 0) add("gamesWithEligible");
+      if (leaning > 0) add("gamesWithLean");
+      let after = base;
+      if (swaps.length > 0) {
+        const moveToF = new Set(swaps.map(([, d]) => d));
+        const moveToD = new Set(swaps.map(([f]) => f));
+        // The swap itself: each pair exchanges seats, after stage 2 (the engine cannot be fed a stage-1 result from
+        // the sim, so the swapped people keep each other's unit and slot and nobody else moves).
+        const exchange = new Map<string, string>();
+        for (const [f, d] of swaps) {
+          exchange.set(f, d);
+          exchange.set(d, f);
+        }
+        after = {
+          ...base,
+          slots: base.slots.map((s) => ({
+            ...s,
+            personId:
+              s.personId !== null
+                ? (exchange.get(s.personId) ?? s.personId)
+                : null,
+          })),
+        };
+        const dressed = (res: typeof base) =>
+          res.slots
+            .filter((s) => s.personId !== null)
+            .map((s) => s.personId as string)
+            .sort();
+        // The engine's own stage 2 after the swap, reached by forbidding each mover the seat it leaves (a rank of
+        // No). Used for the lineup only where it reproduces the swap and changes who sits for nobody; stage 1 can
+        // break ties differently once those two ranks change, and then the plain exchange above stands.
+        const rebuilt = buildSmartDetailed({
+          ...side.input,
+          players: side.input.players.map((p) =>
+            moveToF.has(p.personId)
+              ? { ...p, ranks: { D: null } }
+              : moveToD.has(p.personId)
+                ? { ...p, ranks: { C: null, W: null } }
+                : p,
+          ),
+        }).result;
+        const sideOfIn = (res: typeof base, id: string) =>
+          res.slots.find((s) => s.personId === id)?.position === "D"
+            ? "D"
+            : "F";
+        const same =
+          JSON.stringify(dressed(rebuilt)) === JSON.stringify(dressed(base)) &&
+          JSON.stringify([...rebuilt.spares].sort()) ===
+            JSON.stringify([...base.spares].sort()) &&
+          dressed(base).every(
+            (id) =>
+              (sideOfIn(rebuilt, id) === sideOfIn(base, id)) !==
+              (moveToF.has(id) || moveToD.has(id)),
+          );
+        add("rebuilt.tried");
+        if (same) {
+          add("rebuilt.ok");
+          after = rebuilt;
+        }
+        // Who sits is unchanged.
+        expect(dressed(after)).toEqual(dressed(base));
+        expect([...after.spares].sort()).toEqual([...base.spares].sort());
+        // And only the swapped people changed side.
+        const sideOf = (res: typeof base, id: string) =>
+          res.slots.find((s) => s.personId === id)?.position === "D"
+            ? "D"
+            : "F";
+        for (const id of dressed(base)) {
+          const was = sideOf(base, id);
+          const now = sideOf(after, id);
+          const moved = moveToF.has(id) || moveToD.has(id);
+          expect(now === was).toBe(!moved);
+        }
+        add("changed");
+        add("swaps", swaps.length);
+        for (const [f, d] of swaps) {
+          const tf = (w.skaters.get(f) as Skater).pos;
+          const td = (w.skaters.get(d) as Skater).pos;
+          // f moved to defence, d moved to forward.
+          add("toD.trueD", tf === "D" ? 1 : 0);
+          add("toD.trueF", tf === "F" ? 1 : 0);
+          add("toF.trueF", td === "F" ? 1 : 0);
+          add("toF.trueD", td === "D" ? 1 : 0);
+          const before = Number(tf === "F") + Number(td === "D");
+          const now = Number(tf === "D") + Number(td === "F");
+          add("seatedRight.delta", now - before);
+          if (before === 0 && now === 2) add("swap.fix");
+          else if (before === 2 && now === 0) add("swap.break");
+          else if (now > before) add("swap.better");
+          else if (now < before) add("swap.worse");
+          else add("swap.same");
+        }
+        // The seat of every skater in the true role, before and after, over the whole game.
+      }
+      for (const kind of POSITIONS) {
+        const m0 = membersOf(base.slots, kind);
+        const m1 = membersOf(after.slots, kind);
+        if (new Set(m0.map((m) => m.unit)).size < 2) continue;
+        const rng0 = rngFor(w.seed, "leanrand", tag, team.id, r, kind);
+        const rng1 = rngFor(w.seed, "leanrand", tag, team.id, r, kind);
+        let b0 = 0;
+        let b1 = 0;
+        for (let d = 0; d < DRAWS; d++) {
+          b0 += measure(randomised(rng0, m0), skill, kind).b;
+          b1 += measure(randomised(rng1, m1), skill, kind).b;
+        }
+        const x0 = measure(m0, skill, kind).b;
+        const x1 = measure(m1, skill, kind).b;
+        add(`b.${kind}.base`, x0);
+        add(`b.${kind}.lean`, x1);
+        add(`br.${kind}.base`, b0 / DRAWS);
+        add(`br.${kind}.lean`, b1 / DRAWS);
+        add(`n.${kind}`);
+        if (swaps.length > 0) {
+          add(`cb.${kind}.base`, x0);
+          add(`cb.${kind}.lean`, x1);
+          add(`cbr.${kind}.base`, b0 / DRAWS);
+          add(`cbr.${kind}.lean`, b1 / DRAWS);
+          add(`cn.${kind}`);
+        }
+        // Players in a seat that matches their true role, over every dressed skater.
+        const right = (res: typeof base) =>
+          res.slots.filter(
+            (s) =>
+              s.personId !== null &&
+              s.position !== "G" &&
+              (w.skaters.get(s.personId) as Skater).pos === roleOfSlot(s.slot),
+          ).length;
+        if (kind === "F") {
+          add("seated.base", right(base));
+          add("seated.lean", right(after));
+          add("dressed", seatOf.size);
+        }
+      }
+    }
+}
+
+function leanSeed(seed: number): Metrics {
+  const out: Metrics = new Map();
+  POOL_SEED = seed;
+  const saved = UNSTATED;
+  try {
+    UNSTATED = 0.3;
+    const w30 = generateWorld(seed, "smartmatch");
+    const ix30 = indexOf(w30);
+    const cum30 = cumulative(w30);
+    leanTables(w30, ix30, cum30, out);
+    for (const arm of ["default", "fitted"] as const)
+      placementMetrics(w30, ix30, cum30, `${arm}|s30`, false, arm, out);
+    UNSTATED = 1;
+    const w100 = generateWorld(seed, "smartmatch");
+    const ix100 = indexOf(w100);
+    const cum100 = cumulative(w100);
+    for (const arm of ["default", "fitted"] as const) {
+      placementMetrics(w100, ix100, cum100, `${arm}|s100`, false, arm, out);
+      placementMetrics(w100, ix100, cum100, `${arm}|s100r`, true, arm, out);
+    }
+  } finally {
+    UNSTATED = saved;
+  }
+  return out;
+}
+
+test("lean measurement", {
+  timeout: 3_600_000,
+  skip: !process.env.SIM_LEAN,
+}, () => {
+  POOL.clear();
+  const count = Number(process.env.SIM_LEAN);
+  const seeds = Array.from({ length: count }, (_, i) => BASE_SEED + 7919 * i);
+  const per = seeds.map((seed) => leanSeed(seed));
+  const file = process.env.SIM_RAW;
+  if (file)
+    writeFileSync(
+      file,
+      JSON.stringify({ seeds, games: GAMES, per: per.map((m) => [...m]) }),
+    );
+  expect(per.length).toBe(count);
 });
