@@ -89,6 +89,8 @@ function Season({ data }: { data: View }) {
       onError: (error) => toast(message(error), "error"),
     });
   const before = data.previous?.name ?? null;
+  const logoOf = (id: string) =>
+    data.teams.find((team) => team.id === id)?.logo ?? null;
   const minimum = data.playoff?.minimumGames ?? null;
   const short =
     minimum === null
@@ -144,7 +146,7 @@ function Season({ data }: { data: View }) {
                 <li key={team.id} className="season-row">
                   <span className="season-row__crest">
                     <Crest
-                      team={{ name: team.name, logoUrl: null }}
+                      team={{ name: team.name, logoUrl: team.logo }}
                       size={48}
                       decorative
                     />
@@ -245,7 +247,7 @@ function Season({ data }: { data: View }) {
                 <li key={team.teamId} className="season-row">
                   <span className="season-row__crest">
                     <Crest
-                      team={{ name: team.name, logoUrl: null }}
+                      team={{ name: team.name, logoUrl: logoOf(team.teamId) }}
                       size={48}
                       decorative
                     />
@@ -286,7 +288,10 @@ function Season({ data }: { data: View }) {
                       <JerseyDisc number={player.number} size={48} />
                     ) : (
                       <Crest
-                        team={{ name: player.team.name, logoUrl: null }}
+                        team={{
+                          name: player.team.name,
+                          logoUrl: logoOf(player.team.teamId),
+                        }}
                         size={48}
                         decorative
                       />

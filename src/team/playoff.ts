@@ -263,8 +263,7 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
         state.out = true;
         core.storage.kv.put(stretch, state);
       }
-      const cited = ruleFor(sql, sets, "roster-size");
-      const citation = cited?.citation;
+      const citation = ruleFor(sql, sets, "roster-size")?.citation;
       raiseAlert(core, {
         kind: "roster-size",
         teamId: link.team_id,
@@ -276,7 +275,6 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
         ],
         mention: false,
         now,
-        ...(cited ? { rule: cited.url } : {}),
       });
     } else {
       if (state.out) core.storage.kv.put(stretch, { ...state, out: false });
@@ -284,8 +282,7 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
     }
     // The alert comes one forfeit before the one the rulebook says may remove the team, and ends when the count falls back.
     const forfeits = forfeitsOf(sql, row, link.team_id);
-    if (risk && risk > 1 && forfeits >= risk - 1) {
-      const cited = ruleFor(sql, sets, "forfeits");
+    if (risk && risk > 1 && forfeits >= risk - 1)
       raiseAlert(core, {
         kind: "forfeits",
         teamId: link.team_id,
@@ -300,8 +297,7 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
         ],
         mention: false,
         now,
-        ...(cited ? { rule: cited.url } : {}),
       });
-    } else endAlerts(core, link.team_id, now, ["forfeits"]);
+    else endAlerts(core, link.team_id, now, ["forfeits"]);
   }
 }

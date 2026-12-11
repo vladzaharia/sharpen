@@ -33,7 +33,12 @@ import {
   textEmoji,
 } from "../emojis";
 import { InputError } from "../errors";
-import type { AllowedMentions, Message, MessageRows } from "../protocol";
+import type {
+  AllowedMentions,
+  Interaction,
+  Message,
+  MessageRows,
+} from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { answerCounts } from "./availability";
 import {
@@ -79,6 +84,7 @@ import {
   slotPosition,
   slotWords,
 } from "./roster";
+import { rulesCommand } from "./rules/discord";
 import { gameSettings } from "./settings";
 import { quietAdjust } from "./timing";
 
@@ -151,8 +157,6 @@ type Detail = {
   /** A late alert's place: the slot left open, or the not-placed slot a late player waits in. */
   slot?: string;
   suggest?: Suggest;
-  /** The rulebook page a roster or forfeit alert cites: its Rule button. */
-  rule?: string;
   /** How a filled late out reads once done. */
   done?: { title: string; lines: string[] };
 };
@@ -205,7 +209,6 @@ export type RaiseInput = {
   now: number;
   slot?: string;
   suggest?: Suggest;
-  rule?: string;
 };
 
 /**
@@ -224,7 +227,6 @@ export function raiseAlert(
     ...(input.key === undefined ? {} : { key: input.key }),
     ...(input.slot === undefined ? {} : { slot: input.slot }),
     ...(input.suggest === undefined ? {} : { suggest: input.suggest }),
-    ...(input.rule === undefined ? {} : { rule: input.rule }),
   };
   const same = sql
     .exec<AlertRow>(
@@ -745,16 +747,16 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                   label: GAME_DAY,
                   url: webUrl("/apps/gameday"),
                 },
-                ...(detail.rule?.startsWith("https://")
-                  ? [
+                ...(dm || resolved
+                  ? []
+                  : [
                       {
                         type: 2 as const,
-                        style: 5 as const,
+                        style: 2 as const,
                         label: RULE,
-                        url: detail.rule,
+                        custom_id: `tm:alert:${ref}:rules`,
                       },
-                    ]
-                  : []),
+                    ]),
               ]
             : buttons,
       },
@@ -2657,6 +2659,17 @@ export const alertManage: TeamHandler = (context) => {
       : null;
     if (!seat || (rank !== "captain" && rank !== "alternate"))
       return privateReply(CA_ONLY, refusalRows(context.dm));
+    if (target.action === "rules")
+      return rulesCommand(core, {
+        data: {
+          options: [
+            {
+              name: "search",
+              value: alert.kind === "forfeits" ? "forfeit" : "roster",
+            },
+          ],
+        },
+      } as Interaction);
     const now = Math.floor(Date.now() / 1000);
     claimAlert(core, alert.id, seat.personId, now);
     const gameId = alert.game_id;
