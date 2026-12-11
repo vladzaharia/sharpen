@@ -325,7 +325,10 @@ describe("legacy notice", () => {
       true,
       ALL,
     );
-    expect(notice.action === "notice" && notice.name).toBe("Sharpen");
+    expect(notice.action === "notice" && notice.name).toBe("Player App");
+    expect(notice.action === "notice" && notice.target.hostname).toBe(
+      "player.sharpen.here",
+    );
   });
   it("does nothing today, on the app's own host, or in single-host mode", () => {
     expect(legacyNotice(old, false, false, APEX_ONLY).action).toBe("none");

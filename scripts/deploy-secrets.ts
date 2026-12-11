@@ -1,0 +1,31 @@
+export const discordSecrets = [
+  "DISCORD_APPLICATION_ID",
+  "DISCORD_PUBLIC_KEY",
+  "DISCORD_BOT_TOKEN",
+] as const;
+
+export function deploymentSecrets(
+  env: Readonly<Record<string, string | undefined>>,
+  existing: readonly { name: string }[],
+) {
+  const deployed = new Set(existing.map(({ name }) => name));
+  const secrets = Object.fromEntries(
+    discordSecrets.map((name) => [name, env[name]]),
+  );
+  if (!deployed.has("SESSION_SECRET")) {
+    if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32)
+      throw new Error("Set SESSION_SECRET before the first deployment.");
+    secrets.SESSION_SECRET = env.SESSION_SECRET;
+  }
+  // Omission preserves a remote setting. A new optional binding starts empty.
+  for (const name of [
+    "PLATFORM_OPERATORS",
+    "LEAGUE_LINK_KEY",
+    "LEAGUE_URL_SERVERS",
+    "LEAGUE_URL_DENY",
+  ]) {
+    if (env[name] !== undefined || !deployed.has(name))
+      secrets[name] = env[name] ?? "";
+  }
+  return secrets;
+}

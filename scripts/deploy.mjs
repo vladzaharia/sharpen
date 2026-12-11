@@ -4,12 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-const names = [
-  "DISCORD_APPLICATION_ID",
-  "DISCORD_PUBLIC_KEY",
-  "DISCORD_BOT_TOKEN",
-];
-const missing = names.filter((name) => !process.env[name]);
+import { deploymentSecrets, discordSecrets } from "./deploy-secrets.ts";
+
+const missing = discordSecrets.filter((name) => !process.env[name]);
 if (missing.length) {
   console.error(`Missing deployment values in .env: ${missing.join(", ")}.`);
   process.exitCode = 1;
@@ -37,42 +34,13 @@ if (missing.length) {
     if (!/404|not found/i.test(String(error.stderr ?? "")))
       throw new Error("Unable to inspect deployed secret names.");
   }
-  if (!existing.some((secret) => secret.name === "SESSION_SECRET")) {
-    if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)
-      throw new Error("Set SESSION_SECRET before the first deployment.");
-    names.push("SESSION_SECRET");
-  }
-  // Optional: who may open /platform. Sent when .env has it; created empty (nobody) the first time so the deploy has every declared secret.
-  const operators = process.env.PLATFORM_OPERATORS;
-  const sendOperators =
-    operators !== undefined ||
-    !existing.some((secret) => secret.name === "PLATFORM_OPERATORS");
-  // Calendar settings keep their deployed value unless supplied. A new binding starts empty.
-  const optional = [
-    "LEAGUE_LINK_KEY",
-    "LEAGUE_URL_SERVERS",
-    "LEAGUE_URL_DENY",
-  ].filter(
-    (name) =>
-      process.env[name] !== undefined ||
-      !existing.some((secret) => secret.name === name),
-  );
+  const secrets = deploymentSecrets(process.env, existing);
   const temporary = await fs.mkdtemp(
     path.join(os.tmpdir(), "sharpen-secrets-"),
   );
   const file = path.join(temporary, "secrets.json");
   try {
-    await fs.writeFile(
-      file,
-      JSON.stringify({
-        ...Object.fromEntries(names.map((name) => [name, process.env[name]])),
-        ...(sendOperators ? { PLATFORM_OPERATORS: operators ?? "" } : {}),
-        ...Object.fromEntries(
-          optional.map((name) => [name, process.env[name] ?? ""]),
-        ),
-      }),
-      { mode: 0o600 },
-    );
+    await fs.writeFile(file, JSON.stringify(secrets), { mode: 0o600 });
     // The checked-out commit; a manual redeploy checks out an older commit than GITHUB_SHA.
     const commit = await promisify(execFile)("git", ["rev-parse", "HEAD"])
       .then(({ stdout }) => stdout.trim())

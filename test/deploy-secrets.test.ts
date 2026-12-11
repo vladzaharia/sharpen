@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import config from "../cloudflare.config.ts";
+import { deploymentSecrets } from "../scripts/deploy-secrets.ts";
+
+const discord = {
+  DISCORD_APPLICATION_ID: "12345678901234567",
+  DISCORD_PUBLIC_KEY: "0".repeat(64),
+  DISCORD_BOT_TOKEN: "fixture",
+};
+const firstInstall = { ...discord, SESSION_SECRET: "x".repeat(32) };
+const declared = Object.entries(config.worker.env)
+  .filter(([, binding]) => binding.type === "secret")
+  .map(([name]) => ({ name }));
+
+describe("deployment secrets", () => {
+  it("supplies every declared secret on the first deployment", () => {
+    const secrets = deploymentSecrets(firstInstall, []);
+    expect(Object.keys(secrets).sort()).toEqual(
+      declared.map(({ name }) => name).sort(),
+    );
+    expect(secrets).toEqual({
+      ...firstInstall,
+      PLATFORM_OPERATORS: "",
+      LEAGUE_LINK_KEY: "",
+      LEAGUE_URL_SERVERS: "",
+      LEAGUE_URL_DENY: "",
+    });
+  });
+
+  it("requires a strong session secret only when creating its binding", () => {
+    expect(() =>
+      deploymentSecrets({ ...discord, SESSION_SECRET: "short" }, []),
+    ).toThrow("Set SESSION_SECRET");
+    expect(deploymentSecrets(discord, declared)).toEqual(discord);
+    expect(deploymentSecrets(firstInstall, declared)).toEqual(discord);
+  });
+
+  it("initializes a new optional binding and preserves existing settings", () => {
+    const existing = declared.filter(({ name }) => name !== "LEAGUE_URL_DENY");
+    expect(deploymentSecrets(discord, existing)).toEqual({
+      ...discord,
+      LEAGUE_URL_DENY: "",
+    });
+  });
+
+  it("forwards explicitly supplied settings, including a deliberate clear", () => {
+    const updated = {
+      ...discord,
+      LEAGUE_URL_DENY: "fixture.invalid",
+      PLATFORM_OPERATORS: "",
+    };
+    expect(deploymentSecrets(updated, declared)).toEqual(updated);
+  });
+});

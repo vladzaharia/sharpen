@@ -132,7 +132,7 @@ describe("app grants", () => {
     });
   });
 
-  it("gives Sharpen to every member, with their next game, and Game day to nobody who is only a player or an administrator without a rank", async () => {
+  it("gives Player App to every member, with their next game, and Game day to nobody who is only a player or an administrator without a rank", async () => {
     const skater = await grants(member(["b"]));
     expect(ids(skater)).toEqual(["player"]);
     expect(skater.apps[0]?.grant).toEqual({
@@ -146,13 +146,13 @@ describe("app grants", () => {
     expect(ids(await grants(administrator))).toEqual(["player"]);
   });
 
-  it("hides Game day while the team module is off, and keeps Sharpen", async () => {
+  it("hides Game day while the team module is off, and keeps Player App", async () => {
     expect(ids(await grants(member(["b", "cap"]), { modules: [] }))).toEqual([
       "player",
     ]);
   });
 
-  it("gives Sharpen to a member with a team, with their next game", async () => {
+  it("gives Player App to a member with a team, with their next game", async () => {
     const result = await grants(member(["b"]), {
       playsFor: true,
       games: [["blue", "2030-03-19", "19:00", "Wolves"]],
@@ -243,9 +243,16 @@ describe("apps over HTTP", () => {
     });
     expect(list.status).toBe(200);
     const body = (await list.json()) as {
-      apps: { id: string; servers: { guildId: string }[] }[];
+      apps: {
+        id: string;
+        name: string;
+        route: string;
+        servers: { guildId: string }[];
+      }[];
     };
-    expect(body.apps.map((app) => app.id)).toEqual(["player"]);
+    expect(body.apps).toMatchObject([
+      { id: "player", name: "Player App", route: "/apps/player" },
+    ]);
     expect(body.apps[0]?.servers[0]?.guildId).toBe(guildId);
 
     const entry = await SELF.fetch("https://sharpen.example/apps", {
