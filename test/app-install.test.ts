@@ -193,3 +193,83 @@ describe("app document head", () => {
     expect(await cancelled.text()).toContain(`next=${next}`);
   });
 });
+
+describe("host-rooted manifests", () => {
+  const hosted = (id: string, path: string) =>
+    SELF.fetch(`https://${id}.sharpen.here${path}`, { redirect: "manual" });
+
+  it.each(APPS.map(({ id }) => id))(
+    "%s serves a manifest rooted at its host",
+    async (id) => {
+      const response = await hosted(id, "/manifest.webmanifest");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe(
+        "application/manifest+json",
+      );
+      expect(response.headers.get("cache-control")).toBe(
+        "public, max-age=3600",
+      );
+      const body = (await response.json()) as ReturnType<typeof appManifest>;
+      expect(body).toMatchObject({ id: "/", start_url: "/", scope: "/" });
+      const app = APPS.find((candidate) => candidate.id === id);
+      expect(body.name).toBe(app?.install.name);
+      expect(body.icons.length).toBe(3);
+      for (const icon of body.icons)
+        expect(icon.src.startsWith("/app-icons/")).toBe(true);
+    },
+  );
+
+  it.each(APPS.map(({ id }) => id))(
+    "%s's document on its host links the host manifest",
+    async (id) => {
+      const html = await (await hosted(id, "/")).text();
+      expect(html).toContain(
+        '<link rel="manifest" href="/manifest.webmanifest">',
+      );
+      expect(html).not.toContain(`/apps/${id}/manifest.webmanifest`);
+      expect(html).toContain('rel="apple-touch-icon"');
+    },
+  );
+
+  it.each(["sharpen.here", "go", "auth", "home", "admin"])(
+    "%s has no host manifest",
+    async (name) => {
+      const host = name === "sharpen.here" ? name : `${name}.sharpen.here`;
+      const response = await SELF.fetch(
+        `https://${host}/manifest.webmanifest`,
+        {
+          redirect: "manual",
+        },
+      );
+      expect(response.status).toBe(404);
+    },
+  );
+
+  it.each(APPS.map(({ id, route }) => [id, route]))(
+    "the apex keeps the old %s manifest and document without a redirect",
+    async (id, route) => {
+      const response = await SELF.fetch(
+        `https://sharpen.here/apps/${id}/manifest.webmanifest`,
+        { redirect: "manual" },
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        id: route,
+        start_url: route,
+        scope: route,
+      });
+      const page = await SELF.fetch(`https://sharpen.here${route}`, {
+        redirect: "manual",
+      });
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain(
+        `<link rel="manifest" href="/apps/${id}/manifest.webmanifest">`,
+      );
+    },
+  );
+
+  it("single-host mode has no host-rooted manifest", async () => {
+    const response = await get("/manifest.webmanifest");
+    expect(response.headers.get("content-type")).not.toContain("manifest+json");
+  });
+});
