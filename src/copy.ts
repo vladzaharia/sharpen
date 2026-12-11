@@ -353,6 +353,59 @@ export const PLAYER_KIND_LABEL = "Position";
 export const ADD_ANYWAY = "Add anyway";
 export const PLAYER_REMOVE = "Remove from team";
 export const PLAYER_REMOVED = "Player removed";
+export const JOIN_RECORDS = "Join with another record";
+export const JOIN_CHOOSE = "Choose two different players.";
+export const JOIN_GONE =
+  "One of these records was already joined into another.";
+export const JOIN_TWO_ACCOUNTS =
+  "Both players have a Discord account. Only one of them can stay linked.";
+export const JOIN_KEEP_ACCOUNT =
+  "Keep the record with the Discord account and join the other into it.";
+export const JOIN_CHOOSE_PLAYER = "Choose a player";
+export const JOIN_KEEP = "Keep";
+export const JOIN_ACTION = "Join";
+export const JOINED = "Records joined.";
+export const joinSame = (name: string) => `Same person as ${name}`;
+export const joinTitle = (keep: string, drop: string) =>
+  `Join ${drop} into ${keep}?`;
+/** One option of the picker: enough to tell two records apart. */
+export const joinOption = (name: string, account: boolean, games: number) =>
+  [name, account && "Discord account", games > 0 && counted(games, "game")]
+    .filter(Boolean)
+    .join(" · ");
+const andList = (parts: string[]) =>
+  parts.length > 1
+    ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
+    : (parts[0] ?? "");
+/** What a join moves, in one line, ending with the fact that it cannot be undone. */
+export const joinBody = (
+  keep: string,
+  moved: {
+    teams: number;
+    answers: number;
+    stats: number;
+    penalties: number;
+    suspensions: number;
+    phone: boolean;
+    leagueLink: boolean;
+    lineupSpots: number;
+  },
+) => {
+  const parts = [
+    moved.teams && counted(moved.teams, "team"),
+    moved.answers && counted(moved.answers, "answer"),
+    moved.stats && counted(moved.stats, "game record"),
+    moved.penalties && counted(moved.penalties, "penalty", "penalties"),
+    moved.suspensions && counted(moved.suspensions, "suspension"),
+    moved.lineupSpots && counted(moved.lineupSpots, "lineup spot"),
+    moved.leagueLink && "the league link",
+    moved.phone && "the phone number",
+  ].filter(Boolean) as string[];
+  if (!parts.length) return "Nothing else to move. This cannot be undone.";
+  return `Moves ${andList(parts)} to ${keep}. This cannot be undone.`;
+};
+export const joinReplaced = (keep: string, replaced: number) =>
+  `${counted(replaced, "record")} for a game both have: ${keep}'s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
@@ -633,6 +686,9 @@ export const PENALTY_CLASS_NAMES = {
   unknown: "Class unknown",
 } as const;
 /** The two answers to a difference between the league's penalties and a person's. */
+/** The rink schedule's side of a difference with what a person typed. */
+export const RINK_SCHEDULE = "Rink schedule";
+export const USE_RINK_SCHEDULE = "Use rink schedule";
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
 /** What a league change is about, by its kind (a Captain or Alternate decides these two). */
@@ -1082,6 +1138,57 @@ export const eventCancelledElsewhere = (by: string | null) =>
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
 
+// Discipline messages: suspension, appeal and penalty alerts and the player's messages.
+export const DISC_ADD = "Add suspension";
+export const DISC_DISMISS = "Dismiss";
+export const DISC_RULE = "Rule";
+export const DISC_APPEAL_SENT = "Appeal sent";
+export const DISC_MY_GAMES = "My games";
+export const DISC_ALERT_GONE = "Alert not found";
+export const DISC_SUSP_GONE = "Suspension not found";
+export const DISC_DECIDED = "Already decided";
+export const DISC_APPEAL_DONE = "Appeal already recorded";
+export const DISC_APPEAL_RECORDED = "Appeal recorded";
+export const DISC_APPEAL_LATE = "The appeal deadline has passed";
+export const DISC_ADDED = "Suspension added";
+export const DISC_DISMISSED = "Dismissed";
+export const DISC_EXPIRED = "This control expired";
+export const DISC_PICK_REASON = "Choose a reason";
+export const DISC_LIFTED = "Suspension lifted";
+export const DISC_LIFTED_LINE = "You can answer In again";
+export const DISC_SERVED = "Suspension served";
+export const DISC_LIKELY = "Likely suspension";
+export const DISC_UNLINKED = "Unlinked penalty";
+export const DISC_CHECK = "Penalty to check";
+export const DISC_SITS_OUT = "Sits out";
+export const DISC_LEAGUE_POSTED = "League posted";
+export const DISC_ADDED_BY = "Added by a Captain";
+export const DISC_ADDED_ON = "Added";
+export const DISC_LEAGUE_DECIDES = "League decides";
+export const DISC_UNTIL_LEAGUE = "until the league rules";
+export const DISC_UNTIL_LEAGUE_UP = "Until the league rules";
+export const DISC_LENGTH = "Length";
+export const DISC_GAMES = "Games";
+export const DISC_DATE = "Date";
+export const DISC_REASON = "Reason";
+export const DISC_TODAY = "Today";
+export const DISC_YESTERDAY = "Yesterday";
+export const DISC_REASONS = [
+  ["league-none", "League ruled none"],
+  ["sheet-wrong", "Sheet is wrong"],
+  ["other", "Other"],
+] as const;
+export const discSuspended = (length: string) => `Suspended ${length}`;
+export const discSuspendedShort = (length: string) => `suspended ${length}`;
+export const discAppealBy = (date: string) => `Appeal by ${date}`;
+export const discAppealDue = (name: string) => `Appeal due · ${name}`;
+export const discBackFor = (game: string) => `Back for ${game}`;
+export const discLikelyGames = (n: number, more: boolean) =>
+  `likely ${n}${more ? "+" : ""} ${n === 1 && !more ? "game" : "games"}`;
+export const DISC_OVERTIME = "Overtime";
+export const DISC_PENALTY = "Penalty";
+export const DISC_PLAYER = "Player";
+export const DISC_GAME = "Game";
 export const WATCH_HEADING = "Players to look out for";
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;

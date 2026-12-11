@@ -7,6 +7,7 @@ import {
   APPLY_ANYWAY,
   CA_MOVED,
   CA_ONLY,
+  DISC_RULE,
   GAME_DAY,
   issueWords,
   OPEN_THREAD,
@@ -52,6 +53,7 @@ import {
   versus,
 } from "./card";
 import type { SuspensionChange } from "./discipline";
+import { DISCIPLINE_KINDS, disciplineRows } from "./discipline-rows";
 import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import {
@@ -733,39 +735,16 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
             url: `https://discord.com/users/${asker}`,
           },
         ]
-      : alert.kind === "cant-post" && game && !resolved
-        ? [
-            {
-              type: 2,
-              style: 2,
-              label: "Retry",
-              custom_id: `tm:alert:${ref}:retry`,
-            },
-            {
-              type: 2,
-              style: 5,
-              label: GAME_DAY,
-              url: webUrl(`/apps/gameday/${game.id}`),
-            },
-          ]
-        : alert.kind === "sheet-differs" && game && !resolved
+      : DISCIPLINE_KINDS.includes(alert.kind)
+        ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
+        : alert.kind === "cant-post" && game && !resolved
           ? [
-              ...(dm
-                ? []
-                : [
-                    {
-                      type: 2 as const,
-                      style: 1 as const,
-                      label: "Use sheet",
-                      custom_id: `tm:alert:${ref}:use-sheet`,
-                    },
-                    {
-                      type: 2 as const,
-                      style: 2 as const,
-                      label: "Keep mine",
-                      custom_id: `tm:alert:${ref}:keep-mine`,
-                    },
-                  ]),
+              {
+                type: 2,
+                style: 2,
+                label: "Retry",
+                custom_id: `tm:alert:${ref}:retry`,
+              },
               {
                 type: 2,
                 style: 5,
@@ -773,54 +752,79 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                 url: webUrl(`/apps/gameday/${game.id}`),
               },
             ]
-          : game && !resolved && LATE_KINDS.includes(alert.kind)
-            ? lateButtons(core, alert, game.id, ref, dm)
-            : game && GAME_KINDS.includes(alert.kind) && !dm
-              ? [
-                  ...(SHORT_KINDS.includes(alert.kind) && !resolved
-                    ? [
-                        plain("Find sub", `tm:alert:${ref}:find-sub`),
-                        plain("Nudge", `tm:alert:${ref}:nudge`),
-                      ]
-                    : []),
-                  plain("Manage game", `tm:alert:${ref}:manage`),
-                  ...(alert.kind === "eligibility" && !resolved
-                    ? [
-                        {
-                          type: 2 as const,
-                          style: 5 as const,
-                          label: GAME_DAY,
-                          url: webUrl(`/apps/gameday/${game.id}`),
-                        },
-                        plain("Rule", `tm:alert:${ref}:rules`),
-                      ]
-                    : []),
-                ]
-              : game && GAME_KINDS.includes(alert.kind) && dm
+          : alert.kind === "sheet-differs" && game && !resolved
+            ? [
+                ...(dm
+                  ? []
+                  : [
+                      {
+                        type: 2 as const,
+                        style: 1 as const,
+                        label: "Use sheet",
+                        custom_id: `tm:alert:${ref}:use-sheet`,
+                      },
+                      {
+                        type: 2 as const,
+                        style: 2 as const,
+                        label: "Keep mine",
+                        custom_id: `tm:alert:${ref}:keep-mine`,
+                      },
+                    ]),
+                {
+                  type: 2,
+                  style: 5,
+                  label: GAME_DAY,
+                  url: webUrl(`/apps/gameday/${game.id}`),
+                },
+              ]
+            : game && !resolved && LATE_KINDS.includes(alert.kind)
+              ? lateButtons(core, alert, game.id, ref, dm)
+              : game && GAME_KINDS.includes(alert.kind) && !dm
                 ? [
-                    withoutEmoji({
-                      type: 2,
-                      style: 2,
-                      label: "I'm on it",
-                      custom_id: `tm:alert:${ref}:manage`,
-                    }),
-                    {
-                      type: 2,
-                      style: 5,
-                      label: GAME_DAY,
-                      url: webUrl(`/apps/gameday/${game.id}`),
-                    },
+                    ...(SHORT_KINDS.includes(alert.kind) && !resolved
+                      ? [
+                          plain("Find sub", `tm:alert:${ref}:find-sub`),
+                          plain("Nudge", `tm:alert:${ref}:nudge`),
+                        ]
+                      : []),
+                    plain("Manage game", `tm:alert:${ref}:manage`),
+                    ...(alert.kind === "eligibility" && !resolved
+                      ? [
+                          {
+                            type: 2 as const,
+                            style: 5 as const,
+                            label: GAME_DAY,
+                            url: webUrl(`/apps/gameday/${game.id}`),
+                          },
+                          plain(DISC_RULE, `tm:alert:${ref}:rules`),
+                        ]
+                      : []),
                   ]
-                : [
-                    {
-                      type: 2,
-                      style: 5,
-                      label: GAME_DAY,
-                      url: webUrl(
-                        game ? `/apps/gameday/${game.id}` : "/apps/gameday",
-                      ),
-                    },
-                  ];
+                : game && GAME_KINDS.includes(alert.kind) && dm
+                  ? [
+                      withoutEmoji({
+                        type: 2,
+                        style: 2,
+                        label: "I'm on it",
+                        custom_id: `tm:alert:${ref}:manage`,
+                      }),
+                      {
+                        type: 2,
+                        style: 5,
+                        label: GAME_DAY,
+                        url: webUrl(`/apps/gameday/${game.id}`),
+                      },
+                    ]
+                  : [
+                      {
+                        type: 2,
+                        style: 5,
+                        label: GAME_DAY,
+                        url: webUrl(
+                          game ? `/apps/gameday/${game.id}` : "/apps/gameday",
+                        ),
+                      },
+                    ];
   const message = richMessage(
     title,
     lines,
@@ -2863,7 +2867,7 @@ export const alertManage: TeamHandler = (context) => {
           options: [
             {
               name: "search",
-              value: alert.kind === "eligibility" ? "suspension" : "minimum",
+              value: ruleSearchOf(alert),
             },
           ],
         },
@@ -2883,6 +2887,14 @@ export const alertManage: TeamHandler = (context) => {
     return { ...opened, type: 4 };
   });
 };
+
+/** What the Rule button of an alert looks up: the suspension rule, the appeal rule, or the minimum-players rule. */
+const ruleSearchOf = (alert: { kind: string; detail: string }) =>
+  alert.kind === "appeal-due"
+    ? "appeal"
+    : ["eligibility", "suspension", "penalty-check"].includes(alert.kind)
+      ? "suspension"
+      : "minimum";
 
 export type LateOutcome =
   | { kind: "started" }
