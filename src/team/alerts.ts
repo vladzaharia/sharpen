@@ -33,7 +33,12 @@ import {
   textEmoji,
 } from "../emojis";
 import { InputError } from "../errors";
-import type { AllowedMentions, Message, MessageRows } from "../protocol";
+import type {
+  AllowedMentions,
+  Interaction,
+  Message,
+  MessageRows,
+} from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { answerCounts } from "./availability";
 import {
@@ -58,6 +63,7 @@ import {
 } from "./eligibility";
 import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
+import { ISSUE_EMOJI } from "./issues-view";
 import { onGameMerged } from "./league/game-merged";
 import { chooseSheet } from "./league/sheet";
 import {
@@ -86,7 +92,9 @@ import {
   slotPosition,
   slotWords,
 } from "./roster";
+import { rulesCommand } from "./rules/discord";
 import { gameSettings } from "./settings";
+import { SUB_HANDLERS } from "./subs-discord";
 import { quietAdjust } from "./timing";
 
 /** Every alert kind the schema accepts (design 8.6). The kinds of later packages are raised by their own code through `raiseAlert`. */
@@ -137,6 +145,10 @@ const URGENT: AlertKind[] = [
   "cancelled",
   "moved",
 ];
+/** Alerts about too few In: Find sub and Nudge come before Manage game. */
+const SHORT_KINDS: AlertKind[] = ["below-min", "below-start"];
+const plain = (label: string, custom_id: string) =>
+  ({ type: 2, style: 2, label, custom_id }) as const;
 /** Alerts whose control is the game's Manage Game; the others open the team page. */
 const GAME_KINDS: AlertKind[] = [
   "goalie-out",
@@ -246,6 +258,16 @@ export function raiseAlert(
         : detailOf(row).key === input.key,
     )
     .filter((row) => row.resolved_at === null || input.key !== undefined)[0];
+  // A lineup cause that came back reopens its one row, rather than raising a second.
+  if (same?.resolved_at && input.key?.startsWith(LINEUP_KEY)) {
+    sql.exec(
+      "UPDATE ca_alerts SET resolved_at = NULL, claimed_by = NULL, claimed_at = NULL, detail = ? WHERE id = ?",
+      JSON.stringify(detail),
+      same.id,
+    );
+    touch(core, same.id);
+    return { id: same.id, created: false };
+  }
   if (same) {
     if (same.resolved_at === null && same.detail !== JSON.stringify(detail)) {
       sql.exec(
@@ -703,12 +725,24 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
           ? lateButtons(core, alert, game.id, ref, dm)
           : game && GAME_KINDS.includes(alert.kind) && !dm
             ? [
-                {
-                  type: 2,
-                  style: 2,
-                  label: "Manage game",
-                  custom_id: `tm:alert:${ref}:manage`,
-                },
+                ...(SHORT_KINDS.includes(alert.kind) && !resolved
+                  ? [
+                      plain("Find sub", `tm:alert:${ref}:find-sub`),
+                      plain("Nudge", `tm:alert:${ref}:nudge`),
+                    ]
+                  : []),
+                plain("Manage game", `tm:alert:${ref}:manage`),
+                ...(alert.kind === "eligibility" && !resolved
+                  ? [
+                      {
+                        type: 2 as const,
+                        style: 5 as const,
+                        label: GAME_DAY,
+                        url: webUrl(`/apps/gameday/${game.id}`),
+                      },
+                      plain("Rule", `tm:alert:${ref}:rules`),
+                    ]
+                  : []),
               ]
             : game && GAME_KINDS.includes(alert.kind) && dm
               ? [
@@ -1113,7 +1147,7 @@ function lineupEligibilityAlerts(
         mention: true,
         title: `${ELIGIBILITY_TITLE[issue.kind] ?? "Ineligible player in the lineup"} · ${name}`,
         lines: [
-          `${textEmoji("susp_active")} ${issueWords(issue, name) ?? name}`,
+          `${textEmoji(ISSUE_EMOJI[issue.kind] ?? "warning")} ${issueWords(issue, name) ?? name}`,
           `${versus(game)} · <t:${game.starts_at}:R>`,
         ],
       });
@@ -2748,13 +2782,28 @@ export const alertManage: TeamHandler = (context) => {
       : null;
     if (!seat || (rank !== "captain" && rank !== "alternate"))
       return privateReply(CA_ONLY, refusalRows(context.dm));
+    if (target.action === "rules") {
+      return rulesCommand(core, {
+        data: {
+          options: [
+            {
+              name: "search",
+              value: alert.kind === "eligibility" ? "suspension" : "minimum",
+            },
+          ],
+        },
+      } as Interaction);
+    }
     const now = Math.floor(Date.now() / 1000);
     claimAlert(core, alert.id, seat.personId, now);
     const gameId = alert.game_id;
     if (!gameId) return privateReply("Game not found", refusalRows(false));
-    const opened = MANAGE_HANDLERS.manage?.({
+    const open = target.action === "find-sub" ? "find-sub" : "manage";
+    const opened = (
+      open === "find-sub" ? SUB_HANDLERS["find-sub"] : MANAGE_HANDLERS.manage
+    )?.({
       ...context,
-      target: { scope: "game", subject: gameId, action: "manage" },
+      target: { scope: "game", subject: gameId, action: open },
     }) as { data?: object };
     return { ...opened, type: 4 };
   });

@@ -9,12 +9,14 @@ export const ISSUE_EMOJI: Partial<
 > = {
   suspended: "susp_active",
   "below-start": "roster_short",
+  "not-on-roster": "elig_roster",
 };
 
 /** What a count of one kind of hard issue says: "2 suspended". */
 const COUNT_WORDS: Partial<Record<Issue["kind"], (count: number) => string>> = {
   suspended: (count) => `${count} suspended`,
   "below-start": () => "Below the minimum",
+  "not-on-roster": (count) => `${count} not on roster`,
 };
 
 /** The game's hard issues as one line, each kind in words with its count; empty when there are none. */

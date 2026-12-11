@@ -1,11 +1,20 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Core } from "../src/core/module";
-import { detectAlerts } from "../src/team/alerts";
-import { applyDisciplineAction } from "../src/team/discipline";
+import type { Core, Post } from "../src/core/module";
+import {
+  ALERT_POSTS,
+  alertRef,
+  detectAlerts,
+  playedWhileSuspended,
+} from "../src/team/alerts";
+import {
+  applyDisciplineAction,
+  type SuspensionChange,
+} from "../src/team/discipline";
 import { issuesHash, publishIssues } from "../src/team/eligibility";
 import { teamModule } from "../src/team/module";
 import { ensureRoster, publishRoster } from "../src/team/roster";
+import { seedRules } from "../src/team/rules/store";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
 import { expectLogs } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -50,8 +59,8 @@ async function seed() {
       teamRole,
     );
     for (const [id, name, discord] of [
-      ["cap", "Skater", userId],
-      ["pl", "Rookie", playerId],
+      ["cap", "Alex Skater", userId],
+      ["pl", "Pat Lee", playerId],
     ] as const) {
       sql.exec(
         "INSERT INTO people (id, name, number) VALUES (?, ?, ?)",
@@ -234,7 +243,7 @@ describe("eligibility in Discord", () => {
     const g = await game();
     const request = form(
       `tm:game:${g}:approve-submit`,
-      { player: "pl", scope: "season", note: "Spare" },
+      { player: "pl", scope: "game", note: "Spare" },
       "100000000000009001",
     );
     await send(request);
@@ -242,13 +251,13 @@ describe("eligibility in Discord", () => {
     const rows = await inServer((sql) =>
       sql.exec("SELECT note FROM league_approvals").toArray(),
     );
-    expect(rows.length).toBeLessThanOrEqual(1);
+    expect(rows).toHaveLength(1);
     const audits = await inServer((sql) =>
       sql
         .exec("SELECT 1 FROM team_audit WHERE subject LIKE 'approval-set%'")
         .toArray(),
     );
-    expect(audits.length).toBeLessThanOrEqual(1);
+    expect(audits).toHaveLength(1);
   });
 
   it("raises one alert per issue, and survives a restart without a second", async () => {
@@ -265,6 +274,12 @@ describe("eligibility in Discord", () => {
     // The status line of the game says the issue too.
     const manage = text(await send(click(`tm:game:${g}:manage`)));
     expect(manage).toContain("1 suspended");
+    const card = await inServer((_, core) =>
+      text(
+        ALERT_POSTS["ca-status"].render(core, { id: `ca:${g}:status` } as Post),
+      ),
+    );
+    expect(card).toContain("1 suspended");
   });
 
   it("clears the alert when the player is no longer suspended", async () => {
@@ -277,5 +292,132 @@ describe("eligibility in Discord", () => {
       detectAlerts(core, nowSeconds());
     });
     expect(await alerts()).toHaveLength(0);
+  });
+
+  it("reopens the one alert when the issue comes back", async () => {
+    await published();
+    const run = () => inServer((_, core) => detectAlerts(core, nowSeconds()));
+    const total = () =>
+      inServer((sql) =>
+        sql
+          .exec(
+            "SELECT COUNT(*) AS n FROM ca_alerts WHERE kind = 'eligibility'",
+          )
+          .one(),
+      );
+    await run();
+    const [first] = await alerts();
+    for (let round = 0; round < 2; round++) {
+      await inServer((sql) => {
+        sql.exec("DELETE FROM suspension_games");
+        sql.exec("DELETE FROM suspensions");
+      });
+      await run();
+      expect(await alerts()).toHaveLength(0);
+      await suspend("pl");
+      await run();
+      expect((await alerts()).map((row) => row.id)).toEqual([first?.id]);
+    }
+    expect(await total()).toEqual({ n: 1 });
+  });
+
+  it("gives the eligibility alert Game day and Rule, and refuses a player who presses them", async () => {
+    await published();
+    await inServer((_, core) => detectAlerts(core, nowSeconds()));
+    const [alert] = await alerts();
+    const id = alert?.id ?? "";
+    const body = await inServer((_, core) =>
+      text(ALERT_POSTS["ca-alert"].render(core, { id: `ca:${id}` } as Post)),
+    );
+    for (const want of ["Manage game", "Game day", "Rule", ":rules"])
+      expect(body).toContain(want);
+    expect(body).not.toContain("Find sub");
+    expect(body).not.toContain("/dashboard");
+    const ref = alertRef(id);
+    for (const action of ["rules", "find-sub", "nudge", "manage"])
+      expect(
+        text(await send(click(`tm:alert:${ref}:${action}`, player))),
+      ).toContain("Captains and Alternates only");
+  });
+
+  it("raises Played while suspended once, however often the recount says it", async () => {
+    const g = await published();
+    const change = (await inServer((sql) => {
+      const suspension = sql
+        .exec("SELECT * FROM suspensions WHERE person_id = 'pl'")
+        .one();
+      return {
+        kind: "served",
+        suspension,
+        before: null,
+        actorId: "x",
+        gameId: g,
+        served: { before: "served", after: "not-served" },
+      };
+    })) as unknown as SuspensionChange;
+    for (let n = 0; n < 2; n++)
+      await inServer((sql) => playedWhileSuspended(sql, change));
+    const found = (await alerts()).filter((row) =>
+      row.detail.includes("played:pl"),
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]?.detail).toContain("Played while suspended");
+  });
+
+  it("raises Below the league minimum at 5 In, and clears it at 7", async () => {
+    await seed();
+    const g = await game();
+    await inServer((sql, core) => {
+      seedRules(core.storage);
+      for (let n = 0; n < 7; n++)
+        sql.exec(
+          "INSERT INTO people (id, name, number) VALUES (?, ?, '')",
+          `x${n}`,
+          `Extra ${n}`,
+        );
+      for (let n = 0; n < 5; n++)
+        sql.exec(
+          `INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at)
+           VALUES (?, ?, 'in', 'card', ?, 1, 1)`,
+          g,
+          `x${n}`,
+          `x${n}`,
+        );
+      detectAlerts(core, nowSeconds());
+    });
+    const open = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ kind: string }>(
+            "SELECT kind FROM ca_alerts WHERE resolved_at IS NULL ORDER BY kind",
+          )
+          .toArray()
+          .map((row) => row.kind),
+      );
+    expect(await open()).toEqual(["below-start"]);
+    const shown = await inServer((sql, core) => {
+      const id = sql
+        .exec<{ id: string }>(
+          "SELECT id FROM ca_alerts WHERE kind = 'below-start'",
+        )
+        .one().id;
+      return text(
+        ALERT_POSTS["ca-alert"].render(core, { id: `ca:${id}` } as Post),
+      );
+    });
+    for (const want of ["Find sub", "Nudge", "Manage game"])
+      expect(shown).toContain(want);
+    await inServer((sql, core) => {
+      for (const n of [5, 6])
+        sql.exec(
+          `INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at)
+           VALUES (?, ?, 'in', 'card', ?, 1, 1)`,
+          g,
+          `x${n}`,
+          `x${n}`,
+        );
+      detectAlerts(core, nowSeconds());
+    });
+    expect(await open()).not.toContain("below-start");
   });
 });
