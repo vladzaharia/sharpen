@@ -95,7 +95,15 @@ export type Need =
    * `divisionRef` and `week` in the job's payload and decides when a division is read.
    */
   | { kind: "division"; link: SourceLink; divisionRef: string; week: string }
-  | { kind: "sync"; link: SourceLink };
+  /**
+   * Sync now, or with `again` a person's Check again on one finished game: the source's jobs re-read the game's sheet
+   * pages that `missing` names, and `round` (`again-<date>`) names them, so each runs once a game a day.
+   */
+  | {
+      kind: "sync";
+      link: SourceLink;
+      again?: { game: GameRef; round: string; missing: PostPart[] };
+    };
 
 export type PlanCtx = { scope: Scope };
 
@@ -256,6 +264,11 @@ export interface LeagueSource extends SourceDescriptor {
    * fetch; the engine keeps those the season has and walks them a few at a time while a division is thin. Absent: none is borrowed.
    */
   divisionNeighbours?(division: string): string[];
+  /**
+   * How strong a division is as a whole number: lower is stronger, and one step is one division apart (adjacent letters of one tier
+   * differ by 1). Pure, no fetch. Absent, or undefined for a division it does not know: a player's record does not carry across.
+   */
+  divisionRank?(division: string): number | undefined;
   /** The class of a penalty from what the source prints, for a source that publishes penalties; without it a row reads as unknown. */
   penaltyClass?(row: {
     infraction: string;

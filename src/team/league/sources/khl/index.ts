@@ -10,6 +10,7 @@ import {
 } from "./khl";
 import {
   khlDivisionNeighbours,
+  khlDivisionRank,
   parseDivisionDirectory,
   parseDivisionStandings,
   parseTeamSeasonStats,
@@ -183,6 +184,7 @@ export const khlSource: LeagueSource = {
   },
   divisionStats: true,
   divisionNeighbours: khlDivisionNeighbours,
+  divisionRank: khlDivisionRank,
   // KHL pages are public: no secret.
   async request({ kind, payload }, { scope }) {
     if (kind === "division-stats")

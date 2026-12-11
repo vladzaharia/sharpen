@@ -30,6 +30,30 @@ export const RATING_HALF_LIFE_DAYS = 365;
 export const BASELINE_WEIGHT = 30;
 // Game score is about 0.27 per skater-game in the real league (design I.6), so F 0.30 and D 0.21 replace NHL-sized 0.5 and 0.35.
 export const BASELINE_PRIOR: Record<Role, number> = { F: 0.3, D: 0.21 };
+// Division records (P7b-1, p7b-spec.md). The F and D baselines are these shares of the division's average game value: 0.30 and
+// 0.21 over the 0.27 measured in 10A (design I.6).
+export const ROLE_SHARE: Record<Role, number> = {
+  F: 0.3 / 0.27,
+  D: 0.21 / 0.27,
+};
+// Borrowing: a neighbour counts fully below W_min skater-games already pooled and not at all from W_full. Both are guesses
+// (design I.5) that the simulation found insensitive (150 to 600 and 600 to 2400 rank alike), not measurements. Each step
+// further halves it.
+export const BORROW_W_MIN = 300;
+export const BORROW_W_FULL = 1200;
+// A default: two divisions out is as far as a record is trusted.
+export const BORROW_MAX_STEPS = 2;
+// A record carried from another team counts as one game worth up to CARRY_CAP, half its games, halved per division step.
+// All three are defaults, not measurements.
+export const CARRY_CAP = 6;
+export const CARRY_SHARE = 0.5;
+export const CARRY_STEP_DECAY = 0.5;
+// A default, not a measurement: design I.6 wants this read from results, which are not stored yet. Cautious, between
+// design I.5's 1.20 and the 1.9 sim-report.md 6b fitted. A record moves by this much per division of skill gap.
+export const Q_STEP = 1.25;
+// A default: a gap beyond two divisions is not extrapolated.
+export const GAP_CAP = 2;
+
 // A, shrinkage strength k_r. Real league spread puts k at 2 to 3 games on points, so F 4 and D 6 replace 12 and 18 (design I.6, sim-report.md).
 export const SHRINKAGE_K: Record<Role, number> = { F: 4, D: 6 };
 // A, uncertainty scale s_r.
@@ -84,6 +108,14 @@ export type RatedPerson = RoleRating & {
   role: Role;
   level: Level;
 };
+
+// What the division's records add to a team's rating. `baseline` replaces BASELINE_PRIOR, and `carried` are records
+// brought from another team, one game each.
+export type Prior = {
+  baseline: Record<Role, number> | null;
+  carried: readonly { personId: string; role: Role; w: number; y: number }[];
+};
+export const NO_PRIOR: Prior = { baseline: null, carried: [] };
 
 export type TeamRatings = {
   mu0: Record<Role, number>;
@@ -178,6 +210,7 @@ function compareRows(a: GameEvidence, b: GameEvidence): number {
 export function rateTeam(
   input: readonly GameEvidence[],
   latestDay?: number,
+  prior: Prior = NO_PRIOR,
 ): TeamRatings {
   const rows = [...input].sort(compareRows);
   const latest =
@@ -190,6 +223,7 @@ export function rateTeam(
   }));
 
   const mu0 = { F: BASELINE_PRIOR.F, D: BASELINE_PRIOR.D };
+  const centre = prior.baseline ?? BASELINE_PRIOR;
   for (const role of ["F", "D"] as const) {
     let sw = 0;
     let swy = 0;
@@ -198,9 +232,20 @@ export function rateTeam(
       sw += w;
       swy += w * y;
     }
-    mu0[role] =
-      (swy + BASELINE_WEIGHT * BASELINE_PRIOR[role]) / (sw + BASELINE_WEIGHT);
+    mu0[role] = (swy + BASELINE_WEIGHT * centre[role]) / (sw + BASELINE_WEIGHT);
   }
+
+  // A carried record joins the role its person's own games weigh most in, else the role it names.
+  const ownWeight = new Map<string, Record<Role, number>>();
+  for (const { r, w } of scored) {
+    const sums = ownWeight.get(r.personId) ?? { F: 0, D: 0 };
+    sums[r.role] += w;
+    ownWeight.set(r.personId, sums);
+  }
+  const carriedRole = (c: Prior["carried"][number]): Role => {
+    const sums = ownWeight.get(c.personId);
+    return sums ? (sums.D > sums.F ? "D" : "F") : c.role;
+  };
 
   const keyOf = (personId: string, role: Role) => `${role}:${personId}`;
   let mus = new Map<string, number>();
@@ -209,7 +254,12 @@ export function rateTeam(
     // Pass 0 has no ratings yet, so every mate counts as the baseline.
     const grouped = new Map<
       string,
-      { role: Role; id: string; games: { w: number; y: number }[] }
+      {
+        role: Role;
+        id: string;
+        games: { w: number; y: number }[];
+        carried: { w: number; y: number }[];
+      }
     >();
     for (const { r, w, y } of scored) {
       const base = mu0[r.role];
@@ -223,7 +273,7 @@ export function rateTeam(
       const key = keyOf(r.personId, r.role);
       let entry = grouped.get(key);
       if (!entry) {
-        entry = { role: r.role, id: r.personId, games: [] };
+        entry = { role: r.role, id: r.personId, games: [], carried: [] };
         grouped.set(key, entry);
       }
       entry.games.push({
@@ -231,12 +281,28 @@ export function rateTeam(
         y: correctedValue(y, mateMean, base),
       });
     }
+    for (const c of prior.carried) {
+      const role = carriedRole(c);
+      const key = keyOf(c.personId, role);
+      let entry = grouped.get(key);
+      if (!entry) {
+        entry = { role, id: c.personId, games: [], carried: [] };
+        grouped.set(key, entry);
+      }
+      entry.carried.push({ w: c.w, y: c.y });
+    }
     ratings = new Map();
     mus = new Map();
     for (const [key, e] of grouped) {
-      const rating = rateRole(e.role, mu0[e.role], e.games);
+      const rating = rateRole(e.role, mu0[e.role], [...e.games, ...e.carried]);
       ratings.set(key, rating);
-      mus.set(key, rating.mu);
+      // A carried record rates its person only: it never corrects a mate's games.
+      mus.set(
+        key,
+        e.carried.length
+          ? rateRole(e.role, mu0[e.role], e.games).mu
+          : rating.mu,
+      );
     }
   }
 

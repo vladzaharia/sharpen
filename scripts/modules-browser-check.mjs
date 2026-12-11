@@ -305,10 +305,11 @@ try {
 
     // The game page: the hero shows both crests and the time, or the final score.
     const nowSeconds = Math.floor(Date.now() / 1000);
-    for (const [state, startsAt, score] of [
+    for (const [state, startsAt, score, enter] of [
       ["upcoming", nowSeconds + 5 * 86400, null],
       ["today", nowSeconds, null],
       ["final", nowSeconds - 86400, [5, 3]],
+      ["enter-result", nowSeconds - 3600, null, true],
     ])
       await scenario(
         `game-${state}`,
@@ -340,7 +341,7 @@ try {
                 decided_in: score ? "OT" : null,
                 previous_starts_at: null,
                 source: "manual",
-                mayEnterResult: false,
+                mayEnterResult: enter === true,
                 deletable: true,
                 posts: [],
                 changes: [],
@@ -382,6 +383,17 @@ try {
           );
           await page.getByText("Locker room 3").waitFor();
           await shot("page");
+          if (enter) {
+            // The shared result form: both score fields, how it ended, Save in the footer, nothing wider than the screen.
+            await page.getByRole("button", { name: "Enter result" }).click();
+            const dialog = page.getByRole("dialog", { name: "Enter result" });
+            await dialog.waitFor();
+            assert.equal(await dialog.locator("input[type=number]").count(), 2);
+            await dialog.getByRole("button", { name: "Save" }).waitFor();
+            await dialog.getByRole("button", { name: "Save" }).click();
+            await dialog.getByText("Required.").first().waitFor();
+            await shot("result-form");
+          }
         },
       );
 

@@ -4057,6 +4057,14 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
+  /* The offer to take a tour sits in the page, after its content: not an overlay, so no shadow. */
+  .coach--offer {
+    position: static;
+    box-shadow: none;
+    margin-block-start: 1rem;
+    margin-inline-start: auto;
+    inline-size: min(20rem, 100%);
+  }
   .coach-arrow {
     position: absolute;
     inline-size: 0.9rem;
@@ -4128,6 +4136,11 @@
     gap: 0.5rem;
     min-block-size: var(--control-height);
     padding-block: 0.35rem;
+  }
+  .discipline-held {
+    margin-block-start: 0.5rem;
+    padding-block-start: 0.5rem;
+    border-block-start: 1px solid var(--line);
   }
   .discipline-list > li + li {
     border-block-start: 1px solid var(--line);
@@ -5421,6 +5434,22 @@
   @media (max-width: 600px) {
     .season-row__end:not(:empty) {
       grid-column: 2 / -1;
+      justify-content: flex-start;
+    }
+  }
+}
+
+/* season playoffs (T49a) */
+@layer features {
+  .season-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+  }
+  @media (max-width: 600px) {
+    .season-controls {
+      inline-size: 100%;
       justify-content: flex-start;
     }
   }

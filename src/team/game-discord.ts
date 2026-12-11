@@ -461,6 +461,7 @@ function record(
                   cardUrl(core, guildId, game.id),
                   mine,
                   publishedSpot(sql, game.id, seat.personId),
+                  now,
                 )
               : kind === "af" && mine
                 ? answeredForMessage(

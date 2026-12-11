@@ -31,6 +31,7 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
+import { RinkScheduleRead } from "./rink-schedule";
 
 export type LeagueSources = LeagueSourceView & { csrf: string };
 
@@ -153,6 +154,7 @@ function TeamLeague({
             </Field>
           )}
         </Form>
+        <RinkScheduleRead team={team.id} teamName={team.name} />
       </Modal>
       {stopping && (
         <ConfirmDialog

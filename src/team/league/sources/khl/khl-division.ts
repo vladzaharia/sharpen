@@ -191,6 +191,25 @@ const rung = (label: string) => {
     : null;
 };
 
+/**
+ * Strongest first, one step per division: tier times four plus the letter (10A is 41, 10B is 42). Divisions 1 and 2 have
+ * no letter and sit one step each above 3A (11 and 12). A tier from 3 up without a letter is not a division, so it is not
+ * on the ladder.
+ */
+export const khlDivisionRank = (division: string): number | undefined => {
+  const here = rung(division);
+  if (!here) return undefined;
+  const rank =
+    here.letter === 0
+      ? here.tier <= 2
+        ? 10 + here.tier
+        : undefined
+      : here.tier >= 3
+        ? here.tier * 4 + here.letter
+        : undefined;
+  return rank !== undefined && Number.isFinite(rank) ? rank : undefined;
+};
+
 const LADDER = [
   "1",
   "2",

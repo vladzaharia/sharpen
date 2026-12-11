@@ -25,11 +25,13 @@ import {
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
+  KEEP_OURS,
   LEAGUE_CHOOSE,
   LEAGUE_FETCH_NEEDS_LEAGUE,
   MODULE_OFF,
   NO_RESERVATION,
   OPEN_EQUIPMENT,
+  OPEN_LEAGUE,
   OPEN_SETTINGS,
   OPEN_TEAMS,
   PASSES,
@@ -60,6 +62,7 @@ import {
   TEAMS_UNAVAILABLE,
   TEAMS_UNAVAILABLE_NOTICE,
   teamOffRefusal,
+  USE_LEAGUE,
 } from "./copy";
 import {
   type Access,
@@ -366,12 +369,19 @@ import {
 } from "./team/league/active";
 import type { FeedStatus } from "./team/league/feed";
 import {
+  checkAgain,
   requestReplan,
   syncNow,
   syncNowStatus,
   uploadFile,
 } from "./team/league/jobs";
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
+import {
+  dashboardLink,
+  leagueFeatures,
+  offers,
+  teamOffers,
+} from "./team/league/offer";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
 import { leagueSourceView } from "./team/league/source-view";
@@ -428,6 +438,7 @@ import { importPositions } from "./team/positions-import";
 import { followChannels, quietTimes, turnOnCounts } from "./team/posts";
 import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
+import { companyNames } from "./team/rink/company-names";
 import {
   confirmRinkTeam,
   forgetTeamRinks,
@@ -546,7 +557,7 @@ type EquipmentJob = {
 };
 /** Team actions whose Captain and Alternate path is Discord or Game Day: the dashboard route is for managers. */
 const managerTeamAction = (action: string) =>
-  /^(?:game-(?:add|edit|cancel|restore|delete)|result-enter|settings-team|lineup-method|sync-now|rank-(?:set|clear))$/.test(
+  /^(?:game-(?:add|edit|cancel|restore|delete|check-again)|result-enter|settings-team|lineup-method|sync-now|rank-(?:set|clear))$/.test(
     action,
   ) ||
   isPlayerAction(action) ||
@@ -572,7 +583,12 @@ const LEAVE_MS = 60 * 1000;
 const LIVE_ROSTER_TRUST_MS = 15 * 1000;
 // Every error card offers the way back to what the member was doing.
 /** `manager`: only a manager is sent to the league page; anyone else to Game Day. Unknown (no actor): the generic profile control. */
-export function errorControls(customId = "", manager?: boolean): MessageRows {
+export function errorControls(
+  customId = "",
+  manager?: boolean,
+  /** Where a manager goes from a league alert: League, or the team's page when its source has no League page. */
+  leagueLink?: { label: string; url: string },
+): MessageRows {
   const button = (label: string, custom_id: string) => ({
     type: 2 as const,
     style: 2 as const,
@@ -595,8 +611,10 @@ export function errorControls(customId = "", manager?: boolean): MessageRows {
           {
             type: 2 as const,
             style: 5 as const,
-            label: manager ? "Open league" : GAME_DAY,
-            url: webUrl(manager ? "/league" : "/apps/gameday"),
+            label: manager ? (leagueLink?.label ?? OPEN_LEAGUE) : GAME_DAY,
+            url: manager
+              ? (leagueLink?.url ?? webUrl("/league"))
+              : webUrl("/apps/gameday"),
           },
         ]
       : game
@@ -1301,6 +1319,11 @@ export class Workshop extends DurableObject<Env> {
     retryLogo(this.leagueCore(), teamId, Math.floor(Date.now() / 1000));
     await this.schedule();
   }
+  /** Whether the team's league source offers its logos. */
+  async leagueLogoOffered(actor: Actor, teamId: string) {
+    this.teamReader(actor);
+    return offers(teamOffers(this.leagueCore(), teamId).get(teamId), "logos");
+  }
   async logoState(actor: Actor, teamId: string) {
     this.teamReader(actor);
     return new TeamLogos(this.ctx.storage.sql).state(teamId);
@@ -1438,6 +1461,7 @@ export class Workshop extends DurableObject<Env> {
     const access = computeAccess(actor, settings, this.sharpeningOn());
     if (!access.manager) return null;
     const core = this.leagueCore();
+    if (!leagueFeatures(core).page) return null;
     const provider = this.ctx.storage.sql
       .exec<{ provider: string }>(
         `SELECT l.provider FROM ${ACTIVE_FROM} WHERE ${activeWhere(this.env)} ORDER BY l.confirmed_at DESC LIMIT 1`,
@@ -1605,7 +1629,8 @@ export class Workshop extends DurableObject<Env> {
       } catch {
         // The row shows no state for a company the feed cannot answer for.
       }
-    return rinkView(core, teamId, status, Math.floor(Date.now() / 1000));
+    const view = rinkView(core, teamId, status, Math.floor(Date.now() / 1000));
+    return { ...view, names: companyNames(view.companies) };
   }
   /** Looks a team up on its rink's schedule, confirms a candidate, unlinks it or picks a game for an event (design 4.1); managers only. Safe to send twice. */
   async teamRinkSet(
@@ -2510,6 +2535,20 @@ export class Workshop extends DurableObject<Env> {
       bench.peopleAction(this.ctx.storage.sql, caller, now, input),
     );
   }
+  /** Sync now for a team: sync-now. The feed's counts are read before the transaction, as Discord's button does. */
+  async gamedayLeagueAction(actor: Actor, input: Record<string, unknown>) {
+    const team = typeof input.team === "string" ? input.team : "";
+    const status = await syncNowStatus(this.leagueCore(), team).catch(
+      () => null,
+    );
+    return this.benchWrite(actor, "league", input, (caller, now) =>
+      bench.leagueAction(this.ctx.storage.sql, caller, now, input, {
+        core: this.leagueCore(),
+        status,
+        zone: this.settings().timeZone,
+      }),
+    );
+  }
   /** Team events: event-add, event-edit, event-cancel. */
   async gamedayEventAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "events", input, (caller, now, requestId) =>
@@ -2530,6 +2569,8 @@ export class Workshop extends DurableObject<Env> {
     return {
       ...overview(sql, who, Math.floor(Date.now() / 1000)),
       players: canSeePlayers(sql, who),
+      // The League page: managers, where some team's source offers a schedule to read.
+      league: who.access.manager && leagueFeatures(this.leagueCore()).page,
       games: readableTeams(sql, who).length > 0,
       // A count only managers act on (design 11.9); everyone else gets nothing to count.
       likelySuspensions: who.access.manager
@@ -2604,7 +2645,12 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The Players page; null for anyone but managers and C/A (design 11.6). */
   async teamPlayers(actor: Actor, filter: PlayerFilter) {
-    return playersView(
+    const rosterTeams = new Set(
+      [...teamOffers(this.leagueCore())]
+        .filter(([, offer]) => offers(offer, "roster"))
+        .map(([id]) => id),
+    );
+    const view = playersView(
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
       filter,
@@ -2612,6 +2658,14 @@ export class Workshop extends DurableObject<Env> {
         Math.floor(Date.now() / 1000),
         this.settings().timeZone,
       ).toString(),
+      rosterTeams,
+    );
+    // League statuses exist only for teams whose source reads rosters.
+    return (
+      view && {
+        ...view,
+        league: { roster: rosterTeams.size > 0 },
+      }
     );
   }
   /** What joining two player records moves, for a manager's confirm; refuses what the join refuses. */
@@ -2699,12 +2753,22 @@ export class Workshop extends DurableObject<Env> {
     const key = `team:${actor.id}:${payload.requestId}`;
     // Sync Now needs the day's league counts, read before the transaction; a replay never asks.
     const feedStatus =
-      action === "sync-now" &&
+      (action === "sync-now" || action === "game-check-again") &&
       computeAccess(actor, this.settings(), this.sharpeningOn()).manager &&
       this.ctx.storage.sql
         .exec("SELECT 1 FROM mutations WHERE id = ?", key)
         .toArray().length === 0
-        ? await syncNowStatus(this.leagueCore(), String(payload.teamId ?? ""))
+        ? await syncNowStatus(
+            this.leagueCore(),
+            action === "sync-now"
+              ? String(payload.teamId ?? "")
+              : (this.ctx.storage.sql
+                  .exec<{ team_id: string }>(
+                    "SELECT team_id FROM games WHERE id = ?",
+                    String(payload.id ?? ""),
+                  )
+                  .toArray()[0]?.team_id ?? ""),
+          )
         : null;
     // Check again looks at Discord, so it runs before the transaction; a replay never asks.
     if (
@@ -2783,6 +2847,8 @@ export class Workshop extends DurableObject<Env> {
       else if (action === "game-cancel") cancelGame(sql, who, now, gameId);
       else if (action === "game-restore") restoreGame(sql, who, now, gameId);
       else if (action === "game-delete") deleteGame(sql, who, gameId);
+      else if (action === "game-check-again")
+        extra = checkAgain(this.leagueCore(), who, gameId, feedStatus);
       else if (action === "result-enter")
         enterResult(
           sql,
@@ -2837,7 +2903,7 @@ export class Workshop extends DurableObject<Env> {
       } else if (action === "league-decide") {
         const decision = payload.decision;
         if (decision !== "apply" && decision !== "keep")
-          throw new InputError("Choose Use league or Keep mine.");
+          throw new InputError(`Choose ${USE_LEAGUE} or ${KEEP_OURS}.`);
         decideReview(
           sql,
           who,
@@ -8725,13 +8791,19 @@ export class Workshop extends DurableObject<Env> {
       /^sharpen:(?:finish-(?:confirm|back|cancel)|(?:confirm|revise)-hollow):(\d{17,20})$/.exec(
         custom,
       );
-    if (!pending)
+    if (!pending) {
+      const manager = actor
+        ? computeAccess(actor, this.settings(), this.sharpeningOn()).manager
+        : undefined;
+      const alertTeam = /^tm:alert:([0-9a-z._-]{1,40}):/.exec(custom)?.[1];
       return errorControls(
         custom,
-        actor
-          ? computeAccess(actor, this.settings(), this.sharpeningOn()).manager
+        manager,
+        manager && alertTeam
+          ? dashboardLink(this.leagueCore(), alertTeam)
           : undefined,
       );
+    }
     const table = custom.includes("finish-")
       ? "pending_completions"
       : "pending_bookings";

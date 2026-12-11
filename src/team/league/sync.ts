@@ -17,6 +17,7 @@ import {
   takeLeaguePenalties,
   takeStoredPenalties,
 } from "../penalties";
+import { playoffAlerts } from "../playoff";
 import { ANSWER_SECONDS, AT, BY, type Field, seen } from "../rink/provenance";
 import { gameSettings } from "../settings";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
@@ -40,6 +41,7 @@ import type {
   SyncBatch,
   SyncJob,
 } from "./provider";
+import { retireLeagueJobs } from "./retire";
 import { planRulesFile } from "./rules-file";
 import { rekeySheet, takeDressed, takeLeagueSheet } from "./sheet";
 import { leagueSource } from "./source";
@@ -263,9 +265,9 @@ function seeTeam(
 /** Posts of a game re-render; a cancelled game's unposted ones stop (design 7.6). */
 function touchPosts(sql: Sql, gameId: string, stop: boolean) {
   sql.exec(
-    `UPDATE posts SET revision = revision + 1${stop ? ", active = 0" : ""} WHERE module = 'team' AND (id LIKE ? OR id LIKE ?)${stop ? " AND message_id IS NULL" : ""}`,
-    `game:${gameId}:%`,
-    `ca:${gameId}:%`,
+    `UPDATE posts SET revision = revision + 1${stop ? ", active = 0" : ""} WHERE module = 'team' AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)${stop ? " AND message_id IS NULL" : ""}`,
+    `game:${gameId}:`,
+    `ca:${gameId}:`,
   );
 }
 
@@ -1439,6 +1441,8 @@ export function applyBatch(
       if (season) seasonSpan(run, season);
       if (job.kind === "season-probe") probeSpan(run, batch);
       finish(run, job, batch, season);
+      if (job.teamId && (job.kind === "roster" || job.kind === "results"))
+        playoffAlerts(core, now, job.teamId);
       settleDueReviews(sql, now);
       return result;
     }),
@@ -1758,9 +1762,9 @@ onGameMerged(
 function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
   touchPosts(sql, leagueGame.id, true);
   sql.exec(
-    "UPDATE posts SET active = 0 WHERE module = 'team' AND (id LIKE ? OR id LIKE ?)",
-    `game:${leagueGame.id}:%`,
-    `ca:${leagueGame.id}:%`,
+    "UPDATE posts SET active = 0 WHERE module = 'team' AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
+    `game:${leagueGame.id}:`,
+    `ca:${leagueGame.id}:`,
   );
   moveDependents(sql, leagueGame.id, manual.id, now);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", leagueGame.id);
@@ -2068,6 +2072,7 @@ export function planJobs(
   gate: PlanGate,
   teamId?: string,
 ): void {
+  retireLeagueJobs(core);
   if (gate.scope === "off") return;
   const sql = core.storage.sql;
   const links = activeLinks(core, teamId);

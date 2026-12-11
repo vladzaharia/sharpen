@@ -1,13 +1,17 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Upload } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  KEEP_OURS,
+  LEAGUE_NO_TEAM_LINKED,
   LEAGUE_UPDATE_ALL,
   LEAGUE_UPDATE_NOW,
   LEAGUE_UPDATED,
+  LINK_A_TEAM,
   RINK_SCHEDULE,
+  USE_LEAGUE,
   USE_RINK_SCHEDULE,
 } from "../../src/copy";
 import type { LeagueView } from "../../src/team/league/page";
@@ -32,7 +36,7 @@ import {
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
-import { scopedSearch, useWorkspace } from "../workspace";
+import { scopedSearch, useTeamOverview, useWorkspace } from "../workspace";
 import { clock, dayLabel, plural, stamp } from "./format";
 import { Segmented } from "./segmented";
 
@@ -68,9 +72,29 @@ export const fetchLeague = (guild: string) => ({
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Couldn’t do that. Try again.";
 
+function LeaveLeague({ guild }: { guild: string }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    void navigate({
+      to: "/teams",
+      search: scopedSearch({}, guild),
+      replace: true,
+    });
+  }, [guild, navigate]);
+  return null;
+}
+
 export function LeaguePage() {
   const { guild } = useWorkspace();
-  const query = useQuery(fetchLeague(guild));
+  const overview = useTeamOverview(guild);
+  // No team's source offers a league page: the team pages hold what is left, such as an upload.
+  const offered = overview.data?.league;
+  const query = useQuery({ ...fetchLeague(guild), enabled: offered === true });
+  if (offered === false) return <LeaveLeague guild={guild} />;
+  if (overview.isError)
+    return (
+      <Failure error={overview.error} retry={() => void overview.refetch()} />
+    );
   if (query.isError && query.data === undefined)
     return <Failure error={query.error} retry={() => void query.refetch()} />;
   return (
@@ -116,19 +140,20 @@ function League({ data }: { data: View }) {
   return (
     <>
       <PageHeading title="League">
-        <Button
-          disabled={syncing || blocked || data.teams.every(cooling)}
-          onClick={() => void syncAll()}
-        >
-          {LEAGUE_UPDATE_ALL}
-        </Button>
-        <Button
-          variant="primary"
-          disabled={data.uploadTeams.length === 0}
-          onClick={() => setUploading("")}
-        >
-          <Upload size={16} aria-hidden /> Upload
-        </Button>
+        {data.features.sync && data.teams.length > 0 && (
+          <Button
+            data-tour="league-update"
+            disabled={syncing || blocked || data.teams.every(cooling)}
+            onClick={() => void syncAll()}
+          >
+            {LEAGUE_UPDATE_ALL}
+          </Button>
+        )}
+        {data.uploadTeams.length > 0 && data.teams.length > 0 && (
+          <Button variant="primary" onClick={() => setUploading("")}>
+            <Upload size={16} aria-hidden /> Upload
+          </Button>
+        )}
       </PageHeading>
       <div className="stack">
         {data.notices.map((notice) => (
@@ -150,7 +175,20 @@ function League({ data }: { data: View }) {
         )}
         {data.teams.length === 0 ? (
           <Panel>
-            <Empty>No teams linked to a league.</Empty>
+            <Empty
+              action={
+                <Link
+                  className="button"
+                  to="/settings/$section"
+                  params={{ section: "teams" }}
+                  search={scopedSearch({}, guild)}
+                >
+                  {LINK_A_TEAM}
+                </Link>
+              }
+            >
+              {LEAGUE_NO_TEAM_LINKED(data.features.sources[0]?.name ?? "")}
+            </Empty>
           </Panel>
         ) : (
           <>
@@ -270,7 +308,8 @@ function League({ data }: { data: View }) {
       </div>
       {uploading !== null && (
         <UploadFile
-          data={data}
+          csrf={data.csrf}
+          teams={data.uploadTeams}
           initialTeam={uploading}
           guild={guild}
           onClose={() => setUploading(null)}
@@ -410,8 +449,8 @@ function HeldChange({ row, data }: { row: Held; data: View }) {
 }
 
 const ACTIONS: Record<string, [string, string]> = {
-  edited: ["Use league", "Keep mine"],
-  result: ["Use league", "Keep mine"],
+  edited: [USE_LEAGUE, KEEP_OURS],
+  result: [USE_LEAGUE, KEEP_OURS],
   missing: ["Cancel game", "Keep"],
   adopt: ["Merge", "Keep both"],
   roster_removed: ["Remove from team", "Keep"],
@@ -429,8 +468,8 @@ function HeldActions({
   const write = useWrite(guild, csrf, "team");
   const [apply, keep] =
     row.kind === "edited" && row.source === "rink"
-      ? [USE_RINK_SCHEDULE, "Keep mine"]
-      : (ACTIONS[row.kind] ?? ["Use league", "Keep mine"]);
+      ? [USE_RINK_SCHEDULE, KEEP_OURS]
+      : (ACTIONS[row.kind] ?? [USE_LEAGUE, KEEP_OURS]);
   const destructive = row.kind === "missing" || row.kind === "roster_removed";
   const decide = (decision: "apply" | "keep", target?: string) =>
     write.mutate(
@@ -480,21 +519,21 @@ type UploadDone = {
   pending?: { gameId: string; from: number; to: number }[];
 };
 
-function UploadFile({
-  data,
+export function UploadFile({
+  csrf,
+  teams,
   initialTeam,
   guild,
   onClose,
 }: {
-  data: View;
+  csrf: string;
+  teams: { id: string; name: string }[];
   initialTeam: string;
   guild: string;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [team, setTeam] = useState(
-    initialTeam || (data.uploadTeams[0]?.id ?? ""),
-  );
+  const [team, setTeam] = useState(initialTeam || (teams[0]?.id ?? ""));
   const [kind, setKind] = useState("schedule");
   const [done, setDone] = useState<UploadDone | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -511,18 +550,13 @@ function UploadFile({
     }
     setBusy(true);
     try {
-      const result = await post<UploadDone>(
-        "/api/team/upload",
-        guild,
-        data.csrf,
-        {
-          requestId: crypto.randomUUID(),
-          teamId: team,
-          kind,
-          text: await chosen.text(),
-          confirmMoves,
-        },
-      );
+      const result = await post<UploadDone>("/api/team/upload", guild, csrf, {
+        requestId: crypto.randomUUID(),
+        teamId: team,
+        kind,
+        text: await chosen.text(),
+        confirmMoves,
+      });
       await queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
       // Rows that were skipped or need a decision stay on screen; a clean upload is a toast.
       if (result.warnings?.length || result.moves?.length) setDone(result);
@@ -595,7 +629,7 @@ function UploadFile({
             required
             value={team}
             onValueChange={setTeam}
-            options={data.uploadTeams.map((item) => ({
+            options={teams.map((item) => ({
               value: item.id,
               label: item.name,
             }))}

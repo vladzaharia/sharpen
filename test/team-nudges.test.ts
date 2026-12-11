@@ -16,8 +16,10 @@ import { REMINDER_LEVELS, RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
+import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import {
+  forgetUnsent,
   gameDayDueAt,
   gameDayNoticeId,
   lineupNoticeId,
@@ -294,6 +296,49 @@ describe("nudge and game-day planning", () => {
     expect(outbound).not.toHaveBeenCalled();
     await setTeams(true);
     expect(await plan(AFTER)).toBe(3);
+  });
+});
+
+describe("a game with a long id", () => {
+  const long = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
+
+  it("takes back an unsent nudge and moves queued notices to the survivor", async () => {
+    await seed();
+    const keep = await game(Date.parse("2030-01-02T23:00:00Z") / 1000);
+    await inServer((_, sql) => {
+      const notice = (id: string) =>
+        sql.exec(
+          "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, ?, '{}', 1)",
+          id,
+          pa.discord,
+        );
+      notice(`game:${long}:nudge:1:${pa.discord}`);
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, ?, 1, 'm')",
+        long,
+        pa.id,
+      );
+      forgetUnsent(sql, long);
+      expect(sql.exec("SELECT 1 FROM nudges").toArray()).toHaveLength(0);
+      sql.exec("DELETE FROM notices");
+      for (const id of [
+        `game:${long}:moved:1:r:u`,
+        `lineup:${long}:u`,
+        "game:other:moved:1:r:u",
+      ])
+        notice(id);
+      runGameMerged(sql, long, keep, 0);
+      expect(
+        sql
+          .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+          .toArray()
+          .map((row) => row.id),
+      ).toEqual([
+        `game:${keep}:moved:1:r:u`,
+        "game:other:moved:1:r:u",
+        `lineup:${keep}:u`,
+      ]);
+    });
   });
 });
 
@@ -1761,6 +1806,117 @@ describe("game-day DM edits", () => {
     expect(JSON.stringify(edits()[0]?.body)).toContain("Locker room 5");
     expect(await queued()).toEqual([]);
     // A repeated tick edits nothing more.
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+  });
+
+  it("edits the sent DM in place when the game's time changes", async () => {
+    const g = await sentGame();
+    const moved = nowSeconds() + 4 * 3600;
+    await inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        "UPDATE games SET starts_at = ?, revision = revision + 1 WHERE id = ?",
+        moved,
+        g,
+      );
+      onChanged(sql, g, before, nowSeconds());
+    });
+    await due();
+    await alarm();
+    // The moved notice goes out as before; no second game-day DM does.
+    expect(
+      posts().filter((c) => JSON.stringify(c.body).includes("Game today")),
+    ).toHaveLength(1);
+    expect(edits()).toHaveLength(1);
+    expect(JSON.stringify(edits()[0]?.body)).toContain(`<t:${moved}:t>`);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+  });
+
+  const waiting = async () =>
+    (await queued()).filter((id) => id.includes(":gdedit:"));
+  const setTime = (g: string, startsAt: number) =>
+    inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        "UPDATE games SET starts_at = ?, revision = revision + 1 WHERE id = ?",
+        startsAt,
+        g,
+      );
+      onChanged(sql, g, before, nowSeconds());
+    });
+
+  it("does not call a game on another day today after a move", async () => {
+    const g = await sentGame();
+    const moved = nowSeconds() + 30 * 3600;
+    await setTime(g, moved);
+    await due();
+    await alarm();
+    const text = JSON.stringify(edits()[0]?.body);
+    expect(text).toContain(`Game <t:${moved}:D> <t:${moved}:t>`);
+    expect(text).not.toContain("Game today");
+  });
+
+  it("sends no edit to a player who opted out or blocked DMs since", async () => {
+    const g = await sentGame();
+    await level(pc.id, "essentials");
+    await setTime(g, nowSeconds() + 4 * 3600);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(0);
+    await level(pc.id, "all");
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT OR REPLACE INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+        pc.discord,
+      ),
+    );
+    await setTime(g, nowSeconds() + 5 * 3600);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(0);
+  });
+
+  it("edits nothing for a cancelled game or a DM that never went out", async () => {
+    const g = await sentGame();
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", g),
+    );
+    await setTime(g, nowSeconds() + 4 * 3600);
+    expect(await waiting()).toEqual([]);
+    await inServer((_, sql) =>
+      sql.exec("DELETE FROM gameday_dms WHERE game_id = ?", g),
+    );
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'scheduled' WHERE id = ?", g),
+    );
+    await setTime(g, nowSeconds() + 5 * 3600);
+    expect(await waiting()).toEqual([]);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(0);
+  });
+
+  it("keeps a queued edit until it is sent and does not repeat it", async () => {
+    const g = await sentGame();
+    const moved = nowSeconds() + 4 * 3600;
+    await setTime(g, moved);
+    // Nothing has been delivered yet, as after a restart: the edit waits in storage.
+    expect(await waiting()).toHaveLength(1);
+    await setTime(g, moved);
+    expect(await waiting()).toHaveLength(1);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+    await setTime(g, moved);
+    expect(await waiting()).toEqual([]);
     await due();
     await alarm();
     expect(edits()).toHaveLength(1);

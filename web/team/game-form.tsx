@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../../src/team/limits";
 import { TeamLogo } from "../teams";
 import { Button, Field, Form, Notice, SelectField } from "../ui";
 import { foldChoices, zoneLabel } from "./format";
@@ -193,7 +194,7 @@ export function AddGameForm({
           )}
           {!opponentTeam && (
             <Field label="Team name">
-              <input name="opponent" required maxLength={80} />
+              <input name="opponent" required maxLength={OPPONENT_MAX} />
             </Field>
           )}
         </div>
@@ -230,7 +231,7 @@ export function AddGameForm({
           />
         </Field>
         <Field label="Rink">
-          <input name="rink" maxLength={80} />
+          <input name="rink" maxLength={RINK_MAX} />
         </Field>
       </div>
       <ScheduleErrors
@@ -344,12 +345,12 @@ export function EditGameForm({
           />
         </Field>
         <Field label="Rink">
-          <input name="rink" maxLength={80} defaultValue={game.rink} />
+          <input name="rink" maxLength={RINK_MAX} defaultValue={game.rink} />
         </Field>
         <Field label="Locker room">
           <input
             name="lockerRoom"
-            maxLength={80}
+            maxLength={LOCKER_ROOM_MAX}
             defaultValue={game.lockerRoom}
           />
         </Field>
@@ -357,7 +358,7 @@ export function EditGameForm({
           <Field label="Opponent">
             <input
               name="opponent"
-              maxLength={80}
+              maxLength={OPPONENT_MAX}
               defaultValue={game.opponent}
             />
           </Field>

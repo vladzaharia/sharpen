@@ -6,19 +6,24 @@ import {
 } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
-import { PACKS, type PackId, rinkSource } from "../../stick-puck/packs";
+import { PACKS, type PackId } from "../../stick-puck/packs";
 import { spSettings } from "../../stick-puck/settings";
-import {
-  type GamesLookup,
-  type Pack,
-  type RinkEvent,
-  SESSION_KINDS,
-  type TeamCandidate,
+import type {
+  GamesLookup,
+  Pack,
+  RinkEvent,
+  TeamCandidate,
 } from "../../stick-puck/types";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { teamBroken, teamOn } from "../discord";
-import { answerAt, settleDueReviews } from "../league/sync";
+import {
+  answerAt,
+  closeRow,
+  type ReviewRow,
+  settleDueReviews,
+} from "../league/sync";
 import { applyRinkGames } from "./apply";
+import { packCompanies } from "./company-names";
 import { applyRinkEvents } from "./events";
 
 /**
@@ -70,15 +75,7 @@ type LinkRow = {
 };
 
 /** The DaySmart companies a pack lists: where a team's rink schedule can be found. */
-export const rinkCompanies = (pack: Pack): string[] => {
-  const found = new Set<string>();
-  for (const rink of pack.rinks)
-    for (const kind of SESSION_KINDS) {
-      const source = rinkSource(rink, kind);
-      if (source?.adapter === "daysmart") found.add(source.company);
-    }
-  return [...found];
-};
+export const rinkCompanies = (pack: Pack): string[] => packCompanies(pack);
 
 /** The pack of the server's ice-times area: where its teams look for a rink schedule. */
 const areaPack = (core: Pick<Core, "storage">): Pack | undefined => {
@@ -247,13 +244,42 @@ function forget(core: Pick<Core, "storage">, rows: Key[]) {
   ]);
 }
 
+/** Closes the open rink questions of these games: the rink schedule they came from is no longer linked. */
+function closeRinkQuestions(core: Core, gameIds: string[]) {
+  const sql = core.storage.sql;
+  const now = Math.floor(Date.now() / 1000);
+  for (const gameId of gameIds)
+    for (const row of sql
+      .exec<ReviewRow>(
+        "SELECT * FROM league_review WHERE kind = 'edited' AND game_id = ? AND subject LIKE 'game:%:rink' AND decision IS NULL AND json_extract(detail, '$.source') = 'rink'",
+        gameId,
+      )
+      .toArray())
+      closeRow({ sql, now }, row, "unlink");
+}
+
 /** Removes a team's link at one company, or at every company, with the events matched through it. True when there was one. */
-function drop(core: Core, teamId: string, company?: string): boolean {
+function drop(
+  core: Core,
+  teamId: string,
+  company?: string,
+  /** False when another link takes its place at once, so nothing is unlinked. */
+  closing = true,
+): boolean {
   const sql = core.storage.sql;
   const rows = links(sql, teamId).filter(
     (row) => company === undefined || row.company === company,
   );
+  const games: string[] = [];
   for (const row of rows) {
+    for (const event of sql
+      .exec<{ game_id: string }>(
+        "SELECT DISTINCT game_id FROM game_rink_events WHERE team_id = ? AND company = ? AND game_id IS NOT NULL",
+        teamId,
+        row.company,
+      )
+      .toArray())
+      games.push(event.game_id);
     sql.exec(
       "DELETE FROM team_rink_teams WHERE team_id = ? AND company = ? AND rink_team_id = ?",
       teamId,
@@ -267,6 +293,7 @@ function drop(core: Core, teamId: string, company?: string): boolean {
     );
     core.storage.kv.delete(LOOKUP(teamId, row.company));
   }
+  if (closing) closeRinkQuestions(core, games);
   forget(
     core,
     rows.map((row) => ({ company: row.company, teamId: row.rink_team_id })),
@@ -309,7 +336,7 @@ export function confirmRinkTeam(
       )
       .toArray()[0];
     if (taken) throw new InputError(rinkTaken(candidate.name));
-    drop(core, input.teamId, input.company);
+    drop(core, input.teamId, input.company, false);
     sql.exec(
       "INSERT INTO team_rink_teams (team_id, company, rink_team_id, name, season, confirmed_by, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       input.teamId,

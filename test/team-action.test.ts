@@ -1,6 +1,7 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
+import { LEAGUE_NOT_FOLLOWING, LEAGUE_NOT_OFFERED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { LEAGUE_SOURCES } from "../src/team/league/sources";
 import { teamModule } from "../src/team/module";
@@ -12,6 +13,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
+import { SCHEDULE_ONLY, withScheduleOnlySource } from "./schedule-only-source";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -423,6 +425,44 @@ describe("team routes while Teams is off", () => {
     }
   });
 
+  it("refuses sync and a roster upload through the routes where the team's league does not offer them", async () => {
+    await server(true);
+    await register(manager);
+    const seed = (source: string | null) =>
+      runInDurableObject(workshop(), (_, state) => {
+        state.storage.sql.exec("DELETE FROM team_league_sources");
+        if (source)
+          state.storage.sql.exec(
+            "INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES ('t1', ?, 'test', 0)",
+            source,
+          );
+      });
+    const upload = async (kind: string) => {
+      const outcome = await workshop().teamUpload(manager, {
+        requestId: crypto.randomUUID(),
+        teamId: "t1",
+        kind,
+        text: "x",
+      });
+      return "error" in outcome ? outcome.error : "";
+    };
+    // No league: a stale Sync now press is answered in words about the task.
+    await seed(null);
+    expect(await refused(manager, { action: "sync-now", teamId: "t1" })).toBe(
+      LEAGUE_NOT_FOLLOWING,
+    );
+    // A league that reads a schedule only: no roster file.
+    await withScheduleOnlySource(async () => {
+      await seed(SCHEDULE_ONLY);
+      expect(await upload("roster")).toBe(LEAGUE_NOT_OFFERED);
+      expect(await upload("schedule")).not.toBe(LEAGUE_NOT_OFFERED);
+      // A league with a source but no linked team: Sync now is refused too.
+      expect(await refused(manager, { action: "sync-now", teamId: "t1" })).toBe(
+        LEAGUE_NOT_FOLLOWING,
+      );
+    });
+  });
+
   it("lets only an administrator set the fetch scope, and a quiet hours save keeps it", async () => {
     await server(true);
     for (const who of [captain, manager]) await register(who);
@@ -470,7 +510,7 @@ describe("team routes while Teams is off", () => {
     });
     expect(await refused(player, decide("keep"))).toContain("manager");
     expect(await refused(captain, decide("keep"))).toContain("manager");
-    expect(await refused(manager, decide("later"))).toContain("Keep mine");
+    expect(await refused(manager, decide("later"))).toContain("Keep ours");
     expect(await refused(manager, decide("keep"))).toBe("");
     expect(await refused(manager, decide("keep"))).toContain("Already");
   });
@@ -479,6 +519,12 @@ describe("team routes while Teams is off", () => {
     await server(true);
     for (const who of [captain, manager]) await register(who);
     expect(await workshop().teamLeague(captain)).toBeNull();
+    expect(await workshop().teamLeague(manager)).toBeNull();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "INSERT OR REPLACE INTO team_league_sources (team_id, source, set_by, set_at) VALUES ('t1', 'khl', 'test', 0)",
+      ),
+    );
     expect(await workshop().teamLeague(manager)).toMatchObject({
       connection: { admin: false, scope: "full" },
       teams: [],

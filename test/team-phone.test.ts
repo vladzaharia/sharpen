@@ -158,17 +158,16 @@ describe("phone numbers", () => {
         "changed",
         "cleared",
       ]);
-      // Person ids are random and may hold any digits, so they are left out of the search for the number.
-      const withoutIds = (list: Record<string, unknown>[]) =>
-        JSON.stringify(list.map(({ person_id, actor_id, ...rest }) => rest));
-      expect(withoutIds(rows)).not.toMatch(/555|\+1/);
+      // Ids in a row are random and may hold any few digits, so the search is for a whole number, however it is written.
+      const NUMBER = /555\D?0(132|199|111)/;
+      expect(JSON.stringify(rows)).not.toMatch(NUMBER);
       expect(
-        withoutIds(
+        JSON.stringify(
           sql
             .exec<Record<string, string | null>>("SELECT * FROM team_audit")
             .toArray(),
         ),
-      ).not.toMatch(/0132|0199|0111/);
+      ).not.toMatch(NUMBER);
       expect(
         rows.every((row) => row.actor_id === cap && row.person_id === player),
       ).toBe(true);

@@ -746,6 +746,7 @@ export const VANCOUVER: Pack<"vancouver"> = {
   id: "vancouver",
   name: "Vancouver",
   timeZone: "America/Vancouver",
+  companies: { canlan: "Canlan", planetice: "Planet Ice" },
   // A day with a team tracked on both DaySmart companies is about 290 requests.
   dailyBudget: 480,
   hostDaily: {

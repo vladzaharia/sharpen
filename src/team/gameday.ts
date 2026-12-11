@@ -8,6 +8,7 @@ import { eligibility, startMinimum } from "./eligibility";
 import {
   leagueChanges,
   postView,
+  resultView,
   suspendedPeople,
 } from "./gameday-captain-view";
 import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
@@ -58,6 +59,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   game-cancel             {}
  *   game-restore            {}
  *   game-nudge              {}                          message the players who have not answered
+ *   result-enter            {goalsFor, goalsAgainst, decidedIn?, expected: {goalsFor, goalsAgainst, decidedIn} | null}   enter or edit the result; `current` is the snapshot's `result`; a score entered since `expected` is a conflict whose `current` is that result
  *   post-retry              {key?}                      send a failed post again (key defaults to the first failed one)
  *   league-decide           {id, decision: apply | keep, target?}   answer a league change (the snapshot's `leagueChanges`)
  *   susp-game-mark          {personId, state: served | not-served | league-decides, expectedVersion}   a suspended player's game
@@ -206,6 +208,7 @@ export const GAMEDAY_ACTIONS = [
   "game-cancel",
   "game-restore",
   "game-nudge",
+  "result-enter",
 ] as const;
 export type GamedayAction = (typeof GAMEDAY_ACTIONS)[number];
 export const ATTENDANCE = ["here", "late", "no_show", "excused"] as const;
@@ -1157,16 +1160,7 @@ export function gamedaySnapshot(
     note: game.note,
     lockerRoom: game.locker_room,
     jersey: game.jersey,
-    result:
-      game.goals_for === null && game.result === null
-        ? null
-        : {
-            goalsFor: game.goals_for,
-            goalsAgainst: game.goals_against,
-            decidedIn: game.decided_in,
-            result: game.result,
-            source: game.result_source,
-          },
+    result: resultView(sql, gameId),
     rollCall: {
       by: nameOf(sql, game.roll_call_confirmed_by),
       byId: game.roll_call_confirmed_by,

@@ -6,6 +6,8 @@ import { requestReconfirm } from "./availability";
 import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetTeamEvents } from "./events";
 import { gameCounts, gameRoster, publishedLineup } from "./gameday-home";
+import { checkedToday } from "./league/jobs";
+import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
 import {
   forgetUnsent,
   queueCancelled,
@@ -161,7 +163,7 @@ function change(
   );
 }
 
-function text(value: unknown, field: string, max = 120): string {
+function text(value: unknown, field: string, max: number): string {
   if (value === undefined || value === null) return "";
   if (typeof value !== "string" || value.length > max)
     throw new InputError(`Keep it under ${max} characters.`, field);
@@ -184,9 +186,9 @@ function minutesOf(value: unknown): number {
 /** Posts of a game that nothing has sent yet stop; posted ones stay. */
 function stopUnposted(sql: Sql, gameId: string) {
   sql.exec(
-    "UPDATE posts SET active = 0, revision = revision + 1 WHERE module = 'team' AND message_id IS NULL AND (id LIKE ? OR id LIKE ?)",
-    `game:${gameId}:%`,
-    `ca:${gameId}:%`,
+    "UPDATE posts SET active = 0, revision = revision + 1 WHERE module = 'team' AND message_id IS NULL AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
+    `game:${gameId}:`,
+    `ca:${gameId}:`,
   );
 }
 
@@ -295,11 +297,11 @@ export function onChanged(
     stopUnposted(sql, gameId);
     forgetUnsent(sql, gameId);
     sql.exec(
-      "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ? OR id LIKE ?",
-      `game:${gameId}:%`,
-      `lineup:${gameId}:%`,
-      `ca:${gameId}:%`,
-      `ca:%:${gameId}:%`,
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3 OR (substr(id, 1, 3) = 'ca:' AND instr(substr(id, 4), ?4) > 0)",
+      `game:${gameId}:`,
+      `lineup:${gameId}:`,
+      `ca:${gameId}:`,
+      `:${gameId}:`,
     );
     emit({ sql, gameId, before, game, now, kind: "called-off" });
     if (told) queueCancelled(sql, gameId);
@@ -307,8 +309,8 @@ export function onChanged(
   }
   if (restored)
     sql.exec(
-      "DELETE FROM notices WHERE id LIKE ?",
-      `game:${gameId}:cancelled:%`,
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1",
+      `game:${gameId}:cancelled:`,
     );
   // A postponed game that returns at another time is a move as well as a restore.
   if (live && game.starts_at !== before.starts_at) {
@@ -336,9 +338,9 @@ export function onChanged(
 /** Posts of the game re-render after every change. */
 function rerender(sql: Sql, gameId: string) {
   sql.exec(
-    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND (id LIKE ? OR id LIKE ?)",
-    `game:${gameId}:%`,
-    `ca:${gameId}:%`,
+    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
+    `game:${gameId}:`,
+    `ca:${gameId}:`,
   );
 }
 
@@ -391,7 +393,7 @@ export function addGame(
     .toArray();
   if (near.length && !input.force)
     throw new InputError("A league game is within 3 hours.", "force");
-  let opponent = text(input.opponent, "opponent");
+  let opponent = text(input.opponent, "opponent", OPPONENT_MAX);
   let pairName: string | null = null;
   if (input.opponentTeamId) {
     if (input.opponentTeamId === input.teamId)
@@ -399,7 +401,7 @@ export function addGame(
     pairName = teamName(sql, input.opponentTeamId);
     opponent = pairName;
   }
-  const rink = text(input.rink, "rink");
+  const rink = text(input.rink, "rink", RINK_MAX);
   const insert = (teamId: string, versus: string, versusId: string | null) => {
     const id = crypto.randomUUID();
     sql.exec(
@@ -488,10 +490,10 @@ export function editGame(
   }
   if (touched.has("time") || touched.has("minutes")) set.ends_at = endsAt;
   for (const [key, field, max] of [
-    ["rink", "rink", 120],
-    ["opponent", "opponent", 120],
+    ["rink", "rink", RINK_MAX],
+    ["opponent", "opponent", OPPONENT_MAX],
     ["note", "note", 500],
-    ["lockerRoom", "locker_room", 120],
+    ["lockerRoom", "locker_room", LOCKER_ROOM_MAX],
   ] as const) {
     const given = edit[key];
     if (given === undefined) continue;
@@ -703,19 +705,19 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
     throw new InputError("A league game can only be cancelled.");
   const posted = sql
     .exec(
-      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND (id LIKE ? OR id LIKE ?)",
-      `game:${id}:%`,
-      `ca:${id}:%`,
+      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
+      `game:${id}:`,
+      `ca:${id}:`,
     )
     .toArray();
   if (posted.length)
     throw new InputError("Posted games can only be cancelled.");
   stopUnposted(sql, id);
   sql.exec(
-    "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ?",
-    `game:${id}:%`,
-    `lineup:${id}:%`,
-    `ca:${id}:%`,
+    "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3",
+    `game:${id}:`,
+    `lineup:${id}:`,
+    `ca:${id}:`,
   );
   const people = penaltyPeople(sql, [id]);
   if (tableExists(sql, "sub_asks")) forgetGameAsks(sql, id);
@@ -765,10 +767,10 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   for (const id of ids) {
     stopUnposted(sql, id);
     sql.exec(
-      "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ?",
-      `game:${id}:%`,
-      `lineup:${id}:%`,
-      `ca:${id}:%`,
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3",
+      `game:${id}:`,
+      `lineup:${id}:`,
+      `ca:${id}:`,
     );
     if (tableExists(sql, "sub_asks")) forgetGameAsks(sql, id);
     for (const table of GAME_DEPENDENTS)
@@ -891,8 +893,8 @@ export function gamePosts(
       last_error: string | null;
       active: number;
     }>(
-      "SELECT id, channel_id, message_id, publish_at, attempts, last_error, active FROM posts WHERE module = 'team' AND id LIKE ?",
-      `game:${game.id}:%`,
+      "SELECT id, channel_id, message_id, publish_at, attempts, last_error, active FROM posts WHERE module = 'team' AND substr(id, 1, length(?1)) = ?1",
+      `game:${game.id}:`,
     )
     .toArray();
   const out: GamePost[] = [];
@@ -1003,8 +1005,8 @@ export function readGame(
       : null;
   const posted = sql
     .exec(
-      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND id LIKE ?",
-      `game:${id}:%`,
+      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND substr(id, 1, length(?1)) = ?1",
+      `game:${id}:`,
     )
     .toArray().length;
   return {
@@ -1036,6 +1038,15 @@ export function readGame(
       Math.floor(Date.now() / 1000),
       id,
     ),
+    /** Check again re-reads the league's sheet of a finished game. */
+    checkable:
+      who.access.manager &&
+      game.status === "final" &&
+      !!game.provider &&
+      !!game.game_ref &&
+      !game.game_ref.startsWith("upload:"),
+    /** Check again was pressed today: it asks for nothing more until tomorrow. */
+    checkedToday: checkedToday(sql, id),
     /** A manual game with nothing posted can be deleted. */
     deletable: game.source === "manual" && !posted,
     changes: sql

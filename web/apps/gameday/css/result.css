@@ -1,0 +1,31 @@
+/* The wrap-up's result line and the Sync now button. */
+@layer features {
+  .gd-result {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    min-block-size: var(--control-height);
+  }
+  .gd-result-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.6rem;
+    min-inline-size: 0;
+  }
+  .gd-result-line small {
+    color: var(--muted);
+  }
+  .gd-result > .button {
+    flex: none;
+    min-inline-size: 7.5rem;
+  }
+}
+@layer features {
+  .gd-remove {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+}
