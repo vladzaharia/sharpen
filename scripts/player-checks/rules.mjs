@@ -33,6 +33,12 @@ export default async function ({ browser, origin, output }) {
     });
     await page.locator(".player-rule").first().waitFor();
     assert.equal(await page.locator(".player-rule").count(), 3);
+    await page
+      .getByRole("heading", { name: "USA Hockey", exact: true })
+      .waitFor();
+    await page
+      .getByRole("link", { name: "Kraken Hockey League guidelines" })
+      .waitFor();
     await noOverflow(page, `rules ${width}`);
     await settle(page);
     await page.screenshot({
@@ -56,7 +62,9 @@ export default async function ({ browser, origin, output }) {
     const link = page.getByRole("link", { name: "KHL rules p.13" });
     assert.match(await link.getAttribute("href"), /#page=13$/);
     assert.equal(
-      await page.getByRole("link", { name: "All rules" }).getAttribute("href"),
+      await page
+        .getByRole("link", { name: "Kraken Hockey League guidelines" })
+        .getAttribute("href"),
       "https://example.com/rules.pdf",
     );
     await settle(page);
@@ -73,6 +81,16 @@ export default async function ({ browser, origin, output }) {
       fullPage: true,
     });
     assert.ok(state.reads.length >= 3);
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".player-rule").length === 3,
+    );
+    const search = page.getByRole("searchbox", { name: "Search" });
+    assert.equal(await search.inputValue(), "");
+    assert.equal(
+      await search.evaluate((el) => el === document.activeElement),
+      true,
+    );
     // The header reaches it from Home.
     await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
     await page.getByRole("link", { name: "Rules" }).click();

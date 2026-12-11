@@ -7,7 +7,7 @@ import {
 } from "../player-checks/fixture.mjs";
 import { capture, contextOptions, origin } from "./common.mjs";
 import { renamed } from "./player.mjs";
-import { entries } from "./rules-book.mjs";
+import { entries, pageLink, rulebooks } from "./rules-book.mjs";
 
 /** Thursday, December 17, 2026, 8:48 PM in Los Angeles: the pinned clock of every shot. */
 const week = Date.UTC(2026, 11, 18, 4, 48, 0) / 1000;
@@ -71,7 +71,7 @@ export async function run(browser, kinds) {
           ([
             group,
             key,
-            ,
+            topic,
             title,
             body,
             citation,
@@ -80,13 +80,15 @@ export async function run(browser, kinds) {
             overrides,
           ]) => ({
             key,
+            rule_set_id: rulebooks[group].id,
+            topic,
             title,
             body,
             source:
               group === "usah"
                 ? `USAH ${citation.split(", p.")[0]}`
                 : `KHL rules p.${page}`,
-            url: "https://krakenhockeyleague.com/",
+            url: pageLink(group, page),
             leagueDecides: decides,
             replaces: overrides ? `USAH ${overrides}` : null,
           }),

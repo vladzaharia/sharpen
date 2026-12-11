@@ -48,12 +48,12 @@ import {
   Modal,
   Notice,
   PageHeading,
-  Panel,
   SelectField,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
+import { RuleLibrary } from "./rule-library";
 
 type View = ReturnType<typeof rulesView> & { csrf: string };
 
@@ -234,49 +234,44 @@ function Rules({
             {RULES_NONE_FOUND}
           </Empty>
         ) : (
-          data.groups.map((group) => {
-            const rows = found.filter((e) => e.rule_set_id === group.id);
-            if (!rows.length) return null;
-            return (
-              <Panel key={group.id} title={group.title}>
-                <div className="record-list">
-                  {rows.map((rule) => (
-                    <div className="record" key={`${rule.group}:${rule.key}`}>
-                      <span className="record-label">
-                        <strong>{rule.title}</strong>
-                        <span>{rule.body}</span>
-                        <a
-                          className="muted"
-                          href={rule.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {rule.citation}
-                        </a>
-                      </span>
-                      {rule.league_decides === 1 && (
-                        <Badge>{GAME_LEAGUE_DECIDES}</Badge>
-                      )}
-                      {rule.edited && <Badge>{RULES_EDITED}</Badge>}
-                      {data.canEdit && rule.rule_set_id === data.league?.id && (
-                        <Button
-                          disabled={write.isPending}
-                          onClick={() =>
-                            // A published version never changes: Edit starts a new one and opens the rule there.
-                            draft?.id === rule.rule_set_id
-                              ? setEditing(rule)
-                              : startVersion(rule.key)
-                          }
-                        >
-                          {RULES_EDIT}
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </Panel>
-            );
-          })
+          <RuleLibrary
+            groups={data.groups}
+            entries={found}
+            expanded
+            renderRule={(rule) => (
+              <div className="record" key={`${rule.group}:${rule.key}`}>
+                <span className="record-label">
+                  <strong>{rule.title}</strong>
+                  <span>{rule.body}</span>
+                  <a
+                    className="muted"
+                    href={rule.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {rule.citation}
+                  </a>
+                </span>
+                {rule.league_decides === 1 && (
+                  <Badge>{GAME_LEAGUE_DECIDES}</Badge>
+                )}
+                {rule.edited && <Badge>{RULES_EDITED}</Badge>}
+                {data.canEdit && rule.rule_set_id === data.league?.id && (
+                  <Button
+                    disabled={write.isPending}
+                    onClick={() =>
+                      // A published version never changes: Edit starts a new one and opens the rule there.
+                      draft?.id === rule.rule_set_id
+                        ? setEditing(rule)
+                        : startVersion(rule.key)
+                    }
+                  >
+                    {RULES_EDIT}
+                  </Button>
+                )}
+              </div>
+            )}
+          />
         )}
       </div>
       {editing && (

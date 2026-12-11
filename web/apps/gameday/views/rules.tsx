@@ -16,6 +16,7 @@ import {
 import type { rulesView } from "../../../../src/team/rules/api";
 import { searchRules } from "../../../../src/team/rules/search";
 import { ApiError, get } from "../../../client";
+import { RuleLibrary } from "../../../team/rule-library";
 import { Segmented } from "../../../team/segmented";
 import { Badge, Button, Empty, Pending } from "../../../ui";
 import { todayKey } from "../game-actions";
@@ -129,30 +130,31 @@ export default function Rules({ team, guild }: ViewProps) {
           {RULES_NONE_FOUND}
         </Empty>
       ) : (
-        <section className="player-panel gd-panel">
-          <ul className="gd-rule-rows">
-            {found.map((rule) => (
-              <li className="gd-rule" key={`${rule.group}:${rule.key}`}>
-                <div className="gd-rule-head">
-                  <strong>{rule.title}</strong>
-                  {rule.league_decides === 1 && (
-                    <Badge>{GAME_LEAGUE_DECIDES}</Badge>
-                  )}
-                  {rule.edited && <Badge>{RULES_EDITED}</Badge>}
-                </div>
-                <p>{rule.body}</p>
-                <a
-                  className="gd-rule-cite"
-                  href={rule.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {rule.citation}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <RuleLibrary
+          groups={read.data.groups}
+          entries={found}
+          expanded
+          renderRule={(rule) => (
+            <article className="gd-rule">
+              <div className="gd-rule-head">
+                <strong>{rule.title}</strong>
+                {rule.league_decides === 1 && (
+                  <Badge>{GAME_LEAGUE_DECIDES}</Badge>
+                )}
+                {rule.edited && <Badge>{RULES_EDITED}</Badge>}
+              </div>
+              <p>{rule.body}</p>
+              <a
+                className="gd-rule-cite"
+                href={rule.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {rule.citation}
+              </a>
+            </article>
+          )}
+        />
       )}
     </div>
   );
