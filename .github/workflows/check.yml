@@ -140,16 +140,22 @@ jobs:
       fail-fast: false
       matrix:
         # Each group gets its own preview. "rest" runs every script in the test:browser package script not named here.
+        # The Game Day scenario files are split by size across its shards (scripts/gameday-browser-check.mjs), so a new file needs no edit here.
         include:
           - group: profile
             scripts: profile-browser-check
-          - group: gameday
+          - group: gameday-1
             scripts: gameday-browser-check modules-browser-check apps-browser-check
+            shard: 1/2
+          - group: gameday-2
+            scripts: gameday-browser-check
+            shard: 2/2
           - group: rest
             scripts: ""
     env:
       NAMED: profile-browser-check gameday-browser-check modules-browser-check apps-browser-check
       SCRIPTS: ${{ matrix.scripts }}
+      GAMEDAY_SHARD: ${{ matrix.shard }}
       SHARPEN_PREVIEW_URL: http://127.0.0.1:8794
       SHARPEN_SCREENSHOTS: ${{ github.workspace }}/browser-output/screenshots
     steps:
