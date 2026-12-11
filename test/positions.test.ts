@@ -70,7 +70,8 @@ async function teamsOn() {
       w.mutate(admin, guildId, {
         requestId: crypto.randomUUID(),
         action: "module-state",
-        state: "setup",
+        module: "team",
+        on: true,
       }),
     ),
   ).toBe("");
@@ -79,7 +80,8 @@ async function teamsOn() {
       w.mutate(admin, guildId, {
         requestId: crypto.randomUUID(),
         action: "module-state",
-        state: "on",
+        module: "team",
+        on: true,
       }),
     ),
   ).toBe("");
