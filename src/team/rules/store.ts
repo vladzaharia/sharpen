@@ -78,14 +78,17 @@ const published = (
     .toArray()[0] ?? null;
 
 /**
- * Inserts each shipped set whose id is absent: published when its authority
- * has no published set, else a draft. A set already there, edited or not, is
- * never touched.
+ * Adds missing catalogue revisions and advances only stock publications.
+ * Custom publications and explicit season pins retain their revisions.
  */
-export function seedRules(storage: DurableObjectStorage, now = Date.now()) {
+export function seedRules(
+  storage: DurableObjectStorage,
+  now = Date.now(),
+  seeds: readonly SeedSet[] = SEED_SETS,
+) {
   const sql = storage.sql;
   if (!rulesReady(sql)) return;
-  for (const seed of SEED_SETS) {
+  for (const seed of seeds) {
     if (
       sql.exec("SELECT 1 FROM rule_sets WHERE id = ?", seed.id).toArray().length
     )

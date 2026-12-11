@@ -3,7 +3,7 @@ import type { RuleView } from "./store";
 /** A word a reader may type and the words it also stands for. */
 const SYNONYMS: Record<string, string[][]> = {
   pim: [["penalty", "minutes"]],
-  ejection: [["ejected"]],
+  ejection: [["eject"]],
   sub: [["spare"], ["substitute"]],
   gm: [["game", "misconduct"]],
 };
@@ -20,7 +20,7 @@ export const words = (text: string) =>
 export const typedWords = (query: string) =>
   words(query.trim().slice(0, 100)).slice(0, 10);
 
-/** Entries whose title, text, citation or topic have a word starting with every typed word (or a synonym). In memory: the sets hold about 80 entries. */
+/** Entries whose title, text, citation or topic have a word starting with every typed word (or a synonym). */
 export function searchRules(entries: RuleView[], query: string): RuleView[] {
   const typed = typedWords(query);
   if (!typed.length) return entries;

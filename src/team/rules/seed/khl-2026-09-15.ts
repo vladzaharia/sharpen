@@ -1,7 +1,7 @@
 import { KHL_LEAGUE_REF } from "../../league/sources/khl/refs";
-import data from "../books/khl/2026-09-15-r1.json";
+import data from "../books/khl/2026-09-15-r2.json";
 import type { Revision } from "../books/types";
-import parent from "../books/usah/2025-29-r1.json";
+import parent from "../books/usah/2025-29-r2.json";
 import { leagueValues, seedRevision } from "./revision";
 import type { SeedSet } from "./types";
 

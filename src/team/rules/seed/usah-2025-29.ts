@@ -1,5 +1,5 @@
 import type { Revision } from "../books/types";
-import data from "../books/usah/2025-29-r1.json";
+import data from "../books/usah/2025-29-r2.json";
 import { seedRevision } from "./revision";
 import type { SeedSet } from "./types";
 

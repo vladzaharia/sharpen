@@ -1,28 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { BOOKS } from "../src/team/rules/books/books";
-import khl from "../src/team/rules/books/khl/2026-09-15-r1.json";
-import usah from "../src/team/rules/books/usah/2025-29-r1.json";
+import khlV1 from "../src/team/rules/books/khl/2026-09-15-r1.json";
+import khl from "../src/team/rules/books/khl/2026-09-15-r2.json";
+import usahV1 from "../src/team/rules/books/usah/2025-29-r1.json";
+import usah from "../src/team/rules/books/usah/2025-29-r2.json";
 import { validateBooks } from "../src/team/rules/books/validate";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { VALUE_KEYS } from "../src/team/rules/values";
 
 const files = [
-  { path: "khl/2026-09-15-r1.json", data: khl },
-  { path: "usah/2025-29-r1.json", data: usah },
+  { path: "khl/2026-09-15-r1.json", data: khlV1 },
+  { path: "usah/2025-29-r1.json", data: usahV1 },
+  { path: "khl/2026-09-15-r2.json", data: khl },
+  { path: "usah/2025-29-r2.json", data: usah },
 ];
-// The registry's `ruleFormat` and `links` are entered by each book's drafting
-// package; these stand in for them so the files can be validated now.
-const books = BOOKS.map((book) => ({
-  ...book,
-  ruleFormat: ".{1,40}",
-  links: { page: "https://example.test" },
-}));
 const claims = (data: unknown) =>
   (data as { claims: Record<string, Record<string, unknown>> }).claims;
 
 describe("rulebook revision files", () => {
   it("pass the validator, floors across both books included", () => {
-    expect(validateBooks(books, files)).toEqual([]);
+    expect(validateBooks(BOOKS, files)).toEqual([]);
   });
 
   it("claim all 25 keys in each file", () => {
@@ -59,8 +56,10 @@ describe("rulebook revision files", () => {
     );
   });
 
-  it("are unchecked", () => {
-    for (const data of [khl, usah])
-      expect(JSON.stringify(data)).not.toMatch(/verif|signature|checked by/i);
+  it("ships the validated player reference for each book", () => {
+    for (const data of [khl, usah]) {
+      expect(data.entries.length).toBeGreaterThan(0);
+      expect(data.notes.join(" ")).not.toContain("Unchecked");
+    }
   });
 });

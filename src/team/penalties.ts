@@ -513,7 +513,7 @@ export function ruleValuesOf(sql: Sql, season: string | null): RuleValues {
   const window = value<{ months: number; rolling: boolean | null }>(
     "window_months",
   );
-  const match = value<{ games: number; openEnded: boolean }>("match_minimum");
+  const match = value<NonNullable<RuleValues["match"]>>("match_minimum");
   return {
     limit: limit ? { limit: limit.limit, ...limit.counts } : null,
     ladder: value("three_penalty_ladder"),

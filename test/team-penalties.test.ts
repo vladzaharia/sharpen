@@ -20,6 +20,7 @@ import {
   expireWarnings,
   type PenaltyGame,
 } from "../src/team/penalties";
+import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
@@ -80,6 +81,12 @@ async function inServer<T>(body: (ctx: Ctx) => Promise<T> | T): Promise<T> {
     runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
     seedRules(state.storage);
     const sql = state.storage.sql;
+    // This fixture league measures repeats on a rolling year.
+    sql.exec(
+      "UPDATE rule_values SET value=?, set_by='league' WHERE rule_set_id=? AND key='window_months'",
+      JSON.stringify({ months: 12, rolling: true }),
+      KHL_2026_09_15.id,
+    );
     const team = new Profiles(sql).saveTeam({ name: "Ice Owls" });
     sql.exec(
       "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', 0, 'auto')",

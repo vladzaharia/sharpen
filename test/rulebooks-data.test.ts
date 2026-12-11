@@ -273,7 +273,7 @@ describe("revision files", () => {
   });
 
   it("refuses a schema version without a reader", () => {
-    for (const version of [0, 2, "1", null])
+    for (const version of [0, 3, "1", null])
       one(
         edit("nat/e1-r1.json", (d) => {
           d.schemaVersion = version;
@@ -383,7 +383,7 @@ describe("revision files", () => {
         }),
       ),
     ).toEqual([
-      expect.stringMatching(/entries\[0\]\.title: needs text of 1 to 80/),
+      expect.stringMatching(/entries\[0\]\.title: needs text of 1 to 60/),
       expect.stringMatching(/entries\[0\]\.summary: has a quotation mark/),
       expect.stringMatching(/notes\[0\]: needs text of 1 to 300/),
       expect.stringMatching(/notes\[1\]: has a quotation mark/),
@@ -565,22 +565,30 @@ describe("floors", () => {
 });
 
 describe("values by schema version", () => {
-  it("reads every key in the current version, and no other version", () => {
-    expect(SCHEMA_VERSION).toBe(1);
+  it("reads the supported versions and refuses unknown versions", () => {
+    expect(SCHEMA_VERSION).toBe(2);
     expect([...(keysOf(SCHEMA_VERSION) ?? [])].sort()).toEqual(
       [...VALUE_KEYS].sort(),
     );
-    expect(keysOf(2)).toBeNull();
+    expect(keysOf(3)).toBeNull();
     expect(keysOf("1")).toBeNull();
     expect(checkValue("major_minimum", { games: 2 }, 1)).toBeNull();
-    expect(checkValue("major_minimum", { games: 2 }, 2)).toBe(
-      "schema version 2 has no reader",
+    expect(checkValue("major_minimum", { games: 2 }, 3)).toBe(
+      "schema version 3 has no reader",
     );
     expect(checkValue("nope", 1, 1)).toBe("no key nope");
     expect(checkValue("toString", 1, 1)).toBe("no key toString");
     expect(checkValue("count_match", "yes", 1)).toBe("true or false");
   });
 
+  it("preserves the original shapes and reads qualified claims in the second version", () => {
+    const match = { games: 1, openEnded: true, ifSuspended: true };
+    const window = { months: 12, rolling: null };
+    expect(checkValue("match_minimum", match, 1)).toBe("no ifSuspended");
+    expect(checkValue("window_months", window, 1)).toBe("true or false");
+    expect(checkValue("match_minimum", match, 2)).toBeNull();
+    expect(checkValue("window_months", window, 2)).toBeNull();
+  });
   it("allows a floor only on single-number shapes", () => {
     for (const [key, field] of Object.entries(FLOOR_FIELDS))
       expect(checkValue(key, { [field]: 1 }, 1)).toBeNull();
@@ -844,7 +852,7 @@ const ONLY: Record<ValidatorRule, () => Case> = {
     change("nat/e1-r2.json", (d) => {
       d.revision = 3;
     }),
-  "schema-version": () => nat({ schemaVersion: 2 }),
+  "schema-version": () => nat({ schemaVersion: 3 }),
   edition: () => nat({ edition: "e 1" }),
   "review-after-start": () =>
     change("nat/e1-r2.json", (d) => {

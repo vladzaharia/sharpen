@@ -9,10 +9,11 @@ function whole(v: unknown, min: number, max = 1000): number {
     throw new Error(`a whole number from ${min} to ${max}`);
   return v;
 }
-function object(v: unknown, keys: string[]): Json {
+function object(v: unknown, keys: string[], optional: string[] = []): Json {
   if (!isObject(v)) throw new Error("an object");
   for (const key of Object.keys(v))
-    if (!keys.includes(key)) throw new Error(`no ${key}`);
+    if (!keys.includes(key) && !optional.includes(key))
+      throw new Error(`no ${key}`);
   for (const key of keys) if (!Object.hasOwn(v, key)) throw new Error(`${key}`);
   return v;
 }
@@ -83,15 +84,21 @@ const KEYS = {
   second_major_minimum: games,
   third_major_minimum: games,
   game_misconduct_games: games,
-  match_minimum: (v) => {
-    const o = object(v, ["games", "openEnded"]);
+  match_minimum: (v, version = 2) => {
+    const o = object(
+      v,
+      ["games", "openEnded"],
+      version >= 2 ? ["ifSuspended"] : [],
+    );
+    if ("ifSuspended" in o && o.ifSuspended !== true)
+      throw new Error("ifSuspended to be true");
     whole(o.games, 1);
     flag(o.openEnded);
   },
-  window_months: (v) => {
+  window_months: (v, version = 2) => {
     const o = object(v, ["months", "rolling"]);
     whole(o.months, 1, 120);
-    if (o.rolling !== null) flag(o.rolling);
+    if (version === 1 || o.rolling !== null) flag(o.rolling);
   },
   appeal_minimum_games: games,
   appeal_days: (v) => {
@@ -133,7 +140,7 @@ const KEYS = {
   reentry_window: (v) => {
     whole(object(v, ["months"]).months, 1, 120);
   },
-} satisfies Record<string, (v: unknown) => void>;
+} satisfies Record<string, (v: unknown, version?: number) => void>;
 function rosterRange(v: unknown) {
   const o = object(v, ["min", "max"]);
   if (whole(o.min, 0, 100) > whole(o.max, 0, 100))
@@ -148,45 +155,46 @@ export const VALUE_KEYS = Object.keys(KEYS) as RuleKey[];
 const isRuleKey = (key: string): key is RuleKey => Object.hasOwn(KEYS, key);
 
 /**
- * The keys each schema version reads (rulebook design 2.8). A key's shape never
- * changes in place: a new shape is a new key, added in a new version that lists
- * every earlier key too. Revision files and overrides carry their version.
+ * Revision files and overrides carry their schema version. Every reader retains
+ * the earlier keys and validates historical values against their original shape.
  * Each list is frozen once a file uses it: adding a key to `KEYS` means a new
  * version, never an edit here, so existing files keep their hashes. A version
  * that adds keys also needs the validator to refuse a child that inherits a
  * key its parent's version does not read.
  */
+const V1_KEYS = Object.freeze([
+  "penalty_length",
+  "three_penalty_limit",
+  "three_penalty_ladder",
+  "major_minimum",
+  "second_major_minimum",
+  "third_major_minimum",
+  "game_misconduct_games",
+  "match_minimum",
+  "window_months",
+  "appeal_minimum_games",
+  "appeal_days",
+  "roster_skaters",
+  "roster_goalies",
+  "start_minimum",
+  "forfeit_below",
+  "playoff_minimum_games",
+  "division_gap",
+  "forfeit_playoff_risk",
+  "ineligible_ladder",
+  "reentry_total_games",
+  "served_on_forfeit",
+  "served_across_teams",
+  "count_game_misconduct_with_major",
+  "count_match",
+  "reentry_window",
+] as const);
 export const SCHEMA_VERSIONS: Readonly<Record<number, readonly RuleKey[]>> = {
-  1: Object.freeze([
-    "penalty_length",
-    "three_penalty_limit",
-    "three_penalty_ladder",
-    "major_minimum",
-    "second_major_minimum",
-    "third_major_minimum",
-    "game_misconduct_games",
-    "match_minimum",
-    "window_months",
-    "appeal_minimum_games",
-    "appeal_days",
-    "roster_skaters",
-    "roster_goalies",
-    "start_minimum",
-    "forfeit_below",
-    "playoff_minimum_games",
-    "division_gap",
-    "forfeit_playoff_risk",
-    "ineligible_ladder",
-    "reentry_total_games",
-    "served_on_forfeit",
-    "served_across_teams",
-    "count_game_misconduct_with_major",
-    "count_match",
-    "reentry_window",
-  ] as const),
+  1: V1_KEYS,
+  2: V1_KEYS,
 };
 /** The version new revision files and overrides are written in. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** The keys a schema version reads, or null when no reader knows that version. */
 export const keysOf = (version: unknown): readonly RuleKey[] | null =>
@@ -204,7 +212,7 @@ export function checkValue(
   if (!keys) return `schema version ${version} has no reader`;
   if (!isRuleKey(key) || !keys.includes(key)) return `no key ${key}`;
   try {
-    KEYS[key](value);
+    KEYS[key](value, version);
     return null;
   } catch (error) {
     return (error as Error).message;
@@ -235,7 +243,7 @@ export function validateValue(key: string, value: unknown): string | null {
   if (!check) throw new InputError("Choose a rule value.", "key");
   if (value === null || value === undefined) return null;
   try {
-    check(value);
+    check(value, SCHEMA_VERSION);
   } catch (error) {
     throw new InputError(
       `That value needs ${(error as Error).message}.`,
