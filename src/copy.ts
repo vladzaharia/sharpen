@@ -350,7 +350,7 @@ export const playerRemoved = (name: string) => `${name} removed`;
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
 export const REMOVE_PLAYER_NOTE =
-  "Their answers, lineup spots and duties in coming games go. Past games keep them.";
+  "Their answers, lineup spots and duties in coming games and events go. Past games keep them.";
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 

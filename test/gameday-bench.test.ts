@@ -13,7 +13,10 @@ import { PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { saveDutiesOn } from "../src/team/duties";
 import { removeTeamGames } from "../src/team/games";
-import { REMOVE_ACCOUNT_REFUSAL } from "../src/team/manual-player";
+import {
+  REMOVE_ACCOUNT_REFUSAL,
+  REMOVE_LEAGUE_REFUSAL,
+} from "../src/team/manual-player";
 import { linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
@@ -2291,6 +2294,24 @@ describe("Remove from team", () => {
       "not-captain",
     );
     saved(asOutcome(await people(manager, { personId })));
+  });
+
+  it("refuses a league player with no account, and keeps them on the team", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO people (id, name, number, origin) VALUES ('lg', 'Lee', '', 'league')",
+      );
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'lg', 'x', 0)",
+      );
+    });
+    expect(asOutcome(await people(captain, { personId: "lg" }))).toMatchObject({
+      error: REMOVE_LEAGUE_REFUSAL,
+    });
+    expect(
+      await count("SELECT COUNT(*) n FROM team_players WHERE person_id = 'lg'"),
+    ).toBe(1);
   });
 
   it("answers a player with an account with the account refusal", async () => {

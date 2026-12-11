@@ -322,4 +322,93 @@ describe("Game Day lineup on the device", () => {
       decidedIn: "regulation",
     });
   });
+
+  it("three results queued in a row each go out on the score the one before saved", () => {
+    const entry = (opId: string, goalsFor: string) =>
+      ({
+        opId,
+        at: 1,
+        payload: {
+          action: "result-enter",
+          gameId: "g1",
+          goalsFor,
+          goalsAgainst: "2",
+          decidedIn: "REG",
+          expected: null,
+        },
+      }) as never;
+    const answer = (goalsFor: number) =>
+      ({
+        saved: true,
+        changed: true,
+        current: { goalsFor, goalsAgainst: 2, decidedIn: "REG" },
+      }) as never;
+    const [one, two, three] = [
+      entry("r1", "3"),
+      entry("r2", "4"),
+      entry("r3", "5"),
+    ];
+    const afterOne = followers(one, answer(3), [two, three]);
+    expect(
+      afterOne.map(
+        (o) =>
+          (o.payload as { expected: { goalsFor: number } }).expected.goalsFor,
+      ),
+    ).toEqual([3, 3]);
+    const afterTwo = followers(afterOne[0] as never, answer(4), [
+      afterOne[1] as never,
+    ]);
+    expect(afterTwo).toHaveLength(1);
+    const last = afterTwo[0]?.payload as {
+      goalsFor: string;
+      expected: { goalsFor: number };
+    };
+    expect(last.goalsFor).toBe("5");
+    expect(last.expected.goalsFor).toBe(4);
+  });
+
+  it("a queued result that conflicts after another Captain saved a score says so and keeps their score", async () => {
+    let cached = { ...game, teamId: "t1", result: null } as Game;
+    const notices: string[] = [];
+    const review: unknown[] = [];
+    const wiring = gamedayWiring({
+      game: () => cached,
+      setGame: (_id, update) => {
+        cached = update(cached);
+      },
+      queue: () => undefined,
+      conflicted: new Set<string>(),
+      saveConflict: async (record) => {
+        review.push(record);
+      },
+      notice: (text: string) => notices.push(text),
+      now: () => 1,
+      counts: { saved: 0, conflicted: 0 },
+    } as never);
+    await wiring.onResult(
+      {
+        opId: "r1",
+        at: 1,
+        payload: {
+          action: "result-enter",
+          gameId: "g1",
+          goalsFor: "1",
+          goalsAgainst: "0",
+          decidedIn: "REG",
+          expected: null,
+        },
+      } as never,
+      {
+        conflict: {
+          by: "Sam",
+          at: 2,
+          current: { goalsFor: 6, goalsAgainst: 1, decidedIn: "REG" },
+        },
+      } as never,
+    );
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain("Sam");
+    expect(review).toHaveLength(0);
+    expect(cached.result).toMatchObject({ goalsFor: 6, goalsAgainst: 1 });
+  });
 });

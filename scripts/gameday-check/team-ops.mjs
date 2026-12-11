@@ -70,7 +70,7 @@ export async function run(h, size) {
     await confirm.waitFor();
     await confirm
       .getByText(
-        "Their answers, lineup spots and duties in coming games go. Past games keep them.",
+        "Their answers, lineup spots and duties in coming games and events go. Past games keep them.",
       )
       .waitFor();
     await shot(t, "remove-confirm");
