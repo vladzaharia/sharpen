@@ -40,7 +40,7 @@ export function homepage(source, edition) {
     .replace(
       /<!-- motion:(\w+):(art|copy) -->([\s\S]*?)<!-- \/motion -->/g,
       (_, key, part, original) => {
-        if (!remake) return original;
+        if (!remake && (key === "bench" || part === "copy")) return original;
         const scene = scenes.find((item) => item.key === key);
         if (!scene) throw new Error(`Unknown homepage scene: ${key}`);
         return part === "art"
@@ -49,12 +49,15 @@ export function homepage(source, edition) {
       },
     )
     .replace(
-      /\/\* motion:styles \*\/([\s\S]*?)\/\* \/motion \*\//,
-      (_, original) => (remake ? rinkStyles : original),
+      /\/\* motion:bench-styles \*\/([\s\S]*?)\/\* \/motion \*\//,
+      (_, original) => (remake ? "" : original),
     )
-    .replace("<!-- motion:playback -->", () =>
-      remake ? `<script>${playback}</script>` : "",
-    );
+    .replace(
+      /\/\* motion:styles \*\/[\s\S]*?\/\* \/motion \*\//,
+      () => rinkStyles,
+    )
+    .replace("<body>", remake ? '<body class="rinkside-edition">' : "<body>")
+    .replace("<!-- motion:playback -->", () => `<script>${playback}</script>`);
 }
 
 function page(title, bodyClass, content) {

@@ -528,7 +528,7 @@ describe("pairing with entered suspensions", () => {
       stop();
     }));
 
-  it("holds a different length and lets the entry stand; Keep mine is never raised again", () =>
+  it("holds a different length and lets the entry stand; Keep ours is never raised again", () =>
     inServer(({ sql, blue }) => {
       const entry = enter(sql, blue, "p1", "2026-12-01", 3);
       apply(sql, page([record()]));

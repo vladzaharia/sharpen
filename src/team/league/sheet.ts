@@ -1,3 +1,4 @@
+import { sheetDiffersTitle } from "../../copy";
 import type { Core } from "../../core/module";
 import { moduleOn, modulesOf } from "../../core/module-registry";
 import { escapeMarkdown } from "../../discord-layout";
@@ -515,7 +516,7 @@ export function sheetAlertText(
           .join("")}…`
       : name;
   return {
-    title: `Attendance differs · ${escapeMarkdown(short)}`,
+    title: sheetDiffersTitle(escapeMarkdown(short)),
     lines: [
       `${textEmoji(MARK_EMOJI[status])} ${MARK_WORDS[status]} · ${
         disagreement === "sheet-played"
@@ -914,7 +915,7 @@ export function takeDressed(
 }
 
 /**
- * Use Sheet or Keep Mine on a sheet-differs alert: Use Sheet marks a player the sheet says dressed as here and leaves
+ * Use sheet or Keep ours on a sheet-differs alert: Use sheet marks a player the sheet says dressed as here and leaves
  * a player it does not list as marked; either choice records who resolved it and when. False when there is nothing to decide.
  */
 export function chooseSheet(

@@ -8,6 +8,7 @@ import {
   DISC_LIKELY,
   discLikelyGames,
   INELIGIBLE_IN_LINEUP,
+  isOnIt,
   issueTag,
   LEAGUE_DECIDED,
   leagueChangeNote,
@@ -93,6 +94,7 @@ export function needsOf(game: Snapshot): Need[] {
             ? null
             : `${issue.game ?? 1} of ${issue.of}`
           : issueTag(issue)?.text,
+        issue.claimedBy ? isOnIt(issue.claimedBy) : null,
       ]
         .filter(Boolean)
         .join(" · "),
@@ -105,7 +107,12 @@ export function needsOf(game: Snapshot): Need[] {
     needs.push({
       key: "below-start",
       title: BELOW_MINIMUM,
-      note: belowMinimumNote(short.count, short.minimum, short.source),
+      note: [
+        belowMinimumNote(short.count, short.minimum, short.source),
+        short.claimedBy ? isOnIt(short.claimedBy) : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       error: false,
       answers: [],
       go: { label: OPEN_LINEUP, tab: "lineup" },

@@ -2,9 +2,11 @@
 
 Discord bookings for a Sparx 3, with a mobile scanner, operator dashboard, and Discord Activity on Cloudflare Workers.
 
-Dashboard: [sharpen.here](https://sharpen.here). [Emoji gallery](https://sharpen.here/emojis), [Terms](https://sharpen.here/terms), and [Privacy](https://sharpen.here/privacy) are public.
+Guides: [sharpen.here/docs](https://sharpen.here/docs). Dashboard: [admin.sharpen.here](https://admin.sharpen.here). [Emoji gallery](https://sharpen.here/emojis), [Terms](https://sharpen.here/terms), and [Privacy](https://sharpen.here/privacy) are public.
 
 The emoji gallery includes service icons, ring photos, hollow sizes, jersey numbers, and team logos as they are added. Search or filter the collection, download PNGs (GIFs for animated emojis), or copy a registered emoji for Discord. New application emojis appear automatically; local assets are discovered during builds.
+
+Discord commands: `/profile`, `/sharpen`, `/team` and `/rules`. Settings and administration are on the dashboard.
 
 ## Booking a sharpening
 
@@ -14,7 +16,7 @@ The emoji gallery includes service icons, ring photos, hollow sizes, jersey numb
 /sharpen date:2027-01-08 time:18:00 description:Friday game slots:5
 ```
 
-Server managers choose a time zone in **Settings → Bookings** or the **Booking** form in `/sharpen-settings`. Servers start in **America/Los_Angeles**. Discord displays appointments in each viewer’s local time. Each reservation receives the earliest available slot, using the configured slot duration. Cancelling frees that exact slot; other appointments stay put.
+Server managers choose a time zone in **Settings → Bookings** on the dashboard. Servers start in **America/Los_Angeles**. Discord displays appointments in each viewer’s local time. Each reservation receives the earliest available slot, using the configured slot duration. Cancelling frees that exact slot; other appointments stay put.
 
 The session post contains **Reserve Slot**, **Cancel Reservation**, and **Manage Session** buttons. Reserve Slot opens a native Discord modal with the hollows enabled for booking. Submitting the modal reserves one slot. Only the person who booked can cancel their reservation. The creator, server managers, and configured operators can cancel a session; only managers and operators can mark a sharpening complete.
 
@@ -22,7 +24,7 @@ Booking deadlines, cancellation deadlines, and slot duration are configurable. C
 
 ## Profiles and teams
 
-`/sharpen-profile` (alias `/profile`) opens your private profile card. **Register** and **Edit Profile** save your name, team, jersey number, and preferred hollow. Registration is required before the first reservation or hollow request. `/profile` shows the member's reservations, past hollows, and completed sharpenings. Profiles are created automatically for non-bot server members; membership sync runs every six hours. **Open Profile** opens the private profile editor and history in a Discord Activity. The Activity starts on your own profile for every role; operators can navigate to Dashboard. Web profile sign-in starts automatically and reuses existing Discord authorization. My Profile shows a single **Hollow** with its ring image. **Change hollow** saves the player’s preference and shows a ten-pass warning when the next sharpening changes the cut. The operator dashboard stays restricted to server managers and the configured operator role.
+`/profile` opens your private profile card. **Register** and **Edit Profile** save your name, team, jersey number, and preferred hollow. Registration is required before the first reservation or hollow request. `/profile` shows the member's reservations, past hollows, and completed sharpenings. Profiles are created automatically for non-bot server members; membership sync runs every six hours. **Open Profile** opens the private profile editor and history in a Discord Activity. The Activity starts on your own profile for every role; operators can navigate to Dashboard. Web profile sign-in starts automatically and reuses existing Discord authorization. My Profile shows a single **Hollow** with its ring image. **Change hollow** saves the player’s preference and shows a ten-pass warning when the next sharpening changes the cut. The operator dashboard stays restricted to server managers and the configured operator role.
 
 Operators configure Teams independently through **Teams** in their profile controls or the portal. Each team can map to a Discord role and have a logo emoji. The matching role suggests the team during registration; members can confirm it or enter a different team. Confirmed names and teams stay separate from Discord display names and roles. Operators can upload or replace a logo in the team editor. Each uploaded image has its own Discord emoji, so it can appear on player profiles, in Discord, and on printed team labels. Jersey numbers use the ten `number_0`–`number_9` emojis.
 
@@ -44,7 +46,7 @@ Bulk printing defaults to a **1¼″ square** QR label. After linking a register
 
 **Repeat** supports daily, weekly, monthly, and yearly sessions with a custom interval. Weekly schedules can use several weekdays. Monthly schedules can use a calendar date or a weekday’s position in the month. End the series after a count, on a date, or leave it open. Each server chooses its IANA time zone in **Settings → Bookings**. New sessions and repeat rules use that zone. Existing sessions retain their instants and existing series keep their original zone. The default is America/Los_Angeles. Dates that do not exist in a month and recurring times with no unique local instant are skipped. Cancelling a repeating session offers **This session** and **This and all following sessions**.
 
-The dashboard supports single sessions, recurring series, and importing a game schedule. Each server can choose its announcement channel in **Settings → Announcements**. `/sharpen` and `/sharpen-setup` use that channel, with an optional `channel` override. `/sharpen channel:#ice-time` opens the private session form with a destination selected. The web scheduler also includes a channel picker. Pending posts and retries survive restarts.
+The dashboard supports single sessions, recurring series, and importing a game schedule. Each server can choose its announcement channel in **Settings → Announcements**. `/sharpen` uses that channel, with an optional `channel` override. `/sharpen channel:#ice-time` opens the private session form with a destination selected. The web scheduler also includes a channel picker. Pending posts and retries survive restarts.
 
 The slash command can also schedule an announcement:
 
@@ -63,7 +65,7 @@ The catalogue supports Sparx’s [radius-ring variants](https://sparxhockey.com/
 
 FLAT is a preparation ring and is excluded from finishing-hollow bookings. Ring thumbnails come from Sparx’s product images and include the original FIRE branding. This service is independent of Sparx Hockey.
 
-`/sharpen-setup` posts and pins a permanent service panel with each available hollow on its own line with ring-type and size emojis, **Request a Hollow**, **Browse Hollows**, and **My Requests**. The bot needs Pin Messages permission. **Request a Hollow** opens the private request form anytime. Each member has one request per hollow; resubmitting updates their note. Members can browse and withdraw their own requests. Operators review requests by hollow with pagination. Requests do not reserve appointments or change inventory.
+The pinned service panel lists each available hollow on its own line with ring-type and size emojis, **Request a Hollow**, **Browse Hollows**, and **My Requests**. The bot needs Pin Messages permission. **Request a Hollow** opens the private request form anytime. Each member has one request per hollow; resubmitting updates their note. Members can browse and withdraw their own requests. Operators review requests by hollow with pagination. Requests do not reserve appointments or change inventory.
 
 The pinned panel shows available hollows. **Browse Hollows** opens a private illustrated catalogue: common hollows first, then other radius and FIRE choices. Each hollow has a miniature ring image, availability, and a position on Sparx’s bite/glide chart. FIRE entries show Sparx’s equivalent radius feel for bite and glide. Operators use **Available Hollows**, **Hollow Requests**, and **Log Sharpening** in the native ring controls and settings. Availability and recorded usage are also accessible in the dashboard.
 
@@ -81,11 +83,11 @@ Sharpen can be installed in multiple servers. The dashboard’s server selector 
 
 Each server can use its own equipment or share another server’s ring inventory and remaining life. Managers must manage both servers to connect them, on the dashboard. Shared usage and replacements update every connected server. Leaving a shared pool for **Own equipment** requires confirmation and permanently disables sharing for that server. The shared pool retains its history and counts. The departing server recovers its private inventory when available, or starts with an empty one.
 
-Server managers can allow all members to create sessions or restrict creation to an organizer role using `/sharpen-settings` or the dashboard. An independent operator role controls equipment, scheduling, and dashboard access. Only server managers may change permission settings.
+Server managers can allow all members to create sessions or restrict creation to an organizer role on the dashboard. An independent operator role controls equipment, scheduling, and dashboard access. Only server managers may change permission settings.
 
 **Who can reserve** can restrict bookings to a role permanently. Priority access is a separate setting. Members can still cancel their existing reservations after losing the booking role.
 
-Discord and the web dashboard control the same saved data. `/sharpen-settings` opens a private settings card with native forms for access roles, booking rules, announcements (including a channel picker), and ring defaults. **Manage Rings** opens illustrated controls for usage, remaining life, replacement, and availability. **Log Sharpening** opens a private usage form. **Statistics** gives operators private cards with overview, hollow, and member views. The pinned panel’s **View Sessions** button lists upcoming sessions in that channel.
+Discord and the web dashboard control the same saved data. The dashboard holds the settings for access roles, booking rules, announcements (including a channel picker), and ring defaults. **Manage Rings** opens illustrated controls for usage, remaining life, replacement, and availability. **Log Sharpening** opens a private usage form. **Statistics** gives operators private cards with overview, hollow, and member views. The pinned panel’s **View Sessions** button lists upcoming sessions in that channel.
 
 Set `priority_role` and `public_at` together on a session to offer early access to a team. Other members can reserve after `public_at`; confirmed reservations are never displaced. A default priority role can be configured. Priority is checked again when the booking modal is submitted.
 
@@ -106,8 +108,6 @@ Errors and empty states use the same card layouts with recovery actions. Upcomin
 Node 24 (`.nvmrc`) is required. The package scripts cover environment preparation, command registration, local development, lint, types, runtime tests, browser checks, build, and deployment. Deployment uploads `.env` values as Worker secrets without printing them. `.env` is ignored by Git.
 
 Required connection values are `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, and `DISCORD_BOT_TOKEN`. Environment preparation generates `SESSION_SECRET` locally. The Discord application needs the deployed `/interactions` URL and `/auth/callback` redirect URL.
-
-Operational setup and deployment instructions for the owner live in the `sharpen` project runbooks in `~/kb`.
 
 ## Adding a league source
 

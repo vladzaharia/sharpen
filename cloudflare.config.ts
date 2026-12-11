@@ -53,7 +53,6 @@ export default defineConfig({
       LEAGUE_LINK_KEY: bindings.secret(),
       // Server ids a platform operator has allowed to use calendar links, comma separated. Empty or unset means none.
       LEAGUE_URL_SERVERS: bindings.secret(),
-      TIMEZONE: bindings.text<string>("America/Los_Angeles"),
       // The deployed commit, reported by /health. scripts/deploy.mjs sets SHARPEN_COMMIT; "dev" everywhere else.
       COMMIT: bindings.text<string>(process.env.SHARPEN_COMMIT || "dev"),
       LEAGUE_FETCH: bindings.text<string>("full"),

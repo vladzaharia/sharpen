@@ -7,6 +7,8 @@ type Sql = Pick<SqlStorage, "exec">;
 type GameRow = Record<string, SqlStorageValue>;
 
 export type ForfeitConsequence = {
+  /** What playing an ineligible player costs the first time, by the rulebook's first step. */
+  effect: string | null;
   /** The least games a Captain or Alternate is out for a forfeit. */
   games: number | null;
   /** The step the team's next forfeit this season reaches, once it has forfeited before. */
@@ -52,6 +54,7 @@ export function forfeitConsequence(
     : undefined;
   const effect = next?.effect;
   return {
+    effect: first.effect ?? null,
     games: first.captainGamesMin,
     repeat:
       next && effect && next.occurrence > 1

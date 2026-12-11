@@ -75,16 +75,41 @@ const FOLDED: [string, (status: string | undefined) => boolean][] = [
   ["Out", (status) => status === "out" || status === "scratch"],
 ];
 
-/** Alerts this device dismissed, per game; the alert stays open for everyone else. */
-const dismissedKey = (gameId: string) => `sharpen-gameday-dismissed:${gameId}`;
-const readDismissed = (gameId: string) => {
+/** Alerts this person dismissed on this device, per server and game; the alert stays open for everyone else. Entries older than 30 days are dropped on the next dismissal. */
+const DISMISSED = "sharpen-gameday-dismissed:";
+const DISMISSED_DAYS = 30;
+const dismissedKey = (game: Game) =>
+  `${DISMISSED}${game.guildId}:${game.viewer.discordId}:${game.id}`;
+const readDismissed = (game: Game) => {
   try {
-    return new Set<string>(
-      JSON.parse(localStorage.getItem(dismissedKey(gameId)) ?? "[]"),
-    );
+    const stored = JSON.parse(
+      localStorage.getItem(dismissedKey(game)) ?? "null",
+    ) as { ids: string[] } | null;
+    return new Set<string>(stored?.ids ?? []);
   } catch {
     return new Set<string>();
   }
+};
+const writeDismissed = (game: Game, ids: Set<string>) => {
+  const now = Date.now();
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(DISMISSED)) continue;
+    try {
+      const at = (
+        JSON.parse(localStorage.getItem(key) ?? "null") as {
+          at?: number;
+        } | null
+      )?.at;
+      if (typeof at !== "number" || now - at > DISMISSED_DAYS * 86_400_000)
+        localStorage.removeItem(key);
+    } catch {
+      localStorage.removeItem(key);
+    }
+  }
+  localStorage.setItem(
+    dismissedKey(game),
+    JSON.stringify({ ids: [...ids], at: now }),
+  );
 };
 
 export function Lineup(props: ScreenProps) {
@@ -97,7 +122,7 @@ export function Lineup(props: ScreenProps) {
   const [fill, setFill] = useState<string | null>(null);
   const [find, setFind] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [dismissed, setDismissed] = useState(() => readDismissed(game.id));
+  const [dismissed, setDismissed] = useState(() => readDismissed(game));
   /** Alerts acted on here; kept as "Dealt with" until dismissed, so the list never jumps. */
   const [acted, setActed] = useState(new Map<string, GameAlert>());
   const [receipt, setReceipt] = useState<{
@@ -225,7 +250,7 @@ export function Lineup(props: ScreenProps) {
     .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
   const dismiss = (alert: GameAlert) => {
     const next = new Set(dismissed).add(alert.id);
-    localStorage.setItem(dismissedKey(game.id), JSON.stringify([...next]));
+    writeDismissed(game, next);
     setDismissed(next);
   };
 

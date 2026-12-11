@@ -303,7 +303,7 @@ export type Held = {
   teamId?: string;
   playerRef?: string;
   extra?: Record<string, unknown>;
-  /** What `Keep mine` is remembered against, where the shown `league` text is not enough to tell values apart. */
+  /** What `Keep ours` is remembered against, where the shown `league` text is not enough to tell values apart. */
   key?: unknown;
 };
 
@@ -1449,7 +1449,7 @@ export function applyBatch(
   );
 }
 
-// Decisions (Use league, Keep mine and their per-kind names).
+// Decisions (Use league, Keep ours and their per-kind names).
 
 function gameOf(sql: Sql, id: string | null): GameRow {
   const game = id

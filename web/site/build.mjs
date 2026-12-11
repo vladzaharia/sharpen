@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
+import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
@@ -42,30 +43,7 @@ function source(name) {
   throw new Error(`No emoji named ${name}`);
 }
 
-function symbol(name) {
-  let s = source(name);
-  const radius = /<feMorphology[^>]*radius="([\d.]+)"/.exec(s)?.[1];
-  const filter = radius === "3.5" ? "k35" : "k";
-  s = s
-    .replace(/^[\s\S]*?<svg[^>]*>/, "")
-    .replace(/<\/svg>\s*$/, "")
-    .replace(/<title>[\s\S]*?<\/title>/, "")
-    .replace(/<defs><filter id="k"[\s\S]*?<\/filter><\/defs>/, "");
-  if (s.includes("<filter")) throw new Error(`Unexpected filter in ${name}`);
-  s = s
-    .replace(/url\(#k\)/g, `url(#${filter})`)
-    .replace(/id="([^"]+)"/g, (_, id) => `id="${name}-${id}"`)
-    .replace(/url\(#(?!k\)|k35\))([^)]+)\)/g, (_, id) => `url(#${name}-${id})`);
-  return `<symbol id="e-${name}" viewBox="0 0 64 64">${s}</symbol>`;
-}
-
-const keyline = (id, r) =>
-  `<filter id="${id}" filterUnits="userSpaceOnUse" x="-6" y="-6" width="76" height="76"><feMorphology in="SourceAlpha" operator="dilate" radius="${r}" result="d"/><feFlood flood-color="#0F161C"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
-
-const emojiDefs =
-  keyline("k", 2.5) +
-  keyline("k35", 3.5) +
-  [...used].sort().map(symbol).join("");
+const emojiDefs = emojiDefsOf(used, source);
 
 /* ---------- Board numerals ---------- */
 const SEGMENTS = {

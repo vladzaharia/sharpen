@@ -33,6 +33,7 @@ export async function run(h, size) {
         lineupGame({
           people: withIssues(people),
           forfeit: {
+            effect: "forfeit",
             games: 2,
             repeat: { ordinal: 2, effect: "playoff-ban", games: 10 },
           },

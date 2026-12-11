@@ -1,0 +1,13 @@
+/* The board scene, as on the marketing page. Included only on pages that show it. */
+.s-bd-top,.s-bd-fall,.s-bd-land{transform-box:view-box}
+.s-bd-fall{transform:scaleY(0)}
+.s-bd-lit{opacity:0}
+.ready [data-scene="board"]:not(.done) .s-bd-top{opacity:0}
+.ready [data-scene="board"]:not(.done) .s-bd-land{transform:scaleY(0)}
+.ready [data-scene="board"]:not(.done) .s-bd-lit{opacity:1}
+html[data-motion=on] .scene.done .s-bd-top{animation:sc-on 1ms linear var(--t) both}
+html[data-motion=on] .scene.done .s-bd-fall{animation:sc-board-fall 60ms cubic-bezier(.55,0,1,.45) var(--t) forwards}
+html[data-motion=on] .scene.done .s-bd-land{animation:sc-board-land 90ms cubic-bezier(.55,0,1,.45) var(--t) both}
+html[data-motion=on] .scene.done .s-bd-lit{animation:sc-out .24s steps(3,jump-none) var(--t) both}
+@keyframes sc-board-fall{from{transform:scaleY(1)}to{transform:scaleY(0)}}
+@keyframes sc-board-land{0%{transform:scaleY(0)}70%{transform:scaleY(1)}85%{transform:scaleY(.93)}100%{transform:scaleY(1)}}
