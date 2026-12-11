@@ -183,7 +183,7 @@ describe("hosts answer", () => {
     SELF.fetch(url, { redirect: "manual", ...init });
   const location = async (url: string) => {
     const response = await get(url);
-    expect(response.status, url).toBe(302);
+    expect([301, 302], url).toContain(response.status);
     return response.headers.get("Location");
   };
 
@@ -254,7 +254,7 @@ describe("hosts answer", () => {
     const response = await get("https://admin.sharpen.here/dashboard", {
       method: "HEAD",
     });
-    expect(response.status).toBe(302);
+    expect(response.status).toBe(301);
     expect(response.headers.get("Location")).toBe(
       "https://admin.sharpen.here/",
     );

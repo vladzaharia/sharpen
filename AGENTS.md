@@ -1,6 +1,7 @@
 # Sharpen
 
 - User-facing copy stays short. No subtitles or helper descriptions.
+- Each app is served on its own host. Build every link with `publicUrl`, never a hand-written host or apex path.
 - The default timezone is America/Los_Angeles. Convert local inputs with Temporal and reject ambiguous or nonexistent times.
 - Keep bookings, equipment usage, requests, and scheduled posts transactional within the server’s Workshop Durable Object.
 - Reserve only after a hollow modal is submitted. Never count a reservation as ring usage. Record usage only for completed work.

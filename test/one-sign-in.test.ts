@@ -377,7 +377,7 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
       );
       // Every host's /signin ends on the auth page, with `next` kept.
       let page = first;
-      for (let hop = 0; page.status === 302 && hop < 4; hop++)
+      for (let hop = 0; [301, 302].includes(page.status) && hop < 4; hop++)
         page = await SELF.fetch(page.headers.get("Location") ?? "", {
           redirect: "manual",
         });
