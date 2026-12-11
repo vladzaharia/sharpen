@@ -3088,6 +3088,7 @@ try {
           "People",
           "Teams",
           "League",
+          "Rules",
         ]);
         assert.deepEqual(await groupLinks(more, "Sharpening"), [
           "Sessions",
@@ -3116,6 +3117,7 @@ try {
           "People",
           "Teams",
           "League",
+          "Rules",
         ]);
         assert.deepEqual(await groupLinks(dashboard, "Sharpening"), [
           "Scan",

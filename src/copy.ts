@@ -1095,6 +1095,47 @@ export const leagueChangeTitle = (what: string) =>
 export const appMoved = (app: string, host: string) =>
   `${app} has moved. Add ${host} to your home screen.`;
 
+/** The rules a team plays under, on the dashboard and in Game Day. */
+export const RULES_TITLE = "Rules";
+export const RULES_FILE_CHANGED = "League rules file changed";
+export const RULES_OPEN_FILE = "Open file";
+export const RULES_NONE_FOUND = "No rules found.";
+export const RULES_EDITED = "Edited";
+export const RULES_SEARCH = "Search rules";
+export const RULES_ALL_TOPICS = "All";
+export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
+/** A rule topic as a heading or chip. */
+export const ruleTopicName = (topic: string) =>
+  `${topic.charAt(0).toUpperCase()}${topic.slice(1)}`;
+export const RULES_NEW_VERSION = "New version";
+export const RULES_PUBLISH = "Publish";
+export const RULES_RESTORE = "Restore";
+export const RULES_EDIT = "Edit";
+export const RULES_SAVE = "Save";
+export const RULES_CLEAR = "Clear";
+export const RULES_VERSION = "Version";
+export const RULES_TOPIC = "Topic";
+export const RULES_NONE = "No rules yet.";
+export const RULES_OFFLINE = "You are offline.";
+export const RULES_FAILED = "Couldn’t do that. Try again.";
+export const RULES_FIELD_TITLE = "Title";
+export const RULES_FIELD_TEXT = "Text";
+export const RULES_FIELD_CITATION = "Citation";
+export const RULES_FIELD_PAGE = "Page";
+export const RULES_VERSION_ADDED = "Version added.";
+export const RULES_SAVED = "Saved.";
+export const RULES_RESTORED = "Restored.";
+export const RULES_PUBLISHED = "Published.";
+export const RULES_PUBLISHED_LOCKED =
+  "The published rules don’t change. Start a new version.";
+/** A version in the picker: its title and revision, marked while it is still a draft. */
+export const rulesVersionLabel = (
+  title: string,
+  revision: string,
+  draft: boolean,
+) => `${title} ${revision}${draft ? " (draft)" : ""}`;
+/** The revision a new version starts with. */
+export const rulesCopyLabel = (revision: string) => `${revision} (copy)`;
 /** Team events in Game Day: the form, the row, the cancel dialog and what each save says. */
 export const EVENT_ADD = "Add event";
 export const EVENT_EDIT = "Edit event";

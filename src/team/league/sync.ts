@@ -40,6 +40,7 @@ import type {
   SyncBatch,
   SyncJob,
 } from "./provider";
+import { planRulesFile } from "./rules-file";
 import { rekeySheet, takeDressed, takeLeagueSheet } from "./sheet";
 import { leagueSource } from "./source";
 import { normalizeName, sha256Hex } from "./util";
@@ -2007,6 +2008,8 @@ export type JobPayload = {
   /** suspensions: the page of the list, from 1, and the newest Date stored when the run began. */
   pageNumber?: number;
   newest?: string;
+  /** rules-file: the file the league's current rules were read from. */
+  url?: string;
   /** division-stats: the league's label for the division, the week (the Monday's date) and whether the job is a later page of the read. */
   divisionRef?: string;
   week?: string;
@@ -2077,6 +2080,7 @@ export function planJobs(
     planSheets(planning, link, source, backfill);
   }
   planSuspensions(core, planning);
+  planRulesFile(core, planning);
   planDivisions(core, planning);
   const { wanted } = planning;
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.

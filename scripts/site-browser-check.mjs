@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { checkHomepageMotion } from "./motion-browser-check.mjs";
 
 // The signed-out marketing page at /: no overflow, no console errors, no request
 // to another origin, the hero bench full, the Who's in card lit once scrolled to, and with reduced motion the end scene still and lit.
@@ -79,11 +80,11 @@ try {
         await section.scrollIntoViewIfNeeded();
         await page.waitForTimeout(reduce ? 400 : 1500);
         if (reduce) assert.equal(await running(), 0, `${label}: ${id} still`);
-        if (id === "week")
-          assert.ok(
-            await page.locator("#week .stage.lit").count(),
-            `${label}: Who's in card lit`,
-          );
+        if (id === "week") {
+          const card = section.locator(".stage");
+          await card.locator(".sheet").scrollIntoViewIfNeeded();
+          await section.locator(".stage.lit").waitFor();
+        }
         await section.screenshot({
           path: `${output}/${reduce ? "reduced-" : ""}${width}-${id}.png`,
         });
@@ -92,6 +93,7 @@ try {
       await context.close();
     }
   }
+  await checkHomepageMotion(browser, origin, output);
 } finally {
   await browser.close();
 }

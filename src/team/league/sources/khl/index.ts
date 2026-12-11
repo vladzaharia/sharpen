@@ -149,6 +149,7 @@ function pageOf({
       return page;
   }
   if (kind === "suspensions") return "suspensions";
+  if (kind === "rules-file") return "rules-file";
   if (kind === "division-stats") return "division";
   return "schedule";
 }
@@ -170,11 +171,14 @@ export const khlSource: LeagueSource = {
   jobsFor: khlJobsFor,
   pageOf: (job) => {
     const page = pageOf(job);
-    // The ticker and the suspensions list are read for the whole league.
+    // The ticker, the suspensions list, the rules file and the division stats are read for the whole league.
     return {
       page,
       leagueWide:
-        page === "ticker" || page === "suspensions" || page === "division",
+        page === "ticker" ||
+        page === "suspensions" ||
+        page === "rules-file" ||
+        page === "division",
     };
   },
   divisionStats: true,
@@ -192,6 +196,7 @@ export const khlSource: LeagueSource = {
         file: payload.file,
         gameRef: payload.gameRef,
         pageNumber: payload.pageNumber,
+        url: payload.url,
       },
       { scope },
     );
@@ -248,7 +253,13 @@ export const khlSource: LeagueSource = {
   },
   // A team with no logo file, or a season not on the site yet: settled, not a failure.
   notFound: ({ kind }) =>
-    kind === "logo" ? "no image" : kind === "season-probe" ? "no season" : null,
+    kind === "logo"
+      ? "no image"
+      : kind === "season-probe"
+        ? "no season"
+        : kind === "rules-file"
+          ? "no file"
+          : null,
   sheet: khlSheet,
   uploads: [
     { id: "khl-csv", detect: looksLikeKhlCsv, parse: parseScheduleCsv },

@@ -4,6 +4,12 @@ import discordScript from "../web/discord.js?raw";
 import emojiPage from "../web/emojis.html?raw";
 import emojiScript from "../web/emojis.js?raw";
 import activity from "../web/generated/activity.js?raw";
+import gameSheet from "../web/generated/game-sheet.html?raw";
+import gameSheetHashes from "../web/generated/game-sheet-csp.json";
+import review from "../web/generated/motion-review.html?raw";
+import reviewHashes from "../web/generated/motion-review-csp.json";
+import rinksidePage from "../web/generated/rinkside.html?raw";
+import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import privacy from "../web/privacy.html?raw";
@@ -114,16 +120,25 @@ const beaconConnect = "https://cloudflareinsights.com";
 /** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
 const ownPolicy = new WeakSet<Response>();
 
+const currentHomepage = { html: sitePage, hashes: siteHashes };
+const motionPreviews = new Map([
+  ["/motion", { html: review, hashes: reviewHashes }],
+  ["/motion/game-sheet", { html: gameSheet, hashes: gameSheetHashes }],
+  ["/motion/current", currentHomepage],
+  ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
+]);
+
 /** The marketing page. Its inline script and style blocks are admitted by hash, so nothing injected at the edge runs except the Cloudflare Web Analytics beacon; style attributes are allowed because the page's drawings and animations set them. */
-function marketingPage(env: Env) {
+function marketingPage(env: Env, edition = currentHomepage, preview = false) {
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
-  const html = sitePage.replaceAll("{{install}}", install);
+  const html = edition.html.replaceAll("{{install}}", install);
   const page = new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'self'; script-src ${siteHashes.script} ${beaconScript}; style-src-elem ${siteHashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
+      "Content-Security-Policy": `default-src 'self'; script-src ${edition.hashes.script} ${beaconScript}; style-src-elem ${edition.hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
   ownPolicy.add(page);
@@ -387,6 +402,10 @@ async function route(
   }
   const hosted = hostRedirect(request, url);
   if (hosted) return hosted;
+  if (request.method === "GET" && role === "apex") {
+    const preview = motionPreviews.get(url.pathname);
+    if (preview) return marketingPage(env, preview, true);
+  }
   if (
     request.method === "GET" &&
     role === "auth" &&

@@ -5,10 +5,12 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
 let html = readFileSync(join(DIR, "page.html"), "utf8");
+html = html.replace("{{night-rink-palette}}", () => palette);
 
 /* ---------- Custom emoji ---------- */
 const used = new Set();
@@ -180,16 +182,15 @@ const left = (html.match(/\{\{[^}]*\}\}/g) ?? []).filter(
 if (left.length) throw new Error(`Unexpanded placeholders: ${left.join(", ")}`);
 
 mkdirSync(join(DIR, "../generated"), { recursive: true });
-const out = join(DIR, "../generated/site.html");
 // The Worker's policy admits exactly these inline blocks, by hash. {{install}}
 // only appears in href attributes, never inside a script or style block.
-const hashes = (tag) => {
+const hashes = (page, tag) => {
   const bodies = [
-    ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
+    ...page.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
   ].map((m) => m[1]);
   if (
     bodies.length !==
-    (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length
+    (page.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length
   )
     throw new Error(
       `A <${tag}> tag has attributes or no closing tag and would not be hashed`,
@@ -204,11 +205,26 @@ const hashes = (tag) => {
     ),
   ].join(" ");
 };
-const csp = JSON.stringify({
-  script: hashes("script"),
-  style: hashes("style"),
-});
-const kb = Buffer.byteLength(html) / 1024;
-if (kb > 300) throw new Error(`Site over 300 KB: ${kb.toFixed(1)}`);
-writeFileSync(out, html);
-writeFileSync(join(DIR, "../generated/site-csp.json"), csp);
+// Rebuilding identical inline documents must not invalidate the running Worker preview.
+function writeGenerated(name, contents) {
+  const path = join(DIR, "../generated", name);
+  if (!existsSync(path) || readFileSync(path, "utf8") !== contents)
+    writeFileSync(path, contents);
+}
+for (const [name, page] of [
+  ["site", homepage(html, "current")],
+  ["rinkside", homepage(html, "rinkside")],
+  ["motion-review", reviewPage()],
+  ["game-sheet", sheetPage()],
+]) {
+  const kb = Buffer.byteLength(page) / 1024;
+  if (kb > 300) throw new Error(`${name} over 300 KB: ${kb.toFixed(1)}`);
+  writeGenerated(`${name}.html`, page);
+  writeGenerated(
+    `${name}-csp.json`,
+    JSON.stringify({
+      script: hashes(page, "script"),
+      style: hashes(page, "style"),
+    }),
+  );
+}

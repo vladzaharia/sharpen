@@ -1088,10 +1088,13 @@ describe("through the Workshop and the league feed", () => {
       { kind: "roster", state: "done" },
       { kind: "season-import", state: "done" },
     ]);
-    // The first read of the suspensions list goes out too (team-served.test.ts).
+    // The first read of the suspensions list goes out too (team-served.test.ts), and the league's rules file (league-rules-file.test.ts).
     expect(
       calls.filter(
-        (url) => !url.endsWith("/robots.txt") && !url.includes("/suspensions/"),
+        (url) =>
+          !url.endsWith("/robots.txt") &&
+          !url.includes("/suspensions/") &&
+          !url.endsWith(".pdf"),
       ),
     ).toHaveLength(2);
     expect(

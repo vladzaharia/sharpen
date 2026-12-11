@@ -23,7 +23,7 @@ describe("operator menu groups", () => {
   it("lists Teams before Sharpening", () => {
     expect(names(operatorGroups({ scheduler: false, teams: on }))).toEqual([
       [null, ["Overview"]],
-      ["Teams", ["Games", "Players", "People", "Teams", "League"]],
+      ["Teams", ["Games", "Players", "People", "Teams", "League", "Rules"]],
       ["Sharpening", ["Scan", "Sessions", "Hollows", "Requests", "Labels"]],
       [null, ["Settings"]],
     ]);
@@ -36,7 +36,7 @@ describe("operator menu groups", () => {
     });
     expect(names(groups)[1]).toEqual([
       "Teams",
-      ["Games", "People", "Teams", "League"],
+      ["Games", "People", "Teams", "League", "Rules"],
     ]);
   });
 
@@ -76,7 +76,10 @@ describe("operator menu groups", () => {
       teams: on,
     });
     expect(names(groups)).toEqual([
-      [TEAM_MANAGEMENT, ["Games", "Players", "People", "Teams", "League"]],
+      [
+        TEAM_MANAGEMENT,
+        ["Games", "Players", "People", "Teams", "League", "Rules"],
+      ],
       [null, ["Settings"]],
     ]);
     expect(
@@ -118,7 +121,7 @@ describe("phone tab bar", () => {
     );
     expect(labels(tabs)).toEqual(["Games", "Players", "Overview", "Scan"]);
     expect(names(rest)).toEqual([
-      ["Teams", ["People", "Teams", "League"]],
+      ["Teams", ["People", "Teams", "League", "Rules"]],
       ["Sharpening", ["Sessions", "Hollows", "Requests", "Labels"]],
       [null, ["Settings"]],
     ]);
@@ -230,7 +233,10 @@ describe("who has the dashboard shell", () => {
     });
     expect(names(groups)).toEqual([
       [null, ["Overview"]],
-      [TEAM_MANAGEMENT, ["Games", "Players", "People", "Teams", "League"]],
+      [
+        TEAM_MANAGEMENT,
+        ["Games", "Players", "People", "Teams", "League", "Rules"],
+      ],
       [null, ["Settings"]],
     ]);
   });
