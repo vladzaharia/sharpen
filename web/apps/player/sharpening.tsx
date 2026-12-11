@@ -10,7 +10,6 @@ import {
   Badge,
   Button,
   ConfirmDialog,
-  Empty,
   Failure,
   Field,
   Form,
@@ -34,6 +33,7 @@ import {
   clock,
   dateShort,
   Fact,
+  PlayerEmpty,
   PlayerLoading,
   plural,
   ReserveLayer,
@@ -45,8 +45,6 @@ import {
 } from "./shared";
 import "./css/sharpening.css";
 
-const RESERVED_CHIRP = "Fresh edges.";
-const HISTORY_CHIRP = "Edges like day one.";
 const NOTE_LIMIT = 200;
 
 /** What the reserve layer needs to know about a session. */
@@ -84,29 +82,30 @@ function NextSlot({
     }
     if (key && card.current && fresh) play(card.current, "pop");
   }, [key, fresh]);
-  if (!mine)
-    return (
-      <Empty>
-        <b>No sharpening booked.</b> Your edges have opinions.
-      </Empty>
-    );
+  if (!mine) return null;
   return (
-    <section
-      ref={card}
-      className="player-sharp__next"
-      aria-label="My next slot"
-    >
-      <div className="player-sharp__when">
-        <p>{dateShort(mine.at, timeZone)}</p>
-        <p className="player-sharp__clock">{clock(mine.at, timeZone)}</p>
-      </div>
-      <ul className="player-sharp__facts">
-        <li>Slot {mine.slot}</li>
-        <li>Hollow {mine.hollow}</li>
-        {mine.change ? <li>Hollow change, sharpened last</li> : null}
-      </ul>
-      <SlotButtons reservation={mine} onChange={onChange} onCancel={onCancel} />
-    </section>
+    <div className={motionClass.enter}>
+      <section
+        ref={card}
+        className="player-sharp__next"
+        aria-label="My next slot"
+      >
+        <div className="player-sharp__when">
+          <p>{dateShort(mine.at, timeZone)}</p>
+          <p className="player-sharp__clock">{clock(mine.at, timeZone)}</p>
+        </div>
+        <ul className="player-sharp__facts">
+          <li>Slot {mine.slot}</li>
+          <li>Hollow {mine.hollow}</li>
+          {mine.change ? <li>Hollow change, sharpened last</li> : null}
+        </ul>
+        <SlotButtons
+          reservation={mine}
+          onChange={onChange}
+          onCancel={onCancel}
+        />
+      </section>
+    </div>
   );
 }
 
@@ -451,7 +450,6 @@ function Body({ data }: { data: PlayerSharpening }) {
     { label: "Hollow", value: data.saved?.label },
     { label: "On skates", value: data.current?.label },
   ];
-  const sharpened = data.history.some((row) => row.outcome === "sharpened");
 
   async function cancel(reservation: SharpeningReservation) {
     const outcome = await write("cancel", "cancel-reservation", {
@@ -482,34 +480,30 @@ function Body({ data }: { data: PlayerSharpening }) {
     <div className="player-sharp">
       <div className="player-sharp__side">
         {data.registered ? (
-          <div className={motionClass.enter}>
-            <NextSlot
-              mine={mine}
-              timeZone={zone}
-              onChange={setTarget}
-              onCancel={(row) => {
-                setRefusal(null);
-                setCancelling(row);
-              }}
-              fresh={fresh}
-            />
-          </div>
+          <NextSlot
+            mine={mine}
+            timeZone={zone}
+            onChange={setTarget}
+            onCancel={(row) => {
+              setRefusal(null);
+              setCancelling(row);
+            }}
+            fresh={fresh}
+          />
         ) : (
-          <div className={motionClass.enter}>
-            <Empty
-              action={
-                <Link
-                  className="button button--primary"
-                  to={playerPaths.profile}
-                  search={scopedSearch({}, guild)}
-                >
-                  Register
-                </Link>
-              }
-            >
-              You’re not registered yet.
-            </Empty>
-          </div>
+          <PlayerEmpty
+            action={
+              <Link
+                className="button button--primary"
+                to={playerPaths.profile}
+                search={scopedSearch({}, guild)}
+              >
+                Register
+              </Link>
+            }
+          >
+            You’re not registered yet.
+          </PlayerEmpty>
         )}
       </div>
       <div className="player-sharp__main">
@@ -543,9 +537,9 @@ function Body({ data }: { data: PlayerSharpening }) {
               ))}
             </ul>
           </Panel>
-        ) : (
-          <Empty>No sessions open.</Empty>
-        )}
+        ) : data.registered && !mine ? (
+          <PlayerEmpty>No sessions open.</PlayerEmpty>
+        ) : null}
         {data.registered ? (
           <Panel
             title="My skates"
@@ -595,11 +589,6 @@ function Body({ data }: { data: PlayerSharpening }) {
                 />
               ))}
             </ul>
-            {sharpened ? (
-              <p className="player-chirp player-sharp__chirp">
-                {HISTORY_CHIRP}
-              </p>
-            ) : null}
           </Panel>
         ) : null}
       </div>
@@ -614,7 +603,7 @@ function Body({ data }: { data: PlayerSharpening }) {
           onReserved={(startsAt) => {
             setFresh(true);
             toast(
-              `Reserved ${weekday(startsAt, zone)} ${clock(startsAt, zone)}. ${RESERVED_CHIRP}`,
+              `Reserved ${weekday(startsAt, zone)} ${clock(startsAt, zone)}.`,
             );
           }}
         />

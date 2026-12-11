@@ -41,6 +41,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  Empty,
   Form,
   HollowSelect,
   Modal,
@@ -66,6 +67,20 @@ import {
   sharpeningQuery,
   type TeamEvent,
 } from "./api";
+
+export function PlayerEmpty({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="player-empty">
+      <Empty action={action}>{children}</Empty>
+    </div>
+  );
+}
 
 /* Time: always the payload's zone, never the browser's. */
 
@@ -141,31 +156,6 @@ export const ordinal = (value: number) => {
   if (rest >= 11 && rest <= 13) return `${value}th`;
   return `${value}${["th", "st", "nd", "rd"][value % 10] ?? "th"}`;
 };
-const NUMBER_WORDS = [
-  "zero",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-  "eleven",
-  "twelve",
-  "thirteen",
-  "fourteen",
-  "fifteen",
-  "sixteen",
-  "seventeen",
-  "eighteen",
-  "nineteen",
-  "twenty",
-];
-export const numberWord = (value: number) =>
-  NUMBER_WORDS[value] ?? String(value);
 export const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
@@ -238,25 +228,15 @@ export const ANSWER_OPTIONS: readonly [
   { value: "out", label: "Out" },
 ];
 
-const RECEIPT_CHIRP: Record<AnswerStatus, string> = {
-  in: "Tape the twig.",
-  maybe: "On the bubble.",
-  out: "Rest the legs.",
-};
-/** The receipt of a saved answer: the fact first, then the one chirp. */
-export function answerReceipt(
+function answerReceipt(
   status: AnswerStatus,
   startsAt: number,
   timeZone: string,
   waitlisted = false,
 ) {
-  const day = weekdayLong(startsAt, timeZone);
-  if (waitlisted)
-    return { fact: "On the waitlist.", chirp: "Bag by the door." };
-  return {
-    fact: `${ANSWER_WORDS[status]} for ${day}.`,
-    chirp: RECEIPT_CHIRP[status],
-  };
+  return waitlisted
+    ? "On the waitlist."
+    : `${ANSWER_WORDS[status]} for ${weekdayLong(startsAt, timeZone)}.`;
 }
 
 export const waitlistWords = (row: Pick<PlayerGameRow, "waitlist">) =>
@@ -421,10 +401,7 @@ export function useAnswerer(row: PlayerGameRow) {
   const { guild } = useWorkspace();
   const fetching = useIsFetching({ queryKey: playerKey(guild) });
   const [changed, setChanged] = useState(false);
-  const [receipt, setReceipt] = useState<{
-    fact: string;
-    chirp: string;
-  } | null>(null);
+  const [receipt, setReceipt] = useState<string | null>(null);
   const [asking, setAsking] = useState<AnswerStatus | null>(null);
   const version = useRef<number | null>(row.mine?.version ?? null);
   const serverVersion = row.mine?.version ?? null;
@@ -458,7 +435,7 @@ export function useAnswerer(row: PlayerGameRow) {
       data.answer?.waitlisted,
     );
     setReceipt(next);
-    toast(`${next.fact} ${next.chirp}`);
+    toast(next);
   };
   const answer = async (status: AnswerStatus, confirmed = false) => {
     const outcome = await write(
@@ -479,12 +456,9 @@ export function useAnswerer(row: PlayerGameRow) {
   const stillIn = async () => {
     const outcome = await write("still-in", "still-in", { gameId: row.id });
     if (outcome.ok) {
-      const next = {
-        fact: `${STILL_IN} for ${clock(row.startsAt, row.timeZone)}.`,
-        chirp: "Later puck drop, same barn.",
-      };
+      const next = `${STILL_IN} for ${clock(row.startsAt, row.timeZone)}.`;
       setReceipt(next);
-      toast(`${next.fact} ${next.chirp}`);
+      toast(next);
     }
   };
   const runningLate = async (minutes?: number) => {
@@ -701,13 +675,6 @@ export function GameStatusBadge({
       return null;
   }
 }
-
-/** What a final score earns, one chirp per outcome. */
-export const RESULT_CHIRP = {
-  win: "One loud room.",
-  loss: "Short memory.",
-  tie: "A point each, no celly.",
-} as const;
 
 /** Split a clock reading such as "7:30 PM" into its time and period. */
 export function splitClock(text: string) {
@@ -933,8 +900,8 @@ export function SubAskRow({
     if (outcome.ok)
       toast(
         answer === "accept"
-          ? `Subbing ${weekdayLong(game.startsAt, game.timeZone)}. Bench is whole again.`
-          : `Passed on ${weekdayLong(game.startsAt, game.timeZone)}. The ${game.teamName} ask the next sub.`,
+          ? `Subbing ${weekdayLong(game.startsAt, game.timeZone)}.`
+          : `Passed on ${weekdayLong(game.startsAt, game.timeZone)}.`,
       );
   };
   return (
@@ -981,8 +948,7 @@ export function IceGoing({ session }: { session: IceSession }) {
       going,
       ...(as ? { as } : {}),
     });
-    if (outcome.ok && !going)
-      toast("Off the list. The pucks will manage.", "neutral");
+    if (outcome.ok && !going) toast("Off the list.", "neutral");
   };
   if (!session.canGo && !session.mine) return null;
   if (choosing)
@@ -1272,7 +1238,7 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
           onSkates={data.current?.id ?? null}
           timeZone={data.timeZone}
           onClose={() => setOpen(false)}
-          onReserved={() => toast("Reserved. Fresh edges.")}
+          onReserved={() => toast("Reserved.")}
         />
       ) : null}
     </>

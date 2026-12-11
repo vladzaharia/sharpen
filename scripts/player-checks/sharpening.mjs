@@ -61,6 +61,7 @@ const states = (now) => ({
     sharpening: sharpeningPayload(now, { current: null, requests: [] }),
   },
   unregistered: {
+    meFields: { registered: false },
     sharpening: sharpeningPayload(now, {
       registered: false,
       saved: null,
@@ -89,8 +90,24 @@ export default async function ({ browser, origin, output }) {
       else if (name === "failure")
         await page.getByRole("button", { name: /retry/i }).waitFor();
       else if (name === "empty") {
-        await page.getByText("No sharpening booked.").waitFor();
-        await page.getByText("No sessions open.").waitFor();
+        const empty = page.getByText("No sessions open.", { exact: true });
+        const skates = page.getByRole("heading", { name: "My skates" });
+        await skates.waitFor();
+        assert.equal(await page.locator(".player-sharp .empty").count(), 1);
+        assert.equal(
+          await page.getByRole("region", { name: "My next slot" }).count(),
+          0,
+        );
+        const emptyBox = await empty.boundingBox();
+        const panelBox = await skates
+          .locator("xpath=ancestor::section")
+          .boundingBox();
+        assert.equal(
+          emptyBox.x,
+          panelBox.x,
+          "the empty state aligns with My skates",
+        );
+        assert.ok(panelBox.y > emptyBox.y);
         assert.equal(await page.getByText("Not set").count(), 2);
       } else if (name === "partial") {
         await page.getByText("On skates").waitFor();
@@ -141,7 +158,6 @@ export default async function ({ browser, origin, output }) {
         await page.getByText("2 passes").waitFor();
         await page.getByText("Sharpened", { exact: true }).first().waitFor();
         await page.getByText("Not sharpened").waitFor();
-        await page.getByText("Edges like day one.").waitFor();
       }
       await settled(page);
       await noOverflow(page, `sharpening ${name} ${width}`);
@@ -162,6 +178,11 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/sharpening-${name}-${width}.png`,
         fullPage: true,
       });
+      if (name === "unregistered") {
+        await page.getByRole("link", { name: "Register" }).click();
+        await page.waitForURL(playerUrl(origin, "/profile"));
+        await page.getByRole("button", { name: "Register" }).waitFor();
+      }
       await context.close();
     }
   }
@@ -222,7 +243,7 @@ export default async function ({ browser, origin, output }) {
     await dialog
       .getByRole("button", { name: "Confirm reservation" })
       .dispatchEvent("click");
-    await page.getByText(/Reserved \w+ .*Fresh edges\./).waitFor();
+    await page.getByText(/^Reserved \w{3} \d{1,2}:\d{2} [AP]M\.$/).waitFor();
     await gone();
     const sent = wrote("reserve").at(-1);
     assert.equal(sent.sessionId, "s-game");

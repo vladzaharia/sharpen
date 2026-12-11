@@ -90,10 +90,10 @@
   .player-lineup--panel .player-lineup__row {
     padding-block: 0.5rem;
   }
-  .player-lineup__chirp {
+  .player-lineup__duties {
     padding-block: 0.75rem;
   }
-  .player-lineup__chirp .player-chirp b {
+  .player-lineup__duties .player-note b {
     color: var(--ink);
     font-weight: var(--weight-strong);
   }
@@ -135,7 +135,10 @@
     gap: 0.75rem;
     inline-size: 100%;
   }
-  .player-final .player-chirp b {
+  .player-final__bar > .button {
+    margin-inline-start: auto;
+  }
+  .player-final .player-note b {
     color: var(--ink);
     font-weight: var(--weight-strong);
   }

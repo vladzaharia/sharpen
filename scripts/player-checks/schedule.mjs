@@ -204,6 +204,22 @@ export default async function ({ browser, origin, output }) {
       () => document.querySelectorAll(".sched-row").length === 5,
     );
 
+    // A filter with no matches still gives a way to recover.
+    const narrow = width < 1024;
+    if (narrow) await page.getByRole("button", { name: "Filter" }).click();
+    const filter = narrow
+      ? page.getByRole("dialog")
+      : page.locator(".sched-side");
+    await filter.getByLabel(/^Events/).check();
+    if (narrow) await filter.getByRole("button", { name: "Done" }).click();
+    await page.getByText("Nothing matches the filter.").waitFor();
+    if (narrow)
+      await page.getByRole("button", { name: "Filter · 1" }).waitFor();
+    else await filter.waitFor();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await list.waitFor();
+    assert.equal(await page.locator(".sched-row").count(), 5);
+
     // The month: December, then January across the turn of the year.
     await page.getByRole("button", { name: "Month" }).click();
     await page.getByRole("heading", { name: "December 2026" }).waitFor();
@@ -239,7 +255,7 @@ export default async function ({ browser, origin, output }) {
 
     await page.getByRole("button", { name: "Next month" }).click();
     await page.getByRole("heading", { name: "January 2027" }).waitFor();
-    await page.getByText("Zamboni's still warming up.").waitFor();
+    await page.getByText("Kraken ice times not out yet").waitFor();
     assert.equal(await page.locator(".sched-cal__grid i").count(), 4);
     assert.equal(await column(page, "2027-01-01"), 4, "Jan 1 is a Friday");
     assert.equal(await column(page, "2026-12-31").catch(() => -1), -1);
@@ -284,10 +300,29 @@ export default async function ({ browser, origin, output }) {
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else {
-        await page.getByText("Nothing scheduled this week.").waitFor();
+        const empty = page.locator(".sched-main .empty");
+        await empty
+          .getByText("Nothing scheduled for Dec 10 to Dec 16.")
+          .waitFor();
+        assert.equal(
+          await page.getByRole("button", { name: /^Filter/ }).count(),
+          0,
+        );
+        assert.equal(
+          await page.getByRole("complementary", { name: "Filter" }).count(),
+          0,
+        );
         await page.getByRole("button", { name: "Month" }).click();
-        await page.getByText("No games this month.").waitFor();
+        await page.getByRole("heading", { name: "December 2026" }).waitFor();
+        await page.getByText("Nothing scheduled.", { exact: true }).waitFor();
         await page.getByRole("button", { name: "Week" }).click();
+        await shot(page, output, name, width);
+        await empty.getByRole("button", { name: "Next 7 days" }).click();
+        await empty
+          .getByText("Nothing scheduled for Dec 10 to Dec 23.")
+          .waitFor();
+        await context.close();
+        continue;
       }
       await shot(page, output, name, width);
       await context.close();

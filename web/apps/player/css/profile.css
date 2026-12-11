@@ -150,16 +150,6 @@
   .profile-stat .profile-stat--lit {
     color: var(--accent);
   }
-  .profile-chirp {
-    margin: 0;
-    padding: 0 1rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .profile-chirp b {
-    color: var(--ink);
-    font-weight: var(--weight-strong);
-  }
   .profile-panel {
     padding: 0;
     gap: 0;
@@ -309,9 +299,6 @@
       animation: profile-stamp 0.45s var(--motion-spring, ease-out)
         var(--at, 0.2s) backwards;
     }
-    .profile-chirp {
-      animation: profile-fade 0.4s ease 0.45s backwards;
-    }
     .profile-disc {
       animation: profile-slide 0.5s var(--motion-spring, ease-out) backwards;
     }
@@ -327,11 +314,6 @@
     @keyframes profile-stamp {
       from {
         scale: 1.35;
-        opacity: 0;
-      }
-    }
-    @keyframes profile-fade {
-      from {
         opacity: 0;
       }
     }

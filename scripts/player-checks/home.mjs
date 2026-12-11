@@ -108,7 +108,7 @@ export default async function ({ browser, origin, output }) {
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else if (name === "empty")
-        await page.getByText("No games yet.").waitFor();
+        await page.getByText("Nothing coming up.").waitFor();
       else if (name === "late")
         await page.getByRole("button", { name: "30+ minutes late" }).waitFor();
       else
@@ -138,6 +138,11 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/home-${name}-${width}.png`,
         fullPage: true,
       });
+      if (name === "empty") {
+        await page.getByRole("link", { name: "View schedule" }).click();
+        await page.waitForURL(playerUrl(origin, "/schedule"));
+        await page.getByRole("heading", { name: "Schedule" }).waitFor();
+      }
       if (name === "late") {
         await page.getByRole("button", { name: "30+ minutes late" }).click();
         await page
@@ -367,10 +372,10 @@ export default async function ({ browser, origin, output }) {
     "goalie number beside the name",
   );
 
-  // Answering: version rides along, the receipt replaces the chirp.
+  // Answering: version rides along and the saved answer appears.
   await page.locator(".player-ice").getByText("Maybe", { exact: true }).click();
   await page
-    .getByText(/Maybe for \w+\./)
+    .getByText(/^Maybe for \w+\.$/)
     .first()
     .waitFor();
   const answered = state.actions.at(-1);
