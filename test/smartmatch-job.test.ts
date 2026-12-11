@@ -801,9 +801,9 @@ describe("the evidence and the walk", () => {
         played(sql, "t1", `t1-g${i}`, i, lines(i % 2 ? FIRST : SECOND));
       recompute(sql, "t1", SEC);
       const many = reads("t1");
-      // Before batching: 15 queries for 2 games and 167 for 40 (4 per game plus a fixed part). Now: 11 for both.
+      // Before batching: 15 queries for 2 games and 167 for 40 (4 per game plus a fixed part). Now: 12 for both (one read of the team's league links for the division records).
       expect(few).toBe(many);
-      expect(many).toBe(11);
+      expect(many).toBe(12);
     });
   });
 

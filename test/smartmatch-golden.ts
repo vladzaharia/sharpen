@@ -68,8 +68,8 @@ export function lineupPrints(cases: number): string[] {
   const prints: string[] = [];
   for (let seed = 1; seed <= cases; seed++) {
     const rng = mulberry32(seed);
-    const lines = int(rng, 1, 3);
-    const pairs = int(rng, 2, 3);
+    const lines = int(rng, 1, 3) as 1 | 2 | 3;
+    const pairs = int(rng, 2, 3) as 2 | 3;
     const skaters = lines * 3 + pairs * 2 + int(rng, 0, 3);
     const rated = rateTeam(
       seededRows(rng, skaters, int(rng, 0, 14)),
@@ -121,11 +121,12 @@ export function lineupPrints(cases: number): string[] {
 
 type Sql = SqlStorage;
 /** A team with four players linked to league players, as the job tests seed one. */
-export function seedTeam(sql: Sql, id: string) {
+export function seedTeam(sql: Sql, id: string, provider = "p") {
   sql.exec("INSERT INTO teams (id, name) VALUES (?, ?)", id, `Team ${id}`);
   sql.exec(
-    "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'p', 'l', 's', ?, 't', 0)",
+    "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, ?, 'l', 's', ?, 't', 0)",
     id,
+    provider,
     `mine-${id}`,
   );
   for (const n of ["a", "b", "c", "d"]) {
@@ -141,8 +142,9 @@ export function seedTeam(sql: Sql, id: string) {
       who,
     );
     sql.exec(
-      "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'p', 'l', ?, 't', 0)",
+      "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, ?, 'l', ?, 't', 0)",
       who,
+      provider,
       `ref-${who}`,
     );
   }
@@ -155,13 +157,15 @@ export function seedGame(
   gameId: string,
   daysAgo: number,
   line: Record<string, [number, number]>,
+  provider = "p",
 ) {
   sql.exec(
-    "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, provider, league_ref, game_ref, created_at, updated_at) VALUES (?, ?, ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'final', 'p', 'l', ?, 0, 0)",
+    "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, provider, league_ref, game_ref, created_at, updated_at) VALUES (?, ?, ?, ?, 'America/Los_Angeles', '2030-01-01', '12:00', 'Wolves', 'manual', 'final', ?, 'l', ?, 0, 0)",
     gameId,
     teamId,
     SEC - daysAgo * DAY,
     SEC - daysAgo * DAY + 3600,
+    provider,
     gameId,
   );
   const slots = [
@@ -181,7 +185,8 @@ export function seedGame(
   );
   for (const [n, [goals, assists]] of Object.entries(line))
     sql.exec(
-      "INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, sheet_number, goalie, goals, assists, pim, source, sheet_hash, fetched_at) VALUES ('p', 'l', ?, ?, ?, ?, '7', 0, ?, ?, 0, 'league', 'h', 0)",
+      "INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, sheet_number, goalie, goals, assists, pim, source, sheet_hash, fetched_at) VALUES (?, 'l', ?, ?, ?, ?, '7', 0, ?, ?, 0, 'league', 'h', 0)",
+      provider,
       gameId,
       `ref-${teamId}-${n}`,
       `mine-${teamId}`,
@@ -239,9 +244,13 @@ export const asCore = (state: DurableObjectState) =>
 
 /** The pure rating of several seeded teams, in full. */
 export function ratedTeams() {
-  return [0, 1, 2, 5, 14, 30].map((games, i) =>
-    rateTeam(seededRows(mulberry32(100 + i), 14, games)),
-  );
+  return [0, 1, 2, 5, 14, 30].map((games, i) => {
+    const { spread, ...rated } = rateTeam(
+      seededRows(mulberry32(100 + i), 14, games),
+    );
+    if (spread !== 1) throw new Error("no prior must leave the scale alone");
+    return rated;
+  });
 }
 
 export async function snapshot() {

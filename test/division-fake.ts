@@ -29,6 +29,10 @@ export const divisionFake = {
         LADDER.indexOf(a) - LADDER.indexOf(b),
     );
   },
+  divisionRank: (division: string) => {
+    const at = LADDER.indexOf(division);
+    return at < 0 ? undefined : at;
+  },
   feed: {
     kinds: ["division", "robots"] as PageKind[],
     schedule: [] as PageKind[],

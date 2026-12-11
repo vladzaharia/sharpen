@@ -30,6 +30,33 @@ export const RATING_HALF_LIFE_DAYS = 365;
 export const BASELINE_WEIGHT = 30;
 // Game score is about 0.27 per skater-game in the real league (design I.6), so F 0.30 and D 0.21 replace NHL-sized 0.5 and 0.35.
 export const BASELINE_PRIOR: Record<Role, number> = { F: 0.3, D: 0.21 };
+// Division records (P7b-1, p7b-spec.md). The F and D baselines are these shares of the division's average game value: 0.30 and
+// 0.21 over the 0.27 measured in 10A (design I.6).
+export const ROLE_SHARE: Record<Role, number> = {
+  F: 0.3 / 0.27,
+  D: 0.21 / 0.27,
+};
+// A division's spread is measured against the spread the band widths were sized on (sim-report.md section 0), and the
+// ratio is kept between these limits.
+export const SPREAD_REFERENCE = 0.45;
+export const SPREAD_SCALE_MIN = 0.5;
+export const SPREAD_SCALE_MAX = 1.5;
+// Fewer games than this say nothing about a player's spread.
+export const SPREAD_MIN_GAMES = 3;
+// Borrowing: a neighbour counts fully below W_min skater-games already pooled and not at all from DIVISION_THIN (design
+// I.5; sim-report.md 6a found 150 to 600 and 600 to 2400 rank alike). Each step further halves it.
+export const BORROW_W_MIN = 300;
+export const BORROW_W_FULL = 1200;
+export const BORROW_MAX_STEPS = 2;
+// A record carried from another team counts as one game worth up to CARRY_CAP, half its games, halved per division step.
+export const CARRY_CAP = 6;
+export const CARRY_SHARE = 0.5;
+export const CARRY_STEP_DECAY = 0.5;
+// A default, not a measurement: design I.6 wants this read from results, which are not stored yet. Cautious, between
+// design I.5's 1.20 and the 1.9 sim-report.md 6b fitted. A record moves by this much per division of skill gap.
+export const Q_STEP = 1.25;
+export const GAP_CAP = 2;
+
 // A, shrinkage strength k_r. Real league spread puts k at 2 to 3 games on points, so F 4 and D 6 replace 12 and 18 (design I.6, sim-report.md).
 export const SHRINKAGE_K: Record<Role, number> = { F: 4, D: 6 };
 // A, uncertainty scale s_r.
@@ -85,8 +112,19 @@ export type RatedPerson = RoleRating & {
   level: Level;
 };
 
+// What the division's records add to a team's rating. `baseline` replaces BASELINE_PRIOR, `spread` divides every stored
+// distance from the baseline, and `carried` are records brought from another team, one game each.
+export type Prior = {
+  baseline: Record<Role, number> | null;
+  spread: number;
+  carried: readonly { personId: string; role: Role; w: number; y: number }[];
+};
+export const NO_PRIOR: Prior = { baseline: null, spread: 1, carried: [] };
+
 export type TeamRatings = {
   mu0: Record<Role, number>;
+  /** Every stored distance from `mu0` is divided by this (1 without division records). */
+  spread: number;
   people: RatedPerson[]; // sorted by personId, then role
 };
 
@@ -178,6 +216,7 @@ function compareRows(a: GameEvidence, b: GameEvidence): number {
 export function rateTeam(
   input: readonly GameEvidence[],
   latestDay?: number,
+  prior: Prior = NO_PRIOR,
 ): TeamRatings {
   const rows = [...input].sort(compareRows);
   const latest =
@@ -190,6 +229,7 @@ export function rateTeam(
   }));
 
   const mu0 = { F: BASELINE_PRIOR.F, D: BASELINE_PRIOR.D };
+  const centre = prior.baseline ?? BASELINE_PRIOR;
   for (const role of ["F", "D"] as const) {
     let sw = 0;
     let swy = 0;
@@ -198,9 +238,20 @@ export function rateTeam(
       sw += w;
       swy += w * y;
     }
-    mu0[role] =
-      (swy + BASELINE_WEIGHT * BASELINE_PRIOR[role]) / (sw + BASELINE_WEIGHT);
+    mu0[role] = (swy + BASELINE_WEIGHT * centre[role]) / (sw + BASELINE_WEIGHT);
   }
+
+  // A carried record joins the role its person's own games weigh most in, else the role it names.
+  const ownWeight = new Map<string, Record<Role, number>>();
+  for (const { r, w } of scored) {
+    const sums = ownWeight.get(r.personId) ?? { F: 0, D: 0 };
+    sums[r.role] += w;
+    ownWeight.set(r.personId, sums);
+  }
+  const carriedRole = (c: Prior["carried"][number]): Role => {
+    const sums = ownWeight.get(c.personId);
+    return sums ? (sums.D > sums.F ? "D" : "F") : c.role;
+  };
 
   const keyOf = (personId: string, role: Role) => `${role}:${personId}`;
   let mus = new Map<string, number>();
@@ -231,6 +282,16 @@ export function rateTeam(
         y: correctedValue(y, mateMean, base),
       });
     }
+    for (const c of prior.carried) {
+      const role = carriedRole(c);
+      const key = keyOf(c.personId, role);
+      let entry = grouped.get(key);
+      if (!entry) {
+        entry = { role, id: c.personId, games: [] };
+        grouped.set(key, entry);
+      }
+      entry.games.push({ w: c.w, y: c.y });
+    }
     ratings = new Map();
     mus = new Map();
     for (const [key, e] of grouped) {
@@ -247,7 +308,16 @@ export function rateTeam(
       ...rating,
       personId: key.slice(2),
       role,
-      level: levelOf(rating, mu0[role], role),
+      level: levelOf(
+        prior.spread === 1
+          ? rating
+          : {
+              ...rating,
+              mu: mu0[role] + (rating.mu - mu0[role]) / prior.spread,
+            },
+        mu0[role],
+        role,
+      ),
     });
   }
   people.sort(
@@ -255,7 +325,7 @@ export function rateTeam(
       (a.personId < b.personId ? -1 : a.personId > b.personId ? 1 : 0) ||
       (a.role < b.role ? -1 : a.role > b.role ? 1 : 0),
   );
-  return { mu0, people };
+  return { mu0, spread: prior.spread, people };
 }
 
 export type PairMember = { personId: string; present: boolean };

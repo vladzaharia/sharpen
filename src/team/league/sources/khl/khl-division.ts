@@ -191,6 +191,12 @@ const rung = (label: string) => {
     : null;
 };
 
+/** Strongest first: tier times four, plus the letter (division 1 has none). 10A is 41 and 10B is 42. */
+export const khlDivisionRank = (division: string): number | undefined => {
+  const here = rung(division);
+  return here ? here.tier * 4 + here.letter : undefined;
+};
+
 const LADDER = [
   "1",
   "2",

@@ -3,7 +3,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import { readEvidence } from "./evidence";
+import { readDivisionPrior, readEvidence } from "./evidence";
 import {
   type Level,
   levelOf,
@@ -145,13 +145,24 @@ export function recompute(
       .map((row) => row.person_id),
   );
   const evidence = readEvidence(sql, teamId, excluded);
-  const { mu0, people } = rateTeam(evidence.rows, evidence.latestDay);
+  const prior = readDivisionPrior(
+    sql,
+    teamId,
+    excluded,
+    evidence.members,
+    evidence.firstChoice,
+  );
+  const { mu0, spread, people } = rateTeam(
+    evidence.rows,
+    evidence.latestDay,
+    prior,
+  );
   const ratings = people
     .filter((p) => evidence.members.has(p.personId))
     .map((p) => ({
       personId: p.personId,
       role: p.role,
-      mu: p.mu - mu0[p.role],
+      mu: (p.mu - mu0[p.role]) / spread,
       nEff: p.nEff,
     }));
   const pairs = pairScores(
@@ -222,6 +233,22 @@ export function markDirty(sql: Sql, teamId: string, now: number) {
     "INSERT OR IGNORE INTO lineup_dirty (team_id, since) VALUES (?, ?)",
     teamId,
     now,
+  );
+}
+
+/** A division page was stored: every team linked to that season is recomputed on the next tick, games played or not. */
+export function markSeasonDirty(
+  sql: Sql,
+  season: { provider: string; leagueRef: string; seasonRef: string },
+  now: number,
+) {
+  if (!present(sql)) return;
+  sql.exec(
+    "INSERT OR IGNORE INTO lineup_dirty (team_id, since) SELECT team_id, ? FROM team_league_links WHERE provider = ? AND league_ref = ? AND season_ref = ? AND conflict IS NULL",
+    now,
+    season.provider,
+    season.leagueRef,
+    season.seasonRef,
   );
 }
 

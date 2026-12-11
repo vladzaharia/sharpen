@@ -131,6 +131,14 @@ describe("the division pages", () => {
     expect(source?.divisionNeighbours?.("Main Division")).toEqual([]);
   });
 
+  it("ranks a division from its label, stronger first, and not at all off the ladder", () => {
+    const rank = source?.divisionRank;
+    expect(rank?.("10A")).toBe(41);
+    expect(rank?.("10B")).toBe(42);
+    expect((rank?.("10B") ?? 0) - (rank?.("10A") ?? 0)).toBe(1);
+    expect(rank?.("Main Division")).toBeUndefined();
+  });
+
   it("asks only for pages robots.txt allows", () => {
     const rules = parseRobots(robots);
     for (const path of [

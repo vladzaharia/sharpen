@@ -1,10 +1,330 @@
-import { describe, expect, it } from "vitest";
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
+import { DIVISION_THIN } from "../src/team/league/division";
+import { teamModule } from "../src/team/module";
+import { readDivisionPrior } from "../src/team/smartmatch/evidence";
+import {
+  borrowWeight,
+  carriedGame,
+  lineValue,
+  priorOf,
+} from "../src/team/smartmatch/prior";
+import {
+  BORROW_W_FULL,
+  type GameEvidence,
+  NO_PRIOR,
+  rateTeam,
+} from "../src/team/smartmatch/rating";
+import {
+  levelsFor,
+  markSeasonDirty,
+  modelVersion,
+  recompute,
+  refreshModels,
+} from "../src/team/smartmatch/store";
+import { divisionFake, registerDivisionFake } from "./division-fake";
 import golden from "./fixtures/smartmatch-empty-golden.json";
-import { snapshot } from "./smartmatch-golden";
+import { workshop } from "./helpers";
+import { expectLogs } from "./setup";
+import { seedGame, seedTeam, snapshot } from "./smartmatch-golden";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+let unregister = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+  unregister = registerDivisionFake();
+});
+afterAll(() => {
+  unregister();
+  restore();
+});
+
+const NOON = Date.UTC(2030, 0, 15, 20);
+const SEC = NOON / 1000;
+const P = divisionFake.id;
+type Sql = SqlStorage;
+const inServer = <T>(run: (core: Core, sql: Sql) => T | Promise<T>) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run({ storage: state.storage } as Core, state.storage.sql),
+  );
 
 describe("empty division tables", () => {
   it("give byte-identical model rows, versions and lineups", async () => {
     const now = JSON.parse(JSON.stringify(await snapshot()));
     expect(now).toEqual(golden);
+  });
+
+  it("are the same as no source with division stats", async () => {
+    await inServer((_, sql) => {
+      seedTeam(sql, "t1", P);
+      expect(
+        readDivisionPrior(sql, "t1", new Set(), new Set(["t1-a"]), new Map()),
+      ).toEqual(NO_PRIOR);
+    });
+  });
+
+  it("keep the thin line where the division read keeps it", () => {
+    expect(BORROW_W_FULL).toBe(DIVISION_THIN);
+  });
+});
+
+const line = (games: number, goals: number, assists = 0, pim = 0) => ({
+  games,
+  goals,
+  assists,
+  pim,
+  lambda: 1,
+});
+
+describe("centre and spread", () => {
+  it("follow a hand fixture", () => {
+    const prior = priorOf([line(5, 5), line(5, 0), line(2, 2)]);
+    // c = 7/12; spread of the two longer lines less the luck share: sqrt(0.140278) / 0.45
+    expect(prior.baseline?.F).toBeCloseTo(0.648, 3);
+    expect(prior.baseline?.D).toBeCloseTo(0.454, 3);
+    expect(prior.spread).toBeCloseTo(0.832, 3);
+  });
+
+  it("values a line from goals, a share of assists and capped minutes", () => {
+    expect(lineValue(line(4, 2, 5, 100))).toBeCloseTo(
+      (2 + 3 - 0.075 * 16) / 4,
+      6,
+    );
+  });
+
+  it("clamps the scale", () => {
+    expect(priorOf([line(5, 5), line(5, 5)]).spread).toBe(0.5);
+    expect(priorOf([line(5, 25), line(5, 0)]).spread).toBe(1.5);
+  });
+
+  it("leaves the scale alone with no long lines, and gives no prior without games", () => {
+    expect(priorOf([line(2, 2)]).spread).toBe(1);
+    expect(priorOf([])).toEqual(NO_PRIOR);
+  });
+
+  it("moves the baseline and divides the stored distance", () => {
+    const rows: GameEvidence[] = [0, 1, 2].map((g) => ({
+      gameId: `g${g}`,
+      personId: "p",
+      role: "F",
+      day: g,
+      pim: 0,
+      credits: null,
+      goals: 1,
+      assists: 0,
+      mates: [],
+    }));
+    expect(rateTeam(rows, 2, NO_PRIOR)).toEqual(rateTeam(rows, 2));
+    const prior = priorOf([line(5, 5), line(5, 0), line(2, 2)]);
+    const rated = rateTeam(rows, 2, prior);
+    expect(rated.spread).toBeCloseTo(0.832, 3);
+    expect(rated.mu0.F).toBeCloseTo(
+      (3 + 30 * (prior.baseline?.F ?? 0)) / 33,
+      3,
+    );
+  });
+});
+
+describe("borrowing weight", () => {
+  it("falls from full to nothing as the pool fills, and halves each step", () => {
+    expect(borrowWeight(1, 0)).toBe(1);
+    expect(borrowWeight(1, 300)).toBe(1);
+    expect(borrowWeight(1, 750)).toBeCloseTo(0.5, 9);
+    expect(borrowWeight(1, 1200)).toBe(0);
+    expect(borrowWeight(2, 300)).toBe(0.5);
+  });
+});
+
+describe("a carried record", () => {
+  const record = { games: 20, goals: 8, assists: 0, pim: 0 }; // 0.4 a game
+  it("is capped at six games and halved per step", () => {
+    expect(carriedGame(record, 0, 0).w).toBe(6);
+    expect(carriedGame({ ...record, games: 4 }, 0, 0).w).toBe(2);
+    expect(carriedGame(record, 2, 0).w).toBe(1.5);
+  });
+  it("is a quarter more from a stronger division and a quarter less from a weaker one, to two divisions", () => {
+    expect(carriedGame(record, 1, 1).y).toBeCloseTo(0.5, 9);
+    expect(carriedGame(record, 1, -1).y).toBeCloseTo(0.32, 9);
+    expect(carriedGame(record, 1, 5).y).toBeCloseTo(0.4 * 1.5625, 9);
+    expect(carriedGame({ ...record, goals: 80 }, 1, 2).y).toBe(3);
+  });
+});
+
+/** Our team t1 plays in B; the fake ladder is A (strongest), B, C, D. Every neighbour has been read. */
+function division(sql: Sql, id = "t1") {
+  seedTeam(sql, id, P);
+  sql.exec(
+    "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, division, seen_at) VALUES (?, 'l', 's', ?, 'Mine', 'B', 0)",
+    P,
+    `mine-${id}`,
+  );
+  for (const d of ["A", "B", "C", "D"])
+    sql.exec(
+      "INSERT INTO division_reads (provider, league_ref, season_ref, division_ref, fetched_at) VALUES (?, 'l', 's', ?, 0)",
+      P,
+      d,
+    );
+}
+const skater = (
+  sql: Sql,
+  div: string,
+  team: string,
+  ref: string,
+  games: number,
+  goals: number,
+) =>
+  sql.exec(
+    "INSERT INTO division_skaters (provider, league_ref, season_ref, division_ref, league_team_ref, player_ref, games, goals, assists, points, pim, fetched_at) VALUES (?, 'l', 's', ?, ?, ?, ?, ?, 0, ?, 0, 0)",
+    P,
+    div,
+    team,
+    ref,
+    games,
+    goals,
+    goals,
+  );
+const read = (sql: Sql, who = ["t1-a", "t1-b", "t1-c"]) =>
+  readDivisionPrior(sql, "t1", new Set(), new Set(who), new Map());
+
+describe("reading a division", () => {
+  it("borrows by weight and takes step two only when step one is thin", async () => {
+    await inServer((_, sql) => {
+      division(sql);
+      skater(sql, "A", "x", "ra", 10, 10); // 1.0 a game
+      skater(sql, "C", "y", "rc", 10, 1); // 0.1 a game
+      // B is empty: A counts fully, C by half (10 pooled of 1200 is about full, halved).
+      const w = borrowWeight(2, 10);
+      expect(w).toBe(0.5);
+      const c = (10 + 10 * 0.1 * w) / (10 + 10 * w);
+      expect(read(sql).baseline?.F).toBeCloseTo((0.3 / 0.27) * c, 3);
+      // A holds a full season: C is not read.
+      skater(sql, "A", "x", "rb", 1300, 1300);
+      expect(read(sql).baseline?.F).toBeCloseTo((0.3 / 0.27) * 1, 3);
+    });
+  });
+
+  it("carries a person's record from another team, upward divided or multiplied by the gap, only with a rank", async () => {
+    await inServer((_, sql) => {
+      division(sql);
+      sql.exec(
+        "DELETE FROM player_league_links WHERE person_id IN ('t1-a','t1-b','t1-c')",
+      );
+      for (const [who, ref] of [
+        ["t1-a", "ra"],
+        ["t1-b", "rc"],
+        ["t1-c", "rown"],
+      ])
+        sql.exec(
+          "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, ?, 'l', ?, 't', 0)",
+          who,
+          P,
+          ref,
+        );
+      skater(sql, "A", "x", "ra", 20, 8);
+      skater(sql, "C", "y", "rc", 20, 8);
+      skater(sql, "B", "mine-t1", "rown", 20, 8); // our own team's row: skipped
+      skater(sql, "B", "x", "unlinked", 20, 8); // nobody of ours
+      const carried = read(sql).carried;
+      expect(carried.map((c) => c.personId)).toEqual(["t1-a", "t1-b"]);
+      expect(carried[0]?.w).toBe(3);
+      expect(carried[0]?.y).toBeCloseTo(0.4 * 1.25, 9);
+      expect(carried[1]?.w).toBe(1.5);
+      expect(carried[1]?.y).toBeCloseTo(0.4 / 1.25, 9);
+      // A person who asked to be forgotten has no carried record.
+      sql.exec(
+        "INSERT INTO lineup_excluded (person_id, at, inherited) VALUES ('t1-a', 0, 0)",
+      );
+      expect(
+        readDivisionPrior(
+          sql,
+          "t1",
+          new Set(["t1-a"]),
+          new Set(["t1-a", "t1-b"]),
+          new Map(),
+        ).carried.map((c) => c.personId),
+      ).toEqual(["t1-b"]);
+      sql.exec("DELETE FROM lineup_excluded");
+      // A source with no rank brings no record across divisions.
+      const fake = divisionFake as { divisionRank?: unknown };
+      const rank = fake.divisionRank;
+      fake.divisionRank = undefined;
+      try {
+        expect(read(sql).carried).toEqual([]);
+      } finally {
+        fake.divisionRank = rank;
+      }
+    });
+  });
+
+  it("rates a team with no games from carried records, once, and keeps old rows when the next run throws", async () => {
+    expectLogs("lineup_model_failed");
+    await inServer((core, sql) => {
+      division(sql);
+      sql.exec(
+        "UPDATE player_league_links SET player_ref = 'ra' WHERE person_id = 't1-a'",
+      );
+      skater(sql, "A", "x", "ra", 20, 8);
+      expect(modelVersion(sql, "t1")).toBe(0);
+      expect(recompute(sql, "t1", SEC)).toEqual({ version: 1, changed: true });
+      expect(recompute(sql, "t1", SEC)).toEqual({ version: 1, changed: false });
+      const rows = () =>
+        sql
+          .exec("SELECT person_id, role, mu, n_eff FROM lineup_ratings")
+          .toArray();
+      const before = rows();
+      expect(before.map((r) => r.person_id)).toEqual(["t1-a"]);
+      // More of the division arrives, a throw keeps what was stored.
+      skater(sql, "B", "x", "rz", 20, 20);
+      markSeasonDirty(
+        sql,
+        { provider: P, leagueRef: "l", seasonRef: "s" },
+        SEC,
+      );
+      expect(
+        sql
+          .exec("SELECT team_id FROM lineup_dirty")
+          .toArray()
+          .map((r) => r.team_id),
+      ).toEqual(["t1"]);
+      sql.exec(
+        "CREATE TRIGGER boom BEFORE UPDATE ON lineup_model BEGIN SELECT RAISE(ABORT, 'x'); END",
+      );
+      refreshModels(core, NOON);
+      expect(rows()).toEqual(before);
+      expect(modelVersion(sql, "t1")).toBe(1);
+    });
+  });
+
+  it("reads the same two queries for levels as before", async () => {
+    await inServer((_, sql) => {
+      division(sql);
+      skater(sql, "A", "x", "ra", 20, 8);
+      seedGame(
+        sql,
+        "t1",
+        "g1",
+        7,
+        {
+          a: [1, 0],
+          b: [0, 0],
+          c: [0, 1],
+          d: [0, 0],
+        },
+        P,
+      );
+      recompute(sql, "t1", SEC);
+      let count = 0;
+      const counted = {
+        exec: (query: string, ...values: SqlStorageValue[]) => {
+          count++;
+          return sql.exec(query, ...values);
+        },
+      } as unknown as Sql;
+      expect(modelVersion(sql, "t1")).toBe(1);
+      levelsFor(counted, "t1");
+      expect(count).toBe(2);
+    });
   });
 });
