@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { checkHomepageMotion } from "./motion-browser-check.mjs";
 
 // The signed-out marketing page at /: no overflow, no console errors, no request
 // to another origin, the hero bench full, the Who's in card lit once scrolled to, and with reduced motion the end scene still and lit.
@@ -92,6 +93,7 @@ try {
       await context.close();
     }
   }
+  await checkHomepageMotion(browser, origin, output);
 } finally {
   await browser.close();
 }

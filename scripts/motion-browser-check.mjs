@@ -1,16 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
-import { chromium } from "playwright";
 
-const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
-const output =
-  process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-motion");
-await mkdir(output, { recursive: true });
-const browser = await chromium.launch();
-
-try {
+export async function checkHomepageMotion(browser, origin, output) {
   for (const width of [390, 820, 1440]) {
     const context = await browser.newContext({
       viewport: { width, height: width < 700 ? 844 : 960 },
@@ -116,7 +107,5 @@ try {
   assert.equal(await staticPage.locator(".pair:visible").count(), 8);
   assert.equal(await staticPage.locator(".take:visible").count(), 16);
   assert.equal(await staticPage.locator("[data-replay]").isVisible(), false);
-} finally {
-  await browser.close();
+  await staticPage.close();
 }
-console.log("motion browser check passed");
