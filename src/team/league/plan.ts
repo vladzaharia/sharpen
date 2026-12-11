@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
 import { warningFetches } from "../penalties";
+import { seasonStarted } from "../posts";
 import { rinkCovers } from "../rink/provenance";
 import { ACTIVE_FROM, type ActiveLink, activeWhere, teamZone } from "./active";
 import type { LeagueSheetRecord } from "./provider";
@@ -575,6 +576,9 @@ export function planSheets(
   backfill: ReturnType<typeof sheetBackfill>,
 ) {
   const { sql } = p;
+  // A linked season that has not started reads no backfill: its games write nothing until a person starts it.
+  if (!seasonStarted(sql, link.provider, link.league_ref, link.season_ref))
+    return;
   const zone = p.zoneOf(link);
   const sl = sourceLink(link);
   const resolve = resolver(p, source, basePayload(link));

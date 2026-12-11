@@ -193,72 +193,6 @@
       "requested_by": null
     },
     {
-      "id": "sheet-backfill:game-56740#1:1893528000:scoresheet",
-      "team_id": "t1",
-      "kind": "sheet-backfill",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "gameId": "game-56740#1",
-        "gameRef": "56740",
-        "page": "scoresheet",
-        "round": "backfill"
-      },
-      "due_at": 1893528010,
-      "cls": 0,
-      "state": "done",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": "not published",
-      "requested_by": null
-    },
-    {
-      "id": "sheet-backfill:game-56740#1:1893528000:summary",
-      "team_id": "t1",
-      "kind": "sheet-backfill",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "gameId": "game-56740#1",
-        "gameRef": "56740",
-        "page": "summary",
-        "round": "backfill"
-      },
-      "due_at": 1893528010,
-      "cls": 0,
-      "state": "done",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": "not published",
-      "requested_by": null
-    },
-    {
-      "id": "sheet-backfill:game-56740#1:1893528000:team-stats",
-      "team_id": "t1",
-      "kind": "sheet-backfill",
-      "payload": {
-        "provider": "khl",
-        "leagueRef": "9941",
-        "seasonRef": "2132",
-        "leagueTeamRef": "9939",
-        "gameId": "game-56740#1",
-        "gameRef": "56740",
-        "page": "team-stats",
-        "round": "backfill"
-      },
-      "due_at": 1893528010,
-      "cls": 0,
-      "state": "done",
-      "request_key": null,
-      "attempts": 0,
-      "last_error": "not published",
-      "requested_by": null
-    },
-    {
       "id": "suspensions:khl:9941:d2030-01-02:p1",
       "team_id": "t1",
       "kind": "suspensions",
@@ -310,7 +244,7 @@
         "pageNumber": 2,
         "round": "first"
       },
-      "due_at": 1893528100,
+      "due_at": 1893528070,
       "cls": 0,
       "state": "done",
       "request_key": null,
@@ -704,42 +638,15 @@
       },
       {
         "id": 5,
-        "job_id": "sheet-backfill:game-56740#1:1893528000:scoresheet",
-        "team_id": "t1",
-        "kind": "sheet-backfill",
-        "outcome": "applied",
-        "detail": "{\"error\":\"not published\"}",
-        "at": 1893528070
-      },
-      {
-        "id": 6,
-        "job_id": "sheet-backfill:game-56740#1:1893528000:summary",
-        "team_id": "t1",
-        "kind": "sheet-backfill",
-        "outcome": "applied",
-        "detail": "{\"error\":\"not published\"}",
-        "at": 1893528080
-      },
-      {
-        "id": 7,
-        "job_id": "sheet-backfill:game-56740#1:1893528000:team-stats",
-        "team_id": "t1",
-        "kind": "sheet-backfill",
-        "outcome": "applied",
-        "detail": "{\"error\":\"not published\"}",
-        "at": 1893528090
-      },
-      {
-        "id": 8,
         "job_id": "suspensions:khl:9941:first:p1",
         "team_id": "t1",
         "kind": "suspensions",
         "outcome": "applied",
         "detail": "{\"page\":1,\"rows\":25,\"stop\":null}",
-        "at": 1893528100
+        "at": 1893528070
       },
       {
-        "id": 9,
+        "id": 6,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": "t1",
         "kind": "logo",
@@ -748,7 +655,7 @@
         "at": 1893528120
       },
       {
-        "id": 10,
+        "id": 7,
         "job_id": "logo:khl:9941:9939:McPucks24.png",
         "team_id": null,
         "kind": "logo",
@@ -757,7 +664,7 @@
         "at": 1893528180
       },
       {
-        "id": 11,
+        "id": 8,
         "job_id": "suspensions:khl:9941:first:p2",
         "team_id": "t1",
         "kind": "suspensions",
@@ -766,7 +673,7 @@
         "at": 1893528190
       },
       {
-        "id": 12,
+        "id": 9,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": "t1",
         "kind": "logo",
@@ -775,7 +682,7 @@
         "at": 1893528420
       },
       {
-        "id": 13,
+        "id": 10,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": "t1",
         "kind": "logo",
@@ -869,28 +776,6 @@
         "expires_at": 1893531610100
       },
       {
-        "key": "khl:scoresheet:56740",
-        "url": "https://krakenhockeyleague.com/scoresheet-complete/56740",
-        "status": 404,
-        "etag": null,
-        "last_modified": null,
-        "body_bytes": null,
-        "body_hash": null,
-        "fetched_at": 1893528070100,
-        "expires_at": 1893531670100
-      },
-      {
-        "key": "khl:summary:56740",
-        "url": "https://krakenhockeyleague.com/game/56740/summary",
-        "status": 404,
-        "etag": null,
-        "last_modified": null,
-        "body_bytes": null,
-        "body_hash": null,
-        "fetched_at": 1893528080100,
-        "expires_at": 1893531680100
-      },
-      {
         "key": "khl:suspensions:1",
         "url": "https://krakenhockeyleague.com/suspensions/?page=1",
         "status": 200,
@@ -898,8 +783,8 @@
         "last_modified": null,
         "body_bytes": 34179,
         "body_hash": "fb0c59fc3694f7c050bb78a0436f1a2d781a11bf84e37c61860282a6362fae2e",
-        "fetched_at": 1893528100100,
-        "expires_at": 1893531700100
+        "fetched_at": 1893528070100,
+        "expires_at": 1893531670100
       },
       {
         "key": "khl:suspensions:2",
@@ -911,17 +796,6 @@
         "body_hash": "57bfb692f33f2248e4a7b0211d49097dabf4b40ab8124eb7e2262d9f7aac0c91",
         "fetched_at": 1893528190100,
         "expires_at": 1893531790100
-      },
-      {
-        "key": "khl:team-stats:56740",
-        "url": "https://krakenhockeyleague.com/game/56740/team-stats",
-        "status": 404,
-        "etag": null,
-        "last_modified": null,
-        "body_bytes": null,
-        "body_hash": null,
-        "fetched_at": 1893528090100,
-        "expires_at": 1893531690100
       }
     ],
     "deliveries": [],
@@ -943,12 +817,6 @@
         "guild_id": "*",
         "cls": 5,
         "count": 1
-      },
-      {
-        "day": "2030-01-01",
-        "guild_id": "100000000000000002",
-        "cls": 0,
-        "count": 3
       },
       {
         "day": "2030-01-01",
