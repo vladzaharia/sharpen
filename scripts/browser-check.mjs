@@ -461,7 +461,7 @@ try {
           `${name}: no team control on Sessions`,
         );
         await page.locator("a.brand").click();
-        await page.waitForURL((url) => url.pathname === "/");
+        await page.waitForURL((url) => url.pathname === "/dashboard");
         await teamControl.waitFor();
         await teamControl.click();
         await page

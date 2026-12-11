@@ -1963,6 +1963,8 @@ try {
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
+      if (u.pathname === "/api/setup")
+        return route.fulfill({ json: { offered: false } });
       // No tour is offered here: the tours have their own check.
       if (u.pathname === "/api/tours")
         return route.fulfill({
