@@ -6,7 +6,7 @@ order: 1
 role: Captains and Alternates
 lede: Everything for one team and one game, on a phone in the rink.
 -->
-<p>Open <a href="{{host:gameday}}">Game Day</a>, pick a team and you land on Home. It shows the next game and a <strong>Needs you</strong> panel under it. The panel lists players who are <strong>Maybe</strong>, players with <strong>No reply</strong> (with a <strong>Nudge</strong> button that says how many get a message), players who are <strong>Suspended</strong>, which opens <strong>Suspensions</strong>, and players who are <strong>Running late</strong>, with the time they gave. <strong>Games</strong>, <strong>Players</strong>, <strong>Subs</strong> and <strong>Rules</strong> each open a list for the team.</p>
+<p>Open <a href="{{host:gameday}}">Game Day</a>, pick a team and you land on Home. It shows the next game and a <strong>Needs you</strong> panel under it. The panel lists players who are <strong>Maybe</strong>, players with <strong>No reply</strong> (with a <strong>Nudge</strong> button that says how many get a message), players who are <strong>Suspended</strong>, which opens <strong>Suspensions</strong>, and players who are <strong>Running late</strong>, with the time they gave, and a changed game time, rink or locker room to answer (see <a href="#alerts">Alerts</a>). <strong>Games</strong>, <strong>Players</strong>, <strong>Subs</strong> and <strong>Rules</strong> each open a list for the team.</p>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/captain-home-phone.webp" alt="Game Day Home on a phone with the Ice Owls and Northshore game card, the three steps, the published lineup and Open roll call"></figure>
 <figure class="shot"><img src="/docs/img/captain-home-desktop.webp" alt="Game Day Home on a desktop with the game card, the published lineup, Needs you with Jo running late, the Duties panel, and the Games, Players, Subs and Rules links"></figure>
@@ -135,7 +135,7 @@ lede: Everything for one team and one game, on a phone in the rink.
 </ul>
 <figure class="shot phone"><img src="/docs/img/captain-sync-now-phone.webp" alt="Game Day Home on a day with no game: the Games panel with Sync now, Add event and Add game above the coming games"></figure>
 
-<h2>Alerts</h2>
+<h2 id="alerts">Alerts</h2>
 <p>The bell in the top bar reads "1 alert", "2 alerts" and so on, and opens <strong>Alerts</strong>. Each alert says what is wrong and what you can do about it.</p>
 <table>
 <caption>Alerts in Game Day</caption>
@@ -143,6 +143,7 @@ lede: Everything for one team and one game, on a phone in the rink.
 <tbody>
 <tr><td>Post failed</td><td><strong>Retry</strong>. The receipt reads "Post sent again."</td></tr>
 <tr><td>League result differs, League game sheet differs</td><td>The note shows both, "League 4–2 · Ours 3–2". <strong>Use league</strong> or <strong>Keep ours</strong>. The receipt reads "Decided." or the choice you made.</td></tr>
+<tr><td>Game time differs, Game rink differs, Game locker room differs</td><td>The note shows both, "League says 3 · Ours 1" or "Rink schedule says 3 · Ours 1". <strong>Use league</strong> or <strong>Use rink schedule</strong>, and <strong>Keep ours</strong>. If the new time has passed the note adds "That time has passed" and only <strong>Keep ours</strong> shows. Answering here or in the Captains thread in Discord answers both.</td></tr>
 <tr><td>Late out</td><td>The fix, such as <strong>Jo → Line 1</strong>. Tap it to apply it, or leave it. When the player to move in is suspended, the fix asks first with <strong>Move in anyway</strong>.</td></tr>
 <tr><td>Late in</td><td><strong>Add as spare</strong> or <strong>Keep off</strong>.</td></tr>
 <tr><td>Goalie out</td><td>Shows who dropped out. Clears itself when a goalie is in again.</td></tr>
