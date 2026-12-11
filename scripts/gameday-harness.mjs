@@ -230,6 +230,7 @@ export async function open(size, setup) {
         in: item.answers?.filter((a) => a.status === "in").length ?? 0,
         noReply: item.nudgeable?.length ?? 2,
         lineup: item.roster ? "published" : null,
+        duties: item.duties ?? 4,
         hasGoalie: true,
         nudge: {
           count: item.nudgeable?.length ?? 2,

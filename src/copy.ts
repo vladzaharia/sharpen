@@ -863,6 +863,19 @@ export const askedOf = (
 /** "Find goalie", "Find center", "Find skater": the seat a sub is wanted for. */
 export const findWho = (kind: "skater" | "goalie", position: string | null) =>
   `Find ${subNoun(kind, position)[0]}`;
+/** Game Day: a game's duties and a player's record. */
+export const DUTIES_HEADING = "Duties";
+export const DUTY_SET = "Set";
+export const DUTY_OPEN = "Open";
+export const DUTY_NOBODY = "Nobody";
+export const DUTY_TOLD = "They get a message on Discord.";
+export const DUTY_SAVING = "Saving…";
+export const DUTY_FAILED = "Couldn't save the duty";
+export const DUTY_NO_ONE_IN = "No one is in yet.";
+export const ANSWERED = "Answered";
+export const NO_SHOWS = "No-shows";
+export const gamesOf = (count: number, of: number) =>
+  `${count} of ${counted(of, "game")}`;
 
 /** Game Day alerts: a failed post and a difference from the league. */
 export const POST_RETRY = "Retry";
