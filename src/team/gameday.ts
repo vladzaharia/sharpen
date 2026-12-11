@@ -3,7 +3,7 @@ import { CA_ONLY } from "../copy";
 import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
 import { seated, shownAnswers } from "./availability";
-import { recountGame } from "./discipline";
+import { recountGame, todayIn } from "./discipline";
 import { eligibility, startMinimum } from "./eligibility";
 import { openEligibility } from "./eligibility-open";
 import {
@@ -1241,6 +1241,13 @@ export function gamedaySnapshot(
         minimum: row.minimum,
         openEnded: row.open_ended === 1,
       })),
+    /** The days an Add suspension may start on, newest first: the same 15 the Discord form offers. */
+    reviewDates: (() => {
+      const today = todayIn(now, zone);
+      return Array.from({ length: 15 }, (_, back) =>
+        today.subtract({ days: back }).toString(),
+      );
+    })(),
     eligibility: (({ lineup, belowStart }) => ({
       lineup: lineup.flatMap((issue) =>
         issue.personId

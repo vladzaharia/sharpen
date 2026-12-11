@@ -21,7 +21,7 @@ import {
 import type { Game, GamePayload } from "./ops";
 
 export type Snapshot = Pick<Game, "id" | "post" | "leagueChanges"> &
-  Partial<Pick<Game, "eligibility" | "people" | "reviews">>;
+  Partial<Pick<Game, "eligibility" | "people" | "reviews" | "reviewDates">>;
 export type AlertOp = Extract<
   GamePayload,
   { action: "post-retry" | "league-decide" | "susp-review" }
@@ -36,6 +36,8 @@ export type Need = {
   answers: { label: string; payload: AlertOp; primary: boolean }[];
   /** A way to the place on the game where a Captain deals with it; the need clears when the server stops reporting it. */
   go?: { label: string; tab: "lineup" };
+  /** An early warning: Add suspension and Dismiss each ask what Discord asks before they send. */
+  review?: { id: string; minimum: number | null; openEnded: boolean };
 };
 
 /** A failed post and the league's differences as the snapshot reports them; one order, so one answer never moves the rest. */
@@ -113,19 +115,12 @@ export function needsOf(game: Snapshot): Need[] {
         .filter(Boolean)
         .join(" · "),
       error: false,
-      answers: [
-        { label: DISC_ADD, decision: "apply" as const, primary: true },
-        { label: DISC_DISMISS, decision: "keep" as const, primary: false },
-      ].map(({ label, decision, primary }) => ({
-        label,
-        primary,
-        payload: {
-          action: "susp-review" as const,
-          gameId: game.id,
-          reviewId: review.id,
-          decision,
-        },
-      })),
+      answers: [],
+      review: {
+        id: review.id,
+        minimum: review.minimum,
+        openEnded: review.openEnded,
+      },
     });
   return needs;
 }

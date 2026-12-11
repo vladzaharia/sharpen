@@ -151,7 +151,12 @@ export type GamePayload =
       gameId: string;
       reviewId: string;
       decision: "apply" | "keep";
+      /** Dismiss: the reason. */
       target?: string;
+      /** Add suspension: the length and the day it starts. */
+      games?: string;
+      openEnded?: boolean;
+      date?: string;
     };
 /** A game's penalties: a Captain's row, its removal, a class for a row with none, and the answer to a held difference. */
 export type PenaltyPayload =

@@ -605,6 +605,23 @@ export async function open(size, setup) {
           },
         });
       }
+      if (g && payload.action === "susp-review") {
+        if (!(g.reviews ?? []).some((item) => item.id === payload.reviewId))
+          return route.fulfill({
+            status: 400,
+            json: { error: "Already decided", code: "bad-input" },
+          });
+        g.reviews = g.reviews.filter((item) => item.id !== payload.reviewId);
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: { reviewId: payload.reviewId, decision: payload.decision },
+            revision: server.revision,
+          },
+        });
+      }
       if (g && payload.action === "league-decide") {
         // The race loser: the change is gone already.
         if (!g.leagueChanges.some((item) => item.id === payload.id))

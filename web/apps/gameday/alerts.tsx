@@ -6,6 +6,8 @@ import {
   ALERT_NOT_SAVED,
   ALERTS_TITLE,
   alertsLabel,
+  DISC_ADD,
+  DISC_DISMISS,
   LEAGUE_DECIDING,
   POST_RETRYING,
 } from "../../../src/copy";
@@ -25,6 +27,7 @@ import { todayKey, useListSend } from "./game-actions";
 import { bannerAlerts, slotTitle } from "./lineup-model";
 import type { Game, Payload } from "./ops";
 import { Alert } from "./parts";
+import { ReviewButtons, ReviewSheet } from "./review-form";
 import type { GameStep } from "./steps";
 
 type LineupAlertData = Game["alerts"][number];
@@ -85,6 +88,10 @@ export function useGameAlerts({
   inPlace(game, "");
   const needs = useNeeds(game);
   const [open, setOpen] = useState(false);
+  const [ask, setAsk] = useState<{
+    need: Need;
+    decision: "apply" | "keep";
+  } | null>(null);
   const [acted, setActed] = useState(new Map<string, LineupAlertData>());
   const [dismissed, setDismissed] = useState(new Set<string>());
   const waiting = pendingKeys(ops, game.id);
@@ -126,6 +133,13 @@ export function useGameAlerts({
                 dealt={done !== null}
                 done={done}
                 fixes={[
+                  ...(need.review
+                    ? (["apply", "keep"] as const).map((decision) => ({
+                        label: decision === "apply" ? DISC_ADD : DISC_DISMISS,
+                        disabled: pending,
+                        onClick: () => setAsk({ need, decision }),
+                      }))
+                    : []),
                   ...(need.go
                     ? [
                         {
@@ -177,7 +191,31 @@ export function useGameAlerts({
       </ul>
     </Sheet>
   );
-  return { bell, sheet };
+  const form = ask && (
+    <ReviewSheet
+      gameId={game.id}
+      need={ask.need}
+      decision={ask.decision}
+      dates={game.reviewDates ?? []}
+      onSend={(need, payload) => {
+        needs.acted(need, receipt(need, payload, false));
+        void send(payload);
+      }}
+      onClose={() => setAsk(null)}
+    />
+  );
+  return {
+    bell,
+    sheet:
+      sheet || form ? (
+        <>
+          {sheet}
+          {form}
+        </>
+      ) : (
+        sheet
+      ),
+  };
 }
 
 /** The same needs as rows in Home's "Needs you"; Home has no queue, so each answer waits for the server. */
@@ -194,6 +232,10 @@ export function NeedRows({
   const run = useListSend(guild);
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<{
+    need: Need;
+    decision: "apply" | "keep";
+  } | null>(null);
   const active = useRef(false);
   const answer = (need: Need, payload: AlertOp) => {
     if (active.current) return;
@@ -211,45 +253,64 @@ export function NeedRows({
         setBusy(false);
       });
   };
-  return needs.shown.map(({ need, done }) => (
-    <li
-      key={need.key}
-      className="gd-need gd-need--alert"
-      data-tone={need.error ? "error" : undefined}
-      data-dealt={done !== null ? "" : undefined}
-    >
-      <span className="gd-line-label">{need.title}</span>
-      {(done ?? (busy && need.error ? POST_RETRYING : need.note)) && (
-        <span className="gd-need-note">
-          {done ?? (busy && need.error ? POST_RETRYING : need.note)}
-        </span>
-      )}
-      {(need.answers.length > 0 || need.go) && (
-        <span className="gd-need-answers">
-          {need.go && (
-            <Link
-              className="button button--secondary"
-              to="/apps/gameday/$gameId"
-              params={{ gameId: game.id }}
-              search={scopedSearch({}, guild, { tab: need.go.tab })}
-            >
-              {need.go.label}
-            </Link>
-          )}
-          {need.answers.map((item) => (
-            <Button
-              key={item.label}
-              variant={item.primary ? "primary" : "secondary"}
-              disabled={!online || busy || done !== null}
-              onClick={() => answer(need, item.payload)}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </span>
-      )}
-    </li>
-  ));
+  return [
+    ask && (
+      <ReviewSheet
+        key="review-sheet"
+        gameId={game.id}
+        need={ask.need}
+        decision={ask.decision}
+        dates={game.reviewDates ?? []}
+        onSend={answer}
+        onClose={() => setAsk(null)}
+      />
+    ),
+    ...needs.shown.map(({ need, done }) => (
+      <li
+        key={need.key}
+        className="gd-need gd-need--alert"
+        data-tone={need.error ? "error" : undefined}
+        data-dealt={done !== null ? "" : undefined}
+      >
+        <span className="gd-line-label">{need.title}</span>
+        {(done ?? (busy && need.error ? POST_RETRYING : need.note)) && (
+          <span className="gd-need-note">
+            {done ?? (busy && need.error ? POST_RETRYING : need.note)}
+          </span>
+        )}
+        {(need.answers.length > 0 || need.go || need.review) && (
+          <span className="gd-need-answers">
+            {need.go && (
+              <Link
+                className="button button--secondary"
+                to="/apps/gameday/$gameId"
+                params={{ gameId: game.id }}
+                search={scopedSearch({}, guild, { tab: need.go.tab })}
+              >
+                {need.go.label}
+              </Link>
+            )}
+            {need.review && (
+              <ReviewButtons
+                disabled={!online || busy || done !== null}
+                onAsk={(decision) => setAsk({ need, decision })}
+              />
+            )}
+            {need.answers.map((item) => (
+              <Button
+                key={item.label}
+                variant={item.primary ? "primary" : "secondary"}
+                disabled={!online || busy || done !== null}
+                onClick={() => answer(need, item.payload)}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </span>
+        )}
+      </li>
+    )),
+  ];
 }
 
 /** The place on the lineup an alert is about: its slot's group, or Not placed for a late answer. */

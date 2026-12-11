@@ -2,11 +2,7 @@ import { DISC_DECIDED, DISC_REASONS } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import { claimAlert, resolveAlert } from "./alerts";
-import {
-  applyDisciplineAction,
-  type DisciplineContext,
-  todayIn,
-} from "./discipline";
+import { applyDisciplineAction, type DisciplineContext } from "./discipline";
 
 export type Warning = {
   id: string;
@@ -31,7 +27,7 @@ export type WarningAnswer = {
   decision: "apply" | "keep";
   /** `keep`: why it is dismissed, one of the reasons the Discord form offers. */
   reason?: string;
-  /** `apply`: the suspension's length and date; without them, the warning's own length, from today. */
+  /** `apply`: the suspension's length and its start date, both chosen by the person. */
   games?: unknown;
   openEnded?: boolean;
   date?: unknown;
@@ -52,7 +48,7 @@ export function decideWarning(
   const { who, now, zone } = ctx;
   if (warning.warning !== "open") throw new InputError(DISC_DECIDED);
   if (answer.decision === "keep") {
-    const reason = answer.reason ?? DISC_REASONS[DISC_REASONS.length - 1]?.[0];
+    const reason = answer.reason;
     if (!DISC_REASONS.some(([value]) => value === reason))
       throw new InputError("Pick a reason.", "target");
     const done = sql.exec(
@@ -64,16 +60,16 @@ export function decideWarning(
     ).rowsWritten;
     if (!done) throw new InputError(DISC_DECIDED);
   } else {
-    const open =
-      answer.openEnded ?? (warning.open_ended === 1 && !answer.games);
+    // The person chooses the length and the date, as the Discord form asks; nothing is assumed for them.
+    const open = answer.openEnded === true;
+    if (answer.date === undefined || answer.date === "")
+      throw new InputError("Choose a date.", "date");
     const added = applyDisciplineAction(ctx, {
       action: "susp-add",
       teamId: warning.team_id,
       personId: warning.person_id,
-      ...(open
-        ? { openEnded: true }
-        : { games: answer.games ?? warning.minimum ?? 1 }),
-      date: answer.date ?? todayIn(now, zone).toString(),
+      ...(open ? { openEnded: true } : { games: answer.games }),
+      date: answer.date,
     });
     sql.exec(
       "UPDATE discipline_events SET warning = 'published', suspension_id = ?, decided_by = ?, decided_at = ?, version = version + 1 WHERE id = ? AND warning = 'open'",

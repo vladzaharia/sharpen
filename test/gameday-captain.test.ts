@@ -7,6 +7,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { detectDiscipline } from "../src/team/discipline-alerts";
+import {
+  decideWarning,
+  type Warning,
+  warningById,
+} from "../src/team/discipline-warning";
 import { type Run, review as raise } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { channelId, guildId, teamsOff, userId, workshop } from "./helpers";
@@ -1092,7 +1097,23 @@ describe("early warnings in Game Day", () => {
           .toArray().length === 1,
     );
   const review = (who: Who, decision: string, opId?: string) =>
-    op(who, { action: "susp-review", reviewId: "w1", decision }, opId);
+    op(
+      who,
+      {
+        action: "susp-review",
+        reviewId: "w1",
+        decision,
+        ...(decision === "keep"
+          ? { target: "other" }
+          : {
+              games: "2",
+              date: new Date(Date.now() - 2 * 86400000)
+                .toISOString()
+                .slice(0, 10),
+            }),
+      },
+      opId,
+    );
 
   it("lists the open warning for a Captain and refuses a player and another team's Captain", async () => {
     const gameId = await setup();
@@ -1137,6 +1158,52 @@ describe("early warnings in Game Day", () => {
       ((await snapshot(skater, gameId)) as unknown as { reviews: unknown[] })
         .reviews,
     ).toEqual([]);
+  });
+
+  it("asks for what Discord asks: no date or reason is assumed", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    const bare = (decision: string) =>
+      op(skater, { action: "susp-review", reviewId: "w1", decision });
+    expect((await refused(bare("apply"))).field).toBe("date");
+    expect((await refused(bare("keep"))).field).toBe("target");
+    const shown = (await snapshot(skater, gameId)) as unknown as {
+      reviewDates: string[];
+    };
+    expect(shown.reviewDates).toHaveLength(15);
+  });
+
+  it("a decision made in Discord removes the need from Game Day", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    await detect();
+    // The Discord Dismiss button calls the shared function.
+    await inServer((sql, core) =>
+      decideWarning(
+        core,
+        {
+          sql,
+          who: {
+            access: { manager: false },
+            rank: () => "captain",
+            actorId: skater.id,
+          },
+          personId: "cap",
+          now: Math.floor(Date.now() / 1000),
+          zone: "America/Los_Angeles",
+        },
+        warningById(core, "w1") as Warning,
+        { decision: "keep", reason: "other" },
+      ),
+    );
+    expect(await alertOpen()).toBe(false);
+    const shown = (await snapshot(skater, gameId)) as unknown as {
+      reviews: unknown[];
+    };
+    expect(shown.reviews).toEqual([]);
+    expect((await refused(review(skater, "keep"))).error).toBe(
+      "Already decided",
+    );
   });
 
   it("Add suspension creates the suspension and ends the alert", async () => {

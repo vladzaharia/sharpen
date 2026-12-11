@@ -1406,3 +1406,5 @@ export function watchLine(player: {
   ].filter(Boolean);
   return `${parts.length ? parts.join(", ") : "No points"} in ${count(player.games, "game", "games")}`;
 }
+
+export const CHOOSE_REASON = "Choose a reason";
