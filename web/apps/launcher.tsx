@@ -3,7 +3,6 @@ import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { CircleUser, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import { HOME_BASE } from "../../src/copy";
-import { CANONICAL_ORIGIN } from "../../src/origin";
 import {
   ApiError,
   type AppList,
@@ -12,6 +11,7 @@ import {
   rememberedServer,
   rememberServer,
 } from "../client";
+import { appHref } from "../hosts";
 import { ownProfilePath } from "../own-profile";
 import { Avatar, Button, Empty, Failure, Pending, SelectField } from "../ui";
 import { ExternalLink, signInUrl, useSignOut } from "../workspace";
@@ -162,7 +162,7 @@ export function Launcher() {
                       {embedded && app.embedded === "browser" ? (
                         <ExternalLink
                           className="app-row"
-                          href={`${CANONICAL_ORIGIN}${app.route}?guild=${server.guildId}`}
+                          href={appHref(`${app.route}?guild=${server.guildId}`)}
                         >
                           {content}
                         </ExternalLink>

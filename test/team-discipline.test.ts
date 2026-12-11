@@ -448,7 +448,7 @@ describe("pairing with entered suspensions", () => {
       const entry = enter(sql, blue, "p1", "2026-12-01", 2);
       const game = addGame(sql, manager, ZONE, BEFORE, {
         teamId: blue,
-        date: "2026-12-02",
+        date: "2026-12-04",
         time: "20:00",
       });
       act(sql, lead(blue), {

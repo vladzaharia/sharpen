@@ -5,6 +5,7 @@ import { InputError } from "./model";
 import { avatarHash, isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { removeTeamGames } from "./team/games";
+import { pruneDivisionRows } from "./team/league/division-rows";
 
 export type Team = {
   id: string;
@@ -161,6 +162,13 @@ export class Profiles {
         .some((column) => column.name === "avatar")
     )
       this.sql.exec("ALTER TABLE members ADD COLUMN avatar TEXT");
+    if (
+      !this.sql
+        .exec<{ name: string }>("PRAGMA table_info(members)")
+        .toArray()
+        .some((column) => column.name === "left_at")
+    )
+      this.sql.exec("ALTER TABLE members ADD COLUMN left_at INTEGER");
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS teams (
         id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -245,6 +253,11 @@ export class Profiles {
         avatar: avatarHash(member.user.avatar),
         permissions: "0",
       });
+      // Listed by the server: present again.
+      this.sql.exec(
+        "UPDATE members SET left_at = NULL WHERE id = ?",
+        member.user.id,
+      );
       this.sql.exec(
         "INSERT OR IGNORE INTO member_sync_seen(discord_id) VALUES (?)",
         member.user.id,
@@ -277,6 +290,11 @@ export class Profiles {
             .toArray()
             .map((row) => row.person_id)
         : [];
+    if (listed && full)
+      this.sql.exec(
+        "UPDATE members SET left_at = COALESCE(left_at, ?) WHERE id IN (SELECT discord_id FROM profiles) AND id NOT IN (SELECT discord_id FROM member_sync_seen)",
+        Date.now(),
+      );
     this.sql.exec("DELETE FROM member_sync_seen");
     return gone;
   }
@@ -360,6 +378,7 @@ export class Profiles {
     );
     this.sql.exec("DELETE FROM team_roles WHERE team_id=?", id);
     this.sql.exec("DELETE FROM teams WHERE id=?", id);
+    pruneDivisionRows(this.sql);
   }
   list(query = "", offset = 0) {
     const rows = this.sql

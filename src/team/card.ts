@@ -51,6 +51,8 @@ export type CardGame = {
   team_id: string;
   starts_at: number;
   ends_at: number;
+  /** The game's own time zone (`games.*`). */
+  time_zone: string;
   status: string;
   kind: string;
   opponent: string;
@@ -129,7 +131,7 @@ export const gameName = (game: CardGame) =>
     : `${escapeMarkdown(game.team_name)} ${KIND_WORD[game.kind] ?? "game"}`;
 
 /** The opponent half of a game's name, for a button ("Out vs Pucks"). */
-export const versus = (game: CardGame) =>
+export const versus = (game: Pick<CardGame, "opponent" | "kind">) =>
   game.opponent ? `vs ${game.opponent}` : (KIND_WORD[game.kind] ?? "game");
 
 const PLURAL: Record<Position, string> = {

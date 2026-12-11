@@ -30,8 +30,8 @@ import {
   AnswerChip,
   addDays,
   clock,
+  DutyLine,
   dateShort,
-  dutyWords,
   myLineWords,
   NoShowBadge,
   needsAnswer,
@@ -80,6 +80,7 @@ function SkipGames({ onClose }: { onClose: () => void }) {
     >
       <Form
         id="player-skip"
+        className="player-form"
         onSubmit={async (event) => {
           event.preventDefault();
           const outcome = await write("skip", "skip-games", range);
@@ -208,9 +209,7 @@ function UpcomingRow({
       ) : null}
       {waitlist ? <p className="player-game__chirp">Bag by the door.</p> : null}
       {row.duties.map((duty) => (
-        <p className="player-game__note" key={duty}>
-          {dutyWords(duty)}
-        </p>
+        <DutyLine className="player-game__note" duty={duty} key={duty} />
       ))}
       {row.reconfirm ? <Reconfirm row={row} /> : null}
       {unanswered && !row.reconfirm ? <AnswerBlock row={row} /> : null}

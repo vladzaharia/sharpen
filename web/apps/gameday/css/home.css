@@ -52,7 +52,7 @@
       grid-area: lineup;
       grid-column: auto;
     }
-    .gd-day > .gd-needs {
+    .gd-day > .gd-side {
       grid-area: needs;
     }
     .gd-day > .gd-nav {

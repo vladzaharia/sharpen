@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
-import { shownAnswers } from "./availability";
+import { seated, shownAnswers } from "./availability";
 import { recountGame } from "./discipline";
 import {
   leagueChanges,
@@ -626,8 +626,9 @@ function lineupPeople(sql: Sql, gameId: string): string[] {
       s.personId && slotKind(s.slot) !== "scratch" ? [s.personId] : [],
     );
   // The In names the card shows: a suspended player's In counts Out there, so no one is marked Here for it.
+  const playing = seated(sql, gameId);
   return shownAnswers(sql, gameId)
-    .filter((row) => row.status === "in" && row.reconfirm === 0)
+    .filter((row) => playing.has(row.person_id))
     .sort(
       (a, b) =>
         a.first_set_at - b.first_set_at ||
@@ -1018,6 +1019,7 @@ type AnswerViewRow = {
   timing: string;
   note: string;
   running_late_at: number | null;
+  running_late_minutes: number | null;
   by_name: string | null;
   set_at: number;
   version: number;
@@ -1030,6 +1032,7 @@ const answerView = (row: AnswerViewRow) => ({
   timing: row.timing,
   note: row.note,
   runningLateAt: row.running_late_at,
+  runningLateMinutes: row.running_late_minutes,
   by: row.by_name || null,
   at: row.set_at,
   version: row.version,

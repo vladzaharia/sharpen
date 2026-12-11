@@ -88,6 +88,7 @@ export default async function ({ browser, origin, output }) {
     ["far", {}],
     ["week", {}],
     ["day", {}],
+    ["late", { scenario: "day", late: { "g-hero": { at: 0, minutes: 30 } } }],
     ["started", {}],
     ["final", {}],
     ["quiet", {}],
@@ -107,6 +108,8 @@ export default async function ({ browser, origin, output }) {
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else if (name === "empty")
         await page.getByText("No games yet.").waitFor();
+      else if (name === "late")
+        await page.getByRole("button", { name: "30+ minutes late" }).waitFor();
       else
         await page
           .locator(".player-page ul.player-rows, .player-ice, .player-final")
@@ -134,6 +137,17 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/home-${name}-${width}.png`,
         fullPage: true,
       });
+      if (name === "late") {
+        await page.getByRole("button", { name: "30+ minutes late" }).click();
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "On time" })
+          .waitFor();
+        await settle(page);
+        await page.screenshot({
+          path: `${output}/home-late-sheet-${width}.png`,
+        });
+      }
       await context.close();
     }
 
@@ -179,6 +193,85 @@ export default async function ({ browser, origin, output }) {
     });
   }
 
+  // Team events in the stream: the control on the open and the answered one, the counts in words, the bar on the unanswered one only.
+  for (const width of widths) {
+    const { page, state, context } = await open(browser, origin, width, {
+      scenario: "day",
+      events: true,
+    });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+    const rowOf = (title) => page.locator(".player-row", { hasText: title });
+    const [open_, answered, ended, cancelled] = [
+      "Team dinner",
+      "Skills night",
+      "Film review",
+      "Pond hockey",
+    ].map(rowOf);
+    await open_.waitFor();
+    for (const row of [open_, answered])
+      assert.equal(await row.getByRole("radiogroup").count(), 1);
+    for (const row of [ended, cancelled])
+      assert.equal(await row.getByRole("radiogroup").count(), 0);
+    await cancelled.getByText("Cancelled", { exact: true }).waitFor();
+    await answered.getByText("6 in, 2 maybe", { exact: true }).waitFor();
+    await ended.getByText("4 in, 1 maybe, 1 out", { exact: true }).waitFor();
+    assert.equal(await open_.getByText(/\d+ (in|maybe|out)/).count(), 0);
+    await answered.locator(".is-chosen", { hasText: "In" }).waitFor();
+    for (const [row, bar] of [
+      [open_, true],
+      [answered, false],
+      [ended, false],
+      [cancelled, false],
+    ])
+      assert.equal(
+        await row.evaluate((el) => el.matches(".player-row--rail")),
+        bar,
+      );
+    assert.equal(await page.locator(".player-row--rail").count(), 4);
+    await settle(page);
+    await noOverflow(page, `home events ${width}`);
+    await page.screenshot({
+      path: `${output}/home-events-${width}.png`,
+      fullPage: true,
+    });
+
+    // The control ends at the same edge answered or not, and answering does not move it.
+    const edge = async (row) => {
+      const box = await row.getByRole("radiogroup").boundingBox();
+      return { left: box.x, right: box.x + box.width };
+    };
+    const before = await edge(open_);
+    const kept = await edge(answered);
+    assert.ok(
+      Math.abs(before.right - kept.right) < 0.5,
+      `home events ${width}: answered and open controls share a right edge`,
+    );
+    await open_.getByText("Out", { exact: true }).click();
+    await open_.locator(".is-chosen", { hasText: "Out" }).waitFor();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".player-row--rail").length === 3,
+    );
+    await settle(page);
+    const after = await edge(open_);
+    assert.ok(
+      Math.abs(after.left - before.left) < 0.5 &&
+        Math.abs(after.right - before.right) < 0.5,
+      `home events ${width}: answering does not move the control`,
+    );
+    const sent = state.actions.at(-1);
+    assert.equal(sent.action, "event-answer");
+    assert.equal(sent.eventId, "ev-open");
+    assert.equal(sent.answer, "out");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await open_.locator(".is-chosen", { hasText: "Out" }).waitFor();
+    await open_.getByText("1 out", { exact: true }).waitFor();
+    assert.equal(await page.locator(".player-row--rail").count(), 3);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
   // Writes, from the phone.
   const { page, state, context } = await open(browser, origin, 390, {
     scenario: "day",
@@ -190,6 +283,17 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await page.locator("h1").textContent(), "Home");
   // The hero shows the game, the facts and the countdown.
   await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
+  assert.equal(
+    await page
+      .locator(".player-until > svg")
+      .evaluate(
+        (node) =>
+          getComputedStyle(node).width ===
+          `${parseFloat(getComputedStyle(document.documentElement).fontSize)}px`,
+      ),
+    true,
+    "home: timer icon is 1rem",
+  );
   await assertCountdownRuns(page, "home");
   await assertOffsetCountdown(async (shift) => {
     const opened = await open(browser, origin, 390, { scenario: "day" });
@@ -206,6 +310,20 @@ export default async function ({ browser, origin, output }) {
   await page.locator(".player-lineup").getByText("In goal").waitFor();
   await page.locator(".player-lineup").getByText("Remy Boucher").waitFor();
   await page.getByText("All duties covered.").first().waitFor();
+  // My duty: its mark beside its words, drawn and sized as a 20px square.
+  const dutyLine = page.locator(".player-duty-line", {
+    hasText: "You're on beer",
+  });
+  await dutyLine.first().waitFor();
+  await dutyLine.first().locator("img.player-duty-icon").waitFor();
+  assert.equal(
+    await dutyLine
+      .first()
+      .locator("img")
+      .evaluate((img) => img.complete && img.naturalWidth > 0),
+    true,
+    "home: duty icon did not load",
+  );
   assert.ok((await page.locator("img.crest--logo").count()) >= 2);
 
   // The green bar marks exactly what waits on my answer: the sub ask, the moved game, the unanswered game.
@@ -283,10 +401,60 @@ export default async function ({ browser, origin, output }) {
   // Running late shows once the answer is In.
   state.refuse = undefined;
   await page.locator(".player-ice").getByText("In", { exact: true }).click();
-  const late = actionDone(page, (a) => a.action === "running-late");
-  await page.getByRole("button", { name: "Running late" }).click();
-  await late;
-  assert.ok(state.actions.some((a) => a.action === "running-late"));
+  // Running late: choose how late, see it in words, change it, clear it.
+  const lateButton = (name) => page.getByRole("button", { name }).first();
+  const lateHeight = async (name) =>
+    (await lateButton(name).boundingBox()).height;
+  const pickLate = async (current, choice, minutes) => {
+    await lateButton(current).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: choice }).waitFor();
+    const saved = actionDone(
+      page,
+      (a) => a.action === "running-late" && a.minutes === minutes,
+    );
+    await sheet.getByRole("button", { name: choice }).click();
+    await saved;
+    await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  };
+  const lateRest = await lateHeight("Running late");
+  await pickLate("Running late", "10 minutes", 10);
+  await lateButton("10 minutes late").waitFor();
+  assert.equal(await lateHeight("10 minutes late"), lateRest);
+  assert.equal(await lateButton("10 minutes late").isDisabled(), false);
+  await clearToasts(page);
+  await pickLate("10 minutes late", "30 minutes or more", 30);
+  await lateButton("30+ minutes late").waitFor();
+  assert.equal(await lateHeight("30+ minutes late"), lateRest);
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    "running late: wider than the viewport",
+  );
+  await clearToasts(page);
+  // At 320px the whole fact shows: the label wraps and is never cut.
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  assert.ok(
+    await lateButton("30+ minutes late").evaluate(
+      (node) => node.scrollWidth <= node.clientWidth,
+    ),
+    "running late: the label is cut at 320px",
+  );
+  await page.setViewportSize(viewport);
+  await lateButton("30+ minutes late").click();
+  const cleared = actionDone(page, (a) => a.action === "on-time");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "On time" })
+    .click();
+  await cleared;
+  await lateButton("Running late").waitFor();
+  assert.equal(await lateHeight("Running late"), lateRest);
+  assert.ok(
+    state.actions.some((a) => a.action === "running-late" && a.minutes === 10),
+  );
 
   await clearToasts(page);
   // Sub ask, still in, ice.

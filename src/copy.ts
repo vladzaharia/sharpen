@@ -1,5 +1,6 @@
 /** Shared wording for the web client and the Discord messages. */
 
+import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
@@ -93,7 +94,7 @@ export const FIELD_LABELS = {
   everyoneCanSchedule: "Every member can create sessions",
   announcementDaysBefore: "Post",
   cyclesPerBlade: "Passes",
-  lowRingPercent: "Low ring threshold",
+  lowRingPercent: "Low at or below",
   fetchScope: "League",
   autoRollover: "Start next season automatically",
   messages: "Messages",
@@ -682,6 +683,32 @@ export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";
 export const RUNNING_LATE = "Running late";
+export const ON_TIME = "On time";
+export const RUNNING_LATE_GAME_DAY = "Running late opens on game day";
+/** The choices for how late, in the order shown; 30 means "30 or more". */
+export const LATE_CHOICES = [5, 10, 15, 20, 30] as const;
+/** "10 minutes late", "30 minutes or more late". */
+export const lateMinutesWords = (minutes: number) =>
+  minutes >= 30 ? "30 minutes or more late" : `${minutes} minutes late`;
+/** The state on a button, kept short so it holds one line: "10 minutes late", "30+ minutes late"; "Running late" when no time was said. */
+export const runningLateWords = (minutes: number | null | undefined) =>
+  !minutes
+    ? RUNNING_LATE
+    : minutes >= 30
+      ? "30+ minutes late"
+      : lateMinutesWords(minutes);
+/** The planned arrival and leaving on an answer, as Discord's note form words them: [stored value, label]. */
+export const TIMING_CHOICES: readonly (readonly [Timing, string])[] = [
+  ["on_time", "On time"],
+  ["late", "Running late"],
+  ["early", "Leaves early"],
+  ["late_early", "Running late, leaves early"],
+];
+/** The line on a game that clashes with another the player is In for: "Same day · Blue Team vs Hawks 7:30 PM". */
+export const sameDayWords = (name: string, time: string) =>
+  `Same day · ${name} ${time}`;
+/** The question before leaving the lineup of the other game in a clash: "Drop out of Owls vs Pucks?". */
+export const dropOutOfWords = (name: string) => `Drop out of ${name}?`;
 /** Sharpening refusals Discord and the Player app share. */
 export const NO_RESERVATION = "You don’t have a reservation for this session.";
 export const REQUEST_HOLLOW_INVALID =
@@ -696,6 +723,9 @@ export const PHONE_SAVED_BY = {
   manager: "A manager saved it",
 } as const;
 export const PHONE_CHANGE_LABEL = "Change";
+/** A team event that can no longer be answered. */
+export const EVENT_ENDED = "This event has ended";
+export const EVENT_CANCELLED = "This event is cancelled";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";
@@ -751,3 +781,75 @@ export const LINEUP_METHOD_HELD_SAVING =
 export const LINEUP_METHOD_HELD_CLOSED =
   "The method can't change for this game.";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+/** Game Day: a game's duties and a player's record. */
+export const DUTIES_HEADING = "Duties";
+export const DUTY_SET = "Set";
+export const DUTY_OPEN = "Open";
+export const DUTY_NOBODY = "Nobody";
+export const DUTY_TOLD = "They get a message on Discord.";
+export const DUTY_SAVING = "Saving…";
+export const DUTY_FAILED = "Couldn't save the duty";
+export const DUTY_NO_ONE_IN = "No one is in yet.";
+export const ANSWERED = "Answered";
+export const NO_SHOWS = "No-shows";
+export const gamesOf = (count: number, of: number) =>
+  `${count} of ${counted(of, "game")}`;
+
+/** Game Day alerts: a failed post and a difference from the league. */
+export const POST_RETRY = "Retry";
+export const POST_RETRYING = "Retrying";
+/** What the Game Day screen says of a failed post, beside its Retry button; Discord's own posts say Repost. */
+export const POST_FAILED_FACT = "Discord kept failing";
+export const POST_NOT_SENT_FACT = "Couldn’t post";
+export const POST_RETRIED = "Post sent again.";
+export const LEAGUE_DECIDED = "Decided.";
+/** A queued answer while there is no connection; the dock says the same: not saved. */
+export const ALERT_NOT_SAVED = "Not saved";
+export const LEAGUE_DECIDING = "Deciding";
+export const ALERTS_TITLE = "Alerts";
+/** The top-bar count of alerts that need a Captain. */
+export const alertsLabel = (count: number) =>
+  `${count} ${count === 1 ? "alert" : "alerts"}`;
+/** The line under a league change: its value and ours. */
+export const leagueChangeNote = (league: string | null, ours: string | null) =>
+  league && ours ? `League ${league} · Ours ${ours}` : null;
+/** The title of a league change, by what differs. */
+export const leagueChangeTitle = (what: string) =>
+  `League ${what.toLowerCase()} differs`;
+
+export const appMoved = (app: string, host: string) =>
+  `${app} has moved. Add ${host} to your home screen.`;
+
+/** Team events in Game Day: the form, the row, the cancel dialog and what each save says. */
+export const EVENT_ADD = "Add event";
+export const EVENT_EDIT = "Edit event";
+export const EVENT_EDIT_ROW = "Edit";
+export const EVENT_SAVE = "Save changes";
+export const EVENT_KIND = "Event";
+export const EVENT_TITLE_LABEL = "Title";
+export const EVENT_PLACE_LABEL = "Place";
+export const EVENT_DATE_LABEL = "Date";
+export const EVENT_START_LABEL = "Start";
+export const EVENT_END_LABEL = "End";
+export const EVENT_WHO = "The team sees the title and place.";
+export const EVENT_END_AFTER = "The end must be after the start.";
+export const EVENT_BAD_DATE = "That date doesn’t exist.";
+export const EVENT_CANCEL = "Cancel event";
+export const EVENT_CANCEL_TITLE = "Cancel this event?";
+export const EVENT_KEEP = "Keep event";
+export const EVENT_NO_MESSAGE = "No one is messaged.";
+export const EVENT_CANCELLED_BADGE = "Cancelled";
+export const EVENT_ADDED = "Event added.";
+export const EVENT_SAVED = "Event saved.";
+export const EVENT_CANCEL_DONE = "Event cancelled.";
+export const EVENT_TO_SEND = "To send";
+export const eventTimeGap = (day: string) =>
+  `That time doesn’t exist on ${day}.`;
+export const eventTimeFold = (day: string) =>
+  `That time happens twice on ${day}. Choose another.`;
+export const eventChanged = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Your changes are still here.`;
+export const eventCancelledElsewhere = (by: string | null) =>
+  `${by ?? "Someone"} cancelled this event.`;
+export const eventChangedCancel = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Check it, then cancel again.`;

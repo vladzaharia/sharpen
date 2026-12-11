@@ -580,12 +580,15 @@ export function buildSmartDetailed(input: SmartInput): SmartDetail {
 /**
  * One search, many game ids: what the key and the order inside units do over
  * many games. Valid where stage 1 does not depend on the game id (distinct
- * answer times, no locks to settle).
+ * answer times, no locks to settle): a lock over a position's capacity is
+ * released by a per-game hash, so any lock is refused here.
  */
 export function buildSmartForGames(
   input: SmartInput,
   gameIds: string[],
 ): LineupResult[] {
+  if (input.locked.length > 0)
+    throw new Error("buildSmartForGames takes no locks");
   const finish = prepare(input);
   return gameIds.map((gameId) => finish(gameId).result);
 }

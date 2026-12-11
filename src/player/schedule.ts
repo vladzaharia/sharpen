@@ -9,6 +9,7 @@ import {
 } from "../stick-puck/ice-times";
 import { groupWords, PACKS } from "../stick-puck/packs";
 import { dropInSpotsLabel, spotsLabel } from "../stick-puck/render";
+import { eventAnswerCounts, eventAnswerOf } from "../team/event-answers";
 import { teamEvents } from "../team/events";
 import { playerKind } from "../team/positions";
 import { gameDayFlag, gameRow, gamesOf, type PlayerCtx } from "./games";
@@ -36,12 +37,13 @@ export function iceOrOff(
   }
 }
 
-/** The viewer's teams' events in [from, to), cancelled ones flagged, from the one reader Game Day shares. */
+/** The viewer's teams' events in [from, to), cancelled ones flagged, from the one reader Game Day shares, with the viewer's answer. */
 export function eventsFor(
   sql: Sql,
   teamIds: string[],
   from: number,
   to: number,
+  viewer: { personId: string | undefined; now: number },
 ): TeamEvent[] {
   return teamEvents(sql, teamIds, from, to).map((e) => ({
     id: e.id,
@@ -52,6 +54,12 @@ export function eventsFor(
     place: e.place,
     note: e.note,
     cancelled: e.cancelled,
+    myAnswer:
+      (viewer.personId && eventAnswerOf(sql, e.id, viewer.personId)?.status) ||
+      null,
+    canAnswer:
+      viewer.personId !== undefined && !e.cancelled && viewer.now < e.endsAt,
+    counts: eventAnswerCounts(sql, e.id),
   }));
 }
 
@@ -160,7 +168,10 @@ export function scheduleView(
         game: gameRow(ctx, row),
       });
   if (wants("event"))
-    for (const event of eventsFor(ctx.sql, myTeamIds(ctx), start, end))
+    for (const event of eventsFor(ctx.sql, myTeamIds(ctx), start, end, {
+      personId: ctx.personId,
+      now: ctx.now,
+    }))
       items.push({ type: "event", startsAt: event.startsAt, event });
   if (wants("sharpening") && ctx.sharpeningOn !== false)
     for (const r of sharpeningView(ctx).reservations)

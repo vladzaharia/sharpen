@@ -17,9 +17,13 @@ import type {
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE, VANCOUVER } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
+import { type CardGame, GAME_SQL } from "../src/team/card";
 import { saveDutiesOn } from "../src/team/duties";
+import { confirmation } from "../src/team/game-discord";
+import { answerRowView } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
+import { effectiveRank } from "../src/team/ranks";
 import { whoIsIn } from "../src/team/whos-in";
 import {
   admin,
@@ -1219,7 +1223,105 @@ describe("Player app fields", () => {
     expect(leaders.leaders?.goalies[0]?.shutouts).toBe(1);
   });
 
-  it("running late is the answer's own late flag; no time is stored", async () => {
+  it("a game that clashes names the other game and the button that answers Out there, as Discord does", async () => {
+    await seed();
+    const first = await addGame(la("2026-12-21", "19:00"), "t1");
+    const second = await addGame(la("2026-12-21", "20:00"), "t2");
+    const far = await addGame(la("2026-12-21", "23:00"), "t1");
+    await inServer((sql) => {
+      for (const id of [first, second, far])
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, timing, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'on_time', 'web', 'me', 0, 0)",
+          id,
+        );
+    });
+    const list = (await read("games", NOW, undefined, {})) as PlayerGames;
+    const row = (id: string) => list.games.find((game) => game.id === id);
+    expect(row(second)?.clash).toBe(true);
+    expect(row(second)?.clashWith).toEqual({
+      id: first,
+      name: "Blue Team vs Wolves",
+      startsAt: la("2026-12-21", "19:00"),
+      out: "Out of other game",
+    });
+    expect(row(first)?.clashWith?.id).toBe(second);
+    expect(row(far)?.clashWith).toBeNull();
+    // Out of the other game removes the clash from both.
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE availability SET status = 'out' WHERE game_id = ?",
+        first,
+      ),
+    );
+    const after = (await read("games", NOW, undefined, {})) as PlayerGames;
+    expect(
+      after.games.find((game) => game.id === second)?.clashWith,
+    ).toBeNull();
+  });
+
+  it("Discord and the Player name the same clashing game, and never one of a team the player has left", async () => {
+    await seed();
+    const target = await addGame(la("2026-12-21", "20:00"), "t1");
+    const near = await addGame(la("2026-12-21", "20:30"), "t2");
+    const farther = await addGame(la("2026-12-21", "18:30"), "t1");
+    await inServer((sql) => {
+      for (const id of [target, near, farther])
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, timing, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'on_time', 'web', 'me', 0, 0)",
+          id,
+        );
+    });
+    const named = async (ranks: Record<string, "player">) => {
+      const web = (
+        (await read(
+          "games",
+          NOW,
+          { id: userId, person: "me", ranks },
+          {},
+        )) as PlayerGames
+      ).games.find((game) => game.id === target)?.clashWith?.id;
+      const discord = await inServer((sql, core) => {
+        const rank = (teamId: string) =>
+          effectiveRank(
+            sql,
+            { captainRoleId: CAPTAIN_ROLE, alternateRoleId: "" },
+            "me",
+            teamId,
+          );
+        const text = JSON.stringify(
+          confirmation(
+            sql,
+            sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, target).one(),
+            "me",
+            "in",
+            NOW,
+            rank,
+            false,
+            undefined,
+          ),
+        );
+        return [near, farther].find((id) => text.includes(`:${id}:out-other`));
+      });
+      return { web, discord };
+    };
+    expect(await named({ t1: "player", t2: "player" })).toEqual({
+      web: near,
+      discord: near,
+    });
+    // The player leaves the second team: its game is named on neither surface.
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'me'",
+        JSON.stringify([PLAYER_ROLE]),
+      ),
+    );
+    expect(await named({ t1: "player" })).toEqual({
+      web: farther,
+      discord: farther,
+    });
+  });
+
+  it("running late is the answer's own late flag", async () => {
     await seed();
     const id = await addGame(la("2026-12-15", "19:00"));
     await inServer((sql) =>
@@ -1229,6 +1331,78 @@ describe("Player app fields", () => {
       ),
     );
     expect((await home(NOW)).hero?.game.mine?.late).toBe(true);
+  });
+
+  it("my running late carries when and how late; others see minutes only where they see late", async () => {
+    await seed();
+    const id = await addGame(la("2026-12-15", "19:00"));
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, timing, running_late_at, running_late_minutes, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'late', 77, 10, 'web', 'me', 0, 0)",
+        id,
+      );
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'mate', 'in', 'web', 'mate', 0, 0)",
+        id,
+      );
+    });
+    const now = la("2026-12-15", "09:00");
+    expect((await home(now)).hero?.game.mine?.runningLate).toEqual({
+      at: 77,
+      minutes: 10,
+    });
+    const mateHome = await home(now, {
+      id: MATE,
+      person: "mate",
+      ranks: { t1: "player" },
+    });
+    expect(mateHome.hero?.game.mine?.runningLate).toBeNull();
+    const mateView = (await read(
+      "game",
+      now,
+      { id: MATE, person: "mate", ranks: { t1: "player" } },
+      { id },
+    )) as PlayerGame;
+    const rows = mateView.whoIsIn.groups.flatMap((g) => g.rows);
+    expect(rows.find((r) => r.personId === "me")).toMatchObject({
+      late: true,
+      lateMinutes: 10,
+    });
+    expect(
+      rows.find((r) => r.personId === "mate")?.lateMinutes,
+    ).toBeUndefined();
+    expect(JSON.stringify(mateView)).not.toContain('"at":77');
+    // On time again: nobody sees a time.
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE availability SET timing = 'on_time', running_late_at = NULL, running_late_minutes = NULL WHERE person_id = 'me'",
+      ),
+    );
+    expect((await home(now)).hero?.game.mine?.runningLate).toBeNull();
+    const after = (await read(
+      "game",
+      now,
+      { id: MATE, person: "mate", ranks: { t1: "player" } },
+      { id },
+    )) as PlayerGame;
+    expect(JSON.stringify(after.whoIsIn)).not.toContain("lateMinutes");
+  });
+
+  it("Game Day's answer view carries runningLateMinutes beside runningLateAt", async () => {
+    await seed();
+    const id = await addGame(la("2026-12-15", "19:00"));
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, timing, running_late_at, running_late_minutes, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'late', 77, 30, 'web', 'me', 0, 0)",
+        id,
+      ),
+    );
+    expect(await inServer((sql) => answerRowView(sql, id, "me"))).toMatchObject(
+      {
+        runningLateAt: 77,
+        runningLateMinutes: 30,
+      },
+    );
   });
 
   it("a 60-row list of distinct teams stays within the bound-value cap", async () => {

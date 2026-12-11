@@ -66,12 +66,14 @@ import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
+  type HostRole,
   hostMode,
   hostRole,
   internalPath,
   oauthStartHost,
   originOf,
   ownerOf,
+  PAGE_HOSTS,
   publicUrl,
 } from "./hosts";
 import { InputError } from "./model";
@@ -268,7 +270,11 @@ async function verifySection(
 }
 
 /** The subdomains answer before their own pages exist: a page, sign-in or OAuth request goes to the same page on the apex. APIs, assets, framed requests and the health check are served as they are. */
-function hostRedirect(request: Request, url: URL): Response | null {
+export function hostRedirect(
+  request: Request,
+  url: URL,
+  hosts: ReadonlySet<HostRole> = PAGE_HOSTS,
+): Response | null {
   const role = hostRole(url.hostname);
   if (role === "apex") return null;
   if (!role) return new Response("Not found", { status: 404 });
@@ -285,6 +291,9 @@ function hostRedirect(request: Request, url: URL): Response | null {
   if (root.pathname === "/index.html") root.pathname = "/";
   const path =
     role === "go" && root.pathname === "/" ? "/" : internalPath(root);
+  // A host that serves its own pages keeps them; only auth paths and the auth host's other pages still move.
+  if (hosts.has(role) && role !== "auth" && !path.startsWith("/auth/"))
+    return null;
   const page =
     path === "/" ||
     path === "/signin" ||
@@ -298,7 +307,7 @@ function hostRedirect(request: Request, url: URL): Response | null {
   if (role === "auth" && path === "/signin") return null;
   if (role === "auth" && !path.startsWith("/auth/"))
     return Response.redirect(
-      publicUrl(`${path}${url.search}`, url.origin),
+      publicUrl(`${path}${url.search}`, url.origin, hosts),
       302,
     );
   // Sign-in runs where it starts; a host that starts its own needs no redirect.

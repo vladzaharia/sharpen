@@ -24,6 +24,8 @@ export type AnswerRow = {
   timing: Timing;
   note: string;
   running_late_at: number | null;
+  /** How late, 5, 10, 15, 20 or 30 (30 meaning 30 or more); null when not said. */
+  running_late_minutes: number | null;
   guest: number;
   source: AnswerSource;
   set_by: string;
@@ -60,6 +62,8 @@ export type AnswerInput = {
   /** Omitted keeps the stored value; an Out answer has neither. */
   late?: boolean;
   early?: boolean;
+  /** How late: one of LATE_MINUTES. Omitted keeps the stored value; null clears it. Cleared whenever the answer is not late. */
+  lateMinutes?: number | null;
   /** Omitted keeps the stored note. */
   note?: string;
   source?: AnswerSource;
@@ -94,6 +98,9 @@ export const answersOpen = (
   game: Pick<Game, "starts_at" | "status" | "archived_at">,
   now: number,
 ) => game.status === "scheduled" && !game.archived_at && now < game.starts_at;
+
+/** The choices for how late a player is running; 30 means "30 or more". */
+export const LATE_MINUTES = [5, 10, 15, 20, 30] as const;
 
 export const timingOf = (late: boolean, early: boolean): Timing =>
   late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
@@ -213,9 +220,29 @@ export function answer(
           );
   const stored = note ?? before?.note ?? "";
   if (
+    input.lateMinutes !== undefined &&
+    input.lateMinutes !== null &&
+    !(LATE_MINUTES as readonly number[]).includes(input.lateMinutes)
+  )
+    throw new InputError("Choose how late.", "minutes");
+  const wasLate = before ? isLate(before.timing) : false;
+  const nowLate = isLate(timing);
+  const lateMinutes = !nowLate
+    ? null
+    : input.lateMinutes === undefined
+      ? (before?.running_late_minutes ?? null)
+      : input.lateMinutes;
+  // When it was said: the moment the player became late, or changed how late.
+  const lateAt = !nowLate
+    ? null
+    : !wasLate || lateMinutes !== (before?.running_late_minutes ?? null)
+      ? now
+      : (before?.running_late_at ?? now);
+  if (
     before &&
     before.status === input.status &&
     before.timing === timing &&
+    (before.running_late_minutes ?? null) === lateMinutes &&
     before.note === stored &&
     !before.reconfirm
   )
@@ -228,12 +255,13 @@ export function answer(
 
   const afterPublish = rosterPublished(sql, game.id) ? 1 : 0;
   sql.exec(
-    `INSERT INTO availability (game_id, person_id, status, timing, note, source, set_by, set_at, first_set_at, after_publish, version)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+    `INSERT INTO availability (game_id, person_id, status, timing, note, source, set_by, set_at, first_set_at, after_publish, running_late_at, running_late_minutes, version)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
      ON CONFLICT (game_id, person_id) DO UPDATE SET
        status = excluded.status, timing = excluded.timing, note = excluded.note,
        source = excluded.source, set_by = excluded.set_by, set_at = excluded.set_at,
        after_publish = MAX(availability.after_publish, excluded.after_publish),
+       running_late_at = excluded.running_late_at, running_late_minutes = excluded.running_late_minutes,
        reconfirm = 0, version = availability.version + 1`,
     game.id,
     target,
@@ -245,6 +273,8 @@ export function answer(
     now,
     now,
     afterPublish,
+    lateAt,
+    lateMinutes,
   );
   sql.exec(
     "INSERT INTO availability_log (game_id, person_id, status, timing, source, set_by, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -306,9 +336,22 @@ export function shownAnswers(sql: Sql, gameId: string): AnswerRow[] {
   );
 }
 
+/** Who is In and playing: holding a seat, not waiting, not suspended. The one list every In count, card and lineup fallback reads. */
+export const seated = (sql: Sql, gameId: string): Set<string> => {
+  const ids = registeredFor(sql, gameId);
+  const out = suspendedAmong(sql, gameId, ids);
+  return new Set(ids.filter((id) => !out.has(id)));
+};
+
+/** The counts the card shows: In is who is seated, so a player on the waitlist is in none of the three. */
 export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {
-  const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };
-  for (const row of shownAnswers(sql, gameId)) counts[row.status]++;
+  const counts: Record<Answer, number> = {
+    in: seated(sql, gameId).size,
+    maybe: 0,
+    out: 0,
+  };
+  for (const row of shownAnswers(sql, gameId))
+    if (row.status !== "in") counts[row.status]++;
   return counts;
 }
 

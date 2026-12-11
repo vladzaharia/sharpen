@@ -91,6 +91,8 @@ const SYNC_NOW_CACHE_MS = 10 * MINUTE;
 const SHEET_PAGES = new Set<PageKind>(["summary", "scoresheet", "team-stats"]);
 const NOT_PUBLISHED = new Set([404, 410]);
 const SUSPENSIONS_EVERY_MS = HOUR;
+/** A division page is fetched once a week whatever asks, so every server in a division shares one fetch. */
+const DIVISION_EVERY_MS = 7 * 24 * HOUR;
 const DELIVERY_ATTEMPTS = 12;
 const SCOPES: Scope[] = ["off", "schedule", "full"];
 const BINARY = new Set<FeedRequest["accept"]>(["image", "pdf"]);
@@ -580,7 +582,7 @@ export class LeagueFeed extends DurableObject<Env> {
       .toArray()[0];
   }
 
-  /** Serves a fresh copy: within the request's TTL, a Sync Now only from a copy under 10 minutes old, and the suspensions page at most once an hour whatever asks. */
+  /** Serves a fresh copy: within the request's TTL, a Sync Now only from a copy under 10 minutes old, and the suspensions page at most once an hour and a division page once a week, whatever asks. */
   private serveCached(
     guildId: string,
     jobId: string,
@@ -596,6 +598,7 @@ export class LeagueFeed extends DurableObject<Env> {
     const minInterval = this.minInterval;
     const fresh =
       (request.page === "suspensions" && age < SUSPENSIONS_EVERY_MS) ||
+      (request.page === "division" && age < DIVISION_EVERY_MS) ||
       (minInterval > 0 && age < minInterval) ||
       (request.bypassTtl ? age < SYNC_NOW_CACHE_MS : age < request.ttlMs);
     if (!fresh) return false;

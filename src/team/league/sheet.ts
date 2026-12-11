@@ -221,6 +221,18 @@ const sourceOf = (sql: Sql, game: SheetGame) =>
     )
     .toArray()[0]?.source;
 
+/** Whether this team's own Captain uploaded the stored sheet: the other team's game of the same league game does not count. */
+const uploadedBy = (sql: Sql, game: SheetGame, ours: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? AND source = 'upload' AND league_team_ref = ? LIMIT 1",
+      game.provider,
+      game.league_ref,
+      game.game_ref,
+      ours,
+    )
+    .toArray().length > 0;
+
 /**
  * Replaces the game's statistics and goals with the sheet's, once per distinct sheet: the same sheet again writes
  * nothing. A section the sheet lacks never clears the rows already stored for it.
@@ -669,7 +681,7 @@ export function applySheet(
   if (!sheet.complete) return result;
   if (source === "league" && !decided) {
     const open = openRow(sql, "sheet", game.id, "");
-    if (sourceOf(sql, game) === "upload" || open) {
+    if (uploadedBy(sql, game, refs.ours) || open) {
       const league = linesOf(sheet, refs.side);
       const yours = linesOf(
         storedSheet(sql, game, refs.side, refs.ours),

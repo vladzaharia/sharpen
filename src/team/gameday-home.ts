@@ -1,5 +1,6 @@
 import { answersFor, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
+import { gameDuties } from "./duties";
 import { suspendedAmong } from "./eligibility";
 import {
   CALLED_OFF_LIMIT,
@@ -58,6 +59,8 @@ export type GameStanding = {
   hasGoalie: boolean;
   /** Who a nudge would reach now: the same people the Nudge button messages. */
   nudge: { count: number; people: PersonRef[] };
+  /** How many duties the team has on for this game, so Home reserves their panel before it is read. */
+  duties: number;
 };
 
 /** The few facts of a game Home draws a row from. */
@@ -168,6 +171,7 @@ function standing(
     in: playing.size,
     noReply: context.members.filter((id) => !answered.has(id)).length,
     lineup: roster?.state ?? null,
+    duties: gameDuties(sql, gameId).length,
     hasGoalie: roster
       ? roster.slots.some((s) => slotKind(s.slot) === "goal" && s.personId)
       : [...playing].some((id) => context.goalies.has(id)),

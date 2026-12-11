@@ -15,7 +15,7 @@ import {
   SegmentTime,
 } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Badge, Button, Empty, Failure, Panel } from "../../ui";
+import { Badge, Empty, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   type AnswerStatus,
@@ -28,10 +28,13 @@ import {
 import { PlayerApp } from "./app";
 import {
   ANSWER_OPTIONS,
+  ClashLine,
   clock,
+  DutyLine,
   dateShort,
   GameStatusBadge,
   LastGameRow,
+  LateControl,
   myLineWords,
   OfferRow,
   opponentTeam,
@@ -85,7 +88,7 @@ function GoalieRow({ lineup }: { lineup: Lineup }) {
 /** The ice card: answer, headcount, my spot, running late, and the receipt of a saved answer. */
 function IceCard({ hero }: { hero: Hero }) {
   const row = hero.game;
-  const { value, busy, isBusy, receipt, answer, runningLate, dialog } =
+  const { value, busy, isBusy, receipt, answer, runningLate, onTime, dialog } =
     useAnswerer(row);
   const counts = hero.counts;
   const skaters = counts?.skaters;
@@ -99,12 +102,12 @@ function IceCard({ hero }: { hero: Hero }) {
   const dutyLine = dutyFact(row);
   const lateButton =
     day && value === "in" ? (
-      <Button
-        disabled={isBusy("running-late") || row.mine?.late === true}
-        onClick={() => void runningLate()}
-      >
-        Running late
-      </Button>
+      <LateControl
+        row={row}
+        busy={isBusy("running-late")}
+        runningLate={runningLate}
+        onTime={onTime}
+      />
     ) : null;
   const full =
     skaters?.max != null && skaters.in >= skaters.max && skaters.max > 0;
@@ -151,6 +154,10 @@ function IceCard({ hero }: { hero: Hero }) {
         </p>
       ) : null}
       {waitlist ? <p className="player-count">{waitlist}</p> : null}
+      <ClashLine row={row} />
+      {row.duties.map((duty) => (
+        <DutyLine className="player-count" duty={duty} key={duty} />
+      ))}
       {dutyLine ? <p className="player-count">{dutyLine}</p> : null}
       {row.spot || lineup ? (
         <div className="player-lineup">
