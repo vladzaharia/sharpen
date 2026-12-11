@@ -1,5 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { CHANGED_SHOWING_LATEST, suspensionFrom } from "../copy";
+import {
+  APPEAL_NOT_ALLOWED,
+  CHANGED_SHOWING_LATEST,
+  suspensionFrom,
+} from "../copy";
 import { InputError } from "../errors";
 import { DEFAULT_TIMEZONE } from "../zones";
 import type { Who } from "./games";
@@ -1549,9 +1553,7 @@ function applyAction(
   if (action === "susp-appeal") {
     const own = ctx.personId !== undefined && ctx.personId === row.person_id;
     if (!own && !who.access.manager && !leads(who, row.team_id))
-      throw new InputError(
-        "Only the player, a Captain, an Alternate or a manager can record this.",
-      );
+      throw new InputError(APPEAL_NOT_ALLOWED);
   } else if (
     !mayChange(
       sql,
