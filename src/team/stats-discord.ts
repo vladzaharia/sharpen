@@ -56,7 +56,7 @@ const SELECT_MAX = 25;
 
 /** The facts of a stat line, each a word with its emoji; penalty minutes only when the caller was allowed them. */
 function lineFacts(line: Omit<StatLine, "pim"> & { pim?: number }): string[] {
-  if (!line.games) return ["No games played yet · Fresh ice"];
+  if (!line.games) return ["No games played yet"];
   const facts = [
     `${counted(line.games, "game")} played`,
     [
@@ -143,7 +143,7 @@ export function statsHandler(context: TeamContext) {
               ]
             : []),
         ])
-      : ["No games played yet · Fresh ice"];
+      : ["No games played yet"];
     message = richMessage(escapeMarkdown(named.name), lines, [
       { type: 1, components: [myStatsButton()] },
     ]);
@@ -173,7 +173,7 @@ export function leadersHandler(context: TeamContext) {
   const found = leaders(sql, team.id, currentSeason(sql, team.id));
   const lines: string[] = [];
   if (!found.points.length && !found.goalies.length)
-    lines.push(`${LEADERS_EMPTY} · Fresh ice`);
+    lines.push(LEADERS_EMPTY);
   const more = (shown: number, total: number) => {
     if (total > shown) lines.push(`… ${total - shown} more`);
   };
