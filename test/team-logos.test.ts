@@ -89,6 +89,10 @@ async function discord() {
         : new Response(null, { status: 404 });
     }
     const removed = /\/applications\/\d+\/emojis\/(\d+)$/.exec(url)?.[1];
+    if (removed && method === "GET") {
+      const item = items.find((candidate) => candidate.id === removed);
+      return item ? Response.json(item) : new Response(null, { status: 404 });
+    }
     if (removed && method === "DELETE") {
       calls.push(`DELETE ${removed}`);
       items.splice(
@@ -399,6 +403,30 @@ describe("team logo tiles", () => {
         }),
       ),
     ).toBe("The logo changed. Try again.");
+  });
+
+  it("preserves picked emoji whose Discord record belongs elsewhere", async () => {
+    const d = await discord();
+    const localName = (
+      await (
+        await d.upload(undefined, png(1))
+      ).json<{ emoji: { name: string } }>()
+    ).emoji.name;
+    for (const [id, name] of [
+      ["100000000000000991", "jersey_1"],
+      ["100000000000000992", "t0000000000_other_00000000"],
+    ] as const) {
+      d.items.push({ id, name });
+      const teamId = await team(name, {
+        logoEmojiId: id,
+        logoEmojiName: localName,
+      });
+      const response = await d.act("team-logo-remove", { teamId });
+      expect(response.status).toBe(200);
+      expect((await state(teamId))?.emojiId).toBeNull();
+      expect(d.items).toContainEqual({ id, name });
+    }
+    expect(d.calls.some((call) => call.startsWith("DELETE"))).toBe(false);
   });
 
   it("does not reclaim an emoji another team holds", async () => {

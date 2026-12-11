@@ -539,6 +539,13 @@ describe("a planted second session cookie", () => {
       ].flatMap((path) => [clear(domain, path), clear("", path)]),
     );
   });
+  it("keeps duplicates signed out when full cleanup exceeds its budget", async () => {
+    const response = await SELF.fetch(
+      at("gameday.sharpen.here", `/api/${"parent/".repeat(256)}`),
+      { headers: { Cookie: `${sessionCookie("a")}; ${sessionCookie("b")}` } },
+    );
+    expect(cookies(response)).toEqual([]);
+  });
   it("writes no path that could end the attribute", async () => {
     const a = await token(USER, "a");
     const response = await SELF.fetch(

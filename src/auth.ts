@@ -9,6 +9,7 @@ import {
   publicUrl,
 } from "./hosts";
 import { avatarHash, isSnowflake } from "./protocol";
+import { bodyText, isJsonRequest } from "./request-body";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
 import { isAdmin } from "./settings";
@@ -62,14 +63,17 @@ export async function readCookie<T extends { expires: number }>(
 ): Promise<T | null> {
   if (!value || value.length > 4096 || !secret) return null;
   try {
-    const [body, signature] = value.split(".");
+    const [body, signature, extra] = value.split(".");
+    if (!body || !signature || extra !== undefined) return null;
+    const bytes = unbase64(signature);
+    // The revocation key hashes the issued token, so accept only its exact wire encoding.
     if (
-      !body ||
-      !signature ||
+      bytes.length !== 32 ||
+      base64url(bytes) !== signature ||
       !(await crypto.subtle.verify(
         "HMAC",
         await hmac(secret),
-        unbase64(signature),
+        bytes,
         encoder.encode(body),
       ))
     )
@@ -100,7 +104,9 @@ export function sessionToken(request: Request): string | undefined {
     ? found[0]?.slice(SESSION_COOKIE.length + 1)
     : undefined;
 }
-/** Expires every copy a request could have carried: at / and at each parent of the request path and the path itself, with and without the Domain. A response that starts a session sets its own cookie instead: at Path=/ with the Domain it replaces the real one, and a planted narrower copy makes the next request a duplicate, which is signed out and cleared here. */
+// Expire narrower copies along the request path. Duplicates remain signed out even
+// if an unusually deep path exhausts the cleanup response's header budget.
+const COOKIE_CLEANUP_BYTES = 16 * 1024;
 export function clearPlantedSession(headers: Headers, request: Request) {
   const url = new URL(request.url);
   if (
@@ -112,24 +118,41 @@ export function clearPlantedSession(headers: Headers, request: Request) {
   if (headers.getSetCookie().some((c) => c.startsWith(`${SESSION_COOKIE}=`)))
     return;
   const domain = cookieDomain(url.hostname);
-  const parts = url.pathname.split("/").filter(Boolean);
-  // Cookie paths match exactly, so each parent and the path itself go with and without a trailing slash.
-  const paths = [
-    "/",
-    ...parts.flatMap((_, i) => {
-      const path = `/${parts.slice(0, i + 1).join("/")}`;
-      return [path, `${path}/`];
-    }),
-  ];
-  // Never write a path that could end the attribute or inject a header.
-  for (const path of new Set(
-    paths.filter((p) => /^[\w\-.~%/!$&'()*+,=:@]+$/.test(p)),
-  ))
-    for (const scope of domain ? [`Domain=${domain}; `, ""] : [""])
-      headers.append(
-        "Set-Cookie",
+  const scopes = domain ? [`Domain=${domain}; `, ""] : [""];
+  let budget = COOKIE_CLEANUP_BYTES;
+  const pending: string[] = [];
+  function clear(path: string) {
+    const values = scopes.map(
+      (scope) =>
         `${SESSION_COOKIE}=; ${scope}Path=${path}; Max-Age=0; Secure; HttpOnly; SameSite=Lax`,
-      );
+    );
+    const bytes = values.reduce(
+      (sum, value) => sum + "Set-Cookie: \r\n".length + value.length,
+      0,
+    );
+    if (bytes > budget) return false;
+    budget -= bytes;
+    pending.push(...values);
+    return true;
+  }
+  clear("/");
+  const path = url.pathname;
+  // A semicolon or control cannot be part of a cookie Path attribute.
+  const invalid = path.search(/[^\x20-\x3a\x3c-\x7e]/);
+  for (
+    let end = 1;
+    end <= path.length && (invalid < 0 || end < invalid);
+    end++
+  ) {
+    if (end < path.length && path[end] !== "/") continue;
+    const prefix = path.slice(0, end);
+    if (!prefix.endsWith("/") && !clear(prefix)) return;
+    if (end < path.length || !prefix.endsWith("/")) {
+      if (!clear(`${prefix}/`)) return;
+    }
+  }
+  // Partial cleanup could leave only a narrower planted cookie on the next request.
+  for (const value of pending) headers.append("Set-Cookie", value);
 }
 /** One session for every host: the cookie carries the shared Domain where the host has one. */
 export const SESSION_COOKIE = "__Secure-sharpen_session";
@@ -588,24 +611,42 @@ export const tooManyRequests = () =>
 export async function forgetServers(session: Pick<SignedIn, "key">, env: Env) {
   await signIns(env, session.key).forgetSessionServers(session.key);
 }
-// null: not signed in. false: signed in without access to the server.
-export async function authenticate(
-  request: Request,
-  env: Env,
-): Promise<
-  | { actor: Actor; csrf: string; guildId: string; session: SignedIn }
-  | false
-  | null
-> {
-  const session = await loginSession(request, env);
-  if (!session) return null;
-  const guildId = request.headers.get("X-Sharpen-Guild");
-  // Check current membership and permissions on every request, including after a role is revoked.
-  const actor =
-    isSnowflake(guildId) && (await guildActor(session, guildId, env));
-  if (actor) return { actor, csrf: session.csrf, guildId, session };
-  await forgetServers(session, env);
-  return false;
+export const membershipUnavailable = () =>
+  Response.json(
+    { error: "Unable to verify current Discord membership." },
+    { status: 503 },
+  );
+
+export function requestedGuild(request: Request, url?: URL) {
+  return (
+    url?.searchParams.get("guild") || request.headers.get("X-Sharpen-Guild")
+  );
+}
+
+/** An explicit server selection is checked before sign-in. Header-only dashboard calls keep their session-first contract. */
+export async function authenticate(request: Request, env: Env, url?: URL) {
+  const guildId = requestedGuild(request, url);
+  if (url && !isSnowflake(guildId))
+    return Response.json(
+      { error: "Choose a Discord server." },
+      { status: 400 },
+    );
+  try {
+    const session = await loginSession(request, env);
+    if (!session)
+      return Response.json({ error: "Sign in with Discord." }, { status: 401 });
+    // A revoked membership must also disappear from this session's cached server list.
+    const actor =
+      isSnowflake(guildId) && (await guildActor(session, guildId, env));
+    if (actor) return { actor, csrf: session.csrf, guildId, session };
+    await forgetServers(session, env);
+    return Response.json(
+      { error: "Discord server access required." },
+      { status: 403 },
+    );
+  } catch {
+    return membershipUnavailable();
+  }
 }
 // A server-rendered access page offers Sign out only while the browser holds a live session.
 export async function accessPage(
@@ -621,19 +662,24 @@ export async function accessPage(
   return accessError(kind, status, next, session?.csrf);
 }
 async function formLogout(request: Request, env: Env): Promise<Response> {
-  const form = await request.formData().catch(() => null);
+  const invalid = () =>
+    new Response("Invalid request origin or token.", { status: 403 });
+  if (!validOrigin(request, env)) return invalid();
   const session = await loginSession(request, env).catch(() => undefined);
   if (session === undefined)
     return new Response("Unable to verify the session.", { status: 503 });
-  const token = form?.get("csrf");
+  if (!session) return invalid();
+  let form: FormData;
+  try {
+    const text = await bodyText(request, 8192);
+    form = await new Response(text, { headers: request.headers }).formData();
+  } catch {
+    return invalid();
+  }
+  const token = form.get("csrf");
   // The form token is tied to the session, and SameSite=Lax keeps the cookie off cross-site posts.
-  if (
-    !validOrigin(request, env) ||
-    !session ||
-    typeof token !== "string" ||
-    !(await csrfMatches(token, session.csrf))
-  )
-    return new Response("Invalid request origin or token.", { status: 403 });
+  if (typeof token !== "string" || !(await csrfMatches(token, session.csrf)))
+    return invalid();
   try {
     await revokeSession(session, env);
   } catch {
@@ -801,11 +847,12 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
   }
 }
 
-export async function validCsrf(
-  request: Request,
-  expected: string,
-): Promise<boolean> {
-  return csrfMatches(request.headers.get("X-CSRF-Token"), expected);
+export function validJsonWrite(request: Request, env: Env, csrf: string) {
+  return (
+    validOrigin(request, env) &&
+    isJsonRequest(request) &&
+    csrfMatches(request.headers.get("X-CSRF-Token"), csrf)
+  );
 }
 async function csrfMatches(
   token: string | null | undefined,

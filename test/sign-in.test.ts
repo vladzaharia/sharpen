@@ -2,6 +2,7 @@ import { env, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import {
   loginSession,
+  readCookie,
   safeReturnPath,
   signCookie,
   signInDestination,
@@ -61,6 +62,16 @@ const discordOk = () =>
       ? Response.json({ access_token: "t" })
       : Response.json({ id: "100000000000000041", username: "Skater" }),
   );
+
+describe("signed cookie encoding", () => {
+  it("accepts exactly the two unpadded fields issued by the signer", async () => {
+    const fixture = { expires: Date.now() + 60_000 };
+    const token = await signCookie(fixture, secret);
+    expect(await readCookie(token, secret)).toEqual(fixture);
+    for (const trailing of ["=", ".", ".extra"])
+      expect(await readCookie(token + trailing, secret)).toBeNull();
+  });
+});
 
 describe("callback re-validates the stored destination", () => {
   it("cancelled links to My profile", async () => {

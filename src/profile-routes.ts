@@ -1,13 +1,12 @@
 import {
-  forgetServers,
-  guildActor,
+  authenticate,
   loginSession,
   managedServers,
+  requestedGuild,
   type ServerList,
   signIns,
   tooManyRequests,
-  validCsrf,
-  validOrigin,
+  validJsonWrite,
 } from "./auth";
 import {
   type ChannelOverwrite,
@@ -16,7 +15,12 @@ import {
   hasPostPermissions,
   installUrl,
 } from "./channel-permissions";
-import { CA_ONLY, LEAGUE_CHOOSE, LEAGUE_NOT_OFFERED } from "./copy";
+import {
+  CA_ONLY,
+  EDITOR_REFUSED,
+  LEAGUE_CHOOSE,
+  LEAGUE_NOT_OFFERED,
+} from "./copy";
 import { moduleOn } from "./core/module-registry";
 import {
   type LogoPorts,
@@ -33,6 +37,7 @@ import { type LabelHeight, type LabelVariant, labelSvg, qrSvg } from "./labels";
 import { InputError } from "./model";
 import { validCode } from "./profiles";
 import { isSnowflake } from "./protocol";
+import { jsonObject } from "./request-body";
 import type { Actor } from "./settings";
 import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
@@ -146,41 +151,6 @@ async function readChannels(env: Env, guildId: string, roles: GuildRole[]) {
     });
 }
 
-async function input(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) throw new InputError("Couldn’t read that. Try again.");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > 400000) {
-        await reader.cancel();
-        throw new InputError("That is too large.");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  let data: unknown;
-  try {
-    data = JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    throw new InputError("Couldn’t read that. Try again.");
-  }
-  if (!data || typeof data !== "object" || Array.isArray(data))
-    throw new InputError("Couldn’t read that. Try again.");
-  return data as Record<string, unknown>;
-}
 /** `/api/team/*` reads that are not for managers only. */
 const DASHBOARD_FREE = [
   "/api/team/me",
@@ -258,9 +228,6 @@ export async function profileRoute(
     "/api/tours",
   ];
   if (!paths.includes(url.pathname)) return null;
-  const guildId =
-    url.searchParams.get("guild") || request.headers.get("X-Sharpen-Guild");
-  if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
   // The live roster poll skips the Discord membership check while the
   // Workshop remembers a recent one; otherwise it falls through to the full path.
   if (
@@ -268,6 +235,8 @@ export async function profileRoute(
     url.pathname === "/api/event-roster" &&
     url.searchParams.get("live")
   ) {
+    const guildId = requestedGuild(request, url);
+    if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
     try {
       const session = await loginSession(request, env);
       if (!session) return jsonError("Sign in with Discord.", 401);
@@ -287,23 +256,9 @@ export async function profileRoute(
       // The full request below reports the failure.
     }
   }
-  let auth: {
-    actor: NonNullable<Awaited<ReturnType<typeof guildActor>>>;
-    csrf: string;
-    guildId: string;
-  };
-  try {
-    const session = await loginSession(request, env);
-    if (!session) return jsonError("Sign in with Discord.", 401);
-    const actor = await guildActor(session, guildId, env);
-    if (!actor) {
-      await forgetServers(session, env);
-      return jsonError("Discord server access required.", 403);
-    }
-    auth = { actor, csrf: session.csrf, guildId };
-  } catch {
-    return jsonError("Unable to verify Discord membership.", 503);
-  }
+  const auth = await authenticate(request, env, url);
+  if (auth instanceof Response) return auth;
+  const { guildId } = auth;
   const workshop = env.WORKSHOPS.getByName(guildId);
   const operator = await workshop.authorized(auth.actor);
   await workshop.bootstrap(guildId);
@@ -603,7 +558,11 @@ export async function profileRoute(
       });
     }
     // Team setup is manager and administrator work: a Sharpener who is not a manager has no Teams page.
-    if (url.pathname === "/api/teams") {
+    if (
+      ["/api/teams", "/api/logo-image", "/api/emoji-image"].includes(
+        url.pathname,
+      )
+    ) {
       if (!(await workshop.accessTiers(auth.actor)).manager)
         return jsonError("Only a manager can see this.", 403);
     } else if (url.pathname === "/api/profiles") {
@@ -802,17 +761,13 @@ export async function profileRoute(
     return jsonError("Method not allowed.", 405);
   }
   if (request.method !== "POST") return jsonError("Method not allowed.", 405);
-  if (
-    !validOrigin(request, env) ||
-    !(await validCsrf(request, auth.csrf)) ||
-    !request.headers.get("Content-Type")?.startsWith("application/json")
-  )
+  if (!(await validJsonWrite(request, env, auth.csrf)))
     return url.pathname === "/api/gameday/action"
       ? gamedayRefusal("This page is out of date.", "stale-page")
       : jsonError("This page is out of date.", 403);
   let payload: Record<string, unknown>;
   try {
-    payload = await input(request);
+    payload = await jsonObject(request, 400000);
   } catch (error) {
     if (url.pathname === "/api/gameday/action" && error instanceof InputError)
       return gamedayRefusal(error.message, "bad-input");
@@ -871,6 +826,13 @@ export async function profileRoute(
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
     return Response.json(outcome.result);
   }
+  if (
+    (url.pathname === "/api/team-logo" ||
+      (url.pathname === "/api/profile-action" &&
+        String(payload.action).startsWith("team-logo-"))) &&
+    !(await workshop.accessTiers(auth.actor)).manager
+  )
+    return jsonError(EDITOR_REFUSED.manager, 403);
   if (url.pathname === "/api/profile-action") {
     if (payload.action === "phone-save") {
       const outcome = await workshop.savePlayerPhone(auth.actor, {
@@ -901,14 +863,10 @@ export async function profileRoute(
     }
     const action = String(payload.action);
     if (action === "team-logo-retry") {
-      if (!operator && !(await workshop.accessTiers(auth.actor)).manager)
-        return jsonError("Operator access required.", 403);
       await workshop.logoRetry(auth.actor, String(payload.teamId ?? ""));
       return Response.json({ ok: true });
     }
     if (action === "team-logo-source" || action === "team-logo-remove") {
-      if (!operator && !(await workshop.accessTiers(auth.actor)).manager)
-        return jsonError("Operator access required.", 403);
       const team = (await workshop.teams(auth.actor)).find(
         (item) => item.id === payload.teamId,
       );
@@ -1008,8 +966,6 @@ export async function profileRoute(
     return Response.json(result);
   }
   if (url.pathname === "/api/team-logo") {
-    if (!operator && !(await workshop.accessTiers(auth.actor)).manager)
-      return jsonError("Operator access required.", 403);
     const teamId =
       typeof payload.teamId === "string" ? payload.teamId : undefined;
     const name = typeof payload.teamName === "string" ? payload.teamName : "";
