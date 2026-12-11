@@ -254,7 +254,7 @@
       "key": "registration",
       "topic": "eligibility",
       "title": "Registration",
-      "summary": "Skaters, goalies and substitutes need a current USA Hockey membership and a Kraken Hockey League annual pass before playing. Registration opens April 1 and runs through August 31 of the following year.",
+      "summary": "Before any league program, new and returning players need current USA Hockey registration and the league’s annual player pass. This applies to skaters and goalies, including part-time players, spares and substitutes.",
       "rule": "p.4, Joining the League, Team Rosters 1",
       "page": 4
     },
@@ -270,7 +270,7 @@
       "key": "id-challenge",
       "topic": "eligibility",
       "title": "ID challenges",
-      "summary": "Bring photo ID and show it when the scorekeeper or an on-ice official asks. A captain or alternate challenging an opponent goes through an on-ice official. If the game has started, play continues and the player shows ID immediately after it.",
+      "summary": "Bring photo ID for scorers or on-ice officials. Opponents, scorekeepers and league officials may raise an ID challenge before or during play. A captain or alternate challenging an opponent goes through an on-ice official. If play has begun, it continues and the player shows ID right after the game.",
       "rule": "p.16, Supplemental Rule 3.7",
       "page": 16
     },
@@ -302,7 +302,7 @@
       "key": "scorekeeper-roster",
       "topic": "game",
       "title": "Roster for the scorekeeper",
-      "summary": "Give the scorekeeper the names and jersey numbers of everyone in uniform before each game. List the goalie first, then skaters in number order. Skaters need different numbers for that game. The jersey rules allow a goalie to duplicate a number.",
+      "summary": "Before each game give the scorekeeper the first and last name and number of everyone dressed. List the goalie first, then skaters in number order. The season roster can repeat numbers. Dressed skaters need separate numbers, but the goalie can share one.",
       "rule": "p.6, Team Rosters 4, Jerseys 8",
       "page": 6
     },
@@ -312,7 +312,8 @@
       "title": "No roster",
       "summary": "Failing to submit the roster before play earns a three-minute delay-of-game bench minor. A captain or alternate serves if present. Otherwise a randomly selected player serves and fills out the roster.",
       "rule": "p.6, Team Rosters 5, Penalty Length 6",
-      "page": 6
+      "page": 6,
+      "varies": ["bench-minor-server"]
     },
     {
       "key": "unapproved-players",
@@ -385,7 +386,8 @@
       "title": "Regular season games",
       "summary": "All three regular-season periods last 18 minutes. The clock runs in the first two except for the final 30 seconds of each. The third uses stop time. A tie earns one standings point per team and ends the game.",
       "rule": "p.11, Regular Season 2–4",
-      "page": 11
+      "page": 11,
+      "varies": ["game-periods", "tied-games"]
     },
     {
       "key": "playoff-format",
@@ -393,15 +395,17 @@
       "title": "Playoff games",
       "summary": "Playoff periods are 18, 18 and 15 minutes. The first two use running time except for their final 30 seconds. The third uses stop time. A tie goes to five minutes of running-clock, five-on-five sudden death, then a shootout if needed.",
       "rule": "p.11, Playoff Games 1–3",
-      "page": 11
+      "page": 11,
+      "varies": ["game-periods", "tied-games"]
     },
     {
       "key": "shootout",
       "topic": "game",
       "title": "Shootout",
-      "summary": "The home team chooses who shoots first. Each side starts with five shooters, then gets one attempt per round until the tie breaks. No advance list is required. After a shot, skate to the opposite side of the rink.",
+      "summary": "The home team chooses who shoots first. Each side starts with five shooters, then gets one attempt per round until the tie breaks. No advance list is needed. Take a penalty shot against the opposing goalie, then skate to the opposite side of the rink.",
       "rule": "p.11, Playoff Games 3(i–v)",
-      "page": 11
+      "page": 11,
+      "varies": ["game-periods", "tied-games"]
     },
     {
       "key": "tiebreakers",
@@ -417,7 +421,8 @@
       "title": "Three-goal limit",
       "summary": "The cap is three goals per player in Divisions 6 and lower, including subdivisions, and in the 40+ Draft League. It also applies when a higher division plays a lower one. A fourth goal is disallowed and earns an unsportsmanlike minor. Players and teams must track the total.",
       "rule": "p.17, Supplemental Rule 4.1–3",
-      "page": 17
+      "page": 17,
+      "varies": ["goals-and-assists"]
     },
     {
       "key": "penalty-lengths",
@@ -425,7 +430,8 @@
       "title": "Penalty lengths",
       "summary": "In periods one and two, a minor lasts three minutes, a major seven and a misconduct ten. In the third and overtime the lengths are two, five and ten minutes, even with running time.",
       "rule": "p.12, Penalty Length 1–2, 4–5",
-      "page": 12
+      "page": 12,
+      "varies": ["penalty-lengths", "major-penalty"]
     },
     {
       "key": "third-period-carryover",
@@ -433,7 +439,8 @@
       "title": "Into the third period",
       "summary": "Subtract one third of the time remaining on a minor or major when period two ends. Do not reduce a misconduct. Penalties do not grow when the third period changes to running time or the game reaches overtime.",
       "rule": "p.13, Penalty Length 3–5",
-      "page": 13
+      "page": 13,
+      "varies": ["penalty-lengths", "major-penalty"]
     },
     {
       "key": "three-penalty-ejection",
@@ -442,7 +449,7 @@
       "summary": "A third penalty in one game ejects the player for the rest of that game. Misconducts count. A double minor counts twice. A penalty recorded after a delayed-call goal or a penalty shot counts once. A bench minor does not count against the player serving it.",
       "rule": "p.13, Penalty Length 7–10, 3 Pens. 1",
       "page": 13,
-      "overrides": "penalties-in-one-game"
+      "varies": ["penalties-in-one-game"]
     },
     {
       "key": "three-penalty-ladder",
@@ -452,7 +459,7 @@
       "rule": "p.14, Three Penalties 2(a–e)",
       "page": 14,
       "leagueDecides": true,
-      "overrides": "progressive-suspensions"
+      "varies": ["progressive-suspensions"]
     },
     {
       "key": "major",
@@ -460,7 +467,8 @@
       "title": "Majors",
       "summary": "Every major brings an automatic game misconduct, ejection and at least a two-game suspension. A major in the last five minutes may draw one extra game. The league sets the length.",
       "rule": "p.14, Major and Misconduct 1",
-      "page": 14
+      "page": 14,
+      "varies": ["game-misconduct"]
     },
     {
       "key": "two-majors",
@@ -468,7 +476,8 @@
       "title": "Two majors in 12 months",
       "summary": "Two majors within 12 months bring at least four games in addition to the suspensions for each game misconduct.",
       "rule": "p.14, Major and Misconduct 2",
-      "page": 14
+      "page": 14,
+      "varies": ["game-misconduct"]
     },
     {
       "key": "three-majors",
@@ -476,7 +485,8 @@
       "title": "Three majors in 12 months",
       "summary": "Three majors within 12 months bring a suspension of at least 20 games. The league determines the length.",
       "rule": "p.14, Major and Misconduct 3",
-      "page": 14
+      "page": 14,
+      "varies": ["game-misconduct"]
     },
     {
       "key": "carry-over",
@@ -523,7 +533,7 @@
       "key": "dont-approach",
       "topic": "appeals",
       "title": "Do not approach officials",
-      "summary": "Do not approach game officials or scorekeepers about a suspension. The league may treat this as harassment. Direct questions to the commissioner and submit the appeal in writing.",
+      "summary": "Do not approach league officials or scorekeepers about a suspension. The league may treat this as harassment and penalize the player. Call the commissioner with questions and send appeals in writing.",
       "rule": "p.21, Suspension Appeals 4",
       "page": 21
     },
@@ -531,7 +541,7 @@
       "key": "jerseys",
       "topic": "equipment",
       "title": "Jerseys",
-      "summary": "Each team supplies jerseys and socks. The home jersey is mainly white. The away jersey uses a solid color or combination of colors. Yellow or gray cannot serve as both home and away. Bring both jerseys when possible.",
+      "summary": "Each team provides two jerseys and socks for each player. Home is mainly white and away uses one or more colors. Yellow or gray cannot serve as both home and away. Players are encouraged to bring both jerseys to every game.",
       "rule": "p.7, Jerseys 1–4, 9",
       "page": 7
     },
@@ -541,13 +551,14 @@
       "title": "Face protection",
       "summary": "Players must protect their face and mouth and fasten their chin strap. A cage, bubble or half visor is generally allowed. Divisions 8–10 require a full cage. Only Divisions 1–2 may receive league permission to play without face protection.",
       "rule": "p.9, Playing Equipment 1–4, 7",
-      "page": 9
+      "page": 9,
+      "varies": ["player-helmets"]
     },
     {
       "key": "conduct",
       "topic": "conduct",
       "title": "Conduct",
-      "summary": "For exceptional misconduct, the league may increase a penalty or expel a player or team without a refund. It may exclude a player or decline an application when it judges participation detrimental to safety or league operation.",
+      "summary": "For exceptional misconduct, the league may increase a penalty or expel a player or team without a refund. To protect safety and league operations, it may suspend, expel or bar a player, or refuse an application from a prospective player or team.",
       "rule": "p.12, Penalties, Reservation of Rights 1",
       "page": 12
     },
@@ -555,7 +566,7 @@
       "key": "harassment",
       "topic": "conduct",
       "title": "Harassment",
-      "summary": "A player who experiences or witnesses harassment, discrimination or retaliation can report it to the captain or commissioner. The league encourages prompt reporting, investigates complaints and protects confidentiality as far as an effective investigation allows.",
+      "summary": "Anyone who experiences or witnesses discrimination, harassment or retaliation may report it to their captain or commissioner. The league investigates promptly and may interview the parties and witnesses. Confidentiality extends as far as the investigation and corrective action allow.",
       "rule": "p.20, Reporting and Complaint Procedure",
       "page": 20
     },
@@ -579,7 +590,7 @@
       "key": "id-challenge-limits",
       "topic": "eligibility",
       "title": "Limits on ID challenges",
-      "summary": "A team gets one challenge per stoppage. Do not demand ID from the whole team. If the challenged player is immediately confirmed eligible during the game, the challenging team gets a delay-of-game bench minor.",
+      "summary": "Keep ID challenges reasonable. A team gets one challenge per stoppage and may not demand ID from the whole team. If eligibility is confirmed immediately during the game, the challenging team gets a delay-of-game bench minor.",
       "rule": "p.16, Supplemental Rule 3.7",
       "page": 16
     },
@@ -589,13 +600,14 @@
       "title": "Who can shoot",
       "summary": "Use every eligible player before repeating a shooter. A team with more players may repeat once its opponent has used all of theirs. A player serving a minor may shoot. Ejected players and players serving a ten-minute misconduct or a roughing double minor may not.",
       "rule": "p.12, Playoff Games 3(v–vi)",
-      "page": 12
+      "page": 12,
+      "varies": ["tied-games"]
     },
     {
       "key": "joining",
       "topic": "eligibility",
       "title": "Joining the league",
-      "summary": "The recreational five-on-five league is for adults 18 and older. New players register through DaySmart. Teams can be formed by the league or fill openings in the preseason draft. The 40+ Draft League redrafts its teams.",
+      "summary": "The five-on-five league is open to adults 18 and older through DaySmart. The league forms teams directly or through Learn to Play, and existing teams can draft newcomers. The 40+ league redrafts and announces registration through Kraken Community Iceplex’s website and email.",
       "rule": "p.4, Joining the League",
       "page": 4
     },
@@ -603,7 +615,7 @@
       "key": "evaluation-skate",
       "topic": "eligibility",
       "title": "Evaluation skates and draft",
-      "summary": "New players and free agents are encouraged to attend an evaluation skate. The league rates players for the right division. If a captain drafts you, that captain contacts you after the draft.",
+      "summary": "Before winter and summer, the league offers three to five free evaluation skates for the recreational and 40+ leagues. New players and free agents are encouraged to attend one. Drills and a scrimmage inform division rankings. Captains draft by rank and contact the players they select.",
       "rule": "p.4, Evaluation Skates and Player Drafts",
       "page": 4
     },
@@ -619,7 +631,7 @@
       "key": "refunds",
       "topic": "eligibility",
       "title": "Leaving a team midseason",
-      "summary": "The league does not issue full or partial refunds for missed play or leaving a team, including injury or suspension. If you leave, speak with your captain about finding a replacement who might reimburse you.",
+      "summary": "The league gives no full or partial refunds for missed play or leaving a team or program in a current or past season, whatever the reason. Ask the captain about finding a replacement who might reimburse you. The captain may ask the league for help.",
       "rule": "p.8, Refund Policy",
       "page": 8
     },
@@ -629,7 +641,8 @@
       "title": "Numbers and missing jerseys",
       "summary": "Put a permanent, visible number on the back. Tape is prohibited. A handwritten number needs a broad permanent marker. If a jersey is missing, find a numbered one in the team color. Each team may use one blank substitute jersey.",
       "rule": "p.7, Jerseys 5–6",
-      "page": 7
+      "page": 7,
+      "varies": ["jersey-numbers"]
     },
     {
       "key": "goalie-jersey",
@@ -637,7 +650,8 @@
       "title": "Goalie jersey exceptions",
       "summary": "A goalie may wear a nonmatching or blank jersey, or share a number with a skater on the same team. Goalies are encouraged to bring both home and away jerseys.",
       "rule": "p.7, Jerseys 7–8",
-      "page": 7
+      "page": 7,
+      "varies": ["jersey-numbers"]
     },
     {
       "key": "jersey-deadlines",
@@ -661,7 +675,8 @@
       "title": "Headphones and cameras",
       "summary": "Players may not use music or video-recording equipment on the ice. A player wearing headphones or a camera is removed from the game.",
       "rule": "p.9, Playing Equipment 6",
-      "page": 9
+      "page": 9,
+      "varies": ["player-electronics"]
     },
     {
       "key": "warm-up",
@@ -691,7 +706,7 @@
       "key": "conduct-coverage",
       "topic": "conduct",
       "title": "Conduct covered by league policy",
-      "summary": "League policy covers discriminatory harassment, including sexual harassment, by players, staff or others they encounter through the league. The policy includes conduct by outside vendors or guests. Direct policy questions to the commissioner.",
+      "summary": "The policy protects players, coaches, referees, scorekeepers and staff. It covers incidents involving league members or outsiders such as vendors, consultants and prospective players. Bring policy questions to the commissioner.",
       "rule": "p.19, Individuals and Conduct Covered",
       "page": 19
     },
@@ -710,6 +725,110 @@
       "summary": "USA Hockey rules govern league play together with these local additions and amendments. Check the local game format and penalty rules for differences. League and USA Hockey officials interpret the guidelines.",
       "rule": "p.9, USA Hockey Rules, Disclaimer p.23",
       "page": 9
+    },
+    {
+      "key": "registration-costs",
+      "topic": "eligibility",
+      "title": "Membership fees and renewal",
+      "summary": "USA Hockey posts its seasonal fee on its membership site. DaySmart shows the league pass price when you register or renew. The guide gives both registrations the same April 1 to August 31 of the following year coverage period.",
+      "rule": "p.4, Joining the League",
+      "page": 4
+    },
+    {
+      "key": "program-dues",
+      "topic": "eligibility",
+      "title": "Program fees",
+      "summary": "The league sets season team dues for recreational play. Other programs, including 40+ league practices and Learn to Play, charge for the length of the program.",
+      "rule": "p.5, Registration and Dues",
+      "page": 5
+    },
+    {
+      "key": "jersey-matching",
+      "topic": "equipment",
+      "title": "Matching team jerseys",
+      "summary": "The league encourages teams to match their jerseys, logos and socks and add player name bars. Apart from the logo, jerseys can differ in detail and shade within the same team color.",
+      "rule": "p.7, Jerseys 1, 4",
+      "page": 7
+    },
+    {
+      "key": "equipment-return",
+      "topic": "equipment",
+      "title": "Returning after an equipment violation",
+      "summary": "A player with inadequate face protection or a missing or loose chin strap must sit out until the problem is fixed. The referee may also assess a penalty. In Divisions 8–10, a player wearing a visor can fit a full cage and return.",
+      "rule": "p.9, Playing Equipment 3, 7",
+      "page": 9
+    },
+    {
+      "key": "unserved-penalties",
+      "topic": "penalties",
+      "title": "Penalties recorded without serving time",
+      "summary": "When a goal precedes the whistle on a delayed call, record the penalty without serving it. Do the same for the offense that results in a penalty shot. Each counts once toward the individual three-penalty limit.",
+      "rule": "p.13, Penalty Length 7, 9",
+      "page": 13
+    },
+    {
+      "key": "bench-minor-record",
+      "topic": "penalties",
+      "title": "How a bench minor is recorded",
+      "summary": "Record the bench minor under the serving player’s number on the scoresheet and in league statistics. The penalty belongs to the team and adds nothing to that player’s three-penalty count.",
+      "rule": "p.13, Length and Number of Penalties 10",
+      "page": 13
+    },
+    {
+      "key": "goal-cap-notice",
+      "topic": "game",
+      "title": "Notice of a third goal",
+      "summary": "Once a player reaches three goals in a game covered by the scoring cap, the scorekeeper may alert the officials, who may tell the teams. The player and teams must track the count even if nobody announces it.",
+      "rule": "p.17, Supplemental Rule 4.1",
+      "page": 17
+    },
+    {
+      "key": "equal-participation",
+      "topic": "conduct",
+      "title": "Equal access to league activities",
+      "summary": "The harassment policy cannot be used to exclude or segregate anyone on a protected ground. This applies to games, league events, social activities and discussions.",
+      "rule": "p.18, Zero Tolerance, Diversity",
+      "page": 18
+    },
+    {
+      "key": "sexual-harassment",
+      "topic": "conduct",
+      "title": "Sexual harassment",
+      "summary": "Unwanted sexual conduct can be harassment when participation depends on accepting it, a player’s response affects a playing decision, or it disrupts performance or creates a hostile environment. It can be verbal, visual or physical and can involve people of any gender.",
+      "rule": "p.19, Sexual Harassment, pp.18–19",
+      "page": 19
+    },
+    {
+      "key": "protected-characteristics",
+      "topic": "conduct",
+      "title": "Who the harassment policy protects",
+      "summary": "The policy covers race, color, religion, sex, sexual orientation, gender identity or expression, national origin, age, marital status, citizenship, genetic information and other legally protected traits. It also covers hostility over a trait of a relative, friend or associate.",
+      "rule": "p.19, Harassment",
+      "page": 19
+    },
+    {
+      "key": "harassment-effects",
+      "topic": "conduct",
+      "title": "When hostility amounts to harassment",
+      "summary": "Spoken, written or physical hostility over a protected trait is covered when it aims to create or creates an intimidating, hostile or offensive environment, aims to interfere unreasonably with performance or does so, or otherwise harms someone’s playing opportunities.",
+      "rule": "p.19, Harassment",
+      "page": 19
+    },
+    {
+      "key": "reporting-options",
+      "topic": "conduct",
+      "title": "Reporting a concern",
+      "summary": "Report concerns about anyone, whatever their role. You may tell the person to stop or go directly to your captain or the commissioner. The league encourages early reports and sets no fixed deadline for harassment complaints.",
+      "rule": "p.20, Reporting and Complaint Procedure",
+      "page": 20
+    },
+    {
+      "key": "league-discretion",
+      "topic": "game",
+      "title": "League authority and minimum standards",
+      "summary": "The league may allow a reasonable variation or add a restriction while keeping the minimum standards. Its officials and USA Hockey officials have the final say on interpretation. The guide says following or changing the rules does not guarantee anyone’s safety.",
+      "rule": "p.23, Disclaimer",
+      "page": 23
     }
   ],
   "gaps": [],

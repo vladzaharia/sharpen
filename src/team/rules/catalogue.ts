@@ -1,6 +1,12 @@
 import { BOOK_REGISTRY, type BookId } from "./books/books";
 import { RULE_TOPICS, type RuleTopic } from "./seed/types";
 
+export type RuleLink = {
+  label: "League rule" | "Local variation" | "National rule";
+  title: string;
+  url: string;
+};
+
 export type RuleGroup = {
   id: string;
   title: string;

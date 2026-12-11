@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import { ruleTopicName } from "../../src/copy";
-import { groupRules, type RuleGroup } from "../../src/team/rules/catalogue";
+import {
+  groupRules,
+  type RuleGroup,
+  type RuleLink,
+} from "../../src/team/rules/catalogue";
 import type { RuleTopic } from "../../src/team/rules/seed/types";
 import "./rule-library.css";
 
@@ -10,7 +14,7 @@ export function RuleLibrary<
     key: string;
     rule_set_id: string;
     topic: RuleTopic;
-    overriddenBy?: { title: string; url: string };
+    related?: RuleLink[];
   },
 >({
   groups,
@@ -48,18 +52,17 @@ export function RuleLibrary<
                     {rows.map((entry) => (
                       <li key={entry.key}>
                         {renderRule(entry)}
-                        {entry.overriddenBy && (
-                          <p className="rule-local">
-                            League rule ·{" "}
-                            <a
-                              href={entry.overriddenBy.url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {entry.overriddenBy.title}
+                        {entry.related?.map((link) => (
+                          <p
+                            className="rule-local"
+                            key={`${link.label}-${link.title}`}
+                          >
+                            {link.label} ·{" "}
+                            <a href={link.url} target="_blank" rel="noreferrer">
+                              {link.title}
                             </a>
                           </p>
-                        )}
+                        ))}
                       </li>
                     ))}
                   </ul>

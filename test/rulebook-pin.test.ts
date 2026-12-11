@@ -145,10 +145,14 @@ describe("what a team linked to the Kraken Hockey League reads from the rules", 
         expect(rows.map((row) => row.key).sort()).toEqual(
           book.entries.map((row) => row.key).sort(),
         );
-        for (const row of rows)
+        for (const row of rows) {
+          const source = book.entries.find(
+            (entry) => entry.key === row.key,
+          )?.source;
           expect(row.url).toBe(
-            `${book.sourceUrl}#page=${row.page + book.pageOffset}`,
+            `${source?.url ?? book.sourceUrl}#page=${row.page + (source?.pageOffset ?? book.pageOffset)}`,
           );
+        }
       }
       const member = { administrator: false, manager: false };
       const appeals = rulesView(state.storage.sql, member, {

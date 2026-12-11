@@ -104,14 +104,6 @@ const nationalFixture = async () => {
         seq,
       );
     insert(
-      "penalties-in-one-game",
-      "penalties",
-      "National penalty count",
-      "National single-game limit",
-      "401(b), p.83",
-      1,
-    );
-    insert(
       "appeals",
       "appeals",
       "Appeals",
@@ -169,7 +161,6 @@ describe("/rules", () => {
 
   it("answers a title with a private card: source link and a way to the full list", async () => {
     await setup();
-    await nationalFixture();
     const reply = (await workshop().handle(
       search("Three penalties in a game"),
     )) as unknown as { type: number; data: Card };
@@ -178,7 +169,8 @@ describe("/rules", () => {
     const json = text(reply);
     expect(json).toContain("## Three penalties in a game");
     expect(json).toContain("KHL rules p.13");
-    expect(json).toContain("replaces [USAH 401(b)]");
+    expect(json).toContain("National rule");
+    expect(json).toContain("Casebook.pdf#page=117");
     expect(json).toContain(
       "KrakenLeagueGuidelinesandRules_v5.7.2026.pdf#page=13",
     );
@@ -432,7 +424,7 @@ describe("/rules", () => {
       search(`${national.id}/penalties-in-one-game`),
     );
     expect(text(nationalCount)).toContain(
-      "League rule applies: [Three penalties in a game]",
+      "Local variation · [Three penalties in a game]",
     );
   });
 

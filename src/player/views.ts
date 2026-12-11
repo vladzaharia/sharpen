@@ -1,6 +1,6 @@
 import type { OwnDiscipline } from "../team/discipline-own";
 import type { PlayerKind, SkaterPosition } from "../team/positions";
-import type { RuleGroup } from "../team/rules/catalogue";
+import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
 import type { RuleTopic } from "../team/rules/seed/types";
 import type { WhosIn } from "../team/whos-in";
 
@@ -559,7 +559,7 @@ export type PlayerRule = {
   leagueDecides: boolean;
   /** The USA Hockey rule this one replaces. */
   replaces: string | null;
-  overriddenBy?: { title: string; url: string };
+  related?: RuleLink[];
 };
 /** `/api/player/rules?q=`: the rules that match the words typed, closest titles first; every rule when none are typed. */
 export type PlayerRules = {

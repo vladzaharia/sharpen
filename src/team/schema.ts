@@ -1608,7 +1608,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           sort INTEGER NOT NULL,
           seed_title TEXT, seed_body TEXT,
           edited_by TEXT, edited_at INTEGER, version INTEGER NOT NULL DEFAULT 0,
-          source_url TEXT, source_page_offset INTEGER,
+          source_url TEXT, source_page_offset INTEGER, variation_keys TEXT CHECK (variation_keys IS NULL OR json_valid(variation_keys)),
           PRIMARY KEY (rule_set_id, key)
         );
         INSERT INTO rule_entries_next (rule_set_id,key,topic,title,body,citation,page,league_decides,overrides,sort,seed_title,seed_body,edited_by,edited_at,version)

@@ -7,6 +7,7 @@ import { fileChangedKey } from "../src/team/league/rules-file";
 import { teamModule } from "../src/team/module";
 import { applyRuleAction } from "../src/team/rules/actions";
 import { rulesView } from "../src/team/rules/api";
+import { rulebooksOn } from "../src/team/rules/books/team";
 import { gamedayRules } from "../src/team/rules/gameday";
 import { searchRules } from "../src/team/rules/search";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
@@ -107,6 +108,7 @@ describe("seed", () => {
     await inServer((storage, sql) => {
       seedRules(storage, 1000);
       seedRules(storage, 2000);
+      expect(rulebooksOn(sql)).toEqual([]);
       expect(
         sql
           .exec<{ id: string; state: string; published_at: number }>(
@@ -174,6 +176,29 @@ describe("seed", () => {
           )
           .one().state,
       ).toBe("draft");
+    });
+  });
+
+  it("retains the printed page offset of a separate source when an administrator copies a book", async () => {
+    await inServer((storage, sql) => {
+      const original = KHL_2026_09_15.entries[0];
+      if (!original) throw new Error("Missing reference entry");
+      const source = {
+        url: "https://example.test/supplement.pdf",
+        pageOffset: 2,
+      };
+      seedRules(storage, 0, [
+        {
+          ...KHL_2026_09_15,
+          entries: [{ ...original, page: 26, source }],
+          values: [],
+        },
+      ]);
+      const id = drafted(sql);
+      const item = rulesView(sql, root, { set: id }).entries.find(
+        (entry) => entry.key === original.key,
+      );
+      expect(item?.url).toBe("https://example.test/supplement.pdf#page=28");
     });
   });
 
@@ -252,9 +277,17 @@ describe("precedence and listing", () => {
       expect(topics.indexOf("penalties")).toBeLessThan(
         topics.indexOf("suspensions"),
       );
+      const nationalLimit = listed.find(
+        (e) => e.key === "penalties-in-one-game",
+      );
+      expect(nationalLimit?.related).toContainEqual({
+        label: "Local variation",
+        title: "Three penalties in a game",
+        url: `${KHL_2026_09_15.sourceUrl}#page=13`,
+      });
       expect(
-        listed.find((e) => e.key === "three-penalty-ejection")?.replaces,
-      ).toBe("penalties-in-one-game");
+        listed.find((e) => e.key === "progressive-suspensions")?.group,
+      ).toBe("usah");
       expect(listed.find((e) => e.key === "registration")?.url).toBe(
         `${KHL_2026_09_15.sourceUrl}#page=4`,
       );

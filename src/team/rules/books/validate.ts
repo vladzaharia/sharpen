@@ -432,7 +432,7 @@ function checkRevision(
         e,
         at,
         ["key", "topic", "title", "summary", "rule", "page"],
-        ["doc", "leagueDecides", "overrides"],
+        ["doc", "leagueDecides", "overrides", "varies"],
       );
       if (!v) return;
       if (typeof v.key !== "string" || !SLUG.test(v.key))
@@ -451,6 +451,19 @@ function checkRevision(
         (typeof v.overrides !== "string" || !SLUG.test(v.overrides))
       )
         p.add("overrides", `${at}.overrides`, "needs an ancestor's entry key");
+      if (
+        has(v, "varies") &&
+        (!Array.isArray(v.varies) ||
+          !v.varies.length ||
+          v.varies.some((key) => typeof key !== "string" || !SLUG.test(key)) ||
+          new Set(v.varies).size !== v.varies.length)
+      ) {
+        p.add(
+          "overrides",
+          `${at}.varies`,
+          "needs distinct ancestor entry keys",
+        );
+      }
     });
   }
   if (!Array.isArray(r.gaps)) p.add("gaps-list", "gaps", "needs a list");
@@ -755,20 +768,27 @@ export function validateBooks(
         }
       }
       d.revision.entries.forEach((entry, i) => {
-        if (entry.overrides === undefined) return;
-        const missing = dates.find(
-          (date) =>
-            !ancestors.some((id) =>
-              atDate(dated.get(id) ?? [], date)?.revision.entries.some(
-                (e) => e.key === entry.overrides,
+        const related = [
+          ...(entry.overrides
+            ? [{ field: "overrides", key: entry.overrides }]
+            : []),
+          ...(entry.varies ?? []).map((key) => ({ field: "varies", key })),
+        ];
+        for (const { field, key } of related) {
+          const missing = dates.find(
+            (date) =>
+              !ancestors.some((id) =>
+                atDate(dated.get(id) ?? [], date)?.revision.entries.some(
+                  (parent) => parent.key === key,
+                ),
               ),
-            ),
-        );
-        if (missing !== undefined)
-          problems.push({
-            rule: "overrides",
-            text: `${d.file} entries[${i}].overrides: no ancestor has entry ${entry.overrides} in force${missing === d.from ? "" : ` from ${missing}`}`,
-          });
+          );
+          if (missing !== undefined)
+            problems.push({
+              rule: "overrides",
+              text: `${d.file} entries[${i}].${field}: no ancestor has entry ${key} in force${missing === d.from ? "" : ` from ${missing}`}`,
+            });
+        }
       });
     }
   }

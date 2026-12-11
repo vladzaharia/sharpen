@@ -234,8 +234,8 @@ export function applyRuleAction(
       set.id,
     );
     sql.exec(
-      `INSERT INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body, source_url, source_page_offset)
-       SELECT ?, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body, source_url, source_page_offset FROM rule_entries WHERE rule_set_id = ?`,
+      `INSERT INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body, source_url, source_page_offset, variation_keys)
+       SELECT ?, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body, source_url, source_page_offset, variation_keys FROM rule_entries WHERE rule_set_id = ?`,
       id,
       set.id,
     );

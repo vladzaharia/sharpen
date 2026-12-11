@@ -38,7 +38,7 @@ export function rulesView(
       url: entry.url,
       leagueDecides: entry.league_decides === 1,
       replaces: entry.replaces,
-      overriddenBy: entry.overriddenBy,
+      related: entry.related,
     })),
   };
 }

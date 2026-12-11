@@ -35,6 +35,8 @@ export type SeedEntry = {
   leagueDecides?: boolean;
   /** The USA Hockey key this league entry replaces. */
   overrides?: string;
+  /** National rules with a narrower local variation. Both sources remain visible. */
+  varies?: string[];
 };
 
 export type SeedValue = { key: string; value: unknown; entryKey: string };

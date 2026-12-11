@@ -1,4 +1,4 @@
-import { federationName } from "./catalogue";
+import { federationName, type RuleLink } from "./catalogue";
 import { KHL_2026_09_15 } from "./seed/khl-2026-09-15";
 import { RULE_TOPICS, type SeedSet } from "./seed/types";
 import { USAH_2025_29 } from "./seed/usah-2025-29";
@@ -36,6 +36,7 @@ export type RuleEntry = {
   page: number;
   source_url?: string | null;
   source_page_offset?: number | null;
+  variation_keys?: string | null;
   league_decides: number;
   overrides: string | null;
   sort: number;
@@ -56,7 +57,7 @@ export type RuleView = RuleEntry & {
   url: string;
   /** The USA Hockey rule a league entry replaces: its key, or its section ("401(b)"). */
   replaces: string | null;
-  overriddenBy?: { title: string; url: string };
+  related?: RuleLink[];
 };
 
 /** The tables come from the team migrations and are absent while the module could not migrate. */
@@ -134,8 +135,8 @@ export function seedRules(
       );
       for (const [index, entry] of seed.entries.entries())
         sql.exec(
-          `INSERT INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body, source_url, source_page_offset)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body, source_url, source_page_offset, variation_keys)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           seed.id,
           entry.key,
           entry.topic,
@@ -150,6 +151,7 @@ export function seedRules(
           entry.body,
           entry.source?.url ?? null,
           entry.source?.pageOffset ?? null,
+          entry.varies?.length ? JSON.stringify(entry.varies) : null,
         );
       for (const value of seed.values)
         sql.exec(
@@ -282,15 +284,41 @@ export function listRules(
       entry.overrides ? [[entry.overrides, entry] as const] : [],
     ),
   );
-  const national = from(sets.usah, "usah").flatMap((entry) => {
-    const local =
+  const national = from(sets.usah, "usah");
+  const nationalByKey = new Map(national.map((row) => [row.key, row]));
+  for (const local of league) {
+    if (!local.variation_keys) continue;
+    for (const key of JSON.parse(local.variation_keys) as string[]) {
+      const parent = nationalByKey.get(key);
+      if (!parent) continue;
+      local.related ??= [];
+      local.related.push({
+        label: "National rule",
+        title: parent.title,
+        url: parent.url,
+      });
+      parent.related ??= [];
+      parent.related.push({
+        label: "Local variation",
+        title: local.title,
+        url: local.url,
+      });
+    }
+  }
+  const visible = national.filter((entry) => {
+    const replacement =
       replacements.get(entry.key) ?? replacements.get(section(entry.citation));
-    if (!local) return [entry];
-    return mode === "reference"
-      ? [{ ...entry, overriddenBy: { title: local.title, url: local.url } }]
-      : [];
+    if (!replacement) return true;
+    if (mode === "effective") return false;
+    entry.related ??= [];
+    entry.related.unshift({
+      label: "League rule",
+      title: replacement.title,
+      url: replacement.url,
+    });
+    return true;
   });
-  return [...league, ...national];
+  return [...league, ...visible];
 }
 
 /** The rule a check needs: the league's entry, else USA Hockey's, else none. */

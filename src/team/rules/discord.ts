@@ -246,10 +246,8 @@ function card(
   lines.push(
     `${textEmoji("rules")} [${ruleSource(entry)}](${entry.url})${national ? ` · replaces [${ruleSource(national)}](${national.url})` : ""}`,
   );
-  if (entry.overriddenBy)
-    lines.push(
-      `League rule applies: [${escapeMarkdown(entry.overriddenBy.title)}](${entry.overriddenBy.url})`,
-    );
+  for (const link of entry.related ?? [])
+    lines.push(`${link.label} · [${escapeMarkdown(link.title)}](${link.url})`);
   return richMessage(
     escapeMarkdown(entry.title),
     [...lines, ...queryLine(query)],

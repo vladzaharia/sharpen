@@ -19,7 +19,7 @@ export function seedRevision(
       title: entry.title,
       body: entry.summary,
       citation:
-        authority === "usah" && !entry.rule.startsWith("Preface")
+        authority === "usah" && source === document
           ? `${entry.rule}, p.${entry.page}`
           : entry.rule,
       page: entry.page,
@@ -28,6 +28,7 @@ export function seedRevision(
         : { source: { url: source.url, pageOffset: source.pageOffset } }),
       leagueDecides: entry.leagueDecides,
       overrides: entry.overrides,
+      varies: entry.varies,
     };
   });
   return {

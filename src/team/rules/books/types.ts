@@ -74,6 +74,8 @@ export type Entry = {
   leagueDecides?: true;
   /** The key of an ancestor's entry, in force on every date of this revision, that this entry replaces in `/rules`. */
   overrides?: string;
+  /** National rules with a narrower local variation. Both sources remain visible. */
+  varies?: string[];
 };
 
 /** A rule the app cannot read yet, and the feature that would read it (design 2.6). */
