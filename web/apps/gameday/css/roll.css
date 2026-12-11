@@ -95,3 +95,10 @@
     }
   }
 }
+
+/* The start count: its place is held from 15 minutes before the start, so it never moves the rows. */
+@layer features {
+  .gd-start-slot {
+    min-block-size: calc(var(--control-height, 2.75rem) + var(--space-sm));
+  }
+}

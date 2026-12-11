@@ -795,6 +795,40 @@ export function issueWords(
     return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
   return null;
 }
+/** The tag a lineup row carries for an issue (Game Day); issues that only inform carry none. */
+export function issueTag(issue: {
+  kind: string;
+  game?: number;
+  of?: number | null;
+}): { text: string; tone: "warning" | "neutral" } | null {
+  switch (issue.kind) {
+    case "suspended":
+      return {
+        text:
+          issue.of == null
+            ? "Suspended"
+            : `Suspended · ${issue.game ?? 1} of ${issue.of}`,
+        tone: "warning",
+      };
+    case "suspended-elsewhere":
+      return { text: "Suspended elsewhere", tone: "warning" };
+    case "likely":
+      return { text: "Likely suspension", tone: "warning" };
+    case "not-on-roster":
+      return { text: "Not on roster", tone: "warning" };
+    case "approved":
+      return { text: "Approved", tone: "neutral" };
+    default:
+      return null;
+  }
+}
+export const ISSUES_LABEL = "Issues";
+/** Roll call: marking a suspended player here, and the start count. */
+export const rollSuspendedTitle = (name: string) => `${name} is suspended`;
+export const MARK_HERE_ANYWAY = "Mark here";
+export const startShort = (here: number, minimum: number) =>
+  `Here ${here} · ${minimum} to start`;
+export const SUSPENSIONS_TITLE = "Suspensions";
 export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */

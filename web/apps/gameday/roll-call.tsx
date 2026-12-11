@@ -1,6 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  issueWords,
+  MARK_HERE_ANYWAY,
+  rollSuspendedTitle,
+  startShort,
+} from "../../../src/copy";
 import { clock, plural } from "../../team/format";
 import {
   Badge,
@@ -8,6 +14,7 @@ import {
   ConfirmDialog,
   Empty,
   IconButton,
+  Notice,
   Sheet,
 } from "../../ui";
 import type { DockLine } from "./dock";
@@ -46,6 +53,9 @@ export function RollCall(props: ScreenProps) {
   const [find, setFind] = useState(false);
   const [confirm, setConfirm] = useState<"all" | "noshow" | null>(null);
   const [anyway, setAnyway] = useState<RollRow | null>(null);
+  const [barred, setBarred] = useState<{ row: RollRow; status: Mark } | null>(
+    null,
+  );
   const [confirming, setConfirming] = useState(false);
   const [receipt, setReceipt] = useState<{
     id: string;
@@ -94,6 +104,15 @@ export function RollCall(props: ScreenProps) {
     .find((row) => !statusOf(row.person.id));
   const started = now >= game.startsAt * 1000;
   const confirmed = Boolean(game.rollCall.at);
+  // From 15 minutes before the start, until it: the slot is held for the whole window, so the count turning up never moves a control.
+  const here = count("here") + count("late");
+  const short =
+    game.startMinimum &&
+    !confirmed &&
+    now < game.startsAt * 1000 &&
+    now >= game.startsAt * 1000 - 15 * 60_000
+      ? game.startMinimum
+      : 0;
   const closed = game.status === "cancelled" || game.status === "postponed";
   const gameActions = useGameActions({ game, guild, sendInOrder, online });
   const people = new Map(game.people.map((person) => [person.id, person]));
@@ -128,6 +147,15 @@ export function RollCall(props: ScreenProps) {
   };
   // An Out player who shows up is confirmed first; everything else is one tap.
   const request = (row: RollRow, status: Mark, settles = false) => {
+    const suspended = row.person.issues.find(
+      (issue) => issue.kind === "suspended",
+    );
+    if (
+      suspended &&
+      (status === "here" || status === "late") &&
+      statusOf(row.person.id) !== status
+    )
+      return setBarred({ row, status });
     const out = row.answer === "out" || row.answer === "scratch";
     if (status === "here" && out && statusOf(row.person.id) !== "here")
       return setAnyway(row);
@@ -263,6 +291,28 @@ export function RollCall(props: ScreenProps) {
           }}
         />
       )}
+      {barred && (
+        <ConfirmDialog
+          title={rollSuspendedTitle(barred.row.person.name)}
+          confirm={MARK_HERE_ANYWAY}
+          tone="danger"
+          onClose={() => setBarred(null)}
+          onConfirm={() => {
+            const { row, status } = barred;
+            setBarred(null);
+            mark(row, status);
+          }}
+        >
+          <p>
+            {issueWords(
+              barred.row.person.issues.find((i) => i.kind === "suspended") ?? {
+                kind: "suspended",
+              },
+              barred.row.person.name,
+            )}
+          </p>
+        </ConfirmDialog>
+      )}
       {anyway && (
         <ConfirmDialog
           title="Here anyway?"
@@ -368,6 +418,13 @@ export function RollCall(props: ScreenProps) {
         </Empty>
       ) : (
         <>
+          {short && (
+            <div className="gd-start-slot">
+              {here < short && (
+                <Notice tone="warning">{startShort(here, short)}</Notice>
+              )}
+            </div>
+          )}
           <fieldset className="filter-chips">
             <legend className="sr-only">Show</legend>
             <div className="segmented">
