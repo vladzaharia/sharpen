@@ -103,6 +103,40 @@ describe("migrations", () => {
     });
   });
 
+  it("copies earlier module switches from the team audit, in order, with empty values for NULLs", async () => {
+    await runInDurableObject(workshop(), async (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec("DROP TABLE module_audit");
+      sql.exec("DELETE FROM _migrations WHERE name = 'core-0009-module-audit'");
+      sql.exec("DROP TABLE IF EXISTS team_audit");
+      sql.exec(
+        "CREATE TABLE team_audit (id INTEGER PRIMARY KEY, subject TEXT NOT NULL, before TEXT, after TEXT, actor_id TEXT NOT NULL, at INTEGER NOT NULL)",
+      );
+      for (const [subject, before, after] of [
+        ["module:team", "on", "off"],
+        ["module:sharpening", null, "off"],
+        ["team:rename", "a", "b"],
+        ["module:team", "off", null],
+      ] as const)
+        sql.exec(
+          "INSERT INTO team_audit (subject, before, after, actor_id, at) VALUES (?, ?, ?, 'a', 5)",
+          subject,
+          before,
+          after,
+        );
+      runMigrations(state.storage, CORE_MIGRATIONS);
+      expect(
+        sql
+          .exec("SELECT subject, before, after FROM module_audit ORDER BY id")
+          .toArray(),
+      ).toEqual([
+        { subject: "module:team", before: "on", after: "off" },
+        { subject: "module:sharpening", before: "", after: "off" },
+        { subject: "module:team", before: "off", after: "" },
+      ]);
+    });
+  });
+
   it("gives a fresh object and each singleton today's shape", async () => {
     const current = await runInDurableObject(workshop(), async (_, state) =>
       shape(state.storage),
@@ -383,6 +417,36 @@ describe("migrations", () => {
           "INSERT INTO team_events (id, team_id, title, starts_at, ends_at, created_by, created_at, updated_by, updated_at) VALUES ('e', 't', 'x', 5, 5, 'p', 0, 'p', 0)",
         ),
       ).toThrow();
+    });
+  });
+
+  describe("team-0038-running-late-minutes", () => {
+    const hasColumn = (sql: SqlStorage) =>
+      sql
+        .exec(
+          "SELECT 1 FROM pragma_table_info('availability') WHERE name = 'running_late_minutes'",
+        )
+        .toArray().length === 1;
+
+    it("adds the column to a server that has the table without it, and is a no-op once it exists", async () => {
+      await workshop().profileDirectory(admin);
+      await runInDurableObject(workshop(), async (_, state) => {
+        const sql = state.storage.sql;
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        sql.exec("ALTER TABLE availability DROP COLUMN running_late_minutes");
+        sql.exec(
+          "DELETE FROM _migrations WHERE name = 'team-0038-running-late-minutes'",
+        );
+        expect(hasColumn(sql)).toBe(false);
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        expect(hasColumn(sql)).toBe(true);
+        // The column is already there: running the migration again changes nothing and does not throw.
+        sql.exec(
+          "DELETE FROM _migrations WHERE name = 'team-0038-running-late-minutes'",
+        );
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        expect(hasColumn(sql)).toBe(true);
+      });
     });
   });
 

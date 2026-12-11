@@ -16,6 +16,7 @@ import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { gameSettings, saveGameSettings } from "../src/team/settings";
 import { benchCount } from "../src/team/waitlist";
 import { whoIsIn } from "../src/team/whos-in";
+import { whosInLines } from "../src/team/whos-in-discord";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -176,6 +177,37 @@ describe("who is in", () => {
       "beer",
       "pucks",
     ]);
+  });
+
+  it("a late row says how late, in words, and only while it is late", async () => {
+    await seed();
+    const g = await game();
+    const p = await person();
+    await reply(g, p, "in");
+    const set = (late: boolean, lateMinutes?: number) =>
+      inServer((sql) => {
+        answer(
+          sql,
+          { personId: p, rank: () => "player", onTeam: () => true },
+          NOW,
+          { gameId: g, status: "in", late, lateMinutes, source: "card" },
+        );
+        const who = whoIsIn(sql, g, "cap");
+        const row = who.groups
+          .flatMap((x) => x.rows)
+          .find((r) => r.personId === p);
+        return {
+          row,
+          lines: whosInLines(who, (id) => id).join("\n"),
+        };
+      });
+    const late = await set(true, 30);
+    expect(late.row).toMatchObject({ late: true, lateMinutes: 30 });
+    expect(late.lines).toContain("30 minutes or more late");
+    const on = await set(false);
+    expect(on.row?.late).toBe(false);
+    expect(on.row?.lateMinutes).toBeUndefined();
+    expect(on.lines).not.toContain("late");
   });
 
   it("a suspended In is listed Out, so the groups sum to the header", async () => {
@@ -729,6 +761,7 @@ describe("game stats", () => {
           "cap",
           "in",
           NOW,
+          () => "captain",
           true,
           undefined,
         ),

@@ -11,11 +11,17 @@ import {
 } from "react";
 import {
   DUTY_NAMES,
+  dropOutOfWords,
   HOLLOW_CHANGE_PASSES,
+  LATE_CHOICES,
+  lateMinutesWords,
   NO_SHOW,
+  ON_TIME,
   passesPerBlade,
   RUNNING_LATE,
+  runningLateWords,
   STILL_IN,
+  sameDayWords,
   TIME_CHANGED,
 } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
@@ -260,6 +266,77 @@ const dutyWords = (duty: string) =>
 
 export { dutyWords };
 
+/**
+ * A duty's mark, the same art as Discord's custom emoji, served by the Worker
+ * at /emojis/files. Lucide has no puck or scorekeeper, so the six stay one set.
+ */
+export function DutyIcon({ duty }: { duty: string }) {
+  return (
+    <img
+      className="player-duty-icon"
+      src={`/emojis/files/duty_${duty}.png`}
+      alt=""
+      width={20}
+      height={20}
+    />
+  );
+}
+
+/** A clash: the other game I am In for within three hours, and the button that answers Out there. */
+export function ClashLine({ row }: { row: PlayerGameRow }) {
+  const { busy, write } = useWrite();
+  const [asking, setAsking] = useState(false);
+  const other = row.clashWith;
+  if (!other || row.state !== "scheduled") return null;
+  const out = async (confirmed = false) => {
+    await write("out-other", "answer", {
+      gameId: other.id,
+      status: "out",
+      ...(confirmed ? { confirmed: true } : {}),
+    }).then((outcome) => {
+      if (!outcome.ok && outcome.kind === "confirm") setAsking(true);
+    });
+  };
+  return (
+    <div className="player-clash">
+      <p>{sameDayWords(other.name, clock(other.startsAt, row.timeZone))}</p>
+      <Button disabled={busy !== null} onClick={() => void out()}>
+        {other.out}
+      </Button>
+      {asking ? (
+        <ConfirmDialog
+          title={dropOutOfWords(other.name)}
+          confirm="Out"
+          tone="danger"
+          onClose={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            void out(true);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** One duty line: its mark beside "You're on beer". */
+export function DutyLine({
+  duty,
+  as: Tag = "p",
+  className,
+}: {
+  duty: string;
+  as?: "p" | "span";
+  className?: string;
+}) {
+  return (
+    <Tag className={`player-duty-line ${className ?? ""}`.trim()}>
+      <DutyIcon duty={duty} />
+      {dutyWords(duty)}
+    </Tag>
+  );
+}
+
 /* Teams. */
 
 export const ownTeam = (row: PlayerGameRow): CrestTeam => ({
@@ -407,11 +484,18 @@ export function useAnswerer(row: PlayerGameRow) {
       toast(`${next.fact} ${next.chirp}`);
     }
   };
-  const runningLate = async () => {
+  const runningLate = async (minutes?: number) => {
     const outcome = await write("running-late", "running-late", {
       gameId: row.id,
+      ...(minutes === undefined ? {} : { minutes }),
     });
-    if (outcome.ok) toast(`${RUNNING_LATE}.`);
+    if (outcome.ok) toast(`${runningLateWords(minutes ?? null)}.`);
+    return outcome.ok;
+  };
+  const onTime = async () => {
+    const outcome = await write("running-late", "on-time", { gameId: row.id });
+    if (outcome.ok) toast(`${ON_TIME}.`);
+    return outcome.ok;
   };
   const dialog = asking ? (
     <ConfirmDialog
@@ -434,8 +518,74 @@ export function useAnswerer(row: PlayerGameRow) {
     answer,
     stillIn,
     runningLate,
+    onTime,
     dialog,
   };
+}
+
+/** Running late: one button that says how late once set; it opens the choices, and On time takes it back. */
+export function LateControl({
+  row,
+  busy,
+  runningLate,
+  onTime,
+}: {
+  row: PlayerGameRow;
+  busy: boolean;
+  runningLate: (minutes?: number) => Promise<boolean>;
+  onTime: () => Promise<boolean>;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const minutes = row.mine?.runningLate?.minutes ?? null;
+  const set = row.mine?.runningLate != null;
+  return (
+    <>
+      <Button
+        className="player-late"
+        disabled={busy}
+        aria-haspopup="dialog"
+        onClick={() => setChoosing(true)}
+      >
+        {set ? runningLateWords(minutes) : RUNNING_LATE}
+      </Button>
+      {choosing ? (
+        <Sheet
+          title={RUNNING_LATE}
+          busy={busy}
+          onClose={() => setChoosing(false)}
+          footer={
+            set ? (
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  if (await onTime()) setChoosing(false);
+                }}
+              >
+                {ON_TIME}
+              </Button>
+            ) : undefined
+          }
+        >
+          <fieldset className="player-late__choices">
+            <legend className="sr-only">How late</legend>
+            {LATE_CHOICES.map((choice) => (
+              <Button
+                key={choice}
+                variant={set && minutes === choice ? "primary" : "secondary"}
+                aria-pressed={set && minutes === choice}
+                disabled={busy}
+                onClick={async () => {
+                  if (await runningLate(choice)) setChoosing(false);
+                }}
+              >
+                {lateMinutesWords(choice)}
+              </Button>
+            ))}
+          </fieldset>
+        </Sheet>
+      ) : null}
+    </>
+  );
 }
 
 /** The In / Maybe / Out control for a game; only the control in flight is disabled. */
@@ -750,9 +900,7 @@ export function GameStreamRow({
       <TeamsLine row={row} />
       <GameFacts row={row} />
       {row.duties.map((duty) => (
-        <p className="player-row__note" key={duty}>
-          {dutyWords(duty)}
-        </p>
+        <DutyLine className="player-row__note" duty={duty} key={duty} />
       ))}
       {reconfirm ? <Reconfirm row={row} /> : null}
       {unanswered && !reconfirm ? <AnswerBlock row={row} /> : null}
@@ -1021,7 +1169,7 @@ export function ReserveLayer({
   const body = (
     <Form
       id={form}
-      className="player-sharp__form"
+      className="player-form"
       onSubmit={async (event) => {
         event.preventDefault();
         const outcome = await write("reserve", "reserve", {

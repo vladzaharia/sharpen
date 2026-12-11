@@ -8,11 +8,12 @@ import {
   GAME_SQL,
   MOVED_SECONDS,
   opponentLogoPath,
+  versus,
 } from "../team/card";
 import { spotLine } from "../team/dm-messages";
 import { type Duty, dutiesHeldBy, dutiesOn, gameDuties } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
-import { answersOf, clashingGames } from "../team/my-games";
+import { answersOf, clashingGames, outOtherLabel } from "../team/my-games";
 import { placeLine } from "../team/place";
 import type { Rank } from "../team/ranks";
 import {
@@ -161,10 +162,22 @@ export function heroStage(
   return { stage: days <= WEEK_DAYS ? "week" : "far", until: null };
 }
 
+/** Game day: the one rule for when a player can say they are running late. */
+export const runningLateOpen = (
+  row: Pick<Row, "status" | "starts_at" | "ends_at" | "time_zone">,
+  now: number,
+) => heroStage(row, now)?.stage === "day" && row.starts_at > now;
+
 function myAnswer(row: AnswerRow): MyAnswer {
   return {
     status: row.status,
     late: isLate(row.timing),
+    runningLate: isLate(row.timing)
+      ? {
+          at: row.running_late_at ?? row.set_at,
+          minutes: row.running_late_minutes,
+        }
+      : null,
     leavesEarly: leavesEarly(row.timing),
     note: row.note,
     away: row.source === "away",
@@ -179,7 +192,7 @@ type RowFacts = {
   spots: Map<string, Spot>;
   mvps: Map<string, string>;
   noShows: Set<string>;
-  clashes: Set<string>;
+  clashes: Map<string, CardGame>;
   app: AppFacts;
 };
 
@@ -197,7 +210,7 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
       finals.map((row) => row.id),
     ),
     noShows: new Set<string>(),
-    clashes: new Set<string>(),
+    clashes: new Map<string, CardGame>(),
     app: appFacts(ctx, rows),
   };
   if (!personId || rows.length === 0) return none;
@@ -253,6 +266,10 @@ export function gameRow(
     mine?.status === "in" && !reconfirm ? facts.spots.get(row.id) : undefined;
   const state = stateOf(row, now);
   const words = scoreWords(row);
+  const clashing =
+    personId && state === "scheduled" && mine?.status !== "out"
+      ? facts.clashes.get(row.id)
+      : undefined;
   return {
     id: row.id,
     teamId: row.team_id,
@@ -276,11 +293,15 @@ export function gameRow(
     waitlist: place,
     duties,
     spot: spot === undefined ? null : spotLine(spot),
-    clash:
-      !!personId &&
-      state === "scheduled" &&
-      mine?.status !== "out" &&
-      facts.clashes.has(row.id),
+    clash: clashing !== undefined,
+    clashWith: clashing
+      ? {
+          id: clashing.id,
+          name: `${clashing.team_name} ${versus(clashing)}`,
+          startsAt: clashing.starts_at,
+          out: outOtherLabel(clashing, row),
+        }
+      : null,
     result:
       state === "final"
         ? {
@@ -764,9 +785,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     statsFor: final ? id : null,
     ask: asks,
     runningLate:
-      stage === "day" &&
-      gameRowView.mine?.status === "in" &&
-      row.starts_at > ctx.now,
+      runningLateOpen(row, ctx.now) && gameRowView.mine?.status === "in",
     lockerRoom: row.locker_room?.trim()
       ? lockerRoomName(row.locker_room)
       : null,

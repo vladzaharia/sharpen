@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { REQUEST_OUT_OF_DATE } from "../copy";
+import { REQUEST_OUT_OF_DATE, RUNNING_LATE_GAME_DAY } from "../copy";
 import { InputError } from "../errors";
 import {
   ANSWERS,
@@ -7,6 +7,7 @@ import {
   type Answerer,
   answerOf,
   isLate,
+  LATE_MINUTES,
   leavesEarly,
   type Timing,
 } from "../team/availability";
@@ -25,6 +26,7 @@ import { positionsPerson, savePositions } from "../team/positions";
 import type { RankRoles } from "../team/ranks";
 import { saveReminderLevel } from "../team/reminders";
 import { type Quiet, replyAsk } from "../team/sub-asks";
+import { runningLateOpen } from "./games";
 
 /**
  * Every write the Player app makes, by action name. A Captain or Alternate
@@ -36,6 +38,7 @@ export const PLAYER_ACTIONS = [
   "still-in",
   "note",
   "running-late",
+  "on-time",
   "skip-games",
   "cant-do-it",
   "sub-reply",
@@ -72,8 +75,9 @@ export type PlayerAction =
       confirmed: boolean;
     }
   | { action: "still-in"; gameId: string }
-  | { action: "note"; gameId: string; note: string }
-  | { action: "running-late"; gameId: string }
+  | { action: "note"; gameId: string; note: string; timing?: Timing }
+  | { action: "running-late"; gameId: string; minutes?: number }
+  | { action: "on-time"; gameId: string }
   | {
       action: "skip-games";
       gameIds?: string[];
@@ -165,17 +169,33 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         confirmed: body.confirmed === true,
       } as PlayerAction;
     }
+    case "running-late": {
+      const minutes = body.minutes;
+      if (
+        minutes !== undefined &&
+        !(LATE_MINUTES as readonly unknown[]).includes(minutes)
+      )
+        throw new InputError("Choose how late.", "minutes");
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+        ...(minutes === undefined ? {} : { minutes: minutes as number }),
+      };
+    }
+    case "on-time":
     case "still-in":
-    case "running-late":
       return {
         action: name,
         gameId: text(body.gameId, "gameId"),
       } as PlayerAction;
     case "note":
+      if (body.timing !== undefined && !TIMINGS.includes(body.timing as Timing))
+        throw new InputError(REQUEST_OUT_OF_DATE, "timing");
       return {
         action: name,
         gameId: text(body.gameId, "gameId"),
         note: typeof body.note === "string" ? body.note : "",
+        ...(body.timing === undefined ? {} : { timing: body.timing as Timing }),
       };
     case "skip-games": {
       const ids = body.gameIds;
@@ -365,6 +385,7 @@ function answerGame(
     status: Answer;
     late?: boolean;
     early?: boolean;
+    lateMinutes?: number | null;
     note?: string;
     expectedVersion?: number | null;
     confirmed?: boolean;
@@ -436,6 +457,9 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       return answerGame(env, game, {
         status: mine.status,
         note: action.note,
+        ...(action.timing === undefined
+          ? {}
+          : { late: isLate(action.timing), early: leavesEarly(action.timing) }),
         confirmed: true,
       });
     }
@@ -443,7 +467,27 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       const game = gameOf(env, action.gameId);
       if (answerOf(sql, game.id, env.personId)?.status !== "in")
         throw new InputError("Answer in first", "gameId");
-      return answerGame(env, game, { status: "in", late: true });
+      if (!runningLateOpen(game, env.now))
+        throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
+      return answerGame(env, game, {
+        status: "in",
+        late: true,
+        ...(action.minutes === undefined
+          ? {}
+          : { lateMinutes: action.minutes }),
+      });
+    }
+    case "on-time": {
+      const game = gameOf(env, action.gameId);
+      if (answerOf(sql, game.id, env.personId)?.status !== "in")
+        throw new InputError("Answer in first", "gameId");
+      if (!runningLateOpen(game, env.now))
+        throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
+      return answerGame(env, game, {
+        status: "in",
+        late: false,
+        lateMinutes: null,
+      });
     }
     case "skip-games": {
       const games = upcomingGames(sql, env.rank, env.now, 1000);

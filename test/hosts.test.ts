@@ -91,7 +91,7 @@ describe("host table", () => {
     expect(cookieDomain("sharpen.example")).toBeUndefined();
   });
 
-  it("runs OAuth on auth and the apex", () => {
+  it("runs OAuth on auth only", () => {
     expect(
       (
         [
@@ -105,7 +105,7 @@ describe("host table", () => {
           "sharpening",
         ] as const
       ).filter(oauthHost),
-    ).toEqual(["apex", "auth"]);
+    ).toEqual(["auth"]);
   });
 
   it("covers every route the router and the server know", () => {
@@ -181,9 +181,9 @@ describe("host table", () => {
 describe("hosts answer", () => {
   const get = (url: string, init?: RequestInit) =>
     SELF.fetch(url, { redirect: "manual", ...init });
-  const location = async (url: string) => {
+  const location = async (url: string, status: number) => {
     const response = await get(url);
-    expect([301, 302], url).toContain(response.status);
+    expect(response.status, url).toBe(status);
     return response.headers.get("Location");
   };
 
@@ -195,32 +195,32 @@ describe("hosts answer", () => {
   });
 
   it("sends a page to the host that owns it", async () => {
-    expect(await location("https://go.sharpen.here/?guild=1")).toBe(
+    expect(await location("https://go.sharpen.here/?guild=1", 302)).toBe(
       "https://auth.sharpen.here/?next=%2Fgo",
     );
-    expect(await location("https://auth.sharpen.here/dashboard?x=1")).toBe(
+    expect(await location("https://auth.sharpen.here/dashboard?x=1", 302)).toBe(
       "https://admin.sharpen.here/?x=1",
     );
-    expect(await location("https://admin.sharpen.here/dashboard")).toBe(
+    expect(await location("https://admin.sharpen.here/dashboard", 301)).toBe(
       "https://admin.sharpen.here/",
     );
-    expect(await location("https://admin.sharpen.here/apps/gameday")).toBe(
+    expect(await location("https://admin.sharpen.here/apps/gameday", 301)).toBe(
       "https://gameday.sharpen.here/",
     );
-    expect(await location("https://gameday.sharpen.here/settings?x=1")).toBe(
-      "https://admin.sharpen.here/settings?x=1",
-    );
-    expect(await location("https://gameday.sharpen.here/index.html")).toBe(
+    expect(
+      await location("https://gameday.sharpen.here/settings?x=1", 302),
+    ).toBe("https://admin.sharpen.here/settings?x=1");
+    expect(await location("https://gameday.sharpen.here/index.html", 302)).toBe(
       "https://gameday.sharpen.here/",
     );
-    expect(await location("https://gameday.sharpen.here/auth//evil")).toBe(
+    expect(await location("https://gameday.sharpen.here/auth//evil", 302)).toBe(
       "https://auth.sharpen.here/auth//evil",
     );
     expect(
-      await location("https://gameday.sharpen.localhost/settings?guild=1"),
+      await location("https://gameday.sharpen.localhost/settings?guild=1", 302),
     ).toBe("https://admin.sharpen.localhost/settings?guild=1");
     expect(
-      await location("https://go.sharpen.here/auth/discord?next=%2F"),
+      await location("https://go.sharpen.here/auth/discord?next=%2F", 302),
     ).toBe("https://auth.sharpen.here/auth/discord?next=%2F");
   });
 

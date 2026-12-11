@@ -1441,4 +1441,58 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Reserved as team-0038: how many minutes late a player said they are running.
+    name: "team-0038-running-late-minutes",
+    run(sql) {
+      if (
+        !sql
+          .exec(
+            "SELECT 1 FROM pragma_table_info('availability') WHERE name = 'running_late_minutes'",
+          )
+          .toArray().length
+      )
+        sql.exec(
+          "ALTER TABLE availability ADD COLUMN running_late_minutes INTEGER",
+        );
+    },
+  },
+  {
+    // Reserved as team-0039: the weekly read of a division, kept as inputs only. Rows name the league's players and teams
+    // by reference; no person is made for them, nothing links them to a Discord user, and no read sent to a client holds them.
+    name: "team-0039-division-read",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS division_skaters (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
+          league_team_ref TEXT NOT NULL, player_ref TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+          games INTEGER NOT NULL, goals INTEGER NOT NULL, assists INTEGER NOT NULL, points INTEGER NOT NULL,
+          pim INTEGER NOT NULL DEFAULT 0, fetched_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, league_ref, season_ref, division_ref, league_team_ref, player_ref)
+        );
+        CREATE TABLE IF NOT EXISTS division_goalies (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
+          league_team_ref TEXT NOT NULL, player_ref TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+          games INTEGER NOT NULL, save_pct REAL, goals_against INTEGER NOT NULL, fetched_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, league_ref, season_ref, division_ref, league_team_ref, player_ref)
+        );
+        CREATE TABLE IF NOT EXISTS division_results (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
+          game_ref TEXT NOT NULL, home_ref TEXT NOT NULL, away_ref TEXT NOT NULL,
+          home_score INTEGER NOT NULL, away_score INTEGER NOT NULL, fetched_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, league_ref, season_ref, division_ref, game_ref)
+        );
+        CREATE TABLE IF NOT EXISTS division_pages (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
+          standings_ref TEXT NOT NULL,
+          PRIMARY KEY (provider, league_ref, season_ref, division_ref)
+        );
+        CREATE TABLE IF NOT EXISTS division_reads (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
+          fetched_at INTEGER NOT NULL,
+          PRIMARY KEY (provider, league_ref, season_ref, division_ref)
+        );
+      `);
+    },
+  },
 ];

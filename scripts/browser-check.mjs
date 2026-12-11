@@ -538,7 +538,7 @@ try {
       assert.match(text, /^(Full|Cancelled|Post failed|Retrying)$/);
     assert.equal(
       (await page.locator(".session summary").allTextContents()).some((text) =>
-        /\d+\/\d+ booked/.test(text),
+        /\d+ of \d+ booked/.test(text),
       ),
       true,
     );
@@ -559,10 +559,13 @@ try {
         .count(),
       0,
     );
+    await closed.getByRole("button", { name: /^More for / }).click();
+    await page.getByRole("menuitem", { name: "Event view" }).waitFor();
     assert.equal(
-      await closed.getByRole("button", { name: "Cancel session" }).count(),
+      await page.getByRole("menuitem", { name: "Cancel session" }).count(),
       0,
     );
+    await page.keyboard.press("Escape");
     await screenshot("session-complete");
     await closed.locator("summary").click();
     await screenshot("sessions");

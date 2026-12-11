@@ -37,7 +37,8 @@ const setup = () =>
   workshop().mutate(admin, guildId, {
     requestId: crypto.randomUUID(),
     action: "module-state",
-    state: "setup",
+    module: "team",
+    on: true,
   });
 type Card = { components: { components: unknown[] }[]; flags: number };
 const flat = (value: unknown): Record<string, unknown>[] => {

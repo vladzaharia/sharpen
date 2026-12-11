@@ -7,6 +7,7 @@ import { InputError } from "../errors";
 import type { Message } from "../protocol";
 import { recountAll } from "./discipline";
 import { createAlert } from "./league/alerts";
+import { forgetDivisionSeason } from "./league/division-rows";
 import { DEFAULT_ZONE, legacyLeagueRefs, sourceOf } from "./league/sources";
 import { expireWarnings } from "./penalties";
 
@@ -327,6 +328,7 @@ function archive(core: Core, now: number) {
         row.league_ref,
         row.season_ref,
       );
+      forgetDivisionSeason(sql, row);
       // A suspension still owing carries to the next season's games (design 18.6 rule 8).
       recountAll(sql, now);
       audit(sql, row, row.state, "archived", AUTO, now);

@@ -4,6 +4,7 @@ import {
   actionDone,
   game,
   guildId,
+  lateShown,
   mockPlayer,
   PINNED_NOW,
   playerUrl,
@@ -221,6 +222,18 @@ function payload(name, now) {
         },
       });
     }
+    case "clash": {
+      const g = dayGame({
+        clash: true,
+        clashWith: {
+          id: "g9",
+          name: "Owls vs Pucks",
+          startsAt: now + 2 * DAY + HOUR,
+          out: "Out vs Pucks",
+        },
+      });
+      return base(g, "week");
+    }
     case "waitlist": {
       const g = dayGame({
         mine: {
@@ -389,7 +402,11 @@ async function open(browser, origin, width, scenario, extra = {}) {
         json: { error: "Couldn’t load that." },
       });
     return route.fulfill({
-      json: { csrf: "csrf", guildId, ...payload(state.game, state.now) },
+      json: lateShown(state, {
+        csrf: "csrf",
+        guildId,
+        ...payload(state.game, state.now),
+      }),
     });
   });
   return { page, state, context };
@@ -458,8 +475,10 @@ export default async function ({ browser, origin, output }) {
     "upcoming",
     "full",
     "day",
+    "late",
     "waitlist",
     "moved",
+    "clash",
     "cancelled",
     "sub",
     "lineup",
@@ -471,10 +490,13 @@ export default async function ({ browser, origin, output }) {
     for (const name of states) {
       const scenario = ["loading", "failure"].includes(name)
         ? "upcoming"
-        : name;
+        : name === "late"
+          ? "day"
+          : name;
       const { page, context } = await open(browser, origin, width, scenario, {
         slowGame: name === "loading" ? 4000 : 0,
         gameFail: name === "failure",
+        ...(name === "late" ? { late: { g1: { at: 0, minutes: 30 } } } : {}),
       });
       await page.goto(url(origin), { waitUntil: "domcontentloaded" });
       if (name === "loading") await page.locator(".player-loading").waitFor();
@@ -487,6 +509,17 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/game-${name}-${width}.png`,
         fullPage: true,
       });
+      if (name === "late") {
+        await page.getByRole("button", { name: "30+ minutes late" }).click();
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "On time" })
+          .waitFor();
+        await settle(page);
+        await page.screenshot({
+          path: `${output}/game-late-sheet-${width}.png`,
+        });
+      }
       await context.close();
     }
 
@@ -497,6 +530,15 @@ export default async function ({ browser, origin, output }) {
   await page.goto(url(origin), { waitUntil: "domcontentloaded" });
   await page.locator(".pgame").waitFor();
   await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
+  // The timer icon is 1rem square, as on Home.
+  const timer = await page
+    .locator(".player-until > svg")
+    .evaluate(
+      (node) =>
+        getComputedStyle(node).width ===
+        `${parseFloat(getComputedStyle(document.documentElement).fontSize)}px`,
+    );
+  assert.equal(timer, true, "game: timer icon is 1rem");
   await assertCountdownRuns(page, "game");
   await assertOffsetCountdown(async (shift) => {
     const opened = await open(browser, origin, 390, "day");
@@ -561,21 +603,108 @@ export default async function ({ browser, origin, output }) {
     .getByRole("dialog")
     .getByRole("textbox")
     .fill("Bringing the good tape");
+  await page.screenshot({ path: `${output}/game-note-390.png` });
+  // A note saved without touching Timing sends no timing.
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  const plain = state.actions.findLast((a) => a.action === "note");
+  assert.equal(plain.note, "Bringing the good tape");
+  assert.equal("timing" in plain, false);
+  await clearToasts(page);
+  await page
+    .getByRole("button", { name: /Add note|Edit note/ })
+    .first()
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("textbox")
+    .fill("Bringing the good tape");
+  // Timing: the four choices Discord's note form offers.
+  await page.getByRole("dialog").getByRole("combobox").click();
+  for (const label of [
+    "On time",
+    "Running late",
+    "Leaves early",
+    "Running late, leaves early",
+  ])
+    await page.getByRole("option", { name: label, exact: true }).waitFor();
+  await page.getByRole("option", { name: "Leaves early", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
   const note = state.actions.findLast((a) => a.action === "note");
   assert.equal(note.note, "Bringing the good tape");
+  assert.equal(note.timing, "early");
   assert.equal(note.gameId, "g1");
   await clearToasts(page);
 
   // Running late, can't do it.
-  const late = actionDone(page, (a) => a.action === "running-late");
-  await page.getByRole("button", { name: "Running late" }).click();
-  await late;
+  // Running late: choose how late, see it in words, change it, clear it.
+  const lateButton = (name) => page.getByRole("button", { name }).first();
+  const lateHeight = async (name) =>
+    (await lateButton(name).boundingBox()).height;
+  const pickLate = async (current, choice, minutes) => {
+    await lateButton(current).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: choice }).waitFor();
+    const saved = actionDone(
+      page,
+      (a) => a.action === "running-late" && a.minutes === minutes,
+    );
+    await sheet.getByRole("button", { name: choice }).click();
+    await saved;
+    await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  };
+  const lateRest = await lateHeight("Running late");
+  await pickLate("Running late", "10 minutes", 10);
+  await lateButton("10 minutes late").waitFor();
+  assert.equal(await lateHeight("10 minutes late"), lateRest);
+  assert.equal(await lateButton("10 minutes late").isDisabled(), false);
+  await clearToasts(page);
+  await pickLate("10 minutes late", "30 minutes or more", 30);
+  await lateButton("30+ minutes late").waitFor();
+  assert.equal(await lateHeight("30+ minutes late"), lateRest);
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    "running late: wider than the viewport",
+  );
+  await clearToasts(page);
+  // At 320px the whole fact shows: the label wraps and is never cut.
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  assert.ok(
+    await lateButton("30+ minutes late").evaluate(
+      (node) => node.scrollWidth <= node.clientWidth,
+    ),
+    "running late: the label is cut at 320px",
+  );
+  await page.setViewportSize(viewport);
+  await lateButton("30+ minutes late").click();
+  const cleared = actionDone(page, (a) => a.action === "on-time");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "On time" })
+    .click();
+  await cleared;
+  await lateButton("Running late").waitFor();
+  assert.equal(await lateHeight("Running late"), lateRest);
+  assert.ok(
+    state.actions.some((a) => a.action === "running-late" && a.minutes === 10),
+  );
   assert.ok(
     state.actions.some((a) => a.action === "running-late" && a.gameId === "g1"),
   );
   await clearToasts(page);
+  const mineDuty = page.locator(".pgame-duty", { hasText: "You're on beer" });
+  await mineDuty.locator("img.player-duty-icon").waitFor();
+  assert.equal(
+    await mineDuty
+      .locator("img")
+      .evaluate((img) => img.complete && img.naturalWidth > 0),
+    true,
+    "game: duty icon did not load",
+  );
   const passed = actionDone(page, (a) => a.action === "cant-do-it");
   await page.getByRole("button", { name: "Can't do it" }).click();
   await passed;
@@ -610,6 +739,30 @@ export default async function ({ browser, origin, output }) {
   await logos.page.locator(".pgame").waitFor();
   assert.ok((await logos.page.locator(".pgame img.crest--logo").count()) >= 2);
   await logos.context.close();
+
+  // A clash names the other game and answers Out there, not here.
+  const clash = await open(browser, origin, 390, "clash");
+  await clash.page.goto(url(origin), { waitUntil: "domcontentloaded" });
+  const clashLine = clash.page.locator(".player-clash");
+  await clashLine.getByText(/^Same day · Owls vs Pucks \d+:\d\d/).waitFor();
+  const clashHeight = (await clashLine.boundingBox()).height;
+  const outOther = actionDone(
+    clash.page,
+    (a) => a.action === "answer" && a.gameId === "g9",
+  );
+  await clashLine.getByRole("button", { name: "Out vs Pucks" }).click();
+  await outOther;
+  const otherOut = clash.state.actions.findLast((a) => a.action === "answer");
+  assert.equal(otherOut.status, "out");
+  assert.equal(otherOut.gameId, "g9");
+  assert.ok(clashHeight > 0);
+  assert.ok(
+    await clash.page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    "clash: wider than the viewport",
+  );
+  await clash.context.close();
 
   // Sub ask.
   const sub = await open(browser, origin, 390, "sub");

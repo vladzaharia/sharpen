@@ -1,0 +1,113 @@
+/* Duties: one panel on a game's Home, a row each; the picker opens in a sheet. */
+@layer features {
+  .gd-side {
+    display: grid;
+    gap: var(--space);
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .gd-side:empty {
+    display: none;
+  }
+  .gd-duty-rows,
+  .gd-duty-pick {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .gd-duty {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: 3.5rem;
+    padding: 0.4rem 0.6rem 0.4rem 0.85rem;
+    border-inline-start: 3px solid transparent;
+  }
+  .gd-duty + .gd-duty {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-duty[data-open] {
+    border-inline-start-color: var(--warning);
+  }
+  /* The button is always this wide, set or not, so a row never moves when its state does. */
+  .gd-duty > .button {
+    min-inline-size: 4rem;
+  }
+  .gd-duty-who {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-inline-size: 0;
+  }
+  .gd-duty-name,
+  .gd-duty-who > .gd-open {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gd-duty-who > .gd-open {
+    color: var(--dim);
+  }
+  .gd-duty-gap {
+    flex: none;
+    inline-size: 24px;
+    block-size: 24px;
+    border: 1px dashed var(--dim);
+    border-radius: 50%;
+  }
+  /* Only the turning mark shows, so the holder's name keeps the room; the words are for a screen reader. */
+  .gd-duty-saving {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--muted);
+    line-height: 0;
+  }
+  /* The rows of a read that is out: as tall as the rows that replace them. */
+  /* The Set button sets the row's height, so it stays in the box unseen. */
+  .gd-duty[data-waiting] > .button {
+    visibility: hidden;
+  }
+  .gd-duty-who > .pending {
+    margin: 0;
+  }
+  .gd-duty[data-pending] .gd-duty-name {
+    color: var(--muted);
+  }
+
+  .gd-duty-told {
+    margin: 0;
+    color: var(--muted);
+  }
+  .gd-duty-pick button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    inline-size: 100%;
+    min-block-size: var(--control-height);
+    padding: 0.4rem 0.2rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .gd-duty-pick button > span:nth-child(2) {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .gd-duty-pick button > svg {
+    color: var(--accent);
+  }
+  .gd-duty-pick button:hover {
+    background: var(--raised);
+  }
+  .gd-duty-pick button[aria-pressed="true"] {
+    font-weight: var(--weight-strong);
+  }
+  .gd-duty-pick li + li {
+    border-block-start: 1px solid var(--line);
+  }
+}

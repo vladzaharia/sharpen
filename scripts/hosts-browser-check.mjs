@@ -1,18 +1,62 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { spawn } from "node:child_process";
+import { createHmac, randomBytes } from "node:crypto";
+import net from "node:net";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 
-// The multi-host flow on the local preview, through *.sharpen.localhost names. Chromium resolves them to loopback, and the Worker reads the Host header, so the preview runs in dev host mode.
-// SHARPEN_PREVIEW_URL picks the preview; SESSION_SECRET must be the one the preview runs with.
-const preview = new URL(
-  process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794",
+// The multi-host flow on *.sharpen.localhost names. Chromium resolves them to loopback and the Worker reads the Host header, so a preview runs in dev host mode.
+// It proves: an unsigned visit to Game Day ends at the auth host, and the Worker's /auth/discord starts Discord sign-in with the auth host's redirect_uri; one session cookie holds on the admin, player, home and Game Day hosts; signing out on home signs out on the others; the launcher sends a person with one app to that app's host and links each app of several to its own host.
+// It does not run the real /auth/callback (that needs a Discord token exchange): the sign-in stub answers in its place with the cookie string the Worker sets in dev mode. The server's return path stays covered by test/one-sign-in.test.ts.
+// The app lists are stubbed at /api/apps, because the server's list needs Discord.
+// It starts its own preview with a random session secret, and stops it when it ends. SHARPEN_PREVIEW_URL is only a port to avoid.
+const secret = randomBytes(32).toString("hex");
+const taken = process.env.SHARPEN_PREVIEW_URL
+  ? Number(new URL(process.env.SHARPEN_PREVIEW_URL).port)
+  : 0;
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+let port = await freePort();
+while (port === taken) port = await freePort();
+const preview = new URL(`http://127.0.0.1:${port}`);
+const child = spawn(
+  "npx",
+  ["cf", "dev", "--port", String(port), "--host", "127.0.0.1"],
+  {
+    detached: true,
+    stdio: "ignore",
+    env: {
+      ...process.env,
+      SESSION_SECRET: secret,
+      DISCORD_APPLICATION_ID: "100000000000000999",
+      DISCORD_PUBLIC_KEY: "00",
+      DISCORD_BOT_TOKEN: "unused",
+      PLATFORM_OPERATORS: "1",
+    },
+  },
 );
-const secret = process.env.SESSION_SECRET;
-assert.ok(
-  secret && secret.length >= 32,
-  "SESSION_SECRET must be the preview's secret",
-);
+const stopPreview = () => {
+  try {
+    // The preview and its children share the group the child leads.
+    process.kill(-child.pid);
+  } catch {}
+};
+process.once("exit", stopPreview);
+for (let tries = 0; ; tries++) {
+  const up = await fetch(`${preview.origin}/health`)
+    .then((response) => response.ok)
+    .catch(() => false);
+  if (up) break;
+  assert.ok(tries < 120, "the preview did not start");
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
 const at = (role, path = "/") =>
   `${preview.protocol}//${role}.sharpen.localhost:${preview.port}${path}`;
 const sign = (payload) => {
@@ -46,7 +90,7 @@ try {
   const failures = [];
   page.on("pageerror", (error) => failures.push(error.message));
 
-  // The sign-in stub: Discord is never reached. The Worker answers /auth/discord for real. Its redirect to Discord is then answered as the callback answers after a good Discord exchange: the cookie string the Worker sets in dev mode, and the destination it computes, for a fixed test person.
+  // The sign-in stub: Discord is never reached. The Worker answers /auth/discord for real and its redirect to Discord is checked. The stub then answers with a session cookie for a fixed test person and the destination.
   await context.route(/^https?:\/\/([^/]*\.)?discord\.com\//, (route) =>
     route.abort(),
   );
@@ -169,4 +213,5 @@ try {
   console.log("hosts: ok");
 } finally {
   await browser.close();
+  stopPreview();
 }
