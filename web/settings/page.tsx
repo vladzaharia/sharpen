@@ -8,6 +8,7 @@ import {
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import {
+  LEAGUE_PANEL,
   MODULE_NAMES,
   SECTION_NAMES,
   SETTING_GROUP_NAMES,
@@ -253,7 +254,7 @@ function SectionPage({ data, id }: { data: PageData; id?: string }) {
   return (
     <Shell data={data} active={section.id} title={SECTION_NAMES[section.id]}>
       {section.id === "teams" && data.access.manager && (
-        <Panel title="Leagues">
+        <Panel title={LEAGUE_PANEL}>
           <LeagueSourceRead />
         </Panel>
       )}

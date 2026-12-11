@@ -78,6 +78,13 @@ async function server(stub: Stub, teams = true) {
       team: { on: teams, at: 0, by: "test" },
       sharpening: { on: true, at: 0, by: "test" },
     });
+    // The Fetch choice only means something while a team follows a league.
+    state.storage.sql.exec(
+      "INSERT OR IGNORE INTO teams (id, name) VALUES ('fetcher', 'Fetcher')",
+    );
+    state.storage.sql.exec(
+      "INSERT OR REPLACE INTO team_league_sources (team_id, source, set_by, set_at) VALUES ('fetcher', 'khl', 'test', 0)",
+    );
   });
 }
 const stored = (stub: Stub) =>

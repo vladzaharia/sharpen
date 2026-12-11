@@ -1,5 +1,5 @@
 import type { Core } from "../../core/module";
-import { teamSource } from "./active";
+import { fetchChoiceOpen, teamSource } from "./active";
 import { LEAGUE_SOURCES, sourceOff } from "./sources";
 
 /**
@@ -42,15 +42,7 @@ export function leagueSourceView(core: Pick<Core, "storage" | "env">) {
       ...team,
       source: teamSource(sql, team.id) ?? "none",
     }));
-  const scoped = teams.some((team) => {
-    const source = LEAGUE_SOURCES[team.source as keyof typeof LEAGUE_SOURCES];
-    return (
-      !!source &&
-      !sourceOff(env, team.source) &&
-      !!source.scopes.schedule &&
-      !!source.scopes.full
-    );
-  });
+  const scoped = fetchChoiceOpen(core);
   return {
     sources: offered.map((source) => ({ id: source.id, name: source.name })),
     teams,

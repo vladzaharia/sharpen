@@ -397,6 +397,15 @@ describe("team routes while Teams is off", () => {
   it("lets only an administrator set the fetch scope, and a quiet hours save keeps it", async () => {
     await server(true);
     for (const who of [captain, manager]) await register(who);
+    // The choice only means something while a team follows a league.
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT OR IGNORE INTO teams (id, name) VALUES ('fetcher', 'Fetcher')",
+      );
+      state.storage.sql.exec(
+        "INSERT OR REPLACE INTO team_league_sources (team_id, source, set_by, set_at) VALUES ('fetcher', 'khl', 'test', 0)",
+      );
+    });
     const scope = (who: Actor, value: string) =>
       section(who, "teams", { fetchScope: value });
     expect(await scope(manager, "schedule")).toContain("administrator");

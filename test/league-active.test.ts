@@ -599,38 +599,14 @@ describe("review fixes (L05a)", () => {
       delete runtimes.cal;
     });
 
-    it("only a server administrator may choose it; a manager may still stop", async () => {
+    it("is refused for everyone here, an administrator too, and changes nothing", async () => {
       await begin();
-      const manager = {
-        id: "100000000000000098",
-        name: "Manager",
-        roles: ["300000000000000001"],
-        permissions: "0",
-      };
-      await shop((_, storage) => {
-        const settings =
-          storage.kv.get<Record<string, unknown>>("settings") ?? {};
-        storage.kv.put("settings", {
-          ...settings,
-          managerRoleIds: ["300000000000000001"],
-        });
-      });
-      expect(
-        await workshop().teamLeagueSourceSet(manager, {
-          teamId: TEAM,
-          source: "cal",
-          requestId: requestId(),
-        }),
-      ).toEqual({ error: "Only a server administrator can change this." });
-      expect(await choose("cal")).toEqual({ result: { changed: true } });
-      expect(
-        await workshop().teamLeagueStop(manager, {
-          teamId: TEAM,
-          requestId: requestId(),
-        }),
-      ).toEqual({
-        result: { changed: true },
-      });
+      expect(await choose("cal")).toEqual({ error: "Choose a league." });
+      await shop((sql) =>
+        expect(
+          sql.exec("SELECT source FROM team_league_sources").toArray(),
+        ).not.toContainEqual({ source: "cal" }),
+      );
     });
 
     it("is refused while Team management is off, and changes nothing", async () => {
@@ -638,7 +614,7 @@ describe("review fixes (L05a)", () => {
       await shop((_, storage) =>
         storage.kv.put("modules", { team: { on: false, at: 0, by: "test" } }),
       );
-      expect(await choose("cal")).toEqual({ error: "Teams are off." });
+      expect(await choose("khl")).toEqual({ error: "Teams are off." });
       expect(await stop()).toEqual({ error: "Teams are off." });
       await shop((sql) => {
         expect(

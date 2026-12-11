@@ -25,6 +25,8 @@ import {
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
+  LEAGUE_CHOOSE,
+  LEAGUE_FETCH_NEEDS_LEAGUE,
   MODULE_OFF,
   NO_RESERVATION,
   OPEN_EQUIPMENT,
@@ -356,7 +358,11 @@ import {
   retryGamePost,
   type Who,
 } from "./team/games";
-import { ACTIVE_FROM, activeWhere } from "./team/league/active";
+import {
+  ACTIVE_FROM,
+  activeWhere,
+  fetchChoiceOpen,
+} from "./team/league/active";
 import type { FeedStatus } from "./team/league/feed";
 import {
   requestReplan,
@@ -1517,15 +1523,16 @@ export class Workshop extends DurableObject<Env> {
             this.settings(),
             this.sharpeningOn(),
           );
-          // O5: a source that fetches from a host the link names is for server admins; managers keep the others and None.
+          // A source that takes a link on any host arrives with its own reviewed package: not here, for anyone.
           const wanted = sourceOf(String(payload.source ?? ""));
-          if (wanted && "perLink" in wanted.hosts && !access.administrator)
-            throw new InputError(
-              "Only a server administrator can change this.",
-            );
+          if (wanted && "perLink" in wanted.hosts)
+            throw new InputError(LEAGUE_CHOOSE);
           if (!access.manager)
             throw new InputError("Only a manager can change this.");
           const teamId = String(payload.teamId ?? "");
+          const url = typeof payload.url === "string" ? payload.url.trim() : "";
+          if (url && String(payload.source ?? "") === "none")
+            throw new InputError(LEAGUE_CHOOSE);
           const now = Math.floor(Date.now() / 1000);
           const changed = setTeamSource(
             this.leagueCore(),
@@ -1534,12 +1541,18 @@ export class Workshop extends DurableObject<Env> {
             actor.id,
             now,
           );
-          // A pasted team link is read by the source just chosen, in the same step.
-          const url = typeof payload.url === "string" ? payload.url.trim() : "";
+          // A pasted team link is read by the source just chosen, in the same step; a link already held is left alone.
+          let relinked = false;
           if (url) {
-            seasonLink(this.ctx.storage.sql, actor.id, { teamId, url });
-            requestReplan(this.leagueCore(), now);
+            const linked = seasonLink(
+              this.ctx.storage.sql,
+              actor.id,
+              { teamId, url },
+              { skipSame: true },
+            );
+            relinked = !linked.unchanged;
           }
+          if (changed || relinked) requestReplan(this.leagueCore(), now);
           return { changed };
         },
       );
@@ -7521,6 +7534,11 @@ export class Workshop extends DurableObject<Env> {
       for (const [id, own] of Object.entries(result.own ?? {}))
         owned.push([id as SectionId, own]);
     }
+    if (
+      settings.team.fetchScope !== before.team.fetchScope &&
+      !fetchChoiceOpen(core)
+    )
+      throw new InputError(LEAGUE_FETCH_NEEDS_LEAGUE, "fetchScope");
     this.saveSettings(settings);
     for (const [id, own] of owned) {
       const store = SECTION_STORES[id];

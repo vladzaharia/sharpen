@@ -1137,6 +1137,7 @@ export function seasonLink(
   sql: Sql,
   actorId: string,
   payload: Record<string, unknown>,
+  options: { skipSame?: boolean } = {},
 ): Record<string, unknown> {
   const teamId = String(payload.teamId ?? "");
   if (
@@ -1175,6 +1176,16 @@ export function seasonLink(
   )
     throw new InputError("Paste a league team link with its season.", "url");
   const targetRef = `${source.id}:${target.leagueRef}:${target.seasonRef}:${target.leagueTeamRef}`;
+  // A link the team already has is left as it is: nothing is confirmed again.
+  const latest = sql
+    .exec<{ ref: string }>(
+      `SELECT provider || ':' || league_ref || ':' || season_ref || ':' || league_team_ref AS ref
+       FROM team_league_links WHERE team_id = ? ORDER BY confirmed_at DESC LIMIT 1`,
+      teamId,
+    )
+    .toArray()[0]?.ref;
+  if (options.skipSame && latest === targetRef)
+    return { targetRef, unchanged: true };
   confirm(sql, "team-league", teamId, targetRef, actorId);
   return { targetRef };
 }

@@ -1,11 +1,18 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  LEAGUE_EDIT,
+  LEAGUE_FIELD,
+  LEAGUE_NO_TEAMS,
   LEAGUE_NONE,
   LEAGUE_RECEIVES,
+  LEAGUE_SAVE,
+  LEAGUE_SAVED,
   LEAGUE_STOP,
   LEAGUE_STOP_EFFECT,
+  LEAGUE_STOPPED,
   LEAGUE_TEAM_LINK,
+  leagueEditLabel,
   leagueStopTitle,
 } from "../../src/copy";
 import type { LeagueSourceView } from "../../src/team/league/source-view";
@@ -64,7 +71,7 @@ function TeamLeague({
         onSuccess: () => {
           setStopping(false);
           onClose();
-          toast(source === "none" ? "Syncing stopped." : "League saved.");
+          toast(source === "none" ? LEAGUE_STOPPED : LEAGUE_SAVED);
         },
       },
     );
@@ -81,7 +88,7 @@ function TeamLeague({
             variant="primary"
             disabled={write.isPending}
           >
-            Save
+            {LEAGUE_SAVE}
           </Button>
         }
       >
@@ -104,7 +111,7 @@ function TeamLeague({
         >
           <div>
             <SelectField
-              label="League"
+              label={LEAGUE_FIELD}
               value={source}
               onValueChange={(next) => {
                 write.reset();
@@ -168,7 +175,7 @@ function TeamLeague({
 export function LeagueSourceList({ data }: { data: LeagueSources }) {
   const [open, setOpen] = useState<string | null>(null);
   const team = data.teams.find((item) => item.id === open);
-  if (!data.teams.length) return <Empty>No teams</Empty>;
+  if (!data.teams.length) return <Empty>{LEAGUE_NO_TEAMS}</Empty>;
   return (
     <>
       <div className="record-list">
@@ -186,10 +193,10 @@ export function LeagueSourceList({ data }: { data: LeagueSources }) {
               </span>
             </div>
             <Button
-              aria-label={`League for ${item.name}`}
+              aria-label={leagueEditLabel(item.name)}
               onClick={() => setOpen(item.id)}
             >
-              Edit
+              {LEAGUE_EDIT}
             </Button>
           </div>
         ))}

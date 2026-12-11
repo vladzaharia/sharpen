@@ -9,6 +9,7 @@ import {
   activeLinks,
   activeSources,
   activeWhere,
+  fetchChoiceOpen,
   teamSource,
   teamZone,
 } from "./active";
@@ -138,9 +139,11 @@ export function effectiveScope(core: Core, fetch: string): Scope {
   const stored = core.storage.kv.get<{ team?: { fetchScope?: string } }>(
     "settings",
   )?.team?.fetchScope;
-  const own = (SCOPES as string[]).includes(stored ?? "")
-    ? (stored as Scope)
-    : "full";
+  // A server's choice only means something while a team follows a source that has one to make.
+  const own =
+    (SCOPES as string[]).includes(stored ?? "") && fetchChoiceOpen(core)
+      ? (stored as Scope)
+      : "full";
   return lower(own, global);
 }
 

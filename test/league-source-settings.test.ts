@@ -1,8 +1,11 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
+import { effectiveScope } from "../src/team/league/jobs";
+import { LEAGUE_SOURCES } from "../src/team/league/sources";
 import { teamModule } from "../src/team/module";
-import { admin, workshop } from "./helpers";
+import { admin, guildId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
 /** L07: the settings and setup pages choose a team's league source and link; the read tells what the Fetch row may offer. */
@@ -91,5 +94,163 @@ describe("league source settings", () => {
     });
     const view = await workshop().teamLeagueSources(admin);
     expect(view?.teams.find((team) => team.id === id)?.source).toBe("none");
+  });
+
+  const rolesServer = async () => {
+    await runInDurableObject(workshop(), (_, state) => {
+      const settings =
+        state.storage.kv.get<Record<string, unknown>>("settings") ?? {};
+      state.storage.kv.put("settings", {
+        ...settings,
+        captainRoleId: "300000000000000011",
+        operatorRoleId: "300000000000000012",
+      });
+    });
+  };
+  const rank = (role: string) => ({
+    id: "100000000000000096",
+    name: "Someone",
+    roles: [role],
+    permissions: "0",
+  });
+
+  it("refuses a Captain, a Sharpener who is not a manager and a member of another server, on read and write", async () => {
+    await rolesServer();
+    const id = await addTeam("Locked Team");
+    for (const actor of [
+      rank("300000000000000011"),
+      rank("300000000000000012"),
+      member,
+    ]) {
+      expect(await workshop().teamLeagueSources(actor)).toBeNull();
+      expect(
+        await workshop().teamLeagueSourceSet(actor, {
+          requestId: requestId(),
+          teamId: id,
+          source: "khl",
+          url: URL,
+        }),
+      ).toEqual({ error: "Only a manager can change this." });
+    }
+    const view = await workshop().teamLeagueSources(admin);
+    expect(view?.teams.find((team) => team.id === id)?.source).toBe("none");
+  });
+
+  it("refuses a link without a league", async () => {
+    const id = await addTeam("Linkless Team");
+    expect(await set({ teamId: id, source: "none", url: URL })).toEqual({
+      error: "Choose a league.",
+    });
+    const links = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql
+        .exec(
+          "SELECT COUNT(*) AS n FROM team_league_links WHERE team_id = ?",
+          id,
+        )
+        .one(),
+    );
+    expect(links.n).toBe(0);
+  });
+
+  it("refuses a source that takes a link on any host, for an administrator too", async () => {
+    const sources = LEAGUE_SOURCES as unknown as Record<string, unknown>;
+    sources.cal = {
+      ...LEAGUE_SOURCES.khl,
+      id: "cal",
+      hosts: { perLink: true },
+    };
+    try {
+      const id = await addTeam("Calendar Team");
+      expect(await set({ teamId: id, source: "cal" })).toEqual({
+        error: "Choose a league.",
+      });
+      const view = await workshop().teamLeagueSources(admin);
+      expect(view?.sources.map((item) => item.id)).not.toContain("cal");
+    } finally {
+      delete sources.cal;
+    }
+  });
+
+  it("refuses a Fetch change while no team follows a league, and takes it once one does", async () => {
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("UPDATE team_league_sources SET source = 'none'"),
+    );
+    const save = async () => {
+      const outcome = await workshop().submitSettings(admin, guildId, {
+        requestId: crypto.randomUUID(),
+        action: "settings-section",
+        section: "teams",
+        values: { fetchScope: "schedule" },
+      });
+      return "error" in outcome ? outcome.error : "";
+    };
+    expect(await save()).toBe("Choose a league for a team first.");
+    const id = await addTeam("Follower Team");
+    await set({
+      teamId: id,
+      source: "khl",
+      url: URL.replace("11260", "11280"),
+    });
+    expect(await save()).toBe("");
+    // The scope the jobs use follows the same question.
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec("UPDATE team_league_sources SET source = 'none'"),
+    );
+    expect(
+      await runInDurableObject(workshop(), (_, state) =>
+        effectiveScope(
+          { storage: state.storage, env: {} } as unknown as Core,
+          "full",
+        ),
+      ),
+    ).toBe("full");
+  });
+
+  const counts = (id: string) =>
+    runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      const n = (query: string) =>
+        Number(Object.values(sql.exec(query, id).one())[0]);
+      return {
+        links: n("SELECT COUNT(*) FROM team_league_links WHERE team_id = ?"),
+        games: n("SELECT COUNT(*) FROM games WHERE team_id = ?"),
+        jobs: n("SELECT COUNT(*) FROM league_jobs WHERE team_id = ?"),
+        alerts: n(
+          "SELECT COUNT(*) FROM league_jobs WHERE team_id = ? AND state = 'failed'",
+        ),
+      };
+    });
+
+  it("stop then pick the league again leaves one link and the same work, and a repeated or second save changes nothing more", async () => {
+    const id = await addTeam("Again Team");
+    const link = URL.replace("11260", "11270");
+    await set({ teamId: id, source: "khl", url: link });
+    const first = await counts(id);
+    expect(await set({ teamId: id, source: "none" })).toEqual({
+      result: { changed: true },
+    });
+    expect(await set({ teamId: id, source: "khl", url: link })).toEqual({
+      result: { changed: true },
+    });
+    expect(await counts(id)).toEqual(first);
+    // The same request delivered twice runs once.
+    const same = requestId();
+    const send = () =>
+      workshop().teamLeagueSourceSet(admin, {
+        requestId: same,
+        teamId: id,
+        source: "khl",
+        url: link,
+      });
+    const a = await send();
+    expect(await send()).toEqual(a);
+    // Two saves in a row with the same choice change nothing.
+    expect(await set({ teamId: id, source: "khl", url: link })).toEqual({
+      result: { changed: false },
+    });
+    expect(await set({ teamId: id, source: "khl" })).toEqual({
+      result: { changed: false },
+    });
+    expect(await counts(id)).toEqual(first);
   });
 });
