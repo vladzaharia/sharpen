@@ -7,6 +7,7 @@ import type {
   PlayerHome,
   PlayerMe,
   PlayerProfile,
+  PlayerRules,
   PlayerSchedule,
   PlayerSharpening,
   SharpeningOffer,
@@ -111,6 +112,18 @@ export const sharpeningQuery = (guild: string) =>
     queryFn: ({ signal }) =>
       get<Read<PlayerSharpening>>("/api/player/sharpening", {
         guild,
+        signal,
+      }).then(remember),
+  });
+
+/** The rules that match the words typed, closest titles first; every rule when none are typed. */
+export const rulesQuery = (guild: string, q: string) =>
+  queryOptions({
+    queryKey: [...root(guild), "rules", q],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerRules>>("/api/player/rules", {
+        guild,
+        values: q ? { q } : undefined,
         signal,
       }).then(remember),
   });
@@ -237,6 +250,11 @@ export type Actions = {
   "withdraw-request": {
     body: { hollow: string };
     result: { withdrawn: { hollow: string } };
+  };
+  "test-dm": { body: Record<string, never>; result: { sent: true } };
+  "offer-decline": {
+    body: { sessionId: string };
+    result: { declined: { sessionId: string } };
   };
   "ice-pick": {
     body: {

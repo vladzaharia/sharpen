@@ -1,3 +1,4 @@
+import { NO_THANKS } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import {
   endOffers,
@@ -639,7 +640,7 @@ export function offerMessage(
           {
             type: 2,
             style: 2,
-            label: "No thanks",
+            label: NO_THANKS,
             custom_id: control("no-thanks"),
           },
         ],

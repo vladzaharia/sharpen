@@ -226,4 +226,29 @@
     display: grid;
     gap: 0.5rem;
   }
+  .player-row__buttons {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .player-row--leaving {
+      overflow: hidden;
+      animation: player-row-leave var(--motion-enter) var(--motion-ease)
+        forwards;
+    }
+    @keyframes player-row-leave {
+      from {
+        max-block-size: 8rem;
+        opacity: 1;
+      }
+      to {
+        max-block-size: 0;
+        min-block-size: 0;
+        padding-block: 0;
+        border-block-width: 0;
+        opacity: 0;
+      }
+    }
+  }
 }
