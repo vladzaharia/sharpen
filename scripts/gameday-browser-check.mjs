@@ -14,6 +14,18 @@ const files = (await readdir(dir))
 const [shard, shards] = (process.env.GAMEDAY_SHARD || "1/1")
   .split("/")
   .map(Number);
+if (
+  !(
+    Number.isInteger(shards) &&
+    shards > 0 &&
+    Number.isInteger(shard) &&
+    shard >= 1 &&
+    shard <= shards
+  )
+)
+  throw new Error(
+    `GAMEDAY_SHARD must look like 1/2, got "${process.env.GAMEDAY_SHARD}"`,
+  );
 const sizes = new Map(
   await Promise.all(
     files.map(async (file) => [file, (await stat(new URL(file, dir))).size]),
@@ -37,4 +49,6 @@ try {
 } finally {
   await harness.browser.close();
 }
+if (!mine.length && !process.argv[2])
+  throw new Error("No Game Day check files ran.");
 console.log(`Game Day browser check passed (${mine.length} files).`);
