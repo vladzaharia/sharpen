@@ -17,6 +17,7 @@ import {
   retryGamePost,
   type Who,
 } from "../src/team/games";
+import { leagueDay } from "../src/team/league/feed";
 import { teamMessages } from "../src/team/messages";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
@@ -461,6 +462,47 @@ describe("reading games", () => {
       expect(
         fails(() => readGame(sql, as(rankOn(red, "captain")), "old")),
       ).not.toBe("");
+    }));
+
+  it("offers Check again to managers and administrators only, and not after today's check", () =>
+    inServer(({ sql, blue }) => {
+      sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, source, status, created_at, updated_at)
+         VALUES ('f1', ?, 'khl', '1', '9', ?, ?, ?, '2027-01-12', '20:30', 'league', 'final', 1, 1)`,
+        blue,
+        Date.UTC(2027, 0, 13, 4, 30) / 1000,
+        Date.UTC(2027, 0, 13, 5, 45) / 1000,
+        ZONE,
+      );
+      const rank = rankOn(blue, "captain");
+      const whos: [string, Who, boolean][] = [
+        ["manager", manager, true],
+        ["administrator", { ...manager, actorId: "a" }, true],
+        ["captain", { ...as(rank), access: { manager: false } }, false],
+        [
+          "sharpener",
+          {
+            ...as(rank),
+            access: { manager: false, sharpener: true },
+          } as unknown as Who,
+          false,
+        ],
+      ];
+      for (const [, who, checkable] of whos)
+        expect(readGame(sql, who, "f1")).toMatchObject({
+          checkable,
+          checkedToday: false,
+        });
+      const day = leagueDay(Date.now()).day;
+      sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, 'game-sheet', '{}', 0, 4, 'done', 0)",
+        `game-sheet:f1:again-${day}:summary`,
+        blue,
+      );
+      expect(readGame(sql, manager, "f1")).toMatchObject({
+        checkable: true,
+        checkedToday: true,
+      });
     }));
 
   it("gives a member their teams with the next game", () =>

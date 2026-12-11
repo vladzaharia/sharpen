@@ -2204,6 +2204,67 @@ describe("the Kraken Hockey League's jobs", () => {
           ).toThrow("Only a manager can check a game again.");
       }));
 
+    const MANAGER = {
+      actorId: "m",
+      rank: () => null,
+      access: { manager: true },
+    } as unknown as Who;
+    const room = (left: number) => ({
+      paused: false,
+      disallowed: [],
+      fetch: "full",
+      server: { budget: left, sent: 0, reserve: 0 },
+      all: { budget: left, sent: 0, reserve: 0 },
+    });
+
+    it("Check again clears only that game's failure streak", () =>
+      inServer((core, sql) => {
+        seed(sql, { provider: "khl" });
+        const a = addGame(sql, NOW - 3 * DAY, null, {
+          provider: "khl",
+          status: "final",
+        });
+        const b = addGame(sql, NOW - 4 * DAY, null, {
+          provider: "khl",
+          status: "final",
+        });
+        (core as { league?: unknown }).league = { fetch: "full" };
+        for (const id of [a.id, b.id])
+          core.storage.kv.put(`league-fail:t1:77:game-sheet:${id}`, 5);
+        core.storage.kv.put("league-fail:t1:77:schedule", 5);
+        checkAgain(core, MANAGER, a.id, room(50) as never, NOW * 1000);
+        expect(
+          core.storage.kv.get(`league-fail:t1:77:game-sheet:${a.id}`),
+        ).toBe(undefined);
+        expect(
+          core.storage.kv.get(`league-fail:t1:77:game-sheet:${b.id}`),
+        ).toBe(5);
+        expect(core.storage.kv.get("league-fail:t1:77:schedule")).toBe(5);
+      }));
+
+    it("two presses on different games cannot both pass a budget with room for one", () =>
+      inServer((core, sql) => {
+        seed(sql, { provider: "khl" });
+        const a = addGame(sql, NOW - 3 * DAY, null, {
+          provider: "khl",
+          status: "final",
+        });
+        const b = addGame(sql, NOW - 4 * DAY, null, {
+          provider: "khl",
+          status: "final",
+        });
+        (core as { league?: unknown }).league = { fetch: "full" };
+        // Both presses read the same counts, with room for one game's jobs only.
+        checkAgain(core, MANAGER, a.id, room(50) as never, NOW * 1000);
+        const queued = sql
+          .exec<{ n: number }>("SELECT COUNT(*) AS n FROM league_jobs")
+          .one().n;
+        expect(queued).toBeGreaterThan(0);
+        expect(() =>
+          checkAgain(core, MANAGER, b.id, room(queued) as never, NOW * 1000),
+        ).toThrow();
+      }));
+
     it("a restart in the middle of a retirement leaves nothing half done, and the next pass finishes it", () =>
       inServer((core, sql) => {
         retireRows(sql);

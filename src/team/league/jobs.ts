@@ -1298,9 +1298,17 @@ export function checkAgain(
         .length,
   );
   if (!fresh.length) throw new InputError("Checked today. Try again tomorrow.");
+  // The counts were read before this turn: a person's jobs queued since and not yet sent count against them.
+  const queued =
+    sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM league_jobs WHERE state = 'due' AND requested_by IS NOT NULL",
+      )
+      .toArray()[0]?.n ?? 0;
   const left =
-    status.server.budget - status.server.sent - status.server.reserve;
-  const globalLeft = status.all.budget - status.all.sent - status.all.reserve;
+    status.server.budget - status.server.sent - status.server.reserve - queued;
+  const globalLeft =
+    status.all.budget - status.all.sent - status.all.reserve - queued;
   if (status.paused || left < fresh.length || globalLeft < fresh.length)
     throw new InputError(SYNC_PAUSED);
   const now = Math.floor(nowMs / 1000);
@@ -1316,11 +1324,11 @@ export function checkAgain(
       who.actorId,
       now,
     );
-  // Like Sync now, a person's ask clears the failure streaks, so these jobs are sent.
-  for (const key of core.storage.kv.list({
+  // Like Sync now, a person's ask clears this game's failure streaks, so these jobs are sent.
+  for (const [key] of core.storage.kv.list({
     prefix: `league-fail:${game.team_id}:`,
   }))
-    core.storage.kv.delete(key[0]);
+    if (key.endsWith(`:${gameId}`)) core.storage.kv.delete(key);
   return { checkedAt: nowMs };
 }
 
