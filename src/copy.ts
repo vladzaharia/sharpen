@@ -32,6 +32,10 @@ export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · 
 export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
+/** A skater's figures as a screen reader says them: "1 goal", "11 assists", "20 points". */
+export const goalsOf = (count: number) => counted(count, "goal");
+export const assistsOf = (count: number) => counted(count, "assist");
+export const pointsOf = (count: number) => counted(count, "point");
 
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
