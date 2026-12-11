@@ -73,9 +73,9 @@ export const scenes = [
     name: "Quiet hours",
     rinkside: {
       title: "Quiet hours",
-      copy: "The Ice Owls keep routine DMs quiet from 10 PM to 8 AM. This reminder waits until morning.",
+      copy: "A Captain asks for replies after 10 PM. The Ice Owls’ quiet hours hold Lu’s reminder until 8 AM.",
       description:
-        "A reminder waits in the penalty box overnight. At eight the gate opens and the envelope skates out across the ice.",
+        "Lu’s Discord thread is quiet at 7:59 AM. At 8 AM a private game reminder arrives with his current reply, Maybe.",
     },
     sheet: {
       title: "Let the room sleep",
@@ -94,7 +94,7 @@ export const scenes = [
       title: "Game day",
       copy: "At noon, players who are In get the rink, room and jersey by DM. Once the lineup is published, they get their spot too.",
       description:
-        "The latch turns on room 3. The door swings open under the rink 2 sign, revealing Sam’s dark number 7 sweater.",
+        "The latch turns on room 3. The door swings open under the rink 2 sign, revealing Sam’s teal number 7 sweater.",
     },
     sheet: {
       title: "Give Sam the room number",

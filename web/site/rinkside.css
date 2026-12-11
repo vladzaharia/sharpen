@@ -1,5 +1,9 @@
 /* Each scene is a small stage. Skates, sticks, hands, doors and the puck have their own pivots. */
 .rinkside-art {
+  --sweater: var(--clock);
+  --sweater-band: var(--ice);
+  --sweater-seam: var(--clock-deep);
+  --sweater-number: var(--rafters);
   display: block;
   width: 100%;
   min-width: 0;
@@ -8,16 +12,21 @@
 .hero .rinkside-art {
   max-width: none;
 }
-.stage .sheet {
+.pack,
+.benchview {
+  --skater-sweater: var(--clock);
+  --skater-stripe: var(--ice);
+}
+.rinkside-edition .stage .sheet {
   background: var(--bench);
 }
-.stage .glint {
+.rinkside-edition .stage .glint {
   background: var(--glass);
 }
-#rink-end [stroke] {
+.rinkside-edition #rink-end [stroke] {
   stroke: var(--glass-strong);
 }
-#rink-end path[fill] {
+.rinkside-edition #rink-end path[fill] {
   fill: var(--glass);
 }
 .rinkside-art .art-frame {
@@ -62,7 +71,6 @@
 .s-ph-dent,
 .tap-finger,
 .quiet-was,
-.quiet-night,
 .flap-was,
 .draw-contact,
 .s-fo-drop,
@@ -89,19 +97,6 @@
 }
 .s-ph-in {
   transform-origin: 58px 170px;
-}
-.quiet-gate {
-  transform-origin: 300px 190px;
-  transform: skewY(-12deg) scaleX(0.16);
-}
-.quiet-mail {
-  transform: translate(375px, 249px);
-}
-.mail-track {
-  stroke-dasharray: 1;
-}
-.mail-lean {
-  transform-origin: 0 25px;
 }
 .rinkside-art .scene-box {
   position: absolute;
@@ -140,88 +135,88 @@
   transform-origin: 402px 344px;
 }
 .s-faceoff-w1 {
-  --a: #46515c;
-  --p: #2c353f;
-  --s: #169b88;
-  --h: #2c353f;
+  --a: var(--clock);
+  --p: var(--boards);
+  --s: var(--ice);
+  --h: var(--clock-light);
   --g: #8e9aa5;
   --k1: #c3ccd3;
   --k2: #dce3e5;
   --k3: #46515c;
   --k4: #8e9aa5;
-  --m: #2c353f;
-  --n: #46515c;
+  --m: var(--boards);
+  --n: var(--glass);
   --e: #8e9aa5;
   --t1: #8e9aa5;
   --t3: #c3ccd3;
   --t4: #8e9aa5;
   --t5: #2c353f;
   --t6: #8e9aa5;
-  --q: #2c353f;
-  --r: #46515c;
+  --q: var(--clock-deep);
+  --r: var(--clock-light);
 }
 .s-faceoff-w2 {
-  --a: #dce3e5;
-  --p: #8e9aa5;
-  --s: #c3ccd3;
-  --h: #c5cfd2;
+  --a: var(--ice);
+  --p: var(--glass);
+  --s: var(--rafters);
+  --h: var(--frost);
   --g: #f2f5f4;
   --k1: #c3ccd3;
   --k2: #dce3e5;
   --k3: #46515c;
   --k4: #8e9aa5;
-  --m: #c3ccd3;
-  --n: #dce3e5;
+  --m: var(--frost);
+  --n: var(--ice);
   --e: #8e9aa5;
   --t1: #8e9aa5;
   --t3: #8e9aa5;
   --t4: #46515c;
   --t5: #dce3e5;
   --t6: #c3ccd3;
-  --q: #c3ccd3;
-  --r: #8e9aa5;
+  --q: var(--glass);
+  --r: var(--steel);
 }
 .s-faceoff-c1 {
-  --a: #1f262e;
-  --p: #0f161c;
-  --s: #169b88;
-  --h: #2c353f;
+  --a: var(--clock);
+  --p: var(--boards);
+  --s: var(--ice);
+  --h: var(--clock-light);
   --g: #46515c;
   --k1: #8e9aa5;
   --k2: #c3ccd3;
   --k3: #0f161c;
   --k4: #2c353f;
-  --m: #0f161c;
-  --n: #2c353f;
+  --m: var(--boards);
+  --n: var(--glass);
   --e: #46515c;
   --t1: #46515c;
   --t3: #c3ccd3;
   --t4: #8e9aa5;
   --t5: #0f161c;
   --t6: #46515c;
-  --q: #2c353f;
-  --r: #0f161c;
+  --q: var(--clock-deep);
+  --r: var(--clock-light);
 }
 .s-faceoff-c2 {
-  --a: #c3ccd3;
-  --p: #46515c;
-  --s: #8e9aa5;
-  --h: #dce3e5;
+  --a: var(--ice);
+  --p: var(--glass);
+  --s: var(--rafters);
+  --h: var(--frost);
   --g: #dce3e5;
   --k1: #8e9aa5;
   --k2: #c3ccd3;
   --k3: #0f161c;
   --k4: #2c353f;
-  --m: #8e9aa5;
-  --n: #c3ccd3;
+  --m: var(--frost);
+  --n: var(--ice);
   --e: #46515c;
   --t1: #2c353f;
   --t3: #46515c;
   --t4: #2c353f;
   --t5: #c3ccd3;
   --t6: #8e9aa5;
-  --q: #8e9aa5;
-  --r: #46515c;
+  --q: var(--glass);
+  --r: var(--steel);
 }
 .s-fo-o-stick,
 .s-fo-v-stick {
@@ -344,32 +339,14 @@
         animation: show-ink 0.12s ease 1.68s both;
       }
 
-      .quiet-night {
-        animation: old-ink 1.12s ease-in-out 0.34s both;
-      }
-      .quiet-light {
-        animation: show-ink 0.75s ease 0.75s both;
-      }
       .quiet-was {
-        animation: old-ink 0.14s ease 1.15s both;
+        animation: old-ink 0.01s steps(1) 1.55s both;
       }
       .quiet-now {
-        animation: board-ink 0.28s ease-out 1.23s both;
+        animation: show-ink 0.01s steps(1) 1.55s both;
       }
-      .quiet-gate {
-        animation: open-gate 0.85s cubic-bezier(0.4, 0, 0.18, 1) 1.32s both;
-      }
-      .quiet-mail {
-        animation: release-mail 1.21s 1.82s both;
-      }
-      .mail-lean {
-        animation: mail-push 1.15s ease-in-out 1.81s both;
-      }
-      .mail-track {
-        animation: draw-trail 1.04s ease-out 1.92s both;
-      }
-      .mail-sent {
-        animation: board-ink 0.25s ease-out 2.88s both;
+      .quiet-reminder {
+        animation: board-ink 0.45s cubic-bezier(0.18, 0.75, 0.28, 1) 1.58s both;
       }
 
       .locker-latch {
@@ -641,51 +618,6 @@
       }
       38% {
         transform: scale(0.95);
-      }
-    }
-    @keyframes open-gate {
-      from {
-        transform: none;
-      }
-      80% {
-        transform: skewY(-14deg) scaleX(0.11);
-      }
-      to {
-        transform: skewY(-12deg) scaleX(0.16);
-      }
-    }
-    @keyframes release-mail {
-      0% {
-        transform: translate(141px, 163px);
-        animation-timing-function: ease-in;
-      }
-      18% {
-        transform: translate(134px, 166px);
-      }
-      49% {
-        transform: translate(253px, 193px);
-        animation-timing-function: ease-out;
-      }
-      87% {
-        transform: translate(378px, 250px);
-      }
-      to {
-        transform: translate(375px, 249px);
-      }
-    }
-    @keyframes mail-push {
-      0%,
-      100% {
-        transform: none;
-      }
-      20% {
-        transform: rotate(-8deg);
-      }
-      51% {
-        transform: rotate(10deg);
-      }
-      84% {
-        transform: rotate(-4deg);
       }
     }
     @keyframes draw-trail {
@@ -1046,4 +978,105 @@
       }
     }
   }
+}
+
+/* A recipient sees the private reminder only once the quiet window ends. */
+.rinkside-art[data-scene="bin"] .art-frame {
+  container-type: inline-size;
+}
+.quiet-thread {
+  position: absolute;
+  inset: 0;
+  background: var(--boards);
+  color: var(--ice);
+  font: 550 3.1cqw / 1.3 var(--text);
+}
+.quiet-header,
+.quiet-date,
+.quiet-sender,
+.quiet-answers {
+  display: flex;
+  align-items: center;
+}
+.quiet-header {
+  justify-content: space-between;
+  padding: 3.5cqw 5cqw 3cqw;
+  border-bottom: 1px solid var(--glass-strong);
+}
+.quiet-header > b {
+  font-size: 3.9cqw;
+}
+.quiet-clock {
+  display: grid;
+  color: var(--clock-light);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+.quiet-clock > span {
+  grid-area: 1 / 1;
+}
+.quiet-date {
+  gap: 2.8cqw;
+  margin: 4.2cqw 5cqw 3.4cqw;
+  color: var(--frost);
+  font-size: 2.8cqw;
+}
+.quiet-date::before,
+.quiet-date::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--glass-strong);
+}
+.quiet-reminder {
+  display: flex;
+  gap: 2.5cqw;
+  padding: 0 5cqw;
+}
+.quiet-reminder img {
+  width: 7cqw;
+  height: 7cqw;
+}
+.quiet-message {
+  flex: 1;
+  min-width: 0;
+}
+.quiet-sender {
+  gap: 2cqw;
+  margin-bottom: 1.4cqw;
+}
+.quiet-sender b {
+  font-size: 3.9cqw;
+}
+.quiet-sender span {
+  color: var(--steel);
+  font-size: 2.7cqw;
+}
+.quiet-card {
+  display: grid;
+  gap: 1.45cqw;
+  border-left: 0.7cqw solid var(--clock);
+  background: var(--bench);
+  border-radius: 1cqw;
+  padding: 2.5cqw 3cqw;
+}
+.quiet-card > b {
+  font-size: 4.1cqw;
+  line-height: 1.15;
+}
+.quiet-card > span {
+  color: var(--frost);
+}
+.quiet-answers {
+  gap: 1cqw;
+  margin-top: 1cqw;
+}
+.quiet-answers span {
+  padding: 1cqw 2cqw;
+  border-radius: 0.7cqw;
+  background: var(--glass);
+  font-size: 2.9cqw;
+}
+.quiet-answers span:nth-child(2) {
+  background: var(--clock-light);
+  color: var(--rafters);
 }
