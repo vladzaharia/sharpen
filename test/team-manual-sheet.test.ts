@@ -40,7 +40,13 @@ const SHEET = [
 
 const HEADER = schedule.split("\n")[0] as string;
 /** A second opponent lets the parser tell our side. */
-const row = (ref: string, date: string, time: string, opponent: string) =>
+const row = (
+  ref: string,
+  date: string,
+  time: string,
+  opponent: string,
+  score: [string, string] = ["", ""],
+) =>
   [
     "",
     `"${date}"`,
@@ -49,18 +55,20 @@ const row = (ref: string, date: string, time: string, opponent: string) =>
     "",
     "North Rink",
     opponent,
-    "",
+    score[0],
     "Ice Owls",
-    "",
+    score[1],
     "Division 7C",
     "Division 7C",
-    `https://krakenhockey.example/scoresheet/${ref}`,
+    `https://krakenhockey.example/scoresheet${score[0] ? "-complete" : ""}/${ref}`,
     `https://krakenhockey.example/game/${ref}/preview`,
     "",
     "",
     "",
   ].join(",");
-const leagueGames = (...games: [string, string, string, string][]) =>
+const leagueGames = (
+  ...games: [string, string, string, string, [string, string]?][]
+) =>
   parseScheduleCsv(
     [
       HEADER,
@@ -120,7 +128,7 @@ const upload = (ctx: Ctx, gameId: string) =>
     { teamId: ctx.team, kind: "sheet", gameId, text: SHEET },
     NOW * 1000,
   );
-const adopt = (ctx: Ctx, at = NOW) =>
+const adopt = (ctx: Ctx, at = NOW, score?: [string, string]) =>
   applyBatch(
     ctx.core,
     {
@@ -129,7 +137,7 @@ const adopt = (ctx: Ctx, at = NOW) =>
       provider: "khl",
       leagueRef: LEAGUE,
     },
-    leagueGames(["880001", "Jan 3, 2027", "3:00 PM", "Night Ferns"]),
+    leagueGames(["880001", "Jan 3, 2027", "3:00 PM", "Night Ferns", score]),
     at,
   );
 const lines = (sql: SqlStorage) =>
@@ -301,6 +309,35 @@ describe("a hand-made game's sheet is seen and counted", () => {
     }, name);
   });
 
+  it("leaves a line unlinked when the shirt number conflicts with the player's", async () => {
+    await inServer((ctx) => {
+      ctx.sql.exec(
+        "INSERT INTO people (id, name, number) VALUES ('ann', 'Ann Lee', '11')",
+      );
+      ctx.sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, 'ann', 'm', 0)",
+        ctx.team,
+      );
+      upload(ctx, manual(ctx));
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT person_id FROM game_player_stats WHERE person_id IS NOT NULL",
+          )
+          .toArray(),
+      ).toEqual([]);
+      ctx.sql.exec("UPDATE people SET number = '7' WHERE id = 'ann'");
+      upload(ctx, manual(ctx, "16:30", "Moss Giants"));
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT person_id FROM game_player_stats WHERE person_id IS NOT NULL",
+          )
+          .toArray(),
+      ).toHaveLength(1);
+    });
+  });
+
   it("leaves a line unlinked when it matches nobody on the team", async () => {
     await inServer((ctx) => {
       const id = manual(ctx);
@@ -377,7 +414,7 @@ describe("a league game adopting a hand-made game", () => {
       const early = manual(ctx, "10:00");
       const late = manual(ctx, "20:00", "Moss Giants");
       upload(ctx, late);
-      const result = adopt(ctx);
+      const result = adopt(ctx, NOW + 40 * 86400, ["2", "3"]);
       const held = ctx.sql
         .exec<{ id: string }>(
           "SELECT id FROM league_review WHERE kind = 'adopt'",
@@ -385,7 +422,32 @@ describe("a league game adopting a hand-made game", () => {
         .one();
       expect(result.adopted).toEqual([]);
       expect(early).not.toBe(late);
-      decideReview(ctx.sql, manager, NOW + 60, held.id, "apply", late);
+      // Suspended only after the league game was recounted, so only the merge can count it.
+      ctx.sql.exec("INSERT INTO people (id, name) VALUES ('p1', 'Skater')");
+      ctx.sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('s1', 'p1', ?, 'entered', 'active', '2026-12-01', 1, 'm', 0)",
+        ctx.team,
+      );
+      ctx.sql.exec(
+        "INSERT OR IGNORE INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', ?, ?, 0)",
+        LEAGUE,
+        SEASON,
+      );
+      ctx.sql.exec(
+        "UPDATE league_seasons SET started_at = 1, started_by = 'm' WHERE season_ref = ?",
+        SEASON,
+      );
+      ctx.sql.exec(
+        "UPDATE games SET roll_call_confirmed_at = starts_at + 3600",
+      );
+      decideReview(ctx.sql, manager, NOW + 41 * 86400, held.id, "apply", late);
+      // The merged game is recounted: the suspended player's served row names it.
+      expect(
+        ctx.sql
+          .exec<{ game_id: string }>("SELECT game_id FROM suspension_games")
+          .toArray()
+          .map((r) => r.game_id),
+      ).toEqual([late]);
       expect(lines(ctx.sql)).toEqual([
         expect.objectContaining({
           provider: "khl",

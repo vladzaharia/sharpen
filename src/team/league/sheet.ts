@@ -985,7 +985,8 @@ function matchLocalLines(
   const members = new Set(
     teamMembership(sql, game.team_id).map((entry) => entry.personId),
   );
-  const index = indexOf(livePool(sql).filter((p) => members.has(p.id)));
+  const pool = livePool(sql).filter((p) => members.has(p.id));
+  const index = indexOf(pool);
   const key = [game.provider, game.league_ref, game.game_ref] as const;
   sql.exec(
     "UPDATE game_player_stats SET person_id = NULL WHERE provider = ? AND league_ref = ? AND game_ref = ?",
@@ -1000,13 +1001,16 @@ function matchLocalLines(
       discord: "",
       cells: { C: "", W: "", D: "", G: "" },
     });
-    if ("id" in found)
-      sql.exec(
-        "UPDATE game_player_stats SET person_id = ? WHERE provider = ? AND league_ref = ? AND game_ref = ? AND player_ref = ?",
-        found.id,
-        ...key,
-        p.playerRef,
-      );
+    if (!("id" in found)) continue;
+    // A shirt number that conflicts with the player's known one is another player.
+    const known = pool.find((person) => person.id === found.id)?.number;
+    if (known && p.number && known !== p.number) continue;
+    sql.exec(
+      "UPDATE game_player_stats SET person_id = ? WHERE provider = ? AND league_ref = ? AND game_ref = ? AND player_ref = ?",
+      found.id,
+      ...key,
+      p.playerRef,
+    );
   }
 }
 

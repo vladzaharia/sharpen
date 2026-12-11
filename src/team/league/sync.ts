@@ -1536,7 +1536,6 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
   }
   updateGame(sql, manual, now, set);
   evaluateGame(sql, manual.id, now);
-  recountGame(sql, manual.id, now);
   onChanged(sql, manual.id, manual, now);
 }
 
