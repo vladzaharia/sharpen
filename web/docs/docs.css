@@ -289,20 +289,6 @@ article{max-width:72ch}
 .ready .ww:not(.done) .ww-lane{stroke-dashoffset:100;transition:none}
 .ready .ww:not(.done) .ww-dot{opacity:0;transform:translateY(-10px) scale(.4);transition:none}
 
-/* Scenes: each finished frame is the default; .ready .done plays the story once */
-.scene{min-width:0;width:100%;margin:0}
-.scene-svg{display:block;width:100%;height:auto;overflow:visible}
-.scene-box{position:relative;width:100%}
-.scene-box>.scene-svg{position:absolute;inset:0;height:100%}
-[data-scene="locker"] .scene-svg,[data-scene="faceoff"] .scene-svg,[data-scene="bench"] .scene-svg{overflow:hidden}
-.scene>div{border-radius:var(--scene-r,clamp(16px,2.4vw,24px));overflow:hidden}
-.s-bs{font-family:var(--display);font-weight:800}
-.s-ps{font-family:var(--text);font-weight:700}
-.s-pt{font-family:var(--text);font-weight:600}
-.s-jn{font-family:var(--font-jersey)}
-@keyframes sc-on{from{opacity:0}}
-@keyframes sc-out{from{opacity:1}to{opacity:0}}
-
 /* Discord drawings */
 .dc{--lh:1.375em;max-width:560px;margin-top:24px;font-family:var(--text);font-size:.9375rem;line-height:var(--lh);color:var(--dc-text);text-align:left;background:var(--dc-bg);border-radius:12px;overflow:hidden}
 @media (min-width:600px){.dc{font-size:1rem}}

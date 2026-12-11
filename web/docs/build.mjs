@@ -15,11 +15,17 @@ import {
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { emojiDefs } from "../site/emoji.mjs";
+import {
+  benchStyles,
+  playback,
+  renderScene,
+  rinkStyles,
+  scenes,
+} from "../site/scenes.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(DIR, "../..");
 const PAGES = join(DIR, "pages");
-const SCENES = join(DIR, "scenes");
 const PUBLIC = join(ROOT, "public");
 const EMOJI = join(ROOT, "assets/emojis");
 const ORIGIN = "https://sharpen.here";
@@ -406,18 +412,11 @@ function blocks(page, html) {
   return { html, toc };
 }
 
-// A scene is web/docs/scenes/<name>.html with its CSS beside it in <name>.css.
-// A page carries a scene's CSS only when it shows that scene.
 function sceneHtml(file, name) {
-  const path = join(SCENES, `${name}.html`);
-  if (!existsSync(path))
-    fail(file, `no scene named "${name}" in web/docs/scenes`);
-  return readFileSync(path, "utf8").trim();
+  const scene = scenes.find((item) => item.key === name);
+  if (!scene) fail(file, `no homepage scene named "${name}"`);
+  return renderScene(scene, "current");
 }
-const sceneCss = (name) => {
-  const path = join(SCENES, `${name}.css`);
-  return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
-};
 
 function doors() {
   const landings = groups
@@ -447,30 +446,31 @@ const MAX_KIT = 200_000;
 const built = {};
 const index = [];
 for (const page of pages) {
-  const shown = new Set(page.scene ? [page.scene] : []);
-  let body = page.body
-    .replace("{{doors}}", doors)
-    .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => {
-      shown.add(name);
-      return sceneHtml(page.file, name);
-    });
-  const { html: withEmoji, used: bodyEmoji } = expandEmoji(page.file, body);
-  const { html: block, toc } = blocks(page, withEmoji);
-  // A time never breaks between its number and AM or PM.
-  body = block.replace(
-    />([^<]*)</g,
-    (_, t) => `>${t.replace(/(\d:\d\d) (AM|PM)\b/g, "$1\u00a0$2")}<`,
-  );
-  const drawing = expandEmoji(
+  const { html: withEmoji, used } = expandEmoji(
     page.file,
-    page.scene ? sceneHtml(page.file, page.scene) : "",
+    page.body.replace("{{doors}}", doors),
   );
-  const used = new Set([...bodyEmoji, ...drawing.used]);
-
-  const hero = `<header class="hero${drawing.html ? " has-scene" : ""}"><div class="hero-text"><h1>${words(esc(page.title), "w")}</h1></div>${drawing.html}</header>`;
+  const { html: block, toc } = blocks(page, withEmoji);
+  const shown = new Set();
+  function draw(name) {
+    shown.add(name);
+    const drawing = expandEmoji(page.file, sceneHtml(page.file, name));
+    for (const emoji of drawing.used) used.add(emoji);
+    return drawing.html;
+  }
+  // Keep times together in guide prose. Insert the finished artwork afterwards.
+  const body = block
+    .replace(
+      />([^<]*)</g,
+      (_, t) => `>${t.replace(/(\d:\d\d) (AM|PM)\b/g, "$1\u00a0$2")}<`,
+    )
+    .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => draw(name));
+  const drawing = page.scene ? draw(page.scene) : "";
+  const hero = `<header class="hero${drawing ? " has-scene" : ""}"><div class="hero-text"><h1>${words(esc(page.title), "w")}</h1></div>${drawing}</header>`;
   const onPage = toc.length
     ? `<nav class="toc" aria-label="On this page"><p class="grp">On this page</p><ul>${toc.map(([id, text]) => `<li><a href="#${id}">${text}</a></li>`).join("")}</ul></nav>`
     : "";
+  const hasRinkScene = [...shown].some((name) => name !== "bench");
   const fill = {
     title:
       page.path === "/docs"
@@ -480,10 +480,19 @@ for (const page of pages) {
     canonical: `${ORIGIN}${page.path}`,
     robots:
       page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
-    style: [style, ...[...shown].sort().map(sceneCss)]
+    style: [
+      style,
+      shown.has("bench") && benchStyles,
+      hasRinkScene && rinkStyles,
+    ]
       .filter(Boolean)
       .join("\n"),
-    script,
+    script: hasRinkScene
+      ? `${script}
+document.addEventListener("DOMContentLoaded", () => {
+${playback}
+});`
+      : script,
     mark: bars,
     guides: page.path === "/docs" ? ' aria-current="page"' : "",
     sidebar: sidebar(page),

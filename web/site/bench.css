@@ -1,0 +1,221 @@
+/* Scenes: each finished frame is the default; .ready .done plays the story once */
+:root {
+  --land: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --hinge: cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.scene {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+}
+.scene-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.scene-box {
+  position: relative;
+  width: 100%;
+}
+.scene-box > .scene-svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+.scene > div {
+  border-radius: var(--scene-r, clamp(16px, 2.4vw, 24px));
+  overflow: hidden;
+}
+[data-scene="locker"] .scene-svg,
+[data-scene="faceoff"] .scene-svg,
+[data-scene="bench"] .scene-svg {
+  overflow: hidden;
+}
+.s-bs {
+  font-family: var(--display);
+  font-weight: 800;
+}
+.s-ps {
+  font-family: var(--text);
+  font-weight: 700;
+}
+.s-pt {
+  font-family: var(--text);
+  font-weight: 600;
+}
+.s-jn {
+  font-family: var(--font-jersey);
+}
+@keyframes sc-on {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sc-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sc-unroll {
+  from {
+    transform: scaleX(0);
+  }
+}
+.s-bench-dark,
+.s-bench-c,
+.s-bench-flash {
+  opacity: 0;
+}
+.s-bench-c12 {
+  opacity: 1;
+}
+.s-bench-pl {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.s-bench-pop {
+  transform-box: fill-box;
+  transform-origin: 0 70%;
+}
+.ready [data-scene="bench"]:not(.done) .s-bench-lamp,
+.ready [data-scene="bench"]:not(.done) .s-bench-pl,
+.ready [data-scene="bench"]:not(.done) .s-bench-seg,
+.ready [data-scene="bench"]:not(.done) .s-bench-c12 {
+  opacity: 0;
+}
+.ready [data-scene="bench"]:not(.done) .s-bench-dark {
+  opacity: 0.86;
+}
+.ready [data-scene="bench"]:not(.done) .s-bench-c0 {
+  opacity: 1;
+}
+html[data-motion="on"] [data-scene="bench"].done .s-bench-lamp {
+  animation: sc-bench-strike 0.2s step-end var(--t) both;
+}
+@keyframes sc-bench-strike {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  40% {
+    opacity: 0.2;
+  }
+  60%,
+  100% {
+    opacity: 1;
+  }
+}
+html[data-motion="on"] [data-scene="bench"].done .s-bench-dark {
+  animation: sc-bench-dawn 0.8s step-end both;
+}
+@keyframes sc-bench-dawn {
+  0% {
+    opacity: 0.86;
+  }
+  22% {
+    opacity: 0.64;
+  }
+  45% {
+    opacity: 0.42;
+  }
+  67% {
+    opacity: 0.2;
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+html[data-motion="on"] [data-scene="bench"].done .s-bench-pl {
+  animation: sc-bench-sit 0.28s var(--t) both;
+}
+.s-bench-gk {
+  --h: 236px;
+}
+@keyframes sc-bench-sit {
+  0% {
+    transform: translate(-10px, var(--h, 212px));
+    animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1);
+  }
+  43% {
+    transform: translate(-3px, -6px);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.7);
+  }
+  57% {
+    transform: translate(0, 2px) scaleY(0.96);
+    animation-timing-function: ease-out;
+  }
+  80% {
+    transform: translateY(-1px) scaleY(1.01);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    transform: none;
+  }
+}
+html[data-motion="on"] [data-scene="bench"].done .s-bench-c {
+  animation: sc-bench-tick var(--d) linear calc(var(--t) - 100ms);
+}
+html[data-motion="on"] [data-scene="bench"].done .s-bench-c12 {
+  animation: sc-bench-tick12 0.16s linear calc(var(--t) - 100ms) both;
+}
+@keyframes sc-bench-tick12 {
+  0% {
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+    transform: translateY(5px);
+  }
+  40%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sc-bench-tick {
+  0% {
+    opacity: 1;
+    transform: translateY(5px);
+  }
+  30%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+html[data-motion="on"] [data-scene="bench"].done .s-bench-seg {
+  animation: sc-on 0.1s step-end calc(var(--t) - 100ms) backwards;
+}
+html[data-motion="on"] [data-scene="bench"].done .s-bench-flash {
+  animation: sc-bench-flash 0.7s ease-out calc(var(--t) - 100ms);
+}
+@keyframes sc-bench-flash {
+  0%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+html[data-motion="on"] [data-scene="bench"].done .s-bench-pop {
+  animation: sc-bench-pop 0.6s var(--land) 2673ms;
+}
+@keyframes sc-bench-pop {
+  0% {
+    transform: none;
+  }
+  35% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: none;
+  }
+}
