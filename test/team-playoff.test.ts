@@ -1,0 +1,326 @@
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { linkAccount } from "../src/team/merge";
+import { teamModule } from "../src/team/module";
+import { playoffAlerts } from "../src/team/playoff";
+import { seedRules } from "../src/team/rules/store";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { seasonAction, seasonView } from "../src/team/season";
+import { playoffGames } from "../src/team/stats";
+import { namespace } from "./helpers";
+import { swapModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = swapModule(teamModule);
+});
+afterAll(() => restore());
+
+// Invented people and synthetic ids only.
+const NOW = 1_800_000_000;
+const PROVIDER = "khl";
+const LEAGUE = "9941";
+const SEASON = "77";
+const SEASON_ARGS = [PROVIDER, LEAGUE, SEASON] as const;
+const OURS = "L1";
+const ACCOUNT = "100000000000000601";
+const manager = { manager: true };
+
+let sequence = 0;
+const inServer = <T>(
+  run: (sql: SqlStorage, storage: DurableObjectStorage) => T,
+  name = `team-playoff-${sequence++}`,
+) =>
+  runInDurableObject(namespace().getByName(name), (_, state) => {
+    runMigrations(state.storage, CORE_MIGRATIONS);
+    runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+    return run(state.storage.sql, state.storage);
+  });
+const core = (storage: DurableObjectStorage) =>
+  ({
+    storage: {
+      sql: storage.sql,
+      kv: { get: () => undefined, put: () => {}, list: () => [] },
+      transactionSync: <T>(fn: () => T) => storage.transactionSync(fn),
+    },
+  }) as never;
+
+function setup(sql: SqlStorage, storage: DurableObjectStorage, rules = true) {
+  if (rules) seedRules(storage);
+  sql.exec("INSERT INTO teams (id, name) VALUES ('blue', 'Blue Team')");
+  sql.exec(
+    "INSERT INTO league_seasons (provider, league_ref, season_ref, name, state, started_at, started_by, discovered_at) VALUES (?, ?, ?, 'Fall 2030', 'imported', 1, 'm', 1)",
+    ...SEASON_ARGS,
+  );
+  sql.exec(
+    "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('blue', ?, ?, ?, ?, 'm', 1)",
+    ...SEASON_ARGS,
+    OURS,
+  );
+}
+let gameNumber = 0;
+function game(
+  sql: SqlStorage,
+  status: "final" | "forfeit" | "scheduled" = "final",
+  kind = "game",
+) {
+  const id = `g${++gameNumber}`;
+  const win = status === "forfeit" ? [0, 1] : [3, 2];
+  sql.exec(
+    `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time,
+       kind, status, goals_for, goals_against, source, created_at, updated_at)
+     VALUES (?, 'blue', ?, ?, ?, ?, ?, ?, 'America/Los_Angeles', '2030-01-05', '19:00', ?, ?, ?, ?, 'league', 1, 1)`,
+    id,
+    ...SEASON_ARGS,
+    `ref${gameNumber}`,
+    gameNumber * 100,
+    gameNumber * 100 + 60,
+    kind,
+    status,
+    win[0] ?? 0,
+    win[1] ?? 0,
+  );
+  return id;
+}
+function person(sql: SqlStorage, id: string, playerRef?: string) {
+  sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", id, `Player ${id}`);
+  if (playerRef)
+    sql.exec(
+      "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, ?, ?, ?, 'm', 1)",
+      id,
+      PROVIDER,
+      LEAGUE,
+      playerRef,
+    );
+}
+const sheet = (
+  sql: SqlStorage,
+  gameId: string,
+  playerRef: string,
+  goalie = false,
+) =>
+  sql.exec(
+    `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, goalie, goals, assists, pim,
+       shots_against, saves, goals_against, source, sheet_hash, fetched_at)
+     VALUES (?, ?, (SELECT game_ref FROM games WHERE id = ?), ?, ?, 'x', ?, 0, 0, 0, ?, ?, ?, 'league', 'h', 1)`,
+    PROVIDER,
+    LEAGUE,
+    gameId,
+    playerRef,
+    OURS,
+    goalie ? 1 : 0,
+    goalie ? 20 : null,
+    goalie ? 18 : null,
+    goalie ? 2 : null,
+  );
+const here = (sql: SqlStorage, gameId: string, personId: string) =>
+  sql.exec(
+    "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at) VALUES (?, ?, 'here', 'roll-call', 'm', 1)",
+    gameId,
+    personId,
+  );
+const rosterRows = (sql: SqlStorage, skaters: number, goalies: number) => {
+  for (let i = 0; i < skaters + goalies; i++)
+    sql.exec(
+      "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, position, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
+      ...SEASON_ARGS,
+      OURS,
+      `r${i}`,
+      i < skaters ? "S" : "G",
+    );
+};
+const season = { provider: PROVIDER, league_ref: LEAGUE, season_ref: SEASON };
+const alerts = (sql: SqlStorage, kind: string) =>
+  sql
+    .exec<{ detail: string; resolved_at: number | null }>(
+      "SELECT detail, resolved_at FROM ca_alerts WHERE kind = ? ORDER BY created_at, id",
+      kind,
+    )
+    .toArray()
+    .map((row) => ({
+      ...(JSON.parse(row.detail) as { title: string; lines: string[] }),
+      resolved: row.resolved_at !== null,
+    }));
+
+describe("the playoff counter", () => {
+  it("counts sheet games and roll-call games apart for skaters and goalies, and leaves out forfeits and playoff games", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      person(sql, "pa", "ref-a");
+      for (let i = 0; i < 3; i++) sheet(sql, game(sql), "ref-a");
+      sheet(sql, game(sql), "ref-a", true);
+      here(sql, game(sql), "pa");
+      // Not counted: a forfeit, a playoff game, a game not played yet.
+      sheet(sql, game(sql, "forfeit"), "ref-a");
+      sheet(sql, game(sql, "final", "playoff"), "ref-a");
+      here(sql, game(sql, "scheduled"), "pa");
+      expect(playoffGames(sql, "pa", "blue", season)).toEqual({
+        skater: 4,
+        goalie: 1,
+        fromRollCall: 1,
+      });
+    }));
+
+  it("counts a merged person's games from both records, and a game on a sheet once", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      // The account's person "pa" was at roll call; the league player "px" is on the sheets.
+      person(sql, "px", "ref-x");
+      person(sql, "pa");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, 'pa', '[]')",
+        ACCOUNT,
+      );
+      const first = game(sql);
+      const second = game(sql);
+      sheet(sql, first, "ref-x");
+      here(sql, first, "pa");
+      here(sql, second, "pa");
+      expect(playoffGames(sql, "px", "blue", season).skater).toBe(1);
+      linkAccount(
+        sql,
+        ACCOUNT,
+        "px",
+        { name: "player", number: "player", team: "player" },
+        "m",
+        NOW,
+      );
+      expect(playoffGames(sql, "px", "blue", season)).toEqual({
+        skater: 2,
+        goalie: 0,
+        fromRollCall: 1,
+      });
+    }));
+
+  it("keeps the count when the league moves a game", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      person(sql, "pa", "ref-a");
+      const moved = game(sql);
+      sheet(sql, moved, "ref-a");
+      sheet(sql, game(sql), "ref-a");
+      sql.exec(
+        "UPDATE games SET previous_starts_at = starts_at, starts_at = starts_at + 86400, ends_at = ends_at + 86400, local_date = '2030-01-06', moved_at = 5 WHERE id = ?",
+        moved,
+      );
+      expect(playoffGames(sql, "pa", "blue", season).skater).toBe(2);
+    }));
+});
+
+describe("the season read", () => {
+  it("shows the minimum from the rulebook once the season type is set, and each player's count", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      person(sql, "pa", "ref-a");
+      for (let i = 0; i < 3; i++) sheet(sql, game(sql), "ref-a");
+      const view = () => seasonView(sql, SEASON, NOW, false)?.playoff;
+      expect(view()).toMatchObject({ seasonType: null, minimumGames: null });
+      seasonAction(
+        sql,
+        manager,
+        "m",
+        { action: "season-type", season: SEASON, type: "summer" },
+        NOW,
+      );
+      expect(view()).toMatchObject({ seasonType: "summer", minimumGames: 4 });
+      expect(view()?.teams[0]?.players[0]).toMatchObject({
+        skaterGames: 3,
+        short: true,
+      });
+      seasonAction(
+        sql,
+        manager,
+        "m",
+        { action: "season-type", season: SEASON, type: "fw" },
+        NOW,
+      );
+      expect(view()?.minimumGames).toBe(8);
+    }));
+
+  it("shows nothing without an enabled rulebook", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage, false);
+      expect(seasonView(sql, SEASON, NOW, false)?.playoff).toBeNull();
+    }));
+});
+
+describe("roster and forfeit alerts", () => {
+  it("raises one roster alert under duplicate delivery and restart, and ends it when the roster is back in range", async () => {
+    const name = `team-playoff-roster-${sequence++}`;
+    await inServer((sql, storage) => {
+      setup(sql, storage);
+      rosterRows(sql, 25, 1);
+      playoffAlerts(core(storage), NOW);
+      playoffAlerts(core(storage), NOW);
+    }, name);
+    await evictDurableObject(namespace().getByName(name));
+    await inServer((sql, storage) => {
+      playoffAlerts(core(storage), NOW + 60);
+      const [only, ...rest] = alerts(sql, "roster-size");
+      expect(rest).toEqual([]);
+      expect(only?.title).toBe("Roster over the limit");
+      expect(only?.lines[0]).toContain("25 skaters · limit 24");
+      sql.exec("DELETE FROM league_roster WHERE player_ref IN ('r0', 'r1')");
+      playoffAlerts(core(storage), NOW + 120);
+      expect(alerts(sql, "roster-size")).toHaveLength(1);
+      expect(alerts(sql, "roster-size")[0]?.resolved).toBe(true);
+    }, name);
+  });
+
+  it("raises no goalie alert, and none without a rulebook", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      rosterRows(sql, 12, 0);
+      playoffAlerts(core(storage), NOW);
+      expect(alerts(sql, "roster-size")[0]?.title).toBe(
+        "No goalie on the roster",
+      );
+    }).then(() =>
+      inServer((sql, storage) => {
+        setup(sql, storage, false);
+        rosterRows(sql, 30, 0);
+        playoffAlerts(core(storage), NOW);
+        expect(alerts(sql, "roster-size")).toEqual([]);
+      }),
+    ));
+
+  it("alerts on the forfeit before the limit once, however often it runs, and again for none after a restart", async () => {
+    const name = `team-playoff-forfeit-${sequence++}`;
+    await inServer((sql, storage) => {
+      setup(sql, storage);
+      rosterRows(sql, 12, 1);
+      game(sql, "forfeit");
+      playoffAlerts(core(storage), NOW);
+      expect(alerts(sql, "forfeits")).toEqual([]);
+      game(sql, "forfeit");
+      playoffAlerts(core(storage), NOW);
+      playoffAlerts(core(storage), NOW);
+    }, name);
+    await evictDurableObject(namespace().getByName(name));
+    await inServer((sql, storage) => {
+      playoffAlerts(core(storage), NOW + 60);
+      const found = alerts(sql, "forfeits");
+      expect(found).toHaveLength(1);
+      expect(found[0]?.title).toBe("2nd forfeit this season");
+      expect(found[0]?.lines.join("\n")).toContain("A 3rd may remove");
+      game(sql, "forfeit");
+      playoffAlerts(core(storage), NOW + 120);
+      expect(alerts(sql, "forfeits")).toHaveLength(1);
+      expect(alerts(sql, "forfeits")[0]?.title).toBe("3rd forfeit this season");
+    }, name);
+  });
+
+  it("does not count a forfeit the team won", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      game(sql, "forfeit");
+      const won = game(sql, "forfeit");
+      sql.exec(
+        "UPDATE games SET goals_for = 1, goals_against = 0 WHERE id = ?",
+        won,
+      );
+      playoffAlerts(core(storage), NOW);
+      expect(alerts(sql, "forfeits")).toEqual([]);
+    }));
+});

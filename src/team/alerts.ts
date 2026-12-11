@@ -386,6 +386,8 @@ const TITLE_EMOJI: Partial<Record<AlertKind, EmojiName>> = {
   "late-out": "warning",
   "late-in": "answer_in",
   "sheet-differs": "warning",
+  "roster-size": "warning",
+  forfeits: "game_forfeit",
 };
 
 /** The title as shown: a kind with an emoji gets it unless the alert is resolved or the title already carries one; a filled late out shows the published lineup. */

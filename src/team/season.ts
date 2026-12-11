@@ -9,6 +9,7 @@ import { recountAll } from "./discipline";
 import { createAlert } from "./league/alerts";
 import { DEFAULT_ZONE, legacyLeagueRefs, sourceOf } from "./league/sources";
 import { expireWarnings } from "./penalties";
+import { playoffAlerts, playoffView } from "./playoff";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Payload = Record<string, unknown>;
@@ -339,6 +340,7 @@ export function seasonTick(core: Core, now = Math.floor(Date.now() / 1000)) {
   decide(core, now);
   archive(core, now);
   core.storage.transactionSync(() => expireWarnings(core.storage.sql, now));
+  core.storage.transactionSync(() => playoffAlerts(core, now));
 }
 
 /** The manager's season writes (design 11.8). Runs inside the team mutation. */
@@ -382,6 +384,29 @@ export function seasonAction(
     audit(sql, row, row.name, name, actorId, now);
     return {};
   }
+  if (action === "season-type") {
+    const type = payload.type === "" ? null : payload.type;
+    if (type !== null && type !== "fw" && type !== "summer")
+      throw new InputError("Choose Fall and winter or Summer.", "type");
+    const before = sql
+      .exec<{ season_type: string | null }>(
+        "SELECT season_type FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+        row.provider,
+        row.league_ref,
+        row.season_ref,
+      )
+      .one().season_type;
+    if (before === type) return {};
+    sql.exec(
+      "UPDATE league_seasons SET season_type = ? WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+      type,
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+    );
+    audit(sql, row, before, type, actorId, now);
+    return {};
+  }
   if (action === "season-link") {
     if (row.state === "archived") throw new InputError("This season is over.");
     const previous = previousOf(sql, row);
@@ -393,7 +418,12 @@ export function seasonAction(
   throw new InputError("Unknown action.");
 }
 
-export const SEASON_ACTIONS = ["season-start", "season-name", "season-link"];
+export const SEASON_ACTIONS = [
+  "season-start",
+  "season-name",
+  "season-link",
+  "season-type",
+];
 
 type Counts = { games: number; teams: number; posts: number; channels: number };
 
@@ -565,6 +595,7 @@ export function seasonView(
       })),
       value: bound ?? null,
     },
+    playoff: playoffView(sql, row),
   };
 }
 export type SeasonView = NonNullable<ReturnType<typeof seasonView>>;

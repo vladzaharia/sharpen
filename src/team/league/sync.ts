@@ -16,6 +16,7 @@ import {
   takeLeaguePenalties,
   takeStoredPenalties,
 } from "../penalties";
+import { playoffAlerts } from "../playoff";
 import { gameSettings } from "../settings";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
 import { onGameMerged, runGameMerged } from "./game-merged";
@@ -1322,6 +1323,7 @@ export function applyBatch(
       if (season) seasonSpan(run, season);
       if (job.kind === "season-probe") probeSpan(run, batch);
       finish(run, job, batch, season);
+      playoffAlerts(core, now);
       return result;
     }),
   );

@@ -439,3 +439,64 @@ export function gameLines(
     });
   return lines;
 }
+
+export type PlayoffGames = {
+  skater: number;
+  goalie: number;
+  /** Games counted from roll call because no sheet covers them. */
+  fromRollCall: number;
+};
+
+type CountedSeason = {
+  provider: string;
+  league_ref: string;
+  season_ref: string;
+};
+
+/**
+ * The regular-season games a person played for a team (design 18.8), skater and goalie apart. A game counts from the
+ * league's sheet or an uploaded one; with no sheet for the team's side, from roll call (Here or Late), a goalie when
+ * the lineup slot is a goalie's. Forfeits, playoff games and games not final do not count. Every record of a merged
+ * person is the person's.
+ */
+export function playoffGames(
+  sql: Sql,
+  personId: string,
+  teamId: string,
+  season: CountedSeason,
+): PlayoffGames {
+  const args = [teamId, season.provider, season.league_ref, season.season_ref];
+  const FINAL = `g.team_id = ? AND g.provider = ? AND g.league_ref = ? AND g.season_ref = ? AND g.kind = 'game' AND g.status = 'final'`;
+  const counted = new Map<string, { goalie: boolean; roll: boolean }>();
+  for (const row of sql
+    .exec<{ id: string; in_goal: number }>(
+      `SELECT g.id, ${IN_GOAL} AS in_goal ${LINES} WHERE pl.person_id = ? AND ${FINAL}`,
+      personId,
+      ...args,
+    )
+    .toArray())
+    counted.set(row.id, { goalie: row.in_goal === 1, roll: false });
+  for (const row of sql
+    .exec<{ id: string; goalie: number }>(
+      `SELECT g.id,
+         EXISTS (SELECT 1 FROM roster_slots rs WHERE rs.game_id = g.id AND rs.person_id = a.person_id AND rs.position = 'G') AS goalie
+       FROM attendance a JOIN games g ON g.id = a.game_id
+       WHERE a.person_id = ? AND a.status IN ('here','late') AND ${FINAL}
+         AND NOT EXISTS (
+           SELECT 1 FROM game_player_stats s
+           JOIN team_league_links l ON l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref
+             AND l.season_ref = g.season_ref AND l.league_team_ref = s.league_team_ref
+           WHERE s.provider = g.provider AND s.league_ref = g.league_ref AND s.game_ref = g.game_ref)`,
+      personId,
+      ...args,
+    )
+    .toArray())
+    if (!counted.has(row.id))
+      counted.set(row.id, { goalie: row.goalie === 1, roll: true });
+  const lines = [...counted.values()];
+  return {
+    skater: lines.filter((line) => !line.goalie).length,
+    goalie: lines.filter((line) => line.goalie).length,
+    fromRollCall: lines.filter((line) => line.roll).length,
+  };
+}
