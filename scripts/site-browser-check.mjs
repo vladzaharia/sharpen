@@ -13,6 +13,40 @@ const output =
 await fs.mkdir(output, { recursive: true });
 const sections = ["top", "week", "lineup", "web", "sharpening", "start"];
 
+async function checkHoneDraft(page, reduce) {
+  const board = page.locator("#hone .hone-board");
+  await board.scrollIntoViewIfNeeded();
+  await page.locator("#hone .hone-board.done").waitFor();
+  const frames = await board.evaluate((figure) => {
+    const animations = figure.getAnimations({ subtree: true });
+    const token = (selector) =>
+      figure.querySelector(`${selector} use`).getBoundingClientRect();
+    return [0, 0.5, 1].map((fraction) => {
+      for (const animation of animations) {
+        const { delay, activeDuration } = animation.effect.getComputedTiming();
+        animation.pause();
+        animation.currentTime = delay + fraction * activeDuration;
+      }
+      const moe = token(".hone-wing-up");
+      const tay = token(".hone-wing-down");
+      const kim = token(".hone-locked");
+      return {
+        moves: animations.length > 0,
+        moeOnFirstLine: moe.y < tay.y,
+        wingsPassClear: tay.right < moe.left,
+        lockedCenter: [kim.x, kim.y],
+      };
+    });
+  });
+  const [start, crossing, end] = frames;
+  assert.equal(start.moves, !reduce);
+  assert.equal(start.moeOnFirstLine, reduce);
+  if (!reduce) assert.ok(crossing.wingsPassClear);
+  assert.deepEqual(crossing.lockedCenter, start.lockedCenter);
+  assert.deepEqual(end.lockedCenter, start.lockedCenter);
+  assert.ok(end.moeOnFirstLine);
+}
+
 const browser = await chromium.launch();
 try {
   for (const reduce of [false, true]) {
@@ -98,6 +132,7 @@ try {
         true,
       );
       const rinkScenes = page.locator("main figure.rinkside-art");
+      await checkHoneDraft(page, reduce);
       assert.deepEqual(
         await rinkScenes.evaluateAll((figures) =>
           figures.map((fig) => fig.dataset.scene),
