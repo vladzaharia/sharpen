@@ -222,6 +222,18 @@ function payload(name, now) {
         },
       });
     }
+    case "clash": {
+      const g = dayGame({
+        clash: true,
+        clashWith: {
+          id: "g9",
+          name: "Owls vs Pucks",
+          startsAt: now + 2 * DAY + HOUR,
+          out: "Out vs Pucks",
+        },
+      });
+      return base(g, "week");
+    }
     case "waitlist": {
       const g = dayGame({
         mine: {
@@ -466,6 +478,7 @@ export default async function ({ browser, origin, output }) {
     "late",
     "waitlist",
     "moved",
+    "clash",
     "cancelled",
     "sub",
     "lineup",
@@ -517,6 +530,15 @@ export default async function ({ browser, origin, output }) {
   await page.goto(url(origin), { waitUntil: "domcontentloaded" });
   await page.locator(".pgame").waitFor();
   await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
+  // The timer icon is 1rem square, as on Home.
+  const timer = await page
+    .locator(".player-until > svg")
+    .evaluate(
+      (node) =>
+        getComputedStyle(node).width ===
+        `${parseFloat(getComputedStyle(document.documentElement).fontSize)}px`,
+    );
+  assert.equal(timer, true, "game: timer icon is 1rem");
   await assertCountdownRuns(page, "game");
   await assertOffsetCountdown(async (shift) => {
     const opened = await open(browser, origin, 390, "day");
@@ -581,10 +603,37 @@ export default async function ({ browser, origin, output }) {
     .getByRole("dialog")
     .getByRole("textbox")
     .fill("Bringing the good tape");
+  await page.screenshot({ path: `${output}/game-note-390.png` });
+  // A note saved without touching Timing sends no timing.
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  const plain = state.actions.findLast((a) => a.action === "note");
+  assert.equal(plain.note, "Bringing the good tape");
+  assert.equal("timing" in plain, false);
+  await clearToasts(page);
+  await page
+    .getByRole("button", { name: /Add note|Edit note/ })
+    .first()
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("textbox")
+    .fill("Bringing the good tape");
+  // Timing: the four choices Discord's note form offers.
+  await page.getByRole("dialog").getByRole("combobox").click();
+  for (const label of [
+    "On time",
+    "Running late",
+    "Leaves early",
+    "Running late, leaves early",
+  ])
+    await page.getByRole("option", { name: label, exact: true }).waitFor();
+  await page.getByRole("option", { name: "Leaves early", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
   const note = state.actions.findLast((a) => a.action === "note");
   assert.equal(note.note, "Bringing the good tape");
+  assert.equal(note.timing, "early");
   assert.equal(note.gameId, "g1");
   await clearToasts(page);
 
@@ -647,6 +696,15 @@ export default async function ({ browser, origin, output }) {
     state.actions.some((a) => a.action === "running-late" && a.gameId === "g1"),
   );
   await clearToasts(page);
+  const mineDuty = page.locator(".pgame-duty", { hasText: "You're on beer" });
+  await mineDuty.locator("img.player-duty-icon").waitFor();
+  assert.equal(
+    await mineDuty
+      .locator("img")
+      .evaluate((img) => img.complete && img.naturalWidth > 0),
+    true,
+    "game: duty icon did not load",
+  );
   const passed = actionDone(page, (a) => a.action === "cant-do-it");
   await page.getByRole("button", { name: "Can't do it" }).click();
   await passed;
@@ -681,6 +739,30 @@ export default async function ({ browser, origin, output }) {
   await logos.page.locator(".pgame").waitFor();
   assert.ok((await logos.page.locator(".pgame img.crest--logo").count()) >= 2);
   await logos.context.close();
+
+  // A clash names the other game and answers Out there, not here.
+  const clash = await open(browser, origin, 390, "clash");
+  await clash.page.goto(url(origin), { waitUntil: "domcontentloaded" });
+  const clashLine = clash.page.locator(".player-clash");
+  await clashLine.getByText(/^Same day · Owls vs Pucks \d+:\d\d/).waitFor();
+  const clashHeight = (await clashLine.boundingBox()).height;
+  const outOther = actionDone(
+    clash.page,
+    (a) => a.action === "answer" && a.gameId === "g9",
+  );
+  await clashLine.getByRole("button", { name: "Out vs Pucks" }).click();
+  await outOther;
+  const otherOut = clash.state.actions.findLast((a) => a.action === "answer");
+  assert.equal(otherOut.status, "out");
+  assert.equal(otherOut.gameId, "g9");
+  assert.ok(clashHeight > 0);
+  assert.ok(
+    await clash.page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    "clash: wider than the viewport",
+  );
+  await clash.context.close();
 
   // Sub ask.
   const sub = await open(browser, origin, 390, "sub");

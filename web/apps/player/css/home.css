@@ -97,17 +97,12 @@
     color: var(--ink);
     font-weight: var(--weight-strong);
   }
-  .player-moved,
-  .player-until {
+  .player-moved {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
     color: var(--muted);
     font-size: var(--text-sm);
-  }
-  .player-until > svg {
-    inline-size: 1rem;
-    block-size: 1rem;
   }
   .player-final {
     display: grid;
