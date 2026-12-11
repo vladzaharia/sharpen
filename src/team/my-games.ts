@@ -229,6 +229,7 @@ export function myGamesMessage(
           : []),
         button(meId(where, "-", "ranks"), "Positions"),
         button(meId(where, "-", "reminders"), "Reminders"),
+        button(meId(where, "-", "sub-prefs"), "Sub requests"),
         ...(onATeam(sql, rank)
           ? [button(meId(where, "-", "duties"), "Duties")]
           : []),

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { dutyOptIns, saveDutyOptIns } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
+import { playerPrefs, savePlayerPrefs } from "../src/team/player-prefs";
 import { guildId, interaction, nextId, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -117,7 +118,9 @@ describe("Duties in Discord", () => {
     await inServer((_, sql) =>
       saveDutyOptIns(sql, "me", "t1", ["water", "beer"], 100),
     );
-    const open = (await workshop().handle(press("tm:me:-:duties"))) as {
+    const open = (await workshop().handle(
+      press("tm:me:-:duties"),
+    )) as unknown as {
       type: number;
       data: { flags: number };
     };
@@ -147,7 +150,7 @@ describe("Duties in Discord", () => {
     const reply = await workshop().handle(
       press("tm:me:t1:duties-save", ["water", "pucks"]),
     );
-    expect((reply as { type: number }).type).toBe(7);
+    expect((reply as unknown as { type: number }).type).toBe(7);
     expect(text(reply)).toContain("Duties saved");
     expect(await saved()).toEqual([
       { teamId: "t1", duties: ["pucks", "water"] },
@@ -214,5 +217,84 @@ describe("Duties in Discord", () => {
         await workshop().handle(press("tm:me:-:my-games", undefined, loner)),
       ),
     ).not.toContain("tm:me:-:duties");
+  });
+});
+
+describe("Sub requests in Discord", () => {
+  const prefs = (who: "me" | "lone" = "me") =>
+    inServer((_, sql) => playerPrefs(sql, who));
+
+  it("opens on the default and says under each select what it changes", async () => {
+    await seed();
+    const open = await workshop().handle(press("tm:me:-:sub-prefs"));
+    const json = text(open);
+    expect(json).toContain("Asks from your teams");
+    expect(json).toContain("Sub at any position.");
+    const selects = selected(open);
+    expect(selects["tm:me:-:sub-who"]?.values).toEqual(["off", "teams", "any"]);
+    expect(selects["tm:me:-:sub-who"]?.defaults).toEqual(["teams"]);
+    expect(selects["tm:me:-:sub-at"]?.values).toEqual(["C", "W", "D", "G"]);
+    expect(selects["tm:me:-:sub-at"]?.defaults).toEqual([]);
+  });
+
+  it("starts on what the web saved and the web reads what Discord saves", async () => {
+    await seed();
+    await inServer((_, sql) =>
+      savePlayerPrefs(sql, "me", {
+        subRequests: "any",
+        subPositions: ["D", "C"],
+      }),
+    );
+    const open = await workshop().handle(press("tm:me:-:sub-prefs"));
+    expect(selected(open)["tm:me:-:sub-who"]?.defaults).toEqual(["any"]);
+    expect(selected(open)["tm:me:-:sub-at"]?.defaults).toEqual(["C", "D"]);
+    expect(text(open)).toContain("Sub at Center, Defense.");
+
+    const who = await workshop().handle(press("tm:me:-:sub-who", ["off"]));
+    expect((who as unknown as { type: number }).type).toBe(7);
+    expect(text(who)).toContain("Sub requests saved");
+    expect(text(who)).toContain("No sub asks");
+    const at = await workshop().handle(press("tm:me:-:sub-at", ["G", "W"]));
+    expect(text(at)).toContain("Sub at Wing, Goalie.");
+    expect(await prefs()).toEqual({
+      subRequests: "off",
+      subPositions: ["W", "G"],
+    });
+    // Nothing chosen means any position, as on the web.
+    await workshop().handle(press("tm:me:-:sub-at", []));
+    expect((await prefs()).subPositions).toEqual([]);
+  });
+
+  it("writes once when Discord delivers the same press twice", async () => {
+    await seed();
+    const id = nextId();
+    const first = await workshop().handle(
+      press("tm:me:-:sub-who", ["any"], member, id),
+    );
+    const second = await workshop().handle(
+      press("tm:me:-:sub-who", ["off"], member, id),
+    );
+    expect(text(second)).toBe(text(first));
+    expect((await prefs()).subRequests).toBe("any");
+  });
+
+  it("refuses a value outside the choices and saves for a player on no team", async () => {
+    await seed();
+    expect(
+      text(await workshop().handle(press("tm:me:-:sub-who", ["all"]))),
+    ).toContain("Choose who may ask you to sub");
+    expect(
+      text(await workshop().handle(press("tm:me:-:sub-at", ["X"]))),
+    ).toContain("Choose positions from C, W, D and G");
+    expect(await prefs()).toEqual({ subRequests: "teams", subPositions: [] });
+    await workshop().handle(press("tm:me:-:sub-who", ["off"], loner));
+    expect((await prefs("lone")).subRequests).toBe("off");
+  });
+
+  it("is offered from My games", async () => {
+    await seed();
+    expect(text(await workshop().handle(press("tm:me:-:my-games")))).toContain(
+      "tm:me:-:sub-prefs",
+    );
   });
 });

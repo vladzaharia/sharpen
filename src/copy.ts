@@ -668,6 +668,15 @@ export const SUB_REQUESTS = {
 } as const;
 /** What switching a duty on lets a Captain do. */
 export const DUTY_ON_WORDS = "Captains can pick you.";
+/** What each sub-request choice means for the player, where they choose it. */
+export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
+  off: "No sub asks",
+  teams: "Asks from your teams",
+  any: "Asks from any team",
+};
+export const SUB_AT_ANY = "Sub at any position.";
+export const subAt = (positions: readonly string[]) =>
+  positions.length ? `Sub at ${positions.join(", ")}.` : SUB_AT_ANY;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
 /** The rink schedule link: the refusal when the server has no rink area, the one that asks for a fresh look-up, an archived team and a rink team another team holds. */
 export const RINK_UNAVAILABLE = "Rink schedules are not available.";

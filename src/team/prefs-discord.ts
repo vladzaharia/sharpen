@@ -3,7 +3,14 @@ import {
   StringSelectMenuBuilder,
   TextDisplayBuilder,
 } from "@discordjs/builders";
-import { DUTY_NAMES, DUTY_ON_WORDS } from "../copy";
+import {
+  DUTY_NAMES,
+  DUTY_ON_WORDS,
+  POSITION_NAMES,
+  SUB_REQUEST_WORDS,
+  SUB_REQUESTS,
+  subAt,
+} from "../copy";
 import { runMutation } from "../core/ledger";
 import {
   COMPONENTS_V2,
@@ -12,17 +19,24 @@ import {
   messageRows,
 } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { componentEmoji } from "../emojis";
+import { componentEmoji, positionEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { type Message, type MessageRows, noMentions } from "../protocol";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { DUTIES, type Duty, dutyOptIns, saveDutyOptIns } from "./duties";
 import { standing } from "./game-discord";
+import {
+  playerPrefs,
+  SUB_REQUEST_CHOICES,
+  savePlayerPrefs,
+} from "./player-prefs";
+import { POSITIONS } from "./positions";
 
 /**
- * The player's own choices that the Player app's Settings also offers: the duties they are in the rotation for, on
- * each team. Both surfaces call `saveDutyOptIns` and read `dutyOptIns`.
+ * The player's own choices that the Player app's Settings also offers: the duties they are in the rotation for on
+ * each team, who may ask them to sub and the positions they sub at. Both surfaces call `saveDutyOptIns` and
+ * `savePlayerPrefs`, and read `dutyOptIns` and `playerPrefs`.
  */
 
 type Seat = NonNullable<ReturnType<typeof standing>>;
@@ -149,7 +163,94 @@ function saveDuties(context: TeamContext) {
   });
 }
 
+/** Who may ask, then the positions: each select says under its line what the choice means, starting on what is saved. */
+function subMessage(context: TeamContext, seat: Seat, title: string): Message {
+  const prefs = playerPrefs(context.core.storage.sql, seat.personId);
+  return selects(
+    title,
+    [],
+    [
+      {
+        text: SUB_REQUEST_WORDS[prefs.subRequests],
+        select: new StringSelectMenuBuilder()
+          .setCustomId(idOf(context, "-", "sub-who"))
+          .addOptions(
+            SUB_REQUEST_CHOICES.map((choice) => ({
+              label: SUB_REQUESTS[choice],
+              value: choice,
+              description: SUB_REQUEST_WORDS[choice],
+              default: choice === prefs.subRequests,
+            })),
+          ),
+      },
+      {
+        text: subAt(
+          POSITIONS.filter((p) => prefs.subPositions.includes(p)).map(
+            (p) => POSITION_NAMES[p],
+          ),
+        ),
+        select: new StringSelectMenuBuilder()
+          .setCustomId(idOf(context, "-", "sub-at"))
+          .setPlaceholder("Any position")
+          .setMinValues(0)
+          .setMaxValues(POSITIONS.length)
+          .addOptions(
+            POSITIONS.map((position) => ({
+              label: POSITION_NAMES[position],
+              value: position,
+              emoji: componentEmoji(positionEmoji(position)),
+              default: prefs.subPositions.includes(position),
+            })),
+          ),
+      },
+    ],
+  );
+}
+
+/** `sub-prefs` opens who may ask the player to sub and the positions they sub at. */
+function openSubPrefs(context: TeamContext) {
+  const seat = seatOf(context);
+  if (!seat) return refuse(context, "Profile not found");
+  return privateMessage(subMessage(context, seat, "Sub requests"));
+}
+
+/** `sub-who` and `sub-at` save their select through `savePlayerPrefs` and show what is saved in place. */
+const saveSub =
+  (field: "subRequests" | "subPositions"): TeamHandler =>
+  (context) => {
+    const { core, i } = context;
+    return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+      const seat = seatOf(context);
+      if (!seat) return refuse(context, "Profile not found");
+      const values =
+        (i.data as { values?: string[] } | undefined)?.values ?? [];
+      try {
+        savePlayerPrefs(
+          core.storage.sql,
+          seat.personId,
+          field === "subRequests"
+            ? { subRequests: values[0] as never }
+            : {
+                // The web keeps them in position order; so does this.
+                subPositions: values.toSorted(
+                  (a, b) =>
+                    POSITIONS.indexOf(a as never) -
+                    POSITIONS.indexOf(b as never),
+                ),
+              },
+        );
+      } catch (error) {
+        if (!(error instanceof InputError)) throw error;
+        return refuse(context, error.message.replace(/\.$/, ""));
+      }
+      return { type: 7, data: subMessage(context, seat, "Sub requests saved") };
+    });
+  };
+
 export const PREFS_HANDLERS: Partial<Record<string, TeamHandler>> = {
   duties: openDuties,
   "duties-save": saveDuties,
+  "sub-prefs": openSubPrefs,
+  "sub-who": saveSub("subRequests"),
+  "sub-at": saveSub("subPositions"),
 };

@@ -10,7 +10,9 @@ import {
   PHONE_WHO,
   POSITION_NAMES,
   REMINDER_LEVELS,
+  SUB_REQUEST_WORDS,
   SUB_REQUESTS,
+  subAt,
 } from "../../../src/copy";
 import { Segmented } from "../../team/segmented";
 import { Button, Empty, Failure, Field, Form, Panel, toast } from "../../ui";
@@ -219,12 +221,6 @@ function PositionsSection({ data }: { data: PlayerMe }) {
 
 /* A choice that changes what someone receives says what, where it is chosen. Each starts on the saved value. */
 
-const SUB_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
-  off: "No sub asks",
-  teams: "Asks from your teams",
-  any: "Asks from any team",
-};
-
 function Choice<T extends string>({
   name,
   title,
@@ -309,12 +305,7 @@ function SubPositionsSection({ held }: { held: string[] }) {
                     },
                   );
                   if (!outcome.ok) setPending(null);
-                  else
-                    toast(
-                      next.length
-                        ? `Sub at ${next.map((p) => POSITION_NAMES[p]).join(", ")}.`
-                        : "Sub at any position.",
-                    );
+                  else toast(subAt(next.map((p) => POSITION_NAMES[p])));
                 }}
               />
             </span>
@@ -360,7 +351,7 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
         ).map((value) => ({
           value,
           label: SUB_REQUESTS[value],
-          words: SUB_WORDS[value],
+          words: SUB_REQUEST_WORDS[value],
         }))}
         save={async (subRequests) => {
           const outcome = await write("sub-requests", "settings-save", {
