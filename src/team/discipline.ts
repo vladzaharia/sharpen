@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { CHANGED_SHOWING_LATEST } from "../copy";
+import { CHANGED_SHOWING_LATEST, suspensionFrom } from "../copy";
 import { InputError } from "../errors";
 import { DEFAULT_TIMEZONE } from "../zones";
 import type { Who } from "./games";
@@ -1848,15 +1848,13 @@ function decideSuspension(ctx: DisciplineContext, payload: Payload) {
     if (decision !== "apply") throw new InputError("Choose one.", "target");
     if (row.field === "person") {
       if (
-        !sql.exec("SELECT 1 FROM people WHERE id = ?", target).toArray().length
-      )
-        throw new InputError("Choose a player.", "target");
-      if (
         !who.access.manager &&
         row.team_id &&
         !onTeam(sql, target, row.team_id)
       )
         throw new InputError("Choose a player on the team.", "target");
+      if (!(detail.people ?? []).includes(target))
+        throw new InputError("Choose a player.", "target");
     } else if (row.field === "origin") {
       if (!(detail.teams ?? []).includes(target))
         throw new InputError("Choose a team.", "target");
@@ -1976,7 +1974,10 @@ function heldOptions(
           ? [
               {
                 value: id,
-                label: `${entry.on_date} · ${entry.open_ended ? "open" : entry.games}`,
+                label: suspensionFrom(
+                  entry.open_ended ? null : entry.games,
+                  entry.on_date,
+                ),
               },
             ]
           : [];
@@ -2105,7 +2106,7 @@ export function disciplineView(
         yours: detail.yours as HeldValue,
         teams: detail.teams ?? null,
         version: row.updated_at,
-        options: heldOptions(sql, row, detail),
+        options: who.access.manager ? heldOptions(sql, row, detail) : null,
       };
     });
   const record = teamRecord(

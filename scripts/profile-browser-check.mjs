@@ -2284,7 +2284,8 @@ try {
           .locator(".discipline-list > li")
           .filter({ hasText: "League:" });
         await held.getByText(/League: 2 games left/).waitFor();
-        await page.getByRole("heading", { name: "League changes" }).waitFor();
+        await held.scrollIntoViewIfNeeded();
+        await screenshot("team-discipline-league-change");
         const deciding = await written(async () => {
           await held.getByRole("button", { name: "Use league" }).click();
           const confirm = page.getByRole("dialog", {

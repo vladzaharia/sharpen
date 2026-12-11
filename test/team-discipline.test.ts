@@ -455,6 +455,23 @@ describe("origin team", () => {
           target: "p3",
         }),
       ).toThrow("Choose a player on the team.");
+      // Only the people the review offers can be chosen, even by a manager.
+      expect(() =>
+        act(sql, manager, {
+          action: "susp-review",
+          reviewId: held?.id,
+          version: held?.updated_at,
+          decision: "apply",
+          target: "p3",
+        }),
+      ).toThrow("Choose a player.");
+      // The named choices go to a manager only.
+      expect(
+        disciplineView(sql, manager, blue)?.reviews[0]?.options?.length,
+      ).toBeGreaterThan(0);
+      expect(disciplineView(sql, lead(blue), blue)?.reviews[0]?.options).toBe(
+        null,
+      );
       act(sql, lead(blue), {
         action: "susp-review",
         reviewId: held?.id,
@@ -559,6 +576,11 @@ describe("pairing with entered suspensions", () => {
         const [held] = openReviews(sql);
         expect(held?.field).toBe("pair");
         expect(JSON.parse(held?.detail ?? "").yours).toEqual([a, b]);
+        expect(
+          disciplineView(sql, manager, blue)?.reviews[0]?.options?.map(
+            (option) => option.label,
+          ),
+        ).toEqual(["2 games from Dec 1", "2 games from Dec 5", "None"]);
         const before = snapshot(sql);
         apply(sql, page([record()]));
         expect(snapshot(sql)).toEqual(before);

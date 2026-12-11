@@ -32,6 +32,18 @@ export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
 
+/** "Dec 12": a plain date as the server stores it (YYYY-MM-DD). */
+export const dateLabel = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+/** A suspension named for a person choosing among them: "3 games from Dec 1". */
+export const suspensionFrom = (games: number | null, date: string) =>
+  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date)}`;
+
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
   left === null ? "Until the league rules" : `${counted(left, "game")} left`;
@@ -606,8 +618,7 @@ export const PENALTY_CLASS_NAMES = {
 /** The two answers to a difference between the league's penalties and a person's. */
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
-/** A held suspension change on the dashboard: the heading, the answer that ends a suspension, and the choices a row asks for. */
-export const HELD_SUSPENSIONS = "League changes";
+/** A held suspension change on the dashboard: the answer that ends a suspension, and the choices a row asks for. */
 export const LIFT_SUSPENSION = "Lift";
 export const HELD_CHOICE = "Choose";
 export const heldChoiceTitle = (

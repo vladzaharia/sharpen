@@ -8,7 +8,6 @@ import {
   GAMES_SERVED,
   gamesLeft,
   HELD_CHOICE,
-  HELD_SUSPENSIONS,
   heldChoiceTitle,
   KEEP_OURS,
   LIFT_SUSPENSION,
@@ -160,7 +159,7 @@ function LeagueChanges({
       done,
     );
   return (
-    <Panel title={HELD_SUSPENSIONS}>
+    <div className="discipline-held">
       <ul className="discipline-list">
         {rows.map((row) => (
           <li key={row.id}>
@@ -208,7 +207,7 @@ function LeagueChanges({
           )}
         </ConfirmDialog>
       )}
-    </Panel>
+    </div>
   );
 }
 
@@ -294,51 +293,23 @@ function DisciplineContent({
   });
   const person = open ? people.get(open) : undefined;
   return (
-    <>
-      <Panel
-        title="Discipline"
-        actions={
-          data.manager && (
-            <Button onClick={() => setAdding(null)}>
-              <Plus size={17} aria-hidden /> Add suspension
-            </Button>
-          )
-        }
-      >
-        <Table
-          label="Discipline"
-          headers={["Player", "Suspension", THREE_PENALTY_GAMES, MAJORS]}
-          numeric={[2, 3]}
-          empty="No penalties in 12 months."
-          rows={rows}
-        />
-        {open && person && (
-          <PersonSheet
-            data={data}
-            personId={open}
-            name={person.name}
-            busy={write.isPending}
-            run={run}
-            onAdd={() => setAdding(open)}
-            onClose={() => setOpen(null)}
-          />
-        )}
-        {adding !== false && (
-          <SuspensionForm
-            members={members}
-            personId={adding}
-            busy={write.isPending}
-            error={write.error}
-            onClose={() => {
-              setAdding(false);
-              write.reset();
-            }}
-            onSave={(fields) =>
-              run({ action: "susp-add", ...fields }, () => setAdding(false))
-            }
-          />
-        )}
-      </Panel>
+    <Panel
+      title="Discipline"
+      actions={
+        data.manager && (
+          <Button onClick={() => setAdding(null)}>
+            <Plus size={17} aria-hidden /> Add suspension
+          </Button>
+        )
+      }
+    >
+      <Table
+        label="Discipline"
+        headers={["Player", "Suspension", THREE_PENALTY_GAMES, MAJORS]}
+        numeric={[2, 3]}
+        empty="No penalties in 12 months."
+        rows={rows}
+      />
       {data.manager && (
         <LeagueChanges
           rows={data.reviews}
@@ -354,7 +325,33 @@ function DisciplineContent({
           run={run}
         />
       )}
-    </>
+      {open && person && (
+        <PersonSheet
+          data={data}
+          personId={open}
+          name={person.name}
+          busy={write.isPending}
+          run={run}
+          onAdd={() => setAdding(open)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {adding !== false && (
+        <SuspensionForm
+          members={members}
+          personId={adding}
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => {
+            setAdding(false);
+            write.reset();
+          }}
+          onSave={(fields) =>
+            run({ action: "susp-add", ...fields }, () => setAdding(false))
+          }
+        />
+      )}
+    </Panel>
   );
 }
 

@@ -97,10 +97,4 @@ export const isPast = (
   timeZone = DEFAULT_TIMEZONE,
 ) => Temporal.PlainDate.compare(date, at(seconds, timeZone).toPlainDate()) < 0;
 
-/** "Dec 12": a plain date as the server stores it (YYYY-MM-DD). */
-export const dateLabel = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+export { dateLabel } from "../../src/copy";
