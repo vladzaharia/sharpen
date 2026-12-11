@@ -306,9 +306,9 @@ function DetailView({ detail }: { detail: Detail }) {
                 <span className="actions">
                   {summary.modulesOn.map((id) => moduleName(id)).join(", ")}
                   {summary.modulesBroken.map((id) => (
-                    <Badge key={id} tone="error">
+                    <StatusBadge key={id} status="module-broken">
                       {moduleName(id)} broken
-                    </Badge>
+                    </StatusBadge>
                   ))}
                 </span>
               </Row>
