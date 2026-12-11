@@ -104,3 +104,26 @@ export function teamZone(
     : undefined;
   return stored ?? sourceOf(provider)?.zone ?? DEFAULT_ZONE;
 }
+
+/**
+ * Whether the Fetch choice means anything: some active team follows a source that can be read in two scopes.
+ * The settings save, the scope the league jobs use and the dashboard's Fetch row all ask this one function.
+ */
+export function fetchChoiceOpen(core: Pick<Core, "storage" | "env">): boolean {
+  const env = core.env ?? {};
+  return core.storage.sql
+    .exec<{ source: string }>(
+      `SELECT s.source FROM team_league_sources s JOIN teams t ON t.id = s.team_id
+       WHERE t.archived_at IS NULL AND s.source != 'none'`,
+    )
+    .toArray()
+    .some(({ source }) => {
+      const found = sourceOf(source);
+      return (
+        !!found &&
+        !sourceOff(env, source) &&
+        !!found.scopes.schedule &&
+        !!found.scopes.full
+      );
+    });
+}
