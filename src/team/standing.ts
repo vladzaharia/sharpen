@@ -43,6 +43,19 @@ function listIncomplete(sql: Sql) {
   );
 }
 
+/** Games served against one suspension: the recount's rows, and a Captain's mark counts unless the recount flagged it stale. The one place that decides. */
+export function servedCount(
+  sql: Pick<SqlStorage, "exec">,
+  suspensionId: string,
+): number {
+  return sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) n FROM suspension_games WHERE suspension_id = ? AND state = 'served' AND reason <> 'ca-stale'",
+      suspensionId,
+    )
+    .one().n;
+}
+
 /** What a person owes now: active suspensions and their served games (the recount writes those). */
 export function standing(sql: Sql, personId: string): Standing {
   const active = sql
@@ -51,13 +64,7 @@ export function standing(sql: Sql, personId: string): Standing {
       personId,
     )
     .toArray();
-  const servedOf = (id: string) =>
-    sql
-      .exec<{ n: number }>(
-        "SELECT COUNT(*) n FROM suspension_games WHERE suspension_id = ? AND state = 'served'",
-        id,
-      )
-      .one().n;
+  const servedOf = (id: string) => servedCount(sql, id);
   let owed = 0;
   let served = 0;
   let remaining = 0;

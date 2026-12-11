@@ -186,6 +186,53 @@ const OPPONENTS = ["Wolves", "Owls", "Hawks", "Bears", "Stars", "Ice Hogs"];
  * a Drop in on Wednesdays and Fridays and a Stick and Puck on Saturdays, only up to what each arena has published.
  * `today` is the plain date the page treats as today.
  */
+/** Four team events: one open to answer, one answered, one ended, one cancelled. `answers` overlays what the person has answered. */
+export function eventFixtures(startsAt, answers = {}) {
+  const make = (id, title, extra) => {
+    const answer = answers[id] ?? extra.myAnswer;
+    const counts = { ...extra.counts };
+    if (answers[id] && answers[id] !== extra.myAnswer) {
+      if (extra.myAnswer) counts[extra.myAnswer] -= 1;
+      counts[answers[id]] += 1;
+    }
+    return {
+      id,
+      teamId: "t1",
+      title,
+      startsAt: startsAt[id],
+      endsAt: startsAt[id] + HOUR,
+      place: "Hockey Pub",
+      note: "",
+      cancelled: false,
+      canAnswer: true,
+      ...extra,
+      myAnswer: answer,
+      counts,
+    };
+  };
+  return [
+    make("ev-open", "Team dinner", {
+      myAnswer: null,
+      counts: { in: 0, maybe: 0, out: 0 },
+    }),
+    make("ev-answered", "Skills night", {
+      myAnswer: "in",
+      counts: { in: 6, maybe: 2, out: 0 },
+    }),
+    make("ev-ended", "Film review", {
+      myAnswer: "maybe",
+      canAnswer: false,
+      counts: { in: 4, maybe: 1, out: 1 },
+    }),
+    make("ev-cancelled", "Pond hockey", {
+      myAnswer: null,
+      canAnswer: false,
+      cancelled: true,
+      counts: { in: 0, maybe: 0, out: 0 },
+    }),
+  ];
+}
+
 export function schedulePayload({
   from,
   to,
@@ -195,6 +242,8 @@ export function schedulePayload({
   ice = true,
   regions = false,
   sharpening = false,
+  events = false,
+  eventAnswers = {},
   now,
 }) {
   const start = Temporal.PlainDate.from(from ?? today);
@@ -288,7 +337,26 @@ export function schedulePayload({
         }),
       });
     }
-    if ([2, 11, 20].includes(date.day) && (!ask || ask.includes("event")))
+    const eventDay = ["ev-open", "ev-answered", "ev-ended", "ev-cancelled"][
+      date.day - 11
+    ];
+    if (events && eventDay && (!ask || ask.includes("event"))) {
+      const event = eventFixtures(
+        Object.fromEntries(
+          ["ev-open", "ev-answered", "ev-ended", "ev-cancelled"].map((id) => [
+            id,
+            at(date, "18:30"),
+          ]),
+        ),
+        eventAnswers,
+      ).find((one) => one.id === eventDay);
+      items.push({ type: "event", startsAt: event.startsAt, event });
+    }
+    if (
+      !events &&
+      [2, 11, 20].includes(date.day) &&
+      (!ask || ask.includes("event"))
+    )
       items.push({
         type: "event",
         startsAt: at(date, "18:30"),
@@ -301,6 +369,9 @@ export function schedulePayload({
           place: "Hockey Pub",
           note: "",
           cancelled: false,
+          myAnswer: null,
+          canAnswer: false,
+          counts: { in: 0, maybe: 0, out: 0 },
         },
       });
     if (!ice) continue;
@@ -383,7 +454,7 @@ export function schedulePayload({
   };
 }
 
-export function homePayload(stage, now) {
+export function homePayload(stage, now, events = false, eventAnswers = {}) {
   const heroGame =
     stage === "quiet" || stage === "quiet-ice" ? null : hero(stage, now);
   const askGame = game("g-ask", now, {
@@ -445,6 +516,22 @@ export function homePayload(stage, now) {
         startsAt: now + 3 * DAY,
         session: iceSession(now),
       },
+      ...(events
+        ? eventFixtures(
+            {
+              "ev-open": now + 2 * DAY + HOUR,
+              "ev-answered": now + 2 * DAY + 3 * HOUR,
+              "ev-ended": now + 6 * DAY,
+              "ev-cancelled": now + 6 * DAY + HOUR,
+            },
+            eventAnswers,
+          ).map((event) => ({
+            kind: "event",
+            actBy: null,
+            startsAt: event.startsAt,
+            event,
+          }))
+        : []),
     ]),
     lastGame: heroGame?.stage === "final" ? null : last,
     sharpening:
@@ -989,6 +1076,7 @@ export async function mockPlayer(page, origin, initial = {}) {
     empty: false,
     slow: 0,
     gamesRequests: [],
+    eventAnswers: {},
     ...initial,
   };
   // Opponents carry a logo of their own, so the home team's is never shown for them.
@@ -1061,7 +1149,12 @@ export async function mockPlayer(page, origin, initial = {}) {
           state,
           answered(state, {
             ...base,
-            ...homePayload(state.scenario, state.now),
+            ...homePayload(
+              state.scenario,
+              state.now,
+              state.events,
+              state.eventAnswers,
+            ),
             ...(state.offers ? { sharpening: state.offers } : {}),
           }),
         ),
@@ -1129,6 +1222,8 @@ export async function mockPlayer(page, origin, initial = {}) {
         ice: !state.scheduleNoIce,
         regions: state.scheduleRegions,
         sharpening: state.scheduleSharpening,
+        events: state.events,
+        eventAnswers: state.eventAnswers,
         now: state.scheduleNow
           ? Math.floor(
               Temporal.PlainDate.from(today).toZonedDateTime({
@@ -1212,6 +1307,23 @@ export async function mockPlayer(page, origin, initial = {}) {
           ...state.answers,
           [body.gameId]: body.status ?? "in",
         };
+      }
+      if (body.action === "event-answer") {
+        state.eventAnswers = {
+          ...state.eventAnswers,
+          [body.eventId]: body.answer,
+        };
+        return route.fulfill({
+          json: {
+            answer: {
+              eventId: body.eventId,
+              status: body.answer,
+              version: 0,
+              changed: true,
+            },
+            counts: { in: 0, maybe: 0, out: 0 },
+          },
+        });
       }
       if (body.action === "answer")
         return route.fulfill({

@@ -336,9 +336,22 @@ export function shownAnswers(sql: Sql, gameId: string): AnswerRow[] {
   );
 }
 
+/** Who is In and playing: holding a seat, not waiting, not suspended. The one list every In count, card and lineup fallback reads. */
+export const seated = (sql: Sql, gameId: string): Set<string> => {
+  const ids = registeredFor(sql, gameId);
+  const out = suspendedAmong(sql, gameId, ids);
+  return new Set(ids.filter((id) => !out.has(id)));
+};
+
+/** The counts the card shows: In is who is seated, so a player on the waitlist is in none of the three. */
 export function answerCounts(sql: Sql, gameId: string): Record<Answer, number> {
-  const counts: Record<Answer, number> = { in: 0, maybe: 0, out: 0 };
-  for (const row of shownAnswers(sql, gameId)) counts[row.status]++;
+  const counts: Record<Answer, number> = {
+    in: seated(sql, gameId).size,
+    maybe: 0,
+    out: 0,
+  };
+  for (const row of shownAnswers(sql, gameId))
+    if (row.status !== "in") counts[row.status]++;
   return counts;
 }
 

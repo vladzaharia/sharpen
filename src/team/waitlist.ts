@@ -2,7 +2,7 @@ import { ANSWERS_CLOSED, CA_ONLY, SEAT } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { noMentions } from "../protocol";
-import { type Answerer, answersOpen, registeredFor } from "./availability";
+import { type Answerer, answersOpen, seated } from "./availability";
 import { suspendedAmong } from "./eligibility";
 import { onGameMerged } from "./league/game-merged";
 import { playerKind, skaterPositions } from "./positions";
@@ -137,12 +137,8 @@ export function benchCount(sql: Sql, gameId: string) {
   return count;
 }
 
-/** Who the lineup is built from: holding a seat and not reconfirming. Narrower than the seat count, which keeps a reconfirming player's seat. */
-export const seated = (sql: Sql, gameId: string): Set<string> => {
-  const ids = registeredFor(sql, gameId);
-  const out = suspendedAmong(sql, gameId, ids);
-  return new Set(ids.filter((id) => !out.has(id)));
-};
+/** The one list of who is In and playing: the In counts, All Showed and the lineup read it. `benchCount` is wider on purpose: a reconfirming player keeps their seat there, so a seat is never given away. */
+export { seated };
 
 /** Everyone In and holding a seat (not waiting), a reconfirming player included: those who are still playing though their answer awaits a second look. */
 export const seatHolders = (sql: Sql, gameId: string): Set<string> =>

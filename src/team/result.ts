@@ -18,6 +18,7 @@ import {
   type GamedayCaller,
   GamedayRefusal,
   opGame,
+  touchGame,
 } from "./gameday";
 import { type GameRow, onChanged } from "./games";
 import { effectiveScope } from "./league/jobs";
@@ -149,13 +150,13 @@ export function sheetOf(sql: Sql, game: ResultGame): Sheet | null {
   return players.size || goals.length ? { goals, players } : null;
 }
 
-/** Who a league player is in Discord: a mention when linked to a person with an account, else the jersey and name. */
+/** Who a league player is in Discord: a mention when linked to a person with an account still in the server, else the jersey and name. */
 function namer(sql: Sql, game: ResultGame, sheet: Sheet | null) {
   const used = new Set<string>();
   const linked = new Map(
     sql
       .exec<{ player_ref: string; discord_id: string }>(
-        "SELECT l.player_ref, p.discord_id FROM player_league_links l JOIN profiles p ON p.person_id = l.person_id WHERE l.provider = ? AND l.league_ref = ? AND l.conflict IS NULL",
+        "SELECT l.player_ref, p.discord_id FROM player_league_links l JOIN profiles p ON p.person_id = l.person_id WHERE l.provider = ? AND l.league_ref = ? AND l.conflict IS NULL AND p.discord_id NOT IN (SELECT id FROM members WHERE left_at IS NOT NULL)",
         game.provider ?? "",
         game.league_ref ?? "",
       )
@@ -263,11 +264,11 @@ const mvpOf = (sql: Sql, gameId: string) =>
     )
     .toArray()[0]?.person_id ?? null;
 
-/** A person by their Discord mention when they have an account, else jersey and name. */
+/** A person by their Discord mention when they have an account still in the server, else jersey and name. */
 function person(sql: Sql, personId: string, mention: boolean) {
   const row = sql
     .exec<{ name: string; number: string; discord_id: string | null }>(
-      "SELECT people.name, people.number, (SELECT discord_id FROM profiles WHERE person_id = people.id LIMIT 1) AS discord_id FROM people WHERE people.id = ?",
+      "SELECT people.name, people.number, (SELECT discord_id FROM profiles WHERE person_id = people.id AND discord_id NOT IN (SELECT id FROM members WHERE left_at IS NOT NULL) LIMIT 1) AS discord_id FROM people WHERE people.id = ?",
       personId,
     )
     .toArray()[0];
@@ -598,7 +599,7 @@ export function planResultPosts(core: Core, now: number): number {
     }
     // A team that had nowhere to post and has one again gets its stopped result post back.
     sql.exec(
-      "UPDATE posts SET active = 1, channel_id = ?, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL AND attempts = 0",
+      "UPDATE posts SET active = 1, channel_id = ?, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL",
       row.channel_id,
       resultPostId(row.id),
     );
@@ -622,7 +623,7 @@ export type ResultInput = {
 const SCORE = /^\d{1,2}$/;
 
 /**
- * Enter Result: a Captain or Alternate of the game's team (never a manager's tier) saves the score as Unofficial.
+ * Enter Result: a Captain or Alternate of the game's team, or a manager acting for it on the dashboard, saves the score as Unofficial.
  * The league's own result is never replaced by hand; the same score again writes nothing.
  */
 export function enterResult(
@@ -707,11 +708,24 @@ export function enterResult(
     `${goalsFor}-${goalsAgainst}`,
     caller.discordId,
   );
+  // A league result held against the old score now compares with the one just entered.
+  const held = sql.exec(
+    "UPDATE league_review SET detail = json_set(detail, '$.yours', json(?)), updated_at = ? WHERE kind = 'result' AND subject = ? AND decision IS NULL",
+    JSON.stringify({
+      for: goalsFor,
+      against: goalsAgainst,
+      decidedIn: decided,
+      result,
+    }),
+    now,
+    `game:${game.id}`,
+  ).rowsWritten;
+  if (held) touchGame(sql, game.id);
   onChanged(sql, game.id, old, now);
   return { changed: true };
 }
 
-/** Whether this caller may enter the score now: a Captain or Alternate, the game started and open, no league result. */
+/** Whether this caller may enter the score now: a Captain, an Alternate or a manager acting for the team, the game started and open, no league result. */
 export function mayEnterResult(
   sql: Sql,
   caller: GamedayCaller,
