@@ -29,8 +29,9 @@ const { DEMO_TOUR, KNOWN_TOURS, tourProblems } = await import(
 
 const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../web"));
 const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
-// A row's `tour="..."` prop (ListRow) draws the same attribute.
-const PROP = /[{,]\s*tour:\s*((?:[^,}"]|"[^"]*")*)/g;
+// The `tour="..."` prop of a ListRow or FilterBar draws the same attribute.
+const PROP =
+  /\b(?:ListRow|FilterBar),\s*\{(?:(?!\b(?:ListRow|FilterBar),)[\s\S]){0,800}?(?<=[{,\s])tour:\s*((?:[^,}"]|"[^"]*")*)/g;
 
 /** The `data-tour` values a file's JSX sets, literal or chosen by a condition. */
 function anchorsIn(source, loader = "tsx") {
@@ -78,6 +79,17 @@ plant.set(
     `// <li data-tour="planted-anchor">\nconst text = 'data-tour="planted-anchor"';\nexport const A = () => <p>data-tour="planted-anchor"</p>;`,
   ),
 );
+// The prop form is no wider: a `tour:` key on anything but a ListRow or FilterBar is no anchor.
+const stray = anchorsIn(
+  `export const A = { tour: "planted-prop" };\nexport const B = () => <Other tour="planted-prop" />;`,
+);
+const strayRow = anchorsIn(
+  `export const C = () => <ListRow name="x" tour="planted-prop" />;`,
+);
+if (stray.has("planted-prop") || !strayRow.has("planted-prop")) {
+  console.error("check-tours: the tour prop scan is too wide or too narrow");
+  process.exit(1);
+}
 const planted = tourProblems(
   [
     {

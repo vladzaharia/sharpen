@@ -212,6 +212,10 @@ try {
     );
     for (const [label, value] of tiles.slice(2))
       assert.notEqual(value, "0", `${label} is shown at 0`);
+    assert.ok(
+      tiles.some(([label]) => label === "Hollow requests"),
+      `${name}: Hollow requests is shown while above 0`,
+    );
     // Overview follows the date: next game, game today (two teams) and no game.
     if (enabledModules.includes("team")) {
       const phoneTablet = name === "tablet";
