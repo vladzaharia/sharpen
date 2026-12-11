@@ -1,0 +1,142 @@
+/* Subs and Find sub: they share the Players panel rule; the grip is the ordinal. */
+@layer features {
+  .gd-subs .gd-panel-head {
+    justify-content: flex-end;
+  }
+  .gd-subs-pending {
+    margin-inline-end: auto;
+    padding-inline-end: 0.5rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-subs-held {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding-inline: 0.85rem 0.35rem;
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-sub {
+    align-items: center;
+  }
+  .gd-grip {
+    flex: none;
+    min-inline-size: 3.25rem;
+    min-block-size: var(--control-height);
+    padding-inline: 0.85rem 0.25rem;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+    cursor: grab;
+    touch-action: none;
+  }
+  .gd-grip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .gd-sub[data-dragging] {
+    background: var(--raised);
+  }
+  .gd-sub[data-dragging] .gd-grip {
+    cursor: grabbing;
+  }
+  .gd-sub-name {
+    flex: 1;
+    min-inline-size: 0;
+    text-align: start;
+  }
+  .gd-sub:has(.gd-sub-name[aria-pressed="true"]) {
+    background: var(--raised);
+  }
+  .gd-sub-moves {
+    flex: none;
+    display: flex;
+    gap: 0.15rem;
+    padding-inline-end: 0.35rem;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-sub[data-moved] {
+      animation: gd-moved 900ms var(--gd-ease) both;
+    }
+  }
+  @keyframes gd-moved {
+    from {
+      background: var(--raised);
+    }
+    to {
+      background: transparent;
+    }
+  }
+  .gd-find-mode {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.5rem 0.85rem 0.75rem;
+  }
+  .gd-find-gets {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-who {
+    align-items: center;
+  }
+  .gd-who[data-off] .player-row-label {
+    color: var(--muted);
+  }
+  .gd-who-place {
+    flex: none;
+    min-inline-size: 3.25rem;
+    padding-inline-start: 0.85rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-who:not(:has(.gd-who-place)) .player-row-label {
+    padding-inline-start: 0.85rem;
+  }
+  .gd-who .gd-marks {
+    padding-inline-end: 0.5rem;
+  }
+  .gd-find-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 0.75rem 0.85rem;
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-find-closed {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-find-foot {
+    min-block-size: calc(var(--control-height) + 1.5rem);
+  }
+  .gd-find-foot .gd-ask-line {
+    flex: 1;
+  }
+  .gd-who[data-up] strong {
+    font-weight: 700;
+  }
+  .gd-who .gd-ask-end {
+    padding-inline-end: 0.85rem;
+  }
+  .gd-ask-line {
+    display: grid;
+    gap: 0.1rem;
+    min-inline-size: 0;
+  }
+  .gd-ask-line small {
+    color: var(--muted);
+  }
+  .gd-ask-end {
+    flex: none;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+}
