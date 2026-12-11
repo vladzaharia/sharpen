@@ -11,7 +11,7 @@ import {
 } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
-import { alertRef } from "../src/team/alerts";
+import { alertRef, resolveAlert } from "../src/team/alerts";
 import { appealOf, type SuspensionRow } from "../src/team/discipline";
 import {
   detectDiscipline,
@@ -610,6 +610,34 @@ describe("discipline controls and flags", () => {
     expect(
       (await dms()).filter((n) => n.id.startsWith("disc:s9:")),
     ).toHaveLength(1);
+  });
+
+  it("lift, restore, detect: the alert is back, but one a Captain ended stays ended", async () => {
+    await seed();
+    await suspend("s1");
+    await detect();
+    const set = (state: string) =>
+      inServer((_, sql) =>
+        sql.exec(
+          "UPDATE suspensions SET state = ?, lifted_at = ?, lift_reason = ? WHERE id = 's1'",
+          state,
+          state === "lifted" ? nowSeconds() : null,
+          state === "lifted" ? "league" : null,
+        ),
+      );
+    await set("lifted");
+    await detect();
+    expect((await alerts())[0]?.resolved_at).not.toBeNull();
+    await set("active");
+    await detect();
+    const open = (await alerts()).filter((a) => a.resolved_at === null);
+    expect(open.map((a) => a.kind)).toEqual(["suspension"]);
+    // A person ending it is not undone.
+    await inServer((core) =>
+      resolveAlert(core, open[0]?.id ?? "", nowSeconds(), undefined, "person"),
+    );
+    await detect();
+    expect((await alerts()).filter((a) => a.resolved_at === null)).toEqual([]);
   });
 
   it("tells a restored suspension again, and forgets the flags of an ended one", async () => {

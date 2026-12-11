@@ -349,7 +349,7 @@ export function detectDiscipline(core: Core, now: number) {
   const sql = core.storage.sql;
   const zone = quiet.timeZone;
   const guildId = core.storage.kv.get<string>("guild-id");
-  const today = todayIn(now * 1000, zone).toString();
+  const today = todayIn(now, zone).toString();
   const wanted = new Set<string>();
   const want = (kind: string, key: string) => wanted.add(`${kind}|${key}`);
   const at = quietAdjust(
@@ -753,16 +753,6 @@ const warningOf = (core: Core, alert: { detail: string }) => {
 const confirmed = (title: string, dm: boolean, lines: string[] = []) =>
   privateMessage(richMessage(title, lines, refusalRows(dm), [], GREY));
 
-/** `tm:alert:<ref>:rules`: the rule behind the alert, privately. */
-export const alertRules: TeamHandler = (context) => {
-  const alert = alertOf(context.core, context.target.subject);
-  if (!alert) return privateReply(DISC_ALERT_GONE, refusalRows(context.dm));
-  return ruleReply(
-    context.core,
-    keyOf(alert.detail).startsWith("appeal:") ? "appeal" : "suspension",
-  );
-};
-
 /** Add suspension, Dismiss and Appeal sent on a discipline alert (`tm:alert:<ref>:<action>`), for the team's Captains and Alternates. */
 export const disciplineAlert: TeamHandler = (context) => {
   const { core, i, target } = context;
@@ -790,7 +780,7 @@ export const disciplineAlert: TeamHandler = (context) => {
             MARKS.map(([value, label]) => ({ label, value })),
           ),
         )
-      : addModal(target.subject, warning.minimum, todayIn(now * 1000, zone));
+      : addModal(target.subject, warning.minimum, todayIn(now, zone));
   }
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
     try {
@@ -809,7 +799,7 @@ export const disciplineAlert: TeamHandler = (context) => {
           : 0;
         if (!done) return privateReply(DISC_DECIDED, refusalRows(context.dm));
         claimAlert(core, alert.id, seat.personId, now);
-        resolveAlert(core, alert.id, now);
+        resolveAlert(core, alert.id, now, undefined, "person");
         return confirmed(DISC_DISMISSED, context.dm);
       }
       if (action === "add-susp-submit") {
@@ -829,7 +819,7 @@ export const disciplineAlert: TeamHandler = (context) => {
           },
         );
         claimAlert(core, alert.id, seat.personId, now);
-        resolveAlert(core, alert.id, now);
+        resolveAlert(core, alert.id, now, undefined, "person");
         return confirmed(DISC_ADDED, context.dm);
       }
       if (action === "appeal-sent") {
@@ -873,10 +863,9 @@ function recordAppeal(
   );
   if (alertId) {
     claimAlert(core, alertId, seat.personId, now);
-    resolveAlert(core, alertId, now);
+    resolveAlert(core, alertId, now, undefined, "person");
   }
-  const late =
-    deadline !== null && todayIn(now * 1000, zone).toString() > deadline;
+  const late = deadline !== null && todayIn(now, zone).toString() > deadline;
   return confirmed(
     DISC_APPEAL_RECORDED,
     context.dm,
