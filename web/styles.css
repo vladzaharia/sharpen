@@ -3900,6 +3900,9 @@
     box-shadow: var(--shadow-overlay);
     pointer-events: auto;
   }
+  .coach[aria-busy="true"] {
+    opacity: 0.7;
+  }
   .coach-heading {
     display: flex;
     justify-content: space-between;

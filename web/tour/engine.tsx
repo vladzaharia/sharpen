@@ -16,6 +16,7 @@ import {
   type TourDescriptor,
   type TourProgress,
   type TourStatus,
+  type TourStep,
 } from "../../src/core/tours";
 import { get, post } from "../client";
 import { Button, IconButton } from "../ui";
@@ -36,8 +37,8 @@ import { type Box, DOCK_WIDTH, type Placement, placeCard } from "./place";
 const SEEK_MS = 1500;
 /** How often the seek looks again. */
 const LOOK_MS = 100;
-/** Frames without its anchor before a showing step looks for it again. */
-const LOST_FRAMES = 10;
+/** How long a showing step may be without its anchor before it looks for it again. */
+const LOST_MS = 170;
 /** Room between the anchor and the spotlight's outline. */
 const SPOT_PAD = 5;
 const NARROW = `(max-width: ${DOCK_WIDTH}px)`;
@@ -124,6 +125,13 @@ export default function TourEngine({
   const layer = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   const focusedStep = useRef(-1);
+  const held = useRef<{
+    step: TourStep;
+    n: number;
+    of: number;
+    back: boolean;
+    last: boolean;
+  } | null>(null);
   const recorded = useRef(-1);
   /** Where each step showed, so Back can return to a page the engine cannot name. */
   const seen = useRef(new Map<number, string>());
@@ -314,29 +322,42 @@ export default function TourEngine({
     return () => document.removeEventListener("keydown", key, true);
   }, [state.phase, state.hidden, state.tour, state.index, host]);
 
-  // Follow the anchor while the card shows: scrolling, resizing, layout shifts and removal.
+  // Follow the anchor while the card shows: scrolling, resizing, layout shifts and removal. Each
+  // trigger measures once on the next frame; nothing runs while the page holds still.
   useLayoutEffect(() => {
-    if (state.phase !== "showing" || state.hidden) {
+    if (state.phase === "idle" || state.hidden) {
       setSpot(null);
       setPlace(null);
       return;
     }
+    // While the next step is sought the last card and spotlight stay where they were.
+    if (state.phase !== "showing") return;
     let frame = 0;
-    let gone = 0;
+    let lost = 0;
+    let watched: Element | null = null;
     let previous: { spot: Box; area: Box; height: number } | null = null;
-    const follow = () => {
-      frame = requestAnimationFrame(follow);
+    const resize = new ResizeObserver(() => schedule());
+    const measure = () => {
+      frame = 0;
       const anchor = anchorOf(state.tour, state.index);
       if (!anchor) {
         setSpot(null);
         previous = null;
-        if (++gone >= LOST_FRAMES) {
-          cancelAnimationFrame(frame);
-          dispatch({ type: "lost" });
-        }
+        // A moment's grace: a list that re-renders brings its anchor straight back.
+        lost ||= window.setTimeout(() => {
+          lost = 0;
+          if (anchorOf(state.tour, state.index)) schedule();
+          else dispatch({ type: "lost" });
+        }, LOST_MS);
         return;
       }
-      gone = 0;
+      clearTimeout(lost);
+      lost = 0;
+      if (watched !== anchor) {
+        if (watched) resize.unobserve(watched);
+        resize.observe(anchor);
+        watched = anchor;
+      }
       setHost(
         state.tour?.steps[state.index]?.within ? anchor.closest(DIALOG) : null,
       );
@@ -370,19 +391,67 @@ export default function TourEngine({
       const placed = placeCard(next.area, next.spot, next.height);
       setPlace({ ...placed, left: placed.left - left, top: placed.top - top });
     };
-    follow();
-    return () => cancelAnimationFrame(frame);
+    function schedule() {
+      frame ||= requestAnimationFrame(measure);
+    }
+    const changes = new MutationObserver(schedule);
+    changes.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style", "hidden"],
+    });
+    resize.observe(document.documentElement);
+    if (card.current) resize.observe(card.current);
+    window.addEventListener("resize", schedule);
+    document.addEventListener("scroll", schedule, {
+      capture: true,
+      passive: true,
+    });
+    for (const type of ["transitionend", "animationend"])
+      document.addEventListener(type, schedule, true);
+    measure();
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(lost);
+      resize.disconnect();
+      changes.disconnect();
+      window.removeEventListener("resize", schedule);
+      document.removeEventListener("scroll", schedule, true);
+      for (const type of ["transitionend", "animationend"])
+        document.removeEventListener(type, schedule, true);
+    };
   }, [state.phase, state.hidden, state.index, state.tour]);
 
   // Focus moves to the card once per step, when it first shows.
   useEffect(() => {
-    if (!place || state.hidden || focusedStep.current === state.index) return;
+    if (
+      !place ||
+      state.phase !== "showing" ||
+      state.hidden ||
+      focusedStep.current === state.index
+    )
+      return;
     focusedStep.current = state.index;
     heading.current?.focus();
-  }, [place, state.hidden, state.index]);
+  }, [place, state.phase, state.hidden, state.index]);
 
-  if (state.phase !== "showing" || state.hidden || !step) return null;
-  const { n, of } = position(state);
+  // The card stays up, marked busy, while the next step is sought: no flash of the bare page,
+  // and focus stays on it.
+  const showing = state.phase === "showing" && step;
+  if (showing)
+    held.current = {
+      step,
+      n: position(state).n,
+      of: position(state).of,
+      back: canGoBack(state),
+      last: isLast(state),
+    };
+  else if (state.phase === "idle") held.current = null;
+  const view = showing || state.phase === "seeking" ? held.current : null;
+  if (!view || state.hidden) return null;
+  const busy = !showing;
+  const { n, of } = view;
   const cardStyle: CSSProperties = place
     ? { left: place.left, top: place.top, inlineSize: place.width }
     : { left: 0, top: 0, visibility: "hidden" };
@@ -406,8 +475,9 @@ export default function TourEngine({
           className="coach"
           role="dialog"
           aria-modal="false"
+          aria-busy={busy || undefined}
           aria-labelledby={`${titleId} ${positionId}`}
-          aria-describedby={step.body ? bodyId : undefined}
+          aria-describedby={view.step.body ? bodyId : undefined}
           data-side={place?.side}
           style={cardStyle}
         >
@@ -416,7 +486,7 @@ export default function TourEngine({
           )}
           <header className="coach-heading">
             <h2 id={titleId} ref={heading} tabIndex={-1}>
-              {step.title}
+              {view.step.title}
             </h2>
             <IconButton
               label={TOUR_COPY.close}
@@ -426,12 +496,12 @@ export default function TourEngine({
               <X size={16} aria-hidden />
             </IconButton>
           </header>
-          {step.body && <p id={bodyId}>{step.body}</p>}
+          {view.step.body && <p id={bodyId}>{view.step.body}</p>}
           <footer className="coach-footer">
             <span id={positionId} className="coach-position">
               {TOUR_COPY.position(n, of)}
             </span>
-            {canGoBack(state) && (
+            {view.back && (
               <Button
                 variant="quiet"
                 onClick={() => dispatch({ type: "back" })}
@@ -439,7 +509,7 @@ export default function TourEngine({
                 {TOUR_COPY.back}
               </Button>
             )}
-            {step.kind === "do" ? (
+            {view.step.kind === "do" ? (
               // The person uses the highlighted control itself; the card repeats none of it.
               <Button
                 variant="quiet"
@@ -452,7 +522,7 @@ export default function TourEngine({
                 variant="primary"
                 onClick={() => dispatch({ type: "next" })}
               >
-                {isLast(state) ? TOUR_COPY.done : TOUR_COPY.next}
+                {view.last ? TOUR_COPY.done : TOUR_COPY.next}
               </Button>
             )}
           </footer>

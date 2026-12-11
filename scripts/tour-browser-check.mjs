@@ -33,7 +33,7 @@ try {
   for (const [name, width, height] of [
     ["phone", 390, 844],
     ["tablet", 820, 1180],
-    ["desktop", 1440, 900],
+    ["desktop", 1280, 900],
   ]) {
     const context = await browser.newContext({
       viewport: { width, height },
