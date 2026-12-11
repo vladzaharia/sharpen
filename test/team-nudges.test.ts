@@ -12,7 +12,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { RUNNING_LATE_GAME_DAY } from "../src/copy";
+import { REMINDER_LEVELS, RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
@@ -32,6 +32,7 @@ import {
   queueNudge,
 } from "../src/team/nudges";
 import { quietTimes } from "../src/team/posts";
+import { levelSends } from "../src/team/reminders";
 import type { Workshop } from "../src/workshop";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -1038,10 +1039,15 @@ describe("DM answer buttons", () => {
     for (const words of [
       "Game day",
       "Essentials",
-      "Changes and cancellations",
+      "Lineup, changes and cancellations",
       "offers",
     ])
       expect(open).toContain(words);
+    // A level's description names the lineup exactly when that level is sent it.
+    for (const level of REMINDER_LEVELS)
+      expect(level.description.toLowerCase().includes("lineup")).toBe(
+        levelSends(level.value, "lineup"),
+      );
     const {
       guild_id: _g,
       member: _m,
