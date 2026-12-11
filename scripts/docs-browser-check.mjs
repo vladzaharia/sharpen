@@ -74,7 +74,7 @@ try {
       for (const [name, route] of Object.entries(pages)) {
         const where = `${label} ${route}`;
         await page.goto(`${origin}${route}`, { waitUntil: "load" });
-        await page.waitForTimeout(reduce ? 300 : 1800);
+        await page.waitForTimeout(reduce ? 300 : shoot ? 1800 : 700);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - innerWidth,
         );
@@ -107,14 +107,24 @@ try {
         const height = await page.evaluate(() => document.body.scrollHeight);
         const screen = await page.evaluate(() => innerHeight);
         let shot = 0;
-        for (let y = 0; y < height; y += Math.round(screen * 0.8)) {
-          await page.evaluate((top) => scrollTo(0, top), y);
-          await page.waitForTimeout(reduce ? 30 : shoot ? 450 : 120);
-          if (shoot && !reduce)
-            await page.screenshot({
-              path: `${output}/${width}-${name}-${++shot}.png`,
-            });
-        }
+        // Under reduced motion every entrance is already in its final state,
+        // so there is nothing to scroll for.
+        if (!reduce)
+          for (
+            let y = 0;
+            y < height;
+            y += Math.round(screen * (shoot ? 0.8 : 1))
+          ) {
+            await page.evaluate(
+              (top) => scrollTo({ top, behavior: "instant" }),
+              y,
+            );
+            await page.waitForTimeout(shoot ? 450 : 120);
+            if (shoot)
+              await page.screenshot({
+                path: `${output}/${width}-${name}-${++shot}.png`,
+              });
+          }
         await page.waitForTimeout(reduce ? 200 : 900);
         if (reduce) assert.equal(await running(), 0, `${where}: still`);
         const waiting = await page.evaluate(
