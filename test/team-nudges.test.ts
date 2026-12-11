@@ -1805,6 +1805,117 @@ describe("game-day DM edits", () => {
     expect(edits()).toHaveLength(1);
   });
 
+  it("edits the sent DM in place when the game's time changes", async () => {
+    const g = await sentGame();
+    const moved = nowSeconds() + 4 * 3600;
+    await inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        "UPDATE games SET starts_at = ?, revision = revision + 1 WHERE id = ?",
+        moved,
+        g,
+      );
+      onChanged(sql, g, before, nowSeconds());
+    });
+    await due();
+    await alarm();
+    // The moved notice goes out as before; no second game-day DM does.
+    expect(
+      posts().filter((c) => JSON.stringify(c.body).includes("Game today")),
+    ).toHaveLength(1);
+    expect(edits()).toHaveLength(1);
+    expect(JSON.stringify(edits()[0]?.body)).toContain(`<t:${moved}:t>`);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+  });
+
+  const waiting = async () =>
+    (await queued()).filter((id) => id.includes(":gdedit:"));
+  const setTime = (g: string, startsAt: number) =>
+    inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        "UPDATE games SET starts_at = ?, revision = revision + 1 WHERE id = ?",
+        startsAt,
+        g,
+      );
+      onChanged(sql, g, before, nowSeconds());
+    });
+
+  it("does not call a game on another day today after a move", async () => {
+    const g = await sentGame();
+    const moved = nowSeconds() + 30 * 3600;
+    await setTime(g, moved);
+    await due();
+    await alarm();
+    const text = JSON.stringify(edits()[0]?.body);
+    expect(text).toContain(`Game <t:${moved}:D> <t:${moved}:t>`);
+    expect(text).not.toContain("Game today");
+  });
+
+  it("sends no edit to a player who opted out or blocked DMs since", async () => {
+    const g = await sentGame();
+    await level(pc.id, "essentials");
+    await setTime(g, nowSeconds() + 4 * 3600);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(0);
+    await level(pc.id, "all");
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT OR REPLACE INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+        pc.discord,
+      ),
+    );
+    await setTime(g, nowSeconds() + 5 * 3600);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(0);
+  });
+
+  it("edits nothing for a cancelled game or a DM that never went out", async () => {
+    const g = await sentGame();
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", g),
+    );
+    await setTime(g, nowSeconds() + 4 * 3600);
+    expect(await waiting()).toEqual([]);
+    await inServer((_, sql) =>
+      sql.exec("DELETE FROM gameday_dms WHERE game_id = ?", g),
+    );
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'scheduled' WHERE id = ?", g),
+    );
+    await setTime(g, nowSeconds() + 5 * 3600);
+    expect(await waiting()).toEqual([]);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(0);
+  });
+
+  it("keeps a queued edit until it is sent and does not repeat it", async () => {
+    const g = await sentGame();
+    const moved = nowSeconds() + 4 * 3600;
+    await setTime(g, moved);
+    // Nothing has been delivered yet, as after a restart: the edit waits in storage.
+    expect(await waiting()).toHaveLength(1);
+    await setTime(g, moved);
+    expect(await waiting()).toHaveLength(1);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+    await setTime(g, moved);
+    expect(await waiting()).toEqual([]);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+  });
+
   it("edits nothing when the locker room was set before the DM", async () => {
     const g = await sentGame("LR5");
     expect(JSON.stringify(posts()[0]?.body)).toContain("Locker room 5");

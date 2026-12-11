@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   A_MANAGER,
   PHONE_AT,
@@ -275,9 +276,17 @@ export function gameDayMessage(
   cardUrl: string | undefined,
   mine?: Pick<AnswerRow, "status" | "timing" | "running_late_minutes"> | null,
   spot?: Spot,
+  /** Set when the message is an edit: a game that is no longer on this day is not called "today". */
+  editedAt?: number,
 ): Message {
+  const day = (at: number) =>
+    Temporal.Instant.fromEpochMilliseconds(at * 1000)
+      .toZonedDateTimeISO(game.time_zone)
+      .toPlainDate()
+      .toString();
+  const today = editedAt === undefined || day(game.starts_at) === day(editedAt);
   const lines = [
-    `${textEmoji("game_day")} Game today <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
+    `${textEmoji("game_day")} ${today ? "Game today" : `Game <t:${game.starts_at}:D>`} <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
   ];
   const place = placeLine(game);
   if (place) lines.push(place);

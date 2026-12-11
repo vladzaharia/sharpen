@@ -1080,9 +1080,13 @@ export function recordGameDayDm(
   core.storage.kv.delete(`gdplace:${noticeId}`);
   const edit = GAME_DAY_EDIT.exec(noticeId);
   if (edit) {
+    // The start the edit was built with, so a later move queues another edit.
+    const at = core.storage.kv.get<number>(`gdat:${noticeId}`);
+    core.storage.kv.delete(`gdat:${noticeId}`);
     sql.exec(
-      "UPDATE gameday_dms SET place = ? WHERE game_id = ? AND user_id = ?",
+      "UPDATE gameday_dms SET place = ?, starts_at = COALESCE(?, starts_at) WHERE game_id = ? AND user_id = ?",
       place,
+      at ?? null,
       edit[1],
       userId,
     );
@@ -1121,7 +1125,7 @@ export function gameDayEditTarget(core: Core, noticeId: string) {
 }
 
 /**
- * The rink or locker room of a game changed: each person whose game-day DM shows another place gets one edit
+ * The time, rink or locker room of a game changed: each person whose game-day DM shows another time or place gets one edit
  * queued. The same id again rewrites the one waiting edit, so a burst of changes is a single edit with the last value.
  */
 export function queueGameDayEdits(sql: Sql, gameId: string) {
@@ -1130,7 +1134,7 @@ export function queueGameDayEdits(sql: Sql, gameId: string) {
   const place = placeLine(game);
   for (const row of sql
     .exec<{ user_id: string }>(
-      "SELECT user_id FROM gameday_dms WHERE game_id = ? AND place != ? AND starts_at = ?",
+      "SELECT user_id FROM gameday_dms WHERE game_id = ? AND (place != ? OR starts_at != ?)",
       gameId,
       place,
       game.starts_at,
@@ -1168,15 +1172,20 @@ function gameDayEditReady(
     )
     .toArray()[0];
   const place = placeLine(game);
-  if (!sent || sent.starts_at !== game.starts_at || sent.place === place)
+  if (!sent || (sent.starts_at === game.starts_at && sent.place === place))
     return "drop";
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";
+  // The edit follows the rules of the DM it edits.
+  if (blocked(sql, discordId)) return "drop";
+  if (!LEVELS.gameday.includes(reminderLevel(sql, who.personId))) return "drop";
+  if (gameSettings(sql, game.team_id).gameday === "off") return "drop";
   const mine =
     shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??
     null;
   const noticeId = gameDayEditId(gameId, discordId);
   core.storage.kv.put(`gdplace:${noticeId}`, place);
+  core.storage.kv.put(`gdat:${noticeId}`, game.starts_at);
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
@@ -1186,6 +1195,7 @@ function gameDayEditReady(
         cardUrl(core, guildId, game.id),
         mine,
         publishedSpot(sql, game.id, who.personId),
+        now,
       ),
     ),
     noticeId,

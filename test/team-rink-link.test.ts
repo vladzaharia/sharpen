@@ -25,7 +25,12 @@ import type {
 } from "../src/stick-puck/types";
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
-import { rinkCompanies, rinkWake, syncRinks } from "../src/team/rink/link";
+import {
+  rinkCompanies,
+  rinkWake,
+  syncRinks,
+  unlinkRinkTeam,
+} from "../src/team/rink/link";
 import { guildId, namespace, sessionCookie, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
@@ -405,6 +410,97 @@ describe("linking a team to its rink schedule", () => {
     expect(await links()).toEqual([]);
     expect(await stored()).toEqual([]);
     expect(current.state.unregistered).toHaveLength(1);
+  });
+
+  const seedQuestions = () =>
+    runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      for (const [game, company] of [
+        ["g-a", "alpha"],
+        ["g-b", "beta"],
+      ] as const) {
+        sql.exec(
+          "INSERT OR IGNORE INTO team_rink_teams (team_id, company, rink_team_id, name, season, confirmed_by, confirmed_at) VALUES ('t1', ?, ?, 'X', 'W', 'u', 1)",
+          company,
+          company === "alpha" ? 7001 : 7002,
+        );
+        sql.exec(
+          "INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, changed_at, fetched_at) VALUES ('t1', ?, ?, ?, 'home', 1, 2, 'R', 'S', 1, 1)",
+          company,
+          `e-${game}`,
+          game,
+        );
+        for (const [source, subject] of [
+          ["rink", `game:${game}:rink`],
+          ["league", `game:${game}`],
+        ] as const)
+          sql.exec(
+            "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES (?, ?, 't1', 'edited', ?, 'rink', ?, 1, 1)",
+            `${game}-${source}`,
+            game,
+            subject,
+            JSON.stringify({ source }),
+          );
+      }
+    });
+  const decisions = () =>
+    table<{ id: string; decision: string | null; decided_by: string | null }>(
+      "SELECT id, decision, decided_by FROM league_review ORDER BY id",
+    );
+
+  it("closes only the rink questions of the link that goes, and none of the league's", async () => {
+    await server();
+    await install();
+    await seedQuestions();
+    await runInDurableObject(workshop(), (instance) => {
+      const target = instance as unknown as {
+        leagueCore(): Parameters<typeof unlinkRinkTeam>[0];
+      };
+      unlinkRinkTeam(target.leagueCore(), { teamId: "t1", company: "alpha" });
+    });
+    expect(await decisions()).toEqual([
+      { id: "g-a-league", decision: null, decided_by: null },
+      { id: "g-a-rink", decision: "closed", decided_by: "unlink" },
+      { id: "g-b-league", decision: null, decided_by: null },
+      { id: "g-b-rink", decision: null, decided_by: null },
+    ]);
+  });
+
+  it("closes every rink question when the last link goes", async () => {
+    await server();
+    await install();
+    await seedQuestions();
+    await runInDurableObject(workshop(), (instance) => {
+      const target = instance as unknown as {
+        leagueCore(): Parameters<typeof unlinkRinkTeam>[0];
+      };
+      unlinkRinkTeam(target.leagueCore(), { teamId: "t1" });
+    });
+    expect((await decisions()).map((r) => [r.id, r.decision])).toEqual([
+      ["g-a-league", null],
+      ["g-a-rink", "closed"],
+      ["g-b-league", null],
+      ["g-b-rink", "closed"],
+    ]);
+  });
+
+  it("keeps the questions when a link is replaced at the same company", async () => {
+    await server();
+    await install();
+    await link("t1", BLUE);
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES ('q', 'g', 't1', 'edited', 'game:g:rink', 'rink', '{\"source\":\"rink\"}', 1, 1)",
+      );
+      state.storage.sql.exec(
+        "INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, changed_at, fetched_at) VALUES ('t1', ?, 'e', 'g', 'home', 1, 2, 'R', 'S', 1, 1)",
+        COMPANY,
+      );
+    });
+    await link("t1", RED);
+    expect(await decisions()).toEqual([
+      { id: "q", decision: null, decided_by: null },
+    ]);
   });
 
   it("lets go of a deleted team's link and events", async () => {
