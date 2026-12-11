@@ -4429,10 +4429,6 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .setup-chirp {
-    margin: 0;
-    color: var(--muted);
-  }
   .setup-actions {
     justify-content: space-between;
   }

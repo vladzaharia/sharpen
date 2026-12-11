@@ -125,7 +125,11 @@ export function confirmation(
   manage: boolean,
   guildId?: string,
 ) {
-  const [emoji, title] = TITLES[status];
+  const place = status === "in" ? waitlistPlace(sql, game.id, personId) : null;
+  const [emoji, answer] = TITLES[status];
+  const title = place
+    ? `${seatOf(sql, personId, game.team_id) === "goalie" ? GOALIE_WAITLIST : WAITLIST} · ${ordinal(place)}`
+    : `${textEmoji(emoji)} ${answer}`;
   const lines = [`${gameName(game)} · ${WHEN(game)}`];
   const mine = answerOf(sql, game.id, personId);
   const recorded = [
@@ -138,11 +142,6 @@ export function confirmation(
   ].filter(Boolean);
   if (mine?.note) recorded.push(`Note: ${escapeMarkdown(mine.note)}`);
   if (recorded.length) lines.push(recorded.join(" · "));
-  const place = status === "in" ? waitlistPlace(sql, game.id, personId) : null;
-  if (place)
-    lines.push(
-      `${textEmoji("waitlist")} ${seatOf(sql, personId, game.team_id) === "goalie" ? GOALIE_WAITLIST : WAITLIST} · ${ordinal(place)}${place === 1 ? " · Next one out, you're in" : place === 2 ? " · Bag by the door" : ""}`,
-    );
   const roster = status === "in" ? readRoster(sql, game.id) : null;
   if (
     roster?.state === "published" &&
@@ -194,7 +193,7 @@ export function confirmation(
   // Green is for what was done for the team; leaving is neutral.
   return privateMessage(
     richMessage(
-      `${textEmoji(emoji)} ${title}`,
+      title,
       lines,
       [
         ...rows,

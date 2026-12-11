@@ -290,7 +290,6 @@ function Flow({ data }: { data: SetupData }) {
     body = (
       <Finish
         data={data}
-        ran={ran}
         onRun={() => setRan(true)}
         onBack={
           index > 0 && !queued

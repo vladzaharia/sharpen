@@ -1214,7 +1214,6 @@ export const rollSuspendedTitle = (names: string[]) =>
 export const MARK_HERE_ANYWAY = "Mark here";
 export const startShort = (short: number) => `need ${short} more`;
 export const SUSPENSIONS_TITLE = "Suspensions";
-export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const LINEUP_METHOD_LABEL = "Lineup method";

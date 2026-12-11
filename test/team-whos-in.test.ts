@@ -327,7 +327,7 @@ describe("who is in", () => {
     expect(await card(g)).toContain("1 goalie");
   });
 
-  it("the In reply names the waitlist place: Next one out for 1st, Bag by the door for 2nd, nothing beyond", async () => {
+  it("confirms a seat or the current waitlist place when a player answers In", async () => {
     await seed();
     await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
     const g = await game();
@@ -339,17 +339,15 @@ describe("who is in", () => {
           click(`tm:game:${g}:in`, member(discordOf(id), id)),
         ),
       );
-    expect(await press(ids[0] as string)).not.toContain("waitlist");
-    const first = await press(ids[1] as string);
-    expect(first).toContain("Waitlist · 1st");
-    expect(first).toContain("Next one out, you're in");
-    const second = await press(ids[2] as string);
-    expect(second).toContain("Waitlist · 2nd");
-    expect(second).toContain("Bag by the door");
-    const third = await press(ids[3] as string);
-    expect(third).toContain("Waitlist · 3rd");
-    expect(third).not.toContain("Next one out");
-    expect(third).not.toContain("Bag by the door");
+    const seated = await press(ids[0] as string);
+    expect(seated).toContain("You're in");
+    expect(seated).not.toContain("Waitlist");
+    for (const [index, place] of ["1st", "2nd", "3rd"].entries()) {
+      const receipt = await press(ids[index + 1] as string);
+      expect(receipt).toContain(`Waitlist · ${place}`);
+      expect(receipt).not.toContain("You're in");
+      expect(receipt).toContain(`tm:game:${g}:out`);
+    }
   });
 
   it("a reconfirming In keeps its group and place, and the groups sum to the header", async () => {
