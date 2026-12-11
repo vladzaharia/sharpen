@@ -199,59 +199,52 @@ describe("client host links", () => {
 
   it("signs in on /signin until the auth host serves", () => {
     const loc = { origin: "https://sharpen.here", hostname: "sharpen.here" };
-    expect(signInHref("/apps?x=1", loc, false, APEX_ONLY)).toBe(
+    expect(signInHref("/apps?x=1", loc, APEX_ONLY)).toBe(
       "/signin?next=%2Fapps%3Fx%3D1",
     );
     expect(signedOutHref(loc, APEX_ONLY)).toBe("/");
-    expect(signInHref("/apps?x=1", loc, false)).toBe(
+    expect(signInHref("/apps?x=1", loc)).toBe(
       "https://auth.sharpen.here/?next=%2Fapps%3Fx%3D1",
     );
     expect(signedOutHref(loc)).toBe("https://auth.sharpen.here/");
   });
 
-  it("keeps an installed apex window in scope today", () => {
+  it("sends an installed apex window to auth, and keeps single-host mode on its origin", () => {
     const loc = { origin: "https://sharpen.here", hostname: "sharpen.here" };
-    expect(signInHref("/apps", loc, true)).toBe("/auth/discord?next=%2Fapps");
+    expect(signInHref("/apps", loc)).toBe(
+      "https://auth.sharpen.here/?next=%2Fapps",
+    );
     const single = {
       origin: "https://sharpen.example",
       hostname: "sharpen.example",
     };
-    expect(signInHref("/apps", single, true)).toBe("/signin?next=%2Fapps");
+    expect(signInHref("/apps", single)).toBe("/signin?next=%2Fapps");
   });
 
-  it("agrees with the server's sign-in table for every role", () => {
+  it("sends every role to auth, never to its own /auth/discord", () => {
     for (const role of Object.keys(OAUTH_START) as HostRole[]) {
       const hostname =
         role === "apex" ? "sharpen.here" : `${role}.sharpen.here`;
       const loc = { origin: `https://${hostname}`, hostname };
-      const inScope = signInHref("/x", loc, true, ALL).startsWith(
-        "/auth/discord",
+      expect(signInHref("/x", loc, ALL), role).toBe(
+        "https://auth.sharpen.here/?next=%2Fx",
       );
-      expect(inScope, role).toBe(OAUTH_START[role] === role);
-      expect(
-        signInHref("/x", loc, false, ALL).startsWith("/auth/discord"),
-        role,
-      ).toBe(false);
     }
   });
 
-  it("signs in on the auth host, or in place in an installed window, once auth serves", () => {
+  it("signs in on the auth host once auth serves", () => {
     const game = {
       origin: "https://gameday.sharpen.here",
       hostname: "gameday.sharpen.here",
     };
-    expect(signInHref("/apps/gameday", game, false, ALL)).toBe(
-      "https://auth.sharpen.here/?next=%2Fapps%2Fgameday",
-    );
-    // The server starts no sign-in on Game Day, so an installed window there goes to auth too.
-    expect(signInHref("/apps/gameday", game, true, ALL)).toBe(
+    expect(signInHref("/apps/gameday", game, ALL)).toBe(
       "https://auth.sharpen.here/?next=%2Fapps%2Fgameday",
     );
     const admin = {
       origin: "https://admin.sharpen.here",
       hostname: "admin.sharpen.here",
     };
-    expect(signInHref("/dashboard", admin, true, ALL)).toBe(
+    expect(signInHref("/dashboard", admin, ALL)).toBe(
       "https://auth.sharpen.here/?next=%2Fdashboard",
     );
     expect(signedOutHref(game, ALL)).toBe("https://auth.sharpen.here/");
@@ -259,7 +252,7 @@ describe("client host links", () => {
       origin: "https://sharpen.example",
       hostname: "sharpen.example",
     };
-    expect(signInHref("/x", single, true, ALL)).toBe("/signin?next=%2Fx");
+    expect(signInHref("/x", single, ALL)).toBe("/signin?next=%2Fx");
   });
 });
 

@@ -105,7 +105,7 @@ describe("host table", () => {
           "sharpening",
         ] as const
       ).filter(oauthHost),
-    ).toEqual(["apex", "auth"]);
+    ).toEqual(["auth"]);
   });
 
   it("covers every route the router and the server know", () => {

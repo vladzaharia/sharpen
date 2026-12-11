@@ -286,12 +286,9 @@ describe("avatar URL", () => {
 });
 
 describe("the redirect URI", () => {
-  it("is one of the two registered callbacks, chosen by the start host", () => {
-    expect(callbackUrl("https://sharpen.here")).toBe(
-      "https://sharpen.here/auth/callback",
-    );
-    for (const host of ["auth", "gameday", "go", "admin"])
-      expect(callbackUrl(`https://${host}.sharpen.here`)).toBe(
+  it("is the auth callback for every asking host", () => {
+    for (const host of ["", "auth.", "gameday.", "go.", "admin."])
+      expect(callbackUrl(`https://${host}sharpen.here`)).toBe(
         "https://auth.sharpen.here/auth/callback",
       );
   });
