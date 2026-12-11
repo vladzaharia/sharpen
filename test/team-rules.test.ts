@@ -378,6 +378,11 @@ describe("search", () => {
       const all = listRules(sql, boundSets(sql));
       const keys = (q: string) => searchRules(all, q).map((e) => e.key);
       expect(keys("jers")).toContain("jerseys");
+      expect(keys("USA Hockey rule 106")).toContain("goals-and-benches");
+      expect(keys("USAH 405(c)")).toContain("match-hearing");
+      expect(keys("Kraken three penalties")).toContain(
+        "three-penalty-ejection",
+      );
       expect(keys("appeal")).toContain("appeals");
       expect(keys("equipment")).toContain("face-protection");
       expect(keys("p.13")).toContain("three-penalty-ejection");
