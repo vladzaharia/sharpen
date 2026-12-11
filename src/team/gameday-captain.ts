@@ -4,6 +4,7 @@ import {
   type SuspensionRow,
   suspensionShownTo,
 } from "./discipline";
+import { decideWarning, warningById } from "./discipline-warning";
 import {
   GamedayRefusal,
   gamedayTeam,
@@ -38,6 +39,7 @@ export const CAPTAIN_ACTIONS = [
   "league-decide",
   "susp-game-mark",
   "susp-appeal",
+  "susp-review",
   "lineup-method",
 ] as const;
 export type CaptainAction = (typeof CAPTAIN_ACTIONS)[number];
@@ -195,6 +197,51 @@ function appeal(
 }
 
 /**
+ * Decides an open early warning ("likely suspension") of a team the caller leads: `apply` is Add suspension and `keep` is
+ * Dismiss (`target` names the dismissal's reason). The Discord alert calls the same `decideWarning`, so a decision made
+ * in either place ends the alert in the other; a warning already decided is refused as "Already decided".
+ */
+function review(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const warning = warningById(caller.core, String(payload.reviewId ?? ""));
+  if (!warning) throw unseenGame();
+  gamedayTeam(sql, caller, warning.team_id);
+  const decision = payload.decision;
+  if (decision !== "apply" && decision !== "keep")
+    throw new GamedayRefusal("This request is out of date.", "bad-input");
+  seedRules(caller.core.storage);
+  refusing(() =>
+    decideWarning(
+      caller.core,
+      {
+        sql,
+        who: captainWho(caller, warning.team_id),
+        personId: personOf(sql, caller.discordId),
+        now,
+        zone: caller.zone,
+      },
+      warning,
+      {
+        decision,
+        reason: typeof payload.target === "string" ? payload.target : undefined,
+      },
+    ),
+  );
+  const game = resolveGame(sql, warning.game_id);
+  if (game) touchGame(sql, game.id);
+  return {
+    saved: true,
+    changed: true,
+    current: { reviewId: warning.id, decision },
+    revision: game ? revisionOf(sql, game.id) : 0,
+  };
+}
+
+/**
  * Sets the team's lineup method: Captain, Alternate and a manager acting for the team (`gamedayTeam`); a player and
  * another team's Captain get the not-captain refusal. From a game it also rebuilds that game's draft with the method,
  * keeping its locks; other drafts keep the generator they were built with until their next Rebuild. The dashboard calls
@@ -260,6 +307,8 @@ export function applyCaptainOp(
       return mark(caller, now, payload);
     case "susp-appeal":
       return appeal(caller, now, payload);
+    case "susp-review":
+      return review(caller, now, payload);
     case "lineup-method":
       return lineupMethod(caller, now, payload);
     default:

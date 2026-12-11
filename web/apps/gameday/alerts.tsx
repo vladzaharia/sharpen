@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import { useRef, useState } from "react";
 import {
@@ -9,6 +10,7 @@ import {
   POST_RETRYING,
 } from "../../../src/copy";
 import { Button, Sheet, toast } from "../../ui";
+import { scopedSearch } from "../../workspace";
 import {
   type AlertOp,
   hasNeeds,
@@ -23,6 +25,7 @@ import { todayKey, useListSend } from "./game-actions";
 import { bannerAlerts, slotTitle } from "./lineup-model";
 import type { Game, Payload } from "./ops";
 import { Alert } from "./parts";
+import type { GameStep } from "./steps";
 
 type LineupAlertData = Game["alerts"][number];
 
@@ -77,7 +80,7 @@ export function useGameAlerts({
   online: boolean;
   ops: { payload: object }[];
   send: (payload: Payload) => Promise<void>;
-  onStep: (step: "after") => void;
+  onStep: (step: GameStep) => void;
 }) {
   inPlace(game, "");
   const needs = useNeeds(game);
@@ -122,14 +125,27 @@ export function useGameAlerts({
                 }
                 dealt={done !== null}
                 done={done}
-                fixes={need.answers.map((answer) => ({
-                  label: answer.label,
-                  disabled: pending,
-                  onClick: () => {
-                    needs.acted(need, receipt(need, answer.payload, false));
-                    void send(answer.payload);
-                  },
-                }))}
+                fixes={[
+                  ...(need.go
+                    ? [
+                        {
+                          label: need.go.label,
+                          onClick: () => {
+                            setOpen(false);
+                            onStep("lineup");
+                          },
+                        },
+                      ]
+                    : []),
+                  ...need.answers.map((answer) => ({
+                    label: answer.label,
+                    disabled: pending,
+                    onClick: () => {
+                      needs.acted(need, receipt(need, answer.payload, false));
+                      void send(answer.payload);
+                    },
+                  })),
+                ]}
                 onDismiss={
                   done !== null ? () => needs.dismiss(need) : undefined
                 }
@@ -208,8 +224,18 @@ export function NeedRows({
           {done ?? (busy && need.error ? POST_RETRYING : need.note)}
         </span>
       )}
-      {need.answers.length > 0 && (
+      {(need.answers.length > 0 || need.go) && (
         <span className="gd-need-answers">
+          {need.go && (
+            <Link
+              className="button button--secondary"
+              to="/apps/gameday/$gameId"
+              params={{ gameId: game.id }}
+              search={scopedSearch({}, guild, { tab: need.go.tab })}
+            >
+              {need.go.label}
+            </Link>
+          )}
           {need.answers.map((item) => (
             <Button
               key={item.label}
@@ -253,7 +279,7 @@ export function LineupAlert({
   online: boolean;
   dealt: boolean;
   send: (payload: Payload) => Promise<void>;
-  onStep: (step: "after") => void;
+  onStep: (step: GameStep) => void;
   onDismiss: () => void;
 }) {
   const people = new Map(game.people.map((person) => [person.id, person]));

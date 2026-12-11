@@ -144,6 +144,14 @@ export type GamePayload =
       id: string;
       decision: "apply" | "keep";
       target?: string;
+    }
+  /** Answer an early warning: Add suspension (`apply`) or Dismiss (`keep`). */
+  | {
+      action: "susp-review";
+      gameId: string;
+      reviewId: string;
+      decision: "apply" | "keep";
+      target?: string;
     };
 /** A game's penalties: a Captain's row, its removal, a class for a row with none, and the answer to a held difference. */
 export type PenaltyPayload =

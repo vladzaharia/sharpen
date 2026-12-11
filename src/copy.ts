@@ -1065,6 +1065,13 @@ export function issueTag(issue: {
   }
 }
 export const ISSUES_LABEL = "Issues";
+/** Game Day banners and the Discord alerts for the same two open states. */
+export const SUSPENDED_IN_LINEUP = "Suspended player in the lineup";
+export const INELIGIBLE_IN_LINEUP = "Ineligible player in the lineup";
+export const BELOW_MINIMUM = "Below the league minimum";
+export const belowMinimumNote = (count: number, minimum: number) =>
+  `In ${count} · need ${minimum} · USAH 201(a)`;
+export const OPEN_LINEUP = "Open lineup";
 /** Roll call: marking a suspended player here, and the start count. */
 export const rollSuspendedTitle = (names: string[]) =>
   `${names.join(", ")} ${names.length === 1 ? "is" : "are"} suspended`;

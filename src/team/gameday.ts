@@ -5,6 +5,7 @@ import { InputError } from "../errors";
 import { seated, shownAnswers } from "./availability";
 import { recountGame } from "./discipline";
 import { eligibility, startMinimum } from "./eligibility";
+import { openEligibility } from "./eligibility-open";
 import {
   leagueChanges,
   postView,
@@ -1221,6 +1222,40 @@ export function gamedaySnapshot(
       retryable,
     }))(postView(sql, game, now)),
     leagueChanges: leagueChanges(sql, gameId),
+    reviews: sql
+      .exec<{
+        id: string;
+        person_id: string;
+        name: string;
+        minimum: number | null;
+        open_ended: number;
+      }>(
+        "SELECT d.id, d.person_id, p.name, d.minimum, d.open_ended FROM discipline_events d JOIN people p ON p.id = d.person_id WHERE d.warning = 'open' AND d.team_id = ? ORDER BY d.local_date, d.id",
+        game.team_id,
+      )
+      .toArray()
+      .map((row) => ({
+        id: row.id,
+        personId: row.person_id,
+        name: row.name,
+        minimum: row.minimum,
+        openEnded: row.open_ended === 1,
+      })),
+    eligibility: (({ lineup, belowStart }) => ({
+      lineup: lineup.flatMap((issue) =>
+        issue.personId
+          ? [
+              {
+                kind: issue.kind,
+                personId: issue.personId,
+                ...(issue.game === undefined ? {} : { game: issue.game }),
+                ...(issue.of === undefined ? {} : { of: issue.of }),
+              },
+            ]
+          : [],
+      ),
+      belowStart,
+    }))(openEligibility(sql, game, now)),
     revision: game.gameday_revision,
   };
 }

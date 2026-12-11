@@ -6,6 +6,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
+import { detectDiscipline } from "../src/team/discipline-alerts";
 import { type Run, review as raise } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { channelId, guildId, teamsOff, userId, workshop } from "./helpers";
@@ -1065,5 +1066,95 @@ describe("Game Day Captain actions, restarts and gates", () => {
     await teamsOff();
     expect((await refused(retry(skater, gameId))).code).toBe("teams-off");
     expect(await workshop().teamRefusal()).toBeTruthy();
+  });
+});
+
+describe("early warnings in Game Day", () => {
+  const warn = (gameId: string, id = "w1") =>
+    inServer((sql) => {
+      sql.exec(
+        "INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, minimum, basis, warning) VALUES (?, 'mem', 't1', ?, 'three-penalty', '2030-01-01', 1, 2, 'test', 'open')",
+        id,
+        gameId,
+      );
+    });
+  const detect = () =>
+    inServer((_, core) =>
+      detectDiscipline(core, Math.floor(Date.now() / 1000)),
+    );
+  const alertOpen = () =>
+    inServer(
+      (sql) =>
+        sql
+          .exec(
+            "SELECT 1 FROM ca_alerts WHERE kind = 'suspension' AND resolved_at IS NULL AND json_extract(detail, '$.key') = 'warn:w1'",
+          )
+          .toArray().length === 1,
+    );
+  const review = (who: Who, decision: string, opId?: string) =>
+    op(who, { action: "susp-review", reviewId: "w1", decision }, opId);
+
+  it("lists the open warning for a Captain and refuses a player and another team's Captain", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    const shown = (await snapshot(skater, gameId)) as unknown as {
+      reviews: { id: string; name: string; minimum: number }[];
+    };
+    expect(shown.reviews).toEqual([
+      expect.objectContaining({ id: "w1", name: "Member", minimum: 2 }),
+    ]);
+    const first = await refused(review(member, "keep"));
+    expect(first.code).toBe("not-captain");
+    expect(await refused(review(rival, "keep"))).toEqual(first);
+    expect(await refused(review(sharpener, "apply"))).toEqual(first);
+    expect(
+      await refused(
+        op(skater, {
+          action: "susp-review",
+          reviewId: "nope",
+          decision: "keep",
+        }),
+      ),
+    ).toEqual(first);
+  });
+
+  it("Dismiss ends the alert once, a repeat delivery and a stale press change nothing", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    await detect();
+    expect(await alertOpen()).toBe(true);
+    const opId = crypto.randomUUID();
+    const done = await saved(review(skater, "keep", opId));
+    expect(done.current).toMatchObject({ reviewId: "w1", decision: "keep" });
+    expect(await saved(review(skater, "keep", opId))).toEqual(done);
+    expect(await alertOpen()).toBe(false);
+    const stale = await refused(review(alt, "apply"));
+    expect(stale).toMatchObject({
+      code: "bad-input",
+      error: "Already decided",
+    });
+    expect(
+      ((await snapshot(skater, gameId)) as unknown as { reviews: unknown[] })
+        .reviews,
+    ).toEqual([]);
+  });
+
+  it("Add suspension creates the suspension and ends the alert", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    await detect();
+    await saved(review(skater, "apply"));
+    expect(await alertOpen()).toBe(false);
+    const rows = await inServer((sql) =>
+      sql
+        .exec<{ games: number; state: string }>(
+          "SELECT games, state FROM suspensions WHERE person_id = 'mem'",
+        )
+        .toArray(),
+    );
+    expect(rows).toEqual([{ games: 2, state: "active" }]);
+    expect((await refused(review(skater, "keep"))).error).toBe(
+      "Already decided",
+    );
   });
 });
