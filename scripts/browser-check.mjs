@@ -510,7 +510,13 @@ try {
 
     await navigation("Hollows");
     await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
-    assert.equal(await page.locator(".ring-row").count(), 4);
+    assert.equal(
+      await page
+        .getByRole("list", { name: "Rings" })
+        .getByRole("listitem")
+        .count(),
+      4,
+    );
     await screenshot("hollows");
     await page
       .getByRole("button", { name: "Manage availability", exact: true })

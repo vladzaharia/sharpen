@@ -3806,7 +3806,10 @@ try {
       });
     await page.waitForURL((url) => url.searchParams.get("batch") === "batch");
     await page
-      .getByRole("button", { name: "Print batch", exact: true })
+      .getByRole("button", { name: "More actions", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Print batch", exact: true })
       .click();
     await page.waitForFunction(() => window.didPrint === true);
     assert.equal(await page.locator(".print-sheet img").count(), 2);

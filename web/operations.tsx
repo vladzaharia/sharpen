@@ -18,6 +18,7 @@ import { sessionStatus, workEndsAt } from "../src/session-state";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Dashboard } from "./client";
 import { DashboardContent, download } from "./dashboard";
+import { PageActions } from "./list";
 import { DateOverview } from "./overview";
 import { RepeatFields } from "./repeat";
 import { RowMenu, RowMenuItem } from "./row-menu";
@@ -364,13 +365,15 @@ function SessionsContent({ data }: { data: Dashboard }) {
                 ))}
             </span>
           </span>
-          <span className="session-side">
-            {!session.cancelled && (
-              <span className="session-count">{booked(session)}</span>
-            )}
+          <span className="session-count">
+            {session.cancelled ? "" : booked(session)}
+          </span>
+          <span className="session-badge">
             <SessionState session={session} now={now} />
           </span>
-          <ChevronRight size={19} className="disclosure-icon" aria-hidden />
+          <span className="session-last">
+            <ChevronRight size={18} className="disclosure-icon" aria-hidden />
+          </span>
         </summary>
         <div className="session-body stack">
           {session.reservations.length === 0 &&
@@ -551,17 +554,26 @@ function SessionsContent({ data }: { data: Dashboard }) {
   return (
     <>
       <PageHeading title="Sessions">
-        <Button onClick={() => show({ kind: "import" })}>Import</Button>
-        <Button
-          variant="primary"
-          data-tour="sessions-schedule"
-          onClick={() => show({ kind: "schedule" })}
+        <PageActions
+          primary={
+            <Button
+              variant="primary"
+              data-tour="sessions-schedule"
+              onClick={() => show({ kind: "schedule" })}
+            >
+              <Plus size={18} aria-hidden /> Schedule
+            </Button>
+          }
         >
-          <Plus size={18} aria-hidden /> Schedule
-        </Button>
+          <RowMenuItem onClick={() => show({ kind: "import" })}>
+            Import
+          </RowMenuItem>
+        </PageActions>
       </PageHeading>
       {data.sessions.length === 0 ? (
-        <Empty>No sessions scheduled.</Empty>
+        <Panel>
+          <Empty>No sessions scheduled.</Empty>
+        </Panel>
       ) : (
         <Panel className="session-list">
           {upcoming.map(renderSession)}

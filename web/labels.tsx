@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Download, Plus, Printer, Search } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { Download, Plus, Printer } from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
   type LabelHeight,
@@ -21,10 +21,11 @@ import {
   workspaceKey,
 } from "./client";
 import { download, QueryContent } from "./dashboard";
+import { FilterBar, ListRow, PageActions, RowList } from "./list";
 import { Identity, PlayerPicker } from "./player";
+import { RowMenuItem } from "./row-menu";
 import { imageData } from "./teams";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -34,10 +35,10 @@ import {
   formData,
   Modal,
   Notice,
-  Options,
   PageHeading,
   Panel,
   Pending,
+  StatusBadge,
   toast,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -123,6 +124,7 @@ export function Labels() {
     queryKey: [...workspaceKey(guild), "labels", values],
     queryFn: ({ signal }) =>
       get<LabelInventory>("/api/labels", { guild, values, signal }),
+    placeholderData: keepPreviousData,
   });
   return (
     <QueryContent query={inventory}>
@@ -161,18 +163,33 @@ function LabelList({
       offset: search.offset,
       ...values,
     });
-  function filter(event: FormEvent<HTMLFormElement>) {
-    const values = formData(event);
+  const [needle, setNeedle] = useState(search.q ?? "");
+  const filtering = Boolean(search.q || search.state || batch);
+  function filter(values: Record<string, string | undefined>) {
     void navigate({
       to: "/labels",
-      search: labelSearch({
-        q: String(values.get("q") || "") || undefined,
-        state: String(values.get("state") || "") || undefined,
-        batch: String(values.get("batch") || "") || undefined,
-        offset: undefined,
-      }),
+      search: labelSearch({ offset: undefined, ...values }),
+      replace: true,
     });
   }
+  // Search as the person types: the address follows once they pause.
+  const pushed = useRef(search.q || undefined);
+  // The address changed from outside (Back, a link): follow it.
+  useEffect(() => {
+    if ((search.q || undefined) === pushed.current) return;
+    pushed.current = search.q || undefined;
+    setNeedle(search.q ?? "");
+  }, [search.q]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: filter is rebuilt each render; only the typed text and the address matter.
+  useEffect(() => {
+    const next = needle.trim() || undefined;
+    if (next === (search.q || undefined)) return;
+    const timer = setTimeout(() => {
+      pushed.current = next;
+      filter({ q: next });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [needle, search.q]);
   async function createBatch(event: FormEvent<HTMLFormElement>) {
     const fields = formData(event);
     try {
@@ -203,124 +220,107 @@ function LabelList({
   return (
     <>
       <PageHeading title="Labels">
-        <Button
-          onClick={() => void printBatch()}
-          disabled={!batchLabels.length || sheet.printing}
+        <PageActions
+          primary={
+            <Button
+              variant="primary"
+              onClick={() => {
+                write.reset();
+                setCreating(true);
+              }}
+            >
+              <Plus size={17} aria-hidden /> Create batch
+            </Button>
+          }
         >
-          <Printer size={17} aria-hidden /> Print batch
-        </Button>
-        <Button
-          variant="primary"
-          onClick={() => {
-            write.reset();
-            setCreating(true);
-          }}
-        >
-          <Plus size={17} aria-hidden /> Create batch
-        </Button>
+          <RowMenuItem
+            disabled={!batchLabels.length || sheet.printing}
+            onClick={() => void printBatch()}
+          >
+            Print batch
+          </RowMenuItem>
+        </PageActions>
       </PageHeading>
       {sheet.error && <Notice tone="error">{sheet.error}</Notice>}
+      <FilterBar
+        search={{
+          placeholder: "Search code or player",
+          value: needle,
+          onChange: setNeedle,
+        }}
+        selects={[
+          {
+            label: "Status",
+            value: search.state || "",
+            onChange: (value) => filter({ state: value || undefined }),
+            empty: "All labels",
+            options: [
+              { value: "unassigned", label: "Unassigned" },
+              { value: "assigned", label: "Assigned" },
+              { value: "revoked", label: "Revoked" },
+            ],
+          },
+          {
+            label: "Batch",
+            value: batch || "",
+            onChange: (value) => filter({ batch: value || undefined }),
+            empty: "All batches",
+            options: data.batches.map((value) => ({
+              value: value.batch_id,
+              label: `${value.count} · ${batchDate(value.created_at, data.timeZone)}`,
+            })),
+          },
+        ]}
+      />
       <Panel className="labels">
         {initialPlayer && <Identity profile={initialPlayer} />}
-        <search>
-          <Form
-            className="label-filters"
-            key={JSON.stringify([search.q, search.state, batch])}
-            onSubmit={filter}
-          >
-            <Field label="Search">
-              <input
-                type="search"
-                name="q"
-                placeholder="Code or player"
-                defaultValue={search.q}
-              />
-            </Field>
-            <Field label="Status">
-              <Options
-                name="state"
-                empty="All labels"
-                options={[
-                  { id: "unassigned", name: "Unassigned" },
-                  { id: "assigned", name: "Assigned" },
-                  { id: "revoked", name: "Revoked" },
-                ]}
-                defaultValue={search.state || ""}
-              />
-            </Field>
-            <Field label="Batch">
-              <Options
-                name="batch"
-                empty="All batches"
-                options={data.batches.map((value) => ({
-                  id: value.batch_id,
-                  name: `${value.count} · ${batchDate(value.created_at, data.timeZone)}`,
-                }))}
-                defaultValue={batch || ""}
-              />
-            </Field>
-            <Button type="submit">
-              <Search size={16} aria-hidden /> Find
-            </Button>
-          </Form>
-        </search>
         {data.labels.length === 0 ? (
           <Empty
             action={
-              search.q || search.state || batch ? (
-                <Link
-                  className="button button--secondary"
-                  to="/labels"
-                  search={labelSearch({
-                    q: undefined,
-                    state: undefined,
-                    batch: undefined,
-                    offset: undefined,
-                  })}
+              filtering ? (
+                <Button
+                  onClick={() => {
+                    setNeedle("");
+                    filter({
+                      q: undefined,
+                      state: undefined,
+                      batch: undefined,
+                    });
+                  }}
                 >
                   Clear filters
-                </Link>
+                </Button>
               ) : undefined
             }
           >
-            {search.q || search.state || batch
-              ? "No matching labels."
-              : "No labels yet."}
+            {filtering ? "No matching labels." : "No labels yet."}
           </Empty>
         ) : (
-          <ul className="record-list label-list" aria-label="Labels">
-            {data.labels.map((label) => {
-              const text = (
-                <span className="label-line">
-                  <code>{label.code}</code>
-                  <span>
-                    {label.label || (label.profile_id ? "" : "Unassigned")}
-                  </span>
-                </span>
-              );
-              return (
-                <li key={label.code}>
-                  {label.revoked_at ? (
-                    <div className="label-row">
-                      {text}
-                      <Badge tone="error">Revoked</Badge>
-                    </div>
-                  ) : (
+          <RowList label="Labels" cells={{ badge: true, last: true }}>
+            {data.labels.map((label) => (
+              <ListRow
+                key={label.code}
+                name={<code>{label.code}</code>}
+                meta={label.label || (label.profile_id ? "" : "Unassigned")}
+                open={
+                  label.revoked_at ? undefined : (
                     <Link
-                      className="label-row"
                       to="/labels"
                       search={labelSearch({
                         code: label.code,
                         id: initialPlayer?.discord_id,
                       })}
-                    >
-                      {text}
-                    </Link>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                    />
+                  )
+                }
+                badge={
+                  label.revoked_at ? (
+                    <StatusBadge status="revoked" />
+                  ) : undefined
+                }
+              />
+            ))}
+          </RowList>
         )}
         {!batch && (offset > 0 || offset + 100 < data.total) && (
           <div className="actions pagination">
