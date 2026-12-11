@@ -1220,7 +1220,7 @@ export function gamedaySnapshot(
       reason,
       retryable,
     }))(postView(sql, game, now)),
-    leagueChanges: leagueChanges(sql, gameId),
+    leagueChanges: leagueChanges(sql, gameId, now),
     revision: game.gameday_revision,
   };
 }

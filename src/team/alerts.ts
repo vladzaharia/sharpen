@@ -96,6 +96,7 @@ import {
   slotWords,
 } from "./roster";
 import { rulesCommand } from "./rules/discord";
+import { SCHEDULE_KIND, scheduleRows } from "./schedule-question";
 import { gameSettings } from "./settings";
 import { SUB_HANDLERS } from "./subs-discord";
 import { quietAdjust } from "./timing";
@@ -118,6 +119,7 @@ export const ALERT_KINDS = [
   "forfeits",
   "appeal-due",
   "penalty-check",
+  "schedule-change",
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
@@ -174,6 +176,9 @@ type Detail = {
   /** A late alert's place: the slot left open, or the not-placed slot a late player waits in. */
   slot?: string;
   suggest?: Suggest;
+  /** A schedule question's seen marker and the source value the message shows. */
+  seen?: number;
+  value?: string;
   /** How a filled late out reads once done. */
   done?: { title: string; lines: string[] };
   /** Set when a person's decision ended the alert: the same cause is then not raised again. A cause that went away leaves it unset. */
@@ -235,6 +240,8 @@ export type RaiseInput = {
   now: number;
   slot?: string;
   suggest?: Suggest;
+  seen?: number;
+  value?: string;
 };
 
 /**
@@ -253,6 +260,8 @@ export function raiseAlert(
     ...(input.key === undefined ? {} : { key: input.key }),
     ...(input.slot === undefined ? {} : { slot: input.slot }),
     ...(input.suggest === undefined ? {} : { suggest: input.suggest }),
+    ...(input.seen === undefined ? {} : { seen: input.seen }),
+    ...(input.value === undefined ? {} : { value: input.value }),
   };
   const same = sql
     .exec<AlertRow>(
@@ -711,7 +720,12 @@ function lateButtons(
 }
 
 /** The alert as a message: in the Captains thread (`dm` false), or in a direct message, where only links work. */
-function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
+export function alertMessage(
+  core: Core,
+  alert: AlertRow,
+  dm: boolean,
+  now = Math.floor(Date.now() / 1000),
+): Message {
   const detail = detailOf(alert);
   const game = gameOf(core, alert.game_id);
   const resolved = alert.resolved_at !== null;
@@ -733,7 +747,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
       `${claimant ? `Resolved by ${escapeMarkdown(claimant)}` : "Resolved"} · <t:${alert.resolved_at}:R>`,
     );
   const title = done
-    ? alertTitle(alert.kind, done.title, true, true)
+    ? alertTitle(alert.kind, done.title, true, alert.kind !== SCHEDULE_KIND)
     : alertTitle(alert.kind, detail.title, resolved);
   const ref = alertRef(alert.id);
   const asker =
@@ -748,41 +762,25 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
             url: `https://discord.com/users/${asker}`,
           },
         ]
-      : DISCIPLINE_KINDS.includes(alert.kind)
-        ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
-        : alert.kind === "cant-post" && game && !resolved
-          ? [
-              {
-                type: 2,
-                style: 2,
-                label: "Retry",
-                custom_id: `tm:alert:${ref}:retry`,
-              },
-              {
-                type: 2,
-                style: 5,
-                label: GAME_DAY,
-                url: webUrl(`/apps/gameday/${game.id}`),
-              },
-            ]
-          : alert.kind === "sheet-differs" && game && !resolved
+      : alert.kind === SCHEDULE_KIND
+        ? scheduleRows(
+            core.storage.sql,
+            detail.key ?? "",
+            ref,
+            dm,
+            game?.id,
+            now,
+          )
+        : DISCIPLINE_KINDS.includes(alert.kind)
+          ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
+          : alert.kind === "cant-post" && game && !resolved
             ? [
-                ...(dm
-                  ? []
-                  : [
-                      {
-                        type: 2 as const,
-                        style: 1 as const,
-                        label: "Use sheet",
-                        custom_id: `tm:alert:${ref}:use-sheet`,
-                      },
-                      {
-                        type: 2 as const,
-                        style: 2 as const,
-                        label: "Keep mine",
-                        custom_id: `tm:alert:${ref}:keep-mine`,
-                      },
-                    ]),
+                {
+                  type: 2,
+                  style: 2,
+                  label: "Retry",
+                  custom_id: `tm:alert:${ref}:retry`,
+                },
                 {
                   type: 2,
                   style: 5,
@@ -790,54 +788,79 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                   url: webUrl(`/apps/gameday/${game.id}`),
                 },
               ]
-            : game && !resolved && LATE_KINDS.includes(alert.kind)
-              ? lateButtons(core, alert, game.id, ref, dm)
-              : game && GAME_KINDS.includes(alert.kind) && !dm
-                ? [
-                    ...(SHORT_KINDS.includes(alert.kind) && !resolved
-                      ? [
-                          plain("Find sub", `tm:alert:${ref}:find-sub`),
-                          plain("Nudge", `tm:alert:${ref}:nudge`),
-                        ]
-                      : []),
-                    plain("Manage game", `tm:alert:${ref}:manage`),
-                    ...(alert.kind === "eligibility" && !resolved
-                      ? [
-                          {
-                            type: 2 as const,
-                            style: 5 as const,
-                            label: GAME_DAY,
-                            url: webUrl(`/apps/gameday/${game.id}`),
-                          },
-                          plain(DISC_RULE, `tm:alert:${ref}:rules`),
-                        ]
-                      : []),
-                  ]
-                : game && GAME_KINDS.includes(alert.kind) && dm
+            : alert.kind === "sheet-differs" && game && !resolved
+              ? [
+                  ...(dm
+                    ? []
+                    : [
+                        {
+                          type: 2 as const,
+                          style: 1 as const,
+                          label: "Use sheet",
+                          custom_id: `tm:alert:${ref}:use-sheet`,
+                        },
+                        {
+                          type: 2 as const,
+                          style: 2 as const,
+                          label: "Keep mine",
+                          custom_id: `tm:alert:${ref}:keep-mine`,
+                        },
+                      ]),
+                  {
+                    type: 2,
+                    style: 5,
+                    label: GAME_DAY,
+                    url: webUrl(`/apps/gameday/${game.id}`),
+                  },
+                ]
+              : game && !resolved && LATE_KINDS.includes(alert.kind)
+                ? lateButtons(core, alert, game.id, ref, dm)
+                : game && GAME_KINDS.includes(alert.kind) && !dm
                   ? [
-                      withoutEmoji({
-                        type: 2,
-                        style: 2,
-                        label: "I'm on it",
-                        custom_id: `tm:alert:${ref}:manage`,
-                      }),
-                      {
-                        type: 2,
-                        style: 5,
-                        label: GAME_DAY,
-                        url: webUrl(`/apps/gameday/${game.id}`),
-                      },
+                      ...(SHORT_KINDS.includes(alert.kind) && !resolved
+                        ? [
+                            plain("Find sub", `tm:alert:${ref}:find-sub`),
+                            plain("Nudge", `tm:alert:${ref}:nudge`),
+                          ]
+                        : []),
+                      plain("Manage game", `tm:alert:${ref}:manage`),
+                      ...(alert.kind === "eligibility" && !resolved
+                        ? [
+                            {
+                              type: 2 as const,
+                              style: 5 as const,
+                              label: GAME_DAY,
+                              url: webUrl(`/apps/gameday/${game.id}`),
+                            },
+                            plain(DISC_RULE, `tm:alert:${ref}:rules`),
+                          ]
+                        : []),
                     ]
-                  : [
-                      {
-                        type: 2,
-                        style: 5,
-                        label: GAME_DAY,
-                        url: webUrl(
-                          game ? `/apps/gameday/${game.id}` : "/apps/gameday",
-                        ),
-                      },
-                    ];
+                  : game && GAME_KINDS.includes(alert.kind) && dm
+                    ? [
+                        withoutEmoji({
+                          type: 2,
+                          style: 2,
+                          label: "I'm on it",
+                          custom_id: `tm:alert:${ref}:manage`,
+                        }),
+                        {
+                          type: 2,
+                          style: 5,
+                          label: GAME_DAY,
+                          url: webUrl(`/apps/gameday/${game.id}`),
+                        },
+                      ]
+                    : [
+                        {
+                          type: 2,
+                          style: 5,
+                          label: GAME_DAY,
+                          url: webUrl(
+                            game ? `/apps/gameday/${game.id}` : "/apps/gameday",
+                          ),
+                        },
+                      ];
   // The roster and forfeit alerts carry Game Day and the rule they cite; no dashboard link.
   const message = richMessage(
     title,

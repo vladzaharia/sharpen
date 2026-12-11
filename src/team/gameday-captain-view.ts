@@ -9,12 +9,16 @@ import {
   POST_NOT_SENT,
   POST_NOT_SENT_FACT,
   POST_REJECTED,
+  SCHEDULE_PAST_SHORT,
+  scheduleSays,
+  scheduleTitle,
   USE_LEAGUE,
 } from "../copy";
 import { postDelivery } from "../core/post-state";
 import { suspensionShownTo } from "./discipline";
 import { postRetryable } from "./games";
 import { scoreWords } from "./result";
+import { choicesOf, openQuestions } from "./schedule-question";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -105,6 +109,10 @@ export type LeagueChange = {
   /** The league's value and ours in words (the score line the Discord card shows); null where the change has no values to show. */
   league: string | null;
   ours: string | null;
+  /** A time, rink or locker room question names itself and its two values, and carries the marker an answer must repeat. */
+  title?: string;
+  note?: string;
+  seenAt?: number;
   /** The two answers: `apply` takes the league's side, `keep` keeps ours. */
   choices: {
     decision: "apply" | "keep";
@@ -135,7 +143,31 @@ const wordsOf = (score: ReviewScore | null) =>
  * The game's open differences from the league that a Captain or Alternate may decide (a result, a game sheet), each with
  * its two answers. Edited, missing and merge changes are manager work on the dashboard; penalties have `penalty-decide`.
  */
-export function leagueChanges(sql: Sql, gameId: string): LeagueChange[] {
+export function leagueChanges(
+  sql: Sql,
+  gameId: string,
+  now: number,
+): LeagueChange[] {
+  const schedule = openQuestions(sql, gameId, now).map(
+    (question): LeagueChange => ({
+      id: question.id,
+      kind: "schedule",
+      what: scheduleTitle(question.field),
+      title: scheduleTitle(question.field),
+      note: `${scheduleSays(question.source, question.sourceText)} · Ours ${question.oursText}${question.past ? ` · ${SCHEDULE_PAST_SHORT}` : ""}`,
+      seenAt: question.seenAt,
+      league: question.sourceText,
+      ours: question.oursText,
+      choices: choicesOf(question).map((choice) => ({
+        ...choice,
+        target: null,
+      })),
+    }),
+  );
+  return [...leagueRows(sql, gameId), ...schedule];
+}
+
+function leagueRows(sql: Sql, gameId: string): LeagueChange[] {
   return sql
     .exec<{ id: string; kind: "result" | "sheet"; detail: string }>(
       `SELECT id, kind, detail FROM league_review WHERE game_id = ? AND decision IS NULL AND kind IN (${CAPTAIN_KINDS.map(() => "?").join(",")}) ORDER BY created_at, id`,

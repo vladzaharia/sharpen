@@ -144,6 +144,7 @@ export type GamePayload =
       id: string;
       decision: "apply" | "keep";
       target?: string;
+      seenAt?: number;
     };
 /** A game's penalties: a Captain's row, its removal, a class for a row with none, and the answer to a held difference. */
 export type PenaltyPayload =
