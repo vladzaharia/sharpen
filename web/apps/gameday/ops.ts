@@ -119,7 +119,17 @@ export type GamePayload =
       kind?: string;
       force?: boolean;
     }
-  | { action: "game-cancel" | "game-restore" | "game-nudge"; gameId: string };
+  | { action: "game-cancel" | "game-restore" | "game-nudge"; gameId: string }
+  /** Send the game's failed post again. */
+  | { action: "post-retry"; gameId: string; key?: string }
+  /** Answer a difference from the league: its side or ours. */
+  | {
+      action: "league-decide";
+      gameId: string;
+      id: string;
+      decision: "apply" | "keep";
+      target?: string;
+    };
 /** A game's penalties: a Captain's row, its removal, a class for a row with none, and the answer to a held difference. */
 export type PenaltyPayload =
   | {

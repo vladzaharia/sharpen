@@ -160,6 +160,20 @@ function seed(sql: Sql) {
   sql.exec(
     "INSERT INTO team_events (id, team_id, title, starts_at, ends_at, created_by, created_at, updated_by, updated_at, version) VALUES ('ev1', 'blue', 'Skate', 10, 20, 'pa', 1, 'pa', 1, 1)",
   );
+  // Event answers: the newer answer of a clash stays, whichever person gave it.
+  for (const [who, eventId, status, at] of [
+    ["pa", "ev1", "in", 5],
+    ["px", "ev1", "out", 3],
+    ["pa", "ev2", "out", 2],
+    ["px", "ev2", "in", 4],
+  ] as const)
+    sql.exec(
+      "INSERT INTO event_answers (event_id, person_id, status, set_at) VALUES (?, ?, ?, ?)",
+      eventId,
+      who,
+      status,
+      at,
+    );
   sql.exec(
     "INSERT INTO review_flags (subject, flag, set_by, set_at) VALUES ('person:pa', 'non-league', 'test', 1)",
   );
@@ -351,7 +365,7 @@ describe("merging an account into a player", () => {
       seed(sql);
       const before = snapshot(sql);
       const result = act(sql, manager, merge());
-      expect(result).toMatchObject({ moved: 10, dropped: 6 });
+      expect(result).toMatchObject({ moved: 11, dropped: 8 });
       expect(
         rows(
           sql,
@@ -367,6 +381,16 @@ describe("merging an account into a player", () => {
       ).toEqual([
         { game_id: "g1", person_id: "px", status: "out" },
         { game_id: "g2", person_id: "px", status: "in" },
+      ]);
+      // Event answers: the newest answer wins a clash.
+      expect(
+        rows(
+          sql,
+          "SELECT event_id, person_id, status FROM event_answers ORDER BY event_id",
+        ),
+      ).toEqual([
+        { event_id: "ev1", person_id: "px", status: "in" },
+        { event_id: "ev2", person_id: "px", status: "in" },
       ]);
       // A ranking moves whole: both are the person's own, so the account holder's wins.
       expect(
@@ -419,6 +443,8 @@ describe("merging an account into a player", () => {
       expect(dropped.map((d) => d.table).sort()).toEqual([
         "attendance",
         "availability",
+        "event_answers",
+        "event_answers",
         "link_suggestions",
         "position_ranks",
         "roster_slots",
@@ -1451,7 +1477,7 @@ describe("the team action route", () => {
     const payload = { requestId: crypto.randomUUID(), ...merge() };
     const first = await workshop().submitTeam(boss, payload);
     expect(first).toMatchObject({
-      result: { saved: true, moved: 10, dropped: 6 },
+      result: { saved: true, moved: 11, dropped: 8 },
     });
     expect(await workshop().submitTeam(boss, payload)).toEqual(first);
     expect(

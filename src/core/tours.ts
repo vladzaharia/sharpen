@@ -189,7 +189,7 @@ const order: Record<TourStatus, number> = { started: 0, dismissed: 1, done: 2 };
 
 /**
  * The stored progress after a write. A later version always wins, so a version bump starts
- * afresh; an earlier version, or a lower status of the same version, is ignored, so a replay
+ * afresh; an earlier version, or a lower status of the same version, or an earlier step of a started tour, is ignored, so a replay
  * or a stale tab never turns "done" back into "started".
  */
 export function mergeProgress(
@@ -200,6 +200,13 @@ export function mergeProgress(
   if (incoming.version < stored.version) return stored;
   if (order[incoming.status] < order[stored.status]) return stored;
   if (incoming.status === stored.status && incoming.step === stored.step)
+    return stored;
+  // A late repeat of an earlier step never moves a started tour back.
+  if (
+    incoming.status === "started" &&
+    stored.status === "started" &&
+    incoming.step < stored.step
+  )
     return stored;
   return incoming;
 }

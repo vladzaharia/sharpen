@@ -5,6 +5,7 @@ import {
   guildId,
   meFields,
   mockPlayer,
+  PINNED_NOW,
   person,
   playerUrl,
   registration,
@@ -288,9 +289,7 @@ export default async function ({ browser, origin, output }) {
         await page.getByRole("heading", { name: "Discipline" }).waitFor();
         await page.getByText("2 games left · Blue Team").waitFor();
         await page
-          .getByText(
-            `Appeal by ${dayLabel(isoDay(Date.now() / 1000 + 4 * DAY))}`,
-          )
+          .getByText(`Appeal by ${dayLabel(isoDay(PINNED_NOW + 4 * DAY))}`)
           .waitFor();
         await page.getByText("Blue Team vs Wolves").waitFor();
         await page.getByText("3-penalty games, 12 months").waitFor();

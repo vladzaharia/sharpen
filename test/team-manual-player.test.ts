@@ -255,6 +255,31 @@ describe("add a player by hand", () => {
     });
   });
 
+  it("neither reveals nor attaches a same-name person on another team", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'Red Team')");
+      sql.exec(
+        "INSERT INTO people (id, name, number, origin) VALUES ('sam', 'Sam Ray', '5', 'manual')",
+      );
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t2', 'sam', 'test', 0)",
+      );
+      const added = add(sql, who("captain"), { name: "Sam Ray", jersey: "" });
+      expect(added.personId).not.toBe("sam");
+      expect(
+        sql
+          .exec(
+            "SELECT 1 FROM team_players WHERE person_id = 'sam' AND team_id = 't1'",
+          )
+          .toArray(),
+      ).toHaveLength(0);
+      expect(
+        sql.exec("SELECT 1 FROM people WHERE name = 'Sam Ray'").toArray(),
+      ).toHaveLength(2);
+    });
+  });
+
   it("is for a Captain or Alternate of the team or a manager", async () => {
     await seed();
     await inServer((sql) => {
@@ -593,6 +618,42 @@ describe("remove a player by hand", () => {
         .toArray().length,
     }));
     expect(left).toEqual({ answers: [past], slots: 0 });
+  });
+
+  it("clears the person's answers on the team's upcoming events and keeps the rest", async () => {
+    await seed();
+    await inServer((sql) => {
+      saveKind(sql);
+      const event = (id: string, team: string, startsAt: number) =>
+        sql.exec(
+          "INSERT INTO team_events (id, team_id, title, starts_at, ends_at, created_by, created_at, updated_by, updated_at) VALUES (?, ?, 'Skate', ?, ?, 'cap', 0, 'cap', 0)",
+          id,
+          team,
+          startsAt,
+          startsAt + 3600,
+        );
+      sql.exec("INSERT OR IGNORE INTO teams (id, name) VALUES ('t2', 'Other')");
+      event("ev-soon", "t1", nowSeconds() + DAY);
+      event("ev-past", "t1", nowSeconds() - DAY);
+      event("ev-other", "t2", nowSeconds() + DAY);
+      for (const id of ["ev-soon", "ev-past", "ev-other"])
+        sql.exec(
+          "INSERT INTO event_answers (event_id, person_id, status, set_at, version) VALUES (?, 'nodisc', 'in', 0, 0)",
+          id,
+        );
+      removeManualPlayer(sql, who("captain"), nowSeconds(), {
+        teamId: "t1",
+        personId: "nodisc",
+      });
+      expect(
+        sql
+          .exec<{ event_id: string }>(
+            "SELECT event_id FROM event_answers ORDER BY event_id",
+          )
+          .toArray()
+          .map((r) => r.event_id),
+      ).toEqual(["ev-other", "ev-past"]);
+    });
   });
 
   it("clears answers and lineup places only for scheduled future games; other games keep the person's name", async () => {
