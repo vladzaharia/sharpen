@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Plus, Printer } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
   type LabelHeight,
@@ -26,7 +26,6 @@ import { Identity, PlayerPicker } from "./player";
 import { RowMenuItem } from "./row-menu";
 import { imageData } from "./teams";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Empty,
@@ -39,6 +38,7 @@ import {
   PageHeading,
   Panel,
   Pending,
+  StatusBadge,
   toast,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -173,12 +173,23 @@ function LabelList({
     });
   }
   // Search as the person types: the address follows once they pause.
+  const pushed = useRef(search.q || undefined);
+  // The address changed from outside (Back, a link): follow it.
+  useEffect(() => {
+    if ((search.q || undefined) === pushed.current) return;
+    pushed.current = search.q || undefined;
+    setNeedle(search.q ?? "");
+  }, [search.q]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: filter is rebuilt each render; only the typed text and the address matter.
   useEffect(() => {
     const next = needle.trim() || undefined;
     if (next === (search.q || undefined)) return;
-    const timer = setTimeout(() => filter({ q: next }), 250);
+    const timer = setTimeout(() => {
+      pushed.current = next;
+      filter({ q: next });
+    }, 250);
     return () => clearTimeout(timer);
-  });
+  }, [needle, search.q]);
   async function createBatch(event: FormEvent<HTMLFormElement>) {
     const fields = formData(event);
     try {
@@ -302,7 +313,11 @@ function LabelList({
                     />
                   )
                 }
-                badge={label.revoked_at ? <Badge>Revoked</Badge> : undefined}
+                badge={
+                  label.revoked_at ? (
+                    <StatusBadge status="revoked" />
+                  ) : undefined
+                }
               />
             ))}
           </RowList>

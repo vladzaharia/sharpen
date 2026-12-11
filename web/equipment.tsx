@@ -22,6 +22,7 @@ import {
   Notice,
   PageHeading,
   Panel,
+  RingImage,
   type Status,
   StatusBadge,
   Table,
@@ -151,7 +152,7 @@ function HollowInventory({ data }: { data: Dashboard }) {
           <div data-tour="hollows-ring">
             <RowList
               label="Rings"
-              cells={{ badge: true, action: true, last: true }}
+              cells={{ lead: true, badge: true, action: true, last: true }}
             >
               {owned.map((ring) => {
                 const left = remaining(ring);
@@ -165,7 +166,8 @@ function HollowInventory({ data }: { data: Dashboard }) {
                   <ListRow
                     key={ring.id}
                     className="list-row--wrap"
-                    name={<HollowValue id={ring.id} catalog={data.hollows} />}
+                    lead={<RingImage ring={ring} />}
+                    name={ring.label}
                     meta={[
                       `${left} / ${capacity} ${CYCLES}`,
                       `≈ ${pairs}`,
