@@ -59,13 +59,13 @@ export const HOST_ROLES: readonly HostRole[] = [
 /** Hosts that serve their own pages: every role, each app on its own host. */
 export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(HOST_ROLES);
 
-/** Hosts that run the OAuth callback: auth, and the apex for apps pinned before the move. */
-const OAUTH_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex", "auth"]);
+/** Hosts that run OAuth: auth only. Every other host sends the person there. */
+const OAUTH_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["auth"]);
 export const oauthHost = (role: HostRole) => OAUTH_HOSTS.has(role);
 
-/** Where a sign-in starts, by the host it was asked on: the apex stays on the apex, every other host starts on auth and auth sends the person back out through `next`. */
+/** Where a sign-in starts, by the host it was asked on: every host starts on auth and auth sends the person back out through `next`. */
 export const OAUTH_START: Readonly<Record<HostRole, HostRole>> = {
-  apex: "apex",
+  apex: "auth",
   auth: "auth",
   gameday: "auth",
   player: "auth",
@@ -78,7 +78,7 @@ export const OAUTH_START: Readonly<Record<HostRole, HostRole>> = {
 /** The table's answer for a host. */
 export const startHostFor = (role: HostRole): HostRole => OAUTH_START[role];
 
-/** The host a sign-in asked on `role` starts on. The apex keeps working for a sign-in that began there. */
+/** The host a sign-in asked on `role` starts on. */
 export const oauthStartHost = (role: HostRole): HostRole => startHostFor(role);
 
 /** The Domain of the session cookie, or undefined where the cookie stays host-only. */
@@ -147,10 +147,9 @@ export function originOf(origin: string, role: HostRole): string {
   return url.origin;
 }
 
-/** The redirect URI for a sign-in that runs on `origin`: the apex callback when it started on the apex, else the auth one. The host comes from the fixed table, never from the request. */
+/** The redirect URI for a sign-in asked on `origin`: always the auth host's callback, or the one origin in single-host mode. The host comes from the fixed table, never from the request. */
 export function callbackUrl(origin: string): string {
-  const role = hostRole(new URL(origin).hostname) === "apex" ? "apex" : "auth";
-  return `${originOf(origin, role)}/auth/callback`;
+  return `${originOf(origin, "auth")}/auth/callback`;
 }
 
 /** The public address of an internal path, with its query and fragment kept. Single-host mode stays relative. A host that does not serve its own pages (not in `hosts`) leaves its paths on the apex. */

@@ -86,8 +86,8 @@ describe("one sign-in on every host", () => {
       new URL(start.headers.get("Location") ?? "").searchParams.get(
         "redirect_uri",
       ),
-    ).toBe("https://sharpen.here/auth/callback");
-    expect(callbackOrigin).toBe("https://sharpen.here");
+    ).toBe("https://auth.sharpen.here/auth/callback");
+    expect(callbackOrigin).toBe("https://auth.sharpen.here");
     expect(login).toBe(
       `__Host-sharpen_login=${login.split(";")[0]?.split("=").slice(1).join("=")}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`,
     );
@@ -101,10 +101,8 @@ describe("one sign-in on every host", () => {
     expect(done.headers.get("Location")).toBe("https://gameday.sharpen.here/");
   });
 
-  it("starts on auth from every host but the apex, query kept", async () => {
-    for (const host of HOSTS.filter(
-      (h) => h !== "sharpen.here" && h !== "auth.sharpen.here",
-    )) {
+  it("starts on auth from every host but auth, the apex included, query kept", async () => {
+    for (const host of HOSTS.filter((h) => h !== "auth.sharpen.here")) {
       const response = await SELF.fetch(
         at(host, "/auth/discord?next=%2Fapps%2Fgameday"),
         { redirect: "manual" },
@@ -117,20 +115,54 @@ describe("one sign-in on every host", () => {
     }
   });
 
-  it("authorizes with the auth callback when started on auth, and the apex one when started there", async () => {
-    for (const [host, origin] of [
-      ["auth.sharpen.here", "https://auth.sharpen.here"],
-      ["sharpen.here", "https://sharpen.here"],
-    ]) {
-      const response = await SELF.fetch(at(host ?? "", "/auth/discord"), {
-        redirect: "manual",
-      });
-      expect(response.status, host).toBe(302);
-      const target = new URL(response.headers.get("Location") ?? "");
-      expect(target.host).toBe("discord.com");
-      expect(target.searchParams.get("redirect_uri"), host).toBe(
-        `${origin}/auth/callback`,
+  it("sends the callback asked on any other host on to auth, query kept", async () => {
+    for (const host of HOSTS.filter((h) => h !== "auth.sharpen.here")) {
+      const response = await SELF.fetch(
+        at(host, "/auth/callback?code=c&state=s"),
+        { redirect: "manual" },
       );
+      expect(response.status, host).toBe(302);
+      expect(response.headers.get("Location"), host).toBe(
+        "https://auth.sharpen.here/auth/callback?code=c&state=s",
+      );
+      expect(cookies(response), host).toEqual([]);
+    }
+  });
+
+  it("authorizes with the auth callback whichever host asked", async () => {
+    for (const host of HOSTS) {
+      const { start, callbackOrigin } = await signIn(host, "/apps/gameday");
+      const target = new URL(start.headers.get("Location") ?? "");
+      expect(target.searchParams.get("redirect_uri"), host).toBe(
+        "https://auth.sharpen.here/auth/callback",
+      );
+      expect(callbackOrigin, host).toBe("https://auth.sharpen.here");
+    }
+  });
+
+  it("ends a round trip on the host and page that asked", async () => {
+    const asked: Record<string, string> = {
+      "gameday.sharpen.here": "/apps/gameday?guild=100000000000000001",
+      "player.sharpen.here": "/apps/player",
+      "sharpening.sharpen.here": "/apps/sharpening",
+      "admin.sharpen.here": "/dashboard",
+      "home.sharpen.here": "/apps",
+      "go.sharpen.here": "/go",
+    };
+    const landed: Record<string, string> = {
+      "gameday.sharpen.here":
+        "https://gameday.sharpen.here/?guild=100000000000000001",
+      "player.sharpen.here": "https://player.sharpen.here/",
+      "sharpening.sharpen.here": "https://sharpening.sharpen.here/",
+      "admin.sharpen.here": "https://admin.sharpen.here/",
+      "home.sharpen.here": "https://home.sharpen.here/",
+      "go.sharpen.here": "https://go.sharpen.here/",
+    };
+    for (const [host, next] of Object.entries(asked)) {
+      const { done } = await signIn(host, next);
+      expect(done.status, host).toBe(302);
+      expect(done.headers.get("Location"), host).toBe(landed[host]);
+      expect(sessionOf(done), host).not.toBe("");
     }
   });
 
@@ -348,13 +380,14 @@ describe("next never leaves the host table", () => {
     "/\tevil",
   ];
   it("lands on the default page of the same fixed host for every hostile value", async () => {
-    for (const next of hostile) {
-      const { done } = await signIn("sharpen.here", next);
-      expect(done.status, next).toBe(302);
-      expect(done.headers.get("Location"), next).toBe(
-        "https://go.sharpen.here/",
-      );
-    }
+    for (const host of HOSTS)
+      for (const next of hostile) {
+        const { done } = await signIn(host, next);
+        expect(done.status, `${host} ${next}`).toBe(302);
+        expect(done.headers.get("Location"), `${host} ${next}`).toBe(
+          "https://go.sharpen.here/",
+        );
+      }
   });
   it("carries a valid destination, query and all", async () => {
     const next = "/apps/gameday?guild=100000000000000001";
@@ -406,9 +439,9 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
 
 describe("where a sign-in starts", () => {
   const roles = Object.keys(OAUTH_START) as HostRole[];
-  it("the plan's table: auth for every host but the apex", () => {
+  it("the owner ruling: auth for every host", () => {
     expect(OAUTH_START).toEqual({
-      apex: "apex",
+      apex: "auth",
       auth: "auth",
       gameday: "auth",
       player: "auth",
@@ -486,14 +519,14 @@ describe("a planted second session cookie", () => {
   it("leaves the session the callback just issued alone", async () => {
     const stale = await token(USER, "stale");
     const start = await SELF.fetch(
-      at("sharpen.here", "/auth/discord?next=%2Fprofile"),
+      at("auth.sharpen.here", "/auth/discord?next=%2Fprofile"),
       { redirect: "manual" },
     );
     const target = new URL(start.headers.get("Location") ?? "");
     discordOk();
     const done = await SELF.fetch(
       at(
-        "sharpen.here",
+        "auth.sharpen.here",
         `/auth/callback?code=c&state=${target.searchParams.get("state")}`,
       ),
       {
