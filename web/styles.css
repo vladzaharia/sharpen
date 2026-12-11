@@ -4967,7 +4967,6 @@
   .row-menu-item {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
     min-block-size: var(--control-height);
     padding: 0.35rem 0.6rem;
     border-radius: var(--radius-control);
@@ -4975,6 +4974,9 @@
     text-decoration: none;
     cursor: pointer;
     outline: 0;
+  }
+  .row-menu-item:has(> svg) {
+    gap: 0.5rem;
   }
   .row-menu-item[data-highlighted] {
     background: var(--raised);

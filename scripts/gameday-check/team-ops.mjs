@@ -151,18 +151,32 @@ export async function run(h, size) {
     await menu.waitFor();
     await noOverflow(t, "home with sync");
     const box = await menu.boundingBox();
+    const head = await t.page
+      .locator(".gd-games-panel .gd-panel-head")
+      .boundingBox();
     await menu.click();
     await sync.waitFor();
     await shot(t, "sync-now");
     await sync.click();
-    await menu.and(t.page.locator("[aria-busy=true]")).waitFor();
-    assert.deepEqual(await menu.boundingBox(), box, "the menu holds its size");
+    await t.page
+      .locator(".gd-sync-state")
+      .getByText("Checking the league for changes")
+      .waitFor();
+    assert.deepEqual(await menu.boundingBox(), box, "the menu holds its place");
+    assert.deepEqual(
+      await t.page.locator(".gd-games-panel .gd-panel-head").boundingBox(),
+      head,
+      "the header holds its height",
+    );
     await shot(t, "sync-now-running");
     await t.page.getByText("Checking the league for changes").first().waitFor();
     assert.equal(t.sent[0].action, "sync-now");
     assert.equal(t.sent[0].team, "t1");
     assert.match(t.sent[0].requestId, /^[0-9a-f-]{36}$/);
-    await menu.and(t.page.locator(":not([aria-busy])")).waitFor();
+    await t.page
+      .locator(".gd-sync-state")
+      .getByText("Checking the league for changes")
+      .waitFor({ state: "detached" });
     state.answer = "soon";
     await menu.click();
     await sync.click();
@@ -172,7 +186,10 @@ export async function run(h, size) {
       .waitFor();
     await shot(t, "sync-now-refused");
     // Offline the press is not queued: the entry keeps its label and looks disabled.
-    await menu.and(t.page.locator(":not([aria-busy])")).waitFor();
+    await t.page
+      .locator(".gd-sync-state")
+      .getByText("Checking the league for changes")
+      .waitFor({ state: "detached" });
     await t.context.setOffline(true);
     await menu.click();
     await sync.waitFor();

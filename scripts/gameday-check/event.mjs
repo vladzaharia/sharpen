@@ -94,10 +94,6 @@ export async function run(h, size) {
     );
     return trigger().then(async () => (await landed).postDataJSON());
   };
-  const openEventForm = async (t) => {
-    await t.page.getByRole("button", { name: "More games actions" }).click();
-    await t.page.getByRole("menuitem", { name: "Add event" }).click();
-  };
   const titles = (t) => t.page.locator(".gd-game strong").allTextContents();
 
   // A player is not offered the form.
@@ -109,7 +105,7 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.waitForLoadState("networkidle");
     assert.equal(
-      await t.page.getByRole("button", { name: "More games actions" }).count(),
+      await t.page.getByRole("button", { name: "Add event" }).count(),
       0,
       "a player was offered Add event",
     );
@@ -153,7 +149,7 @@ export async function run(h, size) {
   const head = await t.page
     .locator(".gd-games-panel .gd-panel-head")
     .boundingBox();
-  await openEventForm(t);
+  await t.page.getByRole("button", { name: "Add event" }).click();
   const dialog = t.page.getByRole("dialog", { name: "Add event" });
   await dialog.getByLabel("Title").waitFor();
   await dialog.getByText("The team sees the title and place.").waitFor();
@@ -263,7 +259,7 @@ export async function run(h, size) {
 
   // Offline: the change is kept, shown as waiting, and sent when the network is back.
   await t.context.setOffline(true);
-  await openEventForm(t);
+  await t.page.getByRole("button", { name: "Add event" }).click();
   const late = t.page.getByRole("dialog", { name: "Add event" });
   await late.getByLabel("Title").fill("Pizza after");
   await late.getByLabel("Date").fill("2027-03-21");
@@ -324,7 +320,7 @@ export async function run(h, size) {
 
   // An add sent twice (the first answer lost) is one event.
   state.drop = true;
-  await openEventForm(t);
+  await t.page.getByRole("button", { name: "Add event" }).click();
   const twice = t.page.getByRole("dialog", { name: "Add event" });
   await twice.getByLabel("Title").fill("Twice");
   await twice.getByLabel("Date").fill("2027-04-02");

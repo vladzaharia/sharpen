@@ -2,11 +2,11 @@ import { Temporal } from "@js-temporal/polyfill";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { EVENT_ADD, SUBS } from "../../../src/copy";
+import { EVENT_ADD, SUBS, SYNC_CHECKING } from "../../../src/copy";
 import { Crest, DayBlock } from "../../brand";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { clock, plural } from "../../team/format";
-import { Badge, Button } from "../../ui";
+import { Badge, Button, InFlight } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import type { Home } from "./data";
 import {
@@ -117,6 +117,11 @@ export function GamesSection({
       >
         <header className="gd-panel-head">
           <h3 id="games-head">Games</h3>
+          {home.leagueLinked && (
+            <span className="gd-sync-state">
+              {sync.waiting && <InFlight>{SYNC_CHECKING}</InFlight>}
+            </span>
+          )}
           <span className="gd-panel-actions">
             <Button
               variant="primary"
@@ -125,12 +130,18 @@ export function GamesSection({
             >
               <Plus size={16} aria-hidden /> Add game
             </Button>
-            <RowMenu label="More games actions" busy={sync.waiting}>
-              <RowMenuItem onClick={events.add}>
+            {home.leagueLinked ? (
+              <RowMenu label="More games actions">
+                <RowMenuItem onClick={events.add}>
+                  <Plus size={16} aria-hidden /> {EVENT_ADD}
+                </RowMenuItem>
+                <SyncNowItem sync={sync} />
+              </RowMenu>
+            ) : (
+              <Button onClick={events.add}>
                 <Plus size={16} aria-hidden /> {EVENT_ADD}
-              </RowMenuItem>
-              {home.leagueLinked && <SyncNowItem sync={sync} />}
-            </RowMenu>
+              </Button>
+            )}
           </span>
         </header>
         {coming.length > 0 && (

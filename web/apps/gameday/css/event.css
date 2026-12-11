@@ -8,6 +8,16 @@
     gap: 0.35rem;
     padding-block: 0.2rem;
   }
+  /* A running sync's words wrap inside the header's height, so the header never moves when it starts or ends. */
+  .gd-sync-state {
+    flex: 1;
+    min-inline-size: 0;
+    line-height: 1.15;
+  }
+  .gd-sync-state .in-flight {
+    align-items: flex-start;
+    font-size: var(--text-xs, 0.75rem);
+  }
   .gd-event-times {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
