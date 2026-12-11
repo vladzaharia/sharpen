@@ -386,6 +386,25 @@
     font-size: var(--text-sm);
     text-align: end;
   }
+  .pgame-gap4 {
+    grid-template-columns: repeat(4, 2rem);
+  }
+  .pgame__bench {
+    display: grid;
+    gap: 1rem;
+  }
+  .pgame-opponent {
+    max-inline-size: 36rem;
+  }
+  .pgame .pgame-opponent__name {
+    display: block;
+    overflow: hidden;
+    line-height: 2.75rem;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .pgame .pgame-gap3 b {
     color: var(--ink);
     font-weight: var(--weight-strong);

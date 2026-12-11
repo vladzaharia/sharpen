@@ -1325,6 +1325,47 @@ describe("the status card", () => {
   });
 });
 
+describe("a cause that comes back", () => {
+  it("gets a fresh post at the bottom of the thread, on the same row, once", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 30 * HOUR);
+    const input = {
+      kind: "eligibility" as const,
+      teamId: "t1",
+      gameId: g,
+      key: "susp:1",
+      mention: true,
+      title: "Suspended player in the lineup",
+      lines: ["Lee"],
+      now: nowSeconds(),
+    };
+    discord();
+    const first = await inServer((core) => raiseAlert(core, input));
+    await alarm();
+    await alarm();
+    const sent = (method: string) =>
+      path(`/channels/${thread}/messages`, method).length;
+    expect(sent("POST")).toBeGreaterThanOrEqual(1);
+    const before = sent("POST");
+    await inServer((core) => resolveAlert(core, first.id, nowSeconds()));
+    await alarm();
+    await alarm();
+    const again = await inServer((core) => raiseAlert(core, input));
+    expect(again).toEqual({ id: first.id, created: false });
+    const patches = path(/\/messages\/[^/]+$/, "PATCH").length;
+    await alarm();
+    await alarm();
+    expect(sent("POST")).toBe(before + 1);
+    expect(path(/\/messages\/[^/]+$/, "PATCH")).toHaveLength(patches);
+    const total = calls.length;
+    await alarm();
+    expect(calls).toHaveLength(total);
+    expect(
+      (await alerts()).filter((a) => a.kind === "eligibility"),
+    ).toHaveLength(1);
+  });
+});
+
 describe("the tick", () => {
   it("raises, posts and stops waking when nothing is pending, across a restart", async () => {
     await seed();
@@ -1340,7 +1381,7 @@ describe("the tick", () => {
     await evictDurableObjectSafe();
     await alarm();
     const kinds = (await alerts()).map((a) => a.kind);
-    expect(kinds).toEqual(["below-min"]);
+    expect(kinds).toEqual(["below-start"]);
     expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
     const wake = await inServer((core) => teamModule.wake(core));
     expect(wake.every((time) => time > Date.now())).toBe(true);
@@ -1371,7 +1412,7 @@ describe("with Teams off", () => {
     expect(next === null || next > Date.now()).toBe(true);
     await setTeams(true);
     await alarm();
-    expect((await alerts()).map((a) => a.kind)).toEqual(["below-min"]);
+    expect((await alerts()).map((a) => a.kind)).toEqual(["below-start"]);
     expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
     // The alert and its status card go out on the next alarm, once; later alarms send nothing more.
     await alarm();
@@ -1379,7 +1420,7 @@ describe("with Teams off", () => {
     expect(path(`/channels/${thread}/messages`, "POST")).toHaveLength(2);
     await alarm();
     expect(calls).toHaveLength(sent);
-    expect((await alerts()).map((a) => a.kind)).toEqual(["below-min"]);
+    expect((await alerts()).map((a) => a.kind)).toEqual(["below-start"]);
     const wake = await inServer((core) => teamModule.wake(core));
     expect(wake.every((time) => time > Date.now())).toBe(true);
   });
