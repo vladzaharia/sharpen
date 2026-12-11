@@ -17,7 +17,7 @@ export const words = (text: string) =>
     .filter(Boolean);
 
 /** The typed words kept: at most 10 words and 100 characters, cut without an error. */
-const typedWords = (query: string) =>
+export const typedWords = (query: string) =>
   words(query.trim().slice(0, 100)).slice(0, 10);
 
 /** Entries whose title, text, citation or topic have a word starting with every typed word (or a synonym). In memory: the sets hold about 80 entries. */
