@@ -420,6 +420,36 @@ describe("migrations", () => {
     });
   });
 
+  describe("team-0038-running-late-minutes", () => {
+    const hasColumn = (sql: SqlStorage) =>
+      sql
+        .exec(
+          "SELECT 1 FROM pragma_table_info('availability') WHERE name = 'running_late_minutes'",
+        )
+        .toArray().length === 1;
+
+    it("adds the column to a server that has the table without it, and is a no-op once it exists", async () => {
+      await workshop().profileDirectory(admin);
+      await runInDurableObject(workshop(), async (_, state) => {
+        const sql = state.storage.sql;
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        sql.exec("ALTER TABLE availability DROP COLUMN running_late_minutes");
+        sql.exec(
+          "DELETE FROM _migrations WHERE name = 'team-0038-running-late-minutes'",
+        );
+        expect(hasColumn(sql)).toBe(false);
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        expect(hasColumn(sql)).toBe(true);
+        // The column is already there: running the migration again changes nothing and does not throw.
+        sql.exec(
+          "DELETE FROM _migrations WHERE name = 'team-0038-running-late-minutes'",
+        );
+        runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+        expect(hasColumn(sql)).toBe(true);
+      });
+    });
+  });
+
   describe("team-0034-duty-own", () => {
     /** Takes the server back to before the migration and seeds the rows the old save path wrote. */
     const old = async (

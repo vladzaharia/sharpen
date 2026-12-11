@@ -51,6 +51,8 @@ export type CardGame = {
   team_id: string;
   starts_at: number;
   ends_at: number;
+  /** The game's own time zone (`games.*`). */
+  time_zone: string;
   status: string;
   kind: string;
   opponent: string;
