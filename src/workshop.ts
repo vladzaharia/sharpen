@@ -14,6 +14,8 @@ import {
   validateSlotChannel,
 } from "./channel-permissions";
 import {
+  CAL_LINK_REFUSED,
+  CAL_ZONE_REFUSED,
   confirmPasses,
   counted,
   cycles as cyclesCount,
@@ -321,6 +323,7 @@ import { openWarnings } from "./team/discipline-record";
 import { teamBroken, teamOn } from "./team/discord";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
+import { ianaZone } from "./team/league/zone";
 import "./team/suspension-refresh";
 import {
   applyGamedayOp,
@@ -1645,27 +1648,32 @@ export class Workshop extends DurableObject<Env> {
           this.settings(),
           this.sharpeningOn(),
         );
-        if (!access.administrator)
-          throw new InputError("Only a server administrator can change this.");
+        if (!access.administrator) throw new InputError(CAL_LINK_REFUSED.admin);
         const guildId = this.serverIdOrNull();
         if (!guildId || !linkServers(this.env).includes(guildId))
-          throw new InputError("Calendar links are not available here.");
+          throw new InputError(CAL_LINK_REFUSED.unavailable);
       };
       permitted();
       let checked: { url: string; host: string } | null = null;
       let sealed: Awaited<ReturnType<typeof sealLink>> = null;
       if (!clear) {
         const link = guard.check(payload.url);
-        if (!link.ok) throw new InputError("That link cannot be used.");
+        if (!link.ok)
+          throw new InputError(
+            link.code === "scheme"
+              ? CAL_LINK_REFUSED.scheme
+              : link.code === "host" || link.code === "own"
+                ? CAL_LINK_REFUSED.host
+                : CAL_LINK_REFUSED.link,
+          );
         if (!linkKeyReady(this.env.LEAGUE_LINK_KEY))
-          throw new InputError("Calendar links are not available here.");
+          throw new InputError(CAL_LINK_REFUSED.unavailable);
         sealed = await sealLink(
           this.env.LEAGUE_LINK_KEY,
           link.url,
           linkAad(teamId, source.id),
         );
-        if (!sealed)
-          throw new InputError("Calendar links are not available here.");
+        if (!sealed) throw new InputError(CAL_LINK_REFUSED.unavailable);
         checked = link;
       }
       const result = runMutation(
@@ -1682,7 +1690,7 @@ export class Workshop extends DurableObject<Env> {
             !sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray()
               .length
           )
-            throw new InputError("Team not found.");
+            throw new InputError(CAL_LINK_REFUSED.team);
           if (clear || !checked || !sealed) {
             setTeamSource(core, teamId, "none", actor.id, now);
             sql.exec(
@@ -1706,9 +1714,7 @@ export class Workshop extends DurableObject<Env> {
               )
               .toArray()[0]?.n ?? 0;
           if (held >= CALENDAR_LINK_CAP)
-            throw new InputError(
-              "This server has the most calendar links it can.",
-            );
+            throw new InputError(CAL_LINK_REFUSED.full);
           const urlHash = sha256Hex(new TextEncoder().encode(checked.url));
           const before = sql
             .exec<{ link_json: string | null }>(
@@ -1759,7 +1765,72 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
-  /** The host of each team's calendar link, and whether this server may use calendar links; administrators only. Never the link. */
+  /**
+   * Sets the time zone a team's calendar is read in: `{ requestId, teamId, zone }`. Server administrators only. The
+   * next read of the calendar re-times its future games; a game someone edited by hand keeps its time. Safe to send twice.
+   */
+  async teamLeagueZoneSet(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string } | { result: { zone: string } }> {
+    try {
+      this.pauseRefusal();
+      const off = this.teamOff();
+      if (off) throw new InputError(off);
+      if (
+        typeof payload.requestId !== "string" ||
+        !/^[a-f\d-]{36}$/i.test(payload.requestId)
+      )
+        throw new InputError(REQUEST_OUT_OF_DATE);
+      const source = Object.values(SOURCE_RUNTIMES).find((s) => s.guard);
+      if (!source) throw new InputError(LEAGUE_CHOOSE);
+      const zone = ianaZone(payload.zone);
+      if (!zone) throw new InputError(CAL_ZONE_REFUSED);
+      const teamId = String(payload.teamId ?? "");
+      const result = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `team-league-zone:${actor.id}:${payload.requestId}`,
+        () => {
+          const access = computeAccess(
+            actor,
+            this.settings(),
+            this.sharpeningOn(),
+          );
+          if (!access.administrator)
+            throw new InputError(CAL_LINK_REFUSED.admin);
+          const sql = this.ctx.storage.sql;
+          const row = sql
+            .exec<{ zone: string }>(
+              "SELECT zone FROM team_league_sources WHERE team_id = ? AND source = ? AND secret IS NOT NULL",
+              teamId,
+              source.id,
+            )
+            .toArray()[0];
+          if (!row) throw new InputError(CAL_LINK_REFUSED.team);
+          if (row.zone !== zone) {
+            sql.exec(
+              "UPDATE team_league_sources SET zone = ? WHERE team_id = ? AND source = ?",
+              zone,
+              teamId,
+              source.id,
+            );
+            // The calendar's own zone is adopted once, on the first read; a person's choice stands over it.
+            this.ctx.storage.kv.put(`league-zone-first:${teamId}`, 1);
+            requestReplan(this.leagueCore(), Math.floor(Date.now() / 1000));
+          }
+          return { zone };
+        },
+      );
+      await settleFeed(this.leagueCore());
+      await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
+  /** The host and zone of each team's calendar link, and whether this server may use calendar links; administrators only. Never the link. */
   async teamLeagueLinks(actor: Actor) {
     const access = computeAccess(actor, this.settings(), this.sharpeningOn());
     if (!access.administrator) return null;
@@ -1767,13 +1838,14 @@ export class Workshop extends DurableObject<Env> {
     const allowed = !!guildId && linkServers(this.env).includes(guildId);
     const links = allowed
       ? this.ctx.storage.sql
-          .exec<{ team_id: string; link_json: string }>(
-            "SELECT team_id, link_json FROM team_league_sources WHERE link_json IS NOT NULL AND secret IS NOT NULL",
+          .exec<{ team_id: string; link_json: string; zone: string }>(
+            "SELECT team_id, link_json, zone FROM team_league_sources WHERE link_json IS NOT NULL AND secret IS NOT NULL",
           )
           .toArray()
           .map((row) => ({
             teamId: row.team_id,
             host: (JSON.parse(row.link_json) as { host: string }).host,
+            zone: row.zone,
           }))
       : [];
     return { allowed, links };
@@ -1784,7 +1856,12 @@ export class Workshop extends DurableObject<Env> {
     if (off) throw new InputError(off);
     const access = computeAccess(actor, this.settings(), this.sharpeningOn());
     if (!access.manager) return null;
-    return leagueSourceView(this.leagueCore());
+    // A link source is offered, with each link's host and zone, to administrators of a server that may use them.
+    const links = await this.teamLeagueLinks(actor);
+    return leagueSourceView(
+      this.leagueCore(),
+      links?.allowed ? links.links : null,
+    );
   }
   /** Stops syncing a team with its league (design 3.3): the source `none`. */
   async teamLeagueStop(

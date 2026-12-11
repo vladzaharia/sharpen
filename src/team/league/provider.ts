@@ -166,6 +166,8 @@ export type LeagueGameRecord = {
   score?: { home: number; away: number };
   decidedIn?: "REG" | "OT" | "SO";
   practice?: boolean;
+  /** False when the source does not say which side is home: the game is stored with no home or away. */
+  homeKnown?: false;
 };
 export type Side = "home" | "away";
 export type LeagueSheetRecord = {

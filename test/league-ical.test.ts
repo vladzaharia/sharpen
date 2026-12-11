@@ -50,7 +50,8 @@ describe("calendar parser: time forms", () => {
       status: "scheduled",
       seasonRef: "cal",
     });
-    expect(first).not.toHaveProperty("homeKnown");
+    // A vs names no side.
+    expect(first).toMatchObject({ homeKnown: false });
     expect(second).toMatchObject({
       localDate: "2030-01-21",
       localTime: "20:00",
@@ -161,7 +162,7 @@ describe("calendar parser: events", () => {
     for (const form of ["vs", "vs.", "v", "VS"])
       expect(opponentOf(`Pelicans ${form} Otters`, team)).toEqual({
         opponent: "Otters",
-        home: true,
+        home: null,
       });
     expect(opponentOf("Pelicans @ Otters", team)).toEqual({
       opponent: "Otters",
@@ -174,7 +175,7 @@ describe("calendar parser: events", () => {
     });
     expect(opponentOf("Hawks vs Pelicans", team)).toEqual({
       opponent: "Hawks",
-      home: false,
+      home: null,
     });
     // " at " is a game only when a side is the team, case and spaces ignored.
     expect(opponentOf("pelicans  AT Otters", team)).toEqual({
@@ -245,7 +246,7 @@ describe("calendar parser: events", () => {
   it("reads the opponent before a trailing at, and the rink from it only when there is no location", () => {
     expect(
       opponentOf("Pelicans vs Otters at Main Rink", "Pelicans"),
-    ).toMatchObject({ opponent: "Otters", home: true, rink: "Main Rink" });
+    ).toMatchObject({ opponent: "Otters", home: null, rink: "Main Rink" });
     const text = (loc: string) =>
       wrap(
         `BEGIN:VEVENT\nUID:r@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Otters at Main Rink\n${loc}END:VEVENT\n`,

@@ -632,6 +632,22 @@ export const LEAGUE_STOPPED = "Syncing stopped.";
 export const LEAGUE_SAVED = "League saved.";
 export const LEAGUE_CHOOSE = "Choose a league.";
 export const LEAGUE_FETCH_NEEDS_LEAGUE = "Choose a league for a team first.";
+/** A calendar link the server refused, one sentence each. */
+export const CAL_LINK_REFUSED = {
+  link: "That link cannot be used.",
+  scheme: "Use a link that starts with https.",
+  host: "That link cannot be used here.",
+  admin: "Only a server administrator can change this.",
+  unavailable: "Calendar links are not available here.",
+  full: "This server has the most calendar links it can.",
+  team: "Team not found.",
+} as const;
+export const CAL_LINK = "Calendar link";
+export const CAL_REPLACE = "Replace";
+export const CAL_ZONE = "Time zone";
+export const CAL_LINK_SEEN = "Nobody sees this link";
+export const CAL_ZONE_SAVED = "Time zone saved.";
+export const CAL_ZONE_REFUSED = "Choose a time zone.";
 export const leagueEditLabel = (team: string) => `League for ${team}`;
 export const leagueStopTitle = (team: string) => `Stop syncing ${team}?`;
 export const LEAGUE_STOP_EFFECT =
@@ -640,6 +656,7 @@ export const LEAGUE_STOP_EFFECT =
 export const LEAGUE_RECEIVES = {
   none: "Games and players are added by hand",
   synced: "Games, scores and players come from the league",
+  schedule: "Games come from the calendar link",
 } as const;
 
 /** The profile destination, one spelling in the header, the menu and the page. */

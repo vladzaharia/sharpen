@@ -333,7 +333,11 @@ describe("calendar link: authority and storage", () => {
     });
     const links = await workshop().teamLeagueLinks(admin);
     expect(links?.links).toEqual([
-      { teamId: id, host: "calendar.example.test" },
+      {
+        teamId: id,
+        host: "calendar.example.test",
+        zone: "America/Los_Angeles",
+      },
     ]);
     expect(JSON.stringify(links)).not.toContain("private-token");
     const stored = await runInDurableObject(workshop(), (_, state) => ({
@@ -401,8 +405,17 @@ describe("calendar link: authority and storage", () => {
     const id = await addTeam("Otters");
     const bad = "https://127.0.0.1/secret-path.ics";
     const answer = await setLink(admin, { teamId: id, url: bad });
-    expect(answer).toEqual({ error: "That link cannot be used." });
+    expect(answer).toEqual({ error: "That link cannot be used here." });
     expect(JSON.stringify(answer)).not.toContain("secret-path");
+    expect(
+      await setLink(admin, {
+        teamId: id,
+        url: "http://calendar.example.test/a.ics",
+      }),
+    ).toEqual({ error: "Use a link that starts with https." });
+    expect(await setLink(admin, { teamId: id, url: "not a link" })).toEqual({
+      error: "That link cannot be used.",
+    });
   });
 
   it("refuses a manager who is not an administrator", async () => {

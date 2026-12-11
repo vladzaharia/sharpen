@@ -23,8 +23,10 @@ export type RefusalCode =
   | "type";
 
 export class GuardError extends Error {
-  constructor(readonly code: RefusalCode) {
+  readonly code: RefusalCode;
+  constructor(code: RefusalCode) {
     super(`The calendar link was refused (${code}).`);
+    this.code = code;
   }
 }
 
