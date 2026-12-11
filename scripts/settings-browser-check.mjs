@@ -239,6 +239,54 @@ try {
         league.scoped = league.teams.some((item) => item.source !== "none");
         return route.fulfill({ json: { saved: true } });
       });
+      const rink = { links: [], kept: [] };
+      const rinkTeams = [
+        { id: 501, name: "Blue Liners A", season: "Winter" },
+        { id: 502, name: "Blue Liners B", season: "Fall" },
+      ];
+      await page.route(`${origin}/api/team/rink**`, (route) => {
+        if (route.request().method() !== "POST")
+          return route.fulfill({
+            json: {
+              teamId: "t2",
+              companies: ["rinkco"],
+              names: { rinkco: "Fixture Ice Arena" },
+              links: rink.links,
+              candidates: rink.kept,
+              matched: [],
+              unmatched: [],
+              ties: [],
+              csrf: "fixture-csrf",
+              guildId: "g1",
+            },
+          });
+        const payload = route.request().postDataJSON();
+        writes.push({ rink: payload });
+        if (payload.op === "look") {
+          rink.kept = [{ company: "rinkco", at: 1, candidates: rinkTeams }];
+          return route.fulfill({
+            json: { status: "candidates", candidates: rinkTeams },
+          });
+        }
+        if (payload.op === "confirm") {
+          const found = rinkTeams.find(
+            (item) => item.id === payload.rinkTeamId,
+          );
+          rink.links = [
+            {
+              company: "rinkco",
+              rinkTeamId: found.id,
+              name: found.name,
+              season: found.season,
+              confirmedBy: "u1",
+              confirmedAt: 1,
+              status: null,
+            },
+          ];
+          rink.kept = [];
+        } else rink.links = [];
+        return route.fulfill({ json: { changed: true } });
+      });
       const access = {
         tier,
         administrator: admin,
@@ -503,6 +551,44 @@ try {
         name: /^(Blue Liners|Rink Rats)$/,
       });
       await dialog.getByRole("heading", { name: "Blue Liners" }).waitFor();
+      // The team's rink schedule: look it up, link one found, remove it after asking.
+      await dialog.getByText("Rink schedule", { exact: true }).waitFor();
+      await dialog
+        .getByRole("button", {
+          name: "Look up Blue Liners at Fixture Ice Arena",
+        })
+        .click();
+      await dialog.getByText("Blue Liners B").waitFor();
+      await shot("rink-candidates");
+      await layout("rink-candidates");
+      await written(() =>
+        dialog.getByRole("button", { name: "Link" }).first().click(),
+      );
+      assert.deepEqual(withoutId(writes.at(-1).rink), {
+        op: "confirm",
+        teamId: "t2",
+        company: "rinkco",
+        rinkTeamId: 501,
+      });
+      await dialog.getByText("Blue Liners A · Winter").waitFor();
+      await shot("rink-linked");
+      await dialog.getByRole("button", { name: "Remove link" }).click();
+      const unlink = page.getByRole("dialog", {
+        name: "Remove the link to Blue Liners A?",
+      });
+      await unlink.waitFor();
+      await shot("rink-remove");
+      await written(() =>
+        unlink.getByRole("button", { name: "Remove link" }).click(),
+      );
+      assert.deepEqual(withoutId(writes.at(-1).rink), {
+        op: "unlink",
+        teamId: "t2",
+        company: "rinkco",
+      });
+      await dialog
+        .getByRole("button", { name: /^Look up Blue Liners/ })
+        .waitFor();
       assert.equal(await dialog.getByLabel("Team link").count(), 0);
       await pick(dialog, "League", "Kraken Hockey League");
       await dialog.getByLabel("Team link").waitFor();

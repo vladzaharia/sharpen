@@ -798,6 +798,20 @@ export const RINK_UNAVAILABLE = "Rink schedules are not available.";
 export const RINK_LOOK_AGAIN = "Look the team up again.";
 export const RINK_TEAM_ARCHIVED = "This team is archived.";
 export const rinkTaken = (name: string) => `${name} belongs to another team.`;
+/** A team's rink schedule on the settings and setup pages. */
+export const RINK_FIELD = "Rink schedule";
+export const RINK_LOOK_UP = "Look up";
+export const RINK_LINK = "Link";
+export const RINK_REMOVE = "Remove link";
+export const RINK_NONE_FOUND = "No team found.";
+export const RINK_TRY_LATER = "Not ready yet. Try again in a moment.";
+export const RINK_LINKED = "Rink schedule linked.";
+export const RINK_REMOVED = "Rink link removed.";
+export const rinkLookLabel = (team: string, rink: string) =>
+  `Look up ${team} at ${rink}`;
+export const rinkRemoveTitle = (name: string) => `Remove the link to ${name}?`;
+export const RINK_REMOVE_EFFECT =
+  "Times, rinks and locker rooms stop arriving. Games already here stay.";
 export const NO_GOALIE = "No goalie";
 export const MY_STATS = "My stats";
 export const PLAYER_STATS = "Player stats";

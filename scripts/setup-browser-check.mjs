@@ -221,6 +221,30 @@ try {
         },
       }),
     );
+    await page.route(`${origin}/api/team/rink**`, (route) =>
+      route.fulfill({
+        json: {
+          teamId: "t2",
+          companies: ["rinkco"],
+          names: { rinkco: "Fixture Ice Arena" },
+          links: [],
+          candidates: [
+            {
+              company: "rinkco",
+              at: 1,
+              candidates: [
+                { id: 501, name: "Blue Liners A", season: "Winter" },
+              ],
+            },
+          ],
+          matched: [],
+          unmatched: [],
+          ties: [],
+          csrf: "fixture-csrf",
+          guildId: "g1",
+        },
+      }),
+    );
     await page.route(`${origin}/api/setup**`, (route) => {
       if (route.request().method() !== "POST") {
         // A queued member sync finishes by the second look.
@@ -330,6 +354,13 @@ try {
         .getByRole("dialog")
         .getByRole("combobox", { name: "League" })
         .waitFor();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", {
+          name: "Look up Blue Liners at Fixture Ice Arena",
+        })
+        .waitFor();
+      await page.getByRole("dialog").getByText("Blue Liners A").waitFor();
       await shot("3-teams-league");
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "hidden" });

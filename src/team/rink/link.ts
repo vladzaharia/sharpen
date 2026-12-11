@@ -6,19 +6,19 @@ import {
 } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
-import { PACKS, type PackId, rinkSource } from "../../stick-puck/packs";
+import { PACKS, type PackId } from "../../stick-puck/packs";
 import { spSettings } from "../../stick-puck/settings";
-import {
-  type GamesLookup,
-  type Pack,
-  type RinkEvent,
-  SESSION_KINDS,
-  type TeamCandidate,
+import type {
+  GamesLookup,
+  Pack,
+  RinkEvent,
+  TeamCandidate,
 } from "../../stick-puck/types";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { teamBroken, teamOn } from "../discord";
 import { answerAt, settleDueReviews } from "../league/sync";
 import { applyRinkGames } from "./apply";
+import { packCompanies } from "./company-names";
 import { applyRinkEvents } from "./events";
 
 /**
@@ -70,15 +70,7 @@ type LinkRow = {
 };
 
 /** The DaySmart companies a pack lists: where a team's rink schedule can be found. */
-export const rinkCompanies = (pack: Pack): string[] => {
-  const found = new Set<string>();
-  for (const rink of pack.rinks)
-    for (const kind of SESSION_KINDS) {
-      const source = rinkSource(rink, kind);
-      if (source?.adapter === "daysmart") found.add(source.company);
-    }
-  return [...found];
-};
+export const rinkCompanies = (pack: Pack): string[] => packCompanies(pack);
 
 /** The pack of the server's ice-times area: where its teams look for a rink schedule. */
 const areaPack = (core: Pick<Core, "storage">): Pack | undefined => {
