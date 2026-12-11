@@ -1,6 +1,6 @@
 import { MODULES, type Module, type PostKind } from "../src/core/module";
 
-/** True in the second run of the whole suite (`vitest run --mode broken`), where the stub is registered for every test. */
+/** True in the fault-isolation run (`vitest run --mode broken`). */
 export const brokenMode =
   (import.meta as { env?: { MODE?: string } }).env?.MODE === "broken";
 /** Log events the stub causes by being broken; broken mode expects them without declaration. */
