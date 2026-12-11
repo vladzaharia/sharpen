@@ -8,11 +8,12 @@ import {
 import { PAGE_HOSTS } from "../src/hosts";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow } from "./hosts";
+import { queryClient } from "./query-client";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated, Home, operatorGated } from "./sharpening-gate";
 import { Crashed } from "./ui";
-import { NotFound, readTeamOverview, Workspace } from "./workspace";
+import { NotFound, teamOverviewQuery, Workspace } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
 const root = createRootRoute({
@@ -112,7 +113,9 @@ const league = createRoute({
   beforeLoad: async ({ search }) => {
     const guild = search.guild;
     if (!guild) return;
-    const overview = await readTeamOverview(guild).catch(() => null);
+    const overview = await queryClient
+      .ensureQueryData(teamOverviewQuery(guild))
+      .catch(() => null);
     if (overview?.league === false)
       throw redirect({ to: "/teams", search, replace: true });
   },

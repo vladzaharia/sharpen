@@ -1598,6 +1598,42 @@ describe("league alerts", () => {
     });
   });
 
+  it("raises one stopped alert for a source two teams read, and its links name neither team", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      ctx.link();
+      const other = new Profiles(ctx.sql).saveTeam({ name: "Night Owls" });
+      ctx.sql.exec(
+        "INSERT OR REPLACE INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, 'khl', 'm', ?)",
+        other,
+        s(NOW),
+      );
+      ctx.sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', ?, ?, ?, 'm', ?)",
+        other,
+        LEAGUE,
+        SEASON,
+        `${OURS}-b`,
+        s(NOW),
+      );
+      ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };
+      await ctx.run(NOW);
+      await ctx.run(NOW + MINUTE);
+      expect(alerts(ctx).map((row) => row.subject)).toEqual([
+        "stopped:khl:refused",
+      ]);
+      const text = JSON.stringify(
+        leagueAlert.render(
+          ctx.core,
+          ctx.sql.exec<Post>("SELECT * FROM posts").one(),
+        ),
+      );
+      expect(text).not.toContain("/teams/");
+      expect(text).toContain("Open league");
+      expect(text).toContain("https://gameday.sharpen.here/");
+    });
+  });
+
   it("tells the same stops on the League page, and that updates are off", async () => {
     await inServer(async (ctx) => {
       const notices = (fetch: string | undefined, status: FeedStatus) => {
