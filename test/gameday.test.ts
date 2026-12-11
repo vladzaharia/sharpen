@@ -7,6 +7,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
 import type { Actor } from "../src/settings";
+import { applyDisciplineAction } from "../src/team/discipline";
 import {
   GAMEDAY_ACTIONS,
   gamedayGame,
@@ -17,6 +18,7 @@ import {
   pruneGamedayOps,
   REFUSAL_STATUS,
 } from "../src/team/gameday";
+import type { Who } from "../src/team/games";
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import {
@@ -512,6 +514,67 @@ describe("opId", () => {
 });
 
 describe("the game", () => {
+  it("shows a Captain a suspended player's issue and the start minimum, and no one else", async () => {
+    await seed();
+    const g = await game(nowSeconds() + HOUR, "t1", {
+      local_date: "2030-02-01",
+    });
+    await inServer((sql) =>
+      sql.exec(
+        `INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at)
+         VALUES (?, 'me', 'in', 'card', 'me', 0, 0)`,
+        g,
+      ),
+    );
+    const asManager: Who = {
+      access: { manager: true },
+      actorId: "100000000000000300",
+      rank: () => null,
+    };
+    await inServer((sql) =>
+      applyDisciplineAction(
+        {
+          sql,
+          who: asManager,
+          personId: undefined,
+          now: nowSeconds(),
+          zone: "America/Los_Angeles",
+        },
+        { action: "susp-add", teamId: "t1", personId: "me", games: 2 },
+      ),
+    );
+    const read = await workshop().gamedayGame(captain, g, null);
+    const snapshot = (
+      read as {
+        game: {
+          startMinimum: number | null;
+          now: number;
+          people: { id: string; issues: { kind: string; hard: boolean }[] }[];
+        };
+      }
+    ).game;
+    expect(snapshot.people.find((p) => p.id === "me")?.issues).toMatchObject([
+      { kind: "suspended", hard: true },
+    ]);
+    expect("startMinimum" in snapshot).toBe(true);
+    expect(snapshot.now).toBeGreaterThan(0);
+    // A player is refused on the game, today and Home reads, and the body names no issue.
+    const bodies = [
+      await workshop().gamedayGame(player, g, null),
+      await workshop().gamedayToday(player),
+      await workshop().gamedayHome(player, "t1"),
+    ];
+    for (const body of bodies) {
+      expect(JSON.stringify(body)).not.toMatch(/issues|suspended/);
+    }
+    expect(bodies[0]).toMatchObject({ code: "not-captain", game: null });
+    // Another team's Captain is refused the game.
+    expect(await workshop().gamedayGame(rival, g, null)).toMatchObject({
+      code: "not-captain",
+      game: null,
+    });
+  });
+
   it("refuses an op for a cancelled or postponed game", async () => {
     await seed();
     const cancelled = await game(nowSeconds(), "t1", { status: "cancelled" });

@@ -6,6 +6,7 @@ import type { BookId } from "./team/rules/books/books";
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 /** The Game Day app: the label of every link to it. */
 export const GAME_DAY = "Game day";
+export const CHOOSE_GAME = "Choose a game.";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -31,6 +32,10 @@ export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · 
 export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
+/** A skater's figures as a screen reader says them: "1 goal", "11 assists", "20 points". */
+export const goalsOf = (count: number) => counted(count, "goal");
+export const assistsOf = (count: number) => counted(count, "assist");
+export const pointsOf = (count: number) => counted(count, "point");
 
 /** "Dec 12": a plain date as the server stores it (YYYY-MM-DD). */
 export const dateLabel = (date: string) =>
@@ -865,6 +870,40 @@ export function issueWords(
     return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
   return null;
 }
+/** The tag a lineup row carries for an issue (Game Day); issues that only inform carry none. */
+export function issueTag(issue: {
+  kind: string;
+  game?: number;
+  of?: number | null;
+}): { text: string; tone: "warning" | "neutral" } | null {
+  switch (issue.kind) {
+    case "suspended":
+      return {
+        text:
+          issue.of == null
+            ? "Suspended"
+            : `Suspended · ${issue.game ?? 1} of ${issue.of}`,
+        tone: "warning",
+      };
+    case "suspended-elsewhere":
+      return { text: "Suspended elsewhere", tone: "warning" };
+    case "likely":
+      return { text: "Likely suspension", tone: "warning" };
+    case "not-on-roster":
+      return { text: "Not on roster", tone: "warning" };
+    case "approved":
+      return { text: "Approved", tone: "neutral" };
+    default:
+      return null;
+  }
+}
+export const ISSUES_LABEL = "Issues";
+/** Roll call: marking a suspended player here, and the start count. */
+export const rollSuspendedTitle = (names: string[]) =>
+  `${names.join(", ")} ${names.length === 1 ? "is" : "are"} suspended`;
+export const MARK_HERE_ANYWAY = "Mark here";
+export const startShort = (short: number) => `need ${short} more`;
+export const SUSPENSIONS_TITLE = "Suspensions";
 export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */

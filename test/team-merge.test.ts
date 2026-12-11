@@ -14,6 +14,7 @@ import { setPhone } from "../src/team/phone";
 import { playersView } from "../src/team/players";
 import { savePositions } from "../src/team/positions";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { myStats } from "../src/team/stats";
 import { replyAsk } from "../src/team/sub-asks";
 import {
   admin,
@@ -954,6 +955,31 @@ describe("penalties", () => {
       expect(
         rows(sql, "SELECT person_id FROM penalties WHERE id = 'upload:g3:1'"),
       ).toEqual([{ person_id: "pa" }]);
+    }));
+});
+
+describe("a hand-made game's sheet line", () => {
+  it("follows the kept person through a merge and back through Unlink, and counts once", () =>
+    inServer((sql) => {
+      seed(sql);
+      game(sql, "g3");
+      sql.exec(
+        "UPDATE games SET status = 'final', goals_for = 1, goals_against = 0 WHERE id = 'g3'",
+      );
+      sql.exec(
+        "INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, goals, source, sheet_hash, fetched_at, person_id) VALUES ('team', 'blue', 'g3', 'name:ann', 'blue', 'Ann', 1, 'upload', 'h', 1, 'pa')",
+      );
+      expect(myStats(sql, "pa").goals).toBe(1);
+      act(sql, manager, merge());
+      expect(rows(sql, "SELECT person_id FROM game_player_stats")).toEqual([
+        { person_id: "px" },
+      ]);
+      expect(myStats(sql, "px")).toMatchObject({ games: 1, goals: 1 });
+      expect(myStats(sql, "pa").games).toBe(0);
+      act(sql, manager, unlink);
+      expect(rows(sql, "SELECT person_id FROM game_player_stats")).toEqual([
+        { person_id: "pa" },
+      ]);
     }));
 });
 

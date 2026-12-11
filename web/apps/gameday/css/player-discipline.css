@@ -1,0 +1,22 @@
+/* The Discipline part of the player sheet: its own section, below the facts. */
+@layer features {
+  .gd-player-discipline {
+    display: grid;
+    gap: var(--space-sm);
+    margin-block-start: var(--space-md);
+  }
+  .gd-player-discipline-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .gd-player-discipline-rows li {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .gd-player-discipline-rows span {
+    color: var(--muted);
+  }
+}

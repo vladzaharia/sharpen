@@ -17,6 +17,7 @@ import {
 } from "./ops";
 import { Jersey } from "./parts";
 import { Penalties } from "./penalties";
+import { GameSuspensions } from "./player-discipline";
 
 type Filter = "here" | "late" | "no_show" | "none";
 const FILTERS: [Filter, string][] = [
@@ -27,7 +28,7 @@ const FILTERS: [Filter, string][] = [
 ];
 
 export function After(props: ScreenProps) {
-  const { game, ops, live, send, change } = props;
+  const { game, guild, ops, live, send, change } = props;
   const [filter, setFilter] = useState<Filter | null>(null);
   const [sheet, setSheet] = useState<Person | null>(null);
   const [picker, setPicker] = useState(false);
@@ -301,6 +302,7 @@ export function After(props: ScreenProps) {
         </div>
       )}
       <Penalties game={game} ops={ops} send={send} />
+      <GameSuspensions guild={guild} game={game} />
     </GameFrame>
   );
 }
