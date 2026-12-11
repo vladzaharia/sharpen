@@ -1,16 +1,8 @@
-// Before this source is registered (L10b), all of this must be true (review of L10a):
-// 1. link.zone is applied (#93, jobs.ts drops it when a batch exists): only on the first fetch, while the zone is
-//    the untouched default, so a later X-WR-TIMEZONE never overrides an admin. That first fetch parses with the
-//    feed's zone (or re-parses) before applying, or the first batch is written in Los Angeles time and moves on
-//    the next sync. A later zone edit re-derives the stored wall clocks or forces a full re-apply.
-// 2. Applying reads run.zone (L03a: the team's source row, else the descriptor); that row's zone is set and edited by L10b.
-// 3. The link supplies the team's name (parse gets teamName; without it "at" summaries are never games and the
-//    batch names the team by its ref), and a game whose side is unknown is handled by every reader of games.home.
-// 4. `ical` joins the descriptor and registry so icalSource types as LeagueSource without the Omit wrapper.
-// 5. Fetch rules 5.4 (SSRF, redirects, content type) and the secret storage exist. None is in L10a.
+import { LEAGUE_SOURCE_NAMES } from "../../../../copy";
 import type { LeagueSource } from "../../source";
 import { DEFAULT_ZONE } from "../../sources";
 import { sha256Hex } from "../../util";
+import { checkLink, guardedFetch, isCalendar } from "./guard";
 import { calendarBatch } from "./parse";
 
 const HOUR = 60 * 60 * 1000;
@@ -19,20 +11,17 @@ export const CAL_SEASON = "cal";
 export const ICAL_MAX_BYTES = 512 * 1024;
 
 /**
- * The calendar-feed source: a schedule from a link a person supplies. It is not in `LEAGUE_SOURCES` or
- * `SOURCE_RUNTIMES`, so no server can select it; tests reach it by import. Its id and name join the registry
- * and `src/copy.ts` with the link storage and fetch rules (L10b).
+ * The calendar-feed source: a schedule from a link a person supplies. The link is stored sealed
+ * (`link-secret.ts`) and fetched only through `guard`.
  */
-export const icalSource: Omit<LeagueSource, "id" | "name"> & {
-  id: "ical";
-  name: string;
-} = {
+export const icalSource: LeagueSource = {
   id: "ical",
-  name: "Calendar",
+  name: LEAGUE_SOURCE_NAMES.ical,
+  guard: { check: checkLink, fetch: guardedFetch, content: isCalendar },
   link: "calendar-url",
   hosts: { perLink: true },
   zone: DEFAULT_ZONE,
-  scopes: { schedule: ["schedule"] },
+  scopes: { schedule: ["schedule"], full: ["schedule"] },
   politeness: {
     minGapMs: 10_000,
     perServerDay: 24,
@@ -65,6 +54,8 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
     // One scope: the schedule. Nothing at scope off.
     if (ctx.scope === "off") return [];
     switch (need.kind) {
+      // A calendar's one season is its schedule: confirming the link reads it at once.
+      case "season":
       case "schedule":
       case "sync":
         return [
@@ -74,7 +65,6 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
             cls: 4,
           },
         ];
-      case "season":
       case "post":
       case "roster":
       case "logo":
@@ -106,9 +96,10 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
     };
   },
   parse({ payload }, response, { link }) {
-    // The link carries no team name yet (L10b); the clock is the fetch time, not read here.
+    // The clock is the fetch time, not read here.
     const { batch, zone } = calendarBatch(response.body, {
       zone: link.zone,
+      ...(link.teamName ? { teamName: link.teamName } : {}),
       leagueTeamRef: payload.leagueTeamRef,
       seasonRef: CAL_SEASON,
       now: response.fetchedAt,

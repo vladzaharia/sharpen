@@ -1,0 +1,508 @@
+import { env, runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Profiles } from "../src/profiles";
+import type { LeagueFeed } from "../src/team/league/feed";
+import { linkAad, openLink, sealLink } from "../src/team/league/link-secret";
+import {
+  checkAddresses,
+  checkLink,
+  GuardError,
+  guardedFetch,
+  isCalendar,
+  readCapped,
+  refusedAddress,
+} from "../src/team/league/sources/ical/guard";
+import { sha256Hex } from "../src/team/league/util";
+import { teamModule } from "../src/team/module";
+import { admin, guildId, workshop } from "./helpers";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const KEY = "test-only-league-link-key-32-characters-long";
+const LINK = "https://calendar.example.test/team-private-token.ics";
+let sequence = 0;
+const requestId = () =>
+  `00000000-0000-4000-8000-${String(++sequence + 9000).padStart(12, "0")}`;
+const addTeam = (name: string) =>
+  runInDurableObject(workshop(), (_, state) =>
+    new Profiles(state.storage.sql).saveTeam({ name }),
+  );
+const setLink = (actor: typeof admin, body: Record<string, unknown>) =>
+  workshop().teamLeagueLinkSet(actor, { requestId: requestId(), ...body });
+const stubOf = workshop();
+const dump = (sql: SqlStorage) =>
+  JSON.stringify([
+    sql.exec("SELECT * FROM team_league_sources").toArray(),
+    sql.exec("SELECT * FROM team_league_links").toArray(),
+    sql.exec("SELECT * FROM league_jobs").toArray(),
+  ]);
+
+/** A fetcher that answers lookups from `dns` and pages from `pages`; each call is recorded. */
+function world(
+  dns: Record<string, string[]>,
+  pages: Record<string, () => Response>,
+) {
+  const calls: string[] = [];
+  const fetcher = async (input: string) => {
+    calls.push(input);
+    const url = new URL(input);
+    if (url.hostname === "cloudflare-dns.com") {
+      const name = url.searchParams.get("name") ?? "";
+      const wanted = url.searchParams.get("type") === "A" ? 1 : 28;
+      const answers = (dns[name] ?? []).filter(
+        (a) => a.includes(":") === (wanted === 28),
+      );
+      return Response.json({
+        Status: dns[name] ? 0 : 3,
+        Answer: answers.map((data) => ({ type: wanted, data })),
+      });
+    }
+    const page = pages[input];
+    if (!page) throw new Error(`unexpected request ${input}`);
+    return page();
+  };
+  return { calls, fetcher };
+}
+const redirect = (to: string) =>
+  new Response(null, { status: 302, headers: { Location: to } });
+const ics = () =>
+  new Response("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", {
+    headers: { "Content-Type": "text/calendar" },
+  });
+const codeOf = async (promise: Promise<unknown>) => {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof GuardError) return error.code;
+    throw error;
+  }
+  return "allowed";
+};
+
+describe("calendar link: syntax and host", () => {
+  it.each([
+    ["http://calendar.example.test/a.ics", "scheme"],
+    ["ftp://calendar.example.test/a.ics", "scheme"],
+    ["https://user:pw@calendar.example.test/a.ics", "credentials"],
+    ["https://calendar.example.test:8443/a.ics", "port"],
+    ["https://127.0.0.1/a.ics", "host"],
+    ["https://2130706433/a.ics", "host"],
+    ["https://0x7f000001/a.ics", "host"],
+    ["https://[::1]/a.ics", "host"],
+    ["https://localhost/a.ics", "host"],
+    ["https://printer.local/a.ics", "host"],
+    ["https://metadata.internal/a.ics", "host"],
+    ["https://singlelabel/a.ics", "host"],
+    ["https://sharpen.here/a.ics", "own"],
+    ["https://www.sharpen.here/a.ics", "own"],
+    ["https://krakenhockeyleague.com/a.ics", "own"],
+    ["https://sharpen.localhost/a.ics", "host"],
+    ["not a link", "link"],
+    ["", "link"],
+  ])("refuses %s", (input, code) => {
+    expect(checkLink(input)).toEqual({ ok: false, code });
+  });
+
+  it("stores webcal as https, without a fragment", () => {
+    expect(checkLink("webcal://calendar.example.test/a.ics#top")).toEqual({
+      ok: true,
+      url: "https://calendar.example.test/a.ics",
+      host: "calendar.example.test",
+    });
+  });
+});
+
+describe("calendar link: addresses", () => {
+  it.each([
+    "10.0.0.1",
+    "127.0.0.1",
+    "169.254.169.254",
+    "172.16.0.1",
+    "192.168.1.1",
+    "100.64.0.1",
+    "0.0.0.0",
+    "224.0.0.1",
+    "255.255.255.255",
+    "::1",
+    "::",
+    "fe80::1",
+    "fc00::1",
+    "fd00:ec2::254",
+    "ff02::1",
+    "::ffff:127.0.0.1",
+    "::ffff:7f00:1",
+    "::ffff:169.254.169.254",
+    "64:ff9b::a00:1",
+    "2002:7f00:1::",
+    "2001:db8::1",
+    "not an address",
+  ])("refuses %s", (address) => {
+    expect(refusedAddress(address)).toBe(true);
+  });
+
+  it("allows public addresses, and refuses a list holding one private one", () => {
+    expect(checkAddresses(["93.184.216.34", "2606:2800:220:1::1"])).toBe(true);
+    expect(checkAddresses(["93.184.216.34", "10.0.0.1"])).toBe(false);
+    expect(checkAddresses([])).toBe(false);
+  });
+});
+
+describe("calendar link: guarded fetch", () => {
+  const url = "https://calendar.example.test/a.ics";
+
+  it("fetches a public host", async () => {
+    const w = world(
+      { "calendar.example.test": ["93.184.216.34"] },
+      { [url]: ics },
+    );
+    expect(await codeOf(guardedFetch(url, {}, { fetcher: w.fetcher }))).toBe(
+      "allowed",
+    );
+  });
+
+  it("refuses a host that resolves to a private address, without requesting it", async () => {
+    const w = world({ "calendar.example.test": ["10.0.0.5"] }, {});
+    expect(await codeOf(guardedFetch(url, {}, { fetcher: w.fetcher }))).toBe(
+      "address",
+    );
+    expect(w.calls.every((c) => c.includes("cloudflare-dns.com"))).toBe(true);
+  });
+
+  it("refuses a host with one private address among public ones, and a mapped one", async () => {
+    for (const bad of ["10.0.0.5", "::ffff:10.0.0.5"]) {
+      const w = world(
+        { "calendar.example.test": ["93.184.216.34", bad] },
+        { [url]: ics },
+      );
+      expect(await codeOf(guardedFetch(url, {}, { fetcher: w.fetcher }))).toBe(
+        "address",
+      );
+    }
+  });
+
+  it("refuses a host that does not resolve", async () => {
+    const w = world({}, {});
+    expect(await codeOf(guardedFetch(url, {}, { fetcher: w.fetcher }))).toBe(
+      "dns",
+    );
+  });
+
+  it("re-resolves at each hop: a host that turns private between hops is refused", async () => {
+    let lookups = 0;
+    const calls: string[] = [];
+    const fetcher = async (input: string) => {
+      calls.push(input);
+      const u = new URL(input);
+      if (u.hostname === "cloudflare-dns.com") {
+        if (u.searchParams.get("type") === "AAAA")
+          return Response.json({ Status: 0 });
+        lookups++;
+        return Response.json({
+          Status: 0,
+          Answer: [
+            { type: 1, data: lookups === 1 ? "93.184.216.34" : "127.0.0.1" },
+          ],
+        });
+      }
+      return input === url
+        ? redirect("https://calendar.example.test/b.ics")
+        : ics();
+    };
+    expect(await codeOf(guardedFetch(url, {}, { fetcher }))).toBe("address");
+    expect(calls.filter((c) => !c.includes("cloudflare-dns.com"))).toEqual([
+      url,
+    ]);
+  });
+
+  it.each([
+    ["a redirect to http", "http://calendar.example.test/b.ics", "scheme"],
+    ["a redirect to a private address", "https://192.168.0.1/b.ics", "host"],
+    [
+      "a redirect to another host",
+      "https://other.example.test/b.ics",
+      "redirect",
+    ],
+    [
+      "a redirect to a name that resolves private",
+      "https://calendar.example.test:444/b.ics",
+      "port",
+    ],
+  ])("refuses %s", async (_name, to, code) => {
+    const w = world(
+      { "calendar.example.test": ["93.184.216.34"] },
+      { [url]: () => redirect(to) },
+    );
+    expect(await codeOf(guardedFetch(url, {}, { fetcher: w.fetcher }))).toBe(
+      code,
+    );
+    expect(w.calls.filter((c) => c === to)).toEqual([]);
+  });
+
+  it("follows a short same-host redirect and stops at the hop limit", async () => {
+    const hop = (n: number) => `https://calendar.example.test/h${n}.ics`;
+    const ok = world(
+      { "calendar.example.test": ["93.184.216.34"] },
+      { [url]: () => redirect(hop(1)), [hop(1)]: ics },
+    );
+    expect(await codeOf(guardedFetch(url, {}, { fetcher: ok.fetcher }))).toBe(
+      "allowed",
+    );
+    const loop = world(
+      { "calendar.example.test": ["93.184.216.34"] },
+      { [url]: () => redirect(url) },
+    );
+    expect(await codeOf(guardedFetch(url, {}, { fetcher: loop.fetcher }))).toBe(
+      "hops",
+    );
+  });
+
+  it("applies the host's robots rules to a redirect's path", async () => {
+    const w = world(
+      { "calendar.example.test": ["93.184.216.34"] },
+      { [url]: () => redirect("https://calendar.example.test/private/b.ics") },
+    );
+    expect(
+      await codeOf(
+        guardedFetch(
+          url,
+          {},
+          { fetcher: w.fetcher, allowPath: (p) => !p.startsWith("/private") },
+        ),
+      ),
+    ).toBe("robots");
+  });
+});
+
+describe("calendar link: body", () => {
+  it("stops reading a streamed body at the cap", async () => {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(100 * 1024));
+        if (pulled > 1000) controller.close();
+      },
+    });
+    expect(await readCapped(new Response(stream), 512 * 1024)).toBeNull();
+    expect(pulled).toBeLessThan(10);
+  });
+
+  it("reads a body under the cap", async () => {
+    const bytes = await readCapped(new Response("abc"), 10);
+    expect(new TextDecoder().decode(bytes ?? new Uint8Array())).toBe("abc");
+  });
+
+  it("accepts a calendar by type or by its first line, and nothing else", () => {
+    const body = new TextEncoder().encode("BEGIN:VCALENDAR\r\nEND:VCALENDAR");
+    const html = new TextEncoder().encode("<html>BEGIN:VCALENDAR");
+    expect(isCalendar("text/calendar; charset=utf-8", body)).toBe(true);
+    expect(isCalendar("text/plain", body)).toBe(true);
+    expect(isCalendar("text/html", body)).toBe(false);
+    expect(isCalendar("text/calendar", html)).toBe(false);
+    expect(isCalendar(null, body)).toBe(false);
+  });
+});
+
+describe("calendar link: secret", () => {
+  it("round trips, and does not open elsewhere or with another key", async () => {
+    const sealed = await sealLink(KEY, LINK, linkAad("t1", "ical"));
+    expect(sealed).not.toBeNull();
+    if (!sealed) return;
+    expect(new TextDecoder().decode(sealed.secret)).not.toContain("example");
+    expect(await openLink(KEY, sealed, linkAad("t1", "ical"))).toBe(LINK);
+    expect(await openLink(KEY, sealed, linkAad("t2", "ical"))).toBeNull();
+    expect(await openLink(`${KEY}x`, sealed, linkAad("t1", "ical"))).toBeNull();
+  });
+
+  it("seals nothing without a usable key", async () => {
+    expect(await sealLink(undefined, LINK, "a")).toBeNull();
+    expect(await sealLink("short", LINK, "a")).toBeNull();
+  });
+});
+
+describe("calendar link: authority and storage", () => {
+  it("sets a link for an administrator; reads return the host only; the link is stored sealed", async () => {
+    const id = await addTeam("Pelicans");
+    expect(await setLink(admin, { teamId: id, url: LINK })).toEqual({
+      result: { host: "calendar.example.test" },
+    });
+    const links = await workshop().teamLeagueLinks(admin);
+    expect(links?.links).toEqual([
+      { teamId: id, host: "calendar.example.test" },
+    ]);
+    expect(JSON.stringify(links)).not.toContain("private-token");
+    const stored = await runInDurableObject(workshop(), (_, state) => ({
+      all: dump(state.storage.sql),
+      source: state.storage.sql
+        .exec(
+          "SELECT source, secret, link_json FROM team_league_sources WHERE team_id = ?",
+          id,
+        )
+        .one(),
+    }));
+    expect(stored.all).not.toContain("private-token");
+    expect(stored.source.source).toBe("ical");
+    expect(stored.source.secret).not.toBeNull();
+    expect(Object.keys(JSON.parse(String(stored.source.link_json)))).toEqual([
+      "leagueRef",
+      "urlHash",
+      "host",
+    ]);
+  });
+
+  it("is idempotent for one request, and replacing or clearing clears the secret", async () => {
+    const id = await addTeam("Herons");
+    const same = { requestId: requestId(), teamId: id, url: LINK };
+    const first = await workshop().teamLeagueLinkSet(admin, same);
+    expect(await workshop().teamLeagueLinkSet(admin, same)).toEqual(first);
+    const secretOf = () =>
+      runInDurableObject(
+        workshop(),
+        (_, state) =>
+          state.storage.sql
+            .exec<{ secret: ArrayBuffer | null }>(
+              "SELECT secret FROM team_league_sources WHERE team_id = ?",
+              id,
+            )
+            .one().secret,
+      );
+    const before = await secretOf();
+    await setLink(admin, {
+      teamId: id,
+      url: "https://other.example.test/next.ics",
+    });
+    const after = await secretOf();
+    expect(after).not.toBeNull();
+    expect(new Uint8Array(after as ArrayBuffer)).not.toEqual(
+      new Uint8Array(before as ArrayBuffer),
+    );
+    expect(await setLink(admin, { teamId: id, clear: true })).toEqual({
+      result: { host: null },
+    });
+    expect(await secretOf()).toBeNull();
+    const row = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql
+        .exec(
+          "SELECT (SELECT COUNT(*) FROM team_league_links WHERE team_id = ?) AS links, link_json FROM team_league_sources WHERE team_id = ?",
+          id,
+          id,
+        )
+        .one(),
+    );
+    expect(row).toEqual({ links: 0, link_json: null });
+  });
+
+  it("refuses a link that fails the guard, without echoing it", async () => {
+    const id = await addTeam("Otters");
+    const bad = "https://127.0.0.1/secret-path.ics";
+    const answer = await setLink(admin, { teamId: id, url: bad });
+    expect(answer).toEqual({ error: "That link cannot be used." });
+    expect(JSON.stringify(answer)).not.toContain("secret-path");
+  });
+
+  it("refuses a manager who is not an administrator", async () => {
+    const id = await addTeam("Seals");
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("settings", {
+        managerRoleIds: ["900000000000000001"],
+      }),
+    );
+    const manager = {
+      id: "100000000000000555",
+      name: "Manager",
+      roles: ["900000000000000001"],
+      permissions: "0",
+    };
+    expect(await setLink(manager, { teamId: id, url: LINK })).toEqual({
+      error: "Only a server administrator can change this.",
+    });
+    expect(await workshop().teamLeagueLinks(manager)).toBeNull();
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.delete("settings"),
+    );
+  });
+
+  it("refuses a server a platform operator has not allowed, and another server cannot read the link", async () => {
+    const other = env.WORKSHOPS.getByName(
+      "100000000000000003",
+    ) as unknown as typeof stubOf;
+    await runInDurableObject(other, (_, state) =>
+      state.storage.kv.put("guild", "100000000000000003"),
+    );
+    const refused = await other.teamLeagueLinkSet(admin, {
+      requestId: requestId(),
+      teamId: "t",
+      url: LINK,
+    });
+    expect(refused).toEqual({
+      error: "Calendar links are not available here.",
+    });
+    expect((await other.teamLeagueLinks(admin))?.allowed).toBe(false);
+    expect((await other.teamLeagueLinks(admin))?.links).toEqual([]);
+    expect(guildId).not.toBe("100000000000000003");
+  });
+
+  it("holds at most ten calendar links on a server", async () => {
+    let refused: unknown = null;
+    for (let i = 0; i < 12; i++) {
+      const id = await addTeam(`Cap ${i}`);
+      const answer = await setLink(admin, {
+        teamId: id,
+        url: `https://cap${i}.example.test/a.ics`,
+      });
+      if ("error" in answer) refused = answer;
+    }
+    expect(refused).toEqual({
+      error: "This server has the most calendar links it can.",
+    });
+  });
+});
+
+describe("calendar link: queries", () => {
+  it("builds no LIKE or GLOB pattern from a bound value in the calendar code", async () => {
+    const files = {
+      ...import.meta.glob("../src/team/league/link-secret.ts", {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      }),
+      ...import.meta.glob("../src/team/league/sources/ical/*.ts", {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      }),
+    } as Record<string, string>;
+    for (const [file, text] of Object.entries(files))
+      expect(text, file).not.toMatch(/\b(LIKE|GLOB)\s+\?/i);
+  });
+});
+
+describe("calendar link: the feed's queue", () => {
+  it("keeps the link sealed in a queued request, and sends it to the host it names", async () => {
+    const stub = env.LEAGUE_FEEDS.getByName(
+      "ical",
+    ) as DurableObjectStub<LeagueFeed>;
+    const guild = "100000000000000042";
+    const key = `ical:${guild}:${sha256Hex(new TextEncoder().encode(LINK))}`;
+    await stub.request(guild, "job-1", {
+      key,
+      url: LINK,
+      page: "schedule",
+      accept: "text",
+      ttlMs: 1000,
+      maxBytes: 1000,
+      cls: 5,
+    });
+    const rows = await runInDurableObject(stub, (_, state) =>
+      JSON.stringify(state.storage.sql.exec("SELECT * FROM queue").toArray()),
+    );
+    expect(rows).not.toContain("private-token");
+    expect(rows).toContain("calendar.example.test");
+    expect(rows).toContain(key);
+  });
+});

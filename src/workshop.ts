@@ -375,6 +375,12 @@ import {
   syncNowStatus,
   uploadFile,
 } from "./team/league/jobs";
+import {
+  linkAad,
+  linkKeyReady,
+  linkServers,
+  sealLink,
+} from "./team/league/link-secret";
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import {
   dashboardLink,
@@ -384,10 +390,13 @@ import {
 } from "./team/league/offer";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
+import { leagueSource } from "./team/league/source";
 import { leagueSourceView } from "./team/league/source-view";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
+import { SOURCE_RUNTIMES } from "./team/league/sources/runtimes";
 import { setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
+import { sha256Hex } from "./team/league/util";
 import {
   applyMergeAction,
   isMergeAction,
@@ -710,6 +719,9 @@ const DASHBOARD_DISCIPLINE = new Set([
   "susp-restore",
   "susp-game-mark",
 ]);
+
+/** Calendar links one server may hold (design 5.2). */
+const CALENDAR_LINK_CAP = 10;
 
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
@@ -1562,6 +1574,9 @@ export class Workshop extends DurableObject<Env> {
             throw new InputError(
               "Only a server administrator can change this.",
             );
+          // A link source is chosen by giving its link (`teamLeagueLinkSet`), never on its own.
+          if (wanted && leagueSource(wanted.id)?.guard)
+            throw new InputError(LEAGUE_CHOOSE);
           if (!access.manager)
             throw new InputError("Only a manager can change this.");
           const teamId = String(payload.teamId ?? "");
@@ -1598,6 +1613,170 @@ export class Workshop extends DurableObject<Env> {
       if (error instanceof InputError) return { error: error.message };
       throw error;
     }
+  }
+  /**
+   * Sets, replaces or clears a team's link to a source that reads a link a person supplies (design 5.2): `{ requestId,
+   * teamId, url }` sets or replaces it, `{ requestId, teamId, clear: true }` clears it. Server administrators only
+   * (Administrator or Manage Server), and only on a server a platform operator has allowed. The link is stored sealed;
+   * nothing returns it. Answers `{ result: { host } }` (the host only; `host` is null once cleared) or `{ error }`.
+   */
+  async teamLeagueLinkSet(
+    actor: Actor,
+    payload: Record<string, unknown>,
+  ): Promise<{ error: string } | { result: { host: string | null } }> {
+    try {
+      this.pauseRefusal();
+      const off = this.teamOff();
+      if (off) throw new InputError(off);
+      if (
+        typeof payload.requestId !== "string" ||
+        !/^[a-f\d-]{36}$/i.test(payload.requestId)
+      )
+        throw new InputError(REQUEST_OUT_OF_DATE);
+      const source = Object.values(SOURCE_RUNTIMES).find((s) => s.guard);
+      const guard = source?.guard;
+      if (!source || !guard) throw new InputError(LEAGUE_CHOOSE);
+      const teamId = String(payload.teamId ?? "");
+      const clear = payload.clear === true;
+      // Refused before any work: not an administrator, or a server that is not allowed.
+      const permitted = () => {
+        const access = computeAccess(
+          actor,
+          this.settings(),
+          this.sharpeningOn(),
+        );
+        if (!access.administrator)
+          throw new InputError("Only a server administrator can change this.");
+        const guildId = this.serverIdOrNull();
+        if (!guildId || !linkServers(this.env).includes(guildId))
+          throw new InputError("Calendar links are not available here.");
+      };
+      permitted();
+      let checked: { url: string; host: string } | null = null;
+      let sealed: Awaited<ReturnType<typeof sealLink>> = null;
+      if (!clear) {
+        const link = guard.check(payload.url);
+        if (!link.ok) throw new InputError("That link cannot be used.");
+        if (!linkKeyReady(this.env.LEAGUE_LINK_KEY))
+          throw new InputError("Calendar links are not available here.");
+        sealed = await sealLink(
+          this.env.LEAGUE_LINK_KEY,
+          link.url,
+          linkAad(teamId, source.id),
+        );
+        if (!sealed)
+          throw new InputError("Calendar links are not available here.");
+        checked = link;
+      }
+      const result = runMutation(
+        this.ctx.storage,
+        "mutations",
+        `team-league-link:${actor.id}:${payload.requestId}`,
+        () => {
+          // Judged again inside the write: the settings may have changed while the link was sealed.
+          permitted();
+          const sql = this.ctx.storage.sql;
+          const now = Math.floor(Date.now() / 1000);
+          const core = this.leagueCore();
+          if (
+            !sql.exec("SELECT 1 FROM teams WHERE id = ?", teamId).toArray()
+              .length
+          )
+            throw new InputError("Team not found.");
+          if (clear || !checked || !sealed) {
+            setTeamSource(core, teamId, "none", actor.id, now);
+            sql.exec(
+              "DELETE FROM team_league_links WHERE team_id = ? AND provider = ?",
+              teamId,
+              source.id,
+            );
+            sql.exec(
+              "UPDATE team_league_sources SET link_json = NULL, secret = NULL, secret_iv = NULL WHERE team_id = ?",
+              teamId,
+            );
+            requestReplan(core, now);
+            return { host: null };
+          }
+          const held =
+            sql
+              .exec<{ n: number }>(
+                "SELECT COUNT(*) AS n FROM team_league_sources WHERE source = ? AND secret IS NOT NULL AND team_id <> ?",
+                source.id,
+                teamId,
+              )
+              .toArray()[0]?.n ?? 0;
+          if (held >= CALENDAR_LINK_CAP)
+            throw new InputError(
+              "This server has the most calendar links it can.",
+            );
+          const urlHash = sha256Hex(new TextEncoder().encode(checked.url));
+          const before = sql
+            .exec<{ link_json: string | null }>(
+              "SELECT link_json FROM team_league_sources WHERE team_id = ? AND source = ?",
+              teamId,
+              source.id,
+            )
+            .toArray()[0]?.link_json;
+          const previous = before
+            ? (JSON.parse(before) as { leagueRef?: string; urlHash?: string })
+            : null;
+          const same = previous?.urlHash === urlHash && previous.leagueRef;
+          const leagueRef =
+            same ||
+            `cal-${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
+          setTeamSource(core, teamId, source.id, actor.id, now);
+          sql.exec(
+            "UPDATE team_league_sources SET link_json = ?, secret = ?, secret_iv = ? WHERE team_id = ?",
+            JSON.stringify({ leagueRef, urlHash, host: checked.host }),
+            sealed.secret,
+            sealed.iv,
+            teamId,
+          );
+          if (!same) {
+            sql.exec(
+              "DELETE FROM team_league_links WHERE team_id = ? AND provider = ?",
+              teamId,
+              source.id,
+            );
+            sql.exec(
+              "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, ?, ?, 'cal', 'team', ?, ?)",
+              teamId,
+              source.id,
+              leagueRef,
+              actor.id,
+              now,
+            );
+          }
+          requestReplan(core, now);
+          return { host: checked.host };
+        },
+      );
+      await settleFeed(this.leagueCore());
+      await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
+  }
+  /** The host of each team's calendar link, and whether this server may use calendar links; administrators only. Never the link. */
+  async teamLeagueLinks(actor: Actor) {
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.administrator) return null;
+    const guildId = this.serverIdOrNull();
+    const allowed = !!guildId && linkServers(this.env).includes(guildId);
+    const links = allowed
+      ? this.ctx.storage.sql
+          .exec<{ team_id: string; link_json: string }>(
+            "SELECT team_id, link_json FROM team_league_sources WHERE link_json IS NOT NULL AND secret IS NOT NULL",
+          )
+          .toArray()
+          .map((row) => ({
+            teamId: row.team_id,
+            host: (JSON.parse(row.link_json) as { host: string }).host,
+          }))
+      : [];
+    return { allowed, links };
   }
   /** The league sources a manager may choose from and each team's choice (design section 4); managers only. */
   async teamLeagueSources(actor: Actor) {

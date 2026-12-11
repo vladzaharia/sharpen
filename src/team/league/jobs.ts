@@ -27,6 +27,7 @@ import {
   seasonOpen,
 } from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
+import { linkAad, openLink } from "./link-secret";
 import { offers, teamOffers } from "./offer";
 import { autoPlanned, stagedMissing } from "./plan";
 import type {
@@ -262,23 +263,45 @@ const sourceJob = (row: JobRow): SourceJob => ({
 
 /** The one request a job sends, asked of the job's source. */
 async function requestFor(
+  core: Core,
   row: JobRow,
   scope: Scope,
   guildId: string,
 ): Promise<FeedRequest | null> {
-  const source = leagueSource(payloadOf(row).provider);
+  const provider = payloadOf(row).provider;
+  const source = leagueSource(provider);
   if (!source || row.kind === "upload") return null;
-  // No link stores a secret yet.
-  return source.request(sourceJob(row), {
-    scope,
-    guildId,
-    secret: async () => null,
-  });
+  // The team's link, opened here and nowhere else; absent or unopenable (key changed): no request.
+  const secret = async () => {
+    if (!row.team_id) return null;
+    const stored = core.storage.sql
+      .exec<{ secret: ArrayBuffer | null; secret_iv: ArrayBuffer | null }>(
+        "SELECT secret, secret_iv FROM team_league_sources WHERE team_id = ? AND source = ?",
+        row.team_id,
+        provider,
+      )
+      .toArray()[0];
+    if (!stored?.secret || !stored.secret_iv) return null;
+    return openLink(
+      core.env?.LEAGUE_LINK_KEY,
+      { secret: stored.secret, iv: stored.secret_iv },
+      linkAad(row.team_id, provider),
+    );
+  };
+  return source.request(sourceJob(row), { scope, guildId, secret });
+}
+
+function teamName(core: Core, teamId: string | null): string | undefined {
+  if (!teamId) return undefined;
+  return core.storage.sql
+    .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", teamId)
+    .toArray()[0]?.name;
 }
 
 /** What a source's parse reads besides the response: the job's link and its source's staged pages. */
 function parseCtx(core: Core, row: JobRow): ParseCtx {
   const payload = payloadOf(row);
+  const source = leagueSource(payload.provider);
   return {
     link: {
       teamId: row.team_id ?? "",
@@ -287,6 +310,7 @@ function parseCtx(core: Core, row: JobRow): ParseCtx {
       seasonRef: payload.seasonRef,
       leagueTeamRef: payload.leagueTeamRef,
       zone: teamZone(core.storage.sql, row.team_id, payload.provider),
+      ...(source?.guard ? { teamName: teamName(core, row.team_id) } : {}),
     },
     stage: {
       get<T>(gameRef: string) {
@@ -349,7 +373,25 @@ function parsed(
   row: JobRow,
   response: FeedResponse,
 ) {
-  return source.parse(sourceJob(row), response, parseCtx(core, row));
+  const ctx = parseCtx(core, row);
+  const result = source.parse(sourceJob(row), response, ctx);
+  // A link a person supplies names its own zone: it is adopted once, on the first read, and read again in that zone
+  // before anything is written. A later zone is never taken over a person's choice (design L10b zone rule).
+  const zone = result.link?.zone;
+  const key = `league-zone-first:${row.team_id}`;
+  if (!source.guard || !row.team_id || core.storage.kv.get(key)) return result;
+  core.storage.kv.put(key, 1);
+  if (!zone || zone === ctx.link.zone) return result;
+  core.storage.sql.exec(
+    "UPDATE team_league_sources SET zone = ? WHERE team_id = ? AND source = ?",
+    zone,
+    row.team_id,
+    ctx.link.provider,
+  );
+  return source.parse(sourceJob(row), response, {
+    ...ctx,
+    link: { ...ctx.link, zone },
+  });
 }
 
 /**
@@ -829,7 +871,7 @@ async function dispatch(
   now: number,
 ) {
   const sql = core.storage.sql;
-  const request = await requestFor(row, scope, league.guildId);
+  const request = await requestFor(core, row, scope, league.guildId);
   if (streakOf(core, row) >= FAILED_AFTER) {
     // The page already failed five times in a row: a new job for it is not sent until Sync Now.
     core.storage.transactionSync(() => {

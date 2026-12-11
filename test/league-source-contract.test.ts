@@ -26,6 +26,7 @@ import type {
   QueuedRequest,
 } from "../src/team/league/feed";
 import { leagueJobResponse, runLeagueJobs } from "../src/team/league/jobs";
+import { linkAad, sealLink } from "../src/team/league/link-secret";
 import type {
   Capability,
   FeedRequest,
@@ -52,6 +53,7 @@ import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import bot from "../web/bot.html?raw";
 import { divisionFake } from "./division-fake";
+import calendarFixture from "./fixtures/ical/utc.ics?raw";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
 import ticker from "./fixtures/khl/ticker_api.sample.json?raw";
 import { namespace, nextId } from "./helpers";
@@ -110,7 +112,19 @@ const FIXTURES: Record<SourceId, Fixture> = {
     schedule: { body: schedule, games: 4 },
     results: { body: ticker, games: 5 },
   },
+  ical: {
+    links: [],
+    notLinks: [],
+    link: { leagueRef: "cal-fixture", seasonRef: "cal", leagueTeamRef: "team" },
+    schedule: { body: calendarFixture, games: 2 },
+  },
 };
+
+/** A link a person supplies is read from the team's sealed secret; a fixed-host source has none. */
+const secretOf =
+  (id: string, n = 0) =>
+  async () =>
+    id === "ical" ? `https://calendar.example.test/team-${n}.ics` : null;
 
 const NOW = Date.UTC(2030, 0, 1, 20);
 const s = (ms: number) => Math.floor(ms / 1000);
@@ -164,7 +178,7 @@ async function answerOf(id: string, job: SourceJob, body: string) {
   const request = await runtime(id).request(job, {
     scope: "full",
     guildId: "100000000000000001",
-    secret: async () => null,
+    secret: secretOf(id),
   });
   return response(request?.key ?? "", 200, body);
 }
@@ -228,7 +242,7 @@ async function divisionReadContract(source: LeagueSource, link: SourceLink) {
   const request = await source.request(job, {
     scope: "full",
     guildId: "g",
-    secret: async () => null,
+    secret: secretOf(source.id),
   });
   expect(request?.page).toBe("division");
   expect(request?.ttlMs).toBeGreaterThanOrEqual(7 * 24 * 3600 * 1000);
@@ -447,7 +461,7 @@ describe.each(sources)("league source contract: %s", (id) => {
       const request = await source.request(job, {
         scope: "full",
         guildId: "100000000000000001",
-        secret: async () => null,
+        secret: secretOf(id),
       });
       expect(request).not.toBeNull();
       const sent = request as FeedRequest;
@@ -598,9 +612,18 @@ async function inServer(
         : never;
     const core: Core = {
       storage: state.storage,
+      env: env as unknown as NonNullable<Core["env"]>,
       league: { guildId: "g", fetch, feed },
     };
     const link = fixture(id).link;
+    // A link a person supplies is stored sealed, bound to its team.
+    const sealed = (await secretOf(id)())
+      ? await sealLink(
+          env.LEAGUE_LINK_KEY,
+          (await secretOf(id)()) as string,
+          linkAad(team, id),
+        )
+      : null;
     await run({
       core,
       sql,
@@ -617,9 +640,11 @@ async function inServer(
           s(NOW),
         );
         sql.exec(
-          "INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, ?, 'm', 0) ON CONFLICT(team_id) DO UPDATE SET source = excluded.source",
+          "INSERT INTO team_league_sources (team_id, source, set_by, set_at, secret, secret_iv) VALUES (?, ?, 'm', 0, ?, ?) ON CONFLICT(team_id) DO UPDATE SET source = excluded.source, secret = excluded.secret, secret_iv = excluded.secret_iv",
           team,
           id,
+          sealed?.secret ?? null,
+          sealed?.iv ?? null,
         );
       },
       row: (jobId) =>
@@ -764,6 +789,13 @@ beforeEach(() => {
   site.robots = "User-agent: *\nAllow: /\n";
   outbound.mockImplementation(async (input) => {
     const url = String(input instanceof Request ? input.url : input);
+    // A link a person supplies is looked up over DNS-over-HTTPS first: a public address, never a page.
+    if (new URL(url).hostname === "cloudflare-dns.com")
+      return Response.json(
+        new URL(url).searchParams.get("type") === "A"
+          ? { Status: 0, Answer: [{ type: 1, data: "93.184.216.34" }] }
+          : { Status: 0 },
+      );
     site.calls.push({ url, at: Date.now() });
     return new URL(url).pathname === "/robots.txt"
       ? new Response(site.robots)
@@ -814,7 +846,7 @@ async function requestOf(
   const request = await source.request(job, {
     scope: "full",
     guildId: guild,
-    secret: async () => null,
+    secret: secretOf(id, n),
   });
   return { ...(request as FeedRequest), cls };
 }

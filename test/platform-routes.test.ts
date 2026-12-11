@@ -402,6 +402,12 @@ describe("an operator's pages and API", () => {
         sent: 0,
         budget: expect.any(Number),
       },
+      {
+        id: "ical",
+        name: expect.any(String),
+        sent: 0,
+        budget: expect.any(Number),
+      },
     ]);
     expect(detail.live).toMatchObject({ suspended: false, teams: 0 });
     expect(

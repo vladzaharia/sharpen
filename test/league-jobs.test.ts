@@ -142,6 +142,7 @@ function fake(fetch = "full"): Fake {
     disallowed: [],
     robotsReadAt: 0,
   };
+  let told = "khl";
   const feed = {
     request: async (_guild: string, jobId: string, request: Sent) => {
       // Logos and previews are covered in league-logos.test.ts, the suspensions list in team-served.test.ts; here they are not counted.
@@ -156,8 +157,9 @@ function fake(fetch = "full"): Fake {
     reserve: async (_guild: string, day: string, count: number) => {
       reserves.push([day, count]);
     },
+    // Only the Kraken feed is under test: a source no team uses is told off, and is not counted.
     scope: async (_guild: string, scope: Scope) => {
-      scopes.push(scope);
+      if (told === "khl") scopes.push(scope);
     },
     forget: async () => {},
     status: async () => structuredClone(status),
@@ -166,7 +168,14 @@ function fake(fetch = "full"): Fake {
     "request" | "reserve" | "scope" | "status" | "image" | "forget"
   >;
   return {
-    port: { guildId: "g", fetch, feed: () => feed },
+    port: {
+      guildId: "g",
+      fetch,
+      feed: (provider: string) => {
+        told = provider;
+        return feed;
+      },
+    },
     sent,
     reserves,
     scopes,

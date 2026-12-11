@@ -10,6 +10,7 @@ import {
   readImage,
   storeImage,
 } from "./images.ts";
+import { openLink, queueAad, sealLink } from "./link-secret.ts";
 import type { FeedRequest, FeedResponse, PageKind, Scope } from "./provider.ts";
 import {
   allowed,
@@ -30,7 +31,8 @@ import { sha256Hex } from "./util.ts";
 /** Every outbound league request goes through this object, one per source. Its limits and rules come from the source's descriptor; robots.txt, spacing and holds are kept per host. */
 
 export type FeedClass = 0 | 1 | 2 | 3 | 4 | 5;
-export type QueuedRequest = FeedRequest & { cls: FeedClass };
+/** `sealed` holds a per-link request's url, encrypted: the stored row carries only the host. */
+export type QueuedRequest = FeedRequest & { cls: FeedClass; sealed?: string };
 export type FeedStatus = {
   day: string;
   fetch: Scope;
@@ -311,6 +313,22 @@ export class LeagueFeed extends DurableObject<Env> {
     )
       throw new Error("Invalid league request.");
     const now = Date.now();
+    // A link a person supplies is never stored in clear: the queued row keeps its host and the url sealed.
+    let stored: QueuedRequest = request;
+    if (this.perLink) {
+      const sealed = await sealLink(
+        this.env.LEAGUE_LINK_KEY,
+        request.url,
+        queueAad(request.key),
+      );
+      const host = this.hostOf(request.url);
+      if (!sealed || !host) throw new Error("Invalid league request.");
+      stored = {
+        ...request,
+        url: `https://${host}/`,
+        sealed: btoa(String.fromCharCode(...sealed.iv, ...sealed.secret)),
+      };
+    }
     this.ctx.storage.transactionSync(() => {
       if (scope && SCOPES.includes(scope)) this.setScope(guildId, scope);
       const refusal = this.refusal(guildId, request, now);
@@ -324,7 +342,7 @@ export class LeagueFeed extends DurableObject<Env> {
         guildId,
         request.key,
         jobId,
-        JSON.stringify(request),
+        JSON.stringify(stored),
         request.cls,
         now,
         now,
@@ -830,8 +848,16 @@ export class LeagueFeed extends DurableObject<Env> {
         )
         .toArray()[0];
       if (!row) return;
-      const request = JSON.parse(row.request) as QueuedRequest;
-      const host = this.hostOf(request.url);
+      const queued = JSON.parse(row.request) as QueuedRequest;
+      const host = this.hostOf(queued.url);
+      const request = await this.unseal(queued);
+      if (!request) {
+        this.ctx.storage.transactionSync(() => {
+          this.refuse(row.guild_id, row.job_id, queued, "disallowed", now);
+          this.dequeue(row);
+        });
+        continue;
+      }
       if (this.readyAt(host, now) > now) {
         if (!this.perLink) return;
         skipped++;
@@ -954,6 +980,24 @@ export class LeagueFeed extends DurableObject<Env> {
     });
   }
 
+  /** The queued request with its url opened; null when it does not open. A request that was never sealed is as it is. */
+  private async unseal(request: QueuedRequest): Promise<QueuedRequest | null> {
+    if (!request.sealed) return request;
+    try {
+      const raw = Uint8Array.from(atob(request.sealed), (c) => c.charCodeAt(0));
+      const url = await openLink(
+        this.env.LEAGUE_LINK_KEY,
+        { iv: raw.slice(0, 12), secret: raw.slice(12) },
+        queueAad(request.key),
+      );
+      if (!url) return null;
+      const { sealed: _sealed, ...rest } = request;
+      return { ...rest, url };
+    } catch {
+      return null;
+    }
+  }
+
   /** One request and its body, within 30 s; null on a network error or a timeout. `bytes` is null when the body passes `limit`. */
   private async get(
     url: string,
@@ -971,12 +1015,32 @@ export class LeagueFeed extends DurableObject<Env> {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 30 * SECOND);
     try {
-      const response = await fetch(url, {
-        headers,
-        redirect: "manual",
-        signal: abort.signal,
-      });
-      return { response, bytes: await readBody(response, limit) };
+      const guard = this.perLink ? this.source?.guard : undefined;
+      if (!guard) {
+        const response = await fetch(url, {
+          headers,
+          redirect: "manual",
+          signal: abort.signal,
+        });
+        return { response, bytes: await readBody(response, limit) };
+      }
+      // A link a person supplies: lookups, redirects by hand, the size cap and the content check all happen in the guard.
+      const host = this.hostOf(url);
+      const robots = new URL(url).pathname === "/robots.txt";
+      const rules = robots ? null : this.rules(host, Date.now());
+      const response = await guard.fetch(
+        url,
+        { headers, signal: abort.signal },
+        rules ? { allowPath: (path) => allowed(rules, path) } : {},
+      );
+      const bytes = await readBody(response, limit);
+      if (
+        !robots &&
+        response.status === 200 &&
+        (!bytes || !guard.content(response.headers.get("Content-Type"), bytes))
+      )
+        return null;
+      return { response, bytes };
     } catch {
       return null;
     } finally {

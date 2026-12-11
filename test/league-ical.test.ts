@@ -451,11 +451,11 @@ describe("calendar source", () => {
     leagueTeamRef: "team",
   };
 
-  it("is not registered or selectable", () => {
-    expect(LEAGUE_SOURCE_IDS).not.toContain("ical");
-    expect(sourceOf("ical")).toBeUndefined();
-    expect(leagueSource("ical")).toBeUndefined();
-    expect(Object.keys(SOURCE_RUNTIMES)).not.toContain("ical");
+  it("is registered, with its runtime", () => {
+    expect(LEAGUE_SOURCE_IDS).toContain("ical");
+    expect(sourceOf("ical")?.hosts).toEqual({ perLink: true });
+    expect(leagueSource("ical")).toBe(icalSource);
+    expect(SOURCE_RUNTIMES.ical).toBe(icalSource);
   });
 
   it("plans one schedule job, and none at scope off", () => {
@@ -464,7 +464,7 @@ describe("calendar source", () => {
     expect(icalSource.jobsFor(need, { scope: "schedule" })).toMatchObject([
       { kind: "schedule-check", key: "t:cal" },
     ]);
-    expect(icalSource.scopes.full).toBeUndefined();
+    expect(icalSource.scopes.full).toEqual(["schedule"]);
   });
 
   it("requests the link's URL from the secret, keyed without it", async () => {

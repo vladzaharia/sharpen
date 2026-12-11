@@ -615,7 +615,10 @@ export const NO_LEAGUE_TO_LINK = "Choose a league first.";
 export const SYNC_STOPPED = "Sync stopped";
 
 /** One user-facing name per league source. */
-export const LEAGUE_SOURCE_NAMES = { khl: "Kraken Hockey League" } as const;
+export const LEAGUE_SOURCE_NAMES = {
+  khl: "Kraken Hockey League",
+  ical: "Calendar",
+} as const;
 /** A team's league choice on the settings and setup pages. */
 export const LEAGUE_NONE = "None";
 export const LEAGUE_PANEL = "Leagues";
