@@ -230,6 +230,11 @@ const playerPerson = playerRoute(
   () => import("./apps/player/profile"),
   "ProfilePage",
 );
+const playerRules = playerRoute(
+  playerPaths.rules,
+  () => import("./apps/player/rules"),
+  "RulesPage",
+);
 const playerSettings = playerRoute(
   playerPaths.settings,
   () => import("./apps/player/settings"),
@@ -272,6 +277,7 @@ export const router = createRouter({
     playerProfile,
     playerPerson,
     playerSettings,
+    playerRules,
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
   parseSearch: (value) => Object.fromEntries(new URLSearchParams(value)),
