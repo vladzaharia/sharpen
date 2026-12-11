@@ -12,12 +12,19 @@ export default defineConfig({
       "gameday.sharpen.here",
       "player.sharpen.here",
       "sharpening.sharpen.here",
+      "docs.sharpen.here",
     ],
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
     assets: {
       htmlHandling: "none",
-      runWorkerFirst: ["/", "/index.html", "/manifest.webmanifest"],
+      runWorkerFirst: [
+        "/",
+        "/index.html",
+        "/manifest.webmanifest",
+        "/robots.txt",
+        "/sitemap.xml",
+      ],
     },
     exports: {
       Workshop: exports.durableObject({ storage: "sqlite" }),

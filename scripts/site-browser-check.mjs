@@ -11,7 +11,16 @@ const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-site");
 await fs.mkdir(output, { recursive: true });
-const sections = ["top", "week", "lineup", "web", "sharpening", "start"];
+const sections = [
+  "top",
+  "mobile-apps",
+  "team-week",
+  "week",
+  "lineup",
+  "web",
+  "sharpening",
+  "start",
+];
 
 async function checkHoneDraft(page, reduce) {
   const board = page.locator("#hone .hone-board");

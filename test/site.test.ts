@@ -22,7 +22,7 @@ describe("the marketing page at /", () => {
     expect(response.headers.get("Content-Type")).toContain("text/html");
     const html = await response.text();
     expect(html).toContain(
-      "<title>Sharpen: run your hockey team from Discord</title>",
+      "<title>Sharpen · Hockey team schedules, lineups and ice times</title>",
     );
     const install = installUrl("100000000000000001").replaceAll("&", "&amp;");
     expect(html.split(`href="${install}"`).length - 1).toBe(3);
@@ -86,10 +86,23 @@ describe("the marketing page at /", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
+  it("links the mobile apps and guides directly on the public homepage", async () => {
+    const html = await (await SELF.fetch("https://sharpen.here/")).text();
+    for (const url of [
+      "https://player.sharpen.here/",
+      "https://gameday.sharpen.here/",
+      "https://docs.sharpen.here/",
+      "https://docs.sharpen.here/admin/ice-times",
+      "https://docs.sharpen.here/player/team#duties",
+      "https://docs.sharpen.here/start/apps#add-an-app-to-your-phone",
+    ])
+      expect(html).toContain(`href="${url}"`);
+  });
+
   it.each([
     ["/motion", "Homepage motion review", 16],
-    ["/motion/current", "Stop chasing your team for answers", 8],
-    ["/motion/rinkside", "Stop chasing your team for answers", 8],
+    ["/motion/current", "Who’s skating this week?", 8],
+    ["/motion/rinkside", "Who’s skating this week?", 8],
     ["/motion/game-sheet", "Thursday’s game sheet", 8],
   ] as const)(
     "opens %s for signed-in reviewers with its own policy",

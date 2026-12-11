@@ -24,6 +24,7 @@ const ALL_ROLES: HostRole[] = [
   "gameday",
   "player",
   "sharpening",
+  "docs",
 ];
 const HOSTS = [
   "sharpen.here",
@@ -34,6 +35,7 @@ const HOSTS = [
   "gameday.sharpen.here",
   "player.sharpen.here",
   "sharpening.sharpen.here",
+  "docs.sharpen.here",
 ];
 
 // Every route in web/router.tsx, with sample parameters.
@@ -75,6 +77,7 @@ describe("host table", () => {
       "gameday",
       "player",
       "sharpening",
+      "docs",
     ]);
     expect(hostRole("app.sharpen.here")).toBeNull();
     expect(hostRole("evil.sharpen.here.example")).toBe("apex");
@@ -103,6 +106,7 @@ describe("host table", () => {
           "gameday",
           "player",
           "sharpening",
+          "docs",
         ] as const
       ).filter(oauthHost),
     ).toEqual(["auth"]);
@@ -115,7 +119,7 @@ describe("host table", () => {
 
   it("round trips every route and query once every host serves its pages", () => {
     const every = new Set<HostRole>(ALL_ROLES);
-    for (const path of ROUTES) {
+    for (const path of [...ROUTES, "/docs", "/docs/admin/games"]) {
       for (const tail of ["", "?guild=1&sig=ab", "?from=app#top"]) {
         const full = `${path}${tail}`;
         const url = new URL(publicUrl(full, "https://sharpen.here", every));

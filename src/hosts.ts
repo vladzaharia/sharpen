@@ -8,7 +8,8 @@ export type HostRole =
   | "admin"
   | "gameday"
   | "player"
-  | "sharpening";
+  | "sharpening"
+  | "docs";
 
 const APEX = "sharpen.here";
 const DEV_APEX = "sharpen.localhost";
@@ -21,6 +22,7 @@ const SUBDOMAINS: Record<Exclude<HostRole, "apex">, string> = {
   gameday: "gameday",
   player: "player",
   sharpening: "sharpening",
+  docs: "docs",
 };
 
 /** A hostname in lower case without one trailing dot, so `go.sharpen.here.` is `go.sharpen.here`. */
@@ -73,6 +75,7 @@ export const OAUTH_START: Readonly<Record<HostRole, HostRole>> = {
   go: "auth",
   home: "auth",
   admin: "auth",
+  docs: "auth",
 };
 
 /** The table's answer for a host. */
@@ -96,6 +99,7 @@ const HOST_ROOT: Partial<Record<HostRole, string>> = {
   gameday: "/apps/gameday",
   player: "/apps/player",
   sharpening: "/apps/sharpening",
+  docs: "/docs",
 };
 
 /** Game ids are UUIDs; no other single segment is ever a game. */
@@ -110,6 +114,8 @@ export function internalPath(url: URL): string {
   const root = HOST_ROOT[role];
   if (!root) return pathname;
   if (pathname === "/") return root;
+  if (role === "docs")
+    return ownerOf(pathname) === "docs" ? pathname : `${root}${pathname}`;
   if (role === "gameday" && GAME_ID.test(pathname)) return `${root}${pathname}`;
   return pathname;
 }
@@ -119,6 +125,7 @@ const pathOnly = (path: string) => path.split(/[?#]/, 1)[0] ?? path;
 /** The host that owns an internal path. A query or fragment is ignored. */
 export function ownerOf(full: string): HostRole {
   const path = pathOnly(full);
+  if (path === "/docs" || path.startsWith("/docs/")) return "docs";
   if (/^\/apps\/gameday(?:\/|$)/.test(path)) return "gameday";
   if (/^\/apps\/sharpening(?:\/|$)/.test(path) || /^\/s\//i.test(path))
     return "sharpening";
@@ -165,8 +172,12 @@ export function publicUrl(
   if (!hosts.has(role)) return `${originOf(origin, "apex")}${full}`;
   const root = HOST_ROOT[role];
   const local = root && path === root ? "/" : path;
-  // Only a game id drops the app's prefix; any other sub-path keeps its internal form, which `internalPath` reads as it is.
   const sub = root ? path.slice(root.length) : "";
+  if (role === "docs") {
+    // Guide screenshots are shared static assets at the same path on every host.
+    const shown = path.startsWith("/docs/img/") ? path : sub || "/";
+    return `${originOf(origin, role)}${shown}${rest}`;
+  }
   const shown = role === "gameday" && GAME_ID.test(sub) ? sub : local;
   return `${originOf(origin, role)}${shown}${rest}`;
 }

@@ -16,7 +16,7 @@ body{width:1200px;height:630px;background:#0f161c;color:#f2f5f4;display:flex;fle
 .brand svg{width:64px;height:64px}
 h1{margin:0;font:800 132px/0.95 "Big Shoulders",sans-serif;max-width:980px}
 p{margin:0;font-size:30px;color:#c3ccd3}
-</style><div class="brand">${mark}<span>Sharpen</span></div><h1>Stop chasing your team for answers</h1><p>Run your hockey team from Discord. Free.</p>`;
+</style><div class="brand">${mark}<span>Sharpen</span></div><h1>Who’s skating this week?</h1><p>Ice times, team duties and lineups for game night.</p>`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await page.setContent(html);

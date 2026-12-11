@@ -1,8 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import sitemap from "../public/sitemap.xml?raw";
-import { appUrl, authUrl } from "../src/hosts";
-import { hostRedirect } from "../src/index";
+import { appUrl, authUrl, publicUrl } from "../src/hosts";
 import docs from "../web/generated/docs.json";
 import page from "../web/site/page.html?raw";
 import { outbound } from "./setup";
@@ -157,11 +155,19 @@ describe("the guides under /docs", () => {
     }
   });
 
-  it("keeps the sitemap in step with the guide list, without the kit", () => {
-    const listed = [
-      ...sitemap.matchAll(/<loc>https:\/\/sharpen\.here(\/docs[^<]*)<\/loc>/g),
-    ].map((m) => m[1]);
-    expect(listed.sort()).toEqual([...docs.index].sort());
+  it("publishes a sitemap and robots file for the guides' own host", async () => {
+    const base = "https://docs.sharpen.here";
+    const { response, html: sitemap } = await fetchPage("/sitemap.xml", base);
+    expect(response.headers.get("Content-Type")).toContain("xml");
+    const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+      (m) => m[1],
+    );
+    expect(listed.sort()).toEqual(
+      docs.index.map((path) => publicUrl(path, base)).sort(),
+    );
+    expect((await fetchPage("/robots.txt", base)).html).toContain(
+      `Sitemap: ${base}/sitemap.xml`,
+    );
     expect(docs.index).not.toContain("/docs/kit");
     expect(pages["/docs/kit"]).toContain(
       '<meta name="robots" content="noindex">',
@@ -257,7 +263,7 @@ describe("the guides under /docs", () => {
 
   it("sends sign-in to the auth host and each app to its own host in production", async () => {
     const apex = "https://sharpen.here";
-    const { html } = await fetchPage("/docs/kit", apex);
+    const { html } = await fetchPage("/kit", "https://docs.sharpen.here");
     expect(html).toContain(
       `href="${authUrl(apex, "/apps").replaceAll("&", "&amp;")}"`,
     );
@@ -279,18 +285,57 @@ describe("the guides under /docs", () => {
       expect(html, route).toContain(`href="${appUrl(route, origin)}"`);
   });
 
-  it("moves /docs from any subdomain to the apex", () => {
-    for (const host of [
-      "admin.sharpen.here",
-      "gameday.sharpen.here",
-      "auth.sharpen.here",
-    ]) {
-      const url = new URL(`https://${host}/docs/kit`);
-      expect(
-        hostRedirect(new Request(url), url)?.headers.get("location"),
-        host,
-      ).toBe("https://sharpen.here/docs/kit");
+  it("serves each guide at its canonical URL with direct navigation", async () => {
+    const base = "https://docs.sharpen.here";
+    for (const path of paths) {
+      const url = new URL(publicUrl(path, base));
+      const { response, html } = await fetchPage(url.pathname, base);
+      expect(response.status, path).toBe(200);
+      expect(html).toContain(`rel="canonical" href="${url.href}"`);
+      expect(html).toContain(`property="og:url" content="${url.href}"`);
+      expect(html).toContain(`href="${base}/start/apps"`);
+      expect(html).toContain('class="lockup" href="https://sharpen.here/"');
+      expect(html).not.toMatch(/<a [^>]*href="\/docs(?:["#]|\/(?!img\/))/);
+      expect(response.headers.get("Content-Security-Policy")).toContain(
+        "frame-ancestors 'none'",
+      );
     }
+    expect((await fetchPage("/missing-guide", base)).response.status).toBe(404);
+    const dev = await fetchPage(
+      "/start/apps",
+      "http://docs.sharpen.localhost:8787",
+    );
+    expect(dev.html).toContain('href="http://player.sharpen.localhost:8787/"');
+    expect(dev.html).toContain(
+      'href="http://docs.sharpen.localhost:8787/player"',
+    );
+  });
+
+  it("permanently redirects old bookmarks and trailing slashes with their query", async () => {
+    const base = "https://docs.sharpen.here";
+    for (const host of [
+      "sharpen.here",
+      "admin.sharpen.here",
+      "auth.sharpen.here",
+      "docs.sharpen.here",
+    ]) {
+      for (const [old, clean] of [
+        ["/docs", "/"],
+        ["/docs/", "/"],
+        ["/docs/player/team/", "/player/team"],
+      ]) {
+        const { response } = await fetchPage(
+          `${old}?from=team`,
+          `https://${host}`,
+        );
+        expect(response.status).toBe(301);
+        expect(response.headers.get("Location")).toBe(
+          `${base}${clean}?from=team`,
+        );
+      }
+    }
+    const { response } = await fetchPage("/kit/?x=1", base);
+    expect(response.headers.get("Location")).toBe(`${base}/kit?x=1`);
   });
 
   it("answers an unknown guide with 404 and a trailing slash with a redirect", async () => {

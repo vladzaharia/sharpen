@@ -273,9 +273,7 @@ describe("redirect table", () => {
     );
     expect(status).toBe(200);
     expect(location).toBeNull();
-    expect(await response.text()).toContain(
-      "run your hockey team from Discord",
-    );
+    expect(await response.text()).toContain("Who’s skating this week?");
   });
 
   it("sends a signed-out visit to go on to auth and back through go", async () => {
@@ -318,7 +316,7 @@ describe("each app is served on its own host", () => {
       expect(location).toBeNull();
       const html = await response.text();
       expect(html).toMatch(/<!doctype html>|<html/i);
-      expect(html).not.toContain("run your hockey team from Discord");
+      expect(html).not.toContain("Who’s skating this week?");
     });
 
   it("player root is the player app, not a redirect to the apex", async () => {
