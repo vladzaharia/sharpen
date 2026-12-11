@@ -3199,7 +3199,16 @@ try {
     ]);
     await page.reload();
     await shortList.waitFor();
-    assert.equal(await shortList.locator("li").count(), 3);
+    // Both exempt players are listed with the badge and the way back; the player who has the games is not.
+    assert.equal(await shortList.locator("li").count(), 2);
+    assert.equal(
+      await shortList.getByText("Exempt", { exact: true }).count(),
+      2,
+    );
+    assert.equal(
+      await shortList.locator("li", { hasText: "Ada Fox" }).count(),
+      0,
+    );
     await screenshot("season-playoff-clear");
     seasonState = seasonStates.open;
     leagueState = leagueStates.healthy;
