@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronUp } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   DUTY_NAMES,
   DUTY_ON_WORDS,
@@ -13,6 +13,8 @@ import {
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
   subAt,
+  TEST_DM,
+  TEST_DM_SENT,
 } from "../../../src/copy";
 import { Segmented } from "../../team/segmented";
 import { Button, Empty, Failure, Field, Form, Panel, toast } from "../../ui";
@@ -227,12 +229,14 @@ function Choice<T extends string>({
   options,
   value,
   save,
+  footer,
 }: {
   name: string;
   title: string;
   options: { value: T; label: string; words: string }[];
   value: T;
   save: (value: T) => Promise<boolean>;
+  footer?: ReactNode;
 }) {
   const [picked, setPicked] = useState<T>(value);
   // The server's answer replaces the pick once it has been read back.
@@ -264,6 +268,7 @@ function Choice<T extends string>({
           </label>
         ))}
       </fieldset>
+      {footer}
     </Panel>
   );
 }
@@ -317,7 +322,7 @@ function SubPositionsSection({ held }: { held: string[] }) {
 }
 
 function PreferenceSections({ data }: { data: PlayerMe }) {
-  const { write } = useWrite();
+  const { isBusy, write } = useWrite();
   const prefs = data.prefs;
   if (!prefs) return null;
   return (
@@ -326,6 +331,20 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
         name="reminders"
         value={prefs.reminders as (typeof REMINDER_LEVELS)[number]["value"]}
         title="Reminders"
+        footer={
+          <div className="settings-row">
+            <Button
+              variant="secondary"
+              disabled={isBusy("test-dm")}
+              onClick={async () => {
+                const outcome = await write("test-dm", "test-dm", {});
+                if (outcome.ok) toast(TEST_DM_SENT);
+              }}
+            >
+              {TEST_DM}
+            </Button>
+          </div>
+        }
         options={REMINDER_LEVELS.map((level) => ({
           value: level.value,
           label: level.label,
