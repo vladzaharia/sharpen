@@ -4,6 +4,7 @@ import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
 import { seated, shownAnswers } from "./availability";
 import { recountGame } from "./discipline";
+import { eligibility, startMinimum } from "./eligibility";
 import {
   leagueChanges,
   postView,
@@ -1108,6 +1109,8 @@ export function gamedaySnapshot(
       number: row.number,
       discordId: row.discord_id,
       suspended: suspended.has(row.id),
+      /** What the rulebook says about this player for this game (18.7); only the team's Captains, Alternates and managers read it. */
+      issues: eligibility(sql, gameId, row.id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);
@@ -1170,6 +1173,9 @@ export function gamedaySnapshot(
       at: game.roll_call_confirmed_at,
     },
     mvpCandidates: mvpCandidates(sql, gameId),
+    startMinimum: startMinimum(sql, gameId),
+    /** The server's clock in seconds when this was read, for windows the screen shows. */
+    now,
     people,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     method: wireOf(methodOf(sql, game.team_id)),

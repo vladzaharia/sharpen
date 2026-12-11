@@ -346,6 +346,17 @@ function GameScreen({ id }: { id: string }) {
         setHeld(null);
         await wiring.onResult(op, result);
         const payload = op.payload as Payload;
+        // A publish that went over issues has no screen waiting on it: the receipt comes from here.
+        if (
+          (payload.action === "roster-publish" ||
+            payload.action === "roster-update") &&
+          payload.anyway
+        )
+          toast(
+            payload.action === "roster-publish"
+              ? "Lineup published"
+              : "Lineup updated",
+          );
         if (payload.action !== "attendance-mark")
           void client.invalidateQueries({
             queryKey: gameKey(guild, payload.gameId),
