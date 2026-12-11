@@ -156,7 +156,18 @@ describe("Record appeal in Discord", () => {
     const id = await seed();
     const [before] = await row(id);
     const confirm = `tm:me:${id}:appeal-confirm:${before?.version}`;
-    for (const who of [other]) {
+    const captainRole = "100000000000000061";
+    await runInDurableObject(workshop(), (_, state) => {
+      const settings =
+        state.storage.kv.get<Record<string, unknown>>("settings");
+      state.storage.kv.put("settings", {
+        ...settings,
+        captainRoleId: captainRole,
+      });
+    });
+    const manager = { ...other, permissions: "32" };
+    const captain = { ...other, roles: [role, captainRole] };
+    for (const who of [other, manager, captain]) {
       expect(
         text(await workshop().handle(press(`tm:me:${id}:appeal`, who))),
       ).toContain("Only the player");
@@ -167,7 +178,7 @@ describe("Record appeal in Discord", () => {
     expect((await row(id))[0]).toEqual(before);
   });
 
-  it("refuses once the deadline has passed", async () => {
+  it("records after the deadline, as the web does, and shows the deadline as passed", async () => {
     const id = await seed();
     await inServer((_, sql) =>
       sql.exec(
@@ -178,14 +189,14 @@ describe("Record appeal in Discord", () => {
     const [before] = await row(id);
     const open = text(await workshop().handle(press(`tm:me:${id}:appeal`)));
     expect(open).toContain("Appeal deadline passed");
-    expect(open).not.toContain("appeal-confirm");
-    const confirm = text(
+    expect(open).toContain(`appeal-confirm:${before?.version}`);
+    const done = text(
       await workshop().handle(
         press(`tm:me:${id}:appeal-confirm:${before?.version}`),
       ),
     );
-    expect(confirm).toContain("Appeal deadline passed");
-    expect((await row(id))[0]).toEqual(before);
+    expect(done).toContain("Appeal sent");
+    expect((await row(id))[0]?.appeal_sent_on).toBeTruthy();
   });
 
   it("shows how the suspension stands now when it changed since", async () => {
@@ -207,11 +218,12 @@ describe("Record appeal in Discord", () => {
 
   it("refuses a player with no suspension", async () => {
     const id = await seed();
-    await inServer((_, sql) =>
+    await inServer((_, sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('lone', 'Loner')");
       sql.exec(
         "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000077', 'lone', '[]')",
-      ),
-    ).catch(() => {});
+      );
+    });
     expect(
       text(
         await workshop().handle(

@@ -1,3 +1,4 @@
+import { APPEAL_NOT_ALLOWED } from "../copy";
 import { InputError } from "../errors";
 import {
   appealOf,
@@ -115,8 +116,6 @@ export function recordOwnAppeal(
     )
     .toArray()[0]?.person_id;
   if (owner !== undefined && owner !== ctx.personId)
-    throw new InputError(
-      "Only the player, a Captain, an Alternate or a manager can record this.",
-    );
+    throw new InputError(APPEAL_NOT_ALLOWED);
   applyDisciplineAction(ctx, { action: "susp-appeal", id, expectedVersion });
 }

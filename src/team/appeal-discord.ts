@@ -1,4 +1,5 @@
 import {
+  APPEAL_NOT_ALLOWED,
   APPEAL_RECORD,
   APPEAL_RECORD_CONFIRM,
   appealBy,
@@ -42,26 +43,21 @@ const dateLabel = (date: string) =>
     timeZone: "UTC",
   });
 
-/** Whether the appeal can still be recorded: not sent, long enough to appeal and not past its deadline. */
-function open(row: OwnSuspension, today: string) {
-  return (
-    row.appealable &&
-    !row.appealSentOn &&
-    !(row.appealDeadline !== null && row.appealDeadline < today)
-  );
+/** Whether the appeal can be recorded: not sent and long enough to appeal. Like the web, a late one is recorded too. */
+function open(row: OwnSuspension) {
+  return row.appealable && !row.appealSentOn;
 }
 
 /** The person's open suspension, if any, for the profile's Record appeal button. */
 export function appealButton(core: Core, personId: string) {
   const now = nowSeconds();
   const zone = zoneOf(core);
-  const today = todayIn(now, zone).toString();
   const row = ownDiscipline(
     core.storage.sql,
     personId,
     now,
     zone,
-  )?.suspensions.find((suspension) => open(suspension, today));
+  )?.suspensions.find(open);
   return row
     ? [
         {
@@ -93,7 +89,7 @@ function view(row: OwnSuspension, title: string, today: string, note?: string) {
       `${row.teamName ? `${escapeMarkdown(row.teamName)} · ` : ""}${gamesLeft(row.left)}`,
       ...(status ? [status] : []),
     ],
-    open(row, today)
+    open(row)
       ? [
           {
             type: 1,
@@ -140,14 +136,11 @@ function mine(context: TeamContext) {
   };
 }
 
-const NOT_OWN =
-  "Only the player, a Captain, an Alternate or a manager can record this.";
-
 /** `<suspensionId>:appeal` asks the player to confirm the appeal of their own suspension. */
 function openAppeal(context: TeamContext) {
   const own = mine(context);
   const row = own?.rows.find((r) => r.id === context.target.subject);
-  if (!own || !row) return refuse(context, NOT_OWN.replace(/\.$/, ""));
+  if (!own || !row) return refuse(context, APPEAL_NOT_ALLOWED);
   return privateMessage(view(row, APPEAL_RECORD, own.today));
 }
 
@@ -164,11 +157,6 @@ function confirmAppeal(context: TeamContext) {
         return {
           type: 7,
           data: view(row, APPEAL_RECORD, own.today, "This suspension changed."),
-        };
-      if (row.appealDeadline !== null && row.appealDeadline < own.today)
-        return {
-          type: 7,
-          data: view(row, APPEAL_RECORD, own.today),
         };
     }
     try {
@@ -193,7 +181,11 @@ function confirmAppeal(context: TeamContext) {
       return refuse(context, error.message.replace(/\.$/, ""));
     }
     const after = mine(context)?.rows.find((r) => r.id === target.subject);
-    if (!after) return refuse(context, "Appeal recorded");
+    if (!after)
+      return {
+        type: 7,
+        data: richMessage("Appeal recorded", [], refusalRows(context.dm)),
+      };
     return {
       type: 7,
       data: view(after, "Appeal recorded", own.today),

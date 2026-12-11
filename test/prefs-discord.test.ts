@@ -5,6 +5,7 @@ import { dutyOptIns, saveDutyOptIns } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
 import { playerPrefs, savePlayerPrefs } from "../src/team/player-prefs";
 import { guildId, interaction, nextId, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -112,6 +113,15 @@ const rows = () =>
       .toArray(),
   );
 
+const user = { id: userId, username: "Skater" };
+const dm = (customId: string, values?: string[]) => {
+  outbound.mockImplementation(async () =>
+    Response.json({ roles: [role], user }),
+  );
+  const { guild_id: _g, member: _m, ...rest } = press(customId, values);
+  return workshop().handleDm({ ...rest, user });
+};
+
 describe("Duties in Discord", () => {
   it("opens one select per team the player is on, starting on the duties the web saved", async () => {
     await seed();
@@ -207,6 +217,72 @@ describe("Duties in Discord", () => {
     expect(await rows()).toEqual([]);
   });
 
+  it("opens and saves duties in a direct message", async () => {
+    await seed();
+    const open = await dm(`tm:dm:${guildId}:-:duties`);
+    expect(selected(open)[`tm:dm:${guildId}:t1:duties-save`]).toBeDefined();
+    const reply = await dm(`tm:dm:${guildId}:t1:duties-save`, ["beer"]);
+    expect(text(reply)).toContain("Duties saved");
+    expect(await saved()).toEqual([{ teamId: "t1", duties: ["beer"] }]);
+  });
+
+  /** The player joins teams t3 to t<last>, each with a role of its own. */
+  const joinTeams = async (last: number) => {
+    const roleOf = (n: number) =>
+      `1000000000000001${String(n).padStart(2, "0")}`;
+    await inServer((_, sql) => {
+      for (let n = 3; n <= last; n++) {
+        sql.exec(
+          "INSERT INTO teams (id, name) VALUES (?, ?)",
+          `t${n}`,
+          `Team ${String(n).padStart(2, "0")}`,
+        );
+        sql.exec(
+          "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+          `t${n}`,
+          roleOf(n),
+        );
+      }
+    });
+    const roles = [role];
+    for (let n = 3; n <= last; n++) roles.push(roleOf(n));
+    return { ...member, roles };
+  };
+
+  it("shows all six teams of a player on six teams, with no page buttons", async () => {
+    await seed();
+    const six = await joinTeams(7);
+    const open = await workshop().handle(
+      press("tm:me:-:duties", undefined, six),
+    );
+    expect(Object.keys(selected(open))).toHaveLength(6);
+    expect(text(open)).not.toContain("tm:me:1:duties");
+  });
+
+  it("pages teams past the message limit, in place, and keeps the page on save", async () => {
+    await seed();
+    const many = await joinTeams(14);
+    const asMany = (customId: string, values?: string[]) =>
+      press(customId, values, many);
+    const first = await workshop().handle(asMany("tm:me:-:duties"));
+    const firstIds = Object.keys(selected(first));
+    expect(firstIds).toHaveLength(11);
+    expect(text(first)).toContain("tm:me:1:duties");
+    const second = (await workshop().handle(
+      asMany("tm:me:1:duties"),
+    )) as unknown as { type: number };
+    expect(second.type).toBe(7);
+    const secondIds = Object.keys(selected(second));
+    expect(secondIds).toHaveLength(2);
+    expect(secondIds.some((id) => firstIds.includes(id))).toBe(false);
+    expect(text(second)).toContain("tm:me:0:duties");
+    const team = secondIds[0]?.split(":")[2] ?? "";
+    const savedOn = await workshop().handle(
+      asMany(`tm:me:${team}:duties-save`, ["beer"]),
+    );
+    expect(Object.keys(selected(savedOn))).toEqual(secondIds);
+  });
+
   it("is offered from My games to a player on a team and not to one on none", async () => {
     await seed();
     expect(text(await workshop().handle(press("tm:me:-:my-games")))).toContain(
@@ -224,12 +300,12 @@ describe("Sub requests in Discord", () => {
   const prefs = (who: "me" | "lone" = "me") =>
     inServer((_, sql) => playerPrefs(sql, who));
 
-  it("opens on the default and says under each select what it changes", async () => {
+  it("opens on the default and says on each option what it changes", async () => {
     await seed();
     const open = await workshop().handle(press("tm:me:-:sub-prefs"));
     const json = text(open);
     expect(json).toContain("Asks from your teams");
-    expect(json).toContain("Sub at any position.");
+    expect(json).not.toContain("Sub at any position.");
     const selects = selected(open);
     expect(selects["tm:me:-:sub-who"]?.values).toEqual(["off", "teams", "any"]);
     expect(selects["tm:me:-:sub-who"]?.defaults).toEqual(["teams"]);
@@ -248,14 +324,12 @@ describe("Sub requests in Discord", () => {
     const open = await workshop().handle(press("tm:me:-:sub-prefs"));
     expect(selected(open)["tm:me:-:sub-who"]?.defaults).toEqual(["any"]);
     expect(selected(open)["tm:me:-:sub-at"]?.defaults).toEqual(["C", "D"]);
-    expect(text(open)).toContain("Sub at Center, Defense.");
 
     const who = await workshop().handle(press("tm:me:-:sub-who", ["off"]));
     expect((who as unknown as { type: number }).type).toBe(7);
     expect(text(who)).toContain("Sub requests saved");
-    expect(text(who)).toContain("No sub asks");
     const at = await workshop().handle(press("tm:me:-:sub-at", ["G", "W"]));
-    expect(text(at)).toContain("Sub at Wing, Goalie.");
+    expect(selected(at)["tm:me:-:sub-at"]?.defaults).toEqual(["W", "G"]);
     expect(await prefs()).toEqual({
       subRequests: "off",
       subPositions: ["W", "G"],
@@ -289,6 +363,15 @@ describe("Sub requests in Discord", () => {
     expect(await prefs()).toEqual({ subRequests: "teams", subPositions: [] });
     await workshop().handle(press("tm:me:-:sub-who", ["off"], loner));
     expect((await prefs("lone")).subRequests).toBe("off");
+  });
+
+  it("opens and saves sub requests in a direct message", async () => {
+    await seed();
+    const open = await dm(`tm:dm:${guildId}:-:sub-prefs`);
+    expect(selected(open)[`tm:dm:${guildId}:-:sub-who`]).toBeDefined();
+    const reply = await dm(`tm:dm:${guildId}:-:sub-who`, ["any"]);
+    expect(text(reply)).toContain("Sub requests saved");
+    expect((await prefs()).subRequests).toBe("any");
   });
 
   it("is offered from My games", async () => {

@@ -9,7 +9,6 @@ import {
   POSITION_NAMES,
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
-  subAt,
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import {
@@ -70,6 +69,7 @@ function selects(
   title: string,
   lines: string[],
   blocks: { text?: string; select: StringSelectMenuBuilder }[],
+  nav: MessageRows = [],
 ): Message {
   const container = new ContainerBuilder().setAccentColor(0x28a07c);
   container.addTextDisplayComponents(
@@ -85,6 +85,7 @@ function selects(
     ] as MessageRows);
     for (const row of messageRows(rows)) container.addActionRowComponents(row);
   }
+  for (const row of messageRows(nav)) container.addActionRowComponents(row);
   return {
     flags: COMPONENTS_V2,
     components: [container.toJSON()],
@@ -92,46 +93,79 @@ function selects(
   };
 }
 
-/** One select per team, each option a duty with its emoji, starting on the duties saved. */
+/**
+ * Teams in one message: Discord allows 40 components, and a page takes 2 for the message and title, 3 for each team
+ * (name, row, select) and 3 for the page buttons.
+ */
+const TEAMS_PER_PAGE = 11;
+
+/** The page buttons, `tm:me:<page>:duties`, counted from 0, when there is more than one page. */
+function pageRows(context: TeamContext, page: number, pages: number) {
+  if (pages < 2) return [];
+  const go = (to: number, label: string, disabled: boolean) => ({
+    type: 2 as const,
+    style: 2 as const,
+    label,
+    custom_id: idOf(context, String(to), "duties"),
+    disabled,
+  });
+  return [
+    {
+      type: 1 as const,
+      components: [
+        go(page - 1, "Previous", page === 0),
+        go(page + 1, "Next", page === pages - 1),
+      ],
+    },
+  ] as MessageRows;
+}
+
+/** One select per team on the page, each option a duty with its emoji, starting on the duties saved. */
 function dutiesMessage(
   context: TeamContext,
   seat: Seat,
   title: string,
+  page = 0,
 ): Message {
   const sql = context.core.storage.sql;
   const held = new Map(
     dutyOptIns(sql, seat.personId).map((row) => [row.teamId, row.duties]),
   );
+  const teams = teamsOf(context, seat);
+  const pages = Math.ceil(teams.length / TEAMS_PER_PAGE);
+  const at = Math.min(Math.max(page, 0), Math.max(pages - 1, 0));
   return selects(
     title,
     [DUTY_ON_WORDS],
-    teamsOf(context, seat)
-      .slice(0, 5)
-      .map((team) => ({
-        text: `**${escapeMarkdown(team.name)}**`,
-        select: new StringSelectMenuBuilder()
-          .setCustomId(idOf(context, team.id, "duties-save"))
-          .setPlaceholder("No duties")
-          .setMinValues(0)
-          .setMaxValues(DUTIES.length)
-          .addOptions(
-            DUTIES.map((duty) => ({
-              label: DUTY_NAMES[duty],
-              value: duty,
-              emoji: componentEmoji(`duty_${duty}`),
-              default: held.get(team.id)?.includes(duty) ?? false,
-            })),
-          ),
-      })),
+    teams.slice(at * TEAMS_PER_PAGE, (at + 1) * TEAMS_PER_PAGE).map((team) => ({
+      text: `**${escapeMarkdown(team.name)}**`,
+      select: new StringSelectMenuBuilder()
+        .setCustomId(idOf(context, team.id, "duties-save"))
+        .setPlaceholder("No duties")
+        .setMinValues(0)
+        .setMaxValues(DUTIES.length)
+        .addOptions(
+          DUTIES.map((duty) => ({
+            label: DUTY_NAMES[duty],
+            value: duty,
+            emoji: componentEmoji(`duty_${duty}`),
+            default: held.get(team.id)?.includes(duty) ?? false,
+          })),
+        ),
+    })),
+    pageRows(context, at, pages),
   );
 }
 
-/** `duties` opens the player's duty choices, one select per team. */
+/** `duties` opens the player's duty choices, one select per team; `<page>:duties` turns the page in place. */
 function openDuties(context: TeamContext) {
   const seat = seatOf(context);
   if (!seat) return refuse(context, "Profile not found");
   if (!teamsOf(context, seat).length)
     return refuse(context, "Not on a team yet");
+  const page = Number(context.target.subject);
+  if (Number.isInteger(page) && context.i.message)
+    return { type: 7, data: dutiesMessage(context, seat, "Duties", page) };
   return privateMessage(dutiesMessage(context, seat, "Duties"));
 }
 
@@ -158,12 +192,20 @@ function saveDuties(context: TeamContext) {
     }
     return {
       type: 7,
-      data: dutiesMessage(context, seat, "Duties saved"),
+      data: dutiesMessage(
+        context,
+        seat,
+        "Duties saved",
+        Math.floor(
+          teamsOf(context, seat).findIndex((t) => t.id === target.subject) /
+            TEAMS_PER_PAGE,
+        ),
+      ),
     };
   });
 }
 
-/** Who may ask, then the positions: each select says under its line what the choice means, starting on what is saved. */
+/** Who may ask, then the positions: each option says what it means, starting on what is saved. */
 function subMessage(context: TeamContext, seat: Seat, title: string): Message {
   const prefs = playerPrefs(context.core.storage.sql, seat.personId);
   return selects(
@@ -171,7 +213,6 @@ function subMessage(context: TeamContext, seat: Seat, title: string): Message {
     [],
     [
       {
-        text: SUB_REQUEST_WORDS[prefs.subRequests],
         select: new StringSelectMenuBuilder()
           .setCustomId(idOf(context, "-", "sub-who"))
           .addOptions(
@@ -184,11 +225,6 @@ function subMessage(context: TeamContext, seat: Seat, title: string): Message {
           ),
       },
       {
-        text: subAt(
-          POSITIONS.filter((p) => prefs.subPositions.includes(p)).map(
-            (p) => POSITION_NAMES[p],
-          ),
-        ),
         select: new StringSelectMenuBuilder()
           .setCustomId(idOf(context, "-", "sub-at"))
           .setPlaceholder("Any position")

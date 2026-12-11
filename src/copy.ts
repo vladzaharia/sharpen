@@ -622,6 +622,8 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 export const appealDeadlinePassed = (date: string) =>
   `Appeal deadline passed ${date}`;
 export const APPEAL_RECORD = "Record appeal";
+export const APPEAL_NOT_ALLOWED =
+  "Only the player, a Captain, an Alternate or a manager can record this.";
 export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
