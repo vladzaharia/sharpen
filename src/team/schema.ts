@@ -1442,6 +1442,22 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Reserved as team-0038: how many minutes late a player said they are running.
+    name: "team-0038-running-late-minutes",
+    run(sql) {
+      if (
+        !sql
+          .exec(
+            "SELECT 1 FROM pragma_table_info('availability') WHERE name = 'running_late_minutes'",
+          )
+          .toArray().length
+      )
+        sql.exec(
+          "ALTER TABLE availability ADD COLUMN running_late_minutes INTEGER",
+        );
+    },
+  },
+  {
     // Reserved as team-0039: the weekly read of a division, kept as inputs only. Rows name the league's players and teams
     // by reference; no person is made for them, nothing links them to a Discord user, and no read sent to a client holds them.
     name: "team-0039-division-read",

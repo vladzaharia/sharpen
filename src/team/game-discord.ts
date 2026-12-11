@@ -8,7 +8,12 @@ import {
   ANSWERS_CLOSED,
   DUTY_NAMES,
   GOALIE_WAITLIST,
+  LATE_CHOICES,
+  lateMinutesWords,
+  ON_TIME,
   ordinal,
+  RUNNING_LATE,
+  RUNNING_LATE_GAME_DAY,
   WAITLIST,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
@@ -17,6 +22,7 @@ import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { runningLateOpen } from "../player/games";
 import type { Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import {
@@ -308,8 +314,11 @@ type Change = {
   status: Answer;
   /** Refused unless the player's current answer is this one (Running Late is for an In player). */
   requires?: Answer;
+  /** Refused outside game day (Running Late). */
+  gameDay?: boolean;
   late?: boolean;
   early?: boolean;
+  lateMinutes?: number | null;
   note?: string;
   /** The player already confirmed leaving a published lineup (Drop out?). */
   confirmed?: boolean;
@@ -357,7 +366,7 @@ function record(
     let result: ReturnType<typeof answerAndRevise> | undefined;
     try {
       // The offer is written in this transaction and shown below the answer.
-      const { requires, confirmed, ...answer } = change;
+      const { requires, gameDay, confirmed, ...answer } = change;
       if (
         requires &&
         answerOf(sql, game.id, seat.personId)?.status !== requires
@@ -380,6 +389,8 @@ function record(
               ]
             : dmRows(),
         );
+      if (gameDay && !runningLateOpen(game, now))
+        return refuse(RUNNING_LATE_GAME_DAY, dmRows());
       const spot = dropOutSpot(
         sql,
         game.id,
@@ -575,6 +586,81 @@ function submitNote(context: TeamContext) {
     late: isLate(timing ?? "on_time"),
     early: leavesEarly(timing ?? "on_time"),
     note: modalValue(i, "note")?.value ?? "",
+  });
+}
+
+/** Running late: a native select of how late, with On time to take it back. */
+function openLate(context: TeamContext) {
+  const { core, target } = context;
+  const checked = check(context, gameOf(context), Date.now() / 1000);
+  if ("error" in checked) return checked.error;
+  const { game, seat } = checked;
+  const mine = answerOf(core.storage.sql, game.id, seat.personId);
+  if (mine?.status !== "in")
+    return refuse(
+      "Answer in first",
+      context.dm
+        ? [
+            {
+              type: 1,
+              components: [
+                {
+                  type: 2,
+                  style: 2,
+                  label: "In",
+                  custom_id: `tm:dm:${guildOf(context)}:${target.subject}:in`,
+                },
+              ],
+            },
+          ]
+        : dmRows(),
+    );
+  if (!runningLateOpen(game, Math.floor(Date.now() / 1000)))
+    return refuse(RUNNING_LATE_GAME_DAY, dmRows());
+  const current = isLate(mine.timing)
+    ? String(mine.running_late_minutes ?? "")
+    : "0";
+  return {
+    type: 9,
+    data: new ModalBuilder()
+      .setCustomId(`tm:dm:${guildOf(context)}:${target.subject}:late-submit`)
+      .setTitle(`${RUNNING_LATE} ${versus(game)}`.slice(0, 45))
+      .addLabelComponents(
+        new LabelBuilder().setLabel("How late").setStringSelectMenuComponent(
+          new StringSelectMenuBuilder()
+            .setCustomId("minutes")
+            .setRequired(true)
+            .addOptions(
+              [...LATE_CHOICES, 0].map((minutes) => ({
+                label: minutes === 0 ? ON_TIME : lateMinutesWords(minutes),
+                value: String(minutes),
+                default: String(minutes) === current,
+              })),
+            ),
+        ),
+      )
+      .toJSON(),
+  };
+}
+
+function submitLate(context: TeamContext) {
+  const minutes = Number(modalValue(context.i, "minutes")?.values?.[0]);
+  if (minutes === 0)
+    return record(context, gameOf(context), {
+      status: "in",
+      late: false,
+      lateMinutes: null,
+      requires: "in",
+      gameDay: true,
+    });
+  if (!(LATE_CHOICES as readonly number[]).includes(minutes))
+    throw new InputError("Choose how late.", "minutes");
+  return record(context, gameOf(context), {
+    status: "in",
+    late: true,
+    lateMinutes: minutes,
+    requires: "in",
+    gameDay: true,
   });
 }
 
@@ -799,12 +885,8 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
           ? "maybe"
           : "in",
     }),
-  late: (context) =>
-    record(context, gameOf(context), {
-      status: "in",
-      late: true,
-      requires: "in",
-    }),
+  late: openLate,
+  "late-submit": submitLate,
   drop: (context) =>
     record(context, gameOf(context), { status: "out", confirmed: true }),
   "drop-maybe": (context) =>
