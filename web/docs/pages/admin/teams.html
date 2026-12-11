@@ -6,7 +6,7 @@ order: 1
 role: Managers and administrators
 lede: Teams hold the members. Players are the people on a team's list, with or without a Discord account.
 -->
-<p>Open <strong>Teams</strong> to see every team with its role and channel. Each team has its own page.</p>
+<p>Open <strong>Teams</strong> to see every team with its role and channel. Each team has its own page. A short tour of the Teams pages starts from <strong>Tour</strong> in this page's heading: see <a href="/docs/admin#guided-tours">Guided tours</a>.</p>
 <figure class="shot"><img src="/docs/img/admin-teams-desktop.webp" alt="The Teams page listing Ice Owls and Barn Owls, with Barn Owls marked No channel and a suggested role and channel, an Accept button, Accept all (1) and Add team"><figcaption>Teams</figcaption></figure>
 
 <h2>Add or accept a team</h2>
@@ -16,8 +16,11 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 <li><h3>Check the badge</h3><p><strong>No channel</strong> means the team's posts have nowhere to go yet. Set a channel on the team, or a <a href="/docs/admin/settings">server channel</a> will catch them.</p></li>
 </ol>
 
+<h3>Open a team's Game Day</h3>
+<p>Managers can look at a team's bench view. Open the team's row menu and choose <strong>Game Day</strong>. It opens that team's Game Day in a new tab, while Teams is on.</p>
+
 <h3>Edit or delete a team</h3>
-<p>Choose <strong>Edit team</strong> in the team's row menu. The form has the team's <strong>Name</strong>, its <strong>Logo</strong> (<strong>League</strong> or <strong>Upload logo</strong>) and <strong>Color</strong>. Choose <strong>Save team</strong>, or <strong>Delete team</strong> to remove it.</p>
+<p>Choose <strong>Edit team</strong> in the team's row menu. The form has the team's <strong>Name</strong>, its <strong>Logo</strong> (<strong>Upload logo</strong>, and <strong>League</strong> when the team's league provides logos) and <strong>Color</strong>. Choose <strong>Save team</strong>, or <strong>Delete team</strong> to remove it.</p>
 
 <h3>Link a team to a league</h3>
 <p>A team's league is chosen in <a href="/docs/admin/settings">Settings</a>, under <strong>League and messages</strong>, not on this page.</p>
@@ -43,6 +46,7 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 
 <h3>Discipline</h3>
 <p>The Discipline panel records suspensions. Choose <strong>Add suspension</strong>, then choose the player and the length: a number of games from 1 to 99, or <strong>Until the league rules</strong>. Dates must be within the last 14 days. Each suspension can be edited, marked <strong>Appeal sent</strong>, lifted or restored, and <strong>Games served</strong> is Served, Not served or League decides. Keep the note to 60 characters.</p>
+<p>When the league disagrees with a suspension's length or date, or no longer lists it, the Discipline panel shows <strong>League</strong> and <strong>Yours</strong> side by side with <strong>Use league</strong> (<strong>Lift</strong> for a suspension the league dropped) and <strong>Keep mine</strong>. Choosing <strong>Use league</strong> or <strong>Lift</strong> asks you to confirm.</p>
 
 <h3>Messages</h3>
 <p>The Messages panel holds this team's reminder settings. See <a href="/docs/admin/messages">Messages and reminders</a>.</p>
@@ -63,7 +67,7 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 <p>When the league changes its rules file, administrators see <strong>League rules file changed.</strong> with <strong>Open file</strong>. Publishing clears it.</p>
 
 <h2>Players</h2>
-<p><strong>Players</strong> lists everyone on a team's list. Filter by <strong>Team</strong> and <strong>Status</strong>, or search by name or number.</p>
+<p><strong>Players</strong> lists everyone on a team's list. Filter by <strong>Team</strong> and <strong>Status</strong>, or search by name or number. The league statuses, such as <strong>Conflict</strong> and <strong>Not on league</strong>, are offered only when a team's league provides rosters.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="The Players page with Import positions, Add player and Accept 2 matches, Team, Status and Search filters, and players with suggested matches and Suspended, Conflict and Not on league badges"><figcaption>Players</figcaption></figure>
 <figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="The Players page on a phone with the three buttons, the filters and the first players"></figure>
@@ -79,7 +83,7 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 <p>Managers can choose <strong>Import positions</strong> to read a file with a header row, up to 1,000 players.</p>
 
 <h3>Link a player to an account</h3>
-<p>A hand-added player has no Discord account. Open the player and choose a person in <strong>Link account</strong>. This opens <strong>Merge profiles</strong>: pick which value to keep for each field, then <strong>Merge</strong>. <strong>Undo merge</strong> reverses it. <strong>Unlink</strong>, beside a league profile, removes that league link. <strong>Remove from team</strong> takes a player off a team's list.</p>
+<p>A hand-added player has no Discord account. Open the player and choose a person in <strong>Link account</strong>. This opens <strong>Merge profiles</strong>: pick which value to keep for each field, then <strong>Merge</strong>. <strong>Undo merge</strong> reverses it. <strong>Unlink</strong>, beside a league profile, removes that league link. A hand-added player is taken off a team's list in Game Day, not here.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/admin-players-detail-desktop.webp" alt="The player sheet for Gus with a Suspended badge, League profile and Unlink buttons, Open in Discord and Ignore, and a history of changes"><figcaption>A player sheet</figcaption></figure>
 </div>

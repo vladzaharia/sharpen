@@ -14,7 +14,7 @@ lede: Games come from the league or from you. Results are entered on the dashboa
 
 <h2>Add a game</h2>
 <ol class="steps">
-<li><h3>Choose Add game</h3><p>Choose the <strong>Team</strong> and the game type: Scrimmage, Practice or Game. For a Scrimmage or Game, choose the <strong>Opponent</strong> or enter a <strong>Team name</strong>. Then fill in <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> in minutes (15 to 240, 75 if empty) and <strong>Rink</strong>.</p></li>
+<li><h3>Choose Add game</h3><p>Choose the <strong>Team</strong> and the game type: Scrimmage, Practice or Game. For a Scrimmage or Game, choose the <strong>Opponent</strong> or enter a <strong>Team name</strong>. Then fill in <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> in minutes (15 to 240, 75 if empty) and <strong>Rink</strong>. The rink, the opponent and the locker room can each be up to 120 characters.</p></li>
 <li><h3>Check the time zone</h3><p>Times are in the server's time zone, shown beside the <strong>Time</strong> field. A time that does not exist at the daylight-saving change is refused. A time that happens twice asks you to pick which one in <strong>Time zone</strong>. A time in the past is refused.</p></li>
 <li><h3>Confirm a clash</h3><p>If a league game is close you see <strong>A league game is within 3 hours.</strong> Choose <strong>Add anyway</strong> to keep both.</p></li>
 </ol>
@@ -34,17 +34,21 @@ lede: Games come from the league or from you. Results are entered on the dashboa
 <figure class="shot"><img src="/docs/img/admin-game-result-desktop.webp" alt="The Enter result sheet for a game against Northshore with a score box for each team, Ended in and Save"><figcaption>Enter result</figcaption></figure>
 <figure class="shot phone"><img src="/docs/img/admin-game-result-phone.webp" alt="The Enter result sheet for a game against Northshore with a score box for each team, Ended in and Save on a phone"></figure>
 </div>
-<p>Refusals you may see: <strong>The game hasn't started.</strong>, <strong>The league's result is in.</strong> and <strong>This game is over.</strong></p>
+<p>A score outside 0 to 99 says <strong>Enter a number from 0 to 99.</strong> Other refusals you may see: <strong>The game hasn't started.</strong>, <strong>The league's result is in.</strong> and <strong>This game is over.</strong></p>
+
+<h3>Check again</h3>
+<p>On the page of a finished league game, a manager sees <strong>Check again</strong>. It asks the league for the game's sheet once more. You see <strong>Checking again</strong>. A game can be checked once a day, and the button is greyed out until tomorrow. A game with no league sheet, such as one you made by hand or uploaded, has no button. If league updates are paused you see <strong>Can't read league games today. Try again tomorrow</strong>.</p>
 
 <h3>What a league game allows</h3>
 <p>A league game, and any game that has been posted, can only be cancelled. You see <strong>A league game can only be cancelled.</strong> or <strong>Posted games can only be cancelled.</strong></p>
 
 <h2>The League page</h2>
-<p><strong>League</strong> lists each team with its league team, season and <strong>Updated</strong> time, and the seasons below. A team shows here only once it has a league. If none does you see <strong>No teams linked to a league.</strong></p>
+<p><strong>League</strong> lists each team with its league team, season and <strong>Updated</strong> time, and the seasons below. A team shows here only once it has a league.</p>
+<p>The page and its menu item appear only when a team's league gives a schedule to read. When none does, <strong>League</strong> is not in the menu and its links open <strong>Teams</strong> instead. When one does but no team is linked yet, the page says <strong>No team is linked to</strong> the league's name, with a <strong>Link a team</strong> button that opens Settings.</p>
 <figure class="shot"><img src="/docs/img/admin-league-desktop.webp" alt="The League page with Update all and Upload buttons, a Teams list and a Seasons list"><figcaption>League</figcaption></figure>
 <ul>
-<li><strong>Update all</strong> checks every team that is not waiting out its 15 minutes.</li>
-<li><strong>Upload</strong> takes a Schedule or Roster file (.csv, .txt or .html) for a team. Confirm with <strong>Move N games</strong>.</li>
+<li><strong>Update all</strong> checks every team that is not waiting out its 15 minutes. It shows only when a team is linked to a league that gives a schedule.</li>
+<li><strong>Upload</strong> takes a Schedule or Roster file (.csv, .txt or .html) for a team. Confirm with <strong>Move N games</strong>. It shows only for teams whose league takes files, and each team's own page has an <strong>Upload</strong> button too.</li>
 <li>A team's menu holds <strong>Update now</strong> and <strong>Upload file</strong>. While a team waits, <strong>Update now</strong> is disabled and its row shows <strong>Next update</strong> with a time.</li>
 </ul>
 
@@ -65,7 +69,11 @@ lede: Games come from the league or from you. Results are entered on the dashboa
 </tbody>
 </table>
 <figure class="shot"><img src="/docs/img/admin-league-rink-desktop.webp" alt="The League page with Changes to review: a time of 9:30 PM from the rink schedule against 9:15 PM yours, and a locker room of 3 against 1, each with Use rink schedule and Keep mine"><figcaption>Changes to review</figcaption></figure>
+<p>If you remove a team's rink link in <a href="/docs/admin/settings#rink-schedule">Settings</a>, its open rink questions here close. Replacing a link with another keeps them.</p>
 <p>When a league game takes the place of one you made by hand, <strong>Merge</strong> keeps the hand-made game's game sheet.</p>
+
+<h3>What a team's league offers</h3>
+<p>Each league feature shows only for a team whose league provides it: the League page and <strong>Update all</strong>, the league statuses and filters on Players, and the <strong>League</strong> choice for a team's logo. A team with no league shows none of them. Asking for something a team's league does not provide says <strong>This team’s league does not provide that.</strong> A <strong>Sync now</strong> pressed for a team that no longer follows a league says <strong>This team is not following a league.</strong></p>
 
 <h3>Problems</h3>
 <p>A team row can show <strong>Update failed</strong>, <strong>Retrying</strong> with a time, or <strong>Stale</strong>. A banner <strong>Can't read league games today. Try again tomorrow</strong> means the league's page could not be read.</p>
@@ -73,6 +81,11 @@ lede: Games come from the league or from you. Results are entered on the dashboa
 <h2>Seasons</h2>
 <p>A running season shows <strong>Current</strong>, an ended one <strong>Ended</strong>, and an upcoming one nothing. When a new one appears you see <strong>New season found</strong> with <strong>Set up season</strong>. Open a season to <strong>Rename</strong> it (40 characters at most) and choose <strong>Start season</strong>, which is disabled while the season has no games. Starting asks you to confirm with the counts of games, teams, posts and channels. Until a season starts, no card, nudge or alert is sent for it. <strong>Accept N matches</strong> takes suggested team links. An ended season says <strong>This season is over.</strong></p>
 <p>Turn on <strong>Start next season automatically</strong> in <a href="/docs/admin/settings">Settings</a> to skip the manual start.</p>
+
+<h3>Playoffs</h3>
+<p>When a rule book is on for the season (see <strong>Rules</strong>), a season's page also covers the playoffs. The <strong>Schedule</strong> panel gets a <strong>Season type</strong> select, <strong>Fall and winter</strong> or <strong>Summer</strong>. The type sets the minimum number of regular-season games a player needs to play in the playoffs. Changing it after games exist asks <strong>Change to</strong> the new type, with <strong>Who counts as short will change.</strong> Choose <strong>Change</strong> to confirm: <strong>Season type saved.</strong></p>
+<p>Once the type is set, a <strong>Playoff minimum</strong> panel lists each player who is short, as <strong>3 of 5 games</strong>, with a team name when the server has more than one team. Each row has <strong>Mark exempt</strong>, which asks <strong>Mark Kim exempt?</strong> A player marked exempt stays in the list with an <strong>Exempt</strong> badge and a <strong>Remove exemption</strong> button that takes it back. Exempt players are not counted as short. Both buttons are greyed out on an ended season. The Season page also shows each team's logo.</p>
+<p>Captain alerts go out when a team's league roster goes over or under the rule book's size, or has too few goalies, and when a team is one forfeit from the number that may remove it from the playoffs. Each alert has a <strong>Game Day</strong> button and a <strong>Rule</strong> button that opens the rule it cites. An alert ends by itself once the cause is gone.</p>
 
 <h2>Server-wide league setting</h2>
 <p>An administrator chooses how much the league feeds in, under Settings, League and messages, <strong>League</strong>: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>. The default is the last. The choice appears only once a team follows a league that can be read in two ways. When league updates are paused for every server, that page says <strong>League updates are off</strong>. See <a href="/docs/admin/settings">Settings and modules</a>.</p>

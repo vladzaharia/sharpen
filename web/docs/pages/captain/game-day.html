@@ -1,6 +1,6 @@
 <!--
 title: Game Day
-description: Home, the three steps of a game, players, suspensions, rules, duties and alerts in the Game Day app.
+description: Home, the three steps of a game, the result, players, suspensions, rules, duties and alerts in the Game Day app.
 group: captain
 order: 1
 role: Captains and Alternates
@@ -44,7 +44,19 @@ lede: Everything for one team and one game, on a phone in the rink.
 <p>Wrap-up has the attendance list, the MVP and the penalties. <strong>All showed</strong> marks the people not yet marked as here and confirms. <strong>Choose MVP</strong> becomes <strong>Change MVP</strong> once one is picked. The top line reads <strong>Attendance open</strong> or <strong>Confirmed by</strong> your name, then <strong>Done</strong> once the MVP is in too.</p>
 <p>If any player in this game was suspended, a <strong>Suspensions</strong> section lists them with their badges and a button to open <strong>Suspensions</strong>.</p>
 <p>Penalties sit at the bottom. <strong>Add penalty</strong> opens <strong>New penalty</strong> with a player, an infraction, a class and minutes. It works once the game has a final result. When the league's sheet disagrees with what you entered, you see both lists and choose <strong>Use league</strong> or <strong>Keep ours</strong>.</p>
-<div class="note"><p>The result itself is not entered in Game Day. Enter it in <a href="/docs/captain/discord">Discord</a>, or let the league's sheet fill it.</p></div>
+<h3>Enter the result</h3>
+<p>The top of Wrap-up has a result line. It reads <strong>No result</strong> until there is a score, then the score in words with <strong>unofficial</strong> beside it. Practices have no result line.</p>
+<ol class="steps">
+<li><h3>Open the form</h3><p>Press <strong>Enter result</strong>. It reads <strong>Edit result</strong> once there is a score. The button shows once the game has started, and not for a cancelled or postponed game.</p></li>
+<li><h3>Fill it in</h3><p>One goals field for your team and one for the opponent, 0 to 99, and <strong>Ended in</strong> with <strong>Regulation</strong>, <strong>Overtime</strong> or <strong>Shootout</strong>. A tied score always counts as regulation.</p></li>
+<li><h3>Save</h3><p>Press <strong>Save</strong>. A score that is not a number from 0 to 99 is refused under its field with "Enter a number from 0 to 99."</p></li>
+</ol>
+<ul>
+<li>With no signal the line shows <strong>Not saved</strong> with the score you entered, and it goes when the phone is back online.</li>
+<li>If another Captain saved a different score after you opened the form, yours does not replace it. You see "Sam changed the result" with their score, and can enter yours again.</li>
+<li>Once the league has its own result, the button is gone and the result line is the league's. A league score that differs from yours shows <strong>Review result</strong>, which opens the difference with <strong>Use league</strong> and <strong>Keep ours</strong>. It reads <strong>Deciding</strong> until the answer is in.</li>
+</ul>
+<p>The same form and the same checks are on the <a href="/docs/captain/discord">Discord</a> After tab, and the result is posted to the team's channel from either.</p>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/captain-wrap-up-phone.webp" alt="Wrap-up on a phone with Here 11, Late 1, No-show 0 and Not marked 0, players marked Here by Kim, Confirmed by Kim and Choose MVP"></figure>
 <figure class="shot"><img src="/docs/img/captain-wrap-up-desktop.webp" alt="Wrap-up on a desktop"></figure>
@@ -66,7 +78,12 @@ lede: Everything for one team and one game, on a phone in the rink.
 <li>A jersey number already on the team is refused, with who has it.</li>
 <li>A name already on the team asks first, with <strong>Add anyway</strong>.</li>
 <li>A team can hold 60 players added this way. After that, "This team has the most players it can add by hand."</li>
-<li>Only a player added by hand, with no Discord account, can be taken off with <strong>Remove from team</strong>.</li>
+</ul>
+<h3>Remove a player added by hand</h3>
+<p>A hand-added player's sheet has <strong>Remove from team</strong> at the bottom. It asks "Remove Moe from the team?" and says "Their answers, lineup spots and duties in coming games and events go. Past games keep them." Confirm with <strong>Remove from team</strong> and the toast reads "Moe removed". With no signal it shows <strong>Not saved</strong> and goes when the phone is back online.</p>
+<ul>
+<li>The button shows only for a player added by hand with no Discord account and no league entry.</li>
+<li>If that changed since you opened the sheet, you are told "A player with a Discord account leaves by losing the team role." or "A player from the league leaves with the league."</li>
 </ul>
 <h3>Phone numbers</h3>
 <p>A player's sheet has <strong>Call</strong>, <strong>Text</strong> and <strong>Discord</strong>, and <strong>Add number</strong> or <strong>Edit</strong>. A number is shown only to that player and to the Captains and Alternates of their team. The player gets a message that you saved it. A player who asked that no number be kept is refused with "They asked us not to keep a number." A number is accepted as a US number with ten digits, or as a plus and 8 to 15 digits. Anything else is "Enter a valid phone number."</p>
@@ -94,7 +111,7 @@ lede: Everything for one team and one game, on a phone in the rink.
 </div>
 
 <h2>Add a game or an event</h2>
-<p><strong>Games</strong> on Home lists the team's games. <strong>Add game</strong> takes a type, <strong>Scrimmage</strong>, <strong>Practice</strong> or <strong>Game</strong>, then, for a Scrimmage or Game, an <strong>Opponent</strong> (another team on the server, or <strong>Team name</strong> for any other), <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> and <strong>Rink</strong>. Times are in the team's time zone, and a time that does not exist or happens twice is refused. Each game has <strong>Edit game</strong>, which also sets the locker room, and <strong>Cancel game</strong>. Cancelling asks "Cancel this game?" and tells players it is cancelled.</p>
+<p><strong>Games</strong> on Home lists the team's games. <strong>Add game</strong> takes a type, <strong>Scrimmage</strong>, <strong>Practice</strong> or <strong>Game</strong>, then, for a Scrimmage or Game, an <strong>Opponent</strong> (another team on the server, or <strong>Team name</strong> for any other), <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> and <strong>Rink</strong>. Times are in the team's time zone, and a time that does not exist or happens twice is refused. <strong>Opponent</strong>, <strong>Rink</strong> and <strong>Locker room</strong> take up to 120 characters, and more is refused with "Keep it under 120 characters." Each game has <strong>Edit game</strong>, which also sets the locker room, and <strong>Cancel game</strong>. Cancelling asks "Cancel this game?" and tells players it is cancelled.</p>
 <ul>
 <li>A game within 3 hours of a league game for the team asks before it adds: "A league game is within 3 hours."</li>
 </ul>
@@ -107,6 +124,13 @@ lede: Everything for one team and one game, on a phone in the rink.
 <figure class="shot phone"><img src="/docs/img/captain-add-event-phone.webp" alt="The Add event form on a phone with the title Skills clinic, a date, start and end times and the place"></figure>
 <figure class="shot"><img src="/docs/img/captain-add-event-desktop.webp" alt="The Add event form on a desktop"></figure>
 </div>
+
+<h2>Sync now</h2>
+<p>For a team that follows a league schedule, the <strong>Games</strong> panel has <strong>Sync now</strong>. It asks the league for changes, and the toast reads "Checking the league for changes". It is greyed out with no signal. A team whose league has no schedule to read has no button, and neither does a team that is not linked to one.</p>
+<ul>
+<li>Within 15 minutes of the last one you are told "Synced at 9:15 PM. Try again after 9:30 PM."</li>
+<li>After 6 in a day, "Synced 6 times today. Try again tomorrow."</li>
+</ul>
 
 <h2>Alerts</h2>
 <p>The bell in the top bar reads "1 alert", "2 alerts" and so on, and opens <strong>Alerts</strong>. Each alert says what is wrong and what you can do about it.</p>
@@ -123,7 +147,7 @@ lede: Everything for one team and one game, on a phone in the rink.
 <tr><td>Game sheet differs</td><td><strong>Review</strong> opens Wrap-up.</td></tr>
 </tbody>
 </table>
-<p>Suspension and eligibility alerts are Discord only. In Game Day the same facts show as lineup badges, the <strong>Issues</strong> chip, <strong>Suspended</strong> on <strong>Needs you</strong> and in <strong>Suspensions</strong>.</p>
+<p>Suspension, eligibility, roster-size and forfeit alerts are Discord only. In Game Day the same facts show as lineup badges, the <strong>Issues</strong> chip, <strong>Suspended</strong> on <strong>Needs you</strong> and in <strong>Suspensions</strong>.</p>
 <figure class="shot phone"><img src="/docs/img/captain-late-out-phone.webp" alt="A Late out alert for Sam on Line 1 with the fix Jo to Line 1, I'm on it and Dismiss"></figure>
 <p>Every alert about the lineup has <strong>I'm on it</strong>, which shows "Kim is on it" to the other Captains, and <strong>Dismiss</strong>, which hides it on this device. An alert you dealt with reads <strong>Dealt with</strong> until you dismiss it.</p>
 <div class="note"><p>The league's game sheet is the one the Game Day alert calls "Game sheet differs". Discord calls the same state <a class="term" href="/docs/captain/discord#attendance-differs">Attendance differs</a>.</p></div>

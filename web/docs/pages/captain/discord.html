@@ -11,7 +11,7 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 <dl class="defs">
 <div id="tab-answers"><dt>Answers</dt><dd>Who is <strong>No reply</strong>, <strong>Maybe</strong>, <strong>Out</strong> and <strong>In</strong>, with names. Empty, it reads "No answers yet". Nudge, answer for someone and add a player here.</dd></div>
 <div id="tab-lineup"><dt>Lineup</dt><dd>The draft or the published lineup, with the moves and the buttons <strong>Publish lineup</strong> or <strong>Update lineup</strong>, and <strong>Rebuild</strong>. See <a href="/docs/captain/lineups">Lineups</a>.</dd></div>
-<div id="tab-game"><dt>Game</dt><dd><strong>Edit game</strong>, <strong>Cancel game</strong>, <strong>Add game</strong>, the sub buttons <strong>Find sub</strong>, <strong>Find goalie</strong> and <strong>Sub list</strong>, and <strong>Sync now</strong> when the team has a league. It also shows when Who's in opens and the line count.</dd></div>
+<div id="tab-game"><dt>Game</dt><dd><strong>Edit game</strong>, <strong>Cancel game</strong>, <strong>Add game</strong>, the sub buttons <strong>Find sub</strong>, <strong>Find goalie</strong> and <strong>Sub list</strong>, and <strong>Sync now</strong> when the team follows a league schedule. It also shows when Who's in opens and the line count.</dd></div>
 <div id="tab-after"><dt>After</dt><dd>The result, attendance and MVP. <strong>Enter result</strong>, <strong>All showed</strong> or <strong>Confirm attendance</strong>, and an <strong>MVP</strong> select with <strong>No MVP</strong>.</dd></div>
 </dl>
 <figure class="dc">
@@ -75,7 +75,7 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 <div class="mf"><span class="fb">Cancel</span><span class="fb submit">Submit</span></div>
 </div>
 </figure>
-<p>Your result is saved as unofficial. When the league has its own result, that one is kept and your form is refused with "The league's result is in." Before the start it says "The game hasn't started." A bad score reads "Enter a number from 0 to 99." and a missing ending "Pick how it ended." The result is posted in the team's channel up to 3 hours after the game is final.</p>
+<p>The same form is in <a href="/docs/captain/game-day">Game Day</a>, on Wrap-up. Your result is saved as unofficial. When the league has its own result, that one is kept and your form is refused with "The league's result is in." Before the start it says "The game hasn't started." A bad score reads "Enter a number from 0 to 99." and a missing ending "Pick how it ended." The result is posted in the team's channel up to 3 hours after the game is final.</p>
 <p>Then confirm attendance with <strong>All showed</strong> or <strong>Confirm attendance</strong> and pick the <strong>MVP</strong>.</p>
 
 <h2>Captain alerts</h2>
@@ -275,3 +275,29 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 </div></div></div></div>
 </figure>
 <p>When the league's game sheet disagrees with your roll call: "Marked here but not on the sheet", or "Marked no-show or excused but the sheet says played". <strong>Use sheet</strong> takes the sheet's version, and <strong>Keep mine</strong> keeps yours. In a private message only <strong>Game day</strong> shows.</p>
+<h3 id="roster-size">Roster over or under the limit</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: Roster over the limit, 17 skaters, limit 16, with the rule behind it and the buttons Game day and Rule.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p class="title">{{e:warning}} Roster over the limit</p><p>{{e:league}} 17 skaters · limit 16</p></div>
+<div class="btns" aria-hidden="true"><span class="btn link">{{e:game_day}}Game day<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span><span class="btn">{{e:rules}}Rule</span></div>
+</div></div></div></div>
+</figure>
+<p>When the league's roster count for the team is out of range for the playoffs, only where the server has turned on the league's rulebook. The title also reads "Roster under the limit", "Too few goalies on the roster" or "No goalie on the roster", with the count and what is needed, and the rule it cites when there is one. It mentions no one, stays one alert while the roster is out of range, and closes itself when the roster is back. <strong>Rule</strong> shows the rule behind it. In a private message only <strong>Game day</strong> shows.</p>
+<h3 id="forfeits">Forfeits</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: 2nd forfeit this season, with the season name and that a 3rd may remove the team from the playoffs, with the buttons Game day and Rule.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p class="title">{{e:warning}} 2nd forfeit this season</p><p>{{e:league}} Winter 2026</p><p>{{e:rules}} A 3rd may remove the team from the playoffs</p></div>
+<div class="btns" aria-hidden="true"><span class="btn link">{{e:game_day}}Game day<svg class="ext" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ext"/></svg></span><span class="btn">{{e:rules}}Rule</span></div>
+</div></div></div></div>
+</figure>
+<p>One forfeit before the one the rulebook says may remove the team from the playoffs. At or past that number it reads, for example, "3 forfeits may remove the team from the playoffs". It mentions no one and closes itself when the count falls back. <strong>Rule</strong> shows the rule behind it.</p>
