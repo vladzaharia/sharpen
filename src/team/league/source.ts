@@ -87,6 +87,8 @@ export type Need =
       round: string;
       page: number;
     }
+  /** The league's published rulebook file, read for the whole league: `link` is one team of it (`leagueTeamRef` empty) and `url` the file the league's current rules were read from. */
+  | { kind: "rules"; link: SourceLink; url: string }
   | { kind: "sync"; link: SourceLink };
 
 export type PlanCtx = { scope: Scope };

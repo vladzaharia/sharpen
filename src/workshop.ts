@@ -1358,6 +1358,7 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.sql,
         computeAccess(actor, this.settings(), this.sharpeningOn()),
         query,
+        this.ctx.storage.kv,
       );
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };

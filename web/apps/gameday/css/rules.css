@@ -1,0 +1,38 @@
+/* Rules: a search field, topic toggles, then one panel with a row per rule. */
+@layer features {
+  .gd-rules {
+    display: grid;
+    gap: var(--space-sm);
+    inline-size: min(39rem, 100%);
+  }
+  .gd-rule-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .gd-rule {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.7rem 0.85rem;
+  }
+  .gd-rule + .gd-rule {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-rule p {
+    margin: 0;
+  }
+  .gd-rule-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+  }
+  .gd-rule-head strong {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .gd-rule-cite {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+}

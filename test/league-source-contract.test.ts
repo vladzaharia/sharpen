@@ -195,6 +195,7 @@ const NEEDS = (link: SourceLink): [Need, Capability][] => [
     },
     "suspensions",
   ],
+  [{ kind: "rules", link, url: "https://example.test/rules.pdf" }, "rulesFile"],
 ];
 
 describe.each(sources)("league source contract: %s", (id) => {

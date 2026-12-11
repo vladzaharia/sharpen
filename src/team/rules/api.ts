@@ -1,5 +1,6 @@
 import type { Access } from "../../core/access";
 import { InputError } from "../../errors";
+import { fileChangedKey } from "../league/rules-file";
 import { searchRules } from "./search";
 import { RULE_TOPICS } from "./seed/types";
 import {
@@ -19,6 +20,7 @@ export function rulesView(
   sql: Sql,
   access: Pick<Access, "administrator" | "manager">,
   query: { season?: string; set?: string; q?: string; topic?: string },
+  kv?: Pick<SyncKvStorage, "get">,
 ) {
   if (!rulesReady(sql)) throw new InputError("Rules are unavailable.");
   let sets: Bound = boundSets(sql, query.season);
@@ -51,5 +53,9 @@ export function rulesView(
         : [],
     canEdit: access.administrator,
     canBind: access.manager,
+    fileChanged:
+      sets.league && access.administrator && kv
+        ? kv.get(fileChangedKey(sets.league.id)) !== undefined
+        : false,
   };
 }

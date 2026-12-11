@@ -806,3 +806,19 @@ export const leagueChangeTitle = (what: string) =>
 
 export const appMoved = (app: string, host: string) =>
   `${app} has moved. Add ${host} to your home screen.`;
+
+/** The rules a team plays under, on the dashboard and in Game Day. */
+export const RULES_TITLE = "Rules";
+export const RULES_FILE_CHANGED = "League rules file changed";
+export const RULES_OPEN_FILE = "Open file";
+export const RULES_NONE_FOUND = "No rules found.";
+export const RULES_EDITED = "Edited";
+export const RULES_SEARCH = "Search rules";
+export const RULES_ALL_TOPICS = "All";
+export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
+/** A rule topic as a heading or chip. */
+export const ruleTopicName = (topic: string) =>
+  `${topic.charAt(0).toUpperCase()}${topic.slice(1)}`;
+export const RULES_NEW_VERSION = "New version";
+export const RULES_PUBLISH = "Publish";
+export const RULES_RESTORE = "Restore";

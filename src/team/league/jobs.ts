@@ -22,6 +22,7 @@ import type {
   Scope,
   SyncBatch,
 } from "./provider";
+import { rulesFileResponse } from "./rules-file";
 import { sheetGame, sheetResponse, uploadSheet } from "./sheet";
 import {
   type JobSpec,
@@ -393,6 +394,29 @@ export function leagueJobResponse(
           row.id,
         );
         core.storage.kv.delete(streakKey(row));
+      } catch (error) {
+        fail(
+          core,
+          row,
+          error instanceof Error ? error.message : String(error),
+          now,
+        );
+      }
+      continue;
+    }
+    if (row.kind === "rules-file" && [200, 304].includes(response.status)) {
+      try {
+        const payload = payloadOf(row);
+        const { changed } = core.storage.transactionSync(() =>
+          rulesFileResponse(
+            core,
+            payload.provider,
+            payload.leagueRef,
+            response,
+            now,
+          ),
+        );
+        settle(core, row, { changed }, now);
       } catch (error) {
         fail(
           core,

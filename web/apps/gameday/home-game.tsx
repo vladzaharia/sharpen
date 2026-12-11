@@ -374,6 +374,15 @@ export function HomeGame({
           <span className="gd-count">{home.players}</span>
           <ChevronRight size={18} aria-hidden />
         </Link>
+        <Link
+          className="gd-nav-row"
+          to="/apps/gameday/team/$view"
+          params={{ view: "rules" }}
+          search={views}
+        >
+          <strong>Rules</strong>
+          <ChevronRight size={18} aria-hidden />
+        </Link>
       </nav>
     </div>
   );

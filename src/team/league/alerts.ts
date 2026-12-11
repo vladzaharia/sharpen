@@ -1,4 +1,9 @@
-import { LEAGUE_UNREADABLE, SYNC_STOPPED } from "../../copy";
+import {
+  LEAGUE_UNREADABLE,
+  RULES_FILE_CHANGED,
+  RULES_OPEN_FILE,
+  SYNC_STOPPED,
+} from "../../copy";
 import type { Core, Post, PostKind } from "../../core/module";
 import { resolveChannel } from "../../core/slots";
 import { richMessage, webUrl } from "../../discord-layout";
@@ -240,6 +245,37 @@ function failedMessage(core: Core, teamId: string): Message | null {
   );
 }
 
+/** The league's rules file differs from the one the published rules came from: the title is the rules, the button the file. */
+function rulesFileMessage(core: Core, subject: string): Message | null {
+  const set = core.storage.sql
+    .exec<{ title: string; source_url: string }>(
+      "SELECT title, source_url FROM rule_sets WHERE id = ?",
+      subject.slice(6),
+    )
+    .toArray()[0];
+  if (!set) return null;
+  return richMessage(
+    set.title,
+    [RULES_FILE_CHANGED],
+    [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 5,
+            label: RULES_OPEN_FILE,
+            url: set.source_url,
+          },
+          { type: 2, style: 5, label: "Open rules", url: webUrl("/rules") },
+        ],
+      },
+    ],
+    [],
+    RED,
+  );
+}
+
 function stoppedMessage(post: Post): Message {
   const [, , provider = "", reason = "refused", at = ""] = post.id.split(":");
   return richMessage(
@@ -269,11 +305,14 @@ export const leagueAlert: PostKind = {
     if (subject.startsWith("failed:"))
       return failedMessage(core, subject.slice(7));
     if (subject.startsWith("season:")) return seasonAlertMessage(core, subject);
+    if (subject.startsWith("rules:"))
+      return rulesFileMessage(core, subject) ?? stoppedMessage(post);
     return stoppedMessage(post);
   },
   phase(core, post) {
     const subject = subjectOf(core, post);
     if (subject.startsWith("season:")) return seasonAlertPhase(core, subject);
+    if (subject.startsWith("rules:")) return "changed";
     if (!subject.startsWith("failed:")) return "stopped";
     if (!activeLinks(core, subject.slice(7)).length) return "source-stopped";
     return stillFailed(core, subject.slice(7)) ? "failed" : "recovered";
