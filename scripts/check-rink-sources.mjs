@@ -21,8 +21,11 @@ registerHooks({
     try {
       return next(specifier, context);
     } catch (error) {
-      if (error?.code !== "ERR_MODULE_NOT_FOUND" || !specifier.startsWith("."))
-        throw error;
+      // A file and a folder may share a name ("sources.ts" beside "sources/"): the file is meant.
+      const missing =
+        error?.code === "ERR_MODULE_NOT_FOUND" ||
+        error?.code === "ERR_UNSUPPORTED_DIR_IMPORT";
+      if (!missing || !specifier.startsWith(".")) throw error;
       return next(`${specifier}.ts`, context);
     }
   },
