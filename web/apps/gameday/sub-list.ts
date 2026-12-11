@@ -108,3 +108,61 @@ export function withQueued(
 /** The version the next queued change must carry: one past the last queued change, else the read's. */
 export const nextVersion = (version: number, queued: ListPayload[]) =>
   queued.length ? (queued.at(-1) as ListPayload).expectedVersion + 1 : version;
+
+export type Waiting = { opId: string; payload: ListPayload };
+export type Rebased = {
+  /** Still to send, each carrying the version it now expects. */
+  keep: Waiting[];
+  /** Already true of the list: nothing to send, nothing to say. */
+  settled: string[];
+  /** Cannot apply any more: the person is told. */
+  lost: Waiting[];
+};
+
+/** Whether the list already shows what this change would make. */
+export function applied(list: ListedSub[], change: ListPayload): boolean {
+  const at = list.find((sub) => sub.personId === change.personId);
+  if (change.action === "remove") return !at;
+  if (change.action === "add") return at?.position === change.position;
+  return at?.position === change.position && at.place === change.to;
+}
+
+/** A move needs the person in that position and a place inside it. */
+const possible = (list: ListedSub[], change: ListPayload) => {
+  if (change.action !== "move") return true;
+  const group = list.filter((sub) => sub.position === change.position);
+  return (
+    group.some((sub) => sub.personId === change.personId) &&
+    change.to >= 1 &&
+    change.to <= group.length
+  );
+};
+
+/**
+ * The changes still waiting, set against the server's latest list. A change the list already
+ * shows is settled, one that cannot apply is lost, and the rest keep their order, each carrying
+ * the version the server will hold once the ones before it have been saved. A settled or lost
+ * change does not move the version, as on the server.
+ */
+export function rebase(
+  current: ListView,
+  addable: Mate[],
+  waiting: Waiting[],
+): Rebased {
+  const out: Rebased = { keep: [], settled: [], lost: [] };
+  let list = current.list;
+  let version = current.version;
+  for (const entry of waiting) {
+    if (applied(list, entry.payload)) out.settled.push(entry.opId);
+    else if (!possible(list, entry.payload)) out.lost.push(entry);
+    else {
+      out.keep.push({
+        opId: entry.opId,
+        payload: { ...entry.payload, expectedVersion: version },
+      });
+      version += 1;
+      list = withQueued(list, addable, [entry.payload]);
+    }
+  }
+  return out;
+}

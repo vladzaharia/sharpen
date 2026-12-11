@@ -46,7 +46,8 @@ const mate = (personId, name, numeral, positions = []) => ({
 function server(h) {
   const state = {
     list: [...LIST],
-    version: 1,
+    version: 0,
+    lose: 0,
     asks: [],
     posts: [],
     reads: [],
@@ -92,6 +93,11 @@ function server(h) {
     },
     expected: body.expectedVersion,
   });
+  const refusal = (error, field) => ({
+    error,
+    code: "bad-input",
+    ...(field ? { field } : {}),
+  });
   const saved = () => ({
     saved: true,
     changed: true,
@@ -101,32 +107,36 @@ function server(h) {
     state.posts.push(body);
     if (["move", "add", "remove"].includes(body.action)) {
       if (body.expectedVersion !== state.version) return stale(body);
+      const before = JSON.stringify(state.list);
       const at = state.list.findIndex((x) => x.personId === body.personId);
-      if (body.action === "remove") state.list.splice(at, 1);
+      if (body.action === "remove" && at >= 0) state.list.splice(at, 1);
       if (body.action === "add") {
-        const [entry] = at >= 0 ? state.list.splice(at, 1) : [];
         const known = ADDABLE.find((x) => x.personId === body.personId);
-        state.list.push({
-          ...(entry ?? { personId: known.personId, name: known.name }),
-          numeral: entry?.numeral ?? known.numeral,
-          position: body.position,
-        });
+        if (at >= 0)
+          state.list[at] = { ...state.list[at], position: body.position };
+        else
+          state.list.push({
+            personId: known.personId,
+            name: known.name,
+            numeral: known.numeral,
+            position: body.position,
+          });
       }
       if (body.action === "move") {
-        const same = state.list.filter((x) => x.position === body.position);
-        const [entry] = state.list.splice(at, 1);
-        const slots = state.list
-          .map((x, i) => (x.position === body.position ? i : -1))
-          .filter((i) => i >= 0);
-        const target = slots[body.to - 1] ?? slots.at(-1) + 1;
-        state.list.splice(
-          body.to - 1 >= same.length - 1 && slots.length
-            ? slots.at(-1) + 1
-            : target,
-          0,
-          entry,
+        const group = state.list.filter((x) => x.position === body.position);
+        const moving = group.find((x) => x.personId === body.personId);
+        if (!moving) return refusal("That sub is not listed here.");
+        if (!Number.isInteger(body.to) || body.to < 1 || body.to > group.length)
+          return refusal("Choose a place in the list.", "to");
+        const order = group.filter((x) => x !== moving);
+        order.splice(body.to - 1, 0, moving);
+        let n = 0;
+        state.list = state.list.map((x) =>
+          x.position === body.position ? order[n++] : x,
         );
       }
+      if (JSON.stringify(state.list) === before)
+        return { ...saved(), changed: false };
       state.version += 1;
       return saved();
     }
@@ -173,7 +183,15 @@ function server(h) {
         state.reads.push(game);
         return route.fulfill({ json: read(game) });
       }
-      return route.fulfill({ json: answer(route.request().postDataJSON()) });
+      const given = answer(route.request().postDataJSON());
+      if (state.lose > 0 && "saved" in given && given.changed) {
+        // Applied, but the answer never arrives.
+        state.lose -= 1;
+        return route.abort("failed");
+      }
+      return route.fulfill(
+        "error" in given ? { status: 400, json: given } : { json: given },
+      );
     });
   return { state, install, who };
 }
@@ -239,7 +257,7 @@ export async function run(h, size) {
         personId: "s2",
         position: "G",
         to: 1,
-        expectedVersion: 1,
+        expectedVersion: 0,
         requestId: undefined,
         team: undefined,
       },
@@ -260,7 +278,7 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: /^Ines, 3rd/ }).press("ArrowUp");
     await until(() => moves(fake).length === 2, "arrow saved");
     assert.equal(moves(fake)[1].to, 2);
-    assert.equal(moves(fake)[1].expectedVersion, 2);
+    assert.equal(moves(fake)[1].expectedVersion, 1);
     assert.deepEqual(await names(t, /Goalies/), ["Cole", "Ines", "Remy"]);
 
     // A drag from the ordinal moves a row inside its position only.
@@ -285,7 +303,7 @@ export async function run(h, size) {
       "remove saved",
     );
     const removed = fake.state.posts.at(-1);
-    assert.equal(removed.expectedVersion, 4);
+    assert.equal(removed.expectedVersion, 3);
     assert.equal(removed.personId, "s7");
     await t.page.getByRole("button", { name: "Add sub" }).click();
     await sheetRow(t, "Nils").click();
@@ -299,7 +317,7 @@ export async function run(h, size) {
     const added = fake.state.posts.at(-1);
     assert.equal(added.personId, "x1");
     assert.equal(added.position, "D");
-    assert.equal(added.expectedVersion, 5);
+    assert.equal(added.expectedVersion, 4);
     assert.deepEqual(await names(t, /Defense/), ["Nils"]);
     await t.context.close();
   }
@@ -318,17 +336,86 @@ export async function run(h, size) {
     fake.state.version = 6;
     await t.page.locator(".gd-sub-name", { hasText: "Cole" }).click();
     await t.page.getByRole("button", { name: "Move Cole up" }).click();
-    await t.page.getByText("This changed. Showing the latest.").waitFor();
-    await until(async () => true, "settled");
-    assert.equal(
-      await t.page.getByText("This changed. Showing the latest.").count(),
-      1,
-    );
+    await t.page.getByText("Not saved: move Cole").waitFor();
+    assert.equal(await t.page.getByText(/^Not saved:/).count(), 1);
     assert.deepEqual(await names(t, /Goalies/), ["Ines", "Remy", "Cole"]);
     assert.equal(
       fake.state.posts.filter((post) => post.action === "move").length,
       1,
     );
+    await t.context.close();
+  }
+
+  {
+    // Several changes wait offline and meet a newer list: the ones that still apply are sent on its version.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    await t.page.getByRole("button", { name: "Add sub" }).waitFor();
+    await t.context.setOffline(true);
+    await t.page.locator(".gd-sub-name", { hasText: "Ines" }).click();
+    await t.page.getByRole("button", { name: "Move Ines up" }).click();
+    await t.page.locator(".gd-sub-name", { hasText: "Otto" }).click();
+    await t.page.getByRole("button", { name: "Remove Otto" }).click();
+    await t.page.getByRole("button", { name: "Add sub" }).click();
+    await sheetRow(t, "Nils").click();
+    await t.page.getByRole("button", { name: /^Add Nils as/ }).click();
+    await t.page.locator(".gd-sub-name", { hasText: "Dana" }).click();
+    await t.page.getByRole("button", { name: "Remove Dana" }).click();
+    // Meanwhile someone else removed Otto and Mika.
+    fake.state.list = fake.state.list.filter(
+      (x) => x.personId !== "s7" && x.personId !== "s6",
+    );
+    fake.state.version = 3;
+    await t.context.setOffline(false);
+    await t.page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await t.page.getByText("Not saved: move Ines").waitFor();
+    await until(
+      () =>
+        fake.state.posts.filter((p) => p.action === "remove").length === 1 &&
+        fake.state.posts.some((p) => p.action === "add"),
+      "the rest were sent",
+    );
+    await until(() => fake.state.version === 5, "both applied");
+    const sent = fake.state.posts.map((p) => [p.action, p.expectedVersion]);
+    assert.deepEqual(sent, [
+      ["move", 0],
+      ["add", 3],
+      ["remove", 4],
+    ]);
+    assert.equal(await t.page.getByText(/^Not saved:/).count(), 1);
+    assert.deepEqual(await names(t, /Goalies/), ["Remy", "Cole", "Ines"]);
+    assert.deepEqual(await names(t, /Defense/), ["Nils"]);
+    assert.deepEqual(await names(t, /Centers/), ["Ravi"]);
+    await t.context.close();
+  }
+
+  {
+    // A lost answer: the replay is not applied twice, and what waits behind it is not dropped.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    await t.page.getByRole("button", { name: "Add sub" }).waitFor();
+    fake.state.lose = 1;
+    await t.page.locator(".gd-sub-name", { hasText: "Cole" }).click();
+    await t.page.getByRole("button", { name: "Move Cole up" }).click();
+    await t.page.locator(".gd-sub-name", { hasText: "Otto" }).click();
+    await t.page.getByRole("button", { name: "Remove Otto" }).click();
+    await until(
+      () => fake.state.list.every((x) => x.personId !== "s7"),
+      "the one behind it was sent",
+    );
+    assert.equal(fake.state.version, 2);
+    assert.deepEqual(
+      fake.state.list.filter((x) => x.position === "G").map((x) => x.name),
+      ["Cole", "Remy", "Ines"],
+    );
+    assert.equal(await t.page.getByText(/^Not saved:/).count(), 0);
+    assert.deepEqual(await names(t, /Goalies/), ["Cole", "Remy", "Ines"]);
+    const remove = fake.state.posts.find((p) => p.action === "remove");
+    assert.equal(remove.expectedVersion, 1);
     await t.context.close();
   }
 
@@ -354,8 +441,8 @@ export async function run(h, size) {
     assert.deepEqual(
       moves(fake).map((post) => [post.to, post.expectedVersion]),
       [
-        [2, 1],
-        [1, 2],
+        [2, 0],
+        [1, 1],
       ],
     );
     await t.page.getByText("Not saved yet").waitFor({ state: "detached" });
@@ -510,6 +597,16 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await t.page.getByRole("heading", { name: "Find goalie" }).waitFor();
     assert.equal(await t.page.locator(".player-panel + .gd-find").count(), 1);
+    const panel = await t.page
+      .locator(".player-panel + .gd-find")
+      .boundingBox();
+    const above = await t.page
+      .locator(".player-panel:has(+ .gd-find)")
+      .boundingBox();
+    assert.ok(
+      Math.abs(panel.width - above.width) < 2,
+      "same width as the lineup",
+    );
     await noOverflow(t, "lineup find goalie");
     await shot(t, "lineup-find-goalie");
     await t.context.close();

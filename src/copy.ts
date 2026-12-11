@@ -788,6 +788,17 @@ export const SUB_ANSWER = {
 } as const;
 export const SUB_LIST_FAILED = "Couldn't save the sub list";
 export const SUB_ASK_FAILED = "Couldn't ask";
+const SUB_CHANGE_WORDS = {
+  add: "add",
+  remove: "remove",
+  move: "move",
+} as const;
+export const subChange = (
+  action: keyof typeof SUB_CHANGE_WORDS,
+  name: string,
+) => `${SUB_CHANGE_WORDS[action]} ${name}`;
+export const subsNotSaved = (changes: string[]) =>
+  `Not saved: ${changes.join(", ")}`;
 export const SUB_TEAM_LIST = "Team subs";
 export const SUB_SERVER_LIST = "Server list";
 export const SUB_WAITLIST = "Waitlist";

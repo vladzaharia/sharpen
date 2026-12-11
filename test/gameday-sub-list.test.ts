@@ -5,6 +5,7 @@ import {
   moveWithin,
   nextVersion,
   placed,
+  rebase,
   withQueued,
 } from "../web/apps/gameday/sub-list";
 
@@ -85,5 +86,86 @@ describe("nextVersion", () => {
         { action: "remove", personId: "b", expectedVersion: 8 },
       ]),
     ).toBe(9);
+  });
+});
+
+describe("rebase", () => {
+  const current = { list, version: 7 };
+  const mate = [
+    { personId: "n1", name: "Nils", numeral: "21", positions: ["D"] },
+  ];
+  const wait = (opId: string, payload: ListPayload) => ({ opId, payload });
+  const add = (personId: string, position: string): ListPayload => ({
+    action: "add",
+    personId,
+    position,
+    expectedVersion: 1,
+  });
+  const remove = (personId: string): ListPayload => ({
+    action: "remove",
+    personId,
+    expectedVersion: 1,
+  });
+  const move = (
+    personId: string,
+    position: string,
+    to: number,
+  ): ListPayload => ({
+    action: "move",
+    personId,
+    position,
+    to,
+    expectedVersion: 1,
+  });
+
+  it("settles an add of someone already listed there", () => {
+    const out = rebase(current, mate, [wait("a", add("g1", "G"))]);
+    expect(out).toEqual({ keep: [], settled: ["a"], lost: [] });
+  });
+
+  it("settles a remove of someone already gone", () => {
+    const out = rebase(current, mate, [wait("a", remove("zz"))]);
+    expect(out.settled).toEqual(["a"]);
+    expect(out.keep).toEqual([]);
+  });
+
+  it("loses a move of someone no longer listed, or to a place that is not there", () => {
+    const out = rebase(current, mate, [
+      wait("a", move("zz", "G", 1)),
+      wait("b", move("c1", "C", 9)),
+    ]);
+    expect(out.lost.map((entry) => entry.opId)).toEqual(["a", "b"]);
+    expect(out.keep).toEqual([]);
+  });
+
+  it("settles a replay that is already applied and keeps the ones behind it", () => {
+    const out = rebase(current, mate, [
+      wait("a", move("g1", "G", 1)),
+      wait("b", move("g3", "G", 1)),
+      wait("c", remove("c2")),
+    ]);
+    expect(out.settled).toEqual(["a"]);
+    expect(
+      out.keep.map((entry) => [entry.opId, entry.payload.expectedVersion]),
+    ).toEqual([
+      ["b", 7],
+      ["c", 8],
+    ]);
+  });
+
+  it("does not count a no-op toward the version", () => {
+    const out = rebase(current, mate, [
+      wait("a", remove("zz")),
+      wait("b", add("n1", "D")),
+      wait("c", add("n1", "D")),
+      wait("d", remove("c1")),
+    ]);
+    expect(out.settled).toEqual(["a", "c"]);
+    expect(
+      out.keep.map((entry) => [entry.opId, entry.payload.expectedVersion]),
+    ).toEqual([
+      ["b", 7],
+      ["d", 8],
+    ]);
   });
 });

@@ -5,6 +5,10 @@
   .gd-find {
     inline-size: min(39rem, 100%);
   }
+  /* In the lineup it sits under the lineup panels and is as wide as they are. */
+  .player-panel + .gd-find {
+    inline-size: auto;
+  }
   .gd-players .gd-panel-head h2,
   .gd-subs .gd-panel-head h2,
   .gd-find .gd-panel-head h2 {

@@ -1,23 +1,27 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
 import {
-  CHANGED_SHOWING_LATEST,
   SUB_ASK_FAILED,
   SUB_LIST_FAILED,
+  subChange,
+  subsNotSaved,
 } from "../../../src/copy";
 import { ApiError, get, post } from "../../client";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
+import type { Op } from "../queue-store";
 import { useHome } from "./data";
 import { loadToday, todayKey } from "./game-actions";
 import { useOnline } from "./gameday";
 import { classifyGameday, sendFresh } from "./ops";
 import {
+  applied,
   isListPayload,
   type ListedSub,
   type ListPayload,
   type ListView,
   type Mate,
+  rebase,
 } from "./sub-list";
 
 export type { ListedSub, Mate };
@@ -109,8 +113,9 @@ const failed = (payload: object, error: unknown) =>
 
 /**
  * Sub changes go through the offline queue: each is stored, shown as pending, and sent in order.
- * A list change carries the version it expects; a stale one comes back as the latest list, which
- * replaces what is shown, and the changes still waiting are dropped with one line to say so.
+ * A list change carries the version it expects, and the one behind it takes the version the server
+ * answered with. A stale one comes back as the latest list, which replaces what is shown; the
+ * changes still waiting are set against it, and any that cannot apply are named in one line.
  * A refusal is toasted with the server's words and the read is fetched again.
  */
 export function useSubQueue(
@@ -148,31 +153,79 @@ export function useSubQueue(
       ),
     [guild, team, client],
   );
-  const waiting = useRef<{ opId: string; payload: object }[]>([]);
-  const queued = useRef<{ remove: (ids: string[]) => Promise<unknown> }>(null);
+  const waiting = useRef<Op[]>([]);
+  const queued = useRef<{
+    remove: (ids: string[]) => Promise<unknown>;
+    update: (op: Op) => Promise<unknown>;
+  }>(null);
   const state = useOfflineQueue<Answer>(
     "gameday-subs",
     `${guild}:${person ?? ""}`,
     send,
     {
       classify: classifyGameday,
-      onResult: (op, result) => {
+      onResult: async (op, result) => {
         const view = result.conflict?.current ?? (result.current as ListView);
-        if (view && Array.isArray(view.list))
+        const known = client.getQueriesData<SubsRead>({
+          queryKey: subsRoot(guild, team),
+        })[0]?.[1];
+        const hasList = view && Array.isArray(view.list);
+        if (hasList)
           client.setQueriesData<SubsRead>(
             { queryKey: subsRoot(guild, team) },
             (read) =>
               read && { ...read, list: view.list, version: view.version },
           );
-        if (!result.conflict) return refresh();
-        // What is still waiting was made against the old list: drop it and show the latest.
-        const rest = waiting.current
-          .filter(
-            (entry) => entry.opId !== op.opId && isListPayload(entry.payload),
-          )
-          .map((entry) => entry.opId);
-        if (rest.length) void queued.current?.remove(rest);
-        toast(CHANGED_SHOWING_LATEST, "neutral");
+        const at = waiting.current.findIndex((entry) => entry.opId === op.opId);
+        const behind = waiting.current
+          .slice(at + 1)
+          .filter((entry) => isListPayload(entry.payload));
+        const next = behind[0];
+        if (!result.conflict) {
+          // The next change takes the version the server answered with, not a count.
+          if (hasList && next)
+            await queued.current?.update({
+              ...next,
+              payload: { ...next.payload, expectedVersion: view.version },
+            });
+          return refresh();
+        }
+        const current = result.conflict.current;
+        const addable = known?.addable ?? [];
+        const plan = rebase(
+          current,
+          addable,
+          behind.map((entry) => ({
+            opId: entry.opId,
+            payload: entry.payload as ListPayload,
+          })),
+        );
+        // A change whose effect the list already has was saved; a replay after a lost answer is one.
+        const own = isListPayload(op.payload) ? op.payload : null;
+        const lost = [
+          ...(own && !applied(current.list, own) ? [own] : []),
+          ...plan.lost.map((entry) => entry.payload),
+        ];
+        const nameOf = (personId: string) =>
+          [...current.list, ...addable, ...(known?.list ?? [])].find(
+            (who) => who.personId === personId,
+          )?.name ?? "someone";
+        for (const entry of plan.keep) {
+          const stored = behind.find((item) => item.opId === entry.opId);
+          if (stored)
+            await queued.current?.update({ ...stored, payload: entry.payload });
+        }
+        const gone = [...plan.settled, ...plan.lost.map((entry) => entry.opId)];
+        if (gone.length) await queued.current?.remove(gone);
+        if (lost.length)
+          toast(
+            subsNotSaved(
+              lost.map((change) =>
+                subChange(change.action, nameOf(change.personId)),
+              ),
+            ),
+            "neutral",
+          );
         refresh();
       },
       onDrop: (op, error) => {
