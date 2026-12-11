@@ -1137,10 +1137,11 @@ function DashboardShell({
       setRefreshing(false);
     }
   }
-  const brandPage =
-    operator || settingsOpen
-      ? "/dashboard"
-      : ownProfilePath(viewerAccount.data?.player);
+  const brandPage = shell
+    ? (navigation[0]?.items[0]?.to ?? mine.to)
+    : settingsOpen
+      ? "/settings"
+      : mine.to;
   const brand = (
     <Brand to={brandPage} search={linkSearch(search, guild, brandPage, team)} />
   );
@@ -1368,8 +1369,8 @@ function DashboardShell({
       <header className="utility">
         <Link
           className="utility-brand"
-          to="/dashboard"
-          search={linkSearch(search, guild, "/dashboard", team)}
+          to={brandPage}
+          search={linkSearch(search, guild, brandPage, team)}
         >
           <img src="/brand/four-reverse.svg" width="28" height="28" alt="" />
           <span className="sr-only">Sharpen</span>
