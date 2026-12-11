@@ -806,3 +806,37 @@ export const leagueChangeTitle = (what: string) =>
 
 export const appMoved = (app: string, host: string) =>
   `${app} has moved. Add ${host} to your home screen.`;
+
+/** Team events in Game Day: the form, the row, the cancel dialog and what each save says. */
+export const EVENT_ADD = "Add event";
+export const EVENT_EDIT = "Edit event";
+export const EVENT_EDIT_ROW = "Edit";
+export const EVENT_SAVE = "Save changes";
+export const EVENT_KIND = "Event";
+export const EVENT_TITLE_LABEL = "Title";
+export const EVENT_PLACE_LABEL = "Place";
+export const EVENT_DATE_LABEL = "Date";
+export const EVENT_START_LABEL = "Start";
+export const EVENT_END_LABEL = "End";
+export const EVENT_WHO = "The team sees the title and place.";
+export const EVENT_END_AFTER = "The end must be after the start.";
+export const EVENT_BAD_DATE = "That date doesn’t exist.";
+export const EVENT_CANCEL = "Cancel event";
+export const EVENT_CANCEL_TITLE = "Cancel this event?";
+export const EVENT_KEEP = "Keep event";
+export const EVENT_NO_MESSAGE = "No one is messaged.";
+export const EVENT_CANCELLED_BADGE = "Cancelled";
+export const EVENT_ADDED = "Event added.";
+export const EVENT_SAVED = "Event saved.";
+export const EVENT_CANCEL_DONE = "Event cancelled.";
+export const EVENT_TO_SEND = "To send";
+export const eventTimeGap = (day: string) =>
+  `That time doesn’t exist on ${day}.`;
+export const eventTimeFold = (day: string) =>
+  `That time happens twice on ${day}. Choose another.`;
+export const eventChanged = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Your changes are still here.`;
+export const eventCancelledElsewhere = (by: string | null) =>
+  `${by ?? "Someone"} cancelled this event.`;
+export const eventChangedCancel = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
