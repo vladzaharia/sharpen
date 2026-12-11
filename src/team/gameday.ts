@@ -3,18 +3,22 @@ import { CA_ONLY } from "../copy";
 import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
 import { seated, shownAnswers } from "./availability";
-import { recountGame } from "./discipline";
-import { eligibility, startMinimum } from "./eligibility";
+import { recountGame, todayIn } from "./discipline";
+import { openWarningRows } from "./discipline-record";
+import { eligibility, gameApprovals, startMinimum } from "./eligibility";
+import { openEligibility } from "./eligibility-open";
 import {
   leagueChanges,
   postView,
   resultView,
   suspendedPeople,
 } from "./gameday-captain-view";
+import { disciplineCounts, forfeitConsequence } from "./gameday-discipline";
 import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
+import { playoffCounters } from "./playoff";
 import { restorable } from "./restorable";
 
 const CALLED_OFF = ["cancelled", "postponed"];
@@ -1063,6 +1067,11 @@ export type GamedayLinks = {
 };
 
 /** The full Game Day state of one game, with the revision the poll compares. */
+const personName = (sql: Sql, id: string) =>
+  sql
+    .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", id)
+    .toArray()[0]?.name ?? "";
+
 export function gamedaySnapshot(
   sql: Sql,
   gameId: string,
@@ -1090,6 +1099,7 @@ export function gamedaySnapshot(
     .toArray()[0];
   const ids = gamePeople(sql, game);
   const suspended = suspendedPeople(sql, ids, game.team_id);
+  const counters = playoffCounters(sql, game.team_id, ids);
   const people = ids
     .map(
       (id) =>
@@ -1114,6 +1124,15 @@ export function gamedaySnapshot(
       suspended: suspended.has(row.id),
       /** What the rulebook says about this player for this game (18.7); only the team's Captains, Alternates and managers read it. */
       issues: eligibility(sql, gameId, row.id),
+      /** The playoff counter while the player is short of the season's minimum, or "exempt"; null otherwise (10.6). */
+      playoff: counters?.get(row.id) ?? null,
+      /** Three-penalty games and majors in the window, and the next three-penalty game's length; null with none (18.6). */
+      discipline: disciplineCounts(
+        sql,
+        game,
+        row.id,
+        todayIn(now, zone).toString(),
+      ),
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);
@@ -1221,6 +1240,44 @@ export function gamedaySnapshot(
       retryable,
     }))(postView(sql, game, now)),
     leagueChanges: leagueChanges(sql, gameId, now),
+    reviews: openWarningRows(
+      sql,
+      todayIn(now, zone).toString(),
+      game.team_id,
+    ).map((row) => ({
+      id: row.id,
+      personId: row.person_id,
+      name: personName(sql, row.person_id),
+      minimum: row.minimum,
+      openEnded: row.open_ended === 1,
+    })),
+    /** The days an Add suspension may start on, newest first: the same 15 the Discord form offers. */
+    reviewDates: (() => {
+      const today = todayIn(now, zone);
+      return Array.from({ length: 15 }, (_, back) =>
+        today.subtract({ days: back }).toString(),
+      );
+    })(),
+    approvals: gameApprovals(sql, gameId),
+    /** Whether the game belongs to a season, so an approval may cover the rest of it. */
+    inSeason: game.season_ref != null,
+    /** What a forfeit costs a Captain or Alternate, for the publish sheet; null with no season ladder. */
+    forfeit: forfeitConsequence(sql, game),
+    eligibility: (({ lineup, belowStart }) => ({
+      lineup: lineup.flatMap((issue) =>
+        issue.personId
+          ? [
+              {
+                kind: issue.kind,
+                personId: issue.personId,
+                ...(issue.game === undefined ? {} : { game: issue.game }),
+                ...(issue.of === undefined ? {} : { of: issue.of }),
+              },
+            ]
+          : [],
+      ),
+      belowStart,
+    }))(openEligibility(sql, game, now)),
     revision: game.gameday_revision,
   };
 }

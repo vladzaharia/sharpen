@@ -14,6 +14,7 @@ import {
   type SuspensionChange,
 } from "../src/team/discipline";
 import { issuesHash, publishIssues } from "../src/team/eligibility";
+import { openEligibility } from "../src/team/eligibility-open";
 import { teamModule } from "../src/team/module";
 import { ensureRoster, publishRoster } from "../src/team/roster";
 import { seedRules } from "../src/team/rules/store";
@@ -42,6 +43,20 @@ const player = {
   permissions: "0",
 };
 const text = (response: unknown) => JSON.stringify(response);
+/** What the Game Day banners read for a game: the same function the Discord alerts read. */
+const banners = (gameId: string) =>
+  inServer((sql) =>
+    openEligibility(
+      sql,
+      sql
+        .exec<{ id: string; status: string; starts_at: number }>(
+          "SELECT id, status, starts_at FROM games WHERE id = ?",
+          gameId,
+        )
+        .one(),
+      nowSeconds(),
+    ),
+  );
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const inServer = <T>(run: (sql: SqlStorage, core: Core) => T) =>
   runInDurableObject(workshop(), async (_, state) => {
@@ -268,6 +283,9 @@ describe("eligibility in Discord", () => {
     const first = await alerts();
     expect(first).toHaveLength(1);
     expect(first[0]?.detail).toContain("Suspended player in the lineup");
+    expect((await banners(g)).lineup.map((issue) => issue.kind)).toEqual([
+      "suspended",
+    ]);
     await evictDurableObject(workshop());
     await inServer((sql, core) => detectAlerts(core, nowSeconds()));
     await inServer((sql, core) => detectAlerts(core, nowSeconds()));
@@ -284,16 +302,33 @@ describe("eligibility in Discord", () => {
     expect(card).toContain("1 suspended");
   });
 
+  it("shows no banner and raises no alert beyond the 72 hour window", async () => {
+    const g = await published();
+    await inServer((sql, core) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+        nowSeconds() + 4 * DAY,
+        nowSeconds() + 4 * DAY + 3600,
+        g,
+      );
+      detectAlerts(core, nowSeconds());
+    });
+    expect(await alerts()).toHaveLength(0);
+    expect((await banners(g)).lineup).toHaveLength(0);
+  });
+
   it("clears the alert when the player is no longer suspended", async () => {
-    await published();
+    const g = await published();
     await inServer((sql, core) => detectAlerts(core, nowSeconds()));
     expect(await alerts()).toHaveLength(1);
+    expect((await banners(g)).lineup).toHaveLength(1);
     await inServer((sql, core) => {
       sql.exec("DELETE FROM suspension_games");
       sql.exec("DELETE FROM suspensions");
       detectAlerts(core, nowSeconds());
     });
     expect(await alerts()).toHaveLength(0);
+    expect((await banners(g)).lineup).toHaveLength(0);
   });
 
   it("reopens the one alert when the issue comes back", async () => {
@@ -397,6 +432,11 @@ describe("eligibility in Discord", () => {
           .map((row) => row.kind),
       );
     expect(await open()).toEqual(["below-start"]);
+    expect((await banners(g)).belowStart).toMatchObject({
+      count: 5,
+      minimum: 6,
+      source: expect.stringMatching(/\S/),
+    });
     const shown = await inServer((sql, core) => {
       const id = sql
         .exec<{ id: string }>(
@@ -421,6 +461,7 @@ describe("eligibility in Discord", () => {
       detectAlerts(core, nowSeconds());
     });
     expect(await open()).not.toContain("below-start");
+    expect((await banners(g)).belowStart).toBeNull();
   });
 
   it("raises no below-start alert before the game's Who's in post is out", async () => {
@@ -438,6 +479,7 @@ describe("eligibility in Discord", () => {
         .map((row) => row.kind),
     );
     expect(kinds).not.toContain("below-start");
+    expect((await banners(g)).belowStart).toBeNull();
   });
 
   it("does not reopen an alert a person ended, but reopens one the state ended", async () => {

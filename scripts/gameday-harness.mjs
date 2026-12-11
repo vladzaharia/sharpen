@@ -479,6 +479,7 @@ export async function open(size, setup) {
               code: "issues",
               hash: gate.hash,
               lines: gate.lines,
+              ineligible: gate.ineligible !== false,
             },
           });
         }
@@ -601,6 +602,66 @@ export async function open(size, setup) {
             saved: true,
             changed: true,
             current: { gameId: g.id, key: "card" },
+            revision: server.revision,
+          },
+        });
+      }
+      if (
+        g &&
+        (payload.action === "approval-set" ||
+          payload.action === "approval-clear")
+      ) {
+        const set = payload.action === "approval-set";
+        g.approvals = (g.approvals ?? []).filter(
+          (item) => item.personId !== payload.personId,
+        );
+        if (set)
+          g.approvals.push({
+            personId: payload.personId,
+            scope: payload.scope,
+            note: payload.note,
+            by: "Kim Lee",
+            at: now,
+          });
+        g.people = g.people.map((person) =>
+          person.id === payload.personId
+            ? {
+                ...person,
+                issues: [
+                  set
+                    ? { kind: "approved", hard: false, personId: person.id }
+                    : {
+                        kind: "not-on-roster",
+                        hard: false,
+                        personId: person.id,
+                      },
+                ],
+              }
+            : person,
+        );
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: { gameId: g.id, personId: payload.personId },
+            revision: server.revision,
+          },
+        });
+      }
+      if (g && payload.action === "susp-review") {
+        if (!(g.reviews ?? []).some((item) => item.id === payload.reviewId))
+          return route.fulfill({
+            status: 400,
+            json: { error: "Already decided", code: "bad-input" },
+          });
+        g.reviews = g.reviews.filter((item) => item.id !== payload.reviewId);
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: { reviewId: payload.reviewId, decision: payload.decision },
             revision: server.revision,
           },
         });

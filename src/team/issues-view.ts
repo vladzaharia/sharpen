@@ -35,7 +35,13 @@ export function issuesLine(sql: SqlStorage, gameId: string): string {
 }
 
 /** What a client shows for a refused gate: the issues, the hash to send back with `anyway`, and a line per hard issue. */
-export type IssuesDetail = { issues: Issue[]; hash: string; lines: string[] };
+export type IssuesDetail = {
+  issues: Issue[];
+  hash: string;
+  lines: string[];
+  /** A player the rulebook makes ineligible is among them, so playing on means a forfeit. */
+  ineligible: boolean;
+};
 
 /** One line per hard issue, with the player's name, and the kind of issue it words. */
 export function issueLines(
@@ -59,4 +65,5 @@ export const issuesDetail = (
   issues: error.issues,
   hash: error.hash,
   lines: issueLines(sql, error.issues).map((line) => line.text),
+  ineligible: error.issues.some((issue) => issue.hard && issue.personId),
 });

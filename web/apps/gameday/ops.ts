@@ -145,6 +145,33 @@ export type GamePayload =
       decision: "apply" | "keep";
       target?: string;
       seenAt?: number;
+    }
+  /** Note a league approval for a player not on the roster, or remove it. */
+  | {
+      action: "approval-set";
+      gameId: string;
+      personId: string;
+      scope: "game" | "season";
+      note: string;
+    }
+  | {
+      action: "approval-clear";
+      gameId: string;
+      personId: string;
+      scope: "game" | "season";
+    }
+  /** Answer an early warning: Add suspension (`apply`) or Dismiss (`keep`). */
+  | {
+      action: "susp-review";
+      gameId: string;
+      reviewId: string;
+      decision: "apply" | "keep";
+      /** Dismiss: the reason. */
+      target?: string;
+      /** Add suspension: the length and the day it starts. */
+      games?: string;
+      openEnded?: boolean;
+      date?: string;
     };
 /** A game's penalties: a Captain's row, its removal, a class for a row with none, and the answer to a held difference. */
 export type PenaltyPayload =

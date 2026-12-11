@@ -529,7 +529,11 @@ export function ruleValuesOf(sql: Sql, season: string | null): RuleValues {
     countMatch: value<boolean>("count_match"),
     ineligible:
       value<{
-        steps: { occurrence: number; captainGamesMin: number | null }[];
+        steps: {
+          occurrence: number;
+          effect?: string;
+          captainGamesMin: number | null;
+        }[];
       }>("ineligible_ladder")?.steps ?? null,
   };
 }

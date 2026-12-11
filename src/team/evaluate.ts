@@ -43,7 +43,9 @@ export type RuleValues = {
   countGameMisconductWithMajor: boolean | null;
   countMatch: boolean | null;
   /** `ineligible_ladder`: the least games a Captain or Alternate is out, per occurrence; null for the open-ended step. */
-  ineligible: { occurrence: number; captainGamesMin: number | null }[] | null;
+  ineligible:
+    | { occurrence: number; effect?: string; captainGamesMin: number | null }[]
+    | null;
 };
 
 export type EventKind =
@@ -335,7 +337,7 @@ function finish(
 }
 
 /** The ladder (KHL p.14 item 2): the third occurrence in the window is the first with a length. */
-function ladder(ordinal: number, v: RuleValues): Length {
+export function ladder(ordinal: number, v: RuleValues): Length {
   if (!v.ladder || ordinal < 3) return { minimum: null, openEnded: false };
   const steps = [...v.ladder.steps].sort((a, b) => a.occurrence - b.occurrence);
   const step = steps.filter((s) => s.occurrence <= ordinal).at(-1);

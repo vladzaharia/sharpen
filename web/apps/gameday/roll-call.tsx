@@ -15,6 +15,7 @@ import {
   IconButton,
   Sheet,
 } from "../../ui";
+import { ApprovedControl } from "./approval";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { useGameActions } from "./game-actions";
@@ -268,6 +269,12 @@ export function RollCall(props: ScreenProps) {
     <>
       {more && (
         <Sheet title={more.person.name} onClose={() => setMore(null)}>
+          <ApprovedControl
+            game={game}
+            person={more.person}
+            send={send}
+            disabled={!online}
+          />
           <div className="more-actions">
             {(["here", "late", "no_show", "excused"] as const).map((status) => (
               <Button
