@@ -866,3 +866,134 @@ describe("Game Day game actions on a league game, a paused server and a merged i
     expect(await gameStatus(a)).toBe("cancelled");
   });
 });
+
+describe("Game Day result-enter", () => {
+  const started = async () => {
+    await seed();
+    const gameId = await made();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+        nowSeconds() - 3600,
+        nowSeconds() + 3600,
+        gameId,
+      ),
+    );
+    return gameId;
+  };
+  const score = (gameId: string, goalsFor: number, goalsAgainst: number) => ({
+    action: "result-enter",
+    gameId,
+    goalsFor: String(goalsFor),
+    goalsAgainst: String(goalsAgainst),
+    decidedIn: "REG",
+  });
+  const goals = (gameId: string) =>
+    inServer((sql) =>
+      sql
+        .exec<{ goals_for: number | null; goals_against: number | null }>(
+          "SELECT goals_for, goals_against FROM games WHERE id = ?",
+          gameId,
+        )
+        .one(),
+    );
+  const changes = (gameId: string) =>
+    inServer(
+      (sql) =>
+        sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) n FROM game_changes WHERE game_id = ?",
+            gameId,
+          )
+          .one().n,
+    );
+
+  it("enters a first result and edits it on the score the device saw", async () => {
+    const gameId = await started();
+    const first = await saved(
+      op(skater, { ...score(gameId, 3, 2), expected: null }),
+    );
+    expect(first).toMatchObject({ changed: true });
+    expect(first.current).toMatchObject({ goalsFor: 3, goalsAgainst: 2 });
+    const edit = await saved(
+      op(alt, {
+        ...score(gameId, 3, 4),
+        expected: { goalsFor: 3, goalsAgainst: 2, decidedIn: "REG" },
+      }),
+    );
+    expect(edit.current).toMatchObject({ goalsFor: 3, goalsAgainst: 4 });
+  });
+
+  it("answers a stale write with the server's result and writes nothing", async () => {
+    const gameId = await started();
+    await saved(op(skater, { ...score(gameId, 3, 2), expected: null }));
+    const before = await changes(gameId);
+    const answer = await op(alt, { ...score(gameId, 1, 5), expected: null });
+    expect(answer).toMatchObject({
+      result: {
+        conflict: { current: { goalsFor: 3, goalsAgainst: 2 }, by: "Skater" },
+      },
+    });
+    expect(await goals(gameId)).toEqual({ goals_for: 3, goals_against: 2 });
+    expect(await changes(gameId)).toBe(before);
+  });
+
+  it("is one change when the same delivery arrives twice", async () => {
+    const gameId = await started();
+    const id = crypto.randomUUID();
+    const body = { ...score(gameId, 2, 1), expected: null };
+    const one = await saved(op(skater, body, id));
+    const again = await saved(op(skater, body, id));
+    expect(again).toEqual(one);
+    expect(await goals(gameId)).toEqual({ goals_for: 2, goals_against: 1 });
+    const rows = await inServer(
+      (sql) =>
+        sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) n FROM game_changes WHERE game_id = ? AND field LIKE 'goals%'",
+            gameId,
+          )
+          .one().n,
+    );
+    expect(rows).toBeLessThanOrEqual(2);
+  });
+
+  it("refuses a player and another team's Captain, and writes nothing", async () => {
+    const gameId = await started();
+    for (const who of [member, rival])
+      expect(
+        await refused(op(who, { ...score(gameId, 9, 0), expected: null })),
+      ).toMatchObject({ code: "not-captain" });
+    expect(await goals(gameId)).toEqual({
+      goals_for: null,
+      goals_against: null,
+    });
+  });
+
+  it("lets a manager enter a result for the team", async () => {
+    const gameId = await started();
+    const out = await saved(
+      op(manager, { ...score(gameId, 5, 1), expected: null }),
+    );
+    expect(out.current).toMatchObject({ goalsFor: 5, goalsAgainst: 1 });
+    expect(await goals(gameId)).toEqual({ goals_for: 5, goals_against: 1 });
+  });
+
+  it("refuses a hand entry over a result the league published, and keeps the league's score", async () => {
+    const gameId = await started();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET goals_for = 4, goals_against = 4, decided_in = 'REG', result_source = 'league', status = 'final' WHERE id = ?",
+        gameId,
+      ),
+    );
+    const out = await refused(
+      op(skater, {
+        ...score(gameId, 9, 0),
+        expected: { goalsFor: 4, goalsAgainst: 4, decidedIn: "REG" },
+      }),
+    );
+    expect(out.error).toBe("The league's result is in.");
+    expect(await goals(gameId)).toEqual({ goals_for: 4, goals_against: 4 });
+  });
+});

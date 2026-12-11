@@ -11,6 +11,7 @@ import {
   revisionOf,
   unseenGame,
 } from "./gameday";
+import { resultView } from "./gameday-captain-view";
 import {
   addGame,
   cancelGame,
@@ -22,6 +23,7 @@ import {
 } from "./games";
 import { decideReview } from "./league/sync";
 import { nudgeReach, queueNudge } from "./nudges";
+import { enterResult } from "./result";
 
 /**
  * The Game Day actions that add, change, cancel and restore a game and nudge
@@ -35,6 +37,7 @@ export const GAME_ACTIONS = [
   "game-cancel",
   "game-restore",
   "game-nudge",
+  "result-enter",
 ] as const;
 export type GameAction = (typeof GAME_ACTIONS)[number];
 export const isGameAction = (action: unknown): action is GameAction =>
@@ -245,6 +248,99 @@ function restore(
   } satisfies OpResult;
 }
 
+type Score = { goalsFor: number; goalsAgainst: number; decidedIn: string };
+
+const scoreOf = (value: unknown): Score | null => {
+  if (!value || typeof value !== "object") return null;
+  const { goalsFor, goalsAgainst, decidedIn } = value as Record<
+    string,
+    unknown
+  >;
+  const [gf, ga] = [goalsFor, goalsAgainst].map((n) =>
+    /^\d{1,2}$/.test(String(n ?? "").trim()) ? Number(n) : Number.NaN,
+  ) as [number, number];
+  if (Number.isNaN(gf) || Number.isNaN(ga)) return null;
+  return {
+    goalsFor: gf,
+    goalsAgainst: ga,
+    decidedIn:
+      gf === ga ? "REG" : String(decidedIn ?? "REG").toUpperCase() || "REG",
+  };
+};
+const sameScore = (a: Score | null, b: Score | null) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.goalsFor === b.goalsFor &&
+    a.goalsAgainst === b.goalsAgainst &&
+    a.decidedIn === b.decidedIn);
+
+/**
+ * Enter or edit a result, the function Discord's Enter result calls. `expected` is the score the device saw (null for none):
+ * a score entered since, that is not the one being written, is a conflict that shows what the game holds, never overwritten.
+ */
+function result(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+) {
+  const sql = caller.core.storage.sql;
+  const game = ownGame(caller, payload.gameId);
+  const held = resultView(sql, game.id);
+  const stored = held
+    ? scoreOf({ ...held, decidedIn: held.decidedIn ?? "REG" })
+    : null;
+  if (
+    payload.expected !== undefined &&
+    !sameScore(scoreOf(payload.expected), stored) &&
+    !sameScore(scoreOf(payload), stored)
+  ) {
+    const by = sql
+      .exec<{ name: string }>(
+        "SELECT people.name FROM games JOIN profiles ON profiles.discord_id = games.result_by JOIN people ON people.id = profiles.person_id WHERE games.id = ?",
+        game.id,
+      )
+      .toArray()[0]?.name;
+    const at = sql
+      .exec<{ updated_at: number }>(
+        "SELECT updated_at FROM games WHERE id = ?",
+        game.id,
+      )
+      .one().updated_at;
+    return {
+      conflict: {
+        current: held ?? { goalsFor: null },
+        by: held?.source === "league" ? "League" : (by ?? null),
+        at,
+      },
+      revision: revisionOf(sql, game.id),
+    } satisfies OpResult;
+  }
+  const done = refusing(() =>
+    enterResult(
+      sql,
+      {
+        discordId: caller.discordId,
+        rank: caller.rank,
+        manager: caller.manager,
+      },
+      now,
+      {
+        gameId: game.id,
+        goalsFor: payload.goalsFor,
+        goalsAgainst: payload.goalsAgainst,
+        decidedIn: payload.decidedIn,
+      },
+    ),
+  );
+  return {
+    saved: true,
+    changed: done.changed,
+    current: resultView(sql, game.id),
+    revision: revisionOf(sql, game.id),
+  } satisfies OpResult;
+}
+
 /** Messages the players who have not answered, as Discord's Send Nudge does; a player is nudged once per start time, whoever sends it. */
 function nudge(
   caller: GameCaller,
@@ -295,6 +391,8 @@ export function applyGameOp(
       return restore(caller, now, payload);
     case "game-nudge":
       return nudge(caller, now, payload);
+    case "result-enter":
+      return result(caller, now, payload);
     default:
       throw new GamedayRefusal("Unknown action.", "unknown-action");
   }

@@ -2512,6 +2512,20 @@ export class Workshop extends DurableObject<Env> {
       bench.peopleAction(this.ctx.storage.sql, caller, now, input),
     );
   }
+  /** Sync now for a team: sync-now. The feed's counts are read before the transaction, as Discord's button does. */
+  async gamedayLeagueAction(actor: Actor, input: Record<string, unknown>) {
+    const team = typeof input.team === "string" ? input.team : "";
+    const status = await syncNowStatus(this.leagueCore(), team).catch(
+      () => null,
+    );
+    return this.benchWrite(actor, "league", input, (caller, now) =>
+      bench.leagueAction(this.ctx.storage.sql, caller, now, input, {
+        core: this.leagueCore(),
+        status,
+        zone: this.settings().timeZone,
+      }),
+    );
+  }
   /** Team events: event-add, event-edit, event-cancel. */
   async gamedayEventAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "events", input, (caller, now, requestId) =>

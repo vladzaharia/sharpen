@@ -87,7 +87,7 @@ async function seed() {
     }
     // A player with no Discord account, added to the roster by hand.
     sql.exec(
-      "INSERT OR IGNORE INTO people (id, name, number) VALUES ('sub', 'Sub', '31')",
+      "INSERT OR IGNORE INTO people (id, name, number, origin) VALUES ('sub', 'Sub', '31', 'manual')",
     );
     sql.exec(
       "INSERT OR IGNORE INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'sub', 'test', 0)",
@@ -450,6 +450,7 @@ describe("players", () => {
             positions: ["C", "W"],
             hasContact: true,
             suspended: true,
+            removable: false,
           },
         ],
       },
@@ -465,6 +466,7 @@ describe("players", () => {
             positions: ["G"],
             hasContact: true,
             suspended: false,
+            removable: false,
           },
         ],
       },
@@ -480,6 +482,7 @@ describe("players", () => {
             positions: [],
             hasContact: false,
             suspended: false,
+            removable: false,
           },
           {
             personId: "sub",
@@ -489,6 +492,7 @@ describe("players", () => {
             positions: [],
             hasContact: true,
             suspended: false,
+            removable: true,
           },
         ],
       },

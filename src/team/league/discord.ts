@@ -1,4 +1,4 @@
-import { GAME_DAY } from "../../copy";
+import { GAME_DAY, SYNC_CHECKING } from "../../copy";
 import { richMessage, webUrl } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
@@ -64,7 +64,7 @@ function syncReply(context: TeamContext, teamId: string): object {
   return privateMessage(
     richMessage(
       `${textEmoji("sync")} ${teamLogo(team)} ${team.name}`,
-      ["Checking the league for changes"],
+      [SYNC_CHECKING],
       rows,
     ),
   );

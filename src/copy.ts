@@ -407,6 +407,8 @@ export const joinReplaced = (keep: string, replaced: number) =>
 export const playerRemoved = (name: string) => `${name} removed`;
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
+export const REMOVE_PLAYER_NOTE =
+  "Their answers, lineup spots and duties in coming games and events go. Past games keep them.";
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
@@ -1293,6 +1295,20 @@ export const DISC_OVERTIME = "Overtime";
 export const DISC_PENALTY = "Penalty";
 export const DISC_PLAYER = "Player";
 export const DISC_GAME = "Game";
+/** Enter result and Edit result: the fields, the refusals and what each answer says; the same in Discord, the dashboard and Game Day. */
+export const RESULT_SCORE_RANGE = "Enter a number from 0 to 99.";
+export const RESULT_ENDED_IN = "Ended in";
+export const RESULT_SAVED = "Result saved.";
+export const RESULT_SAVING = "Saving…";
+export const RESULT_REVIEW = "Review result";
+export const RESULT_SAVE = "Save";
+export const OPPONENT_FALLBACK = "Opponent";
+export const resultChanged = (by: string | null, words: string | null) =>
+  `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
+
+/** Sync now: the button, what it says while the league is asked, and the answer. */
+export const SYNC_NOW = "Sync now";
+export const SYNC_CHECKING = "Checking the league for changes";
 export const WATCH_HEADING = "Players to look out for";
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;

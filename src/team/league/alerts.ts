@@ -1,4 +1,4 @@
-import { LEAGUE_UNREADABLE, SYNC_STOPPED } from "../../copy";
+import { LEAGUE_UNREADABLE, SYNC_NOW, SYNC_STOPPED } from "../../copy";
 import type { Core, Post, PostKind } from "../../core/module";
 import { resolveChannel } from "../../core/slots";
 import { richMessage, webUrl } from "../../discord-layout";
@@ -228,7 +228,7 @@ function failedMessage(core: Core, teamId: string): Message | null {
           {
             type: 2,
             style: 2,
-            label: "Sync now",
+            label: SYNC_NOW,
             custom_id: `tm:alert:${teamId}:sync`,
           },
           dashboard(),

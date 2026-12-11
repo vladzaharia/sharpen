@@ -7,7 +7,9 @@ import type { Who } from "../src/team/games";
 import {
   addManualPlayer,
   REMOVE_ACCOUNT_REFUSAL,
+  REMOVE_LEAGUE_REFUSAL,
   REMOVE_PLAYER_REFUSAL,
+  removable,
   removeManualPlayer,
 } from "../src/team/manual-player";
 import { teamModule } from "../src/team/module";
@@ -56,10 +58,11 @@ async function seed() {
       ["nodisc", "Bea", ""],
     ] as const) {
       sql.exec(
-        "INSERT INTO people (id, name, number) VALUES (?, ?, ?)",
+        "INSERT INTO people (id, name, number, origin) VALUES (?, ?, ?, ?)",
         id,
         name,
         id === "pl" ? "9" : "",
+        "league",
       );
       if (discord)
         sql.exec(
@@ -572,6 +575,12 @@ describe("one rule for being on a team", () => {
 });
 
 describe("remove a player by hand", () => {
+  const seedByHand = async () => {
+    await seed();
+    await inServer((sql) =>
+      sql.exec("UPDATE people SET origin = 'manual' WHERE id = 'nodisc'"),
+    );
+  };
   const beaRows = () =>
     inServer((sql) => ({
       places: sql
@@ -585,7 +594,7 @@ describe("remove a player by hand", () => {
     }));
 
   it("takes the place and the team's kind, keeps the person, clears upcoming answers and lineup places", async () => {
-    await seed();
+    await seedByHand();
     const soon = await game();
     const past = await game(nowSeconds() - DAY);
     await inServer((sql) => {
@@ -621,7 +630,7 @@ describe("remove a player by hand", () => {
   });
 
   it("clears the person's answers on the team's upcoming events and keeps the rest", async () => {
-    await seed();
+    await seedByHand();
     await inServer((sql) => {
       saveKind(sql);
       const event = (id: string, team: string, startsAt: number) =>
@@ -657,7 +666,7 @@ describe("remove a player by hand", () => {
   });
 
   it("clears answers and lineup places only for scheduled future games; other games keep the person's name", async () => {
-    await seed();
+    await seedByHand();
     const live = await game();
     const done = await game();
     const old = await game(nowSeconds() - DAY);
@@ -723,8 +732,29 @@ describe("remove a player by hand", () => {
     });
   });
 
-  it("is for a Captain, an Alternate or a manager of the team, and never for an account", async () => {
+  it("refuses a league player who has no account, and removable says no", async () => {
     await seed();
+    await inServer((sql) => {
+      sql.exec("UPDATE people SET origin = 'league' WHERE id = 'nodisc'");
+      expect(removable(sql, "t1", "nodisc")).toBe(false);
+      expect(
+        refusal(() =>
+          removeManualPlayer(sql, who("captain"), NOW, {
+            teamId: "t1",
+            personId: "nodisc",
+          }),
+        )?.message,
+      ).toBe(REMOVE_LEAGUE_REFUSAL);
+      expect(
+        sql
+          .exec("SELECT 1 FROM team_players WHERE person_id = 'nodisc'")
+          .toArray().length,
+      ).toBe(1);
+    });
+  });
+
+  it("is for a Captain, an Alternate or a manager of the team, and never for an account", async () => {
+    await seedByHand();
     await inServer((sql) => {
       const go = (by: Who, personId = "nodisc") =>
         refusal(() =>
@@ -745,6 +775,9 @@ describe("remove a player by hand", () => {
 
   it("goes through the dashboard for a manager, once per request, and refuses a player and another team's Captain", async () => {
     await webSeed();
+    await inServer((sql) =>
+      sql.exec("UPDATE people SET origin = 'manual' WHERE id = 'nodisc'"),
+    );
     const request = crypto.randomUUID();
     const body = { action: "player-remove", teamId: "t1", personId: "nodisc" };
     for (const by of [playerActor, rivalActor, captainActor])
@@ -756,7 +789,7 @@ describe("remove a player by hand", () => {
   });
 
   it("is on the Answer for panel with a confirmation, once per delivery, and not while paused", async () => {
-    await seed();
+    await seedByHand();
     const id = await game();
     const pick = await send(
       click(`tm:game:${id}:for`, captain, { values: ["nodisc"] }),
@@ -781,7 +814,7 @@ describe("remove a player by hand", () => {
   });
 
   it("is refused for a plain player and while the server is paused", async () => {
-    await seed();
+    await seedByHand();
     const id = await game();
     const asked = text(
       await send(click(`tm:game:${id}:player-remove-yes:nodisc`, player)),
@@ -798,7 +831,7 @@ describe("remove a player by hand", () => {
   });
 
   it("gives a manager who is not a Captain no Add player button in Discord", async () => {
-    await seed();
+    await seedByHand();
     const id = await game();
     const manager = {
       user: { id: "100000000000000077", username: "Boss" },
