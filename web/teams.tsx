@@ -36,9 +36,8 @@ import {
   useLinkAction,
 } from "./team-links";
 import {
-  Badge,
+  type BadgeState,
   Button,
-  badgeTone,
   ConfirmDialog,
   Empty,
   Failure,
@@ -52,8 +51,8 @@ import {
   Options,
   PageHeading,
   Panel,
+  StatusBadge,
   TEAM_COLOR_FALLBACK,
-  type Tone,
   toast,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -68,14 +67,12 @@ export function imageData(blob: Blob): Promise<string> {
   });
 }
 
-const LEAGUE_BADGE: Partial<
-  Record<LeagueLogoState, { label: string; tone: Tone }>
-> = {
-  "no-link": { label: "No link", tone: "neutral" },
-  "no-image": { label: "No image", tone: "neutral" },
-  "upload-only": { label: "League has no logo", tone: "neutral" },
-  failed: { label: "Failed", tone: "error" },
-  "no-emoji": { label: "Not in Discord", tone: "warning" },
+const LEAGUE_BADGE: Partial<Record<LeagueLogoState, BadgeState>> = {
+  "no-link": "no-link",
+  "no-image": "no-image",
+  "upload-only": "upload-only",
+  failed: "failed",
+  "no-emoji": "not-in-discord",
 };
 
 export function TeamLogo({
@@ -563,15 +560,9 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                   }
                   badge={
                     badges[0] && (
-                      <Badge
-                        tone={
-                          badges[0].state
-                            ? badgeTone(badges[0].state)
-                            : "warning"
-                        }
-                      >
+                      <StatusBadge status={badges[0].state}>
                         {badges[0].text}
-                      </Badge>
+                      </StatusBadge>
                     )
                   }
                   action={
@@ -1008,9 +999,7 @@ function TeamEditor({
                     />
                     League
                     {leagueState === "pending" && <InFlight>Fetching</InFlight>}
-                    {leagueBadge && (
-                      <Badge tone={leagueBadge.tone}>{leagueBadge.label}</Badge>
-                    )}
+                    {leagueBadge && <StatusBadge status={leagueBadge} />}
                   </label>
                   <TeamLogo
                     id={source === "league" ? shown : undefined}

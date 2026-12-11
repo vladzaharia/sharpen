@@ -28,6 +28,7 @@ import {
   PageHeading,
   Panel,
   Pending,
+  StatusBadge,
   toast,
   when,
 } from "./ui";
@@ -101,18 +102,16 @@ function Exceptions({ server }: { server: PlatformServer }) {
   return (
     <>
       {server.removedAt && <Badge>Removed</Badge>}
-      {server.suspendedAt && <Badge tone="warning">Paused</Badge>}
+      {server.suspendedAt && <StatusBadge status="paused" />}
       {summary && summary.modulesBroken.length > 0 && (
-        <Badge tone="error">Module broken</Badge>
+        <StatusBadge status="module-broken" />
       )}
       {summary && summary.failedPosts > 0 && (
-        <Badge tone="error">
+        <StatusBadge status="post-failed">
           {POST_FAILED_LABEL} {summary.failedPosts}
-        </Badge>
+        </StatusBadge>
       )}
-      {summary && summary.cantPost > 0 && (
-        <Badge tone="warning">{SLOT_BADGE["cant-post"]}</Badge>
-      )}
+      {summary && summary.cantPost > 0 && <StatusBadge status="cant-post" />}
     </>
   );
 }
@@ -307,9 +306,9 @@ function DetailView({ detail }: { detail: Detail }) {
                 <span className="actions">
                   {summary.modulesOn.map((id) => moduleName(id)).join(", ")}
                   {summary.modulesBroken.map((id) => (
-                    <Badge key={id} tone="error">
+                    <StatusBadge key={id} status="module-broken">
                       {moduleName(id)} broken
-                    </Badge>
+                    </StatusBadge>
                   ))}
                 </span>
               </Row>

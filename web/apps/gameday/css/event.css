@@ -8,20 +8,28 @@
     gap: 0.35rem;
     padding-block: 0.2rem;
   }
+  /* A running sync's words wrap inside the header's height, so the header never moves when it starts or ends. */
+  .gd-sync-state {
+    flex: 1;
+    min-inline-size: 0;
+    line-height: 1.15;
+  }
+  .gd-sync-state .in-flight {
+    align-items: flex-start;
+    font-size: var(--text-xs, 0.75rem);
+  }
   .gd-event-times {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-sm);
   }
-  .gd-event-times > :first-child {
-    grid-column: 1 / -1;
-  }
+  /* The date has the row; start and end share the next, wide enough for "12:30 PM" and the zone. */
   @media (min-width: 600px) {
     .gd-event-times {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .gd-event-times > :first-child {
-      grid-column: auto;
+      grid-column: 1 / -1;
     }
   }
 }

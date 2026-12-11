@@ -105,7 +105,7 @@ export function ServicePanel({
               ) : !post.message_id ? (
                 <Badge>Posting</Badge>
               ) : post.pin === -1 ? (
-                <Badge tone="warning">Pin failed</Badge>
+                <StatusBadge status="pin-failed" />
               ) : null}
             </div>
           ))}

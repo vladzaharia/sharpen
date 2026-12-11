@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { JerseyDisc, type JerseySize } from "../../brand";
 import { Button } from "../../ui";
 
@@ -147,6 +147,10 @@ export function Alert({
     if (root.current)
       open.current = root.current.getBoundingClientRect().height;
   };
+  // Another Captain can deal with it: the height it had while open is kept from the last open render, not only from our own press.
+  useLayoutEffect(() => {
+    if (!dealt) hold();
+  });
   return (
     <div
       ref={root}
