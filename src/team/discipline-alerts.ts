@@ -490,7 +490,6 @@ export function detectDiscipline(core: Core, now: number) {
     raiseAlert(core, {
       kind: "suspension",
       teamId: event.team_id,
-      gameId: event.game_id,
       key: `warn:${event.id}`,
       title: `${textEmoji("susp_likely")} ${DISC_LIKELY} · ${nameOf(sql, event.person_id)}`,
       lines: [
@@ -504,6 +503,8 @@ export function detectDiscipline(core: Core, now: number) {
     });
   }
 
+  // These alerts carry no game id: it goes into the alert's own id, and a league game's id is long enough to break the id's LIKE lookup.
+  // The key names the event, and the lines name the game.
   // A sheet penalty the product cannot classify or place on a player.
   for (const pen of sql
     .exec<{
@@ -536,7 +537,6 @@ export function detectDiscipline(core: Core, now: number) {
     raiseAlert(core, {
       kind: "penalty-check",
       teamId: pen.team_id,
-      gameId: pen.game_id,
       key: `pen:${pen.id}`,
       title: unlinked
         ? `${textEmoji("link_suggested")} ${DISC_UNLINKED} · ${escapeMarkdown(pen.sheet_name || DISC_PLAYER)}`

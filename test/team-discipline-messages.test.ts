@@ -95,9 +95,9 @@ const seed = () =>
   });
 
 let games = 0;
-const game = (startsAt: number) =>
+const game = (startsAt: number, named?: string) =>
   inServer((_, sql) => {
-    const id = `g${++games}`;
+    const id = named ?? `g${++games}`;
     sql.exec(
       `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
        VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2030-01-02', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
@@ -677,5 +677,34 @@ describe("discipline controls and flags", () => {
     await inServer((_, sql) => sql.exec("DELETE FROM dm_channels"));
     await detect();
     expect(await dms()).toEqual([]);
+  });
+});
+
+describe("a league game's long id", () => {
+  it("raises the warning and penalty alerts for a game whose id is long", async () => {
+    await seed();
+    const g = await game(
+      nowSeconds() - 2 * HOUR,
+      "game-53470#1:league-game-with-a-long-id:h12:scoresheet",
+    );
+    await inServer((_, sql) => {
+      sql.exec(
+        `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
+         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+        g,
+      );
+      sql.exec(
+        `INSERT INTO penalties (id, game_id, team_id, person_id, sheet_name, period, clock, infraction, class, source, entered_by, created_at)
+         VALUES ('p1', ?, 't1', NULL, 'P. Smith', '2', '10:00', 'Hooking', 'minor', 'league', 'x', ?)`,
+        g,
+        nowSeconds(),
+      );
+    });
+    await detect();
+    await detect();
+    expect((await alerts()).map((a) => a.kind).sort()).toEqual([
+      "penalty-check",
+      "suspension",
+    ]);
   });
 });
