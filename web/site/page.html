@@ -295,17 +295,17 @@ html[data-motion=on] .scene.done .s-bin-sent{animation:sc-on .2s steps(2,jump-no
 html[data-motion=on] .scene.done .s-bin-badge{animation:sc-bin-pop .38s var(--land) 3.5s both}
 @keyframes sc-bin-pop{from{opacity:0;transform:scale(.2)}}
 [data-scene="locker"] .scene-box{container-type:inline-size}
-.s-lk-way{position:absolute;left:32.9167%;top:20.75%;width:34.375%;height:65.25%;perspective:200cqw;perspective-origin:50% 28%}
-.s-lk-door{display:block;width:100%;height:100%;transform-origin:0 50%;transform:rotateY(77deg)}
+.s-lk-way{position:absolute;left:32.9167%;top:20.75%;width:34.375%;height:65.25%}
+.s-lk-door{display:block;width:100%;height:100%;transform-origin:0 50%;transform:scaleX(.225)}
 .s-lk-jersey{transform-box:view-box;transform-origin:342px 176px}
 .s-lk-spill{transform-box:view-box;transform-origin:402px 344px}
 .ready [data-scene="locker"]:not(.done) :is(.s-lk-sign-lit,.s-lk-spill-sign,.s-lk-spill){opacity:0}
 .ready [data-scene="locker"]:not(.done) .s-lk-door{transform:none}
 .ready [data-scene="locker"]:not(.done) .s-lk-tape{transform:translateX(-62px)}
 html[data-motion=on] .scene.done :is(.s-lk-sign-lit,.s-lk-spill-sign){animation:sc-locker-strike .5s step-end .2s both}
-@keyframes sc-locker-strike{0%{opacity:0}14%{opacity:1}26%{opacity:0}44%{opacity:1}54%{opacity:.35}66%,100%{opacity:1}}
+@keyframes sc-locker-strike{0%{opacity:0}16%{opacity:1}28%{opacity:0}60%,100%{opacity:1}}
 html[data-motion=on] .scene.done .s-lk-door{animation:sc-locker-swing 1.9s .75s both}
-@keyframes sc-locker-swing{0%{transform:none;animation-timing-function:cubic-bezier(.5,0,.8,.3)}11%{transform:rotateY(5deg);animation-timing-function:cubic-bezier(.25,.55,.3,1)}66%{transform:rotateY(83deg);animation-timing-function:ease-in-out}84%{transform:rotateY(74.5deg);animation-timing-function:ease-in-out}100%{transform:rotateY(77deg)}}
+@keyframes sc-locker-swing{0%{transform:none;animation-timing-function:cubic-bezier(.5,0,.8,.3)}11%{transform:scaleX(.985);animation-timing-function:cubic-bezier(.25,.55,.3,1)}66%{transform:scaleX(.12);animation-timing-function:ease-in-out}84%{transform:scaleX(.27);animation-timing-function:ease-in-out}100%{transform:scaleX(.225)}}
 html[data-motion=on] .scene.done .s-lk-spill{animation:sc-locker-spill 1.9s .75s both}
 @keyframes sc-locker-spill{0%{opacity:0;transform:scaleX(0);animation-timing-function:cubic-bezier(.5,0,.8,.3)}11%{opacity:.4;transform:scaleX(.07);animation-timing-function:cubic-bezier(.25,.55,.3,1)}66%{opacity:1;transform:scaleX(1.04);animation-timing-function:ease-in-out}84%{transform:scaleX(.98)}100%{opacity:1;transform:none}}
 html[data-motion=on] .scene.done .s-lk-jersey{animation:sc-locker-sway 1.4s ease-in-out 1.2s both}
@@ -1168,9 +1168,9 @@ main{overflow-x:clip}
           <p>At noon, everyone who's In gets the rink, the locker room, which jersey to bring and, once your Captains publish it, their spot in the Lineup. Running late or can't make it is one tap away.</p>
         </div>
         <figure class="fig scene" data-scene="locker" data-once>
-          <div role="img" aria-label="A rink corridor under the lit Rink 2 sign. The heavy door to locker room 3 swings open, and in the stall the dark jersey number 7 hangs on its hook, helmet on the shelf and skates below, as a strip of tape that says Sam is pulled across the shelf."><div class="scene-box" style="aspect-ratio:480/400">
+          <div role="img" aria-label="A rink corridor under the lit Rink 2 sign. The heavy door to locker room 3 swings open on a row of stalls, and in the middle one the dark jersey number 7 hangs on its hook, helmet on the shelf and skates below, as a strip of tape that says Sam is pulled across the shelf."><div class="scene-box" style="aspect-ratio:480/400">
 <svg class="scene-svg" viewBox="80 0 480 400" aria-hidden="true" focusable="false">
-<defs><clipPath id="sc-lk-tape-clip"><rect x="294" y="140" width="96" height="30"/></clipPath></defs>
+<defs><clipPath id="sc-lk-room"><rect x="238" y="84" width="164" height="260"/></clipPath><clipPath id="sc-lk-tape-clip"><rect x="294" y="140" width="96" height="30"/></clipPath></defs>
 
 <rect width="640" height="344" fill="#1F262E"/>
 <path d="M0 310H640M26 310V336M78 310V336M130 310V336M182 310V336M234 310V336M286 310V336M338 310V336M390 310V336M442 310V336M494 310V336M546 310V336M598 310V336M0 284H640M52 284V310M104 284V310M156 284V310M208 284V310M260 284V310M312 284V310M364 284V310M416 284V310M468 284V310M520 284V310M572 284V310M624 284V310M0 258H640M26 258V284M78 258V284M130 258V284M182 258V284M234 258V284M286 258V284M338 258V284M390 258V284M442 258V284M494 258V284M546 258V284M598 258V284M0 232H640M52 232V258M104 232V258M156 232V258M208 232V258M260 232V258M312 232V258M364 232V258M416 232V258M468 232V258M520 232V258M572 232V258M624 232V258M0 206H640M26 206V232M78 206V232M130 206V232M182 206V232M234 206V232M286 206V232M338 206V232M390 206V232M442 206V232M494 206V232M546 206V232M598 206V232M0 180H640M52 180V206M104 180V206M156 180V206M208 180V206M260 180V206M312 180V206M364 180V206M416 180V206M468 180V206M520 180V206M572 180V206M624 180V206M0 154H640M26 154V180M78 154V180M130 154V180M182 154V180M234 154V180M286 154V180M338 154V180M390 154V180M442 154V180M494 154V180M546 154V180M598 154V180M0 128H640M52 128V154M104 128V154M156 128V154M208 128V154M260 128V154M312 128V154M364 128V154M416 128V154M468 128V154M520 128V154M572 128V154M624 128V154M0 102H640M26 102V128M78 102V128M130 102V128M182 102V128M234 102V128M286 102V128M338 102V128M390 102V128M442 102V128M494 102V128M546 102V128M598 102V128M0 76H640M52 76V102M104 76V102M156 76V102M208 76V102M260 76V102M312 76V102M364 76V102M416 76V102M468 76V102M520 76V102M572 76V102M624 76V102M0 50H640M26 50V76M78 50V76M130 50V76M182 50V76M234 50V76M286 50V76M338 50V76M390 50V76M442 50V76M494 50V76M546 50V76M598 50V76M0 24H640M52 24V50M104 24V50M156 24V50M208 24V50M260 24V50M312 24V50M364 24V50M416 24V50M468 24V50M520 24V50M572 24V50M624 24V50M26 0V24M78 0V24M130 0V24M182 0V24M234 0V24M286 0V24M338 0V24M390 0V24M442 0V24M494 0V24M546 0V24M598 0V24" stroke="#29313A" stroke-width="2"/>
@@ -1191,20 +1191,22 @@ main{overflow-x:clip}
 <rect x="238" y="84" width="164" height="260" fill="#DCE3E5"/>
 <path d="M238 318H402M247 318V344M299 318V344M351 318V344M238 292H402M273 292V318M325 292V318M377 292V318M238 266H402M247 266V292M299 266V292M351 266V292M238 240H402M273 240V266M325 240V266M377 240V266M238 214H402M247 214V240M299 214V240M351 214V240M238 188H402M273 188V214M325 188V214M377 188V214M238 162H402M247 162V188M299 162V188M351 162V188M238 136H402M273 136V162M325 136V162M377 136V162M238 110H402M247 110V136M299 110V136M351 110V136M273 84V110M325 84V110M377 84V110" stroke="#C5CFD2" stroke-width="1.5"/>
 <rect x="238" y="334" width="164" height="10" fill="#8E9AA5"/>
-<!-- neighbour stall side, mostly behind the open door -->
-<rect x="258" y="96" width="8" height="248" fill="#46515C"/>
-<rect x="266" y="138" width="20" height="6" fill="#46515C"/>
-<rect x="266" y="286" width="20" height="8" fill="#46515C"/>
-<!-- stall -->
-<rect x="294" y="100" width="96" height="244" fill="#C5CFD2"/>
-<path d="M318 100V344M342 100V344M366 100V344" stroke="#DCE3E5" stroke-width="1.5"/>
-<rect x="282" y="92" width="120" height="8" fill="#46515C"/>
+<!-- a run of stalls: Sam's and the edges of the next ones -->
+<g clip-path="url(#sc-lk-room)"><g transform="translate(334 344) scale(.82) translate(-342 -344)">
+<rect x="190" y="100" width="310" height="244" fill="#C5CFD2"/>
+<path d="M214 100V344M238 100V344M262 100V344M318 100V344M342 100V344M366 100V344M422 100V344M446 100V344" stroke="#DCE3E5" stroke-width="1.5"/>
+<rect x="190" y="92" width="310" height="8" fill="#46515C"/>
+<use href="#sc-lk-helmet" x="-104"/><use href="#sc-lk-helmet" x="104"/>
+<rect x="190" y="142" width="310" height="4" fill="#46515C"/><rect x="190" y="146" width="310" height="20" fill="#2C353F"/>
+<path d="M238 168v10c0 3 4 3 5 0M446 168v10c0 3 4 3 5 0" fill="none" stroke="#8E9AA5" stroke-width="3" stroke-linecap="round"/>
+<use href="#sc-lk-j" x="-104"/><use href="#sc-lk-j" x="104"/>
+<rect x="190" y="286" width="310" height="7" fill="#46515C"/><rect x="190" y="293" width="310" height="5" fill="#2C353F"/>
 <rect x="286" y="100" width="8" height="244" fill="#46515C"/>
 <rect x="390" y="100" width="8" height="244" fill="#46515C"/>
 <rect x="294" y="100" width="2" height="244" fill="#2C353F"/>
 <rect x="388" y="100" width="2" height="244" fill="#2C353F"/>
 <!-- helmet on the shelf: shell, vents, ear cup, strap, cage -->
-<g transform="translate(298 104)">
+<g id="sc-lk-helmet" transform="translate(298 104)">
 <path d="M16 38V20C16 8 27 0 40 0C53 0 62 9 62 22V33L57 38Z" fill="#1F262E"/>
 <path d="M18 12C22 4 30 1 40 1C52 1 60 8 61 18H18Z" fill="#2C353F"/>
 <path d="M30 4h4v9h-4zM40 2h4v11h-4zM50 4h4v9h-4z" fill="#1F262E"/>
@@ -1227,7 +1229,7 @@ main{overflow-x:clip}
 <rect x="337" y="168" width="10" height="5" rx="2" fill="#8E9AA5"/>
 <path d="M342 172v6c0 3 4 3 5 0" fill="none" stroke="#8E9AA5" stroke-width="3" stroke-linecap="round"/>
 <!-- jersey on its hanger -->
-<g class="s-lk-jersey"><g transform="translate(342 186) scale(.95)">
+<g class="s-lk-jersey"><g id="sc-lk-j" transform="translate(342 186) scale(.95)">
 <path d="M0 -10c0-4 5-4 5-1" transform="translate(0 0)" fill="none" stroke="#C3CCD3" stroke-width="2.5"/>
 <path d="M-11 0L-34 7L-47 70L-32 75L-28 33L-29 99H29L28 33L32 75L47 70L34 7L11 0L0 10Z" fill="#1F262E"/>
 <path d="M-28 33L-32 75L-47 70L-36 18ZM28 33L32 75L47 70L36 18Z" fill="#2C353F"/>
@@ -1239,9 +1241,6 @@ main{overflow-x:clip}
 <path d="M-31 9C-20 14 20 14 31 9M-28 33V44M28 33V44" fill="none" stroke="#2C353F" stroke-width="1.5"/>
 <text class="s-jn" x="0" y="70" font-size="40" text-anchor="middle" fill="#F2F5F4">7</text>
 </g></g>
-<!-- bench -->
-<rect x="294" y="286" width="96" height="7" fill="#46515C"/>
-<rect x="294" y="293" width="96" height="5" fill="#2C353F"/>
 <!-- skates under the bench: boot, tongue, laces, holder, steel -->
 <g transform="translate(384 334)">
 <path d="M-47 0H-2V-3H-47Z" fill="#8E9AA5"/><path d="M-47 -1H-2" stroke="#C3CCD3" stroke-width="1"/>
@@ -1259,6 +1258,7 @@ main{overflow-x:clip}
 <path d="M-24 -33l4 3M-29 -30l4 3M-34 -27l4 3M-39 -24l4 3" stroke="#C3CCD3" stroke-width="1.5"/>
 <path d="M-48 -15H-2" stroke="#2C353F" stroke-width="2"/>
 </g>
+</g></g>
 <!-- light spill on the floor through the open doorway -->
 
 <path class="s-lk-spill" d="M282 344H402L428 400H272Z" fill="#F2F5F4" fill-opacity=".08"/>
