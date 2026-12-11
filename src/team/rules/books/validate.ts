@@ -442,7 +442,7 @@ function checkRevision(
       seen.add(v.key);
       if (!(RULE_TOPICS as readonly unknown[]).includes(v.topic))
         p.add("topic", `${at}.topic`, "needs a known topic");
-      p.text(v.title, `${at}.title`, 80);
+      p.text(v.title, `${at}.title`, 60);
       p.text(v.summary, `${at}.summary`, 300);
       cite(v, at);
       flag(v, "leagueDecides", at, "league-decides-flag", true);

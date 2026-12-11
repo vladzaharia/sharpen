@@ -1,3 +1,4 @@
+import { federationName } from "./catalogue";
 import { KHL_2026_09_15 } from "./seed/khl-2026-09-15";
 import { RULE_TOPICS, type SeedSet } from "./seed/types";
 import { USAH_2025_29 } from "./seed/usah-2025-29";
@@ -53,6 +54,7 @@ export type RuleView = RuleEntry & {
   url: string;
   /** The USA Hockey rule a league entry replaces: its key, or its section ("401(b)"). */
   replaces: string | null;
+  overriddenBy?: { title: string; url: string };
 };
 
 /** The tables come from the team migrations and are absent while the module could not migrate. */
@@ -89,12 +91,24 @@ export function seedRules(storage: DurableObjectStorage, now = Date.now()) {
     )
       continue;
     storage.transactionSync(() => {
-      const first = !published(
+      const current = published(
         sql,
         seed.authority,
         seed.provider,
         seed.leagueRef,
       );
+      // Only the previous stock publication advances automatically. Retired sets
+      // remain addressable by their season pins, and a custom publication stays active.
+      const advances =
+        current?.id === seed.previousId &&
+        current.seed === seed.previousId &&
+        current.created_by === "system";
+      if (advances)
+        sql.exec(
+          "UPDATE rule_sets SET state = 'retired' WHERE id = ?",
+          current.id,
+        );
+      const first = !current || advances;
       sql.exec(
         `INSERT INTO rule_sets (id, authority, provider, league_ref, title, revision_label, source_url, source_sha256, page_offset, state, seed, created_by, created_at, published_by, published_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?, ?, ?)`,
@@ -166,6 +180,25 @@ export function parseSeason(season: string) {
 
 export type Bound = { league: RuleSet | null; usah: RuleSet | null };
 
+/** Reader-visible publications, with each league identified under its national federation. */
+export function ruleGroups(sets: Bound) {
+  return [sets.league, sets.usah].flatMap((set) =>
+    set
+      ? [
+          {
+            id: set.id,
+            title: set.title,
+            url: set.source_url,
+            federation: federationName(
+              set.authority === "usah" ? "usah" : set.provider,
+              set.title,
+            ),
+          },
+        ]
+      : [],
+  );
+}
+
 /**
  * The sets that apply: the league set the season is bound to, else the
  * league's latest published (no season: the latest published of any league),
@@ -221,34 +254,36 @@ const entriesOf = (sql: Sql, id: string) =>
     .exec<RuleEntry>("SELECT * FROM rule_entries WHERE rule_set_id = ?", id)
     .toArray();
 
-/**
- * What a reader sees: the league set's entries by topic and sort, then USA
- * Hockey's, leaving out a USA Hockey entry a league entry replaces.
- */
-export function listRules(sql: Sql, sets: Bound): RuleView[] {
-  const league = sets.league
-    ? entriesOf(sql, sets.league.id)
-        .sort(
-          (a, b) =>
-            topicOrder(a.topic) - topicOrder(b.topic) || a.sort - b.sort,
-        )
-        .map((e) => view(sets.league as RuleSet, "league", e))
-    : [];
-  const replaced = new Set(
-    league.flatMap((e) => (e.overrides ? [e.overrides] : [])),
+/** Effective rules exclude replaced national entries. The reference library keeps both source texts and labels the applicable league rule. */
+export function listRules(
+  sql: Sql,
+  sets: Bound,
+  mode: "effective" | "reference" = "effective",
+): RuleView[] {
+  const from = (set: RuleSet | null, group: RuleView["group"]) =>
+    set
+      ? entriesOf(sql, set.id)
+          .sort(
+            (a, b) =>
+              topicOrder(a.topic) - topicOrder(b.topic) || a.sort - b.sort,
+          )
+          .map((entry) => view(set, group, entry))
+      : [];
+  const league = from(sets.league, "league");
+  const replacements = new Map(
+    league.flatMap((entry) =>
+      entry.overrides ? [[entry.overrides, entry] as const] : [],
+    ),
   );
-  const usah = sets.usah
-    ? entriesOf(sql, sets.usah.id)
-        .filter(
-          (e) => !replaced.has(e.key) && !replaced.has(section(e.citation)),
-        )
-        .sort(
-          (a, b) =>
-            topicOrder(a.topic) - topicOrder(b.topic) || a.sort - b.sort,
-        )
-        .map((e) => view(sets.usah as RuleSet, "usah", e))
-    : [];
-  return [...league, ...usah];
+  const national = from(sets.usah, "usah").flatMap((entry) => {
+    const local =
+      replacements.get(entry.key) ?? replacements.get(section(entry.citation));
+    if (!local) return [entry];
+    return mode === "reference"
+      ? [{ ...entry, overriddenBy: { title: local.title, url: local.url } }]
+      : [];
+  });
+  return [...league, ...national];
 }
 
 /** The rule a check needs: the league's entry, else USA Hockey's, else none. */

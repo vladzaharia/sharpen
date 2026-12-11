@@ -510,6 +510,9 @@ export function ruleValuesOf(sql: Sql, season: string | null): RuleValues {
       benchMinor: number;
     };
   }>("three_penalty_limit");
+  const window = value<{ months: number; rolling: boolean | null }>(
+    "window_months",
+  );
   const match = value<{ games: number; openEnded: boolean }>("match_minimum");
   return {
     limit: limit ? { limit: limit.limit, ...limit.counts } : null,
@@ -522,7 +525,7 @@ export function ruleValuesOf(sql: Sql, season: string | null): RuleValues {
     gameMisconductGames:
       value<{ games: number }>("game_misconduct_games")?.games ?? null,
     match,
-    windowMonths: value<{ months: number }>("window_months")?.months ?? null,
+    windowMonths: window?.rolling === true ? window.months : null,
     countGameMisconductWithMajor: value<boolean>(
       "count_game_misconduct_with_major",
     ),

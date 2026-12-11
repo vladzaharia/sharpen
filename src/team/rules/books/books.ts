@@ -25,8 +25,8 @@ export const BOOKS: readonly BookDescriptor[] = [
     kind: "national",
     extends: null,
     name: RULEBOOK_NAMES.usah,
-    ruleFormat: null,
-    links: null,
+    ruleFormat: "[0-9]{3}(?:[^\\n]{0,37})",
+    links: { page: "https://www.usahockey.com/rulesandresources" },
     leagueDecides: [],
   },
   {
@@ -52,8 +52,8 @@ export const BOOKS: readonly BookDescriptor[] = [
     kind: "league",
     extends: "usah",
     name: RULEBOOK_NAMES.khl,
-    ruleFormat: null,
-    links: null,
+    ruleFormat: "p\\. ?[0-9]+[^\\n]*",
+    links: { page: "https://krakenhockeyleague.com/home" },
     // Waiting for the league (team-management design 18.4): no USA Hockey value may reach them.
     // A guard over every edition; each claim's own leagueDecides carries the fact for its date.
     leagueDecides: [

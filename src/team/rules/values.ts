@@ -91,7 +91,7 @@ const KEYS = {
   window_months: (v) => {
     const o = object(v, ["months", "rolling"]);
     whole(o.months, 1, 120);
-    flag(o.rolling);
+    if (o.rolling !== null) flag(o.rolling);
   },
   appeal_minimum_games: games,
   appeal_days: (v) => {

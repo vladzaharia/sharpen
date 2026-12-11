@@ -264,8 +264,8 @@ export function evaluateDiscipline(input: EvaluateInput): {
               .length;
       // With no window the ordinal is unknown, and so is it after an earlier event that may not count.
       const unsure =
-        kind === "three-penalty" &&
-        (months === null ||
+        months === null ||
+        (kind === "three-penalty" &&
           inWindow.some((other) => !other.definite && other.id !== event.id));
       events.push(
         finish(
