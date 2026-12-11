@@ -550,6 +550,17 @@ export default async function ({ browser, origin, output }) {
           ["9", "11", "20", "12"],
           `opponent ${width}: figures`,
         );
+        assert.deepEqual(
+          await lines
+            .locator("li")
+            .first()
+            .getByRole("img")
+            .evaluateAll((els) =>
+              els.map((el) => el.getAttribute("aria-label")),
+            ),
+          ["9 goals", "11 assists", "20 points", "12 games"],
+          `opponent ${width}: figure names`,
+        );
         await noOverflow(page, `opponent ${width}`);
         await lines.scrollIntoViewIfNeeded();
         await page.screenshot({
@@ -834,6 +845,20 @@ export default async function ({ browser, origin, output }) {
   await fin.page.goto(url(origin), { waitUntil: "domcontentloaded" });
   await fin.page.getByText("1 goal, 2 assists").waitFor();
   await fin.page.getByText("Who played").waitFor();
+  for (const [who, names] of [
+    ["Kim Lee", ["1 goal", "2 assists", "3 points"]],
+    ["Bob Ray", ["1 goal", "0 assists", "1 point"]],
+  ]) {
+    assert.deepEqual(
+      await fin.page
+        .locator(".pgame-played__row", { hasText: who })
+        .locator(".pgame-gap3")
+        .getByRole("img")
+        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
+      names,
+      `final: ${who} figure names`,
+    );
+  }
   const timeline = fin.page.getByRole("region", { name: "Goals by period" });
   await timeline.waitFor();
   assert.deepEqual(await timeline.locator("h3").allTextContents(), [

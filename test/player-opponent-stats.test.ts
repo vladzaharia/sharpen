@@ -159,8 +159,40 @@ describe("Player game read: opponent", () => {
     expect((await read())?.opponent).toBeNull();
   });
 
+  const askToSub = (personId: string) =>
+    inServer((sql) => {
+      sql.exec(
+        "INSERT OR IGNORE INTO people (id, name) VALUES (?, 'Sub')",
+        personId,
+      );
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', 'g1', 'skater', 'all', 'asking', 'me', 0)",
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, until) VALUES ('a1', ?, 0, 'asked', 0, ?)",
+        personId,
+        NOW + 86400,
+      );
+    });
+
   it("is not readable by someone off the team", async () => {
     await seed({ rows: [["a", "Ann", 9, 1, 1]] });
     expect(await read(null, undefined)).toBeNull();
+  });
+
+  it("is null for a team member whose rank is gone, though they were asked to sub", async () => {
+    await seed({ rows: [["a", "Ann", 9, 1, 1]] });
+    await askToSub("me");
+    const view = await read(null);
+    expect(view).not.toBeNull();
+    expect(view?.opponent).toBeNull();
+  });
+
+  it("is null for someone only asked to sub for the game", async () => {
+    await seed({ rows: [["a", "Ann", 9, 1, 1]] });
+    await askToSub("sub");
+    const view = await read("player", "sub");
+    expect(view).not.toBeNull();
+    expect(view?.opponent).toBeNull();
   });
 });
