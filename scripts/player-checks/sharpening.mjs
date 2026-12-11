@@ -145,6 +145,19 @@ export default async function ({ browser, origin, output }) {
       }
       await settled(page);
       await noOverflow(page, `sharpening ${name} ${width}`);
+      // A fact line holds only facts: bare text there starts inside the clipped gutter and is cut.
+      assert.equal(
+        await page.evaluate(
+          () =>
+            [...document.querySelectorAll(".player-facts")].filter((line) =>
+              [...line.childNodes].some(
+                (node) => node.nodeType === 3 && node.textContent.trim(),
+              ),
+            ).length,
+        ),
+        0,
+        `sharpening ${name} ${width}: bare text in a fact line`,
+      );
       await page.screenshot({
         path: `${output}/sharpening-${name}-${width}.png`,
         fullPage: true,
@@ -217,7 +230,11 @@ export default async function ({ browser, origin, output }) {
     assert.equal(sent.changeConfirmed, true);
     assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
     // The server's answer is what shows: two slots now, the later one a plain row, not a panel of one.
-    await page.getByText(/^Slot \d · Hollow/).waitFor();
+    await page
+      .locator(".player-facts")
+      .filter({ hasText: /^Slot \dHollow/ })
+      .first()
+      .waitFor();
     assert.equal(await page.getByText("Also booked").count(), 0);
     await shot("reserved");
 
