@@ -370,7 +370,7 @@ import type { FeedResponse } from "./team/league/provider";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import { setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
-import { applyMergeAction, isMergeAction } from "./team/merge";
+import { applyMergeAction, isMergeAction, joinPreview } from "./team/merge";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
 import {
@@ -2558,6 +2558,10 @@ export class Workshop extends DurableObject<Env> {
         this.settings().timeZone,
       ).toString(),
     );
+  }
+  /** What joining two player records moves, for a manager's confirm; refuses what the join refuses. */
+  async teamJoinPreview(keepId: string, dropId: string) {
+    return joinPreview(this.ctx.storage.sql, keepId, dropId);
   }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {

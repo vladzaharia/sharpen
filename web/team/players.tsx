@@ -3,6 +3,7 @@ import { useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   acceptMatches,
+  JOIN_RECORDS,
   linkAccountReplaces,
   linkAccountTitle,
   OPEN_IN_DISCORD,
@@ -18,6 +19,7 @@ import type { PlayerRow, playersView, Status } from "../../src/team/players";
 import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
+import { RowMenu, RowMenuItem } from "../row-menu";
 import { TeamLogo } from "../teams";
 import {
   Avatar,
@@ -40,6 +42,7 @@ import {
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import { AddPlayer } from "./add-player";
+import { JoinPlayers } from "./join-players";
 import { ImportPositions } from "./positions-import";
 
 type View = NonNullable<ReturnType<typeof playersView>> & {
@@ -167,6 +170,7 @@ function Players({
   const [confirming, setConfirming] = useState(false);
   const [importing, setImporting] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [joining, setJoining] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const teams = useMemo(
     () => new Map(data.teams.map((item) => [item.id, item])),
@@ -218,6 +222,7 @@ function Players({
       return next;
     });
   const openRow = data.players.find((row) => row.key === open);
+  const joinRow = data.players.find((row) => row.key === joining);
   const teamName = (id: string) => teams.get(id)?.name ?? "";
   return (
     <>
@@ -378,6 +383,11 @@ function Players({
                 checked={selected.has(row.key)}
                 onToggle={() => toggle(row.key)}
                 onOpen={() => setOpen(row.key)}
+                onJoin={
+                  data.manager && row.personId
+                    ? () => setJoining(row.key)
+                    : undefined
+                }
               />
             ))}
           </ul>
@@ -421,6 +431,15 @@ function Players({
           </p>
         </ConfirmDialog>
       )}
+      {joinRow && (
+        <JoinPlayers
+          guild={guild}
+          csrf={data.csrf}
+          row={joinRow}
+          rows={data.players}
+          onClose={() => setJoining(null)}
+        />
+      )}
       {openRow && (
         <PlayerSheet
           row={openRow}
@@ -457,6 +476,7 @@ function PlayerLine({
   checked,
   onToggle,
   onOpen,
+  onJoin,
 }: {
   row: PlayerRow;
   teams: Map<string, TeamRef>;
@@ -465,6 +485,7 @@ function PlayerLine({
   checked: boolean;
   onToggle: () => void;
   onOpen: () => void;
+  onJoin?: () => void;
 }) {
   const name = row.name || row.discord?.name || "Player";
   return (
@@ -505,7 +526,14 @@ function PlayerLine({
         )}
         {ranked && <span className="player-row__team">{row.positions}</span>}
       </span>
-      <PlayerBadges row={row} />
+      <span className="player-row__end">
+        <PlayerBadges row={row} />
+        {onJoin && (
+          <RowMenu label={`Actions: ${name}`}>
+            <RowMenuItem onClick={onJoin}>{JOIN_RECORDS}</RowMenuItem>
+          </RowMenu>
+        )}
+      </span>
     </li>
   );
 }

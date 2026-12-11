@@ -234,6 +234,7 @@ export async function profileRoute(
     "/api/team/rink",
     "/api/team/season",
     "/api/team/players",
+    "/api/team/players/join",
     "/api/profile-action",
     "/api/team/rules",
     "/api/team/action",
@@ -357,6 +358,15 @@ export async function profileRoute(
         if (!view) return jsonError("Team not found.", 404);
         return Response.json({ ...view, csrf: auth.csrf, guildId });
       }
+      if (url.pathname === "/api/team/players/join")
+        return Response.json({
+          ...(await workshop.teamJoinPreview(
+            url.searchParams.get("keep") ?? "",
+            url.searchParams.get("drop") ?? "",
+          )),
+          csrf: auth.csrf,
+          guildId,
+        });
       if (url.pathname === "/api/team/players") {
         const view = await workshop.teamPlayers(auth.actor, {
           team: url.searchParams.get("team") ?? "",

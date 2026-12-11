@@ -346,6 +346,39 @@ export const PLAYER_KIND_LABEL = "Position";
 export const ADD_ANYWAY = "Add anyway";
 export const PLAYER_REMOVE = "Remove from team";
 export const PLAYER_REMOVED = "Player removed";
+export const JOIN_RECORDS = "Join with another record";
+export const JOIN_CHOOSE = "Choose two different players.";
+export const JOIN_GONE =
+  "One of these records was already joined into another.";
+export const JOIN_TWO_ACCOUNTS =
+  "Both players have a Discord account. Only one of them can stay linked.";
+export const joinTitle = (keep: string, drop: string) =>
+  `Join ${drop} into ${keep}?`;
+/** What a join moves, in one line, ending with the fact that it cannot be undone. */
+export const joinBody = (
+  keep: string,
+  moved: {
+    teams: number;
+    answers: number;
+    stats: number;
+    suspensions: number;
+  },
+) => {
+  const parts = [
+    moved.teams && counted(moved.teams, "team"),
+    moved.answers && counted(moved.answers, "answer"),
+    moved.stats && counted(moved.stats, "game record"),
+    moved.suspensions && counted(moved.suspensions, "suspension"),
+  ].filter(Boolean);
+  if (!parts.length) return "Nothing else to move. This cannot be undone.";
+  const list =
+    parts.length > 1
+      ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
+      : parts[0];
+  return `Moves ${list} to ${keep}. This cannot be undone.`;
+};
+export const joinDiffering = (keep: string, differing: number) =>
+  `${counted(differing, "game")} answered differently: ${keep}'s answer stays.`;
 export const playerRemoved = (name: string) => `${name} removed`;
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
