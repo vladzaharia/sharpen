@@ -294,6 +294,17 @@ export function gameStats(
   return stats;
 }
 
+/** The season a team's newest game belongs to, as stats read it ("provider:league:season"). */
+export function currentSeason(sql: Sql, teamId: string): string {
+  const row = sql
+    .exec<{ provider: string; league_ref: string; season_ref: string }>(
+      "SELECT provider, league_ref, season_ref FROM games WHERE team_id = ? AND provider IS NOT NULL AND league_ref IS NOT NULL AND season_ref IS NOT NULL ORDER BY starts_at DESC LIMIT 1",
+      teamId,
+    )
+    .toArray()[0];
+  return row ? `${row.provider}:${row.league_ref}:${row.season_ref}` : "";
+}
+
 /** Team leaders in a season: points, then goalies. Linked people only, no penalty minutes. */
 export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
   const [season, seasonArgs] = seasonClause(seasonId);

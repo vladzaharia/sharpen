@@ -204,9 +204,10 @@ const fits = (need: { kind: Seat; position?: string }, position: string) =>
       (!need.position || need.position === "S" || need.position === position);
 
 /**
- * Who to ask for an open spot, in order: the game's waitlisted members, then
+ * Who to ask for an open spot, in order: waitlisted players who are no longer on the team, then
  * the team's sub list, then the server's players who take any sub request,
- * first choice of the position first. Members and anyone In or Maybe are left out.
+ * first choice of the position first. Members and anyone In or Maybe are left out: a waitlisted
+ * member is not a sub, and the waitlist move brings them in.
  */
 export function subCandidates(
   sql: Sql,
@@ -222,15 +223,20 @@ export function subCandidates(
     .toArray()[0];
   if (!game) throw new InputError("Game not found.");
   const clash = (personId: string) => !!clashWith(sql, personId, game, now);
-  const out: Candidate[] = waitingFor(sql, gameId, need).map((waiter) => ({
-    personId: waiter.personId,
-    source: "waitlist",
-    position: waiter.position,
-    clash: clash(waiter.personId),
-    off: false,
-  }));
+  const members = new Set(
+    teamMembership(sql, game.team_id).map((m) => m.personId),
+  );
+  const out: Candidate[] = waitingFor(sql, gameId, need)
+    .filter((waiter) => !members.has(waiter.personId))
+    .map((waiter) => ({
+      personId: waiter.personId,
+      source: "waitlist",
+      position: waiter.position,
+      clash: clash(waiter.personId),
+      off: false,
+    }));
   const skip = new Set([
-    ...teamMembership(sql, game.team_id).map((m) => m.personId),
+    ...members,
     ...sql
       .exec<{ person_id: string }>(
         "SELECT person_id FROM availability WHERE game_id = ? AND status IN ('in','maybe')",

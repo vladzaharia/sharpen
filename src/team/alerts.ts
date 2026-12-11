@@ -75,6 +75,7 @@ import {
   publishFillLineup,
 } from "./manage-discord";
 import { placeLine } from "./place";
+import { noAccessTeams } from "./players-card";
 import { playerKind } from "./positions";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
@@ -210,7 +211,12 @@ export const alertRef = fnv;
 
 /** The post that shows an alert changed: its message is rendered again. */
 /** What planning an alert needs: the team's database, so a listener inside a write can plan one with the write. */
-type Planner = { storage: { sql: Pick<SqlStorage, "exec"> } };
+type Planner = {
+  storage: {
+    sql: Pick<SqlStorage, "exec">;
+    kv?: { delete(key: string): unknown };
+  };
+};
 const touch = (core: Planner, alertId: string) =>
   core.storage.sql.exec(
     "UPDATE posts SET revision = revision + 1 WHERE id = ?",
@@ -288,6 +294,8 @@ export function raiseAlert(
       );
       sql.exec("DELETE FROM posts WHERE id = ?", `ca:${same.id}`);
     }
+    // The people told the first time are told again: the reopened alert has a fresh post and a fresh direct message each.
+    core.storage.kv?.delete(dmKey(same.id));
     sql.exec(
       "UPDATE ca_alerts SET resolved_at = NULL, claimed_by = NULL, claimed_at = NULL, detail = ? WHERE id = ?",
       JSON.stringify(detail),
@@ -728,98 +736,108 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
     ? alertTitle(alert.kind, done.title, true, true)
     : alertTitle(alert.kind, detail.title, resolved);
   const ref = alertRef(alert.id);
-  const buttons: MessageRows[number]["components"] = DISCIPLINE_KINDS.includes(
-    alert.kind,
-  )
-    ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
-    : alert.kind === "cant-post" && game && !resolved
+  const asker =
+    alert.kind === "access-request" ? askerDiscordId(core, detail) : null;
+  const buttons: MessageRows[number]["components"] =
+    asker && !resolved
       ? [
           {
             type: 2,
-            style: 2,
-            label: "Retry",
-            custom_id: `tm:alert:${ref}:retry`,
-          },
-          {
-            type: 2,
             style: 5,
-            label: GAME_DAY,
-            url: webUrl(`/apps/gameday/${game.id}`),
+            label: "Open in Discord",
+            url: `https://discord.com/users/${asker}`,
           },
         ]
-      : alert.kind === "sheet-differs" && game && !resolved
-        ? [
-            ...(dm
-              ? []
-              : [
-                  {
-                    type: 2 as const,
-                    style: 1 as const,
-                    label: "Use sheet",
-                    custom_id: `tm:alert:${ref}:use-sheet`,
-                  },
-                  {
-                    type: 2 as const,
-                    style: 2 as const,
-                    label: "Keep mine",
-                    custom_id: `tm:alert:${ref}:keep-mine`,
-                  },
-                ]),
-            {
-              type: 2,
-              style: 5,
-              label: GAME_DAY,
-              url: webUrl(`/apps/gameday/${game.id}`),
-            },
-          ]
-        : game && !resolved && LATE_KINDS.includes(alert.kind)
-          ? lateButtons(core, alert, game.id, ref, dm)
-          : game && GAME_KINDS.includes(alert.kind) && !dm
+      : DISCIPLINE_KINDS.includes(alert.kind)
+        ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
+        : alert.kind === "cant-post" && game && !resolved
+          ? [
+              {
+                type: 2,
+                style: 2,
+                label: "Retry",
+                custom_id: `tm:alert:${ref}:retry`,
+              },
+              {
+                type: 2,
+                style: 5,
+                label: GAME_DAY,
+                url: webUrl(`/apps/gameday/${game.id}`),
+              },
+            ]
+          : alert.kind === "sheet-differs" && game && !resolved
             ? [
-                ...(SHORT_KINDS.includes(alert.kind) && !resolved
-                  ? [
-                      plain("Find sub", `tm:alert:${ref}:find-sub`),
-                      plain("Nudge", `tm:alert:${ref}:nudge`),
-                    ]
-                  : []),
-                plain("Manage game", `tm:alert:${ref}:manage`),
-                ...(alert.kind === "eligibility" && !resolved
-                  ? [
+                ...(dm
+                  ? []
+                  : [
                       {
                         type: 2 as const,
-                        style: 5 as const,
+                        style: 1 as const,
+                        label: "Use sheet",
+                        custom_id: `tm:alert:${ref}:use-sheet`,
+                      },
+                      {
+                        type: 2 as const,
+                        style: 2 as const,
+                        label: "Keep mine",
+                        custom_id: `tm:alert:${ref}:keep-mine`,
+                      },
+                    ]),
+                {
+                  type: 2,
+                  style: 5,
+                  label: GAME_DAY,
+                  url: webUrl(`/apps/gameday/${game.id}`),
+                },
+              ]
+            : game && !resolved && LATE_KINDS.includes(alert.kind)
+              ? lateButtons(core, alert, game.id, ref, dm)
+              : game && GAME_KINDS.includes(alert.kind) && !dm
+                ? [
+                    ...(SHORT_KINDS.includes(alert.kind) && !resolved
+                      ? [
+                          plain("Find sub", `tm:alert:${ref}:find-sub`),
+                          plain("Nudge", `tm:alert:${ref}:nudge`),
+                        ]
+                      : []),
+                    plain("Manage game", `tm:alert:${ref}:manage`),
+                    ...(alert.kind === "eligibility" && !resolved
+                      ? [
+                          {
+                            type: 2 as const,
+                            style: 5 as const,
+                            label: GAME_DAY,
+                            url: webUrl(`/apps/gameday/${game.id}`),
+                          },
+                          plain(DISC_RULE, `tm:alert:${ref}:rules`),
+                        ]
+                      : []),
+                  ]
+                : game && GAME_KINDS.includes(alert.kind) && dm
+                  ? [
+                      withoutEmoji({
+                        type: 2,
+                        style: 2,
+                        label: "I'm on it",
+                        custom_id: `tm:alert:${ref}:manage`,
+                      }),
+                      {
+                        type: 2,
+                        style: 5,
                         label: GAME_DAY,
                         url: webUrl(`/apps/gameday/${game.id}`),
                       },
-                      plain(DISC_RULE, `tm:alert:${ref}:rules`),
                     ]
-                  : []),
-              ]
-            : game && GAME_KINDS.includes(alert.kind) && dm
-              ? [
-                  withoutEmoji({
-                    type: 2,
-                    style: 2,
-                    label: "I'm on it",
-                    custom_id: `tm:alert:${ref}:manage`,
-                  }),
-                  {
-                    type: 2,
-                    style: 5,
-                    label: GAME_DAY,
-                    url: webUrl(`/apps/gameday/${game.id}`),
-                  },
-                ]
-              : [
-                  {
-                    type: 2,
-                    style: 5,
-                    label: GAME_DAY,
-                    url: webUrl(
-                      game ? `/apps/gameday/${game.id}` : "/apps/gameday",
-                    ),
-                  },
-                ];
+                  : [
+                      {
+                        type: 2,
+                        style: 5,
+                        label: GAME_DAY,
+                        url: webUrl(
+                          game ? `/apps/gameday/${game.id}` : "/apps/gameday",
+                        ),
+                      },
+                    ];
   // The roster and forfeit alerts carry Game Day and the rule they cite; no dashboard link.
   const message = richMessage(
     title,
@@ -1181,6 +1199,16 @@ export function detectAlerts(core: Core, now: number) {
     .toArray())
     if (!present.has(`${alert.kind}|${alert.team_id}|${alert.game_id}`))
       resolveAlert(core, alert.id, now);
+  // An access request ends when its cause does: the member holds a role of the team.
+  for (const alert of sql
+    .exec<AlertRow>(
+      "SELECT * FROM ca_alerts WHERE resolved_at IS NULL AND kind = 'access-request'",
+    )
+    .toArray()) {
+    const personId = detailOf(alert).key ?? "";
+    if (!noAccessTeams(sql, personId).some((t) => t.team.id === alert.team_id))
+      resolveAlert(core, alert.id, now);
+  }
 }
 
 // ---- Eligibility alerts (T46c) ----
@@ -1277,6 +1305,17 @@ export function playedWhileSuspended(
       now: Math.floor(Date.now() / 1000),
     },
   );
+}
+
+/** The Discord id of the member an access-request alert is about (its key is their person id). */
+function askerDiscordId(core: Core, detail: Detail): string | null {
+  const row = core.storage.sql
+    .exec<{ discord_id: string }>(
+      "SELECT discord_id FROM profiles WHERE person_id = ? LIMIT 1",
+      detail.key ?? "",
+    )
+    .toArray()[0];
+  return row?.discord_id ?? null;
 }
 
 /**

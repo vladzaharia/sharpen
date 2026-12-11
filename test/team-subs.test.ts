@@ -207,13 +207,14 @@ describe("sub list", () => {
     });
   });
 
-  it("waitlisted listed before subs", async () => {
+  it("a waitlisted member is not offered as a sub, a waitlisted non-member is, before the subs", async () => {
     const { inside } = await server();
     await inside(({ sql, teamId, gameId, startsAt }) => {
       const now = startsAt - 86400;
       for (const [id, seq] of [
         ["p2", 2],
         ["p1", 1],
+        ["s2", 3],
       ] as const)
         sql.exec(
           "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at, wait_seq) VALUES (?, ?, 'in', 'card', ?, 0, 0, ?)",
@@ -253,14 +254,7 @@ describe("sub list", () => {
       );
       expect(subCandidates(sql, gameId, { kind: "skater" }, now)).toEqual([
         {
-          personId: "p1",
-          source: "waitlist",
-          position: "S",
-          clash: false,
-          off: false,
-        },
-        {
-          personId: "p2",
+          personId: "s2",
           source: "waitlist",
           position: "S",
           clash: false,

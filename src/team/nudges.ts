@@ -28,7 +28,7 @@ import type { Duty } from "./duties";
 import { onGameMerged } from "./league/game-merged";
 import { placeLine } from "./place";
 import { candidates, gameSeasonStarted, quietTimes } from "./posts";
-import { reminderLevel } from "./reminders";
+import { levelSends, reminderLevel } from "./reminders";
 import {
   ensureRoster,
   type PublishedSlot,
@@ -172,11 +172,6 @@ export const cardUrl = (core: Core, guildId: string, gameId: string) => {
     : undefined;
 };
 
-/** Who gets each DM, by the reminder level of 8.4: a nudge goes to All only, a game-day DM to All and Game day only. */
-const LEVELS: Record<Kind, readonly string[]> = {
-  nudge: ["all"],
-  gameday: ["all", "gameday"],
-};
 /** Statuses that get each DM: a nudge goes to No reply and Maybe, a game-day DM to In. */
 const wants = (kind: Kind, status: Answer | undefined) =>
   kind === "nudge" ? status !== "in" && status !== "out" : status === "in";
@@ -195,7 +190,7 @@ function recipients(
     if (only && !only.has(who.personId)) return [];
     const mine = answers.get(who.personId) ?? null;
     if (!wants(kind, mine?.status)) return [];
-    if (!LEVELS[kind].includes(reminderLevel(sql, who.personId))) return [];
+    if (!levelSends(reminderLevel(sql, who.personId), kind)) return [];
     if (blocked(sql, who.discordId) || sentFor(sql, game, who.personId, kind))
       return [];
     return [{ who, mine }];
@@ -726,7 +721,7 @@ export function noticeReady(
     shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??
     null;
   if (!wants(kind, mine?.status)) return "drop";
-  if (!LEVELS[kind].includes(reminderLevel(sql, who.personId))) return "drop";
+  if (!levelSends(reminderLevel(sql, who.personId), kind)) return "drop";
   const settings = gameSettings(sql, game.team_id);
   // A Captain's own nudge stands when the team's schedule is off.
   const by = sentBy(sql, game, who.personId, kind);
@@ -758,8 +753,6 @@ export const lineupNoticeId = (
   userId: string,
 ) => `game:${gameId}:lineup:${startsAt}:${userId}`;
 const LINEUP_ID = /^game:([^:]+):lineup:(\d+):(.+)$/;
-/** Lineup changed is an essential (8.4): every level gets it. */
-const LINEUP_LEVELS: readonly string[] = ["all", "gameday", "essentials"];
 
 export const isToday = (
   game: { time_zone: string; local_date: string },
@@ -813,7 +806,7 @@ export function queueLineupChanged(
       continue;
     const who = team.find((m) => m.personId === change.personId);
     if (!who || blocked(sql, who.discordId)) continue;
-    if (!LINEUP_LEVELS.includes(reminderLevel(sql, who.personId))) continue;
+    if (!levelSends(reminderLevel(sql, who.personId), "lineup")) continue;
     enqueueNotice(core.storage, {
       id: lineupNoticeId(game.id, game.starts_at, who.discordId),
       userId: who.discordId,
@@ -885,9 +878,6 @@ export const cancelledNoticeId = (
   userId: string,
 ) => `game:${gameId}:cancelled:${revision}:${userId}`;
 
-/** Every level sends the Moved and Cancelled DMs: Essentials only exists for them (design 8.4). */
-const CHANGE_LEVELS: readonly string[] = ["all", "gameday", "essentials"];
-
 /**
  * The people a game's change tells: In and Maybe as last given, with an account and an
  * unblocked DM. An answer waiting to be asked again after a date change still counts, so
@@ -901,7 +891,7 @@ function told(sql: Sql, game: Game): Recipient[] {
     (who) =>
       ["in", "maybe"].includes(answers.get(who.personId) ?? "") &&
       !blocked(sql, who.discordId) &&
-      CHANGE_LEVELS.includes(reminderLevel(sql, who.personId)),
+      levelSends(reminderLevel(sql, who.personId), "change"),
   );
 }
 
@@ -955,7 +945,7 @@ function movedUpReady(
   if (
     !who ||
     blocked(sql, discordId) ||
-    !CHANGE_LEVELS.includes(reminderLevel(sql, who.personId)) ||
+    !levelSends(reminderLevel(sql, who.personId), "change") ||
     mine?.status !== "in" ||
     mine.wait_seq !== null ||
     mine.moved_up_at !== Number(at)
@@ -1053,7 +1043,7 @@ export function queueAnsweredFor(
   if (!quietTimes(core) || !gameSeasonStarted(sql, game.id)) return false;
   const who = members(sql, game.team_id).find((m) => m.personId === personId);
   if (!who || blocked(sql, who.discordId)) return false;
-  if (!LEVELS.gameday.includes(reminderLevel(sql, personId))) return false;
+  if (!levelSends(reminderLevel(sql, personId), "gameday")) return false;
   enqueueNotice(core.storage, {
     id: `game:${gameId}:answered:${now}:${who.discordId}`,
     userId: who.discordId,
@@ -1178,7 +1168,7 @@ function gameDayEditReady(
   if (!who) return "drop";
   // The edit follows the rules of the DM it edits.
   if (blocked(sql, discordId)) return "drop";
-  if (!LEVELS.gameday.includes(reminderLevel(sql, who.personId))) return "drop";
+  if (!levelSends(reminderLevel(sql, who.personId), "gameday")) return "drop";
   if (gameSettings(sql, game.team_id).gameday === "off") return "drop";
   const mine =
     shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??

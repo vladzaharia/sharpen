@@ -47,6 +47,25 @@ export function reminderLevel(sql: Sql, personId: string): ReminderLevel {
   );
 }
 
+/** The kinds of reminder DM a level decides; the levels' descriptions in copy.ts say which each level sends. */
+export type ReminderKind = "nudge" | "gameday" | "offer" | "change" | "lineup";
+const KIND_LEVELS: Record<ReminderKind, readonly ReminderLevel[]> = {
+  nudge: ["all"],
+  gameday: ["all", "gameday"],
+  offer: ["all", "gameday"],
+  change: ["all", "gameday", "essentials"],
+  lineup: ["all", "gameday", "essentials"],
+};
+
+/** The one place that decides whether a level receives a kind; an unknown level counts as All, as everyone starts there. */
+export function levelSends(
+  level: string | null | undefined,
+  kind: ReminderKind,
+): boolean {
+  const known = REMINDER_LEVELS.find((l) => l.value === level)?.value ?? "all";
+  return KIND_LEVELS[kind].includes(known);
+}
+
 /** The levels in a select, each with what it sends in its description. */
 export function remindersModal(submitId: string, current: ReminderLevel) {
   return {

@@ -504,6 +504,122 @@ describe("the sweep", () => {
   });
 
   it.each([
+    ["all", 1],
+    ["gameday", 1],
+    ["essentials", 0],
+  ])(
+    "a %s member gets %s offer DM from the sweep, and the spot goes on to the next in line",
+    async (level, sent) => {
+      const s = await setup({ players: 2, slots: 1 });
+      const [skipped = "", next = ""] = s.players;
+      for (const player of s.players) await rawIn(s, player);
+      await inside((storage) =>
+        storage.sql.exec(
+          "UPDATE profiles SET reminders = ? WHERE discord_id = ?",
+          level,
+          skipped,
+        ),
+      );
+      await startSweeps();
+      vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+      await tick();
+      await tick();
+      const open = (await offers()).filter((r) => r.outcome === null);
+      expect(open).toHaveLength(1);
+      expect(open.some((r) => r.user_id === skipped)).toBe(sent === 1);
+      if (!sent) expect(open[0]?.user_id).toBe(next);
+      expect(
+        (await offerNotices()).some((n) => n.id.endsWith(`:${skipped}`)),
+      ).toBe(sent === 1);
+    },
+  );
+
+  it("an offer queued for someone who then chooses Essentials is dropped once, and the next in line is offered", async () => {
+    const s = await setup({ players: 2, slots: 1 });
+    for (const player of s.players) await rawIn(s, player);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    const first = (await offers()).find((r) => r.outcome === null);
+    const chosen = first?.user_id ?? "";
+    const id = `offer:${s.sessionId}:${chosen}`;
+    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+      "send",
+    );
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
+        chosen,
+      ),
+    );
+    // Asked twice, as a duplicate delivery would: it drops both times and expires the offer once.
+    for (let i = 0; i < 2; i++)
+      expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+        "drop",
+      );
+    expect(
+      (await offers()).filter(
+        (r) => r.user_id === chosen && r.outcome === "expired",
+      ),
+    ).toHaveLength(1);
+    await tick();
+    const open = (await offers()).filter((r) => r.outcome === null);
+    expect(open.map((r) => r.user_id)).toEqual(
+      s.players.filter((p) => p !== chosen),
+    );
+  });
+
+  it("a restart between the level expiry and the sweep still offers the next person once", async () => {
+    const s = await setup({ players: 2, slots: 1 });
+    for (const player of s.players) await rawIn(s, player);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    const first = (await offers()).find((r) => r.outcome === null);
+    const chosen = first?.user_id ?? "";
+    const id = `offer:${s.sessionId}:${chosen}`;
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
+        chosen,
+      ),
+    );
+    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+      "drop",
+    );
+    await evictDurableObject(workshop());
+    await tick();
+    await evictDurableObject(workshop());
+    await tick();
+    const open = (await offers()).filter((r) => r.outcome === null);
+    expect(open.map((r) => r.user_id)).toEqual(
+      s.players.filter((p) => p !== chosen),
+    );
+    expect((await offers()).filter((r) => r.user_id === chosen)).toHaveLength(
+      1,
+    );
+  });
+
+  it("someone on Essentials still gets the offer when they answer In", async () => {
+    const s = await setup({ players: 1, slots: 1 });
+    const player = s.players[0] ?? "";
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
+        player,
+      ),
+    );
+    await say(s, player, "in");
+    const [row] = await offers();
+    expect(row).toMatchObject({ user_id: player, outcome: null });
+    expect(
+      await inside((storage) =>
+        offerFor(storage.sql, guildId, s.sessionId, player),
+      ),
+    ).toBeDefined();
+  });
+
+  it.each([
     ["Teams", { team: { on: false, at: 0, by: "test" } }],
     ["Sharpening", { sharpening: { on: false, at: 0, by: "test" } }],
   ])("sends no offer and plans no wake while %s is off", async (_, modules) => {
