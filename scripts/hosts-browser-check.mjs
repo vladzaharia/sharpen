@@ -166,7 +166,7 @@ try {
   // 3. Home shows the launcher to a person whose servers give no app, and sends a person with one app straight to it.
   await page.goto(at("go"));
   await page.waitForURL((url) => url.hostname === "home.sharpen.localhost");
-  await page.getByRole("heading", { name: "Home base", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "My apps", exact: true }).waitFor();
   for (const [name, apps] of [
     ["one app", [sharpening]],
     ["several apps", [gameday, sharpening, dashboard]],
@@ -191,7 +191,7 @@ try {
       );
     } else {
       await visit
-        .getByRole("heading", { name: "Home base", exact: true })
+        .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       await visit
         .locator(".app-row")

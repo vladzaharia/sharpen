@@ -974,7 +974,7 @@ export const LEADERS_SHOWN = 5;
 export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
-export const HOME_BASE = "Home base";
+export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";

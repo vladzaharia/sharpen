@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { HOME_BASE } from "../../../src/copy";
+import { MY_APPS } from "../../../src/copy";
 import { plural } from "../../team/format";
 import { Badge, Button, ConfirmDialog, Empty, Sheet } from "../../ui";
 import type { DockLine } from "./dock";
@@ -150,7 +150,7 @@ export function After(props: ScreenProps) {
         to="/apps"
         search={change.search}
       >
-        {HOME_BASE}
+        {MY_APPS}
       </Link>
     </>
   );

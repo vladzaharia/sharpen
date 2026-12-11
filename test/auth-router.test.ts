@@ -99,7 +99,7 @@ describe("the routing rule", () => {
       );
   });
 
-  it("shows Home base to a person with several apps, or no app at all", async () => {
+  it("shows My apps to a person with several apps, or no app at all", async () => {
     await workshop().bootstrap(guildId);
     const several = await login("32");
     for (const host of HOMES)
@@ -115,7 +115,7 @@ describe("the routing rule", () => {
     expect(await where(at("go.sharpen.here", "/"), none)).toBe(
       "https://home.sharpen.here/?from=app",
     );
-    // Home base itself is served, not redirected.
+    // My apps itself is served, not redirected.
     const base = await SELF.fetch(at("home.sharpen.here", "/?from=app"), {
       headers: { Cookie: several },
       redirect: "manual",
@@ -132,7 +132,7 @@ describe("the routing rule", () => {
       );
   });
 
-  it("sends a signed-out visit to Home base to auth and back to it", async () => {
+  it("sends a signed-out visit to My apps to auth and back to it", async () => {
     expect(await where(at("sharpen.here", "/apps"))).toBe(
       "https://home.sharpen.here/",
     );

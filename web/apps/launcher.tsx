@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
-import { CircleUser, LogOut } from "lucide-react";
+import { CircleUser } from "lucide-react";
 import { useEffect, useState } from "react";
-import { HOME_BASE } from "../../src/copy";
+import { MY_APPS } from "../../src/copy";
 import { hostMode, publicUrl } from "../../src/hosts";
 import {
   ApiError,
@@ -14,8 +14,8 @@ import {
 } from "../client";
 import { appHref } from "../hosts";
 import { ownProfilePath } from "../own-profile";
-import { Avatar, Button, Empty, Failure, Pending, SelectField } from "../ui";
-import { ExternalLink, signInUrl, useSignOut } from "../workspace";
+import { Avatar, Brand, Empty, Failure, Pending, SelectField } from "../ui";
+import { ExternalLink, signInUrl } from "../workspace";
 import { APP_REGISTRY } from "./registry";
 import { AppShell } from "./shell";
 
@@ -45,7 +45,6 @@ export function Launcher() {
   const search = useSearch({ strict: false });
   const router = useRouter();
   const apps = useQuery(appsQuery());
-  const { pending, signOut } = useSignOut();
   const [chosen, setChosen] = useState<string>();
   const target =
     apps.data && search.from !== "app"
@@ -82,113 +81,17 @@ export function Launcher() {
     }) ?? [];
   const scoped = guild ? { guild } : {};
 
+  const selected = guild && servers.get(guild);
   return (
-    <AppShell app="launcher" title={HOME_BASE} label={HOME_BASE} brand>
-      <div className="app-page">
-        <section
-          className={`app-launcher${apps.error && !target ? "" : " panel"}`}
-          aria-label={HOME_BASE}
-        >
-          {apps.error && !target ? (
-            <Failure
-              error={
-                apps.error instanceof Error
-                  ? apps.error
-                  : new Error("Request failed.")
-              }
-              retry={() => void apps.refetch()}
-            />
-          ) : !list || target ? (
-            <Pending />
-          ) : !rows.length ? (
-            <>
-              <Empty>No apps.</Empty>
-              <Link
-                className="button button--primary"
-                to="/profile"
-                search={scoped}
-              >
-                <CircleUser size={18} aria-hidden /> My profile
-              </Link>
-              {!embedded && (
-                <Button disabled={pending} onClick={signOut}>
-                  <LogOut size={18} aria-hidden /> Sign out
-                </Button>
-              )}
-            </>
-          ) : (
-            <>
-              {all.length > 1 && (
-                <SelectField
-                  label="Server"
-                  value={guild ?? ""}
-                  onValueChange={(id) => {
-                    if (!id) return;
-                    rememberServer(id);
-                    setChosen(id);
-                  }}
-                  options={all.map((server) => ({
-                    value: server.guildId,
-                    label: server.name,
-                    content: (
-                      <span className="actions">
-                        <Avatar
-                          name={server.name}
-                          src={server.icon}
-                          size={26}
-                        />
-                        {server.name}
-                      </span>
-                    ),
-                  }))}
-                />
-              )}
-              <ul className="app-list">
-                {rows.map(({ app, server }) => {
-                  const { preload } = APP_REGISTRY[app.id];
-                  const content = (
-                    <>
-                      <img
-                        className="app-icon"
-                        src={`/app-icons/${app.id}/192.png`}
-                        width={40}
-                        height={40}
-                        alt=""
-                      />
-                      <span>
-                        <strong>{app.name}</strong>
-                        <small>{server.context}</small>
-                      </span>
-                    </>
-                  );
-                  const open = () => void preload?.();
-                  return (
-                    <li key={app.id} className="app-item">
-                      {embedded && app.embedded === "browser" ? (
-                        <ExternalLink
-                          className="app-row"
-                          href={appHref(`${app.route}?guild=${server.guildId}`)}
-                        >
-                          {content}
-                        </ExternalLink>
-                      ) : (
-                        <Link
-                          className="app-row"
-                          to={app.route}
-                          search={{ guild: server.guildId }}
-                          onPointerEnter={open}
-                          onFocus={open}
-                        >
-                          {content}
-                        </Link>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="actions app-footer">
+    <AppShell app="launcher" title={MY_APPS} label={MY_APPS}>
+      <div className="launcher-screen">
+        <header className="launcher-bar">
+          <div className="launcher-wrap">
+            <Brand to="/apps" search={{ from: "app" }} />
+            <nav aria-label="Account">
+              {selected && (
                 <Link
-                  className="button"
+                  className="button button--quiet"
                   to={ownProfilePath(
                     rows.some(({ app }) => app.id === "player"),
                   )}
@@ -196,10 +99,104 @@ export function Launcher() {
                 >
                   <CircleUser size={18} aria-hidden /> My profile
                 </Link>
-              </div>
-            </>
+              )}
+              {!embedded && (
+                <a className="button button--quiet" href={appHref("/signin")}>
+                  Account
+                </a>
+              )}
+            </nav>
+          </div>
+        </header>
+        <div className="launcher-wrap launcher-content">
+          <div className="launcher-title">
+            <h1>{MY_APPS}</h1>
+            {all.length > 1 ? (
+              <SelectField
+                label="Server"
+                hideLabel
+                value={guild ?? ""}
+                onValueChange={(id) => {
+                  if (!id) return;
+                  rememberServer(id);
+                  setChosen(id);
+                }}
+                options={all.map((server) => ({
+                  value: server.guildId,
+                  label: server.name,
+                  content: (
+                    <span className="launcher-server">
+                      <Avatar name={server.name} src={server.icon} size={24} />
+                      {server.name}
+                    </span>
+                  ),
+                }))}
+              />
+            ) : selected ? (
+              <span className="launcher-server">
+                <Avatar name={selected.name} src={selected.icon} size={24} />
+                {selected.name}
+              </span>
+            ) : null}
+          </div>
+          {apps.error && !target ? (
+            <Failure error={apps.error} retry={() => void apps.refetch()} />
+          ) : !list || target ? (
+            <Pending />
+          ) : !rows.length ? (
+            <Empty
+              action={
+                <ExternalLink
+                  className="button button--secondary"
+                  href={appHref("/docs/start/apps")}
+                >
+                  App guide
+                </ExternalLink>
+              }
+            >
+              No apps available for this account.
+            </Empty>
+          ) : (
+            <ul className="app-list" aria-label="Available apps">
+              {rows.map(({ app, server }) => {
+                const { icon: Icon, preload } = APP_REGISTRY[app.id];
+                const content = (
+                  <>
+                    <span className="app-icon">
+                      <Icon size={22} aria-hidden />
+                    </span>
+                    <span className="app-row-copy">
+                      <strong>{app.name}</strong>
+                      <small>{server.context}</small>
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={app.id} className="app-item">
+                    {embedded && app.embedded === "browser" ? (
+                      <ExternalLink
+                        className="app-row"
+                        href={appHref(`${app.route}?guild=${server.guildId}`)}
+                      >
+                        {content}
+                      </ExternalLink>
+                    ) : (
+                      <Link
+                        className="app-row"
+                        to={app.route}
+                        search={{ guild: server.guildId }}
+                        onPointerEnter={() => void preload?.()}
+                        onFocus={() => void preload?.()}
+                      >
+                        {content}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </section>
+        </div>
       </div>
     </AppShell>
   );

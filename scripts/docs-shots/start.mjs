@@ -158,7 +158,7 @@ export async function run(kinds) {
       );
       await page.goto(`${origin}/apps`);
       await page
-        .getByRole("heading", { name: "Home base", exact: true })
+        .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       await page
         .locator(".app-row")

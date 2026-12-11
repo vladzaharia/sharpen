@@ -124,12 +124,14 @@ try {
         await page.goto(`${origin}/apps?from=app`);
       }
       await page
-        .getByRole("heading", { name: "Home base", exact: true })
+        .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       if (name === "none") {
-        await page.getByText("No apps.").waitFor();
-        await page.getByRole("link", { name: "My profile" }).waitFor();
-        await page.getByRole("button", { name: "Sign out" }).waitFor();
+        await page.getByText("No apps available for this account.").waitFor();
+        await page.getByRole("link", { name: "App guide" }).waitFor();
+        await page
+          .getByRole("link", { name: "Account", exact: true })
+          .waitFor();
       } else {
         // The heading shows before the rows have rendered: wait for the last row.
         await page
@@ -145,6 +147,11 @@ try {
           list.apps.flatMap((app) => app.servers.map((item) => item.guildId)),
         );
         assert.equal(select, servers.size > 1 ? 1 : 0);
+        if (servers.size === 1)
+          await page
+            .locator(".launcher-server")
+            .filter({ hasText: "North Shore" })
+            .waitFor();
         if (name === "several") {
           const player = page.getByRole("link", { name: /^Player App / });
           assert.equal(

@@ -96,7 +96,7 @@ export function pickServer(servers: AppServer[], remembered?: string) {
 
 /**
  * The one routing rule, used by the go and home roots, `/go` (where sign-in ends) and `/apps`.
- * No session: auth, with the way back. A valid `next`: there. Exactly one app besides the fallback: that app; none: the fallback app; in the server to open. Otherwise Home base, which is null when `page` is Home base itself.
+ * No session: auth, with the way back. A valid `next`: there. Exactly one app besides the fallback: that app; none: the fallback app; in the server to open. Otherwise My apps, which is null when `page` is My apps itself.
  */
 export async function landing(
   request: Request,

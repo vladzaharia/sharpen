@@ -2156,16 +2156,60 @@
       max(1rem, env(safe-area-inset-bottom))
       max(1rem, env(safe-area-inset-left));
   }
-  .app-launcher {
-    inline-size: min(25rem, 100%);
+  .launcher-screen {
+    height: 100%;
+    overflow-y: auto;
   }
-  .app-launcher > .button {
-    inline-size: 100%;
+  .launcher-wrap {
+    width: min(100%, 54rem);
+    margin-inline: auto;
+    padding-inline: max(var(--space), env(safe-area-inset-left))
+      max(var(--space), env(safe-area-inset-right));
+  }
+  .launcher-bar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding-block-start: env(safe-area-inset-top);
+  }
+  .launcher-bar .launcher-wrap,
+  .launcher-bar nav,
+  .launcher-title,
+  .launcher-server {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+  .launcher-bar .launcher-wrap,
+  .launcher-title {
+    justify-content: space-between;
+  }
+  .launcher-bar .launcher-wrap {
+    min-height: 3.75rem;
+  }
+  .launcher-content {
+    padding-block: clamp(1.5rem, 4vw, 3.5rem)
+      max(2rem, env(safe-area-inset-bottom));
+  }
+  .launcher-title {
+    margin-block-end: var(--space);
+    flex-wrap: wrap;
+    min-height: var(--control-height);
+  }
+  .launcher-title .field {
+    max-width: 100%;
+  }
+  .launcher-title .select-trigger {
+    min-inline-size: 12rem;
+  }
+  .launcher-server {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
   .app-list {
     list-style: none;
     margin: 0;
     padding: 0;
+    border-block: 1px solid var(--line);
   }
   .app-item + .app-item {
     border-block-start: 1px solid var(--line);
@@ -2173,36 +2217,61 @@
   .app-row {
     display: flex;
     align-items: center;
-    gap: 0.85rem;
-    min-block-size: 4rem;
+    gap: var(--space);
+    padding: var(--space);
+    min-height: 4.5rem;
     color: inherit;
     text-decoration: none;
     cursor: pointer;
   }
-  .app-row > .app-icon {
-    flex: none;
-    inline-size: 2.5rem;
-    block-size: 2.5rem;
-    border-radius: var(--radius-control);
+  .app-row:is(:hover, :focus-visible) {
+    background: var(--surface);
   }
   .app-row:focus-visible {
     outline-offset: -2px;
   }
-  .app-row > span {
+  .app-icon {
     display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: var(--control-height);
+    height: var(--control-height);
+    border-radius: var(--radius-control);
+    color: var(--accent);
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  .app-row-copy {
+    flex: 1;
     min-inline-size: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space);
   }
   .app-row small {
     color: var(--muted);
     font-size: var(--text-sm);
+    text-align: end;
+    overflow-wrap: anywhere;
   }
-  .app-row:hover strong {
-    text-decoration: underline;
-  }
-  .app-footer {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+  @media (max-width: 36rem) {
+    .launcher-bar .brand {
+      gap: 0.25rem;
+    }
+    .launcher-bar .button {
+      padding-inline: 0.5rem;
+    }
+    .app-row {
+      padding-inline: var(--space-sm);
+    }
+    .app-row-copy {
+      display: grid;
+      gap: 0.15rem;
+    }
+    .app-row small {
+      text-align: start;
+    }
   }
   .app-dock {
     position: absolute;
