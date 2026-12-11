@@ -78,6 +78,47 @@ describe("the marketing page at /", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["/motion", "Homepage motion review", 16],
+    ["/motion/current", "Stop chasing your team for answers", 8],
+    ["/motion/rinkside", "Stop chasing your team for answers", 8],
+    ["/motion/game-sheet", "Thursday’s game sheet", 8],
+  ] as const)(
+    "opens %s for signed-in reviewers with its own policy",
+    async (path, title, scenes) => {
+      const session = await signCookie(
+        { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
+        secret,
+      );
+      const response = await SELF.fetch(origin + path, {
+        headers: { Cookie: sessionCookie(session) },
+        redirect: "manual",
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+      const html = await response.text();
+      expect(html).toContain(title);
+      expect(html.match(/<figure [^>]*data-scene="/g)).toHaveLength(scenes);
+      expect(html).not.toContain("{{");
+      if (path === "/motion/current")
+        expect(html).not.toContain("rinkside-art");
+      if (path === "/motion/rinkside") expect(html).toContain("rinkside-art");
+      const policy = response.headers.get("Content-Security-Policy");
+      for (const [, , body] of html.matchAll(
+        /<(script|style)>([\s\S]*?)<\/\1>/g,
+      )) {
+        const digest = await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(body),
+        );
+        expect(policy).toContain(
+          `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`,
+        );
+      }
+      expect(outbound).not.toHaveBeenCalled();
+    },
+  );
+
   it("sends a signed-in person on to the app as before", async () => {
     const session = await signCookie(
       { id: userId, name: "Skater", csrf: "c", expires: Date.now() + 600000 },
