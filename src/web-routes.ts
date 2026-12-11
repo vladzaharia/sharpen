@@ -1,3 +1,4 @@
+import { publicUrl } from "./hosts.ts";
 import { avatarUrl } from "./protocol.ts";
 import { cleanServerName } from "./server-name.ts";
 
@@ -74,15 +75,19 @@ type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
 const LOCKUP =
   '<a class="site-lockup" href="/"><img src="/brand/four-reverse.svg" alt="" width="32" height="32"><span>Sharpen</span></a>';
 const SITE_TOP = `<header class="site-top"><div class="site-wrap">${LOCKUP}</div></header>`;
-const SITE_FOOT = `<footer class="site-foot"><div class="site-wrap"><nav aria-label="Legal and support"><a href="/docs">Guides</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></div></footer>`;
+function siteFooter(origin?: string) {
+  const url = (path: string) => (origin ? publicUrl(path, origin) : path);
+  return `<footer class="site-foot"><div class="site-wrap"><nav aria-label="Legal and support"><a href="${url("/docs")}">Guides</a><a href="${url("/terms")}">Terms</a><a href="${url("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></div></footer>`;
+}
 const shell = (
+  origin: string | undefined,
   title: string,
   body: string,
   status: number,
   heading = `<h1>${title}</h1>`,
 ) =>
   new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css"><a class="skip-link" href="#main">Skip to content</a>${SITE_TOP}<main id="main" class="entry" tabindex="-1"><section class="panel entry-card">${heading}${body}</section></main>${SITE_FOOT}</html>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0f161c"><title>${title} · Sharpen</title><link rel="icon" type="image/svg+xml" href="/brand/four-favicon-32.svg"><link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"><meta name="color-scheme" content="dark"><link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/access.css"><a class="skip-link" href="#main">Skip to content</a>${SITE_TOP}<main id="main" class="entry" tabindex="-1"><section class="panel entry-card">${heading}${body}</section></main>${siteFooter(origin)}</html>`,
     {
       status,
       headers: {
@@ -109,21 +114,30 @@ const entryBody = (
   return `${entryServer(server)}<div class="access-actions"><a class="button button--discord" href="${login(next)}">${DISCORD_MARK}${action}</a></div>${signOut(signOutToken)}`;
 };
 /** The one sign-in screen for a signed-out person. `next` is already validated. */
-export function signInPage(next = DEFAULT_RETURN, server?: ServerBrand) {
+export function signInPage(
+  next = DEFAULT_RETURN,
+  server?: ServerBrand,
+  origin?: string,
+) {
   return shell(
+    origin,
     "Sign in",
     entryBody("Continue with Discord", next, undefined, server),
     200,
   );
 }
 /** Signed in on the auth host: the person's name and picture, and sign-out. Nothing else. */
-export function signedInPage(session: {
-  id: string;
-  name: string;
-  avatar?: string;
-  csrf: string;
-}) {
+export function signedInPage(
+  session: {
+    id: string;
+    name: string;
+    avatar?: string;
+    csrf: string;
+  },
+  origin?: string,
+) {
   return shell(
+    origin,
     `Signed in as ${escapeHtml(session.name)}`,
     signOut(session.csrf),
     200,
@@ -131,8 +145,9 @@ export function signedInPage(session: {
   );
 }
 /** The page for a failure nobody planned for. */
-export function errorPage() {
+export function errorPage(origin?: string) {
   return shell(
+    origin,
     "Something went wrong",
     '<div class="access-actions"><a class="button button--primary" href="/">Home</a></div>',
     500,
@@ -143,6 +158,7 @@ export function accessError(
   status: number,
   next = DEFAULT_RETURN,
   signOutToken?: string,
+  origin?: string,
 ) {
   const title = {
     expired: "Sign in again",
@@ -153,11 +169,13 @@ export function accessError(
   }[kind];
   if (kind === "missing" || kind === "setup")
     return shell(
+      origin,
       title,
       `<div class="access-actions"><a class="button button--primary" href="${kind === "missing" ? "/" : login(next)}">${kind === "missing" ? "Home" : "Try again"}</a></div>${signOut(signOutToken)}`,
       status,
     );
   return shell(
+    origin,
     title,
     entryBody(
       kind === "expired" ? "Sign in with Discord" : "Try again",

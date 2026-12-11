@@ -1,8 +1,8 @@
 # Sharpen
 
-Discord bookings for a Sparx 3, with a mobile scanner, operator dashboard, and Discord Activity on Cloudflare Workers.
+Hockey team schedules, lineups, ice times and duties in Discord, with Player and Game Day apps for the rink.
 
-Guides: [sharpen.here/docs](https://sharpen.here/docs). Dashboard: [admin.sharpen.here](https://admin.sharpen.here). [Emoji gallery](https://sharpen.here/emojis), [Terms](https://sharpen.here/terms), and [Privacy](https://sharpen.here/privacy) are public.
+Guides: [docs.sharpen.here](https://docs.sharpen.here/). Dashboard: [admin.sharpen.here](https://admin.sharpen.here). [Emoji gallery](https://sharpen.here/emojis), [Terms](https://sharpen.here/terms), and [Privacy](https://sharpen.here/privacy) are public.
 
 The emoji gallery includes service icons, ring photos, hollow sizes, jersey numbers, and team logos as they are added. Search or filter the collection, download PNGs (GIFs for animated emojis), or copy a registered emoji for Discord. New application emojis appear automatically; local assets are discovered during builds.
 

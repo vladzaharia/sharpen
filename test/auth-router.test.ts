@@ -175,9 +175,9 @@ describe("the auth page", () => {
     expect(links).toEqual([
       "#main",
       "/",
-      "/docs",
-      "/terms",
-      "/privacy",
+      "https://docs.sharpen.here/",
+      "https://sharpen.here/terms",
+      "https://sharpen.here/privacy",
       "mailto:support@sharpen.here",
     ]);
     expect(response.headers.get("Content-Security-Policy")).toContain(

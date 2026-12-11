@@ -1,5 +1,6 @@
 import docs from "../web/generated/docs.json";
-import { appUrl, authUrl } from "./hosts";
+import { appUrl, authUrl, publicUrl } from "./hosts";
+import { CANONICAL_ORIGIN } from "./origin";
 
 /** The app each `{{host:<app>}}` token in a guide opens. A guide never names a host: the Worker fills it for the origin that asked. */
 const APP_ROUTES = {
@@ -48,5 +49,16 @@ export function docsHtml(
   };
   return html.replace(/\{\{(?:install|signin|host:\w+)\}\}/g, (token) =>
     attr(fill[token] ?? token),
+  );
+}
+
+/** Only the published guides belong to this host's sitemap. */
+export function docsSitemap() {
+  const entries = docs.index.map(
+    (path) => `<url><loc>${publicUrl(path, CANONICAL_ORIGIN)}</loc></url>`,
+  );
+  return new Response(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join("\n")}\n</urlset>`,
+    { headers: { "Content-Type": "application/xml; charset=utf-8" } },
   );
 }

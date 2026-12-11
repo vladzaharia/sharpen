@@ -20,6 +20,7 @@ const HOSTS = [
   "gameday.sharpen.here",
   "player.sharpen.here",
   "sharpening.sharpen.here",
+  "docs.sharpen.here",
 ];
 const at = (host: string, path: string) => `https://${host}${path}`;
 const USER = "100000000000000041";
@@ -199,7 +200,7 @@ describe("one sign-in on every host", () => {
     }
   });
 
-  it("is accepted on all eight hosts, then ended on all by one sign-out", async () => {
+  it("is accepted on every host, then ended on all by one sign-out", async () => {
     const { done } = await signIn("gameday.sharpen.here", "/apps/gameday");
     const token = sessionOf(done);
     const cookie = sessionCookie(token);
@@ -478,6 +479,7 @@ describe("where a sign-in starts", () => {
       gameday: "auth",
       player: "auth",
       sharpening: "auth",
+      docs: "auth",
       go: "auth",
       home: "auth",
       admin: "auth",

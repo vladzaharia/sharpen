@@ -66,7 +66,7 @@ import {
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
-import { docsHashes, docsHtml } from "./docs";
+import { docsHashes, docsHtml, docsSitemap } from "./docs";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
@@ -131,36 +131,49 @@ const motionPreviews = new Map([
   ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
 ]);
 
-/** The static pages allow their own inline blocks by hash and the Cloudflare Analytics beacon. */
-function hashedPage(html: string, hashes: typeof siteHashes, preview = false) {
-  const page = new Response(html, {
+/** Both public sites admit their own inline code by hash. Only their page links change with the host. */
+function hashedPage(
+  html: string,
+  hashes: typeof siteHashes,
+  origin: string,
+  preview = false,
+) {
+  let page = new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
       "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
+  if (hostMode(new URL(origin).hostname) !== "single")
+    page = new HTMLRewriter()
+      .on('a[href^="/"]', {
+        element(link) {
+          const path = link.getAttribute("href");
+          if (path && !path.startsWith("//"))
+            link.setAttribute("href", publicUrl(path, origin));
+        },
+      })
+      .transform(page);
   ownPolicy.add(page);
   return page;
 }
 
-function marketingPage(env: Env, edition = currentHomepage, preview = false) {
+function marketingPage(
+  env: Env,
+  origin: string,
+  edition = currentHomepage,
+  preview = false,
+) {
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
-  const html = edition.html.replaceAll("{{install}}", install);
-  return hashedPage(html, edition.hashes, preview);
-}
-
-/** A guide under /docs, with the marketing page's policy: its own one style and one script admitted by hash, and no other guide's, and its sign-in and app links filled for the origin that asked. */
-function docsPage(env: Env, url: URL) {
-  const html = docsHtml(
-    url.pathname,
-    url.origin,
-    installUrl(env.DISCORD_APPLICATION_ID),
+  return hashedPage(
+    edition.html.replaceAll("{{install}}", install),
+    edition.hashes,
+    origin,
+    preview,
   );
-  const hashes = docsHashes(url.pathname);
-  return html === null || hashes === null ? null : hashedPage(html, hashes);
 }
 
 const security = {
@@ -282,6 +295,14 @@ export function hostRedirect(
   if (!role) return new Response("Not found", { status: 404 });
   if (request.method !== "GET" || hostMode(url.hostname) === "single")
     return null;
+  if (ownerOf(url.pathname) === "docs") {
+    const target = publicUrl(
+      url.pathname.replace(/\/+$/, "") + url.search,
+      url.origin,
+      hosts,
+    );
+    return target === url.href ? null : Response.redirect(target, 301);
+  }
   // The auth host is never framed: frame_id means nothing there.
   if (
     role !== "auth" &&
@@ -301,10 +322,7 @@ export function hostRedirect(
   }
   if (url.pathname === "/signin")
     return role === "auth" ? null : there("auth", "/", 301);
-  if (
-    ["/terms", "/privacy", "/bot", "/docs"].includes(url.pathname) ||
-    url.pathname.startsWith("/docs/")
-  )
+  if (["/terms", "/privacy", "/bot"].includes(url.pathname))
     return role === "apex" ? null : there("apex", url.pathname, 301);
   // A host's own long form goes to its root.
   if (
@@ -399,9 +417,37 @@ async function route(
   }
   const hosted = hostRedirect(request, url);
   if (hosted) return hosted;
+  if (request.method === "GET") {
+    const path = internalPath(url);
+    if (path === "/docs/sitemap.xml") return docsSitemap();
+    if (path === "/docs/robots.txt")
+      return new Response(
+        `User-agent: *\nAllow: /\n\nSitemap: ${publicUrl("/docs/sitemap.xml", CANONICAL_ORIGIN)}\n`,
+        { headers: { "Content-Type": "text/plain; charset=utf-8" } },
+      );
+    if (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml")
+      return env.ASSETS.fetch(request);
+    if (ownerOf(path) === "docs") {
+      const trimmed = path.replace(/\/+$/, "");
+      const hashes = docsHashes(trimmed);
+      if (hashes) {
+        if (trimmed !== path)
+          return Response.redirect(
+            new URL(publicUrl(trimmed + url.search, url.origin), url).href,
+            301,
+          );
+        const html = docsHtml(
+          path,
+          url.origin,
+          installUrl(env.DISCORD_APPLICATION_ID),
+        );
+        if (html !== null) return hashedPage(html, hashes, url.origin);
+      }
+    }
+  }
   if (request.method === "GET" && role === "apex") {
     const preview = motionPreviews.get(url.pathname);
-    if (preview) return marketingPage(env, preview, true);
+    if (preview) return marketingPage(env, url.origin, preview, true);
   }
   if (
     request.method === "GET" &&
@@ -416,9 +462,9 @@ async function route(
           .href,
         302,
       );
-    if (session) return signedInPage(session);
+    if (session) return signedInPage(session, url.origin);
     const next = signInDestination(url.searchParams);
-    return signInPage(next, await signedServer(env, next));
+    return signInPage(next, await signedServer(env, next), url.origin);
   }
   if (request.method === "GET" && url.pathname === "/index.html")
     return Response.redirect(new URL(`/${url.search}`, url).href, 302);
@@ -468,9 +514,9 @@ async function route(
       !url.searchParams.has("guild") &&
       !url.searchParams.has("next")
     )
-      return marketingPage(env);
+      return marketingPage(env, url.origin);
     const next = signInDestination(url.searchParams);
-    return signInPage(next, await signedServer(env, next));
+    return signInPage(next, await signedServer(env, next), url.origin);
   }
   const installResponse = await appInstallRoute(request, env);
   if (installResponse) return installResponse;
@@ -575,16 +621,6 @@ async function route(
     return new Response(url.pathname === "/terms" ? terms : privacy, {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
-  if (
-    request.method === "GET" &&
-    (url.pathname === "/docs" || url.pathname.startsWith("/docs/"))
-  ) {
-    const page = docsPage(env, url);
-    if (page) return page;
-    const trimmed = url.pathname.replace(/\/+$/, "");
-    if (trimmed !== url.pathname && docsHtml(trimmed, url.origin, ""))
-      return Response.redirect(`${url.origin}${trimmed}${url.search}`, 301);
-  }
   if (url.pathname === "/bot" && request.method === "GET") {
     const limits = botLimits(env);
     const fill: Record<string, string> = {
@@ -1137,7 +1173,7 @@ export default {
         !input &&
         request.method === "GET" &&
         request.headers.get("Accept")?.includes("text/html")
-          ? errorPage()
+          ? errorPage(new URL(request.url).origin)
           : Response.json(
               {
                 error:

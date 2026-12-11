@@ -3,31 +3,35 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
+import { publicUrl } from "../src/hosts.ts";
 
 // Every guide under /docs: no overflow, no console errors, no request to another
 // origin, a pointer on everything clickable, the sheet on a phone, a page-to-page
 // navigation that lands, and with reduced motion nothing left running. Every
 // scene on the kit plays once in view, or stands still under reduced motion
 // and without JavaScript.
-const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
+const preview = new URL(
+  process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794",
+);
+if (["127.0.0.1", "localhost"].includes(preview.hostname))
+  preview.hostname = "sharpen.localhost";
+const guideLink = (path) => publicUrl(path, preview.origin);
+const guideUrl = (path) => new URL(guideLink(path), preview).href;
+const origin = new URL(guideUrl("/docs")).origin;
 // Every screen is shot only when SHARPEN_DOCS_SHOTS is set: a full set is about 1,500
 // images and triples the run.
 const shoot = Boolean(process.env.SHARPEN_DOCS_SHOTS);
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-docs");
 await fs.mkdir(output, { recursive: true });
-// Every guide in the sitemap, and the kit.
-const sitemap = await fs.readFile(
-  new URL("../public/sitemap.xml", import.meta.url),
-  "utf8",
+// Walk every published guide on its own host, as well as the unlisted kit.
+const guides = JSON.parse(
+  await fs.readFile(
+    new URL("../web/generated/docs.json", import.meta.url),
+    "utf8",
+  ),
 );
-const routes = [
-  ...[
-    ...sitemap.matchAll(/<loc>https:\/\/sharpen\.here(\/docs[^<]*)<\/loc>/g),
-  ].map((m) => m[1]),
-  "/docs/kit",
-];
-assert.ok(routes.length > 2, "the sitemap lists the guides");
+const routes = [...guides.index, "/docs/kit"];
 const pages = Object.fromEntries(
   routes.map((route) => [
     route.replace(/^\/docs\/?/, "").replaceAll("/", "-") || "home",
@@ -73,7 +77,7 @@ try {
         );
       for (const [name, route] of Object.entries(pages)) {
         const where = `${label} ${route}`;
-        await page.goto(`${origin}${route}`, { waitUntil: "load" });
+        await page.goto(guideUrl(route), { waitUntil: "load" });
         await page.waitForTimeout(reduce ? 300 : shoot ? 1800 : 700);
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - innerWidth,
@@ -163,7 +167,7 @@ try {
       }
 
       // A screenshot opens full size and closes again.
-      await page.goto(`${origin}/docs/kit`, { waitUntil: "load" });
+      await page.goto(guideUrl("/docs/kit"), { waitUntil: "load" });
       await page
         .locator(".shot .zoom:visible")
         .first()
@@ -228,9 +232,12 @@ try {
       }
 
       // A guide link lands on its page.
-      await page.goto(`${origin}/docs/kit`, { waitUntil: "load" });
-      await page.locator('a[href="/docs"]:visible').first().click();
-      await page.waitForURL(`${origin}/docs`);
+      await page.goto(guideUrl("/docs/kit"), { waitUntil: "load" });
+      await page
+        .locator(`a[href="${guideLink("/docs")}"]:visible`)
+        .first()
+        .click();
+      await page.waitForURL(guideUrl("/docs"));
       await page.waitForTimeout(600);
       assert.equal(
         await page.locator("h1").textContent(),
@@ -249,7 +256,7 @@ try {
       javaScriptEnabled: false,
     });
     const page = await context.newPage();
-    await page.goto(`${origin}/docs/kit`, { waitUntil: "load" });
+    await page.goto(guideUrl("/docs/kit"), { waitUntil: "load" });
     for (const scene of scenes)
       assert.ok(
         await page.locator(`[data-scene="${scene}"]`).isVisible(),
@@ -273,7 +280,9 @@ try {
           ),
         );
       const kit = await artwork();
-      await page.goto(origin, { waitUntil: "load" });
+      await page.goto(new URL(publicUrl("/", preview.origin), preview).href, {
+        waitUntil: "load",
+      });
       const homepage = await artwork();
       for (const scene of scenes)
         assert.deepEqual(

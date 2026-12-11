@@ -659,7 +659,13 @@ export async function accessPage(
   const session = sessionToken(request)
     ? await loginSession(request, env).catch(() => null)
     : null;
-  return accessError(kind, status, next, session?.csrf);
+  return accessError(
+    kind,
+    status,
+    next,
+    session?.csrf,
+    new URL(request.url).origin,
+  );
 }
 async function formLogout(request: Request, env: Env): Promise<Response> {
   const invalid = () =>
@@ -712,7 +718,13 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
     env.SESSION_SECRET.length < 32 ||
     !env.DISCORD_APPLICATION_ID
   )
-    return accessError("setup", 503, signInDestination(url.searchParams));
+    return accessError(
+      "setup",
+      503,
+      signInDestination(url.searchParams),
+      undefined,
+      url.origin,
+    );
   if (url.pathname === "/auth/discord") {
     const verifier = randomToken();
     const state = randomToken();

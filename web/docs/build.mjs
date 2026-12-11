@@ -14,6 +14,8 @@ import {
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { publicUrl } from "../../src/hosts.ts";
+import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import {
   benchStyles,
@@ -28,7 +30,6 @@ const ROOT = join(DIR, "../..");
 const PAGES = join(DIR, "pages");
 const PUBLIC = join(ROOT, "public");
 const EMOJI = join(ROOT, "assets/emojis");
-const ORIGIN = "https://sharpen.here";
 
 /** The guides, in sidebar order. A page's `group` names one of these, or `home` or `none`. */
 const GROUPS = [
@@ -477,7 +478,7 @@ for (const page of pages) {
         ? "Sharpen guides"
         : `${esc(page.title)}: Sharpen guides`,
     description: esc(page.description),
-    canonical: `${ORIGIN}${page.path}`,
+    canonical: publicUrl(page.path, CANONICAL_ORIGIN),
     robots:
       page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
     style: [
