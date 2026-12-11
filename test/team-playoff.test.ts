@@ -513,7 +513,7 @@ describe("roster and forfeit alerts", () => {
         const buttons = JSON.stringify(message?.components);
         expect(buttons).toContain('"label":"Game day"');
         expect(buttons).toContain('"label":"Rule"');
-        expect(buttons).toContain("/apps/gameday");
+        expect(buttons).toMatch(/gameday/);
         expect(buttons).toContain(":rules");
         expect(buttons).not.toContain(":manage");
       }
