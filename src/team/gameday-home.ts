@@ -98,6 +98,8 @@ export type GamedayHome = {
   })[];
   /** Everyone on the team. */
   players: number;
+  /** The team's listed subs. */
+  subs: number;
   /** Open alerts of the team: the rows Discord's alerts are made from. */
   attention: ReturnType<typeof teamAlertViews>;
   /** The team has a league source, so Sync now has something to ask. */
@@ -481,6 +483,14 @@ export function gamedayHome(
       wrapUp: wrapUp.has(row.id),
     })),
     players: members.length,
+    // Someone who has since joined the team is not a sub.
+    subs: sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM team_subs WHERE team_id = ?",
+        id,
+      )
+      .toArray()
+      .filter((row) => !members.includes(row.person_id)).length,
     attention: teamAlertViews(sql, id, now),
   };
 }

@@ -382,6 +382,7 @@ const WRITES: Record<string, Owner> = {
   ]),
   ...owned("stick-puck", ["ice-pick"]),
   ...owned("sharpening", ["player-reserve", "player-sharpening"]),
+  ...owned("offers", ["player-offer"]),
   ...owned("sharpening", [
     "schedule",
     "session-edit",
@@ -421,6 +422,7 @@ const CALLS: Record<string, Owner> = {
     "ensureBootstrapped",
     "profileModules",
     "dashboard",
+    "sharpenerDashboard",
     "settingsRead",
     "submitSettings",
     "setupRead",

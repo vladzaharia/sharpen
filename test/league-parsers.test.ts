@@ -558,8 +558,9 @@ describe("planning", () => {
       "teamIds",
     ]);
     const all = khlProvider.capabilities("full");
-    expect(all.size).toBe(11);
+    expect(all.size).toBe(12);
     expect(all.has("roster") && all.has("restricted")).toBe(true);
+    expect(all.has("divisionStats")).toBe(true);
   });
 });
 

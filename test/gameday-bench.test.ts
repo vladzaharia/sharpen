@@ -201,6 +201,7 @@ const every = (who: Actor, team: string, game: string) => ({
   reads: async () => [
     asRead(await workshop().gamedayDuties(who, { team, game })),
     asRead(await workshop().gamedaySubs(who, { team, game })),
+    asRead(await workshop().gamedaySubs(who, { team, game: null })),
     asRead(await workshop().gamedayWaitlist(who, { team, game })),
     asRead(await workshop().playerReliability(who, { team, person: "p1" })),
     asRead(
@@ -231,6 +232,22 @@ const every = (who: Actor, team: string, game: string) => ({
         list: [{ personId: "sx", position: "W" }],
       }),
     ),
+    ...(await Promise.all(
+      [
+        { action: "move", personId: "sx", position: "W", to: 1 },
+        { action: "add", personId: "sx", position: "W" },
+        { action: "remove", personId: "sx" },
+      ].map(async (list) =>
+        asOutcome(
+          await workshop().gamedaySubAction(who, {
+            requestId: uuid(),
+            team,
+            expectedVersion: 0,
+            ...list,
+          }),
+        ),
+      ),
+    )),
     asOutcome(
       await workshop().gamedayEventAction(who, {
         requestId: uuid(),
@@ -255,6 +272,13 @@ describe("who may open a team", () => {
     }
     for (const out of await both.actions())
       expect(code(out)).toBe("not-captain");
+  });
+
+  it("refuses the Captain of another team on the sub list read and its moves", async () => {
+    const { g1 } = await seed();
+    const other = every(rival, "t1", g1);
+    for (const read of await other.reads()) expect(read.view).toBeNull();
+    for (const out of await other.actions()) expect(code(out)).not.toBeNull();
   });
 
   it("answers a team the caller may not open and a team that does not exist alike", async () => {

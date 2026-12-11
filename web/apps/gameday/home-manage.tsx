@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { EVENT_ADD } from "../../../src/copy";
+import { EVENT_ADD, SUBS } from "../../../src/copy";
 import { Crest, DayBlock } from "../../brand";
 import { clock, plural } from "../../team/format";
 import { Badge, Button } from "../../ui";
@@ -245,6 +245,18 @@ export function GamesSection({
               ))}
             </ul>
           </>
+        )}
+        {players && (
+          <Link
+            className="gd-nav-row gd-nav-row--foot"
+            to="/apps/gameday/team/$view"
+            params={{ view: "subs" }}
+            search={scopedSearch({}, guild, { team: home.team.id })}
+          >
+            <strong>{SUBS}</strong>
+            <span className="gd-count">{home.subs}</span>
+            <ChevronRight size={18} aria-hidden />
+          </Link>
         )}
         {players && (
           <Link

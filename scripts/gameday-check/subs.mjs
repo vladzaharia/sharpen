@@ -1,0 +1,632 @@
+import assert from "node:assert/strict";
+
+const sub = (personId, position, name, numeral) => ({
+  personId,
+  position,
+  name,
+  numeral,
+});
+const LIST = [
+  sub("s1", "G", "Remy", "30"),
+  sub("s2", "G", "Cole", "31"),
+  sub("s3", "G", "Ines", "35"),
+  sub("s4", "C", "Dana", "9"),
+  sub("s5", "C", "Ravi", "14"),
+  sub("s6", "W", "Mika", "17"),
+  sub("s7", "D", "Otto", "4"),
+];
+const ADDABLE = [
+  { personId: "x1", name: "Nils", numeral: "21", positions: ["D"] },
+  { personId: "x2", name: "Pia", numeral: "8", positions: ["W", "C"] },
+];
+const place = (list) => {
+  const counts = {};
+  return list.map((entry) => {
+    counts[entry.position] = (counts[entry.position] ?? 0) + 1;
+    return { ...entry, place: counts[entry.position] };
+  });
+};
+const candidate = (personId, name, source, over = {}) => ({
+  personId,
+  name,
+  source,
+  position: null,
+  clash: false,
+  off: false,
+  ...over,
+});
+const mate = (personId, name, numeral, positions = []) => ({
+  personId,
+  name,
+  numeral,
+  positions,
+});
+
+/** A server for the sub list and the asks: it keeps what was saved, counts versions, and answers the way the real one does. */
+function server(h) {
+  const state = {
+    list: [...LIST],
+    version: 0,
+    lose: 0,
+    asks: [],
+    posts: [],
+    reads: [],
+    candidates: {
+      skater: [
+        candidate("s4", "Dana", "team", { position: "C" }),
+        candidate("s6", "Mika", "team", { position: "W" }),
+        candidate("w1", "Pia", "server", { clash: true }),
+      ],
+      goalie: [
+        candidate("w2", "Ann", "waitlist"),
+        candidate("s1", "Remy", "team", { position: "G" }),
+        candidate("s2", "Cole", "team", { position: "G" }),
+        candidate("g9", "Dev", "server", { off: true }),
+        candidate("g8", "Lou", "server"),
+      ],
+    },
+  };
+  const read = (game) => ({
+    list: place(state.list),
+    version: state.version,
+    addable: ADDABLE,
+    candidates: game ? state.candidates : { skater: [], goalie: [] },
+    asks: game ? state.asks : [],
+    timeZone: "America/Los_Angeles",
+    csrf: "csrf",
+    guildId: h.guildId,
+    viewer: { discordId: "200000000000000001", personId: null },
+  });
+  const who = (id) => {
+    const found =
+      [...LIST, ...ADDABLE].find((x) => x.personId === id) ??
+      Object.values(state.candidates)
+        .flat()
+        .find((x) => x.personId === id);
+    return mate(id, found?.name ?? id, found?.numeral ?? "", []);
+  };
+  const stale = (body) => ({
+    conflict: {
+      current: { list: place(state.list), version: state.version },
+      by: null,
+      at: h.now,
+    },
+    expected: body.expectedVersion,
+  });
+  const refusal = (error, field) => ({
+    error,
+    code: "bad-input",
+    ...(field ? { field } : {}),
+  });
+  const saved = () => ({
+    saved: true,
+    changed: true,
+    current: { list: place(state.list), version: state.version },
+  });
+  const answer = (body) => {
+    state.posts.push(body);
+    if (["move", "add", "remove"].includes(body.action)) {
+      if (body.expectedVersion !== state.version) return stale(body);
+      const before = JSON.stringify(state.list);
+      const at = state.list.findIndex((x) => x.personId === body.personId);
+      if (body.action === "remove" && at >= 0) state.list.splice(at, 1);
+      if (body.action === "add") {
+        const known = ADDABLE.find((x) => x.personId === body.personId);
+        if (at >= 0)
+          state.list[at] = { ...state.list[at], position: body.position };
+        else
+          state.list.push({
+            personId: known.personId,
+            name: known.name,
+            numeral: known.numeral,
+            position: body.position,
+          });
+      }
+      if (body.action === "move") {
+        const group = state.list.filter((x) => x.position === body.position);
+        const moving = group.find((x) => x.personId === body.personId);
+        if (!moving) return refusal("That sub is not listed here.");
+        if (!Number.isInteger(body.to) || body.to < 1 || body.to > group.length)
+          return refusal("Choose a place in the list.", "to");
+        const order = group.filter((x) => x !== moving);
+        order.splice(body.to - 1, 0, moving);
+        let n = 0;
+        state.list = state.list.map((x) =>
+          x.position === body.position ? order[n++] : x,
+        );
+      }
+      if (JSON.stringify(state.list) === before)
+        return { ...saved(), changed: false };
+      state.version += 1;
+      return saved();
+    }
+    if (body.action === "ask-start") {
+      const people = body.personIds.map(who);
+      const order = body.mode === "order";
+      const ask = {
+        askId: `a${state.asks.length + 1}`,
+        kind: body.kind,
+        position: body.position ?? null,
+        asked: order ? 1 : people.length,
+        of: people.length,
+        current: order
+          ? {
+              personId: people[0].personId,
+              name: people[0].name,
+              until: h.now + 25 * 60,
+            }
+          : null,
+        state: "asking",
+        askedPeople: (order ? people.slice(0, 1) : people).map((x) => ({
+          ...x,
+          state: "asked",
+          at: h.now,
+        })),
+        upPersonId: order ? people[0].personId : null,
+        skipped: [],
+        next: order ? people.slice(1) : [],
+        acceptedBy: null,
+      };
+      state.asks.push(ask);
+      return { saved: true, changed: true, current: ask, revision: 2 };
+    }
+    const ask = state.asks.find((item) => item.askId === body.askId);
+    ask.state = "stopped";
+    ask.current = null;
+    ask.upPersonId = null;
+    return { saved: true, changed: true, current: ask, revision: 3 };
+  };
+  const install = (t) =>
+    t.page.route(`${h.origin}/api/gameday/bench/subs**`, (route) => {
+      if (route.request().method() === "GET") {
+        const game = new URL(route.request().url()).searchParams.get("game");
+        state.reads.push(game);
+        return route.fulfill({ json: read(game) });
+      }
+      const given = answer(route.request().postDataJSON());
+      if (state.lose > 0 && "saved" in given && given.changed) {
+        // Applied, but the answer never arrives.
+        state.lose -= 1;
+        return route.abort("failed");
+      }
+      return route.fulfill(
+        "error" in given ? { status: 400, json: given } : { json: given },
+      );
+    });
+  return { state, install, who };
+}
+
+const until = async (check, what) => {
+  for (let at = 0; at < 100; at++) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.fail(`never: ${what}`);
+};
+
+/** Subs and Find sub: the ordered list moves by touch, mouse and keyboard; an ask shows who was asked; a player reaches neither. */
+export async function run(h, size) {
+  const { open, shot, noOverflow, url, game, now, lineupGame } = h;
+  const later = (s) => (s.games = [game("g1", { startsAt: now + 5 * 3600 })]);
+  const names = (t, group) =>
+    t.page
+      .locator(".gd-subs .gd-section")
+      .filter({ has: t.page.getByRole("heading", { name: group }) })
+      .locator(".gd-sub-name strong")
+      .allTextContents();
+  const sheetRow = (t, name) =>
+    t.page.locator(".sheet .player-row-label", { hasText: name });
+  const moves = (fake) =>
+    fake.state.posts.filter((post) => post.action === "move");
+
+  {
+    // No game is needed: the list is the team's.
+    const fake = server(h);
+    const t = await open(size, (s) => {
+      s.games = [];
+    });
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    await t.page.getByRole("button", { name: "Add sub" }).waitFor();
+    assert.equal(await t.page.getByText("No games.").count(), 0);
+    assert.ok(fake.state.reads.every((game) => game === null));
+    for (const word of ["Goalies", "Centers", "Wings", "Defense"])
+      await t.page.getByRole("heading", { name: new RegExp(word) }).waitFor();
+    assert.equal(await t.page.locator(".gd-sub").count(), LIST.length);
+    assert.equal(
+      await t.page
+        .locator(".gd-subs")
+        .getByRole("heading", { name: /^Subs/ })
+        .count(),
+      0,
+    );
+    assert.deepEqual(await names(t, /Goalies/), ["Remy", "Cole", "Ines"]);
+    assert.match(await t.page.locator(".gd-sub").first().innerText(), /30/);
+    assert.equal(await t.page.locator(".gd-sub svg").count(), 0);
+    await noOverflow(t, "subs");
+    await shot(t, "subs-list");
+
+    // A row's controls show when it is chosen; the first cannot move up.
+    await t.page.locator(".gd-sub-name", { hasText: "Cole" }).click();
+    await t.page.getByRole("button", { name: "Move Cole up" }).click();
+    await until(() => moves(fake).length === 1, "move up saved");
+    assert.deepEqual(
+      { ...moves(fake)[0], requestId: undefined, team: undefined },
+      {
+        action: "move",
+        personId: "s2",
+        position: "G",
+        to: 1,
+        expectedVersion: 0,
+        requestId: undefined,
+        team: undefined,
+      },
+    );
+    assert.ok(!fake.state.posts.some((post) => "list" in post));
+    assert.deepEqual(await names(t, /Goalies/), ["Cole", "Remy", "Ines"]);
+    assert.equal(
+      await t.page.getByRole("button", { name: "Move Cole up" }).isDisabled(),
+      true,
+    );
+    assert.match(
+      await t.page.locator(".sr-only[aria-live=polite]").innerText(),
+      /^Cole, 1st$/,
+    );
+    await shot(t, "subs-reorder");
+
+    // The keyboard moves a row from its ordinal.
+    await t.page.getByRole("button", { name: /^Ines, 3rd/ }).press("ArrowUp");
+    await until(() => moves(fake).length === 2, "arrow saved");
+    assert.equal(moves(fake)[1].to, 2);
+    assert.equal(moves(fake)[1].expectedVersion, 1);
+    assert.deepEqual(await names(t, /Goalies/), ["Cole", "Ines", "Remy"]);
+
+    // A drag from the ordinal moves a row inside its position only.
+    const grip = t.page.getByRole("button", { name: /^Dana, 1st/ });
+    const target = t.page.locator(".gd-sub-name", { hasText: "Ravi" });
+    const from = await grip.boundingBox();
+    const to = await target.boundingBox();
+    await t.page.mouse.move(from.x + 10, from.y + from.height / 2);
+    await t.page.mouse.down();
+    await t.page.mouse.move(from.x + 10, to.y + to.height - 4, { steps: 6 });
+    await t.page.mouse.up();
+    await until(() => moves(fake).length === 3, "drag saved");
+    assert.equal(moves(fake)[2].to, 2);
+    assert.equal(moves(fake)[2].position, "C");
+    assert.deepEqual(await names(t, /Centers/), ["Ravi", "Dana"]);
+
+    // Remove, then Add sub from who can be added.
+    await t.page.locator(".gd-sub-name", { hasText: "Otto" }).click();
+    await t.page.getByRole("button", { name: "Remove Otto" }).click();
+    await until(
+      () => fake.state.posts.some((post) => post.action === "remove"),
+      "remove saved",
+    );
+    const removed = fake.state.posts.at(-1);
+    assert.equal(removed.expectedVersion, 3);
+    assert.equal(removed.personId, "s7");
+    await t.page.getByRole("button", { name: "Add sub" }).click();
+    await sheetRow(t, "Nils").click();
+    await t.page.getByRole("button", { name: /^Add Nils as/ }).waitFor();
+    await shot(t, "subs-add");
+    await t.page.getByRole("button", { name: /^Add Nils as/ }).click();
+    await until(
+      () => fake.state.posts.some((post) => post.action === "add"),
+      "add saved",
+    );
+    const added = fake.state.posts.at(-1);
+    assert.equal(added.personId, "x1");
+    assert.equal(added.position, "D");
+    assert.equal(added.expectedVersion, 4);
+    assert.deepEqual(await names(t, /Defense/), ["Nils"]);
+    await t.context.close();
+  }
+
+  {
+    // A change made elsewhere: the latest list shows and the person is told once.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    await t.page.getByRole("button", { name: "Add sub" }).waitFor();
+    fake.state.list = [
+      fake.state.list[2],
+      ...fake.state.list.filter((x) => x.personId !== "s3"),
+    ];
+    fake.state.version = 6;
+    await t.page.locator(".gd-sub-name", { hasText: "Cole" }).click();
+    await t.page.getByRole("button", { name: "Move Cole up" }).click();
+    await t.page.getByText("Not saved: move Cole").waitFor();
+    assert.equal(await t.page.getByText(/^Not saved:/).count(), 1);
+    assert.deepEqual(await names(t, /Goalies/), ["Ines", "Remy", "Cole"]);
+    assert.equal(
+      fake.state.posts.filter((post) => post.action === "move").length,
+      1,
+    );
+    await t.context.close();
+  }
+
+  {
+    // Several changes wait offline and meet a newer list: the ones that still apply are sent on its version.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    await t.page.getByRole("button", { name: "Add sub" }).waitFor();
+    await t.context.setOffline(true);
+    await t.page.locator(".gd-sub-name", { hasText: "Ines" }).click();
+    await t.page.getByRole("button", { name: "Move Ines up" }).click();
+    await t.page.locator(".gd-sub-name", { hasText: "Otto" }).click();
+    await t.page.getByRole("button", { name: "Remove Otto" }).click();
+    await t.page.getByRole("button", { name: "Add sub" }).click();
+    await sheetRow(t, "Nils").click();
+    await t.page.getByRole("button", { name: /^Add Nils as/ }).click();
+    await t.page.locator(".gd-sub-name", { hasText: "Dana" }).click();
+    await t.page.getByRole("button", { name: "Remove Dana" }).click();
+    // Meanwhile someone else removed Otto and Mika.
+    fake.state.list = fake.state.list.filter(
+      (x) => x.personId !== "s7" && x.personId !== "s6",
+    );
+    fake.state.version = 3;
+    await t.context.setOffline(false);
+    await t.page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await t.page.getByText("Not saved: move Ines").waitFor();
+    await until(
+      () =>
+        fake.state.posts.filter((p) => p.action === "remove").length === 1 &&
+        fake.state.posts.some((p) => p.action === "add"),
+      "the rest were sent",
+    );
+    await until(() => fake.state.version === 5, "both applied");
+    const sent = fake.state.posts.map((p) => [p.action, p.expectedVersion]);
+    assert.deepEqual(sent, [
+      ["move", 0],
+      ["add", 3],
+      ["remove", 4],
+    ]);
+    assert.equal(await t.page.getByText(/^Not saved:/).count(), 1);
+    assert.deepEqual(await names(t, /Goalies/), ["Remy", "Cole", "Ines"]);
+    assert.deepEqual(await names(t, /Defense/), ["Nils"]);
+    assert.deepEqual(await names(t, /Centers/), ["Ravi"]);
+    await t.context.close();
+  }
+
+  {
+    // A lost answer: the replay is not applied twice, and what waits behind it is not dropped.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    await t.page.getByRole("button", { name: "Add sub" }).waitFor();
+    fake.state.lose = 1;
+    await t.page.locator(".gd-sub-name", { hasText: "Cole" }).click();
+    await t.page.getByRole("button", { name: "Move Cole up" }).click();
+    await t.page.locator(".gd-sub-name", { hasText: "Otto" }).click();
+    await t.page.getByRole("button", { name: "Remove Otto" }).click();
+    await until(
+      () => fake.state.list.every((x) => x.personId !== "s7"),
+      "the one behind it was sent",
+    );
+    assert.equal(fake.state.version, 2);
+    assert.deepEqual(
+      fake.state.list.filter((x) => x.position === "G").map((x) => x.name),
+      ["Cole", "Remy", "Ines"],
+    );
+    assert.equal(await t.page.getByText(/^Not saved:/).count(), 0);
+    assert.deepEqual(await names(t, /Goalies/), ["Cole", "Remy", "Ines"]);
+    const remove = fake.state.posts.find((p) => p.action === "remove");
+    assert.equal(remove.expectedVersion, 1);
+    await t.context.close();
+  }
+
+  {
+    // Offline the moves wait in order, each carrying the version the one before will make.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    await t.page.getByRole("button", { name: "Add sub" }).waitFor();
+    await t.context.setOffline(true);
+    await t.page.locator(".gd-sub-name", { hasText: "Ines" }).click();
+    await t.page.getByRole("button", { name: "Move Ines up" }).click();
+    await t.page.getByRole("button", { name: "Move Ines up" }).click();
+    await t.page.getByText("Not saved yet").first().waitFor();
+    assert.deepEqual(await names(t, /Goalies/), ["Ines", "Remy", "Cole"]);
+    assert.equal(fake.state.posts.length, 0);
+    await noOverflow(t, "subs offline");
+    await shot(t, "subs-offline");
+    await t.context.setOffline(false);
+    await t.page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await until(() => moves(fake).length === 2, "queued moves sent");
+    assert.deepEqual(
+      moves(fake).map((post) => [post.to, post.expectedVersion]),
+      [
+        [2, 0],
+        [1, 1],
+      ],
+    );
+    await t.page.getByText("Not saved yet").waitFor({ state: "detached" });
+    await t.context.close();
+  }
+
+  {
+    // Find sub: idle with both ways to ask, then asking, a stop, and an ask that was answered.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    const find = `${url("/team/find-sub")}&game=g1&kind=goalie`;
+    await t.page.goto(find);
+    await t.page.getByRole("heading", { name: "Find goalie" }).waitFor();
+    assert.equal(
+      await t.page
+        .locator(".gd-find")
+        .getByRole("heading", { name: /^Find sub/ })
+        .count(),
+      0,
+    );
+    await t.page
+      .getByText("Everyone at once. The first yes takes the spot.")
+      .waitFor();
+    for (const group of ["Waitlist", "Team subs", "Server list"])
+      await t.page.getByRole("heading", { name: new RegExp(group) }).waitFor();
+    await t.page.getByText("Requests off").waitFor();
+    assert.ok((await t.page.locator(".gd-pos").count()) >= 2);
+    await noOverflow(t, "find sub");
+    await shot(t, "find-sub-idle");
+
+    await t.page.getByRole("button", { name: "Ask in order" }).click();
+    await t.page
+      .getByText(/^One at a time, 20 minutes each\. Stops /)
+      .waitFor();
+    for (const ordinal of ["1st", "2nd", "3rd", "4th"])
+      await t.page.getByText(ordinal, { exact: true }).waitFor();
+    await shot(t, "find-sub-order");
+    const before = await t.page.locator(".gd-find").boundingBox();
+    const start = t.page.getByRole("button", { name: "Start asking" });
+    await start.dblclick();
+    await until(
+      () => fake.state.posts.some((post) => post.action === "ask-start"),
+      "ask started",
+    );
+    assert.equal(
+      fake.state.posts.filter((post) => post.action === "ask-start").length,
+      1,
+    );
+    const post = fake.state.posts.find((p) => p.action === "ask-start");
+    assert.deepEqual(post.personIds, ["w2", "s1", "s2", "g8"]);
+    assert.equal(post.mode, "order");
+    await t.page.getByText(/^Asking Ann until /).waitFor();
+    await t.page.getByText("Asked 1 of 4 goalies").waitFor();
+    await t.page.getByText("Up now", { exact: true }).waitFor();
+    await t.page.getByText("Next", { exact: true }).waitFor();
+    // The form stays where it was: no jump when the ask starts.
+    await t.page.getByRole("button", { name: "Ask all" }).waitFor();
+    assert.equal(
+      await t.page.getByRole("button", { name: "Ask all" }).isDisabled(),
+      true,
+    );
+    const during = await t.page.locator(".gd-find").boundingBox();
+    assert.ok(Math.abs(during.y - before.y) < 2);
+    await noOverflow(t, "find sub asking");
+    await shot(t, "find-sub-asking");
+
+    await t.page.getByRole("button", { name: "Stop asking" }).click();
+    await until(
+      () => fake.state.posts.some((post) => post.action === "ask-stop"),
+      "ask stopped",
+    );
+    await t.page.getByText("Ask stopped").waitFor();
+    await t.page.getByRole("button", { name: "Start asking" }).waitFor();
+    await shot(t, "find-sub-stopped");
+
+    // Someone said yes: who, by name and numeral, and no new ask.
+    const first = fake.state.asks[0];
+    fake.state.asks = [
+      {
+        ...first,
+        state: "filled",
+        askedPeople: [
+          { ...fake.who("w2"), state: "no", at: now },
+          { ...fake.who("s1"), state: "yes", at: now },
+        ],
+        upPersonId: null,
+        next: [],
+        skipped: [fake.who("g8")],
+        acceptedBy: { personId: "s1", name: "Remy", numeral: "30" },
+        asked: 2,
+      },
+    ];
+    await t.page.goto(find);
+    await t.page.getByText("Accepted", { exact: true }).waitFor();
+    await t.page.getByText("Passed over").waitFor();
+    assert.equal(
+      await t.page.getByRole("button", { name: "Start asking" }).count(),
+      0,
+    );
+    await shot(t, "find-sub-accepted");
+
+    // Offline a start waits, shows as pending, and can be discarded.
+    const offline = server(h);
+    const o = await open(size, later);
+    await offline.install(o);
+    await o.page.goto(find);
+    await o.page.getByRole("button", { name: "Start asking" }).waitFor();
+    await o.context.setOffline(true);
+    await o.page.getByRole("button", { name: "Start asking" }).click();
+    await o.page.getByText("Not saved yet").first().waitFor();
+    assert.equal(
+      await o.page.getByRole("button", { name: "Start asking" }).isDisabled(),
+      true,
+    );
+    assert.equal(offline.state.posts.length, 0);
+    await noOverflow(o, "find sub offline");
+    await shot(o, "find-sub-offline");
+    await o.context.setOffline(false);
+    await o.page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await until(() => offline.state.posts.length === 1, "queued ask sent");
+    await o.context.close();
+    await t.context.close();
+  }
+
+  {
+    // A skater seat lists only the skaters who fit; the lineup's open seat links here.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(
+      `${url("/team/find-sub")}&game=g1&kind=skater&position=C`,
+    );
+    await t.page.getByRole("heading", { name: "Find center" }).waitFor();
+    await t.page.getByText(/^Dana/).waitFor();
+    await t.page.getByText(/^Pia/).waitFor();
+    await t.page.getByText("Clash").waitFor();
+    await t.context.close();
+  }
+
+  {
+    // The goalie's ask sits in the lineup, right under the empty goalie seat.
+    const fake = server(h);
+    const t = await open(size, (s) => {
+      const g = lineupGame({ startsAt: now + 5 * 3600 });
+      g.roster.slots = g.roster.slots.map((x) =>
+        x.slot === "G1" ? { ...x, personId: null } : x,
+      );
+      s.games = [g];
+    });
+    await fake.install(t);
+    await t.page.goto(`${url("/g1")}&tab=lineup`);
+    await t.page.getByRole("heading", { name: "Find goalie" }).waitFor();
+    assert.equal(await t.page.locator(".player-panel + .gd-find").count(), 1);
+    const panel = await t.page
+      .locator(".player-panel + .gd-find")
+      .boundingBox();
+    const above = await t.page
+      .locator(".player-panel:has(+ .gd-find)")
+      .boundingBox();
+    assert.ok(
+      Math.abs(panel.width - above.width) < 2,
+      "same width as the lineup",
+    );
+    await noOverflow(t, "lineup find goalie");
+    await shot(t, "lineup-find-goalie");
+    await t.context.close();
+  }
+
+  {
+    // A player is refused both screens.
+    const t = await open(size, (s) => {
+      later(s);
+      s.today = (route) =>
+        route.fulfill({
+          status: 403,
+          json: { error: "Captains and alternates only.", code: "not-captain" },
+        });
+    });
+    for (const path of ["/team/subs", `/team/find-sub`]) {
+      await t.page.goto(`${url(path)}&game=g1&kind=goalie`);
+      await t.page.getByText("Captains and Alternates only").waitFor();
+      assert.equal(await t.page.locator(".gd-subs, .gd-find").count(), 0);
+    }
+    await t.context.close();
+  }
+}

@@ -242,7 +242,7 @@ export const basePayload = (link: ActiveLink): JobPayload => ({
 });
 
 /** The jobs the source takes for a need, with robots.txt applied to the page each reads. */
-const resolver =
+export const resolver =
   (p: Planner, source: LeagueSource, base: JobPayload) =>
   (need: Need): Resolved[] =>
     source.jobsFor(need, { scope: p.gate.scope }).map((spec) => {

@@ -683,7 +683,8 @@ describe("through the Workshop", () => {
     workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "module-state",
-      state: "setup",
+      module: "team",
+      on: true,
     });
   const copy = (requestId = crypto.randomUUID()) =>
     workshop().submitTeam(admin, {
@@ -789,7 +790,8 @@ describe("HTTP", () => {
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "module-state",
-      state: "setup",
+      module: "team",
+      on: true,
     });
     const on = await get("&q=appeal");
     expect(on.status).toBe(200);
@@ -826,7 +828,8 @@ describe("HTTP", () => {
     await workshop().mutate(admin, guildId, {
       requestId: crypto.randomUUID(),
       action: "module-state",
-      state: "setup",
+      module: "team",
+      on: true,
     });
     const refused = await post("rule-set-copy");
     expect(refused.status).toBeGreaterThanOrEqual(400);
