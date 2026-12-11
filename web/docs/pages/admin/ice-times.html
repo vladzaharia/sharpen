@@ -1,0 +1,61 @@
+<!--
+title: Ice times
+description: Set up the weekly Stick and Puck and Drop in posts for your area and rinks.
+group: admin
+order: 5
+role: Administrators
+lede: Choose an area and rinks, and the weekly posts take care of themselves.
+-->
+<p>The Ice times module posts a weekly list of Stick and Puck and Drop in sessions at the rinks you follow. Only an administrator can set it up, under Settings, <strong>Ice times</strong>. Switch the module on first in <a href="/docs/admin/settings">Settings and modules</a>.</p>
+
+<h2>What it posts</h2>
+<ul>
+<li>One message per followed rink, per week, per kind.</li>
+<li>Rink times refresh about every hour where a rink lists open spots, and about every 6 hours otherwise (every 6 hours in Vancouver).</li>
+</ul>
+<p>A rink with nothing listed says <strong>Schedule not available</strong>, and a session not yet listed says <strong>Not listed yet</strong>.</p>
+
+<h2>Set it up</h2>
+<ol class="steps">
+<li><h3>Choose an area</h3><p><strong>Area</strong> is Seattle or Vancouver. Nothing posts without one: <strong>Nothing posts without an area</strong>.</p></li>
+<li><h3>Choose rinks</h3><p><strong>Rinks</strong> is a list of checkboxes. Seattle follows all of its rinks by default. Vancouver follows none, so tick the ones you want. With none chosen you see <strong>No rinks chosen, so nothing posts</strong>.</p></li>
+<li><h3>Choose channels</h3><p>Pick a <strong>Stick and Puck channel</strong> and a <strong>Drop in channel</strong>. They may be the same channel.</p></li>
+<li><h3>Choose extra groups</h3><p><strong>Also post</strong> adds other groups, for example 45 and over or Youth.</p></li>
+<li><h3>Choose the day and time</h3><p><strong>Post day</strong> is Thursday to Monday, Sunday by default. <strong>Post time</strong> is from 6 AM to 11 PM in the server's time zone, 6 PM by default.</p></li>
+<li><h3>Save</h3><p>Choose <strong>Save</strong>. Posts go out on the day and time you chose.</p></li>
+</ol>
+
+<h2>Rinks</h2>
+<table>
+<caption>Seattle rinks</caption>
+<thead><tr><th>Rink</th></tr></thead>
+<tbody>
+<tr><td>Kraken Community Iceplex</td></tr>
+<tr><td>Sno-King Kirkland</td></tr>
+<tr><td>Sno-King Renton</td></tr>
+<tr><td>Sno-King Snoqualmie</td></tr>
+<tr><td>Olympicview Arena</td></tr>
+<tr><td>Lynnwood Ice Center</td></tr>
+<tr><td>Everett Community Ice Rink</td></tr>
+</tbody>
+</table>
+<p>Vancouver is grouped into nine regions: Vancouver, North Shore, Burnaby and New Westminster, Tri-Cities, Ridge Meadows, Richmond, Delta, Surrey and White Rock, and Langley.</p>
+
+<h2>What people can do on a post</h2>
+<p>A player taps <strong>I’m going</strong> on a session and picks it in a private list. Full sessions can still be picked. Their choice also shows as Going in the Schedule of the <a href="/docs/player">Player app</a>.</p>
+
+<h2>Check the status</h2>
+<p>The settings show a line such as <strong>Stick and Puck posts Sunday at 6 PM in #sessions</strong>, <strong>Drop in also posts 45 and over, Youth</strong> or <strong>Stick and Puck couldn’t post in #sessions</strong>. For the last one, check that the app may post in the channel.</p>
+
+<h2>Refusals</h2>
+<table>
+<caption>Ice times refusals</caption>
+<thead><tr><th>You see</th><th>Do this</th></tr></thead>
+<tbody>
+<tr><td><strong>Choose an area from the list.</strong></td><td>Pick Seattle or Vancouver.</td></tr>
+<tr><td><strong>Choose a text channel.</strong></td><td>Pick a text channel, not a voice channel.</td></tr>
+<tr><td><strong>Choose Thursday through Monday.</strong></td><td>Pick a day in that range.</td></tr>
+<tr><td><strong>Choose a time from 6 AM to 11 PM.</strong></td><td>Pick a time in that range.</td></tr>
+<tr><td><strong>Ice times are off</strong></td><td>Switch the module on first.</td></tr>
+</tbody>
+</table>

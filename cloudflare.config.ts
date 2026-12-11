@@ -49,7 +49,6 @@ export default defineConfig({
       SESSION_SECRET: bindings.secret(),
       // Discord user ids who may open /platform, comma separated. Empty or unset means nobody.
       PLATFORM_OPERATORS: bindings.secret(),
-      TIMEZONE: bindings.text<string>("America/Los_Angeles"),
       // The deployed commit, reported by /health. scripts/deploy.mjs sets SHARPEN_COMMIT; "dev" everywhere else.
       COMMIT: bindings.text<string>(process.env.SHARPEN_COMMIT || "dev"),
       LEAGUE_FETCH: bindings.text<string>("full"),

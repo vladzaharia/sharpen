@@ -65,6 +65,7 @@ import {
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
+import { docsHashes, docsHtml } from "./docs";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
@@ -139,6 +140,25 @@ function marketingPage(env: Env, edition = currentHomepage, preview = false) {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
       "Content-Security-Policy": `default-src 'self'; script-src ${edition.hashes.script} ${beaconScript}; style-src-elem ${edition.hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    },
+  });
+  ownPolicy.add(page);
+  return page;
+}
+
+/** A guide under /docs, with the marketing page's policy: its own one style and one script admitted by hash, and no other guide's, and its sign-in and app links filled for the origin that asked. */
+function docsPage(env: Env, url: URL) {
+  const html = docsHtml(
+    url.pathname,
+    url.origin,
+    installUrl(env.DISCORD_APPLICATION_ID),
+  );
+  const hashes = docsHashes(url.pathname);
+  if (html === null || hashes === null) return null;
+  const page = new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
   ownPolicy.add(page);
@@ -307,7 +327,10 @@ export function hostRedirect(
   }
   if (url.pathname === "/signin")
     return role === "auth" ? null : there("auth", "/", 301);
-  if (["/terms", "/privacy", "/bot"].includes(url.pathname))
+  if (
+    ["/terms", "/privacy", "/bot", "/docs"].includes(url.pathname) ||
+    url.pathname.startsWith("/docs/")
+  )
     return role === "apex" ? null : there("apex", url.pathname, 301);
   // A host's own long form goes to its root.
   if (
@@ -581,6 +604,16 @@ async function route(
     return new Response(url.pathname === "/terms" ? terms : privacy, {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
+  if (
+    request.method === "GET" &&
+    (url.pathname === "/docs" || url.pathname.startsWith("/docs/"))
+  ) {
+    const page = docsPage(env, url);
+    if (page) return page;
+    const trimmed = url.pathname.replace(/\/+$/, "");
+    if (trimmed !== url.pathname && docsHtml(trimmed, url.origin, ""))
+      return Response.redirect(`${url.origin}${trimmed}${url.search}`, 301);
+  }
   if (url.pathname === "/bot" && request.method === "GET") {
     const limits = botLimits(env);
     const fill: Record<string, string> = {

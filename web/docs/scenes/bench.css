@@ -1,0 +1,30 @@
+/* The bench scene, as on the marketing page. Included only on pages that show it. */
+.s-bench-dark,.s-bench-c,.s-bench-flash{opacity:0}
+.s-bench-c12{opacity:1}
+.s-bench-pl{transform-box:fill-box;transform-origin:50% 100%}
+.s-bench-pop{transform-box:fill-box;transform-origin:0 70%}
+.ready [data-scene="bench"]:not(.done) .s-bench-lamp,.ready [data-scene="bench"]:not(.done) .s-bench-pl,.ready [data-scene="bench"]:not(.done) .s-bench-seg,.ready [data-scene="bench"]:not(.done) .s-bench-c12{opacity:0}
+.ready [data-scene="bench"]:not(.done) .s-bench-dark{opacity:.86}
+.ready [data-scene="bench"]:not(.done) .s-bench-c0{opacity:1}
+html[data-motion=on] [data-scene="bench"].done .s-bench-lamp{animation:sc-bench-strike .2s step-end var(--t) both}
+@keyframes sc-bench-strike{0%{opacity:0}20%{opacity:1}40%{opacity:.2}60%,100%{opacity:1}}
+html[data-motion=on] [data-scene="bench"].done .s-bench-dark{animation:sc-bench-dawn .8s step-end both}
+@keyframes sc-bench-dawn{0%{opacity:.86}22%{opacity:.64}45%{opacity:.42}67%{opacity:.2}90%,100%{opacity:0}}
+html[data-motion=on] [data-scene="bench"].done .s-bench-pl{animation:sc-bench-sit 460ms var(--t) both}
+html[data-motion=on] [data-scene="bench"].done .s-bench-gk{animation-duration:520ms}
+@keyframes sc-bench-sit{
+  0%{opacity:0;transform:translate(-10px,-24px);animation-timing-function:ease-out}
+  16%{opacity:1;transform:translate(-6px,-22px);animation-timing-function:cubic-bezier(.55,0,.9,.55)}
+  55.00000000000001%{transform:translate(0,2px) scaleY(.96);animation-timing-function:ease-out}
+  78%{transform:translateY(-1px) scaleY(1.01);animation-timing-function:ease-in-out}
+  100%{opacity:1;transform:none}
+}
+html[data-motion=on] [data-scene="bench"].done .s-bench-c{animation:sc-bench-tick var(--d) linear var(--t)}
+html[data-motion=on] [data-scene="bench"].done .s-bench-c12{animation:sc-bench-tick12 .16s linear var(--t) both}
+@keyframes sc-bench-tick12{0%{opacity:0}1%{opacity:1;transform:translateY(5px)}40%,100%{opacity:1;transform:none}}
+@keyframes sc-bench-tick{0%{opacity:1;transform:translateY(5px)}30%,100%{opacity:1;transform:none}}
+html[data-motion=on] [data-scene="bench"].done .s-bench-seg{animation:sc-on .1s step-end var(--t) backwards}
+html[data-motion=on] [data-scene="bench"].done .s-bench-flash{animation:sc-bench-flash .7s ease-out var(--t)}
+@keyframes sc-bench-flash{0%,25%{opacity:1}100%{opacity:0}}
+html[data-motion=on] [data-scene="bench"].done .s-bench-pop{animation:sc-bench-pop .6s var(--land) 2773ms}
+@keyframes sc-bench-pop{0%{transform:none}35%{transform:scale(1.14)}100%{transform:none}}
