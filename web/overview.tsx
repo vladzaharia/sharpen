@@ -6,6 +6,7 @@ import { counted, POST_FAILED_LABEL } from "../src/copy";
 import { Crest, type CrestTeam, type Fact, FactsRow, GameHero } from "./brand";
 import { HeadcountBar, motionClass, SegmentTime } from "./brand/data";
 import { ApiError, get, workspaceKey } from "./client";
+import { ListRow, RowList } from "./list";
 import type { Search } from "./router";
 import { Empty, Failure, Panel, Pending } from "./ui";
 import {
@@ -329,20 +330,22 @@ export function OverviewDay({
       )}
       {todo.length > 0 && (
         <Panel title="To do">
-          <ul className="overview-todo">
+          <RowList label="To do" cells={{ last: true }}>
             {todo.map((row) => (
-              <li key={row.key}>
-                <Link
-                  className="overview-todo__row"
-                  to={row.action.to}
-                  params={row.action.params}
-                  search={link(row.action.to, row.action.search)}
-                >
-                  {row.text}
-                </Link>
-              </li>
+              <ListRow
+                key={row.key}
+                className="list-row--wrap"
+                name={row.text}
+                open={
+                  <Link
+                    to={row.action.to}
+                    params={row.action.params}
+                    search={link(row.action.to, row.action.search)}
+                  />
+                }
+              />
             ))}
-          </ul>
+          </RowList>
         </Panel>
       )}
     </>

@@ -11,7 +11,9 @@ import { OFFERS_LIVE } from "../src/core/offers";
 import { ApiError, type EventRoster, embedded, profileQuery } from "./client";
 import { ReservationRows, useEventRoster } from "./event-reservations";
 import { appHref } from "./hosts";
+import { PageActions } from "./list";
 import { PlayerWorkSheet } from "./player";
+import { RowMenuItem } from "./row-menu";
 import {
   Badge,
   Button,
@@ -96,32 +98,41 @@ function Roster({ event }: { event: EventRoster }) {
   return (
     <>
       <PageHeading title={event.description}>
-        {event.workOpen &&
-          (embedded ? (
-            <ExternalLink
-              className="button button--primary"
-              href={appHref(
-                `/apps/sharpening?guild=${guild}&event=${event.id}`,
-              )}
-            >
-              {scanButton}
-            </ExternalLink>
-          ) : (
-            <Link
-              className="button button--primary"
-              to="/apps/sharpening"
-              search={scopedSearch(search, guild, { event: event.id })}
-            >
-              {scanButton}
-            </Link>
-          ))}
-        <Link
-          className="button button--quiet event-actions"
-          to="/sessions"
-          search={scopedSearch(search, guild, { session: event.id })}
+        <PageActions
+          primary={
+            event.workOpen ? (
+              embedded ? (
+                <ExternalLink
+                  className="button button--primary"
+                  href={appHref(
+                    `/apps/sharpening?guild=${guild}&event=${event.id}`,
+                  )}
+                >
+                  {scanButton}
+                </ExternalLink>
+              ) : (
+                <Link
+                  className="button button--primary"
+                  to="/apps/sharpening"
+                  search={scopedSearch(search, guild, { event: event.id })}
+                >
+                  {scanButton}
+                </Link>
+              )
+            ) : undefined
+          }
         >
-          Sessions
-        </Link>
+          <RowMenuItem
+            render={
+              <Link
+                to="/sessions"
+                search={scopedSearch(search, guild, { session: event.id })}
+              />
+            }
+          >
+            Sessions
+          </RowMenuItem>
+        </PageActions>
       </PageHeading>
       <Panel
         title="Reservations"
