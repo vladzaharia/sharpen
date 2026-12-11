@@ -47,8 +47,12 @@ if (missing.length) {
   const sendOperators =
     operators !== undefined ||
     !existing.some((secret) => secret.name === "PLATFORM_OPERATORS");
-  // The same for the calendar link key and the servers allowed calendar links: created empty (none) the first time.
-  const optional = ["LEAGUE_LINK_KEY", "LEAGUE_URL_SERVERS"].filter(
+  // Calendar settings keep their deployed value unless supplied. A new binding starts empty.
+  const optional = [
+    "LEAGUE_LINK_KEY",
+    "LEAGUE_URL_SERVERS",
+    "LEAGUE_URL_DENY",
+  ].filter(
     (name) =>
       process.env[name] !== undefined ||
       !existing.some((secret) => secret.name === name),
