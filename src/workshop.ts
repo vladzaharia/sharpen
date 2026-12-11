@@ -382,6 +382,7 @@ import {
   swapOffer,
 } from "./team/offer-discord";
 import {
+  declineOffer,
   gameDayWithOffer,
   offerDelivered,
   offerGeneration,
@@ -1812,9 +1813,11 @@ export class Workshop extends DurableObject<Env> {
             ? "profile-save"
             : action.action === "reserve"
               ? "player-reserve"
-              : SHARPENING_ACTIONS.includes(action.action)
-                ? "player-sharpening"
-                : "player-action",
+              : action.action === "offer-decline"
+                ? "player-offer"
+                : SHARPENING_ACTIONS.includes(action.action)
+                  ? "player-sharpening"
+                  : "player-action",
         );
         const result =
           action.action === "register"
@@ -1827,7 +1830,9 @@ export class Workshop extends DurableObject<Env> {
                     action.action === "request-hollow" ||
                     action.action === "withdraw-request"
                   ? this.playerSharpening(actor, action)
-                  : runPlayerAction(this.playerEnv(actor), action);
+                  : action.action === "offer-decline"
+                    ? this.playerOfferDecline(actor, action)
+                    : runPlayerAction(this.playerEnv(actor), action);
         return { sent, result };
       });
       if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
@@ -1886,6 +1891,7 @@ export class Workshop extends DurableObject<Env> {
     return {
       storage: this.ctx.storage,
       actorId: actor.id,
+      guildId: this.serverId(),
       personId,
       rank: who.rank,
       onTeam: (teamId, id) => isOnTeam(sql, roles, id, teamId),
@@ -2006,6 +2012,19 @@ export class Workshop extends DurableObject<Env> {
         hollow: action.hollow,
       },
     };
+  }
+  /** No thanks on a sharpening offer: Discord's decline for the player's own open offer; the DM is edited by the sweep. */
+  private playerOfferDecline(actor: Actor, action: { sessionId: string }) {
+    if (
+      !declineOffer(
+        this.ctx.storage,
+        action.sessionId,
+        actor.id,
+        Math.floor(Date.now() / 1000),
+      )
+    )
+      throw new InputError("Offer ended");
+    return { declined: { sessionId: action.sessionId } };
   }
   // N-API sharpening: the player's cancel and hollow requests, through the same methods as Discord.
   private playerSharpening(
