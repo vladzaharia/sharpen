@@ -136,12 +136,21 @@ try {
     },
   );
 
-  // 1. An unsigned visit to Game Day ends at the auth host, and sign-in returns to Game Day.
-  await page.goto(at("gameday"));
-  await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
-  await page.locator('a[href^="/auth/discord"]').first().click();
-  await page.waitForURL((url) => url.hostname === "gameday.sharpen.localhost");
-  assert.equal(new URL(page.url()).pathname, "/");
+  // An unsigned visit returns through auth to the same app, page and server.
+  for (const [role, path] of [
+    ["gameday", "/"],
+    ["gameday", `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}`],
+    ["player", `/apps/player/profile?guild=${guild}`],
+    ["admin", `/profile?guild=${guild}&id=100000000000000041`],
+    ["admin", `/rules?guild=${guild}`],
+  ]) {
+    await context.clearCookies();
+    const destination = at(role, path);
+    await page.goto(destination, { waitUntil: "commit" });
+    await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
+    await page.locator('a[href^="/auth/discord"]').first().click();
+    await page.waitForURL(destination);
+  }
 
   // 2. The session holds on the admin, player, home and Game Day hosts with no second sign-in.
   for (const role of ["admin", "player", "home", "gameday"]) {
