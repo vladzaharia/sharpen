@@ -92,6 +92,8 @@ export function game(id, overrides = {}) {
     post: { failed: false, reason: null, retryable: false },
     leagueChanges: [],
     penalties: { league: false, rows: [], held: null },
+    // The opponent's top published scorers; none when there is nothing to show.
+    watch: [],
     revision: 1,
     ...overrides,
   };

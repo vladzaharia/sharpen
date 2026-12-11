@@ -27,6 +27,7 @@ import {
   type StatsLine,
 } from "./api";
 import { PlayerApp } from "./app";
+import { Claims } from "./claims";
 import { RegisterDialog } from "./register";
 import {
   ANSWER_WORDS,
@@ -517,6 +518,7 @@ function Body({
     <div className="profile">
       <div className="profile__lead">
         <Header person={person} mine={mine} onEdit={onEdit} />
+        {mine ? <Claims person={person as PlayerMe} /> : null}
         {next ? <NextTogether next={next} /> : null}
         <Season person={person} />
       </div>

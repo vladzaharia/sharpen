@@ -16,6 +16,7 @@ import {
   pairEmoji,
   positionEmoji,
 } from "./emojis";
+import { hostMode, internalPath, publicUrl } from "./hosts";
 import { CANONICAL_ORIGIN } from "./origin";
 import {
   isSnowflake,
@@ -53,11 +54,19 @@ export function forServer<T>(
     ? withWebOrigin(undefined, guildId, run)
     : withWebOrigin(undefined, "", run);
 }
-/** The one link builder for the bot. A server is named by a snowflake and the proof that Sharpen issued the link. */
+/** The one link builder for the bot. A server is named by a snowflake and the proof that Sharpen issued the link. The link goes straight to the host that owns the page; the home link `/` is the launcher on go. One origin keeps the path as it is. */
 export function webUrl(path: string, guildId = web.guildId) {
-  if (!isSnowflake(guildId)) return `${web.origin}${path}`;
-  const signature = linkSignature(guildId);
-  return `${web.origin}${path}?guild=${guildId}${signature ? `&sig=${signature}` : ""}`;
+  let full = path;
+  if (isSnowflake(guildId)) {
+    const signature = linkSignature(guildId);
+    full = `${path}?guild=${guildId}${signature ? `&sig=${signature}` : ""}`;
+  }
+  let split = false;
+  try {
+    split = hostMode(new URL(web.origin).hostname) !== "single";
+  } catch {}
+  if (!split) return `${web.origin}${full}`;
+  return publicUrl(path === "/" ? `/go${full.slice(1)}` : full, web.origin);
 }
 /** Open Sharpen on one Player app page, for the person who pressed. It names the server and nothing personal; none outside a server. */
 function playerLink(path: string, guildId = web.guildId) {
@@ -269,7 +278,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("rules", ["rules", "appeals"]),
   ...anyOf("susp_active", ["add-susp"]),
   ...anyOf("elig_approved", ["approve"]),
-  ...anyOf("appeal", ["appeal-sent"]),
+  ...anyOf("appeal", ["appeal-sent", "appeal", "appeal-confirm"]),
   ...anyOf("reserved", ["reserve", "reserve-confirm"]),
   ["apply", applyEmoji],
   ["apply-anyway", applyEmoji],
@@ -290,7 +299,7 @@ const LINK_DESTINATION: [RegExp, EmojiName][] = [
   [/^\/apps\/gameday/, "game_day"],
   [/^\/apps\/player/, "sharpen"],
   [/^\/rules/, "rules"],
-  [/^\/$/, "sharpen"],
+  [/^\/(?:go)?$/, "sharpen"],
 ];
 export const linkEmoji = (url: string): EmojiName => {
   let parsed: URL;
@@ -301,8 +310,9 @@ export const linkEmoji = (url: string): EmojiName => {
   }
   if (parsed.hostname === "discord.com") return "servers";
   return (
-    LINK_DESTINATION.find(([pattern]) => pattern.test(parsed.pathname))?.[1] ??
-    "league"
+    LINK_DESTINATION.find(([pattern]) =>
+      pattern.test(internalPath(parsed)),
+    )?.[1] ?? "league"
   );
 };
 /**
