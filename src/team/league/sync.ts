@@ -37,7 +37,7 @@ import type {
   SyncBatch,
   SyncJob,
 } from "./provider";
-import { takeDressed, takeLeagueSheet } from "./sheet";
+import { rekeySheet, takeDressed, takeLeagueSheet } from "./sheet";
 import { leagueSource } from "./source";
 import { normalizeName, sha256Hex } from "./util";
 
@@ -972,6 +972,8 @@ function addLeagueGame(
       only.id,
     );
     change(run.sql, only.id, run.now, "adopted", null, record.gameRef);
+    if (rekeySheet(run.sql, only.id, only.id))
+      recountGame(run.sql, only.id, run.now);
     onChanged(run.sql, only.id, only, run.now);
     run.result.adopted.push(only.id);
     return;
