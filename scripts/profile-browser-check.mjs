@@ -2146,7 +2146,9 @@ try {
             .getByRole("menuitem", { name: "Game Day", exact: true })
             .getAttribute("href"),
         );
-        assert.equal(gameDay.pathname, "/apps/gameday");
+        // Game Day lives on its own host, at the root.
+        assert.equal(gameDay.hostname.split(".")[0], "gameday");
+        assert.equal(gameDay.pathname, "/");
         assert.equal(gameDay.searchParams.get("team"), team.id);
         assert.equal(gameDay.searchParams.get("guild"), guildId);
         await screenshot("teams-game-day-menu");
