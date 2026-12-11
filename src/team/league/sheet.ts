@@ -545,7 +545,7 @@ function endAlerts(
     .toArray()) {
     const key = (JSON.parse(row.detail) as { key?: string }).key ?? "";
     if (key.startsWith(`${personId}:`) && key !== keep)
-      resolveAlert(core, row.id, now);
+      resolveAlert(core, row.id, now, undefined, "person");
   }
 }
 
