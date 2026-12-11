@@ -9,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Compass,
   Info,
   RotateCw,
   X,
@@ -27,9 +28,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { POST_FAILED_LABEL } from "../src/copy";
+import { POST_FAILED_LABEL, TOUR_COPY } from "../src/copy";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Choice, type Hollow } from "./client";
+import { useTourHere } from "./tour/context";
 
 export type Tone = "neutral" | "warning" | "success" | "error";
 
@@ -211,13 +213,23 @@ export function PageHeading({
   leading?: ReactNode;
   children?: ReactNode;
 }) {
+  const tour = useTourHere();
   return (
     <header className="page-heading">
       <h1 className={leading ? "logo-name" : undefined}>
         {leading}
         {title}
       </h1>
-      {children && <div className="actions">{children}</div>}
+      {(children || tour) && (
+        <div className="actions">
+          {tour && (
+            <Button variant="quiet" onClick={tour.start}>
+              <Compass size={16} aria-hidden /> {TOUR_COPY.button}
+            </Button>
+          )}
+          {children}
+        </div>
+      )}
     </header>
   );
 }

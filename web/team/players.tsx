@@ -220,7 +220,7 @@ function Players({
           </Button>
         )}
       </PageHeading>
-      <div className="game-filters player-filters">
+      <div className="game-filters player-filters" data-tour="players-filters">
         {data.teams.length > 1 && (
           <SelectField
             label="Team"

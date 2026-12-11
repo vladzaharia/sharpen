@@ -91,8 +91,118 @@ export const BODY_WORDS = 10;
 /** Words that keep their capital inside a sentence. */
 const PROPER = new Set(["Discord", "Sharpen", "Captain", "Captains", "I"]);
 
-/** The tours people are offered. The real tours arrive with S10. */
-export const TOURS: readonly TourDescriptor[] = [];
+/**
+ * The tours people are offered, Teams before Sharpening. Captains and Alternates work in Discord
+ * and Game Day, not on these pages, so no tour here is written for them.
+ */
+export const TOURS: readonly TourDescriptor[] = [
+  {
+    id: "teams-manage",
+    module: "team",
+    ranks: ["administrator", "manager"],
+    version: 1,
+    where: "/teams",
+    steps: [
+      {
+        route: "/teams",
+        anchor: "teams-add",
+        kind: "point",
+        title: "Add a team",
+        body: "Link its role and channel.",
+      },
+      {
+        route: "/teams",
+        anchor: "teams-setup",
+        kind: "point",
+        title: "Map roles",
+        body: "Match roles to ranks.",
+      },
+      {
+        route: "/games",
+        anchor: "games-add",
+        kind: "point",
+        title: "Add a game",
+      },
+      {
+        route: "/players",
+        anchor: "players-filters",
+        kind: "point",
+        title: "Find a player",
+        body: "Filter by team or status, or search.",
+      },
+      {
+        route: "/league",
+        anchor: "league-update",
+        kind: "point",
+        title: "Check the league",
+        body: "Refresh every team’s games.",
+      },
+      {
+        route: "/settings",
+        anchor: "settings-teams",
+        kind: "point",
+        title: "Team settings",
+      },
+    ],
+  },
+  {
+    id: "sharpening-manage",
+    module: "sharpening",
+    ranks: ["administrator", "sharpener"],
+    version: 1,
+    where: "/sessions",
+    steps: [
+      {
+        route: "/sessions",
+        anchor: "sessions-schedule",
+        kind: "point",
+        title: "Schedule a session",
+        body: "Pick a date, time and channel.",
+      },
+      {
+        route: "/sessions",
+        anchor: "session-first",
+        kind: "point",
+        title: "Session slots",
+        body: "Open a session to see who holds each slot.",
+      },
+      {
+        route: "/hollows",
+        anchor: "hollows-ring",
+        kind: "point",
+        title: "Ring life",
+        body: "Each ring shows its cycles left.",
+      },
+      {
+        route: "/hollows",
+        anchor: "hollows-availability",
+        kind: "point",
+        title: "Manage availability",
+        body: "Choose which hollows players can reserve.",
+      },
+      {
+        route: "/hollows",
+        anchor: "hollows-record",
+        kind: "point",
+        title: "Record usage",
+        body: "Log finished work to count cycles.",
+      },
+      {
+        route: "/requests",
+        anchor: "requests-list",
+        kind: "point",
+        title: "Requests",
+        body: "Players ask for hollows you don’t offer yet.",
+      },
+      {
+        route: "/settings",
+        anchor: "settings-sharpening",
+        kind: "point",
+        title: "Sharpening settings",
+      },
+    ],
+  },
+];
 
 /**
  * An internal tour that exercises the engine in the browser check. Never offered: it starts

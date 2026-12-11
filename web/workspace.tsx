@@ -78,7 +78,7 @@ import { ownProfilePath } from "./own-profile";
 import type { Search } from "./router";
 import { playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
-import { TourLauncher } from "./tour/launch";
+import { TourProvider } from "./tour/launch";
 import {
   AccessCard,
   Avatar,
@@ -722,24 +722,25 @@ function WorkspaceScope() {
     );
   return (
     <WorkspaceContext.Provider value={scope}>
-      <DashboardShell
-        key={guild}
-        servers={available}
-        viewer={own.data?.profile}
-        settingsOpen={settingsOpen}
-        gameday={gamedayOnly}
-      >
-        {pageOpen(pathname, operator, settingsOpen) ||
-        managerHome ||
-        (settingsOpen && managerPage(pathname)) ? (
-          <Outlet />
-        ) : (
-          <Suspense fallback={<Pending page />}>
-            <MemberProfile selfOnly />
-          </Suspense>
-        )}
-        <Tours guild={guild} operator={operator} manager={settingsOpen} />
-      </DashboardShell>
+      <Tours guild={guild} operator={operator} manager={settingsOpen}>
+        <DashboardShell
+          key={guild}
+          servers={available}
+          viewer={own.data?.profile}
+          settingsOpen={settingsOpen}
+          gameday={gamedayOnly}
+        >
+          {pageOpen(pathname, operator, settingsOpen) ||
+          managerHome ||
+          (settingsOpen && managerPage(pathname)) ? (
+            <Outlet />
+          ) : (
+            <Suspense fallback={<Pending page />}>
+              <MemberProfile selfOnly />
+            </Suspense>
+          )}
+        </DashboardShell>
+      </Tours>
     </WorkspaceContext.Provider>
   );
 }
@@ -756,22 +757,30 @@ function Tours({
   guild,
   operator,
   manager,
+  children,
 }: {
   guild: string;
   operator: boolean;
   manager: boolean;
+  children: ReactNode;
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Search;
   const { team } = useTeamScope();
   return (
-    <TourLauncher
+    <TourProvider
       guild={guild}
-      reach={(path) => pageOpen(path, operator, manager)}
+      reach={(path) =>
+        path.startsWith("/settings")
+          ? manager
+          : pageOpen(path, operator, manager)
+      }
       open={(to) =>
         navigate({ to, search: linkSearch(search, guild, to, team) })
       }
-    />
+    >
+      {children}
+    </TourProvider>
   );
 }
 

@@ -98,6 +98,7 @@ function League({ data }: { data: View }) {
     <>
       <PageHeading title="League">
         <Button
+          data-tour="league-update"
           disabled={syncing || blocked || data.teams.every(cooling)}
           onClick={() => void syncAll()}
         >

@@ -401,6 +401,10 @@ export const TOUR_COPY = {
   done: "Done",
   skip: "Skip",
   close: "Close tour",
+  button: "Tour",
+  start: "Start",
+  later: "Not now",
+  offer: (module: string) => `Take the ${module} tour?`,
   position: (n: number, of: number) => `${n} of ${of}`,
 } as const;
 

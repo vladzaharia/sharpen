@@ -92,6 +92,13 @@ function Menu({ data, active }: { data: PageData; active?: SectionId }) {
               <li key={entry.label}>
                 <Link
                   className="nav-link"
+                  data-tour={
+                    entry.id === "sharpening"
+                      ? "settings-sharpening"
+                      : entry.id === "teams"
+                        ? "settings-teams"
+                        : undefined
+                  }
                   to={entry.to}
                   params={entry.id ? { section: entry.id } : undefined}
                   search={search}
