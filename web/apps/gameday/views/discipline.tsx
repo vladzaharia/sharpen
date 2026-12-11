@@ -6,6 +6,7 @@ import {
   appealBy,
   appealDeadlinePassed,
   appealSent,
+  CHANGED_SHOWING_LATEST,
   counted,
   GAME_LEAGUE_DECIDES,
   GAME_NOT_SERVED,
@@ -15,7 +16,6 @@ import {
   NO_GAMES_TO_MARK,
   NO_SUSPENSIONS,
   NO_SUSPENSIONS_CHIRP,
-  SUSPENSION_CHANGED,
   servedCount,
 } from "../../../../src/copy";
 import type { gamedayDiscipline } from "../../../../src/team/gameday-captain";
@@ -141,7 +141,10 @@ export default function Discipline({ team, guild }: ViewProps) {
       },
       onDrop(_op, error) {
         const changed = /changed/i.test((error as Error).message);
-        toast(changed ? SUSPENSION_CHANGED : (error as Error).message, "error");
+        toast(
+          changed ? CHANGED_SHOWING_LATEST : (error as Error).message,
+          "error",
+        );
         void client.invalidateQueries({ queryKey: key });
       },
       onHold(op, error) {

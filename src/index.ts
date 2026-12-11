@@ -70,6 +70,7 @@ import {
   hostMode,
   hostRole,
   internalPath,
+  legacyAppRole,
   oauthStartHost,
   originOf,
   ownerOf,
@@ -279,16 +280,18 @@ async function verifySection(
   return verified;
 }
 
-/** The subdomains answer before their own pages exist: a page, sign-in or OAuth request goes to the same page on the apex. APIs, assets, framed requests and the health check are served as they are. */
+/**
+ * Host dispatch for top-level page requests. A page on the wrong host goes to the host that owns it; the apex keeps the marketing site and the old app paths. APIs, assets, framed requests (`frame_id`, iframes) and the health check are served as they are. One-origin hosts (127.0.0.1, workers.dev, the Activity proxy) never redirect.
+ */
 export function hostRedirect(
   request: Request,
   url: URL,
   hosts: ReadonlySet<HostRole> = PAGE_HOSTS,
 ): Response | null {
   const role = hostRole(url.hostname);
-  if (role === "apex") return null;
   if (!role) return new Response("Not found", { status: 404 });
-  if (request.method !== "GET") return null;
+  if (request.method !== "GET" || hostMode(url.hostname) === "single")
+    return null;
   // The auth host is never framed: frame_id means nothing there.
   if (
     role !== "auth" &&
@@ -296,38 +299,42 @@ export function hostRedirect(
       request.headers.get("Sec-Fetch-Dest") === "iframe")
   )
     return null;
-  // The apex root answers a go visit, and /index.html is the host's own root.
-  const root = new URL(url);
-  if (root.pathname === "/index.html") root.pathname = "/";
-  const path =
-    role === "go" && root.pathname === "/" ? "/" : internalPath(root);
-  // A host that serves its own pages keeps them; only auth paths and the auth host's other pages still move.
-  if (hosts.has(role) && role !== "auth" && !path.startsWith("/auth/"))
-    return null;
+  const here = (path: string, code = 302) =>
+    Response.redirect(`${url.origin}${path}${url.search}`, code);
+  const there = (to: HostRole, path: string, code = 302) =>
+    Response.redirect(`${originOf(url.origin, to)}${path}${url.search}`, code);
+  if (url.pathname === "/index.html") return here("/");
+  if (url.pathname.startsWith("/auth/")) {
+    if (url.pathname === "/auth/activity") return null;
+    const start = oauthStartHost(role);
+    return start === role ? null : there(start, url.pathname);
+  }
+  if (url.pathname === "/signin")
+    return role === "auth" ? null : there("auth", "/");
+  if (
+    ["/terms", "/privacy", "/bot", "/docs"].includes(url.pathname) ||
+    url.pathname.startsWith("/docs/")
+  )
+    return role === "apex" ? null : there("apex", url.pathname, 301);
+  // A host's own long form goes to its root.
+  if (
+    (role === "admin" && url.pathname === "/dashboard") ||
+    (role === "home" && url.pathname === "/apps")
+  )
+    return here("/");
+  const path = internalPath(url);
+  if (path === "/go") return null;
   const page =
-    path === "/" ||
-    path === "/signin" ||
-    path === "/terms" ||
-    path === "/privacy" ||
-    path === "/docs" ||
-    path.startsWith("/docs/") ||
-    (path.startsWith("/auth/") && path !== "/auth/activity") ||
-    ownerOf(path) === "admin" ||
-    dashboardPage(path);
+    path === "/apps" || ownerOf(path) === "admin" || dashboardPage(path);
   if (!page) return null;
-  // Auth serves its own sign-in page; every other page of that host's is owned elsewhere.
-  if (role === "auth" && path === "/signin") return null;
-  if (role === "auth" && !path.startsWith("/auth/"))
-    return Response.redirect(
-      publicUrl(`${path}${url.search}`, url.origin, hosts),
-      302,
-    );
-  // Sign-in runs where it starts; a host that starts its own needs no redirect.
-  const auth = path.startsWith("/auth/");
-  const start = auth ? oauthStartHost(role) : "apex";
-  if (auth && start === role) return null;
+  // Printed labels and old Discord links: the apex sends a profile to the Player host's root.
+  if (path === "/profile" && role !== "player") return there("player", "/");
+  const owner = ownerOf(path);
+  if (owner === role) return null;
+  // Apps pinned on the apex keep their old paths; the client decides what to show.
+  if (role === "apex" && legacyAppRole(path)) return null;
   return Response.redirect(
-    `${originOf(url.origin, start)}${path}${url.search}`,
+    publicUrl(`${path}${url.search}`, url.origin, hosts),
     302,
   );
 }
@@ -380,15 +387,19 @@ async function route(
 ): Promise<Response> {
   const url = new URL(request.url);
   const role = hostRole(url.hostname);
-  // The go and home roots and /go all run the one routing rule.
+  if (!role) return new Response("Not found", { status: 404 });
+  // The go root, the home root and /go all run the one routing rule; ?from=app always shows Home base.
   if (
     request.method === "GET" &&
     !url.searchParams.has("frame_id") &&
-    request.headers.get("Sec-Fetch-Dest") !== "iframe" &&
-    (url.pathname === "/go" ||
-      (url.pathname === "/" && (role === "go" || role === "home")))
+    request.headers.get("Sec-Fetch-Dest") !== "iframe"
   ) {
-    const target = await landing(request, env, "/go");
+    const page =
+      url.pathname === "/go" ||
+      (url.pathname === "/" &&
+        (role === "go" ||
+          (role === "home" && url.searchParams.get("from") !== "app")));
+    const target = page && (await landing(request, env, "/go"));
     if (target) return Response.redirect(new URL(target, url).href, 302);
   }
   const hosted = hostRedirect(request, url);
@@ -410,17 +421,6 @@ async function route(
     const next = signInDestination(url.searchParams);
     return signInPage(next, await signedServer(env, next));
   }
-  // One origin serves everything in single-host mode; elsewhere sign-in is the auth host's page.
-  if (
-    request.method === "GET" &&
-    url.pathname === "/signin" &&
-    hostMode(url.hostname) !== "single" &&
-    !url.searchParams.has("frame_id")
-  )
-    return Response.redirect(
-      `${originOf(url.origin, "auth")}/${url.search}`,
-      302,
-    );
   if (request.method === "GET" && url.pathname === "/index.html")
     return Response.redirect(new URL(`/${url.search}`, url).href, 302);
   if (
@@ -434,18 +434,33 @@ async function route(
   if (
     request.method === "GET" &&
     (url.pathname === "/signin" ||
-      (url.pathname === "/" && !url.searchParams.has("frame_id")))
+      (url.pathname === "/" &&
+        role === "apex" &&
+        !url.searchParams.has("frame_id")))
   ) {
+    // Where hosts are split, an old link to the apex that names a server or a destination goes to go, which signs the person in when needed.
+    const split = hostMode(url.hostname) !== "single";
+    if (
+      split &&
+      url.pathname === "/" &&
+      (url.searchParams.has("guild") || url.searchParams.has("next"))
+    )
+      return Response.redirect(
+        `${originOf(url.origin, "go")}/${url.search}`,
+        302,
+      );
     // A signed-in person never sees the sign-in screen.
     // Checked against the directory, not the isolate's cache, so a revoked session cannot bounce between this screen and the app.
     if (await loginSession(request, env, true).catch(() => null))
       return Response.redirect(
-        new URL(
-          url.pathname === "/signin"
-            ? signInDestination(url.searchParams)
-            : safeReturnPath(`/${url.search}`),
-          url,
-        ).href,
+        split && url.pathname === "/"
+          ? `${originOf(url.origin, "go")}/${url.search}`
+          : new URL(
+              url.pathname === "/signin"
+                ? signInDestination(url.searchParams)
+                : safeReturnPath(`/${url.search}`),
+              url,
+            ).href,
         302,
       );
     // A bare / is the marketing page; a link naming a server or a destination still gets the sign-in screen.
@@ -460,7 +475,7 @@ async function route(
   }
   const installResponse = await appInstallRoute(request, env);
   if (installResponse) return installResponse;
-  if (request.method === "GET" && dashboardPage(url.pathname))
+  if (request.method === "GET" && dashboardPage(internalPath(url)))
     return env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   if (request.method === "GET" && url.pathname === "/access.css")
     return new Response(accessStyles, {
@@ -1182,7 +1197,7 @@ export default {
         "Content-Security-Policy",
         "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox",
       );
-    const { pathname } = new URL(request.url);
+    const pathname = internalPath(new URL(request.url));
     // The sign-in page at / is not the activity root: only /?frame_id is framed.
     const activityRoot =
       pathname !== "/" || new URL(request.url).searchParams.has("frame_id");
