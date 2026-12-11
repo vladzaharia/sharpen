@@ -266,6 +266,33 @@ describe("Find sub", () => {
     expect(await asks()).toHaveLength(1);
   });
 
+  it("a waitlisted team member is not listed or asked, and Ask all asks only subs, once", async () => {
+    allowNoControl();
+    await seed();
+    await inServer((sql) => {
+      sql.exec("UPDATE people SET name = 'Waitlisted Pat' WHERE id = 'pl'");
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at, wait_seq) VALUES ('g1', 'pl', 'in', 'card', 'pl', 0, 0, 1)",
+      );
+    });
+    const panel = text(await send(click("tm:game:g1:find-sub")));
+    expect(panel).not.toContain("Waitlisted Pat");
+    for (const s of SUBS) expect(panel).toContain(s.id);
+    const request = click("tm:game:g1:ask-all:s");
+    const reply = text(await send(request));
+    await send(request);
+    expect(reply).not.toContain("on this team");
+    expect(await asks()).toHaveLength(1);
+    const asked = await inServer((sql) =>
+      sql
+        .exec<{ person_id: string }>("SELECT person_id FROM sub_ask_people")
+        .toArray()
+        .map((row) => row.person_id),
+    );
+    expect(asked).not.toContain("pl");
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
   it("nobody is asked twice for a game", async () => {
     await started();
     await send(click("tm:game:g1:find-goalie"));
