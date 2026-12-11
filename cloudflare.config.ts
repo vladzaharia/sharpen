@@ -1,19 +1,10 @@
 import { bindings, defineConfig, exports } from "cf/config";
+import { PRODUCTION_DOMAINS } from "./src/hosts.ts";
 
 export default defineConfig({
   worker: {
     name: "sharpen",
-    domains: [
-      "sharpen.here",
-      "go.sharpen.here",
-      "auth.sharpen.here",
-      "home.sharpen.here",
-      "admin.sharpen.here",
-      "gameday.sharpen.here",
-      "player.sharpen.here",
-      "sharpening.sharpen.here",
-      "docs.sharpen.here",
-    ],
+    domains: PRODUCTION_DOMAINS,
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
     assets: {
