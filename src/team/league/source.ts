@@ -95,7 +95,15 @@ export type Need =
    * `divisionRef` and `week` in the job's payload and decides when a division is read.
    */
   | { kind: "division"; link: SourceLink; divisionRef: string; week: string }
-  | { kind: "sync"; link: SourceLink };
+  /**
+   * Sync now, or with `again` a person's Check again on one finished game: the source's jobs re-read the game's sheet
+   * pages that `missing` names, and `round` (`again-<date>`) names them, so each runs once a game a day.
+   */
+  | {
+      kind: "sync";
+      link: SourceLink;
+      again?: { game: GameRef; round: string; missing: PostPart[] };
+    };
 
 export type PlanCtx = { scope: Scope };
 

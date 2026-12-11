@@ -38,6 +38,20 @@ type Pending = {
 const RETRY_MS = 60_000;
 const RETRY_MAX_MS = 6 * 60 * 60 * 1000;
 
+/** Queues requests for the feed to drop after the commit: the path a source change and a job retirement share. */
+export function queueForget(
+  kv: Core["storage"]["kv"],
+  provider: string,
+  keys: string[],
+) {
+  if (!keys.length) return;
+  const pending = kv.get<Pending>(FORGET_KEY) ?? { keys: {}, off: [] };
+  const list = pending.keys[provider] ?? [];
+  for (const key of keys) if (!list.includes(key)) list.push(key);
+  pending.keys[provider] = list;
+  kv.put(FORGET_KEY, { keys: pending.keys, off: pending.off });
+}
+
 /** When the alarm is due for what the feed is still to be told; null when nothing is pending. */
 export function forgetDue(core: Pick<Core, "storage">, nowMs: number) {
   const pending = core.storage.kv.get<Pending>(FORGET_KEY);

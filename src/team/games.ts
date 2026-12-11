@@ -6,6 +6,7 @@ import { requestReconfirm } from "./availability";
 import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetTeamEvents } from "./events";
 import { gameCounts, gameRoster, publishedLineup } from "./gameday-home";
+import { checkedToday } from "./league/jobs";
 import {
   forgetUnsent,
   queueCancelled,
@@ -1036,6 +1037,15 @@ export function readGame(
       Math.floor(Date.now() / 1000),
       id,
     ),
+    /** Check again re-reads the league's sheet of a finished game. */
+    checkable:
+      who.access.manager &&
+      game.status === "final" &&
+      !!game.provider &&
+      !!game.game_ref &&
+      !game.game_ref.startsWith("upload:"),
+    /** Check again was pressed today: it asks for nothing more until tomorrow. */
+    checkedToday: checkedToday(sql, id),
     /** A manual game with nothing posted can be deleted. */
     deletable: game.source === "manual" && !posted,
     changes: sql

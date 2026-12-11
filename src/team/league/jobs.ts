@@ -22,7 +22,7 @@ import {
   seasonOpen,
 } from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
-import { autoPlanned } from "./plan";
+import { autoPlanned, stagedMissing } from "./plan";
 import type {
   FeedRequest,
   FeedResponse,
@@ -30,6 +30,7 @@ import type {
   Scope,
   SyncBatch,
 } from "./provider";
+import { retired } from "./retire";
 import { rulesFileResponse } from "./rules-file";
 import { sheetGame, sheetResponse, uploadSheet } from "./sheet";
 import {
@@ -794,6 +795,8 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
   if (linked) {
     times.push(leagueDay(nowMs).endsAt);
     times.push(...nextRounds(core, nowMs));
+    // A deploy that has not retired the old cadence's jobs plans at once.
+    if (!retired(core)) times.push(nowMs);
     if (core.storage.kv.get(REPLAN_KEY) !== undefined) times.push(nowMs);
     // A link with no import planned yet: planning has not seen it.
     else if (
@@ -1239,6 +1242,141 @@ export function syncNow(
     at: nowMs,
   } satisfies SyncState);
   return { syncedAt: nowMs };
+}
+
+/**
+ * Check again on one finished game (cadence design 2.5): the source's jobs that re-read the game's sheet summary and
+ * any page still missing; a changed summary asks for the rest. A manager's action, each page at most once a game a
+ * day, inside the server's budget, and never for a game the league has no sheet for.
+ */
+export function checkAgain(
+  core: Core,
+  who: Who,
+  gameId: string,
+  status: FeedStatus | null,
+  nowMs = Date.now(),
+): { checkedAt: number } {
+  if (!who.access.manager)
+    throw new InputError("Only a manager can check a game again.");
+  const sql = core.storage.sql;
+  const game = sql
+    .exec<{
+      team_id: string;
+      game_ref: string | null;
+      provider: string | null;
+      status: string;
+    }>(
+      "SELECT team_id, game_ref, provider, status FROM games WHERE id = ?",
+      gameId,
+    )
+    .toArray()[0];
+  if (!game) throw new InputError("Game not found.");
+  const link = linkOf(core, game.team_id);
+  const source =
+    link && link.provider === game.provider
+      ? leagueSource(link.provider)
+      : undefined;
+  if (!link || !source || !game.game_ref || game.status !== "final")
+    throw new InputError("This game has no league sheet to check.");
+  const scope = effectiveScope(core, core.league?.fetch ?? "off");
+  if (scope === "off" || !status || status.fetch === "off")
+    throw new InputError("League sync is off.");
+  const round = `again-${leagueDay(nowMs).day}`;
+  const base: JobPayload = {
+    provider: link.provider,
+    leagueRef: link.league_ref,
+    seasonRef: link.season_ref,
+    leagueTeamRef: link.league_team_ref,
+    syncNow: true,
+  };
+  const disallowed = new Set<string>(status.disallowed);
+  const specs = source
+    .jobsFor(
+      {
+        kind: "sync",
+        link: {
+          teamId: game.team_id,
+          provider: link.provider,
+          leagueRef: link.league_ref,
+          seasonRef: link.season_ref,
+          leagueTeamRef: link.league_team_ref,
+        },
+        again: {
+          game: { id: gameId, ref: game.game_ref },
+          round,
+          missing: stagedMissing(core.storage.kv, link, source, game.game_ref),
+        },
+      },
+      { scope },
+    )
+    .filter((spec) => spec.kind === "game-sheet")
+    .filter(
+      (spec) =>
+        !disallowed.has(
+          source.pageOf({
+            kind: spec.kind,
+            payload: { ...base, ...spec.payload },
+          }).page,
+        ),
+    );
+  if (!specs.length)
+    throw new InputError("This game has no league sheet to check.");
+  const idOf = (spec: (typeof specs)[number]) =>
+    jobId(spec.kind, spec.key, round, spec.part);
+  const fresh = specs.filter(
+    (spec) =>
+      !sql.exec("SELECT 1 FROM league_jobs WHERE id = ?", idOf(spec)).toArray()
+        .length,
+  );
+  if (!fresh.length) throw new InputError("Checked today. Try again tomorrow.");
+  // The counts were read before this turn: a person's jobs queued since and not yet sent count against them.
+  const queued =
+    sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM league_jobs WHERE state = 'due' AND requested_by IS NOT NULL",
+      )
+      .toArray()[0]?.n ?? 0;
+  const left =
+    status.server.budget - status.server.sent - status.server.reserve - queued;
+  const globalLeft =
+    status.all.budget - status.all.sent - status.all.reserve - queued;
+  if (status.paused || left < fresh.length || globalLeft < fresh.length)
+    throw new InputError(SYNC_PAUSED);
+  const now = Math.floor(nowMs / 1000);
+  for (const spec of fresh)
+    sql.exec(
+      "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, requested_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'due', ?, ?)",
+      idOf(spec),
+      game.team_id,
+      spec.kind,
+      JSON.stringify({ ...base, ...spec.payload } satisfies JobPayload),
+      now,
+      spec.cls,
+      who.actorId,
+      now,
+    );
+  // Like Sync now, a person's ask clears this game's failure streaks, so these jobs are sent.
+  for (const [key] of core.storage.kv.list({
+    prefix: `league-fail:${game.team_id}:`,
+  }))
+    if (key.endsWith(`:${gameId}`)) core.storage.kv.delete(key);
+  return { checkedAt: nowMs };
+}
+
+/** Whether a game was checked again today. */
+export function checkedToday(
+  sql: Pick<SqlStorage, "exec">,
+  gameId: string,
+  nowMs = Date.now(),
+): boolean {
+  return (
+    sql
+      .exec(
+        "SELECT 1 FROM league_jobs WHERE id GLOB ? LIMIT 1",
+        `game-sheet:${gameId}:again-${leagueDay(nowMs).day}:*`,
+      )
+      .toArray().length > 0
+  );
 }
 
 export type UploadKind = "schedule" | "roster" | "sheet";

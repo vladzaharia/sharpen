@@ -6,13 +6,20 @@ import {
   DoorOpen,
   MapPin,
   Pencil,
+  RefreshCw,
   Shirt,
   Star,
   Trophy,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { lockerRoomName, OPEN_IN_DISCORD, resultAction } from "../../src/copy";
+import {
+  LEAGUE_CHECK_AGAIN,
+  LEAGUE_CHECKING_AGAIN,
+  lockerRoomName,
+  OPEN_IN_DISCORD,
+  resultAction,
+} from "../../src/copy";
 import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
 import {
@@ -163,6 +170,21 @@ function GameView({ data }: { data: Game }) {
             <Button onClick={() => setDialog("result")}>
               <ClipboardPen size={16} aria-hidden />
               {resultAction(data.goals_for !== null)}
+            </Button>
+          )}
+          {data.checkable && (
+            <Button
+              disabled={write.isPending || data.checkedToday}
+              onClick={() =>
+                act(
+                  { action: "game-check-again" },
+                  LEAGUE_CHECKING_AGAIN,
+                  false,
+                )
+              }
+            >
+              <RefreshCw size={16} aria-hidden />
+              {LEAGUE_CHECK_AGAIN}
             </Button>
           )}
           {live && (

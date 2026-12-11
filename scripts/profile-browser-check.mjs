@@ -792,6 +792,9 @@ const gameDetail = (id) => {
         ? "/league-logos/kraken/0000000000000000000000000000000000000000000000000000000000000000.png"
         : null,
     deletable: row.source === "manual",
+    // A finished league game, for a manager: the server decides who sees Check again.
+    checkable: id === "g-last",
+    checkedToday: false,
     // The server's own words for the score; a Captain or Alternate may enter a started game the league has not reported.
     mayEnterResult:
       row.result_source !== "league" &&
@@ -4270,6 +4273,26 @@ try {
     for (const name of ["Games", "Players"])
       await links.getByRole("link", { name, exact: true }).waitFor();
     await screenshot("manager-navigation");
+    // A manager with no Sharpener role checks a finished league game again, as the dashboard sends it.
+    await page.goto(`${origin}/games/g-last?guild=${guildId}`);
+    const again = page.getByRole("button", {
+      name: "Check again",
+      exact: true,
+    });
+    await again.waitFor();
+    const checked = await written(() => again.click());
+    assert.equal(checked.action, "game-check-again");
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Checking again" })
+      .waitFor();
+    await screenshot("manager-check-again");
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "My profile", exact: true })
+      .waitFor();
+    if (width <= 850)
+      await header.getByRole("button", { name: "Menu" }).click();
     await links.getByRole("link", { name: "Players", exact: true }).click();
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     // A manager who is not an operator lists people and fills in a phone number, and nothing else.

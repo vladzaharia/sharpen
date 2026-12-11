@@ -365,6 +365,7 @@ import {
 } from "./team/league/active";
 import type { FeedStatus } from "./team/league/feed";
 import {
+  checkAgain,
   requestReplan,
   syncNow,
   syncNowStatus,
@@ -546,7 +547,7 @@ type EquipmentJob = {
 };
 /** Team actions whose Captain and Alternate path is Discord or Game Day: the dashboard route is for managers. */
 const managerTeamAction = (action: string) =>
-  /^(?:game-(?:add|edit|cancel|restore|delete)|result-enter|settings-team|lineup-method|sync-now|rank-(?:set|clear))$/.test(
+  /^(?:game-(?:add|edit|cancel|restore|delete|check-again)|result-enter|settings-team|lineup-method|sync-now|rank-(?:set|clear))$/.test(
     action,
   ) ||
   isPlayerAction(action) ||
@@ -2700,12 +2701,22 @@ export class Workshop extends DurableObject<Env> {
     const key = `team:${actor.id}:${payload.requestId}`;
     // Sync Now needs the day's league counts, read before the transaction; a replay never asks.
     const feedStatus =
-      action === "sync-now" &&
+      (action === "sync-now" || action === "game-check-again") &&
       computeAccess(actor, this.settings(), this.sharpeningOn()).manager &&
       this.ctx.storage.sql
         .exec("SELECT 1 FROM mutations WHERE id = ?", key)
         .toArray().length === 0
-        ? await syncNowStatus(this.leagueCore(), String(payload.teamId ?? ""))
+        ? await syncNowStatus(
+            this.leagueCore(),
+            action === "sync-now"
+              ? String(payload.teamId ?? "")
+              : (this.ctx.storage.sql
+                  .exec<{ team_id: string }>(
+                    "SELECT team_id FROM games WHERE id = ?",
+                    String(payload.id ?? ""),
+                  )
+                  .toArray()[0]?.team_id ?? ""),
+          )
         : null;
     // Check again looks at Discord, so it runs before the transaction; a replay never asks.
     if (
@@ -2784,6 +2795,8 @@ export class Workshop extends DurableObject<Env> {
       else if (action === "game-cancel") cancelGame(sql, who, now, gameId);
       else if (action === "game-restore") restoreGame(sql, who, now, gameId);
       else if (action === "game-delete") deleteGame(sql, who, gameId);
+      else if (action === "game-check-again")
+        extra = checkAgain(this.leagueCore(), who, gameId, feedStatus);
       else if (action === "result-enter")
         enterResult(
           sql,

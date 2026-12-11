@@ -3,6 +3,10 @@ import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
+import type { Who } from "../src/team/games";
+import { checkAgain, leagueJobResponse } from "../src/team/league/jobs";
+import type { FeedResponse } from "../src/team/league/provider";
+import { retireLeagueJobs } from "../src/team/league/retire";
 import type { LeagueSource, Need, SourceJob } from "../src/team/league/source";
 import type { Cadence } from "../src/team/league/sources";
 import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
@@ -2064,7 +2068,7 @@ describe("the Kraken Hockey League's jobs", () => {
       expect(await requestsInAWeek("score")).toBe(15);
     });
 
-    it("drops the old shapes still queued before they are due, runs the one already due once, and plans none again", () =>
+    it("drops the old shapes still queued, the one already due too, and plans none again", () =>
       inServer((core, sql) => {
         seed(sql, { provider: "khl", league: LEAGUE, season: SEASON });
         sql.exec("UPDATE team_league_links SET league_team_ref = ?", OURS);
@@ -2090,7 +2094,7 @@ describe("the Kraken Hockey League's jobs", () => {
             due,
           );
         for (const [kind, id] of old) insert(id, kind, NOW + 3 * DAY);
-        // One that was already due when the new plan arrived: it runs once, as it would have.
+        // One that was already due when the new plan arrived: the retirement takes it too.
         const dueNow = `schedule-check:t1:${SEASON}:d2029-12-31`;
         insert(dueNow, "schedule-check", NOW - HOUR);
         for (let hour = 0; hour <= 7 * 24; hour++)
@@ -2100,14 +2104,276 @@ describe("the Kraken Hockey League's jobs", () => {
           .filter(
             (id) => old.some(([, oldId]) => oldId === id) || id === dueNow,
           );
-        expect(left).toEqual([dueNow]);
+        expect(left).toEqual([]);
         expect(
           allRows(sql)
             .filter((row) =>
               /:(t1|t2|t3|csv|late|final|r12|r48)$|:d\d{4}-/.test(row.id),
             )
             .map((row) => row.id),
-        ).toEqual([dueNow]);
+        ).toEqual([]);
+      }));
+
+    /** One job of each retired shape, in a state, as an old deploy left it. */
+    const SHAPES = [
+      ["schedule-check", "schedule-check:t1:@:d2030-01-02"],
+      ["results", "results:@:1893629700:t1"],
+      ["results", "results:@:1893629700:t2"],
+      ["results", "results:@:1893629700:t3"],
+      ["results", "results:@:1893629700:csv"],
+      ["results", "results:@:1893629700:late"],
+      ["game-sheet", "game-sheet:@:final:summary"],
+      ["game-sheet", "game-sheet:@:r12:scoresheet"],
+      ["game-sheet", "game-sheet:@:r48:team-stats"],
+      ["game-sheet", "game-sheet:@:late-2030-01-05:summary"],
+    ] as const;
+    const STATES = [
+      ["due", 0],
+      ["due", 2],
+      ["waiting", 0],
+      ["done", 1],
+      ["failed", 5],
+      ["skipped", 0],
+    ] as const;
+    const retireRows = (sql: SqlStorage) => {
+      sql.exec("DELETE FROM league_jobs");
+      for (const [kind, id] of SHAPES)
+        for (const [state, attempts] of STATES)
+          sql.exec(
+            "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, attempts, request_key, updated_at) VALUES (?, 't1', ?, ?, ?, 2, ?, ?, ?, 0)",
+            id.replace("@", `${state}${attempts}`),
+            kind,
+            JSON.stringify({ provider: "khl" }),
+            NOW - HOUR,
+            state,
+            attempts,
+            state === "waiting"
+              ? `key:${id.replace("@", `${state}${attempts}`)}`
+              : null,
+          );
+    };
+    const pendingKeys = (core: Core) =>
+      core.storage.kv.get<{ keys: Record<string, string[]> }>("league-forget")
+        ?.keys.khl ?? [];
+
+    it("retires each state of each retired shape once: due and waiting go, their keys are forgotten, the rest stays", () =>
+      inServer((core, sql) => {
+        retireRows(sql);
+        retireLeagueJobs(core);
+        const left = allRows(sql).map((row) => row.state);
+        expect(left.filter((state) => state === "due")).toEqual([]);
+        expect(left.filter((state) => state === "waiting")).toEqual([]);
+        expect(left.filter((state) => state === "done")).toHaveLength(
+          SHAPES.length,
+        );
+        expect(left.filter((state) => state === "failed")).toHaveLength(
+          SHAPES.length,
+        );
+        expect(left.filter((state) => state === "skipped")).toHaveLength(
+          SHAPES.length,
+        );
+        expect([...pendingKeys(core)].sort()).toEqual(
+          SHAPES.map(([, id]) => `key:${id.replace("@", "waiting0")}`).sort(),
+        );
+        // A second pass, and the planner running it again, change nothing.
+        const before = JSON.stringify(allRows(sql));
+        const keys = pendingKeys(core);
+        retireLeagueJobs(core);
+        plan(core, NOW);
+        expect(
+          allRows(sql).filter(
+            (row) =>
+              GONE.test(row.id) &&
+              row.state !== "done" &&
+              row.state !== "failed" &&
+              row.state !== "skipped",
+          ),
+        ).toEqual([]);
+        expect(pendingKeys(core)).toEqual(keys);
+        expect(
+          JSON.stringify(allRows(sql).filter((r) => GONE.test(r.id))),
+        ).toBe(
+          JSON.stringify(
+            JSON.parse(before).filter((r: { id: string }) => GONE.test(r.id)),
+          ),
+        );
+      }));
+
+    it("keeps every live id, and a request a live waiting job still uses", () =>
+      inServer((core, sql) => {
+        retireRows(sql);
+        const live = [
+          ["game-sheet", "game-sheet:g1:h12:summary"],
+          ["game-sheet", "game-sheet:g1:again-2030-01-02:summary"],
+          ["results", "results:g1:1893629700:h3"],
+          ["schedule-check", "schedule-check:t1:77:w2030-01-07"],
+          ["schedule-check", "schedule-check:t1:77:pre:g1:1893625200"],
+        ] as const;
+        for (const [kind, id] of live)
+          sql.exec(
+            "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, request_key, updated_at) VALUES (?, 't1', ?, ?, ?, 2, 'waiting', ?, 0)",
+            id,
+            kind,
+            JSON.stringify({ provider: "khl" }),
+            NOW,
+            id === "results:g1:1893629700:h3"
+              ? "key:results:waiting0:1893629700:t1"
+              : null,
+          );
+        retireLeagueJobs(core);
+        const ids = allRows(sql).map((row) => row.id);
+        for (const [, id] of live) expect(ids).toContain(id);
+        // The retired job shared its request with the live h3: that request is still wanted.
+        expect(pendingKeys(core)).not.toContain(
+          "key:results:waiting0:1893629700:t1",
+        );
+      }));
+
+    it("refuses Check again to a Captain and to a Sharpener who is not a manager", () =>
+      inServer((core) => {
+        for (const rank of ["captain", "alternate", "sharpener"])
+          expect(() =>
+            checkAgain(
+              core,
+              {
+                actorId: "u",
+                rank: () => rank,
+                access: { manager: false, sharpener: rank === "sharpener" },
+              } as unknown as Who,
+              "g1",
+              null,
+              NOW * 1000,
+            ),
+          ).toThrow("Only a manager can check a game again.");
+      }));
+
+    const MANAGER = {
+      actorId: "m",
+      rank: () => null,
+      access: { manager: true },
+    } as unknown as Who;
+    const room = (left: number) => ({
+      paused: false,
+      disallowed: [],
+      fetch: "full",
+      server: { budget: left, sent: 0, reserve: 0 },
+      all: { budget: left, sent: 0, reserve: 0 },
+    });
+
+    it("Check again clears only that game's failure streak", () =>
+      inServer((core, sql) => {
+        seed(sql, { provider: "khl" });
+        const a = addGame(sql, NOW - 3 * DAY, null, {
+          provider: "khl",
+          status: "final",
+        });
+        const b = addGame(sql, NOW - 4 * DAY, null, {
+          provider: "khl",
+          status: "final",
+        });
+        (core as { league?: unknown }).league = { fetch: "full" };
+        for (const id of [a.id, b.id])
+          core.storage.kv.put(`league-fail:t1:77:game-sheet:${id}`, 5);
+        core.storage.kv.put("league-fail:t1:77:schedule", 5);
+        checkAgain(core, MANAGER, a.id, room(50) as never, NOW * 1000);
+        expect(
+          core.storage.kv.get(`league-fail:t1:77:game-sheet:${a.id}`),
+        ).toBe(undefined);
+        expect(
+          core.storage.kv.get(`league-fail:t1:77:game-sheet:${b.id}`),
+        ).toBe(5);
+        expect(core.storage.kv.get("league-fail:t1:77:schedule")).toBe(5);
+      }));
+
+    it("two presses on different games cannot both pass a budget with room for one", () =>
+      inServer((core, sql) => {
+        seed(sql, { provider: "khl" });
+        const a = addGame(sql, NOW - 3 * DAY, null, {
+          provider: "khl",
+          status: "final",
+        });
+        const b = addGame(sql, NOW - 4 * DAY, null, {
+          provider: "khl",
+          status: "final",
+        });
+        (core as { league?: unknown }).league = { fetch: "full" };
+        // Both presses read the same counts, with room for one game's jobs only.
+        checkAgain(core, MANAGER, a.id, room(50) as never, NOW * 1000);
+        const queued = sql
+          .exec<{ n: number }>("SELECT COUNT(*) AS n FROM league_jobs")
+          .one().n;
+        expect(queued).toBeGreaterThan(0);
+        expect(() =>
+          checkAgain(core, MANAGER, b.id, room(queued) as never, NOW * 1000),
+        ).toThrow();
+      }));
+
+    it("a restart in the middle of a retirement leaves nothing half done, and the next pass finishes it", () =>
+      inServer((core, sql) => {
+        retireRows(sql);
+        const before = JSON.stringify(allRows(sql));
+        const put = core.storage.kv.put.bind(core.storage.kv);
+        // The marker is the last write: failing it stands for the object dying before the commit.
+        core.storage.kv.put = (key: string, value: unknown) => {
+          if (key === "league-cadence") throw new Error("restart");
+          put(key, value);
+        };
+        expect(() => retireLeagueJobs(core)).toThrow("restart");
+        core.storage.kv.put = put;
+        expect(JSON.stringify(allRows(sql))).toBe(before);
+        expect(core.storage.kv.get("league-cadence")).toBeUndefined();
+        expect(pendingKeys(core)).toEqual([]);
+        retireLeagueJobs(core);
+        expect(
+          allRows(sql).filter(
+            (row) => row.state === "due" || row.state === "waiting",
+          ),
+        ).toEqual([]);
+        expect(pendingKeys(core)).toHaveLength(SHAPES.length);
+        expect(core.storage.kv.get("league-cadence")).toBe(2);
+      }));
+
+    it("a response for a retired waiting job, delivered twice, does nothing", () =>
+      inServer((core, sql) => {
+        retireRows(sql);
+        retireLeagueJobs(core);
+        const before = JSON.stringify(allRows(sql));
+        for (let delivery = 0; delivery < 2; delivery++)
+          leagueJobResponse(
+            core,
+            "results:waiting0:1893629700:t1",
+            {
+              key: "key:results:waiting0:1893629700:t1",
+              status: 200,
+              body: "{}",
+            } as unknown as FeedResponse,
+            NOW,
+          );
+        expect(JSON.stringify(allRows(sql))).toBe(before);
+      }));
+
+    it("plans the week's refresh and the next round after a retire, and none of the retired shapes", () =>
+      inServer((core, sql) => {
+        seed(sql, { provider: "khl", league: LEAGUE, season: SEASON });
+        sql.exec("UPDATE team_league_links SET league_team_ref = ?", OURS);
+        confirmedAt(sql, NOW - 30 * DAY);
+        const game = khlGame(sql, NOW - 4 * HOUR, THEIRS);
+        retireRows(sql);
+        for (let hour = 0; hour <= 7 * 24; hour += 3)
+          plan(core, NOW + hour * HOUR);
+        const ids = allRows(sql).map((row) => row.id);
+        expect(
+          ids.some((id) => /^schedule-check:[^:]+:[^:]+:w\d{4}-/.test(id)),
+        ).toBe(true);
+        expect(ids.some((id) => id.startsWith(`results:${game.id}:`))).toBe(
+          true,
+        );
+        expect(
+          allRows(sql).filter(
+            (row) => GONE.test(row.id) && row.state === "due",
+          ),
+        ).toEqual([]);
+        expect(core.storage.kv.get("league-cadence")).toBe(2);
       }));
 
     it("never plans a retired shape for a season of games", () =>

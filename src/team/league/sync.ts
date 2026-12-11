@@ -41,6 +41,7 @@ import type {
   SyncBatch,
   SyncJob,
 } from "./provider";
+import { retireLeagueJobs } from "./retire";
 import { planRulesFile } from "./rules-file";
 import { rekeySheet, takeDressed, takeLeagueSheet } from "./sheet";
 import { leagueSource } from "./source";
@@ -2071,6 +2072,7 @@ export function planJobs(
   gate: PlanGate,
   teamId?: string,
 ): void {
+  retireLeagueJobs(core);
   if (gate.scope === "off") return;
   const sql = core.storage.sql;
   const links = activeLinks(core, teamId);
