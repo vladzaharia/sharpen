@@ -1425,6 +1425,23 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Reserved as team-0037: a player's answer (in, maybe, out) to a team event, one row per event and person.
+    name: "team-0037-event-answers",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS event_answers (
+          event_id TEXT NOT NULL,
+          person_id TEXT NOT NULL REFERENCES people(id),
+          status TEXT NOT NULL CHECK (status IN ('in','maybe','out')),
+          set_at INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (event_id, person_id)
+        );
+        CREATE INDEX IF NOT EXISTS event_answers_person ON event_answers (person_id);
+      `);
+    },
+  },
+  {
     // Reserved as team-0039: the weekly read of a division, kept as inputs only. Rows name the league's players and teams
     // by reference; no person is made for them, nothing links them to a Discord user, and no read sent to a client holds them.
     name: "team-0039-division-read",

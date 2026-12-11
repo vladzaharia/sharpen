@@ -1,4 +1,5 @@
 import { InputError } from "../errors";
+import { forgetEventAnswers } from "./event-answers";
 import { localInstant } from "./timing";
 
 type Sql = SqlStorage;
@@ -247,13 +248,18 @@ export function cancelEvent(
     now,
     eventId,
   );
+  forgetEventAnswers(sql, eventId);
   return read(sql, eventId) as TeamEvent;
 }
 
-/** Removes a team's events when the team is deleted. */
+/** Removes a team's events and their answers when the team is deleted. */
 export function forgetTeamEvents(
   sql: Pick<SqlStorage, "exec">,
   teamId: string,
 ) {
+  sql.exec(
+    "DELETE FROM event_answers WHERE event_id IN (SELECT id FROM team_events WHERE team_id = ?)",
+    teamId,
+  );
   sql.exec("DELETE FROM team_events WHERE team_id = ?", teamId);
 }
