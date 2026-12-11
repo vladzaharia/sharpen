@@ -15,6 +15,7 @@ import { effectiveLineup } from "./lineup-model";
 import type { Game } from "./ops";
 import { Jersey } from "./parts";
 import { defaultStep, type GameStep, Steps, stepStarts } from "./steps";
+import { WatchPanel } from "./watch-panel";
 
 type Today = NonNullable<Home["today"]>;
 type DayGame = Today & { timeZone: string };
@@ -352,6 +353,10 @@ export function HomeGame({
             name: person.name,
             number: person.number,
           }))}
+        />
+        <WatchPanel
+          players={game.watch}
+          before={now / 1000 < game.startsAt && game.status === "scheduled"}
         />
       </div>
       <nav className="player-panel gd-nav" aria-label="Team">

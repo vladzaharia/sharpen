@@ -16,7 +16,7 @@ import {
   hasPostPermissions,
   installUrl,
 } from "./channel-permissions";
-import { CA_ONLY } from "./copy";
+import { CA_ONLY, LEAGUE_CHOOSE } from "./copy";
 import { moduleOn } from "./core/module-registry";
 import {
   type LogoPorts,
@@ -35,7 +35,7 @@ import { validCode } from "./profiles";
 import { isSnowflake } from "./protocol";
 import type { Actor } from "./settings";
 import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
-import { LEAGUE_SOURCE_IDS } from "./team/league/sources";
+import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import type { ChannelState } from "./team-links";
 import type { Workshop } from "./workshop";
 
@@ -231,6 +231,7 @@ export async function profileRoute(
     "/api/team/team",
     "/api/team/discipline",
     "/api/team/league",
+    "/api/team/league-source",
     "/api/team/rink",
     "/api/team/season",
     "/api/team/players",
@@ -379,6 +380,11 @@ export async function profileRoute(
           csrf: auth.csrf,
           guildId,
         });
+      }
+      if (url.pathname === "/api/team/league-source") {
+        const view = await workshop.teamLeagueSources(auth.actor);
+        if (!view) return jsonError("Only a manager can see this.", 403);
+        return Response.json({ ...view, csrf: auth.csrf });
       }
       if (url.pathname === "/api/team/rink") {
         const view = await workshop.teamRink(auth.actor, team ?? "");
@@ -805,6 +811,15 @@ export async function profileRoute(
   if (url.pathname === "/api/team/upload") {
     const outcome = await workshop.teamUpload(auth.actor, payload);
     if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    return Response.json(outcome.result);
+  }
+  if (url.pathname === "/api/team/league-source") {
+    // A source that takes a link on any host arrives with its own reviewed package: not through this route.
+    const wanted = sourceOf(String(payload.source ?? ""));
+    if (wanted && "perLink" in wanted.hosts)
+      throw new InputError(LEAGUE_CHOOSE);
+    const outcome = await workshop.teamLeagueSourceSet(auth.actor, payload);
+    if ("error" in outcome) throw new InputError(outcome.error);
     return Response.json(outcome.result);
   }
   if (url.pathname === "/api/team/rink") {
