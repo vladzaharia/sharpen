@@ -1,3 +1,4 @@
+import { readBody as readCapped } from "../../../../body-stream";
 import { hostMode } from "../../../../hosts";
 import { LEAGUE_SOURCES } from "../../sources";
 
@@ -233,33 +234,7 @@ export function checkLink(
 
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 
-/** The body up to `limit` bytes, or null past it. The stream is cancelled at the limit; the body is never read whole first. */
-export async function readCapped(
-  response: Response,
-  limit: number,
-): Promise<Uint8Array | null> {
-  const reader = response.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
+export { readCapped };
 
 /**
  * The A and AAAA addresses of a host over DNS-over-HTTPS. This check is defence in depth and does not bind: a Worker's

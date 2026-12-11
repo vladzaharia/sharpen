@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { Temporal } from "@js-temporal/polyfill";
 import pkg from "../../../package.json";
+import { readBody } from "../../body-stream";
 import type { Env } from "../../env";
 import { CANONICAL_ORIGIN } from "../../origin";
 import {
@@ -172,32 +173,7 @@ export function retryAfter(value: string | null, now: number): number {
   return readRetryAfter(value, now) ?? 15 * MINUTE;
 }
 
-export async function readBody(
-  response: Response,
-  limit: number,
-): Promise<Uint8Array | null> {
-  const reader = response.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
+export { readBody };
 
 const isChallenge = (response: Response, bytes: Uint8Array | null) => {
   if (response.headers.get("cf-mitigated") === "challenge") return true;
