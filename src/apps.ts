@@ -1,3 +1,7 @@
+import { pickServer } from "./core/app-selection";
+
+export { pickServer } from "./core/app-selection";
+
 import {
   checkedReturn,
   cookie,
@@ -124,15 +128,6 @@ export async function signedInIdentity(
   );
 }
 
-/** The server the launcher opens: the remembered one, else one with a game or session today, else the first. */
-export function pickServer(servers: AppServer[], remembered?: string) {
-  return (
-    servers.find((server) => server.guildId === remembered) ??
-    servers.find((server) => server.today) ??
-    servers[0]
-  );
-}
-
 /**
  * The one routing rule, used by the go and home roots, `/go` (where sign-in ends) and `/apps`.
  * No session: auth, with the way back. A valid `next`: there. Exactly one app besides the fallback: that app; none: the fallback app; in the server to open. Otherwise My apps, which is null when `page` is My apps itself.
@@ -175,14 +170,7 @@ export async function landing(
   const saved = cookie(request, "sharpen_server");
   const server =
     app &&
-    pickServer(
-      app.servers,
-      app.servers.some((item) => item.guildId === guild)
-        ? guild
-        : isSnowflake(saved)
-          ? saved
-          : undefined,
-    );
+    pickServer(app.servers, isSnowflake(saved) ? saved : undefined, guild);
   if (app && server) return appUrl(app.route, url.origin, server.guildId);
   return page === "/apps"
     ? null

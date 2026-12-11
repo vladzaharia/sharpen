@@ -173,7 +173,7 @@ describe("shared states", () => {
   it("the launcher renders for a response with no dashboard field", () => {
     const html = renderToStaticMarkup(<Launcher />);
     expect(html).not.toContain("Dashboard");
-    expect(html).toContain("app-launcher");
+    expect(html).toContain("<h1>My apps</h1>");
   });
 
   it("Pending reserves room only when asked", () => {

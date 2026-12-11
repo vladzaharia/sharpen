@@ -3,7 +3,9 @@ import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { CircleUser } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MY_APPS } from "../../src/copy";
+import { pickServer } from "../../src/core/app-selection";
 import { hostMode, publicUrl } from "../../src/hosts";
+import { CANONICAL_ORIGIN } from "../../src/origin";
 import {
   ApiError,
   type AppList,
@@ -22,22 +24,12 @@ import { AppShell } from "./shell";
 type Entry = AppList["apps"][number];
 type Server = Entry["servers"][number];
 
-/** The server the list opens on: the remembered one, else one with a game or session today, else the first. */
-function firstServer(servers: Server[], remembered?: string, named?: string) {
-  return (
-    servers.find((server) => server.guildId === named) ??
-    servers.find((server) => server.guildId === remembered) ??
-    servers.find((server) => server.today) ??
-    servers[0]
-  );
-}
-
 /** Where the person goes straight away: the only app, in a frame the Activity can show or in the browser. */
 function directTarget(list: AppList, named?: string) {
   const app = list.apps[0];
   if (list.apps.length !== 1 || !app || (embedded && app.embedded !== "frame"))
     return undefined;
-  const server = firstServer(app.servers, rememberedServer(), named);
+  const server = pickServer(app.servers, rememberedServer(), named);
   return server && `${app.route}?guild=${server.guildId}`;
 }
 
@@ -69,11 +61,13 @@ export function Launcher() {
   const list = apps.data;
   const servers = new Map<string, Server>();
   for (const app of list?.apps ?? [])
-    for (const server of app.servers) servers.set(server.guildId, server);
+    for (const server of app.servers)
+      if (!servers.has(server.guildId) || server.today)
+        servers.set(server.guildId, server);
   const all = [...servers.values()];
   const guild =
     all.find((server) => server.guildId === chosen)?.guildId ??
-    firstServer(all, rememberedServer(), search.guild)?.guildId;
+    pickServer(all, rememberedServer(), search.guild)?.guildId;
   const rows =
     list?.apps.flatMap((app) => {
       const server = app.servers.find((item) => item.guildId === guild);
@@ -82,6 +76,9 @@ export function Launcher() {
   const scoped = guild ? { guild } : {};
   const player = rows.find(({ app }) => app.id === "player");
   const identity = player?.server.identity;
+  const origin = embedded
+    ? CANONICAL_ORIGIN
+    : (globalThis.location?.origin ?? CANONICAL_ORIGIN);
 
   const selected = guild && servers.get(guild);
   return (
@@ -116,7 +113,10 @@ export function Launcher() {
               {!embedded && (
                 <a
                   className="button button--quiet"
-                  href={appHref(guild ? `/signin?guild=${guild}` : "/signin")}
+                  href={publicUrl(
+                    guild ? `/signin?guild=${guild}` : "/signin",
+                    origin,
+                  )}
                 >
                   Account
                 </a>
@@ -165,7 +165,7 @@ export function Launcher() {
               action={
                 <ExternalLink
                   className="button button--secondary"
-                  href={appHref("/docs/start/apps")}
+                  href={publicUrl("/docs/start/apps", origin)}
                 >
                   App guide
                 </ExternalLink>
