@@ -4045,9 +4045,10 @@
   }
   /* The offer to take a tour sits in the corner, clear of the page it is offered on. */
   .coach--offer {
-    inset-block-end: 1rem;
-    inset-inline-end: 1rem;
-    inline-size: min(20rem, calc(100% - 2rem));
+    position: static;
+    margin-block-start: 1rem;
+    margin-inline-start: auto;
+    inline-size: min(20rem, 100%);
   }
   .coach-arrow {
     position: absolute;

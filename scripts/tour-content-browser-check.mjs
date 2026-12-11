@@ -67,6 +67,65 @@ try {
     await page.route(`${origin}/api/settings**`, (route) =>
       route.fulfill({ json: settings }),
     );
+    const team = {
+      id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
+      name: "Ice Owls",
+      role_ids: ["100000000000000500"],
+      logo_emoji_id: null,
+      logo_emoji_name: null,
+      label_color: "#E6D3C3",
+    };
+    await page.route(`${origin}/api/teams**`, (route) =>
+      route.fulfill({
+        json: {
+          csrf: "csrf",
+          guildId: "100000000000000009",
+          teams: [team],
+          roles: [
+            { id: team.role_ids[0], name: team.name, color: "#7AA7D9" },
+            { id: "100000000000000502", name: "Captain", color: null },
+          ],
+          guildRoleIds: [team.role_ids[0], "100000000000000502"],
+          channels: [],
+          emojis: [],
+          teamModule: true,
+          logos: {},
+          leagueLogos: {},
+          manager: true,
+          rankRoleIds: ["100000000000000502"],
+          links: [
+            {
+              id: team.id,
+              channelId: null,
+              channelConflict: null,
+              roles: [{ id: team.role_ids[0], conflict: null }],
+              stamp: "s1",
+              posts: 0,
+              thread: null,
+              unadded: [],
+            },
+          ],
+          suggestions: [],
+          reinstallUrl: null,
+          setup: { captainRoleId: "100000000000000502", alternateRoleId: "" },
+        },
+      }),
+    );
+    await page.route(`${origin}/api/team/games**`, (route) =>
+      route.fulfill({
+        json: {
+          manager: true,
+          now: Date.now() / 1000,
+          teams: [{ id: team.id, name: team.name, logo_emoji_id: null }],
+          seasons: [{ ref: "s1", name: "Fall 2026" }],
+          season: "s1",
+          games: [],
+          timeZone: "America/Los_Angeles",
+          csrf: "csrf",
+          guildId: "100000000000000009",
+        },
+      }),
+    );
     await page.route(`${origin}/api/profile?*`, (route) =>
       route.fulfill({ status: 403, json: { error: "Profile unavailable." } }),
     );
@@ -75,7 +134,7 @@ try {
         return route.fulfill({
           json: {
             progress: stored,
-            available: ["sharpening-manage"],
+            available: ["teams-manage", "sharpening-manage"],
             csrf: "csrf",
           },
         });
@@ -104,8 +163,49 @@ try {
         .getByRole("dialog", { name: new RegExp(title) })
         .and(page.locator(".coach"));
 
+    // Teams comes first, even for an administrator who lands on Sessions.
+    const teamsOffer = page.getByRole("dialog", {
+      name: "Take the Teams tour?",
+    });
+    await page.goto(`${origin}/sessions`);
+    await teamsOffer.waitFor();
+    assert.equal(await offer.count(), 0, "one offer at a time");
+    await shot("offer-teams");
+    await teamsOffer
+      .getByRole("button", { name: "Start", exact: true })
+      .click();
+    await card("Add a team").waitFor();
+    await shot("teams-step-1");
+    await page
+      .locator(".coach")
+      .getByRole("button", { name: "Next", exact: true })
+      .click();
+    await card("Map roles").waitFor();
+    await page
+      .locator(".coach")
+      .getByRole("button", { name: "Next", exact: true })
+      .click();
+    await card("Add a game").waitFor();
+    assert.match(new URL(page.url()).pathname, /\/games$/);
+    await shot("teams-step-3");
+    await page.keyboard.press("Escape");
+    await page.locator(".coach").waitFor({ state: "detached" });
+    // The Teams tour is taken; Sharpening is offered next.
+    stored = {
+      "teams-manage": { status: "done", step: 0, version: 1, updatedAt: 1 },
+    };
+    writes.length = 0;
+
     await page.goto(`${origin}/sessions`);
     await offer.waitFor();
+    await page.getByText("Sunday team game").first().waitFor();
+    assert.equal(
+      await page.evaluate(
+        () => document.getElementById("main")?.lastElementChild?.className,
+      ),
+      "coach-slot",
+      "the offer is the last thing on the page",
+    );
     await shot("offer");
     assert.equal(
       await page.locator(".tour-spot").count(),
@@ -129,6 +229,7 @@ try {
 
     // A newer version is offered again.
     stored = {
+      "teams-manage": { status: "done", step: 0, version: 1, updatedAt: 1 },
       "sharpening-manage": {
         status: "dismissed",
         step: 0,

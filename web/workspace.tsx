@@ -770,6 +770,8 @@ function Tours({
   return (
     <TourProvider
       guild={guild}
+      operator={operator}
+      manager={manager}
       reach={(path) =>
         path.startsWith("/settings")
           ? manager

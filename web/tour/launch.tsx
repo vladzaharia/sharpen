@@ -10,8 +10,9 @@ import {
   useMemo,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { MODULE_NAMES, TOUR_COPY } from "../../src/copy";
-import { moduleOn } from "../../src/core/module-registry";
+import { MODULE_IDS, moduleOn } from "../../src/core/module-registry";
 import {
   DEMO_TOUR,
   mergeProgress,
@@ -22,10 +23,18 @@ import {
   TOURS,
   type TourDescriptor,
   type TourProgress,
+  type TourRank,
   type TourStatus,
+  toursFor,
 } from "../../src/core/tours";
-import { dashboardQuery, get, post, workspaceKey } from "../client";
-import { Button } from "../ui";
+import {
+  dashboardQuery,
+  get,
+  post,
+  settingsQuery,
+  workspaceKey,
+} from "../client";
+import { Button, toast } from "../ui";
 import { TourContext } from "./context";
 
 type Tours = {
@@ -69,9 +78,15 @@ export function TourProvider({
   guild,
   reach,
   open,
+  operator,
+  manager,
   children,
 }: {
   guild: string;
+  /** Whether this person works the Sharpening pages. */
+  operator: boolean;
+  /** Whether this person is a manager or administrator. */
+  manager: boolean;
   /** Whether this person can see that page. */
   reach: (pathname: string) => boolean;
   /** Goes to that page, keeping the server. */
@@ -102,21 +117,38 @@ export function TourProvider({
         : TOURS.filter((tour) => tours.data?.available.includes(tour.id)),
     [demo, tours.data?.available],
   );
-  const here = running
-    ? undefined
-    : mine.find((t) => onPage(t.where, pathname));
-  // What to start on this page: the tour's top, or the step a reload left a started one on.
+  // The page's Tour button comes from what the workspace already read, so it is there at first
+  // paint and does not wait for the tours read.
+  const settings = useQuery({ ...settingsQuery(guild), retry: false });
+  const ranks = new Set<TourRank>();
+  if (manager) ranks.add("administrator").add("manager");
+  if (operator) ranks.add("sharpener");
+  const eligible = demo
+    ? [DEMO_TOUR]
+    : toursFor(TOURS, {
+        modules: new Set(
+          MODULE_IDS.filter(
+            (id) => settings.data && moduleOn(settings.data, id),
+          ),
+        ),
+        ranks,
+      });
+  const here = eligible.find((t) => onPage(t.where, pathname));
+  // What to start on this page: a started tour resumes on its step's page; otherwise the first
+  // tour not yet seen is offered, Teams before Sharpening, on any page one of them starts on.
   const due = (() => {
     if (running || !progress) return null;
-    for (const tour of mine) {
-      if (handled.has(tour.id) || !shouldOffer(tour, progress[tour.id]))
-        continue;
+    const pending = mine.filter(
+      (tour) => !handled.has(tour.id) && shouldOffer(tour, progress[tour.id]),
+    );
+    for (const tour of pending) {
       const at = resumeStep(tour, progress[tour.id]);
       if (at > 0 && onPage(tour.steps[at]?.route ?? tour.where, pathname))
         return { tour, at };
-      if (onPage(tour.where, pathname)) return { tour, at: 0 };
     }
-    return null;
+    return pending.some((tour) => onPage(tour.where, pathname))
+      ? { tour: pending[0] as TourDescriptor, at: 0 }
+      : null;
   })();
 
   function begin(tour: TourDescriptor, at: number) {
@@ -147,24 +179,33 @@ export function TourProvider({
         : data,
     );
   }
+  function save(tour: TourDescriptor, status: TourStatus, step: number) {
+    return get<Tours>("/api/tours", { guild }).then((fresh) =>
+      post("/api/tours", guild, fresh.csrf, {
+        requestId: crypto.randomUUID(),
+        tour: tour.id,
+        status,
+        step,
+        version: tour.version,
+      }),
+    );
+  }
   function later(tour: TourDescriptor) {
     setHandled((was) => new Set(was).add(tour.id));
-    remember(tour, "dismissed", 0);
-    void get<Tours>("/api/tours", { guild })
-      .then((fresh) =>
-        post("/api/tours", guild, fresh.csrf, {
-          requestId: crypto.randomUUID(),
-          tour: tour.id,
-          status: "dismissed",
-          step: 0,
-          version: tour.version,
-        }),
-      )
-      .catch(() => undefined);
+    save(tour, "dismissed", 0).then(
+      () => remember(tour, "dismissed", 0),
+      (error: unknown) =>
+        toast(
+          error instanceof Error ? error.message : "Unable to save.",
+          "error",
+        ),
+    );
   }
 
   const offer = !demo && due?.at === 0 ? due.tour : null;
-  const start = here ? { tour: here, start: () => begin(here, 0) } : null;
+  const start = here
+    ? { tour: here, running: !!running, start: () => begin(here, 0) }
+    : null;
   const ending =
     !!running && !!modules.data && !moduleOn(modules.data, running.tour.module);
   useEffect(() => {
@@ -192,8 +233,20 @@ export function TourProvider({
               reach={reach}
               open={open}
               onEnd={(outcome) => {
-                if (outcome && outcome !== "quiet")
-                  remember(running.tour, outcome, 0);
+                const { tour } = running;
+                if (outcome && outcome !== "quiet") remember(tour, outcome, 0);
+                // Ending quietly while still on the tour's own pages means no step could be
+                // shown: that counts as taken, or it would be offered on every load.
+                else if (
+                  outcome === "quiet" &&
+                  !ending &&
+                  tour.steps.some((step) =>
+                    onPage(step.route, location.pathname),
+                  )
+                ) {
+                  remember(tour, "done", 0);
+                  void save(tour, "done", 0).catch(() => undefined);
+                }
                 setRunning(null);
               }}
             />
@@ -204,7 +257,7 @@ export function TourProvider({
   );
 }
 
-/** The card that asks once whether to take a tour, on the page the tour starts on. */
+/** The card that asks once whether to take a tour: the last thing on the page, in the flow. */
 function Offer({
   tour,
   onStart,
@@ -217,31 +270,63 @@ function Offer({
   const titleId = useId();
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) onLater();
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // A dialog, sheet or open list takes its own Escape first.
+      if (
+        document.querySelector(
+          '[role="dialog"]:not(.coach), [role="alertdialog"], [role="listbox"], [role="menu"]',
+        )
+      )
+        return;
+      onLater();
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [onLater]);
-  return (
-    <div className="tour-layer">
-      <section
-        className="coach coach--offer"
-        role="dialog"
-        aria-modal="false"
-        aria-labelledby={titleId}
-      >
-        <header className="coach-heading">
-          <h2 id={titleId}>{TOUR_COPY.offer(MODULE_NAMES[tour.module])}</h2>
-        </header>
-        <footer className="coach-footer">
-          <Button variant="quiet" onClick={onLater}>
-            {TOUR_COPY.later}
-          </Button>
-          <Button variant="primary" onClick={onStart}>
-            {TOUR_COPY.start}
-          </Button>
-        </footer>
-      </section>
-    </div>
+  const slot = useLastInMain();
+  if (!slot) return null;
+  return createPortal(
+    <section
+      className="coach coach--offer"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={titleId}
+    >
+      <header className="coach-heading">
+        <h2 id={titleId}>{TOUR_COPY.offer(MODULE_NAMES[tour.module])}</h2>
+      </header>
+      <footer className="coach-footer">
+        <Button variant="quiet" onClick={onLater}>
+          {TOUR_COPY.later}
+        </Button>
+        <Button variant="primary" onClick={onStart}>
+          {TOUR_COPY.start}
+        </Button>
+      </footer>
+    </section>,
+    slot,
   );
+}
+
+/** A node that stays the last child of the page, however its content loads in after it. */
+function useLastInMain() {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const main = document.getElementById("main");
+    if (!main) return;
+    const node = document.createElement("div");
+    node.className = "coach-slot";
+    const last = () => {
+      if (main.lastElementChild !== node) main.appendChild(node);
+    };
+    last();
+    const watch = new MutationObserver(last);
+    watch.observe(main, { childList: true });
+    setSlot(node);
+    return () => {
+      watch.disconnect();
+      node.remove();
+    };
+  }, []);
+  return slot;
 }

@@ -223,7 +223,11 @@ export function PageHeading({
       {(children || tour) && (
         <div className="actions">
           {tour && (
-            <Button variant="quiet" onClick={tour.start}>
+            <Button
+              variant="quiet"
+              disabled={tour.running}
+              onClick={tour.start}
+            >
               <Compass size={16} aria-hidden /> {TOUR_COPY.button}
             </Button>
           )}
