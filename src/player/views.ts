@@ -76,6 +76,8 @@ export type PlayerGameRow = {
   spot: string | null;
   /** Another game I am In for within three hours. */
   clash: boolean;
+  /** That other game, in Discord's words: its name, its start, and the label of the button that answers Out for it. */
+  clashWith: { id: string; name: string; startsAt: number; out: string } | null;
   result: GameResultView | null;
   /** "No-show" on a final game I was In for and the roll call marked absent; otherwise null. */
   mark: string | null;

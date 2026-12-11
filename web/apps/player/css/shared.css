@@ -1,5 +1,9 @@
 /* Rows, answers and loading shared by the Player pages. */
 @layer features {
+  .player-form {
+    display: grid;
+    gap: 1rem;
+  }
   .player-rows {
     list-style: none;
     margin: 0;
@@ -43,6 +47,41 @@
   .player-row__note {
     color: var(--muted);
     font-size: var(--text-sm);
+  }
+  /* The countdown under a game hero: Home and the game page share it. */
+  .player-until {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .player-until > svg {
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+  .player-clash {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .player-clash p {
+    margin: 0;
+    min-inline-size: 0;
+  }
+  .player-duty-line {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .player-duty-icon {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
   }
   .player-row__action {
     justify-self: end;

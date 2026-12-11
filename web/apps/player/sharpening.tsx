@@ -353,7 +353,7 @@ function RequestLayer({
   const body = (
     <Form
       id={form}
-      className="player-sharp__form"
+      className="player-form"
       onSubmit={async (event) => {
         event.preventDefault();
         const outcome = await write("request", "request-hollow", {
