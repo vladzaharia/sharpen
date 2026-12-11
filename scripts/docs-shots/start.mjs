@@ -66,6 +66,7 @@ const apps = [
         guildId,
         name: "Owls Hockey",
         icon: null,
+        identity: { name: "Morgan Lee", number: "17" },
         context: "Ice Owls vs Northshore · Tonight 9:30 PM",
         today: true,
       },
