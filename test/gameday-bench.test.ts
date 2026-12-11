@@ -20,6 +20,7 @@ import {
 import { linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
+import { saveTeamKind } from "../src/team/positions";
 import { saveGameSettings } from "../src/team/settings";
 import { advanceAsks, replyAsk } from "../src/team/sub-asks";
 import { saveTeamSubs, withSub } from "../src/team/subs";
@@ -1275,6 +1276,23 @@ describe("the sub list and who was asked", () => {
     ]);
     expect(after.version).toBe(1);
     expect(after.addable.map((p) => p.personId)).not.toContain("s1");
+  });
+
+  it("uses the team's Skater or Goalie choice in the Add sub picker", async () => {
+    await seed();
+    await addPeople();
+    await inServer((sql) => {
+      saveTeamKind(sql, "s1", "", "skater", "self", "s1", NOW);
+      saveTeamKind(sql, "s1", "t1", "goalie", "ca", "cap", NOW);
+      saveTeamKind(sql, "s2", "", "goalie", "self", "s2", NOW);
+      saveTeamKind(sql, "s2", "t1", "skater", "ca", "cap", NOW);
+      sql.exec(
+        "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES ('s2', 'D', 1, 'self', 's2', 0)",
+      );
+    });
+    const { addable } = await read();
+    expect(addable.find((p) => p.personId === "s1")?.positions).toEqual(["G"]);
+    expect(addable.find((p) => p.personId === "s2")?.positions).toEqual(["D"]);
   });
 
   it("shows an ask in order: who is up, who passed, who is next, then who accepted", async () => {

@@ -24,7 +24,8 @@ import {
   type PlayerKind,
   type Position,
   rankedPositions,
-  type SkaterPosition,
+  skaterRanksByPerson,
+  teamPlayerKinds,
 } from "./positions";
 import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
@@ -193,45 +194,18 @@ function standing(
   };
 }
 
-/** Skater or Goalie for each person on this team: the team's own answer, else the person's. */
-function kindsOf(sql: Sql, teamId: string): Map<string, PlayerKind> {
-  const kinds = new Map<string, PlayerKind>();
-  for (const row of sql
-    .exec<{ person_id: string; kind: PlayerKind }>(
-      "SELECT person_id, kind FROM player_kinds WHERE team_id IN (?, '') ORDER BY team_id <> ''",
-      teamId,
-    )
-    .toArray())
-    kinds.set(row.person_id, row.kind);
-  return kinds;
-}
-
-/** A person's ranked positions on a team, first choice first; a Goalie is G. The one reader Game Day's players and the game page share. */
+/** A person's ranked positions on a team, first choice first; a Goalie is G. */
 function rankedPositionsOf(sql: Sql, teamId: string) {
-  const kinds = kindsOf(sql, teamId);
-  const ranked = new Map<string, SkaterPosition[]>();
-  for (const row of sql
-    .exec<{ person_id: string; position: SkaterPosition }>(
-      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank",
-    )
-    .toArray())
-    ranked.set(row.person_id, [
-      ...(ranked.get(row.person_id) ?? []),
-      row.position,
-    ]);
-  return (personId: string) => {
-    const kind = kinds.get(personId) ?? null;
-    return rankedPositions(
-      kind,
-      kind === "goalie" ? [] : (ranked.get(personId) ?? []),
-    );
-  };
+  const kinds = teamPlayerKinds(sql, teamId);
+  const ranked = skaterRanksByPerson(sql);
+  return (personId: string) =>
+    rankedPositions(kinds.get(personId) ?? null, ranked.get(personId) ?? []);
 }
 
 /** The headcount of one game as Home's rows show it, with the seat counts and limits the card shows. */
 export function gameCounts(sql: Sql, gameId: string, teamId: string) {
   const members = teamMemberIds(sql, teamId);
-  const kinds = kindsOf(sql, teamId);
+  const kinds = teamPlayerKinds(sql, teamId);
   const {
     in: playing,
     noReply,
@@ -440,7 +414,7 @@ export function gamedayHome(
   const reach = new Map(
     standingIds.map((gameId) => [gameId, nudgeReach(sql, gameId, now)]),
   );
-  const kinds = kindsOf(sql, id);
+  const kinds = teamPlayerKinds(sql, id);
   const context: StandingContext = {
     members,
     goalies: new Set(

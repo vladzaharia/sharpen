@@ -356,6 +356,7 @@ describe("who is in", () => {
     await seed();
     await inServer((sql) => saveGameSettings(sql, "t1", { max_skaters: 1 }));
     const g = await game();
+    expect(await card(g)).toContain("No answers yet");
     const ids = [await person(), await person(), await person()];
     for (const id of ids) await reply(g, id, "in");
     await inServer((sql) => requestReconfirm(sql, g));
@@ -375,6 +376,10 @@ describe("who is in", () => {
     expect(listed).toBe(
       bench.skaters.in + bench.waitlist.skaters + bench.goalies.in,
     );
+    const shown = await card(g);
+    expect(shown).not.toContain("No answers yet");
+    expect(shown).toContain("Skaters 1 of 1");
+    expect(shown).toContain("Waitlist 2");
   });
 
   it("a sub who accepted a goalie ask is listed with the goalies", async () => {
