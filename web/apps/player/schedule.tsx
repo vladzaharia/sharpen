@@ -26,6 +26,8 @@ import { PlayerApp } from "./app";
 import {
   AnswerChip,
   clock,
+  EventAnswerBlock,
+  eventCountsWords,
   GameStatusBadge,
   gameStatus,
   IceGoing,
@@ -251,11 +253,15 @@ function EventBody({ event, zone }: { event: TeamEvent; zone: string }) {
         {event.place ? <span> · {event.place}</span> : null}
       </p>
       {event.note ? <p className="sched-meta">{event.note}</p> : null}
+      {eventCountsWords(event.counts) ? (
+        <p className="sched-meta">{eventCountsWords(event.counts)}</p>
+      ) : null}
       {event.cancelled ? (
         <p className="sched-flags">
           <Badge>Cancelled</Badge>
         </p>
       ) : null}
+      <EventAnswerBlock event={event} />
     </>
   );
 }
@@ -278,7 +284,7 @@ function ItemRow({
     (item.type === "event" && item.event.cancelled);
   return (
     <li
-      className={`sched-row${day === false ? " sched-row--bare" : ""}${item.type === "game" && needsAnswer(item.game) ? " sched-row--rail" : ""}${muted ? " sched-row--muted" : ""}`}
+      className={`sched-row${day === false ? " sched-row--bare" : ""}${(item.type === "game" && needsAnswer(item.game)) || (item.type === "event" && needsAnswer(item.event)) ? " sched-row--rail" : ""}${muted ? " sched-row--muted" : ""}`}
       style={{ "--i": Math.min(index, 8) } as React.CSSProperties}
     >
       {day === false ? null : <span className="sched-day">{day}</span>}

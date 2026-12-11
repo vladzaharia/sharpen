@@ -1,5 +1,6 @@
 import { appealOf, type SuspensionRow, standing, todayIn } from "./discipline";
 import { personCounts } from "./discipline-record";
+import { servedCount } from "./standing";
 
 /**
  * What a person sees about their own discipline (design 18.12, 12): the profile on the web and the line on the Discord
@@ -49,12 +50,7 @@ export function ownDiscipline(
   const counts = personCounts(sql, personId, todayIn(now, zone).toString());
   if (!rows.length && !counts.threePenalty && !counts.majors) return null;
   const suspensions = rows.map((row) => {
-    const served = sql
-      .exec<{ n: number }>(
-        "SELECT COUNT(*) n FROM suspension_games WHERE suspension_id = ? AND state = 'served'",
-        row.id,
-      )
-      .one().n;
+    const served = servedCount(sql, row.id);
     const appeal = appealOf(sql, row);
     return {
       id: row.id,

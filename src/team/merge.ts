@@ -50,6 +50,8 @@ type Spec = {
   remap?: boolean;
   /** Moved by its own module's function (`moveGamedayPerson`), not by `moveRows`; listed for Unlink and the guard. */
   external?: boolean;
+  /** On a collision the row with the later value of this column stays; `to`'s is dropped when `from`'s is newer. */
+  newest?: string;
 };
 const ROWS: Spec[] = [
   { table: "team_players", column: "person_id", key: ["team_id"] },
@@ -109,6 +111,12 @@ const ROWS: Spec[] = [
   { table: "ca_alerts", column: "claimed_by", key: ["id"] },
   { table: "team_events", column: "created_by", key: ["id"], remap: true },
   { table: "team_events", column: "updated_by", key: ["id"], remap: true },
+  {
+    table: "event_answers",
+    column: "person_id",
+    key: ["event_id"],
+    newest: "set_at",
+  },
   // Player app. A remap sits after the column that moves with it: an Unlink undoes the moves last to first.
   { table: "duty_optins", column: "person_id", key: ["team_id", "duty"] },
   { table: "game_duties", column: "person_id", key: ["game_id", "duty"] },
@@ -186,6 +194,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   player_kinds: "positions",
   availability: "answers",
   availability_log: "answers",
+  event_answers: "answers",
   nudges: "nudges",
   roster_slots: "lineups",
   rosters: "lineups",
@@ -453,7 +462,27 @@ function moveRows(
             ...unique.values,
           )
           .toArray().length > 0;
-    if (!collides) {
+    // Where `to` holds a row too and `from`'s is newer, `to`'s goes (kept in `dropped` for Unlink) and `from`'s moves.
+    let fromNewer = false;
+    if (collides && s.newest) {
+      const theirs = sql
+        .exec<Row>(
+          `SELECT * FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,
+          personValue(s, to),
+          ...unique.values,
+        )
+        .toArray()[0];
+      fromNewer = !!theirs && Number(row[s.newest]) > Number(theirs[s.newest]);
+      if (theirs && fromNewer) {
+        sql.exec(
+          `DELETE FROM ${s.table} WHERE ${s.column} = ?${where}${unique.sql}`,
+          personValue(s, to),
+          ...unique.values,
+        );
+        dropped.push({ table: s.table, row: theirs });
+      }
+    }
+    if (!collides || fromNewer) {
       sql.exec(
         `UPDATE ${s.table} SET ${s.column} = ? WHERE ${s.column} = ?${where}${key.sql}`,
         personValue(s, to),
@@ -496,6 +525,7 @@ function moveGameday(
     .toArray();
   const result = moveGamedayPerson(sql, from, to);
   const lost = new Set(result.attendance.map((row) => row.game_id));
+  rekeySheetAlerts(sql, from, to, lost);
   for (const row of result.attendance)
     dropped.push({ table: "attendance", row: row as unknown as Row });
   for (const row of attendance)
@@ -503,6 +533,39 @@ function moveGameday(
       moved.push({ table: "attendance", key: pick(row, ["game_id"]) });
   for (const row of awards)
     moved.push({ table: "game_awards", key: pick(row, ["game_id", "award"]) });
+}
+
+/** An open "sheet differs" alert is keyed by person and disagreement: it follows the moved attendance row so Use Sheet and Keep Mine still find it; where the survivor had a row too, the old alert is resolved. */
+function rekeySheetAlerts(
+  sql: Sql,
+  from: string,
+  to: string,
+  lost: Set<unknown>,
+) {
+  for (const row of sql
+    .exec<{ id: string; game_id: string | null; detail: string }>(
+      "SELECT id, game_id, detail FROM ca_alerts WHERE kind = 'sheet-differs' AND resolved_at IS NULL AND instr(detail, ?) > 0",
+      from,
+    )
+    .toArray()) {
+    // Both people had a row for the game: the survivor's stays and the old person's alert ends with it.
+    if (lost.has(row.game_id)) {
+      sql.exec(
+        "UPDATE ca_alerts SET resolved_at = ? WHERE id = ? AND resolved_at IS NULL",
+        Math.floor(Date.now() / 1000),
+        row.id,
+      );
+      continue;
+    }
+    const detail = JSON.parse(row.detail) as { key?: string };
+    if (!detail.key?.startsWith(`${from}:`)) continue;
+    detail.key = `${to}${detail.key.slice(from.length)}`;
+    sql.exec(
+      "UPDATE ca_alerts SET detail = ? WHERE id = ?",
+      JSON.stringify(detail),
+      row.id,
+    );
+  }
 }
 
 /**
