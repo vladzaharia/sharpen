@@ -1,12 +1,39 @@
 import type { ReactNode } from "react";
-import { ruleTopicName } from "../../src/copy";
+import { RULES_ALL_TOPICS, RULES_TOPIC, ruleTopicName } from "../../src/copy";
 import {
   groupRules,
   type RuleGroup,
   type RuleLink,
 } from "../../src/team/rules/catalogue";
 import type { RuleTopic } from "../../src/team/rules/seed/types";
+import { SelectField } from "../ui";
 import "./rule-library.css";
+
+export function RuleTopicFilter({
+  topics,
+  value,
+  onChange,
+}: {
+  topics: readonly RuleTopic[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <SelectField
+      label={RULES_TOPIC}
+      empty={RULES_ALL_TOPICS}
+      value={value}
+      options={[
+        { value: "", label: RULES_ALL_TOPICS },
+        ...topics.map((topic) => ({
+          value: topic,
+          label: ruleTopicName(topic),
+        })),
+      ]}
+      onValueChange={onChange}
+    />
+  );
+}
 
 /** Books share a federation heading. A player can open one topic or see every search result. */
 export function RuleLibrary<

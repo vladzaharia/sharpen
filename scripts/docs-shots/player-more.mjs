@@ -78,7 +78,7 @@ export async function run(browser, kinds) {
             page,
             decides,
             overrides,
-            doc,
+            source,
           ]) => ({
             key,
             rule_set_id: rulebooks[group].id,
@@ -89,7 +89,7 @@ export async function run(browser, kinds) {
               group === "usah"
                 ? `USAH ${citation.split(", p.")[0]}`
                 : `KHL rules p.${page}`,
-            url: pageLink(group, page, doc),
+            url: pageLink(group, page, source),
             leagueDecides: decides,
             replaces: overrides ? `USAH ${overrides}` : null,
           }),

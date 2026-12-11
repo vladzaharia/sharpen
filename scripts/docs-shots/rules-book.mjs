@@ -5,59 +5,58 @@ import usah from "../../src/team/rules/books/usah/2025-29-r2.json" with {
   type: "json",
 };
 
+import { seedRevision } from "../../src/team/rules/seed/revision.ts";
+
+const books = {
+  league: seedRevision(khl, "league"),
+  usah: seedRevision(usah, "usah"),
+};
+
 export const rulebooks = {
   league: {
     id: "set1",
     title: "Kraken Hockey League guidelines",
     federation: "USA Hockey",
-    url: khl.documents[0].url,
+    url: books.league.sourceUrl,
   },
   usah: {
     id: "set2",
     title: "USA Hockey rules",
     federation: "USA Hockey",
-    url: usah.documents[0].url,
+    url: books.usah.sourceUrl,
   },
 };
 
-export const entries = [
-  ["league", khl],
-  ["usah", usah],
-].flatMap(([group, revision]) =>
-  revision.entries.map(
+export const entries = Object.entries(books).flatMap(([group, book]) =>
+  book.entries.map(
     ({
       key,
       topic,
       title,
-      summary,
-      rule,
+      body,
+      citation,
       page,
-      doc,
       leagueDecides,
       overrides,
+      source,
     }) => [
       group,
       key,
       topic,
       title,
-      summary,
-      group === "usah" ? `${rule}, p.${page}` : rule,
+      body,
+      citation,
       page,
       !!leagueDecides,
       overrides ?? null,
-      doc,
+      source,
     ],
   ),
 );
 export const topics = [...new Set(entries.map((entry) => entry[2]))];
 
-export const pageLink = (group, page, doc) => {
-  const documents = (group === "usah" ? usah : khl).documents;
-  const source = doc
-    ? documents.find((entry) => entry.id === doc)
-    : documents[0];
-  return `${source.url}#page=${page + source.pageOffset}`;
-};
+export const pageLink = (group, page, source) =>
+  `${source?.url ?? books[group].sourceUrl}#page=${page + (source?.pageOffset ?? books[group].pageOffset)}`;
 
 /** The entry in the shape of the rules view, from a helper that builds one. */
 export const viewEntries = (build) =>
@@ -72,14 +71,14 @@ export const viewEntries = (build) =>
       page,
       decides,
       overrides,
-      doc,
+      source,
     ]) =>
       build(group, key, topic, title, body, {
         citation,
         page,
         league_decides: decides ? 1 : 0,
         overrides,
-        url: pageLink(group, page, doc),
+        url: pageLink(group, page, source),
         replaces: overrides ? `USAH ${overrides}` : null,
       }),
   );

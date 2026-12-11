@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
   GAME_LEAGUE_DECIDES,
-  RULES_ALL_TOPICS,
   RULES_CLEAR,
   RULES_EDIT,
   RULES_EDITED,
@@ -24,13 +23,11 @@ import {
   RULES_SAVED,
   RULES_SEARCH,
   RULES_TITLE,
-  RULES_TOPIC,
   RULES_VERSION,
   RULES_VERSION_ADDED,
   rulesCopyLabel,
   rulesPublishTitle,
   rulesVersionLabel,
-  ruleTopicName,
 } from "../../src/copy";
 import type { rulesView } from "../../src/team/rules/api";
 import { searchRules } from "../../src/team/rules/search";
@@ -53,7 +50,7 @@ import {
 } from "../ui";
 import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
-import { RuleLibrary } from "./rule-library";
+import { RuleLibrary, RuleTopicFilter } from "./rule-library";
 
 type View = ReturnType<typeof rulesView> & { csrf: string };
 
@@ -195,18 +192,10 @@ function Rules({
               onValueChange={setSet}
             />
           )}
-          <SelectField
-            label={RULES_TOPIC}
-            empty={RULES_ALL_TOPICS}
+          <RuleTopicFilter
+            topics={data.topics}
             value={topic}
-            options={[
-              { value: "", label: RULES_ALL_TOPICS },
-              ...data.topics.map((one) => ({
-                value: one,
-                label: ruleTopicName(one),
-              })),
-            ]}
-            onValueChange={setTopic}
+            onChange={setTopic}
           />
           <Field label={RULES_SEARCH}>
             <input

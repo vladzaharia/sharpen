@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   GAME_LEAGUE_DECIDES,
-  RULES_ALL_TOPICS,
   RULES_CLEAR,
   RULES_EDITED,
   RULES_NONE,
@@ -10,15 +9,12 @@ import {
   RULES_OFFLINE,
   RULES_SEARCH,
   RULES_TITLE,
-  RULES_TOPIC,
-  ruleTopicName,
 } from "../../../../src/copy";
 import type { rulesView } from "../../../../src/team/rules/api";
 import { searchRules } from "../../../../src/team/rules/search";
 import { ApiError, get } from "../../../client";
-import { RuleLibrary } from "../../../team/rule-library";
-import { Segmented } from "../../../team/segmented";
-import { Badge, Button, Empty, Pending } from "../../../ui";
+import { RuleLibrary, RuleTopicFilter } from "../../../team/rule-library";
+import { Badge, Button, Empty, Field, Pending } from "../../../ui";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure } from "../home";
@@ -92,28 +88,17 @@ export default function Rules({ team, guild }: ViewProps) {
   if (read.data.groups.length === 0) return <Empty>{RULES_NONE}</Empty>;
   return (
     <div className="gd-rules">
-      <input
-        ref={search}
-        type="search"
-        aria-label={RULES_SEARCH}
-        placeholder={RULES_SEARCH}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <Segmented label={RULES_TOPIC} hideLabel>
-        {[
-          ["", RULES_ALL_TOPICS] as const,
-          ...topics.map((one) => [one, ruleTopicName(one)] as const),
-        ].map(([value, label]) => (
-          <Button
-            key={value}
-            aria-pressed={topic === value}
-            onClick={() => setTopic(value)}
-          >
-            {label}
-          </Button>
-        ))}
-      </Segmented>
+      <div className="gd-rule-filters">
+        <Field label={RULES_SEARCH}>
+          <input
+            ref={search}
+            type="search"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </Field>
+        <RuleTopicFilter topics={topics} value={topic} onChange={setTopic} />
+      </div>
       {found.length === 0 ? (
         <Empty
           action={

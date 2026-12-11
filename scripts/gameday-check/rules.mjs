@@ -73,7 +73,7 @@ const view = {
   guildId: "g1",
 };
 
-/** Rules: the league's rules first, search and topic toggles, "/" for search, and the empty answer. */
+/** Rules: the league's rules first, search and topic filtering, "/" for search, and the empty answer. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin } = h;
   const t = await open(size);
@@ -120,13 +120,11 @@ export async function run(h, size) {
   assert.equal(await rows.count(), 1);
   await search.fill("");
 
-  // A topic toggle shows that topic only.
-  await t.page.getByRole("button", { name: "Penalties", exact: true }).click();
+  const topic = t.page.getByRole("combobox", { name: "Topic" });
+  await topic.click();
+  await t.page.getByRole("option", { name: "Penalties", exact: true }).click();
   assert.equal(await rows.count(), 2);
-  await t.page
-    .getByRole("button", { name: "Penalties", exact: true })
-    .and(t.page.locator('[aria-pressed="true"]'))
-    .waitFor();
+  assert.equal(await topic.textContent(), "Penalties");
   await shot(t, "rules-topic");
 
   // Nothing found: the answer and Clear.
