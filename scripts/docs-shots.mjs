@@ -7,6 +7,7 @@ import { run as adminMore } from "./docs-shots/admin-more.mjs";
 import { written } from "./docs-shots/common.mjs";
 import { run as gameday } from "./docs-shots/gameday.mjs";
 import { run as gamedayMore } from "./docs-shots/gameday-more.mjs";
+import { run as gamedayNew } from "./docs-shots/gameday-new.mjs";
 import { run as player } from "./docs-shots/player.mjs";
 import { run as playerMore } from "./docs-shots/player-more.mjs";
 import { run as start } from "./docs-shots/start.mjs";
@@ -27,6 +28,7 @@ if (use("admin")) {
 if (use("captain")) {
   await gameday(kinds);
   await gamedayMore(kinds);
+  await gamedayNew(kinds);
 }
 if (use("player")) {
   const browser = await chromium.launch({ headless: true });

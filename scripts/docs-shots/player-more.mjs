@@ -1,7 +1,13 @@
 import { fixtureMedia } from "../browser-media.mjs";
-import { mePayload, mockPlayer, playerUrl } from "../player-checks/fixture.mjs";
+import {
+  mePayload,
+  mockPlayer,
+  playerUrl,
+  RULES,
+} from "../player-checks/fixture.mjs";
 import { capture, contextOptions, origin } from "./common.mjs";
 import { renamed } from "./player.mjs";
+import { entries } from "./rules-book.mjs";
 
 /** Thursday, December 17, 2026, 8:48 PM in Los Angeles: the pinned clock of every shot. */
 const week = Date.UTC(2026, 11, 18, 4, 48, 0) / 1000;
@@ -57,8 +63,37 @@ export async function run(browser, kinds) {
     };
     // Rules
     {
+      // The rulebook the server ships, in the order the player lists it.
+      RULES.splice(
+        0,
+        RULES.length,
+        ...entries.map(
+          ([
+            group,
+            key,
+            ,
+            title,
+            body,
+            citation,
+            page,
+            decides,
+            overrides,
+          ]) => ({
+            key,
+            title,
+            body,
+            source:
+              group === "usah"
+                ? `USAH ${citation.split(", p.")[0]}`
+                : `KHL rules p.${page}`,
+            url: "https://krakenhockeyleague.com/",
+            leagueDecides: decides,
+            replaces: overrides ? `USAH ${overrides}` : null,
+          }),
+        ),
+      );
       const t = await open();
-      await go(t, "/rules", "text=Equipment check");
+      await go(t, "/rules", "text=Captains and Alternates");
       await capture(t.page, `player-rules-${kind}`, {});
       await t.context.close();
     }
@@ -73,14 +108,14 @@ export async function run(browser, kinds) {
               "Kim",
               "19",
               "Ice Owls",
-              "Eastside Hockey League",
+              "Kraken Hockey League",
             ),
             suggestion(
               "league:1:900002",
               "Kim",
               "91",
               "Barn Owls",
-              "Eastside Hockey League",
+              "Kraken Hockey League",
             ),
           ],
           accessAsks: [],

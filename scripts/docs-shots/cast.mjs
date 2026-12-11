@@ -8,15 +8,15 @@ export const teams = {
 export const roster = [
   ["p1", "Kim", "19", ["C", "W"], "captain"],
   ["p2", "Sam", "7", ["W"], "alternate"],
-  ["p3", "Moe", "88", ["W", "C"], "player"],
-  ["p4", "Bo", "12", ["W"], "player"],
+  ["p3", "Moe", "12", ["W", "C"], "player"],
+  ["p4", "Bo", "8", ["W"], "player"],
   ["p5", "Rae", "9", ["C"], "player"],
-  ["p6", "Tay", "44", ["W", "D"], "player"],
+  ["p6", "Tay", "17", ["W", "D"], "player"],
   ["p7", "Nik", "4", ["D"], "player"],
   ["p8", "Ola", "2", ["D"], "player"],
   ["p9", "Gus", "55", ["D"], "player"],
   ["p10", "Lu", "27", ["D", "W"], "player"],
-  ["p11", "Jo", "14", ["W", "C"], "player"],
+  ["p11", "Jo", "22", ["W", "C"], "player"],
   ["p12", "Dee", "31", ["G"], "player"],
 ];
 export const people = roster.map(([id, name, number]) => ({

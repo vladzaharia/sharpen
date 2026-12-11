@@ -318,12 +318,6 @@ export async function run(browser, kinds) {
         timeout: 15000,
       });
       await t.page.waitForTimeout(1500);
-      // The Sharpening rows put plain text in the facts line, whose first fact would sit in the clipped gutter.
-      if (path === "/sharpening")
-        await t.page.addStyleTag({
-          content:
-            ".player-facts{clip-path:none!important;margin-inline-start:0!important}",
-        });
     };
 
     const stats = [
@@ -383,7 +377,7 @@ export async function run(browser, kinds) {
         ...o,
       });
       const rows = (key, list) => ({ key, rows: list });
-      await t.page.route(`${origin}/api/player/games/*`, (route) =>
+      const gamePage = (opponent) => (route) =>
         route.fulfill({
           json: {
             csrf: "csrf",
@@ -413,17 +407,17 @@ export async function run(browser, kinds) {
                 ]),
                 rows("W", [
                   seat("p3", "Nik", "4", "W"),
-                  seat("p4", "Moe", "88", "W"),
-                  seat("p5", "Bo", "12", "W"),
+                  seat("p4", "Moe", "12", "W"),
+                  seat("p5", "Bo", "8", "W"),
                   seat("p6", "Rae", "9", "W"),
                 ]),
                 rows("D", [
                   seat("p7", "Ola", "2", "D"),
-                  seat("p8", "Tay", "44", "D"),
+                  seat("p8", "Tay", "17", "D"),
                   seat("p9", "Gus", "55", "D", { sub: true }),
                   seat("p10", "Lu", "27", "D"),
                 ]),
-                rows("waitlist", [seat("p11", "Jo", "14", "W", { place: 1 })]),
+                rows("waitlist", [seat("p11", "Jo", "22", "W", { place: 1 })]),
                 rows("maybe", []),
                 rows("none", []),
                 rows("out", []),
@@ -451,13 +445,44 @@ export async function run(browser, kinds) {
             lineup: null,
             rink: "Kirkland, Rink 2",
             gameDay: true,
+            opponent,
           },
-        }),
-      );
+        });
+      await t.page.route(`${origin}/api/player/games/*`, gamePage(null));
       await go(t, "/games");
       await t.page.getByText("Northshore").first().click();
       await t.page.waitForTimeout(2000);
       await shot(t, "game", { fit: true });
+      // The opponent's published lines, from the league: at least 3 games each, best first.
+      const line = (name, games, goals, assists) => ({
+        name,
+        games,
+        goals,
+        assists,
+        points: goals + assists,
+      });
+      await t.page.route(
+        `${origin}/api/player/games/*`,
+        gamePage({
+          name: "Northshore",
+          skaters: [
+            line("Dane", 9, 8, 5),
+            line("Mo", 7, 3, 6),
+            line("Lee", 8, 0, 7),
+            line("Fitz", 9, 4, 2),
+            line("Roy", 6, 2, 3),
+          ],
+        }),
+      );
+      await t.page.reload({ waitUntil: "domcontentloaded" });
+      await t.page
+        .locator(".pgame-opponent")
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await t.page.waitForTimeout(1500);
+      await shot(t, "game-opponent", {
+        selector: ".pgame-opponent",
+        pad: 16,
+      });
       await t.context.close();
     }
     // Registration

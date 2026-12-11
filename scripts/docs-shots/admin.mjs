@@ -5,6 +5,7 @@ import {
   guildId,
   origin,
   pinnedMs,
+  wanted,
 } from "./common.mjs";
 
 /** The mock's own names, swapped for the cast on the way out. */
@@ -46,12 +47,12 @@ const words = [
   ["Sid Park", "Gus"],
   ["Yuki", "Moe"],
   ["Alex", "Tay"],
-  ["Kraken Hockey League", "Eastside Hockey League"],
   ["Kraken Blue", "Ice Owls"],
   ["Kraken Red", "Barn Owls"],
   ["Kraken Iceplex", "Kirkland"],
   ["Orcas", "Lakers"],
   ["Sharks", "Renton"],
+  ["Wolves", "Northshore"],
   ["Blue Team", "Barn Owls"],
   ["Purple Team", "Snowy Owls"],
   ["Red Team", "Snowy Owls"],
@@ -99,6 +100,16 @@ export const renamed = (page) => ({
     ),
 });
 
+/** The setup with the Event choice made, so the sheet shows the event select. */
+async function scanSetup(page) {
+  const setup = page.getByRole("dialog", { name: "Scan setup", exact: true });
+  await setup.getByRole("radio", { name: "Event", exact: true }).check();
+  await setup
+    .getByRole("combobox", { name: "Event", exact: true })
+    .selectOption("100000000000000050");
+  await page.waitForTimeout(500);
+}
+
 /** Opens the label for a booked player: the Friday event, then the review. */
 async function scanFriday(page) {
   const setup = page.getByRole("dialog", { name: "Scan setup", exact: true });
@@ -128,7 +139,11 @@ const screens = [
   ["requests", "/requests", {}],
   ["hollows", "/hollows", {}],
   ["labels", "/labels", {}],
-  ["scan", "/apps/sharpening", { selector: "[role=dialog]" }],
+  [
+    "scan",
+    "/apps/sharpening",
+    { selector: "[role=dialog]", fit: true, act: scanSetup },
+  ],
   ["scan-result", "/s/0123456789AB", { act: scanFriday }],
 ];
 
@@ -144,6 +159,7 @@ export async function run(kinds) {
   for (const kind of kinds) {
     for (const [name, path, options] of screens) {
       if (only && name !== only) continue;
+      if (!wanted(`admin-${name}-${kind}`)) continue;
       const context = await browser.newContext(contextOptions(kind));
       await context.clock.install({ time: pinnedMs });
       const page = await context.newPage();

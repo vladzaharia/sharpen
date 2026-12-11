@@ -133,7 +133,11 @@ export async function run(kinds) {
       const { context, page } = await fresh();
       await page.goto(`${origin}/signin`, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(2000);
-      await capture(page, `start-sign-in-${kind}`, {});
+      await capture(
+        page,
+        `start-sign-in-${kind}`,
+        kind === "desktop" ? { selector: ".entry-card", pad: 48 } : {},
+      );
       await context.close();
     }
     // Launcher

@@ -128,6 +128,8 @@ export async function run(kinds) {
     };
     const shot = (t, name, options) =>
       capture(t.page, `captain-${name}-${kind}`, options);
+    const game = kind === "desktop" ? { column: 1040 } : {};
+    const list = kind === "desktop" ? { column: 680 } : {};
 
     const viewer = { discordId: "d1", personId: "p1" };
     const seat = (id) => {
@@ -179,7 +181,7 @@ export async function run(kinds) {
       await t.page.goto(`${h.url("/g1")}&tab=lineup`);
       await t.page.getByText("Lineup").first().waitFor();
       await wait(t);
-      await shot(t, "lineup");
+      await shot(t, "lineup", game);
       await t.context.close();
     }
     // Roll call
@@ -208,7 +210,7 @@ export async function run(kinds) {
       });
       await t.page.goto(`${h.url("/g1")}&tab=roll`);
       await wait(t);
-      await shot(t, "roll-call");
+      await shot(t, "roll-call", game);
       await t.context.close();
     }
     // Wrap-up
@@ -238,7 +240,7 @@ export async function run(kinds) {
       await t.context.clock.setFixedTime(pinnedMs + 3 * 3600_000);
       await t.page.goto(`${h.url("/g1")}&tab=after`);
       await wait(t);
-      await shot(t, "wrap-up");
+      await shot(t, "wrap-up", game);
       await t.context.close();
     }
     // Players
@@ -284,7 +286,7 @@ export async function run(kinds) {
         .getByRole("heading", { name: /Ice Owls/, level: 2 })
         .waitFor();
       await wait(t);
-      await shot(t, "players", { fit: true });
+      await shot(t, "players", { fit: true, ...list });
       await t.context.close();
     }
     // Suspensions
@@ -347,7 +349,7 @@ export async function run(kinds) {
       );
       await t.page.goto(h.url("/team/discipline"));
       await wait(t);
-      await shot(t, "suspensions", { fit: true });
+      await shot(t, "suspensions", { fit: true, ...list });
       await t.context.close();
     }
   }

@@ -19,11 +19,11 @@ const sub = (personId, position, name, numeral) => ({
 });
 const subList = [
   sub("s1", "G", "Remy", "30"),
-  sub("s2", "G", "Cole", "31"),
-  sub("s3", "C", "Dana", "9"),
-  sub("s4", "C", "Ravi", "14"),
-  sub("s5", "W", "Mika", "17"),
-  sub("s6", "W", "Pia", "8"),
+  sub("s2", "G", "Cole", "35"),
+  sub("s3", "C", "Dana", "10"),
+  sub("s4", "C", "Ravi", "15"),
+  sub("s5", "W", "Mika", "18"),
+  sub("s6", "W", "Pia", "11"),
   sub("s7", "D", "Otto", "6"),
 ].map((x, at, all) => ({
   ...x,
@@ -57,7 +57,6 @@ export async function run(kinds) {
           ? g
           : { ...g, startsAt: pinned + 42 * 60 + (at === 1 ? 6 : 21) * 86400 },
       );
-  const { browser } = h;
   for (const kind of kinds) {
     setKind(kind);
     const size = [kind, sizes[kind].width, sizes[kind].height];
@@ -91,6 +90,9 @@ export async function run(kinds) {
     const shot = (t, name, options) =>
       capture(t.page, `captain-${name}-${kind}`, options);
     const wait = (t) => t.page.waitForTimeout(1200);
+    const list = kind === "desktop" ? { column: 680 } : {};
+    const sheet =
+      kind === "desktop" ? { selector: "[role=dialog]", fit: true } : {};
     const subsRead = (extra = {}) => ({
       list: subList,
       version: 4,
@@ -114,21 +116,25 @@ export async function run(kinds) {
       await t.page.goto(h.url("/team/subs"));
       await t.page.getByRole("button", { name: "Add sub" }).waitFor();
       await wait(t);
-      await shot(t, "subs", { fit: true });
+      await shot(t, "subs", { fit: true, ...list });
       await t.context.close();
     }
     // Find sub, with an ask under way
     {
       const t = await open();
       const asked = [
-        { ...mate("s5", "Mika", "17", ["W"]), state: "no", at: pinned - 600 },
-        { ...mate("s6", "Pia", "8", ["W"]), state: "asked", at: pinned - 300 },
+        { ...mate("s5", "Mika", "18", ["W"]), state: "no", at: pinned - 600 },
+        { ...mate("s6", "Pia", "11", ["W"]), state: "asked", at: pinned - 300 },
         {
-          ...mate("s4", "Ravi", "14", ["C"]),
+          ...mate("s4", "Ravi", "15", ["C"]),
           state: "no-reply",
           at: pinned - 900,
         },
-        { ...mate("s3", "Dana", "9", ["C"]), state: "asked", at: pinned - 300 },
+        {
+          ...mate("s3", "Dana", "10", ["C"]),
+          state: "asked",
+          at: pinned - 300,
+        },
       ];
       await serveSubs(t, {
         candidates: {
@@ -163,7 +169,7 @@ export async function run(kinds) {
       );
       await t.page.getByText(/Asked 4 of 4/).waitFor();
       await wait(t);
-      await shot(t, "find-sub", { fit: true });
+      await shot(t, "find-sub", { fit: true, ...list });
       await t.context.close();
     }
     // Late out, in its lineup group
@@ -205,7 +211,7 @@ export async function run(kinds) {
       await dialog.getByLabel("Time").fill("21:30");
       await dialog.getByLabel("Rink").fill("Kirkland, Rink 2");
       await wait(t);
-      await shot(t, "add-game");
+      await shot(t, "add-game", sheet);
       await t.context.close();
     }
     // Add event
@@ -252,7 +258,7 @@ export async function run(kinds) {
       await dialog.getByLabel("End").fill("20:00");
       await dialog.getByLabel("Place").fill("Kirkland, Rink 2");
       await wait(t);
-      await shot(t, "add-event");
+      await shot(t, "add-event", sheet);
       await t.context.close();
     }
     // Changed by others: Sam answered for Nik first
@@ -282,7 +288,7 @@ export async function run(kinds) {
       await t.page.getByRole("button", { name: "Review" }).click();
       await t.page.getByText("Changed by others").waitFor();
       await wait(t);
-      await shot(t, "changed-by-others");
+      await shot(t, "changed-by-others", sheet);
       await t.context.close();
     }
     // Players to look out for
@@ -330,13 +336,13 @@ export async function run(kinds) {
       await t.page.locator(".gd-watch").waitFor();
       await wait(t);
       if (kind === "phone") {
-        await t.page
-          .locator(".gd-watch")
-          .evaluate((el) => el.scrollIntoView({ block: "center" }));
+        // The bottom of Home: the watch panel and the Players, Subs and Rules rows.
+        await t.page.evaluate(() =>
+          window.scrollTo(0, document.body.scrollHeight),
+        );
         await shot(t, "watch");
       } else await shot(t, "watch", { fit: true });
       await t.context.close();
     }
   }
-  await browser.close();
 }

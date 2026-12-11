@@ -7,9 +7,6 @@ import {
   teamImage,
 } from "../browser-media.mjs";
 
-const output =
-  process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-profile-review";
-await fs.mkdir(output, { recursive: true });
 const fixture = JSON.parse(
   await fs.readFile(
     new URL("../../test/fixtures/dashboard.json", import.meta.url),
@@ -17,11 +14,16 @@ const fixture = JSON.parse(
   ),
 );
 const guildId = "100000000000000002";
+// The fixture's jersey numbers follow the docs cast: Gus 55 and Lu 27.
 const playersFixture = JSON.parse(
-  await fs.readFile(
-    new URL("../../test/fixtures/players.json", import.meta.url),
-    "utf8",
-  ),
+  (
+    await fs.readFile(
+      new URL("../../test/fixtures/players.json", import.meta.url),
+      "utf8",
+    )
+  )
+    .replace(/("name": "Jane Doe",\s*"number": ")17"/g, '$155"')
+    .replace(/("name": "Jamie Holt",\s*"number": ")8"/g, '$127"'),
 );
 const labelIcon = JSON.parse(
   await fs.readFile(
@@ -246,6 +248,9 @@ const leagueStates = {
     ],
   },
 };
+
+export { heldRow, leagueBase, leagueStates };
+
 const leagueState = leagueStates.healthy;
 const leagueHold = null;
 const uploadResult = {};
@@ -640,17 +645,17 @@ const people = [
   ["p1", "Rae Park", "9", "W", "in"],
   ["p2", "Kim Lee", "19", "C", "in"],
   ["p3", "Lu Chen", "27", "W", "in"],
-  ["p4", "Moe Diaz", "88", "W", "in"],
+  ["p4", "Moe Diaz", "12", "W", "in"],
   ["p5", "Sam Roe", "7", "C", "in"],
   ["p6", "Nik Voss", "4", "D", "in"],
   ["p7", "Ola Berg", "2", "D", "in"],
-  ["p8", "Vic Hart", "17", "G", "in"],
-  ["p9", "Bo Reyes", "12", "W", "maybe"],
+  ["p8", "Vic Hart", "31", "G", "in"],
+  ["p9", "Bo Reyes", "8", "W", "maybe"],
   ["p10", "Tom Fry", "23", "D", "out"],
-  ["p11", "Jo Kim", "14", "W", "waiting"],
+  ["p11", "Jo Kim", "22", "W", "waiting"],
   ["p12", "Dee Wolfe", "100", "C", "none"],
   ["p13", "Pip Moss", "6", "D", "none"],
-  ["p14", "Cal Ward", "31", "G", "waiting"],
+  ["p14", "Cal Ward", "30", "G", "waiting"],
   ["p15", "Sid Park", "55", null, "in"],
 ].map(([personId, name, number, position, answer], index) => ({
   personId,

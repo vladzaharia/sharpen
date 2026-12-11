@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
 import sharp from "sharp";
 
 export const origin =
@@ -16,9 +17,63 @@ export const sizes = {
   desktop: { width: 1440, height: 900 },
   phone: { width: 390, height: 844 },
 };
+// Every context aborts a request that leaves the preview origin; a shot's own routes answer first.
+const launch = chromium.launch.bind(chromium);
+chromium.launch = async (...args) => {
+  const browser = await launch(...args);
+  const make = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const context = await make(options);
+    await context.route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin
+        ? route.fallback()
+        : route.abort(),
+    );
+    return context;
+  };
+  return browser;
+};
 /** Only the shots whose name contains this text, for a quick rerun. */
 const only = process.env.DOCS_SHOTS_ONLY || "";
-export const wanted = (name) => !only || name.includes(only);
+export const wanted = (name) =>
+  !dropped.has(name) && (!only || name.includes(only));
+/** Variants no guide shows: a phone-only screen has no desktop shot, a desktop-first one no phone shot. */
+const dropped = new Set([
+  "admin-game-phone",
+  "admin-hollows-phone",
+  "admin-labels-phone",
+  "admin-league-phone",
+  "admin-league-rink-phone",
+  "admin-overview-phone",
+  "admin-people-phone",
+  "admin-requests-phone",
+  "admin-scan-result-desktop",
+  "admin-settings-leagues-phone",
+  "admin-settings-phone",
+  "admin-settings-sharpening-phone",
+  "admin-team-phone",
+  "admin-teams-phone",
+  "captain-eligibility-desktop",
+  "captain-eligibility-publish-desktop",
+  "captain-eligibility-roll-call-desktop",
+  "captain-late-out-desktop",
+  "captain-lineup-notes-desktop",
+  "captain-rules-desktop",
+  "captain-waitlist-desktop",
+  "captain-watch-desktop",
+  "player-claim-desktop",
+  "player-claim-no-access-desktop",
+  "player-game-desktop",
+  "player-game-opponent-desktop",
+  "player-games-desktop",
+  "player-profile-desktop",
+  "player-register-desktop",
+  "player-rules-desktop",
+  "player-schedule-desktop",
+  "player-settings-desktop",
+  "player-sharpening-desktop",
+  "player-test-dm-desktop",
+]);
 export const written = [];
 
 await fs.mkdir(outDir, { recursive: true });
@@ -30,7 +85,6 @@ export const contextOptions = (kind) => ({
   hasTouch: kind === "phone",
   timezoneId: "America/Los_Angeles",
   locale: "en-US",
-  bypassCSP: true,
 });
 
 /** Let fonts load and every animation and transition finish before a capture. */
@@ -44,9 +98,13 @@ export async function settle(page) {
     }
   });
   if (!process.env.DOCS_NO_FREEZE)
-    await page.addStyleTag({
-      content:
+    // A constructable sheet: the page's CSP refuses an inline style tag.
+    await page.evaluate(() => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(
         "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}",
+      );
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     });
   await page.mouse.move(0, 0);
   await page.waitForTimeout(250);
@@ -65,11 +123,25 @@ export async function capture(page, name, options = {}) {
     max = 2400,
     selector,
     fit = false,
+    pad = 12,
+    column,
   } = options;
   let given = options.clip;
   if (selector) {
-    const box = await page.locator(selector).first().boundingBox();
-    const pad = 12;
+    const target = page.locator(selector).first();
+    const box = await target.boundingBox();
+    // With `fit`, the picture ends at the lowest thing inside, not at the empty rest of the element.
+    if (fit)
+      box.height = await target.evaluate((root) => {
+        const top = root.getBoundingClientRect().top;
+        let low = 0;
+        for (const el of root.querySelectorAll("*")) {
+          if (el.children.length) continue;
+          const r = el.getBoundingClientRect();
+          if (r.height > 0 && r.width > 0) low = Math.max(low, r.bottom - top);
+        }
+        return Math.ceil(low) + 12;
+      });
     const view0 = page.viewportSize();
     const x = Math.max(0, box.x - pad);
     const y = Math.max(0, box.y - pad);
@@ -111,6 +183,16 @@ export async function capture(page, name, options = {}) {
     clip = { x: 0, y: 0, width: view.width, height: Math.min(height, max) };
   } else if (!clip && crop && height < view.height) {
     clip = { x: 0, y: 0, width: view.width, height };
+  }
+  // A phone app on a wide screen: only its content column, centred.
+  if (column) {
+    const base = clip ?? { x: 0, y: 0, width: view.width, height: view.height };
+    clip = {
+      ...base,
+      x: Math.max(0, (view.width - column) / 2),
+      width: Math.min(column, view.width),
+    };
+    fullPage = false;
   }
   const png = await page.screenshot({
     type: "png",
