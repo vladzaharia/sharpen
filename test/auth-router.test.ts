@@ -168,13 +168,14 @@ describe("the auth page", () => {
     );
     expect(html).toContain('action="/auth/logout"');
     expect(html).not.toContain("Continue with Discord");
-    // Only the skip link, the site lockup and the footer lead anywhere.
+    // The account leads to the app picker on its host.
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(
       (match) => match[1],
     );
     expect(links).toEqual([
       "#main",
-      "/",
+      "https://sharpen.here/",
+      "https://home.sharpen.here/?from=app",
       "https://docs.sharpen.here/",
       "https://sharpen.here/terms",
       "https://sharpen.here/privacy",
@@ -183,6 +184,21 @@ describe("the auth page", () => {
     expect(response.headers.get("Content-Security-Policy")).toContain(
       "https://cdn.discordapp.com",
     );
+  });
+
+  it("names the requested app on sign-in and returns a signed-in person there", async () => {
+    const cookie = await login("0");
+    for (const [path, name, destination] of [
+      ["/apps/player", "Player App", "https://player.sharpen.here/"],
+      ["/apps/gameday", "Game Day", "https://gameday.sharpen.here/"],
+      ["/settings", "Dashboard", "https://admin.sharpen.here/settings"],
+    ] as const) {
+      const url = at("auth.sharpen.here", `/?next=${encodeURIComponent(path)}`);
+      expect(await (await SELF.fetch(url)).text()).toContain(
+        `<h1>Sign in to ${name}</h1>`,
+      );
+      expect(await where(url, cookie)).toBe(destination);
+    }
   });
 
   it("keeps /signin on the apex working, with next kept", async () => {

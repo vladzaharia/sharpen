@@ -135,7 +135,7 @@ export async function run(kinds) {
       await page.goto(`${origin}/signin`, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(2000);
       await capture(page, `start-sign-in-${kind}`, {
-        selector: ".entry-card",
+        selector: ".access-surface",
         pad: kind === "desktop" ? 48 : 24,
       });
       await context.close();

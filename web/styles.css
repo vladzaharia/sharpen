@@ -1766,31 +1766,6 @@
     font-size: calc(var(--text-xl) * var(--display-scale));
     overflow-wrap: anywhere;
   }
-  .entry-lead {
-    color: var(--muted);
-    font-size: var(--text-md);
-    font-weight: 400;
-    margin-block-end: calc(var(--space-sm) * -1);
-  }
-  .entry-person {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .entry-person > .entry-avatar {
-    flex: none;
-    inline-size: var(--control-height);
-    block-size: var(--control-height);
-    border-radius: 50%;
-  }
-  .entry-person h1 {
-    min-inline-size: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    overflow-wrap: normal;
-  }
   .entry-server {
     display: flex;
     align-items: center;
@@ -1816,19 +1791,19 @@
     inline-size: 100%;
   }
   /* A card of only a heading and one button (Page not found, errors): no panel, the button at its own width. */
-  .entry-card:has(> h1:first-child + .access-actions:last-child) {
+  .panel.entry-card:has(> h1:first-child + .access-actions:last-child) {
     container-type: normal;
     inline-size: min(25rem, 100%);
     padding: 0;
     border: 0;
     background: none;
   }
-  .entry-card:has(> h1:first-child + .access-actions:last-child)
+  .panel.entry-card:has(> h1:first-child + .access-actions:last-child)
     .access-actions {
     grid-template-columns: auto;
     justify-content: start;
   }
-  .entry-card:has(> h1:first-child + .access-actions:last-child)
+  .panel.entry-card:has(> h1:first-child + .access-actions:last-child)
     .access-actions
     > .button {
     inline-size: auto;
@@ -4060,6 +4035,65 @@
   .entry {
     min-block-size: 0;
     padding-block-start: max(1rem, 8dvh);
+  }
+  .access-page {
+    display: grid;
+    min-block-size: 100dvh;
+    place-items: safe center;
+    padding: max(1rem, env(safe-area-inset-top))
+      max(1rem, env(safe-area-inset-right))
+      max(1rem, env(safe-area-inset-bottom))
+      max(1rem, env(safe-area-inset-left));
+  }
+  .access-surface {
+    --access-inset: clamp(1.25rem, 4vw, 2rem);
+    inline-size: min(100%, 29rem);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .access-surface :is(.site-wrap, .entry) {
+    padding-inline: var(--access-inset);
+  }
+  .access-surface .site-top {
+    border: 0;
+    background: transparent;
+  }
+  .access-surface .site-top .site-wrap {
+    padding-block: var(--access-inset) 0;
+    min-block-size: 0;
+  }
+  .access-surface .entry {
+    padding-block: 1.5rem var(--access-inset);
+    min-block-size: 0;
+  }
+  .access-surface .entry-card {
+    display: grid;
+    gap: var(--space);
+    inline-size: 100%;
+    padding: 0;
+  }
+  .access-surface .entry-person {
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+    min-inline-size: 0;
+  }
+  .entry-person > div {
+    min-inline-size: 0;
+  }
+  .entry-person > .entry-avatar {
+    flex: none;
+    inline-size: var(--control-height);
+    block-size: var(--control-height);
+    border-radius: 50%;
+  }
+  .entry-lead {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .access-surface .site-foot nav {
+    gap: 0 1rem;
   }
 }
 
