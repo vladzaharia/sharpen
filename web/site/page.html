@@ -890,6 +890,7 @@ main{overflow-x:clip}
     <nav class="nav" aria-label="Sections">
       <a class="edge-link" href="#week">Game week</a>
       <a class="edge-link" href="#lineup">Lineups</a>
+      <a class="edge-link" href="/docs">Guides</a>
     </nav>
     <a class="signin" href="/signin">Sign in</a>
     <a class="add" href="{{install}}">Add to Discord</a>
@@ -1823,6 +1824,7 @@ main{overflow-x:clip}
 <footer class="foot" data-once>
   <div class="wrap">
     <nav aria-label="Legal and support">
+      <a class="edge-link" href="/docs">Guides</a>
       <a class="edge-link" href="/terms">Terms</a>
       <a class="edge-link" href="/privacy">Privacy</a>
       <a class="edge-link" href="mailto:support@sharpen.here">support@sharpen.here</a>
@@ -1844,7 +1846,7 @@ main{overflow-x:clip}
 
   // The nav marks the section in the middle of the screen.
   if (io) {
-    const links = new Map(all(".nav a").map((a) => [a.hash.slice(1), a]));
+    const links = new Map(all('.nav a[href^="#"]').map((a) => [a.hash.slice(1), a]));
     const spy = new IntersectionObserver((entries) => {
       for (const e of entries) links.get(e.target.id)?.classList.toggle("on", e.isIntersecting);
     }, { rootMargin: "-45% 0px -50% 0px" });

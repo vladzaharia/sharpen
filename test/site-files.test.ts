@@ -46,7 +46,10 @@ describe("site files", () => {
     const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
       (match) => match[1],
     );
-    expect(urls).toEqual([
+    // The guides' entries are kept in step with the guide list by test/docs.test.ts.
+    expect(
+      urls.filter((url) => !url?.startsWith("https://sharpen.here/docs")),
+    ).toEqual([
       "https://sharpen.here/",
       "https://sharpen.here/terms",
       "https://sharpen.here/privacy",

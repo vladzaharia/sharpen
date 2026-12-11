@@ -73,7 +73,7 @@ type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
 const LOCKUP =
   '<a class="site-lockup" href="/"><img src="/brand/four-reverse.svg" alt="" width="32" height="32"><span>Sharpen</span></a>';
 const SITE_TOP = `<header class="site-top"><div class="site-wrap">${LOCKUP}</div></header>`;
-const SITE_FOOT = `<footer class="site-foot"><div class="site-wrap"><nav aria-label="Legal and support"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></div></footer>`;
+const SITE_FOOT = `<footer class="site-foot"><div class="site-wrap"><nav aria-label="Legal and support"><a href="/docs">Guides</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></div></footer>`;
 const shell = (
   title: string,
   body: string,

@@ -172,6 +172,7 @@ describe("the auth page", () => {
     expect(links).toEqual([
       "#main",
       "/",
+      "/docs",
       "/terms",
       "/privacy",
       "mailto:support@sharpen.here",

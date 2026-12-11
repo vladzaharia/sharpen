@@ -9,6 +9,7 @@
       "!**/.delta",
       "!test/fixtures",
       "!web/site/page.html",
+      "!web/docs/**/*.html",
       "!assets/activity/*.svg"
     ]
   },

@@ -59,6 +59,7 @@ import {
 import { discordRequest, verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
+import { docsHashes, docsHtml } from "./docs";
 import { emojiCatalogue, emojiFile } from "./emoji-gallery";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
@@ -123,6 +124,24 @@ function marketingPage(env: Env) {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": `default-src 'self'; script-src ${siteHashes.script} ${beaconScript}; style-src-elem ${siteHashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    },
+  });
+  ownPolicy.add(page);
+  return page;
+}
+
+/** A guide under /docs, with the marketing page's policy: its one style and one script admitted by hash, and its sign-in and app links filled for the origin that asked. */
+function docsPage(env: Env, url: URL) {
+  const html = docsHtml(
+    url.pathname,
+    url.origin,
+    installUrl(env.DISCORD_APPLICATION_ID),
+  );
+  if (html === null) return null;
+  const page = new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": `default-src 'self'; script-src ${docsHashes.script} ${beaconScript}; style-src-elem ${docsHashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
   ownPolicy.add(page);
@@ -290,6 +309,8 @@ export function hostRedirect(
     path === "/signin" ||
     path === "/terms" ||
     path === "/privacy" ||
+    path === "/docs" ||
+    path.startsWith("/docs/") ||
     (path.startsWith("/auth/") && path !== "/auth/activity") ||
     ownerOf(path) === "admin" ||
     dashboardPage(path);
@@ -543,6 +564,16 @@ async function route(
     return new Response(url.pathname === "/terms" ? terms : privacy, {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
+  if (
+    request.method === "GET" &&
+    (url.pathname === "/docs" || url.pathname.startsWith("/docs/"))
+  ) {
+    const page = docsPage(env, url);
+    if (page) return page;
+    const trimmed = url.pathname.replace(/\/+$/, "");
+    if (trimmed !== url.pathname && docsHtml(trimmed, url.origin, ""))
+      return Response.redirect(`${url.origin}${trimmed}${url.search}`, 301);
+  }
   if (url.pathname === "/bot" && request.method === "GET") {
     const limits = botLimits(env);
     const fill: Record<string, string> = {

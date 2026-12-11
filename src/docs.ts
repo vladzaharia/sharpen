@@ -1,0 +1,50 @@
+import docs from "../web/generated/docs.json";
+import { appUrl, authUrl } from "./hosts";
+
+/** The app each `{{host:<app>}}` token in a guide opens. A guide never names a host: the Worker fills it for the origin that asked. */
+const APP_ROUTES = {
+  admin: "/dashboard",
+  gameday: "/apps/gameday",
+  player: "/apps/player",
+  sharpening: "/apps/sharpening",
+} as const;
+
+export type DocsApp = keyof typeof APP_ROUTES;
+export const DOCS_APPS = Object.keys(APP_ROUTES) as DocsApp[];
+
+/** Where each link token in the guides points for `origin`: sign-in on the auth host, each app on the host that serves it. This is the one place the guides' links follow when an app moves. */
+export function docsLinks(origin: string): Record<string, string> {
+  const links: Record<string, string> = {
+    "{{signin}}": authUrl(origin, "/apps"),
+  };
+  for (const app of DOCS_APPS)
+    links[`{{host:${app}}}`] = appUrl(APP_ROUTES[app], origin);
+  return links;
+}
+
+const attr = (value: string) =>
+  value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+
+/** The hashes the docs' one inline style and one inline script carry. */
+export const docsHashes = {
+  script: docs.csp.script.join(" "),
+  style: docs.csp.style.join(" "),
+};
+
+/** The guide at `path`, with its install and app links filled for `origin`, or null when there is none. */
+export function docsHtml(
+  path: string,
+  origin: string,
+  install: string,
+): string | null {
+  const pages: Record<string, string> = docs.pages;
+  const html = Object.hasOwn(pages, path) ? pages[path] : undefined;
+  if (html === undefined) return null;
+  const fill: Record<string, string> = {
+    "{{install}}": install,
+    ...docsLinks(origin),
+  };
+  return html.replace(/\{\{(?:install|signin|host:\w+)\}\}/g, (token) =>
+    attr(fill[token] ?? token),
+  );
+}
