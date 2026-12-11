@@ -8,9 +8,17 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { alertMessage, alertRef } from "../src/team/alerts";
+import { detectDiscipline } from "../src/team/discipline-alerts";
+import {
+  decideWarning,
+  type Warning,
+  warningById,
+} from "../src/team/discipline-warning";
 import type { TeamContext } from "../src/team/discord";
+import { eligibility } from "../src/team/eligibility";
 import { type Run, review as raise } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
+import { seedRules } from "../src/team/rules/store";
 import { scheduleAlert, syncScheduleAlerts } from "../src/team/schedule-alerts";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
@@ -1079,6 +1087,368 @@ describe("Game Day Captain actions, restarts and gates", () => {
     await teamsOff();
     expect((await refused(retry(skater, gameId))).code).toBe("teams-off");
     expect(await workshop().teamRefusal()).toBeTruthy();
+  });
+});
+
+describe("early warnings in Game Day", () => {
+  const warn = (gameId: string, id = "w1") =>
+    inServer((sql) => {
+      sql.exec(
+        "INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, minimum, basis, warning) VALUES (?, 'mem', 't1', ?, 'three-penalty', '2030-01-01', 1, 2, 'test', 'open')",
+        id,
+        gameId,
+      );
+    });
+  const detect = () =>
+    inServer((_, core) =>
+      detectDiscipline(core, Math.floor(Date.now() / 1000)),
+    );
+  const alertOpen = () =>
+    inServer(
+      (sql) =>
+        sql
+          .exec(
+            "SELECT 1 FROM ca_alerts WHERE kind = 'suspension' AND resolved_at IS NULL AND json_extract(detail, '$.key') = 'warn:w1'",
+          )
+          .toArray().length === 1,
+    );
+  const review = (who: Who, decision: string, opId?: string) =>
+    op(
+      who,
+      {
+        action: "susp-review",
+        reviewId: "w1",
+        decision,
+        ...(decision === "keep"
+          ? { target: "other" }
+          : {
+              games: "2",
+              date: new Date(Date.now() - 2 * 86400000)
+                .toISOString()
+                .slice(0, 10),
+            }),
+      },
+      opId,
+    );
+
+  it("lists the open warning for a Captain and refuses a player and another team's Captain", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    const shown = (await snapshot(skater, gameId)) as unknown as {
+      reviews: { id: string; name: string; minimum: number }[];
+    };
+    expect(shown.reviews).toEqual([
+      expect.objectContaining({ id: "w1", name: "Member", minimum: 2 }),
+    ]);
+    const first = await refused(review(member, "keep"));
+    expect(first.code).toBe("not-captain");
+    expect(await refused(review(rival, "keep"))).toEqual(first);
+    expect(await refused(review(sharpener, "apply"))).toEqual(first);
+    expect(
+      await refused(
+        op(skater, {
+          action: "susp-review",
+          reviewId: "nope",
+          decision: "keep",
+        }),
+      ),
+    ).toEqual(first);
+  });
+
+  it("Dismiss ends the alert once, a repeat delivery and a stale press change nothing", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    await detect();
+    expect(await alertOpen()).toBe(true);
+    const opId = crypto.randomUUID();
+    const done = await saved(review(skater, "keep", opId));
+    expect(done.current).toMatchObject({ reviewId: "w1", decision: "keep" });
+    expect(await saved(review(skater, "keep", opId))).toEqual(done);
+    expect(await alertOpen()).toBe(false);
+    const stale = await refused(review(alt, "apply"));
+    expect(stale).toMatchObject({
+      code: "bad-input",
+      error: "Already decided",
+    });
+    expect(
+      ((await snapshot(skater, gameId)) as unknown as { reviews: unknown[] })
+        .reviews,
+    ).toEqual([]);
+  });
+
+  it("asks for what Discord asks: no date or reason is assumed", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    const bare = (decision: string) =>
+      op(skater, { action: "susp-review", reviewId: "w1", decision });
+    expect((await refused(bare("apply"))).field).toBe("date");
+    expect((await refused(bare("keep"))).field).toBe("target");
+    const shown = (await snapshot(skater, gameId)) as unknown as {
+      reviewDates: string[];
+    };
+    expect(shown.reviewDates).toHaveLength(15);
+  });
+
+  it("a decision made in Discord removes the need from Game Day", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    await detect();
+    // The Discord Dismiss button calls the shared function.
+    await inServer((sql, core) =>
+      decideWarning(
+        core,
+        {
+          sql,
+          who: {
+            access: { manager: false },
+            rank: () => "captain",
+            actorId: skater.id,
+          },
+          personId: "cap",
+          now: Math.floor(Date.now() / 1000),
+          zone: "America/Los_Angeles",
+        },
+        warningById(core, "w1") as Warning,
+        { decision: "keep", reason: "other" },
+      ),
+    );
+    expect(await alertOpen()).toBe(false);
+    const shown = (await snapshot(skater, gameId)) as unknown as {
+      reviews: unknown[];
+    };
+    expect(shown.reviews).toEqual([]);
+    expect((await refused(review(skater, "keep"))).error).toBe(
+      "Already decided",
+    );
+  });
+
+  it("Add suspension creates the suspension and ends the alert", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    await detect();
+    await saved(review(skater, "apply"));
+    expect(await alertOpen()).toBe(false);
+    const rows = await inServer((sql) =>
+      sql
+        .exec<{ games: number; state: string }>(
+          "SELECT games, state FROM suspensions WHERE person_id = 'mem'",
+        )
+        .toArray(),
+    );
+    expect(rows).toEqual([{ games: 2, state: "active" }]);
+    expect((await refused(review(skater, "keep"))).error).toBe(
+      "Already decided",
+    );
+  });
+});
+
+describe("approvals in Game Day", () => {
+  /** Mem is linked to a league player who is not on the team's roster; someone else is. */
+  const offRoster = () =>
+    inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '9941', '2143', '11260', 'test', 0)",
+      );
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '9941', '2143', '11260', '900001', 0, 0)",
+      );
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('mem', 'khl', '9941', '900002', 'test', 0)",
+      );
+    });
+  const approve = (
+    who: Who,
+    gameId: string,
+    extra: Record<string, unknown> = {},
+    opId?: string,
+  ) =>
+    op(
+      who,
+      {
+        action: "approval-set",
+        gameId,
+        personId: "mem",
+        note: "Spare",
+        ...extra,
+      },
+      opId,
+    );
+  const kinds = (gameId: string) =>
+    inServer((sql) => eligibility(sql, gameId, "mem").map((i) => i.kind));
+  type Approvals = {
+    approvals: {
+      personId: string;
+      scope: string;
+      note: string;
+      by: string;
+      at: number;
+    }[];
+  };
+
+  it("refuses a player and another team's Captain", async () => {
+    const gameId = await setup();
+    await offRoster();
+    const first = await refused(approve(member, gameId));
+    expect(first.code).toBe("not-captain");
+    expect(await refused(approve(rival, gameId))).toEqual(first);
+    expect(await refused(approve(sharpener, gameId))).toEqual(first);
+    expect(
+      await refused(
+        op(member, { action: "approval-clear", gameId, personId: "mem" }),
+      ),
+    ).toEqual(first);
+    expect(await kinds(gameId)).toEqual(["not-on-roster"]);
+  });
+
+  it("a Captain approves; the issue, the audit and the snapshot say who and when", async () => {
+    const gameId = await setup();
+    await offRoster();
+    expect(await kinds(gameId)).toEqual(["not-on-roster"]);
+    const done = await saved(approve(skater, gameId));
+    expect(done.changed).toBe(true);
+    expect(await kinds(gameId)).toEqual(["approved"]);
+    const shown = (await snapshot(alt, gameId)) as unknown as Approvals;
+    expect(shown.approvals).toEqual([
+      expect.objectContaining({
+        personId: "mem",
+        scope: "game",
+        note: "Spare",
+        by: "Skater",
+      }),
+    ]);
+    expect(shown.approvals[0]?.at).toBeGreaterThan(0);
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec(
+              "SELECT 1 FROM team_audit WHERE subject LIKE 'approval-set:%'",
+            )
+            .toArray().length,
+      ),
+    ).toBe(1);
+  });
+
+  it("an Alternate may approve and a manager acts for the team", async () => {
+    const gameId = await setup();
+    await offRoster();
+    expect((await saved(approve(alt, gameId))).changed).toBe(true);
+    expect(
+      (await saved(approve(manager, gameId, { note: "Better" }))).changed,
+    ).toBe(true);
+    expect(
+      ((await snapshot(skater, gameId)) as unknown as Approvals).approvals[0]
+        ?.note,
+    ).toBe("Better");
+  });
+
+  it("a repeat delivery and a stale press change nothing", async () => {
+    const gameId = await setup();
+    await offRoster();
+    const opId = crypto.randomUUID();
+    const done = await saved(approve(skater, gameId, {}, opId));
+    expect(await saved(approve(skater, gameId, {}, opId))).toEqual(done);
+    // Pressing again with the same note, and clearing what is not there, are no-ops.
+    expect((await saved(approve(alt, gameId))).changed).toBe(false);
+    expect(
+      (
+        await saved(
+          op(skater, { action: "approval-clear", gameId, personId: "mem" }),
+        )
+      ).changed,
+    ).toBe(true);
+    expect(
+      (
+        await saved(
+          op(alt, { action: "approval-clear", gameId, personId: "mem" }),
+        )
+      ).changed,
+    ).toBe(false);
+    expect(await kinds(gameId)).toEqual(["not-on-roster"]);
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec("SELECT 1 FROM team_audit WHERE subject LIKE 'approval-%'")
+            .toArray().length,
+      ),
+    ).toBe(2);
+  });
+
+  it("refuses a note that is too long as input, not as a crash", async () => {
+    const gameId = await setup();
+    await offRoster();
+    const long = await refused(
+      approve(skater, gameId, { note: "x".repeat(61) }),
+    );
+    expect(long).toMatchObject({ code: "bad-input", field: "note" });
+  });
+});
+
+describe("forfeit and discipline counts in the Game Day snapshot", () => {
+  type Counts = {
+    forfeit: {
+      games: number | null;
+      repeat: { ordinal: number; effect: string; games: number | null } | null;
+    } | null;
+    people: {
+      id: string;
+      discipline: {
+        threePenalty: number;
+        majors: number;
+        months: number;
+      } | null;
+    }[];
+  };
+  const bind = (gameId: string) =>
+    inServer((sql, core) => {
+      seedRules(core.storage);
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, name, state, started_at, started_by, discovered_at) VALUES ('khl', '9941', '2143', 'Fall 2030', 'imported', 1, 'm', 1)",
+      );
+      sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '9941', season_ref = '2143' WHERE id = ?",
+        gameId,
+      );
+      const day = new Date().toISOString().slice(0, 10);
+      sql.exec(
+        "INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, basis) VALUES ('d1', 'mem', 't1', ?, 'three-penalty', ?, 1, '{}')",
+        gameId,
+        day,
+      );
+    });
+
+  it("a Captain reads the rulebook's forfeit steps and a player's record", async () => {
+    const gameId = await setup();
+    await bind(gameId);
+    const shown = (await snapshot(skater, gameId)) as unknown as Counts;
+    expect(shown.forfeit).toEqual({ games: 2, repeat: null });
+    expect(shown.people.find((p) => p.id === "mem")?.discipline).toMatchObject({
+      threePenalty: 1,
+      majors: 0,
+      months: 12,
+    });
+    await inServer((sql) =>
+      sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time,
+           kind, status, goals_for, goals_against, source, created_at, updated_at)
+         VALUES ('gf', 't1', 'khl', '9941', '2143', 'rf', 1, 2, 'America/Los_Angeles', '2030-01-05', '19:00', 'game', 'forfeit', 0, 1, 'league', 1, 1)`,
+      ),
+    );
+    expect(
+      ((await snapshot(skater, gameId)) as unknown as Counts).forfeit,
+    ).toEqual({
+      games: 2,
+      repeat: { ordinal: 2, effect: "playoff-ban", games: 10 },
+    });
+  });
+
+  it("refuses a player, another team's Captain and a Sharpener with no snapshot", async () => {
+    const gameId = await setup();
+    for (const who of [member, rival, sharpener]) {
+      const read = await workshop().gamedayGame(who, gameId, null);
+      expect(read).toMatchObject({ code: "not-captain", game: null });
+    }
   });
 });
 

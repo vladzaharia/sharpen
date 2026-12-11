@@ -32,6 +32,10 @@ export async function run(h, size) {
       s.games = [
         lineupGame({
           people: withIssues(people),
+          forfeit: {
+            games: 2,
+            repeat: { ordinal: 2, effect: "playoff-ban", games: 10 },
+          },
           roster: { ...base.roster, state: "draft", staged: 0 },
         }),
       ];
@@ -56,10 +60,19 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: "Publish lineup" }).click();
     const dialog = t.page.getByRole("dialog", { name: "Publish anyway?" });
     await dialog.getByText("Sam Ortiz is suspended · game 1 of 2").waitFor();
+    await dialog
+      .getByText(
+        "Playing an ineligible player forfeits the game. Captains and Alternates sit 2 or more games.",
+      )
+      .waitFor();
+    await dialog
+      .getByText("A second forfeit this season: playoff ban.")
+      .waitFor();
     await shot(t, "elig-publish-refused");
     // A stale hash: the issues changed between the ask and the answer; the dialog asks again with the new ones.
     t.server.gate = {
       hash: "bbbb2222",
+      ineligible: false,
       lines: [
         "Sam Ortiz is suspended · game 1 of 2",
         "Max Hill is suspended · game 2 of 2",
@@ -68,6 +81,7 @@ export async function run(h, size) {
     await dialog.getByRole("button", { name: "Publish anyway" }).click();
     const again = t.page.getByRole("dialog", { name: "Issues changed." });
     await again.getByText("Max Hill is suspended · game 2 of 2").waitFor();
+    assert.equal(await again.getByText(/forfeits the game/).count(), 0);
     await shot(t, "elig-publish-stale");
     const sent = await t.written(
       () => again.getByRole("button", { name: "Publish anyway" }).click(),

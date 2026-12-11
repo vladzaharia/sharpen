@@ -250,7 +250,7 @@ export class ApiError extends Error {
     /** The refusal code of an endpoint that names one (Game Day), for a client queue to decide on. */
     readonly code?: string,
     /** What stands in the way of a gate (publish, answer for), and the hash to send back to go ahead. */
-    readonly gate?: { hash: string; lines: string[] },
+    readonly gate?: { hash: string; lines: string[]; ineligible?: boolean },
   ) {
     super(message);
   }
@@ -326,6 +326,7 @@ export async function request(
         code?: string;
         hash?: string;
         lines?: string[];
+        ineligible?: boolean;
       }>()
       .catch(() => null);
     throw new ApiError(
@@ -335,7 +336,11 @@ export async function request(
       body?.field,
       body?.code,
       body?.hash && body.lines
-        ? { hash: body.hash, lines: body.lines }
+        ? {
+            hash: body.hash,
+            lines: body.lines,
+            ineligible: body.ineligible === true,
+          }
         : undefined,
     );
   }

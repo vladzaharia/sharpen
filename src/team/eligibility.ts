@@ -2,7 +2,8 @@ import { InputError } from "../errors";
 import { registeredAnswers } from "./availability";
 import type { Who } from "./games";
 import { onGameMerged } from "./league/game-merged";
-import { boundSets, ruleValue } from "./rules/store";
+import { ruleSource } from "./rules/search";
+import { boundSets, ruleFor, ruleValue } from "./rules/store";
 import { standing } from "./standing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -139,6 +140,47 @@ function approvalOf(sql: Sql, game: GameRow, personId: string) {
   );
 }
 
+/**
+ * The approvals that cover a game, one per player, with who noted each (a name) and when: what the player sheet says.
+ * A player's own game approval comes before the season's, as `approvalOf` decides for the issue.
+ */
+export function gameApprovals(sql: Sql, gameId: string) {
+  const game = gameRow(sql, gameId);
+  const rows = sql
+    .exec<{
+      person_id: string;
+      game_id: string;
+      note: string;
+      noted_at: number;
+      by: string | null;
+    }>(
+      `SELECT a.person_id, a.game_id, a.note, a.noted_at,
+         COALESCE((SELECT p.name FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = a.noted_by),
+                  (SELECT name FROM people WHERE id = a.noted_by)) AS by
+       FROM league_approvals a
+       WHERE a.team_id = ? AND a.season_ref = ? AND a.game_id IN (?, '*')
+       ORDER BY a.person_id, a.game_id = '*'`,
+      game.team_id,
+      game.season_ref ?? "",
+      game.id,
+    )
+    .toArray();
+  const seen = new Set<string>();
+  return rows.flatMap((row) => {
+    if (seen.has(row.person_id)) return [];
+    seen.add(row.person_id);
+    return [
+      {
+        personId: row.person_id,
+        scope: row.game_id === "*" ? ("season" as const) : ("game" as const),
+        note: row.note,
+        by: row.by,
+        at: row.noted_at,
+      },
+    ];
+  });
+}
+
 /** Every issue one player has for one game. */
 export function eligibility(
   sql: Sql,
@@ -262,6 +304,20 @@ export function startMinimum(sql: Sql, gameId: string): number | null {
       "start_minimum",
     )?.players ?? null
   );
+}
+
+/** The short citation of the rule `startMinimum` reads ("KHL rules p.15", "USAH 201(a)"), or null when no rule is bound. */
+export function startSource(sql: Sql, gameId: string): string | null {
+  const link = linkOf(sql, gameRow(sql, gameId));
+  const entry = ruleFor(
+    sql,
+    boundSets(
+      sql,
+      link ? `${link.provider}:${link.league_ref}:${link.season_ref}` : null,
+    ),
+    "start-minimum",
+  );
+  return entry ? ruleSource(entry) : null;
 }
 
 /** The issues of the game itself: too few eligible players In, and two skaters on one number. */

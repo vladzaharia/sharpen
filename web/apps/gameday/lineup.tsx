@@ -14,6 +14,8 @@ import { clock } from "../../team/format";
 import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { alertPlace, inPlace, LineupAlert } from "./alerts";
+import { ApprovedControl } from "./approval";
+import { DisciplineLine } from "./discipline-line";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
@@ -42,6 +44,7 @@ import {
 } from "./ops";
 import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
+import { PlayoffLine } from "./playoff-line";
 import { FindPlayer, samePosition } from "./roll-call";
 import { FindSubPanel } from "./views/find-sub";
 import { useWaitlist, WaitlistPanel, waitingCount } from "./waitlist";
@@ -401,6 +404,8 @@ export function Lineup(props: ScreenProps) {
               person={sheet.person}
               slot={placed.get(sheet.person.id)?.slot ?? sheet.slot}
               frozen={frozen}
+              send={send}
+              online={online}
               onAnswer={(status) => answer(sheet.person, status)}
               onMove={(from, to) => {
                 move(from, to);
@@ -677,6 +682,8 @@ function PlayerSheet({
   person,
   slot,
   frozen,
+  send,
+  online,
   onAnswer,
   onMove,
   onClose,
@@ -689,6 +696,8 @@ function PlayerSheet({
   person: Person;
   slot: string | null;
   frozen: boolean;
+  send: ScreenProps["send"];
+  online: boolean;
   onAnswer: (status: AnswerStatus) => void;
   onMove: (from: string, to: string) => void;
   onClose: () => void;
@@ -729,6 +738,14 @@ function PlayerSheet({
           .filter(Boolean)
           .join(" · ")}
       </p>
+      <ApprovedControl
+        game={game}
+        person={person}
+        send={send}
+        disabled={!online}
+      />
+      <DisciplineLine discipline={person.discipline} />
+      <PlayoffLine playoff={person.playoff} />
       <fieldset className="filter-chips">
         <legend>Answer</legend>
         <div className="segmented">
