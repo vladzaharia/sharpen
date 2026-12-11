@@ -252,26 +252,42 @@ function forget(core: Pick<Core, "storage">, rows: Key[]) {
   ]);
 }
 
-/** Closes a team's open questions that came from its rink schedule, which no longer exists. */
-function closeRinkQuestions(core: Core, teamId: string) {
+/** Closes the open rink questions of these games: the rink schedule they came from is no longer linked. */
+function closeRinkQuestions(core: Core, gameIds: string[]) {
   const sql = core.storage.sql;
-  const open = sql
-    .exec<ReviewRow>(
-      "SELECT * FROM league_review WHERE kind = 'edited' AND team_id = ? AND decision IS NULL AND json_extract(detail, '$.source') = 'rink'",
-      teamId,
-    )
-    .toArray();
   const now = Math.floor(Date.now() / 1000);
-  for (const row of open) closeRow({ sql, now }, row, "unlink");
+  for (const gameId of gameIds)
+    for (const row of sql
+      .exec<ReviewRow>(
+        "SELECT * FROM league_review WHERE kind = 'edited' AND game_id = ? AND subject LIKE 'game:%:rink' AND decision IS NULL AND json_extract(detail, '$.source') = 'rink'",
+        gameId,
+      )
+      .toArray())
+      closeRow({ sql, now }, row, "unlink");
 }
 
 /** Removes a team's link at one company, or at every company, with the events matched through it. True when there was one. */
-function drop(core: Core, teamId: string, company?: string): boolean {
+function drop(
+  core: Core,
+  teamId: string,
+  company?: string,
+  /** False when another link takes its place at once, so nothing is unlinked. */
+  closing = true,
+): boolean {
   const sql = core.storage.sql;
   const rows = links(sql, teamId).filter(
     (row) => company === undefined || row.company === company,
   );
+  const games: string[] = [];
   for (const row of rows) {
+    for (const event of sql
+      .exec<{ game_id: string }>(
+        "SELECT DISTINCT game_id FROM game_rink_events WHERE team_id = ? AND company = ? AND game_id IS NOT NULL",
+        teamId,
+        row.company,
+      )
+      .toArray())
+      games.push(event.game_id);
     sql.exec(
       "DELETE FROM team_rink_teams WHERE team_id = ? AND company = ? AND rink_team_id = ?",
       teamId,
@@ -285,8 +301,7 @@ function drop(core: Core, teamId: string, company?: string): boolean {
     );
     core.storage.kv.delete(LOOKUP(teamId, row.company));
   }
-  if (rows.length > 0 && links(sql, teamId).length === 0)
-    closeRinkQuestions(core, teamId);
+  if (closing) closeRinkQuestions(core, games);
   forget(
     core,
     rows.map((row) => ({ company: row.company, teamId: row.rink_team_id })),
@@ -329,7 +344,7 @@ export function confirmRinkTeam(
       )
       .toArray()[0];
     if (taken) throw new InputError(rinkTaken(candidate.name));
-    drop(core, input.teamId, input.company);
+    drop(core, input.teamId, input.company, false);
     sql.exec(
       "INSERT INTO team_rink_teams (team_id, company, rink_team_id, name, season, confirmed_by, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       input.teamId,

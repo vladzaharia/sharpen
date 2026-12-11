@@ -1176,6 +1176,10 @@ function gameDayEditReady(
     return "drop";
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";
+  // The edit follows the rules of the DM it edits.
+  if (blocked(sql, discordId)) return "drop";
+  if (!LEVELS.gameday.includes(reminderLevel(sql, who.personId))) return "drop";
+  if (gameSettings(sql, game.team_id).gameday === "off") return "drop";
   const mine =
     shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??
     null;
@@ -1191,6 +1195,7 @@ function gameDayEditReady(
         cardUrl(core, guildId, game.id),
         mine,
         publishedSpot(sql, game.id, who.personId),
+        now,
       ),
     ),
     noticeId,
