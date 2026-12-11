@@ -713,7 +713,7 @@ export function planSuspensions(core: Core, p: Planner) {
         updated_at: number;
         page: number | null;
       }>(
-        "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), CASE WHEN id GLOB '*:p[0-9]*' THEN CAST(substr(id, length(rtrim(id, '0123456789')) + 1) AS INTEGER) END) AS page FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1",
+        "SELECT id, state, updated_at, COALESCE(CASE WHEN id GLOB '*:p[0-9]*' THEN CAST(substr(id, length(rtrim(id, '0123456789')) + 1) AS INTEGER) END, json_extract(payload, '$.pageNumber')) AS page FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1",
         `${base}:first:`,
       )
       .toArray();
