@@ -71,9 +71,11 @@ export function decideWarning(
       ...(open ? { openEnded: true } : { games: answer.games }),
       date: answer.date,
     });
+    if (added.suspensionId === undefined || added.suspensionId === null)
+      throw new Error("The suspension was not recorded.");
     sql.exec(
       "UPDATE discipline_events SET warning = 'published', suspension_id = ?, decided_by = ?, decided_at = ?, version = version + 1 WHERE id = ? AND warning = 'open'",
-      String(added.suspensionId ?? ""),
+      String(added.suspensionId),
       who.actorId,
       now,
       warning.id,

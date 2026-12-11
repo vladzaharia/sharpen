@@ -15,7 +15,11 @@ export function DisciplineLine({
   return (
     <section className="gd-discipline" aria-label={DISCIPLINE_HEADING}>
       <p className="game-line">
-        {disciplineCountsLine(discipline.threePenalty, discipline.majors)}
+        {disciplineCountsLine(
+          discipline.threePenalty,
+          discipline.majors,
+          discipline.months,
+        )}
       </p>
       {discipline.next && (
         <p className="game-line">

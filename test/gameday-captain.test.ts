@@ -18,6 +18,7 @@ import type { TeamContext } from "../src/team/discord";
 import { eligibility } from "../src/team/eligibility";
 import { type Run, review as raise } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
+import { seedRules } from "../src/team/rules/store";
 import { scheduleAlert, syncScheduleAlerts } from "../src/team/schedule-alerts";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
@@ -1290,6 +1291,7 @@ describe("approvals in Game Day", () => {
     const first = await refused(approve(member, gameId));
     expect(first.code).toBe("not-captain");
     expect(await refused(approve(rival, gameId))).toEqual(first);
+    expect(await refused(approve(sharpener, gameId))).toEqual(first);
     expect(
       await refused(
         op(member, { action: "approval-clear", gameId, personId: "mem" }),
@@ -1384,14 +1386,65 @@ describe("approvals in Game Day", () => {
 });
 
 describe("forfeit and discipline counts in the Game Day snapshot", () => {
-  it("a Captain reads them; a player and another team's Captain are refused with no snapshot", async () => {
+  type Counts = {
+    forfeit: {
+      games: number | null;
+      repeat: { ordinal: number; effect: string; games: number | null } | null;
+    } | null;
+    people: {
+      id: string;
+      discipline: {
+        threePenalty: number;
+        majors: number;
+        months: number;
+      } | null;
+    }[];
+  };
+  const bind = (gameId: string) =>
+    inServer((sql, core) => {
+      seedRules(core.storage);
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, name, state, started_at, started_by, discovered_at) VALUES ('khl', '9941', '2143', 'Fall 2030', 'imported', 1, 'm', 1)",
+      );
+      sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '9941', season_ref = '2143' WHERE id = ?",
+        gameId,
+      );
+      const day = new Date().toISOString().slice(0, 10);
+      sql.exec(
+        "INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, basis) VALUES ('d1', 'mem', 't1', ?, 'three-penalty', ?, 1, '{}')",
+        gameId,
+        day,
+      );
+    });
+
+  it("a Captain reads the rulebook's forfeit steps and a player's record", async () => {
     const gameId = await setup();
-    const shown = (await snapshot(skater, gameId)) as unknown as {
-      forfeit: unknown;
-      people: { discipline: unknown }[];
-    };
-    expect(shown.forfeit).toBeNull();
-    expect(shown.people.every((p) => p.discipline === null)).toBe(true);
+    await bind(gameId);
+    const shown = (await snapshot(skater, gameId)) as unknown as Counts;
+    expect(shown.forfeit).toEqual({ games: 2, repeat: null });
+    expect(shown.people.find((p) => p.id === "mem")?.discipline).toMatchObject({
+      threePenalty: 1,
+      majors: 0,
+      months: 12,
+    });
+    await inServer((sql) =>
+      sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time,
+           kind, status, goals_for, goals_against, source, created_at, updated_at)
+         VALUES ('gf', 't1', 'khl', '9941', '2143', 'rf', 1, 2, 'America/Los_Angeles', '2030-01-05', '19:00', 'game', 'forfeit', 0, 1, 'league', 1, 1)`,
+      ),
+    );
+    expect(
+      ((await snapshot(skater, gameId)) as unknown as Counts).forfeit,
+    ).toEqual({
+      games: 2,
+      repeat: { ordinal: 2, effect: "playoff-ban", games: 10 },
+    });
+  });
+
+  it("refuses a player, another team's Captain and a Sharpener with no snapshot", async () => {
+    const gameId = await setup();
     for (const who of [member, rival, sharpener]) {
       const read = await workshop().gamedayGame(who, gameId, null);
       expect(read).toMatchObject({ code: "not-captain", game: null });

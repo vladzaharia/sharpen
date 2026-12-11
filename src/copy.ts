@@ -1,5 +1,6 @@
 /** Shared wording for the web client and the Discord messages. */
 
+import { Temporal } from "@js-temporal/polyfill";
 import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
@@ -1066,7 +1067,7 @@ export function issueTag(issue: {
 }
 export const ISSUES_LABEL = "Issues";
 /** A league approval for a player who is not on the roster (Game Day's Approved control and the player sheet line). */
-export const APPROVED = "Approved";
+export const APPROVE = "Approve";
 export const APPROVAL_FOR = "For";
 export const APPROVAL_GAME = "This game";
 export const APPROVAL_SEASON = "Rest of season";
@@ -1076,46 +1077,62 @@ export const approvedLine = (
   by: string | null,
   at: number,
   scope: "game" | "season",
+  zone: string,
 ) =>
   [
     by ? `Approved by ${by}` : "Approved",
-    new Date(at * 1000).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    }),
+    dateLabel(
+      Temporal.Instant.fromEpochMilliseconds(at * 1000)
+        .toZonedDateTimeISO(zone)
+        .toPlainDate()
+        .toString(),
+    ),
     scope === "season" ? APPROVAL_SEASON.toLowerCase() : null,
   ]
     .filter(Boolean)
     .join(" · ");
-/** What a forfeit costs, under the issues a publish goes over; and the discipline counts in a player sheet. */
-const outGames = (games: number | null) =>
-  games === null ? "season forfeited" : `C/A ${games}+ games`;
+/** What a forfeit leads to, by the rulebook's effect; an effect with no label here prints no line. */
+const FORFEIT_EFFECT: Record<string, string> = {
+  "playoff-ban": "playoff ban",
+  "season-forfeited": "season forfeited",
+};
+const FORFEIT_NUMBER: Record<number, string> = { 2: "second", 3: "third" };
+/** The rules for playing an ineligible player, read from the rulebook, under the issues a publish goes over. */
 export const forfeitLines = (forfeit: {
   games: number | null;
   repeat: { ordinal: number; effect: string; games: number | null } | null;
-}) => [
-  `Forfeit · ${outGames(forfeit.games)}`,
-  ...(forfeit.repeat
-    ? [
-        `${ordinal(forfeit.repeat.ordinal)} this season: ${forfeit.repeat.effect.replace(/-/g, " ")}${
-          forfeit.repeat.games === null
-            ? ""
-            : ` · ${outGames(forfeit.repeat.games)}`
-        }`,
-      ]
-    : []),
-];
+}) => {
+  const label = forfeit.repeat ? FORFEIT_EFFECT[forfeit.repeat.effect] : null;
+  return [
+    `Playing an ineligible player forfeits the game.${
+      forfeit.games === null
+        ? ""
+        : ` Captains and Alternates sit ${forfeit.games} or more games.`
+    }`,
+    ...(forfeit.repeat && label
+      ? [
+          `A ${FORFEIT_NUMBER[forfeit.repeat.ordinal] ?? ordinal(forfeit.repeat.ordinal)} forfeit this season: ${label}.`,
+        ]
+      : []),
+  ];
+};
 export const DISCIPLINE_HEADING = "Discipline";
-export const disciplineCountsLine = (threePenalty: number, majors: number) =>
-  `3-penalty games ${threePenalty} · Majors ${majors} · 12 months`;
+export const disciplineCountsLine = (
+  threePenalty: number,
+  majors: number,
+  months: number,
+) => `3-penalty games ${threePenalty} · Majors ${majors} · ${months} months`;
 export const nextThreePenaltyLine = (games: number, openEnded: boolean) =>
   `Next 3-penalty game: ${games}${openEnded ? "+" : ""} ${games === 1 ? "game" : "games"}`;
 /** Game Day banners and the Discord alerts for the same two open states. */
 export const SUSPENDED_IN_LINEUP = "Suspended player in the lineup";
 export const INELIGIBLE_IN_LINEUP = "Ineligible player in the lineup";
 export const BELOW_MINIMUM = "Below the league minimum";
-export const belowMinimumNote = (count: number, minimum: number) =>
-  `In ${count} · need ${minimum} · USAH 201(a)`;
+export const belowMinimumNote = (
+  count: number,
+  minimum: number,
+  source: string | null,
+) => [`In ${count} · need ${minimum}`, source].filter(Boolean).join(" · ");
 export const OPEN_LINEUP = "Open lineup";
 /** Roll call: marking a suspended player here, and the start count. */
 export const rollSuspendedTitle = (names: string[]) =>

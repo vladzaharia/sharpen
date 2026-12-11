@@ -2,7 +2,8 @@ import { InputError } from "../errors";
 import { registeredAnswers } from "./availability";
 import type { Who } from "./games";
 import { onGameMerged } from "./league/game-merged";
-import { boundSets, ruleValue } from "./rules/store";
+import { ruleSource } from "./rules/search";
+import { boundSets, ruleFor, ruleValue } from "./rules/store";
 import { standing } from "./standing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -303,6 +304,20 @@ export function startMinimum(sql: Sql, gameId: string): number | null {
       "start_minimum",
     )?.players ?? null
   );
+}
+
+/** The short citation of the rule `startMinimum` reads ("KHL rules p.15", "USAH 201(a)"), or null when no rule is bound. */
+export function startSource(sql: Sql, gameId: string): string | null {
+  const link = linkOf(sql, gameRow(sql, gameId));
+  const entry = ruleFor(
+    sql,
+    boundSets(
+      sql,
+      link ? `${link.provider}:${link.league_ref}:${link.season_ref}` : null,
+    ),
+    "start-minimum",
+  );
+  return entry ? ruleSource(entry) : null;
 }
 
 /** The issues of the game itself: too few eligible players In, and two skaters on one number. */

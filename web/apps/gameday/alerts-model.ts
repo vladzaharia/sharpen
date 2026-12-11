@@ -86,7 +86,14 @@ export function needsOf(game: Snapshot): Need[] {
       key: `eligibility:${issue.kind}:${issue.personId}`,
       title:
         issue.kind === "suspended" ? SUSPENDED_IN_LINEUP : INELIGIBLE_IN_LINEUP,
-      note: [names.get(issue.personId), issueTag(issue)?.text]
+      note: [
+        names.get(issue.personId),
+        issue.kind === "suspended"
+          ? issue.of == null
+            ? null
+            : `${issue.game ?? 1} of ${issue.of}`
+          : issueTag(issue)?.text,
+      ]
         .filter(Boolean)
         .join(" · "),
       error: false,
@@ -98,7 +105,7 @@ export function needsOf(game: Snapshot): Need[] {
     needs.push({
       key: "below-start",
       title: BELOW_MINIMUM,
-      note: belowMinimumNote(short.count, short.minimum),
+      note: belowMinimumNote(short.count, short.minimum, short.source),
       error: false,
       answers: [],
       go: { label: OPEN_LINEUP, tab: "lineup" },

@@ -1100,7 +1100,7 @@ export function detectAlerts(core: Core, now: number) {
         title: `${BELOW_MINIMUM} · ${vs}`,
         lines: [
           `${textEmoji("answer_in")} In ${short.count} · need ${short.minimum} · ${clock(game.starts_at)}`,
-          `${textEmoji("rules")} USAH 201(a)`,
+          ...(short.source ? [`${textEmoji("rules")} ${short.source}`] : []),
         ],
       });
     }

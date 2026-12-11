@@ -479,6 +479,7 @@ export async function open(size, setup) {
               code: "issues",
               hash: gate.hash,
               lines: gate.lines,
+              ineligible: gate.ineligible !== false,
             },
           });
         }

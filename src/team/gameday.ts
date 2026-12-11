@@ -4,6 +4,7 @@ import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
 import { seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
+import { openWarningRows } from "./discipline-record";
 import { eligibility, gameApprovals, startMinimum } from "./eligibility";
 import { openEligibility } from "./eligibility-open";
 import {
@@ -1066,6 +1067,11 @@ export type GamedayLinks = {
 };
 
 /** The full Game Day state of one game, with the revision the poll compares. */
+const personName = (sql: Sql, id: string) =>
+  sql
+    .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", id)
+    .toArray()[0]?.name ?? "";
+
 export function gamedaySnapshot(
   sql: Sql,
   gameId: string,
@@ -1234,25 +1240,17 @@ export function gamedaySnapshot(
       retryable,
     }))(postView(sql, game, now)),
     leagueChanges: leagueChanges(sql, gameId, now),
-    reviews: sql
-      .exec<{
-        id: string;
-        person_id: string;
-        name: string;
-        minimum: number | null;
-        open_ended: number;
-      }>(
-        "SELECT d.id, d.person_id, p.name, d.minimum, d.open_ended FROM discipline_events d JOIN people p ON p.id = d.person_id WHERE d.warning = 'open' AND d.team_id = ? ORDER BY d.local_date, d.id",
-        game.team_id,
-      )
-      .toArray()
-      .map((row) => ({
-        id: row.id,
-        personId: row.person_id,
-        name: row.name,
-        minimum: row.minimum,
-        openEnded: row.open_ended === 1,
-      })),
+    reviews: openWarningRows(
+      sql,
+      todayIn(now, zone).toString(),
+      game.team_id,
+    ).map((row) => ({
+      id: row.id,
+      personId: row.person_id,
+      name: personName(sql, row.person_id),
+      minimum: row.minimum,
+      openEnded: row.open_ended === 1,
+    })),
     /** The days an Add suspension may start on, newest first: the same 15 the Discord form offers. */
     reviewDates: (() => {
       const today = todayIn(now, zone);

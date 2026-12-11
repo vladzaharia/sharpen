@@ -1,4 +1,4 @@
-import { personCounts } from "./discipline-record";
+import { personCounts, RECORD_MONTHS } from "./discipline-record";
 import { ladder } from "./evaluate";
 import { ruleValuesOf } from "./penalties";
 import { forfeitsOf } from "./playoff";
@@ -78,6 +78,7 @@ export function disciplineCounts(
   );
   return {
     ...counts,
+    months: RECORD_MONTHS,
     next: length.minimum === null ? null : length,
   };
 }

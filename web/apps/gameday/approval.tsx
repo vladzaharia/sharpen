@@ -6,7 +6,7 @@ import {
   APPROVAL_NOTE,
   APPROVAL_REMOVE,
   APPROVAL_SEASON,
-  APPROVED,
+  APPROVE,
   approvedLine,
 } from "../../../src/copy";
 import { Button, Field, Form, SelectField } from "../../ui";
@@ -30,7 +30,7 @@ export function ApprovedControl({
   send,
   disabled,
 }: {
-  game: Pick<Game, "id" | "approvals" | "inSeason">;
+  game: Pick<Game, "id" | "approvals" | "inSeason" | "timeZone">;
   person: Person;
   send: (payload: Payload) => Promise<void>;
   disabled: boolean;
@@ -48,7 +48,7 @@ export function ApprovedControl({
     <div className="gd-approval">
       {current && (
         <p className="game-line">
-          {approvedLine(current.by, current.at, current.scope)}
+          {approvedLine(current.by, current.at, current.scope, game.timeZone)}
           {current.note ? ` · ${current.note}` : ""}
         </p>
       )}
@@ -84,25 +84,12 @@ export function ApprovedControl({
             />
           </Field>
           <Button type="submit" variant="primary">
-            {APPROVED}
+            {APPROVE}
           </Button>
         </Form>
       ) : (
         <div className="gd-approval-actions">
-          <Button
-            variant="secondary"
-            aria-pressed={Boolean(current)}
-            disabled={disabled}
-            onClick={() => {
-              setScope(current?.scope ?? "game");
-              setNote(current?.note ?? "");
-              setOpen(true);
-            }}
-          >
-            <BadgeCheck aria-hidden />
-            {APPROVED}
-          </Button>
-          {current && (
+          {current ? (
             <Button
               variant="quiet"
               disabled={disabled}
@@ -116,6 +103,19 @@ export function ApprovedControl({
               }
             >
               {APPROVAL_REMOVE}
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              disabled={disabled}
+              onClick={() => {
+                setScope("game");
+                setNote("");
+                setOpen(true);
+              }}
+            >
+              <BadgeCheck aria-hidden />
+              {APPROVE}
             </Button>
           )}
         </div>

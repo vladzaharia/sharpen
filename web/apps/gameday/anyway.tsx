@@ -9,6 +9,8 @@ export type Anyway = {
   title: string;
   lines: string[];
   hash: string;
+  /** A player the rulebook makes ineligible is among the issues. */
+  ineligible: boolean;
 };
 
 const ANYWAY_LABEL: Partial<Record<Payload["action"], string>> = {
@@ -27,6 +29,7 @@ export function anywayOf(payload: Payload, error: unknown): Anyway | null {
     title: error.message,
     lines: error.gate.lines,
     hash: error.gate.hash,
+    ineligible: error.gate.ineligible === true,
   };
 }
 
@@ -54,7 +57,7 @@ export function AnywayDialog({
         <p key={line}>{line}</p>
       ))}
       {forfeit &&
-        ask.payload.action.startsWith("roster-") &&
+        ask.ineligible &&
         forfeitLines(forfeit).map((line) => <p key={line}>{line}</p>)}
     </ConfirmDialog>
   );

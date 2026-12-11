@@ -1,4 +1,9 @@
-import { gameIssues, type Issue, publishIssues } from "./eligibility";
+import {
+  gameIssues,
+  type Issue,
+  publishIssues,
+  startSource,
+} from "./eligibility";
 import { readRoster } from "./roster";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -11,7 +16,12 @@ export type OpenEligibility = {
   /** The hard issues of a published lineup within 72 hours that name a player. */
   lineup: Issue[];
   /** Eligible players In against the league's start minimum, within 48 hours of a posted card. */
-  belowStart: { count: number; minimum: number } | null;
+  belowStart: {
+    count: number;
+    minimum: number;
+    /** The citation of the rule that gave the minimum, or null when none is bound. */
+    source: string | null;
+  } | null;
 };
 
 /** Whether the game's card has been posted (the Captains' alerts wait for it). */
@@ -52,6 +62,12 @@ export function openEligibility(
       : undefined;
   return {
     lineup,
-    belowStart: short ? { count: short.count, minimum: short.minimum } : null,
+    belowStart: short
+      ? {
+          count: short.count,
+          minimum: short.minimum,
+          source: startSource(sql, game.id),
+        }
+      : null,
   };
 }

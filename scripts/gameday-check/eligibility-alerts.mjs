@@ -6,7 +6,7 @@ const dates = Array.from({ length: 15 }, (_, back) => {
 });
 const eligibility = {
   lineup: [{ kind: "suspended", personId: "p2", game: 1, of: 2 }],
-  belowStart: { count: 5, minimum: 6 },
+  belowStart: { count: 5, minimum: 6, source: "USAH 201(a)" },
 };
 const reviews = [
   { id: "w1", personId: "p3", name: "Max Hill", minimum: 2, openEnded: false },

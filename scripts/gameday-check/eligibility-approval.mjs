@@ -32,7 +32,7 @@ export async function run(h, size) {
       .first()
       .click();
     const sheet = t.page.getByRole("dialog", { name: "Riley Fox" });
-    await sheet.getByRole("button", { name: "Approved" }).click();
+    await sheet.getByRole("button", { name: "Approve" }).click();
     await sheet.getByText("Note, shown to Captains and Alternates").waitFor();
     await shot(t, "approval-form");
     await sheet.getByLabel("For").waitFor();
@@ -40,17 +40,17 @@ export async function run(h, size) {
       .getByLabel("Note, shown to Captains and Alternates")
       .fill("Spare");
     const sent = await t.written(
-      () => sheet.getByRole("button", { name: "Approved" }).click(),
+      () => sheet.getByRole("button", { name: "Approve" }).click(),
       (p) => p.action === "approval-set",
     );
     assert.equal(sent.personId, "p5");
     assert.equal(sent.scope, "game");
     assert.equal(sent.note, "Spare");
     await sheet.getByText(/Approved by Kim Lee · .* · Spare/).waitFor();
-    await sheet
-      .getByRole("button", { name: "Approved" })
-      .and(t.page.locator("[aria-pressed=true]"))
-      .waitFor();
+    assert.equal(
+      await sheet.getByRole("button", { name: "Approve" }).count(),
+      0,
+    );
     await noOverflow(t, "approval-lineup");
     await shot(t, "approval-lineup");
     const cleared = await t.written(
@@ -74,7 +74,7 @@ export async function run(h, size) {
     const sheet = t.page.getByRole("dialog", { name: "Kim Lee" });
     await sheet.waitFor();
     assert.equal(
-      await sheet.getByRole("button", { name: "Approved" }).count(),
+      await sheet.getByRole("button", { name: "Approve" }).count(),
       0,
     );
     await t.context.close();
@@ -132,6 +132,7 @@ export async function run(h, size) {
                   playoff: { games: 3, minimum: 5 },
                   discipline: {
                     threePenalty: 2,
+                    months: 12,
                     majors: 0,
                     next: { minimum: 3, openEnded: false },
                   },
