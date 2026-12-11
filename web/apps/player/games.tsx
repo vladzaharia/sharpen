@@ -1,6 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import {
+  LEADERS_EMPTY,
+  LEADERS_GOALIES,
+  LEADERS_SKATERS,
+} from "../../../src/copy";
 import { Crest, JerseyDisc, motionClass } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Segmented } from "../../team/segmented";
@@ -356,7 +361,7 @@ function Leaders({ data }: { data: PlayerGames }) {
   const [all, setAll] = useState(false);
   const leaders = data.leaders;
   if (!leaders || (!leaders.points.length && !leaders.goalies.length))
-    return <Empty>No stats yet. Fresh ice.</Empty>;
+    return <Empty>{LEADERS_EMPTY}. Fresh ice.</Empty>;
   const skaters = leaders.points;
   const shown = all ? skaters : skaters.slice(0, SHOWN);
   const top = [...skaters].sort((a, b) => b.goals - a.goals)[0];
@@ -387,7 +392,7 @@ function Leaders({ data }: { data: PlayerGames }) {
             <thead>
               <tr>
                 <th scope="col" className="player-table__title">
-                  <h2>Skaters</h2>
+                  <h2>{LEADERS_SKATERS}</h2>
                 </th>
                 <th scope="col">GP</th>
                 <th scope="col">G</th>
@@ -446,7 +451,7 @@ function Leaders({ data }: { data: PlayerGames }) {
             <thead>
               <tr>
                 <th scope="col" className="player-table__title">
-                  <h2>Goalies</h2>
+                  <h2>{LEADERS_GOALIES}</h2>
                 </th>
                 <th scope="col">GP</th>
                 <th scope="col">Sv%</th>

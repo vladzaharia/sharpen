@@ -34,6 +34,7 @@ import {
   slotPosition,
 } from "../team/roster";
 import {
+  currentSeason,
   type GameLine,
   type GameStats,
   gameLines,
@@ -635,17 +636,6 @@ export function playerTeams(ctx: PlayerCtx): PlayerTeam[] {
 }
 
 const SEGMENTS: readonly GamesSegment[] = ["upcoming", "results", "leaders"];
-
-/** The season a team's newest game belongs to, as stats read it ("provider:league:season"). */
-function currentSeason(sql: Sql, teamId: string): string {
-  const row = sql
-    .exec<{ provider: string; league_ref: string; season_ref: string }>(
-      "SELECT provider, league_ref, season_ref FROM games WHERE team_id = ? AND provider IS NOT NULL AND league_ref IS NOT NULL AND season_ref IS NOT NULL ORDER BY starts_at DESC LIMIT 1",
-      teamId,
-    )
-    .toArray()[0];
-  return row ? `${row.provider}:${row.league_ref}:${row.season_ref}` : "";
-}
 
 /** Local midnight today in the team zone, plus the divider's days. */
 function dividerAt(ctx: PlayerCtx): number {

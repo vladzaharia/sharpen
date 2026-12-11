@@ -193,6 +193,17 @@ const notices = () =>
         .one().n,
   );
 
+/** Open access request alerts: how a Captain hears of an ask. */
+const accessAlerts = () =>
+  inServer(
+    (sql) =>
+      sql
+        .exec<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM ca_alerts WHERE kind = 'access-request' AND resolved_at IS NULL",
+        )
+        .one().n,
+  );
+
 describe("league claims in the Player app", () => {
   beforeEach(async () => {
     vi.setSystemTime(NOW * 1000);
@@ -365,7 +376,7 @@ describe("league claims in the Player app", () => {
     );
   });
 
-  it("ask for access notifies the Captain once and shows as asked", async () => {
+  it("ask for access alerts the Captains once and shows as asked", async () => {
     const requestId = crypto.randomUUID();
     const first = await act(
       "linked",
@@ -373,7 +384,7 @@ describe("league claims in the Player app", () => {
       requestId,
     );
     expect(first).toEqual({ result: { asked: true } });
-    const sent = await notices();
+    const sent = await accessAlerts();
     expect(sent).toBe(1);
     expect(
       await act("linked", { action: "access-ask", teamId: "t1" }, requestId),
@@ -384,7 +395,7 @@ describe("league claims in the Player app", () => {
         result: { asked: false },
       },
     );
-    expect(await notices()).toBe(sent);
+    expect(await accessAlerts()).toBe(sent);
     expect((await me("linked")).accessAsks[0]?.asked).toBe(true);
     // A week on, the ask is open again.
     expect((await me("linked", NOW + WEEK + 1)).accessAsks[0]?.asked).toBe(
@@ -400,6 +411,7 @@ describe("league claims in the Player app", () => {
       await refusal("captain", { action: "access-ask", teamId: "t1" }),
     ).toBe("This control is no longer available.");
     expect(await notices()).toBe(0);
+    expect(await accessAlerts()).toBe(0);
   });
 
   it("is refused while the team module is off", async () => {

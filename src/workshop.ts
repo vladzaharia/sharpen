@@ -185,6 +185,7 @@ import {
   COMPONENTS_V2,
   escapeMarkdown,
   forServer,
+  playerSharpeningLink,
   webUrl,
   withWebOrigin,
 } from "./discord-layout";
@@ -4002,19 +4003,6 @@ export class Workshop extends DurableObject<Env> {
     module = "sharpening",
   ): void {
     enqueueNotice(this.ctx.storage, { id, userId, message, module });
-  }
-  private noticeLinks(links: [label: string, url: string][]): MessageRows {
-    return [
-      {
-        type: 1,
-        components: links.map(([label, url]) => ({
-          type: 2 as const,
-          style: 5 as const,
-          label,
-          url,
-        })),
-      },
-    ];
   }
   private noticeLink(
     label: string,
@@ -8346,13 +8334,22 @@ export class Workshop extends DurableObject<Env> {
             : "Hollow request dismissed",
           [hollowWords(hollow)],
           outcome === "dismissed"
-            ? this.noticeLinks([
-                [
-                  "Open server",
-                  `https://discord.com/channels/${this.serverId()}`,
-                ],
-                ["Open dashboard", webUrl("/dashboard")],
-              ])
+            ? [
+                {
+                  type: 1,
+                  components: [
+                    {
+                      type: 2 as const,
+                      style: 5 as const,
+                      label: "Open server",
+                      url: `https://discord.com/channels/${this.serverId()}`,
+                    },
+                    ...[playerSharpeningLink(this.serverId())].filter(
+                      (link) => !!link,
+                    ),
+                  ],
+                },
+              ]
             : this.noticeLink(
                 "Open server",
                 `https://discord.com/channels/${this.serverId()}`,

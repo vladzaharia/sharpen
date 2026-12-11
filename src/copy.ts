@@ -6,6 +6,8 @@ import type { BookId } from "./team/rules/books/books";
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 /** The Game Day app: the label of every link to it. */
 export const GAME_DAY = "Game day";
+/** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
+export const accessAskTitle = (name: string) => `${name} asks for access`;
 export const CHOOSE_GAME = "Choose a game.";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
@@ -801,6 +803,13 @@ export const rinkTaken = (name: string) => `${name} belongs to another team.`;
 export const NO_GOALIE = "No goalie";
 export const MY_STATS = "My stats";
 export const PLAYER_STATS = "Player stats";
+/** Team leaders, one set of words for the Player app and Discord. */
+export const LEADERS = "Leaders";
+export const LEADERS_SKATERS = "Skaters";
+export const LEADERS_GOALIES = "Goalies";
+export const LEADERS_EMPTY = "No stats yet";
+export const LEADERS_SHOWN = 5;
+export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";
