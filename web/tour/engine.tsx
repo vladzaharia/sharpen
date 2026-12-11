@@ -20,6 +20,7 @@ import {
 } from "../../src/core/tours";
 import { get, post } from "../client";
 import { Button, IconButton } from "../ui";
+import { follow } from "./follow";
 import {
   arrival,
   canGoBack,
@@ -31,6 +32,7 @@ import {
   type TourState,
   tourReducer,
 } from "./machine";
+import { pageEnv } from "./page-env";
 import { type Box, DOCK_WIDTH, type Placement, placeCard } from "./place";
 
 /** How long a step waits for its anchor, or for its page, before it is skipped. */
@@ -330,15 +332,15 @@ export default function TourEngine({
       setPlace(null);
       return;
     }
-    // While the next step is sought the last card and spotlight stay where they were.
-    if (state.phase !== "showing") return;
-    let frame = 0;
+    // While the next step is sought only the last card stays; a spotlight would mark a stale place.
+    if (state.phase !== "showing") {
+      setSpot(null);
+      return;
+    }
     let lost = 0;
     let watched: Element | null = null;
     let previous: { spot: Box; area: Box; height: number } | null = null;
-    const resize = new ResizeObserver(() => schedule());
     const measure = () => {
-      frame = 0;
       const anchor = anchorOf(state.tour, state.index);
       if (!anchor) {
         setSpot(null);
@@ -346,7 +348,7 @@ export default function TourEngine({
         // A moment's grace: a list that re-renders brings its anchor straight back.
         lost ||= window.setTimeout(() => {
           lost = 0;
-          if (anchorOf(state.tour, state.index)) schedule();
+          if (anchorOf(state.tour, state.index)) watching.schedule();
           else dispatch({ type: "lost" });
         }, LOST_MS);
         return;
@@ -354,8 +356,8 @@ export default function TourEngine({
       clearTimeout(lost);
       lost = 0;
       if (watched !== anchor) {
-        if (watched) resize.unobserve(watched);
-        resize.observe(anchor);
+        if (watched) watching.unobserve(watched);
+        watching.observe(anchor);
         watched = anchor;
       }
       setHost(
@@ -391,35 +393,13 @@ export default function TourEngine({
       const placed = placeCard(next.area, next.spot, next.height);
       setPlace({ ...placed, left: placed.left - left, top: placed.top - top });
     };
-    function schedule() {
-      frame ||= requestAnimationFrame(measure);
-    }
-    const changes = new MutationObserver(schedule);
-    changes.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["class", "style", "hidden"],
-    });
-    resize.observe(document.documentElement);
-    if (card.current) resize.observe(card.current);
-    window.addEventListener("resize", schedule);
-    document.addEventListener("scroll", schedule, {
-      capture: true,
-      passive: true,
-    });
-    for (const type of ["transitionend", "animationend"])
-      document.addEventListener(type, schedule, true);
+    const watching = follow(measure, pageEnv());
+    if (card.current) watching.observe(card.current);
+    watching.observe(document.documentElement);
     measure();
     return () => {
-      cancelAnimationFrame(frame);
       clearTimeout(lost);
-      resize.disconnect();
-      changes.disconnect();
-      window.removeEventListener("resize", schedule);
-      document.removeEventListener("scroll", schedule, true);
-      for (const type of ["transitionend", "animationend"])
-        document.removeEventListener(type, schedule, true);
+      watching.stop();
     };
   }, [state.phase, state.hidden, state.index, state.tour]);
 
@@ -504,6 +484,7 @@ export default function TourEngine({
             {view.back && (
               <Button
                 variant="quiet"
+                disabled={busy}
                 onClick={() => dispatch({ type: "back" })}
               >
                 {TOUR_COPY.back}
@@ -513,6 +494,7 @@ export default function TourEngine({
               // The person uses the highlighted control itself; the card repeats none of it.
               <Button
                 variant="quiet"
+                disabled={busy}
                 onClick={() => dispatch({ type: "skip" })}
               >
                 {TOUR_COPY.skip}
@@ -520,6 +502,7 @@ export default function TourEngine({
             ) : (
               <Button
                 variant="primary"
+                disabled={busy}
                 onClick={() => dispatch({ type: "next" })}
               >
                 {view.last ? TOUR_COPY.done : TOUR_COPY.next}
