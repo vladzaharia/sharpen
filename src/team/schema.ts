@@ -1495,4 +1495,53 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Reserved as team-0041: where a game's time, rink and locker room last came from (a person, the league, the rink) and
+    // when, and what each automated source last said of each. A field a person typed (the `edited` mark, a manual game, a
+    // locker room already written) starts as the person's; the rest as the league's.
+    name: "team-0041-game-provenance",
+    run(sql) {
+      // Applied again on an object whose record of migrations was lost: the columns and the backfill are made once.
+      const columns = ["time", "rink", "locker"].flatMap((column) => [
+        [
+          `${column}_by`,
+          `${column}_by TEXT NOT NULL DEFAULT 'league' CHECK (${column}_by IN ('league','rink','person'))`,
+        ],
+        [`${column}_at`, `${column}_at INTEGER`],
+      ]);
+      let added = false;
+      for (const [name, definition] of columns)
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM pragma_table_info('games') WHERE name = ?",
+              name,
+            )
+            .toArray().length
+        ) {
+          sql.exec(`ALTER TABLE games ADD COLUMN ${definition}`);
+          added = true;
+        }
+      if (added)
+        sql.exec(`
+        UPDATE games SET
+          time_by = CASE WHEN source = 'manual' OR edited LIKE '%"time"%' THEN 'person' ELSE 'league' END,
+          rink_by = CASE WHEN source = 'manual' OR edited LIKE '%"rink"%' THEN 'person' ELSE 'league' END,
+          locker_by = CASE WHEN locker_room <> '' THEN 'person' ELSE 'league' END,
+          time_at = updated_at, rink_at = updated_at, locker_at = CASE WHEN locker_room <> '' THEN updated_at END;
+      `);
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS game_field_values (
+          game_id TEXT NOT NULL, field TEXT NOT NULL CHECK (field IN ('time','rink','locker_room')),
+          source TEXT NOT NULL CHECK (source IN ('league','rink')), value TEXT NOT NULL,
+          seen_at INTEGER NOT NULL, changed_at INTEGER,
+          PRIMARY KEY (game_id, field, source)
+        );
+        INSERT OR IGNORE INTO game_field_values (game_id, field, source, value, seen_at)
+          SELECT id, 'time', 'league', CAST(starts_at AS TEXT), updated_at FROM games WHERE source = 'league' AND time_by = 'league';
+        INSERT OR IGNORE INTO game_field_values (game_id, field, source, value, seen_at)
+          SELECT id, 'rink', 'league', rink, updated_at FROM games WHERE source = 'league' AND rink_by = 'league' AND rink <> '';
+      `);
+    },
+  },
 ];

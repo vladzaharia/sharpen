@@ -604,6 +604,9 @@ export const PENALTY_CLASS_NAMES = {
   unknown: "Class unknown",
 } as const;
 /** The two answers to a difference between the league's penalties and a person's. */
+/** The rink schedule's side of a difference with what a person typed. */
+export const RINK_SCHEDULE = "Rink schedule";
+export const USE_RINK_SCHEDULE = "Use rink schedule";
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
 /** What a league change is about, by its kind (a Captain or Alternate decides these two). */

@@ -567,7 +567,13 @@
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
-        "final_at": 1892517300
+        "final_at": 1892517300,
+        "time_by": "league",
+        "time_at": null,
+        "rink_by": "league",
+        "rink_at": null,
+        "locker_by": "league",
+        "locker_at": null
       },
       {
         "id": "game-53470#1",
@@ -613,7 +619,13 @@
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
-        "final_at": null
+        "final_at": null,
+        "time_by": "league",
+        "time_at": null,
+        "rink_by": "league",
+        "rink_at": null,
+        "locker_by": "league",
+        "locker_at": null
       },
       {
         "id": "game-57001#1",
@@ -659,7 +671,13 @@
         "archived_at": null,
         "forfeit_reason": null,
         "forfeit_reason_by": null,
-        "final_at": null
+        "final_at": null,
+        "time_by": "league",
+        "time_at": null,
+        "rink_by": "league",
+        "rink_at": null,
+        "locker_by": "league",
+        "locker_at": null
       }
     ],
     "game_changes": [],
