@@ -126,25 +126,32 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
             },
           ]
         : [];
+    case "division":
+      return allows(ctx.scope, "divisionStats")
+        ? [
+            {
+              kind: "division-stats",
+              key: `${need.link.provider}:${need.link.leagueRef}:${need.link.seasonRef}:${need.divisionRef}`,
+              cls: 1,
+            },
+          ]
+        : [];
     case "sync": {
       if (ctx.scope === "off") return [];
       if (need.again) {
-        const { game, round } = need.again;
+        const { game, round, missing } = need.again;
         if (!allows(ctx.scope, "sheet") || !game.ref) return [];
-        return [
-          {
-            kind: "game-sheet",
-            key: game.id,
-            part: "summary",
-            cls: 4,
-            payload: {
-              gameId: game.id,
-              gameRef: game.ref,
-              page: "summary",
-              round,
-            },
-          },
-        ];
+        const gameRef = game.ref;
+        // The summary is read again whatever is in (a corrected sheet); the pages still missing come with it.
+        return SHEET_PAGES.filter(
+          (page) => page === "summary" || missing.includes(page),
+        ).map((page) => ({
+          kind: "game-sheet" as const,
+          key: game.id,
+          part: page,
+          cls: 4,
+          payload: { gameId: game.id, gameRef, page, round },
+        }));
       }
       // Sync now: the team's schedule check, the ticker, and at full scope its roster.
       const jobs: JobSpec[] = [

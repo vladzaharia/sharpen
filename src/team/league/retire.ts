@@ -60,7 +60,19 @@ function retire(core: Core): void {
     sql.exec("DELETE FROM league_jobs WHERE id = ?", row.id);
     kv.delete(jobStreakKey(row.id));
     kv.delete(triedKey(row.id));
+  }
+  for (const row of rows) {
     if (row.state !== "waiting" || !row.request_key) continue;
+    // A live job waiting on the same request still wants its answer.
+    if (
+      sql
+        .exec(
+          "SELECT 1 FROM league_jobs WHERE state = 'waiting' AND request_key = ? LIMIT 1",
+          row.request_key,
+        )
+        .toArray().length
+    )
+      continue;
     const { provider } = JSON.parse(row.payload) as { provider: string };
     forget[provider] = [...(forget[provider] ?? []), row.request_key];
   }

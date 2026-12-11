@@ -3,7 +3,8 @@ import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
-import { leagueJobResponse } from "../src/team/league/jobs";
+import type { Who } from "../src/team/games";
+import { checkAgain, leagueJobResponse } from "../src/team/league/jobs";
 import type { FeedResponse } from "../src/team/league/provider";
 import { retireLeagueJobs } from "../src/team/league/retire";
 import type { LeagueSource, Need, SourceJob } from "../src/team/league/source";
@@ -2153,6 +2154,54 @@ describe("the Kraken Hockey League's jobs", () => {
             JSON.parse(before).filter((r: { id: string }) => GONE.test(r.id)),
           ),
         );
+      }));
+
+    it("keeps every live id, and a request a live waiting job still uses", () =>
+      inServer((core, sql) => {
+        retireRows(sql);
+        const live = [
+          ["game-sheet", "game-sheet:g1:h12:summary"],
+          ["game-sheet", "game-sheet:g1:again-2030-01-02:summary"],
+          ["results", "results:g1:1893629700:h3"],
+          ["schedule-check", "schedule-check:t1:77:w2030-01-07"],
+          ["schedule-check", "schedule-check:t1:77:pre:g1:1893625200"],
+        ] as const;
+        for (const [kind, id] of live)
+          sql.exec(
+            "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, request_key, updated_at) VALUES (?, 't1', ?, ?, ?, 2, 'waiting', ?, 0)",
+            id,
+            kind,
+            JSON.stringify({ provider: "khl" }),
+            NOW,
+            id === "results:g1:1893629700:h3"
+              ? "key:results:waiting0:1893629700:t1"
+              : null,
+          );
+        retireLeagueJobs(core);
+        const ids = allRows(sql).map((row) => row.id);
+        for (const [, id] of live) expect(ids).toContain(id);
+        // The retired job shared its request with the live h3: that request is still wanted.
+        expect(pendingKeys(core)).not.toContain(
+          "key:results:waiting0:1893629700:t1",
+        );
+      }));
+
+    it("refuses Check again to a Captain and to a Sharpener who is not a manager", () =>
+      inServer((core) => {
+        for (const rank of ["captain", "alternate", "sharpener"])
+          expect(() =>
+            checkAgain(
+              core,
+              {
+                actorId: "u",
+                rank: () => rank,
+                access: { manager: false, sharpener: rank === "sharpener" },
+              } as unknown as Who,
+              "g1",
+              null,
+              NOW * 1000,
+            ),
+          ).toThrow("Only a manager can check a game again.");
       }));
 
     it("a restart in the middle of a retirement leaves nothing half done, and the next pass finishes it", () =>

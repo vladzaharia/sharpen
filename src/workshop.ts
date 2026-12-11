@@ -468,12 +468,18 @@ const SHARPENER_OPERATING = [
   "lowRingPercent",
   "priorityRoleId",
 ] as const;
-/** The settings a rank below manager reads: the viewable fields and the operating ones, every other value at its default. */
+/** The settings a rank below manager reads: the viewable fields and the operating ones, and no other key. */
 export function sharpenerSettings(
   settings: Settings,
   access: Access,
-): Settings {
-  const out = structuredClone(DEFAULT_SETTINGS) as Settings;
+): Pick<
+  Settings,
+  | "timeZone"
+  | "announcementChannelId"
+  | "announcementDaysBefore"
+  | (typeof SHARPENER_OPERATING)[number]
+> {
+  const out = {} as Settings;
   const target = out as unknown as Record<string, unknown>;
   const paths = [
     ...viewableFields(access).map(({ field }) => field.path ?? field.id),
@@ -483,7 +489,10 @@ export function sharpenerSettings(
     const keys = path.split(".");
     const last = keys.pop() as string;
     let node = target;
-    for (const key of keys) node = node[key] as Record<string, unknown>;
+    for (const key of keys) {
+      node[key] ??= {};
+      node = node[key] as Record<string, unknown>;
+    }
     node[last] = valueAt(settings, path);
   }
   return out;
@@ -772,6 +781,7 @@ export class Workshop extends DurableObject<Env> {
     offset = 0,
   ) {
     this.operator(actor);
+    this.sharpeningRefusal();
     const guildId = this.serverIdOrNull() ?? "";
     const inventory = batch
       ? {
@@ -789,6 +799,7 @@ export class Workshop extends DurableObject<Env> {
     return { ...result, batches: this.profiles.batches() };
   }
   async labelDetails(actor: Actor, code: string) {
+    this.sharpeningRefusal();
     const label = this.profiles.label(code);
     if (label.revoked_at) throw new InputError("This QR code was revoked.");
     this.operator(actor);
@@ -2626,12 +2637,22 @@ export class Workshop extends DurableObject<Env> {
     const key = `team:${actor.id}:${payload.requestId}`;
     // Sync Now needs the day's league counts, read before the transaction; a replay never asks.
     const feedStatus =
-      action === "sync-now" &&
+      (action === "sync-now" || action === "game-check-again") &&
       computeAccess(actor, this.settings(), this.sharpeningOn()).manager &&
       this.ctx.storage.sql
         .exec("SELECT 1 FROM mutations WHERE id = ?", key)
         .toArray().length === 0
-        ? await syncNowStatus(this.leagueCore(), String(payload.teamId ?? ""))
+        ? await syncNowStatus(
+            this.leagueCore(),
+            action === "sync-now"
+              ? String(payload.teamId ?? "")
+              : (this.ctx.storage.sql
+                  .exec<{ team_id: string }>(
+                    "SELECT team_id FROM games WHERE id = ?",
+                    String(payload.id ?? ""),
+                  )
+                  .toArray()[0]?.team_id ?? ""),
+          )
         : null;
     // Check again looks at Discord, so it runs before the transaction; a replay never asks.
     if (
@@ -2711,7 +2732,7 @@ export class Workshop extends DurableObject<Env> {
       else if (action === "game-restore") restoreGame(sql, who, now, gameId);
       else if (action === "game-delete") deleteGame(sql, who, gameId);
       else if (action === "game-check-again")
-        extra = checkAgain(this.leagueCore(), who, gameId);
+        extra = checkAgain(this.leagueCore(), who, gameId, feedStatus);
       else if (action === "result-enter")
         enterResult(
           sql,
@@ -3048,6 +3069,7 @@ export class Workshop extends DurableObject<Env> {
 
   async sharpeningSessions(actor: Actor, playerId?: string) {
     this.operator(actor);
+    this.sharpeningRefusal();
     return this.ctx.storage.sql
       .exec<{
         id: string;
@@ -3071,6 +3093,7 @@ export class Workshop extends DurableObject<Env> {
   private rosterOperators = new Map<string, number>();
   async eventRoster(actor: Actor, eventId: string) {
     this.operator(actor);
+    this.sharpeningRefusal();
     const roster = this.roster(eventId);
     if (this.rosterOperators.size >= 500) this.rosterOperators.clear();
     this.rosterOperators.set(actor.id, Date.now());
@@ -3078,6 +3101,8 @@ export class Workshop extends DurableObject<Env> {
   }
   // Null when the caller has to verify again with a full roster request.
   async liveRoster(actorId: string, eventId: string) {
+    // Null sends the poll to the full request, which says why.
+    if (!this.sharpeningOn()) return null;
     const verified = this.rosterOperators.get(actorId);
     if (verified === undefined || Date.now() - verified > LIVE_ROSTER_TRUST_MS)
       return null;
@@ -3398,7 +3423,7 @@ export class Workshop extends DurableObject<Env> {
     if (!off) return undefined;
     if (i.type === 4) return { type: 8, data: { choices: [] } };
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
-    return privateReply(MODULE_OFF[off], [
+    const reply = privateReply(MODULE_OFF[off], [
       {
         type: 1,
         components: [
@@ -3412,6 +3437,17 @@ export class Workshop extends DurableObject<Env> {
         ],
       },
     ]);
+    // A select inside a private picker turns that picker into the refusal, not a second private message.
+    return i.type === 3 && i.data?.values && (i.message?.flags ?? 0) & 64
+      ? {
+          type: 7,
+          data: { ...reply.data, flags: (reply.data.flags ?? 0) & ~64 },
+        }
+      : reply;
+  }
+  /** Refuses a Sharpening read while the module is off. */
+  private sharpeningRefusal() {
+    if (!this.sharpeningOn()) throw new InputError(MODULE_OFF.sharpening);
   }
   /** Refuses a web write whose module is off (settings design 2.5). Call it inside the write's transaction. */
   private writeRefusal(action: unknown) {
@@ -7494,17 +7530,30 @@ export class Workshop extends DurableObject<Env> {
       requestReplan(this.leagueCore(), Math.floor(Date.now() / 1000));
     return settings;
   }
+  /** The manager's read: every section. A rank below manager reads `sharpenerDashboard`. */
   async dashboard(actor: Actor, guildId?: string) {
     this.operator(actor);
+    if (!computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
+      throw new InputError(EDITOR_REFUSED.manager);
     await this.syncEquipment(guildId);
-    const view = this.snapshot(actor, await this.assignableRoles(guildId));
+    return this.snapshot(actor, await this.assignableRoles(guildId));
+  }
+  /** What a sharpener who is not a manager reads: the viewable fields, the numbers and role the sessions and rings pages run on, and those pages' rows; no role, team or server data. */
+  async sharpenerDashboard(actor: Actor, guildId?: string) {
+    this.operator(actor);
+    await this.syncEquipment(guildId);
+    const view = this.snapshot(actor, null);
     const access = computeAccess(actor, this.settings(), this.sharpeningOn());
-    if (access.manager) return view;
-    // A sharpener who is not a manager reads what `viewableFields` gives that rank, and the numbers and role the sessions and rings pages run on.
     return {
-      ...view,
       settings: sharpenerSettings(view.settings, access),
-      messageDefaults: null,
+      equipment: { epoch: view.equipment.epoch },
+      enabledModules: view.enabledModules,
+      hollows: view.hollows,
+      sessions: view.sessions,
+      requests: view.requests,
+      ringHistory: view.ringHistory,
+      people: view.people,
+      stats: view.stats,
     };
   }
   /** Ids of the guild's roles a team can be linked to and given: they exist and are not managed; "failed" when Discord cannot say, null when no team has a role. */
@@ -8672,16 +8721,8 @@ export class Workshop extends DurableObject<Env> {
   ) {
     if (!canSwitchModules(computeAccess(actor, settings)))
       throw new InputError("Only a server administrator can change this.");
-    // An open tab from before the registry still sends {state}.
-    const module = payload.module ?? (payload.state ? "team" : undefined);
-    const on =
-      typeof payload.on === "boolean"
-        ? payload.on
-        : payload.state === "on" || payload.state === "setup"
-          ? true
-          : payload.state === "off"
-            ? false
-            : undefined;
+    const module = payload.module;
+    const on = typeof payload.on === "boolean" ? payload.on : undefined;
     if (!isModuleId(module) || on === undefined)
       throw new InputError("Couldn’t change modules. Try again.");
     if (module === "team" && on && teamBroken({ storage: this.ctx.storage }))
@@ -8699,20 +8740,14 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage.kv.get("settings") !== undefined,
         now,
       );
-    // The audit table comes with the team module's migrations; a module that could not migrate has none, and may still be turned off.
-    if (
-      this.ctx.storage.sql
-        .exec("SELECT 1 FROM sqlite_master WHERE name = 'team_audit'")
-        .toArray().length
-    )
-      this.ctx.storage.sql.exec(
-        "INSERT INTO team_audit (subject, before, after, actor_id, at) VALUES (?, ?, ?, ?, ?)",
-        `module:${module}`,
-        on ? "off" : "on",
-        on ? "on" : "off",
-        actor.id,
-        Math.floor(now / 1000),
-      );
+    this.ctx.storage.sql.exec(
+      "INSERT INTO module_audit (subject, before, after, actor_id, at) VALUES (?, ?, ?, ?, ?)",
+      `module:${module}`,
+      on ? "off" : "on",
+      on ? "on" : "off",
+      actor.id,
+      Math.floor(now / 1000),
+    );
     // Published team posts stay as they are; nothing unpublished goes out. The planner rebuilds them on turn-on.
     if (module === "team" && !on) {
       this.ctx.storage.sql.exec(

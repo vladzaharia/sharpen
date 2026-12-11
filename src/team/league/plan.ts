@@ -131,15 +131,26 @@ function missingParts(
   // A game played before the link has its sheet from the backfill.
   if (!source.sheet || !game.game_ref || game.ends_at <= link.confirmed_at)
     return missing;
-  const key = stageKey(link.provider, link.league_ref, game.game_ref);
-  const record = source.sheet.compose(
-    game.game_ref,
-    (key ? p.kv.get<object>(key) : undefined) ?? {},
+  return [...missing, ...stagedMissing(p.kv, link, source, game.game_ref)];
+}
+
+/** The sheet pages a game's staged record still lacks, in the order they are asked for. */
+export function stagedMissing(
+  kv: Pick<Planner["kv"], "get">,
+  link: Pick<ActiveLink, "provider" | "league_ref">,
+  source: LeagueSource,
+  gameRef: string,
+): Exclude<PostPart, "score">[] {
+  const key = stageKey(link.provider, link.league_ref, gameRef);
+  const record = source.sheet?.compose(
+    gameRef,
+    (key ? kv.get<object>(key) : undefined) ?? {},
   );
+  if (!record) return [];
   const have = haveOf(source, record);
-  for (const page of ["summary", "scoresheet", "team-stats"] as const)
-    if (!have[page]) missing.push(page);
-  return missing;
+  return (["summary", "scoresheet", "team-stats"] as const).filter(
+    (page) => !have[page],
+  );
 }
 
 /** One job a source takes for a need, with its payload and whether robots.txt lets its page be read. */
@@ -242,7 +253,7 @@ export const basePayload = (link: ActiveLink): JobPayload => ({
 });
 
 /** The jobs the source takes for a need, with robots.txt applied to the page each reads. */
-const resolver =
+export const resolver =
   (p: Planner, source: LeagueSource, base: JobPayload) =>
   (need: Need): Resolved[] =>
     source.jobsFor(need, { scope: p.gate.scope }).map((spec) => {

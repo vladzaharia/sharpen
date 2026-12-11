@@ -88,13 +88,19 @@ export type Need =
       page: number;
     }
   /**
-   * Sync now, or with `again` a person's Check again on one finished game: the source's job re-reads that game's sheet
-   * summary, and `round` (`again-<date>`) names it, so it runs once a game a day.
+   * The weekly read of one division of the link's season: `divisionRef` is the league's own label for it (as its teams
+   * store it) and `week` names the week (the Monday's date). The source says which pages it takes; the engine sets
+   * `divisionRef` and `week` in the job's payload and decides when a division is read.
+   */
+  | { kind: "division"; link: SourceLink; divisionRef: string; week: string }
+  /**
+   * Sync now, or with `again` a person's Check again on one finished game: the source's jobs re-read the game's sheet
+   * pages that `missing` names, and `round` (`again-<date>`) names them, so each runs once a game a day.
    */
   | {
       kind: "sync";
       link: SourceLink;
-      again?: { game: GameRef; round: string };
+      again?: { game: GameRef; round: string; missing: PostPart[] };
     };
 
 export type PlanCtx = { scope: Scope };
@@ -246,6 +252,16 @@ export interface LeagueSource extends SourceDescriptor {
   /** Absent: the source has no game sheets, and nothing is staged or applied for it. */
   sheet?: SheetCapability;
   uploads?: readonly UploadTemplate[];
+  /**
+   * Absent: the source has no division pages. Present: it declares `divisionStats`, takes a `division` need with one job
+   * whose first response names `division` in its batch (and `next` jobs for further pages), and keeps to its feed rules.
+   */
+  divisionStats?: true;
+  /**
+   * The divisions whose players say most about `division`, nearest first, in the source's own order of preference. Pure, no
+   * fetch; the engine keeps those the season has and walks them a few at a time while a division is thin. Absent: none is borrowed.
+   */
+  divisionNeighbours?(division: string): string[];
   /** The class of a penalty from what the source prints, for a source that publishes penalties; without it a row reads as unknown. */
   penaltyClass?(row: {
     infraction: string;

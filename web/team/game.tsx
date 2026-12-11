@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from "react";
 import {
   LEAGUE_CHECK_AGAIN,
+  LEAGUE_CHECKING_AGAIN,
   lockerRoomName,
   OPEN_IN_DISCORD,
   resultAction,
@@ -107,7 +108,7 @@ const opponentName = (data: Game) =>
   (data.kind === "practice" ? "practice" : "TBD");
 
 function GameView({ data }: { data: Game }) {
-  const { guild, manager } = useWorkspace();
+  const { guild } = useWorkspace();
   const navigate = useNavigate();
   const write = useWrite(guild, data.csrf, "team");
   const [dialog, setDialog] = useState<
@@ -171,11 +172,15 @@ function GameView({ data }: { data: Game }) {
               {resultAction(data.goals_for !== null)}
             </Button>
           )}
-          {manager && data.checkable && (
+          {data.checkable && (
             <Button
-              disabled={write.isPending}
+              disabled={write.isPending || data.checkedToday}
               onClick={() =>
-                act({ action: "game-check-again" }, "Checking the sheet", false)
+                act(
+                  { action: "game-check-again" },
+                  LEAGUE_CHECKING_AGAIN,
+                  false,
+                )
               }
             >
               <RefreshCw size={16} aria-hidden />
