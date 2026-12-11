@@ -98,6 +98,23 @@ const round = (rect: DOMRect | Box): Box => ({
  * and ends quietly when they leave the tour's pages or a page is closed to them. Records each
  * step shown, so a reload resumes there, and how it ended; a quiet end records nothing more.
  */
+/**
+ * The part of the layer a card may use: not under a bar the page marks `data-tour-clear` (Game
+ * Day's header and dock), which sits in the top or bottom half of the screen.
+ */
+function clearOf(layer: Box): Box {
+  let top = layer.top;
+  let bottom = layer.top + layer.height;
+  for (const node of document.querySelectorAll("[data-tour-clear]")) {
+    const rect = node.getBoundingClientRect();
+    if (rect.width === 0) continue;
+    if (rect.top > layer.top + layer.height / 2)
+      bottom = Math.min(bottom, rect.top);
+    else top = Math.max(top, rect.bottom);
+  }
+  return { ...layer, top, height: Math.max(0, bottom - top) };
+}
+
 export default function TourEngine({
   tour,
   guild,
@@ -339,7 +356,7 @@ export default function TourEngine({
     }
     let lost = 0;
     let watched: Element | null = null;
-    let previous: { spot: Box; area: Box; height: number } | null = null;
+    let previous: { spot: Box; layer: Box; height: number } | null = null;
     const measure = () => {
       const anchor = anchorOf(state.tour, state.index);
       if (!anchor) {
@@ -372,25 +389,25 @@ export default function TourEngine({
           width: rect.width + 2 * SPOT_PAD,
           height: rect.height + 2 * SPOT_PAD,
         }),
-        area: round(layer.current.getBoundingClientRect()),
+        layer: round(layer.current.getBoundingClientRect()),
         height: Math.ceil(card.current.offsetHeight),
       };
       if (
         previous &&
         sameBox(previous.spot, next.spot) &&
-        sameBox(previous.area, next.area) &&
+        sameBox(previous.layer, next.layer) &&
         previous.height === next.height
       )
         return;
       previous = next;
       // Inside a dialog the layer's origin may not be the viewport's: place relative to it.
-      const { left, top } = next.area;
+      const { left, top } = next.layer;
       setSpot({
         ...next.spot,
         left: next.spot.left - left,
         top: next.spot.top - top,
       });
-      const placed = placeCard(next.area, next.spot, next.height);
+      const placed = placeCard(clearOf(next.layer), next.spot, next.height);
       setPlace({ ...placed, left: placed.left - left, top: placed.top - top });
     };
     const watching = follow(measure, pageEnv());

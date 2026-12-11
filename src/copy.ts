@@ -551,6 +551,34 @@ export const TOUR_STEP_COPY = {
     body: "Players ask for hollows you don’t offer yet.",
   },
   settingsSharpening: { title: "Sharpening settings" },
+  gamedayWho: {
+    title: "Who’s in",
+    body: "See who’s in for this game.",
+  },
+  gamedayLineup: {
+    title: "Build the lineup",
+    body: "Open it to build, run Hone and publish.",
+  },
+  gamedayRoll: {
+    title: "Mark arrivals",
+    body: "Open it to mark who has arrived.",
+  },
+  gamedayPlayer: {
+    title: "Player sheet",
+    body: "Open a sheet to call, text or use Discord.",
+  },
+  gamedayAlerts: {
+    title: "Alerts",
+    body: "Eligibility and changed times or rinks show here.",
+  },
+  gamedayWrap: {
+    title: "Finish the game",
+    body: "Open it when the game ends.",
+  },
+  gamedayResult: {
+    title: "Result",
+    body: "Enter the score, then pick the MVP.",
+  },
 } as const;
 
 /** Stick and Puck. */

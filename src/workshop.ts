@@ -14,6 +14,7 @@ import {
   validateSlotChannel,
 } from "./channel-permissions";
 import {
+  CA_ONLY,
   confirmPasses,
   counted,
   cycles as cyclesCount,
@@ -181,6 +182,7 @@ import {
   TOURS,
   type TourDescriptor,
   type TourRank,
+  tourById,
   toursFor,
 } from "./core/tours";
 import { DiscordError, discordRequest, type RateInfo } from "./discord";
@@ -328,6 +330,7 @@ import {
   GamedayRefusal,
   gamedayGame,
   gamedayOpKey,
+  gamedayTeams,
   gamedayToday,
   type OpResult,
   type RefusalCode,
@@ -6881,10 +6884,30 @@ export class Workshop extends DurableObject<Env> {
           if (rank === "captain" || rank === "alternate") ranks.add(rank);
         }
     }
+    // A Game Day tour needs a team the person may open there: the check Game Day's own reads make.
+    const gameday = this.gamedayOpen(actor);
     return {
       progress: readTourProgress(sql, actor.id),
-      available: toursFor(list, { modules, ranks }).map((tour) => tour.id),
+      available: toursFor(list, { modules, ranks })
+        .filter((tour) => tour.surface !== "gameday" || gameday)
+        .map((tour) => tour.id),
     };
+  }
+  /** Whether the caller may open some team's Game Day: a Captain or Alternate of one, or a manager. */
+  private gamedayOpen(actor: Actor) {
+    try {
+      const who = this.teamGamesWho(actor);
+      return (
+        gamedayTeams(
+          this.ctx.storage.sql,
+          { rank: who.rank, manager: who.access.manager },
+          "all",
+        ).length > 0
+      );
+    } catch (error) {
+      if (error instanceof InputError) return false;
+      throw error;
+    }
   }
   /** Records the caller's own progress on a tour. A repeat changes nothing: progress only moves forward, so no request ledger is kept. */
   async submitTour(
@@ -6896,6 +6919,12 @@ export class Workshop extends DurableObject<Env> {
       !/^[a-f\d-]{36}$/i.test(payload.requestId)
     )
       return { error: REQUEST_OUT_OF_DATE };
+    // A Game Day tour is written only by someone Game Day opens for.
+    if (
+      tourById(payload.tour)?.surface === "gameday" &&
+      !this.gamedayOpen(actor)
+    )
+      return { error: `${CA_ONLY}.` };
     try {
       return {
         result: this.ctx.storage.transactionSync(() =>
