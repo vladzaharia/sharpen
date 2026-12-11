@@ -16,9 +16,11 @@ import type { SeasonView } from "../../src/team/season";
 import { Crest, JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
+import { ListRow, RowList } from "../list";
 import {
   Badge,
   Button,
+  badgeTone,
   ConfirmDialog,
   Empty,
   Failure,
@@ -149,48 +151,54 @@ function Season({ data }: { data: View }) {
           {data.teams.length === 0 ? (
             <Empty>No teams linked to this season.</Empty>
           ) : (
-            <ul className="record-list season-list" aria-label="Teams">
+            <RowList
+              label="Teams"
+              cells={{ lead: true, badge: true, action: true }}
+            >
               {data.teams.map((team) => (
-                <li key={team.id} className="season-row">
-                  <span className="season-row__crest">
+                <ListRow
+                  key={team.id}
+                  lead={
                     <Crest
                       team={{ name: team.name, logoUrl: team.logo }}
-                      size={48}
+                      size={32}
                       decorative
                     />
-                  </span>
-                  <span className="season-row__text">
-                    <strong>{team.name}</strong>
-                    <span className="muted">
-                      {team.current
-                        ? team.current
-                        : team.suggestion
-                          ? `${team.suggestion} suggested`
-                          : team.previous
-                            ? `${team.previous} in ${before}`
-                            : null}
-                    </span>
-                  </span>
-                  <span className="season-row__end">
-                    {team.suggestion ? (
-                      <Badge tone="warning">Not linked</Badge>
+                  }
+                  name={team.name}
+                  meta={
+                    team.current
+                      ? team.current
+                      : team.suggestion
+                        ? `${team.suggestion} suggested`
+                        : team.previous
+                          ? `${team.previous} in ${before}`
+                          : null
+                  }
+                  badge={
+                    team.suggestion ? (
+                      <Badge tone={badgeTone("not-linked")}>Not linked</Badge>
                     ) : team.missing ? (
-                      <>
-                        <Badge tone="warning">Not in {data.name}</Badge>
-                        <Link
-                          className="button"
-                          to="/teams/$teamId"
-                          params={{ teamId: team.id }}
-                          search={scopedSearch({}, guild)}
-                        >
-                          Link
-                        </Link>
-                      </>
-                    ) : null}
-                  </span>
-                </li>
+                      <Badge tone={badgeTone("not-in-season")}>
+                        Not in {data.name}
+                      </Badge>
+                    ) : null
+                  }
+                  action={
+                    !team.suggestion && team.missing ? (
+                      <Link
+                        className="button button--secondary"
+                        to="/teams/$teamId"
+                        params={{ teamId: team.id }}
+                        search={scopedSearch({}, guild)}
+                      >
+                        Link
+                      </Link>
+                    ) : null
+                  }
+                />
               ))}
-            </ul>
+            </RowList>
           )}
         </Panel>
         <Panel
@@ -256,93 +264,79 @@ function Season({ data }: { data: View }) {
           {data.schedule.length === 0 ? (
             <Empty>No games yet.</Empty>
           ) : (
-            <ul className="record-list season-list" aria-label="Schedule">
+            <RowList label="Schedule" cells={{ lead: true, badge: true }}>
               {data.schedule.map((team) => (
-                <li key={team.teamId} className="season-row">
-                  <span className="season-row__crest">
+                <ListRow
+                  key={team.teamId}
+                  lead={
                     <Crest
                       team={{ name: team.name, logoUrl: logoOf(team.teamId) }}
-                      size={48}
+                      size={32}
                       decorative
                     />
-                  </span>
-                  <span className="season-row__text">
-                    <strong>{team.name}</strong>
-                    <span className="muted">
-                      {plural(team.games, "game")} ·{" "}
-                      {day(team.first, data.timeZone)} –{" "}
-                      {day(team.last, data.timeZone)}
-                    </span>
-                  </span>
-                  <span className="season-row__end">
-                    {team.overlaps > 0 && (
-                      <Badge tone="warning">
-                        {plural(team.overlaps, "overlap")}
-                      </Badge>
-                    )}
-                  </span>
-                </li>
+                  }
+                  name={team.name}
+                  meta={`${plural(team.games, "game")} · ${day(team.first, data.timeZone)} – ${day(team.last, data.timeZone)}`}
+                  badge={
+                    team.overlaps > 0 ? (
+                      <Badge>{plural(team.overlaps, "overlap")}</Badge>
+                    ) : null
+                  }
+                />
               ))}
-            </ul>
+            </RowList>
           )}
         </Panel>
         {short.length > 0 && minimum !== null && (
           <Panel title={SHORT_FOR_PLAYOFFS}>
-            <ul
-              className="record-list season-list"
-              aria-label={SHORT_FOR_PLAYOFFS}
+            <RowList
+              label={SHORT_FOR_PLAYOFFS}
+              cells={{ lead: true, badge: true, action: true }}
             >
               {short.map((player) => (
-                <li
+                <ListRow
                   key={`${player.team.teamId}:${player.personId}`}
-                  className="season-row"
-                >
-                  <span className="season-row__crest">
-                    {player.number ? (
-                      <JerseyDisc number={player.number} size={48} />
+                  lead={
+                    player.number ? (
+                      <JerseyDisc number={player.number} size={32} />
                     ) : (
                       <Crest
                         team={{
                           name: player.team.name,
                           logoUrl: logoOf(player.team.teamId),
                         }}
-                        size={48}
+                        size={32}
                         decorative
                       />
-                    )}
-                  </span>
-                  <span className="season-row__text">
-                    <strong>{player.name}</strong>
-                    <span className="muted">
-                      {data.playoff && data.playoff.teams.length > 1
-                        ? `${player.team.name} · `
-                        : ""}
-                      {gamesOfMinimum(player.skaterGames, minimum)}
-                    </span>
-                  </span>
-                  <span className="season-row__end">
-                    {player.exempt !== null ? (
-                      <>
-                        <Badge>{EXEMPT}</Badge>
-                        <Button
-                          disabled={
-                            write.isPending || data.status === "archived"
-                          }
-                          onClick={() =>
-                            send(
-                              {
-                                action: "season-unexempt",
-                                season: data.id,
-                                teamId: player.team.teamId,
-                                personId: player.personId,
-                              },
-                              `${player.name} is no longer exempt.`,
-                            )
-                          }
-                        >
-                          {REMOVE_EXEMPTION}
-                        </Button>
-                      </>
+                    )
+                  }
+                  name={player.name}
+                  meta={`${
+                    data.playoff && data.playoff.teams.length > 1
+                      ? `${player.team.name} · `
+                      : ""
+                  }${gamesOfMinimum(player.skaterGames, minimum)}`}
+                  badge={
+                    player.exempt !== null ? <Badge>{EXEMPT}</Badge> : null
+                  }
+                  action={
+                    player.exempt !== null ? (
+                      <Button
+                        disabled={write.isPending || data.status === "archived"}
+                        onClick={() =>
+                          send(
+                            {
+                              action: "season-unexempt",
+                              season: data.id,
+                              teamId: player.team.teamId,
+                              personId: player.personId,
+                            },
+                            `${player.name} is no longer exempt.`,
+                          )
+                        }
+                      >
+                        {REMOVE_EXEMPTION}
+                      </Button>
                     ) : (
                       <Button
                         disabled={write.isPending || data.status === "archived"}
@@ -356,11 +350,11 @@ function Season({ data }: { data: View }) {
                       >
                         {MARK_EXEMPT}
                       </Button>
-                    )}
-                  </span>
-                </li>
+                    )
+                  }
+                />
               ))}
-            </ul>
+            </RowList>
           </Panel>
         )}
       </div>
