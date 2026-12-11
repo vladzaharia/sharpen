@@ -3,10 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import { addGame, editGame, type GameRow, type Who } from "../src/team/games";
-import { decideReview, type ReviewRow } from "../src/team/league/sync";
+import {
+  decideReview as decideRaw,
+  type ReviewRow,
+} from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
-import { applyRinkGames, rinkCovers } from "../src/team/rink/apply";
+import { applyRinkGames } from "../src/team/rink/apply";
+import { rinkCovers } from "../src/team/rink/provenance";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -32,6 +36,31 @@ const ranked = (teamId: string, rank: Rank): Who => ({
   actorId: "c",
   rank: (id) => (id === teamId ? rank : null),
 });
+/** An answer carries what its person saw: the question's own marker. */
+const decideReview = (
+  sql: SqlStorage,
+  who: Who,
+  now: number,
+  id: string,
+  decision: "apply" | "keep",
+) => {
+  const row = sql
+    .exec<{ detail: string }>(
+      "SELECT detail FROM league_review WHERE id = ?",
+      id,
+    )
+    .toArray()[0];
+  return decideRaw(
+    sql,
+    who,
+    now,
+    id,
+    decision,
+    undefined,
+    undefined,
+    row ? JSON.parse(row.detail).seenAt : undefined,
+  );
+};
 const fails = (run: () => unknown) => {
   try {
     run();
@@ -46,6 +75,7 @@ type Over = Partial<{
   rink: string;
   sheet: string;
   lockerRoom: string;
+  opponent: string;
   changedAt: number;
   fetchedAt: number;
 }>;
@@ -58,6 +88,8 @@ async function inServer<T>(
     other: string;
     /** A manual game at START, rink "Home Rink", locker room "Room 1": every field typed by a person. */
     game: (date?: string, time?: string, pick?: string) => GameRow;
+    /** A game made by hand, with no league source. */
+    manual: (date?: string, time?: string) => GameRow;
     /** The same game as the league's: nothing typed. */
     leagueOwned: (game: GameRow) => void;
     event: (game: GameRow, over?: Over) => void;
@@ -90,9 +122,22 @@ async function inServer<T>(
           time,
           pick,
           rink: "Home Rink",
+          opponent: "Visitors",
         });
-        return editGame(sql, manager, NOW, added.id, { lockerRoom: "Room 1" });
+        editGame(sql, manager, NOW, added.id, { lockerRoom: "Room 1" });
+        sql.exec("UPDATE games SET source = 'league' WHERE id = ?", added.id);
+        return sql
+          .exec<GameRow>("SELECT * FROM games WHERE id = ?", added.id)
+          .one();
       },
+      manual: (date = "2027-01-03", time = "15:00") =>
+        addGame(sql, manager, ZONE, NOW, {
+          teamId: team,
+          date,
+          time,
+          rink: "Home Rink",
+          opponent: "Visitors",
+        }),
       leagueOwned: (game) =>
         sql.exec(
           "UPDATE games SET source = 'league', time_by = 'league', rink_by = 'league', locker_by = 'league' WHERE id = ?",
@@ -105,7 +150,7 @@ async function inServer<T>(
           `e-${game.id}`,
         );
         sql.exec(
-          "INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, locker_room, changed_at, fetched_at, matched) VALUES (?, 'c', ?, ?, 'home', ?, ?, ?, ?, ?, ?, ?, 'auto')",
+          "INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, locker_room, changed_at, fetched_at, matched, opponent) VALUES (?, 'c', ?, ?, 'home', ?, ?, ?, ?, ?, ?, ?, 'auto', ?)",
           team,
           `e-${game.id}`,
           game.id,
@@ -116,6 +161,7 @@ async function inServer<T>(
           over.lockerRoom ?? "Room 4",
           over.changedAt ?? NOW,
           over.fetchedAt ?? NOW,
+          over.opponent ?? game.opponent,
         );
       },
       read: (game) =>
@@ -188,7 +234,7 @@ describe("a rink schedule sets a game", () => {
       const seenAt = JSON.parse(rink.detail).seenAt as number;
       expect(
         fails(() =>
-          decideReview(
+          decideRaw(
             sql,
             manager,
             NOW + 5,
@@ -201,7 +247,7 @@ describe("a rink schedule sets a game", () => {
         ),
       ).toBe("That changed. Look again.");
       expect(read(mine).rink).toBe("Home Rink");
-      decideReview(
+      decideRaw(
         sql,
         manager,
         NOW + 5,
@@ -349,6 +395,151 @@ describe("a rink schedule sets a game", () => {
       expect(rinkCovers(sql, mine.id, NOW + 3 * HOUR + 1)).toBe(false);
       sql.exec("UPDATE game_rink_events SET gone_at = ?", NOW);
       expect(rinkCovers(sql, mine.id, NOW)).toBe(false);
+    });
+  });
+
+  it("answers three hours before the earlier of the two times, and tells of the move at once", async () => {
+    await inServer(({ sql, game, event, read, reviews }) => {
+      const mine = game();
+      const sooner = START - 150 * 60;
+      event(mine, { startsAt: sooner });
+      applyRinkGames(sql, NOW);
+      applyRinkGames(sql, sooner - 3 * HOUR - 1);
+      expect(read(mine).starts_at).toBe(START);
+      applyRinkGames(sql, sooner - 3 * HOUR);
+      expect(read(mine)).toMatchObject({
+        starts_at: sooner,
+        previous_starts_at: START,
+        moved_at: sooner - 3 * HOUR,
+      });
+      expect(
+        reviews().filter((row) => !row.decision && row.field === "time"),
+      ).toEqual([]);
+    });
+  });
+
+  it("applies at once an earlier time first seen inside the three hours, and a later time only at the deadline", async () => {
+    await inServer(({ sql, game, event, read }) => {
+      const earlier = game();
+      const now = START - 3.5 * HOUR;
+      event(earlier, {
+        startsAt: START - HOUR,
+        changedAt: now,
+        fetchedAt: now,
+      });
+      applyRinkGames(sql, now);
+      expect(read(earlier)).toMatchObject({
+        starts_at: START - HOUR,
+        moved_at: now,
+      });
+    });
+    await inServer(({ sql, game, event, read }) => {
+      const later = game();
+      event(later, { startsAt: START + 2 * HOUR });
+      applyRinkGames(sql, START - 4 * HOUR);
+      expect(read(later).starts_at).toBe(START);
+      applyRinkGames(sql, START - 3 * HOUR);
+      expect(read(later).starts_at).toBe(START + 2 * HOUR);
+    });
+  });
+
+  it("never closes a question whose time has already passed", async () => {
+    await inServer(({ sql, game, event, read, reviews }) => {
+      const mine = game();
+      const sooner = START - 150 * 60;
+      event(mine, { startsAt: sooner });
+      applyRinkGames(sql, NOW);
+      applyRinkGames(sql, sooner + 60);
+      expect(read(mine).starts_at).toBe(START);
+      const time = reviews().find((row) => row.field === "time");
+      expect(time?.decision).toBeNull();
+    });
+  });
+
+  it("moves a league time only for the same opponent within 90 minutes, and asks otherwise", async () => {
+    await inServer(({ sql, game, leagueOwned, event, read, reviews }) => {
+      const other = game();
+      leagueOwned(other);
+      event(other, { startsAt: START + 1800, opponent: "Somebody Else" });
+      applyRinkGames(sql, NOW);
+      expect(read(other)).toMatchObject({
+        starts_at: START,
+        rink: "North, Sheet 2",
+      });
+      expect(
+        reviews()
+          .filter((r) => !r.decision)
+          .map((r) => r.field),
+      ).toEqual(["time"]);
+    });
+    await inServer(({ sql, game, leagueOwned, event, read, reviews }) => {
+      const same = game();
+      leagueOwned(same);
+      event(same, { startsAt: START + 1800 });
+      applyRinkGames(sql, NOW);
+      expect(read(same).starts_at).toBe(START + 1800);
+      expect(reviews()).toEqual([]);
+    });
+    await inServer(({ sql, game, leagueOwned, event, read, reviews }) => {
+      const far = game();
+      leagueOwned(far);
+      event(far, { startsAt: START + 3 * HOUR });
+      applyRinkGames(sql, NOW);
+      expect(read(far).starts_at).toBe(START);
+      expect(
+        reviews()
+          .filter((r) => !r.decision)
+          .map((r) => r.field),
+      ).toEqual(["time"]);
+    });
+  });
+
+  it("does not ask again about the value a person typed over, only about a new one", async () => {
+    await inServer(({ sql, game, event, reviews }) => {
+      const mine = game();
+      event(mine);
+      applyRinkGames(sql, NOW);
+      expect(reviews().filter((r) => !r.decision)).toHaveLength(3);
+      editGame(sql, manager, NOW + 10, mine.id, { rink: "Typed Rink" });
+      applyRinkGames(sql, NOW + 60);
+      expect(
+        reviews().filter((r) => !r.decision && r.field === "rink"),
+      ).toEqual([]);
+      event(mine, { rink: "Elsewhere", changedAt: NOW + 100 });
+      applyRinkGames(sql, NOW + 120);
+      applyRinkGames(sql, NOW + 180);
+      expect(
+        reviews().filter((r) => !r.decision && r.field === "rink"),
+      ).toHaveLength(1);
+    });
+  });
+
+  it("takes the rink of games made by hand without a question each", async () => {
+    await inServer(({ sql, manual, event, read, reviews }) => {
+      const games = [
+        manual("2027-01-03"),
+        manual("2027-01-04"),
+        manual("2027-01-05"),
+      ];
+      for (const game of games) event(game, { startsAt: game.starts_at });
+      applyRinkGames(sql, NOW);
+      expect(reviews()).toEqual([]);
+      for (const game of games)
+        expect(read(game)).toMatchObject({
+          rink: "North, Sheet 2",
+          locker_room: "Room 4",
+        });
+    });
+  });
+
+  it("writes one event's time, rink and locker room as one change", async () => {
+    await inServer(({ sql, game, leagueOwned, event, read }) => {
+      const mine = game();
+      leagueOwned(mine);
+      event(mine, { startsAt: START + 1800 });
+      const before = read(mine).revision;
+      applyRinkGames(sql, NOW);
+      expect(read(mine).revision).toBe(before + 1);
     });
   });
 });

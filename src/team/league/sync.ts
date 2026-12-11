@@ -299,6 +299,8 @@ export type Held = {
   teamId?: string;
   playerRef?: string;
   extra?: Record<string, unknown>;
+  /** What `Keep mine` is remembered against, where the shown `league` text is not enough to tell values apart. */
+  key?: unknown;
 };
 
 export const openRow = (
@@ -365,14 +367,38 @@ export function review(
       field,
     )
     .toArray()[0];
+  const key = held.key ?? league;
   if (
     last?.decision === "keep" &&
-    same((JSON.parse(last.detail) as Detail).kept, league)
+    same(String((JSON.parse(last.detail) as Detail).kept), String(key))
   ) {
     if (open) closeRow(run, open);
     return "kept";
   }
-  const detail = JSON.stringify({ ...held.extra, league, yours });
+  // A person typed over this source's value as it is now: it asks again only when the source changes.
+  const source = held.extra?.source;
+  if (
+    held.gameId &&
+    (source === "league" || source === "rink") &&
+    run.sql
+      .exec(
+        "SELECT 1 FROM game_field_values WHERE game_id = ? AND field = ? AND source = ? AND kept = ?",
+        held.gameId,
+        field,
+        source,
+        String(key),
+      )
+      .toArray().length
+  ) {
+    if (open) closeRow(run, open);
+    return "kept";
+  }
+  const detail = JSON.stringify({
+    ...held.extra,
+    ...(held.key === undefined ? {} : { key: held.key }),
+    league,
+    yours,
+  });
   if (open) {
     if (open.detail !== detail) {
       run.sql.exec(
@@ -777,7 +803,7 @@ function applyToRow(
   const set: Record<string, string | number | null> = {};
   const changes: [string, unknown, unknown][] = [];
   const held = new Set(edited);
-  // What the league says of time and rink, so a refresh that repeats an old value never undoes a later change of the rink's.
+  // What the league says of time and rink. The later of the two sources' stored times decides, a tie goes to the league.
   const leagueSaw = {
     time: seen(
       run.sql,
@@ -793,9 +819,22 @@ function applyToRow(
         ? null
         : seen(run.sql, row.id, "rink", "league", league.rink, run.now, null),
   };
+  const rinkSeen = (field: "time" | "rink") =>
+    run.sql
+      .exec<{ seen_at: number }>(
+        "SELECT seen_at FROM game_field_values WHERE game_id = ? AND field = ? AND source = 'rink'",
+        row.id,
+        field,
+      )
+      .toArray()[0]?.seen_at;
   const leagueMoved = (field: "time" | "rink") => {
     const saw = leagueSaw[field];
-    return row[BY[field]] !== "rink" || (saw?.changed === true && !saw.first);
+    const rinkAt = rinkSeen(field);
+    return (
+      row[BY[field]] !== "rink" ||
+      rinkAt === undefined ||
+      (saw !== null && saw.seenAt >= rinkAt)
+    );
   };
   for (const field of HELD_FIELDS) {
     if (field === "rink" && league.rink === "") continue;
@@ -815,7 +854,15 @@ function applyToRow(
         field,
         gameId: row.id,
         teamId: row.team_id,
-        extra: { source: "league" },
+        ...(field === "time" || field === "rink"
+          ? {
+              extra: {
+                source: "league",
+                seenAt: leagueSaw[field]?.seenAt,
+              },
+              key: field === "time" ? String(league.starts_at) : league.rink,
+            }
+          : {}),
       },
       heldValue(run, league, field),
       heldValue(run, row, field),
@@ -1103,8 +1150,8 @@ function addUploadedGame(
   const minutes = gameSettings(run.sql, teamId).game_minutes ?? DEFAULT_MINUTES;
   run.sql.exec(
     `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, time_issue, rink, opponent,
-       opponent_team_id, home, kind, source, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
+       opponent_team_id, home, kind, source, time_by, rink_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 'person', 'person', ?, ?)`,
     id,
     teamId,
     values.starts_at,
@@ -1410,6 +1457,7 @@ function allowDecision(who: Who, row: ReviewRow, teamId: string | null) {
   // A difference between a person's time, rink or locker room and what a source says is the team's to answer.
   const ownGame =
     row.kind === "edited" &&
+    ["time", "rink", "locker_room"].includes(row.field) &&
     (JSON.parse(row.detail) as Detail).source !== undefined;
   if (
     (ownGame || GAME_KINDS.includes(row.kind)) &&
@@ -1492,60 +1540,78 @@ function takeLeagueField(
 }
 
 /**
- * The rink's value for a field applies: it leaves `edited`, becomes the rink's, and later rink changes apply on their own.
- * The one writer of a game's time, rink and locker room from the rink, used by an answer and by the rink apply.
+ * The rink's values apply: each field leaves `edited`, becomes the rink's, and later rink changes apply on their own.
+ * The one writer of a game's time, rink and locker room from the rink, used by an answer and by the rink apply. Several
+ * fields of one game are one change: one write and one `onChanged`.
  */
-export function takeRinkField(
+export function takeRinkFields(
+  sql: Sql,
+  game: GameRow,
+  values: Partial<Record<Field, string | number>>,
+  now: number,
+  actor: string,
+) {
+  const fields = (Object.keys(values) as Field[]).filter(
+    (field) => values[field] !== undefined,
+  );
+  const set: Record<string, string | number | null> = {
+    edited: JSON.stringify(
+      (JSON.parse(game.edited) as string[]).filter(
+        (name) => !fields.includes(name as Field),
+      ),
+    ),
+  };
+  for (const field of fields) {
+    set[BY[field]] = "rink";
+    set[AT[field]] = now;
+    const value = values[field] as string | number;
+    if (field === "time") {
+      const at = Number(value);
+      if (!Number.isFinite(at) || at <= now)
+        throw new InputError("That time has passed.");
+      const local = Temporal.Instant.fromEpochMilliseconds(
+        at * 1000,
+      ).toZonedDateTimeISO(game.time_zone);
+      Object.assign(set, {
+        starts_at: at,
+        ends_at: at + (game.ends_at - game.starts_at),
+        local_date: local.toPlainDate().toString(),
+        local_time: local.toPlainTime().toString({ smallestUnit: "minute" }),
+        time_issue: null,
+        previous_starts_at: game.starts_at,
+        moved_at: now,
+      });
+      change(sql, game.id, now, "time", game.starts_at, at, actor, "rink");
+    } else if (field === "rink") {
+      set.rink = String(value);
+      change(sql, game.id, now, "rink", game.rink, value, actor, "rink");
+    } else {
+      set.locker_room = String(value);
+      change(
+        sql,
+        game.id,
+        now,
+        "lockerRoom",
+        game.locker_room,
+        value,
+        actor,
+        "rink",
+      );
+    }
+  }
+  if (!fields.length) return;
+  updateGame(sql, game, now, set);
+  onChanged(sql, game.id, game, now);
+}
+
+export const takeRinkField = (
   sql: Sql,
   game: GameRow,
   field: Field,
   value: string | number,
   now: number,
   actor: string,
-) {
-  const set: Record<string, string | number | null> = {
-    edited: JSON.stringify(
-      (JSON.parse(game.edited) as string[]).filter((name) => name !== field),
-    ),
-    [BY[field]]: "rink",
-    [AT[field]]: now,
-  };
-  if (field === "time") {
-    const at = Number(value);
-    if (!Number.isFinite(at) || at <= now)
-      throw new InputError("That time has passed.");
-    const local = Temporal.Instant.fromEpochMilliseconds(
-      at * 1000,
-    ).toZonedDateTimeISO(game.time_zone);
-    Object.assign(set, {
-      starts_at: at,
-      ends_at: at + (game.ends_at - game.starts_at),
-      local_date: local.toPlainDate().toString(),
-      local_time: local.toPlainTime().toString({ smallestUnit: "minute" }),
-      time_issue: null,
-      previous_starts_at: game.starts_at,
-      moved_at: now,
-    });
-    change(sql, game.id, now, "time", game.starts_at, at, actor, "rink");
-  } else if (field === "rink") {
-    set.rink = String(value);
-    change(sql, game.id, now, "rink", game.rink, value, actor, "rink");
-  } else {
-    set.locker_room = String(value);
-    change(
-      sql,
-      game.id,
-      now,
-      "lockerRoom",
-      game.locker_room,
-      value,
-      actor,
-      "rink",
-    );
-  }
-  updateGame(sql, game, now, set);
-  onChanged(sql, game.id, game, now);
-}
+) => takeRinkFields(sql, game, { [field]: value }, now, actor);
 
 const SHARPEN: Who = {
   access: { manager: true },
@@ -1554,26 +1620,57 @@ const SHARPEN: Who = {
 };
 
 /**
- * Answers on its own every question about a game's time, rink or locker room that has waited until three hours before
- * the start (a change that comes later is answered at once): the source's value applies. Only for a team with a rink
- * link; a team stops it by removing the link.
+ * The moment a question about a game's time, rink or locker room answers itself: three hours before the earlier of the
+ * time shown and the time the source gives, so nobody learns of a move after the fact. A difference first seen inside
+ * that window is due at once.
+ */
+export const answerAt = (
+  startsAt: number,
+  field: string,
+  key: unknown,
+): number =>
+  Math.min(startsAt, field === "time" ? Number(key) || startsAt : startsAt) -
+  ANSWER_SECONDS;
+
+/**
+ * Answers on its own every open question about a game's time, rink or locker room that has come due: the value it
+ * shows applies. The league's question goes before the rink's, and once one value is taken the other is not.
+ * Only for a team with a rink link; a team stops it by removing the link. A time that has already passed is left open,
+ * never closed silently.
  */
 export function settleDueReviews(sql: Sql, now: number): number {
-  const due = sql
-    .exec<{ id: string }>(
-      `SELECT r.id FROM league_review r JOIN games g ON g.id = r.game_id
+  const rows = sql
+    .exec<ReviewRow & { starts_at: number }>(
+      `SELECT r.*, g.starts_at FROM league_review r JOIN games g ON g.id = r.game_id
        WHERE r.kind = 'edited' AND r.decision IS NULL AND r.field IN ('time','rink','locker_room')
          AND json_extract(r.detail, '$.source') IS NOT NULL AND g.archived_at IS NULL
-         AND g.status IN ('scheduled','postponed') AND g.starts_at > ?1 AND g.starts_at - ?2 <= ?1
+         AND g.status IN ('scheduled','postponed') AND g.starts_at > ?1
          AND EXISTS (SELECT 1 FROM team_rink_teams t WHERE t.team_id = g.team_id)
-       ORDER BY r.created_at, r.id`,
+       ORDER BY r.game_id, r.field, json_extract(r.detail, '$.source') = 'rink', r.created_at, r.id`,
       now,
-      ANSWER_SECONDS,
     )
     .toArray();
-  for (const { id } of due) {
+  let answered = 0;
+  const taken = new Set<string>();
+  for (const row of rows) {
+    const detail = JSON.parse(row.detail) as Detail;
+    if (answerAt(row.starts_at, row.field, detail.key) > now) continue;
+    if (row.field === "time" && Number(detail.key) <= now) continue;
+    const slot = `${row.game_id}:${row.field}`;
+    if (taken.has(slot)) continue;
     try {
-      decideReview(sql, SHARPEN, now, id, "apply");
+      decideReview(
+        sql,
+        SHARPEN,
+        now,
+        row.id,
+        "apply",
+        undefined,
+        undefined,
+        detail.seenAt as number | undefined,
+      );
+      taken.add(slot);
+      answered++;
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
       // A value that can no longer be applied is closed, not retried every hour.
@@ -1582,11 +1679,11 @@ export function settleDueReviews(sql: Sql, now: number): number {
         SHARPEN.actorId,
         now,
         now,
-        id,
+        row.id,
       );
     }
   }
-  return due.length;
+  return answered;
 }
 
 /** Every table that follows a game follows it through a handler its owner registered (`onGameMerged`); they run in the caller's transaction. */
@@ -1605,9 +1702,11 @@ const reviewSubject = (subject: string, from: string, to: string) =>
     ? to
     : subject === `game:${from}`
       ? `game:${to}`
-      : subject.startsWith(`${from}:`)
-        ? `${to}:${subject.slice(from.length + 1)}`
-        : subject;
+      : subject.startsWith(`game:${from}:`)
+        ? `game:${to}:${subject.slice(from.length + 6)}`
+        : subject.startsWith(`${from}:`)
+          ? `${to}:${subject.slice(from.length + 1)}`
+          : subject;
 
 // A change held for the absorbed game is about the survivor now, decided or not. Where the survivor already holds the same open change, it stays and the absorbed one goes, so it is open once.
 onGameMerged(
@@ -1730,7 +1829,11 @@ export function decideReview(
   allowDecision(who, row, row.team_id);
   if (row.decision) throw new InputError("Already decided.");
   const detail = JSON.parse(row.detail) as Detail;
-  if (seenAt !== undefined && detail.seenAt !== seenAt)
+  // An answer says what it saw: a question about a source's value is rewritten when that value changes.
+  if (
+    (detail.source !== undefined || seenAt !== undefined) &&
+    detail.seenAt !== seenAt
+  )
     throw new InputError("That changed. Look again.");
   if (decision === "apply") {
     if (row.kind === "edited" && detail.source === "rink") {
@@ -1840,9 +1943,25 @@ export function decideReview(
       takeDressed(sql, row.game_id, row.team_id, target, now);
     } else throw new InputError("That change can't be decided here.");
   }
+  // One value was taken for the field, so the other source's question about it is over.
+  if (
+    decision === "apply" &&
+    row.kind === "edited" &&
+    detail.source !== undefined &&
+    row.game_id
+  )
+    sql.exec(
+      "UPDATE league_review SET decision = 'closed', decided_by = ?, decided_at = ?, updated_at = ? WHERE kind = 'edited' AND game_id = ? AND field = ? AND id <> ? AND decision IS NULL AND json_extract(detail, '$.source') IS NOT NULL",
+      who.actorId,
+      now,
+      now,
+      row.game_id,
+      row.field,
+      row.id,
+    );
   const kept =
     decision === "keep"
-      ? JSON.stringify({ ...detail, kept: detail.league })
+      ? JSON.stringify({ ...detail, kept: detail.key ?? detail.league })
       : row.detail;
   sql.exec(
     "UPDATE league_review SET decision = ?, decided_by = ?, decided_at = ?, updated_at = ?, detail = ? WHERE id = ?",

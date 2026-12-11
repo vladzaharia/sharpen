@@ -1535,6 +1535,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           game_id TEXT NOT NULL, field TEXT NOT NULL CHECK (field IN ('time','rink','locker_room')),
           source TEXT NOT NULL CHECK (source IN ('league','rink')), value TEXT NOT NULL,
           seen_at INTEGER NOT NULL, changed_at INTEGER,
+          kept TEXT,
           PRIMARY KEY (game_id, field, source)
         );
         INSERT OR IGNORE INTO game_field_values (game_id, field, source, value, seen_at)

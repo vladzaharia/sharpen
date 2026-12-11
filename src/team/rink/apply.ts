@@ -1,13 +1,15 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { GameRow } from "../games";
+import { normalizeName } from "../league/matching";
 import {
+  closeRow,
   openRow,
   type Run,
   review,
   settleDueReviews,
-  takeRinkField,
+  takeRinkFields,
 } from "../league/sync";
-import { ANSWER_SECONDS, AT, BY, type Field, seen } from "./provenance";
+import { AT, BY, type Field, questionSubject, seen } from "./provenance";
 
 /**
  * What a team's rink schedule sets in its games: time, rink and locker room (league cadence design 4.2 and 4.3). It runs
@@ -24,6 +26,7 @@ type EventRow = {
   rink: string;
   sheet: string;
   locker_room: string | null;
+  opponent: string | null;
   changed_at: number;
   fetched_at: number;
 };
@@ -42,6 +45,9 @@ function wall(at: number, zone: string, offset = false) {
 
 export type RinkApplied = { applied: number; held: number; answered: number };
 
+/** A rink time may move a time the league published without asking only this far, and only for the same opponent. */
+const SURE_SECONDS = 90 * 60;
+
 /**
  * Applies the matched events of every linked team to their games. A game that started, ended or was called off keeps
  * what it has.
@@ -50,7 +56,7 @@ export function applyRinkGames(sql: Sql, now: number): RinkApplied {
   const out: RinkApplied = { applied: 0, held: 0, answered: 0 };
   const events = sql
     .exec<EventRow>(
-      `SELECT e.team_id, e.game_id, e.starts_at, e.rink, e.sheet, e.locker_room, e.changed_at, e.fetched_at
+      `SELECT e.team_id, e.game_id, e.starts_at, e.rink, e.sheet, e.locker_room, e.opponent, e.changed_at, e.fetched_at
        FROM game_rink_events e JOIN games g ON g.id = e.game_id AND g.team_id = e.team_id
        WHERE e.game_id IS NOT NULL AND e.gone_at IS NULL AND g.archived_at IS NULL
          AND g.status IN ('scheduled','postponed') AND g.starts_at > ?
@@ -82,15 +88,27 @@ export function applyRinkGames(sql: Sql, now: number): RinkApplied {
     if (event.starts_at > now) wanted.push(["time", event.starts_at]);
     if (event.rink) wanted.push(["rink", rinkText(event)]);
     if (event.locker_room) wanted.push(["locker_room", event.locker_room]);
+    const take: Partial<Record<Field, string | number>> = {};
     for (const [field, value] of wanted) {
       const result = one(run, game, event, field, value);
-      if (result === "applied") out.applied++;
+      if (result === "take") take[field] = value;
       if (result === "held") out.held++;
+    }
+    // One event is one change: one write, one told-about move.
+    if (Object.keys(take).length) {
+      takeRinkFields(sql, game, take, now, "Sharpen");
+      out.applied += Object.keys(take).length;
     }
   }
   out.answered = settleDueReviews(sql, now);
   return out;
 }
+
+/** The rink's time is a move the match is sure of: same opponent as the game and not far from it. */
+const sure = (game: GameRow, event: EventRow) =>
+  !!event.opponent &&
+  normalizeName(event.opponent) === normalizeName(game.opponent) &&
+  Math.abs(event.starts_at - game.starts_at) <= SURE_SECONDS;
 
 function one(
   run: Run,
@@ -98,7 +116,7 @@ function one(
   event: EventRow,
   field: Field,
   value: string | number,
-): "applied" | "held" | "same" | "kept" {
+): "take" | "held" | "same" | "kept" {
   const { sql, now } = run;
   const saw = seen(
     sql,
@@ -115,30 +133,17 @@ function one(
       : field === "rink"
         ? game.rink
         : game.locker_room;
-  const subject = `game:${game.id}`;
-  if (shown === value) {
-    // Agreeing closes a question that was open.
-    if (openRow(sql, "edited", subject, field))
-      review(
-        run,
-        { kind: "edited", subject, field },
-        String(value),
-        String(shown),
-      );
-    return "same";
-  }
+  const subject = questionSubject(game.id, "rink");
+  const open = openRow(sql, "edited", subject, field);
   const by = game[BY[field]];
-  const empty = shown === "";
-  // A person's value is theirs unless the field is empty (a cleared one is filled only by a new change).
-  if (by === "person" && !(empty && saw.changed)) {
-    if (empty) return "same";
+  const held = () => {
     const text = (at: number | string) =>
       field === "time" ? wall(Number(at), game.time_zone) : String(at);
     const clash =
       field === "time" && text(value) === text(shown)
         ? (at: number | string) => wall(Number(at), game.time_zone, true)
         : text;
-    const result = review(
+    return review(
       run,
       {
         kind: "edited",
@@ -146,6 +151,7 @@ function one(
         field,
         gameId: game.id,
         teamId: game.team_id,
+        key: String(value),
         extra: {
           source: "rink",
           value,
@@ -158,26 +164,36 @@ function one(
       clash(value),
       clash(shown),
     );
-    return result === "held" ? "held" : "kept";
+  };
+  if (shown === value) {
+    // Agreeing closes the rink's own question that was open, and no one else's.
+    if (open) held();
+    return "same";
   }
-  // The latest change wins: the league's value stands unless the rink's changed after it.
-  if (by === "league" && !saw.changed) return "same";
-  takeRinkField(sql, game, field, value, now, "Sharpen");
-  return "applied";
-}
-
-/**
- * Whether the rink schedule covers a game, so the league's pre-game check can be left out: a game matched to a live rink
- * event whose feed was read less than three hours before `now`.
- */
-export function rinkCovers(sql: Sql, gameId: string, now: number): boolean {
-  return (
-    sql
-      .exec(
-        "SELECT 1 FROM game_rink_events WHERE game_id = ? AND gone_at IS NULL AND fetched_at > ? LIMIT 1",
-        gameId,
-        now - ANSWER_SECONDS,
-      )
-      .toArray().length > 0
-  );
+  const empty = shown === "";
+  // A person's value is theirs unless the field is empty (a cleared one is filled only by a new change).
+  if (by === "person") {
+    if (empty) return saw.changed ? "take" : "same";
+    // A game made by hand has no other source: the rink's first rink and locker room are taken, not asked about.
+    if (saw.first && game.source === "manual" && field !== "time")
+      return "take";
+    return held() === "held" ? "held" : "kept";
+  }
+  // The later of the two sources' stored times decides, a tie goes to the league.
+  const leagueAt = sql
+    .exec<{ seen_at: number }>(
+      "SELECT seen_at FROM game_field_values WHERE game_id = ? AND field = ? AND source = 'league'",
+      game.id,
+      field,
+    )
+    .toArray()[0]?.seen_at;
+  if (leagueAt !== undefined && saw.seenAt <= leagueAt) {
+    if (open) closeRow(run, open, "rink");
+    return "same";
+  }
+  // A time the league published moves only when the match is sure; otherwise the Captains are asked.
+  if (field === "time" && by === "league" && !sure(game, event))
+    return held() === "held" ? "held" : "kept";
+  if (open) closeRow(run, open, "rink");
+  return "take";
 }

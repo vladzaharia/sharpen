@@ -17,10 +17,9 @@ import {
 } from "../../stick-puck/types";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { teamBroken, teamOn } from "../discord";
-import { settleDueReviews } from "../league/sync";
+import { answerAt, settleDueReviews } from "../league/sync";
 import { applyRinkGames } from "./apply";
 import { applyRinkEvents } from "./events";
-import { ANSWER_SECONDS } from "./provenance";
 
 /**
  * A team's link to its rink schedule (league cadence design 4.1): the manager looks the team up at a company,
@@ -565,7 +564,8 @@ export function rinkWake(core: Pick<Core, "storage">): number[] {
   const on = wanted(core);
   const rows = links(sql);
   const wake: number[] = [];
-  const retry = kv.get<number>(RETRY) ?? Date.now();
+  const now = Date.now();
+  const retry = kv.get<number>(RETRY) ?? now;
   if (
     (kv.get<Key[]>(FORGET) ?? []).length ||
     rows.some((row) => (row.told_at === null) === live(on, row))
@@ -577,16 +577,20 @@ export function rinkWake(core: Pick<Core, "storage">): number[] {
     wake.push(kv.get<number>(NEXT) ?? (kv.get<number>(CHECKED) ?? 0) + SYNC_MS);
     // The moment an unanswered question about a game is answered by itself.
     const next = sql
-      .exec<{ at: number | null }>(
-        `SELECT MIN(g.starts_at) - ? AS at FROM league_review r JOIN games g ON g.id = r.game_id
+      .exec<{ starts_at: number; field: string; detail: string }>(
+        `SELECT g.starts_at, r.field, r.detail FROM league_review r JOIN games g ON g.id = r.game_id
          WHERE r.kind = 'edited' AND r.decision IS NULL AND r.field IN ('time','rink','locker_room')
            AND json_extract(r.detail, '$.source') IS NOT NULL AND g.status IN ('scheduled','postponed')
            AND g.archived_at IS NULL AND g.starts_at > ?
            AND EXISTS (SELECT 1 FROM team_rink_teams t WHERE t.team_id = g.team_id)`,
-        ANSWER_SECONDS,
-        Math.floor(Date.now() / 1000),
+        Math.floor(now / 1000),
       )
-      .toArray()[0]?.at;
+      .toArray()
+      .map((row) =>
+        answerAt(row.starts_at, row.field, JSON.parse(row.detail).key),
+      )
+      .filter((at) => at * 1000 > now)
+      .sort((x, y) => x - y)[0];
     if (next != null) wake.push(next * 1000);
   }
   return wake;

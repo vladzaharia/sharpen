@@ -73,9 +73,30 @@ export function seen(
   return { changed: true, first: !last, seenAt: now, changedAt };
 }
 
+/** The subject of a question about a rink value: it is its own question, apart from the league's (`game:<id>`). */
+export const questionSubject = (gameId: string, source: Source) =>
+  source === "rink" ? `game:${gameId}:rink` : `game:${gameId}`;
+
 /**
- * A person typed a field, so a question about it is stale: close it. The next change from a source asks again with
- * the new pair.
+ * Whether the rink schedule already tells a game's time, so the league's pre-game read can be left out: the game is
+ * matched to a live rink event whose feed was read less than three hours before `now`.
+ */
+export function rinkCovers(sql: Sql, gameId: string, now: number): boolean {
+  return (
+    sql
+      .exec(
+        "SELECT 1 FROM game_rink_events WHERE game_id = ? AND gone_at IS NULL AND fetched_at > ? LIMIT 1",
+        gameId,
+        now - ANSWER_SECONDS,
+      )
+      .toArray().length > 0
+  );
+}
+
+/**
+ * A person typed a field: each source's last value that differs from it is answered "keep mine" on the spot, so the same
+ * unchanged value never asks again and only a new value from that source does. An open question about it is answered
+ * the same way.
  */
 export function releaseTyped(
   sql: Sql,
@@ -84,18 +105,45 @@ export function releaseTyped(
   now: number,
   actor: string,
 ) {
-  for (const [key, field] of [
-    ["time", "time"],
-    ["rink", "rink"],
-    ["lockerRoom", "locker_room"],
-  ] as const)
-    if (touched.has(key))
+  const game = sql
+    .exec<{
+      starts_at: number;
+      rink: string;
+      locker_room: string;
+    }>("SELECT starts_at, rink, locker_room FROM games WHERE id = ?", gameId)
+    .toArray()[0];
+  if (!game) return;
+  for (const [key, field, typed] of [
+    ["time", "time", String(game.starts_at)],
+    ["rink", "rink", game.rink],
+    ["lockerRoom", "locker_room", game.locker_room],
+  ] as const) {
+    if (!touched.has(key)) continue;
+    const values = sql
+      .exec<{ source: Source; value: string }>(
+        "SELECT source, value FROM game_field_values WHERE game_id = ? AND field = ?",
+        gameId,
+        field,
+      )
+      .toArray();
+    for (const { source, value } of values) {
+      // The value this source has now is answered "keep mine"; a new value from it asks again.
       sql.exec(
-        "UPDATE league_review SET decision = 'closed', decided_by = ?, decided_at = ?, updated_at = ? WHERE kind = 'edited' AND subject = ? AND field = ? AND decision IS NULL AND json_extract(detail, '$.source') IS NOT NULL",
+        "UPDATE game_field_values SET kept = ? WHERE game_id = ? AND field = ? AND source = ?",
+        value === typed ? null : value,
+        gameId,
+        field,
+        source,
+      );
+      sql.exec(
+        "UPDATE league_review SET decision = 'keep', decided_by = ?, decided_at = ?, updated_at = ?, detail = json_set(detail, '$.kept', ?) WHERE kind = 'edited' AND subject = ? AND field = ? AND decision IS NULL",
         actor,
         now,
         now,
-        `game:${gameId}`,
+        value,
+        questionSubject(gameId, source),
         field,
       );
+    }
+  }
 }
