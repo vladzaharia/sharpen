@@ -2480,7 +2480,7 @@ try {
       (row) => row.status === "review",
     );
     assert.equal(
-      await players.getByText(/^Suggested:/).count(),
+      await players.getByRole("button", { description: /^Suggested:/ }).count(),
       playersFixture.players.filter((row) => row.suggestions.length).length,
     );
     assert.equal(await players.getByText("Review", { exact: true }).count(), 0);
@@ -3458,6 +3458,11 @@ try {
     assert.equal(
       await page.getByText("No channel", { exact: true }).count(),
       1,
+    );
+    assert.equal(
+      (await page.locator(".list-row__meta", { hasText: team.name }).count()) >
+        0,
+      true,
     );
     await screenshot("games");
     await page.getByRole("combobox", { name: "Team", exact: true }).click();
