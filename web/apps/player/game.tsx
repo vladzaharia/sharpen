@@ -8,7 +8,12 @@ import {
   Shirt,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { DUTY_NAMES, NO_GOALIE, WAITLIST } from "../../../src/copy";
+import {
+  DUTY_NAMES,
+  NO_GOALIE,
+  TIMING_CHOICES,
+  WAITLIST,
+} from "../../../src/copy";
 import {
   AnswerControl,
   CapacityTicks,
@@ -35,6 +40,7 @@ import {
   Field,
   Form,
   Modal,
+  SelectField,
   toast,
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -44,14 +50,16 @@ import {
   meQuery,
   type PlayerGame,
   type PlayerGameRow,
+  type Timing,
 } from "./api";
 import { PlayerApp } from "./app";
 import {
   ANSWER_OPTIONS,
+  ClashLine,
   clock,
+  DutyLine,
   dateShort,
   dayKey,
-  dutyWords,
   GameStatusBadge,
   gameStatus,
   LateControl,
@@ -229,6 +237,9 @@ function HeroBlock({
 
 /* My bar: answer, note, running late, duties */
 
+const timingOf = (late: boolean, early: boolean): Timing =>
+  late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
+
 function NoteModal({
   row,
   onClose,
@@ -238,6 +249,12 @@ function NoteModal({
 }) {
   const { busy, write } = useWrite();
   const [note, setNote] = useState(row.mine?.note ?? "");
+  // The timing the sheet opened with: it is sent only when the player changes it here.
+  const [first] = useState<Timing>(
+    timingOf(row.mine?.late ?? false, row.mine?.leavesEarly ?? false),
+  );
+  const [timing, setTiming] = useState<Timing>(first);
+  const timed = row.mine?.status !== "out";
   return (
     <Modal
       title="Add note"
@@ -261,11 +278,13 @@ function NoteModal({
     >
       <Form
         id="pgame-note"
+        className="player-form"
         onSubmit={async (event) => {
           event.preventDefault();
           const outcome = await write("note", "note", {
             gameId: row.id,
             note: note.trim(),
+            ...(timed && timing !== first ? { timing } : {}),
           });
           if (outcome.ok) {
             onClose();
@@ -273,6 +292,14 @@ function NoteModal({
           }
         }}
       >
+        {timed ? (
+          <SelectField
+            label="Timing"
+            value={timing}
+            onValueChange={(next) => setTiming(next as Timing)}
+            options={TIMING_CHOICES.map(([value, label]) => ({ value, label }))}
+          />
+        ) : null}
         <Field label="Note">
           <textarea
             rows={3}
@@ -373,9 +400,10 @@ function MyBar({ data }: { data: PlayerGame }) {
           )}
         </div>
       ) : null}
+      {open && !started ? <ClashLine row={row} /> : null}
       {mine.map((duty) => (
         <p className="pgame-duty" key={duty.duty}>
-          <span>{dutyWords(duty.duty)}</span>
+          <DutyLine duty={duty.duty} as="span" />
           {duty.mayPass ? (
             <Button
               disabled={dutyBusy === duty.duty}
