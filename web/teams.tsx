@@ -292,13 +292,14 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
         <Button
           className="heading-action"
           variant="primary"
+          data-tour="teams-add"
           onClick={() => setDialog({ kind: "edit" })}
         >
           <Plus size={17} aria-hidden /> <span>Add team</span>
         </Button>
       </PageHeading>
       {data.setup && data.manager && (
-        <Panel title="Setup">
+        <Panel title="Setup" data-tour="teams-setup">
           <div className="record-list">
             <div className="record">
               <div className="record-label">

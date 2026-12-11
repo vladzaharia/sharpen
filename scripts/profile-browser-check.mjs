@@ -1860,8 +1860,11 @@ try {
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
+      // No tour is offered here: the tours have their own check.
       if (u.pathname === "/api/tours")
-        return route.fulfill({ json: { progress: {} } });
+        return route.fulfill({
+          json: { progress: {}, available: [], csrf: "csrf" },
+        });
       // The Player app's own reads are not under test here: the redirect is.
       if (u.pathname.startsWith("/api/player"))
         return route.fulfill({ status: 404, json: { error: "Not found." } });

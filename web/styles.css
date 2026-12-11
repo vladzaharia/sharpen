@@ -4057,6 +4057,14 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
+  /* The offer to take a tour sits in the page, after its content: not an overlay, so no shadow. */
+  .coach--offer {
+    position: static;
+    box-shadow: none;
+    margin-block-start: 1rem;
+    margin-inline-start: auto;
+    inline-size: min(20rem, 100%);
+  }
   .coach-arrow {
     position: absolute;
     inline-size: 0.9rem;

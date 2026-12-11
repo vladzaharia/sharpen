@@ -4,6 +4,7 @@
  * the page it lives on and points at a `data-tour` anchor in that page's source, which
  * `scripts/check-tours.mjs` checks.
  */
+import { TOUR_STEP_COPY } from "../copy";
 import { MODULE_IDS, type ModuleId } from "./module-registry";
 
 export const TOUR_MODULES = MODULE_IDS;
@@ -91,8 +92,108 @@ export const BODY_WORDS = 10;
 /** Words that keep their capital inside a sentence. */
 const PROPER = new Set(["Discord", "Sharpen", "Captain", "Captains", "I"]);
 
-/** The tours people are offered. The real tours arrive with S10. */
-export const TOURS: readonly TourDescriptor[] = [];
+/**
+ * The tours people are offered, Teams before Sharpening. Captains and Alternates work in Discord
+ * and Game Day, not on these pages, so no tour here is written for them.
+ */
+export const TOURS: readonly TourDescriptor[] = [
+  {
+    id: "teams-manage",
+    module: "team",
+    ranks: ["administrator", "manager"],
+    version: 1,
+    where: "/teams",
+    steps: [
+      {
+        route: "/teams",
+        anchor: "teams-add",
+        kind: "point",
+        ...TOUR_STEP_COPY.teamsAdd,
+      },
+      {
+        route: "/teams",
+        anchor: "teams-setup",
+        kind: "point",
+        ...TOUR_STEP_COPY.teamsSetup,
+      },
+      {
+        route: "/games",
+        anchor: "games-add",
+        kind: "point",
+        ...TOUR_STEP_COPY.gamesAdd,
+      },
+      {
+        route: "/players",
+        anchor: "players-filters",
+        kind: "point",
+        ...TOUR_STEP_COPY.playersFilters,
+      },
+      {
+        route: "/league",
+        anchor: "league-update",
+        kind: "point",
+        ...TOUR_STEP_COPY.leagueUpdate,
+      },
+      {
+        route: "/settings",
+        anchor: "settings-teams",
+        kind: "point",
+        ...TOUR_STEP_COPY.settingsTeams,
+      },
+    ],
+  },
+  {
+    id: "sharpening-manage",
+    module: "sharpening",
+    ranks: ["administrator", "sharpener"],
+    version: 1,
+    where: "/sessions",
+    steps: [
+      {
+        route: "/sessions",
+        anchor: "sessions-schedule",
+        kind: "point",
+        ...TOUR_STEP_COPY.sessionsSchedule,
+      },
+      {
+        route: "/sessions",
+        anchor: "session-first",
+        kind: "point",
+        ...TOUR_STEP_COPY.sessionFirst,
+      },
+      {
+        route: "/hollows",
+        anchor: "hollows-ring",
+        kind: "point",
+        ...TOUR_STEP_COPY.hollowsRing,
+      },
+      {
+        route: "/hollows",
+        anchor: "hollows-availability",
+        kind: "point",
+        ...TOUR_STEP_COPY.hollowsAvailability,
+      },
+      {
+        route: "/hollows",
+        anchor: "hollows-record",
+        kind: "point",
+        ...TOUR_STEP_COPY.hollowsRecord,
+      },
+      {
+        route: "/requests",
+        anchor: "requests-list",
+        kind: "point",
+        ...TOUR_STEP_COPY.requestsList,
+      },
+      {
+        route: "/settings",
+        anchor: "settings-sharpening",
+        kind: "point",
+        ...TOUR_STEP_COPY.settingsSharpening,
+      },
+    ],
+  },
+];
 
 /**
  * An internal tour that exercises the engine in the browser check. Never offered: it starts

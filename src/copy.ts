@@ -481,7 +481,49 @@ export const TOUR_COPY = {
   done: "Done",
   skip: "Skip",
   close: "Close tour",
+  button: "Tour",
+  start: "Start",
+  later: "Not now",
+  offer: (module: string) => `Take the ${module} tour?`,
   position: (n: number, of: number) => `${n} of ${of}`,
+} as const;
+
+/** Step text of the real tours, by anchor (settings design 7.3: titles up to 4 words, bodies up to 10). */
+export const TOUR_STEP_COPY = {
+  teamsAdd: { title: "Add a team", body: "Link its role and channel." },
+  teamsSetup: { title: "Map roles", body: "Match roles to ranks." },
+  gamesAdd: { title: "Add a game" },
+  playersFilters: {
+    title: "Find a player",
+    body: "Filter by team or status, or search.",
+  },
+  leagueUpdate: {
+    title: "Check the league",
+    body: "Refresh every team’s games.",
+  },
+  settingsTeams: { title: "Team settings" },
+  sessionsSchedule: {
+    title: "Schedule a session",
+    body: "Pick a date, time and channel.",
+  },
+  sessionFirst: {
+    title: "Session slots",
+    body: "Open a session to see who holds each slot.",
+  },
+  hollowsRing: { title: "Ring life", body: "Each ring shows its cycles left." },
+  hollowsAvailability: {
+    title: "Manage availability",
+    body: "Choose which hollows players can reserve.",
+  },
+  hollowsRecord: {
+    title: "Record usage",
+    body: "Log finished work to count cycles.",
+  },
+  requestsList: {
+    title: "Requests",
+    body: "Players ask for hollows you don’t offer yet.",
+  },
+  settingsSharpening: { title: "Sharpening settings" },
 } as const;
 
 /** Stick and Puck. */

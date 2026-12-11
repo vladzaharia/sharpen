@@ -126,6 +126,7 @@ function Games({ data }: { data: View }) {
       <PageHeading title="Games">
         <Button
           variant="primary"
+          data-tour="games-add"
           disabled={data.teams.length === 0}
           onClick={() => setAdding(true)}
         >
