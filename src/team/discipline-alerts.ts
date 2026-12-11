@@ -7,6 +7,7 @@ import {
 import { Temporal } from "@js-temporal/polyfill";
 import {
   CA_ONLY,
+  CHOOSE_REASON,
   DISC_ADD,
   DISC_ADDED,
   DISC_ADDED_BY,
@@ -33,7 +34,6 @@ import {
   DISC_MY_GAMES,
   DISC_OVERTIME,
   DISC_PENALTY,
-  CHOOSE_REASON,
   DISC_PLAYER,
   DISC_REASON,
   DISC_REASONS,
