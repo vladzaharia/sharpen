@@ -707,6 +707,13 @@ export const rinkTaken = (name: string) => `${name} belongs to another team.`;
 export const NO_GOALIE = "No goalie";
 export const MY_STATS = "My stats";
 export const PLAYER_STATS = "Player stats";
+/** Team leaders, one set of words for the Player app and Discord. */
+export const LEADERS = "Leaders";
+export const LEADERS_SKATERS = "Skaters";
+export const LEADERS_GOALIES = "Goalies";
+export const LEADERS_EMPTY = "No stats yet";
+export const LEADERS_SHOWN = 5;
+export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const HOME_BASE = "Home base";

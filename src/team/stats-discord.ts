@@ -1,5 +1,16 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
-import { counted, GAME_STATS, MY_STATS, PLAYER_STATS } from "../copy";
+import {
+  counted,
+  GAME_STATS,
+  LEADERS,
+  LEADERS_EMPTY,
+  LEADERS_GOALIES,
+  LEADERS_SAVE_PCT,
+  LEADERS_SHOWN,
+  LEADERS_SKATERS,
+  MY_STATS,
+  PLAYER_STATS,
+} from "../copy";
 import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -17,7 +28,14 @@ import { gameWho } from "./games";
 import { personOf } from "./positions";
 import { effectiveRank } from "./ranks";
 import { reliability } from "./reliability";
-import { gameStats, myStats, playerStats, type StatLine } from "./stats";
+import {
+  currentSeason,
+  gameStats,
+  leaders,
+  myStats,
+  playerStats,
+  type StatLine,
+} from "./stats";
 
 const statsButton = (label: string, customId: string) =>
   new ButtonBuilder()
@@ -26,6 +44,7 @@ const statsButton = (label: string, customId: string) =>
     .setCustomId(customId)
     .toJSON();
 export const myStatsButton = () => statsButton(MY_STATS, "tm:me:-:stats");
+export const leadersButton = () => statsButton(LEADERS, "tm:me:-:leaders");
 /** Another player's stats from their profile, private to whoever presses it. */
 export const playerStatsButton = (personId: string) =>
   statsButton(PLAYER_STATS, `tm:me:${personId}:stats`);
@@ -130,6 +149,72 @@ export function statsHandler(context: TeamContext) {
     ]);
   }
   return picked ? { type: 7, data: message } : privateMessage(message);
+}
+
+/** `tm:me:-:leaders`: each of the viewer's teams' leaders this season, the Player app's read, private to the reader. */
+export function leadersHandler(context: TeamContext) {
+  const { core, actor } = context;
+  const sql = core.storage.sql;
+  const viewer = personOf(sql, actor.id);
+  if (!viewer || !onATeam(context, viewer)) return refuse("Not on a team");
+  const roles = rankRoles(core);
+  const teams = sql
+    .exec<{ id: string; name: string }>(
+      "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name",
+    )
+    .toArray()
+    .filter(
+      (team) =>
+        effectiveRank(sql, roles, viewer, team.id, actor.roles) !== null,
+    );
+  const lines: string[] = [];
+  for (const team of teams) {
+    const found = leaders(sql, team.id, currentSeason(sql, team.id));
+    if (teams.length > 1) lines.push(`**${escapeMarkdown(team.name)}**`);
+    if (!found.points.length && !found.goalies.length) {
+      lines.push(`${LEADERS_EMPTY} · Fresh ice`);
+      continue;
+    }
+    if (found.points.length) {
+      lines.push(`**${LEADERS_SKATERS}**`);
+      for (const line of found.points.slice(0, LEADERS_SHOWN))
+        lines.push(
+          [
+            escapeMarkdown(line.name),
+            counted(line.games, "game"),
+            `${textEmoji("stat_goal")} ${counted(line.goals, "goal")}`,
+            `${textEmoji("stat_assist")} ${counted(line.assists, "assist")}`,
+            counted(line.points, "point"),
+          ].join(" · "),
+        );
+      if (found.points.length > LEADERS_SHOWN)
+        lines.push(`… ${found.points.length - LEADERS_SHOWN} more`);
+    }
+    if (found.goalies.length) {
+      lines.push(`**${LEADERS_GOALIES}**`);
+      for (const line of found.goalies)
+        lines.push(
+          [
+            escapeMarkdown(line.name),
+            counted(line.games, "game"),
+            line.savePct ? `${line.savePct} ${LEADERS_SAVE_PCT}` : "",
+            line.shutouts
+              ? `${textEmoji("stat_shutout")} ${counted(line.shutouts, "shutout")}`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
+    }
+  }
+  return privateMessage(
+    richMessage(LEADERS, lines, [
+      {
+        type: 1,
+        components: [myStatsButton(), myGamesRow().components[0] as never],
+      },
+    ]),
+  );
 }
 
 /** `tm:game:<gameId>:game-stats`: the box score of a finished game, private to the reader. */

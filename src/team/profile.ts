@@ -21,7 +21,11 @@ import { phoneChangeRow, phoneClearRow } from "./phone-controls";
 import { linkSection } from "./players-card";
 import { playerKind, rankedPositions, skaterPositions } from "./positions";
 import { settingsOf } from "./posts";
-import { myStatsButton, playerStatsButton } from "./stats-discord";
+import {
+  leadersButton,
+  myStatsButton,
+  playerStatsButton,
+} from "./stats-discord";
 
 /** The words and glyphs of a player's positions on a team (null: their own answer): "Center 1st · Wing 2nd" or "Goalie". */
 export function positionsLine(
@@ -153,6 +157,7 @@ export function teamProfileSection(
             personId === viewerId
               ? myStatsButton()
               : playerStatsButton(personId),
+            ...(personId === viewerId ? [leadersButton()] : []),
           ]
         : []),
       ...(blocked

@@ -43,7 +43,7 @@ import {
 import { effectiveRank } from "./ranks";
 import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
-import { statsHandler } from "./stats-discord";
+import { leadersHandler, statsHandler } from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 
 /**
@@ -126,6 +126,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   link: meLink,
   "ask-access": meAskAccess,
   stats: statsHandler,
+  leaders: leadersHandler,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {

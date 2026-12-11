@@ -14,6 +14,7 @@ import { teamProfileSection } from "../src/team/profile";
 import { finalCard } from "../src/team/result";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { gameSettings, saveGameSettings } from "../src/team/settings";
+import { currentSeason, leaders } from "../src/team/stats";
 import { benchCount } from "../src/team/waitlist";
 import { whoIsIn } from "../src/team/whos-in";
 import { whosInLines } from "../src/team/whos-in-discord";
@@ -629,6 +630,43 @@ describe("game stats", () => {
     expect(text(picked)).toContain("2 goals");
     expect(text(picked)).not.toContain("penalty minute");
     expect(text(picked)).not.toContain("Answered");
+  });
+
+  it("Leaders shows the Player app's leaders, privately, and the same again on a duplicate delivery", async () => {
+    await seed();
+    const empty = text(await workshop().handle(click("tm:me:-:leaders")));
+    expect(empty).toContain("No stats yet");
+    expect(empty).toContain("tm:me:-:stats");
+    const g = await game(true);
+    const [a, b] = [await person(), await person()];
+    await linked(g, [
+      [a, 1, 3],
+      [b, 4, 5],
+    ]);
+    const expected = await inServer((sql) =>
+      leaders(sql, "t1", currentSeason(sql, "t1")),
+    );
+    const first = await workshop().handle(click("tm:me:-:leaders"));
+    const shown = text(first);
+    expect(first).toMatchObject({ data: { flags: expect.any(Number) } });
+    expect(shown).toContain("Skaters");
+    for (const line of expected.points)
+      expect(shown).toContain(`${line.name} · 1 game`);
+    expect(expected.points[0]?.goals).toBe(4);
+    expect(shown.indexOf(expected.points[0]?.name ?? "")).toBeLessThan(
+      shown.indexOf(expected.points[1]?.name ?? ""),
+    );
+    expect(text(await workshop().handle(click("tm:me:-:leaders")))).toBe(shown);
+    const stranger = text(
+      await workshop().handle(
+        click("tm:me:-:leaders", {
+          user: { id: "100000000000000999", username: "Nobody" },
+          roles: [],
+          permissions: "0",
+        }),
+      ),
+    );
+    expect(stranger).toContain("Not on");
   });
 
   it("the finished card offers Game stats only when the game has sheet lines", async () => {
