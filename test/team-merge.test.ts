@@ -1333,6 +1333,7 @@ describe("every table that names a person", () => {
     "league_review.subject": "a league player or team reference",
     "posts.subject": "the game or team a post is about",
     "team_audit.subject": "the kind of change",
+    "module_audit.subject": "the kind of change",
     "lineup_ratings.person_id":
       "hidden model rows are rebuilt from the re-keyed games; none is ever copied into the merge record",
     "lineup_pairs.person_id":
@@ -1365,6 +1366,7 @@ describe("every table that names a person", () => {
     "ring_history.actor_id": "Discord id of who made the change",
     "usage_log.actor_id": "Discord id of who made the change",
     "team_audit.actor_id": "Discord id of who made the change",
+    "module_audit.actor_id": "Discord id of who made the change",
     "player_merges.actor_id": "Discord id of who made the change",
   };
   /** A column of "whoever did it": a Discord id, kept as written. */
@@ -1455,14 +1457,15 @@ async function liveServer() {
     throw new Error("Unexpected network request in test");
   });
 }
-async function teamsState(...states: string[]) {
-  for (const state of states)
+async function teamsState(...states: boolean[]) {
+  for (const on of states)
     expect(
       await failure((w) =>
         w.mutate(admin, guildId, {
           requestId: crypto.randomUUID(),
           action: "module-state",
-          state,
+          module: "team",
+          on,
         }),
       ),
     ).toBe("");
@@ -1473,7 +1476,7 @@ const live = <T>(read: (sql: Sql) => T) =>
 describe("the team action route", () => {
   it("answers a duplicate delivery from the ledger and refuses a non-manager", async () => {
     await liveServer();
-    await teamsState("setup", "on");
+    await teamsState(true);
     const payload = { requestId: crypto.randomUUID(), ...merge() };
     const first = await workshop().submitTeam(boss, payload);
     expect(first).toMatchObject({
@@ -1500,7 +1503,7 @@ describe("the team action route", () => {
 
   it("lets one of two concurrent merges into the same player through", async () => {
     await liveServer();
-    await teamsState("setup", "on");
+    await teamsState(true);
     const results = await Promise.all([
       workshop().submitTeam(boss, {
         requestId: crypto.randomUUID(),
@@ -1551,7 +1554,7 @@ describe("the team action route", () => {
       ).toMatchObject({
         error: expect.any(String),
       });
-    await teamsState("setup", "on", "off");
+    await teamsState(true, false);
     expect(
       await workshop().submitTeam(boss, {
         requestId: crypto.randomUUID(),
