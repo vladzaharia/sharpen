@@ -18,6 +18,7 @@ import {
 } from "../penalties";
 import { gameSettings } from "../settings";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
+import { planDivisions } from "./division";
 import { onGameMerged, runGameMerged } from "./game-merged";
 import {
   leagueDate,
@@ -236,12 +237,13 @@ function seeTeam(
   ref: string,
   name: string,
   logoFile?: string,
+  division?: string,
 ) {
   run.sql.exec(
-    `INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, logo_file, seen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, logo_file, division, seen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (provider, league_ref, season_ref, league_team_ref) DO UPDATE SET
-       name = excluded.name,
+       name = excluded.name, division = COALESCE(NULLIF(excluded.division, ''), division),
        logo_hash = CASE WHEN excluded.logo_file IS NOT NULL AND excluded.logo_file IS NOT logo_file THEN NULL ELSE logo_hash END,
        logo_file = COALESCE(excluded.logo_file, logo_file), seen_at = excluded.seen_at`,
     run.provider,
@@ -250,6 +252,7 @@ function seeTeam(
     ref,
     name.trim(),
     logoFile ?? null,
+    division ?? "",
     run.now,
   );
 }
@@ -408,7 +411,14 @@ function applySeasons(run: Run, batch: SyncBatch, season: string) {
   if (season) ensureSeason(run, season);
   if (!season) return;
   for (const team of batch.teams ?? [])
-    seeTeam(run, season, team.leagueTeamRef, team.name, team.logoFile);
+    seeTeam(
+      run,
+      season,
+      team.leagueTeamRef,
+      team.name,
+      team.logoFile,
+      team.division,
+    );
   const logo = batch.logo;
   if (logo && "hash" in logo) {
     const before = run.sql
@@ -1695,6 +1705,12 @@ export type JobPayload = {
   /** suspensions: the page of the list, from 1, and the newest Date stored when the run began. */
   pageNumber?: number;
   newest?: string;
+  /** division-stats: the league's label for the division, the week (the Monday's date) and whether the job is a later page of the read. */
+  divisionRef?: string;
+  week?: string;
+  next?: true;
+  /** division-stats: the id of the division's standings page, once the first page has named it. */
+  standingsRef?: string;
 };
 /** Consecutive failures after which a job is failed until a person or the daily retry asks again. */
 export const FAILED_AFTER = 5;
@@ -1759,6 +1775,7 @@ export function planJobs(
     planSheets(planning, link, source, backfill);
   }
   planSuspensions(core, planning);
+  planDivisions(core, planning);
   const { wanted } = planning;
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.
   const teams = new Set(links.map((link) => link.team_id));

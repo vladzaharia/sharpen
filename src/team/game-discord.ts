@@ -14,6 +14,8 @@ import {
   ordinal,
   RUNNING_LATE,
   RUNNING_LATE_GAME_DAY,
+  sameDayWords,
+  TIMING_CHOICES,
   WAITLIST,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
@@ -78,6 +80,7 @@ import {
   clashWith,
   myGamesId,
   myGamesMessage,
+  outOtherLabel,
   skipGames,
   skipModal,
 } from "./my-games";
@@ -85,7 +88,7 @@ import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerAndRevise, DROP_OUT_ASKED, dropOutSpot } from "./offer-store";
 import { personOf, playerKind, skaterPositions } from "./positions";
-import { effectiveRank, isOnTeam } from "./ranks";
+import { effectiveRank, isOnTeam, type Rank } from "./ranks";
 import { publishedSpot, readRoster, slotKind } from "./roster";
 import { gameStatsHandler } from "./stats-discord";
 import { seatOf, waitlistPlace } from "./waitlist";
@@ -118,6 +121,7 @@ export function confirmation(
   personId: string,
   status: Answer,
   now: number,
+  rank: (teamId: string) => Rank | null,
   manage: boolean,
   guildId?: string,
 ) {
@@ -153,9 +157,9 @@ export function confirmation(
     !skaterPositions(sql, personId, game.team_id).length;
   if (unranked) lines.push("No positions set");
   const clash =
-    status === "in" ? clashWith(sql, personId, game, now) : undefined;
+    status === "in" ? clashWith(sql, personId, game, now, rank) : undefined;
   if (clash)
-    lines.push(`Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`);
+    lines.push(sameDayWords(gameName(clash), `<t:${clash.starts_at}:t>`));
   const note = gameButton(game.id, "note", "Note");
   const out = gameButton(game.id, "out", "Out");
   const again = gameButton(game.id, "in", "In");
@@ -167,16 +171,7 @@ export function confirmation(
     out: [again, note],
   }[status] as MessageRows[number]["components"];
   if (clash)
-    row.push(
-      gameButton(
-        clash.id,
-        "out-other",
-        (versus(clash) === versus(game)
-          ? "Out of other game"
-          : `Out ${versus(clash)}`
-        ).slice(0, 80),
-      ),
-    );
+    row.push(gameButton(clash.id, "out-other", outOtherLabel(clash, game)));
   // The player who holds a duty for this game can hand it on; the version they were shown rides in the id.
   const held = status === "in" ? dutiesOf(sql, game.id, personId) : [];
   const hand: MessageRows[number]["components"] = [];
@@ -487,6 +482,7 @@ function record(
       seat.personId,
       change.status,
       now,
+      seat.who.rank,
       rank === "captain" || rank === "alternate",
       context.i.guild_id,
     );
@@ -497,13 +493,6 @@ function record(
   });
 }
 
-const TIMINGS: [Timing, string][] = [
-  ["on_time", "On time"],
-  ["late", "Running late"],
-  ["early", "Leaves early"],
-  ["late_early", "Running late, leaves early"],
-];
-
 /** The Note modal: the answer, when the player arrives and leaves, and a short note. */
 function noteModal(
   game: CardGame,
@@ -513,7 +502,7 @@ function noteModal(
   const select = (
     id: string,
     label: string,
-    options: [string, string][],
+    options: readonly (readonly [string, string])[],
     chosen: string,
   ) =>
     new LabelBuilder().setLabel(label).setStringSelectMenuComponent(
@@ -544,7 +533,12 @@ function noteModal(
           ],
           current?.status ?? "in",
         ),
-        select("timing", "Timing", TIMINGS, current?.timing ?? "on_time"),
+        select(
+          "timing",
+          "Timing",
+          TIMING_CHOICES,
+          current?.timing ?? "on_time",
+        ),
         new LabelBuilder().setLabel("Note").setTextInputComponent(
           new TextInputBuilder()
             .setCustomId("note")
