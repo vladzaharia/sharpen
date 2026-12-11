@@ -326,6 +326,16 @@ export type PlayerGame = GameDayFlag & {
   } | null;
   /** Player app game fields: the venue as plain text, "" when unknown. */
   rink?: string;
+  /** The opponent's published league lines (at least 3 games, best first, at most 10); null when the game has no league link or nothing qualifies, and for someone only asked to sub. */
+  opponent: { name: string; skaters: OpponentLine[] } | null;
+};
+
+export type OpponentLine = {
+  name: string;
+  games: number;
+  goals: number;
+  assists: number;
+  points: number;
 };
 
 export type LineupSlot = {
