@@ -61,6 +61,7 @@ import {
   moveIn,
   moveWaiter,
   seated,
+  seatFull,
   seatOf,
   toWaitlist,
   waitingFor,
@@ -382,8 +383,21 @@ export function waitlist(
       };
     }
   }
-  return { game: game.id, whoIsIn: card, bench, may };
+  // The version a move names, and when the player's answer was last set (the waitlist shows it).
+  const answered: Record<string, { version: number; at: number }> = {};
+  for (const row of sql
+    .exec<{ person_id: string; version: number; set_at: number }>(
+      "SELECT person_id, version, set_at FROM availability WHERE game_id = ?",
+      game.id,
+    )
+    .toArray())
+    if (may[row.person_id])
+      answered[row.person_id] = { version: row.version, at: row.set_at };
+  return { game: game.id, whoIsIn: card, bench, may, answered };
 }
+
+/** What the waitlist read gives: who is in, the counts, what each row may do, and each row's version and time. */
+export type WaitlistRead = ReturnType<typeof waitlist>;
 
 /**
  * How to reach a player: their number and their Discord account. For a Captain or Alternate of a team the player is
@@ -480,6 +494,11 @@ export type BenchResult =
   | { saved: true; changed: boolean; current: object | null; revision?: number }
   | {
       conflict: { current: object; by: string | null; at: number };
+      revision?: number;
+    }
+  /** A move in past the seat's maximum asks first: nothing changed, and the same move with `anyway` takes it. */
+  | {
+      confirm: { seat: "skaters" | "goalies"; in: number; max: number };
       revision?: number;
     };
 
@@ -588,6 +607,18 @@ export function benchAction(
       },
       revision: revisionOf(sql, game.id),
     };
+  if (action === "move-in" && input.anyway !== true) {
+    const full = seatFull(sql, { id: game.id, team_id: team }, personId);
+    if (full)
+      return {
+        confirm: {
+          seat: full.seat === "goalie" ? "goalies" : "skaters",
+          in: full.in,
+          max: full.max,
+        },
+        revision: revisionOf(sql, game.id),
+      };
+  }
   const before = rowView(sql, game.id, personId);
   if (action === "move-in") moveIn(sql, who, game.id, personId, now);
   else if (action === "to-waitlist")

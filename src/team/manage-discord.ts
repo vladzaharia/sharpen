@@ -150,6 +150,7 @@ import {
   moveIn,
   moveWaiter,
   seated,
+  seatFull,
   seatOf,
   toWaitlist,
   waitingFor,
@@ -1452,7 +1453,6 @@ const seatId = (
   version: number,
 ) => customId(`tm:game:${gameId}:${action}:${personId}.${version}`);
 const SEAT_CHANGED = "Answers changed";
-const SEAT_KEY = { skater: "skaters", goalie: "goalies" } as const;
 const SEAT_NOUN = { skater: "Skaters", goalie: "Goalies" } as const;
 const OPEN_DUTY = "open";
 
@@ -1724,10 +1724,9 @@ const moveInNow = (
 };
 /** Move in past the maximum asks first, naming the count it would make. */
 const moveInHandler = seatWrite(moveInNow, (sql, game, personId) => {
-  const seat = seatOf(sql, personId, game.team_id);
-  const count = benchCount(sql, game.id)[SEAT_KEY[seat]];
-  return count.max !== null && count.in >= count.max
-    ? `${SEAT_NOUN[seat]} ${count.in + 1} of ${count.max}`
+  const full = seatFull(sql, game, personId);
+  return full
+    ? `${SEAT_NOUN[full.seat]} ${full.in + 1} of ${full.max}`
     : undefined;
 });
 const moveInYesHandler = seatWrite(moveInNow);
