@@ -4,6 +4,11 @@ import type {
   GamedaySnapshot,
   OpResult,
 } from "../../../src/team/gameday";
+import {
+  gameDaySlotOrder,
+  slotKind,
+  slotTitle,
+} from "../../../src/team/lineup-slots";
 import { defaultClassify, type Outcome } from "../queue-controller";
 import type { Op } from "../queue-store";
 
@@ -1193,31 +1198,6 @@ const MARK_PHRASES: Record<Attendance, string> = {
 export const markPhrase = (status: Mark) =>
   status ? MARK_PHRASES[status] : "not marked";
 
-const kindOf = (slot: string) =>
-  slot.startsWith("L")
-    ? "line"
-    : slot.startsWith("P")
-      ? "pair"
-      : slot.startsWith("G")
-        ? "goal"
-        : slot.startsWith("SC")
-          ? "scratch"
-          : slot.startsWith("UN")
-            ? "unplaced"
-            : "spare";
-const ORDER = ["goal", "line", "pair", "spare", "unplaced"];
-const lineOf = (slot: string) => Number(/^[LPG](\d+)/.exec(slot)?.[1] ?? 0);
-const within = (slot: string) =>
-  /W1$/.test(slot)
-    ? 0
-    : /C$/.test(slot)
-      ? 1
-      : /W2$/.test(slot)
-        ? 2
-        : /L$/.test(slot)
-          ? 0
-          : 1;
-
 export type RollRow = {
   person: Person;
   position: string | null;
@@ -1251,28 +1231,11 @@ export function rollGroups(game: GamedaySnapshot) {
     groups.set(title, group);
   };
   const slots = [...(game.roster?.slots ?? [])]
-    .filter((slot) => slot.personId && kindOf(slot.slot) !== "scratch")
-    .sort(
-      (a, b) =>
-        ORDER.indexOf(kindOf(a.slot)) - ORDER.indexOf(kindOf(b.slot)) ||
-        lineOf(a.slot) - lineOf(b.slot) ||
-        within(a.slot) - within(b.slot) ||
-        a.slot.localeCompare(b.slot),
-    );
+    .filter((slot) => slot.personId && slotKind(slot.slot) !== "scratch")
+    .sort((a, b) => gameDaySlotOrder(a.slot, b.slot));
   for (const slot of slots) {
-    const kind = kindOf(slot.slot);
-    const title =
-      kind === "goal"
-        ? "Goalie"
-        : kind === "line"
-          ? `Line ${lineOf(slot.slot)}`
-          : kind === "pair"
-            ? `Pair ${lineOf(slot.slot)}`
-            : kind === "spare"
-              ? "Spare"
-              : "Not placed";
     add(
-      title,
+      slotTitle(slot.slot),
       row(
         slot.personId as string,
         slot.position === "X" ? null : slot.position,
