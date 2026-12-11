@@ -18,6 +18,10 @@ import {
   rendererOf,
   valueOfDraft,
 } from "../settings/fields";
+import {
+  LeagueSourceRead,
+  leagueSourcesQuery,
+} from "../settings/league-source";
 import { Button, Empty, Failure, Form, PageHeading, Pending } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
@@ -113,6 +117,8 @@ function Flow({ data }: { data: SetupData }) {
     { scope: "manager", equipment: data.equipment } as never,
     true,
   );
+  // The Fetch row has a choice to make only while a team follows a league that can be read in two scopes.
+  const leagues = useQuery({ ...leagueSourcesQuery(guild), retry: false });
   const pages = pagesOf(data);
   const [at, setAt] = useState<PageKey>(() => resumeAt(pages));
   const [touched, setTouched] = useState<Record<string, unknown>>({});
@@ -245,6 +251,7 @@ function Flow({ data }: { data: SetupData }) {
 
   const fields = (step: StepView) =>
     (entryOf(step)?.fields ?? []).flatMap((id) => {
+      if (id === "fetchScope" && !leagues.data?.scoped) return [];
       const field = fieldById(id);
       const renderer = field && rendererOf(field);
       const label = field && fieldLabel(field);
@@ -338,6 +345,11 @@ function Flow({ data }: { data: SetupData }) {
                 <div className="record-list">
                   <TeamsProgress step={step} />
                 </div>
+              ) : step.id === "league" ? (
+                <>
+                  <LeagueSourceRead />
+                  <div className="form-grid">{fields(step)}</div>
+                </>
               ) : step.id === "pool" ? (
                 <EquipmentPoolGroup pool={pool} heading={false} busy={busy} />
               ) : (
