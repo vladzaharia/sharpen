@@ -92,17 +92,33 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=roll`);
     await t.page.getByText("Here 0 · 6 to start").waitFor();
     const top = await t.page.locator(".filter-chips").boundingBox();
+    // All showed asks first, naming the suspended player, before anyone is marked.
+    await t.page.getByRole("button", { name: "Options" }).click();
+    await t.page.getByRole("button", { name: "All showed" }).click();
+    await t.page
+      .getByRole("dialog", { name: "All showed" })
+      .getByRole("button", { name: "All showed" })
+      .click();
+    const all = t.page.getByRole("dialog", {
+      name: /is suspended|are suspended/,
+    });
+    await all.getByText(/game 1 of 2/i).waitFor();
+    await shot(t, "elig-roll-all-showed");
+    await all.getByRole("button", { name: "Cancel" }).click();
+    await t.page.getByRole("button", { name: "Close" }).first().click();
     await t.page.getByRole("button", { name: /Sam Ortiz.*Mark here/ }).click();
     const dialog = t.page.getByRole("dialog", {
       name: "Sam Ortiz is suspended",
     });
-    await dialog.getByText("game 1 of 2").waitFor();
+    await dialog.getByText(/game 1 of 2/i).waitFor();
     await shot(t, "elig-roll-warning");
     const mark = await t.written(
       () => dialog.getByRole("button", { name: "Mark here" }).click(),
       (p) => p.action === "attendance-mark",
     );
     assert.equal(mark.status, "here");
+    // A suspended player marked here does not count toward the start.
+    await t.page.getByText("Here 0 · 6 to start").waitFor();
     assert.deepEqual(await t.page.locator(".filter-chips").boundingBox(), top);
     await noOverflow(t, "elig-roll");
     await shot(t, "elig-roll");

@@ -1173,6 +1173,8 @@ export function gamedaySnapshot(
     },
     mvpCandidates: mvpCandidates(sql, gameId),
     startMinimum: startMinimum(sql, gameId),
+    /** The server's clock in seconds when this was read, for windows the screen shows. */
+    now,
     people,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     method: wireOf(methodOf(sql, game.team_id)),

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  hereCount,
   issueWords,
   MARK_HERE_ANYWAY,
   rollSuspendedTitle,
@@ -30,11 +31,13 @@ import {
   type MarkPayload,
   markWord,
   nextMark,
+  type Person,
   type RollRow,
   type RowState,
   rollGroups,
 } from "./ops";
 import { Jersey } from "./parts";
+import { eligibleAmong, inStartWindow, suspendedOf } from "./roll-bar";
 import { RollDisc } from "./roll-disc";
 
 type Filter = "all" | "missing" | "here" | "late";
@@ -53,9 +56,10 @@ export function RollCall(props: ScreenProps) {
   const [find, setFind] = useState(false);
   const [confirm, setConfirm] = useState<"all" | "noshow" | null>(null);
   const [anyway, setAnyway] = useState<RollRow | null>(null);
-  const [barred, setBarred] = useState<{ row: RollRow; status: Mark } | null>(
-    null,
-  );
+  const [barred, setBarred] = useState<{
+    people: Person[];
+    go: () => void;
+  } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [receipt, setReceipt] = useState<{
     id: string;
@@ -104,13 +108,17 @@ export function RollCall(props: ScreenProps) {
     .find((row) => !statusOf(row.person.id));
   const started = now >= game.startsAt * 1000;
   const confirmed = Boolean(game.rollCall.at);
-  // From 15 minutes before the start, until it: the slot is held for the whole window, so the count turning up never moves a control.
-  const here = count("here") + count("late");
-  const short =
+  // The server's clock, carried by the read; the device only counts the time since it arrived.
+  const skew = useMemo(() => game.now * 1000 - Date.now(), [game.now]);
+  const here = eligibleAmong(
+    game.people,
+    ids.filter((id) => ["here", "late"].includes(statusOf(id) ?? "")),
+  );
+  const toStart =
     game.startMinimum &&
     !confirmed &&
-    now < game.startsAt * 1000 &&
-    now >= game.startsAt * 1000 - 15 * 60_000
+    inStartWindow(game.startsAt, now + skew) &&
+    here < game.startMinimum
       ? game.startMinimum
       : 0;
   const closed = game.status === "cancelled" || game.status === "postponed";
@@ -147,15 +155,15 @@ export function RollCall(props: ScreenProps) {
   };
   // An Out player who shows up is confirmed first; everything else is one tap.
   const request = (row: RollRow, status: Mark, settles = false) => {
-    const suspended = row.person.issues.find(
-      (issue) => issue.kind === "suspended",
-    );
     if (
-      suspended &&
       (status === "here" || status === "late") &&
-      statusOf(row.person.id) !== status
+      statusOf(row.person.id) !== status &&
+      suspendedOf([row.person], [row.person.id]).length
     )
-      return setBarred({ row, status });
+      return setBarred({
+        people: [row.person],
+        go: () => mark(row, status, settles),
+      });
     const out = row.answer === "out" || row.answer === "scratch";
     if (status === "here" && out && statusOf(row.person.id) !== "here")
       return setAnyway(row);
@@ -293,24 +301,34 @@ export function RollCall(props: ScreenProps) {
       )}
       {barred && (
         <ConfirmDialog
-          title={rollSuspendedTitle(barred.row.person.name)}
+          title={rollSuspendedTitle(barred.people.map((p) => p.name))}
           confirm={MARK_HERE_ANYWAY}
           tone="danger"
           onClose={() => setBarred(null)}
           onConfirm={() => {
-            const { row, status } = barred;
+            const { go } = barred;
             setBarred(null);
-            mark(row, status);
+            go();
           }}
         >
-          <p>
-            {issueWords(
-              barred.row.person.issues.find((i) => i.kind === "suspended") ?? {
-                kind: "suspended",
-              },
-              barred.row.person.name,
-            )}
-          </p>
+          {barred.people.map((person) => {
+            const line =
+              issueWords(
+                person.issues.find((i) => i.kind === "suspended") ?? {
+                  kind: "suspended",
+                },
+                person.name,
+              ) ?? "";
+            // One name is already the title; the line then carries only the game.
+            const tail = line.split(" · ")[1] ?? line;
+            return (
+              <p key={person.id}>
+                {barred.people.length === 1
+                  ? tail.charAt(0).toUpperCase() + tail.slice(1)
+                  : line}
+              </p>
+            );
+          })}
         </ConfirmDialog>
       )}
       {anyway && (
@@ -336,11 +354,15 @@ export function RollCall(props: ScreenProps) {
           onClose={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);
-            void send({
-              action: "attendance-all-showed",
-              gameId: game.id,
-              noShow: [],
-            });
+            const showAll = () =>
+              void send({
+                action: "attendance-all-showed",
+                gameId: game.id,
+                noShow: [],
+              });
+            const barredIds = suspendedOf(game.people, missing);
+            if (barredIds.length) setBarred({ people: barredIds, go: showAll });
+            else showAll();
           }}
         >
           <p>Mark {plural(missing.length, "player")} here and confirm.</p>
@@ -418,13 +440,11 @@ export function RollCall(props: ScreenProps) {
         </Empty>
       ) : (
         <>
-          {short && (
-            <div className="gd-start-slot">
-              {here < short && (
-                <Notice tone="warning">{startShort(here, short)}</Notice>
-              )}
-            </div>
-          )}
+          {game.startMinimum ? (
+            <Notice tone={toStart ? "warning" : "neutral"}>
+              {toStart ? startShort(here, toStart) : hereCount(here)}
+            </Notice>
+          ) : null}
           <fieldset className="filter-chips">
             <legend className="sr-only">Show</legend>
             <div className="segmented">

@@ -133,7 +133,7 @@ export function Lineup(props: ScreenProps) {
   const flagged = game.people.filter((person) =>
     tagsOf(person).some((tag) => tag.tone === "warning"),
   );
-  const issueCount = flagged.filter((person) => placed.has(person.id)).length;
+  const issueCount = flagged.length;
   const count = (value: Chip) =>
     value === "issues"
       ? flagged.length
@@ -147,7 +147,7 @@ export function Lineup(props: ScreenProps) {
     ["short", "Short"],
     ["none", "No reply"],
     ["out", "Out"],
-    ...(flagged.length ? [["issues", ISSUES_LABEL] as [Chip, string]] : []),
+    ["issues", ISSUES_LABEL],
   ];
 
   const answer = (person: Person, status: AnswerStatus) => {
@@ -483,6 +483,7 @@ export function Lineup(props: ScreenProps) {
                 value === "short" && open.length ? "is-warning" : undefined
               }
               aria-pressed={chip === value}
+              disabled={value === "issues" && !flagged.length}
               onClick={() => setChip(chip === value ? null : value)}
             >
               {label} <b>{count(value)}</b>

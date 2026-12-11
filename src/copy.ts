@@ -824,7 +824,9 @@ export function issueTag(issue: {
 }
 export const ISSUES_LABEL = "Issues";
 /** Roll call: marking a suspended player here, and the start count. */
-export const rollSuspendedTitle = (name: string) => `${name} is suspended`;
+export const rollSuspendedTitle = (names: string[]) =>
+  `${names.join(", ")} ${names.length === 1 ? "is" : "are"} suspended`;
+export const hereCount = (here: number) => `Here ${here}`;
 export const MARK_HERE_ANYWAY = "Mark here";
 export const startShort = (here: number, minimum: number) =>
   `Here ${here} · ${minimum} to start`;

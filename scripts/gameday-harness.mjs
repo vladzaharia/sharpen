@@ -54,6 +54,7 @@ export function game(id, overrides = {}) {
     kind: "league",
     status: "scheduled",
     startsAt: now + 38 * 60,
+    now,
     date: "2026-12-09",
     time: "18:30",
     minutes: 75,
