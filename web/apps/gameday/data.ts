@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import type { gamedayDiscipline } from "../../../src/team/gameday-captain";
 import type { GamedayHome } from "../../../src/team/gameday-home";
 import { ApiError, get } from "../../client";
 import { loadToday, todayKey } from "./game-actions";
@@ -31,6 +32,24 @@ export function useHome(guild: string, team: string | undefined) {
       }),
     enabled: Boolean(team),
     refetchOnMount: "always",
+    retry: (count, error) => !(error instanceof ApiError) && count < 1,
+  });
+}
+
+export type TeamDiscipline = ReturnType<typeof gamedayDiscipline> & {
+  csrf: string;
+  viewer?: { discordId?: string | null };
+};
+
+export function disciplineQuery(guild: string, team: string) {
+  return queryOptions({
+    queryKey: [...todayKey(guild), "discipline", team],
+    queryFn: ({ signal }) =>
+      get<TeamDiscipline>("/api/gameday/discipline", {
+        guild,
+        values: { team },
+        signal,
+      }),
     retry: (count, error) => !(error instanceof ApiError) && count < 1,
   });
 }

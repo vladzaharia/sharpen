@@ -295,6 +295,213 @@ describe("shared and separate equipment", () => {
     });
   });
 
+  it.each([
+    "current receipt",
+    "receipt predating the first move",
+    "receipt predating pool tracking",
+  ])("corrects against the original equipment only (%s)", async (receipt) => {
+    const original = workshop();
+    const session = creation();
+    await original.handle(session);
+    await registeredHandle(action(session.id, "book"));
+    const completion = {
+      action: "profile-complete",
+      profileId: admin.id,
+      sessionId: session.id,
+      slot: 0,
+      hollow: "radius-1_2",
+    };
+    await original.profileMutation(admin, {
+      ...completion,
+      requestId: crypto.randomUUID(),
+    });
+    const originalPool = await original.equipmentDescriptor(admin, guildId);
+    const bookingId = `booking:${session.id}:${admin.id}`;
+    if (receipt === "receipt predating the first move")
+      await runInDurableObject(original, (_instance, state) => {
+        state.storage.sql.exec(
+          "UPDATE usage_log SET pool_id = NULL WHERE id = ?",
+          bookingId,
+        );
+      });
+    const otherGuild = nextId();
+    const other = namespace().getByName(otherGuild);
+    await other.mutate(
+      admin,
+      otherGuild,
+      change("usage", { hollow: completion.hollow, uses: 2 }),
+    );
+    const shared = await other.equipmentDescriptor(admin, otherGuild);
+    await original.connectEquipment(admin, guildId, shared);
+
+    // A server that already moved before the migration has only the old delivery key as proof.
+    if (receipt === "receipt predating pool tracking") {
+      const { created_at } = await runInDurableObject(
+        original,
+        (_instance, state) =>
+          state.storage.sql
+            .exec<{ created_at: number }>(
+              "UPDATE usage_log SET pool_id = NULL WHERE id = ? RETURNING created_at",
+              bookingId,
+            )
+            .one(),
+      );
+      await runInDurableObject(pool(originalPool.id), (_instance, state) => {
+        const prefix = `${guildId}:usage:${bookingId}:`;
+        state.storage.sql.exec(
+          "UPDATE operations SET id = ? WHERE instr(id, ?) = 1",
+          `${prefix}${created_at}`,
+          prefix,
+        );
+      });
+    }
+    const correction = {
+      ...completion,
+      requestId: crypto.randomUUID(),
+      correct: true,
+      pairs: 0,
+    };
+    const refusal = await rejected(original, (i) =>
+      i.profileMutation(admin, correction),
+    );
+    expect(
+      (await pool(shared.id).snapshot(otherGuild)).rings.find(
+        (ring) => ring.id === completion.hollow,
+      )?.uses,
+    ).toBe(2);
+    expect(refusal).toContain(
+      receipt === "receipt predating pool tracking"
+        ? "could not be verified"
+        : "different equipment",
+    );
+    expect(
+      (await original.dashboard(admin)).sessions[0]?.reservations[0]?.outcome,
+    ).toBe("sharpened");
+    await original.connectEquipment(
+      admin,
+      guildId,
+      undefined,
+      crypto.randomUUID(),
+      shared.id,
+    );
+    await evictDurableObject(original);
+    await Promise.all([
+      original.profileMutation(admin, correction),
+      original.profileMutation(admin, correction),
+    ]);
+    expect(
+      (await pool(originalPool.id).snapshot(guildId)).rings.find(
+        (ring) => ring.id === completion.hollow,
+      )?.uses,
+    ).toBe(0);
+    expect(
+      (await original.dashboard(admin)).sessions[0]?.reservations[0]?.outcome,
+    ).toBe("not-sharpened");
+  });
+
+  it("recognizes only a member's still-outstanding legacy usage receipt", async () => {
+    const id = `test:${crypto.randomUUID()}`;
+    const equipment = pool(id);
+    const booking = `booking:${nextId()}:${admin.id}`;
+    await equipment.open(guildId, freshEquipment());
+    const at = Date.now();
+    const original: EquipmentOperation = {
+      id: `${guildId}:usage:${booking}:${at}`,
+      guildId,
+      kind: "usage",
+      payload: { hollow: "radius-1_2", generation: 1, uses: 1, cycles: 8 },
+    };
+    await equipment.apply(original);
+    expect(await equipment.hasBookingUsage(guildId, booking, at)).toBe(true);
+
+    const outsider = nextId();
+    const denied = await runInDurableObject(equipment, async (instance) => {
+      try {
+        await instance.hasBookingUsage(outsider, booking, at);
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(denied).toBe(true);
+    await equipment.apply({
+      ...original,
+      id: `${guildId}:unusage:${booking}:${at}`,
+      kind: "unusage",
+    });
+    expect(await equipment.hasBookingUsage(guildId, booking, at)).toBe(false);
+  });
+
+  it("reverses the pair count for a migrated receipt with no recorded cycles once", async () => {
+    const id = `test:${crypto.randomUUID()}`;
+    const seed = freshEquipment();
+    const ring = seed.rings[0];
+    if (!ring) throw new Error("Missing test ring");
+    Object.assign(ring, { uses: 3, ring_uses: 3, cycles_used: 16 });
+    await pool(id).open(guildId, seed);
+    const operation: EquipmentOperation = {
+      id: crypto.randomUUID(),
+      guildId,
+      kind: "unusage",
+      payload: {
+        hollow: ring.id,
+        generation: ring.generation,
+        uses: 1,
+        cycles: 0,
+      },
+    };
+    await Promise.all([pool(id).apply(operation), pool(id).apply(operation)]);
+    expect(
+      (await pool(id).snapshot(guildId)).rings.find((r) => r.id === ring.id),
+    ).toMatchObject({
+      uses: 2,
+      ring_uses: 2,
+      cycles_used: 16,
+    });
+  });
+
+  it("keeps the installed ring's capacity and replacement record identical before and after pool delivery", async () => {
+    const stub = workshop();
+    const hollow = "radius-1_2";
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE hollows SET cycle_capacity = 240, cycles_used = 32 WHERE id = ?",
+        hollow,
+      );
+    });
+    const shared = await stub.equipmentDescriptor(admin, guildId);
+    await stub.handle(
+      interaction({
+        type: 3,
+        member: { user: { id: admin.id }, roles: [], permissions: "32" },
+        data: { custom_id: `hollows:replace-confirm:${hollow}:1` },
+      }),
+    );
+    const local = await runInDurableObject(stub, (_instance, state) => ({
+      ring: state.storage.sql
+        .exec("SELECT * FROM hollows WHERE id = ?", hollow)
+        .one(),
+      history: state.storage.sql
+        .exec("SELECT * FROM ring_history WHERE hollow_id = ?", hollow)
+        .one(),
+    }));
+    expect(local.ring).toMatchObject({
+      cycle_capacity: 240,
+      generation: 2,
+      cycles_used: 0,
+    });
+    expect(local.history).toMatchObject({
+      cycle_capacity: 240,
+      generation: 1,
+      cycles_used: 32,
+      replaced_at: local.ring.installed_at,
+    });
+    await stub.refreshEquipment();
+    const delivered = await pool(shared.id).snapshot(guildId);
+    expect(delivered.rings.find((r) => r.id === hollow)).toEqual(local.ring);
+    expect(delivered.history).toEqual([local.history]);
+  });
+
   it("serializes competing ring replacements and replays operations without consuming another ring", async () => {
     const id = `test:${crypto.randomUUID()}`;
     await pool(id).open(guildId, freshEquipment());

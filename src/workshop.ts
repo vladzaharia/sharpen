@@ -239,7 +239,6 @@ import {
   type HollowStock,
   hollowImage,
   hollowLabel,
-  RING_CYCLE_CAPACITY,
 } from "./hollows";
 import {
   cancelButton,
@@ -304,6 +303,7 @@ import {
   type Settings,
 } from "./settings";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
+import { applyRingChange } from "./sharpening/ring-store";
 import { icePick as pickIce } from "./stick-puck/going";
 import { withdrawInterest } from "./stick-puck/tick";
 import type { SessionKind } from "./stick-puck/types";
@@ -3287,6 +3287,17 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError(REQUEST_OUT_OF_DATE);
     await this.syncEquipment(this.serverId());
+    if (
+      payload.action === "profile-complete" &&
+      payload.correct === true &&
+      payload.pairs === 0
+    ) {
+      this.operator(actor);
+      await this.identifyUsagePool(
+        String(payload.sessionId),
+        String(payload.profileId || actor.id),
+      );
+    }
     const result = this.ctx.storage.transactionSync(() => {
       this.profiles.ensure(actor);
       const id = String(payload.profileId || actor.id);
@@ -3677,6 +3688,33 @@ export class Workshop extends DurableObject<Env> {
     );
     this.dirty(config.id);
   }
+  /** Older receipts have no pool id. Only a server that moved needs to check the pool's own delivery record. */
+  private async identifyUsagePool(sessionId: string, userId: string) {
+    if (!this.ctx.storage.kv.get<number>("equipment-epoch")) return;
+    const id = `booking:${sessionId}:${userId}`;
+    const receipt = this.ctx.storage.sql
+      .exec<{ created_at: number }>(
+        "SELECT created_at FROM usage_log WHERE id = ? AND pool_id IS NULL",
+        id,
+      )
+      .toArray()[0];
+    if (!receipt) return;
+    const poolId = this.equipmentId();
+    if (
+      await this.env.EQUIPMENT_POOLS.getByName(poolId).hasBookingUsage(
+        this.serverId(),
+        id,
+        receipt.created_at,
+      )
+    )
+      this.ctx.storage.sql.exec(
+        "UPDATE usage_log SET pool_id = ? WHERE id = ? AND created_at = ? AND pool_id IS NULL",
+        poolId,
+        id,
+        receipt.created_at,
+      );
+  }
+
   // A correction takes the recorded ring use back out of the shared pool.
   private reverseUsage(sessionId: string, userId: string): void {
     const id = `booking:${sessionId}:${userId}`;
@@ -3686,34 +3724,26 @@ export class Workshop extends DurableObject<Env> {
         uses: number;
         cycles: number;
         generation: number;
+        pool_id: string | null;
       }>(
-        "DELETE FROM usage_log WHERE id = ? RETURNING hollow_id, uses, cycles, generation",
+        "SELECT hollow_id, uses, cycles, generation, pool_id FROM usage_log WHERE id = ?",
         id,
       )
       .toArray()[0];
     if (!usage) return;
-    const current = this.stock().find((h) => h.id === usage.hollow_id);
-    if (current?.generation === usage.generation)
-      this.ctx.storage.sql.exec(
-        "UPDATE hollows SET ring_uses = MAX(0, ring_uses - ?), cycles_used = MAX(0, cycles_used - ?) WHERE id = ?",
-        usage.uses,
-        usage.cycles,
-        usage.hollow_id,
+    if (usage.pool_id !== null && usage.pool_id !== this.equipmentId())
+      throw new InputError(
+        "This sharpening was recorded with different equipment.",
       );
-    else
-      this.ctx.storage.sql.exec(
-        "UPDATE ring_history SET ring_uses = MAX(0, ring_uses - ?), cycles_used = MAX(0, cycles_used - ?) WHERE hollow_id = ? AND generation = ?",
-        usage.uses,
-        usage.cycles,
-        usage.hollow_id,
-        usage.generation,
+    if (
+      usage.pool_id === null &&
+      this.ctx.storage.kv.get<number>("equipment-epoch")
+    )
+      throw new InputError(
+        "The original equipment for this sharpening could not be verified.",
       );
-    this.ctx.storage.sql.exec(
-      "UPDATE hollows SET uses = MAX(0, uses - ?) WHERE id = ?",
-      usage.uses,
-      usage.hollow_id,
-    );
-    this.equipmentJob(
+    this.ctx.storage.sql.exec("DELETE FROM usage_log WHERE id = ?", id);
+    this.changeEquipment(
       "unusage",
       {
         hollow: usage.hollow_id,
@@ -3721,7 +3751,7 @@ export class Workshop extends DurableObject<Env> {
         cycles: usage.cycles,
         generation: usage.generation,
       },
-      `unusage:${id}:${Date.now()}`,
+      `unusage:${id}:${crypto.randomUUID()}`,
     );
     this.dirtyPanels();
   }
@@ -4000,11 +4030,18 @@ export class Workshop extends DurableObject<Env> {
       this.dirtyPanels();
     });
   }
-  private equipmentJob(
+  private changeEquipment(
     kind: EquipmentJob["kind"],
     payload: Record<string, unknown>,
     id: string = crypto.randomUUID(),
   ) {
+    const error = applyRingChange(
+      this.ctx.storage.sql,
+      "workshop",
+      kind,
+      payload,
+    );
+    if (error) throw new InputError(error);
     this.ctx.storage.sql.exec(
       "INSERT OR IGNORE INTO equipment_jobs(id,pool_id,kind,payload) VALUES (?,?,?,?)",
       id,
@@ -4167,6 +4204,12 @@ export class Workshop extends DurableObject<Env> {
         );
       }
       this.ctx.storage.transactionSync(() => {
+        // On the first move, every older receipt still belongs to the original equipment.
+        if (!this.ctx.storage.kv.get<number>("equipment-epoch"))
+          this.ctx.storage.sql.exec(
+            "UPDATE usage_log SET pool_id = ? WHERE pool_id IS NULL",
+            link.from,
+          );
         this.ctx.storage.kv.put("equipment-pool", link.to);
         if (link.exclusive)
           this.ctx.storage.kv.put("equipment-exclusive", true);
@@ -6941,21 +6984,7 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   private setInventory(ids: unknown): void {
-    if (
-      !Array.isArray(ids) ||
-      ids.some(
-        (id) =>
-          typeof id !== "string" || !HOLLOW_CATALOG.some((h) => h.id === id),
-      )
-    )
-      throw new InputError("Choose valid hollows.");
-    this.equipmentJob("inventory", { ids });
-    for (const hollow of HOLLOW_CATALOG)
-      this.ctx.storage.sql.exec(
-        "UPDATE hollows SET enabled = ? WHERE id = ?",
-        Number(ids.includes(hollow.id)),
-        hollow.id,
-      );
+    this.changeEquipment("inventory", { ids });
     this.dirtyPanels();
   }
   private logUsage(
@@ -6981,7 +7010,7 @@ export class Workshop extends DurableObject<Env> {
     const at = Date.now();
     const inserted = this.ctx.storage.sql
       .exec(
-        "INSERT OR IGNORE INTO usage_log (id, hollow_id, uses, actor_id, created_at, cycles, generation) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        "INSERT OR IGNORE INTO usage_log (id, hollow_id, uses, actor_id, created_at, cycles, generation, pool_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         id,
         hollow,
         uses,
@@ -6989,20 +7018,14 @@ export class Workshop extends DurableObject<Env> {
         at,
         cycles,
         currentRing.generation,
+        this.equipmentId(),
       )
       .toArray();
     if (inserted.length) {
-      this.equipmentJob(
+      this.changeEquipment(
         "usage",
         { hollow, uses, cycles, generation: currentRing.generation },
-        `usage:${id}:${at}`,
-      );
-      this.ctx.storage.sql.exec(
-        "UPDATE hollows SET uses = uses + ?, ring_uses = ring_uses + ?, cycles_used = cycles_used + ? WHERE id = ?",
-        uses,
-        uses,
-        cycles,
-        hollow,
+        `usage:${id}:${crypto.randomUUID()}`,
       );
     }
     this.dirtyPanels();
@@ -7030,27 +7053,10 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         "The ring was already replaced. Refresh the dashboard.",
       );
-    this.equipmentJob(
+    this.changeEquipment(
       "replace",
       { hollow, generation: ring.generation, actorId, at: Date.now() },
       `replace:${hollow}:${ring.generation}`,
-    );
-    this.ctx.storage.sql.exec(
-      "INSERT INTO ring_history VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      hollow,
-      ring.generation,
-      ring.ring_uses,
-      ring.cycles_used,
-      ring.cycle_capacity,
-      ring.installed_at,
-      Date.now(),
-      actorId,
-    );
-    this.ctx.storage.sql.exec(
-      "UPDATE hollows SET ring_uses = 0, cycles_used = 0, cycle_capacity = ?, generation = generation + 1, installed_at = ? WHERE id = ?",
-      RING_CYCLE_CAPACITY,
-      Date.now(),
-      hollow,
     );
     this.dirtyPanels();
   }
@@ -7068,15 +7074,10 @@ export class Workshop extends DurableObject<Env> {
       remaining > ring.cycle_capacity
     )
       throw new InputError("Enter a valid number of cycles left.");
-    this.equipmentJob(
+    this.changeEquipment(
       "remaining",
       { hollow, remaining, generation: ring.generation, actorId },
       `remaining:${requestId}`,
-    );
-    this.ctx.storage.sql.exec(
-      "UPDATE hollows SET cycles_used = cycle_capacity - ? WHERE id = ?",
-      remaining,
-      hollow,
     );
     this.ctx.storage.sql.exec(
       "INSERT INTO ring_adjustments VALUES (?, ?, ?, ?, ?, ?)",

@@ -59,7 +59,7 @@ import {
 } from "./card";
 import type { SuspensionChange } from "./discipline";
 import { DISCIPLINE_KINDS, disciplineRows } from "./discipline-rows";
-import type { TeamHandler } from "./discord";
+import { parseTeamId, type TeamContext, type TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import {
   type IssueKind,
@@ -71,7 +71,7 @@ import {
   lineupAlertKey,
   openEligibility,
 } from "./eligibility-open";
-import { standing } from "./game-discord";
+import { captainSeat, type Standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { ISSUE_EMOJI } from "./issues-view";
 import { onGameMerged } from "./league/game-merged";
@@ -977,6 +977,7 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
     game.status !== "scheduled" ? calledOffStatus(game) : status,
     movedLine(game),
   ].filter(Boolean);
+  const manage = `tm:game:${game.id}:manage`;
   return richMessage(
     title,
     lines,
@@ -984,18 +985,18 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
       {
         type: 1,
         components: [
-          dm
+          dm || parseTeamId(manage)?.subject !== game.id
             ? {
                 type: 2,
                 style: 5,
                 label: GAME_DAY,
-                url: webUrl(`/apps/gameday/${game.id}`),
+                url: webUrl(`/apps/gameday/${encodeURIComponent(game.id)}`),
               }
             : {
                 type: 2,
                 style: 2,
                 label: "Manage game",
-                custom_id: `tm:game:${game.id}:manage`,
+                custom_id: manage,
               },
         ],
       },
@@ -1005,17 +1006,18 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
   );
 }
 
-const statusGame = (post: Post) => post.id.split(":")[1] ?? "";
+const statusGame = (postId: string) =>
+  postId.slice("ca:".length, -":status".length);
 const statusPost: PostKind = {
-  render: (core, post) => statusMessage(core, statusGame(post)),
+  render: (core, post) => statusMessage(core, statusGame(post.id)),
   phase(core, post) {
-    const game = gameOf(core, statusGame(post));
+    const game = gameOf(core, statusGame(post.id));
     if (!game) return "gone";
     const { title, status } = header(core, game, game.status === "scheduled");
     return fnv(`${title}|${status}|${game.status}|${movedLine(game)}`);
   },
   edges(core, post) {
-    const game = gameOf(core, statusGame(post));
+    const game = gameOf(core, statusGame(post.id));
     return game && game.starts_at * 1000 > Date.now()
       ? [game.starts_at * 1000]
       : [];
@@ -2298,30 +2300,17 @@ function retireThread(core: Core, teamId: string, thread: string, now: number) {
       if (post.kind === ALERT_POST) {
         const alert = findAlert(core, post.id.slice(3));
         if (alert && !alert.resolved_at)
-          sendDms(
+          sendAlertDms(
             core,
-            alert.id,
-            post.id,
-            forServer(core.storage, () => alertMessage(core, alert, true)),
+            alert,
             ca,
             dueAt(core, now, { alert, game: gameOf(core, alert.game_id) }),
           );
       } else {
-        const gameId = post.id.split(":")[1] ?? "";
+        const gameId = statusGame(post.id);
         const game = gameOf(core, gameId);
-        const message =
-          game?.status === "scheduled" && game.starts_at > now
-            ? forServer(core.storage, () => statusMessage(core, gameId, true))
-            : null;
-        if (message)
-          sendDms(
-            core,
-            `${gameId}:status`,
-            post.id,
-            message,
-            ca,
-            dueAt(core, now),
-          );
+        if (game?.status === "scheduled" && game.starts_at > now)
+          sendStatusDms(core, gameId, ca, dueAt(core, now));
       }
       sql.exec(
         post.message_id === null
@@ -2389,7 +2378,7 @@ function pending(core: Core, now: number): Map<string, Work> {
         : sql
             .exec<{ team_id: string }>(
               "SELECT team_id FROM games WHERE id = ?",
-              post.id.split(":")[1] ?? "",
+              statusGame(post.id),
             )
             .toArray()[0]?.team_id;
     if (teamId) of(teamId).failed.push(post.id);
@@ -2458,6 +2447,15 @@ function pending(core: Core, now: number): Map<string, Work> {
   return teams;
 }
 
+function urgentAt(
+  alert: Pick<AlertRow, "kind" | "mention">,
+  startsAt?: number,
+) {
+  return alert.mention && URGENT.includes(alert.kind) && startsAt !== undefined
+    ? startsAt - 12 * HOUR
+    : undefined;
+}
+
 /** When a message goes out: at once, or after quiet hours; an urgent alert for a game within 12 h goes at once. */
 function dueAt(
   core: Core,
@@ -2466,16 +2464,9 @@ function dueAt(
 ): number {
   const quiet = quietTimes(core);
   if (!quiet) return now;
-  if (urgentFor) {
-    const { alert, game } = urgentFor;
-    if (
-      alert.mention &&
-      URGENT.includes(alert.kind) &&
-      game &&
-      game.starts_at - now <= 12 * HOUR
-    )
-      return now;
-  }
+  const urgent =
+    urgentFor && urgentAt(urgentFor.alert, urgentFor.game?.starts_at);
+  if (urgent !== undefined && urgent <= now) return now;
   return quietAdjust(
     now,
     undefined,
@@ -2508,7 +2499,6 @@ const addPost = (
 function sendDms(
   core: Core,
   subject: string,
-  idPrefix: string,
   message: Message,
   recipients: Ca[],
   at: number,
@@ -2517,7 +2507,7 @@ function sendDms(
   for (const ca of recipients) {
     if (sent.has(ca.discordId)) continue;
     enqueueNotice(core.storage, {
-      id: `${idPrefix}:${ca.discordId}`,
+      id: `ca:${subject}:${ca.discordId}`,
       userId: ca.discordId,
       message,
       module: "team",
@@ -2528,39 +2518,69 @@ function sendDms(
   core.storage.kv.put(dmKey(subject), [...sent].sort());
 }
 
-/** An urgent alert held for quiet hours goes out as soon as its game comes within 12 h (design 8.4): the hold is judged again every tick. */
+function sendAlertDms(
+  core: Core,
+  alert: AlertRow,
+  recipients: Ca[],
+  at: number,
+) {
+  sendDms(
+    core,
+    alert.id,
+    forServer(core.storage, () => alertMessage(core, alert, true)),
+    recipients,
+    at,
+  );
+}
+
+function sendStatusDms(
+  core: Core,
+  gameId: string,
+  recipients: Ca[],
+  at: number,
+) {
+  const message = forServer(core.storage, () =>
+    statusMessage(core, gameId, true),
+  );
+  if (message) sendDms(core, `${gameId}:status`, message, recipients, at);
+}
+
+/** A quiet-hours hold can exist on the thread, on DMs, or both. A failed delivery keeps its retry deadline. */
+function heldUrgentAlerts(core: Core, now: number) {
+  const held = core.storage.sql.exec<
+    Pick<AlertRow, "id" | "kind" | "mention"> & { starts_at: number }
+  >(
+    `SELECT a.id, a.kind, a.mention, g.starts_at FROM ca_alerts a JOIN games g ON g.id = a.game_id
+     WHERE a.resolved_at IS NULL AND a.mention = 1 AND a.id IN (
+       SELECT substr(id, 4) FROM posts WHERE module = 'team' AND kind = ?1
+         AND active = 1 AND message_id IS NULL AND attempts = 0 AND publish_at > ?2
+       UNION
+       SELECT substr(id, 4, length(id) - length(user_id) - 4) FROM notices
+         WHERE module = 'team' AND id GLOB 'ca:*' AND attempts = 0 AND next_attempt > ?2
+     )`,
+    ALERT_POST,
+    now * 1000,
+  );
+  return held.toArray().flatMap((row) => {
+    const at = urgentAt(row, row.starts_at);
+    return at === undefined ? [] : [{ id: row.id, at }];
+  });
+}
+
 function releaseHeld(core: Core, now: number) {
   const sql = core.storage.sql;
-  const held = sql
-    .exec<{ id: string }>(
-      "SELECT id FROM posts WHERE module = 'team' AND kind = ? AND active = 1 AND message_id IS NULL AND publish_at > ?",
-      ALERT_POST,
-      now * 1000,
-    )
-    .toArray();
-  for (const post of held) {
-    const alertId = post.id.slice("ca:".length);
-    const alert = findAlert(core, alertId);
-    const game = alert && gameOf(core, alert.game_id);
-    if (
-      !alert ||
-      alert.resolved_at ||
-      !alert.mention ||
-      !URGENT.includes(alert.kind) ||
-      !game ||
-      game.starts_at - now > 12 * HOUR
-    )
-      continue;
+  for (const alert of heldUrgentAlerts(core, now)) {
+    if (alert.at > now) continue;
     sql.exec(
-      "UPDATE posts SET publish_at = ?, next_attempt = 0 WHERE id = ?",
+      "UPDATE posts SET publish_at = ?, next_attempt = 0 WHERE id = ? AND active = 1 AND message_id IS NULL AND attempts = 0 AND publish_at > ?",
       now * 1000,
-      post.id,
+      `ca:${alert.id}`,
+      now * 1000,
     );
     sql.exec(
-      "UPDATE notices SET next_attempt = ?1 WHERE substr(id, 1, length(?2)) = ?2 AND next_attempt > ?3",
+      "UPDATE notices SET next_attempt = ?1 WHERE id = ?2 || user_id AND attempts = 0 AND next_attempt > ?1",
       now * 1000,
-      `ca:${alertId}:`,
-      now * 1000,
+      `ca:${alert.id}:`,
     );
   }
 }
@@ -2659,11 +2679,15 @@ export async function dispatchAlerts(core: Core, now: number) {
       }
     }
     const ca = currentCa(core, teamId);
-    const outside = ca.filter((c) => !members.has(c.discordId));
+    const recipients = thread
+      ? ca.filter((c) => !members.has(c.discordId))
+      : ca;
+    // A DM-only delivery also records an empty recipient set so the next tick can finish.
+    const needsDms = !thread || recipients.length > 0;
     for (const alert of work.alerts) {
       const game = gameOf(core, alert.game_id);
       const at = dueAt(core, now, { alert, game });
-      if (thread) {
+      if (thread)
         addPost(
           core,
           `ca:${alert.id}`,
@@ -2672,58 +2696,20 @@ export async function dispatchAlerts(core: Core, now: number) {
           at,
           (game?.starts_at ?? now + 7 * DAY) + DAY,
         );
-        if (outside.length)
-          sendDms(
-            core,
-            alert.id,
-            `ca:${alert.id}`,
-            forServer(core.storage, () => alertMessage(core, alert, true)),
-            outside,
-            at,
-          );
-      } else
-        sendDms(
-          core,
-          alert.id,
-          `ca:${alert.id}`,
-          forServer(core.storage, () => alertMessage(core, alert, true)),
-          ca,
-          at,
-        );
+      if (needsDms) sendAlertDms(core, alert, recipients, at);
     }
     for (const game of work.statuses) {
       const at = dueAt(core, now);
-      const expires = game.starts_at + 7 * DAY;
-      if (thread) {
-        addPost(core, `ca:${game.id}:status`, STATUS_POST, thread, at, expires);
-        if (outside.length) {
-          const message = forServer(core.storage, () =>
-            statusMessage(core, game.id, true),
-          );
-          if (message)
-            sendDms(
-              core,
-              `${game.id}:status`,
-              `ca:${game.id}:status`,
-              message,
-              outside,
-              at,
-            );
-        }
-      } else {
-        const message = forServer(core.storage, () =>
-          statusMessage(core, game.id, true),
+      if (thread)
+        addPost(
+          core,
+          `ca:${game.id}:status`,
+          STATUS_POST,
+          thread,
+          at,
+          game.starts_at + 7 * DAY,
         );
-        if (message)
-          sendDms(
-            core,
-            `${game.id}:status`,
-            `ca:${game.id}:status`,
-            message,
-            ca,
-            at,
-          );
-      }
+      if (needsDms) sendStatusDms(core, game.id, recipients, at);
     }
     for (const postId of work.failed) {
       const tries = core.storage.kv.get<number>(retryKey(postId)) ?? 0;
@@ -2734,23 +2720,11 @@ export async function dispatchAlerts(core: Core, now: number) {
           postId,
         );
       } else if (postId.endsWith(":status")) {
-        const gameId = postId.split(":")[1] ?? "";
-        const message = forServer(core.storage, () =>
-          statusMessage(core, gameId, true),
-        );
-        if (message)
-          sendDms(core, `${gameId}:status`, postId, message, ca, now);
+        const gameId = statusGame(postId);
+        sendStatusDms(core, gameId, ca, now);
       } else {
         const alert = findAlert(core, postId.slice(3));
-        if (alert)
-          sendDms(
-            core,
-            alert.id,
-            postId,
-            forServer(core.storage, () => alertMessage(core, alert, true)),
-            ca,
-            now,
-          );
+        if (alert) sendAlertDms(core, alert, ca, now);
       }
     }
     // The threads the team left are tidied last: a failure there never holds an alert back.
@@ -2764,6 +2738,8 @@ export function alertWakes(core: Core, now: number): number[] {
   if (!quietTimes(core)) return [];
   const times: number[] = [];
   if (pending(core, now).size) times.push(now * 1000);
+  for (const alert of heldUrgentAlerts(core, now))
+    times.push(Math.max(now, alert.at) * 1000);
   // A team in backoff and a person waiting to be added again wake the step when the wait ends.
   // A wait already over adds nothing: work it holds back is pending, and anything else is left alone.
   const ahead = (at: number) => {
@@ -2811,9 +2787,9 @@ export function alertNoticeReady(
   core: Core,
   noticeId: string,
 ): "send" | "drop" {
-  const body = noticeId.slice("ca:".length);
-  if (body.includes(":status:")) return "send";
-  const alert = findAlert(core, body.slice(0, body.lastIndexOf(":")));
+  const subject = noticeId.slice("ca:".length, noticeId.lastIndexOf(":"));
+  if (subject.endsWith(":status")) return "send";
+  const alert = findAlert(core, subject);
   return alert && alert.resolved_at === null ? "send" : "drop";
 }
 
@@ -2825,99 +2801,99 @@ const findByRef = (core: Core, ref: string) =>
     .toArray()
     .find((row) => alertRef(row.id) === ref);
 
+/** Each control first selects the alert it can act on, then checks the team's current Captain or Alternate inside the replay transaction. */
+function captainAlert<T>(
+  context: TeamContext,
+  select: (alert: AlertRow) => T | null,
+  handle: (selected: T, seat: Standing) => object,
+) {
+  const { core, i, target } = context;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const alert = findByRef(core, target.subject);
+    const selected = alert && select(alert);
+    if (!alert || selected == null)
+      return privateReply("Alert not found", refusalRows(context.dm));
+    const seat = captainSeat(context, alert.team_id);
+    if (!seat) return privateReply(CA_ONLY, refusalRows(context.dm));
+    return handle(selected, seat);
+  });
+}
+
 /**
  * Use sheet or Keep ours on a Game sheet differs alert (`tm:alert:<ref>:use-sheet|keep-mine`): the mark follows the
  * sheet, or stays and is recorded as checked; either resolves the alert. Only the team's Captain or Alternate.
  */
 export const alertSheet: TeamHandler = (context) => {
-  const { core, i, actor, target } = context;
+  const { core, target } = context;
   const sql = core.storage.sql;
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const alert = findByRef(core, target.subject);
-    if (!alert?.game_id || alert.kind !== "sheet-differs")
-      return privateReply("Alert not found", refusalRows(context.dm));
-    const seat = standing(context, actor);
-    const rank = seat
-      ? effectiveRank(
-          sql,
-          rankRoles(core),
-          seat.personId,
-          alert.team_id,
-          actor.roles,
-        )
-      : null;
-    if (!seat || (rank !== "captain" && rank !== "alternate"))
-      return privateReply(CA_ONLY, refusalRows(context.dm));
-    const now = Math.floor(Date.now() / 1000);
-    const choice = target.action === "use-sheet" ? "use-sheet" : "keep-mine";
-    const done = chooseSheet(
-      sql,
-      alert.game_id,
-      detailOf(alert).key ?? "",
-      choice,
-      seat.personId,
-      now,
-    );
-    if (alert.resolved_at === null)
-      resolveAlert(core, alert.id, now, undefined, "person");
-    if (!done) return privateReply("Already decided", refusalRows(context.dm));
-    return privateMessage(
-      richMessage(
-        done === "kept"
-          ? `${textEmoji("complete")} Mark kept`
-          : `${textEmoji(done === "here" ? "roll_here" : "roll_noshow")} Marked ${done === "here" ? "here" : "no-show"}`,
-        [],
-        [],
-        [],
-        GREY,
-      ),
-    );
-  });
+  return captainAlert(
+    context,
+    (alert) =>
+      alert.kind === "sheet-differs" && alert.game_id
+        ? { alert, gameId: alert.game_id }
+        : null,
+    ({ alert, gameId }, seat) => {
+      const now = Math.floor(Date.now() / 1000);
+      const choice = target.action === "use-sheet" ? "use-sheet" : "keep-mine";
+      const done = chooseSheet(
+        sql,
+        gameId,
+        detailOf(alert).key ?? "",
+        choice,
+        seat.personId,
+        now,
+      );
+      if (alert.resolved_at === null)
+        resolveAlert(core, alert.id, now, undefined, "person");
+      if (!done)
+        return privateReply("Already decided", refusalRows(context.dm));
+      return privateMessage(
+        richMessage(
+          done === "kept"
+            ? `${textEmoji("complete")} Mark kept`
+            : `${textEmoji(done === "here" ? "roll_here" : "roll_noshow")} Marked ${done === "here" ? "here" : "no-show"}`,
+          [],
+          [],
+          [],
+          GREY,
+        ),
+      );
+    },
+  );
 };
 
 /** Retry on a Could not post alert (`tm:alert:<ref>:retry`): the failed card is queued again; only the team's Captain or Alternate. */
 export const alertRetry: TeamHandler = (context) => {
-  const { core, i, actor, target } = context;
+  const { core, actor } = context;
   const sql = core.storage.sql;
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const alert = findByRef(core, target.subject);
-    if (!alert?.game_id)
-      return privateReply("Alert not found", refusalRows(context.dm));
-    const seat = standing(context, actor);
-    const rank = seat
-      ? effectiveRank(
+  return captainAlert(
+    context,
+    (alert) => alert.game_id,
+    (gameId, seat) => {
+      try {
+        retryGamePost(
           sql,
-          rankRoles(core),
-          seat.personId,
-          alert.team_id,
-          actor.roles,
-        )
-      : null;
-    if (!seat || (rank !== "captain" && rank !== "alternate"))
-      return privateReply(CA_ONLY, refusalRows(context.dm));
-    try {
-      retryGamePost(
-        sql,
-        { access: context.access, rank: seat.who.rank, actorId: actor.id },
-        Math.floor(Date.now() / 1000),
-        alert.game_id,
-        "card",
+          { access: context.access, rank: seat.who.rank, actorId: actor.id },
+          Math.floor(Date.now() / 1000),
+          gameId,
+          "card",
+        );
+      } catch (error) {
+        if (error instanceof InputError)
+          return privateReply(error.message, refusalRows(context.dm));
+        throw error;
+      }
+      return privateMessage(
+        richMessage(
+          `${textEmoji("sync")} Posting the Who's in card again`,
+          [],
+          [],
+          [],
+          GREY,
+        ),
       );
-    } catch (error) {
-      if (error instanceof InputError)
-        return privateReply(error.message, refusalRows(context.dm));
-      throw error;
-    }
-    return privateMessage(
-      richMessage(
-        `${textEmoji("sync")} Posting the Who's in card again`,
-        [],
-        [],
-        [],
-        GREY,
-      ),
-    );
-  });
+    },
+  );
 };
 
 /**
@@ -2926,44 +2902,33 @@ export const alertRetry: TeamHandler = (context) => {
  * press replays its first reply.
  */
 export const alertManage: TeamHandler = (context) => {
-  const { core, i, actor, target } = context;
-  const sql = core.storage.sql;
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const alert = findByRef(core, target.subject);
-    if (!alert) return privateReply("Alert not found", refusalRows(context.dm));
-    const seat = standing(context, actor);
-    const rank = seat
-      ? effectiveRank(
-          sql,
-          rankRoles(core),
-          seat.personId,
-          alert.team_id,
-          actor.roles,
-        )
-      : null;
-    if (!seat || (rank !== "captain" && rank !== "alternate"))
-      return privateReply(CA_ONLY, refusalRows(context.dm));
-    if (target.action === "rules")
-      return rulesCommand(core, {
-        data: {
-          options: [
-            { name: "search", value: RULE_SEARCH[alert.kind] ?? "minimum" },
-          ],
-        },
-      } as Interaction);
-    const now = Math.floor(Date.now() / 1000);
-    claimAlert(core, alert.id, seat.personId, now);
-    const gameId = alert.game_id;
-    if (!gameId) return privateReply("Game not found", refusalRows(false));
-    const open = target.action === "find-sub" ? "find-sub" : "manage";
-    const opened = (
-      open === "find-sub" ? SUB_HANDLERS["find-sub"] : MANAGE_HANDLERS.manage
-    )?.({
-      ...context,
-      target: { scope: "game", subject: gameId, action: open },
-    }) as { data?: object };
-    return { ...opened, type: 4 };
-  });
+  const { core, target } = context;
+  return captainAlert(
+    context,
+    (alert) => alert,
+    (alert, seat) => {
+      if (target.action === "rules")
+        return rulesCommand(core, {
+          data: {
+            options: [
+              { name: "search", value: RULE_SEARCH[alert.kind] ?? "minimum" },
+            ],
+          },
+        } as Interaction);
+      const now = Math.floor(Date.now() / 1000);
+      claimAlert(core, alert.id, seat.personId, now);
+      const gameId = alert.game_id;
+      if (!gameId) return privateReply("Game not found", refusalRows(false));
+      const open = target.action === "find-sub" ? "find-sub" : "manage";
+      const opened = (
+        open === "find-sub" ? SUB_HANDLERS["find-sub"] : MANAGE_HANDLERS.manage
+      )?.({
+        ...context,
+        target: { scope: "game", subject: gameId, action: open },
+      }) as { data?: object };
+      return { ...opened, type: 4 };
+    },
+  );
 };
 
 export type LateOutcome =
@@ -3064,83 +3029,73 @@ export const offerToken = suggestToken;
  * Captain or Alternate; a redelivered press replays its first reply; the alert clears when the change is dealt with.
  */
 export const alertLate: TeamHandler = (context) => {
-  const { core, i, actor, target } = context;
-  const sql = core.storage.sql;
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const alert = findByRef(core, target.subject);
-    if (!alert?.game_id)
-      return privateReply("Alert not found", refusalRows(context.dm));
-    const seat = standing(context, actor);
-    const rank = seat
-      ? effectiveRank(
-          sql,
-          rankRoles(core),
-          seat.personId,
-          alert.team_id,
-          actor.roles,
-        )
-      : null;
-    if (!seat || (rank !== "captain" && rank !== "alternate"))
-      return privateReply(CA_ONLY, refusalRows(context.dm));
-    const now = Math.floor(Date.now() / 1000);
-    const manage = [
-      {
-        type: 1 as const,
-        components: [
-          {
-            type: 2 as const,
-            style: 2 as const,
-            label: "Manage game",
-            custom_id: `tm:game:${alert.game_id}:manage`,
-          },
-        ],
-      },
-    ];
-    // `apply-anyway:<place>.<check>.<hash>` moves the player in over the hard issues the refusal listed.
-    const [place, check, shown] = (target.arg ?? "").split(".");
-    const anyway = target.action === "apply-anyway";
-    try {
-      const outcome = lateAction(
-        core,
-        alert,
-        seat.personId,
-        now,
-        anyway ? "apply" : (target.action ?? ""),
-        check,
-        anyway ? { acknowledged: shown ?? null } : undefined,
-      );
-      if (outcome.kind === "started")
-        return privateReply("The game has started", manage);
-      if (outcome.kind === "dealt")
-        return privateReply("Already dealt with", manage);
-      if (outcome.kind === "missing")
-        return privateReply("Alert not found", refusalRows(context.dm));
-      if (outcome.kind === "stale")
-        return privateReply(outcome.message, manage);
-      return privateMessage(richMessage(outcome.notice, [], manage, [], GREY));
-    } catch (error) {
-      if (error instanceof PublishIssuesError)
-        return privateMessage(
-          issuesPanel(core, error, PUBLISH_ANYWAY_ASK, [
+  const { core, target } = context;
+  return captainAlert(
+    context,
+    (alert) => (alert.game_id ? alert : null),
+    (alert, seat) => {
+      const now = Math.floor(Date.now() / 1000);
+      const manage = [
+        {
+          type: 1 as const,
+          components: [
             {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 1,
-                  label: APPLY_ANYWAY,
-                  custom_id: `tm:alert:${target.subject}:apply-anyway:${place}.${check}.${error.hash}`,
-                },
-                ...(manage[0]?.components ?? []),
-              ],
+              type: 2 as const,
+              style: 2 as const,
+              label: "Manage game",
+              custom_id: `tm:game:${alert.game_id}:manage`,
             },
-          ]),
+          ],
+        },
+      ];
+      // `apply-anyway:<place>.<check>.<hash>` moves the player in over the hard issues the refusal listed.
+      const [place, check, shown] = (target.arg ?? "").split(".");
+      const anyway = target.action === "apply-anyway";
+      try {
+        const outcome = lateAction(
+          core,
+          alert,
+          seat.personId,
+          now,
+          anyway ? "apply" : (target.action ?? ""),
+          check,
+          anyway ? { acknowledged: shown ?? null } : undefined,
         );
-      if (error instanceof InputError)
-        return privateReply(error.message, manage);
-      throw error;
-    }
-  });
+        if (outcome.kind === "started")
+          return privateReply("The game has started", manage);
+        if (outcome.kind === "dealt")
+          return privateReply("Already dealt with", manage);
+        if (outcome.kind === "missing")
+          return privateReply("Alert not found", refusalRows(context.dm));
+        if (outcome.kind === "stale")
+          return privateReply(outcome.message, manage);
+        return privateMessage(
+          richMessage(outcome.notice, [], manage, [], GREY),
+        );
+      } catch (error) {
+        if (error instanceof PublishIssuesError)
+          return privateMessage(
+            issuesPanel(core, error, PUBLISH_ANYWAY_ASK, [
+              {
+                type: 1,
+                components: [
+                  {
+                    type: 2,
+                    style: 1,
+                    label: APPLY_ANYWAY,
+                    custom_id: `tm:alert:${target.subject}:apply-anyway:${place}.${check}.${error.hash}`,
+                  },
+                  ...(manage[0]?.components ?? []),
+                ],
+              },
+            ]),
+          );
+        if (error instanceof InputError)
+          return privateReply(error.message, manage);
+        throw error;
+      }
+    },
+  );
 };
 
 onGameMerged(

@@ -71,7 +71,7 @@ import {
 import { decideWarning, type Warning, warningById } from "./discipline-warning";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
-import { standing as seatOf } from "./game-discord";
+import { captainSeat, type Standing, standing as seatOf } from "./game-discord";
 import { myGamesId } from "./my-games";
 import { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
@@ -624,9 +624,7 @@ type Seat = {
   personId: string;
   who: {
     access: TeamContext["access"];
-    rank: (
-      teamId: string,
-    ) => ReturnType<NonNullable<ReturnType<typeof seatOf>>["who"]["rank"]>;
+    rank: Standing["who"]["rank"];
     actorId: string;
   };
 };
@@ -650,10 +648,8 @@ function leadOf(
   context: TeamContext,
   teamId: string,
 ): { seat: Seat } | { error: object } {
-  const seat = seatOf(context, context.actor);
-  const rank = seat?.who.rank(teamId);
-  if (!seat || (rank !== "captain" && rank !== "alternate"))
-    return { error: privateReply(CA_ONLY, refusalRows(context.dm)) };
+  const seat = captainSeat(context, teamId);
+  if (!seat) return { error: privateReply(CA_ONLY, refusalRows(context.dm)) };
   return {
     seat: {
       personId: seat.personId,

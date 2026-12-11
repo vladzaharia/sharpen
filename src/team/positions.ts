@@ -104,6 +104,37 @@ export function playerKind(
   );
 }
 
+/** The batch form of playerKind: each team choice takes precedence over the person's own choice. */
+export function teamPlayerKinds(
+  sql: Sql,
+  teamId: string,
+): Map<string, PlayerKind> {
+  const kinds = new Map<string, PlayerKind>();
+  for (const row of sql
+    .exec<{ person_id: string; kind: PlayerKind }>(
+      "SELECT person_id, kind FROM player_kinds WHERE team_id IN (?, '') ORDER BY team_id = ''",
+      teamId,
+    )
+    .toArray())
+    if (!kinds.has(row.person_id)) kinds.set(row.person_id, row.kind);
+  return kinds;
+}
+
+/** The saved skater preferences for each person, first choice first. */
+export function skaterRanksByPerson(sql: Sql): Map<string, SkaterPosition[]> {
+  const ranked = new Map<string, SkaterPosition[]>();
+  for (const row of sql
+    .exec<{ person_id: string; position: SkaterPosition }>(
+      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank",
+    )
+    .toArray()) {
+    const positions = ranked.get(row.person_id) ?? [];
+    positions.push(row.position);
+    ranked.set(row.person_id, positions);
+  }
+  return ranked;
+}
+
 /** A Skater's ranked skating positions, first choice first; empty for a Goalie and for no ranking. */
 export function skaterPositions(
   sql: Sql,

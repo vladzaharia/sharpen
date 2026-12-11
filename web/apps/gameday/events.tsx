@@ -29,11 +29,11 @@ import {
   eventChangedCancel,
   eventTimeFold,
   eventTimeGap,
-} from "../../../../src/copy";
-import type { TeamEvent } from "../../../../src/team/events";
-import { DayBlock } from "../../../brand";
-import { ApiError, get, post } from "../../../client";
-import { clock, dayLabel, zoneLabel } from "../../../team/format";
+} from "../../../src/copy";
+import type { TeamEvent } from "../../../src/team/events";
+import { DayBlock } from "../../brand";
+import { ApiError, get, post } from "../../client";
+import { clock, dayLabel, zoneLabel } from "../../team/format";
 import {
   Badge,
   Button,
@@ -43,12 +43,12 @@ import {
   Notice,
   Sheet,
   toast,
-} from "../../../ui";
-import { useOfflineQueue } from "../../queue";
-import type { Op } from "../../queue-store";
-import { useToday } from "../data";
-import { todayKey } from "../game-actions";
-import { classifyGameday, sendFresh } from "../ops";
+} from "../../ui";
+import { useOfflineQueue } from "../queue";
+import type { Op } from "../queue-store";
+import { useToday } from "./data";
+import { todayKey } from "./game-actions";
+import { classifyGameday, sendFresh } from "./ops";
 
 export type { TeamEvent };
 

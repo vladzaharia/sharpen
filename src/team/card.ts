@@ -450,20 +450,23 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
         noReply(sql, game.id, teamMemberIds(sql, game.team_id)).length,
       ),
     );
-  } else if (!answers.length) lines.push("No answers yet");
-  else {
+  } else {
     const who = whoIsIn(sql, game.id, "");
-    const state = lineupState(core, game, ins);
-    if (open && state.tone === "short") color = AMBER;
-    lines.push(whosInHeader(who, state.text), ...whosInLines(who, mark));
-    const duties = dutyLine(who);
-    if (duties) lines.push(duties);
-    lines.push(
-      ...tally(
-        counts.out,
-        who.groups.find((group) => group.key === "none")?.rows.length ?? 0,
-      ),
-    );
+    if (who.groups.every((group) => group.key === "none")) {
+      lines.push("No answers yet");
+    } else {
+      const state = lineupState(core, game, ins);
+      if (open && state.tone === "short") color = AMBER;
+      lines.push(whosInHeader(who, state.text), ...whosInLines(who, mark));
+      const duties = dutyLine(who);
+      if (duties) lines.push(duties);
+      lines.push(
+        ...tally(
+          counts.out,
+          who.groups.find((group) => group.key === "none")?.rows.length ?? 0,
+        ),
+      );
+    }
   }
   // Seams: My Games (T14b) adds rows here.
   const rows: MessageRows = open
