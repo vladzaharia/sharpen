@@ -5,8 +5,10 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { napkinPreview } from "../../src/napkin-preview.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
+import { napkinParts } from "./napkin/studies.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
@@ -189,8 +191,11 @@ function writeGenerated(name, contents) {
   if (!existsSync(path) || readFileSync(path, "utf8") !== contents)
     writeFileSync(path, contents);
 }
+const current = homepage(html, "current");
+writeGenerated("napkin-parts.json", JSON.stringify(napkinParts));
 for (const [name, page] of [
-  ["site", homepage(html, "current")],
+  ["site", current],
+  ["napkin-review", napkinPreview(current, napkinParts)],
   ["rinkside", homepage(html, "rinkside")],
   ["motion-review", reviewPage()],
   ["game-sheet", sheetPage()],

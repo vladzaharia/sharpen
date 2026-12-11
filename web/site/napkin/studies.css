@@ -1,0 +1,595 @@
+/* Review controls and ink share the homepage's Night rink palette. */
+html[data-motion="on"].ready #hone .hlock .b {
+  opacity: 1;
+  animation: none;
+}
+.np-review {
+  width: 100%;
+  min-width: 0;
+}
+.np-picker {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--glass);
+}
+.np-picker label {
+  display: block;
+  min-width: 0;
+  cursor: pointer;
+}
+.np-picker input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.np-picker span {
+  display: grid;
+  place-items: center;
+  min-height: var(--ctl);
+  border-bottom: 2px solid transparent;
+  color: var(--frost);
+  font-size: clamp(0.8rem, 1.5vw, 0.94rem);
+  font-weight: 650;
+}
+.np-picker input:checked + span {
+  border-color: var(--clock-light);
+  color: var(--ice);
+}
+.np-picker label:hover span {
+  color: var(--ice);
+}
+.np-picker input:focus-visible + span {
+  outline: 2px solid var(--clock-light);
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+.np-stage {
+  position: relative;
+  display: grid;
+  aspect-ratio: 480 / 326;
+  overflow: hidden;
+  border-radius: clamp(12px, 2vw, 20px);
+  background: var(--boards);
+}
+.np-panel,
+.np-title [data-cut] {
+  display: none;
+}
+.np-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+  align-content: center;
+}
+.np-panel:is([data-cut="pencil"], [data-cut="stack"]) {
+  --np-time: 6s;
+}
+.np-review:has(input[value="revamp"]:checked) [data-cut="revamp"],
+.np-review:has(input[value="pencil"]:checked) [data-cut="pencil"],
+.np-review:has(input[value="fold"]:checked) [data-cut="fold"],
+.np-review:has(input[value="stack"]:checked) [data-cut="stack"],
+.np-review:has(input[value="original"]:checked) [data-cut="original"] {
+  display: grid;
+}
+.np-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--ctl);
+}
+.np-title {
+  color: var(--frost);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.np-replay {
+  min-height: var(--ctl);
+  min-width: 56px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--clock-light);
+  font: 650 0.875rem var(--text);
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+.np-replay:where(:enabled):hover,
+.np-replay:focus-visible {
+  text-decoration: underline;
+}
+.np-replay:disabled {
+  color: var(--steel);
+  cursor: default;
+}
+.np-stage .smart {
+  width: 100%;
+  max-width: none;
+}
+.np-figure {
+  width: 100%;
+  color: var(--rafters);
+}
+.np-figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.np-print,
+.np-small-print {
+  fill: var(--on-ice);
+  font: 650 18px var(--text);
+}
+.np-small-print {
+  font-size: 16px;
+}
+.np-clean-label {
+  fill: var(--frost);
+  font: 700 23px var(--display);
+}
+.np-clean-name {
+  fill: var(--ice);
+  font: 650 25px var(--text);
+}
+.np-jersey {
+  fill: var(--clock-light);
+  font: 22px var(--font-jersey);
+}
+.np-grease,
+.np-grease path,
+.np-circle {
+  fill: none;
+  stroke: var(--clock-deep);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Rest poses also serve readers who use reduced motion and readers without JavaScript. */
+.np-toss {
+  --np-name: np-toss;
+  transform-origin: 155px 136px;
+  transform: translate(177px, -89px) rotate(110deg);
+}
+.np-crush {
+  --np-name: np-crush;
+  transform-origin: 155px 136px;
+  transform: rotate(18deg) scale(0.12, 0.14);
+  clip-path: polygon(
+    20% 5%,
+    48% 14%,
+    70% 4%,
+    89% 20%,
+    87% 41%,
+    98% 58%,
+    81% 83%,
+    55% 91%,
+    33% 82%,
+    13% 87%,
+    7% 62%,
+    11% 35%
+  );
+}
+.np-facets {
+  --np-name: np-facets;
+  opacity: 0.86;
+}
+.np-roster-line {
+  --np-name: np-seat;
+  --np-delay: calc(var(--lag) * 0.13s);
+}
+.np-old-ink {
+  --np-name: np-old;
+  opacity: 0.53;
+}
+.np-strike-one,
+.np-strike-two,
+.np-circle {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 0;
+}
+.np-strike-one {
+  --np-name: np-first-strike;
+}
+.np-strike-two {
+  --np-name: np-second-strike;
+}
+.np-pencil-tip {
+  --np-name: np-pencil;
+  transform: translate(274px, 246px) rotate(25deg);
+}
+.np-fold-center {
+  --np-name: np-fold-center;
+}
+.np-leaf {
+  --np-name: np-open;
+  transform-origin: 0 137px;
+}
+.np-fold-shade {
+  --np-name: np-fold-shade;
+  opacity: 0;
+}
+.np-stack-first,
+.np-stack-last,
+.np-stack-draft {
+  transform-origin: 155px 136px;
+}
+.np-stack-first {
+  --np-name: np-first-note;
+  transform: translate(-12px, -8px) rotate(-7deg);
+}
+.np-stack-last {
+  --np-name: np-last-note;
+  transform: translate(13px, -4px) rotate(5deg);
+}
+.np-stack-draft {
+  --np-name: np-new-note;
+  transform: translate(0, 8px) rotate(-2deg);
+}
+.np-circle-first {
+  --np-name: np-circle-first;
+}
+.np-circle-last {
+  --np-name: np-circle-last;
+}
+.np-letter {
+  fill: none;
+  stroke: var(--clock-deep);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .np-on .np-anim {
+    animation: var(--np-name) var(--np-time, 4.9s) linear var(--np-delay, 0s)
+      both;
+    animation-play-state: var(--np-state, paused);
+  }
+  .np-on .np-letter {
+    animation: np-letter 0.25s linear var(--start) both;
+    animation-play-state: var(--np-state, paused);
+  }
+  .np-running {
+    --np-state: running;
+  }
+}
+@keyframes np-toss {
+  0%,
+  47% {
+    transform: none;
+  }
+  53% {
+    transform: translate(-6px, 10px) rotate(-10deg);
+  }
+  67% {
+    transform: translate(111px, -110px) rotate(72deg);
+  }
+  78% {
+    transform: translate(177px, -86px) rotate(113deg);
+  }
+  83%,
+  100% {
+    transform: translate(177px, -89px) rotate(110deg);
+  }
+}
+@keyframes np-crush {
+  0%,
+  25% {
+    transform: none;
+    clip-path: polygon(
+      0 0,
+      33% 0,
+      66% 0,
+      100% 0,
+      100% 33%,
+      100% 66%,
+      100% 100%,
+      66% 100%,
+      33% 100%,
+      0 100%,
+      0 66%,
+      0 33%
+    );
+  }
+  35% {
+    transform: rotate(-8deg) scale(0.83, 0.89);
+    clip-path: polygon(
+      5% 8%,
+      31% 0,
+      61% 8%,
+      98% 2%,
+      91% 37%,
+      100% 66%,
+      91% 96%,
+      68% 91%,
+      36% 97%,
+      6% 90%,
+      7% 62%,
+      0 38%
+    );
+  }
+  44% {
+    transform: rotate(7deg) scale(0.44, 0.51);
+    clip-path: polygon(
+      15% 10%,
+      46% 9%,
+      64% 1%,
+      96% 14%,
+      84% 42%,
+      98% 60%,
+      83% 86%,
+      59% 90%,
+      33% 85%,
+      11% 91%,
+      9% 63%,
+      7% 36%
+    );
+  }
+  52%,
+  100% {
+    transform: rotate(18deg) scale(0.12, 0.14);
+    clip-path: polygon(
+      20% 5%,
+      48% 14%,
+      70% 4%,
+      89% 20%,
+      87% 41%,
+      98% 58%,
+      81% 83%,
+      55% 91%,
+      33% 82%,
+      13% 87%,
+      7% 62%,
+      11% 35%
+    );
+  }
+}
+@keyframes np-facets {
+  0%,
+  26% {
+    opacity: 0;
+  }
+  42% {
+    opacity: 0.48;
+  }
+  53%,
+  100% {
+    opacity: 0.86;
+  }
+}
+@keyframes np-seat {
+  0%,
+  43% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  61%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes np-old {
+  0%,
+  16% {
+    opacity: 1;
+  }
+  40%,
+  100% {
+    opacity: 0.53;
+  }
+}
+@keyframes np-first-strike {
+  0%,
+  13% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  23%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+@keyframes np-second-strike {
+  0%,
+  29% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  40%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+@keyframes np-letter {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 1;
+  }
+  3% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes np-pencil {
+  0%,
+  4% {
+    transform: translate(296px, 40px) rotate(9deg);
+  }
+  14% {
+    transform: translate(214px, 84px) rotate(0deg);
+  }
+  23% {
+    transform: translate(281px, 81px) rotate(-4deg);
+  }
+  30% {
+    transform: translate(214px, 176px) rotate(3deg);
+  }
+  40% {
+    transform: translate(288px, 172px) rotate(-4deg);
+  }
+  46% {
+    transform: translate(215px, 104px);
+  }
+  50% {
+    transform: translate(228px, 117px);
+  }
+  54% {
+    transform: translate(244px, 103px);
+  }
+  58% {
+    transform: translate(252px, 117px);
+  }
+  62% {
+    transform: translate(271px, 109px);
+  }
+  68% {
+    transform: translate(286px, 118px);
+  }
+  70% {
+    transform: translate(215px, 193px);
+  }
+  74% {
+    transform: translate(227px, 206px);
+  }
+  78% {
+    transform: translate(238px, 193px);
+  }
+  82% {
+    transform: translate(252px, 204px);
+  }
+  87% {
+    transform: translate(268px, 200px);
+  }
+  91% {
+    transform: translate(280px, 208px);
+  }
+  98%,
+  100% {
+    transform: translate(274px, 246px) rotate(25deg);
+  }
+}
+@keyframes np-fold-center {
+  0%,
+  28% {
+    transform: translateY(61px);
+  }
+  70%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes np-open {
+  0%,
+  27% {
+    transform: skewX(0deg) scaleY(0.035);
+  }
+  40% {
+    transform: skewX(-13deg) scaleY(0.18);
+  }
+  56% {
+    transform: skewX(-5deg) scaleY(0.78);
+  }
+  68% {
+    transform: skewX(1deg) scaleY(1.014);
+  }
+  76%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes np-fold-shade {
+  0%,
+  32% {
+    opacity: 0.85;
+  }
+  48% {
+    opacity: 0.43;
+  }
+  67%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes np-first-note {
+  0%,
+  23% {
+    transform: translate(-2px, 0) rotate(-5deg);
+  }
+  43%,
+  100% {
+    transform: translate(-12px, -8px) rotate(-7deg);
+  }
+}
+@keyframes np-last-note {
+  0%,
+  25% {
+    transform: translate(352px, 31px) rotate(15deg);
+  }
+  43%,
+  57% {
+    transform: translate(4px, 0) rotate(2deg);
+  }
+  76%,
+  100% {
+    transform: translate(13px, -4px) rotate(5deg);
+  }
+}
+@keyframes np-new-note {
+  0%,
+  62% {
+    transform: translate(-30px, 349px) rotate(-12deg);
+  }
+  80% {
+    transform: translate(2px, 5px) rotate(-1deg);
+  }
+  86%,
+  100% {
+    transform: translate(0, 8px) rotate(-2deg);
+  }
+}
+@keyframes np-circle-first {
+  0%,
+  7% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  22%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+@keyframes np-circle-last {
+  0%,
+  43% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  44% {
+    opacity: 1;
+  }
+  59%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}

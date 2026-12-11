@@ -22,38 +22,53 @@ const sections = [
   "start",
 ];
 
-async function checkHoneDraft(page, reduce) {
-  const board = page.locator("#hone .hone-board");
-  await board.scrollIntoViewIfNeeded();
-  await page.locator("#hone .hone-board.done").waitFor();
-  const frames = await board.evaluate((figure) => {
-    const animations = figure.getAnimations({ subtree: true });
-    const token = (selector) =>
-      figure.querySelector(`${selector} use`).getBoundingClientRect();
-    return [0, 0.5, 1].map((fraction) => {
-      for (const animation of animations) {
-        const { delay, activeDuration } = animation.effect.getComputedTiming();
-        animation.pause();
-        animation.currentTime = delay + fraction * activeDuration;
-      }
-      const moe = token(".hone-wing-up");
-      const tay = token(".hone-wing-down");
-      const kim = token(".hone-locked");
-      return {
-        moves: animations.length > 0,
-        moeOnFirstLine: moe.y < tay.y,
-        wingsPassClear: tay.right < moe.left,
-        lockedCenter: [kim.x, kim.y],
-      };
+async function checkHoneOriginal(page, reduce) {
+  const figure = page.locator("#hone .smart");
+  await figure.scrollIntoViewIfNeeded();
+  await page.locator("#hone .smart.done").waitFor();
+  assert.equal(await figure.locator(".seat").count(), 6);
+  assert.equal(
+    await figure.locator(".nap").evaluate((el) => getComputedStyle(el).display),
+    reduce ? "none" : "grid",
+  );
+}
+
+async function checkNapkinReview(page, reduce) {
+  await page.goto(`${origin}/motion/hone?take=fold#hone`);
+  const review = page.locator(".np-review");
+  const stage = review.locator(".np-stage");
+  const replay = review.getByRole("button", { name: "Replay" });
+  await stage.scrollIntoViewIfNeeded();
+  if (!reduce) await page.locator(".np-review.np-running").waitFor();
+  assert.ok(await review.getByRole("radio", { name: "Fold" }).isChecked());
+  assert.equal(await replay.isDisabled(), reduce);
+  const height = (await stage.boundingBox()).height;
+  for (const cut of ["pencil", "stack", "original", "revamp"]) {
+    await review.locator(`label:has(input[value="${cut}"])`).click();
+    const active = stage.locator(".np-panel:visible");
+    assert.equal(await active.count(), 1);
+    assert.equal(await active.getAttribute("data-cut"), cut);
+    assert.equal(new URL(page.url()).searchParams.get("take"), cut);
+    assert.equal((await stage.boundingBox()).height, height);
+    const count = await active.evaluate((panel) => {
+      const animations = panel.getAnimations({ subtree: true });
+      for (const animation of animations) animation.finish();
+      return animations.length;
     });
-  });
-  const [start, crossing, end] = frames;
-  assert.equal(start.moves, !reduce);
-  assert.equal(start.moeOnFirstLine, reduce);
-  if (!reduce) assert.ok(crossing.wingsPassClear);
-  assert.deepEqual(crossing.lockedCenter, start.lockedCenter);
-  assert.deepEqual(end.lockedCenter, start.lockedCenter);
-  assert.ok(end.moeOnFirstLine);
+    assert.equal(count > 0, !reduce);
+    if (!reduce) {
+      await replay.click();
+      assert.ok(
+        await active.evaluate((panel) =>
+          panel
+            .getAnimations({ subtree: true })
+            .some((animation) => animation.playState === "running"),
+        ),
+      );
+    }
+  }
+  await page.goBack();
+  assert.ok(await review.getByRole("radio", { name: "Original" }).isChecked());
 }
 
 const browser = await chromium.launch();
@@ -141,7 +156,7 @@ try {
         true,
       );
       const rinkScenes = page.locator("main figure.rinkside-art");
-      await checkHoneDraft(page, reduce);
+      await checkHoneOriginal(page, reduce);
       assert.deepEqual(
         await rinkScenes.evaluateAll((figures) =>
           figures.map((fig) => fig.dataset.scene),
@@ -167,6 +182,7 @@ try {
           !reduce,
         );
       }
+      await checkNapkinReview(page, reduce);
       assert.deepEqual(problems, [], `${label}: ${problems.join("; ")}`);
       await context.close();
     }

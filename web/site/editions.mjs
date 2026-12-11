@@ -74,7 +74,7 @@ function page(title, bodyClass, content) {
 <style>${palette}\n${editionStyles}\n${paperStyles}\n${review ? rinkStyles : ""}</style></head>
 <body class="${bodyClass}"><a class="skip" href="#main">Skip to content</a>
 <header class="mastbar"><div class="shell"><a class="brandmark" href="/" aria-label="Sharpen homepage"><span aria-hidden="true">${mark}</span>Sharpen</a>
-<nav aria-label="Main navigation">${review ? '<a href="/motion/current">Current homepage</a>' : '<a href="/signin">Sign in</a><a class="primary" href="{{install}}">Add to Discord</a>'}</nav></div></header>
+<nav aria-label="Main navigation">${review ? '<a href="/motion/hone#hone">Hone napkins</a><a href="/motion/current">Current homepage</a>' : '<a href="/signin">Sign in</a><a class="primary" href="{{install}}">Add to Discord</a>'}</nav></div></header>
 <main class="shell" id="main">${content}</main>
 <footer class="edition-foot"><div class="shell"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></div></footer>
 <script>${playback}</script></body></html>`;
