@@ -1,4 +1,5 @@
 import { divisionSkaters } from "../team/league/division";
+import { opponentDivision } from "../team/opponent-division";
 import type { PlayerCtx } from "./games";
 import type { OpponentLine, PlayerGame } from "./views";
 
@@ -23,23 +24,9 @@ export function opponentLines(
   ctx: PlayerCtx,
   game: LeagueGame,
 ): PlayerGame["opponent"] {
-  if (!game.provider || !game.league_ref || !game.season_ref) return null;
-  if (!game.opponent_ref) return null;
-  const season = {
-    provider: game.provider,
-    leagueRef: game.league_ref,
-    seasonRef: game.season_ref,
-  };
-  const team = ctx.sql
-    .exec<{ division: string }>(
-      "SELECT division FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
-      season.provider,
-      season.leagueRef,
-      season.seasonRef,
-      game.opponent_ref,
-    )
-    .toArray()[0];
-  if (!team?.division) return null;
+  const found = opponentDivision(ctx.sql, game);
+  if (!found) return null;
+  const { season } = found;
   const ours = new Set(
     ctx.sql
       .exec<{ player_ref: string }>(
@@ -53,8 +40,8 @@ export function opponentLines(
   const skaters: OpponentLine[] = divisionSkaters(
     ctx.sql,
     season,
-    team.division,
-    game.opponent_ref,
+    found.division,
+    found.opponentRef,
   )
     .filter((s) => s.games >= MIN_GAMES && !ours.has(s.playerRef))
     .sort(
