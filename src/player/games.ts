@@ -161,10 +161,22 @@ export function heroStage(
   return { stage: days <= WEEK_DAYS ? "week" : "far", until: null };
 }
 
+/** Game day: the one rule for when a player can say they are running late. */
+export const runningLateOpen = (
+  row: Pick<Row, "status" | "starts_at" | "ends_at" | "time_zone">,
+  now: number,
+) => heroStage(row, now)?.stage === "day" && row.starts_at > now;
+
 function myAnswer(row: AnswerRow): MyAnswer {
   return {
     status: row.status,
     late: isLate(row.timing),
+    runningLate: isLate(row.timing)
+      ? {
+          at: row.running_late_at ?? row.set_at,
+          minutes: row.running_late_minutes,
+        }
+      : null,
     leavesEarly: leavesEarly(row.timing),
     note: row.note,
     away: row.source === "away",
@@ -764,9 +776,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     statsFor: final ? id : null,
     ask: asks,
     runningLate:
-      stage === "day" &&
-      gameRowView.mine?.status === "in" &&
-      row.starts_at > ctx.now,
+      runningLateOpen(row, ctx.now) && gameRowView.mine?.status === "in",
     lockerRoom: row.locker_room?.trim()
       ? lockerRoomName(row.locker_room)
       : null,
