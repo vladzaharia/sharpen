@@ -33,6 +33,12 @@ export default async function ({ browser, origin, output }) {
     });
     await page.locator(".player-rule").first().waitFor();
     assert.equal(await page.locator(".player-rule").count(), 3);
+    await page
+      .getByRole("heading", { name: "USA Hockey", exact: true })
+      .waitFor();
+    await page
+      .getByRole("link", { name: "Kraken Hockey League guidelines" })
+      .waitFor();
     await noOverflow(page, `rules ${width}`);
     await settle(page);
     await page.screenshot({
@@ -56,7 +62,9 @@ export default async function ({ browser, origin, output }) {
     const link = page.getByRole("link", { name: "KHL rules p.13" });
     assert.match(await link.getAttribute("href"), /#page=13$/);
     assert.equal(
-      await page.getByRole("link", { name: "All rules" }).getAttribute("href"),
+      await page
+        .getByRole("link", { name: "Kraken Hockey League guidelines" })
+        .getAttribute("href"),
       "https://example.com/rules.pdf",
     );
     await settle(page);

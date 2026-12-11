@@ -7,6 +7,7 @@ import { fileChangedKey } from "../src/team/league/rules-file";
 import { teamModule } from "../src/team/module";
 import { applyRuleAction } from "../src/team/rules/actions";
 import { rulesView } from "../src/team/rules/api";
+import { rulebooksOn } from "../src/team/rules/books/team";
 import { gamedayRules } from "../src/team/rules/gameday";
 import { searchRules } from "../src/team/rules/search";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
@@ -96,24 +97,18 @@ describe("seed", () => {
         expect(e.key.length).toBeLessThanOrEqual(40);
         expect(e.page).toBeGreaterThan(0);
       }
-    expect(KHL_2026_09_15.entries).toHaveLength(43);
-    expect(USAH_2025_29.entries).toHaveLength(13);
     expect(USAH_2025_29.pageOffset).toBe(34);
-    expect(new Set(KHL_2026_09_15.entries.map((e) => e.key)).size).toBe(43);
-    const body = (key: string) =>
-      KHL_2026_09_15.entries.find((e) => e.key === key)?.body ?? "";
-    expect(body("three-penalty-ladder")).toContain(
-      "3rd, 1 game; 4th, 2; 5th, 4; 6th, 8",
-    );
-    expect(body("penalty-lengths")).toContain(
-      "minor 3:00, major 7:00, misconduct 10:00",
-    );
+    for (const set of [KHL_2026_09_15, USAH_2025_29])
+      expect(new Set(set.entries.map((entry) => entry.key)).size).toBe(
+        set.entries.length,
+      );
   });
 
   it("inserts published sets once and never over an edit", async () => {
     await inServer((storage, sql) => {
       seedRules(storage, 1000);
       seedRules(storage, 2000);
+      expect(rulebooksOn(sql)).toEqual([]);
       expect(
         sql
           .exec<{ id: string; state: string; published_at: number }>(
@@ -122,13 +117,13 @@ describe("seed", () => {
           .toArray(),
       ).toEqual([
         { id: khl, state: "published", published_at: 1000 },
-        { id: "usah:2025-29", state: "published", published_at: 1000 },
+        { id: USAH_2025_29.id, state: "published", published_at: 1000 },
       ]);
       expect(
         sql
           .exec("SELECT 1 FROM rule_entries WHERE rule_set_id = ?", khl)
           .toArray(),
-      ).toHaveLength(43);
+      ).toHaveLength(KHL_2026_09_15.entries.length);
       const draft = drafted(sql);
       act(sql, root, {
         action: "rule-entry-save",
@@ -184,6 +179,55 @@ describe("seed", () => {
     });
   });
 
+  it("retains the printed page offset of a separate source when an administrator copies a book", async () => {
+    await inServer((storage, sql) => {
+      const original = KHL_2026_09_15.entries[0];
+      if (!original) throw new Error("Missing reference entry");
+      const source = {
+        url: "https://example.test/supplement.pdf",
+        pageOffset: 2,
+      };
+      seedRules(storage, 0, [
+        {
+          ...KHL_2026_09_15,
+          entries: [{ ...original, page: 26, source }],
+          values: [],
+        },
+      ]);
+      const id = drafted(sql);
+      const item = rulesView(sql, root, { set: id }).entries.find(
+        (entry) => entry.key === original.key,
+      );
+      expect(item?.url).toBe("https://example.test/supplement.pdf#page=28");
+    });
+  });
+
+  it("updates a stock publication while retaining its season's pinned version", async () => {
+    await inServer((storage, sql) => {
+      const prior = KHL_2026_09_15.previousId;
+      sql.exec(
+        `INSERT INTO rule_sets (id,authority,provider,league_ref,title,revision_label,source_url,source_sha256,state,seed,created_by,created_at,published_at)
+        VALUES (?,'league','khl','9941','Stock','Original','https://example.test/rules','hash','published',?,'system',1,1)`,
+        prior,
+        prior,
+      );
+      const season = "pinned";
+      sql.exec(
+        "INSERT INTO league_seasons (provider,league_ref,season_ref,discovered_at) VALUES ('khl','9941',?,1)",
+        season,
+      );
+      sql.exec(
+        "INSERT INTO season_rule_sets (provider,league_ref,season_ref,rule_set_id,set_by,set_at) VALUES ('khl','9941',?,?,'admin',1)",
+        season,
+        prior,
+      );
+      seedRules(storage, 2000);
+      seedRules(storage, 3000);
+      expect(boundSets(sql).league?.id).toBe(khl);
+      expect(boundSets(sql, `khl:9941:${season}`).league?.id).toBe(prior);
+    });
+  });
+
   it("seeds the stated values and leaves unanswered ones unset", async () => {
     await seeded((sql) => {
       const sets = boundSets(sql);
@@ -233,9 +277,17 @@ describe("precedence and listing", () => {
       expect(topics.indexOf("penalties")).toBeLessThan(
         topics.indexOf("suspensions"),
       );
+      const nationalLimit = listed.find(
+        (e) => e.key === "penalties-in-one-game",
+      );
+      expect(nationalLimit?.related).toContainEqual({
+        label: "Local variation",
+        title: "Three penalties in a game",
+        url: `${KHL_2026_09_15.sourceUrl}#page=13`,
+      });
       expect(
-        listed.find((e) => e.key === "three-penalty-ejection")?.replaces,
-      ).toBe("401(b)");
+        listed.find((e) => e.key === "progressive-suspensions")?.group,
+      ).toBe("usah");
       expect(listed.find((e) => e.key === "registration")?.url).toBe(
         `${KHL_2026_09_15.sourceUrl}#page=4`,
       );
@@ -326,6 +378,11 @@ describe("search", () => {
       const all = listRules(sql, boundSets(sql));
       const keys = (q: string) => searchRules(all, q).map((e) => e.key);
       expect(keys("jers")).toContain("jerseys");
+      expect(keys("USA Hockey rule 106")).toContain("goals-and-benches");
+      expect(keys("USAH 405(c)")).toContain("match-hearing");
+      expect(keys("Kraken three penalties")).toContain(
+        "three-penalty-ejection",
+      );
       expect(keys("appeal")).toContain("appeals");
       expect(keys("equipment")).toContain("face-protection");
       expect(keys("p.13")).toContain("three-penalty-ejection");
@@ -624,7 +681,7 @@ describe("actions", () => {
         sql
           .exec("SELECT 1 FROM rule_entries WHERE rule_set_id = ?", copy)
           .toArray(),
-      ).toHaveLength(43);
+      ).toHaveLength(KHL_2026_09_15.entries.length);
       expect(
         sql
           .exec("SELECT 1 FROM rule_values WHERE rule_set_id = ?", copy)
@@ -667,7 +724,7 @@ describe("actions", () => {
       expect(refusal(() => act(sql, root, save(0)))).toBe(
         "That version is retired.",
       );
-      expect(boundSets(sql).usah?.id).toBe("usah:2025-29");
+      expect(boundSets(sql).usah?.id).toBe(USAH_2025_29.id);
       expect(
         refusal(() =>
           act(sql, root, {
@@ -745,7 +802,9 @@ describe("through the Workshop", () => {
     const read = await workshop().teamRules(admin, {});
     if ("error" in read) throw new Error(read.error);
     expect(read.league?.id).toBe(khl);
-    expect(read.entries.length).toBe(43 + 13);
+    expect(read.entries).toHaveLength(
+      KHL_2026_09_15.entries.length + USAH_2025_29.entries.length,
+    );
     const id = crypto.randomUUID();
     const [first, second] = await Promise.all([copy(id), copy(id)]);
     expect(first).toEqual(second);

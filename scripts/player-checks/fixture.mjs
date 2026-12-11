@@ -7,6 +7,8 @@ import { serverIcon } from "../browser-media.mjs";
 /** The rules lookup's fixture rulebook. */
 export const RULES = [
   {
+    rule_set_id: "set1",
+    topic: "penalties",
     key: "three-penalties",
     title: "Three penalties in a game",
     body: "A player with three penalties in one game is ejected and sits the next game.",
@@ -16,6 +18,8 @@ export const RULES = [
     replaces: "USAH 401(b)",
   },
   {
+    rule_set_id: "set1",
+    topic: "suspensions",
     key: "late-sub",
     title: "Subs after the roster lock",
     body: "A sub who is not on the roster by the lock may not play unless the league approves.",
@@ -25,6 +29,8 @@ export const RULES = [
     replaces: null,
   },
   {
+    rule_set_id: "set2",
+    topic: "equipment",
     key: "equipment",
     title: "Equipment check",
     body: "Helmets and cages are mandatory. Neck guards are strongly advised.",
@@ -1210,6 +1216,20 @@ export async function mockPlayer(page, origin, initial = {}) {
         json: {
           ...base,
           rulebookUrl: "https://example.com/rules.pdf",
+          groups: state.ruleGroups ?? [
+            {
+              id: "set1",
+              title: "Kraken Hockey League guidelines",
+              federation: "USA Hockey",
+              url: "https://example.com/rules.pdf",
+            },
+            {
+              id: "set2",
+              title: "USA Hockey rules",
+              federation: "USA Hockey",
+              url: "https://example.com/usah.pdf",
+            },
+          ],
           entries: RULES.filter((rule) =>
             q
               .split(/\s+/)

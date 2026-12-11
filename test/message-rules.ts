@@ -7,6 +7,7 @@ import {
 } from "../src/emojis";
 import { internalPath } from "../src/hosts";
 import { PACKS } from "../src/stick-puck/packs/index";
+import { BOOKS } from "../src/team/rules/books/books";
 
 type Node = Record<string, unknown> & { type?: number };
 
@@ -69,6 +70,10 @@ const DATA = [
       .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join("|"),
     "g",
+  ),
+  // Official federation and league names keep the spelling used by their publishers.
+  ...BOOKS.map(
+    ({ name }) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"),
   ),
   /Blue Team|Red Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
   /Ice Owls|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Slot \d|Friday game|Game night/g,

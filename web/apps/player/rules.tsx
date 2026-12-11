@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Button, Failure, Field, Panel } from "../../ui";
+import { RuleLibrary } from "../../team/rule-library";
+import { Button, Failure, Field } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { type PlayerRule, rulesQuery } from "./api";
 import { PlayerApp } from "./app";
@@ -11,7 +12,7 @@ const TYPING_MS = 250;
 
 function RuleRow({ rule }: { rule: PlayerRule }) {
   return (
-    <li className="player-rule">
+    <article className="player-rule">
       <p className="player-row__title">{rule.title}</p>
       <p className="player-rule__body">{rule.body}</p>
       <p className="player-facts">
@@ -22,7 +23,7 @@ function RuleRow({ rule }: { rule: PlayerRule }) {
         </Fact>
         {rule.leagueDecides ? <Fact>League decides</Fact> : null}
       </p>
-    </li>
+    </article>
   );
 }
 
@@ -53,16 +54,6 @@ export function RulesPage() {
               onChange={(event) => setTyped(event.target.value)}
             />
           </Field>
-          {data?.rulebookUrl ? (
-            <a
-              className="button button--secondary"
-              href={data.rulebookUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              All rules
-            </a>
-          ) : null}
         </div>
         {read.isPending ? (
           <PlayerLoading rows={5} hero={false} />
@@ -87,13 +78,14 @@ export function RulesPage() {
             No rules found
           </PlayerEmpty>
         ) : data ? (
-          <Panel className="player-rules__list">
-            <ul className="player-rows" aria-busy={read.isPlaceholderData}>
-              {data.entries.map((rule) => (
-                <RuleRow key={rule.key} rule={rule} />
-              ))}
-            </ul>
-          </Panel>
+          <div aria-busy={read.isPlaceholderData}>
+            <RuleLibrary
+              groups={data.groups}
+              entries={data.entries}
+              expanded={!!asked}
+              renderRule={(rule) => <RuleRow rule={rule} />}
+            />
+          </div>
         ) : null}
       </div>
     </PlayerApp>

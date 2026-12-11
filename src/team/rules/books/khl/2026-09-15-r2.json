@@ -1,0 +1,840 @@
+{
+  "schemaVersion": 2,
+  "edition": "2026-09-15",
+  "revision": 2,
+  "effectiveFrom": "2026-12-11",
+  "reviewBy": "2027-06-30",
+  "documents": [
+    {
+      "id": "guidelines",
+      "url": "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf",
+      "sha256": "9a691053823f8b1c635fbac81b20bcdf66878e4d10ef8910046ab474f1d4ad2e",
+      "pageOffset": 0
+    }
+  ],
+  "claims": {
+    "penalty_length": {
+      "value": {
+        "early": {
+          "minor": 180,
+          "major": 420,
+          "misconduct": 600
+        },
+        "late": {
+          "minor": 120,
+          "major": 300,
+          "misconduct": 600
+        },
+        "carryoverReduction": {
+          "numerator": 1,
+          "denominator": 3
+        },
+        "overtimeExpands": false
+      },
+      "rule": "p.12, Penalty Length 1–5",
+      "page": 12
+    },
+    "three_penalty_limit": {
+      "value": {
+        "limit": 3,
+        "counts": {
+          "misconduct": 1,
+          "doubleMinor": 2,
+          "penaltyShot": 1,
+          "delayedWithGoal": 1,
+          "benchMinor": 0
+        }
+      },
+      "rule": "p.13, Penalty Length 7–10, 3 Pens. 1",
+      "page": 13
+    },
+    "three_penalty_ladder": {
+      "value": {
+        "steps": [
+          {
+            "occurrence": 3,
+            "games": 1
+          },
+          {
+            "occurrence": 4,
+            "games": 2
+          },
+          {
+            "occurrence": 5,
+            "games": 4
+          },
+          {
+            "occurrence": 6,
+            "games": 8
+          }
+        ],
+        "committeeFrom": 7
+      },
+      "rule": "p.14, 2",
+      "page": 14
+    },
+    "major_minimum": {
+      "value": {
+        "games": 2
+      },
+      "rule": "p.14, Major and Misconduct 1",
+      "page": 14
+    },
+    "second_major_minimum": {
+      "value": {
+        "games": 4
+      },
+      "rule": "p.14, Major and Misconduct 2",
+      "page": 14
+    },
+    "third_major_minimum": {
+      "value": {
+        "games": 20
+      },
+      "rule": "p.14, Major and Misconduct 3",
+      "page": 14
+    },
+    "game_misconduct_games": {
+      "inherit": true
+    },
+    "match_minimum": {
+      "inherit": true
+    },
+    "window_months": {
+      "value": {
+        "months": 12,
+        "rolling": null
+      },
+      "rule": "p.14, Three Penalties 2, Majors 2–3",
+      "page": 14
+    },
+    "appeal_minimum_games": {
+      "value": {
+        "games": 3
+      },
+      "rule": "p.21, Appeals 1, 2",
+      "page": 21
+    },
+    "appeal_days": {
+      "value": {
+        "days": 7
+      },
+      "rule": "p.21, Appeals 1, 2",
+      "page": 21
+    },
+    "roster_skaters": {
+      "value": {
+        "min": 9,
+        "max": 24
+      },
+      "rule": "p.6, Team Rosters 2",
+      "page": 6
+    },
+    "roster_goalies": {
+      "value": {
+        "min": 1,
+        "max": 1
+      },
+      "rule": "p.6, Team Rosters 2",
+      "page": 6
+    },
+    "start_minimum": {
+      "inherit": true
+    },
+    "forfeit_below": {
+      "inherit": true
+    },
+    "playoff_minimum_games": {
+      "value": {
+        "fallWinter": 8,
+        "summer": 4
+      },
+      "rule": "p.16, Supp. Rule 3, 3",
+      "page": 16
+    },
+    "division_gap": {
+      "value": {
+        "divisions": 2
+      },
+      "rule": "p.16, Supp. Rule 3, 8",
+      "page": 16
+    },
+    "forfeit_playoff_risk": {
+      "value": {
+        "forfeits": 3
+      },
+      "rule": "p.8",
+      "page": 8
+    },
+    "ineligible_ladder": {
+      "value": {
+        "steps": [
+          {
+            "occurrence": 1,
+            "effect": "forfeit",
+            "captainGamesMin": 2
+          },
+          {
+            "occurrence": 2,
+            "effect": "playoff-ban",
+            "captainGamesMin": 10
+          },
+          {
+            "occurrence": 3,
+            "effect": "season-forfeited",
+            "captainGamesMin": null
+          }
+        ]
+      },
+      "rule": "p.15 to 16, Supp. Rule 3, 2",
+      "page": 15
+    },
+    "reentry_total_games": {
+      "value": {
+        "games": 20
+      },
+      "rule": "p.15, Supp. Rule 1, 1",
+      "page": 15
+    },
+    "served_on_forfeit": {
+      "unset": true,
+      "leagueDecides": true
+    },
+    "served_across_teams": {
+      "unset": true,
+      "leagueDecides": true
+    },
+    "count_game_misconduct_with_major": {
+      "unset": true,
+      "leagueDecides": true
+    },
+    "count_match": {
+      "unset": true,
+      "leagueDecides": true
+    },
+    "reentry_window": {
+      "unset": true,
+      "leagueDecides": true
+    }
+  },
+  "entries": [
+    {
+      "key": "captains",
+      "topic": "captains",
+      "title": "Captains and Alternates",
+      "summary": "Elect at least one captain. The league recommends one or two alternates. They organize the team, manage dues and speak to the league and game officials.",
+      "rule": "p.5, Captains",
+      "page": 5
+    },
+    {
+      "key": "captain-letters",
+      "topic": "captains",
+      "title": "Letters on jerseys",
+      "summary": "Wear the C high on the left side of the jersey. The league asks alternates to wear an A. If the captain is absent, identify the acting captain on the scorekeeper’s roster.",
+      "rule": "p.5, Captains",
+      "page": 5
+    },
+    {
+      "key": "illegal-players-duty",
+      "topic": "captains",
+      "title": "Checking player eligibility",
+      "summary": "Captains and alternates are responsible for checking which players can dress for their team.",
+      "rule": "p.6, Team Rosters 8",
+      "page": 6
+    },
+    {
+      "key": "dues",
+      "topic": "captains",
+      "title": "Dues",
+      "summary": "The captain divides the team fee. Pay in DaySmart by the league deadline. Late or incomplete payment can bring a fee, loss of playing eligibility for unpaid players or suspension of captains and alternates.",
+      "rule": "p.5, Registration and Dues",
+      "page": 5
+    },
+    {
+      "key": "registration",
+      "topic": "eligibility",
+      "title": "Registration",
+      "summary": "Before any league program, new and returning players need current USA Hockey registration and the league’s annual player pass. This applies to skaters and goalies, including part-time players, spares and substitutes.",
+      "rule": "p.4, Joining the League, Team Rosters 1",
+      "page": 4
+    },
+    {
+      "key": "ineligible-player",
+      "topic": "eligibility",
+      "title": "Ineligible or suspended player used",
+      "summary": "Using a player off the official roster or under suspension or other penalty costs the game, even if discovered afterward. During play the forfeit is immediate. The captain or alternates, or both, face at least two games even if absent.",
+      "rule": "p.15, Supplemental Rule 3.1–2",
+      "page": 15
+    },
+    {
+      "key": "id-challenge",
+      "topic": "eligibility",
+      "title": "ID challenges",
+      "summary": "Bring photo ID for scorers or on-ice officials. Opponents, scorekeepers and league officials may raise an ID challenge before or during play. A captain or alternate challenging an opponent goes through an on-ice official. If play has begun, it continues and the player shows ID right after the game.",
+      "rule": "p.16, Supplemental Rule 3.7",
+      "page": 16
+    },
+    {
+      "key": "roster-size",
+      "topic": "roster",
+      "title": "Roster size",
+      "summary": "The season roster needs 9 to 24 skaters and one goalie. Count spares, substitutes and part-time players toward the 25-player ceiling.",
+      "rule": "p.6, Team Rosters 2",
+      "page": 6
+    },
+    {
+      "key": "roster-locked",
+      "topic": "roster",
+      "title": "Locked roster",
+      "summary": "The official roster locks when divisions are finalized. Get written league approval before adding or changing anyone afterward.",
+      "rule": "p.6, Team Rosters 6",
+      "page": 6
+    },
+    {
+      "key": "roster-start-cleanup",
+      "topic": "roster",
+      "title": "Season start",
+      "summary": "At the start of the season, captains and alternates should help the league remove players who have left the team.",
+      "rule": "p.6, Team Rosters 3",
+      "page": 6
+    },
+    {
+      "key": "scorekeeper-roster",
+      "topic": "game",
+      "title": "Roster for the scorekeeper",
+      "summary": "Before each game give the scorekeeper the first and last name and number of everyone dressed. List the goalie first, then skaters in number order. The season roster can repeat numbers. Dressed skaters need separate numbers, but the goalie can share one.",
+      "rule": "p.6, Team Rosters 4, Jerseys 8",
+      "page": 6
+    },
+    {
+      "key": "no-roster",
+      "topic": "game",
+      "title": "No roster",
+      "summary": "Failing to submit the roster before play earns a three-minute delay-of-game bench minor. A captain or alternate serves if present. Otherwise a randomly selected player serves and fills out the roster.",
+      "rule": "p.6, Team Rosters 5, Penalty Length 6",
+      "page": 6,
+      "varies": ["bench-minor-server"]
+    },
+    {
+      "key": "unapproved-players",
+      "topic": "subs",
+      "title": "Adding players",
+      "summary": "Get written league approval before adding players, including someone who just played for another team. Sanctions can include captain or alternate suspensions, loss of wins, playoff exclusion or expulsion.",
+      "rule": "p.6, Team Rosters 7",
+      "page": 6
+    },
+    {
+      "key": "two-division",
+      "topic": "subs",
+      "title": "Two-division rule",
+      "summary": "Players may play on teams or in games no more than two numbered divisions apart. A Division 3 player can play Division 5 but cannot play Division 6.",
+      "rule": "p.16, Supplemental Rule 3.8",
+      "page": 16
+    },
+    {
+      "key": "playoff-eligibility",
+      "topic": "subs",
+      "title": "Playoff eligibility",
+      "summary": "For playoffs a rostered skater must qualify through fully paid/full-time status or play eight fall/winter or four summer regular-season games. The league gives no exceptions. Captains should confirm eligibility with the league, which does not define what counts as an appearance.",
+      "rule": "p.16, Supplemental Rule 3.3",
+      "page": 16,
+      "leagueDecides": true
+    },
+    {
+      "key": "goalie-games-separate",
+      "topic": "subs",
+      "title": "Goalie games",
+      "summary": "Goalie appearances and skater appearances have separate counts. Games played in goal do not satisfy the playoff minimum for skating out.",
+      "rule": "p.16, Supplemental Rule 3.5",
+      "page": 16
+    },
+    {
+      "key": "playoff-goalie-sub",
+      "topic": "subs",
+      "title": "Playoff goalie subs",
+      "summary": "A substitute goalie in the playoffs cannot regularly play full-time in a higher division than the team requesting them. A 3A team cannot use a regular full-time 2B goalie.",
+      "rule": "p.16, Supplemental Rule 3.4",
+      "page": 16
+    },
+    {
+      "key": "playoff-violation",
+      "topic": "subs",
+      "title": "Playoff violations",
+      "summary": "A team that violates playoff eligibility rules is suspended from further play.",
+      "rule": "p.16, Supplemental Rule 3.6",
+      "page": 16
+    },
+    {
+      "key": "replacing-suspended",
+      "topic": "roster",
+      "title": "Replacing a suspended player",
+      "summary": "A suspension lasting the rest of the season can take a team below the roster minimum. Get league approval before replacing enough players to reach the minimum. The league can instead assign replacements.",
+      "rule": "p.15, Supplemental Rule 2.1",
+      "page": 15
+    },
+    {
+      "key": "forfeits",
+      "topic": "forfeits",
+      "title": "Forfeits",
+      "summary": "A regular-season or playoff forfeit is a 1–0 loss. The game is not rescheduled. Three forfeits in a season put the team’s playoff place at risk.",
+      "rule": "p.8, Game Forfeiture Policy",
+      "page": 8
+    },
+    {
+      "key": "game-format",
+      "topic": "game",
+      "title": "Regular season games",
+      "summary": "All three regular-season periods last 18 minutes. The clock runs in the first two except for the final 30 seconds of each. The third uses stop time. A tie earns one standings point per team and ends the game.",
+      "rule": "p.11, Regular Season 2–4",
+      "page": 11,
+      "varies": ["game-periods", "tied-games"]
+    },
+    {
+      "key": "playoff-format",
+      "topic": "game",
+      "title": "Playoff games",
+      "summary": "Playoff periods are 18, 18 and 15 minutes. The first two use running time except for their final 30 seconds. The third uses stop time. A tie goes to five minutes of running-clock, five-on-five sudden death, then a shootout if needed.",
+      "rule": "p.11, Playoff Games 1–3",
+      "page": 11,
+      "varies": ["game-periods", "tied-games"]
+    },
+    {
+      "key": "shootout",
+      "topic": "game",
+      "title": "Shootout",
+      "summary": "The home team chooses who shoots first. Each side starts with five shooters, then gets one attempt per round until the tie breaks. No advance list is needed. Take a penalty shot against the opposing goalie, then skate to the opposite side of the rink.",
+      "rule": "p.11, Playoff Games 3(i–v)",
+      "page": 11,
+      "varies": ["game-periods", "tied-games"]
+    },
+    {
+      "key": "tiebreakers",
+      "topic": "game",
+      "title": "Playoff seeding ties",
+      "summary": "For playoff seeding, compare head-to-head results, wins, fewest goals allowed, goals scored and fewest penalty minutes, in order. A coin toss settles a remaining tie. With three or more teams, start at wins.",
+      "rule": "p.12, Playoff Seeding Tie Breakers",
+      "page": 12
+    },
+    {
+      "key": "gretzky-rule",
+      "topic": "game",
+      "title": "Three-goal limit",
+      "summary": "The cap is three goals per player in Divisions 6 and lower, including subdivisions, and in the 40+ Draft League. It also applies when a higher division plays a lower one. A fourth goal is disallowed and earns an unsportsmanlike minor. Players and teams must track the total.",
+      "rule": "p.17, Supplemental Rule 4.1–3",
+      "page": 17,
+      "varies": ["goals-and-assists"]
+    },
+    {
+      "key": "penalty-lengths",
+      "topic": "penalties",
+      "title": "Penalty lengths",
+      "summary": "In periods one and two, a minor lasts three minutes, a major seven and a misconduct ten. In the third and overtime the lengths are two, five and ten minutes, even with running time.",
+      "rule": "p.12, Penalty Length 1–2, 4–5",
+      "page": 12,
+      "varies": ["penalty-lengths", "major-penalty"]
+    },
+    {
+      "key": "third-period-carryover",
+      "topic": "penalties",
+      "title": "Into the third period",
+      "summary": "Subtract one third of the time remaining on a minor or major when period two ends. Do not reduce a misconduct. Penalties do not grow when the third period changes to running time or the game reaches overtime.",
+      "rule": "p.13, Penalty Length 3–5",
+      "page": 13,
+      "varies": ["penalty-lengths", "major-penalty"]
+    },
+    {
+      "key": "three-penalty-ejection",
+      "topic": "penalties",
+      "title": "Three penalties in a game",
+      "summary": "A third penalty in one game ejects the player for the rest of that game. Misconducts count. A double minor counts twice. A penalty recorded after a delayed-call goal or a penalty shot counts once. A bench minor does not count against the player serving it.",
+      "rule": "p.13, Penalty Length 7–10, 3 Pens. 1",
+      "page": 13,
+      "varies": ["penalties-in-one-game"]
+    },
+    {
+      "key": "three-penalty-ladder",
+      "topic": "suspensions",
+      "title": "Repeated three-penalty games",
+      "summary": "Within 12 months, a third three-penalty game costs one game, the fourth two, the fifth four and the sixth eight. From the seventh, the player must meet the disciplinary committee. Serve the suspension starting with the team’s next game. The league does not specify how it anchors the 12 months.",
+      "rule": "p.14, Three Penalties 2(a–e)",
+      "page": 14,
+      "leagueDecides": true,
+      "varies": ["progressive-suspensions"]
+    },
+    {
+      "key": "major",
+      "topic": "suspensions",
+      "title": "Majors",
+      "summary": "Every major brings an automatic game misconduct, ejection and at least a two-game suspension. A major in the last five minutes may draw one extra game. The league sets the length.",
+      "rule": "p.14, Major and Misconduct 1",
+      "page": 14,
+      "varies": ["game-misconduct"]
+    },
+    {
+      "key": "two-majors",
+      "topic": "suspensions",
+      "title": "Two majors in 12 months",
+      "summary": "Two majors within 12 months bring at least four games in addition to the suspensions for each game misconduct.",
+      "rule": "p.14, Major and Misconduct 2",
+      "page": 14,
+      "varies": ["game-misconduct"]
+    },
+    {
+      "key": "three-majors",
+      "topic": "suspensions",
+      "title": "Three majors in 12 months",
+      "summary": "Three majors within 12 months bring a suspension of at least 20 games. The league determines the length.",
+      "rule": "p.14, Major and Misconduct 3",
+      "page": 14,
+      "varies": ["game-misconduct"]
+    },
+    {
+      "key": "carry-over",
+      "topic": "suspensions",
+      "title": "Suspensions carry over",
+      "summary": "Penalties and suspensions accumulate. Unserved games carry into playoffs and, if necessary, into the next season the player plays.",
+      "rule": "p.12, Penalties",
+      "page": 12
+    },
+    {
+      "key": "twenty-games",
+      "topic": "suspensions",
+      "title": "20 games in total",
+      "summary": "After accumulating 20 games of suspension, reapply and pay dues as a new player. The league decides whether to accept the player again. A team spot is not guaranteed. The rule gives no time window for the total.",
+      "rule": "p.15, Supplemental Rule 1.1",
+      "page": 15,
+      "leagueDecides": true
+    },
+    {
+      "key": "past-season-end",
+      "topic": "suspensions",
+      "title": "Past the season's end",
+      "summary": "After serving a suspension that extends beyond season end, register as a new player and pay the next season’s dues. The league may refuse readmission and does not guarantee a team spot.",
+      "rule": "p.15, Supplemental Rule 1.2",
+      "page": 15
+    },
+    {
+      "key": "appeals",
+      "topic": "appeals",
+      "title": "Appeals",
+      "summary": "For a suspension of at least three games, write to the league Discipline Committee within seven calendar days of issue. The player or captain can submit reasons and name witnesses. Disagreeing with a referee’s call alone is not grounds for appeal.",
+      "rule": "p.21, Suspension Appeals 1–2",
+      "page": 21
+    },
+    {
+      "key": "appeal-pending",
+      "topic": "appeals",
+      "title": "While an appeal is pending",
+      "summary": "Continue serving the suspension while the committee considers the appeal. It may interview witnesses or ask for statements.",
+      "rule": "p.22, Suspension Appeals 3, 5",
+      "page": 22
+    },
+    {
+      "key": "dont-approach",
+      "topic": "appeals",
+      "title": "Do not approach officials",
+      "summary": "Do not approach league officials or scorekeepers about a suspension. The league may treat this as harassment and penalize the player. Call the commissioner with questions and send appeals in writing.",
+      "rule": "p.21, Suspension Appeals 4",
+      "page": 21
+    },
+    {
+      "key": "jerseys",
+      "topic": "equipment",
+      "title": "Jerseys",
+      "summary": "Each team provides two jerseys and socks for each player. Home is mainly white and away uses one or more colors. Yellow or gray cannot serve as both home and away. Players are encouraged to bring both jerseys to every game.",
+      "rule": "p.7, Jerseys 1–4, 9",
+      "page": 7
+    },
+    {
+      "key": "face-protection",
+      "topic": "equipment",
+      "title": "Face protection",
+      "summary": "Players must protect their face and mouth and fasten their chin strap. A cage, bubble or half visor is generally allowed. Divisions 8–10 require a full cage. Only Divisions 1–2 may receive league permission to play without face protection.",
+      "rule": "p.9, Playing Equipment 1–4, 7",
+      "page": 9,
+      "varies": ["player-helmets"]
+    },
+    {
+      "key": "conduct",
+      "topic": "conduct",
+      "title": "Conduct",
+      "summary": "For exceptional misconduct, the league may increase a penalty or expel a player or team without a refund. To protect safety and league operations, it may suspend, expel or bar a player, or refuse an application from a prospective player or team.",
+      "rule": "p.12, Penalties, Reservation of Rights 1",
+      "page": 12
+    },
+    {
+      "key": "harassment",
+      "topic": "conduct",
+      "title": "Harassment",
+      "summary": "Anyone who experiences or witnesses discrimination, harassment or retaliation may report it to their captain or commissioner. The league investigates promptly and may interview the parties and witnesses. Confidentiality extends as far as the investigation and corrective action allow.",
+      "rule": "p.20, Reporting and Complaint Procedure",
+      "page": 20
+    },
+    {
+      "key": "rule-changes",
+      "topic": "conduct",
+      "title": "Rule changes",
+      "summary": "The league may revise its guidelines during the season without notice. Check the league’s Team Resources for rule changes and announcements.",
+      "rule": "p.22, Reservation of Rights 2",
+      "page": 22
+    },
+    {
+      "key": "repeat-ineligible-player",
+      "topic": "forfeits",
+      "title": "Repeated eligibility violations",
+      "summary": "A second violation that season bars the team from playoffs. The captain or alternates, or both, get at least 10 games. A third forfeits the remaining season and bars the team from further league play without a refund.",
+      "rule": "p.16, Supplemental Rule 3.2a–b",
+      "page": 16
+    },
+    {
+      "key": "id-challenge-limits",
+      "topic": "eligibility",
+      "title": "Limits on ID challenges",
+      "summary": "Keep ID challenges reasonable. A team gets one challenge per stoppage and may not demand ID from the whole team. If eligibility is confirmed immediately during the game, the challenging team gets a delay-of-game bench minor.",
+      "rule": "p.16, Supplemental Rule 3.7",
+      "page": 16
+    },
+    {
+      "key": "shootout-eligibility",
+      "topic": "game",
+      "title": "Who can shoot",
+      "summary": "Use every eligible player before repeating a shooter. A team with more players may repeat once its opponent has used all of theirs. A player serving a minor may shoot. Ejected players and players serving a ten-minute misconduct or a roughing double minor may not.",
+      "rule": "p.12, Playoff Games 3(v–vi)",
+      "page": 12,
+      "varies": ["tied-games"]
+    },
+    {
+      "key": "joining",
+      "topic": "eligibility",
+      "title": "Joining the league",
+      "summary": "The five-on-five league is open to adults 18 and older through DaySmart. The league forms teams directly or through Learn to Play, and existing teams can draft newcomers. The 40+ league redrafts and announces registration through Kraken Community Iceplex’s website and email.",
+      "rule": "p.4, Joining the League",
+      "page": 4
+    },
+    {
+      "key": "evaluation-skate",
+      "topic": "eligibility",
+      "title": "Evaluation skates and draft",
+      "summary": "Before winter and summer, the league offers three to five free evaluation skates for the recreational and 40+ leagues. New players and free agents are encouraged to attend one. Drills and a scrimmage inform division rankings. Captains draft by rank and contact the players they select.",
+      "rule": "p.4, Evaluation Skates and Player Drafts",
+      "page": 4
+    },
+    {
+      "key": "team-seeding",
+      "topic": "roster",
+      "title": "Division placement",
+      "summary": "The league seeds teams by skill, traditionally using four winter games or two summer games. It may also consider past results and move a team during the season to balance the divisions.",
+      "rule": "p.8, Team Seeding",
+      "page": 8
+    },
+    {
+      "key": "refunds",
+      "topic": "eligibility",
+      "title": "Leaving a team midseason",
+      "summary": "The league gives no full or partial refunds for missed play or leaving a team or program in a current or past season, whatever the reason. Ask the captain about finding a replacement who might reimburse you. The captain may ask the league for help.",
+      "rule": "p.8, Refund Policy",
+      "page": 8
+    },
+    {
+      "key": "jersey-numbers",
+      "topic": "equipment",
+      "title": "Numbers and missing jerseys",
+      "summary": "Put a permanent, visible number on the back. Tape is prohibited. A handwritten number needs a broad permanent marker. If a jersey is missing, find a numbered one in the team color. Each team may use one blank substitute jersey.",
+      "rule": "p.7, Jerseys 5–6",
+      "page": 7,
+      "varies": ["jersey-numbers"]
+    },
+    {
+      "key": "goalie-jersey",
+      "topic": "equipment",
+      "title": "Goalie jersey exceptions",
+      "summary": "A goalie may wear a nonmatching or blank jersey, or share a number with a skater on the same team. Goalies are encouraged to bring both home and away jerseys.",
+      "rule": "p.7, Jerseys 7–8",
+      "page": 7,
+      "varies": ["jersey-numbers"]
+    },
+    {
+      "key": "jersey-deadlines",
+      "topic": "equipment",
+      "title": "When jerseys must comply",
+      "summary": "The winter uniform exemption covers the first three games and ends with game four. In summer it covers two games and ends with game three. Players or teams may be held out until they comply.",
+      "rule": "p.7, Jerseys 10–11",
+      "page": 7
+    },
+    {
+      "key": "player-equipment",
+      "topic": "equipment",
+      "title": "Required protective gear",
+      "summary": "Bring your own gloves, shoulder and elbow pads, knee and shin pads, pelvic protection, hockey pants and socks. The league does not lend or rent gear. It strongly recommends a mouthguard.",
+      "rule": "p.9, Playing Equipment 1–5",
+      "page": 9
+    },
+    {
+      "key": "wearable-devices",
+      "topic": "equipment",
+      "title": "Headphones and cameras",
+      "summary": "Players may not use music or video-recording equipment on the ice. A player wearing headphones or a camera is removed from the game.",
+      "rule": "p.9, Playing Equipment 6",
+      "page": 9,
+      "varies": ["player-electronics"]
+    },
+    {
+      "key": "warm-up",
+      "topic": "game",
+      "title": "Warm-up and rink doors",
+      "summary": "Allow at least five minutes for warm-up. The guide starts the clock at the scheduled game time or once resurfacing finishes and the doors are closed, whichever is sooner. Keep players and pucks off the ice while the rink doors are open.",
+      "rule": "p.11, Regular Season 1",
+      "page": 11
+    },
+    {
+      "key": "short-suspension",
+      "topic": "appeals",
+      "title": "One- and two-game suspensions",
+      "summary": "One- and two-game suspensions are ineligible for a formal appeal. You may still send additional information. The preferred address for written appeals is adultleague@seattlekraken.com.",
+      "rule": "p.21, Suspension Appeals 1",
+      "page": 21
+    },
+    {
+      "key": "retaliation",
+      "topic": "conduct",
+      "title": "Retaliation and complaint review",
+      "summary": "Report retaliation for making a complaint or participating in an investigation immediately. It can lead to removal. A party may appeal the outcome to the commissioner. A malicious false complaint can be disciplined. A mistaken good-faith complaint is different.",
+      "rule": "p.21, Complaint Procedure",
+      "page": 21
+    },
+    {
+      "key": "conduct-coverage",
+      "topic": "conduct",
+      "title": "Conduct covered by league policy",
+      "summary": "The policy protects players, coaches, referees, scorekeepers and staff. It covers incidents involving league members or outsiders such as vendors, consultants and prospective players. Bring policy questions to the commissioner.",
+      "rule": "p.19, Individuals and Conduct Covered",
+      "page": 19
+    },
+    {
+      "key": "harassing-behavior",
+      "topic": "conduct",
+      "title": "Harassment in person or online",
+      "summary": "Slurs, threats, degrading jokes and hostile material about a protected characteristic can be harassment. The policy covers behavior in the rink and messages shared by phone, email or social media. The league uses its major and misconduct discipline rules.",
+      "rule": "p.19, Harassment, Complaint Procedure",
+      "page": 19
+    },
+    {
+      "key": "league-and-usa-rules",
+      "topic": "game",
+      "title": "Which rules apply",
+      "summary": "USA Hockey rules govern league play together with these local additions and amendments. Check the local game format and penalty rules for differences. League and USA Hockey officials interpret the guidelines.",
+      "rule": "p.9, USA Hockey Rules, Disclaimer p.23",
+      "page": 9
+    },
+    {
+      "key": "registration-costs",
+      "topic": "eligibility",
+      "title": "Membership fees and renewal",
+      "summary": "USA Hockey posts its seasonal fee on its membership site. DaySmart shows the league pass price when you register or renew. The guide gives both registrations the same April 1 to August 31 of the following year coverage period.",
+      "rule": "p.4, Joining the League",
+      "page": 4
+    },
+    {
+      "key": "program-dues",
+      "topic": "eligibility",
+      "title": "Program fees",
+      "summary": "The league sets season team dues for recreational play. Other programs, including 40+ league practices and Learn to Play, charge for the length of the program.",
+      "rule": "p.5, Registration and Dues",
+      "page": 5
+    },
+    {
+      "key": "jersey-matching",
+      "topic": "equipment",
+      "title": "Matching team jerseys",
+      "summary": "The league encourages teams to match their jerseys, logos and socks and add player name bars. Apart from the logo, jerseys can differ in detail and shade within the same team color.",
+      "rule": "p.7, Jerseys 1, 4",
+      "page": 7
+    },
+    {
+      "key": "equipment-return",
+      "topic": "equipment",
+      "title": "Returning after an equipment violation",
+      "summary": "A player with inadequate face protection or a missing or loose chin strap must sit out until the problem is fixed. The referee may also assess a penalty. In Divisions 8–10, a player wearing a visor can fit a full cage and return.",
+      "rule": "p.9, Playing Equipment 3, 7",
+      "page": 9
+    },
+    {
+      "key": "unserved-penalties",
+      "topic": "penalties",
+      "title": "Penalties recorded without serving time",
+      "summary": "When a goal precedes the whistle on a delayed call, record the penalty without serving it. Do the same for the offense that results in a penalty shot. Each counts once toward the individual three-penalty limit.",
+      "rule": "p.13, Penalty Length 7, 9",
+      "page": 13
+    },
+    {
+      "key": "bench-minor-record",
+      "topic": "penalties",
+      "title": "How a bench minor is recorded",
+      "summary": "Record the bench minor under the serving player’s number on the scoresheet and in league statistics. The penalty belongs to the team and adds nothing to that player’s three-penalty count.",
+      "rule": "p.13, Length and Number of Penalties 10",
+      "page": 13
+    },
+    {
+      "key": "goal-cap-notice",
+      "topic": "game",
+      "title": "Notice of a third goal",
+      "summary": "Once a player reaches three goals in a game covered by the scoring cap, the scorekeeper may alert the officials, who may tell the teams. The player and teams must track the count even if nobody announces it.",
+      "rule": "p.17, Supplemental Rule 4.1",
+      "page": 17
+    },
+    {
+      "key": "equal-participation",
+      "topic": "conduct",
+      "title": "Equal access to league activities",
+      "summary": "The harassment policy cannot be used to exclude or segregate anyone on a protected ground. This applies to games, league events, social activities and discussions.",
+      "rule": "p.18, Zero Tolerance, Diversity",
+      "page": 18
+    },
+    {
+      "key": "sexual-harassment",
+      "topic": "conduct",
+      "title": "Sexual harassment",
+      "summary": "Unwanted sexual conduct can be harassment when participation depends on accepting it, a player’s response affects a playing decision, or it disrupts performance or creates a hostile environment. It can be verbal, visual or physical and can involve people of any gender.",
+      "rule": "p.19, Sexual Harassment, pp.18–19",
+      "page": 19
+    },
+    {
+      "key": "protected-characteristics",
+      "topic": "conduct",
+      "title": "Who the harassment policy protects",
+      "summary": "The policy covers race, color, religion, sex, sexual orientation, gender identity or expression, national origin, age, marital status, citizenship, genetic information and other legally protected traits. It also covers hostility over a trait of a relative, friend or associate.",
+      "rule": "p.19, Harassment",
+      "page": 19
+    },
+    {
+      "key": "harassment-effects",
+      "topic": "conduct",
+      "title": "When hostility amounts to harassment",
+      "summary": "Spoken, written or physical hostility over a protected trait is covered when it aims to create or creates an intimidating, hostile or offensive environment, aims to interfere unreasonably with performance or does so, or otherwise harms someone’s playing opportunities.",
+      "rule": "p.19, Harassment",
+      "page": 19
+    },
+    {
+      "key": "reporting-options",
+      "topic": "conduct",
+      "title": "Reporting a concern",
+      "summary": "Report concerns about anyone, whatever their role. You may tell the person to stop or go directly to your captain or the commissioner. The league encourages early reports and sets no fixed deadline for harassment complaints.",
+      "rule": "p.20, Reporting and Complaint Procedure",
+      "page": 20
+    },
+    {
+      "key": "league-discretion",
+      "topic": "game",
+      "title": "League authority and minimum standards",
+      "summary": "The league may allow a reasonable variation or add a restriction while keeping the minimum standards. Its officials and USA Hockey officials have the final say on interpretation. The guide says following or changing the rules does not guarantee anyone’s safety.",
+      "rule": "p.23, Disclaimer",
+      "page": 23
+    }
+  ],
+  "gaps": [],
+  "notes": [
+    "Checked the September 15, 2026 guidelines linked from the league’s Rules & Guidelines menu. Printed pages match the PDF pages. The contents page lists several sections a page early.",
+    "The league gives a 12-month period for repeat three-penalty games and majors. It does not specify how to anchor the period or a time window for the separate 20-game readmission rule.",
+    "The guidelines retain USA Hockey rules except where local rules supplement them. They do not say how forfeits or multiple teams count toward serving a suspension or how to count the game misconduct accompanying a major or a match penalty for local discipline."
+  ]
+}

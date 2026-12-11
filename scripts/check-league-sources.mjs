@@ -40,11 +40,11 @@ const SITE =
 // number happens in the same change that removes a site, and a new site cannot hide in a gap.
 // The rulebook files hold the KHL rulebook's stored id and its shipped rules until the rulebook packages (R05b, R06) move them to the source.
 const BASELINE = {
-  "src/team/rules/books/books.ts": 3,
+  "src/team/rules/books/books.ts": 1,
   // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path; four are the two refs constants, imported and used.
   "src/team/rules/books/team.ts": 7,
-  // Three more than before are the refs constant (imported, used) and the rules file's host, which the guard now sees; one is the league's name in a shipped rule's text (the bare-word check).
-  "src/team/rules/seed/khl-2026-09-15.ts": 8,
+  // The two source paths and the stored league reference that identifies the published edition.
+  "src/team/rules/seed/khl-2026-09-15.ts": 5,
   "src/team/rules/store.ts": 1,
 };
 const PLANTED = [

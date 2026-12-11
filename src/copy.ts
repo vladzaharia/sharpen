@@ -1381,8 +1381,18 @@ export const RULES_SEARCH = "Search rules";
 export const RULES_ALL_TOPICS = "All";
 export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
 /** A rule topic as a heading or chip. */
+const topicLabels: Readonly<Record<string, string>> = {
+  faceoffs: "Face-offs and restarts",
+  rink: "Rink and markings",
+  officials: "Officials and records",
+  goaltending: "Goaltending",
+  checking: "Body contact",
+  "stick-fouls": "Stick fouls",
+  adaptive: "Adaptive hockey",
+  reference: "Rulebook guides",
+};
 export const ruleTopicName = (topic: string) =>
-  `${topic.charAt(0).toUpperCase()}${topic.slice(1)}`;
+  topicLabels[topic] ?? `${topic.charAt(0).toUpperCase()}${topic.slice(1)}`;
 export const RULES_NEW_VERSION = "New version";
 export const RULES_PUBLISH = "Publish";
 export const RULES_RESTORE = "Restore";

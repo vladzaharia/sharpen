@@ -267,7 +267,8 @@ export const renamed = (page) => ({
             key === "fulfill"
               ? (options) =>
                   target.fulfill(
-                    options?.json
+                    options?.json &&
+                      new URL(request.url()).pathname !== "/api/player/rules"
                       ? {
                           ...options,
                           json: JSON.parse(

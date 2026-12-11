@@ -287,6 +287,16 @@ describe("evaluator majors, misconducts and matches", () => {
       true,
     ]);
   });
+  it("awaits the ruling when a match minimum applies only if a suspension is imposed", () => {
+    const event = run([pen("g1", "2030-01-05", "match")], {
+      match: { games: 1, openEnded: true, ifSuspended: true },
+    }).find((entry) => entry.kind === "match");
+    expect(event).toMatchObject({
+      minimum: null,
+      openEnded: true,
+      leagueDecides: true,
+    });
+  });
   it("an unset minimum leaves a null minimum, never a guess", () => {
     const [event] = run([major("g1", "2030-01-05")], { majorMinimum: null });
     expect(event?.minimum).toBeNull();

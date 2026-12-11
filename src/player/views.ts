@@ -1,5 +1,7 @@
 import type { OwnDiscipline } from "../team/discipline-own";
 import type { PlayerKind, SkaterPosition } from "../team/positions";
+import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
+import type { RuleTopic } from "../team/rules/seed/types";
 import type { WhosIn } from "../team/whos-in";
 
 /**
@@ -548,6 +550,8 @@ export type PlayerReply =
 
 /** A rule as `/rules` shows it: the title, the paraphrase, where it comes from and the page it opens. */
 export type PlayerRule = {
+  rule_set_id: string;
+  topic: RuleTopic;
   key: string;
   title: string;
   body: string;
@@ -557,9 +561,11 @@ export type PlayerRule = {
   leagueDecides: boolean;
   /** The USA Hockey rule this one replaces. */
   replaces: string | null;
+  related?: RuleLink[];
 };
 /** `/api/player/rules?q=`: the rules that match the words typed, closest titles first; every rule when none are typed. */
 export type PlayerRules = {
+  groups: RuleGroup[];
   /** The published rulebook itself; null without one. */
   rulebookUrl: string | null;
   entries: PlayerRule[];
