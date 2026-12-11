@@ -4,6 +4,37 @@ import { serverIcon } from "../browser-media.mjs";
 
 // The seeded member for every Player check: a fixture-mocked API, since the preview signs nobody in.
 // Two teams, an upcoming game, a final game, a duty, a sub ask and one ice pick.
+/** The rules lookup's fixture rulebook. */
+export const RULES = [
+  {
+    key: "three-penalties",
+    title: "Three penalties in a game",
+    body: "A player with three penalties in one game is ejected and sits the next game.",
+    source: "KHL rules p.13",
+    url: "https://example.com/rules.pdf#page=13",
+    leagueDecides: false,
+    replaces: "USAH 401(b)",
+  },
+  {
+    key: "late-sub",
+    title: "Subs after the roster lock",
+    body: "A sub who is not on the roster by the lock may not play unless the league approves.",
+    source: "KHL rules p.7",
+    url: "https://example.com/rules.pdf#page=7",
+    leagueDecides: true,
+    replaces: null,
+  },
+  {
+    key: "equipment",
+    title: "Equipment check",
+    body: "Helmets and cages are mandatory. Neck guards are strongly advised.",
+    source: "USAH 201(a)",
+    url: "https://example.com/rules.pdf#page=3",
+    leagueDecides: false,
+    replaces: null,
+  },
+];
+
 export const guildId = "100000000000000002";
 export const zone = "America/Los_Angeles";
 const HOUR = 3600;
@@ -51,6 +82,7 @@ export function game(id, now, o = {}) {
     mine: {
       status: "in",
       late: false,
+      runningLate: null,
       leavesEarly: false,
       note: "",
       away: false,
@@ -117,6 +149,7 @@ export function hero(stage, now) {
           : {
               status: "in",
               late: false,
+              runningLate: null,
               leavesEarly: false,
               note: "",
               away: false,
@@ -325,6 +358,7 @@ export function schedulePayload({
                 : {
                     status: date.day % 3 === 1 ? "in" : "maybe",
                     late: false,
+                    runningLate: null,
                     leavesEarly: false,
                     note: "",
                     away: false,
@@ -574,6 +608,7 @@ export function gamesPayload(segment, now, team, season) {
       mine: {
         status: "in",
         late: false,
+        runningLate: null,
         leavesEarly: false,
         note: "",
         away: false,
@@ -1015,6 +1050,22 @@ function sharpeningWrite(state, body) {
   return null;
 }
 
+/** Shows how late I said I am running: every game I said it for has my late state on its answer. */
+export function lateShown(state, value) {
+  if (!state.late || Object.keys(state.late).length === 0) return value;
+  if (Array.isArray(value)) return value.map((one) => lateShown(state, one));
+  if (value && typeof value === "object") {
+    const next = Object.fromEntries(
+      Object.entries(value).map(([key, one]) => [key, lateShown(state, one)]),
+    );
+    const late = state.late[next.id];
+    if (late && next.mine && typeof next.mine === "object")
+      return { ...next, mine: { ...next.mine, late: true, runningLate: late } };
+    return next;
+  }
+  return value;
+}
+
 /** Shows the answers written so far: an answered game has my answer and no pending time change. */
 function answered(state, value) {
   if (!state.answers) return value;
@@ -1031,6 +1082,7 @@ function answered(state, value) {
         mine: {
           status,
           late: false,
+          runningLate: null,
           leavesEarly: false,
           note: "",
           away: false,
@@ -1126,16 +1178,44 @@ export async function mockPlayer(page, origin, initial = {}) {
           },
         });
       return route.fulfill({
-        json: answered(state, {
+        json: lateShown(
+          state,
+          answered(state, {
+            ...base,
+            ...homePayload(
+              state.scenario,
+              state.now,
+              state.events,
+              state.eventAnswers,
+            ),
+            ...(state.offers ? { sharpening: state.offers } : {}),
+            sharpening: (
+              state.offers ?? homePayload(state.scenario, state.now).sharpening
+            ).filter((offer) => !state.declined?.includes(offer.sessionId)),
+          }),
+        ),
+      });
+    }
+    if (path === "/api/player/rules") {
+      state.reads.push(url.search);
+      if (state.rulesFail)
+        return route.fulfill({
+          status: 500,
+          json: { error: "Couldn’t load that." },
+        });
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      return route.fulfill({
+        json: {
           ...base,
-          ...homePayload(
-            state.scenario,
-            state.now,
-            state.events,
-            state.eventAnswers,
+          rulebookUrl: "https://example.com/rules.pdf",
+          entries: RULES.filter((rule) =>
+            q
+              .split(/\s+/)
+              .every((word) =>
+                `${rule.title} ${rule.body}`.toLowerCase().includes(word),
+              ),
           ),
-          ...(state.offers ? { sharpening: state.offers } : {}),
-        }),
+        },
       });
     }
     if (path === "/api/player/sharpening") {
@@ -1256,6 +1336,30 @@ export async function mockPlayer(page, origin, initial = {}) {
         state.onReserve?.(body);
         return route.fulfill({ json: sharpened });
       }
+      if (body.action === "running-late" || body.action === "on-time") {
+        const { [body.gameId]: _gone, ...rest } = state.late ?? {};
+        state.late =
+          body.action === "on-time"
+            ? rest
+            : {
+                ...rest,
+                [body.gameId]: { at: state.now, minutes: body.minutes ?? null },
+              };
+        return route.fulfill({
+          json: {
+            answer: {
+              gameId: body.gameId,
+              status: "in",
+              timing: body.action === "on-time" ? "on_time" : "late",
+              note: "",
+              version: 2,
+              waitlisted: false,
+              changed: true,
+            },
+            offer: null,
+          },
+        });
+      }
       if (body.action === "answer" || body.action === "still-in") {
         state.answers = {
           ...state.answers,
@@ -1294,6 +1398,12 @@ export async function mockPlayer(page, origin, initial = {}) {
             offer: null,
           },
         });
+      if (body.action === "offer-decline") {
+        state.declined = [...(state.declined ?? []), body.sessionId];
+        return route.fulfill({
+          json: { declined: { sessionId: body.sessionId } },
+        });
+      }
       if (body.action === "register" || body.action === "appeal")
         return route.fulfill({ json: { saved: true } });
       if (body.action === "league-claim")

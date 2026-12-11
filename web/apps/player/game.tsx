@@ -8,12 +8,7 @@ import {
   Shirt,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import {
-  DUTY_NAMES,
-  NO_GOALIE,
-  RUNNING_LATE,
-  WAITLIST,
-} from "../../../src/copy";
+import { DUTY_NAMES, NO_GOALIE, WAITLIST } from "../../../src/copy";
 import {
   AnswerControl,
   CapacityTicks,
@@ -59,6 +54,7 @@ import {
   dutyWords,
   GameStatusBadge,
   gameStatus,
+  LateControl,
   OfferRow,
   opponentTeam,
   ordinal,
@@ -315,7 +311,7 @@ function WaitlistLine({ row }: { row: PlayerGameRow }) {
 
 function MyBar({ data }: { data: PlayerGame }) {
   const row = data.game;
-  const { value, busy, receipt, answer, runningLate, dialog } =
+  const { value, busy, receipt, answer, runningLate, onTime, dialog } =
     useAnswerer(row);
   const { busy: dutyBusy, write } = useWrite();
   const [noting, setNoting] = useState(false);
@@ -355,12 +351,12 @@ function MyBar({ data }: { data: PlayerGame }) {
             {late ? (
               <div className="pgame-mine__acts">
                 {noteButton}
-                <Button
-                  disabled={busy === "running-late" || row.mine?.late === true}
-                  onClick={() => void runningLate()}
-                >
-                  {RUNNING_LATE}
-                </Button>
+                <LateControl
+                  row={row}
+                  busy={busy === "running-late"}
+                  runningLate={runningLate}
+                  onTime={onTime}
+                />
               </div>
             ) : null}
           </div>

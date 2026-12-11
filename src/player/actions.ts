@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { REQUEST_OUT_OF_DATE } from "../copy";
+import { REQUEST_OUT_OF_DATE, RUNNING_LATE_GAME_DAY } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
@@ -8,10 +8,12 @@ import {
   type Answerer,
   answerOf,
   isLate,
+  LATE_MINUTES,
   leavesEarly,
   type Timing,
 } from "../team/availability";
 import { type CardGame, GAME_SQL } from "../team/card";
+import { queueTestDm } from "../team/dm-messages";
 import { cantDoIt, gameDuties, saveDutyOptIns } from "../team/duties";
 import { answerEvent, eventAnswerCounts } from "../team/event-answers";
 import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
@@ -29,6 +31,7 @@ import { positionsPerson, savePositions } from "../team/positions";
 import type { RankRoles } from "../team/ranks";
 import { saveReminderLevel } from "../team/reminders";
 import { type Quiet, replyAsk } from "../team/sub-asks";
+import { runningLateOpen } from "./games";
 
 /**
  * Every write the Player app makes, by action name. A Captain or Alternate
@@ -40,6 +43,7 @@ export const PLAYER_ACTIONS = [
   "still-in",
   "note",
   "running-late",
+  "on-time",
   "skip-games",
   "cant-do-it",
   "sub-reply",
@@ -50,6 +54,8 @@ export const PLAYER_ACTIONS = [
   "cancel-reservation",
   "request-hollow",
   "withdraw-request",
+  "offer-decline",
+  "test-dm",
   "register",
   "appeal",
   "league-claim",
@@ -78,9 +84,11 @@ export type PlayerAction =
       expectedVersion?: number | null;
       confirmed: boolean;
     }
+  | { action: "test-dm" }
   | { action: "still-in"; gameId: string }
   | { action: "note"; gameId: string; note: string }
-  | { action: "running-late"; gameId: string }
+  | { action: "running-late"; gameId: string; minutes?: number }
+  | { action: "on-time"; gameId: string }
   | {
       action: "skip-games";
       gameIds?: string[];
@@ -127,6 +135,7 @@ export type PlayerAction =
   | { action: "cancel-reservation"; sessionId: string; slot?: number }
   | { action: "request-hollow"; hollow: string; note: string }
   | { action: "withdraw-request"; hollow: string }
+  | { action: "offer-decline"; sessionId: string }
   | {
       action: "register";
       name: string;
@@ -175,8 +184,21 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         confirmed: body.confirmed === true,
       } as PlayerAction;
     }
+    case "running-late": {
+      const minutes = body.minutes;
+      if (
+        minutes !== undefined &&
+        !(LATE_MINUTES as readonly unknown[]).includes(minutes)
+      )
+        throw new InputError("Choose how late.", "minutes");
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+        ...(minutes === undefined ? {} : { minutes: minutes as number }),
+      };
+    }
+    case "on-time":
     case "still-in":
-    case "running-late":
       return {
         action: name,
         gameId: text(body.gameId, "gameId"),
@@ -323,6 +345,10 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
     case "request-hollow":
     case "withdraw-request":
       return parseSharpening(name, body);
+    case "test-dm":
+      return { action: name };
+    case "offer-decline":
+      return { action: name, sessionId: text(body.sessionId, "sessionId") };
     case "register": {
       // The values are the registration form's, checked by the one domain function that saves them.
       const word = (value: unknown) => (typeof value === "string" ? value : "");
@@ -348,6 +374,8 @@ export type PlayerEnv = {
   actorName: string;
   /** The Discord roles the session carries. */
   actorRoles: string[];
+  /** The server the DM is queued for. */
+  guildId: string;
   personId: string;
   /** The actor's rank on a team; null when not on it. */
   rank: Answerer["rank"];
@@ -385,6 +413,7 @@ function answerGame(
     status: Answer;
     late?: boolean;
     early?: boolean;
+    lateMinutes?: number | null;
     note?: string;
     expectedVersion?: number | null;
     confirmed?: boolean;
@@ -426,6 +455,9 @@ const localDate = (game: CardGame) =>
 export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
   const sql = env.storage.sql;
   switch (action.action) {
+    case "test-dm":
+      queueTestDm(env.storage, env.actorId, env.guildId);
+      return { sent: true };
     case "answer": {
       const timing = action.timing;
       return answerGame(env, gameOf(env, action.gameId), {
@@ -463,7 +495,27 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       const game = gameOf(env, action.gameId);
       if (answerOf(sql, game.id, env.personId)?.status !== "in")
         throw new InputError("Answer in first", "gameId");
-      return answerGame(env, game, { status: "in", late: true });
+      if (!runningLateOpen(game, env.now))
+        throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
+      return answerGame(env, game, {
+        status: "in",
+        late: true,
+        ...(action.minutes === undefined
+          ? {}
+          : { lateMinutes: action.minutes }),
+      });
+    }
+    case "on-time": {
+      const game = gameOf(env, action.gameId);
+      if (answerOf(sql, game.id, env.personId)?.status !== "in")
+        throw new InputError("Answer in first", "gameId");
+      if (!runningLateOpen(game, env.now))
+        throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
+      return answerGame(env, game, {
+        status: "in",
+        late: false,
+        lateMinutes: null,
+      });
     }
     case "skip-games": {
       const games = upcomingGames(sql, env.rank, env.now, 1000);

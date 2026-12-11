@@ -27,6 +27,8 @@ export type HeroStage = "far" | "week" | "day" | "started" | "final";
 export type MyAnswer = {
   status: "in" | "maybe" | "out";
   late: boolean;
+  /** When and how late I said I am running; null when I have not. `minutes` is 5, 10, 15, 20 or 30 (30 or more), or null when not said. */
+  runningLate: { at: number; minutes: number | null } | null;
   leavesEarly: boolean;
   note: string;
   /** Marked Out by Skip games. */
@@ -527,7 +529,27 @@ export type PlayerReply =
   | PlayerProfile
   | PlayerMe
   | PlayerSchedule
-  | PlayerSharpening;
+  | PlayerSharpening
+  | PlayerRules;
+
+/** A rule as `/rules` shows it: the title, the paraphrase, where it comes from and the page it opens. */
+export type PlayerRule = {
+  key: string;
+  title: string;
+  body: string;
+  /** "KHL rules p.13" or "USAH 201(a)". */
+  source: string;
+  url: string;
+  leagueDecides: boolean;
+  /** The USA Hockey rule this one replaces. */
+  replaces: string | null;
+};
+/** `/api/player/rules?q=`: the rules that match the words typed, closest titles first; every rule when none are typed. */
+export type PlayerRules = {
+  /** The published rulebook itself; null without one. */
+  rulebookUrl: string | null;
+  entries: PlayerRule[];
+};
 
 export type PlayerView =
   | "home"
@@ -536,7 +558,8 @@ export type PlayerView =
   | "person"
   | "me"
   | "schedule"
-  | "sharpening";
+  | "sharpening"
+  | "rules";
 
 // N-API sharpening: what a player reads about sharpening.
 /** A hollow by id, with its size as the player reads it. */

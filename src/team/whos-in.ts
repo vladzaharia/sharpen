@@ -93,6 +93,8 @@ export type WhosInRow = {
   position: string;
   sub: boolean;
   late: boolean;
+  /** How late they said, when they did; shown wherever the row already says late. */
+  lateMinutes?: number;
   leavesEarly: boolean;
   /** The game's date changed and this In has not been asked again; it still holds its seat or place. */
   reconfirm?: true;
@@ -187,6 +189,9 @@ export function whoIsIn(sql: Sql, gameId: string, viewerId: string): WhosIn {
     position,
     sub: answer.guest === 1,
     late: isLate(answer.timing),
+    ...(isLate(answer.timing) && answer.running_late_minutes
+      ? { lateMinutes: answer.running_late_minutes }
+      : {}),
     leavesEarly: leavesEarly(answer.timing),
     ...(answer.reconfirm ? { reconfirm: true as const } : {}),
     ...(dutiesHeld.has(answer.person_id)

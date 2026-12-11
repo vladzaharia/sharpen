@@ -32,8 +32,9 @@ import {
   dateShort,
   GameStatusBadge,
   LastGameRow,
+  LateControl,
   myLineWords,
-  OfferRow,
+  OfferRows,
   opponentTeam,
   ownTeam,
   PlayerLoading,
@@ -85,7 +86,7 @@ function GoalieRow({ lineup }: { lineup: Lineup }) {
 /** The ice card: answer, headcount, my spot, running late, and the receipt of a saved answer. */
 function IceCard({ hero }: { hero: Hero }) {
   const row = hero.game;
-  const { value, busy, isBusy, receipt, answer, runningLate, dialog } =
+  const { value, busy, isBusy, receipt, answer, runningLate, onTime, dialog } =
     useAnswerer(row);
   const counts = hero.counts;
   const skaters = counts?.skaters;
@@ -99,12 +100,12 @@ function IceCard({ hero }: { hero: Hero }) {
   const dutyLine = dutyFact(row);
   const lateButton =
     day && value === "in" ? (
-      <Button
-        disabled={isBusy("running-late") || row.mine?.late === true}
-        onClick={() => void runningLate()}
-      >
-        Running late
-      </Button>
+      <LateControl
+        row={row}
+        busy={isBusy("running-late")}
+        runningLate={runningLate}
+        onTime={onTime}
+      />
     ) : null;
   const full =
     skaters?.max != null && skaters.in >= skaters.max && skaters.max > 0;
@@ -464,14 +465,7 @@ function HomeBody({ data }: { data: PlayerHome }) {
           <Panel className="player-home__stream">
             <ul className="player-rows" aria-label="Next 7 days">
               {rows(urgent)}
-              {offers.map((offer) => (
-                <OfferRow
-                  key={offer.sessionId}
-                  offer={offer}
-                  now={now}
-                  timeZone={data.timeZone}
-                />
-              ))}
+              <OfferRows offers={offers} now={now} timeZone={data.timeZone} />
               {rows(rest)}
               {last ? <LastGameRow row={last} now={now} /> : null}
               {quiet ? (

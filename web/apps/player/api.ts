@@ -7,6 +7,7 @@ import type {
   PlayerHome,
   PlayerMe,
   PlayerProfile,
+  PlayerRules,
   PlayerSchedule,
   PlayerSharpening,
   SharpeningOffer,
@@ -115,6 +116,18 @@ export const sharpeningQuery = (guild: string) =>
       }).then(remember),
   });
 
+/** The rules that match the words typed, closest titles first; every rule when none are typed. */
+export const rulesQuery = (guild: string, q: string) =>
+  queryOptions({
+    queryKey: [...root(guild), "rules", q],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerRules>>("/api/player/rules", {
+        guild,
+        values: q ? { q } : undefined,
+        signal,
+      }).then(remember),
+  });
+
 /** Refetch everything the Player app shows after a write. */
 export const playerKey = root;
 
@@ -153,7 +166,11 @@ export type Actions = {
     result: AnswerSaved;
   };
   "still-in": { body: { gameId: string }; result: AnswerSaved };
-  "running-late": { body: { gameId: string }; result: AnswerSaved };
+  "running-late": {
+    body: { gameId: string; minutes?: number };
+    result: AnswerSaved;
+  };
+  "on-time": { body: { gameId: string }; result: AnswerSaved };
   note: { body: { gameId: string; note: string }; result: AnswerSaved };
   "skip-games": {
     body: { gameIds: string[] } | { from: string; to: string };
@@ -236,6 +253,11 @@ export type Actions = {
   "withdraw-request": {
     body: { hollow: string };
     result: { withdrawn: { hollow: string } };
+  };
+  "test-dm": { body: Record<string, never>; result: { sent: true } };
+  "offer-decline": {
+    body: { sessionId: string };
+    result: { declined: { sessionId: string } };
   };
   "ice-pick": {
     body: {

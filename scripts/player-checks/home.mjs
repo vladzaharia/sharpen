@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
+  homePayload,
   mockPlayer,
   PINNED_NOW,
   playerUrl,
@@ -88,6 +89,7 @@ export default async function ({ browser, origin, output }) {
     ["far", {}],
     ["week", {}],
     ["day", {}],
+    ["late", { scenario: "day", late: { "g-hero": { at: 0, minutes: 30 } } }],
     ["started", {}],
     ["final", {}],
     ["quiet", {}],
@@ -107,6 +109,8 @@ export default async function ({ browser, origin, output }) {
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else if (name === "empty")
         await page.getByText("No games yet.").waitFor();
+      else if (name === "late")
+        await page.getByRole("button", { name: "30+ minutes late" }).waitFor();
       else
         await page
           .locator(".player-page ul.player-rows, .player-ice, .player-final")
@@ -134,6 +138,17 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/home-${name}-${width}.png`,
         fullPage: true,
       });
+      if (name === "late") {
+        await page.getByRole("button", { name: "30+ minutes late" }).click();
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "On time" })
+          .waitFor();
+        await settle(page);
+        await page.screenshot({
+          path: `${output}/home-late-sheet-${width}.png`,
+        });
+      }
       await context.close();
     }
 
@@ -362,10 +377,60 @@ export default async function ({ browser, origin, output }) {
   // Running late shows once the answer is In.
   state.refuse = undefined;
   await page.locator(".player-ice").getByText("In", { exact: true }).click();
-  const late = actionDone(page, (a) => a.action === "running-late");
-  await page.getByRole("button", { name: "Running late" }).click();
-  await late;
-  assert.ok(state.actions.some((a) => a.action === "running-late"));
+  // Running late: choose how late, see it in words, change it, clear it.
+  const lateButton = (name) => page.getByRole("button", { name }).first();
+  const lateHeight = async (name) =>
+    (await lateButton(name).boundingBox()).height;
+  const pickLate = async (current, choice, minutes) => {
+    await lateButton(current).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: choice }).waitFor();
+    const saved = actionDone(
+      page,
+      (a) => a.action === "running-late" && a.minutes === minutes,
+    );
+    await sheet.getByRole("button", { name: choice }).click();
+    await saved;
+    await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  };
+  const lateRest = await lateHeight("Running late");
+  await pickLate("Running late", "10 minutes", 10);
+  await lateButton("10 minutes late").waitFor();
+  assert.equal(await lateHeight("10 minutes late"), lateRest);
+  assert.equal(await lateButton("10 minutes late").isDisabled(), false);
+  await clearToasts(page);
+  await pickLate("10 minutes late", "30 minutes or more", 30);
+  await lateButton("30+ minutes late").waitFor();
+  assert.equal(await lateHeight("30+ minutes late"), lateRest);
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    "running late: wider than the viewport",
+  );
+  await clearToasts(page);
+  // At 320px the whole fact shows: the label wraps and is never cut.
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  assert.ok(
+    await lateButton("30+ minutes late").evaluate(
+      (node) => node.scrollWidth <= node.clientWidth,
+    ),
+    "running late: the label is cut at 320px",
+  );
+  await page.setViewportSize(viewport);
+  await lateButton("30+ minutes late").click();
+  const cleared = actionDone(page, (a) => a.action === "on-time");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "On time" })
+    .click();
+  await cleared;
+  await lateButton("Running late").waitFor();
+  assert.equal(await lateHeight("Running late"), lateRest);
+  assert.ok(
+    state.actions.some((a) => a.action === "running-late" && a.minutes === 10),
+  );
 
   await clearToasts(page);
   // Sub ask, still in, ice.
@@ -405,6 +470,110 @@ export default async function ({ browser, origin, output }) {
     .getByRole("button", { name: "Go back" })
     .click();
   assert.equal(state.actions.length, before, "opening Reserve reserved");
+
+  // No thanks declines the offer: its row leaves and nothing else moves.
+  for (const width of widths) {
+    const opened = await open(browser, origin, width, { scenario: "day" });
+    const { page: offerPage, state: offerState } = opened;
+    await offerPage.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+    const decline = offerPage.getByRole("button", { name: "No thanks" });
+    await decline.waitFor();
+    const offerRow = offerPage.locator(".player-row", { has: decline });
+    const heights = await offerRow
+      .locator("button")
+      .evaluateAll((all) => all.map((button) => button.offsetHeight));
+    assert.equal(heights.length, 2, `offer row ${width}: two buttons`);
+    assert.equal(new Set(heights).size, 1, `offer row ${width}: one height`);
+    await noOverflow(offerPage, `offer row ${width}`);
+    await settle(offerPage);
+    await offerPage.screenshot({
+      path: `${output}/home-offer-${width}.png`,
+      fullPage: true,
+    });
+    const before = offerState.actions.length;
+    const declined = actionDone(offerPage, (a) => a.action === "offer-decline");
+    await decline.click();
+    await declined;
+    const sent = offerState.actions.slice(before).at(-1);
+    assert.equal(sent.sessionId, "s1");
+    assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
+    await offerRow.waitFor({ state: "detached" });
+    assert.equal(
+      await offerPage.getByRole("button", { name: "Reserve" }).count(),
+      0,
+    );
+    await noOverflow(offerPage, `offer gone ${width}`);
+    await settle(offerPage);
+    await offerPage.screenshot({
+      path: `${output}/home-offer-declined-${width}.png`,
+      fullPage: true,
+    });
+    await opened.context.close();
+  }
+
+  // With two offers, a declined row keeps its place while it collapses.
+  {
+    const two = await open(browser, origin, 390, { scenario: "day" });
+    const [first] = homePayload("day", two.state.now).sharpening;
+    two.state.offers = [
+      first,
+      { ...first, sessionId: "s2", startsAt: first.startsAt + 3600 },
+    ];
+    await two.page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+    const declines = two.page.getByRole("button", { name: "No thanks" });
+    await declines.nth(1).waitFor();
+    const top = () =>
+      two.page.locator(".player-row", {
+        has: two.page.getByRole("button", { name: "No thanks" }),
+      });
+    const tops = async () =>
+      top().evaluateAll((all) =>
+        all.map((el) =>
+          Math.round(
+            el.getBoundingClientRect().top -
+              el.parentElement.getBoundingClientRect().top,
+          ),
+        ),
+      );
+    const [, secondTop] = await tops();
+    // Decline the first offer: the second row must not jump above or below where it started
+    // until the first one leaves; sample the first row's position while it collapses.
+    const positions = [];
+    await two.page.exposeFunction("sampleOffer", (y) => positions.push(y));
+    await two.page.evaluate(() => {
+      const row = [...document.querySelectorAll(".player-row")].find((el) =>
+        el.textContent?.includes("No thanks"),
+      );
+      const watch = () => {
+        if (!row.isConnected) return;
+        window.sampleOffer(
+          Math.round(
+            row.getBoundingClientRect().top -
+              row.parentElement.getBoundingClientRect().top,
+          ),
+        );
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    const declined = actionDone(two.page, (a) => a.action === "offer-decline");
+    await declines.first().click();
+    await declined;
+    await two.page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("button")].filter(
+          (b) => b.textContent === "No thanks",
+        ).length === 1,
+    );
+    assert.ok(positions.length > 0, "the declined row was watched");
+    assert.equal(
+      new Set(positions).size,
+      1,
+      "the declined row keeps its position until it leaves",
+    );
+    assert.ok(secondTop > positions[0], "the declined row is the upper one");
+    await two.context.close();
+  }
 
   // A failed sharpening read says so, and Reserve can be pressed again.
   {
