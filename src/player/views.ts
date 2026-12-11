@@ -27,6 +27,8 @@ export type HeroStage = "far" | "week" | "day" | "started" | "final";
 export type MyAnswer = {
   status: "in" | "maybe" | "out";
   late: boolean;
+  /** When and how late I said I am running; null when I have not. `minutes` is 5, 10, 15, 20 or 30 (30 or more), or null when not said. */
+  runningLate: { at: number; minutes: number | null } | null;
   leavesEarly: boolean;
   note: string;
   /** Marked Out by Skip games. */
@@ -174,6 +176,11 @@ export type TeamEvent = {
   place: string;
   note: string;
   cancelled: boolean;
+  /** My answer; null before I answer. */
+  myAnswer: "in" | "maybe" | "out" | null;
+  /** False once the event has ended or is cancelled. */
+  canAnswer: boolean;
+  counts: { in: number; maybe: number; out: number };
 };
 
 /** My open sharpening offer for a game, as the confirmation and the DM show it. */

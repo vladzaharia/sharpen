@@ -153,7 +153,11 @@ export type Actions = {
     result: AnswerSaved;
   };
   "still-in": { body: { gameId: string }; result: AnswerSaved };
-  "running-late": { body: { gameId: string }; result: AnswerSaved };
+  "running-late": {
+    body: { gameId: string; minutes?: number };
+    result: AnswerSaved;
+  };
+  "on-time": { body: { gameId: string }; result: AnswerSaved };
   note: { body: { gameId: string; note: string }; result: AnswerSaved };
   "skip-games": {
     body: { gameIds: string[] } | { from: string; to: string };
@@ -162,6 +166,18 @@ export type Actions = {
   "cant-do-it": {
     body: { gameId: string; duty: string };
     result: { passed: true };
+  };
+  "event-answer": {
+    body: { eventId: string; answer: AnswerStatus };
+    result: {
+      answer: {
+        eventId: string;
+        status: AnswerStatus;
+        version: number;
+        changed: boolean;
+      };
+      counts: { in: number; maybe: number; out: number };
+    };
   };
   "sub-reply": {
     body: { askId: string; reply: "accept" | "decline" };

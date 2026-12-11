@@ -711,6 +711,20 @@ export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";
 export const RUNNING_LATE = "Running late";
+export const ON_TIME = "On time";
+export const RUNNING_LATE_GAME_DAY = "Running late opens on game day";
+/** The choices for how late, in the order shown; 30 means "30 or more". */
+export const LATE_CHOICES = [5, 10, 15, 20, 30] as const;
+/** "10 minutes late", "30 minutes or more late". */
+export const lateMinutesWords = (minutes: number) =>
+  minutes >= 30 ? "30 minutes or more late" : `${minutes} minutes late`;
+/** The state on a button, kept short so it holds one line: "10 minutes late", "30+ minutes late"; "Running late" when no time was said. */
+export const runningLateWords = (minutes: number | null | undefined) =>
+  !minutes
+    ? RUNNING_LATE
+    : minutes >= 30
+      ? "30+ minutes late"
+      : lateMinutesWords(minutes);
 /** Sharpening refusals Discord and the Player app share. */
 export const NO_RESERVATION = "You don’t have a reservation for this session.";
 export const REQUEST_HOLLOW_INVALID =
@@ -725,6 +739,9 @@ export const PHONE_SAVED_BY = {
   manager: "A manager saved it",
 } as const;
 export const PHONE_CHANGE_LABEL = "Change";
+/** A team event that can no longer be answered. */
+export const EVENT_ENDED = "This event has ended";
+export const EVENT_CANCELLED = "This event is cancelled";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";

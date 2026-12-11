@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { REQUEST_OUT_OF_DATE } from "../copy";
+import { REQUEST_OUT_OF_DATE, RUNNING_LATE_GAME_DAY } from "../copy";
 import { InputError } from "../errors";
 import {
   ANSWERS,
@@ -7,11 +7,13 @@ import {
   type Answerer,
   answerOf,
   isLate,
+  LATE_MINUTES,
   leavesEarly,
   type Timing,
 } from "../team/availability";
 import { type CardGame, GAME_SQL } from "../team/card";
 import { cantDoIt, gameDuties, saveDutyOptIns } from "../team/duties";
+import { answerEvent, eventAnswerCounts } from "../team/event-answers";
 import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
 import {
   answerAndRevise,
@@ -24,6 +26,7 @@ import { positionsPerson, savePositions } from "../team/positions";
 import type { RankRoles } from "../team/ranks";
 import { saveReminderLevel } from "../team/reminders";
 import { type Quiet, replyAsk } from "../team/sub-asks";
+import { runningLateOpen } from "./games";
 
 /**
  * Every write the Player app makes, by action name. A Captain or Alternate
@@ -35,6 +38,7 @@ export const PLAYER_ACTIONS = [
   "still-in",
   "note",
   "running-late",
+  "on-time",
   "skip-games",
   "cant-do-it",
   "sub-reply",
@@ -47,6 +51,7 @@ export const PLAYER_ACTIONS = [
   "withdraw-request",
   "register",
   "appeal",
+  "event-answer",
 ] as const;
 export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
 
@@ -71,7 +76,8 @@ export type PlayerAction =
     }
   | { action: "still-in"; gameId: string }
   | { action: "note"; gameId: string; note: string }
-  | { action: "running-late"; gameId: string }
+  | { action: "running-late"; gameId: string; minutes?: number }
+  | { action: "on-time"; gameId: string }
   | {
       action: "skip-games";
       gameIds?: string[];
@@ -90,6 +96,12 @@ export type PlayerAction =
     }
   | { action: "phone-save"; phone: string }
   | { action: "appeal"; id: string; expectedVersion: number }
+  | {
+      action: "event-answer";
+      eventId: string;
+      answer: Answer;
+      expectedVersion?: number | null;
+    }
   | {
       action: "reserve";
       sessionId: string;
@@ -157,8 +169,21 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         confirmed: body.confirmed === true,
       } as PlayerAction;
     }
+    case "running-late": {
+      const minutes = body.minutes;
+      if (
+        minutes !== undefined &&
+        !(LATE_MINUTES as readonly unknown[]).includes(minutes)
+      )
+        throw new InputError("Choose how late.", "minutes");
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+        ...(minutes === undefined ? {} : { minutes: minutes as number }),
+      };
+    }
+    case "on-time":
     case "still-in":
-    case "running-late":
       return {
         action: name,
         gameId: text(body.gameId, "gameId"),
@@ -244,6 +269,23 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         action: name,
         id: text(body.id, "id"),
         expectedVersion: body.expectedVersion as number,
+      };
+    case "event-answer":
+      if (!ANSWERS.includes(body.answer as Answer))
+        throw new InputError("Choose In, Maybe or Out.", "answer");
+      if (
+        body.expectedVersion !== undefined &&
+        body.expectedVersion !== null &&
+        !Number.isInteger(body.expectedVersion)
+      )
+        throw new InputError(REQUEST_OUT_OF_DATE, "expectedVersion");
+      return {
+        action: name,
+        eventId: text(body.eventId, "eventId"),
+        answer: body.answer as Answer,
+        ...(body.expectedVersion === undefined
+          ? {}
+          : { expectedVersion: body.expectedVersion as number | null }),
       };
     case "phone-save":
       if (typeof body.phone !== "string")
@@ -340,6 +382,7 @@ function answerGame(
     status: Answer;
     late?: boolean;
     early?: boolean;
+    lateMinutes?: number | null;
     note?: string;
     expectedVersion?: number | null;
     confirmed?: boolean;
@@ -418,7 +461,27 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       const game = gameOf(env, action.gameId);
       if (answerOf(sql, game.id, env.personId)?.status !== "in")
         throw new InputError("Answer in first", "gameId");
-      return answerGame(env, game, { status: "in", late: true });
+      if (!runningLateOpen(game, env.now))
+        throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
+      return answerGame(env, game, {
+        status: "in",
+        late: true,
+        ...(action.minutes === undefined
+          ? {}
+          : { lateMinutes: action.minutes }),
+      });
+    }
+    case "on-time": {
+      const game = gameOf(env, action.gameId);
+      if (answerOf(sql, game.id, env.personId)?.status !== "in")
+        throw new InputError("Answer in first", "gameId");
+      if (!runningLateOpen(game, env.now))
+        throw new InputError(RUNNING_LATE_GAME_DAY, "gameId");
+      return answerGame(env, game, {
+        status: "in",
+        late: false,
+        lateMinutes: null,
+      });
     }
     case "skip-games": {
       const games = upcomingGames(sql, env.rank, env.now, 1000);
@@ -491,6 +554,25 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       if (action.reminders !== undefined)
         saveReminderLevel(sql, env.actorId, action.reminders);
       return { saved: true };
+    }
+    case "event-answer": {
+      const { answer, changed } = answerEvent(
+        sql,
+        answerer(env),
+        action.eventId,
+        action.answer,
+        env.now,
+        action.expectedVersion,
+      );
+      return {
+        answer: {
+          eventId: answer.eventId,
+          status: answer.status,
+          version: answer.version,
+          changed,
+        },
+        counts: eventAnswerCounts(sql, action.eventId),
+      };
     }
     case "phone-save":
       // The player's own number only: the person is the session's, never the body's.
