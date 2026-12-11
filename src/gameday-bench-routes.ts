@@ -29,6 +29,7 @@ const WRITES = new Set([
   "/api/gameday/bench/subs",
   "/api/gameday/bench/events",
   "/api/gameday/bench/people",
+  "/api/gameday/bench/league",
 ]);
 
 /** A JSON object body, at most 100 kB; anything else is a bad-input refusal. */
@@ -114,7 +115,9 @@ export async function gamedayBenchRoute(
           ? await workshop.gamedaySubAction(actor, payload)
           : url.pathname === "/api/gameday/bench/people"
             ? await workshop.gamedayPeopleAction(actor, payload)
-            : await workshop.gamedayEventAction(actor, payload);
+            : url.pathname === "/api/gameday/bench/league"
+              ? await workshop.gamedayLeagueAction(actor, payload)
+              : await workshop.gamedayEventAction(actor, payload);
     if ("error" in outcome)
       return refusal(outcome.error, outcome.code, outcome.field);
     return Response.json(outcome.result);

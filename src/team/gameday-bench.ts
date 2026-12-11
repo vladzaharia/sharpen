@@ -25,8 +25,13 @@ import {
   revisionOf,
   unseenGame,
 } from "./gameday";
+import { syncNow } from "./league/jobs";
 import { teamMembership } from "./league/matching";
-import { addManualPlayer } from "./manual-player";
+import {
+  addManualPlayer,
+  removable,
+  removeManualPlayer,
+} from "./manual-player";
 import { setPhone } from "./phone";
 import {
   type PlayerKind,
@@ -828,7 +833,7 @@ function conflict(
   };
 }
 
-const PEOPLE_ACTIONS = ["player-add", "phone-set"] as const;
+const PEOPLE_ACTIONS = ["player-add", "phone-set", "player-remove"] as const;
 
 /** What the people actions keep of a person: never the number. */
 type Added = { personId: string; name: string; jersey: string; kind: string };
@@ -890,6 +895,15 @@ export function peopleAction(
         : caller.rank(id),
     actorId: caller.discordId,
   };
+  if (action === "player-remove") {
+    const personId = teamPerson(sql, team, input.personId);
+    if (!removable(sql, team, personId))
+      throw bad("That player is not on this team.");
+    refusing(() =>
+      removeManualPlayer(sql, who, now, { teamId: team, personId }),
+    );
+    return { saved: true, changed: true, current: { personId } };
+  }
   const position = input.position;
   const kind = input.kind;
   if (
@@ -960,4 +974,36 @@ export function refusing<T>(run: () => T): T {
       throw new GamedayRefusal(error.message, "bad-input", error.field);
     throw error;
   }
+}
+
+/**
+ * Sync now for one team, the job Discord's Sync now button runs, by the same function and the same limits (a Captain,
+ * an Alternate or a manager; a cooldown and a daily count). `status` is the feed's counts, read before the transaction.
+ */
+export function leagueAction(
+  sql: Sql,
+  caller: BenchCaller,
+  now: number,
+  input: Record<string, unknown>,
+  sync: {
+    core: Parameters<typeof syncNow>[0];
+    status: Parameters<typeof syncNow>[3];
+    zone: string;
+  },
+): BenchResult {
+  if (input.action !== "sync-now")
+    throw new GamedayRefusal("Unknown action.", "unknown-action");
+  const { team, access } = open(sql, caller, input.team);
+  const who = {
+    access: { manager: false },
+    rank: (id: string) =>
+      access === "manager" && id === team
+        ? ("captain" as const)
+        : caller.rank(id),
+    actorId: caller.discordId,
+  };
+  const done = refusing(() =>
+    syncNow(sync.core, who, team, sync.status, sync.zone, now * 1000),
+  );
+  return { saved: true, changed: true, current: { syncedAt: done.syncedAt } };
 }

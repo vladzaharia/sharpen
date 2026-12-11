@@ -187,3 +187,31 @@ export function suspendedPeople(
       out.add(row.person_id);
   return out;
 }
+
+/** The score a game holds, in the words every surface uses; null while it has none. */
+export function resultView(sql: Sql, gameId: string) {
+  const row = sql
+    .exec<{
+      status: string;
+      goals_for: number | null;
+      goals_against: number | null;
+      decided_in: string | null;
+      result_source: string | null;
+      result: string | null;
+    }>(
+      "SELECT status, goals_for, goals_against, decided_in, result_source, result FROM games WHERE id = ?",
+      gameId,
+    )
+    .one();
+  if (row.goals_for === null && row.result === null) return null;
+  const words = scoreWords(row);
+  return {
+    goalsFor: row.goals_for,
+    goalsAgainst: row.goals_against,
+    decidedIn: row.decided_in,
+    result: row.result,
+    source: row.result_source,
+    words: words?.text ?? null,
+    unofficial: words?.unofficial ?? false,
+  };
+}
