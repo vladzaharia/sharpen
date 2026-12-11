@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Download, Pencil, Plus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, Fragment, useState } from "react";
 import {
   CYCLES_LEFT,
   confirmPasses,
@@ -9,6 +9,8 @@ import {
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
   OPEN_IN_DISCORD,
+  postRetryingIn,
+  sessionPostFailed,
 } from "../src/copy";
 import { postDelivery } from "../src/core/post-state";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
@@ -18,6 +20,7 @@ import { ApiError, type Dashboard } from "./client";
 import { DashboardContent, download } from "./dashboard";
 import { DateOverview } from "./overview";
 import { RepeatFields } from "./repeat";
+import { RowMenu, RowMenuItem } from "./row-menu";
 import { useSessionClock } from "./session-clock";
 import {
   Button,
@@ -272,7 +275,7 @@ const day = (seconds: number, timeZone: string) =>
   }).format(seconds * 1000);
 
 const booked = (session: Pick<Session, "reservations" | "capacity">) =>
-  `${session.reservations.length}/${session.capacity} booked`;
+  `${session.reservations.length} of ${session.capacity} booked`;
 const isFull = (session: Pick<Session, "reservations" | "capacity">) =>
   session.capacity > 0 && session.reservations.length >= session.capacity;
 
@@ -313,8 +316,12 @@ function SessionsContent({ data }: { data: Dashboard }) {
     setCancelScope("one");
   };
   const isUpcoming = (session: Session) => workEndsAt(session) > now;
-  const upcoming = data.sessions.filter(isUpcoming).reverse();
-  const past = data.sessions.filter((session) => !isUpcoming(session));
+  const upcoming = data.sessions
+    .filter(isUpcoming)
+    .sort((a, b) => a.startsAt - b.startsAt);
+  const past = data.sessions
+    .filter((session) => !isUpcoming(session))
+    .sort((a, b) => b.startsAt - a.startsAt);
   const save = async (payload: object, message: string) => {
     try {
       await write.mutateAsync(payload);
@@ -324,29 +331,44 @@ function SessionsContent({ data }: { data: Dashboard }) {
   };
   const renderSession = (session: Session) => {
     const scheduled = sessionStatus(session, now) === "scheduled";
-    const failed =
-      postDelivery({
-        error: session.deliveryError,
-        active: session.deliveryActive,
-        attempts: session.deliveryAttempts,
-      }) === "failed";
+    const delivery = pendingPost(session, now);
+    const failed = delivery === "failed";
+    const channel = data.channels.find(
+      (choice) => choice.id === session.channelId,
+    )?.name;
     return (
       <details
         className="session"
         key={session.id}
         open={session.id === search.session || undefined}
       >
-        <summary>
-          <span className="record-label">
+        <summary className="session-row">
+          <span className="session-line">
             <strong>{session.description}</strong>
-            <span className="session-when">
-              {when(session.startsAt, zone)}
-              {!session.cancelled && ` · ${booked(session)}`}
-              {pendingPost(session, now) === "waiting" &&
-                ` · Posts ${day(session.publishAt ?? session.startsAt, zone)}`}
+            <span className="session-meta">
+              {[
+                when(session.startsAt, zone),
+                channel && `#${channel}`,
+                pendingPost(session, now) === "waiting" &&
+                  `Posts ${day(session.publishAt ?? session.startsAt, zone)}`,
+              ]
+                .filter(Boolean)
+                .map((part, index, parts) => (
+                  <Fragment key={String(part)}>
+                    <span>
+                      {part}
+                      {index < parts.length - 1 && " ·"}
+                    </span>{" "}
+                  </Fragment>
+                ))}
             </span>
           </span>
-          <SessionState session={session} now={now} />
+          <span className="session-side">
+            {!session.cancelled && (
+              <span className="session-count">{booked(session)}</span>
+            )}
+            <SessionState session={session} now={now} />
+          </span>
           <ChevronRight size={19} className="disclosure-icon" aria-hidden />
         </summary>
         <div className="session-body stack">
@@ -443,63 +465,82 @@ function SessionsContent({ data }: { data: Dashboard }) {
               />
             </div>
           ))}
-          {session.deliveryError && !session.messageId && (
-            <Notice tone={session.deliveryActive ? "warning" : "error"}>
-              {session.deliveryError}
+          {(delivery === "failed" || delivery === "retrying") && (
+            <Notice tone={delivery === "retrying" ? "warning" : "error"}>
+              {delivery === "retrying"
+                ? postRetryingIn(channel ? `#${channel}` : "the channel")
+                : sessionPostFailed(channel)}
             </Notice>
           )}
           {!session.cancelled && (
             <div className="actions session-actions">
-              {scheduled && (
-                <Button onClick={() => show({ kind: "edit", session })}>
-                  <Pencil size={16} aria-hidden /> Edit
-                </Button>
-              )}
-              {scheduled && !session.messageId && (
-                <>
-                  <Button onClick={() => show({ kind: "channel", session })}>
-                    Change channel
-                  </Button>
-                  {failed && (
-                    <Button
-                      onClick={() =>
-                        void save(
-                          { action: "post-repost", sessionId: session.id },
-                          "Reposting.",
-                        )
-                      }
-                      disabled={write.isPending}
-                    >
-                      Repost
-                    </Button>
-                  )}
-                </>
-              )}
-              <Link
-                className="button button--secondary"
-                to="/events/$eventId"
-                params={{ eventId: session.id }}
-                search={scopedSearch(search, guild)}
-              >
-                Event view
-              </Link>
-              {session.messageId && (
-                <ExternalLink
-                  className="button button--secondary"
-                  href={`https://discord.com/channels/${session.guildId}/${session.channelId}/${session.messageId}`}
-                >
-                  {OPEN_IN_DISCORD}
-                </ExternalLink>
-              )}
-              {scheduled && (
+              {failed && scheduled && !session.messageId ? (
                 <Button
-                  variant="danger"
-                  className="session-cancel"
-                  onClick={() => show({ kind: "cancel", session })}
+                  variant="primary"
+                  onClick={() =>
+                    void save(
+                      { action: "post-repost", sessionId: session.id },
+                      "Reposting.",
+                    )
+                  }
+                  disabled={write.isPending}
                 >
-                  Cancel session
+                  Repost
                 </Button>
+              ) : (
+                scheduled && (
+                  <Button
+                    variant="primary"
+                    onClick={() => show({ kind: "edit", session })}
+                  >
+                    <Pencil size={16} aria-hidden /> Edit
+                  </Button>
+                )
               )}
+              <RowMenu label={`More for ${session.description}`}>
+                {scheduled && failed && !session.messageId && (
+                  <RowMenuItem onClick={() => show({ kind: "edit", session })}>
+                    Edit
+                  </RowMenuItem>
+                )}
+                {scheduled && !session.messageId && (
+                  <RowMenuItem
+                    onClick={() => show({ kind: "channel", session })}
+                  >
+                    Change channel
+                  </RowMenuItem>
+                )}
+                <RowMenuItem
+                  render={
+                    <Link
+                      to="/events/$eventId"
+                      params={{ eventId: session.id }}
+                      search={scopedSearch(search, guild)}
+                    />
+                  }
+                >
+                  Event view
+                </RowMenuItem>
+                {session.messageId && (
+                  <RowMenuItem
+                    render={
+                      <ExternalLink
+                        href={`https://discord.com/channels/${session.guildId}/${session.channelId}/${session.messageId}`}
+                      >
+                        {OPEN_IN_DISCORD}
+                      </ExternalLink>
+                    }
+                  />
+                )}
+                {scheduled && (
+                  <RowMenuItem
+                    destructive
+                    onClick={() => show({ kind: "cancel", session })}
+                  >
+                    Cancel session
+                  </RowMenuItem>
+                )}
+              </RowMenu>
             </div>
           )}
         </div>
@@ -514,28 +555,18 @@ function SessionsContent({ data }: { data: Dashboard }) {
           <Plus size={18} aria-hidden /> Schedule
         </Button>
       </PageHeading>
-      {!data.sessions.length && (
-        <Empty
-          action={
-            <Button
-              variant="primary"
-              onClick={() => show({ kind: "schedule" })}
-            >
-              <Plus size={18} aria-hidden /> Schedule
-            </Button>
-          }
-        >
-          No sessions scheduled.
-        </Empty>
-      )}
-      {upcoming.length > 0 && (
-        <div className="panel session-list">{upcoming.map(renderSession)}</div>
-      )}
-      {past.length > 0 && (
-        <>
-          <h2>Past sessions</h2>
-          <div className="panel session-list">{past.map(renderSession)}</div>
-        </>
+      {data.sessions.length === 0 ? (
+        <Empty>No sessions scheduled.</Empty>
+      ) : (
+        <Panel className="session-list">
+          {upcoming.map(renderSession)}
+          {past.length > 0 && (
+            <>
+              {upcoming.length > 0 && <h2 className="session-group">Past</h2>}
+              {past.map(renderSession)}
+            </>
+          )}
+        </Panel>
       )}
       {action?.kind === "cancel" && (
         <ConfirmDialog
