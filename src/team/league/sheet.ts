@@ -8,11 +8,15 @@ import { recountGame } from "../discipline";
 import { teamBroken } from "../discord";
 import { writeMark } from "../gameday";
 import { applyPenalties } from "../penalties";
+import { indexOf, livePool, match } from "../positions-import";
 import { gameSeasonStarted } from "../posts";
 import { isOnTeam } from "../ranks";
 import { markDirty, markGameDirty } from "../smartmatch/store";
 import { teamZone } from "./active";
+import { onGameMerged } from "./game-merged";
+import { teamMembership } from "./matching";
 import type { FeedResponse, LeagueSheetRecord, Side } from "./provider";
+import { LOCAL, OPPONENT, sheetKeySql } from "./sheet-key";
 import { leagueSource, reviveSheet, stageKey } from "./source";
 import {
   type ApplyResult,
@@ -56,11 +60,15 @@ const emptyResult = (): ApplyResult => ({
   warnings: [],
 });
 
+/** A league game, or one of the team's manual games under its local keys (`LOCAL`, the team, the game). */
 function gameOf(sql: Sql, id: string | undefined): SheetGame | undefined {
+  const key = sheetKeySql("games");
   return id
     ? sql
         .exec<SheetGame>(
-          "SELECT id, team_id, provider, league_ref, season_ref, game_ref, home, opponent_ref, roll_call_confirmed_at FROM games WHERE id = ? AND game_ref IS NOT NULL AND provider IS NOT NULL",
+          `SELECT id, team_id, ${key.provider} AS provider, ${key.league} AS league_ref, season_ref,
+             ${key.game} AS game_ref, home, opponent_ref, roll_call_confirmed_at
+           FROM games WHERE id = ? AND ((game_ref IS NOT NULL AND provider IS NOT NULL) OR (provider IS NULL AND source = 'manual'))`,
           id,
         )
         .toArray()[0]
@@ -69,21 +77,24 @@ function gameOf(sql: Sql, id: string | undefined): SheetGame | undefined {
 
 /** The game's two league team refs: ours from the link, theirs from the game or the sheet's teams. */
 function refsOf(sql: Sql, game: SheetGame, teams: LeagueSheetRecord["teams"]) {
-  const ours =
-    sql
-      .exec<{ ref: string }>(
-        "SELECT league_team_ref AS ref FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? AND conflict IS NULL ORDER BY season_ref = ? DESC, confirmed_at DESC LIMIT 1",
-        game.team_id,
-        game.provider,
-        game.league_ref,
-        game.season_ref ?? "",
-      )
-      .toArray()[0]?.ref ?? "";
+  const local = game.provider === LOCAL;
+  const ours = local
+    ? game.team_id
+    : (sql
+        .exec<{ ref: string }>(
+          "SELECT league_team_ref AS ref FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? AND conflict IS NULL ORDER BY season_ref = ? DESC, confirmed_at DESC LIMIT 1",
+          game.team_id,
+          game.provider,
+          game.league_ref,
+          game.season_ref ?? "",
+        )
+        .toArray()[0]?.ref ?? "");
   const side: Side = game.home ? "home" : "away";
-  const theirs =
-    game.opponent_ref ??
-    teams.find((t) => t.side !== side)?.leagueTeamRef ??
-    "";
+  const theirs = local
+    ? OPPONENT
+    : (game.opponent_ref ??
+      teams.find((t) => t.side !== side)?.leagueTeamRef ??
+      "");
   return {
     side,
     ours,
@@ -136,6 +147,7 @@ function storedSheet(
   const rows = sql
     .exec<{
       player_ref: string;
+      league_team_ref: string;
       sheet_name: string;
       sheet_number: string;
       goalie: number;
@@ -149,7 +161,8 @@ function storedSheet(
       game.league_ref,
       game.game_ref,
     )
-    .toArray();
+    .toArray()
+    .filter((r) => r.league_team_ref === ourRef);
   return {
     gameRef: game.game_ref,
     sections: { goals: false, dressed: false, stats: false, penalties: false },
@@ -343,7 +356,7 @@ function writeLines(
       now,
     );
     // A league id is a player of the league; a name ref is only what a sheet printed.
-    if (!ref.startsWith("name:"))
+    if (!ref.startsWith("name:") && key[0] !== LOCAL)
       sql.exec(
         "INSERT OR IGNORE INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES (?, ?, ?, ?, ?)",
         key[0],
@@ -705,6 +718,11 @@ export function applySheet(
   writeStats(sql, game, sheet, source, refs.ref, now);
   markDirty(sql, game.team_id, now);
   applyPenalties(core, game, sheet, refs.side, source, now);
+  // A hand-made game has no league roster and no attendance to change: its lines are matched to the team's own players.
+  if (game.provider === LOCAL) {
+    matchLocalLines(sql, game, sheet, refs.side);
+    return result;
+  }
   const { people, unmatched, count } = matchDressed(
     sql,
     game,
@@ -813,7 +831,7 @@ export function sheetResponse(
   return null;
 }
 
-/** An uploaded game sheet for one of the team's league games (5.8): applied as `upload` until the league's sheet is in. */
+/** An uploaded game sheet for one of the team's games, a hand-made one included (5.8): applied as `upload` until the league's sheet is in. */
 export function uploadSheet(
   core: Core,
   gameId: string,
@@ -835,6 +853,8 @@ export function sheetGame(sql: Sql, gameId: string, teamId: string) {
   return {
     gameRef: game.game_ref,
     side: (game.home ? "home" : "away") as Side,
+    /** A hand-made game, which needs no league link. */
+    manual: game.provider === LOCAL,
   };
 }
 
@@ -951,3 +971,161 @@ export function chooseSheet(
   markGameDirty(sql, gameId, now);
   return "here";
 }
+
+/**
+ * Names the person of each line of a hand-made game's sheet, the way an uploaded roster finds a player: among the
+ * team's own players by name, the number settling a tie. A line that matches nobody stays unlinked.
+ */
+function matchLocalLines(
+  sql: Sql,
+  game: SheetGame,
+  sheet: LeagueSheetRecord,
+  side: Side,
+) {
+  const members = new Set(
+    teamMembership(sql, game.team_id).map((entry) => entry.personId),
+  );
+  const pool = livePool(sql).filter((p) => members.has(p.id));
+  const index = indexOf(pool);
+  const key = [game.provider, game.league_ref, game.game_ref] as const;
+  sql.exec(
+    "UPDATE game_player_stats SET person_id = NULL WHERE provider = ? AND league_ref = ? AND game_ref = ?",
+    ...key,
+  );
+  for (const p of [...sheet.players, ...sheet.goalies]) {
+    if (p.side !== side) continue;
+    const found = match(index, {
+      line: 0,
+      name: p.name,
+      number: p.number,
+      discord: "",
+      cells: { C: "", W: "", D: "", G: "" },
+    });
+    if (!("id" in found)) continue;
+    // A shirt number that conflicts with the player's known one is another player.
+    const known = pool.find((person) => person.id === found.id)?.number;
+    if (known && p.number && known !== p.number) continue;
+    sql.exec(
+      "UPDATE game_player_stats SET person_id = ? WHERE provider = ? AND league_ref = ? AND game_ref = ? AND player_ref = ?",
+      found.id,
+      ...key,
+      p.playerRef,
+    );
+  }
+}
+
+/**
+ * A league game adopting a hand-made one: the sheet rows kept under the local keys move to the league's, with the
+ * team refs of the two sides, once. Where the league's own rows for this team are already there, they stand and the
+ * local rows go; a league sheet that differs from the upload is then held for a decision, as it is when it arrives
+ * after one. The other team's rows are never touched. Safe to run again: nothing is left under the local keys.
+ */
+export function rekeySheet(
+  sql: Sql,
+  manualId: string,
+  leagueId: string,
+  now: number,
+) {
+  const league = gameOf(sql, leagueId);
+  if (!league || league.provider === LOCAL) return false;
+  // Without a link the team has no ref in the league's rows: the rows stay as they are.
+  const ours = refsOf(sql, league, []).ours;
+  if (!ours) return false;
+  const local: SheetGame = {
+    ...league,
+    id: manualId,
+    provider: LOCAL,
+    league_ref: league.team_id,
+    game_ref: manualId,
+  };
+  const from = [local.provider, local.league_ref, local.game_ref] as const;
+  const to = [league.provider, league.league_ref, league.game_ref] as const;
+  const where = "provider = ? AND league_ref = ? AND game_ref = ?";
+  const tables = ["game_player_stats", "game_goals"] as const;
+  const rows = (table: string, key: readonly string[], team?: string) =>
+    sql
+      .exec(
+        `SELECT 1 FROM ${table} WHERE ${where}${team === undefined ? "" : " AND league_team_ref = ?"} LIMIT 1`,
+        ...key,
+        ...(team === undefined ? [] : [team]),
+      )
+      .toArray().length > 0;
+  if (!tables.some((table) => rows(table, from))) return false;
+  const { side } = refsOf(sql, league, []);
+  const theirs = league.opponent_ref ?? "";
+  const mine = tables.some((table) => rows(table, to, ours));
+  if (mine) {
+    const run: Run = {
+      sql,
+      provider: league.provider,
+      league: league.league_ref,
+      now,
+      zone: teamZone(sql, league.team_id, league.provider),
+      result: emptyResult(),
+    };
+    const stored = storedSheet(sql, league, side, ours);
+    const held = review(
+      run,
+      {
+        kind: "sheet",
+        subject: manualId,
+        gameId: manualId,
+        teamId: league.team_id,
+        extra: {
+          sheet: {
+            ...stored,
+            sections: {
+              goals: true,
+              dressed: false,
+              stats: true,
+              penalties: false,
+            },
+          },
+        },
+      },
+      linesOf(stored, side),
+      linesOf(storedSheet(sql, local, side, local.team_id), side),
+    );
+    // The league's sheet and the upload agree, or a person already decided: the league's rows stand.
+    if (held !== "held") {
+      for (const table of tables)
+        sql.exec(`DELETE FROM ${table} WHERE ${where}`, ...from);
+      return true;
+    }
+    // Held: the upload stands in place of the league's rows for this team, as it would had it come first.
+    for (const table of tables)
+      sql.exec(
+        `DELETE FROM ${table} WHERE ${where} AND league_team_ref = ?`,
+        ...to,
+        ours,
+      );
+  }
+  for (const table of tables) {
+    const offset =
+      table === "game_goals"
+        ? sql
+            .exec<{ n: number }>(
+              `SELECT COALESCE(MAX(seq), 0) AS n FROM ${table} WHERE ${where}`,
+              ...to,
+            )
+            .one().n
+        : 0;
+    sql.exec(
+      `UPDATE OR IGNORE ${table} SET provider = ?, league_ref = ?, game_ref = ?,
+         league_team_ref = CASE league_team_ref WHEN ? THEN ? ELSE ? END${table === "game_goals" ? ", seq = seq + ?" : ""}
+       WHERE ${where}`,
+      ...to,
+      league.team_id,
+      ours,
+      theirs,
+      ...(table === "game_goals" ? [offset] : []),
+      ...from,
+    );
+    sql.exec(`DELETE FROM ${table} WHERE ${where}`, ...from);
+  }
+  return true;
+}
+
+onGameMerged("game_sheet", (sql, from, to, now) => {
+  rekeySheet(sql, to, from, now);
+});
