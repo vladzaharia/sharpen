@@ -5,6 +5,7 @@ import {
   suspensionShownTo,
 } from "./discipline";
 import { decideWarning, warningById } from "./discipline-warning";
+import { applyApprovalAction } from "./eligibility";
 import {
   GamedayRefusal,
   gamedayTeam,
@@ -40,6 +41,8 @@ export const CAPTAIN_ACTIONS = [
   "susp-game-mark",
   "susp-appeal",
   "susp-review",
+  "approval-set",
+  "approval-clear",
   "lineup-method",
 ] as const;
 export type CaptainAction = (typeof CAPTAIN_ACTIONS)[number];
@@ -245,6 +248,40 @@ function review(
 }
 
 /**
+ * Notes or removes a league approval for a player of a game the caller leads (`scope`: this game or the rest of the
+ * season; `note` up to 60 characters). The dashboard and Discord call the same `applyApprovalAction`, so who may approve
+ * is decided there; a player and another team's Captain get the not-captain refusal first. Repeating it changes nothing.
+ */
+function approval(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+  action: "approval-set" | "approval-clear",
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const game = ownGame(caller, payload.gameId);
+  const done = refusing(() =>
+    applyApprovalAction(
+      { sql, who: captainWho(caller, game.team_id), now },
+      action,
+      {
+        gameId: game.id,
+        personId: payload.personId,
+        scope: payload.scope,
+        note: payload.note,
+      },
+    ),
+  );
+  if (done.changed) touchGame(sql, game.id);
+  return {
+    saved: true,
+    changed: done.changed,
+    current: { gameId: game.id, personId: String(payload.personId ?? "") },
+    revision: revisionOf(sql, game.id),
+  };
+}
+
+/**
  * Sets the team's lineup method: Captain, Alternate and a manager acting for the team (`gamedayTeam`); a player and
  * another team's Captain get the not-captain refusal. From a game it also rebuilds that game's draft with the method,
  * keeping its locks; other drafts keep the generator they were built with until their next Rebuild. The dashboard calls
@@ -312,6 +349,9 @@ export function applyCaptainOp(
       return appeal(caller, now, payload);
     case "susp-review":
       return review(caller, now, payload);
+    case "approval-set":
+    case "approval-clear":
+      return approval(caller, now, payload, payload.action);
     case "lineup-method":
       return lineupMethod(caller, now, payload);
     default:

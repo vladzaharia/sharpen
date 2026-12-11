@@ -1065,6 +1065,28 @@ export function issueTag(issue: {
   }
 }
 export const ISSUES_LABEL = "Issues";
+/** A league approval for a player who is not on the roster (Game Day's Approved control and the player sheet line). */
+export const APPROVED = "Approved";
+export const APPROVAL_FOR = "For";
+export const APPROVAL_GAME = "This game";
+export const APPROVAL_SEASON = "Rest of season";
+export const APPROVAL_NOTE = "Note, shown to Captains and Alternates";
+export const APPROVAL_REMOVE = "Remove approval";
+export const approvedLine = (
+  by: string | null,
+  at: number,
+  scope: "game" | "season",
+) =>
+  [
+    by ? `Approved by ${by}` : "Approved",
+    new Date(at * 1000).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    }),
+    scope === "season" ? APPROVAL_SEASON.toLowerCase() : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 /** Game Day banners and the Discord alerts for the same two open states. */
 export const SUSPENDED_IN_LINEUP = "Suspended player in the lineup";
 export const INELIGIBLE_IN_LINEUP = "Ineligible player in the lineup";
@@ -1341,7 +1363,6 @@ export const DISC_APPEAL_LATE = "The appeal deadline has passed";
 export const DISC_ADDED = "Suspension added";
 export const DISC_DISMISSED = "Dismissed";
 export const DISC_EXPIRED = "This control expired";
-export const DISC_PICK_REASON = "Choose a reason";
 export const DISC_LIFTED = "Suspension lifted";
 export const DISC_LIFTED_LINE = "You can answer In again";
 export const DISC_SERVED = "Suspension served";

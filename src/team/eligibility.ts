@@ -139,6 +139,47 @@ function approvalOf(sql: Sql, game: GameRow, personId: string) {
   );
 }
 
+/**
+ * The approvals that cover a game, one per player, with who noted each (a name) and when: what the player sheet says.
+ * A player's own game approval comes before the season's, as `approvalOf` decides for the issue.
+ */
+export function gameApprovals(sql: Sql, gameId: string) {
+  const game = gameRow(sql, gameId);
+  const rows = sql
+    .exec<{
+      person_id: string;
+      game_id: string;
+      note: string;
+      noted_at: number;
+      by: string | null;
+    }>(
+      `SELECT a.person_id, a.game_id, a.note, a.noted_at,
+         COALESCE((SELECT p.name FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = a.noted_by),
+                  (SELECT name FROM people WHERE id = a.noted_by)) AS by
+       FROM league_approvals a
+       WHERE a.team_id = ? AND a.season_ref = ? AND a.game_id IN (?, '*')
+       ORDER BY a.person_id, a.game_id = '*'`,
+      game.team_id,
+      game.season_ref ?? "",
+      game.id,
+    )
+    .toArray();
+  const seen = new Set<string>();
+  return rows.flatMap((row) => {
+    if (seen.has(row.person_id)) return [];
+    seen.add(row.person_id);
+    return [
+      {
+        personId: row.person_id,
+        scope: row.game_id === "*" ? ("season" as const) : ("game" as const),
+        note: row.note,
+        by: row.by,
+        at: row.noted_at,
+      },
+    ];
+  });
+}
+
 /** Every issue one player has for one game. */
 export function eligibility(
   sql: Sql,

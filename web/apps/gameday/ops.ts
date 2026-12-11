@@ -145,6 +145,20 @@ export type GamePayload =
       decision: "apply" | "keep";
       target?: string;
     }
+  /** Note a league approval for a player not on the roster, or remove it. */
+  | {
+      action: "approval-set";
+      gameId: string;
+      personId: string;
+      scope: "game" | "season";
+      note: string;
+    }
+  | {
+      action: "approval-clear";
+      gameId: string;
+      personId: string;
+      scope: "game" | "season";
+    }
   /** Answer an early warning: Add suspension (`apply`) or Dismiss (`keep`). */
   | {
       action: "susp-review";

@@ -33,7 +33,7 @@ import {
   DISC_MY_GAMES,
   DISC_OVERTIME,
   DISC_PENALTY,
-  DISC_PICK_REASON,
+  CHOOSE_REASON,
   DISC_PLAYER,
   DISC_REASON,
   DISC_REASONS,
@@ -788,7 +788,7 @@ export const disciplineAlert: TeamHandler = (context) => {
       if (action === "dismiss-submit") {
         const reason = modalValue(i, "reason")?.values?.[0] ?? "";
         if (!MARKS.some(([value]) => value === reason))
-          throw new InputError(`${DISC_PICK_REASON}.`);
+          throw new InputError(`${CHOOSE_REASON}.`);
         if (warning?.warning !== "open")
           return privateReply(DISC_DECIDED, refusalRows(context.dm));
         decideWarning(

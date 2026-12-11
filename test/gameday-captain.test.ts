@@ -12,6 +12,7 @@ import {
   type Warning,
   warningById,
 } from "../src/team/discipline-warning";
+import { eligibility } from "../src/team/eligibility";
 import { type Run, review as raise } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { channelId, guildId, teamsOff, userId, workshop } from "./helpers";
@@ -1223,5 +1224,147 @@ describe("early warnings in Game Day", () => {
     expect((await refused(review(skater, "keep"))).error).toBe(
       "Already decided",
     );
+  });
+});
+
+describe("approvals in Game Day", () => {
+  /** Mem is linked to a league player who is not on the team's roster; someone else is. */
+  const offRoster = () =>
+    inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '9941', '2143', '11260', 'test', 0)",
+      );
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '9941', '2143', '11260', '900001', 0, 0)",
+      );
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('mem', 'khl', '9941', '900002', 'test', 0)",
+      );
+    });
+  const approve = (
+    who: Who,
+    gameId: string,
+    extra: Record<string, unknown> = {},
+    opId?: string,
+  ) =>
+    op(
+      who,
+      {
+        action: "approval-set",
+        gameId,
+        personId: "mem",
+        note: "Spare",
+        ...extra,
+      },
+      opId,
+    );
+  const kinds = (gameId: string) =>
+    inServer((sql) => eligibility(sql, gameId, "mem").map((i) => i.kind));
+  type Approvals = {
+    approvals: {
+      personId: string;
+      scope: string;
+      note: string;
+      by: string;
+      at: number;
+    }[];
+  };
+
+  it("refuses a player and another team's Captain", async () => {
+    const gameId = await setup();
+    await offRoster();
+    const first = await refused(approve(member, gameId));
+    expect(first.code).toBe("not-captain");
+    expect(await refused(approve(rival, gameId))).toEqual(first);
+    expect(
+      await refused(
+        op(member, { action: "approval-clear", gameId, personId: "mem" }),
+      ),
+    ).toEqual(first);
+    expect(await kinds(gameId)).toEqual(["not-on-roster"]);
+  });
+
+  it("a Captain approves; the issue, the audit and the snapshot say who and when", async () => {
+    const gameId = await setup();
+    await offRoster();
+    expect(await kinds(gameId)).toEqual(["not-on-roster"]);
+    const done = await saved(approve(skater, gameId));
+    expect(done.changed).toBe(true);
+    expect(await kinds(gameId)).toEqual(["approved"]);
+    const shown = (await snapshot(alt, gameId)) as unknown as Approvals;
+    expect(shown.approvals).toEqual([
+      expect.objectContaining({
+        personId: "mem",
+        scope: "game",
+        note: "Spare",
+        by: "Skater",
+      }),
+    ]);
+    expect(shown.approvals[0]?.at).toBeGreaterThan(0);
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec(
+              "SELECT 1 FROM team_audit WHERE subject LIKE 'approval-set:%'",
+            )
+            .toArray().length,
+      ),
+    ).toBe(1);
+  });
+
+  it("an Alternate may approve and a manager acts for the team", async () => {
+    const gameId = await setup();
+    await offRoster();
+    expect((await saved(approve(alt, gameId))).changed).toBe(true);
+    expect(
+      (await saved(approve(manager, gameId, { note: "Better" }))).changed,
+    ).toBe(true);
+    expect(
+      ((await snapshot(skater, gameId)) as unknown as Approvals).approvals[0]
+        ?.note,
+    ).toBe("Better");
+  });
+
+  it("a repeat delivery and a stale press change nothing", async () => {
+    const gameId = await setup();
+    await offRoster();
+    const opId = crypto.randomUUID();
+    const done = await saved(approve(skater, gameId, {}, opId));
+    expect(await saved(approve(skater, gameId, {}, opId))).toEqual(done);
+    // Pressing again with the same note, and clearing what is not there, are no-ops.
+    expect((await saved(approve(alt, gameId))).changed).toBe(false);
+    expect(
+      (
+        await saved(
+          op(skater, { action: "approval-clear", gameId, personId: "mem" }),
+        )
+      ).changed,
+    ).toBe(true);
+    expect(
+      (
+        await saved(
+          op(alt, { action: "approval-clear", gameId, personId: "mem" }),
+        )
+      ).changed,
+    ).toBe(false);
+    expect(await kinds(gameId)).toEqual(["not-on-roster"]);
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec("SELECT 1 FROM team_audit WHERE subject LIKE 'approval-%'")
+            .toArray().length,
+      ),
+    ).toBe(2);
+  });
+
+  it("refuses a note that is too long as input, not as a crash", async () => {
+    const gameId = await setup();
+    await offRoster();
+    const long = await refused(
+      approve(skater, gameId, { note: "x".repeat(61) }),
+    );
+    expect(long).toMatchObject({ code: "bad-input", field: "note" });
   });
 });

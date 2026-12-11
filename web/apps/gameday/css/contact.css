@@ -97,4 +97,14 @@
     display: flex;
     justify-content: center;
   }
+  /* The Approved control of a player the league roster leaves out. */
+  .gd-approval {
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .gd-approval-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
 }

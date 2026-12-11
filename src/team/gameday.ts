@@ -4,7 +4,7 @@ import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
 import { seated, shownAnswers } from "./availability";
 import { recountGame, todayIn } from "./discipline";
-import { eligibility, startMinimum } from "./eligibility";
+import { eligibility, gameApprovals, startMinimum } from "./eligibility";
 import { openEligibility } from "./eligibility-open";
 import {
   leagueChanges,
@@ -1248,6 +1248,9 @@ export function gamedaySnapshot(
         today.subtract({ days: back }).toString(),
       );
     })(),
+    approvals: gameApprovals(sql, gameId),
+    /** Whether the game belongs to a season, so an approval may cover the rest of it. */
+    inSeason: game.season_ref != null,
     eligibility: (({ lineup, belowStart }) => ({
       lineup: lineup.flatMap((issue) =>
         issue.personId
