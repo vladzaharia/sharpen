@@ -3126,7 +3126,240 @@ function report(per: readonly Metrics[]): string {
   return lines.join("");
 }
 
-test("lineup simulation", { timeout: 3_600_000 }, () => {
+// ---------------------------------------------------------------------------------------------
+// Ablation (SIM_ABLATE=n seeds): each P7b-1 component alone and together, through the real functions. Only inputs
+// differ: no prior (A), the division average with the spread factor held at 1 (B), the spread factor added (C),
+// carried records added to B (D), everything (E). Nothing in prior.ts or rating.ts is switched or changed.
+// ---------------------------------------------------------------------------------------------
+const ARMS = ["A", "B", "C", "D", "E"] as const;
+
+function ablationMetrics(seed: number, out: Metrics): void {
+  POOL_SEED = seed;
+  // 3a: the band against skill, 48 teams. Carried records do not exist there, so D equals B and E equals C.
+  const w = generateWorld(seed, "smartmatch");
+  const ix = indexOf(w);
+  const rhos = new Map<string, number[]>();
+  for (const team of w.teams.slice(0, FULL_DIVISION_TEAMS))
+    for (const n of [12, 24])
+      for (const pos of POSITIONS) {
+        const list = team.skaters.filter((x) => x.linked && x.pos === pos);
+        if (list.length < 4) continue;
+        const truth = list.map((x) => x.skill);
+        const rows = scopeGames(w, ix, team, n, "B").flatMap((x) => x.rows);
+        const evidence = team.evidence.filter((e) => e.day <= (n - 1) * DAY);
+        const prior = priorOf(linesOf(rows));
+        const priors = {
+          A: NO_PRIOR,
+          B: { ...prior, spread: 1 },
+          C: prior,
+          D: { ...prior, spread: 1 },
+          E: prior,
+        };
+        for (const arm of ARMS) {
+          const rated = rateTeam(evidence, (n - 1) * DAY, priors[arm]);
+          const by = new Map(
+            rated.people
+              .filter((q) => q.role === pos)
+              .map((q) => [q.personId, q.level.band] as const),
+          );
+          const key = `abl.3a|${arm}|${pos}|${n}`;
+          const acc = rhos.get(key) ?? [];
+          acc.push(
+            spearman(
+              list.map((x) => by.get(x.id) ?? 0),
+              truth,
+            ),
+          );
+          rhos.set(key, acc);
+        }
+      }
+  for (const [k, v] of rhos) out.set(k, mean(v));
+
+  // 3b: a player who changes team. The factor scales everyone alike, so it cannot change a rank: C equals B, E equals D.
+  const ROUND = 12;
+  const base = priorOf(
+    linesOf(w.games.flatMap((x) => (x.round < ROUND ? x.rows : []))),
+  ).baseline ?? { ...BASELINE_PRIOR };
+  const pick = rngFor(w.seed, "arrive");
+  const acc2 = new Map<string, { mu: number[]; skill: number[] }>();
+  for (const team of w.teams.slice(0, FULL_DIVISION_TEAMS))
+    for (const x of team.skaters) {
+      const rows = ix.bySkater.get(x.id) ?? [];
+      const fresh = rows.filter((r) => r.round >= ROUND);
+      if (fresh.length < 6) continue;
+      pick(); // keep the draw sequence of the main run
+      const old = rows.filter((r) => r.round < ROUND);
+      for (const m of [0, 3]) {
+        const now = m === 0 ? ROUND : g(fresh, m - 1).round + 1;
+        const games = fresh.slice(0, m).map((r) => ({
+          w: ageWeight((now - r.round) * DAY),
+          y: r.y,
+        }));
+        const [line] = linesOf(old);
+        const carried = line ? carriedGame(line, 0, 0) : null;
+        for (const arm of ARMS) {
+          const centre = arm === "A" ? BASELINE_PRIOR : base;
+          const use = arm === "D" || arm === "E" ? carried : null;
+          const mu = rateRoleNow(
+            x.pos,
+            centre[x.pos],
+            use ? [...games, use] : games,
+          ).mu;
+          const key = `abl.3b|${arm}|${x.pos}|${m}`;
+          const a = acc2.get(key) ?? { mu: [], skill: [] };
+          a.mu.push(mu);
+          a.skill.push(x.skill);
+          acc2.set(key, a);
+        }
+      }
+    }
+  for (const [k, a] of acc2) out.set(k, spearman(a.mu, a.skill));
+
+  // 6a: new teams in a lower division at 8 games. Borrowing from the division above is part of the division average
+  // (B), "B0" is the own division alone; there are no carried records here, so D equals B and E equals C.
+  for (const lowerSd of [1, 1.25]) {
+    const world = ladderWorld(seed + 1, lowerSd);
+    const own = world.rows.filter((r) => r.round >= 0 && r.team >= LADDER);
+    const upper = world.rows.filter((r) => r.team < LADDER && r.round >= 0);
+    const people = [...world.skaters.values()].filter((x) =>
+      [8, 9, 10, 11].includes(Number(x.id.slice(1, 3))),
+    );
+    const n = 8;
+    const divRows = own.filter((r) => r.round < n);
+    const wOf = (round: number) => ageWeight((n - 1 - round) * DAY);
+    const ownLines = linesOf(divRows);
+    const lam = borrowWeight(1, sum(ownLines.map((l) => l.games)));
+    const full = priorOf([...ownLines, ...linesOf(upper, lam)]);
+    const alone = priorOf(ownLines);
+    const priors: Record<string, Prior> = {
+      A: NO_PRIOR,
+      B0: { ...alone, spread: 1 },
+      B: { ...full, spread: 1 },
+      C: full,
+      D: { ...full, spread: 1 },
+      E: full,
+    };
+    for (const [arm, prior] of Object.entries(priors)) {
+      const centre = prior.baseline ?? BASELINE_PRIOR;
+      const byRole = {
+        F: { mu: [] as number[], skill: [] as number[] },
+        D: { mu: [] as number[], skill: [] as number[] },
+      };
+      for (const x of people) {
+        const role = x.pos;
+        const team = Number(x.id.slice(1, 3));
+        const mine = divRows.filter((r) => r.id === x.id && r.role === role);
+        if (sum(mine.map((r) => wOf(r.round))) <= 0) continue;
+        let sw = 0;
+        let swy = 0;
+        for (const r of divRows)
+          if (r.team === team && r.role === role) {
+            sw += wOf(r.round);
+            swy += wOf(r.round) * r.y;
+          }
+        const mu0 =
+          (swy + BASELINE_WEIGHT * centre[role]) / (sw + BASELINE_WEIGHT);
+        const rated = rateRoleNow(
+          role,
+          mu0,
+          mine.map((r) => ({ w: wOf(r.round), y: r.y })),
+        );
+        byRole[role].mu.push(mu0 + (rated.mu - mu0) / prior.spread);
+        byRole[role].skill.push(x.skill);
+      }
+      const nF = byRole.F.mu.length;
+      const nD = byRole.D.mu.length;
+      out.set(
+        `abl.6a|${arm}|${lowerSd}`,
+        (nF * spearman(byRole.F.mu, byRole.F.skill) +
+          nD * spearman(byRole.D.mu, byRole.D.skill)) /
+          Math.max(1, nF + nD),
+      );
+    }
+  }
+}
+
+function ablationReport(per: readonly Metrics[]): string {
+  const f = (x: number) => (Number.isFinite(x) ? x.toFixed(3) : "none");
+  const one = (key: string) => per.map((m) => m.get(key) ?? Number.NaN);
+  const row = (
+    label: string,
+    keyOf: (arm: string) => string,
+    arms: readonly string[],
+  ) => {
+    const a = one(keyOf("A"));
+    const cells = arms.map((arm) => {
+      const v = one(keyOf(arm));
+      const d = v.map((x, i) => x - (a[i] ?? Number.NaN));
+      const ok = d.filter(Number.isFinite);
+      const level = v.filter(Number.isFinite);
+      if (!level.length) return "none";
+      if (arm === "A" || !ok.length) return f(mean(level));
+      const wins = ok.filter((x) => x > 0).length;
+      return `${f(mean(level))} (diff ${mean(ok) >= 0 ? "+" : ""}${f(mean(ok))} ± ${f(sd(ok))}, ${wins}/${ok.length} up)`;
+    });
+    return `| ${label} | ${cells.join(" | ")} |\n`;
+  };
+  const head = (arms: readonly string[]) =>
+    `| measure | ${arms.join(" | ")} |\n|${"---|".repeat(arms.length + 1)}\n`;
+  let text = `Ablation over ${per.length} seeds. Each cell: mean rank correlation, then the per-seed difference from arm A as mean ± sd across seeds, and in how many seeds the arm beat A. Arms: A team only; B A plus the division average (factor held at 1); C B plus the spread factor; D B plus carried records; E everything.\n\n`;
+  text +=
+    "### 3a, 3b and 6a (D equals B and E equals C wherever carried records do not exist: 3a and 6a; C equals B and E equals D in 3b, where the factor cannot change a rank)\n\n";
+  text += head(ARMS);
+  for (const n of [12, 24])
+    for (const pos of POSITIONS)
+      text += row(
+        `3a ${pos}, ${n} games`,
+        (arm) => `abl.3a|${arm}|${pos}|${n}`,
+        ARMS,
+      );
+  for (const m of [0, 3])
+    for (const pos of POSITIONS)
+      text += row(
+        `3b ${pos}, ${m} new games`,
+        (arm) => `abl.3b|${arm}|${pos}|${m}`,
+        ARMS,
+      );
+  for (const sdv of [1, 1.25])
+    text += row(
+      `6a, 8 games, spread ${sdv}`,
+      (arm) => `abl.6a|${arm}|${sdv}`,
+      ARMS,
+    );
+  text += "\n### 6a with the own division alone (no borrowing from above)\n\n";
+  text += head(["A", "B0", "B"]);
+  for (const sdv of [1, 1.25])
+    text += row(`6a, 8 games, spread ${sdv}`, (arm) => `abl.6a|${arm}|${sdv}`, [
+      "A",
+      "B0",
+      "B",
+    ]);
+  return text;
+}
+
+test("lineup ablation", {
+  timeout: 3_600_000,
+  skip: !process.env.SIM_ABLATE,
+}, () => {
+  POOL.clear();
+  const count = Number(process.env.SIM_ABLATE);
+  const seeds = Array.from({ length: count }, (_, i) => BASE_SEED + 7919 * i);
+  const per = seeds.map((seed) => {
+    const m: Metrics = new Map();
+    ablationMetrics(seed, m);
+    return m;
+  });
+  const text = ablationReport(per);
+  process.stdout.write(`${text}\n`);
+  const file = process.env.SIM_OUT;
+  if (file) writeFileSync(file, text);
+  expect(per.length).toBe(count);
+});
+
+test("lineup simulation", {
+  timeout: 3_600_000,
+  skip: !!process.env.SIM_ABLATE,
+}, () => {
   POOL.clear();
   if (process.env.SIM_CALIB) {
     // Calibration only: the 10A statistics of the generator, for hand tuning.
