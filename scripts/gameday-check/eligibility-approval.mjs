@@ -120,4 +120,49 @@ export async function run(h, size) {
     await shot(t, "approval-roll");
     await t.context.close();
   }
+  // The playoff counter in the player sheet: games while short, Exempt as a badge, nothing otherwise.
+  {
+    const t = await open(size, (s) => {
+      s.games = [
+        lineupGame({
+          people: people.map((person) =>
+            person.id === "p5"
+              ? { ...person, playoff: { games: 3, minimum: 5 } }
+              : person.id === "p2"
+                ? { ...person, playoff: "exempt" }
+                : person,
+          ),
+          approvals: [],
+        }),
+      ];
+    });
+    await t.page.goto(`${url("/g1")}&tab=lineup`);
+    await t.page
+      .getByRole("button", { name: /Riley Fox/ })
+      .first()
+      .click();
+    const short = t.page.getByRole("dialog", { name: "Riley Fox" });
+    await short.getByText("3 of 5 games").waitFor();
+    assert.equal(await short.getByText("Exempt").count(), 0);
+    await noOverflow(t, "playoff-short");
+    await shot(t, "playoff-short");
+    await t.page.keyboard.press("Escape");
+    await t.page
+      .getByRole("button", { name: /Sam Ortiz/ })
+      .first()
+      .click();
+    const exempt = t.page.getByRole("dialog", { name: "Sam Ortiz" });
+    await exempt.getByText("Exempt").waitFor();
+    assert.equal(await exempt.getByText(/of \d+ games?/).count(), 0);
+    await shot(t, "playoff-exempt");
+    await t.page.keyboard.press("Escape");
+    await t.page
+      .getByRole("button", { name: /Kim Lee/ })
+      .first()
+      .click();
+    const met = t.page.getByRole("dialog", { name: "Kim Lee" });
+    await met.waitFor();
+    assert.equal(await met.getByText("Playoff minimum").count(), 0);
+    await t.context.close();
+  }
 }

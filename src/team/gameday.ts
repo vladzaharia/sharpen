@@ -16,6 +16,7 @@ import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
+import { playoffCounters } from "./playoff";
 import { restorable } from "./restorable";
 
 const CALLED_OFF = ["cancelled", "postponed"];
@@ -1091,6 +1092,7 @@ export function gamedaySnapshot(
     .toArray()[0];
   const ids = gamePeople(sql, game);
   const suspended = suspendedPeople(sql, ids, game.team_id);
+  const counters = playoffCounters(sql, game.team_id, ids);
   const people = ids
     .map(
       (id) =>
@@ -1115,6 +1117,8 @@ export function gamedaySnapshot(
       suspended: suspended.has(row.id),
       /** What the rulebook says about this player for this game (18.7); only the team's Captains, Alternates and managers read it. */
       issues: eligibility(sql, gameId, row.id),
+      /** The playoff counter while the player is short of the season's minimum, or "exempt"; null otherwise (10.6). */
+      playoff: counters?.get(row.id) ?? null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);

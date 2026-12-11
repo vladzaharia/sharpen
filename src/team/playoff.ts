@@ -73,14 +73,12 @@ const linkedTeams = (sql: Sql, row: SeasonRow) =>
     )
     .toArray();
 
-/**
- * What the Season page shows for the playoffs (design 18.8), per linked team: forfeits against the rulebook's limit,
- * the league roster against its size, and each player's regular-season games against the minimum. Null while no rulebook
- * is enabled for the season; a number the rulebook or the season type leaves unset is null.
- */
-export function playoffView(sql: Sql, row: SeasonRow) {
-  const { sets, risk, skaters, goalies, playoff } = rules(sql, row);
-  if (!sets.league) return null;
+/** The season type, the playoff minimum it brings (null while unset) and the regular season whose games count. */
+function countedSeason(
+  sql: Sql,
+  row: SeasonRow,
+  playoff: { fallWinter: number; summer: number } | null,
+) {
   const type =
     sql
       .exec<{
@@ -100,7 +98,22 @@ export function playoffView(sql: Sql, row: SeasonRow) {
         ? playoff.summer
         : playoff.fallWinter
       : null;
-  const counted = { ...row, season_ref: type?.regular_ref ?? row.season_ref };
+  return {
+    seasonType,
+    minimum,
+    counted: { ...row, season_ref: type?.regular_ref ?? row.season_ref },
+  };
+}
+
+/**
+ * What the Season page shows for the playoffs (design 18.8), per linked team: forfeits against the rulebook's limit,
+ * the league roster against its size, and each player's regular-season games against the minimum. Null while no rulebook
+ * is enabled for the season; a number the rulebook or the season type leaves unset is null.
+ */
+export function playoffView(sql: Sql, row: SeasonRow) {
+  const { sets, risk, skaters, goalies, playoff } = rules(sql, row);
+  if (!sets.league) return null;
+  const { seasonType, minimum, counted } = countedSeason(sql, row, playoff);
   return {
     seasonType,
     countedSeason: counted.season_ref,
@@ -300,4 +313,43 @@ export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
       });
     else endAlerts(core, link.team_id, now, ["forfeits"]);
   }
+}
+
+/**
+ * What a player sheet says about the playoff minimum (design 10.6): per player of the team's current season, the games
+ * counted against the minimum while the player is short of it, or that the player is exempt. Null while no rulebook
+ * gives the season a minimum; a player who has met it is not listed, and a player with an exemption is listed as such
+ * whatever the count. It reads the same counts and exemptions as the Season page's `playoffView`.
+ */
+export function playoffCounters(sql: Sql, teamId: string, personIds: string[]) {
+  const current = currentSeasons(sql).find((s) => s.link.team_id === teamId);
+  if (!current) return null;
+  const { row } = current;
+  const { sets, playoff } = rules(sql, row);
+  if (!sets.league) return null;
+  const { minimum, counted } = countedSeason(sql, row, playoff);
+  if (minimum === null) return null;
+  const exempt = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM playoff_exemptions WHERE team_id = ? AND season_ref = ?",
+        teamId,
+        counted.season_ref,
+      )
+      .toArray()
+      .map((e) => e.person_id),
+  );
+  const counters = new Map<
+    string,
+    { games: number; minimum: number } | "exempt"
+  >();
+  for (const personId of personIds) {
+    if (exempt.has(personId)) {
+      counters.set(personId, "exempt");
+      continue;
+    }
+    const games = playoffGames(sql, personId, teamId, counted).skater;
+    if (games < minimum) counters.set(personId, { games, minimum });
+  }
+  return counters;
 }

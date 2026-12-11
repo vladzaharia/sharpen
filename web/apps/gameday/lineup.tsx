@@ -43,6 +43,7 @@ import {
 } from "./ops";
 import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
+import { PlayoffLine } from "./playoff-line";
 import { FindPlayer, samePosition } from "./roll-call";
 import { FindSubPanel } from "./views/find-sub";
 import { useWaitlist, WaitlistPanel, waitingCount } from "./waitlist";
@@ -742,6 +743,7 @@ function PlayerSheet({
         send={send}
         disabled={!online}
       />
+      <PlayoffLine playoff={person.playoff} />
       <fieldset className="filter-chips">
         <legend>Answer</legend>
         <div className="segmented">

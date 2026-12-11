@@ -107,4 +107,9 @@
     flex-wrap: wrap;
     gap: var(--space-sm);
   }
+  .gd-playoff {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
 }
