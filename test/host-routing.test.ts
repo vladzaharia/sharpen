@@ -1,0 +1,630 @@
+import { env, SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { signCookie, signIns } from "../src/auth";
+import type { Env } from "../src/env";
+import { sessionCookie } from "./helpers";
+
+const secret = "test-session-secret-at-least-32-characters";
+const HOSTS = [
+  "sharpen.here",
+  "go.sharpen.here",
+  "auth.sharpen.here",
+  "home.sharpen.here",
+  "admin.sharpen.here",
+  "gameday.sharpen.here",
+  "player.sharpen.here",
+  "sharpening.sharpen.here",
+];
+const GAME = "123e4567-e89b-42d3-a456-426614174000";
+const LABEL = "0123456789AB";
+const get = (url: string, init?: RequestInit) =>
+  SELF.fetch(url, { redirect: "manual", ...init });
+const answer = async (url: string, init?: RequestInit) => {
+  const response = await get(url, init);
+  return {
+    status: response.status,
+    location: response.headers.get("Location"),
+    response,
+  };
+};
+const signedIn = async () =>
+  sessionCookie(
+    await signCookie(
+      {
+        id: "100000000000000041",
+        name: "Skater",
+        csrf: "c",
+        expires: Date.now() + 600000,
+      },
+      secret,
+    ),
+  );
+
+describe("redirect table", () => {
+  const rows: [string, string, number, string][] = [
+    // /signin on any host but auth
+    [
+      "https://sharpen.here/signin?next=%2Fgo",
+      "https://auth.sharpen.here/?next=%2Fgo",
+      302,
+      "apex signin",
+    ],
+    [
+      "https://go.sharpen.here/signin?x=1",
+      "https://auth.sharpen.here/?x=1",
+      302,
+      "go signin",
+    ],
+    [
+      "https://gameday.sharpen.here/signin?next=%2Fapps%2Fgameday",
+      "https://auth.sharpen.here/?next=%2Fapps%2Fgameday",
+      302,
+      "gameday signin",
+    ],
+    [
+      "https://admin.sharpen.here/signin",
+      "https://auth.sharpen.here/",
+      302,
+      "admin signin",
+    ],
+    // old Open Sharpen links
+    [
+      "https://sharpen.here/?guild=100000000000000001&sig=ab",
+      "https://go.sharpen.here/?guild=100000000000000001&sig=ab",
+      302,
+      "apex guild",
+    ],
+    [
+      "https://sharpen.here/?next=%2Fapps",
+      "https://go.sharpen.here/?next=%2Fapps",
+      302,
+      "apex next",
+    ],
+    // dashboard paths
+    [
+      "https://sharpen.here/dashboard",
+      "https://admin.sharpen.here/",
+      302,
+      "apex dashboard",
+    ],
+    [
+      "https://sharpen.here/sessions?x=1",
+      "https://admin.sharpen.here/sessions?x=1",
+      302,
+      "apex sessions",
+    ],
+    [
+      "https://sharpen.here/settings/team",
+      "https://admin.sharpen.here/settings/team",
+      302,
+      "apex settings",
+    ],
+    [
+      "https://sharpen.here/teams/abc",
+      "https://admin.sharpen.here/teams/abc",
+      302,
+      "apex team",
+    ],
+    [
+      "https://sharpen.here/platform",
+      "https://admin.sharpen.here/platform",
+      302,
+      "apex platform",
+    ],
+    [
+      "https://sharpen.here/setup",
+      "https://admin.sharpen.here/setup",
+      302,
+      "apex setup",
+    ],
+    [
+      "https://admin.sharpen.here/dashboard",
+      "https://admin.sharpen.here/",
+      302,
+      "admin dashboard",
+    ],
+    // Home base
+    [
+      "https://sharpen.here/apps?from=app",
+      "https://home.sharpen.here/?from=app",
+      302,
+      "apex apps",
+    ],
+    [
+      "https://home.sharpen.here/apps?x=1",
+      "https://home.sharpen.here/?x=1",
+      302,
+      "home apps",
+    ],
+    // /apps/<id> on home or admin
+    [
+      "https://home.sharpen.here/apps/gameday?guild=1",
+      "https://gameday.sharpen.here/?guild=1",
+      302,
+      "home gameday",
+    ],
+    [
+      "https://admin.sharpen.here/apps/sharpening",
+      "https://sharpening.sharpen.here/",
+      302,
+      "admin sharpening",
+    ],
+    [
+      "https://home.sharpen.here/apps/player",
+      "https://player.sharpen.here/",
+      302,
+      "home player",
+    ],
+    [
+      `https://admin.sharpen.here/apps/gameday/${GAME}`,
+      `https://gameday.sharpen.here/${GAME}`,
+      302,
+      "admin game",
+    ],
+    // profile and labels
+    [
+      "https://sharpen.here/profile",
+      "https://player.sharpen.here/",
+      302,
+      "apex profile",
+    ],
+    [
+      `https://sharpen.here/s/${LABEL}`,
+      `https://sharpening.sharpen.here/s/${LABEL}`,
+      302,
+      "label",
+    ],
+    // /auth/* off the auth host
+    [
+      "https://go.sharpen.here/auth/discord?next=%2Fgo",
+      "https://auth.sharpen.here/auth/discord?next=%2Fgo",
+      302,
+      "go auth",
+    ],
+    [
+      "https://home.sharpen.here/auth/logout",
+      "https://auth.sharpen.here/auth/logout",
+      302,
+      "home auth",
+    ],
+    [
+      "https://admin.sharpen.here/auth/callback?code=1",
+      "https://auth.sharpen.here/auth/callback?code=1",
+      302,
+      "admin auth",
+    ],
+    // legal pages belong to the apex
+    [
+      "https://home.sharpen.here/terms",
+      "https://sharpen.here/terms",
+      301,
+      "terms",
+    ],
+    [
+      "https://gameday.sharpen.here/privacy",
+      "https://sharpen.here/privacy",
+      301,
+      "privacy",
+    ],
+    ["https://admin.sharpen.here/bot", "https://sharpen.here/bot", 301, "bot"],
+    // /index.html
+    [
+      "https://sharpen.here/index.html",
+      "https://sharpen.here/",
+      302,
+      "apex index",
+    ],
+    [
+      "https://gameday.sharpen.here/index.html?x=1",
+      "https://gameday.sharpen.here/?x=1",
+      302,
+      "gameday index",
+    ],
+    // a path a host does not own
+    [
+      "https://gameday.sharpen.here/settings",
+      "https://admin.sharpen.here/settings",
+      302,
+      "gameday settings",
+    ],
+    [
+      "https://player.sharpen.here/sessions",
+      "https://admin.sharpen.here/sessions",
+      302,
+      "player sessions",
+    ],
+    [
+      `https://admin.sharpen.here/s/${LABEL}`,
+      `https://sharpening.sharpen.here/s/${LABEL}`,
+      302,
+      "admin label",
+    ],
+    [
+      "https://auth.sharpen.here/dashboard?x=1",
+      "https://admin.sharpen.here/?x=1",
+      302,
+      "auth dashboard",
+    ],
+    [
+      "https://gameday.sharpen.localhost/settings?guild=1",
+      "https://admin.sharpen.localhost/settings?guild=1",
+      302,
+      "dev host",
+    ],
+  ];
+  for (const [from, to, status, name] of rows)
+    it(`${name}: ${from}`, async () => {
+      const result = await answer(from);
+      expect(result.status).toBe(status);
+      expect(result.location).toBe(to);
+    });
+
+  it("sends the apex root of a signed-in person to go", async () => {
+    const { status, location } = await answer("https://sharpen.here/", {
+      headers: { Cookie: await signedIn() },
+    });
+    expect(status).toBe(302);
+    expect(location).toBe("https://go.sharpen.here/");
+  });
+
+  it("keeps the marketing page on the apex root for a signed-out visitor", async () => {
+    const { status, location, response } = await answer(
+      "https://sharpen.here/",
+    );
+    expect(status).toBe(200);
+    expect(location).toBeNull();
+    expect(await response.text()).toContain(
+      "run your hockey team from Discord",
+    );
+  });
+
+  it("sends a signed-out visit to go on to auth and back through go", async () => {
+    const { location } = await answer("https://go.sharpen.here/");
+    expect(location).toBe("https://auth.sharpen.here/?next=%2Fgo");
+  });
+});
+
+describe("the apex keeps the old app paths", () => {
+  for (const path of [
+    "/apps/gameday",
+    "/apps/player",
+    "/apps/sharpening",
+    `/apps/gameday/${GAME}`,
+    "/apps/gameday/team/lineup",
+  ])
+    it(`serves ${path}`, async () => {
+      const { status, location } = await answer(`https://sharpen.here${path}`);
+      expect(status).toBe(200);
+      expect(location).toBeNull();
+    });
+});
+
+describe("each app is served on its own host", () => {
+  for (const [host, path] of [
+    ["admin.sharpen.here", "/"],
+    ["admin.sharpen.here", "/sessions"],
+    ["gameday.sharpen.here", "/"],
+    ["gameday.sharpen.here", `/${GAME}`],
+    ["player.sharpen.here", "/"],
+    ["sharpening.sharpen.here", "/"],
+    ["sharpening.sharpen.here", `/s/${LABEL}`],
+    ["home.sharpen.here", "/?from=app"],
+  ])
+    it(`${host}${path}`, async () => {
+      const { status, location, response } = await answer(
+        `https://${host}${path}`,
+      );
+      expect(status).toBe(200);
+      expect(location).toBeNull();
+      const html = await response.text();
+      expect(html).toMatch(/<!doctype html>|<html/i);
+      expect(html).not.toContain("run your hockey team from Discord");
+    });
+
+  it("player root is the player app, not a redirect to the apex", async () => {
+    const { status, location } = await answer("https://player.sharpen.here/");
+    expect(status).toBe(200);
+    expect(location).toBeNull();
+  });
+});
+
+describe("exemptions", () => {
+  it("never redirects frame_id or iframe requests", async () => {
+    for (const url of [
+      "https://admin.sharpen.here/settings?frame_id=1",
+      "https://gameday.sharpen.here/sessions?frame_id=1",
+      "https://sharpen.here/dashboard?frame_id=1",
+      "https://home.sharpen.here/terms?frame_id=1",
+    ])
+      expect((await answer(url)).location, url).toBeNull();
+    for (const url of [
+      "https://sharpen.here/dashboard",
+      "https://gameday.sharpen.here/settings",
+      "https://home.sharpen.here/apps/gameday",
+    ])
+      expect(
+        (await answer(url, { headers: { "Sec-Fetch-Dest": "iframe" } }))
+          .location,
+        url,
+      ).toBeNull();
+  });
+
+  it("still frames the Activity root", async () => {
+    for (const url of [
+      "https://sharpen.here/?frame_id=1",
+      "https://sharpen.example/?frame_id=1",
+    ]) {
+      const { response } = await answer(url);
+      expect(response.status, url).toBe(200);
+      expect(response.headers.get("Content-Security-Policy"), url).toContain(
+        "frame-ancestors 'self' https://discord.com",
+      );
+    }
+  });
+
+  it("never frames the auth host or a bare page root", async () => {
+    for (const url of ["https://auth.sharpen.here/", "https://sharpen.here/"]) {
+      const { response } = await answer(url);
+      expect(response.headers.get("Content-Security-Policy"), url).toContain(
+        "frame-ancestors 'none'",
+      );
+    }
+  });
+
+  it("answers APIs and the health check on every host without a redirect", async () => {
+    for (const host of HOSTS) {
+      const api = await answer(`https://${host}/api/session`);
+      expect(api.status, host).toBe(401);
+      expect(api.location, host).toBeNull();
+      const health = await answer(`https://${host}/health`);
+      expect(health.status, host).toBe(200);
+      const emojis = await answer(`https://${host}/emojis.js`);
+      expect(emojis.status, host).toBe(200);
+      expect(emojis.location, host).toBeNull();
+    }
+  });
+
+  it("leaves a POST alone on any host", async () => {
+    const { status, location } = await answer(
+      "https://gameday.sharpen.here/signin",
+      {
+        method: "POST",
+        body: "{}",
+      },
+    );
+    expect(location).toBeNull();
+    expect(status).not.toBe(302);
+  });
+
+  it("behaves as before on one origin", async () => {
+    for (const path of ["/dashboard", "/apps/gameday", "/profile", "/signin"]) {
+      const { location } = await answer(`https://sharpen.example${path}`);
+      expect(location?.startsWith("https://"), path).not.toBe(true);
+    }
+    expect((await answer("https://sharpen.example/dashboard")).status).toBe(
+      200,
+    );
+  });
+});
+
+describe("unknown paths", () => {
+  it("answer 404 on every host", async () => {
+    for (const host of HOSTS) {
+      const { status, location } = await answer(`https://${host}/no-such-page`);
+      expect(status, host).toBe(404);
+      expect(location, host).toBeNull();
+    }
+  });
+  it("refuse a host nobody owns", async () => {
+    expect((await answer("https://app.sharpen.here/")).status).toBe(404);
+  });
+});
+
+describe("sign-in round trip through auth and back", () => {
+  const asked = "/apps/gameday?guild=100000000000000001";
+  it("an app host sends a signed-out visitor to auth with the page it asked for", async () => {
+    const { location } = await answer(
+      `https://gameday.sharpen.here/signin?next=${encodeURIComponent(asked)}`,
+    );
+    expect(location).toBe(
+      `https://auth.sharpen.here/?next=${encodeURIComponent(asked)}`,
+    );
+    const page = await answer(location ?? "");
+    expect(page.status).toBe(200);
+    expect(await page.response.text()).toContain(
+      `/auth/discord?next=${encodeURIComponent(asked)}`,
+    );
+  });
+
+  it("auth sends a signed-in person back to the app's own host", async () => {
+    const { location } = await answer(
+      `https://auth.sharpen.here/?next=${encodeURIComponent(asked)}`,
+      { headers: { Cookie: await signedIn() } },
+    );
+    expect(location).toBe(
+      "https://gameday.sharpen.here/?guild=100000000000000001",
+    );
+  });
+
+  it("never sends a person to a host outside the table", async () => {
+    const hostile = [
+      "https://evil.example/",
+      "https://gameday.sharpen.here/x",
+      "//evil.example",
+      "//home.sharpen.here/x",
+      "https://sharpen.here.evil.example/",
+      "/%2F%2Fevil.example",
+      "/\tevil",
+      "/apps/gameday/..%2F..%2F/evil",
+    ];
+    const cookie = await signedIn();
+    for (const next of hostile) {
+      const { location } = await answer(
+        `https://auth.sharpen.here/?next=${encodeURIComponent(next)}`,
+        { headers: { Cookie: cookie } },
+      );
+      const host = location ? new URL(location).host : null;
+      expect(host && HOSTS.includes(host), `${next} -> ${location}`).toBe(true);
+    }
+  });
+});
+
+const hopLimit = 8;
+/** Follow redirects by hand, carrying the cookie, and return every URL visited. */
+const follow = async (start: string, cookie?: string) => {
+  const chain = [start];
+  let url = start;
+  for (let hop = 0; hop < hopLimit; hop++) {
+    const { status, location } = await answer(
+      url,
+      cookie ? { headers: { Cookie: cookie } } : undefined,
+    );
+    if (status < 300 || status > 399 || !location) return { chain, status };
+    url = new URL(location, url).href;
+    chain.push(url);
+  }
+  return { chain, status: -1 };
+};
+const revokedCookie = async () => {
+  const token = await signCookie(
+    {
+      id: "100000000000000042",
+      name: "Gone",
+      csrf: "c",
+      expires: Date.now() + 600000,
+    },
+    secret,
+  );
+  const key = [
+    ...new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
+    ),
+  ]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  await signIns(env as unknown as Env, key).revokeSession(
+    key,
+    Date.now() + 600000,
+  );
+  return sessionCookie(token);
+};
+
+describe("hostile paths on app hosts", () => {
+  it("never redirect outside the host table", async () => {
+    const paths = [
+      "/%2F%2Fevil.example",
+      "/\\evil.example/settings",
+      "//evil.example/sessions",
+      "/@evil.example",
+    ];
+    for (const host of HOSTS) {
+      for (const path of paths) {
+        const { location } = await answer(`https://${host}${path}`);
+        if (location)
+          expect(HOSTS, `${host}${path} -> ${location}`).toContain(
+            new URL(location).host,
+          );
+      }
+    }
+  });
+});
+
+describe("host variants", () => {
+  it("treats a trailing dot and upper case as the same host", async () => {
+    for (const host of [
+      "go.sharpen.here.",
+      "GO.Sharpen.Here",
+      "gameday.sharpen.here.",
+    ]) {
+      const { status } = await answer(`https://${host}/no-such-page`);
+      expect(status, host).toBe(404);
+    }
+    const dotted = await answer("https://sharpen.here./dashboard");
+    expect(dotted.location).toBe("https://admin.sharpen.here/");
+    const upper = await answer("https://SHARPEN.HERE/dashboard");
+    expect(upper.location).toBe("https://admin.sharpen.here/");
+  });
+
+  it("keeps the port out of the decision", async () => {
+    const { location } = await answer("https://sharpen.here:8443/dashboard");
+    expect(location).toBe("https://admin.sharpen.here:8443/");
+  });
+
+  it("answers 404 for a subdomain of a role, on every path", async () => {
+    for (const path of ["/", "/go", "/signin", "/dashboard", "/no-such-page"]) {
+      const { status, location } = await answer(
+        `https://x.gameday.sharpen.here${path}`,
+      );
+      expect(status, path).toBe(404);
+      expect(location, path).toBeNull();
+    }
+    expect((await answer("https://nobody.sharpen.here/go")).status).toBe(404);
+  });
+});
+
+describe("redirect chains end", () => {
+  const starts = [
+    "https://sharpen.here/dashboard",
+    "https://sharpen.here/apps",
+    "https://sharpen.here/profile",
+    "https://sharpen.here/signin",
+    "https://go.sharpen.here/",
+    "https://go.sharpen.here/go",
+    "https://home.sharpen.here/",
+    "https://home.sharpen.here/apps",
+    "https://auth.sharpen.here/",
+    "https://auth.sharpen.here/signin",
+    "https://gameday.sharpen.here/signin",
+    "https://gameday.sharpen.here/settings",
+  ];
+  const states = {
+    "signed in": signedIn,
+    "signed out": async () => undefined,
+    revoked: revokedCookie,
+  };
+  for (const [name, cookie] of Object.entries(states)) {
+    it(`ends within the hop limit and inside the host table, ${name}`, async () => {
+      const value = await cookie();
+      for (const start of starts) {
+        const { chain, status } = await follow(start, value);
+        expect(status, `${start}: ${chain.join(" > ")}`).not.toBe(-1);
+        for (const url of chain)
+          expect(HOSTS, `${start}: ${chain.join(" > ")}`).toContain(
+            new URL(url).host,
+          );
+      }
+    });
+  }
+
+  it("sends a revoked session to auth, never into a loop", async () => {
+    const { chain } = await follow(
+      "https://go.sharpen.here/",
+      await revokedCookie(),
+    );
+    expect(chain.at(-1)).toContain("https://auth.sharpen.here/");
+  });
+});
+
+describe("methods and CSP", () => {
+  it("does not redirect a POST to /dashboard on the apex", async () => {
+    const { location } = await answer("https://sharpen.here/dashboard", {
+      method: "POST",
+      body: "{}",
+    });
+    expect(location).toBeNull();
+  });
+
+  it("sends the framing policy with every app-host root", async () => {
+    for (const host of HOSTS.slice(1)) {
+      const { response } = await answer(`https://${host}/`);
+      const csp = response.headers.get("Content-Security-Policy");
+      expect(csp, host).toContain("default-src 'self'");
+      // App roots can open inside Discord; the auth host is never framed.
+      expect(csp, host).toContain(
+        host === "auth.sharpen.here"
+          ? "frame-ancestors 'none'"
+          : "frame-ancestors 'self' https://discord.com",
+      );
+    }
+  });
+});

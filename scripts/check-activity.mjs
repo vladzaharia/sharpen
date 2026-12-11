@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
+
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
+
+// The scanner's address outside Discord: its own host.
+const SCANNER_URL = publicUrl("/apps/sharpening", CANONICAL_ORIGIN);
 
 export async function checkActivity(browser, origin, fixture, output) {
   for (const [name, width, height] of [
@@ -386,10 +391,10 @@ window.addEventListener('message', (event) => {
       .getByRole("link", { name: "Scan", exact: true })
       .click();
     await page.waitForFunction(
-      ([origin, eventId]) =>
+      ([scanner, eventId]) =>
         window.externalUrl ===
-        `${origin}/apps/sharpening?guild=100000000000000009&event=${eventId}`,
-      [CANONICAL_ORIGIN, game.id],
+        `${scanner}?guild=100000000000000009&event=${eventId}`,
+      [SCANNER_URL, game.id],
     );
     await page.evaluate(() => {
       window.failExternal = true;
@@ -407,10 +412,8 @@ window.addEventListener('message', (event) => {
     });
     await go("Scan");
     await page.waitForFunction(
-      (origin) =>
-        window.externalUrl ===
-        `${origin}/apps/sharpening?guild=100000000000000009`,
-      CANONICAL_ORIGIN,
+      (scanner) => window.externalUrl === `${scanner}?guild=100000000000000009`,
+      SCANNER_URL,
     );
     await go("Emojis");
     await frame.locator("#emoji-grid li").first().waitFor();
