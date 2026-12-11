@@ -843,10 +843,13 @@ describe("a simulated day with every rink followed", () => {
 
 describe("a simulated day with a team tracked on every DaySmart company", () => {
   it("never reaches the DaySmart host limit and stays inside the budget", async () => {
-    const all = VANCOUVER.rinks.map((r) => r.id);
+    const onDaySmart = VANCOUVER.rinks.filter((r) =>
+      SESSION_KINDS.some((kind) => rinkSource(r, kind)?.adapter === "daysmart"),
+    );
+    const all = onDaySmart.map((r) => r.id);
     const companies = [
       ...new Set(
-        VANCOUVER.rinks.flatMap((r) =>
+        onDaySmart.flatMap((r) =>
           SESSION_KINDS.flatMap((kind) => {
             const source = rinkSource(r, kind);
             return source?.adapter === "daysmart" ? [source.company] : [];
