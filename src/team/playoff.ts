@@ -48,7 +48,11 @@ function rosterCounts(sql: Sql, row: SeasonRow, leagueTeamRef: string) {
 }
 
 /** The team's forfeit losses in the season (design 18.8). */
-const forfeitsOf = (sql: Sql, row: SeasonRow, teamId: string) =>
+export const forfeitsOf = (
+  sql: Sql,
+  row: Pick<SeasonRow, "provider" | "league_ref" | "season_ref">,
+  teamId: string,
+) =>
   sql
     .exec<{ n: number }>(
       `SELECT COUNT(*) AS n FROM games WHERE team_id = ? AND provider = ? AND league_ref = ? AND season_ref = ?

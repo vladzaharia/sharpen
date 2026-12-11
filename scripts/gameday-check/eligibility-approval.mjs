@@ -127,7 +127,15 @@ export async function run(h, size) {
         lineupGame({
           people: people.map((person) =>
             person.id === "p5"
-              ? { ...person, playoff: { games: 3, minimum: 5 } }
+              ? {
+                  ...person,
+                  playoff: { games: 3, minimum: 5 },
+                  discipline: {
+                    threePenalty: 2,
+                    majors: 0,
+                    next: { minimum: 3, openEnded: false },
+                  },
+                }
               : person.id === "p2"
                 ? { ...person, playoff: "exempt" }
                 : person,
@@ -143,6 +151,8 @@ export async function run(h, size) {
       .click();
     const short = t.page.getByRole("dialog", { name: "Riley Fox" });
     await short.getByText("3 of 5 games").waitFor();
+    await short.getByText("3-penalty games 2 · Majors 0 · 12 months").waitFor();
+    await short.getByText("Next 3-penalty game: 3 games").waitFor();
     assert.equal(await short.getByText("Exempt").count(), 0);
     await noOverflow(t, "playoff-short");
     await shot(t, "playoff-short");
@@ -163,6 +173,7 @@ export async function run(h, size) {
     const met = t.page.getByRole("dialog", { name: "Kim Lee" });
     await met.waitFor();
     assert.equal(await met.getByText("Playoff minimum").count(), 0);
+    assert.equal(await met.getByText(/3-penalty games/).count(), 0);
     await t.context.close();
   }
 }

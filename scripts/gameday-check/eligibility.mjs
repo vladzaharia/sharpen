@@ -32,6 +32,10 @@ export async function run(h, size) {
       s.games = [
         lineupGame({
           people: withIssues(people),
+          forfeit: {
+            games: 2,
+            repeat: { ordinal: 2, effect: "playoff-ban", games: 10 },
+          },
           roster: { ...base.roster, state: "draft", staged: 0 },
         }),
       ];
@@ -56,6 +60,10 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: "Publish lineup" }).click();
     const dialog = t.page.getByRole("dialog", { name: "Publish anyway?" });
     await dialog.getByText("Sam Ortiz is suspended · game 1 of 2").waitFor();
+    await dialog.getByText("Forfeit · C/A 2+ games").waitFor();
+    await dialog
+      .getByText("2nd this season: playoff ban · C/A 10+ games")
+      .waitFor();
     await shot(t, "elig-publish-refused");
     // A stale hash: the issues changed between the ask and the answer; the dialog asks again with the new ones.
     t.server.gate = {

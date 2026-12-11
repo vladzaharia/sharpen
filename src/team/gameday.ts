@@ -12,6 +12,7 @@ import {
   resultView,
   suspendedPeople,
 } from "./gameday-captain-view";
+import { disciplineCounts, forfeitConsequence } from "./gameday-discipline";
 import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
@@ -1119,6 +1120,13 @@ export function gamedaySnapshot(
       issues: eligibility(sql, gameId, row.id),
       /** The playoff counter while the player is short of the season's minimum, or "exempt"; null otherwise (10.6). */
       playoff: counters?.get(row.id) ?? null,
+      /** Three-penalty games and majors in the window, and the next three-penalty game's length; null with none (18.6). */
+      discipline: disciplineCounts(
+        sql,
+        game,
+        row.id,
+        todayIn(now, zone).toString(),
+      ),
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);
@@ -1255,6 +1263,8 @@ export function gamedaySnapshot(
     approvals: gameApprovals(sql, gameId),
     /** Whether the game belongs to a season, so an approval may cover the rest of it. */
     inSeason: game.season_ref != null,
+    /** What a forfeit costs a Captain or Alternate, for the publish sheet; null with no season ladder. */
+    forfeit: forfeitConsequence(sql, game),
     eligibility: (({ lineup, belowStart }) => ({
       lineup: lineup.flatMap((issue) =>
         issue.personId

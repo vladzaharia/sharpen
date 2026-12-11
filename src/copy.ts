@@ -1087,6 +1087,29 @@ export const approvedLine = (
   ]
     .filter(Boolean)
     .join(" · ");
+/** What a forfeit costs, under the issues a publish goes over; and the discipline counts in a player sheet. */
+const outGames = (games: number | null) =>
+  games === null ? "season forfeited" : `C/A ${games}+ games`;
+export const forfeitLines = (forfeit: {
+  games: number | null;
+  repeat: { ordinal: number; effect: string; games: number | null } | null;
+}) => [
+  `Forfeit · ${outGames(forfeit.games)}`,
+  ...(forfeit.repeat
+    ? [
+        `${ordinal(forfeit.repeat.ordinal)} this season: ${forfeit.repeat.effect.replace(/-/g, " ")}${
+          forfeit.repeat.games === null
+            ? ""
+            : ` · ${outGames(forfeit.repeat.games)}`
+        }`,
+      ]
+    : []),
+];
+export const DISCIPLINE_HEADING = "Discipline";
+export const disciplineCountsLine = (threePenalty: number, majors: number) =>
+  `3-penalty games ${threePenalty} · Majors ${majors} · 12 months`;
+export const nextThreePenaltyLine = (games: number, openEnded: boolean) =>
+  `Next 3-penalty game: ${games}${openEnded ? "+" : ""} ${games === 1 ? "game" : "games"}`;
 /** Game Day banners and the Discord alerts for the same two open states. */
 export const SUSPENDED_IN_LINEUP = "Suspended player in the lineup";
 export const INELIGIBLE_IN_LINEUP = "Ineligible player in the lineup";

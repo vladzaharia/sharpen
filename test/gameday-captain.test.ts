@@ -1368,3 +1368,19 @@ describe("approvals in Game Day", () => {
     expect(long).toMatchObject({ code: "bad-input", field: "note" });
   });
 });
+
+describe("forfeit and discipline counts in the Game Day snapshot", () => {
+  it("a Captain reads them; a player and another team's Captain are refused with no snapshot", async () => {
+    const gameId = await setup();
+    const shown = (await snapshot(skater, gameId)) as unknown as {
+      forfeit: unknown;
+      people: { discipline: unknown }[];
+    };
+    expect(shown.forfeit).toBeNull();
+    expect(shown.people.every((p) => p.discipline === null)).toBe(true);
+    for (const who of [member, rival, sharpener]) {
+      const read = await workshop().gamedayGame(who, gameId, null);
+      expect(read).toMatchObject({ code: "not-captain", game: null });
+    }
+  });
+});

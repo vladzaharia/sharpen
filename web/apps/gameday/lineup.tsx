@@ -15,6 +15,7 @@ import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { alertPlace, inPlace, LineupAlert } from "./alerts";
 import { ApprovedControl } from "./approval";
+import { DisciplineLine } from "./discipline-line";
 import type { DockLine } from "./dock";
 import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
@@ -743,6 +744,7 @@ function PlayerSheet({
         send={send}
         disabled={!online}
       />
+      <DisciplineLine discipline={person.discipline} />
       <PlayoffLine playoff={person.playoff} />
       <fieldset className="filter-chips">
         <legend>Answer</legend>
