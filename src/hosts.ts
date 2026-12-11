@@ -23,8 +23,12 @@ const SUBDOMAINS: Record<Exclude<HostRole, "apex">, string> = {
   sharpening: "sharpening",
 };
 
+/** A hostname in lower case without one trailing dot, so `go.sharpen.here.` is `go.sharpen.here`. */
+const bareHost = (hostname: string) =>
+  hostname.toLowerCase().replace(/\.$/, "");
+
 export function hostMode(hostname: string): HostMode {
-  const host = hostname.toLowerCase();
+  const host = bareHost(hostname);
   if (host === APEX || host.endsWith(`.${APEX}`)) return "production";
   if (host === DEV_APEX || host.endsWith(`.${DEV_APEX}`)) return "dev";
   return "single";
@@ -36,7 +40,7 @@ const rootOf = (mode: HostMode) => (mode === "dev" ? DEV_APEX : APEX);
 export function hostRole(hostname: string): HostRole | null {
   const mode = hostMode(hostname);
   if (mode === "single") return "apex";
-  const host = hostname.toLowerCase();
+  const host = bareHost(hostname);
   const root = rootOf(mode);
   if (host === root) return "apex";
   const label = host.slice(0, -root.length - 1);
@@ -52,8 +56,8 @@ export const HOST_ROLES: readonly HostRole[] = [
   ...(Object.keys(SUBDOMAINS) as Exclude<HostRole, "apex">[]),
 ];
 
-/** Hosts that serve their own pages. Every other host sends its pages to the apex. */
-export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex"]);
+/** Hosts that serve their own pages: every role, each app on its own host. */
+export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(HOST_ROLES);
 
 /** Hosts that run the OAuth callback: auth, and the apex for apps pinned before the move. */
 const OAUTH_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(["apex", "auth"]);
