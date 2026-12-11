@@ -217,6 +217,12 @@ const hashes = (page, tag) => {
     ),
   ].join(" ");
 };
+// Rebuilding identical inline documents must not invalidate the running Worker preview.
+function writeGenerated(name, contents) {
+  const path = join(DIR, "../generated", name);
+  if (!existsSync(path) || readFileSync(path, "utf8") !== contents)
+    writeFileSync(path, contents);
+}
 for (const [name, page] of [
   ["site", html],
   ["motion-review", reviewPage()],
@@ -224,9 +230,9 @@ for (const [name, page] of [
 ]) {
   const kb = Buffer.byteLength(page) / 1024;
   if (kb > 300) throw new Error(`${name} over 300 KB: ${kb.toFixed(1)}`);
-  writeFileSync(join(DIR, `../generated/${name}.html`), page);
-  writeFileSync(
-    join(DIR, `../generated/${name}-csp.json`),
+  writeGenerated(`${name}.html`, page);
+  writeGenerated(
+    `${name}-csp.json`,
     JSON.stringify({
       script: hashes(page, "script"),
       style: hashes(page, "style"),
