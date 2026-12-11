@@ -21,7 +21,14 @@ export const people = [
   ["p5", "Riley Fox", "31"],
   ["p6", "Dana Cruz", "1"],
   ["p7", "Max Hill", "4"],
-].map(([id, name, number]) => ({ id, name, number, discordId: `d${id}` }));
+].map(([id, name, number]) => ({
+  id,
+  name,
+  number,
+  discordId: `d${id}`,
+  suspended: false,
+  issues: [],
+}));
 export const slots = [
   ["G1", "p6", "G"],
   ["L1C", "p1", "C"],
@@ -47,6 +54,7 @@ export function game(id, overrides = {}) {
     kind: "league",
     status: "scheduled",
     startsAt: now + 38 * 60,
+    now,
     date: "2026-12-09",
     time: "18:30",
     minutes: 75,
@@ -455,6 +463,24 @@ export async function open(size, setup) {
       ) {
         const refused = lineupConflict(payload.expectedRevision);
         if (refused) return refused;
+        // A publish over hard issues is asked first, with the hash of the issues shown; a changed hash asks again.
+        const gate = server.gate;
+        if (
+          gate &&
+          payload.action === "roster-publish" &&
+          (!payload.anyway || payload.hash !== gate.hash)
+        ) {
+          server.gateAsks = (server.gateAsks ?? 0) + 1;
+          return route.fulfill({
+            status: 409,
+            json: {
+              error: payload.anyway ? "Issues changed." : "Publish anyway?",
+              code: "issues",
+              hash: gate.hash,
+              lines: gate.lines,
+            },
+          });
+        }
         if (payload.action === "roster-move") {
           const from = g.roster.slots.find((x) => x.slot === payload.from);
           const to = g.roster.slots.find((x) => x.slot === payload.to);

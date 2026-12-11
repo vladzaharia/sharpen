@@ -119,6 +119,16 @@ describe("an upload for a team with no league link", () => {
     ]);
   });
 
+  it("records a person as the source of an uploaded game's time and rink", async () => {
+    await upload(
+      "schedule",
+      `${SCHEDULE}2030-01-09,7:00 PM,North Rink,Wolves,yes\n`,
+    );
+    expect(await rows("SELECT time_by, rink_by FROM games")).toEqual([
+      { time_by: "person", rink_by: "person" },
+    ]);
+  });
+
   it("adds nothing the second time, and nothing for a repeated request", async () => {
     const text = `${SCHEDULE}2030-01-09,7:00 PM,North Rink,Wolves,yes\n`;
     const requestId = crypto.randomUUID();

@@ -351,6 +351,59 @@ export const PLAYER_KIND_LABEL = "Position";
 export const ADD_ANYWAY = "Add anyway";
 export const PLAYER_REMOVE = "Remove from team";
 export const PLAYER_REMOVED = "Player removed";
+export const JOIN_RECORDS = "Join with another record";
+export const JOIN_CHOOSE = "Choose two different players.";
+export const JOIN_GONE =
+  "One of these records was already joined into another.";
+export const JOIN_TWO_ACCOUNTS =
+  "Both players have a Discord account. Only one of them can stay linked.";
+export const JOIN_KEEP_ACCOUNT =
+  "Keep the record with the Discord account and join the other into it.";
+export const JOIN_CHOOSE_PLAYER = "Choose a player";
+export const JOIN_KEEP = "Keep";
+export const JOIN_ACTION = "Join";
+export const JOINED = "Records joined.";
+export const joinSame = (name: string) => `Same person as ${name}`;
+export const joinTitle = (keep: string, drop: string) =>
+  `Join ${drop} into ${keep}?`;
+/** One option of the picker: enough to tell two records apart. */
+export const joinOption = (name: string, account: boolean, games: number) =>
+  [name, account && "Discord account", games > 0 && counted(games, "game")]
+    .filter(Boolean)
+    .join(" · ");
+const andList = (parts: string[]) =>
+  parts.length > 1
+    ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
+    : (parts[0] ?? "");
+/** What a join moves, in one line, ending with the fact that it cannot be undone. */
+export const joinBody = (
+  keep: string,
+  moved: {
+    teams: number;
+    answers: number;
+    stats: number;
+    penalties: number;
+    suspensions: number;
+    phone: boolean;
+    leagueLink: boolean;
+    lineupSpots: number;
+  },
+) => {
+  const parts = [
+    moved.teams && counted(moved.teams, "team"),
+    moved.answers && counted(moved.answers, "answer"),
+    moved.stats && counted(moved.stats, "game record"),
+    moved.penalties && counted(moved.penalties, "penalty", "penalties"),
+    moved.suspensions && counted(moved.suspensions, "suspension"),
+    moved.lineupSpots && counted(moved.lineupSpots, "lineup spot"),
+    moved.leagueLink && "the league link",
+    moved.phone && "the phone number",
+  ].filter(Boolean) as string[];
+  if (!parts.length) return "Nothing else to move. This cannot be undone.";
+  return `Moves ${andList(parts)} to ${keep}. This cannot be undone.`;
+};
+export const joinReplaced = (keep: string, replaced: number) =>
+  `${counted(replaced, "record")} for a game both have: ${keep}'s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
@@ -631,6 +684,9 @@ export const PENALTY_CLASS_NAMES = {
   unknown: "Class unknown",
 } as const;
 /** The two answers to a difference between the league's penalties and a person's. */
+/** The rink schedule's side of a difference with what a person typed. */
+export const RINK_SCHEDULE = "Rink schedule";
+export const USE_RINK_SCHEDULE = "Use rink schedule";
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
 /** What a league change is about, by its kind (a Captain or Alternate decides these two). */
@@ -878,6 +934,40 @@ export function issueWords(
     return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
   return null;
 }
+/** The tag a lineup row carries for an issue (Game Day); issues that only inform carry none. */
+export function issueTag(issue: {
+  kind: string;
+  game?: number;
+  of?: number | null;
+}): { text: string; tone: "warning" | "neutral" } | null {
+  switch (issue.kind) {
+    case "suspended":
+      return {
+        text:
+          issue.of == null
+            ? "Suspended"
+            : `Suspended · ${issue.game ?? 1} of ${issue.of}`,
+        tone: "warning",
+      };
+    case "suspended-elsewhere":
+      return { text: "Suspended elsewhere", tone: "warning" };
+    case "likely":
+      return { text: "Likely suspension", tone: "warning" };
+    case "not-on-roster":
+      return { text: "Not on roster", tone: "warning" };
+    case "approved":
+      return { text: "Approved", tone: "neutral" };
+    default:
+      return null;
+  }
+}
+export const ISSUES_LABEL = "Issues";
+/** Roll call: marking a suspended player here, and the start count. */
+export const rollSuspendedTitle = (names: string[]) =>
+  `${names.join(", ")} ${names.length === 1 ? "is" : "are"} suspended`;
+export const MARK_HERE_ANYWAY = "Mark here";
+export const startShort = (short: number) => `need ${short} more`;
+export const SUSPENSIONS_TITLE = "Suspensions";
 export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */

@@ -65,7 +65,7 @@ type AppealOp = {
   expectedVersion: number;
 };
 
-const keyOf = (guild: string, team: string) => [
+export const keyOf = (guild: string, team: string) => [
   ...todayKey(guild),
   "discipline",
   team,

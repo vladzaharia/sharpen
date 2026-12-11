@@ -3,6 +3,8 @@ import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FIND_SUB,
+  ISSUES_LABEL,
+  issueTag,
   LINEUP_METHOD_HELD_CLOSED,
   LINEUP_METHOD_HELD_SAVING,
   noteWords,
@@ -44,7 +46,7 @@ import { FindPlayer, samePosition } from "./roll-call";
 import { FindSubPanel } from "./views/find-sub";
 import { useWaitlist, WaitlistPanel, waitingCount } from "./waitlist";
 
-type Chip = "in" | "short" | "none" | "out" | "waitlist";
+type Chip = "in" | "short" | "none" | "out" | "waitlist" | "issues";
 const answerChip = (status: string | undefined): Chip | null =>
   status === "in"
     ? "in"
@@ -53,6 +55,12 @@ const answerChip = (status: string | undefined): Chip | null =>
       : status
         ? null
         : "none";
+/** The tags a person carries for this game: exceptions only, an eligible player has none. */
+const tagsOf = (person: Person | undefined) =>
+  (person?.issues ?? []).flatMap((issue) => {
+    const tag = issueTag(issue);
+    return tag ? [{ ...tag, kind: issue.kind }] : [];
+  });
 const ORDINAL = ["", "1st", "2nd", "3rd"];
 const choice = (rank: number | null | undefined) =>
   rank && rank > 1 ? `${ORDINAL[rank] ?? `${rank}th`} choice` : null;
@@ -136,20 +144,27 @@ export function Lineup(props: ScreenProps) {
   const open = lineup.groups.flatMap((group) =>
     group.rows.filter((row) => !row.personId && OPEN_KINDS.test(row.slot)),
   );
+  const flagged = game.people.filter((person) =>
+    tagsOf(person).some((tag) => tag.tone === "warning"),
+  );
+  const issueCount = flagged.length;
   const count = (value: Chip) =>
-    value === "short"
-      ? open.length
-      : value === "waitlist"
-        ? waiting
-        : game.people.filter(
-            (person) => answerChip(answers.get(person.id)?.status) === value,
-          ).length;
+    value === "issues"
+      ? flagged.length
+      : value === "short"
+        ? open.length
+        : value === "waitlist"
+          ? waiting
+          : game.people.filter(
+              (person) => answerChip(answers.get(person.id)?.status) === value,
+            ).length;
   const CHIPS: [Chip, string][] = [
     ["in", "In"],
     ["short", "Short"],
     ["none", "No reply"],
     ["out", "Out"],
     ["waitlist", "Waitlist"],
+    ["issues", ISSUES_LABEL],
   ];
 
   const answer = (person: Person, status: AnswerStatus) => {
@@ -275,6 +290,11 @@ export function Lineup(props: ScreenProps) {
             {note && <small>{note}</small>}
           </span>
           {exception && <Badge tone={exception[1]}>{exception[0]}</Badge>}
+          {tagsOf(person).map((tag) => (
+            <Badge key={tag.kind} tone={tag.tone}>
+              {tag.text}
+            </Badge>
+          ))}
         </button>
       </li>
     );
@@ -282,11 +302,13 @@ export function Lineup(props: ScreenProps) {
 
   const unplaced = game.people.filter((person) => !placed.has(person.id));
   const listed =
-    chip && chip !== "short" && chip !== "waitlist"
-      ? game.people.filter(
-          (person) => answerChip(answers.get(person.id)?.status) === chip,
-        )
-      : [];
+    chip === "issues"
+      ? flagged
+      : chip && chip !== "short" && chip !== "waitlist"
+        ? game.people.filter(
+            (person) => answerChip(answers.get(person.id)?.status) === chip,
+          )
+        : [];
 
   const status: DockLine = receipt
     ? {
@@ -310,7 +332,7 @@ export function Lineup(props: ScreenProps) {
           ? `In ${count("in")}`
           : isPublished
             ? `Published ${clock(roster.published?.at ?? game.startsAt, game.timeZone)}${staged ? ` · ${staged} ${staged === 1 ? "change" : "changes"}` : ""}`
-            : `In ${count("in")} · Draft`,
+            : `In ${count("in")} · Draft${issueCount ? ` · ${issueCount} ${issueCount === 1 ? "issue" : "issues"}` : ""}`,
       };
 
   const disabled = !online || frozen || busy || lineupHeld;
@@ -479,6 +501,7 @@ export function Lineup(props: ScreenProps) {
                 value === "short" && open.length ? "is-warning" : undefined
               }
               aria-pressed={chip === value}
+              disabled={value === "issues" && !flagged.length}
               onClick={() => setChip(chip === value ? null : value)}
             >
               {label} <b>{count(value) ?? "\u00a0"}</b>
@@ -526,6 +549,11 @@ export function Lineup(props: ScreenProps) {
                         return line && <small>{line}</small>;
                       })()}
                     </span>
+                    {tagsOf(person).map((tag) => (
+                      <Badge key={tag.kind} tone={tag.tone}>
+                        {tag.text}
+                      </Badge>
+                    ))}
                   </button>
                 </li>
               ))}
