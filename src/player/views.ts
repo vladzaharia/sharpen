@@ -452,6 +452,8 @@ export type PlayerMe = GameDayFlag & {
   /** False until I have registered (the one-time form, in Discord or here). */
   registered: boolean;
   registration: PlayerRegistration;
+  /** My own hollow labels while Sharpening is enabled. */
+  skates?: { preferred: string | null; current: string | null };
   personId: string | null;
   name: string;
   numeral: string;

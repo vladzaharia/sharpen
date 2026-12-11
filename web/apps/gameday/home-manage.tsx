@@ -20,7 +20,6 @@ import { Hero } from "./hero";
 import { Jersey } from "./parts";
 import { SyncNowItem, useSyncNow } from "./team-ops";
 
-const CHIRP = "Stickhandle in the kitchen.";
 const SHOWN_NUDGED = 2;
 
 type Upcoming = Home["upcoming"][number];
@@ -392,12 +391,13 @@ export function HomeManage({
         </div>
       ) : (
         <header className="gd-quiet">
-          <h2>No game today</h2>
-          {days !== null && days > 1 && (
-            <p>
-              <strong>Next puck drop in {plural(days, "day")}.</strong> {CHIRP}
-            </p>
-          )}
+          <h2>
+            {days === null
+              ? "No upcoming games"
+              : days > 1
+                ? `Next game in ${plural(days, "day")}`
+                : "No game today"}
+          </h2>
         </header>
       )}
       <GamesSection home={home} guild={guild} online={online} players />

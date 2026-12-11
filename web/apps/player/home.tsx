@@ -15,7 +15,7 @@ import {
   SegmentTime,
 } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Badge, Failure, Panel } from "../../ui";
+import { Badge, Empty, Failure, Panel } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   type AnswerStatus,
@@ -39,7 +39,6 @@ import {
   OfferRows,
   opponentTeam,
   ownTeam,
-  PlayerEmpty,
   PlayerLoading,
   PuckDrop,
   plural,
@@ -402,22 +401,32 @@ function HomeBody({ data }: { data: PlayerHome }) {
   const offers = data.sharpening;
   const last = hero?.stage === "final" ? null : data.lastGame;
   const empty = !hero && !acts.length && !offers.length && !last;
-  if (empty)
+  if (empty) {
+    const rostered = data.teams.length > 0;
     return (
-      <PlayerEmpty
-        action={
-          <Link
-            className="button button--primary"
-            to={playerPaths.schedule}
-            search={scopedSearch({}, guild)}
-          >
-            View schedule
-          </Link>
-        }
-      >
-        Nothing coming up.
-      </PlayerEmpty>
+      <section className="player-home__empty">
+        <Empty
+          heading={
+            rostered ? "No upcoming activity" : "You’re not on a team here"
+          }
+          action={
+            <Link
+              className="button button--primary"
+              to={rostered ? playerPaths.schedule : playerPaths.profile}
+              search={scopedSearch({}, guild)}
+            >
+              {rostered ? "View schedule" : "Open my profile"}
+            </Link>
+          }
+        >
+          {rostered &&
+            new Intl.ListFormat("en").format(
+              data.teams.map((team) => team.name),
+            )}
+        </Empty>
+      </section>
     );
+  }
   const quiet = !hero || hero.stage === "far";
   const iceOnly =
     quiet &&

@@ -100,13 +100,15 @@ describe("the Overview for a manager", () => {
     team.data = undefined;
     team.error = new ApiError("Teams are off.", 400);
     const html = renderToStaticMarkup(<Overview />);
-    expect(html).toContain("No games to show.");
+    expect(html).toContain("Teams are off.");
     expect(urls).toEqual([]);
   });
 
   it("says there are no games when the person has no game list", () => {
     team.data = { manager: false, games: false };
-    expect(renderToStaticMarkup(<Overview />)).toContain("No games to show.");
+    expect(renderToStaticMarkup(<Overview />)).toContain(
+      "No team schedule available.",
+    );
   });
 
   it("is the dashboard read for a Sharpener or administrator", () => {

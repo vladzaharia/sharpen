@@ -190,13 +190,6 @@
     margin: 0;
     font-size: var(--text-lg, 1.25rem);
   }
-  .gd-quiet p {
-    margin: 0.25rem 0 0;
-    color: var(--muted);
-  }
-  .gd-quiet p strong {
-    color: var(--text);
-  }
 
   /* Games: date, game, then the row's own actions. */
   .gd-game {

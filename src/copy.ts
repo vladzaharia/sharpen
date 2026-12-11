@@ -862,7 +862,6 @@ export const APPEAL_RECORD_CONFIRM = "Record";
 /** A team's suspensions in Game Day. */
 export const SUSPENSIONS = "Suspensions";
 export const NO_SUSPENSIONS = "No open suspensions.";
-export const NO_SUSPENSIONS_CHIRP = "Nobody sitting out.";
 export const SUSPENDED = "Suspended";
 export const MARK_GAMES = "Mark games";
 export const GAME_SERVED = "Served";

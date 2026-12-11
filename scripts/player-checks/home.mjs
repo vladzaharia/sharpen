@@ -8,6 +8,7 @@ import {
   playerUrl,
   settle,
   sharpeningPayload,
+  teams,
 } from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
@@ -94,6 +95,7 @@ export default async function ({ browser, origin, output }) {
     ["final", {}],
     ["quiet", {}],
     ["empty", { empty: true }],
+    ["no-team", { empty: true, homeTeams: [] }],
     ["loading", { slow: 4000 }],
     ["failure", { homeFail: true }],
   ];
@@ -107,9 +109,22 @@ export default async function ({ browser, origin, output }) {
       if (name === "loading") await page.locator(".player-loading").waitFor();
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
-      else if (name === "empty")
-        await page.getByText("Nothing coming up.").waitFor();
-      else if (name === "late")
+      else if (name === "empty" || name === "no-team") {
+        await page
+          .getByRole("heading", {
+            name:
+              name === "empty"
+                ? "No upcoming activity"
+                : "You’re not on a team here",
+          })
+          .waitFor();
+        if (name === "empty") {
+          const details = await page
+            .locator(".player-home__empty")
+            .textContent();
+          for (const team of teams) assert.ok(details.includes(team.name));
+        }
+      } else if (name === "late")
         await page.getByRole("button", { name: "30+ minutes late" }).waitFor();
       else
         await page
@@ -138,10 +153,22 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/home-${name}-${width}.png`,
         fullPage: true,
       });
-      if (name === "empty") {
-        await page.getByRole("link", { name: "View schedule" }).click();
-        await page.waitForURL(playerUrl(origin, "/schedule"));
-        await page.getByRole("heading", { name: "Schedule" }).waitFor();
+      if (name === "empty" || name === "no-team") {
+        const rostered = name === "empty";
+        await page
+          .getByRole("link", {
+            name: rostered ? "View schedule" : "Open my profile",
+          })
+          .click();
+        await page.waitForURL(
+          playerUrl(origin, rostered ? "/schedule" : "/profile"),
+        );
+        await page
+          .getByRole("heading", {
+            level: 1,
+            name: rostered ? "Schedule" : "Profile",
+          })
+          .waitFor();
       }
       if (name === "late") {
         await page.getByRole("button", { name: "30+ minutes late" }).click();

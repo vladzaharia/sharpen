@@ -4454,15 +4454,14 @@ try {
         .catch(() => {
           throw new Error(`${device} ${path} opened ${page.url()}`);
         });
-      await page
-        .getByRole("heading", {
-          name:
-            path === "/games/g-next"
-              ? "Ice Owls vs Fog Hawks"
-              : "No game today",
-          exact: true,
-        })
-        .waitFor();
+      const destination =
+        path === "/games/g-next"
+          ? page.getByRole("heading", {
+              name: "Ice Owls vs Fog Hawks",
+              exact: true,
+            })
+          : page.getByRole("heading", { name: "Games", level: 3, exact: true });
+      await destination.waitFor();
     }
     await screenshot("captain-gameday");
     captainOnly = false;

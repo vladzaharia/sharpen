@@ -20,7 +20,7 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(url());
-    await t.page.getByText("No game today").waitFor();
+    await t.page.getByRole("heading", { name: "No upcoming games" }).waitFor();
     await t.page.getByRole("button", { name: "Add game" }).click();
     const dialog = t.page.getByRole("dialog", { name: "Add game" });
     await dialog.getByLabel("Team name").waitFor();
