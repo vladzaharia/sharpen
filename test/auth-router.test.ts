@@ -1,8 +1,10 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { type AppServer, accountIdentity } from "../src/apps";
 import { signCookie } from "../src/auth";
 import { setModule } from "../src/core/module-registry";
 import { callbackUrl } from "../src/hosts";
+import { Profiles } from "../src/profiles";
 import { avatarUrl } from "../src/protocol";
 import { guildId, sessionCookie, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -184,6 +186,70 @@ describe("the auth page", () => {
     expect(response.headers.get("Content-Security-Policy")).toContain(
       "https://cdn.discordapp.com",
     );
+  });
+
+  it("shows the member's own profile only for a verified server", async () => {
+    const cookie = await login("0");
+    await workshop().bootstrap(guildId);
+    await runInDurableObject(workshop(), (_, state) => {
+      const profiles = new Profiles(state.storage.sql);
+      profiles.ensure({
+        id: userId,
+        name: "Skater",
+        roles: [],
+        permissions: "0",
+      });
+      profiles.register(userId, {
+        name: "Sam & Jo",
+        number: "00",
+        team: "Owls",
+      });
+    });
+    const url = at("auth.sharpen.here", "/");
+    expect(await (await SELF.fetch(url)).text()).not.toContain("Sam &#38; Jo");
+    for (const path of ["", `?guild=${guildId}`]) {
+      const html = await (
+        await SELF.fetch(url + path, { headers: { Cookie: cookie } })
+      ).text();
+      expect(html).toContain("Sam &#38; Jo");
+      expect(html).toContain("#00");
+    }
+    const foreign = await (
+      await SELF.fetch(url + "?guild=100000000000000888", {
+        headers: { Cookie: cookie },
+      })
+    ).text();
+    expect(foreign).toContain("Skater &#60;b&#62;");
+    expect(foreign).not.toContain("Sam &#38; Jo");
+    const list = (await (
+      await SELF.fetch(at("home.sharpen.here", "/api/apps"), {
+        headers: { Cookie: cookie },
+      })
+    ).json()) as { apps: { id: string; servers: AppServer[] }[] };
+    expect(
+      list.apps.find((a) => a.id === "player")?.servers[0]?.identity,
+    ).toEqual({ name: "Sam & Jo", number: "00" });
+  });
+
+  it("shows only unambiguous details across verified servers", () => {
+    const server = (name: string, number: string): AppServer => ({
+      guildId,
+      name: "Harbor",
+      icon: null,
+      context: "",
+      today: false,
+      identity: { name, number },
+    });
+    expect(accountIdentity([server("Sam", "00"), server("Sam", "00")])).toEqual(
+      { name: "Sam", number: "00" },
+    );
+    expect(accountIdentity([server("Sam", "00"), server("Sam", "8")])).toEqual({
+      name: "Sam",
+      number: "",
+    });
+    expect(
+      accountIdentity([server("Sam", "00"), server("Jo", "00")]),
+    ).toBeUndefined();
   });
 
   it("names the requested app on sign-in and returns a signed-in person there", async () => {

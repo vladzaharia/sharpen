@@ -289,7 +289,7 @@ export type RosterRow = {
   league_team: string | null;
 };
 /** The rows on the current league rosters of linked teams; a removal held for review still counts (6.2). */
-export function currentRoster(sql: Sql): RosterRow[] {
+export function currentRoster(sql: Sql, personId?: string): RosterRow[] {
   return sql
     .exec<RosterRow>(
       `SELECT l.team_id, r.provider, r.league_ref, r.season_ref, r.league_team_ref, r.player_ref, r.roster_number,
@@ -297,10 +297,12 @@ export function currentRoster(sql: Sql): RosterRow[] {
        FROM team_league_links l
        JOIN teams t ON t.id = l.team_id AND t.archived_at IS NULL
        JOIN league_roster r ON r.provider = l.provider AND r.league_ref = l.league_ref AND r.season_ref = l.season_ref AND r.league_team_ref = l.league_team_ref AND r.removed_at IS NULL
+       ${personId === undefined ? "" : "JOIN player_league_links pl ON pl.provider = r.provider AND pl.league_ref = r.league_ref AND pl.player_ref = r.player_ref AND pl.conflict IS NULL AND pl.person_id = ?"}
        LEFT JOIN league_players p ON p.provider = r.provider AND p.league_ref = r.league_ref AND p.player_ref = r.player_ref
        LEFT JOIN league_teams lt ON lt.provider = r.provider AND lt.league_ref = r.league_ref AND lt.season_ref = r.season_ref AND lt.league_team_ref = r.league_team_ref
        WHERE l.conflict IS NULL AND l.confirmed_at = (SELECT MAX(m.confirmed_at) FROM team_league_links m WHERE m.team_id = l.team_id AND m.conflict IS NULL)
        ORDER BY t.name, r.roster_number, r.player_ref`,
+      ...(personId === undefined ? [] : [personId]),
     )
     .toArray();
 }

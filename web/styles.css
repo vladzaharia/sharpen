@@ -4101,6 +4101,10 @@
     block-size: var(--control-height);
     border-radius: 50%;
   }
+  .entry-number {
+    color: var(--accent);
+    white-space: nowrap;
+  }
   .entry-lead {
     color: var(--muted);
     font-size: var(--text-sm);

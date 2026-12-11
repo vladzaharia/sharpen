@@ -16,7 +16,7 @@ import privacy from "../web/privacy.html?raw";
 import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
-import { landing, listApps } from "./apps";
+import { landing, listApps, signedInIdentity } from "./apps";
 import {
   accessPage,
   activityLogin,
@@ -461,7 +461,12 @@ async function route(
           .href,
         302,
       );
-    if (session) return signedInPage(session, url.origin);
+    if (session)
+      return signedInPage(
+        session,
+        url.origin,
+        await signedInIdentity(request, session, env),
+      );
     const next = signInDestination(url.searchParams);
     return signInPage(next, await signedServer(env, next), url.origin);
   }
