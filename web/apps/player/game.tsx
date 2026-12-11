@@ -9,8 +9,12 @@ import {
 } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import {
+  assistsOf,
+  counted,
   DUTY_NAMES,
+  goalsOf,
   NO_GOALIE,
+  pointsOf,
   TIMING_CHOICES,
   WAITLIST,
 } from "../../../src/copy";
@@ -962,11 +966,7 @@ function Final({ data, meId }: { data: PlayerGame; meId: string | undefined }) {
                     position={skater.position}
                     me={skater.personId === meId}
                   />
-                  <span className="pgame-gap3">
-                    <span>{skater.g}</span>
-                    <span>{skater.a}</span>
-                    <b>{skater.p}</b>
-                  </span>
+                  <StatFigures g={skater.g} a={skater.a} p={skater.p} />
                 </li>
               );
             })}
@@ -1078,6 +1078,72 @@ function PlayedWho({
 
 /* The page */
 
+/** A skater's figures: the columns stay as drawn, each figure is announced with its meaning. */
+function StatFigures({
+  g,
+  a,
+  p,
+  games,
+}: {
+  g: number;
+  a: number;
+  p: number;
+  games?: number;
+}) {
+  return (
+    <span className={`pgame-gap3${games === undefined ? "" : " pgame-gap4"}`}>
+      <span role="img" aria-label={goalsOf(g)}>
+        {g}
+      </span>
+      <span role="img" aria-label={assistsOf(a)}>
+        {a}
+      </span>
+      <b role="img" aria-label={pointsOf(p)}>
+        {p}
+      </b>
+      {games === undefined ? null : (
+        <span role="img" aria-label={counted(games, "game")}>
+          {games}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The opponent's published league lines; nothing at all when there are none. */
+function OpponentLines({ opponent }: { opponent: PlayerGame["opponent"] }) {
+  if (!opponent?.skaters.length) return null;
+  const keys = uniqueKeys(opponent.skaters, (s) => `o-${s.name}`);
+  return (
+    <IceSheet className="pgame-sheet pgame-played pgame-opponent">
+      <div className="pgame-played__head">
+        <h2>{opponent.name}</h2>
+        <span className="pgame-gap3 pgame-gap4" aria-hidden="true">
+          <span>G</span>
+          <span>A</span>
+          <span>P</span>
+          <span>GP</span>
+        </span>
+      </div>
+      <ul className="pgame-played__rows">
+        {opponent.skaters.map((skater) => (
+          <li className="pgame-played__row" key={keys.get(skater)}>
+            <span className="pgame-person__who pgame-opponent__name">
+              {skater.name}
+            </span>
+            <StatFigures
+              g={skater.goals}
+              a={skater.assists}
+              p={skater.points}
+              games={skater.games}
+            />
+          </li>
+        ))}
+      </ul>
+    </IceSheet>
+  );
+}
+
 function Offer({ data, now }: { data: PlayerGame; now: number }) {
   const offer = data.sharpening;
   if (!offer) return null;
@@ -1161,6 +1227,7 @@ function GameBody({ data }: { data: PlayerGame }) {
           {who.viewerIsSub ? null : (
             <div className="pgame__bench">
               <Bench who={who} meId={meId} />
+              <OpponentLines opponent={data.opponent} />
             </div>
           )}
         </>
