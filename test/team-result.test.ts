@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { jerseyEmoji, scoreEmoji } from "../src/emojis";
+import { Profiles } from "../src/profiles";
 import { cardMessage } from "../src/team/card";
 import type { GamedayCaller } from "../src/team/gameday";
 import { applyGamedayOp } from "../src/team/gameday";
@@ -18,6 +19,7 @@ import {
   finalCard,
   finishedRow,
   gameResult,
+  mayEnterResult,
   planResultPosts,
   RESULT_WAIT,
   resultMessage,
@@ -194,6 +196,54 @@ describe("result post", () => {
     expect(mentions).toEqual({ parse: [], users: ["100000000000000001"] });
   });
 
+  it("a linked player who left the server is named, not mentioned", async () => {
+    const built = await inServer((core, sql) => {
+      sql.exec(
+        "INSERT OR REPLACE INTO members (id, name, left_at) VALUES ('100000000000000001', 'Ann', 5)",
+      );
+      return resultMessage(core, "g1");
+    });
+    expect(built?.users).toEqual([]);
+    expect(text(built?.message)).not.toContain("<@100000000000000001>");
+    expect(text(built?.message)).toContain("Ann");
+  });
+
+  it("a member pass marks who it did not list as left, and a returning member is mentioned again", async () => {
+    const mentioned = () =>
+      inServer((core) => resultMessage(core, "g1")?.users ?? []);
+    await inServer((_, sql) => {
+      for (const id of ["100000000000000001", "100000000000000007"])
+        sql.exec(
+          "INSERT OR IGNORE INTO members (id, name) VALUES (?, ?)",
+          id,
+          id,
+        );
+      const profiles = new Profiles(sql);
+      profiles.beginMemberPass();
+      sql.exec(
+        "INSERT INTO member_sync_seen (discord_id) VALUES ('100000000000000007')",
+      );
+      profiles.finishMemberPass(true);
+    });
+    expect(await mentioned()).toEqual([]);
+    // A dashboard action from an old web session does not bring them back.
+    await inServer((_, sql) => {
+      new Profiles(sql).ensure({
+        id: "100000000000000001",
+        name: "Ann",
+        roles: [],
+        permissions: "0",
+      });
+    });
+    expect(await mentioned()).toEqual([]);
+    await inServer((_, sql) => {
+      new Profiles(sql).importMembers([
+        { user: { id: "100000000000000001", username: "Ann" }, roles: [] },
+      ]);
+    });
+    expect(await mentioned()).toEqual(["100000000000000001"]);
+  });
+
   it("a player, team or opponent name that looks like a mention or @everyone pings nobody", async () => {
     await inServer((_, sql) => {
       sql.exec(
@@ -357,6 +407,63 @@ describe("result post through the alarm", () => {
     expect(edits.map((call) => call.method)).toEqual(["PATCH"]);
     for (const call of edits)
       expect(call.body.allowed_mentions).toEqual({ parse: [] });
+  });
+
+  it("a planned post a league correction retired comes back when the game is final again, once, through duplicate alarms and a restart", async () => {
+    const at = await inServer(() => Math.floor(Date.now() / 1000));
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ?, final_at = ? WHERE id = 'g1'",
+        at - 5 * HOUR,
+        at - 3 * HOUR,
+        at,
+      );
+      sql.exec(
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES ('game-sheet:g1:h3:summary', 'game-sheet', 0, 'done', 0)",
+      );
+    });
+    discord();
+    await alarm();
+    const state = () =>
+      inServer((_, sql) =>
+        sql
+          .exec<{ active: number; message_id: string | null }>(
+            "SELECT active, message_id FROM posts WHERE id = 'game:g1:result'",
+          )
+          .one(),
+      );
+    expect(await state()).toMatchObject({ active: 1, message_id: null });
+    // A correction takes the result back: the post renders nothing and is retired.
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET status = 'scheduled', goals_for = NULL, goals_against = NULL, decided_in = NULL, result = NULL, result_source = NULL WHERE id = 'g1'",
+      );
+      sql.exec(
+        "UPDATE posts SET publish_at = 0, revision = revision + 1 WHERE id = 'game:g1:result'",
+      );
+    });
+    await alarm();
+    // An earlier failed attempt leaves the retired post revivable too.
+    await inServer((_, sql) =>
+      sql.exec("UPDATE posts SET attempts = 2 WHERE id = 'game:g1:result'"),
+    );
+    expect(await state()).toMatchObject({ active: 0, message_id: null });
+    expect(resultCalls()).toEqual([]);
+    // The league makes it final again.
+    await inServer((core, sql) => {
+      sql.exec(
+        "UPDATE games SET status = 'final', goals_for = 3, goals_against = 2, decided_in = 'OT', result = 'W', result_source = 'league' WHERE id = 'g1'",
+      );
+      planResultPosts(core, at);
+      planResultPosts(core, at);
+    });
+    expect(await state()).toMatchObject({ active: 1, message_id: null });
+    await alarm();
+    await alarm();
+    await evictDurableObject(workshop());
+    await alarm();
+    expect(resultCalls().map((call) => call.method)).toEqual(["POST"]);
+    expect(await state()).toMatchObject({ active: 1 });
   });
 
   it("posts nothing and pings no one for a game that turned final ten days ago (a deploy, a late channel)", async () => {
@@ -595,6 +702,72 @@ describe("Enter Result and MVP", () => {
       expect(() => enterResult(sql, captain, NOW, input)).toThrow("league");
       expect(() => setMvp(sql, manager, NOW, "g1", "ann", null)).toThrow();
     });
+  });
+
+  it("a manager acting for the team may enter a result; the dashboard offers it", async () => {
+    await unplayed();
+    await inServer((_, sql) => {
+      const acting: GamedayCaller = { ...manager, manager: true };
+      const input = { gameId: "g1", goalsFor: "2", goalsAgainst: "1" };
+      expect(mayEnterResult(sql, acting, NOW, "g1")).toBe(true);
+      expect(mayEnterResult(sql, manager, NOW, "g1")).toBe(false);
+      expect(() => enterResult(sql, manager, NOW, input)).toThrow();
+      expect(enterResult(sql, acting, NOW, input)).toEqual({ changed: true });
+      expect(
+        sql
+          .exec("SELECT result_source, result_by FROM games WHERE id = 'g1'")
+          .one(),
+      ).toEqual({ result_source: "ca", result_by: manager.discordId });
+    });
+  });
+
+  it("a held league result compares with the score entered last, through a repeat and a restart", async () => {
+    await unplayed();
+    const league = { for: 4, against: 1, decidedIn: "REG", result: "W" };
+    await inServer((_, sql) => {
+      enterResult(sql, captain, NOW, {
+        gameId: "g1",
+        goalsFor: "1",
+        goalsAgainst: "0",
+      });
+      sql.exec(
+        "INSERT INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES ('r1', 'g1', 't1', 'result', 'game:g1', '', ?, 0, 0)",
+        JSON.stringify({
+          league,
+          yours: { for: 1, against: 0, decidedIn: "REG", result: "W" },
+        }),
+      );
+    });
+    const yours = () =>
+      inServer((_, sql) => {
+        const row = sql
+          .exec<{ detail: string }>(
+            "SELECT detail FROM league_review WHERE id = 'r1'",
+          )
+          .one();
+        return JSON.parse(row.detail) as { league: unknown; yours: unknown };
+      });
+    const entered = { gameId: "g1", goalsFor: "2", goalsAgainst: "3" };
+    await inServer((_, sql) => {
+      expect(enterResult(sql, captain, NOW, entered)).toEqual({
+        changed: true,
+      });
+    });
+    const after = await yours();
+    expect(after.league).toEqual(league);
+    expect(after.yours).toEqual({
+      for: 2,
+      against: 3,
+      decidedIn: "REG",
+      result: "L",
+    });
+    await evictDurableObject(workshop());
+    await inServer((_, sql) => {
+      expect(enterResult(sql, captain, NOW, entered)).toEqual({
+        changed: false,
+      });
+    });
+    expect(await yours()).toEqual(after);
   });
 
   it("rejects scores that are not whole numbers from 0 to 99", async () => {

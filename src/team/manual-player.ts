@@ -154,6 +154,12 @@ export function removeManualPlayer(
     now,
   );
   sql.exec(
+    "DELETE FROM event_answers WHERE person_id = ? AND event_id IN (SELECT id FROM team_events WHERE team_id = ? AND starts_at > ?)",
+    personId,
+    teamId,
+    now,
+  );
+  sql.exec(
     `UPDATE rosters SET revision = revision + 1, updated_by = ?, updated_at = ?
      WHERE game_id IN (SELECT game_id FROM roster_slots WHERE person_id = ? AND game_id IN (${upcoming}))`,
     who.actorId,
