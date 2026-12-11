@@ -696,6 +696,27 @@ export const runningLateWords = (minutes: number | null | undefined) =>
     : minutes >= 30
       ? "30+ minutes late"
       : lateMinutesWords(minutes);
+export const LEAVES_EARLY = "Leaves early";
+/**
+ * How a player said they arrive and leave, in words, for a Captain's answers list; "On time" and no timing say
+ * nothing. Running late says how late when it was said.
+ */
+export const timingWords = (
+  timing: string | null | undefined,
+  minutes?: number | null,
+) =>
+  timing === "late"
+    ? lateMinutesOrLate(minutes)
+    : timing === "early"
+      ? LEAVES_EARLY
+      : timing === "late_early"
+        ? `${lateMinutesOrLate(minutes)}, ${LEAVES_EARLY.toLowerCase()}`
+        : null;
+const lateMinutesOrLate = (minutes: number | null | undefined) =>
+  minutes ? lateMinutesWords(minutes) : RUNNING_LATE;
+/** A player's own note beside their answer, as Discord's game card words it. */
+export const noteWords = (note: string | null | undefined) =>
+  note ? `Note: ${note}` : null;
 /** The waitlist moves a Captain or Alternate makes, as the buttons say them. */
 export const WAITLIST_MOVE_IN = "Move in";
 export const WAITLIST_MOVE_IN_ANYWAY = "Move in anyway";

@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LINEUP_METHOD_HELD_CLOSED,
   LINEUP_METHOD_HELD_SAVING,
+  noteWords,
+  timingWords,
 } from "../../../src/copy";
 import { clock } from "../../team/format";
 import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
@@ -99,6 +101,14 @@ export function Lineup(props: ScreenProps) {
   const method = useMemo(() => effectiveMethod(game, ops), [game, ops]);
   const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
   const waiting = waitingCount(useWaitlist(game, online).data);
+  /** What a player said with their answer: how they arrive or leave, and their note. Nothing for on time. */
+  const said = (personId: string | null | undefined) => {
+    const saved = game.answers.find((item) => item.personId === personId);
+    return [
+      timingWords(saved?.timing, saved?.runningLateMinutes),
+      noteWords(saved?.note),
+    ].filter(Boolean) as string[];
+  };
   const placed = new Map<string, LineupRow>();
   for (const group of lineup.groups)
     for (const row of group.rows)
@@ -227,6 +237,7 @@ export function Lineup(props: ScreenProps) {
       same ? null : row.position,
       choice(ranks.get(row.slot)),
       person && !person.discordId ? "(no Discord)" : null,
+      ...said(row.personId),
       isPublished && row.personId && before !== row.slot
         ? "Not published"
         : null,
@@ -482,11 +493,16 @@ export function Lineup(props: ScreenProps) {
                     <Jersey number={person.number} />
                     <span className="player-name">
                       <strong>{person.name}</strong>
-                      {placed.get(person.id) && (
-                        <small>
-                          {slotTitle(placed.get(person.id)?.slot as string)}
-                        </small>
-                      )}
+                      {(() => {
+                        const spot = placed.get(person.id);
+                        const line = [
+                          spot ? slotTitle(spot.slot) : null,
+                          ...said(person.id),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+                        return line && <small>{line}</small>;
+                      })()}
                     </span>
                   </button>
                 </li>
@@ -546,7 +562,15 @@ export function Lineup(props: ScreenProps) {
                           <Jersey number={person.number} />
                           <span className="player-name">
                             <strong>{person.name}</strong>
-                            {!person.discordId && <small>(no Discord)</small>}
+                            {(() => {
+                              const line = [
+                                !person.discordId ? "(no Discord)" : null,
+                                ...said(person.id),
+                              ]
+                                .filter(Boolean)
+                                .join(" · ");
+                              return line && <small>{line}</small>;
+                            })()}
                           </span>
                         </button>
                       </li>
