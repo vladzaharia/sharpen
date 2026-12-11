@@ -577,6 +577,7 @@ describe("a paused server", () => {
     gamedayGame: "read",
     gamedayHome: "read",
     gamedayPlayers: "read",
+    gamedayRules: "read",
     gamedayDiscipline: "read",
     player: "read",
     gamedayDuties: "read",
