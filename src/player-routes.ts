@@ -1,7 +1,6 @@
-import { forgetServers, guildActor, loginSession } from "./auth";
+import { authenticate } from "./auth";
 import type { Env } from "./env";
 import type { PlayerView } from "./player/views";
-import { isSnowflake } from "./protocol";
 
 const jsonError = (error: string, status = 400) =>
   Response.json({ error }, { status });
@@ -34,24 +33,9 @@ export async function playerRoute(
   const read = readOf(url.pathname);
   if (!read) return null;
   if (request.method !== "GET") return jsonError("Method not allowed.", 405);
-  const guildId =
-    url.searchParams.get("guild") || request.headers.get("X-Sharpen-Guild");
-  if (!isSnowflake(guildId)) return jsonError("Choose a Discord server.");
-  let actor: NonNullable<Awaited<ReturnType<typeof guildActor>>>;
-  let csrf: string;
-  try {
-    const session = await loginSession(request, env);
-    if (!session) return jsonError("Sign in with Discord.", 401);
-    const found = await guildActor(session, guildId, env);
-    if (!found) {
-      await forgetServers(session, env);
-      return jsonError("Discord server access required.", 403);
-    }
-    actor = found;
-    csrf = session.csrf;
-  } catch {
-    return jsonError("Unable to verify Discord membership.", 503);
-  }
+  const auth = await authenticate(request, env, url);
+  if (auth instanceof Response) return auth;
+  const { actor, csrf, guildId } = auth;
   const workshop = env.WORKSHOPS.getByName(guildId);
   await workshop.bootstrap(guildId);
   const params: Record<string, string> = {};

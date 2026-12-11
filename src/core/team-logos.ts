@@ -337,14 +337,27 @@ function leagueDataUrl(stored: { bytes: ArrayBuffer; mime: string }) {
   return dataUrl(stored.bytes, stored.mime);
 }
 
-/** Reclaims an emoji a team just left, unless another team holds it. */
+/** A team can display a picked emoji. Only Discord's own record can establish
+ * that this application emoji belongs to this server and may be deleted. */
 async function reclaim(
   env: Env,
+  guildId: string,
   ports: LogoPorts,
   oldId: string | null,
   newId: string | null,
 ) {
   if (!oldId || oldId === newId) return;
+  const prefix = await teamLogoPrefix(guildId);
+  const actual = await discordRequest<Emoji>(
+    "GET",
+    `/applications/${env.DISCORD_APPLICATION_ID}/emojis/${oldId}`,
+    undefined,
+    env.DISCORD_BOT_TOKEN,
+  ).catch((error: unknown) => {
+    if (error instanceof DiscordError && error.status === 404) return null;
+    throw error;
+  });
+  if (actual?.id !== oldId || !actual.name.startsWith(prefix)) return;
   if ((await ports.used()).includes(oldId)) return;
   await remove(env, oldId);
 }
@@ -419,7 +432,7 @@ export async function uploadTeamLogo(
       upload: hash,
       emoji,
     });
-    await reclaim(env, ports, state.emojiId, emoji.id);
+    await reclaim(env, guildId, ports, state.emojiId, emoji.id);
   }
   return { emoji, hash };
 }
@@ -466,7 +479,7 @@ export async function selectTeamLogo(
     upload,
     emoji,
   });
-  await reclaim(env, ports, state.emojiId, emoji.id);
+  await reclaim(env, guildId, ports, state.emojiId, emoji.id);
   return ports.state(teamId);
 }
 
@@ -499,7 +512,7 @@ export async function removeUploadedLogo(
       upload: null,
       emoji,
     });
-    await reclaim(env, ports, state.emojiId, emoji?.id ?? null);
+    await reclaim(env, guildId, ports, state.emojiId, emoji?.id ?? null);
   } else {
     await commitLogo(env, ports, teamId, state.emojiId, {
       source: "league",
@@ -548,6 +561,6 @@ export async function refreshLeagueLogo(
   });
   const prefix = await teamLogoPrefix(guildId);
   if (state.emojiName?.startsWith(prefix))
-    await reclaim(env, ports, state.emojiId, emoji.id);
+    await reclaim(env, guildId, ports, state.emojiId, emoji.id);
   return ports.state(teamId);
 }

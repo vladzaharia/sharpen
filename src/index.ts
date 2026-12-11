@@ -27,12 +27,13 @@ import {
   forgetServers,
   loginSession,
   managedServers,
+  membershipUnavailable,
   revokeSession,
   type ServerList,
   safeReturnPath,
   signInDestination,
   tooManyRequests,
-  validCsrf,
+  validJsonWrite,
   validOrigin,
 } from "./auth";
 import {
@@ -90,6 +91,7 @@ import { playerActionRoute } from "./player-action-routes";
 import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { validServerSignature } from "./server-link";
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
@@ -129,21 +131,25 @@ const motionPreviews = new Map([
   ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
 ]);
 
-/** The marketing page. Its inline script and style blocks are admitted by hash, so nothing injected at the edge runs except the Cloudflare Web Analytics beacon; style attributes are allowed because the page's drawings and animations set them. */
+/** The static pages allow their own inline blocks by hash and the Cloudflare Analytics beacon. */
+function hashedPage(html: string, hashes: typeof siteHashes, preview = false) {
+  const page = new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
+      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+    },
+  });
+  ownPolicy.add(page);
+  return page;
+}
+
 function marketingPage(env: Env, edition = currentHomepage, preview = false) {
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
   const html = edition.html.replaceAll("{{install}}", install);
-  const page = new Response(html, {
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
-      "Content-Security-Policy": `default-src 'self'; script-src ${edition.hashes.script} ${beaconScript}; style-src-elem ${edition.hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
-    },
-  });
-  ownPolicy.add(page);
-  return page;
+  return hashedPage(html, edition.hashes, preview);
 }
 
 /** A guide under /docs, with the marketing page's policy: its own one style and one script admitted by hash, and no other guide's, and its sign-in and app links filled for the origin that asked. */
@@ -154,15 +160,7 @@ function docsPage(env: Env, url: URL) {
     installUrl(env.DISCORD_APPLICATION_ID),
   );
   const hashes = docsHashes(url.pathname);
-  if (html === null || hashes === null) return null;
-  const page = new Response(html, {
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
-    },
-  });
-  ownPolicy.add(page);
-  return page;
+  return html === null || hashes === null ? null : hashedPage(html, hashes);
 }
 
 const security = {
@@ -173,30 +171,6 @@ const security = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "Cache-Control": "no-store",
 };
-async function bodyText(request: Request, limit = 65536): Promise<string> {
-  if (Number(request.headers.get("Content-Length")) > limit)
-    throw new InputError("Request too large.");
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder();
-  let total = 0;
-  let result = "";
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > limit) {
-        await reader.cancel();
-        throw new InputError("Request too large.");
-      }
-      result += decoder.decode(value, { stream: true });
-    }
-    return result + decoder.decode();
-  } finally {
-    reader.releaseLock();
-  }
-}
 /** How long the sign-in page waits for a server's name, and how long a name is kept per server. */
 export const BRAND_WAIT_MS = 800;
 export const BRAND_CACHE_SECONDS = 180;
@@ -517,10 +491,7 @@ async function route(
   if (url.pathname === "/auth/activity") {
     if (request.method !== "POST")
       return new Response("Method not allowed", { status: 405 });
-    if (
-      !validOrigin(request, env) ||
-      !request.headers.get("Content-Type")?.startsWith("application/json")
-    )
+    if (!validOrigin(request, env) || !isJsonRequest(request))
       return Response.json(
         { error: "Invalid request origin." },
         { status: 403 },
@@ -673,24 +644,15 @@ async function route(
   if (platform) return platform;
   if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
-    const unavailable = () =>
-      Response.json(
-        { error: "Unable to verify current Discord membership." },
-        { status: 503 },
-      );
     if (url.pathname === "/api/logout" && request.method === "POST") {
       const session = await loginSession(request, env).catch(() => undefined);
-      if (session === undefined) return unavailable();
+      if (session === undefined) return membershipUnavailable();
       if (!session)
         return Response.json(
           { error: "Sign in with Discord." },
           { status: 401 },
         );
-      if (
-        !validOrigin(request, env) ||
-        !(await validCsrf(request, session.csrf)) ||
-        !request.headers.get("Content-Type")?.startsWith("application/json")
-      )
+      if (!(await validJsonWrite(request, env, session.csrf)))
         return Response.json(
           { error: "Invalid request origin or CSRF token." },
           { status: 403 },
@@ -698,7 +660,7 @@ async function route(
       try {
         await revokeSession(session, env);
       } catch {
-        return unavailable();
+        return membershipUnavailable();
       }
       const headers = new Headers();
       endSession(headers, url);
@@ -706,7 +668,7 @@ async function route(
     }
     if (url.pathname === "/api/session" && request.method === "GET") {
       const session = await loginSession(request, env).catch(() => undefined);
-      if (session === undefined) return unavailable();
+      if (session === undefined) return membershipUnavailable();
       if (!session)
         return Response.json(
           { error: "Sign in with Discord." },
@@ -727,7 +689,7 @@ async function route(
           await forgetServers(session, env);
         servers = await managedServers(session, env);
       } catch {
-        return unavailable();
+        return membershipUnavailable();
       }
       if (!servers) return tooManyRequests();
       return Response.json({
@@ -751,23 +713,12 @@ async function route(
           );
         list = await listApps(session, env);
       } catch {
-        return unavailable();
+        return membershipUnavailable();
       }
       return list ? Response.json(list) : tooManyRequests();
     }
-    let auth: Awaited<ReturnType<typeof authenticate>>;
-    try {
-      auth = await authenticate(request, env);
-    } catch {
-      return unavailable();
-    }
-    if (auth === null)
-      return Response.json({ error: "Sign in with Discord." }, { status: 401 });
-    if (!auth)
-      return Response.json(
-        { error: "Discord server access required." },
-        { status: 403 },
-      );
+    const auth = await authenticate(request, env);
+    if (auth instanceof Response) return auth;
     const guildId = auth.guildId;
     const workshop = env.WORKSHOPS.getByName(guildId);
     await workshop.ensureBootstrapped(guildId);
@@ -900,11 +851,7 @@ async function route(
     }
     if (request.method !== "POST")
       return Response.json({ error: "Method not allowed." }, { status: 405 });
-    if (
-      !validOrigin(request, env) ||
-      !(await validCsrf(request, auth.csrf)) ||
-      !request.headers.get("Content-Type")?.startsWith("application/json")
-    )
+    if (!(await validJsonWrite(request, env, auth.csrf)))
       return Response.json(
         { error: "Invalid request origin or CSRF token." },
         { status: 403 },
@@ -913,12 +860,10 @@ async function route(
       return Response.json({ error: "Not found." }, { status: 404 });
     let payload: Record<string, unknown>;
     try {
-      payload = JSON.parse(await bodyText(request));
+      payload = await jsonObject(request, 65536);
     } catch {
       return Response.json({ error: "Invalid request." }, { status: 400 });
     }
-    if (!payload || typeof payload !== "object" || Array.isArray(payload))
-      return Response.json({ error: "Invalid request." }, { status: 400 });
     if (setupRoute) {
       const entry = stepOf(payload.module, payload.step);
       const verified: string[] = [];
