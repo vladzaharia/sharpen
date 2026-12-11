@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Clock } from "lucide-react";
 import { useMemo, useRef } from "react";
-import { SUSPENDED } from "../../../src/copy";
+import { SUBS, SUSPENDED } from "../../../src/copy";
 import { CapacityTicks } from "../../brand";
 import { clock } from "../../team/format";
 import { scopedSearch } from "../../workspace";
@@ -372,6 +372,16 @@ export function HomeGame({
         >
           <strong>Players</strong>
           <span className="gd-count">{home.players}</span>
+          <ChevronRight size={18} aria-hidden />
+        </Link>
+        <Link
+          className="gd-nav-row"
+          to="/apps/gameday/team/$view"
+          params={{ view: "subs" }}
+          search={views}
+        >
+          <strong>{SUBS}</strong>
+          <span className="gd-count">{home.subs}</span>
           <ChevronRight size={18} aria-hidden />
         </Link>
       </nav>

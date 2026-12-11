@@ -203,6 +203,24 @@ try {
       }
       return route.fulfill({ json: { saved: true } });
     });
+    await page.route(`${origin}/api/team/league-source**`, (route) =>
+      route.fulfill({
+        json: {
+          sources: [{ id: "khl", name: "Kraken Hockey League" }],
+          teams: [
+            {
+              id: "t1",
+              name: "Rink Rats",
+              source: "khl",
+              linked: "Rink Rats A",
+            },
+            { id: "t2", name: "Blue Liners", source: "none", linked: null },
+          ],
+          scoped: true,
+          csrf: "fixture-csrf",
+        },
+      }),
+    );
     await page.route(`${origin}/api/setup**`, (route) => {
       if (route.request().method() !== "POST") {
         // A queued member sync finishes by the second look.
@@ -302,6 +320,19 @@ try {
       await step("Basics", "2-basics");
       await next("Continue").click();
       await step("Teams", "3-teams");
+      await page
+        .getByRole("button", { name: "League for Rink Rats" })
+        .waitFor();
+      await page
+        .getByRole("button", { name: "League for Blue Liners" })
+        .click();
+      await page
+        .getByRole("dialog")
+        .getByRole("combobox", { name: "League" })
+        .waitFor();
+      await shot("3-teams-league");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
       await next("Continue").click();
       await step("Sharpening", "4-sharpening");
       // The equipment step is always there; it lists the other servers only when there are some.
