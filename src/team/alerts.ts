@@ -45,6 +45,7 @@ import {
   teamMemberIds,
   versus,
 } from "./card";
+import { DISCIPLINE_KINDS, disciplineRows } from "./discipline-rows";
 import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { type PublishGate, PublishIssuesError } from "./eligibility";
@@ -645,8 +646,11 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
     ? alertTitle(alert.kind, done.title, true, true)
     : alertTitle(alert.kind, detail.title, resolved);
   const ref = alertRef(alert.id);
-  const buttons: MessageRows[number]["components"] =
-    alert.kind === "cant-post" && game && !resolved
+  const buttons: MessageRows[number]["components"] = DISCIPLINE_KINDS.includes(
+    alert.kind,
+  )
+    ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
+    : alert.kind === "cant-post" && game && !resolved
       ? [
           {
             type: 2,

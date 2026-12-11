@@ -138,7 +138,11 @@ const searchText = (i: Interaction) => {
 
 /** `/rules search:`, ephemeral: the best match, the others in More…. */
 export function rulesCommand(core: Core, i: Interaction) {
-  const text = searchText(i);
+  return ruleReply(core, searchText(i));
+}
+
+/** The best match for a search, as a private card. */
+export function ruleReply(core: Core, text: string) {
   const entries = readable(core);
   const wanted = text.trim().toLowerCase();
   const matches = rank(entries, text);
