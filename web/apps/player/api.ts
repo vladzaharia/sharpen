@@ -215,6 +215,12 @@ export type Actions = {
     result: { saved: true };
   };
   "phone-save": { body: { phone: string }; result: { saved: true } };
+  "league-claim": {
+    body: { target: string };
+    result: { claim: "linked" | "claimed" | "taken" | "contested" };
+  };
+  "league-not-me": { body: { target: string }; result: { dismissed: true } };
+  "access-ask": { body: { teamId: string }; result: { asked: boolean } };
   appeal: {
     body: { id: string; expectedVersion: number };
     result: { saved: true };

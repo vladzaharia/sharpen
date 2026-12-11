@@ -451,13 +451,18 @@ describe("a host that caps while its source is paging or about to page", () => {
         expect(call.at).toBeGreaterThanOrEqual(MIDNIGHT);
   });
 
-  it("does not start a source whose first page, handshake and robots read the host cannot finish", async () => {
-    expectLogs("rink_source_failed");
-    await startScale();
-    await kvPut(`hostDay:${T02}`, {
+  const oneCallShort = () =>
+    kvPut(`hostDay:${T02}`, {
       day,
       sent: (hostCap(SCALE, T02) ?? 0) - 1,
     });
+  const ownRows = async () =>
+    (await rows()).filter((r) => TOKEN_RINKS.includes(r.rink_id));
+
+  it("does not start a source whose first page, handshake and robots read the host cannot finish", async () => {
+    expectLogs("rink_source_failed");
+    await startScale();
+    await oneCallShort();
     await drainScale(START + 20 * MINUTE);
     expect(callsTo(T02)).toHaveLength(0);
     const own = (await lastError()).filter((r) =>
@@ -466,13 +471,18 @@ describe("a host that caps while its source is paging or about to page", () => {
     expect(own.length).toBeGreaterThan(0);
     for (const row of own) expect(row.last_error).toBe("host limit");
     expect(callsTo(T01).length).toBeGreaterThan(0);
+  });
+
+  it("starts that source after local midnight, never before", async () => {
+    expectLogs("rink_source_failed");
+    vi.setSystemTime(MIDNIGHT - 30 * MINUTE);
+    await startScale();
+    await oneCallShort();
     await drainScale(MIDNIGHT - MINUTE);
     expect(callsTo(T02)).toHaveLength(0);
     await drainScale(MIDNIGHT + 3 * HOUR);
     expect(callsTo(T02).length).toBeGreaterThan(0);
-    for (const row of (await rows()).filter((r) =>
-      TOKEN_RINKS.includes(r.rink_id),
-    ))
+    for (const row of await ownRows())
       expect(row.last_success).toBeGreaterThanOrEqual(MIDNIGHT);
   });
 });

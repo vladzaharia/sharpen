@@ -610,6 +610,26 @@ describe("separate label inventory", () => {
     ).rejects.toThrow("revoked");
     expect((await workshop().profile(admin)).codes).toEqual([]);
   });
+  it("filters the inventory by each status the page offers", async () => {
+    await registerPlayer();
+    const { result, inventory } = await batch(3);
+    const [free, used, gone] = inventory.labels.map((l) => l.code);
+    await mutation({
+      action: "label-assign",
+      code: used,
+      profileId: userId,
+      label: "Left",
+      expectedProfileId: null,
+    });
+    await mutation({ action: "label-revoke", code: gone });
+    const codes = async (state: string) =>
+      (await workshop().labelInventory(admin, "", state)).labels
+        .filter((l) => l.batch_id === result.batchId)
+        .map((l) => l.code);
+    expect(await codes("unassigned")).toEqual([free]);
+    expect(await codes("assigned")).toEqual([used]);
+    expect(await codes("revoked")).toEqual([gone]);
+  });
 });
 describe("profile card team line", () => {
   const profile = (name: string, number: string): Profile => ({

@@ -7,7 +7,6 @@ import {
   hostRole,
   internalPath,
   legacyAppRole,
-  oauthStartHost,
   originOf,
   ownerOf,
   PAGE_HOSTS,
@@ -62,19 +61,14 @@ export function hostRewrite(
   };
 }
 
-/** Where a signed-out person goes to sign in, by the window they are in. */
+/** Where a signed-out person goes to sign in: the auth host, installed window or not. */
 export function signInHref(
   next: string,
   location: { origin: string; hostname: string },
-  installed: boolean,
   hosts: ReadonlySet<HostRole> = PAGE_HOSTS,
 ): string {
-  const role = hostRole(location.hostname);
   if (hostMode(location.hostname) === "single")
     return `/signin?next=${encodeURIComponent(next)}`;
-  // An installed window signs in where it is only when the server starts that sign-in on this very host.
-  if (installed && role && oauthStartHost(role) === role)
-    return `/auth/discord?next=${encodeURIComponent(next)}`;
   if (!hosts.has("auth")) return `/signin?next=${encodeURIComponent(next)}`;
   return authUrl(location.origin, next);
 }
