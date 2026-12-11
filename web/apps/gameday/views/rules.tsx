@@ -133,7 +133,7 @@ export default function Rules({ team, guild }: ViewProps) {
         <RuleLibrary
           groups={read.data.groups}
           entries={found}
-          expanded
+          expanded={!!(text.trim() || topic)}
           renderRule={(rule) => (
             <article className="gd-rule">
               <div className="gd-rule-head">

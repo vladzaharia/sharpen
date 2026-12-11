@@ -78,6 +78,7 @@ export async function run(browser, kinds) {
             page,
             decides,
             overrides,
+            doc,
           ]) => ({
             key,
             rule_set_id: rulebooks[group].id,
@@ -88,13 +89,13 @@ export async function run(browser, kinds) {
               group === "usah"
                 ? `USAH ${citation.split(", p.")[0]}`
                 : `KHL rules p.${page}`,
-            url: pageLink(group, page),
+            url: pageLink(group, page, doc),
             leagueDecides: decides,
             replaces: overrides ? `USAH ${overrides}` : null,
           }),
         ),
       );
-      const t = await open();
+      const t = await open({ ruleGroups: Object.values(rulebooks) });
       await go(t, "/rules", "text=Captains and Alternates");
       await capture(t.page, `player-rules-${kind}`, {});
       await t.context.close();

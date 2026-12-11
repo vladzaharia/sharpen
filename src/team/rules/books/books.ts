@@ -25,7 +25,7 @@ export const BOOKS: readonly BookDescriptor[] = [
     kind: "national",
     extends: null,
     name: RULEBOOK_NAMES.usah,
-    ruleFormat: "[0-9]{3}(?:[^\\n]{0,37})",
+    ruleFormat: "(?:[0-9]{3}|Preface |Appendix )[A-Za-z0-9() .,:/–-]*",
     links: { page: "https://www.usahockey.com/rulesandresources" },
     leagueDecides: [],
   },

@@ -34,6 +34,8 @@ export type RuleEntry = {
   body: string;
   citation: string;
   page: number;
+  source_url?: string | null;
+  source_page_offset?: number | null;
   league_decides: number;
   overrides: string | null;
   sort: number;
@@ -132,8 +134,8 @@ export function seedRules(
       );
       for (const [index, entry] of seed.entries.entries())
         sql.exec(
-          `INSERT INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO rule_entries (rule_set_id, key, topic, title, body, citation, page, league_decides, overrides, sort, seed_title, seed_body, source_url, source_page_offset)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           seed.id,
           entry.key,
           entry.topic,
@@ -146,6 +148,8 @@ export function seedRules(
           (index + 1) * 10,
           entry.title,
           entry.body,
+          entry.source?.url ?? null,
+          entry.source?.pageOffset ?? null,
         );
       for (const value of seed.values)
         sql.exec(
@@ -247,7 +251,7 @@ function view(set: RuleSet, group: "league" | "usah", e: RuleEntry): RuleView {
       e.seed_title !== null &&
       e.seed_body !== null &&
       (e.title !== e.seed_title || e.body !== e.seed_body),
-    url: `${set.source_url}#page=${e.page + set.page_offset}`,
+    url: `${e.source_url ?? set.source_url}#page=${e.page + (e.source_page_offset ?? set.page_offset)}`,
     replaces: e.overrides,
   };
 }

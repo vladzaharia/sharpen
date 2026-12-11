@@ -1591,4 +1591,31 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0043-rule-reference-sources",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE rule_entries_next (
+          rule_set_id TEXT NOT NULL REFERENCES rule_sets(id) ON DELETE CASCADE,
+          key TEXT NOT NULL CHECK (length(key) <= 40),
+          topic TEXT NOT NULL CHECK (topic IN ('captains','eligibility','roster','subs','game','penalties',
+                                               'suspensions','forfeits','appeals','equipment','conduct','rink','officials','faceoffs','goaltending','checking','stick-fouls','adaptive','reference')),
+          title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 60),
+          body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 300),
+          citation TEXT NOT NULL, page INTEGER NOT NULL CHECK (page > 0),
+          league_decides INTEGER NOT NULL DEFAULT 0 CHECK (league_decides IN (0,1)),
+          overrides TEXT,
+          sort INTEGER NOT NULL,
+          seed_title TEXT, seed_body TEXT,
+          edited_by TEXT, edited_at INTEGER, version INTEGER NOT NULL DEFAULT 0,
+          source_url TEXT, source_page_offset INTEGER,
+          PRIMARY KEY (rule_set_id, key)
+        );
+        INSERT INTO rule_entries_next (rule_set_id,key,topic,title,body,citation,page,league_decides,overrides,sort,seed_title,seed_body,edited_by,edited_at,version)
+          SELECT rule_set_id,key,topic,title,body,citation,page,league_decides,overrides,sort,seed_title,seed_body,edited_by,edited_at,version FROM rule_entries;
+        DROP TABLE rule_entries;
+        ALTER TABLE rule_entries_next RENAME TO rule_entries;
+      `);
+    },
+  },
 ];

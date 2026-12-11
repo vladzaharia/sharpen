@@ -8,17 +8,28 @@ export function seedRevision(
 ) {
   const document = revision.documents[0];
   if (!document) throw new Error("The rulebook has no document.");
-  const entries: SeedEntry[] = revision.entries.map((entry) => ({
-    key: entry.key,
-    topic: entry.topic,
-    title: entry.title,
-    body: entry.summary,
-    citation:
-      authority === "usah" ? `${entry.rule}, p.${entry.page}` : entry.rule,
-    page: entry.page,
-    leagueDecides: entry.leagueDecides,
-    overrides: entry.overrides,
-  }));
+  const entries: SeedEntry[] = revision.entries.map((entry) => {
+    const source = entry.doc
+      ? revision.documents.find((doc) => doc.id === entry.doc)
+      : document;
+    if (!source) throw new Error(`Unknown rulebook document ${entry.doc}`);
+    return {
+      key: entry.key,
+      topic: entry.topic,
+      title: entry.title,
+      body: entry.summary,
+      citation:
+        authority === "usah" && !entry.rule.startsWith("Preface")
+          ? `${entry.rule}, p.${entry.page}`
+          : entry.rule,
+      page: entry.page,
+      ...(source === document
+        ? {}
+        : { source: { url: source.url, pageOffset: source.pageOffset } }),
+      leagueDecides: entry.leagueDecides,
+      overrides: entry.overrides,
+    };
+  });
   return {
     sourceUrl: document.url,
     sourceSha256: document.sha256,

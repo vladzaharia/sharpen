@@ -10,6 +10,12 @@
       "url": "https://cdn3.sportngin.com/attachments/document/4f1a-3442850/2025-29_USAH_Playing_Rules___Casebook.pdf",
       "sha256": "09b96e5b3de801b532cac3df79707dc4c726f7d93b8fabca97b4b33d771d1c90",
       "pageOffset": 34
+    },
+    {
+      "id": "preface",
+      "url": "https://cdn3.sportngin.com/attachments/document/4f1a-3442850/2025-29_USAH_Playing_Rules___Casebook.pdf",
+      "sha256": "09b96e5b3de801b532cac3df79707dc4c726f7d93b8fabca97b4b33d771d1c90",
+      "pageOffset": 2
     }
   ],
   "claims": {
@@ -109,12 +115,20 @@
   },
   "entries": [
     {
-      "key": "start-minimum",
-      "topic": "game",
-      "title": "Players to start",
-      "summary": "Each team needs six players on the ice to start. If a team can no longer put four players on the ice during the game, it forfeits.",
-      "rule": "201(a)",
-      "page": 15
+      "key": "rink-zones",
+      "topic": "rink",
+      "title": "Defending, neutral and attacking zones",
+      "summary": "The blue lines separate your defending zone, neutral ice and your attacking zone. A blue line belongs to whichever zone the puck is already in. The center red line divides the two halves for icing.",
+      "rule": "103",
+      "page": 5
+    },
+    {
+      "key": "face-off-markings",
+      "topic": "rink",
+      "title": "Face-off hash marks",
+      "summary": "Hash marks along each end-zone circle show where the other skaters line up. The L-shaped markings by the dot show where the players taking the face-off set up.",
+      "rule": "104(e)",
+      "page": 6
     },
     {
       "key": "roster-size",
@@ -125,12 +139,28 @@
       "page": 15
     },
     {
+      "key": "start-minimum",
+      "topic": "game",
+      "title": "Players to start",
+      "summary": "Each team needs six players on the ice to start. If a team can no longer put four players on the ice during the game, it forfeits.",
+      "rule": "201(a)",
+      "page": 15
+    },
+    {
       "key": "bench",
       "topic": "game",
       "title": "Who sits on the bench",
       "summary": "Players in uniform and up to four rostered team officials may sit on the bench. An injured or otherwise unavailable rostered player may sit there in a team jersey and required head and face protection if they are ineligible on the scoresheet and are not suspended.",
       "rule": "201(b)",
       "page": 15
+    },
+    {
+      "key": "suspension-and-forfeits",
+      "topic": "suspensions",
+      "title": "Does a forfeit count toward a suspension?",
+      "summary": "The authority governing the team decides whether a forfeited game served a suspension. In the casebook example it considers the circumstances, including whether both teams were present and whether the suspended person acted in good faith.",
+      "rule": "201(c)",
+      "page": 22
     },
     {
       "key": "captain-privileges",
@@ -198,7 +228,7 @@
     },
     {
       "key": "pulling-the-goalie",
-      "topic": "subs",
+      "topic": "goaltending",
       "title": "Pulling the goalie",
       "summary": "The goalie must reach the bench and be out of the play before a replacement enters during play. An early change stops play, delayed while the opponent has possession, and carries no time penalty.",
       "rule": "205(a)",
@@ -206,7 +236,7 @@
     },
     {
       "key": "goalie-change-at-stoppage",
-      "topic": "subs",
+      "topic": "goaltending",
       "title": "Changing goalies at a stoppage",
       "summary": "Change within the line change window. A replacement goalie gets warm-up time only if either team uses its time-out. The original goalie waits for the next stoppage to return. If a skater was sent on instead, the goalie can return on a legal change once play resumes.",
       "rule": "205(b)",
@@ -221,8 +251,40 @@
       "page": 19
     },
     {
-      "key": "goalie-mask",
+      "key": "bleeding-player",
+      "topic": "game",
+      "title": "Bleeding during play",
+      "summary": "An obviously bleeding player or goalie causes an immediate stoppage and must leave the ice. Before returning, the bleeding must have stopped, the wound must be covered, and affected gear or uniform must be cleaned or replaced.",
+      "rule": "206(c)",
+      "page": 19
+    },
+    {
+      "key": "legal-stick",
       "topic": "equipment",
+      "title": "Stick size and blade curve",
+      "summary": "The shaft may reach 65 inches from the heel. A skater's blade can be up to 12½ inches long and 2–3 inches wide, with a maximum ¾-inch curve. Close the end of a hollow shaft. Goalies have separate blade and paddle dimensions.",
+      "rule": "301",
+      "page": 43
+    },
+    {
+      "key": "illegal-stick-goal",
+      "topic": "equipment",
+      "title": "Goal scored with an illegal stick",
+      "summary": "Using an illegal stick draws an equipment minor, but the goal stands. A captain can request a stick measurement, and a team whose challenge fails gets a delay-of-game bench minor.",
+      "rule": "301(c)",
+      "page": 43
+    },
+    {
+      "key": "legal-skates",
+      "topic": "equipment",
+      "title": "Skates allowed on the ice",
+      "summary": "Players need approved hockey skates. Figure skates, speed skates and unsafe designs are prohibited, and nothing extra may be attached. A player sent off for unsafe skates can return after replacing them.",
+      "rule": "302",
+      "page": 44
+    },
+    {
+      "key": "goalie-mask",
+      "topic": "goaltending",
       "title": "Goalie helmet and face protection",
       "summary": "Goalies in all classifications need a helmet and full face protection. Form-fitted masks are prohibited. A neck laceration protector is recommended for Adult goalies and required in the other standard classifications.",
       "rule": "303(b)",
@@ -261,6 +323,38 @@
       "page": 48
     },
     {
+      "key": "dangerous-equipment",
+      "topic": "equipment",
+      "title": "Dangerous gear and jewelry",
+      "summary": "Metal or other injury-prone pads are prohibited. A glove with its palm partly or fully removed draws a misconduct. In non-Adult play, jewelry must be fully covered by equipment or taped down before the player takes the ice.",
+      "rule": "305",
+      "page": 49
+    },
+    {
+      "key": "equipment-casts",
+      "topic": "equipment",
+      "title": "Hard casts and splints",
+      "summary": "A player needs a licensed physician's written direction to wear a rigid cast or splint. Cover every outside surface with at least ½ inch of the specified protective padding or an equivalent material.",
+      "rule": "305(a)",
+      "page": 49
+    },
+    {
+      "key": "youth-puck",
+      "topic": "equipment",
+      "title": "Lightweight blue puck",
+      "summary": "Use a lightweight blue puck weighing 4–4½ ounces in 8U Youth and Girls hockey. It is encouraged at 10U. The standard black puck weighs 5½–6 ounces.",
+      "rule": "306",
+      "page": 49
+    },
+    {
+      "key": "equipment-measurement",
+      "topic": "equipment",
+      "title": "Challenging equipment",
+      "summary": "Each team may request one equipment measurement per stoppage. When the measurement finds the equipment legal, the challenging team gets a delay-of-game bench minor, including for an unfounded mouthpiece challenge.",
+      "rule": "307",
+      "page": 49
+    },
+    {
       "key": "player-electronics",
       "topic": "equipment",
       "title": "Cameras and other devices",
@@ -269,10 +363,18 @@
       "page": 50
     },
     {
+      "key": "equipment-adjustment",
+      "topic": "equipment",
+      "title": "Fixing gear during play",
+      "summary": "Leave the ice for a substitute if your gear needs repair or adjustment. A goalie who needs an equipment repair is replaced by a substitute or temporary goalie. Delaying the game to make an adjustment draws a minor.",
+      "rule": "309",
+      "page": 50
+    },
+    {
       "key": "penalties-in-one-game",
       "topic": "penalties",
       "title": "Penalties in one game",
-      "summary": "Four penalties in one game bring a game misconduct outside Adult play. At five, an Adult player is ejected for the rest of the game without a separate suspension for the count itself. Outside Adult play, 12 team penalties suspend the head coach for the next scheduled team game.",
+      "summary": "Four penalties in one game bring a game misconduct outside Adult play. At five, an Adult player is ejected without a separate suspension for the count itself. Outside Adult play, 12 or more team penalties suspend the head coach for the next scheduled team game.",
       "rule": "401(b)",
       "page": 83
     },
@@ -312,7 +414,7 @@
       "key": "coincidental",
       "topic": "penalties",
       "title": "Coincidental penalties",
-      "summary": "Matching penalties to both teams allow immediate on-ice replacements for those players. The players in the box wait until the first stoppage after their time is up. Extra unmatched penalties run normally. The same principle covers coincidental majors and match penalties.",
+      "summary": "Matching penalties of equal duration allow immediate on-ice replacements. Players in the box wait until the first stoppage after their time is up. Unmatched penalties run normally. These substitution rules apply to coincidental minors, majors and match penalties.",
       "rule": "402(f)",
       "page": 85
     },
@@ -349,19 +451,19 @@
       "page": 87
     },
     {
+      "key": "match-penalty-time",
+      "topic": "penalties",
+      "title": "Match penalty during a game",
+      "summary": "A match penalty removes the offender and normally puts five minutes on the clock. Non-Adult governing bodies can shorten the time. For non-coincidental time, Youth, Girls and High School must send a skater to the box. An Adult team may replace from its bench at expiration.",
+      "rule": "405(a)",
+      "page": 88
+    },
+    {
       "key": "match",
       "topic": "suspensions",
       "title": "Match penalty suspension",
       "summary": "A match penalty bars the player or team official from USA Hockey games and practices until their case is resolved. If the authority imposes a suspension for the match penalty, the minimum is one complete game.",
       "rule": "405(c)",
-      "page": 88
-    },
-    {
-      "key": "match-penalty-time",
-      "topic": "penalties",
-      "title": "Match penalty during a game",
-      "summary": "A match penalty removes the offender immediately and normally puts five minutes on the clock. For non-coincidental short-handed time, Youth, Girls and High School teams must send a substitute to the box at once. Adult teams may restore strength from the bench when time expires.",
-      "rule": "405(a)",
       "page": 88
     },
     {
@@ -381,12 +483,68 @@
       "page": 89
     },
     {
-      "key": "goalie-penalties",
+      "key": "penalty-shot-taker",
       "topic": "penalties",
+      "title": "Who takes a penalty shot?",
+      "summary": "The fouled player usually takes the shot. When nobody specific was fouled or the designated shooter is injured, the captain chooses someone who was on the ice at the infraction. A player assessed a game misconduct or match penalty must be replaced as shooter.",
+      "rule": "406(b)",
+      "page": 90
+    },
+    {
+      "key": "taking-a-penalty-shot",
+      "topic": "game",
+      "title": "How to take a penalty shot",
+      "summary": "Start at center ice. Once you touch the puck, keep it moving toward the goal line. A shot ends the attempt and you cannot score on its rebound. The goalie stays in the crease until the shooter touches the puck.",
+      "rule": "406(c)",
+      "page": 90
+    },
+    {
+      "key": "interfering-with-penalty-shot",
+      "topic": "penalties",
+      "title": "A penalty shot redo",
+      "summary": "If the goalie violates the penalty-shot rules and the attempt fails, the shooter gets another attempt. An opposing player who makes the shooter miss by interfering or distracting them is assessed a misconduct and the shooter gets a redo.",
+      "rule": "406(d)",
+      "page": 91
+    },
+    {
+      "key": "goalie-penalties",
+      "topic": "goaltending",
       "title": "Goalie penalties",
-      "summary": "A coach designates someone who was on the ice when the foul occurred to serve the goalie's time penalty, through the captain. The penalty remains on the goalie's record. A goalie removed by game misconduct or match penalty is replaced by a goalie, temporary goalie or extra skater.",
+      "summary": "A coach designates someone who was on the ice at the foul to serve the goalie's time penalty, through the captain. It stays on the goalie's record. A goalie removed by game misconduct or a match penalty is replaced by another goalie, a temporary goalie or an extra skater.",
       "rule": "407",
       "page": 91
+    },
+    {
+      "key": "goalie-at-center-line",
+      "topic": "goaltending",
+      "title": "Goalie playing past center",
+      "summary": "A goalie who deliberately takes part in play beyond the center red line receives a minor.",
+      "rule": "407(c)",
+      "page": 92
+    },
+    {
+      "key": "third-penalty-clock",
+      "topic": "penalties",
+      "title": "Third penalty with two teammates in the box",
+      "summary": "A third penalized teammate goes to the box, but their clock waits until the first non-coincidental penalty finishes. The timekeeper controls when players can return so their team has the correct on-ice strength.",
+      "rule": "408",
+      "page": 92
+    },
+    {
+      "key": "delayed-penalty",
+      "topic": "penalties",
+      "title": "Delayed penalty signal",
+      "summary": "If the offending team has the puck, play stops right away. Otherwise, the referee signals a delay and waits until that team gains possession. A rebound or accidental touch does not establish possession. Misconducts do not use the delayed signal.",
+      "rule": "409(a)",
+      "page": 93
+    },
+    {
+      "key": "goal-on-delayed-penalty",
+      "topic": "penalties",
+      "title": "Goal on a delayed minor",
+      "summary": "A goal by the non-offending team normally cancels serving the first pending minor, though it is recorded. If the offending team is already shorthanded by a minor, the first eligible minor already being served ends instead and the pending minor is served.",
+      "rule": "409(b)",
+      "page": 93
     },
     {
       "key": "supplementary-discipline",
@@ -405,12 +563,76 @@
       "page": 94
     },
     {
-      "key": "suspension-and-forfeits",
-      "topic": "suspensions",
-      "title": "Does a forfeit count toward a suspension?",
-      "summary": "The authority governing the team decides whether a forfeited game served a suspension. In the casebook example it considers the circumstances, including whether both teams were present and whether the suspended person acted in good faith.",
-      "rule": "201(c)",
-      "page": 22
+      "key": "temporary-officials",
+      "topic": "officials",
+      "title": "When officials do not arrive",
+      "summary": "The two teams' coaches or managers agree on temporary officials. If they cannot agree, each team appoints one of its players. The assigned officials take over if they arrive during the game.",
+      "rule": "501(d)",
+      "page": 155
+    },
+    {
+      "key": "referee-decision",
+      "topic": "officials",
+      "title": "When an official call can change",
+      "summary": "The referee has the final decision and can correct a call before play resumes. Once play has restarted after the call, it cannot be changed under this rule.",
+      "rule": "502(a)",
+      "page": 156
+    },
+    {
+      "key": "linesperson-calls",
+      "topic": "officials",
+      "title": "Calls a linesperson can make",
+      "summary": "Linespersons call offside and icing and can stop play for rule violations including an illegal hand pass, high-sticked puck or a lost helmet. They report some fouls to the referee, who decides whether to assess a penalty.",
+      "rule": "503",
+      "page": 157
+    },
+    {
+      "key": "goal-judge",
+      "topic": "officials",
+      "title": "Goal judge and a disputed goal",
+      "summary": "Where a goal judge is used, they report whether the puck completely crossed the goal line inside the net. The referee makes the final decision on a disputed goal.",
+      "rule": "504(b)",
+      "page": 158
+    },
+    {
+      "key": "scoresheet-corrections",
+      "topic": "officials",
+      "title": "Correcting goals or assists",
+      "summary": "Ask for a scoring correction no later than the end of the game. The scorer records goals, assists and who actually played, then the referee signs the scoresheet.",
+      "rule": "505(b)",
+      "page": 159
+    },
+    {
+      "key": "clock-error",
+      "topic": "officials",
+      "title": "When the game clock is wrong",
+      "summary": "The timekeeper reports a clock malfunction at the next normal stoppage. The referee decides how to correct a timing dispute.",
+      "rule": "506(b)",
+      "page": 159
+    },
+    {
+      "key": "penalty-timekeeper",
+      "topic": "officials",
+      "title": "How much time is left in the box?",
+      "summary": "Ask the penalty timekeeper how much time remains. Misconducts and coincidental minors or majors may be absent from the scoreboard. For those penalties, the timekeeper releases the player at the first stoppage after expiration.",
+      "rule": "507(b)",
+      "page": 160
+    },
+    {
+      "key": "disciplinary-authority",
+      "topic": "officials",
+      "title": "Who handles discipline?",
+      "summary": "The governing body the USA Hockey Affiliate designates for the team handles discipline when these playing rules refer to the proper authority.",
+      "rule": "508(a)",
+      "page": 160
+    },
+    {
+      "key": "unsportsmanlike-conduct",
+      "topic": "conduct",
+      "title": "Arguing a call or taunting an opponent",
+      "summary": "Disputing officials, taunting or creating a disturbance can draw an unsportsmanlike minor. Continuing can bring a misconduct and then a game misconduct. For these acts after the game, the starting penalty is a misconduct.",
+      "rule": "601(a)",
+      "page": 175
     },
     {
       "key": "postgame-abuse",
@@ -421,16 +643,32 @@
       "page": 177
     },
     {
-      "key": "discriminatory-language",
+      "key": "official-assault",
       "topic": "conduct",
-      "title": "Discriminatory language in the rink",
-      "summary": "Hateful or discriminatory language in the rink before, during or after the game is a match penalty for a player or team official. If officials receive a report without hearing the incident, they notify both coaches and submit an incident report.",
+      "title": "Physical assault of an official",
+      "summary": "Deliberate force or an attempt to injure a game official, including an off-ice official, gets a match penalty. The Affiliate handles the hearing. Officials must file a written report within 24 hours of the game.",
       "rule": "601(e)",
       "page": 177
     },
     {
+      "key": "discriminatory-language",
+      "topic": "conduct",
+      "title": "Discriminatory language in the rink",
+      "summary": "Hateful or discriminatory language in the rink before, during or after the game is a match penalty for a player or team official. If officials receive a report without hearing the incident, they notify both coaches and submit an incident report.",
+      "rule": "601(e.3)",
+      "page": 178
+    },
+    {
+      "key": "attempt-to-injure",
+      "topic": "conduct",
+      "title": "Attempt to injure or reckless endangerment",
+      "summary": "A player or team official who attempts to injure or recklessly endangers an opponent or opposing team official gets a match penalty. Harm directed at game officials is covered by Rule 601.",
+      "rule": "602(a)",
+      "page": 178
+    },
+    {
       "key": "boarding",
-      "topic": "penalties",
+      "topic": "checking",
       "title": "Boarding",
       "summary": "Driving an opponent dangerously into the boards is boarding. It carries a minor and misconduct or a major and game misconduct. Reckless endangerment can bring a match penalty.",
       "rule": "603",
@@ -453,11 +691,43 @@
       "page": 181
     },
     {
+      "key": "butt-ending",
+      "topic": "stick-fouls",
+      "title": "Butt-ending",
+      "summary": "Butt-ending or attempting to butt-end an opponent earns a major and game misconduct even without contact. Reckless endangerment can lead to a match penalty.",
+      "rule": "606",
+      "page": 181
+    },
+    {
+      "key": "charging",
+      "topic": "checking",
+      "title": "Charging",
+      "summary": "Accelerating through a punishing check, coming from excessive distance or jumping into a check can be charging. A minor and misconduct or a major and game misconduct applies, with a match penalty possible for reckless endangerment.",
+      "rule": "607",
+      "page": 182
+    },
+    {
+      "key": "charging-the-goalie",
+      "topic": "checking",
+      "title": "Contact with a goalie outside the crease",
+      "summary": "Goalies are protected even outside their privileged area. Accidental or unavoidable contact with a goalie can be treated as interference. Deliberate body contact or a check is treated as charging.",
+      "rule": "607(d)",
+      "page": 182
+    },
+    {
       "key": "checking-from-behind",
-      "topic": "penalties",
+      "topic": "checking",
       "title": "Checking from behind",
       "summary": "A check from directly or diagonally behind draws at least a minor and misconduct. A major and game misconduct apply if it recklessly endangers the opponent or drives them headfirst into the boards or goal frame. Excessive force against a vulnerable player brings a match penalty.",
       "rule": "608",
+      "page": 183
+    },
+    {
+      "key": "cross-checking",
+      "topic": "stick-fouls",
+      "title": "Cross-checking",
+      "summary": "Forcefully checking an opponent with the shaft of a two-handed stick held off the ice draws a minor. Reckless endangerment can bring a major and game misconduct or a match penalty.",
+      "rule": "609",
       "page": 183
     },
     {
@@ -469,12 +739,76 @@
       "page": 184
     },
     {
+      "key": "dislodging-net",
+      "topic": "penalties",
+      "title": "Deliberately moving the net",
+      "summary": "Moving the goal intentionally draws a delay minor. It can lead to a penalty shot or optional minor on a breakaway or other immediate scoring chance, in the last two minutes or in overtime. With the goalie off, preventing an obvious imminent goal can result in an awarded goal.",
+      "rule": "610(d)",
+      "page": 184
+    },
+    {
+      "key": "elbowing",
+      "topic": "checking",
+      "title": "Elbowing",
+      "summary": "Elbowing or trying to elbow an opponent draws a minor. Reckless endangerment can bring a major and game misconduct or a match penalty.",
+      "rule": "611",
+      "page": 185
+    },
+    {
+      "key": "face-off-location",
+      "topic": "game",
+      "title": "Where the face-off goes",
+      "summary": "Starts of periods and goals bring the puck to center ice. A clock penalty that changes strength usually puts the face-off in the offending team's end. An attacking team causing a stoppage in its attacking zone normally brings the face-off into neutral ice.",
+      "rule": "612",
+      "page": 185
+    },
+    {
+      "key": "face-off-setup",
+      "topic": "faceoffs",
+      "title": "Lining up for a face-off",
+      "summary": "At end-zone dots the centers face each other's end, with blades on the white part of the dot. The attacking player puts their stick down first, except at center ice where the visitor goes first. Other players stay outside the circle or at least 15 feet away.",
+      "rule": "613(a)",
+      "page": 187
+    },
+    {
+      "key": "face-off-violation",
+      "topic": "penalties",
+      "title": "Face-off violations",
+      "summary": "The official can replace a center who fails to line up. A teammate encroaching can also get their center replaced. A second team violation on the same draw earns a delay minor for the player who commits it.",
+      "rule": "613(d)",
+      "page": 187
+    },
+    {
+      "key": "falling-on-the-puck",
+      "topic": "penalties",
+      "title": "Falling on or covering the puck",
+      "summary": "A skater who deliberately covers the puck and causes a stoppage receives a delay minor. In the crease that can become a penalty shot or optional minor. With the goalie off, stopping an obvious imminent goal that way results in an awarded goal.",
+      "rule": "614",
+      "page": 188
+    },
+    {
       "key": "fighting",
       "topic": "conduct",
       "title": "Fighting and retaliation",
       "summary": "Throwing or attempting a punch can be fighting. Fighting carries a major and game misconduct, plus a minor for starting it. Officials can give a lesser penalty for retaliation. A player who is struck and does not retaliate receives no fighting penalty under this rule.",
       "rule": "615(a)",
       "page": 189
+    },
+    {
+      "key": "fighting-off-ice",
+      "topic": "conduct",
+      "title": "Fighting off the ice",
+      "summary": "Fighting off the playing surface before, during or after a game earns a major and game misconduct.",
+      "rule": "615(b)",
+      "page": 190
+    },
+    {
+      "key": "helmet-off-in-altercation",
+      "topic": "conduct",
+      "title": "Removing helmets in an altercation",
+      "summary": "In every age group, deliberately taking your own helmet or mask off before a fight, or removing an opponent's before or during it, draws a match penalty. Causing an opponent's helmet and mask to come off can bring a game misconduct and two additional games.",
+      "rule": "615(c)",
+      "page": 190
     },
     {
       "key": "fighting-suspensions",
@@ -489,7 +823,7 @@
       "topic": "penalties",
       "title": "Fouled from behind on a breakaway",
       "summary": "A foul from behind or diagonally behind that takes away a reasonable breakaway scoring chance earns a penalty shot or optional minor. If the net is empty and the foul prevents an obvious and imminent goal, the referee awards the goal.",
-      "rule": "616(a)",
+      "rule": "616",
       "page": 191
     },
     {
@@ -518,15 +852,23 @@
     },
     {
       "key": "goalie-freezing-puck",
-      "topic": "game",
+      "topic": "goaltending",
       "title": "When the goalie holds the puck",
       "summary": "If the goalie holds the puck for more than three seconds under pressure, play stops for a defending-zone face-off. An unpressured goalie who keeps holding it after a warning receives a delay minor.",
       "rule": "618(c)",
       "page": 193
     },
     {
+      "key": "head-butting",
+      "topic": "checking",
+      "title": "Head-butting",
+      "summary": "Head-butting an opponent brings a major and game misconduct. Recklessly endangering the opponent can bring a match penalty.",
+      "rule": "619",
+      "page": 194
+    },
+    {
       "key": "head-contact",
-      "topic": "penalties",
+      "topic": "checking",
       "title": "Contact to the head, face or neck",
       "summary": "Illegal head, face or neck contact can draw a minor and misconduct or a major and game misconduct. Intentional or careless contact and reckless endangerment bring at least a major and game misconduct, with a match penalty possible.",
       "rule": "620",
@@ -534,7 +876,7 @@
     },
     {
       "key": "high-stick-contact",
-      "topic": "penalties",
+      "topic": "stick-fouls",
       "title": "High stick on an opponent",
       "summary": "A player who contacts an opponent with the stick held higher than the opponent's shoulders receives a minor. Reckless endangerment can bring a major and game misconduct or a match penalty.",
       "rule": "621",
@@ -549,8 +891,24 @@
       "page": 195
     },
     {
+      "key": "holding",
+      "topic": "penalties",
+      "title": "Holding or grabbing a facemask",
+      "summary": "Grabbing or restraining an opponent, including their jersey or stick, is a minor. Using a hand to rub, grab or hold their facemask earns a major and game misconduct, or a match penalty for reckless endangerment.",
+      "rule": "622",
+      "page": 195
+    },
+    {
+      "key": "hooking",
+      "topic": "stick-fouls",
+      "title": "Hooking",
+      "summary": "Using the blade to restrain an opponent is hooking and draws a minor. Reckless endangerment can bring a major and game misconduct or a match penalty.",
+      "rule": "623",
+      "page": 196
+    },
+    {
       "key": "icing",
-      "topic": "game",
+      "topic": "faceoffs",
       "title": "Icing",
       "summary": "Icing normally occurs once the puck, last touched from a team's own half, crosses the far goal line completely. The face-off usually returns to that team's defending zone. A legally scored goal still counts.",
       "rule": "624(a)",
@@ -558,15 +916,15 @@
     },
     {
       "key": "shorthanded-icing",
-      "topic": "game",
+      "topic": "faceoffs",
       "title": "Icing while killing a penalty",
-      "summary": "Shorthanded teams may ice the puck in Adult, High School, Youth 15-Only and older, and Girls 16U and older classifications. The puck has to be played before the penalty expires. Younger Youth and Girls teams can still be called for icing when shorthanded.",
+      "summary": "Teams below their opponent's on-ice strength may ice the puck before their penalty expires in Adult, High School, Youth 15-Only and older, and Girls 16U and older play. Younger Youth and Girls teams can still be called for icing when shorthanded.",
       "rule": "624(b)",
       "page": 196
     },
     {
       "key": "icing-waved-off",
-      "topic": "game",
+      "topic": "faceoffs",
       "title": "When icing is waved off",
       "summary": "There is no icing if an opponent touches the puck before it crosses the goal line, or an opposing skater could play it and chose not to. That opportunity exception excludes the goalie. A puck sent the length of the ice directly from a face-off is also exempt.",
       "rule": "624(b)",
@@ -574,19 +932,43 @@
     },
     {
       "key": "icing-error",
-      "topic": "game",
+      "topic": "faceoffs",
       "title": "Incorrect icing whistle",
       "summary": "If officials stop play for icing by mistake, the face-off is at center ice even when a team was shorthanded.",
       "rule": "624(c)",
       "page": 197
     },
     {
-      "key": "goalie-interference",
+      "key": "player-interference",
       "topic": "penalties",
+      "title": "Interfering with another player",
+      "summary": "Using your body to obstruct a player without the puck, deliberately knocking their stick away or blocking them from recovering equipment can draw an interference minor. The same applies to unlawful physical interference with a goalie.",
+      "rule": "625(a)",
+      "page": 197
+    },
+    {
+      "key": "goalie-interference",
+      "topic": "goaltending",
       "title": "Attacking player in the crease",
       "summary": "If the attack has the puck and the goalie is in the crease, an attacker entering the crease can draw a neutral-zone face-off. A goal can count if the puck got there first, the goalie was out of the crease or a defender forced the attacker into it.",
       "rule": "625(b)",
       "page": 198
+    },
+    {
+      "key": "spectator-interference",
+      "topic": "game",
+      "title": "Spectator interference",
+      "summary": "Play stops if an object thrown on the ice interferes. Physical interference with a player by a spectator also stops play, after that team's immediate play is complete if they have possession. It restarts with a last-play face-off.",
+      "rule": "626",
+      "page": 198
+    },
+    {
+      "key": "kicking-an-opponent",
+      "topic": "conduct",
+      "title": "Kicking or pushing off an opponent",
+      "summary": "Kicking or trying to kick an opponent draws a match penalty. Using a skate to push off the opponent without a kick carries a major and game misconduct.",
+      "rule": "627",
+      "page": 199
     },
     {
       "key": "kicking-the-puck",
@@ -597,20 +979,116 @@
       "page": 199
     },
     {
+      "key": "kneeing",
+      "topic": "checking",
+      "title": "Kneeing",
+      "summary": "Kneeing an opponent earns a minor and misconduct. Reckless endangerment can bring a major and game misconduct or a match penalty.",
+      "rule": "628",
+      "page": 200
+    },
+    {
+      "key": "leaving-bench-altercation",
+      "topic": "conduct",
+      "title": "Leaving a bench during an altercation",
+      "summary": "Leaving the team or penalty bench during or to start an altercation brings a major and game misconduct alongside other penalties. A legal substitution made before the incident is allowed if those players stay out of it.",
+      "rule": "629(a)",
+      "page": 200
+    },
+    {
+      "key": "leaving-penalty-early",
+      "topic": "penalties",
+      "title": "Leaving the penalty box early",
+      "summary": "The remaining time still must be served if you leave the box early. It also draws a minor unless the timekeeper made the mistake. Any goal your team scores while you are illegally on the ice is disallowed even if the timekeeper caused it.",
+      "rule": "629(b)",
+      "page": 200
+    },
+    {
       "key": "offside",
-      "topic": "game",
+      "topic": "faceoffs",
       "title": "Offside at the blue line",
-      "summary": "When the entire puck crosses the attacking edge of the blue line, an attacker already in the zone must have at least one skate touching the line or neutral ice. A player who had control of the puck before entering may precede it.",
+      "summary": "When the entire puck crosses the attacking edge of the blue line, the skates determine whether an attacker preceded it. A skate touching the line or neutral ice keeps that attacker onside.",
       "rule": "630(a)",
       "page": 201
     },
     {
+      "key": "offside-puck-carrier",
+      "topic": "faceoffs",
+      "title": "Puck carrier crosses the blue line first",
+      "summary": "A player already controlling the puck may cross into the attacking zone before it. An opponent in that zone is also onside if the defending team legally brings the puck back into its own end.",
+      "rule": "630(b)",
+      "page": 202
+    },
+    {
+      "key": "offside-face-off",
+      "topic": "faceoffs",
+      "title": "Face-off after offside",
+      "summary": "A carry-in offside goes to the nearest neutral-zone dot. For a pass or shot in, go back toward where it was sent from. Intentional offside brings the face-off into the offending team's end.",
+      "rule": "630(c)",
+      "page": 202
+    },
+    {
       "key": "delayed-offside",
-      "topic": "game",
+      "topic": "faceoffs",
       "title": "Delayed or tag-up offside",
       "summary": "Adult, High School, Youth 15-Only and older, and Girls 16U and older may tag up. Play continues if the puck leaves the zone or all attackers clear together, and stops if an attacker plays the puck or pressures its carrier. Younger Youth and Girls use immediate offside.",
       "rule": "630(d)",
       "page": 202
+    },
+    {
+      "key": "puck-out-of-play",
+      "topic": "game",
+      "title": "Puck accidentally leaves play",
+      "summary": "If a shot or deflection accidentally goes out of play or onto the netting, the last-play face-off stays in the zone where the puck was sent or deflected.",
+      "rule": "631(d)",
+      "page": 203
+    },
+    {
+      "key": "puck-along-boards",
+      "topic": "game",
+      "title": "Puck held along the boards",
+      "summary": "Players must keep the puck moving. The referee can stop a scramble or whistle to prevent unnecessary contact along the boards. A skater or goalie who deliberately holds the puck against the boards or goal frame and stops play can draw a delay minor.",
+      "rule": "632",
+      "page": 203
+    },
+    {
+      "key": "refusing-to-play",
+      "topic": "conduct",
+      "title": "Refusing to start or resume play",
+      "summary": "After a warning during a game, a team gets 15 seconds to resume. Continued refusal brings a bench minor. Refusal after a second warning stops the game and brings a match penalty for the responsible team officials. A separate five-minute limit applies before a game or period.",
+      "rule": "633",
+      "page": 204
+    },
+    {
+      "key": "slashing",
+      "topic": "stick-fouls",
+      "title": "Slashing",
+      "summary": "Swinging the stick at an opponent can be a slash even without contact. Forceful chops near the opponent's hands also count. Reckless endangerment can raise the minor to a major and game misconduct or a match penalty.",
+      "rule": "634",
+      "page": 204
+    },
+    {
+      "key": "protected-puck",
+      "topic": "stick-fouls",
+      "title": "Slashing a goalie who covers the puck",
+      "summary": "Stick contact with a goalie in their crease who has caught or covered the puck draws a minor even before the whistle.",
+      "rule": "634(e)",
+      "page": 205
+    },
+    {
+      "key": "spearing",
+      "topic": "stick-fouls",
+      "title": "Spearing",
+      "summary": "Jabbing or attempting to jab an opponent with the tip of the blade earns a major and game misconduct. Reckless endangerment can bring a match penalty.",
+      "rule": "635",
+      "page": 205
+    },
+    {
+      "key": "game-periods",
+      "topic": "game",
+      "title": "Periods and intermissions",
+      "summary": "The regulation maximum is three 20-minute periods with a 15-minute intermission between periods for resurfacing. Each period starts at the center dot.",
+      "rule": "636(a)",
+      "page": 205
     },
     {
       "key": "timeout",
@@ -621,12 +1099,52 @@
       "page": 206
     },
     {
-      "key": "slew-footing",
+      "key": "throwing-equipment",
       "topic": "penalties",
+      "title": "Throwing a stick or other object",
+      "summary": "Throwing an object at the puck from the ice, or tossing a stick to a teammate, can draw a minor. Throwing at the puck in your defending zone or at a player on a breakaway can bring a penalty shot or optional minor.",
+      "rule": "637",
+      "page": 207
+    },
+    {
+      "key": "tied-games",
+      "topic": "game",
+      "title": "Overtime and shootouts",
+      "summary": "Local rules determine if a winner is needed and the format. Unexpired penalties carry into overtime. A player still serving a minor or misconduct cannot take part in the shootout. A team that refuses required overtime or a shootout takes the loss.",
+      "rule": "638",
+      "page": 208
+    },
+    {
+      "key": "tripping",
+      "topic": "checking",
+      "title": "Tripping, clipping and leg checking",
+      "summary": "Tripping, clipping and leg checking generally draw a minor. A clear poke-check or hook-check trying to gain the puck can be legal. Slew footing and reckless endangerment carry more severe penalties.",
+      "rule": "639(a)",
+      "page": 209
+    },
+    {
+      "key": "slew-footing",
+      "topic": "checking",
       "title": "Slew footing",
       "summary": "Slew footing carries at least a major and game misconduct. A match penalty may apply for reckless endangerment. Ordinary non-reckless tripping is handled separately.",
       "rule": "639(b)",
       "page": 209
+    },
+    {
+      "key": "roughing",
+      "topic": "checking",
+      "title": "Roughing after the whistle",
+      "summary": "Unnecessary pushing, shoving or avoidable contact after the whistle can draw a minor or double minor, with an extra minor for instigating or continuing. More serious conduct goes under the fighting rule.",
+      "rule": "640",
+      "page": 210
+    },
+    {
+      "key": "checking-after-a-pass",
+      "topic": "checking",
+      "title": "Checking after a shot or pass",
+      "summary": "Outside Adult Male classifications, an avoidable check on a player who no longer controls the puck is a minor. Adult Male play has an exception to that provision, but the other restrictions on dangerous or unnecessary contact still apply.",
+      "rule": "640(b)",
+      "page": 210
     }
   ],
   "gaps": [],

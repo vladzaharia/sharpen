@@ -1216,7 +1216,7 @@ export async function mockPlayer(page, origin, initial = {}) {
         json: {
           ...base,
           rulebookUrl: "https://example.com/rules.pdf",
-          groups: [
+          groups: state.ruleGroups ?? [
             {
               id: "set1",
               title: "Kraken Hockey League guidelines",

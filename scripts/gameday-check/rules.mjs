@@ -85,6 +85,18 @@ export async function run(h, size) {
   await rows.first().waitFor();
   assert.equal(await rows.count(), 4);
   assert.match(await rows.first().textContent(), /Captains/);
+  await t.page
+    .locator(".rule-book")
+    .first()
+    .locator("summary")
+    .filter({ hasText: "Penalties" })
+    .click();
+  await t.page
+    .locator(".rule-book")
+    .first()
+    .locator("summary")
+    .filter({ hasText: "Suspensions" })
+    .click();
   await rows
     .filter({ hasText: "Penalty lengths" })
     .getByText("Edited")

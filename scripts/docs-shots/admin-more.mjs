@@ -139,7 +139,7 @@ const screens = [
           route.fulfill({ json: rulesView }),
         );
       },
-      act: (page) => page.getByText("Penalty lengths").first().waitFor(),
+      act: (page) => page.locator(".rule-library .rule-book").first().waitFor(),
     },
   ],
   [

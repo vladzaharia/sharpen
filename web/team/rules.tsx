@@ -237,7 +237,7 @@ function Rules({
           <RuleLibrary
             groups={data.groups}
             entries={found}
-            expanded
+            expanded={!!(text.trim() || topic)}
             renderRule={(rule) => (
               <div className="record" key={`${rule.group}:${rule.key}`}>
                 <span className="record-label">

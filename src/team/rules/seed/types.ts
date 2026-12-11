@@ -10,6 +10,14 @@ export const RULE_TOPICS = [
   "appeals",
   "equipment",
   "conduct",
+  "rink",
+  "officials",
+  "faceoffs",
+  "goaltending",
+  "checking",
+  "stick-fouls",
+  "adaptive",
+  "reference",
 ] as const;
 export type RuleTopic = (typeof RULE_TOPICS)[number];
 
@@ -23,6 +31,7 @@ export type SeedEntry = {
   citation: string;
   /** The printed page the entry starts on. */
   page: number;
+  source?: { url: string; pageOffset: number };
   leagueDecides?: boolean;
   /** The USA Hockey key this league entry replaces. */
   overrides?: string;

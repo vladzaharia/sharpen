@@ -25,7 +25,17 @@ export const entries = [
   ["usah", usah],
 ].flatMap(([group, revision]) =>
   revision.entries.map(
-    ({ key, topic, title, summary, rule, page, leagueDecides, overrides }) => [
+    ({
+      key,
+      topic,
+      title,
+      summary,
+      rule,
+      page,
+      doc,
+      leagueDecides,
+      overrides,
+    }) => [
       group,
       key,
       topic,
@@ -35,24 +45,41 @@ export const entries = [
       page,
       !!leagueDecides,
       overrides ?? null,
+      doc,
     ],
   ),
 );
 export const topics = [...new Set(entries.map((entry) => entry[2]))];
 
-export const pageLink = (group, page) =>
-  `${rulebooks[group].url}#page=${page + (group === "usah" ? usah : khl).documents[0].pageOffset}`;
+export const pageLink = (group, page, doc) => {
+  const documents = (group === "usah" ? usah : khl).documents;
+  const source = doc
+    ? documents.find((entry) => entry.id === doc)
+    : documents[0];
+  return `${source.url}#page=${page + source.pageOffset}`;
+};
 
 /** The entry in the shape of the rules view, from a helper that builds one. */
 export const viewEntries = (build) =>
   entries.map(
-    ([group, key, topic, title, body, citation, page, decides, overrides]) =>
+    ([
+      group,
+      key,
+      topic,
+      title,
+      body,
+      citation,
+      page,
+      decides,
+      overrides,
+      doc,
+    ]) =>
       build(group, key, topic, title, body, {
         citation,
         page,
         league_decides: decides ? 1 : 0,
         overrides,
-        url: pageLink(group, page),
+        url: pageLink(group, page, doc),
         replaces: overrides ? `USAH ${overrides}` : null,
       }),
   );
