@@ -18,6 +18,7 @@ import {
 import { addGame, type Who } from "../src/team/games";
 import type { LeagueSuspensionRecord } from "../src/team/league/provider";
 import { parseSuspensions } from "../src/team/league/sources/khl/khl-pages";
+import { SUSPENSION_NOTE_MAX } from "../src/team/limits";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import fixture from "./fixtures/khl/suspensions.html?raw";
@@ -573,7 +574,9 @@ describe("suspension actions", () => {
         "last 14 days",
       );
       expect(() => add(lead(blue), { date: "2026-12-10" })).toThrow("passed");
-      expect(() => add(lead(blue), { note: "x".repeat(61) })).toThrow("60");
+      expect(() =>
+        add(lead(blue), { note: "x".repeat(SUSPENSION_NOTE_MAX + 1) }),
+      ).toThrow(String(SUSPENSION_NOTE_MAX));
       const id = add(lead(blue), { note: "Called by the league" })
         .suspensionId as string;
       expect(suspensions(sql)[0]).toMatchObject({

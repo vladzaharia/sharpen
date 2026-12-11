@@ -6,6 +6,7 @@ import { requestReconfirm } from "./availability";
 import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetTeamEvents } from "./events";
 import { gameCounts, gameRoster, publishedLineup } from "./gameday-home";
+import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
 import {
   forgetUnsent,
   queueCancelled,
@@ -152,7 +153,7 @@ function change(
   );
 }
 
-function text(value: unknown, field: string, max = 120): string {
+function text(value: unknown, field: string, max: number): string {
   if (value === undefined || value === null) return "";
   if (typeof value !== "string" || value.length > max)
     throw new InputError(`Keep it under ${max} characters.`, field);
@@ -382,7 +383,7 @@ export function addGame(
     .toArray();
   if (near.length && !input.force)
     throw new InputError("A league game is within 3 hours.", "force");
-  let opponent = text(input.opponent, "opponent");
+  let opponent = text(input.opponent, "opponent", OPPONENT_MAX);
   let pairName: string | null = null;
   if (input.opponentTeamId) {
     if (input.opponentTeamId === input.teamId)
@@ -390,7 +391,7 @@ export function addGame(
     pairName = teamName(sql, input.opponentTeamId);
     opponent = pairName;
   }
-  const rink = text(input.rink, "rink");
+  const rink = text(input.rink, "rink", RINK_MAX);
   const insert = (teamId: string, versus: string, versusId: string | null) => {
     const id = crypto.randomUUID();
     sql.exec(
@@ -479,10 +480,10 @@ export function editGame(
   }
   if (touched.has("time") || touched.has("minutes")) set.ends_at = endsAt;
   for (const [key, field, max] of [
-    ["rink", "rink", 120],
-    ["opponent", "opponent", 120],
+    ["rink", "rink", RINK_MAX],
+    ["opponent", "opponent", OPPONENT_MAX],
     ["note", "note", 500],
-    ["lockerRoom", "locker_room", 120],
+    ["lockerRoom", "locker_room", LOCKER_ROOM_MAX],
   ] as const) {
     const given = edit[key];
     if (given === undefined) continue;

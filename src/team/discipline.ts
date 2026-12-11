@@ -23,6 +23,7 @@ export * from "./evaluate";
 
 import { teamRecord } from "./discipline-record";
 import { onGameMerged } from "./league/game-merged";
+import { SUSPENSION_NOTE_MAX } from "./limits";
 import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
 import { isOnTeam } from "./ranks";
 import { boundSets, ruleValue } from "./rules/store";
@@ -115,7 +116,7 @@ const KIND = SUSPENSION_KIND;
 const PAIR_DAYS = 7;
 const ENTRY_DAYS = 14;
 const APPEAL_ENTRY_DAYS = 7;
-const NOTE_LENGTH = 60;
+const NOTE_LENGTH = SUSPENSION_NOTE_MAX;
 const LIFT_REASONS = ["league", "appeal", "other"] as const;
 const MARK_STATES = ["served", "not-served", "league-decides"] as const;
 export type ServedState = (typeof MARK_STATES)[number];

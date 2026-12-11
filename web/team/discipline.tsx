@@ -12,8 +12,10 @@ import {
   penaltyClass,
   penaltyPeriod,
   THREE_PENALTY_GAMES,
+  USE_LEAGUE,
 } from "../../src/copy";
 import type { disciplineView } from "../../src/team/discipline";
+import { SUSPENSION_NOTE_MAX } from "../../src/team/limits";
 import { ApiError, get, workspaceKey } from "../client";
 import {
   Badge,
@@ -91,6 +93,65 @@ export function DisciplinePanel({
       adding={adding}
       setAdding={setAdding}
     />
+  );
+}
+
+type Held = View["reviews"][number];
+
+/** The league's value and the team's, in words, for a held change to a suspension's length, date or listing. */
+function heldText(row: Held) {
+  if (row.field === "listed") return "No longer on the league list";
+  const show = (value: Held["league"]) =>
+    row.field === "games"
+      ? gamesLeft(typeof value === "number" ? value : null)
+      : day(String(value));
+  return `League: ${show(row.league)} · Yours: ${show(row.yours)}`;
+}
+
+/** Held changes a manager decides here: a length, a date, or a suspension the league no longer lists. */
+function LeagueChanges({
+  rows,
+  names,
+  busy,
+  run,
+}: {
+  rows: Held[];
+  names: Map<string, string>;
+  busy: boolean;
+  run: (payload: object, done?: () => void) => void;
+}) {
+  const [applying, setApplying] = useState<Held | null>(null);
+  if (!rows.length) return null;
+  const decide = (row: Held, decision: "apply" | "keep", done?: () => void) =>
+    run({ action: "susp-review", reviewId: row.id, decision }, done);
+  return (
+    <>
+      <ul className="discipline-list">
+        {rows.map((row) => (
+          <li key={row.id}>
+            <span>{names.get(row.personId ?? "") ?? "Player"}</span>
+            <span className="discipline-meta">{heldText(row)}</span>
+            <Button disabled={busy} onClick={() => setApplying(row)}>
+              {row.field === "listed" ? "Lift" : USE_LEAGUE}
+            </Button>
+            <Button disabled={busy} onClick={() => decide(row, "keep")}>
+              Keep mine
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {applying && (
+        <ConfirmDialog
+          title={`${applying.field === "listed" ? "Lift" : USE_LEAGUE} for ${names.get(applying.personId ?? "") ?? "player"}?`}
+          confirm={applying.field === "listed" ? "Lift" : USE_LEAGUE}
+          busy={busy}
+          onClose={() => setApplying(null)}
+          onConfirm={() => decide(applying, "apply", () => setApplying(null))}
+        >
+          <p>{heldText(applying)}</p>
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 
@@ -193,6 +254,23 @@ function DisciplineContent({
         empty="No penalties in 12 months."
         rows={rows}
       />
+      {data.manager && (
+        <LeagueChanges
+          rows={data.reviews.filter((row) =>
+            ["games", "on_date", "listed"].includes(row.field),
+          )}
+          names={
+            new Map([
+              ...data.suspensions.map(
+                (row) => [row.personId, row.name] as const,
+              ),
+              ...[...people].map(([id, row]) => [id, row.name] as const),
+            ])
+          }
+          busy={write.isPending}
+          run={run}
+        />
+      )}
       {open && person && (
         <PersonSheet
           data={data}
@@ -575,7 +653,11 @@ function SuspensionForm({
           <input name="date" type="date" defaultValue={edit?.onDate ?? ""} />
         </Field>
         <Field label="Note">
-          <input name="note" maxLength={500} defaultValue={edit?.note ?? ""} />
+          <input
+            name="note"
+            maxLength={SUSPENSION_NOTE_MAX}
+            defaultValue={edit?.note ?? ""}
+          />
         </Field>
         {error && <Notice tone="error">{error.message}</Notice>}
       </Form>
