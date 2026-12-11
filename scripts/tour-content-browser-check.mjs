@@ -105,7 +105,16 @@ try {
               unadded: [],
             },
           ],
-          suggestions: [],
+          suggestions: [
+            {
+              kind: "team-role",
+              teamId: team.id,
+              targetRef: "100000000000000502",
+              confidence: 1,
+              evidence: ["name"],
+              strong: true,
+            },
+          ],
           reinstallUrl: null,
           setup: { captainRoleId: "100000000000000502", alternateRoleId: "" },
         },
@@ -220,7 +229,7 @@ try {
       [["sharpening-manage", "dismissed"]],
     );
     await page.reload();
-    await page.getByRole("button", { name: "Tour", exact: true }).waitFor();
+    await page.getByRole("button", { name: "More actions" }).waitFor();
     assert.equal(
       await offer.count(),
       0,
@@ -273,10 +282,23 @@ try {
     await page.locator(".coach").waitFor({ state: "detached" });
     while (writes.at(-1)?.status !== "done") await page.waitForTimeout(50);
 
-    // The header button starts it again.
+    // The page menu's Tour item starts it again.
     await page.goto(`${origin}/sessions`);
-    await page.getByRole("button", { name: "Tour", exact: true }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Tour", exact: true }).waitFor();
+    await shot("sessions-menu");
+    await page.getByRole("menuitem", { name: "Tour", exact: true }).click();
     await card("Schedule a session").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".coach").waitFor({ state: "detached" });
+
+    // Teams starts its tour from the page menu too.
+    await page.goto(`${origin}/teams`);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Tour", exact: true }).waitFor();
+    await shot("teams-menu");
+    await page.getByRole("menuitem", { name: "Tour", exact: true }).click();
+    await page.locator(".coach").waitFor();
     await page.keyboard.press("Escape");
     await page.locator(".coach").waitFor({ state: "detached" });
     console.log(`${name}: sharpening tour passed`);

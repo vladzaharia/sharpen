@@ -9,9 +9,11 @@ import {
   useContext,
   useId,
 } from "react";
-import { RowMenu } from "./row-menu";
+import { TOUR_COPY } from "../src/copy";
+import { RowMenu, RowMenuItem } from "./row-menu";
 import { Segmented } from "./team/segmented";
-import { Button, SelectField, type SelectOption } from "./ui";
+import { useTourHere } from "./tour/context";
+import { Button, SelectField, type SelectOption, usePageMenuTour } from "./ui";
 
 /*
  * The dashboard list standard (decision 2026-12-11): rows, filters and page
@@ -101,6 +103,7 @@ export function ListRow({
   badge,
   action,
   menu,
+  tour,
   className = "",
 }: {
   name: ReactNode;
@@ -112,6 +115,8 @@ export function ListRow({
   badge?: ReactNode;
   action?: ReactNode;
   menu?: ReactNode;
+  /** A tour step's anchor. */
+  tour?: string;
   className?: string;
 }) {
   const cells = useContext(Cells);
@@ -119,7 +124,7 @@ export function ListRow({
   const title = <span className="list-row__name">{name}</span>;
   return (
     // biome-ignore lint/a11y/noRedundantRoles: list-style none drops list semantics in Safari
-    <li role="listitem" className={`list-row ${className}`}>
+    <li role="listitem" className={`list-row ${className}`} data-tour={tour}>
       {cells.check && <span className="list-row__check">{check}</span>}
       {cells.lead && <span className="list-row__lead">{lead}</span>}
       <span className="list-row__text">
@@ -283,11 +288,21 @@ export function PageActions({
   menuLabel?: string;
   children?: ReactNode;
 }) {
+  const tour = useTourHere();
+  const hasMenu = Children.toArray(children).length > 0;
+  usePageMenuTour(Boolean(tour) && hasMenu);
   return (
     <>
       {primary}
-      {Children.toArray(children).length > 0 && (
-        <RowMenu label={menuLabel}>{children}</RowMenu>
+      {hasMenu && (
+        <RowMenu label={menuLabel}>
+          {children}
+          {tour && (
+            <RowMenuItem disabled={tour.running} onClick={tour.start}>
+              {TOUR_COPY.button}
+            </RowMenuItem>
+          )}
+        </RowMenu>
       )}
     </>
   );

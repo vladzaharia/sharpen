@@ -134,7 +134,10 @@ export function todoRows(
       return [
         {
           key: `game:${g.id}`,
-          text: `${why.join(" · ")} · ${name(g)}`,
+          // The game in the hero above is not named again.
+          text: state.focus.includes(g)
+            ? why.join(" · ")
+            : `${why.join(" · ")} · ${name(g)}`,
           action: {
             to: "/games/$gameId",
             params: { gameId: g.id },
