@@ -2480,7 +2480,7 @@ try {
       (row) => row.status === "review",
     );
     assert.equal(
-      await players.getByRole("button", { name: /^Suggested:/ }).count(),
+      await players.getByRole("button", { description: /^Suggested:/ }).count(),
       playersFixture.players.filter((row) => row.suggestions.length).length,
     );
     assert.equal(await players.getByText("Review", { exact: true }).count(), 0);
@@ -2572,7 +2572,10 @@ try {
     await page.getByRole("dialog").first().waitFor({ state: "detached" });
     // Import positions: choose the file, read the preview, import.
     await page
-      .getByRole("button", { name: "Import positions", exact: true })
+      .getByRole("button", { name: "More actions", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Import positions", exact: true })
       .click();
     const importDialog = page.getByRole("dialog", { name: "Import positions" });
     await importDialog.waitFor();
@@ -2686,7 +2689,12 @@ try {
     const janes = await players
       .getByRole("button", { name: "Jane Doe" })
       .count();
-    await page.getByRole("button", { name: "Add player", exact: true }).click();
+    await page
+      .getByRole("button", { name: "More actions", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Add player", exact: true })
+      .click();
     const addDialog = page.getByRole("dialog", { name: "Add player" });
     await addDialog.waitFor();
     await screenshot("players-add");
@@ -3438,10 +3446,9 @@ try {
       .first()
       .waitFor();
     assert.equal(await currentDestination(page, device === "phone"), "Games");
-    assert.equal((await page.locator(".game-row__team").count()) > 0, true);
     // A missing logo shows the Crest's initial plate.
-    assert.equal((await page.locator(".game-row .crest").count()) > 0, true);
-    assert.equal(await page.locator(".row--next").count(), 1);
+    assert.equal((await page.locator(".list-row .crest").count()) > 0, true);
+    assert.equal(await page.locator(".list-row--next").count(), 1);
     assert.equal(await page.getByText("Postponed", { exact: true }).count(), 1);
     assert.equal(
       await page.getByText("Post failed", { exact: true }).count(),
@@ -3452,11 +3459,19 @@ try {
       await page.getByText("No channel", { exact: true }).count(),
       1,
     );
+    assert.equal(
+      (await page.locator(".list-row__meta", { hasText: team.name }).count()) >
+        0,
+      true,
+    );
     await screenshot("games");
     await page.getByRole("combobox", { name: "Team", exact: true }).click();
     await page.getByRole("option", { name: team.name }).click();
-    assert.equal(await page.locator(".game-row__team").count(), 0);
-    assert.equal(await page.locator(".row--next").count(), 1);
+    assert.equal(
+      await page.locator(".list-row__meta", { hasText: team.name }).count(),
+      0,
+    );
+    assert.equal(await page.locator(".list-row--next").count(), 1);
     const upcomingButton = page.getByRole("button", {
       name: "Upcoming",
       exact: true,
@@ -3466,7 +3481,7 @@ try {
     await pastButton.click();
     assert.equal(await pastButton.getAttribute("aria-pressed"), "true");
     assert.equal(await upcomingButton.getAttribute("aria-pressed"), "false");
-    assert.equal(await page.locator(".row--next").count(), 0);
+    assert.equal(await page.locator(".list-row--next").count(), 0);
     // A scrimmage says so once; it is not also "Unofficial".
     assert.equal(
       await page.getByText("Unofficial", { exact: true }).count(),
@@ -3475,9 +3490,9 @@ try {
     assert.equal((await page.getByText("Scrimmage").count()) > 0, true);
     assert.equal((await page.getByText("Wolves").count()) > 0, true);
     await upcomingButton.click();
-    assert.equal(await page.locator(".row--next").count(), 1);
+    assert.equal(await page.locator(".list-row--next").count(), 1);
     await page.getByRole("searchbox", { name: "Search" }).fill("orcas");
-    assert.equal(await page.locator(".game-row").count(), 1);
+    assert.equal(await page.locator(".list-row").count(), 1);
     await screenshot("games-filtered");
     await page.getByRole("searchbox", { name: "Search" }).fill("zzz");
     await page.getByText("No games.").waitFor();

@@ -3624,80 +3624,11 @@
     padding: 0;
     margin-block-end: 0.35rem;
   }
-  .game-when {
-    display: grid;
-    color: inherit;
-    text-decoration: none;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-  .game-when:hover > :first-child {
-    text-decoration: underline;
-  }
   .game-list {
     display: grid;
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  .game-row + .game-row {
-    border-block-start: 1px solid var(--line);
-  }
-  .game-row__link {
-    display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
-    gap: 0.25rem 1rem;
-    align-items: center;
-    padding: 0.75rem 0 0.75rem 0.75rem;
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  .game-row .game-when > strong {
-    font-weight: var(--weight-strong);
-  }
-  .game-row .game-when > span {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .game-row__link:hover .logo-name strong {
-    text-decoration: underline;
-  }
-  .game-row__teams {
-    display: grid;
-    gap: 0.2rem;
-    min-inline-size: 0;
-  }
-  .game-row__team {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: var(--text-sm);
-  }
-  .game-row__place {
-    font-size: var(--text-sm);
-  }
-  .game-row__state {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    justify-content: flex-end;
-    min-inline-size: 0;
-  }
-  .game-row.row--next {
-    box-shadow: inset 3px 0 0 var(--accent);
-  }
-  @media (max-width: 520px) {
-    .game-row__link {
-      grid-template-columns: 5.25rem minmax(0, 1fr);
-    }
-    .game-row__state {
-      grid-column: 2;
-      justify-content: flex-start;
-    }
-    .game-row__state:empty {
-      display: none;
-    }
   }
   .game-actions {
     display: flex;
@@ -3710,7 +3641,6 @@
   .moved {
     display: block;
   }
-  .row--cancelled .game-when > span,
   .struck {
     text-decoration: line-through;
     color: var(--muted);
@@ -3769,14 +3699,8 @@
   }
 }
 
-/* players: selection, row picks */
+/* players: selection bar */
 @layer features {
-  .player-filters {
-    grid-template-columns: minmax(9rem, 1fr) minmax(9rem, 1fr) minmax(
-        10rem,
-        1.4fr
-      );
-  }
   /* The bar is always there, so starting a selection moves nothing. */
   .selection-bar {
     display: flex;
@@ -3790,117 +3714,23 @@
   .selection-bar > strong {
     margin-inline-end: auto;
   }
-  .selection-bar > input,
-  .player-row__check {
+  .selection-bar > input {
     inline-size: 1.1rem;
     block-size: 1.1rem;
     flex: none;
     margin: 0;
     cursor: pointer;
   }
-  .selection-bar > input:disabled,
-  .player-row__check:disabled {
+  .selection-bar > input:disabled {
     cursor: not-allowed;
     opacity: 0.4;
   }
-  .player-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .player-list .player-row {
-    display: grid;
-    grid-template-columns: 1.1rem 32px minmax(0, 1fr) minmax(0, 1.5fr) 8rem;
-    align-items: center;
-    column-gap: var(--space-sm);
-    row-gap: calc(var(--space-sm) / 2);
-    min-block-size: calc(var(--control-height) + var(--space-sm) * 2);
-    padding: var(--space-sm);
-    border-block-start: 1px solid var(--line);
-  }
-  .player-list .player-row,
-  .player-league {
-    justify-content: flex-start;
-    text-align: start;
-  }
-  .player-list .player-row {
-    position: relative;
-  }
-  /* The name opens the row, and so does everything to the right of the checkbox. */
-  .player-row__name::after {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    inset-inline: calc(1.1rem + var(--space-sm)) 0;
-  }
-  .player-row__check:focus-visible,
   .selection-bar > input:focus-visible {
     outline-offset: 2px;
-  }
-  .player-list .player-row:first-child {
-    border-block-start: 0;
-  }
-  .player-list--team .player-row {
-    grid-template-columns:
-      1.1rem 32px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.7fr)
-      8rem;
-  }
-  .player-list--ranked .player-row {
-    grid-template-columns:
-      1.1rem 32px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.6fr)
-      8rem;
-  }
-  .player-list--team.player-list--ranked .player-row {
-    grid-template-columns:
-      1.1rem 32px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.7fr)
-      minmax(0, 0.6fr) 8rem;
   }
   .jersey-slot {
     border: 1px dashed var(--line);
     border-radius: 50%;
-  }
-  .player-row__name {
-    justify-self: start;
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-  .player-row__where {
-    display: contents;
-  }
-  .player-row__team {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-    color: var(--muted);
-  }
-  .player-badges {
-    justify-content: flex-end;
-  }
-  .player-row__end {
-    grid-column: -2 / -1;
-    position: relative;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-sm);
-  }
-  .player-league {
-    flex-wrap: nowrap;
-  }
-  .player-league .link-value {
-    flex-wrap: nowrap;
-    white-space: normal;
-    min-block-size: 0;
-    padding-block: 0;
-  }
-  .player-league .link-suggestion {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 0 var(--space-sm);
-  }
-  .player-league .note {
-    white-space: normal;
   }
   .player-pick {
     grid-template-columns: minmax(0, 1fr);
@@ -3913,82 +3743,6 @@
   .table-more {
     justify-content: center;
     padding: var(--space-sm);
-  }
-  @media (max-width: 760px) {
-    .player-filters {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (max-width: 960px) {
-    .player-list .player-row,
-    .player-list--team .player-row,
-    .player-list--ranked .player-row,
-    .player-list--team.player-list--ranked .player-row {
-      grid-template-columns: 1.1rem 32px minmax(0, 1fr) auto;
-    }
-    .selection-bar > strong {
-      flex: 1 0 calc(100% - 1.1rem - var(--space-sm));
-    }
-    .selection-bar > .button {
-      flex: 1;
-    }
-    .player-row__where {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      column-gap: 0.35rem;
-      row-gap: 0;
-      font-size: var(--text-sm);
-      grid-column: 3 / -1;
-      min-inline-size: 0;
-    }
-    /* Line 2 is the league player and the team; the reason, when there is one, is line 3. */
-    .player-league,
-    .player-league .link-suggestion {
-      display: contents;
-    }
-    .player-league .link-value {
-      margin: 0;
-      padding: 0;
-      min-block-size: 0;
-      white-space: normal;
-    }
-    .player-row__team {
-      order: 1;
-    }
-    .player-row__team:empty {
-      display: none;
-    }
-    .player-league ~ .player-row__team:not(:empty)::before {
-      content: "\00b7\00a0";
-    }
-    .player-league .note {
-      order: 2;
-      flex: 1 0 100%;
-      color: var(--dim);
-    }
-    .player-row__where:empty {
-      display: none;
-    }
-    .player-row__name,
-    .player-row__name .record-label {
-      min-inline-size: 0;
-      overflow: hidden;
-    }
-    .player-row__name strong {
-      display: block;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .player-badges {
-      flex-direction: column;
-      align-items: flex-end;
-    }
-    .player-row__end {
-      grid-column: 4;
-      grid-row: 1;
-    }
   }
 }
 
@@ -5452,5 +5206,251 @@
       inline-size: 100%;
       justify-content: flex-start;
     }
+  }
+}
+
+/* list standard (DB20): ListRow, RowList, FilterBar, PageActions. Scoped under their own classes. */
+@layer features {
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-block-end: var(--space);
+  }
+  .filter-bar__search {
+    position: relative;
+    display: block;
+    flex: 2 1 14rem;
+    min-inline-size: 0;
+  }
+  .filter-bar__search > svg {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0.75rem;
+    block-size: 100%;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .filter-bar__search > input {
+    inline-size: 100%;
+    padding-inline-start: 2.25rem;
+  }
+  .filter-bar__select {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+  }
+  .filter-bar__value {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .filter-bar__label {
+    flex: none;
+    color: var(--dim);
+  }
+  .filter-bar > .field:has(.segmented) {
+    flex: 0 0 auto;
+  }
+  @media (max-width: 34rem) {
+    .filter-bar__search,
+    .filter-bar > .field:has(.segmented) {
+      flex: 1 0 100%;
+    }
+    .filter-bar .segmented {
+      display: flex;
+      inline-size: 100%;
+    }
+    .filter-bar .segmented > .button {
+      flex: 1 1 0;
+    }
+  }
+
+  .list-rows {
+    container: list-rows / inline-size;
+    min-inline-size: 0;
+  }
+  .list-rows > ul {
+    display: grid;
+    grid-template-columns: var(--list-cols);
+    column-gap: var(--space-sm);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .list-rows .list-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+    min-block-size: calc(var(--control-height) + var(--space-sm) * 2);
+    padding: var(--space-sm);
+    border-block-start: 1px solid var(--line);
+  }
+  .list-rows .list-row:first-child {
+    border-block-start: 0;
+  }
+  .list-rows .list-row:hover {
+    background: color-mix(in srgb, var(--raised) 50%, transparent);
+  }
+  .list-rows .list-row:has(.list-row__open:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .list-row__check,
+  .list-row__lead,
+  .list-row__last {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 0;
+  }
+  .list-row__check > input {
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    margin: 0;
+    cursor: pointer;
+  }
+  .list-row__check > input:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+  .list-row__text {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .list-row__name,
+  .list-row__meta {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .list-row__badge,
+  .list-row__action {
+    max-inline-size: 12rem;
+  }
+  .list-row__name {
+    font-weight: var(--weight-strong);
+  }
+  .list-row__meta {
+    color: var(--dim);
+    font-size: var(--text-sm);
+  }
+  .list-row__open {
+    display: block;
+    justify-self: start;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .list-row__open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .list-row__open:hover .list-row__name {
+    text-decoration: underline;
+  }
+  .list-row__open:focus-visible {
+    outline: none;
+  }
+  .list-row__end {
+    display: contents;
+  }
+  .list-row__badge,
+  .list-row__action {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    white-space: nowrap;
+  }
+  .list-row__check,
+  .list-row__badge,
+  .list-row__action,
+  .list-row__last > :not(.list-row__chevron) {
+    position: relative;
+    z-index: 1;
+  }
+  .list-row__chevron {
+    color: var(--dim);
+  }
+  .list-row--next {
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .list-row--cancelled .list-row__name,
+  .list-row--cancelled .list-row__open:hover .list-row__name {
+    text-decoration: line-through;
+    color: var(--muted);
+  }
+  @container list-rows (max-width: 34rem) {
+    .list-rows > ul {
+      grid-template-columns: var(--list-cols-narrow);
+    }
+    .list-rows .list-row {
+      row-gap: 0;
+    }
+    .list-row__end {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+      grid-column: var(--list-text-col);
+      grid-row: 2;
+      min-inline-size: 0;
+    }
+    .list-row__end:has(> :not(:empty)) {
+      margin-block-start: 0.25rem;
+    }
+    .list-row__badge,
+    .list-row__action {
+      justify-content: flex-start;
+    }
+    .list-row__meta {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+    }
+    .list-row__badge:empty,
+    .list-row__action:empty {
+      display: none;
+    }
+    .list-row__check,
+    .list-row__lead,
+    .list-row__text,
+    .list-row__last {
+      grid-row: 1;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .list-rows .list-row {
+      transition: background-color 0.12s;
+    }
+  }
+
+  /* Sheet rows keep their own height; a tall sheet scrolls instead of squeezing rows into each other. */
+  .sheet:has(.history-row) > * {
+    flex-shrink: 0;
+  }
+  .history-row.player-pick {
+    align-items: start;
+  }
+  .sheet .history-row:not(.player-pick) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+    padding-block: 0.5rem;
   }
 }
