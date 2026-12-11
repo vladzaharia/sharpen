@@ -437,6 +437,8 @@ const disciplineFixture = {
       league: 2,
       yours: 3,
       teams: null,
+      version: "2026-12-10 08:00:00",
+      options: null,
     },
   ],
   standing: {
@@ -2282,13 +2284,17 @@ try {
           .locator(".discipline-list > li")
           .filter({ hasText: "League:" });
         await held.getByText(/League: 2 games left/).waitFor();
+        await page.getByRole("heading", { name: "League changes" }).waitFor();
         const deciding = await written(async () => {
           await held.getByRole("button", { name: "Use league" }).click();
-          await page
-            .getByRole("dialog", { name: "Use league for Grace Liu?" })
-            .getByRole("button", { name: "Use league" })
-            .click();
+          const confirm = page.getByRole("dialog", {
+            name: "Use league for Grace Liu?",
+          });
+          await confirm.waitFor();
+          await screenshot("team-discipline-league-confirm");
+          await confirm.getByRole("button", { name: "Use league" }).click();
         });
+        assert.equal(deciding.version, "2026-12-10 08:00:00");
         assert.equal(deciding.action, "susp-review");
         assert.equal(deciding.reviewId, "r1");
         assert.equal(deciding.decision, "apply");

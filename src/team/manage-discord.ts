@@ -108,6 +108,7 @@ import {
 import { issueLines } from "./issues-view";
 import { activeLinks } from "./league/active";
 import { effectiveScope } from "./league/jobs";
+import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
 import {
   addManualPlayer,
   removable,
@@ -2010,7 +2011,7 @@ const settingsMoved: TeamHandler = (context) =>
   );
 
 /** The domain keeps rink, opponent and locker room under 120 characters (games.ts), so a stored value always opens. */
-const TEXT_MAX = 120;
+const TEXT_MAX = Math.max(RINK_MAX, OPPONENT_MAX, LOCKER_ROOM_MAX);
 const textField = (
   id: string,
   label: string,

@@ -1,6 +1,7 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
+import { CHANGED_SHOWING_LATEST } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import type { Actor } from "../src/settings";
@@ -181,8 +182,9 @@ const reviews = (sql: SqlStorage) =>
       decision: string | null;
       detail: string;
       team_id: string | null;
+      updated_at: number;
     }>(
-      "SELECT id, field, decision, detail, team_id FROM league_review WHERE kind = 'suspension' ORDER BY created_at, rowid",
+      "SELECT id, field, decision, detail, team_id, updated_at FROM league_review WHERE kind = 'suspension' ORDER BY created_at, rowid",
     )
     .toArray();
 const openReviews = (sql: SqlStorage) =>
@@ -298,9 +300,18 @@ describe("league suspensions", () => {
       act(sql, lead(blue), {
         action: "susp-review",
         reviewId: held?.id,
+        version: held?.updated_at,
         decision: "keep",
       });
       apply(sql, page([record({ games: 3 })]));
+      expect(openReviews(sql)).toEqual([]);
+      // The same answer delivered twice is done once, and an answer to a row that changed since it was shown is refused.
+      act(sql, lead(blue), {
+        action: "susp-review",
+        reviewId: held?.id,
+        version: held?.updated_at,
+        decision: "keep",
+      });
       expect(openReviews(sql)).toEqual([]);
       // A new league value is a new disagreement; Use league takes it and the field leaves `edited`.
       apply(sql, page([record({ games: 4 })]));
@@ -309,9 +320,19 @@ describe("league suspensions", () => {
         league: 4,
         yours: 2,
       });
+      expect(() =>
+        act(sql, manager, {
+          action: "susp-review",
+          reviewId: next?.id,
+          version: (next?.updated_at ?? 0) - 1,
+          decision: "apply",
+        }),
+      ).toThrow(CHANGED_SHOWING_LATEST);
+      expect(byKey(sql, "9901")?.games).toBe(2);
       act(sql, manager, {
         action: "susp-review",
         reviewId: next?.id,
+        version: next?.updated_at,
         decision: "apply",
       });
       expect(byKey(sql, "9901")).toMatchObject({ games: 4, edited: "[]" });
@@ -355,6 +376,7 @@ describe("league suspensions", () => {
       act(sql, manager, {
         action: "susp-review",
         reviewId: again?.id,
+        version: again?.updated_at,
         decision: "apply",
       });
       expect(byKey(sql, "9904")).toMatchObject({
@@ -400,6 +422,7 @@ describe("origin team", () => {
         act(sql, lead(blue), {
           action: "susp-review",
           reviewId: held?.id,
+          version: held?.updated_at,
           decision: "apply",
           target: red,
         }),
@@ -407,6 +430,7 @@ describe("origin team", () => {
       act(sql, lead(red), {
         action: "susp-review",
         reviewId: held?.id,
+        version: held?.updated_at,
         decision: "apply",
         target: red,
       });
@@ -426,6 +450,7 @@ describe("origin team", () => {
         act(sql, lead(blue), {
           action: "susp-review",
           reviewId: held?.id,
+          version: held?.updated_at,
           decision: "apply",
           target: "p3",
         }),
@@ -433,6 +458,7 @@ describe("origin team", () => {
       act(sql, lead(blue), {
         action: "susp-review",
         reviewId: held?.id,
+        version: held?.updated_at,
         decision: "apply",
         target: "p2",
       });
@@ -500,6 +526,7 @@ describe("pairing with entered suspensions", () => {
       act(sql, lead(blue), {
         action: "susp-review",
         reviewId: held?.id,
+        version: held?.updated_at,
         decision: "keep",
       });
       expect(byKey(sql, "9901")).toMatchObject({
@@ -538,6 +565,7 @@ describe("pairing with entered suspensions", () => {
         act(sql, lead(blue), {
           action: "susp-review",
           reviewId: held?.id,
+          version: held?.updated_at,
           decision: "apply",
           target: b,
         });
@@ -577,6 +605,10 @@ describe("suspension actions", () => {
       expect(() =>
         add(lead(blue), { note: "x".repeat(SUSPENSION_NOTE_MAX + 1) }),
       ).toThrow(String(SUSPENSION_NOTE_MAX));
+      const longest = "x".repeat(SUSPENSION_NOTE_MAX);
+      expect(SUSPENSION_NOTE_MAX).toBe(60);
+      expect(add(lead(blue), { note: longest }).suspensionId).toBeTruthy();
+      expect(suspensions(sql).at(-1)?.note).toBe(longest);
       const id = add(lead(blue), { note: "Called by the league" })
         .suspensionId as string;
       expect(suspensions(sql)[0]).toMatchObject({
@@ -1093,6 +1125,7 @@ describe("review fixes", () => {
       act(sql, lead(red), {
         action: "susp-review",
         reviewId: held?.id,
+        version: held?.updated_at,
         decision: "apply",
         target: red,
       });

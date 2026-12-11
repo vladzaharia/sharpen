@@ -606,6 +606,19 @@ export const PENALTY_CLASS_NAMES = {
 /** The two answers to a difference between the league's penalties and a person's. */
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
+/** A held suspension change on the dashboard: the heading, the answer that ends a suspension, and the choices a row asks for. */
+export const HELD_SUSPENSIONS = "League changes";
+export const LIFT_SUSPENSION = "Lift";
+export const HELD_CHOICE = "Choose";
+export const heldChoiceTitle = (
+  field: "person" | "origin" | "pair",
+  name: string,
+) =>
+  field === "person"
+    ? `Which player is ${name}?`
+    : field === "origin"
+      ? `Which team did ${name} play for?`
+      : `Which suspension is ${name}'s?`;
 /** What a league change is about, by its kind (a Captain or Alternate decides these two). */
 export const LEAGUE_CHANGE_WHAT = {
   result: "Result",

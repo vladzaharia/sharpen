@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { CHANGED_SHOWING_LATEST } from "../copy";
 import { InputError } from "../errors";
 import { DEFAULT_TIMEZONE } from "../zones";
 import type { Who } from "./games";
@@ -1824,7 +1825,6 @@ function decideSuspension(ctx: DisciplineContext, payload: Payload) {
     throw new InputError(
       "Only a Captain, an Alternate or a manager can decide this.",
     );
-  if (row.decision) throw new InputError("Already decided.");
   const decision =
     payload.decision === "keep"
       ? "keep"
@@ -1832,6 +1832,12 @@ function decideSuspension(ctx: DisciplineContext, payload: Payload) {
         ? "apply"
         : null;
   if (!decision) throw new InputError("Choose a decision.", "decision");
+  // The same answer delivered twice by the same person is already done.
+  if (row.decision === decision && row.decided_by === who.actorId) return;
+  if (row.decision) throw new InputError("Already decided.");
+  // The answer applies what the person saw: a league row that changed since is shown again first.
+  if (payload.version !== row.updated_at)
+    throw new InputError(CHANGED_SHOWING_LATEST);
   const target = typeof payload.target === "string" ? payload.target : "";
   const league = leagueRow(sql, detail.provider, detail.leagueRef, detail.key);
   if (!league) throw new InputError("Change not found.");
@@ -1946,6 +1952,39 @@ type HeldValue =
   | null
   | string[]
   | { games: number; onDate: string };
+
+/** The choices a held person, origin or pair row asks for, named; null for a row with none to make. */
+function heldOptions(
+  sql: Sql,
+  row: ReviewRow,
+  detail: ReviewDetail,
+): { value: string; label: string }[] | null {
+  const names = (table: string, ids: string[]) =>
+    ids.flatMap((id) => {
+      const found = sql
+        .exec<{ name: string }>(`SELECT name FROM ${table} WHERE id = ?`, id)
+        .toArray()[0];
+      return found ? [{ value: id, label: found.name }] : [];
+    });
+  if (row.field === "person") return names("people", detail.people ?? []);
+  if (row.field === "origin") return names("teams", detail.teams ?? []);
+  if (row.field === "pair")
+    return [
+      ...(detail.yours as string[]).flatMap((id) => {
+        const entry = suspension(sql, id);
+        return entry
+          ? [
+              {
+                value: id,
+                label: `${entry.on_date} · ${entry.open_ended ? "open" : entry.games}`,
+              },
+            ]
+          : [];
+      }),
+      { value: "none", label: "None" },
+    ];
+  return null;
+}
 
 export type SuspensionView = {
   id: string;
@@ -2065,6 +2104,8 @@ export function disciplineView(
         league: detail.league as HeldValue,
         yours: detail.yours as HeldValue,
         teams: detail.teams ?? null,
+        version: row.updated_at,
+        options: heldOptions(sql, row, detail),
       };
     });
   const record = teamRecord(

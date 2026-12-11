@@ -7,6 +7,11 @@ import {
   counted,
   GAMES_SERVED,
   gamesLeft,
+  HELD_CHOICE,
+  HELD_SUSPENSIONS,
+  heldChoiceTitle,
+  KEEP_OURS,
+  LIFT_SUSPENSION,
   MAJORS,
   PENALTY_SOURCE_NAMES,
   penaltyClass,
@@ -98,9 +103,19 @@ export function DisciplinePanel({
 
 type Held = View["reviews"][number];
 
-/** The league's value and the team's, in words, for a held change to a suspension's length, date or listing. */
+const CHOICES = ["person", "origin", "pair"] as const;
+const isChoice = (field: string): field is (typeof CHOICES)[number] =>
+  (CHOICES as readonly string[]).includes(field);
+
+/** The league's value and the team's, in words, for a held change. */
 function heldText(row: Held) {
   if (row.field === "listed") return "No longer on the league list";
+  if (row.field === "person" || row.field === "origin")
+    return `League: ${String(row.league)}`;
+  if (row.field === "pair") {
+    const league = row.league as { games: number; onDate: string };
+    return `League: ${gamesLeft(league.games)} · ${day(league.onDate)}`;
+  }
   const show = (value: Held["league"]) =>
     row.field === "games"
       ? gamesLeft(typeof value === "number" ? value : null)
@@ -108,7 +123,7 @@ function heldText(row: Held) {
   return `League: ${show(row.league)} · Yours: ${show(row.yours)}`;
 }
 
-/** Held changes a manager decides here: a length, a date, or a suspension the league no longer lists. */
+/** Held changes a manager decides here: a length, a date, a suspension the league no longer lists, or who or which it is. */
 function LeagueChanges({
   rows,
   names,
@@ -121,37 +136,79 @@ function LeagueChanges({
   run: (payload: object, done?: () => void) => void;
 }) {
   const [applying, setApplying] = useState<Held | null>(null);
+  const [target, setTarget] = useState("");
   if (!rows.length) return null;
+  const nameOf = (row: Held) =>
+    row.field === "person"
+      ? String(row.league)
+      : (names.get(row.personId ?? "") ?? "Player");
+  const label = (row: Held) =>
+    isChoice(row.field)
+      ? HELD_CHOICE
+      : row.field === "listed"
+        ? LIFT_SUSPENSION
+        : USE_LEAGUE;
   const decide = (row: Held, decision: "apply" | "keep", done?: () => void) =>
-    run({ action: "susp-review", reviewId: row.id, decision }, done);
+    run(
+      {
+        action: "susp-review",
+        reviewId: row.id,
+        decision,
+        version: row.version,
+        ...(isChoice(row.field) ? { target } : {}),
+      },
+      done,
+    );
   return (
-    <>
+    <Panel title={HELD_SUSPENSIONS}>
       <ul className="discipline-list">
         {rows.map((row) => (
           <li key={row.id}>
-            <span>{names.get(row.personId ?? "") ?? "Player"}</span>
+            <span>{nameOf(row)}</span>
             <span className="discipline-meta">{heldText(row)}</span>
-            <Button disabled={busy} onClick={() => setApplying(row)}>
-              {row.field === "listed" ? "Lift" : USE_LEAGUE}
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setTarget(row.options?.[0]?.value ?? "");
+                setApplying(row);
+              }}
+            >
+              {label(row)}
             </Button>
-            <Button disabled={busy} onClick={() => decide(row, "keep")}>
-              Keep mine
-            </Button>
+            {!isChoice(row.field) && (
+              <Button disabled={busy} onClick={() => decide(row, "keep")}>
+                {KEEP_OURS}
+              </Button>
+            )}
           </li>
         ))}
       </ul>
       {applying && (
         <ConfirmDialog
-          title={`${applying.field === "listed" ? "Lift" : USE_LEAGUE} for ${names.get(applying.personId ?? "") ?? "player"}?`}
-          confirm={applying.field === "listed" ? "Lift" : USE_LEAGUE}
+          title={
+            isChoice(applying.field)
+              ? heldChoiceTitle(applying.field, nameOf(applying))
+              : `${label(applying)} for ${nameOf(applying)}?`
+          }
+          confirm={label(applying)}
           busy={busy}
           onClose={() => setApplying(null)}
           onConfirm={() => decide(applying, "apply", () => setApplying(null))}
         >
-          <p>{heldText(applying)}</p>
+          {applying.options ? (
+            <SelectField
+              label={nameOf(applying)}
+              hideLabel
+              options={applying.options}
+              value={target}
+              onValueChange={setTarget}
+            />
+          ) : (
+            <p>{heldText(applying)}</p>
+          )}
         </ConfirmDialog>
       )}
-    </>
+    </Panel>
   );
 }
 
@@ -237,28 +294,54 @@ function DisciplineContent({
   });
   const person = open ? people.get(open) : undefined;
   return (
-    <Panel
-      title="Discipline"
-      actions={
-        data.manager && (
-          <Button onClick={() => setAdding(null)}>
-            <Plus size={17} aria-hidden /> Add suspension
-          </Button>
-        )
-      }
-    >
-      <Table
-        label="Discipline"
-        headers={["Player", "Suspension", THREE_PENALTY_GAMES, MAJORS]}
-        numeric={[2, 3]}
-        empty="No penalties in 12 months."
-        rows={rows}
-      />
+    <>
+      <Panel
+        title="Discipline"
+        actions={
+          data.manager && (
+            <Button onClick={() => setAdding(null)}>
+              <Plus size={17} aria-hidden /> Add suspension
+            </Button>
+          )
+        }
+      >
+        <Table
+          label="Discipline"
+          headers={["Player", "Suspension", THREE_PENALTY_GAMES, MAJORS]}
+          numeric={[2, 3]}
+          empty="No penalties in 12 months."
+          rows={rows}
+        />
+        {open && person && (
+          <PersonSheet
+            data={data}
+            personId={open}
+            name={person.name}
+            busy={write.isPending}
+            run={run}
+            onAdd={() => setAdding(open)}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {adding !== false && (
+          <SuspensionForm
+            members={members}
+            personId={adding}
+            busy={write.isPending}
+            error={write.error}
+            onClose={() => {
+              setAdding(false);
+              write.reset();
+            }}
+            onSave={(fields) =>
+              run({ action: "susp-add", ...fields }, () => setAdding(false))
+            }
+          />
+        )}
+      </Panel>
       {data.manager && (
         <LeagueChanges
-          rows={data.reviews.filter((row) =>
-            ["games", "on_date", "listed"].includes(row.field),
-          )}
+          rows={data.reviews}
           names={
             new Map([
               ...data.suspensions.map(
@@ -271,33 +354,7 @@ function DisciplineContent({
           run={run}
         />
       )}
-      {open && person && (
-        <PersonSheet
-          data={data}
-          personId={open}
-          name={person.name}
-          busy={write.isPending}
-          run={run}
-          onAdd={() => setAdding(open)}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {adding !== false && (
-        <SuspensionForm
-          members={members}
-          personId={adding}
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => {
-            setAdding(false);
-            write.reset();
-          }}
-          onSave={(fields) =>
-            run({ action: "susp-add", ...fields }, () => setAdding(false))
-          }
-        />
-      )}
-    </Panel>
+    </>
   );
 }
 
