@@ -489,6 +489,28 @@ export const SYNC_STOPPED = "Sync stopped";
 
 /** One user-facing name per league source. */
 export const LEAGUE_SOURCE_NAMES = { khl: "Kraken Hockey League" } as const;
+/** A team's league choice on the settings and setup pages. */
+export const LEAGUE_NONE = "None";
+export const LEAGUE_PANEL = "Leagues";
+export const LEAGUE_FIELD = "League";
+export const LEAGUE_TEAM_LINK = "Team link";
+export const LEAGUE_STOP = "Stop syncing";
+export const LEAGUE_SAVE = "Save";
+export const LEAGUE_EDIT = "Edit";
+export const LEAGUE_NO_TEAMS = "No teams";
+export const LEAGUE_STOPPED = "Syncing stopped.";
+export const LEAGUE_SAVED = "League saved.";
+export const LEAGUE_CHOOSE = "Choose a league.";
+export const LEAGUE_FETCH_NEEDS_LEAGUE = "Choose a league for a team first.";
+export const leagueEditLabel = (team: string) => `League for ${team}`;
+export const leagueStopTitle = (team: string) => `Stop syncing ${team}?`;
+export const LEAGUE_STOP_EFFECT =
+  "New league games and results stop arriving. Games and players already here stay.";
+/** What a team receives from the league it chose, said where the choice is made. */
+export const LEAGUE_RECEIVES = {
+  none: "Games and players are added by hand",
+  synced: "Games, scores and players come from the league",
+} as const;
 
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
@@ -622,6 +644,8 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 export const appealDeadlinePassed = (date: string) =>
   `Appeal deadline passed ${date}`;
 export const APPEAL_RECORD = "Record appeal";
+export const APPEAL_NOT_ALLOWED =
+  "Only the player, a Captain, an Alternate or a manager can record this.";
 export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
@@ -696,6 +720,17 @@ export const SUB_REQUESTS = {
   teams: "My teams",
   any: "Any team",
 } as const;
+/** What switching a duty on lets a Captain do. */
+export const DUTY_ON_WORDS = "Captains can pick you.";
+/** What each sub-request choice means for the player, where they choose it. */
+export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
+  off: "No sub asks",
+  teams: "Asks from your teams",
+  any: "Asks from any team",
+};
+export const SUB_AT_ANY = "Sub at any position.";
+export const subAt = (positions: readonly string[]) =>
+  positions.length ? `Sub at ${positions.join(", ")}.` : SUB_AT_ANY;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
 /** The rink schedule link: the refusal when the server has no rink area, the one that asks for a fresh look-up, an archived team and a rink team another team holds. */
 export const RINK_UNAVAILABLE = "Rink schedules are not available.";
@@ -998,3 +1033,19 @@ export const eventCancelledElsewhere = (by: string | null) =>
   `${by ?? "Someone"} cancelled this event.`;
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
+
+export const WATCH_HEADING = "Players to look out for";
+const count = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+/** An opposing player's published line in words; a zero is left out ("3 assists in 9 games"). */
+export function watchLine(player: {
+  games: number;
+  goals: number;
+  assists: number;
+}) {
+  const parts = [
+    player.goals > 0 && count(player.goals, "goal", "goals"),
+    player.assists > 0 && count(player.assists, "assist", "assists"),
+  ].filter(Boolean);
+  return `${parts.length ? parts.join(", ") : "No points"} in ${count(player.games, "game", "games")}`;
+}
