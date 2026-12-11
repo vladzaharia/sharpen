@@ -210,11 +210,12 @@ export default async function ({ browser, origin, output }) {
     const filter = narrow
       ? page.getByRole("dialog")
       : page.locator(".sched-side");
-    await filter.getByLabel(/^Events/).check();
+    await filter.getByLabel(/^Ice times/).check();
+    await filter.getByLabel(/^Iceplex/).check();
     if (narrow) await filter.getByRole("button", { name: "Done" }).click();
     await page.getByText("Nothing matches the filter.").waitFor();
     if (narrow)
-      await page.getByRole("button", { name: "Filter · 1" }).waitFor();
+      await page.getByRole("button", { name: "Filter · 2" }).waitFor();
     else await filter.waitFor();
     await page.getByRole("button", { name: "Clear filters" }).click();
     await list.waitFor();
