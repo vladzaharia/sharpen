@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../../core/module";
+import { localDate as leagueDate } from "../../local-time";
 import { warningFetches } from "../penalties";
 import { seasonStarted } from "../posts";
 import { rinkCovers } from "../rink/provenance";
@@ -66,12 +67,7 @@ export function nextLeagueTime(
   }
 }
 
-/** The date of an instant in `zone`, as `YYYY-MM-DD`. */
-export const leagueDate = (at: number, zone: string) =>
-  Temporal.Instant.fromEpochMilliseconds(at * 1000)
-    .toZonedDateTimeISO(zone)
-    .toPlainDate()
-    .toString();
+export { leagueDate };
 
 /** The link's planning is on: the one predicate planning and the day's reserve share. */
 export const autoPlanned = (link: Pick<ActiveLink, "sync">) =>
@@ -241,20 +237,19 @@ export function planner(
 }
 export type Planner = ReturnType<typeof planner>;
 
-/** What the link's payload starts from. */
-export const basePayload = (link: ActiveLink): JobPayload => ({
-  provider: link.provider,
-  leagueRef: link.league_ref,
-  seasonRef: link.season_ref,
-  leagueTeamRef: link.league_team_ref,
-});
-
 /** The jobs the source takes for a need, with robots.txt applied to the page each reads. */
 export const resolver =
-  (p: Planner, source: LeagueSource, base: JobPayload) =>
+  (p: Planner, source: LeagueSource) =>
   (need: Need): Resolved[] =>
     source.jobsFor(need, { scope: p.gate.scope }).map((spec) => {
-      const payload = { ...base, ...spec.payload };
+      const { provider, leagueRef, seasonRef, leagueTeamRef } = need.link;
+      const payload = {
+        provider,
+        leagueRef,
+        seasonRef,
+        leagueTeamRef,
+        ...spec.payload,
+      };
       return {
         spec,
         payload,
@@ -280,11 +275,10 @@ export function planLink(
   const { sql, now } = p;
   const zone = p.zoneOf(link);
   const sl = sourceLink(link);
-  const base = basePayload(link);
   const date = (at: number) => leagueDate(at, zone);
   const next = (hour: number, weekday?: number, from = now) =>
     nextLeagueTime(from, zone, hour, weekday);
-  const resolve = resolver(p, source, base);
+  const resolve = resolver(p, source);
   const put = (
     job: Resolved,
     when: string | undefined,
@@ -581,7 +575,7 @@ export function planSheets(
     return;
   const zone = p.zoneOf(link);
   const sl = sourceLink(link);
-  const resolve = resolver(p, source, basePayload(link));
+  const resolve = resolver(p, source);
   const confirmed = String(link.confirmed_at);
   const finals = sql
     .exec<{ id: string; game_ref: string; ends_at: number }>(
@@ -634,43 +628,21 @@ export function planSheets(
  * The league's suspensions list (5.5), league-wide: daily at 06:00 while a linked season has games; the first run
  * reads further back at class 0. The source says which pages a read takes; this decides when each is read.
  */
-export function planSuspensions(core: Core, p: Planner) {
+export function planSuspensions(core: Core, p: Planner, leagues: SourceLink[]) {
   const { sql, now } = p;
-  for (const league of sql
-    .exec<{
-      provider: string;
-      league_ref: string;
-      team_id: string;
-      season_ref: string;
-    }>(
-      `SELECT l.provider, l.league_ref, MIN(l.team_id) AS team_id, MAX(l.season_ref) AS season_ref FROM ${ACTIVE_FROM}
-          WHERE ${activeWhere(core.env)} AND l.sync = 'auto' GROUP BY l.provider, l.league_ref`,
-    )
-    .toArray()) {
+  for (const link of leagues) {
     const active = sql
       .exec(
         `SELECT 1 FROM games g WHERE g.provider = ? AND g.league_ref = ? AND g.archived_at IS NULL
              AND EXISTS (SELECT 1 FROM ${ACTIVE_FROM} WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.season_ref = g.season_ref AND ${activeWhere(core.env)})
            LIMIT 1`,
-        league.provider,
-        league.league_ref,
+        link.provider,
+        link.leagueRef,
       )
       .toArray().length;
-    const source = leagueSource(league.provider);
+    const source = leagueSource(link.provider);
     if (!active || !source) continue;
-    const link: SourceLink = {
-      teamId: league.team_id,
-      provider: league.provider,
-      leagueRef: league.league_ref,
-      seasonRef: league.season_ref,
-      leagueTeamRef: "",
-    };
-    const resolve = resolver(p, source, {
-      provider: link.provider,
-      leagueRef: link.leagueRef,
-      seasonRef: link.seasonRef,
-      leagueTeamRef: link.leagueTeamRef,
-    });
+    const resolve = resolver(p, source);
     const read = (
       run: "first" | "daily" | "warning",
       round: string,
@@ -692,7 +664,7 @@ export function planSuspensions(core: Core, p: Planner) {
     ) => {
       for (const job of read(run, round, page))
         p.add(
-          { team_id: league.team_id },
+          { team_id: link.teamId },
           idOf(job, when),
           job.spec.kind,
           due,
@@ -703,11 +675,11 @@ export function planSuspensions(core: Core, p: Planner) {
     const stored = sql
       .exec(
         "SELECT 1 FROM league_suspension_rows WHERE provider = ? AND league_ref = ? LIMIT 1",
-        league.provider,
-        league.league_ref,
+        link.provider,
+        link.leagueRef,
       )
       .toArray().length;
-    const zone = teamZone(sql, league.team_id, league.provider);
+    const zone = teamZone(sql, link.teamId, link.provider);
     const at = nextLeagueTime(now, zone, CHECK_HOUR);
     // The first run is its jobs: a page that was refused or failed is read again where it stopped, never from page 1.
     const first = sql
@@ -755,7 +727,7 @@ export function planSuspensions(core: Core, p: Planner) {
       );
       if (failed)
         core.storage.kv.delete(
-          `league-fail:${league.team_id}:${league.season_ref}:suspensions`,
+          `league-fail:${link.teamId}:${link.seasonRef}:suspensions`,
         );
       plan("first", "first", "first", due, next);
     }
@@ -764,11 +736,7 @@ export function planSuspensions(core: Core, p: Planner) {
       const day = `d${leagueDate(at, zone)}`;
       plan("daily", day, day, at);
       // An early warning is answered by the league's list: one more read of its first page, 2 h after the warning opened (18.6).
-      for (const warning of warningFetches(
-        sql,
-        league.provider,
-        league.league_ref,
-      ))
+      for (const warning of warningFetches(sql, link.provider, link.leagueRef))
         plan(
           "warning",
           "warn",

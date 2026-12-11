@@ -1,5 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 
+export { localDate, mondayOf } from "../local-time";
+
 export const FEED_HORIZON_DAYS = 14;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -41,19 +43,6 @@ export function assertUniqueRefs(
     if (seen.has(key)) throw new Error(`duplicate ref ${key}`);
     seen.add(key);
   }
-}
-
-/** The pack-local date of an instant. */
-export function localDate(epochSeconds: number, timeZone: string): string {
-  return Temporal.Instant.fromEpochMilliseconds(epochSeconds * 1000)
-    .toZonedDateTimeISO(timeZone)
-    .toPlainDate()
-    .toString();
-}
-
-export function mondayOf(date: string): string {
-  const day = Temporal.PlainDate.from(date);
-  return day.subtract({ days: day.dayOfWeek - 1 }).toString();
 }
 
 export function addDays(date: string, days: number): string {

@@ -20,7 +20,13 @@ import {
 import { playoffAlerts } from "../playoff";
 import { ANSWER_SECONDS, AT, BY, type Field, seen } from "../rink/provenance";
 import { gameSettings } from "../settings";
-import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
+import {
+  ACTIVE_FROM,
+  activeLinks,
+  activeWhere,
+  autoLeagues,
+  teamZone,
+} from "./active";
 import { planDivisions } from "./division";
 import { onGameMerged, runGameMerged } from "./game-merged";
 import {
@@ -2110,8 +2116,9 @@ export function planJobs(
     if (!source || !planLink(planning, link, source)) continue;
     planSheets(planning, link, source, backfill);
   }
-  planSuspensions(core, planning);
-  planRulesFile(core, planning);
+  const leagues = autoLeagues(core);
+  planSuspensions(core, planning, leagues);
+  planRulesFile(planning, leagues);
   planDivisions(core, planning);
   const { wanted } = planning;
   // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.

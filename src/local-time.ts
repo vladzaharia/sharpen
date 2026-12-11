@@ -26,3 +26,16 @@ export function parseLocalTime(
     );
   }
 }
+
+/** The local date of an instant in epoch seconds. */
+export function localDate(epochSeconds: number, timeZone: string): string {
+  return Temporal.Instant.fromEpochMilliseconds(epochSeconds * 1000)
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate()
+    .toString();
+}
+
+export function mondayOf(date: string): string {
+  const day = Temporal.PlainDate.from(date);
+  return day.subtract({ days: day.dayOfWeek - 1 }).toString();
+}
