@@ -7,7 +7,7 @@ role: Managers and administrators
 lede: Teams hold the members. Players are the people on a team's list, with or without a Discord account.
 -->
 <p>Open <strong>Teams</strong> to see every team with its role and channel. Each team has its own page.</p>
-<figure class="shot"><img src="/docs/img/admin-teams-desktop.webp" alt="The Teams page listing Ice Owls and Fog Hawks, with Accept all and Add team buttons"><figcaption>Teams</figcaption></figure>
+<figure class="shot"><img src="/docs/img/admin-teams-desktop.webp" alt="The Teams page listing Ice Owls and Barn Owls, with Barn Owls marked No channel and a suggested role and channel, an Accept button, Accept all (1) and Add team"><figcaption>Teams</figcaption></figure>
 
 <h2>Add or accept a team</h2>
 <ol class="steps">
@@ -20,15 +20,10 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 <p>Choose <strong>Edit team</strong> in the team's row menu. The form has the team's <strong>Name</strong>, its <strong>Logo</strong> (<strong>League</strong> or <strong>Upload logo</strong>) and <strong>Color</strong>. Choose <strong>Save team</strong>, or <strong>Delete team</strong> to remove it.</p>
 
 <h3>Link a team to a league</h3>
-<p>A team's league is chosen in Settings, not on this page.</p>
-<ol class="steps">
-<li><h3>Open the Leagues panel</h3><p>In <a href="/docs/admin/settings">Settings</a>, open <strong>League and messages</strong> and find <strong>Leagues</strong>. Each team is listed with its league and linked team. Choose <strong>Edit</strong>.</p></li>
-<li><h3>Choose the league</h3><p>Pick the <strong>League</strong> and paste the <strong>Team link</strong>, the link to your team on the league's site. The form says whether games, scores and players come from the league or are added by hand. Choose <strong>Save</strong>: <strong>League saved.</strong></p></li>
-<li><h3>Or stop syncing</h3><p>Choose <strong>None</strong> and <strong>Save</strong>. You confirm <strong>Stop syncing</strong>: new league games and results stop arriving, and games and players already there stay. You see <strong>Syncing stopped.</strong></p></li>
-</ol>
+<p>A team's league is chosen in <a href="/docs/admin/settings">Settings</a>, under <strong>League and messages</strong>, not on this page.</p>
 
 <h2>A team's page</h2>
-<figure class="shot"><img src="/docs/img/admin-team-desktop.webp" alt="The Ice Owls team page with the Lineup method select and the Members list showing Captain and Alternate ranks"><figcaption>A team page</figcaption></figure>
+<figure class="shot"><img src="/docs/img/admin-team-desktop.webp" alt="The Ice Owls team page with the Lineup method select and the Members list with Captain and Alternate ranks, a Not on team badge and History"><figcaption>A team page</figcaption></figure>
 <p>The page is named after the team and has a <strong>Lineup method</strong> select, <strong>Members</strong>, <strong>History</strong>, <strong>Discipline</strong> and <strong>Messages</strong>.</p>
 
 <h3>Lineup method</h3>
@@ -55,6 +50,10 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 <h2>Rules</h2>
 <p><strong>Rules</strong> sits in the Teams group of the menu. Managers can read it and administrators can change it.</p>
 <p>Rules are grouped by rule set. Use <strong>Version</strong> (shown when the league has more than one), <strong>Topic</strong> and <strong>Search rules</strong> to find one, and <strong>Clear</strong> to start over. A rule shows its text and a link to its source. <strong>League decides</strong> marks a rule the league settles case by case, and <strong>Edited</strong> marks one your server changed.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-rules-desktop.webp" alt="The Rules page with Topic and Search rules, a New version button, and rules grouped by rule set, each with its text, a source link and Edit, some marked League decides"><figcaption>Rules</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-rules-phone.webp" alt="The Rules page on a phone with rules grouped by rule set"></figure>
+</div>
 <h3>Change a rule</h3>
 <ol class="steps">
 <li><h3>Start a version</h3><p>An administrator chooses <strong>New version</strong>: <strong>Version added.</strong> Choosing <strong>Edit</strong> on a published rule starts one too. Published rules do not change: <strong>The published rules don't change. Start a new version.</strong></p></li>
@@ -66,8 +65,8 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 <h2>Players</h2>
 <p><strong>Players</strong> lists everyone on a team's list. Filter by <strong>Team</strong> and <strong>Status</strong>, or search by name or number.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="The Players page with filters and a list of players, some with suggested matches and badges"><figcaption>Players</figcaption></figure>
-<figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="The Players page on a phone"></figure>
+<figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="The Players page with Import positions, Add player and Accept 2 matches, Team, Status and Search filters, and players with suggested matches and Suspended, Conflict and Not on league badges"><figcaption>Players</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="The Players page on a phone with the three buttons, the filters and the first players"></figure>
 </div>
 
 <h3>Add a player</h3>
@@ -88,15 +87,23 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 
 <h3>Join two records</h3>
 <p>When one person has two player records, a manager can join them into one. Open the menu on the player's row and choose <strong>Join with another record</strong>.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-players-join-desktop.webp" alt="The Join with another record sheet with Same person as Lu #27 set to Lucas #27, and a Keep choice between Lu #27 and Lucas #27"><figcaption>Join with another record</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-join-phone.webp" alt="The Join with another record sheet on a phone"></figure>
+</div>
 <ol class="steps">
 <li><h3>Choose the other record</h3><p>In <strong>Same person as</strong> pick the other player. Each option shows the name, number, whether it has a Discord account and its games.</p></li>
 <li><h3>Check what stays</h3><p>If only one record has a Discord account, <strong>Keep</strong> is set to that one. If both have one, you see <strong>Both players have a Discord account. Only one of them can stay linked.</strong> and cannot join them.</p></li>
-<li><h3>Join</h3><p>Choose <strong>Join</strong>. The confirmation lists what moves, such as teams, answers and the phone number. It cannot be undone. You see <strong>Records joined.</strong></p></li>
+<li><h3>Join</h3><p>Choose <strong>Join</strong>. The confirmation lists what moves, such as teams, answers, game records, penalties and the league link. It cannot be undone. You see <strong>Records joined.</strong></p></li>
 </ol>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-players-join-confirm-desktop.webp" alt="The Join Lucas #27 into Lu #27 confirmation saying what moves and that it cannot be undone, with Cancel and Join"><figcaption>Confirm the join</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-join-confirm-phone.webp" alt="The join confirmation on a phone with Cancel and Join"></figure>
+</div>
 
 <h2>People</h2>
 <p><strong>People</strong> lists everyone with a Discord account on the server, with their jersey, team and current hollow. <strong>Sync members</strong> refreshes the list from Discord. Search by name, number or team.</p>
-<figure class="shot"><img src="/docs/img/admin-people-desktop.webp" alt="The People page with a search box and a list of people with their numbers, teams and hollows"><figcaption>People</figcaption></figure>
+<figure class="shot"><img src="/docs/img/admin-people-desktop.webp" alt="The People page with Sync members, a search box and a list of people with their numbers, teams and hollows"><figcaption>People</figcaption></figure>
 
 <h3>Phone numbers</h3>
 <p>Edit a number in the person's profile, in the <strong>Phone</strong> field. Their Captains, Alternates and managers see it. A bad number shows <strong>Enter a valid phone number.</strong> If the person asked not to keep a number you see <strong>They asked us not to keep a number</strong>.</p>

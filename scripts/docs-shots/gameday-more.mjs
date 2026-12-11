@@ -337,9 +337,9 @@ export async function run(kinds) {
       await wait(t);
       if (kind === "phone") {
         // The bottom of Home: the watch panel and the Players, Subs and Rules rows.
-        await t.page.evaluate(() =>
-          window.scrollTo(0, document.body.scrollHeight),
-        );
+        await t.page
+          .locator(".gd-watch")
+          .evaluate((el) => el.scrollIntoView({ block: "center" }));
         await shot(t, "watch");
       } else await shot(t, "watch", { fit: true });
       await t.context.close();

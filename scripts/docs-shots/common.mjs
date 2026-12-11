@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,11 +76,15 @@ const dropped = new Set([
   "player-test-dm-desktop",
 ]);
 export const written = [];
+/** Hash of each picture written this run, so two shots with the same bytes are caught. */
+const seen = new Map();
 
 await fs.mkdir(outDir, { recursive: true });
 
 export const contextOptions = (kind) => ({
   viewport: sizes[kind],
+  // The dev server injects its styles inline, which the page's policy refuses.
+  bypassCSP: true,
   deviceScaleFactor: 2,
   reducedMotion: "reduce",
   hasTouch: kind === "phone",
@@ -117,6 +122,16 @@ export async function settle(page) {
 export async function capture(page, name, options = {}) {
   if (!wanted(name)) return;
   await settle(page);
+  // A shot of the app's error screen is never a shot to keep.
+  if (await page.getByText("Something went wrong").count())
+    throw new Error(`${name}: the page shows "Something went wrong"`);
+  // The browser's own body margin means the app's stylesheet never applied.
+  if (
+    await page.evaluate(
+      () => getComputedStyle(document.body).marginTop !== "0px",
+    )
+  )
+    throw new Error(`${name}: the page is unstyled`);
   const {
     full = false,
     crop = true,
@@ -207,6 +222,10 @@ export async function capture(page, name, options = {}) {
     quality -= 8;
     buffer = await sharp(png).webp({ quality, effort: 6 }).toBuffer();
   }
+  const digest = createHash("sha256").update(buffer).digest("hex");
+  if (seen.has(digest))
+    throw new Error(`${name} is byte-identical to ${seen.get(digest)}`);
+  seen.set(digest, name);
   await fs.writeFile(file, buffer);
   const meta = await sharp(buffer).metadata();
   written.push({
