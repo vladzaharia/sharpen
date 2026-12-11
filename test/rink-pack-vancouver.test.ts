@@ -734,12 +734,15 @@ const DAY = 24 * 60 * 60 * 1000;
 const feed = () =>
   env.RINK_FEEDS.getByName("vancouver") as DurableObjectStub<RinkFeed>;
 
-/** Fetching on, the first alarm armed, then every alarm of the day run in one pass inside the object. */
-async function runDay(
-  monday = "2026-11-30",
-  from = START,
-  followed?: string[],
-  tracked: string[] = [],
+/** Arms the real feed for these rinks and runs its alarms up to the requested time. */
+async function runFeed(
+  monday: string,
+  from: number,
+  followed: string[],
+  {
+    tracked = [],
+    until = from + DAY,
+  }: { tracked?: string[]; until?: number } = {},
 ) {
   vi.setSystemTime(from);
   calls.length = 0;
@@ -750,10 +753,7 @@ async function runDay(
       RINK_FETCH: "on",
     };
   });
-  await feed().week(
-    monday,
-    followed && { serverId: "followed-server", rinks: followed },
-  );
+  await feed().week(monday, { serverId: "followed-server", rinks: followed });
   for (const [i, company] of tracked.entries())
     await feed().registerTeam({
       serverId: "followed-server",
@@ -766,7 +766,7 @@ async function runDay(
         (await state.storage.getAlarm()) === null
           ? null
           : (state.storage.kv.get<number>("alarmAt") ?? null);
-      if (at === null || at > from + DAY) return;
+      if (at === null || at > until) return;
       if (at > Date.now()) vi.setSystemTime(at);
       await state.storage.deleteAlarm();
       await instance.alarm();
@@ -819,7 +819,7 @@ const hostsOf = (ids: string[]) =>
 
 describe("a simulated day with every rink followed", () => {
   it("stays inside the budget and the per-site caps, starves no site and leaves no source failing", async () => {
-    await runDay(
+    await runFeed(
       "2026-11-30",
       START,
       VANCOUVER.rinks.map((r) => r.id),
@@ -858,7 +858,7 @@ describe("a simulated day with a team tracked on every DaySmart company", () => 
       ),
     ];
     expect(companies.sort()).toEqual(["canlan", "planetice"]);
-    await runDay("2026-11-30", START, all, companies);
+    await runFeed("2026-11-30", START, all, { tracked: companies });
     const sent = perHost().get(DAYSMART) ?? 0;
     expect(sent).toBeLessThanOrEqual(
       (VANCOUVER.hostDaily?.hosts?.[DAYSMART] ?? 0) * 0.6,
@@ -877,7 +877,7 @@ describe("a simulated day with one region followed", () => {
       follow: { all: false, regions: ["north-shore"], rinks: [] },
     }).map((r) => r.id);
     expect(north.length).toBeGreaterThan(0);
-    await runDay("2026-11-30", START, north);
+    await runFeed("2026-11-30", START, north);
     const wanted = hostsOf(north);
     expect(wanted.size).toBeGreaterThan(1);
     expect(dataHosts()).toEqual(wanted);
@@ -901,7 +901,7 @@ describe("a simulated day with nothing followed", () => {
     expect(follow.all).toBe(false);
     const none = followedRinks(VANCOUVER, { follow }).map((r) => r.id);
     expect(none).toEqual([]);
-    await runDay("2026-11-30", START, none);
+    await runFeed("2026-11-30", START, none);
     expect(calls).toEqual([]);
   });
 });
@@ -910,15 +910,16 @@ describe("the listing horizon of a PerfectMind site", () => {
   it("says Not listed yet for a week the site has not listed, not that there is no Stick and Puck", async () => {
     // A week later, so the fetched range reaches the week of 21 December.
     const now = Date.parse("2026-12-07T16:00:00Z");
-    await runDay("2026-12-07", now);
-    vi.setSystemTime(now + 3_600_000);
+    const until = now + 3_600_000;
+    const rinkId = "surrey-sport-leisure-complex";
+    await runFeed("2026-12-07", now, [rinkId], { until });
+    expect(dataHosts()).toEqual(new Set(["cityofsurrey.perfectmind.com"]));
+    vi.setSystemTime(until);
     const monday = "2026-12-21";
     const snapshot = await feed().week(monday);
-    const rink = VANCOUVER.rinks.find(
-      (r) => r.id === "surrey-sport-leisure-complex",
-    );
+    const rink = VANCOUVER.rinks.find((r) => r.id === rinkId);
     const status = snapshot.rinks.find(
-      (r) => r.id === "surrey-sport-leisure-complex" && r.kind === "stick-puck",
+      (r) => r.id === rinkId && r.kind === "stick-puck",
     );
     if (!rink || !status) throw new Error("Surrey is missing from the week");
     // The Surrey sample lists through 15 December.
@@ -971,7 +972,7 @@ describe("a rink with one sheet", () => {
     expect(
       single.filter((id) => !VANCOUVER.rinks.some((r) => r.id === id)),
     ).toEqual([]);
-    await runDay("2026-11-30", START, single);
+    await runFeed("2026-11-30", START, single);
     let days = 0;
     for (const monday of ["2026-11-30", "2026-12-07"]) {
       vi.setSystemTime(START + 3_600_000);

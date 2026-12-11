@@ -525,12 +525,7 @@ describe("cache", () => {
 
   it("shares a page that is not published yet across servers for the hour, then asks again", async () => {
     site.page = () => new Response("", { status: 404 });
-    const [a, b, c, d] = await Promise.all([
-      server(),
-      server(),
-      server(),
-      server(),
-    ]);
+    const [a, b, c] = await Promise.all([server(), server(), server()]);
     const sheet = request("/game/7/summary", {
       page: "summary",
       accept: "html",
@@ -545,11 +540,16 @@ describe("cache", () => {
     await feed().request(c ?? "", "c", sheet, "full");
     await drain();
     expect(pages()).toHaveLength(1);
-    expect(responses(c)).toMatchObject([{ status: 404 }]);
+    expect(responses(c)).toMatchObject([{ status: 404, fromCache: true }]);
     vi.setSystemTime(Date.now() + 31 * MINUTE);
-    await feed().request(d ?? "", "d", sheet, "full");
+    site.page = () => new Response("now published");
+    await feed().request(a ?? "", "a-after-expiry", sheet, "full");
     await drain();
     expect(pages()).toHaveLength(2);
+    expect(responses(a)).toMatchObject([
+      { status: 404 },
+      { status: 200, body: "now published", fromCache: false },
+    ]);
   });
 
   it("keeps the higher class when the same page is queued again by another job", async () => {
