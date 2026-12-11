@@ -74,7 +74,7 @@ const demoOn = () => {
  * module goes off. The header Tour button on that page starts it again at any time. The internal
  * demo tour still starts by itself, behind its test-only flag, for the browser check. In Game Day
  * (`surface`) the same provider runs that app's own tour: the server already says who may take it,
- * and it is offered once the page it points at is on screen.
+ * and it opens by itself at step 1, once, when that step's anchor is on screen.
  */
 export function TourProvider({
   guild,
@@ -174,9 +174,16 @@ export function TourProvider({
         return { tour, at };
     }
     // Only a first offer waits for its first anchor; a started tour resumes on its own page.
+    // Game Day opens its tour by itself, once: never for a person with any progress on it.
+    const fresh = surface
+      ? pending.filter((tour) => {
+          const stored = progress[tour.id];
+          return !stored || stored.version < tour.version;
+        })
+      : pending;
     return ready || !surface
-      ? pending.some((tour) => onPage(tour.where, pathname))
-        ? { tour: pending[0] as TourDescriptor, at: 0 }
+      ? fresh.some((tour) => onPage(tour.where, pathname))
+        ? { tour: fresh[0] as TourDescriptor, at: 0 }
         : null
       : null;
   })();
@@ -188,7 +195,7 @@ export function TourProvider({
     if (steps.length) setRunning({ tour: { ...tour, steps }, at });
   }
   useEffect(() => {
-    if (due && (demo || due.at > 0)) begin(due.tour, due.at);
+    if (due && (demo || surface || due.at > 0)) begin(due.tour, due.at);
   });
 
   function remember(tour: TourDescriptor, status: TourStatus, step: number) {
@@ -232,7 +239,7 @@ export function TourProvider({
     );
   }
 
-  const offer = !demo && due?.at === 0 ? due.tour : null;
+  const offer = !demo && !surface && due?.at === 0 ? due.tour : null;
   const start = here
     ? { tour: here, running: !!running, start: () => begin(here, 0) }
     : null;
@@ -248,7 +255,6 @@ export function TourProvider({
       {offer && (
         <Offer
           key={offer.id}
-          surface={surface}
           tour={offer}
           onStart={() => begin(offer, 0)}
           onLater={() => later(offer)}
@@ -291,12 +297,10 @@ export function TourProvider({
 /** The card that asks once whether to take a tour: the last thing on the page, in the flow. */
 function Offer({
   tour,
-  surface,
   onStart,
   onLater,
 }: {
   tour: TourDescriptor;
-  surface?: "gameday";
   onStart: () => void;
   onLater: () => void;
 }) {
@@ -316,7 +320,7 @@ function Offer({
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [onLater]);
-  const slot = useLastIn(surface ? ".gd-page" : "#main");
+  const slot = useLastIn("#main");
   if (!slot) return null;
   return createPortal(
     <section

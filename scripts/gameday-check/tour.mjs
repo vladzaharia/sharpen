@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 
-/** The Captain tour: offered once, every anchor on screen, the card clear of its anchor. */
+/** The Captain tour: opens once by itself, every anchor on screen, the card clear of its anchor. */
+const expectSaved = async (t, match) => {
+  for (let i = 0; i < 50 && !t.server.tours.saved.some(match); i++)
+    await new Promise((done) => setTimeout(done, 100));
+  assert.ok(t.server.tours.saved.some(match), "progress was not saved");
+};
+
 export async function run(h, size) {
   const { open, shot, url, lineupGame } = h;
   const t = await open(size, (s) => {
@@ -40,6 +46,17 @@ export async function run(h, size) {
         found.push("card wider than the viewport");
       if (card.top < 0 || card.bottom > innerHeight)
         found.push("card off screen");
+      for (const bar of document.querySelectorAll("[data-tour-clear]")) {
+        const r = bar.getBoundingClientRect();
+        if (
+          r.width > 0 &&
+          card.left < r.right &&
+          r.left < card.right &&
+          card.top < r.bottom &&
+          r.top < card.bottom
+        )
+          found.push(`card under ${bar.className}`);
+      }
       const seen = {
         left: Math.max(target.left, 0),
         right: Math.min(target.right, innerWidth),
@@ -60,43 +77,24 @@ export async function run(h, size) {
   }
 
   await page.goto(url());
-  // Offered once, on the first visit.
-  await page.getByRole("dialog", { name: "Take the Game day tour?" }).waitFor();
-  // The offer sits in the page's flow: it overlaps no button and moves nothing when it goes.
-  const overlaps = await page.evaluate(() => {
-    const card = document
-      .querySelector(".coach--offer")
-      ?.getBoundingClientRect();
-    if (!card) return ["no offer"];
-    return [...document.querySelectorAll("button, a, [role=button]")]
-      .filter((node) => !node.closest(".coach"))
-      .filter((node) => {
-        const r = node.getBoundingClientRect();
-        return (
-          r.width > 0 &&
-          r.left < card.right &&
-          card.left < r.right &&
-          r.top < card.bottom &&
-          card.top < r.bottom
-        );
-      })
-      .map(
-        (node) => node.textContent?.trim() || node.getAttribute("aria-label"),
-      );
-  });
-  assert.deepEqual(overlaps, [], `offer overlaps a button at ${size[0]}`);
-  const before = await page.locator(".gd-hero").first().boundingBox();
-  await shot(t, "tour-offer");
-  assert.deepEqual(
-    await page.locator(".gd-hero").first().boundingBox(),
-    before,
-    "the offer moved the page",
-  );
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-
+  // It opens by itself at step 1; there is no offer card.
   await card("Who’s in").waitFor();
   await coach.getByText("1 of 7", { exact: true }).waitFor();
   await placed("who", "gd-who");
+  // Opened once: leaving at step 1 and coming back does not open it by itself again.
+  await page.waitForFunction(() => true);
+  await expectSaved(t, (x) => x.status === "started");
+  await page.reload();
+  const restart = page.getByRole("button", { name: "Tour", exact: true });
+  await restart.waitFor();
+  assert.equal(
+    await restart.evaluate((n) => getComputedStyle(n).cursor),
+    "pointer",
+  );
+  await page.waitForTimeout(1500);
+  assert.equal(await coach.count(), 0, "it opened by itself a second time");
+  await restart.click();
+  await card("Who’s in").waitFor();
   await next();
 
   // A do step: the person opens the highlighted step.
@@ -134,11 +132,8 @@ export async function run(h, size) {
   // It starts again from the one control in the header, and can be left at any step.
   await page.goto(url());
   await page.getByRole("button", { name: "Tour", exact: true }).waitFor();
-  assert.equal(
-    await page.getByRole("dialog", { name: "Take the Game day tour?" }).count(),
-    0,
-    "a finished tour is not offered again",
-  );
+  await page.waitForTimeout(1500);
+  assert.equal(await coach.count(), 0, "a finished tour opens again");
   await page.getByRole("button", { name: "Tour", exact: true }).click();
   await card("Who’s in").waitFor();
   await coach.getByRole("button", { name: "Close tour" }).click();

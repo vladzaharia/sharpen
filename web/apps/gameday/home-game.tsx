@@ -76,7 +76,13 @@ export function HomeGameDock({
   const open = useOpen(game, guild);
   return (
     <>
-      <div className="gd-dock-line" data-line="quiet" data-home role="status">
+      <div
+        className="gd-dock-line"
+        data-line="quiet"
+        data-tour-clear
+        data-home
+        role="status"
+      >
         <Clock size={16} aria-hidden />
         <span className="gd-dock-text">{open.words}</span>
       </div>

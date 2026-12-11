@@ -61,7 +61,7 @@ export function GameHeader({
 }) {
   const tour = useTourHere();
   return (
-    <header className="app-header gd-header">
+    <header className="app-header gd-header" data-tour-clear>
       <Link
         className="button button--quiet icon-button"
         aria-label="Back"
