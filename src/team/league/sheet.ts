@@ -1,3 +1,4 @@
+import { sheetDiffersTitle } from "../../copy";
 import type { Core } from "../../core/module";
 import { moduleOn, modulesOf } from "../../core/module-registry";
 import { escapeMarkdown } from "../../discord-layout";
@@ -515,7 +516,7 @@ export function sheetAlertText(
           .join("")}…`
       : name;
   return {
-    title: `Attendance differs · ${escapeMarkdown(short)}`,
+    title: sheetDiffersTitle(escapeMarkdown(short)),
     lines: [
       `${textEmoji(MARK_EMOJI[status])} ${MARK_WORDS[status]} · ${
         disagreement === "sheet-played"

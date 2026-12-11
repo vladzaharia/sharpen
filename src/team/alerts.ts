@@ -11,7 +11,9 @@ import {
   DISC_RULE,
   GAME_DAY,
   INELIGIBLE_IN_LINEUP,
+  isOnIt,
   issueWords,
+  KEEP_OURS,
   OPEN_THREAD,
   PUBLISH_ANYWAY_ASK,
   SUSPENDED_IN_LINEUP,
@@ -64,7 +66,11 @@ import {
   type PublishGate,
   PublishIssuesError,
 } from "./eligibility";
-import { openEligibility } from "./eligibility-open";
+import {
+  LINEUP_KEY,
+  lineupAlertKey,
+  openEligibility,
+} from "./eligibility-open";
 import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { ISSUE_EMOJI } from "./issues-view";
@@ -741,7 +747,7 @@ export function alertMessage(
       (c) => c.personId === alert.claimed_by,
     );
     lines.push(
-      `${escapeMarkdown(claimant ?? "A Captain")}${ca ? ` ${rankTag(ca.rank)}` : ""} is on it · <t:${alert.claimed_at}:t>`,
+      `${isOnIt(`${escapeMarkdown(claimant ?? "A Captain")}${ca ? ` ${rankTag(ca.rank)}` : ""}`)} · <t:${alert.claimed_at}:t>`,
     );
   }
   if (resolved && !done)
@@ -804,7 +810,7 @@ export function alertMessage(
                         {
                           type: 2 as const,
                           style: 2 as const,
-                          label: "Keep mine",
+                          label: KEEP_OURS,
                           custom_id: `tm:alert:${ref}:keep-mine`,
                         },
                       ]),
@@ -1237,7 +1243,6 @@ export function detectAlerts(core: Core, now: number) {
 
 // ---- Eligibility alerts (T46c) ----
 
-const LINEUP_KEY = "lineup:";
 const ELIGIBILITY_TITLE: Partial<Record<IssueKind, string>> = {
   suspended: SUSPENDED_IN_LINEUP,
 };
@@ -1262,7 +1267,7 @@ function lineupEligibilityAlerts(
     const named = people(sql);
     for (const issue of openEligibility(sql, game, now).lineup) {
       if (!issue.personId) continue;
-      const key = `${LINEUP_KEY}${issue.kind}:${issue.personId}`;
+      const key = lineupAlertKey(issue.kind, issue.personId);
       current.add(key);
       const name = escapeMarkdown(named.get(issue.personId)?.name ?? "Player");
       raiseAlert(core, {
@@ -2802,7 +2807,7 @@ const findByRef = (core: Core, ref: string) =>
     .find((row) => alertRef(row.id) === ref);
 
 /**
- * Use Sheet or Keep Mine on an Attendance differs alert (`tm:alert:<ref>:use-sheet|keep-mine`): the mark follows the
+ * Use sheet or Keep ours on a Game sheet differs alert (`tm:alert:<ref>:use-sheet|keep-mine`): the mark follows the
  * sheet, or stays and is recorded as checked; either resolves the alert. Only the team's Captain or Alternate.
  */
 export const alertSheet: TeamHandler = (context) => {

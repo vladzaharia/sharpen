@@ -491,7 +491,7 @@ describe("eligibility in Discord", () => {
       gameId: g,
       key: "pl:sheet-absent",
       mention: false,
-      title: "Attendance differs",
+      title: "Game sheet differs",
       lines: ["Marked here"],
       now: nowSeconds(),
     };

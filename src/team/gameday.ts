@@ -1270,6 +1270,7 @@ export function gamedaySnapshot(
               {
                 kind: issue.kind,
                 personId: issue.personId,
+                claimedBy: issue.claimedBy,
                 ...(issue.game === undefined ? {} : { game: issue.game }),
                 ...(issue.of === undefined ? {} : { of: issue.of }),
               },

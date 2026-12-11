@@ -1422,7 +1422,11 @@ describe("forfeit and discipline counts in the Game Day snapshot", () => {
     const gameId = await setup();
     await bind(gameId);
     const shown = (await snapshot(skater, gameId)) as unknown as Counts;
-    expect(shown.forfeit).toEqual({ games: 2, repeat: null });
+    expect(shown.forfeit).toEqual({
+      effect: "forfeit",
+      games: 2,
+      repeat: null,
+    });
     expect(shown.people.find((p) => p.id === "mem")?.discipline).toMatchObject({
       threePenalty: 1,
       majors: 0,
@@ -1438,6 +1442,7 @@ describe("forfeit and discipline counts in the Game Day snapshot", () => {
     expect(
       ((await snapshot(skater, gameId)) as unknown as Counts).forfeit,
     ).toEqual({
+      effect: "forfeit",
       games: 2,
       repeat: { ordinal: 2, effect: "playoff-ban", games: 10 },
     });
@@ -1572,6 +1577,28 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
     expect(done).toContain("Skater used the rink schedule: South");
     expect(await clean()).toEqual([]);
     expect((await snapshot(skater, gameId)).leagueChanges).toEqual([]);
+  });
+
+  it("refuses an answer to a question of a game a merge absorbed, and changes nothing", async () => {
+    const gameId = await setup();
+    await ask("gone");
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO gameday_ops (id, result, created_at) VALUES ('redirect:gone', ?, 0)",
+        JSON.stringify({ to: gameId }),
+      ),
+    );
+    const refusal = await refused(
+      op(skater, {
+        action: "league-decide",
+        gameId,
+        id: "q1",
+        decision: "apply",
+        seenAt: SEEN,
+      }),
+    );
+    expect(refusal.error).toBe("That game changed. Look again.");
+    expect(await rinkNow(gameId)).toBe("Rink 2");
   });
 
   it("states the closed outcomes: kept, applied on its own, expired", async () => {
