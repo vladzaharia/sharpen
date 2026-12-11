@@ -1,12 +1,12 @@
 <!--
 title: Game Day
-description: Home, the three steps of a game, players, suspensions, duties and alerts in the Game Day app.
+description: Home, the three steps of a game, players, suspensions, rules, duties and alerts in the Game Day app.
 group: captain
 order: 1
 role: Captains and Alternates
 lede: Everything for one team and one game, on a phone in the rink.
 -->
-<p>Open <a href="{{host:gameday}}">Game Day</a>, pick a team and you land on Home. It shows the next game and a <strong>Needs you</strong> panel under it. The panel lists players who are <strong>Maybe</strong>, players with <strong>No reply</strong> (with a <strong>Nudge</strong> button that says how many get a message), players who are <strong>Suspended</strong>, which opens <strong>Suspensions</strong>, and players who are <strong>Running late</strong>, with the time they gave. <strong>Games</strong>, <strong>Players</strong> and <strong>Subs</strong> each open a list for the team.</p>
+<p>Open <a href="{{host:gameday}}">Game Day</a>, pick a team and you land on Home. It shows the next game and a <strong>Needs you</strong> panel under it. The panel lists players who are <strong>Maybe</strong>, players with <strong>No reply</strong> (with a <strong>Nudge</strong> button that says how many get a message), players who are <strong>Suspended</strong>, which opens <strong>Suspensions</strong>, and players who are <strong>Running late</strong>, with the time they gave. <strong>Games</strong>, <strong>Players</strong>, <strong>Subs</strong> and <strong>Rules</strong> each open a list for the team.</p>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/captain-home-phone.webp" alt="Game Day Home on a phone with the next game, the Lineup, Roll call and Wrap-up steps, and Open roll call"></figure>
 <figure class="shot"><img src="/docs/img/captain-home-desktop.webp" alt="Game Day Home on a desktop with the next game and the team's links"></figure>
@@ -17,6 +17,8 @@ lede: Everything for one team and one game, on a phone in the rink.
 
 <h3>Lineup</h3>
 <p>Lines, goalies and publishing have their own page. See <a href="/docs/captain/lineups">Lineups</a>. Tap a player to call, text or message them, answer for them or move them.</p>
+<p>A player's note and timing show under their name. <strong>Running late</strong> comes with the minutes they gave, <strong>Leaves early</strong> stands alone, and a player who is both reads "Running late, leaves early". A note reads "Note:" and what they wrote. Someone who is on time shows nothing.</p>
+<p>A player who may not play carries a badge: <strong>Suspended</strong>, <strong>Suspended elsewhere</strong>, <strong>Likely suspension</strong> or <strong>Not on roster</strong>, and <strong>Approved</strong> once a Captain cleared them. The <strong>Issues</strong> chip lists only those players, and the header reads "In 12 · Draft · 2 issues". <strong>Publish anyway</strong> and <strong>Move in anyway</strong> ask before they go ahead. <a href="/docs/captain/lineups">Lineups</a> has the detail.</p>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/captain-lineup-phone.webp" alt="The Lineup step on a phone with the Hone switch, answer chips and the lines"></figure>
 <figure class="shot"><img src="/docs/img/captain-lineup-desktop.webp" alt="The Lineup step on a desktop"></figure>
@@ -31,6 +33,8 @@ lede: Everything for one team and one game, on a phone in the rink.
 <ul>
 <li>A player who answered Out is asked <strong>Here anyway?</strong> before the mark goes in.</li>
 <li>A player who tells the team they are running late shows <strong>Running late</strong> with the time.</li>
+<li>Marking a suspended player <strong>Here</strong> or <strong>Late</strong> opens a confirmation headed "Tay is suspended", with the game count such as "Game 1 of 2". Confirm with <strong>Mark here</strong>. <strong>All showed</strong> asks the same for every suspended player.</li>
+<li>In the last 15 minutes before the start, when fewer players who may play are here than the league's minimum, the countdown adds "need 2 more".</li>
 <li>Each tap shows a receipt with <strong>Undo</strong>. A mark made with no signal shows <strong>To send</strong> and goes when the phone is back online.</li>
 <li><strong>Confirm roll call</strong> appears once everyone is marked. Confirming earlier is refused with "Mark everyone first." After the start, <strong>Mark 2 no-shows</strong> (the number is how many are left) marks everyone left as a no-show after <strong>Confirm no-show</strong>.</li>
 </ul>
@@ -41,14 +45,16 @@ lede: Everything for one team and one game, on a phone in the rink.
 <figure class="shot phone"><img src="/docs/img/captain-wrap-up-phone.webp" alt="Wrap-up on a phone with Confirmed by Kim and the Choose MVP button"></figure>
 <figure class="shot"><img src="/docs/img/captain-wrap-up-desktop.webp" alt="Wrap-up on a desktop"></figure>
 </div>
+<p>If any player in this game was suspended, a <strong>Suspensions</strong> section lists them with their badges and a button to open <strong>Suspensions</strong>.</p>
 <p>Penalties sit at the bottom. <strong>Add penalty</strong> opens <strong>New penalty</strong> with a player, an infraction, a class and minutes. It works once the game has a final result. When the league's sheet disagrees with what you entered, you see both lists and choose <strong>Use league</strong> or <strong>Keep ours</strong>.</p>
 <div class="note"><p>The result itself is not entered in Game Day. Enter it in <a href="/docs/captain/discord">Discord</a>, or let the league's sheet fill it.</p></div>
 
 <h3>Players to look out for</h3>
 <p>Before a game against a league opponent, Home lists up to three of their players to look out for, with goals, assists and games played, such as "3 assists in 9 games". The panel is absent when the team has no league link or the game has started.</p>
+<figure class="shot phone"><img src="/docs/img/captain-watch-phone.webp" alt="Home on a phone scrolled to Duties and Players to look out for, with three players and their goals and assists"></figure>
 
 <h2>Players</h2>
-<p><strong>Players</strong> lists the team. Tap a player for their positions, their phone number and their record. The record is two lines, <strong>Answered</strong> and <strong>No-shows</strong>, each as "11 of 11 games" style counts. It is two facts, never a score.</p>
+<p><strong>Players</strong> lists the team. Tap a player for their positions, their phone number and their record. The record is two lines, <strong>Answered</strong> and <strong>No-shows</strong>, each as "11 of 11 games" style counts. It is two facts, never a score. A player with a suspension also has a <strong>Discipline</strong> section, such as "1 of 2 · 1 game left" and "Next vs Northshore", with each game marked served or not served, "Appeal sent" with the date, and a <strong>Suspensions</strong> button.</p>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/captain-players-phone.webp" alt="The Players list on a phone with each player's number and name"></figure>
 <figure class="shot"><img src="/docs/img/captain-players-desktop.webp" alt="The Players list on a desktop"></figure>
@@ -75,6 +81,9 @@ lede: Everything for one team and one game, on a phone in the rink.
 <li><strong>Record appeal</strong> notes that you sent an appeal. It shows "Appeal by" the deadline, then "Appeal sent" with the date. After the deadline it reads "Appeal deadline passed".</li>
 </ul>
 
+<h2>Rules</h2>
+<p><strong>Rules</strong> on Home lists the rules your team plays under. The league's rules come first, then USA Hockey's. Type in <strong>Search rules</strong>, or press / to jump to it, and use the topic chips, <strong>All</strong> and one for each topic. A rule the league settles is marked <strong>League decides</strong>, and one a manager changed is marked <strong>Edited</strong>. Each rule links to its source. Only published rules show. With none you see "No rules yet." and with no match "No rules found." and <strong>Clear</strong>.</p>
+
 <h2>Duties</h2>
 <p>The game's <strong>Duties</strong> panel lists each duty the team has on: <strong>Beer</strong>, <strong>Pucks</strong>, <strong>Water</strong>, <strong>Snacks</strong>, <strong>Laundry</strong> or <strong>Scorekeeper</strong>. Each shows who holds it, or <strong>Open</strong>. <strong>Set</strong> picks someone from the players who are in, or <strong>Nobody</strong>. The new holder gets a message on Discord. See <a href="/docs/captain/subs">Subs, waitlist and duties</a> for how duties are handed out.</p>
 <div class="pair">
@@ -83,11 +92,19 @@ lede: Everything for one team and one game, on a phone in the rink.
 </div>
 
 <h2>Add a game or an event</h2>
-<p><strong>Games</strong> on Home lists the team's games. <strong>Add game</strong> takes a team, a type, an opponent, a date, a time, a length, and a rink. Times are in the team's time zone, and a time that does not exist or happens twice is refused. Each game has <strong>Edit game</strong>, which also sets the locker room, and <strong>Cancel game</strong>. Cancelling asks "Cancel this game?" and tells players it is cancelled.</p>
+<p><strong>Games</strong> on Home lists the team's games. <strong>Add game</strong> takes a type, <strong>Scrimmage</strong>, <strong>Practice</strong> or <strong>Game</strong>, then <strong>Team name</strong>, <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> and <strong>Rink</strong>. Times are in the team's time zone, and a time that does not exist or happens twice is refused. Each game has <strong>Edit game</strong>, which also sets the locker room, and <strong>Cancel game</strong>. Cancelling asks "Cancel this game?" and tells players it is cancelled.</p>
 <ul>
 <li>A game within 3 hours of a league game for the team asks before it adds: "A league game is within 3 hours."</li>
 </ul>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/captain-add-game-phone.webp" alt="The Add game form on a phone with Scrimmage, Practice and Game, Team name Lakers, a date, 9:30 PM, 75 minutes and the rink"></figure>
+<figure class="shot"><img src="/docs/img/captain-add-game-desktop.webp" alt="The Add game form on a desktop"></figure>
+</div>
 <p><strong>Add event</strong> is for something that is not a game. It takes a <strong>Title</strong>, a <strong>Place</strong>, a <strong>Date</strong>, a <strong>Start</strong> and an <strong>End</strong>. The team sees the title and place. Cancelling an event messages no one.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/captain-add-event-phone.webp" alt="The Add event form on a phone with the title Skills clinic, a date, start and end times and the place"></figure>
+<figure class="shot"><img src="/docs/img/captain-add-event-desktop.webp" alt="The Add event form on a desktop"></figure>
+</div>
 
 <h2>Alerts</h2>
 <p>The bell in the top bar reads "1 alert", "2 alerts" and so on, and opens <strong>Alerts</strong>. Each alert says what is wrong and what you can do about it.</p>
@@ -97,18 +114,23 @@ lede: Everything for one team and one game, on a phone in the rink.
 <tbody>
 <tr><td>Post failed</td><td><strong>Retry</strong>. The receipt reads "Post sent again."</td></tr>
 <tr><td>League result differs, League game sheet differs</td><td>The note shows both, "League 4–2 · Ours 3–2". <strong>Use league</strong> or <strong>Keep ours</strong>. The receipt reads "Decided." or the choice you made.</td></tr>
-<tr><td>Late out</td><td>The fix, such as <strong>Sam → Line 1</strong>. Tap it to apply it, or leave it.</td></tr>
+<tr><td>Late out</td><td>The fix, such as <strong>Sam → Line 1</strong>. Tap it to apply it, or leave it. When the player to move in is suspended, the fix asks first with <strong>Move In anyway</strong>.</td></tr>
 <tr><td>Late in</td><td><strong>Add as spare</strong> or <strong>Keep off</strong>.</td></tr>
 <tr><td>Goalie out</td><td>Shows who dropped out. Clears itself when a goalie is in again.</td></tr>
 <tr><td>In N, need M</td><td>Shows how many are in against the team's minimum.</td></tr>
 <tr><td>Game sheet differs</td><td><strong>Review</strong> opens Wrap-up.</td></tr>
 </tbody>
 </table>
+<figure class="shot phone"><img src="/docs/img/captain-late-out-phone.webp" alt="A Late out alert for Sam on Line 1 with the fix Jo to Line 1, I'm on it and Dismiss"></figure>
 <p>Every alert about the lineup has <strong>I'm on it</strong>, which shows "Kim is on it" to the other Captains, and <strong>Dismiss</strong>, which hides it on this device. An alert you dealt with reads <strong>Dealt with</strong> until you dismiss it.</p>
 <div class="note"><p>The league's game sheet is the one the Game Day alert calls "Game sheet differs". Discord calls the same state <a class="term" href="/docs/captain/discord#attendance-differs">Attendance differs</a>.</p></div>
 
 <h2>Changed by others</h2>
 <p>When two Captains change the same thing at once, the second change is held and the bottom bar says who got there first, such as "Sam changed a mark". Tap it to open <strong>Changed by others</strong>. Each held change shows what they did and what you did.</p>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/captain-changed-by-others-phone.webp" alt="Changed by others on a phone showing Sam answered in, You answered maybe, with Keep and Replace"></figure>
+<figure class="shot"><img src="/docs/img/captain-changed-by-others-desktop.webp" alt="Changed by others on a desktop"></figure>
+</div>
 <ul>
 <li>For an answer, a mark or the MVP, choose <strong>Keep</strong> to leave their change, or <strong>Replace</strong> to put yours back.</li>
 <li>For the lineup, choose <strong>Discard</strong> to drop yours, or <strong>Retry</strong> to make it again on top of theirs.</li>

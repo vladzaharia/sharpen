@@ -52,6 +52,17 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 <h3>Messages</h3>
 <p>The Messages panel holds this team's reminder settings. See <a href="/docs/admin/messages">Messages and reminders</a>.</p>
 
+<h2>Rules</h2>
+<p><strong>Rules</strong> sits in the Teams group of the menu. Managers can read it and administrators can change it.</p>
+<p>Rules are grouped by rule set. Use <strong>Version</strong> (shown when the league has more than one), <strong>Topic</strong> and <strong>Search rules</strong> to find one, and <strong>Clear</strong> to start over. A rule shows its text and a link to its source. <strong>League decides</strong> marks a rule the league settles case by case, and <strong>Edited</strong> marks one your server changed.</p>
+<h3>Change a rule</h3>
+<ol class="steps">
+<li><h3>Start a version</h3><p>An administrator chooses <strong>New version</strong>: <strong>Version added.</strong> Choosing <strong>Edit</strong> on a published rule starts one too. Published rules do not change: <strong>The published rules don't change. Start a new version.</strong></p></li>
+<li><h3>Edit the rule</h3><p>Change <strong>Title</strong>, <strong>Text</strong>, <strong>Citation</strong>, <strong>Page</strong> or <strong>League decides</strong>, then <strong>Save</strong>: <strong>Saved.</strong> <strong>Restore</strong> on an edited rule puts the original back: <strong>Restored.</strong></p></li>
+<li><h3>Publish</h3><p>Choose <strong>Publish</strong> and confirm. You see <strong>Published.</strong></p></li>
+</ol>
+<p>When the league changes its rules file, administrators see <strong>League rules file changed.</strong> with <strong>Open file</strong>. Publishing clears it.</p>
+
 <h2>Players</h2>
 <p><strong>Players</strong> lists everyone on a team's list. Filter by <strong>Team</strong> and <strong>Status</strong>, or search by name or number.</p>
 <div class="pair">
@@ -70,7 +81,18 @@ lede: Teams hold the members. Players are the people on a team's list, with or w
 
 <h3>Link a player to an account</h3>
 <p>A hand-added player has no Discord account. Open the player and choose a person in <strong>Link account</strong>. This opens <strong>Merge profiles</strong>: pick which value to keep for each field, then <strong>Merge</strong>. <strong>Undo merge</strong> reverses it. <strong>Unlink</strong>, beside a league profile, removes that league link. <strong>Remove from team</strong> takes a player off a team's list.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-players-detail-desktop.webp" alt="The player sheet for Gus with a Suspended badge, League profile and Unlink buttons, Open in Discord and Ignore, and a history of changes"><figcaption>A player sheet</figcaption></figure>
+</div>
 <p><strong>Accept N matches</strong> at the top confirms every strong suggestion. To handle some, tick the rows and choose <strong>Confirm</strong>, <strong>Dismiss</strong> or <strong>Ignore</strong>.</p>
+
+<h3>Join two records</h3>
+<p>When one person has two player records, a manager can join them into one. Open the menu on the player's row and choose <strong>Join with another record</strong>.</p>
+<ol class="steps">
+<li><h3>Choose the other record</h3><p>In <strong>Same person as</strong> pick the other player. Each option shows the name, number, whether it has a Discord account and its games.</p></li>
+<li><h3>Check what stays</h3><p>If only one record has a Discord account, <strong>Keep</strong> is set to that one. If both have one, you see <strong>Both players have a Discord account. Only one of them can stay linked.</strong> and cannot join them.</p></li>
+<li><h3>Join</h3><p>Choose <strong>Join</strong>. The confirmation lists what moves, such as teams, answers and the phone number. It cannot be undone. You see <strong>Records joined.</strong></p></li>
+</ol>
 
 <h2>People</h2>
 <p><strong>People</strong> lists everyone with a Discord account on the server, with their jersey, team and current hollow. <strong>Sync members</strong> refreshes the list from Discord. Search by name, number or team.</p>

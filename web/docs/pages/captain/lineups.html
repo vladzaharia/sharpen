@@ -8,7 +8,7 @@ lede: A draft is built for you. You move players, then publish.
 -->
 <h2>The draft</h2>
 <p>Sharpen builds a draft lineup from the answers. It is made with the game-day message, at noon on game day or 3 hours before a game that starts before 1 pm. With the game-day message off it is made 3 hours before the start. Only you see the draft until you publish it.</p>
-<p>The header reads <strong>In 12 · Draft</strong>. After publishing it reads <strong>Published</strong> with the time and how many changes are not out yet.</p>
+<p>The header reads <strong>In 12 · Draft</strong>, and "In 12 · Draft · 2 issues" when players are flagged. After publishing it reads <strong>Published</strong> with the time and how many changes are not out yet.</p>
 
 <h2>Choose how it is built</h2>
 <p>At the top of the Lineup step a switch labelled <strong>Hone</strong> picks the method for the whole team.</p>
@@ -29,7 +29,12 @@ lede: A draft is built for you. You move players, then publish.
 <figure class="shot"><img src="/docs/img/captain-lineup-desktop.webp" alt="The Lineup step on a desktop with the draft lines"></figure>
 </div>
 <p>A move you make locks that slot. <strong>Rebuild</strong> keeps every lock and rearranges the rest, and you see "Lineup rebuilt". <strong>Rebuild</strong> is for a draft. A published lineup changes with <strong>Update lineup</strong>. A locked slot whose player left stays open and names them. When more players are in than the team allows, the lineup lists the extras with the suggested one to scratch.</p>
-<p>The answer chips <strong>In</strong>, <strong>Short</strong>, <strong>No reply</strong> and <strong>Out</strong> filter the list, and <strong>Maybe</strong> and <strong>No reply</strong> fold away below it. The search button, <strong>Find player</strong>, finds anyone on the team. You can also answer for a player here, with <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> on their sheet.</p>
+<p>The answer chips <strong>In</strong>, <strong>Short</strong>, <strong>No reply</strong>, <strong>Out</strong>, <strong>Waitlist</strong> and <strong>Issues</strong> filter the list, and <strong>Maybe</strong> and <strong>No reply</strong> fold away below it. The search button, <strong>Find player</strong>, finds anyone on the team. You can also answer for a player here, with <strong>In</strong>, <strong>Maybe</strong> or <strong>Out</strong> on their sheet.</p>
+
+<p>Under a player's name you see what they told the team: <strong>Running late</strong> with the minutes, <strong>Leaves early</strong>, or both, and "Note:" with their note. A player on time shows nothing. Badges mark players who may not play: <strong>Suspended</strong> (with "1 of 2" when it runs more than one game), <strong>Suspended elsewhere</strong>, <strong>Likely suspension</strong> and <strong>Not on roster</strong>. <strong>Approved</strong> shows once a Captain cleared the player. <strong>Issues</strong> lists exactly these players.</p>
+
+<h3>The waitlist chip</h3>
+<p><strong>Waitlist</strong> opens the players waiting, <strong>Skaters</strong> and <strong>Goalies</strong> each with a count. A row shows their place, such as 1st, their position and when they answered. <strong>Move in</strong> seats them now, and <strong>Up</strong> and <strong>Down</strong> change their place. When the team is over its limit, <strong>Latest in</strong> lists the newest answers, each with <strong>To waitlist</strong>. Moving someone past the limit asks first with <strong>Move in anyway</strong>. With nobody waiting you see "Nobody is waiting" and the counts, such as "Skaters 8 of 10, goalies 1 of 2". The list refreshes while it is open. If someone else got there first it shows the list as it stands.</p>
 
 <h2>Publish</h2>
 <p><strong>Publish lineup</strong> posts it to the team's channel and tells players. Your toast reads "Lineup published". If the team set auto-publish, it goes out that many minutes before the game as the team chose; a manager sets it on the dashboard. Otherwise you publish by hand. With no lineup yet the button is <strong>Build lineup</strong>.</p>
@@ -38,7 +43,7 @@ lede: A draft is built for you. You move players, then publish.
 <li>Players get a "Lineup changed" message a few minutes after your last change, not after every move.</li>
 <li>Nothing can change once the game has started.</li>
 </ul>
-<div class="warn"><p>A lineup with a player who may not play stops at <strong>Publish anyway</strong>. Read it before you confirm.</p></div>
+<div class="warn"><p>A lineup with a player who may not play stops at <strong>Publish anyway</strong>. It lists each problem, such as a suspended player, a team below the league minimum or a player not on the roster. Read it before you confirm. In Discord, <a href="/docs/captain/discord#publish-anyway">Publish anyway</a> can also approve a player first.</p></div>
 
 <h2>When someone drops out</h2>
 <p>If a player in the published lineup goes Out, or a late answer comes in, a private alert tells the Captains and shows the suggested fill. See <a href="/docs/captain/discord#late-out">Late out</a> and <a href="/docs/captain/discord#late-in">Late in</a>. A goalie who drops out starts <a href="/docs/captain/subs#find-sub">Find sub</a>.</p>

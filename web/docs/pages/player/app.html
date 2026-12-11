@@ -50,12 +50,12 @@ lede: Everything you do in Discord, on a screen of its own.
 <ul>
 <li><strong>Upcoming.</strong> Each row has the teams, time, place, your answer and any duty or waitlist note. <strong>Skip games</strong> asks for a <strong>From</strong> and a <strong>To</strong> date and marks every game in that range Out.</li>
 <li><strong>Results.</strong> Each game shows the score, <strong>Win</strong>, <strong>Loss</strong> or <strong>Tie</strong>, and your line.</li>
-<li><strong>Leaders.</strong> <strong>Skaters</strong> and <strong>Goalies</strong> tables. Press a name to open that player's profile.</li>
+<li><strong>Leaders.</strong> <strong>Skaters</strong> and <strong>Goalies</strong> tables. Press a name to open that player's profile. With no stats it reads <strong>No stats yet</strong>. Discord has the same list: see <a href="/docs/player/team#your-stats">Your stats</a>.</li>
 </ul>
 <p>Press a game to open its page: the answer buttons with <strong>Add note</strong>, your duty and spot, the <strong>Who's in</strong> list, and after the game the result and <strong>Who played</strong>. See <a href="/docs/player/games">Answering for games</a>.</p>
 
 <h3>The opponent's players</h3>
-<p>When the game is in your league and the other team has published lines, the game page adds a panel headed with the opponent's name, for example <strong>Ice Hogs</strong>. It lists their skaters with <strong>G</strong>, <strong>A</strong>, <strong>P</strong> and <strong>GP</strong> columns, best first. Without lines the panel is not there.</p>
+<p>Before a game that is in your league, the game page adds a panel headed with the opponent's name, for example <strong>Northshore</strong>. It lists up to 10 of their skaters who have played at least 3 games, with <strong>G</strong>, <strong>A</strong>, <strong>P</strong> and <strong>GP</strong> columns, most points first. Players of your own team are left out. The panel is not there when the other team has no published lines, after the game, for a cancelled game, or if you are only asked to sub.</p>
 
 <h2>Sharpening</h2>
 <p>The Sharpening tab shows your next slot, the sessions you can book, <strong>My skates</strong> and <strong>History</strong>. It works exactly as in <a href="/docs/player/sharpening">Getting skates sharpened</a>.</p>
@@ -83,6 +83,11 @@ lede: Everything you do in Discord, on a screen of its own.
 <li><h3>Answer</h3><p>Press <strong>That's me</strong> to link it, or <strong>Not me</strong> to turn it down. A link shows <strong>Linked</strong>. A claim a Captain has not confirmed reads <strong>Waiting for a Captain</strong>, and a contested one reads <strong>A Captain or manager will sort it out</strong>.</p></li>
 <li><h3>If nothing matches, ask</h3><p>When your team has no access for you, the panel reads <strong>No access</strong>. Press <strong>Ask for access</strong>. The row then reads <strong>Access asked</strong> and a toast says <strong>Access asked</strong>.</p></li>
 </ol>
+<div class="pair">
+<figure class="shot phone"><img src="/docs/img/player-claim-phone.webp" alt="The Is this you? panel on Profile with two league entries for Kim, number 19 of Ice Owls and number 91 of Barn Owls, each with That's me and Not me."><figcaption>Is this you?</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/player-claim-no-access-phone.webp" alt="The No access panel on Profile listing Barn Owls with an Ask for access button."><figcaption>No access</figcaption></figure>
+</div>
+<p>Asking tells the team's Captains and Alternates, who see an access request with your name. They are told once a week for each member, so a second press within 7 days does not alert them again. Discord has the same <strong>Ask for access</strong> button on your profile card, and its answer reads <strong>Access asked</strong>.</p>
 <p>If the entry belongs to someone else, you see <strong>Linked to someone else</strong>. The panel is hidden when there is nothing to answer.</p>
 
 <h2>Settings</h2>
@@ -100,10 +105,12 @@ lede: Everything you do in Discord, on a screen of its own.
 <tr><td><strong>Duties</strong></td><td>A switch for each duty, per team.</td></tr>
 </tbody>
 </table>
+<figure class="shot phone"><img src="/docs/img/player-test-dm-phone.webp" alt="Settings scrolled to Reminders with Game day chosen, the Test DM button, the Sub requests and Sub positions panels, and a toast saying Test DM sent."><figcaption>Test DM</figcaption></figure>
 <p>The Reminders, Sub requests and Sub positions panels appear once your server has your preferences. See <a href="/docs/player/games">Answering for games</a> and <a href="/docs/player/team">Duties, waitlist and subbing</a> for what each does.</p>
 
 <h2>Rules</h2>
-<p><strong>Rules</strong> is a page of its own, with a book icon at the top. Type in <strong>Search</strong> to filter. Each rule has its text, a source link, and <strong>League decides</strong> when the league has the last word. <strong>All rules</strong> opens the full rulebook when the server has one. With no match you see <strong>No rules found</strong>.</p>
+<figure class="shot phone"><img src="/docs/img/player-rules-phone.webp" alt="The Rules page with a Search field, an All rules button and three rules, one marked League decides, each with its source link."><figcaption>Rules</figcaption></figure>
+<p><strong>Rules</strong> is a page of its own, with a book icon at the top. Type in <strong>Search</strong> to filter. It shows the rules your server has published. Each rule has its text, a source link, and <strong>League decides</strong> when the league has the last word. <strong>All rules</strong> opens the full rulebook when the server has one. With no match you see <strong>No rules found</strong>.</p>
 
 <h2>When something goes wrong</h2>
 <p>If a change cannot reach the server, a toast says <strong>Couldn’t save that.</strong> If the server refuses it, the toast gives the reason, for example <strong>Sharpen is paused on this server.</strong> The control resets, so try again. If an answer changed under you, for example because a Captain set it, you see <strong>Answers changed.</strong> and then what your answer is now.</p>
