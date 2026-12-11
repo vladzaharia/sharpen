@@ -270,16 +270,13 @@ function reviewArt(original) {
   </div>`;
 }
 
-export const napkinParts = {
-  art: reviewArt(source("original.html").trim()),
-  styles: css(source("studies.css")),
-  playback,
-};
-
-export function featureNapkin(page) {
-  return page
+export function prepareNapkins(template) {
+  const slot = /<!-- hone:napkin -->([\s\S]*?)<!-- \/hone:napkin -->/;
+  const original = template.match(slot)?.[1];
+  if (!original) throw new Error("Missing original Hone napkin in page.html");
+  const html = template
     .replace(
-      "<!-- hone feature -->",
+      slot,
       () =>
         `${paperDefs()}<!-- hone:napkin -->${handoff()}<!-- /hone:napkin -->`,
     )
@@ -287,4 +284,12 @@ export function featureNapkin(page) {
       "</style>",
       () => `${css(source("paper.css") + source("handoff.css"))}</style>`,
     );
+  return {
+    html,
+    parts: {
+      art: reviewArt(original),
+      styles: css(source("studies.css")),
+      playback,
+    },
+  };
 }

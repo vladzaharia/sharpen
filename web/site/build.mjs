@@ -9,12 +9,14 @@ import { transformSync } from "esbuild";
 import { napkinPreview } from "../../src/napkin-preview.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
-import { featureNapkin, napkinParts } from "./napkin/studies.mjs";
+import { prepareNapkins } from "./napkin/studies.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
-let html = featureNapkin(readFileSync(join(DIR, "page.html"), "utf8"));
-html = html.replace("{{night-rink-palette}}", () => palette);
+const { html: featuredPage, parts: napkinParts } = prepareNapkins(
+  readFileSync(join(DIR, "page.html"), "utf8"),
+);
+let html = featuredPage.replace("{{night-rink-palette}}", () => palette);
 
 /* ---------- Custom emoji ---------- */
 const used = new Set();
