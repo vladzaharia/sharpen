@@ -1157,21 +1157,7 @@ export async function resolveConflict(
   await deps.store.remove(deps.reviewName, `review:${conflict.opId}`);
   await deps.reload();
   if (!replace) return void deps.queue.replay();
-  // A publish held for this answer goes out after the answer that replaces it, so the lineup carries what the Captain meant.
-  const held =
-    conflict.kind === "answer"
-      ? deps.queue.ops().filter((op) => {
-          const payload = op.payload as Payload;
-          return (
-            (payload.action === "roster-publish" ||
-              payload.action === "roster-update") &&
-            payload.gameId === conflict.gameId
-          );
-        })
-      : [];
-  if (held.length) await deps.queue.remove(held.map((op) => op.opId));
   const first = await deps.queue.enqueue(replacement(conflict, mine));
-  for (const op of held) await deps.queue.enqueue(op.payload as object);
   if (conflict.kind !== "roster") return;
   let after = first.opId;
   for (const op of rowOps) {
@@ -1381,6 +1367,11 @@ export function gamedayWiring(deps: {
         const answers = `${payload.gameId}:answer:`;
         for (const held of deps.conflicted)
           if (held.slice(0, answers.length) === answers) return true;
+        // And for the answers still queued, so a replacement answer goes out first.
+        for (const queued of deps.queue()?.ops() ?? []) {
+          const queuedKey = opKey(queued.payload as Payload);
+          if (queuedKey?.slice(0, answers.length) === answers) return true;
+        }
       }
       return false;
     },

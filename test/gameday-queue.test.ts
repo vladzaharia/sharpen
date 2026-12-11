@@ -1491,4 +1491,28 @@ describe("a publish held for an answer in conflict", () => {
     await settle();
     expect(calls).toEqual(["availability-for", "roster-publish"]);
   });
+  it("is never removed, so a reload between the steps still sends it once", async () => {
+    const store = memoryStore();
+    await store.append(reviewName, {
+      opId: "review:c1",
+      at: 1,
+      payload: conflict,
+    } as never);
+    const calls: string[] = [];
+    const t = build(store, calls);
+    await t.loadHeld();
+    await t.queue.enqueue(answer("in"));
+    await t.queue.enqueue(publish);
+    // The first steps of Replace, then a reload before the replacement is stored.
+    const [stale] = t.queue.ops().filter((op) => op.payload !== publish);
+    await t.queue.remove([stale?.opId ?? ""]);
+    await store.remove(reviewName, "review:c1");
+    const second = build(store, calls);
+    await second.loadHeld();
+    await second.queue.enqueue(answer("out"));
+    await settle();
+    expect(calls).toEqual(["availability-for", "roster-publish"]);
+    await second.queue.replay();
+    expect(calls).toEqual(["availability-for", "roster-publish"]);
+  });
 });
