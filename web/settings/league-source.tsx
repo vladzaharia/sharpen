@@ -1,0 +1,219 @@
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  LEAGUE_EDIT,
+  LEAGUE_FIELD,
+  LEAGUE_NO_TEAMS,
+  LEAGUE_NONE,
+  LEAGUE_RECEIVES,
+  LEAGUE_SAVE,
+  LEAGUE_SAVED,
+  LEAGUE_STOP,
+  LEAGUE_STOP_EFFECT,
+  LEAGUE_STOPPED,
+  LEAGUE_TEAM_LINK,
+  leagueEditLabel,
+  leagueStopTitle,
+} from "../../src/copy";
+import type { LeagueSourceView } from "../../src/team/league/source-view";
+import { get, workspaceKey } from "../client";
+import {
+  Button,
+  ConfirmDialog,
+  Empty,
+  Failure,
+  Field,
+  Form,
+  Modal,
+  Pending,
+  SelectField,
+  toast,
+} from "../ui";
+import { useWrite } from "../use-write";
+import { useWorkspace } from "../workspace";
+
+export type LeagueSources = LeagueSourceView & { csrf: string };
+
+/** `GET /api/team/league-source`: the sources a manager may choose and each team's choice. */
+export const leagueSourcesQuery = (guild: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(guild), "team-league-source"],
+    queryFn: ({ signal }) =>
+      get<LeagueSources>("/api/team/league-source", { guild, signal }),
+  });
+
+type Team = LeagueSourceView["teams"][number];
+
+/** The reader's words for what a team stores: the league's name, or None. */
+const sourceName = (data: LeagueSourceView, id: string) =>
+  data.sources.find((source) => source.id === id)?.name ?? LEAGUE_NONE;
+
+/** One team's league: the choice, its link, and stopping. */
+function TeamLeague({
+  team,
+  data,
+  onClose,
+}: {
+  team: Team;
+  data: LeagueSources;
+  onClose: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const write = useWrite(guild, data.csrf, "league-source");
+  const [source, setSource] = useState(team.source);
+  const [stopping, setStopping] = useState(false);
+  const linking = source !== "none";
+  const changed = source !== team.source;
+  const save = (url: string) =>
+    write.mutate(
+      { teamId: team.id, source, ...(url ? { url } : {}) },
+      {
+        onSuccess: () => {
+          setStopping(false);
+          onClose();
+          toast(source === "none" ? LEAGUE_STOPPED : LEAGUE_SAVED);
+        },
+      },
+    );
+  return (
+    <>
+      <Modal
+        title={team.name}
+        onClose={onClose}
+        busy={write.isPending}
+        footer={
+          <Button
+            type="submit"
+            form="league-form"
+            variant="primary"
+            disabled={write.isPending}
+          >
+            {LEAGUE_SAVE}
+          </Button>
+        }
+      >
+        <Form
+          id="league-form"
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (source === "none" && changed) {
+              write.reset();
+              setStopping(true);
+              return;
+            }
+            const url = String(
+              new FormData(event.currentTarget).get("url") ?? "",
+            ).trim();
+            if (!changed && !url) return onClose();
+            save(url);
+          }}
+        >
+          <div>
+            <SelectField
+              label={LEAGUE_FIELD}
+              value={source}
+              onValueChange={(next) => {
+                write.reset();
+                setSource(next);
+              }}
+              options={[
+                { value: "none", label: LEAGUE_NONE },
+                ...data.sources.map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                })),
+              ]}
+              disabled={write.isPending}
+            />
+            <p className="setup-note">
+              {source === "none"
+                ? LEAGUE_RECEIVES.none
+                : LEAGUE_RECEIVES.synced}
+            </p>
+          </div>
+          {linking && (
+            <Field
+              label={LEAGUE_TEAM_LINK}
+              error={
+                write.error instanceof Error && !stopping
+                  ? write.error.message
+                  : null
+              }
+            >
+              <input
+                name="url"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                required={!team.linked}
+                disabled={write.isPending}
+                placeholder={team.linked ?? undefined}
+              />
+            </Field>
+          )}
+        </Form>
+      </Modal>
+      {stopping && (
+        <ConfirmDialog
+          title={leagueStopTitle(team.name)}
+          tone="danger"
+          confirm={LEAGUE_STOP}
+          busy={write.isPending}
+          error={write.error}
+          onClose={() => setStopping(false)}
+          onConfirm={() => save("")}
+        >
+          <p>{LEAGUE_STOP_EFFECT}</p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+/** The teams of this server, each with the league it follows; the dashboard is the only place this is changed. */
+export function LeagueSourceList({ data }: { data: LeagueSources }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const team = data.teams.find((item) => item.id === open);
+  if (!data.teams.length) return <Empty>{LEAGUE_NO_TEAMS}</Empty>;
+  return (
+    <>
+      <div className="record-list">
+        {data.teams.map((item) => (
+          <div className="record" key={item.id}>
+            <div className="record-label">
+              <strong>{item.name}</strong>
+              <span>
+                {[
+                  sourceName(data, item.source),
+                  item.source !== "none" ? item.linked : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </div>
+            <Button
+              aria-label={leagueEditLabel(item.name)}
+              onClick={() => setOpen(item.id)}
+            >
+              {LEAGUE_EDIT}
+            </Button>
+          </div>
+        ))}
+      </div>
+      {team && (
+        <TeamLeague team={team} data={data} onClose={() => setOpen(null)} />
+      )}
+    </>
+  );
+}
+
+/** The list once it is read. */
+export function LeagueSourceRead() {
+  const { guild } = useWorkspace();
+  const query = useQuery(leagueSourcesQuery(guild));
+  if (query.isPending) return <Pending />;
+  if (query.error)
+    return <Failure error={query.error} retry={() => void query.refetch()} />;
+  return <LeagueSourceList data={query.data} />;
+}
