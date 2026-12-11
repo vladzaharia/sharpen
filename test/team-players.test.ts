@@ -653,13 +653,14 @@ async function liveServer() {
   return roles;
 }
 async function teamsOn() {
-  for (const state of ["setup", "on"])
+  for (const on of [true])
     expect(
       await failure((w) =>
         w.mutate(admin, guildId, {
           requestId: crypto.randomUUID(),
           action: "module-state",
-          state,
+          module: "team",
+          on,
         }),
       ),
     ).toBe("");

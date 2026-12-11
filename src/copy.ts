@@ -287,6 +287,8 @@ export const RANK_NAMES = {
   alternate: "Alternate",
 } as const;
 export const NO_PLAYERS = "No players.";
+/** The rank a member holds when no Captain or Alternate role applies. */
+export const PLAYER_RANK_NAME = "Player";
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 /** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
 export const ordinal = (n: number) => {
@@ -379,6 +381,25 @@ export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
 /** The lineup shapes, one name on every surface. */
 export const FORWARD_LINES = "Forward lines";
 export const DEFENSE_PAIRS = "Defense pairs";
+
+/** Team page: what each game message choice gives people, said where it is chosen. */
+export const MESSAGE_CHOICE = {
+  openDays: "Players get the Who's in card",
+  pingRole: "Mention team roles in the game post",
+  nudge: "Nudge players who haven't answered",
+  gameday: "Players get a game-day reminder",
+  lineup: "Players get the lineup",
+  lineupByHand: "By Captain or Alternate",
+  minimum: "Players needed to play",
+  lineupGroup: "Lineup",
+  messagesGroup: "Messages",
+} as const;
+
+/** Team page: the one rank menu on a member. */
+export const CHANGE_RANK = "Change rank";
+export const USE_ROLES = "Use roles";
+export const DISCORD_ROLES_SAY = (rank: string) => `Discord roles say ${rank}`;
+export const CLEAR_RANK = "Clear rank";
 
 /** Players page: removing a league link and undoing a merge are two different actions. */
 export const UNLINK_LEAGUE = "Unlink";
@@ -522,6 +543,14 @@ export const alsoPosts = (kind: string, groups: string[]) =>
 /** The line for a week's post that did not go out. */
 export const postFailedIn = (kind: string, channel: string) =>
   `${kind} couldn’t post in ${channel}`;
+/** A session's post that failed: the next step, and the cause when the channel no longer exists. */
+export const sessionPostFailed = (channel: string | undefined) =>
+  channel
+    ? `${postFailedIn("Sharpen", `#${channel}`)}. Repost or change channel.`
+    : "The channel was deleted. Change channel.";
+/** A session's post that is being retried. */
+export const postRetryingIn = (channel: string) =>
+  `Retrying the post in ${channel}`;
 /** The post time label, with the server's zone. */
 export const postTimeLabel = (zone: string) => `Post time (${zone})`;
 
