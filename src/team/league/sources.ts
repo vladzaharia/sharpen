@@ -107,6 +107,7 @@ export const LEAGUE_SOURCES: Readonly<Record<SourceId, SourceDescriptor>> = {
         "suspensions",
         "playerHome",
         "restricted",
+        "divisionStats",
       ],
     },
     politeness: {

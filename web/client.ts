@@ -26,7 +26,8 @@ type Rpc<Key extends keyof Workshop> = Workshop[Key] extends (
 ) => infer Result
   ? Awaited<Result>
   : never;
-export type Dashboard = Omit<Rpc<"dashboard">, "ringHistory"> & {
+/** `GET /api/dashboard` as every rank with the dashboard reads it: a manager's read has more keys, which no page reading this type may rely on. */
+export type Dashboard = Omit<Rpc<"sharpenerDashboard">, "ringHistory"> & {
   channels: Choice[];
   roles: Choice[];
   csrf: string;

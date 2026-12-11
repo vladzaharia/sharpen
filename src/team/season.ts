@@ -1,12 +1,14 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
+import { teamLogoPath } from "../core/team-logos";
 import { richMessage, webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message } from "../protocol";
 import { recountAll } from "./discipline";
 import { createAlert } from "./league/alerts";
+import { forgetDivisionSeason } from "./league/division-rows";
 import { DEFAULT_ZONE, legacyLeagueRefs, sourceOf } from "./league/sources";
 import { expireWarnings } from "./penalties";
 
@@ -327,6 +329,7 @@ function archive(core: Core, now: number) {
         row.league_ref,
         row.season_ref,
       );
+      forgetDivisionSeason(sql, row);
       // A suspension still owing carries to the next season's games (design 18.6 rule 8).
       recountAll(sql, now);
       audit(sql, row, row.state, "archived", AUTO, now);
@@ -455,24 +458,27 @@ export function seasonView(
       link.league_team_ref,
     ]),
   );
-  const teamNames = new Map(
+  const teamRows = new Map(
     sql
-      .exec<{ id: string; name: string }>(
-        "SELECT id, name FROM teams WHERE archived_at IS NULL",
+      .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
+        "SELECT id, name, logo_emoji_id FROM teams WHERE archived_at IS NULL",
       )
       .toArray()
-      .map((team) => [team.id, team.name]),
+      .map((team) => [team.id, team]),
   );
   const teams = [...new Set([...before.keys(), ...linked.keys()])]
-    .filter((id) => teamNames.has(id))
+    .filter((id) => teamRows.has(id))
     .map((id) => {
+      const logoId = teamRows.get(id)?.logo_emoji_id ?? null;
       const was = before.get(id);
       const now_ = linked.get(id);
       const suggestion =
         !now_ && was && inSeason(sql, row, was) !== null ? was : null;
       return {
         id,
-        name: teamNames.get(id) ?? "",
+        name: teamRows.get(id)?.name ?? "",
+        logo_emoji_id: logoId,
+        logo: teamLogoPath(logoId),
         previous: was && previous ? inSeason(sql, previous, was) : null,
         current: now_ ? inSeason(sql, row, now_) : null,
         suggestion: suggestion ? inSeason(sql, row, suggestion) : null,
