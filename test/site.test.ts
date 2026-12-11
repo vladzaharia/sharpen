@@ -32,6 +32,14 @@ describe("the marketing page at /", () => {
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
     expect(html).toContain("<h3>A teammate isn't on Discord?</h3>");
     expect(html).toContain("mailto:support@sharpen.here");
+    const bench = html.match(
+      /<figure [^>]*data-scene="bench"[\s\S]*?<\/figure>/,
+    )?.[0];
+    expect(bench).toContain('class="scene" data-scene="bench" data-once');
+    expect(bench?.match(/class="s-bench-pl\b/g)).toHaveLength(12);
+    expect(bench).toContain('id="sc-hero-count"');
+    expect(html.match(/class="fig scene rinkside-art"/g)).toHaveLength(7);
+    expect(html).toContain('class="quiet-reminder"');
     const external = [...html.matchAll(/\b(?:src|href)="(https?:\/\/[^"]+)"/g)]
       .map((match) => match[1] ?? "")
       .filter(
@@ -82,7 +90,6 @@ describe("the marketing page at /", () => {
     ["/motion", "Homepage motion review", 16],
     ["/motion/current", "Stop chasing your team for answers", 8],
     ["/motion/rinkside", "Stop chasing your team for answers", 8],
-    ["/motion/homepage", "Who’s in for", 8],
     ["/motion/game-sheet", "Thursday’s game sheet", 8],
   ] as const)(
     "opens %s for signed-in reviewers with its own policy",
@@ -102,7 +109,7 @@ describe("the marketing page at /", () => {
       expect(html.match(/<figure [^>]*data-scene="/g)).toHaveLength(scenes);
       expect(html).not.toContain("{{");
       if (path === "/motion/current")
-        expect(html).not.toContain("rinkside-art");
+        expect(html.match(/class="fig scene rinkside-art"/g)).toHaveLength(7);
       if (path === "/motion/rinkside") expect(html).toContain("rinkside-art");
       const policy = response.headers.get("Content-Security-Policy");
       for (const [, , body] of html.matchAll(

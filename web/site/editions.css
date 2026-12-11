@@ -490,13 +490,3 @@ h3 {
 .spread[hidden] {
   display: none;
 }
-
-@media (max-width: 440px) {
-  .review .mastbar nav {
-    gap: 8px;
-    font-size: 0.8rem;
-  }
-  .review .mastbar .primary {
-    padding-inline: 9px;
-  }
-}

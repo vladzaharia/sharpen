@@ -2,7 +2,9 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const compact = matchMedia("(max-width: 700px)");
   const panels = [...document.querySelectorAll("[data-panel]")];
-  const scenes = [...document.querySelectorAll("figure.scene")];
+  const scenes = [
+    ...document.querySelectorAll("figure.rinkside-art, figure.paper-art"),
+  ];
   const picker = document.querySelector("[data-picker]");
   const prev = document.querySelector("[data-prev]");
   const next = document.querySelector("[data-next]");
@@ -81,30 +83,8 @@
   }
 
   if (!panels.length) {
-    const replayButtons = [...document.querySelectorAll("[data-replay-scene]")];
-    function setup() {
-      setupHomepage();
-      for (const button of replayButtons) button.disabled = reduced.matches;
-    }
-    for (const button of replayButtons) {
-      button.addEventListener("click", () => {
-        play(
-          scenes.filter(
-            (scene) => scene.dataset.scene === button.dataset.replayScene,
-          ),
-        );
-      });
-    }
-    for (const chapter of document.querySelectorAll(
-      'details[name="game-week"]',
-    )) {
-      chapter.addEventListener("toggle", () => {
-        const scene = chapter.querySelector(".scene.done");
-        if (chapter.open && scene) play([scene]);
-      });
-    }
-    setup();
-    reduced.addEventListener("change", setup);
+    setupHomepage();
+    reduced.addEventListener("change", setupHomepage);
     return;
   }
   document.body.classList.add("enhanced");

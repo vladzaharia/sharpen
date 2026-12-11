@@ -115,35 +115,6 @@ export async function checkHomepageMotion(browser, origin, output) {
     await page.goto(`${origin}/motion/rinkside#sharpener`);
     await checkPalette();
     assert.equal(await page.locator("#sharpener .art-frame").count(), 1);
-    await page.goto(`${origin}/motion`);
-    await page.getByRole("link", { name: "Homepage mockup" }).click();
-    assert.equal(new URL(page.url()).pathname, "/motion/homepage");
-    await checkPalette();
-    assert.equal(await page.locator("main figure.scene").count(), 8);
-    const goalie = page.locator("#bench .s-bench-gk");
-    const goalieOpacity = () =>
-      goalie.evaluate((g) => getComputedStyle(g).opacity);
-    await page.getByLabel("Maybe", { exact: true }).check();
-    assert.equal(await goalieOpacity(), "0");
-    assert.equal(
-      await page.locator(".game-response [role=status]").textContent(),
-      "Dee replied Maybe. 11 in, no goalie.",
-    );
-    await page.getByLabel("In", { exact: true }).check();
-    assert.equal(await goalieOpacity(), "1");
-    await page.goto(`${origin}/motion/homepage#bin`);
-    assert.equal(await page.locator("details[open]").getAttribute("id"), "bin");
-    assert.equal(await page.locator("#bin .quiet-reminder").isVisible(), true);
-    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-      true,
-    );
-    await page.screenshot({
-      path: path.join(output, `homepage-mockup-${width}.png`),
-    });
     assert.deepEqual(problems, []);
     await context.close();
   }

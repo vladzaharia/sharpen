@@ -35,7 +35,7 @@ export const scenes = [
       title: "Stop chasing your team for answers",
       copy: "One card in Discord keeps the count for game night. When your goalie taps In, the whole bench knows.",
       description:
-        "The arena lights come up and eleven skaters take their seats one by one. Goalie 31 takes the last seat and the board reads In 12.",
+        "Eleven skaters sit on the bench. Goalie Dee pushes through the gate and takes the last seat as the board changes to twelve in.",
     },
     sheet: {
       title: "Who’s dressing Thursday?",
