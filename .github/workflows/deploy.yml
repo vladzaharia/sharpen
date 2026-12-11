@@ -17,18 +17,82 @@ concurrency:
 env:
   CF_SEND_TELEMETRY: "false"
 jobs:
+  # A squash merge whose tree equals the tree of its pull request's head, and that head passed Check, needs no second matrix run.
+  # Anything unclear (no pull request, other tree, no passing run, API error) leaves reuse unset, and the matrix runs.
+  decide:
+    if: github.event_name == 'push' && github.repository == 'vladzaharia/sharpen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      # Records the "reused check" run that the rollback guard accepts.
+      checks: write
+    outputs:
+      reuse: ${{ steps.rule.outputs.reuse }}
+    steps:
+      - id: rule
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          # Prints the pull request's head sha when the rule holds; any failure prints nothing.
+          reusable() {
+            local pr head tree_pushed tree_head run runs
+            pr=$(gh api "repos/$REPO/commits/$SHA/pulls" |
+              jq -c --arg sha "$SHA" '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main")] | first // empty') || return 1
+            [ -n "$pr" ] || return 1
+            head=$(jq -r '.head.sha' <<<"$pr")
+            [[ "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
+            tree_pushed=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha) || return 1
+            tree_head=$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha) || return 1
+            [[ "$tree_pushed" =~ ^[0-9a-f]{40}$ && "$tree_pushed" = "$tree_head" ]] || return 1
+            # The newest Check run on the pull request's final head, from this repository's own workflow file.
+            runs=$(gh api "repos/$REPO/actions/workflows/check.yml/runs?head_sha=$head&event=pull_request&per_page=100") || return 1
+            run=$(jq -c --arg head "$head" --arg repo "$REPO" '[.workflow_runs[] | select(.head_sha == $head and .path == ".github/workflows/check.yml" and .repository.full_name == $repo)] | sort_by(.created_at) | last // empty' <<<"$runs") || return 1
+            [ -n "$run" ] || return 1
+            [ "$(jq -r '.conclusion' <<<"$run")" = success ] || return 1
+            gh api "repos/$REPO/actions/runs/$(jq -r '.id' <<<"$run")/jobs?per_page=100" |
+              jq -e '[.jobs[] | select(.name == "check" and .conclusion == "success")] | length == 1' >/dev/null || return 1
+            echo "$head"
+          }
+          head=$(reusable 2>/dev/null) || head=
+          if [ -n "$head" ]; then
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+            echo "Reused: $SHA has the same files as $head, which passed Check." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+            echo "Running the checks for $SHA." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Record the reused check
+        if: steps.rule.outputs.reuse == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh api -X POST "repos/$REPO/check-runs" -f name="reused check" -f head_sha="$SHA" -f status=completed -f conclusion=success \
+            -f "output[title]=Same files as a pull request head that passed Check" -f "output[summary]=Deployed without a second check run."
+
   checks:
-    if: github.event_name == 'push'
+    needs: decide
+    # Runs unless the decision said reuse; if the decision job itself failed, the matrix runs.
+    if: always() && github.event_name == 'push' && needs.decide.outputs.reuse != 'true'
     uses: ./.github/workflows/check.yml
     permissions:
       contents: read
 
   deploy:
-    needs: checks
-    # A push deploys only after its checks pass. A manual run redeploys a commit that already passed them on main.
+    needs: [decide, checks]
+    # A push deploys after its checks pass, or when its files already passed Check on the pull request. A manual run redeploys a commit that already passed them on main.
     if: >-
       always() && github.repository == 'vladzaharia/sharpen' &&
-      ((github.event_name == 'push' && needs.checks.result == 'success') ||
+      ((github.event_name == 'push' &&
+        (needs.checks.result == 'success' ||
+         (needs.checks.result == 'skipped' && needs.decide.result == 'success' && needs.decide.outputs.reuse == 'true'))) ||
        (github.event_name == 'workflow_dispatch' && needs.checks.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -63,9 +127,9 @@ jobs:
             exit 1
           fi
           if [ "$EVENT" = workflow_dispatch ]; then
-            # On main the required check reports as "checks / check" (called from this workflow).
+            # On main the required check reports as "checks / check" (called from this workflow); a commit that reused its pull request's check reports as "reused check".
             passed=$(gh api --paginate "repos/$REPO/commits/$sha/check-runs" \
-              --jq '.check_runs[] | select(.name == "checks / check" and .app.slug == "github-actions" and .conclusion == "success") | .id')
+              --jq '.check_runs[] | select((.name == "checks / check" or .name == "reused check") and .app.slug == "github-actions" and .conclusion == "success") | .id')
             if [ -z "$passed" ]; then
               echo "::error::$sha has no successful check run; only commits that passed checks are redeployed."
               exit 1
