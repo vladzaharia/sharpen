@@ -388,11 +388,6 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
 
 /* Duties: one panel per team, one switch per duty. */
 
-const DUTY_CHIRP: Record<string, string> = {
-  beer: "Cold ones.",
-  pucks: "Biscuits.",
-  water: "Fill the bottles.",
-};
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
 function DutiesSection({ data }: { data: PlayerMe }) {
@@ -450,7 +445,7 @@ function DutiesSection({ data }: { data: PlayerMe }) {
                           else
                             toast(
                               next
-                                ? `${label} on. ${DUTY_ON_WORDS}${DUTY_CHIRP[duty] ? ` ${DUTY_CHIRP[duty]}` : ""}`
+                                ? `${label} on. ${DUTY_ON_WORDS}`
                                 : `${label} off.`,
                             );
                         }}

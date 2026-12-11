@@ -12,7 +12,7 @@ import {
 import { KIND_NAMES, MODULE_NAMES } from "../../../src/copy";
 import { Crest, DayBlock } from "../../brand";
 import { Segmented } from "../../team/segmented";
-import { Badge, Button, Empty, Failure, IconButton, Sheet } from "../../ui";
+import { Badge, Button, Failure, IconButton, Sheet } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import {
   type IceSession,
@@ -33,6 +33,7 @@ import {
   IceGoing,
   needsAnswer,
   opponentTeam,
+  PlayerEmpty,
   Reconfirm,
   TeamsLine,
   useNow,
@@ -537,7 +538,6 @@ function MonthView({
   items,
   arenas,
   loading,
-  rows,
 }: {
   month: Temporal.PlainYearMonth;
   setMonth: (next: Temporal.PlainYearMonth) => void;
@@ -546,7 +546,6 @@ function MonthView({
   items: ScheduleItem[];
   arenas: PlayerSchedule["arenas"];
   loading: boolean;
-  rows: ScheduleItem[];
 }) {
   const first = month.toPlainDate({ day: 1 });
   const byDay = useMemo(() => groupByDay(items, zone), [items, zone]);
@@ -614,9 +613,6 @@ function MonthView({
       arena.knownThrough < selected &&
       inMonth(selected),
   );
-  const empty =
-    !loading &&
-    !items.some((item) => inMonth(dateIn(item.startsAt, zone).toString()));
 
   return (
     <div className="sched-month">
@@ -709,11 +705,7 @@ function MonthView({
               <NotOut key={arena.rinkId} arena={arena} />
             ))}
           </ul>
-          <p className="sched-chirp">Zamboni's still warming up.</p>
         </section>
-      ) : null}
-      {empty && !rows.length ? (
-        <Empty>No games this month. The barn misses you.</Empty>
       ) : null}
     </div>
   );
@@ -804,16 +796,22 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
       : days > BASE_DAYS
         ? extended.data
         : undefined) ?? base;
+  const windowStart =
+    prefs.view === "month" ? month.toPlainDate({ day: 1 }) : from;
+  const windowEnd =
+    prefs.view === "month" ? month.toPlainDate({ day: month.daysInMonth }) : to;
   const windowed = useMemo(
     () =>
-      prefs.view === "month"
-        ? read.items
-        : read.items.filter(
-            (item) =>
-              Temporal.PlainDate.compare(dateIn(item.startsAt, zone), to) <= 0,
-          ),
-    [read.items, prefs.view, to, zone],
+      read.items.filter((item) => {
+        const day = dateIn(item.startsAt, zone);
+        return (
+          Temporal.PlainDate.compare(day, windowStart) >= 0 &&
+          Temporal.PlainDate.compare(day, windowEnd) <= 0
+        );
+      }),
+    [read.items, windowStart, windowEnd, zone],
   );
+  const filterable = windowed.length > 0;
   const shownItems = useMemo(
     () => applyFilter(windowed, prefs),
     [windowed, prefs],
@@ -828,12 +826,18 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
   const arenas = read.arenas.length ? read.arenas : base.arenas;
   const regions = (read.arenas.length ? read : base).regions ?? [];
   const visibleArenas = arenas.filter(
-    (arena) => !prefs.arenas.length || prefs.arenas.includes(arena.rinkId),
+    (arena) =>
+      !filterable ||
+      !prefs.arenas.length ||
+      prefs.arenas.includes(arena.rinkId),
   );
   const iceShown =
     ice &&
-    (!prefs.types.length || prefs.types.some((t) => ICE_TYPES.includes(t)));
+    (!filterable ||
+      !prefs.types.length ||
+      prefs.types.some((t) => ICE_TYPES.includes(t)));
   const active = activeCount(prefs);
+  const filteredEmpty = filterable && active > 0 && shownItems.length === 0;
   const groups = useMemo(
     () => groupByDay(shownItems, zone),
     [shownItems, zone],
@@ -872,7 +876,7 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
             </Button>
           ))}
         </Segmented>
-        {wide ? null : (
+        {!wide && filterable ? (
           <Button
             className="sched-filter"
             variant={active ? "primary" : "secondary"}
@@ -883,9 +887,9 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
             <SlidersHorizontal aria-hidden />
             {active ? `Filter · ${active}` : "Filter"}
           </Button>
-        )}
+        ) : null}
       </div>
-      {active && !wide ? (
+      {filterable && active > 0 && !wide && !filteredEmpty ? (
         <p className="sched-fline">
           <span>{filterWords(prefs, arenas)}</span>
           <Button variant="quiet" onClick={() => update(clear)}>
@@ -894,11 +898,11 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
         </p>
       ) : null}
       <div className="sched-layout">
-        {wide ? (
+        {wide && filterable ? (
           <aside className="sched-side" aria-label="Filter">
             <header>
               <h2>Filter</h2>
-              {active ? (
+              {active > 0 && !filteredEmpty ? (
                 <Button variant="quiet" onClick={() => update(clear)}>
                   Clear
                 </Button>
@@ -908,6 +912,15 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
           </aside>
         ) : null}
         <div className="sched-main">
+          {filteredEmpty ? (
+            <PlayerEmpty
+              action={
+                <Button onClick={() => update(clear)}>Clear filters</Button>
+              }
+            >
+              Nothing matches the filter.
+            </PlayerEmpty>
+          ) : null}
           {prefs.view === "month" ? (
             <MonthView
               month={month}
@@ -917,7 +930,6 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
               items={shownItems}
               arenas={iceShown ? visibleArenas : []}
               loading={monthRead.isPlaceholderData || monthRead.isPending}
-              rows={shownItems}
             />
           ) : groups.size ? (
             <Agenda
@@ -927,26 +939,20 @@ function ScheduleBody({ base }: { base: PlayerSchedule }) {
               label={label}
               more={more}
             />
-          ) : (
-            <Empty
+          ) : !filteredEmpty ? (
+            <PlayerEmpty
               action={
-                windowed.length && active ? (
-                  <Button onClick={() => update(clear)}>Clear</Button>
-                ) : more ? (
+                more ? (
                   <Button onClick={more}>Next {WEEK} days</Button>
                 ) : undefined
               }
             >
-              {windowed.length
-                ? "Nothing matches the filter."
-                : days === WEEK
-                  ? "Nothing scheduled this week. Stickhandle in the kitchen."
-                  : `Nothing scheduled in ${days} days.`}
-            </Empty>
-          )}
+              Nothing scheduled for {label}.
+            </PlayerEmpty>
+          ) : null}
         </div>
       </div>
-      {sheet && !wide ? (
+      {sheet && !wide && filterable ? (
         <Sheet
           title="Filter"
           titleContent={

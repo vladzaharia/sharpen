@@ -60,7 +60,7 @@ function Leave() {
     if (left.current) return;
     left.current = true;
     void navigate({
-      to: "/",
+      to: "/dashboard",
       search: scopedSearch(search, guild),
       replace: true,
     });
@@ -290,7 +290,6 @@ function Flow({ data }: { data: SetupData }) {
     body = (
       <Finish
         data={data}
-        ran={ran}
         onRun={() => setRan(true)}
         onBack={
           index > 0 && !queued

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { LayoutGrid } from "lucide-react";
 import type { ReactNode } from "react";
-import { HOME_BASE } from "../../src/copy";
+import { MY_APPS } from "../../src/copy";
 import { Sheet } from "../ui";
 import type { AppId } from "./run";
 
@@ -53,7 +53,7 @@ export function AppShell({
             to="/apps"
             search={{ from: "app" }}
           >
-            <LayoutGrid size={17} aria-hidden /> {HOME_BASE}
+            <LayoutGrid size={17} aria-hidden /> {MY_APPS}
           </Link>
         </Sheet>
       )}

@@ -148,25 +148,9 @@ const compact = (person: Person, line: StatsLine) =>
     ? `${line.goalieGames} in goal · ${line.savePct ?? "–"} · ${plural(line.shutouts, "shutout")}`
     : `${plural(line.games, "game")} · ${plural(line.goals, "goal")} · ${plural(line.assists, "assist")} · ${plural(line.points, "point")}`;
 
-/** One chirp under the stat tiles. */
-function chirp(person: Person, line: StatsLine) {
-  if (inGoal(person, line))
-    return line.shutouts > 0
-      ? "Nothing got past the pads."
-      : "The crease is home.";
-  return line.points > 0 ? "Top shelf." : "The shots were honest.";
-}
-
 function Season({ person }: { person: Person }) {
   const teams = person.stats.filter((entry) => played(entry.line));
-  if (!teams.length)
-    return (
-      <Empty>
-        <span>
-          <b>No games played yet.</b> Fresh ice.
-        </span>
-      </Empty>
-    );
+  if (!teams.length) return <Empty>No games played yet.</Empty>;
   const line = total(teams.map((entry) => entry.line));
   return (
     <>
@@ -175,7 +159,6 @@ function Season({ person }: { person: Person }) {
           {teams.length === 1 ? teams[0]?.teamName : "Season"}
         </h2>
         <Stats person={person} line={line} />
-        <p className="profile-chirp">{chirp(person, line)}</p>
       </IceSheet>
       {teams.length > 1 ? (
         <Panel title="By team" className="profile-panel">

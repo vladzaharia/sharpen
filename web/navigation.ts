@@ -240,7 +240,7 @@ const ALSO_UNDER: Record<string, readonly string[]> = {
   "/sessions": ["/events"],
 };
 
-/** Destinations whose path also holds other destinations: Home base at /apps holds Scan at /apps/sharpening. */
+/** Destinations whose path also holds other destinations: My apps at /apps holds Scan at /apps/sharpening. */
 const EXACT_ONLY = new Set(["/apps"]);
 
 /** Whether a destination is the current page, on its own path or any page under it. The sidebar, the tab bar and More all use this one answer. */

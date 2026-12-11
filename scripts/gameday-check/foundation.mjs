@@ -170,7 +170,7 @@ export async function run(h, size) {
 
     await t.page.getByText(text).waitFor();
     assert.equal(
-      await t.page.getByRole("link", { name: "Home base" }).count(),
+      await t.page.getByRole("link", { name: "My apps" }).count(),
       0,
     );
     await shot(t, `state-${path.split("/").pop()}`);

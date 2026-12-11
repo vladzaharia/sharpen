@@ -66,6 +66,7 @@ const apps = [
         guildId,
         name: "Owls Hockey",
         icon: null,
+        identity: { name: "Morgan Lee", number: "17" },
         context: "Ice Owls vs Northshore · Tonight 9:30 PM",
         today: true,
       },
@@ -135,7 +136,7 @@ export async function run(kinds) {
       await page.goto(`${origin}/signin`, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(2000);
       await capture(page, `start-sign-in-${kind}`, {
-        selector: ".entry-card",
+        selector: ".access-surface",
         pad: kind === "desktop" ? 48 : 24,
       });
       await context.close();
@@ -158,7 +159,7 @@ export async function run(kinds) {
       );
       await page.goto(`${origin}/apps`);
       await page
-        .getByRole("heading", { name: "Home base", exact: true })
+        .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       await page
         .locator(".app-row")

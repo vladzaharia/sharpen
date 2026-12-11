@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Navigate, useSearch } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useRef } from "react";
 import { get, profileQuery, workspaceKey } from "../client";
+import { Pending } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 
 /** Whether the server offers setup: a read of the state alone, asked only of someone who manages it. */
@@ -21,9 +22,17 @@ export function SetupEntry({ children }: { children: ReactNode }) {
     enabled: own.data?.settings === true,
     retry: false,
   });
-  if (query.data?.offered)
-    return (
-      <Navigate to="/setup" search={scopedSearch(search, guild)} replace />
-    );
-  return children;
+  const offered = query.isSuccess && !query.isFetching && query.data.offered;
+  const navigate = useNavigate();
+  const redirected = useRef("");
+  useEffect(() => {
+    if (!offered || redirected.current === guild) return;
+    redirected.current = guild;
+    void navigate({
+      to: "/setup",
+      search: scopedSearch(search, guild),
+      replace: true,
+    });
+  }, [guild, navigate, offered, search]);
+  return offered ? <Pending /> : children;
 }

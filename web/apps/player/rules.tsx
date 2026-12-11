@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { Empty, Failure, Field, Panel } from "../../ui";
+import { useEffect, useRef, useState } from "react";
+import { Button, Failure, Field, Panel } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { type PlayerRule, rulesQuery } from "./api";
 import { PlayerApp } from "./app";
-import { Fact, PlayerLoading } from "./shared";
+import { Fact, PlayerEmpty, PlayerLoading } from "./shared";
 import "./css/rules.css";
 
 const TYPING_MS = 250;
@@ -29,6 +29,7 @@ function RuleRow({ rule }: { rule: PlayerRule }) {
 /** Discord's /rules for the player: search the rulebook, closest titles first. */
 export function RulesPage() {
   const { guild } = useWorkspace();
+  const search = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
   const [asked, setAsked] = useState("");
   useEffect(() => {
@@ -46,6 +47,7 @@ export function RulesPage() {
         <div className="player-rules__bar">
           <Field label="Search">
             <input
+              ref={search}
               type="search"
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
@@ -67,7 +69,23 @@ export function RulesPage() {
         ) : read.isError && !data ? (
           <Failure error={read.error} retry={() => void read.refetch()} />
         ) : data && data.entries.length === 0 ? (
-          <Empty>No rules found</Empty>
+          <PlayerEmpty
+            action={
+              typed && !read.isPlaceholderData ? (
+                <Button
+                  onClick={() => {
+                    setTyped("");
+                    setAsked("");
+                    search.current?.focus();
+                  }}
+                >
+                  Clear search
+                </Button>
+              ) : undefined
+            }
+          >
+            No rules found
+          </PlayerEmpty>
         ) : data ? (
           <Panel className="player-rules__list">
             <ul className="player-rows" aria-busy={read.isPlaceholderData}>

@@ -73,6 +73,16 @@ export default async function ({ browser, origin, output }) {
       fullPage: true,
     });
     assert.ok(state.reads.length >= 3);
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".player-rule").length === 3,
+    );
+    const search = page.getByRole("searchbox", { name: "Search" });
+    assert.equal(await search.inputValue(), "");
+    assert.equal(
+      await search.evaluate((el) => el === document.activeElement),
+      true,
+    );
     // The header reaches it from Home.
     await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
     await page.getByRole("link", { name: "Rules" }).click();

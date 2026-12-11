@@ -59,8 +59,14 @@ const cases = {
         route: "/apps/player",
         embedded: "browser",
         servers: [
-          server(first, "North Shore", "No games yet"),
-          server(second, "Harbor Hockey", "No games yet"),
+          {
+            ...server(first, "North Shore", "No games yet"),
+            identity: { name: "Morgan Lee", number: "00" },
+          },
+          {
+            ...server(second, "Harbor Hockey", "No games yet"),
+            identity: { name: "Morgan Bennett", number: "17" },
+          },
         ],
       },
       gameday(
@@ -124,12 +130,14 @@ try {
         await page.goto(`${origin}/apps?from=app`);
       }
       await page
-        .getByRole("heading", { name: "Home base", exact: true })
+        .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       if (name === "none") {
-        await page.getByText("No apps.").waitFor();
-        await page.getByRole("link", { name: "My profile" }).waitFor();
-        await page.getByRole("button", { name: "Sign out" }).waitFor();
+        await page.getByText("No apps available for this account.").waitFor();
+        await page.getByRole("link", { name: "App guide" }).waitFor();
+        await page
+          .getByRole("link", { name: "Account", exact: true })
+          .waitFor();
       } else {
         // The heading shows before the rows have rendered: wait for the last row.
         await page
@@ -145,7 +153,18 @@ try {
           list.apps.flatMap((app) => app.servers.map((item) => item.guildId)),
         );
         assert.equal(select, servers.size > 1 ? 1 : 0);
+        if (servers.size === 1)
+          await page
+            .locator(".launcher-server")
+            .filter({ hasText: "North Shore" })
+            .waitFor();
         if (name === "several") {
+          await page
+            .getByRole("link", {
+              name: "My profile, Morgan Lee, number 00",
+              exact: true,
+            })
+            .waitFor();
           const player = page.getByRole("link", { name: /^Player App / });
           assert.equal(
             await player.getAttribute("href"),
@@ -168,6 +187,16 @@ try {
         await page.screenshot({
           path: `${output}/launcher-select-${size}.png`,
         });
+        await page.getByRole("option", { name: /Harbor Hockey/ }).click();
+        const profile = page.getByRole("link", {
+          name: "My profile, Morgan Bennett, number 17",
+        });
+        await profile.waitFor();
+        assert.match(await profile.getAttribute("href"), new RegExp(second));
+        assert.equal(
+          await page.getByText("Morgan Lee", { exact: true }).count(),
+          0,
+        );
       }
       await context.close();
     }

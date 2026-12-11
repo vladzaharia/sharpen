@@ -18,7 +18,7 @@ import privacy from "../web/privacy.html?raw";
 import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
-import { landing, listApps } from "./apps";
+import { landing, listApps, signedInIdentity } from "./apps";
 import {
   accessPage,
   activityLogin,
@@ -344,7 +344,7 @@ export function hostRedirect(
   if (owner === role) return null;
   // Apps pinned on the apex keep their old paths; the client decides what to show.
   if (role === "apex" && legacyAppRole(path)) return null;
-  // Final: the apex's dashboard paths and Home base, and an app id under /apps on home or admin. A path a host does not own, and a printed label, stay 302.
+  // Final: the apex's dashboard paths and My apps, and an app id under /apps on home or admin. A path a host does not own, and a printed label, stay 302.
   const final =
     (role === "apex" && (owner === "admin" || path === "/apps")) ||
     ((role === "home" || role === "admin") && path.startsWith("/apps/"));
@@ -403,7 +403,7 @@ async function route(
   const url = new URL(request.url);
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
-  // The go root, the home root and /go all run the one routing rule; ?from=app always shows Home base.
+  // The go root, the home root and /go all run the one routing rule; ?from=app always shows My apps.
   if (
     request.method === "GET" &&
     !url.searchParams.has("frame_id") &&
@@ -478,7 +478,12 @@ async function route(
           .href,
         302,
       );
-    if (session) return signedInPage(session, url.origin);
+    if (session)
+      return signedInPage(
+        session,
+        url.origin,
+        await signedInIdentity(request, session, env),
+      );
     const next = signInDestination(url.searchParams);
     return signInPage(next, await signedServer(env, next), url.origin);
   }

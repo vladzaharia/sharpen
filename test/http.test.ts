@@ -388,7 +388,7 @@ describe("dashboard authentication", () => {
       "/apps/gameday/team/players",
       "/apps/gameday/team/add-player",
     ]) {
-      // A framed Home base is served; an unframed signed-out one goes to sign-in.
+      // A framed My apps is served; an unframed signed-out one goes to sign-in.
       const page = await SELF.fetch(`https://sharpen.example${path}`, {
         headers: { "Sec-Fetch-Dest": "iframe" },
       });

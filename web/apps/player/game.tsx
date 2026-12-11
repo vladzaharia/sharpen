@@ -74,7 +74,6 @@ import {
   PlayerLoading,
   PuckDrop,
   plural,
-  RESULT_CHIRP,
   Reconfirm,
   relativeDay,
   SubAskRow,
@@ -327,15 +326,9 @@ function WaitlistLine({ row }: { row: PlayerGameRow }) {
     last.current = place;
   }, [place]);
   if (!words || !row.waitlist) return null;
-  const chirp =
-    row.waitlist.place === 1
-      ? "Next one out, you're in."
-      : row.waitlist.place === 2
-        ? "Bag by the door."
-        : "Stay loose.";
   return (
     <p className="pgame-line" ref={node}>
-      <b>{words}.</b> {chirp}
+      <b>{words}.</b>
     </p>
   );
 }
@@ -397,7 +390,7 @@ function MyBar({ data }: { data: PlayerGame }) {
         <div className="pgame-mine__status">
           {receipt ? (
             <p className="pgame-line" ref={receiptNode} aria-live="polite">
-              <b>{receipt.fact}</b> {receipt.chirp}
+              <b>{receipt}</b>
             </p>
           ) : (
             <WaitlistLine row={row} />
@@ -837,14 +830,6 @@ function Final({ data, meId }: { data: PlayerGame; meId: string | undefined }) {
   const played = data.played;
   const result = data.game.result;
   const mine = played?.skaters.find((skater) => skater.personId === meId);
-  const outcome =
-    result && result.goalsFor != null && result.goalsAgainst != null
-      ? result.goalsFor > result.goalsAgainst
-        ? "win"
-        : result.goalsFor < result.goalsAgainst
-          ? "loss"
-          : "tie"
-      : null;
   const mineWords = mine
     ? mine.p === 0
       ? "No points"
@@ -897,7 +882,6 @@ function Final({ data, meId }: { data: PlayerGame; meId: string | undefined }) {
           ) : null}
         </div>
       ) : null}
-      {outcome ? <p className="pgame-line">{RESULT_CHIRP[outcome]}</p> : null}
       {played?.goalRows?.length ? (
         <GoalTimeline
           goals={played.goalRows}
@@ -1187,10 +1171,10 @@ function GameBody({ data }: { data: PlayerGame }) {
     lastPlace.current = place;
     if (before === null || before === place) return;
     if (place === null && row.mine?.status === "in") {
-      toast("Moved in. Onto the bench.");
+      toast("Moved in.");
       setFresh(true);
     } else if (place !== null && place < before)
-      toast(`${ordinal(place)} on the waitlist. Stay loose.`);
+      toast(`${ordinal(place)} on the waitlist.`);
   }, [place, row.mine?.status]);
   useEffect(() => {
     if (!fresh) return;
