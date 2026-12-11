@@ -1,0 +1,25 @@
+/* Players to look out for: a name and the published line under it. */
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .gd-watch-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .gd-watch-row {
+    display: grid;
+    gap: 0.125rem;
+    padding: 0.5rem 0.85rem;
+    min-block-size: 3rem;
+    align-content: center;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .gd-watch-row + .gd-watch-row {
+    border-block-start: 1px solid var(--line);
+  }
+  .gd-watch-row span {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+}

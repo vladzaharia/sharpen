@@ -43,6 +43,7 @@ import {
 } from "../team/stats";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
+import { opponentLines } from "./opponent";
 import { openOffers } from "./sharpening";
 import type {
   GameDayFlag,
@@ -789,6 +790,10 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       : null,
     lineup: who.viewerIsSub ? null : publishedLines(ctx, id),
     rink: row.rink.trim(),
+    opponent:
+      who.viewerIsSub || ctx.rank(row.team_id) === null
+        ? null
+        : opponentLines(ctx, row),
     now: ctx.now,
   };
 }

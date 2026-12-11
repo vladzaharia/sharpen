@@ -1,5 +1,6 @@
 // What the lineup model learns from: a team's finished games, who attended, the lineups that were published and the
 // stored game sheets. Reads other modules' tables only; the hidden tables are store.ts's alone.
+import { sheetRowOf } from "../league/sheet-key";
 import type { GameEvidence, GoalCredit, PairGame, Role } from "./rating";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -19,6 +20,7 @@ export type TeamEvidence = {
 
 type GameRow = {
   id: string;
+  team_id: string;
   provider: string | null;
   league_ref: string | null;
   season_ref: string | null;
@@ -29,6 +31,7 @@ type StatRow = {
   game_id: string;
   league_team_ref: string;
   player_ref: string;
+  person_id: string | null;
   goalie: number;
   goals: number | null;
   assists: number | null;
@@ -76,7 +79,7 @@ export function readEvidence(
 ): TeamEvidence {
   const games = sql
     .exec<GameRow>(
-      "SELECT id, provider, league_ref, season_ref, game_ref, starts_at FROM games WHERE team_id = ? AND status IN ('final','forfeit') AND kind IN ('game','playoff') ORDER BY starts_at, id",
+      "SELECT id, team_id, provider, league_ref, season_ref, game_ref, starts_at FROM games WHERE team_id = ? AND status IN ('final','forfeit') AND kind IN ('game','playoff') ORDER BY starts_at, id",
       teamId,
     )
     .toArray();
@@ -106,7 +109,8 @@ export function readEvidence(
   );
   const oursByLeague = new Map<string, string | null>();
   const ourSide = (game: GameRow) => {
-    if (!game.provider || !game.league_ref || !game.game_ref) return null;
+    if (!game.provider) return game.team_id;
+    if (!game.league_ref || !game.game_ref) return null;
     const key = `${game.provider}\u0000${game.league_ref}\u0000${game.season_ref ?? ""}`;
     if (!oursByLeague.has(key))
       oursByLeague.set(
@@ -140,10 +144,11 @@ export function readEvidence(
   const statsOf = byGame(
     sql
       .exec<StatRow>(
-        `SELECT g.id AS game_id, s.league_team_ref, s.player_ref, s.goalie, s.goals, s.assists, s.pim
-         FROM games g JOIN game_player_stats s ON s.provider = g.provider AND s.league_ref = g.league_ref AND s.game_ref = g.game_ref
+        `SELECT g.id AS game_id, s.league_team_ref, s.player_ref, s.person_id, s.goalie, s.goals, s.assists, s.pim
+         FROM games g JOIN game_player_stats s ON ${sheetRowOf("s", "g")}
          WHERE ${FINAL}
-           AND s.league_team_ref IN (SELECT l.league_team_ref FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.conflict IS NULL)
+           AND (s.league_team_ref IN (SELECT l.league_team_ref FROM team_league_links l WHERE l.team_id = g.team_id AND l.provider = g.provider AND l.league_ref = g.league_ref AND l.conflict IS NULL)
+             OR (g.provider IS NULL AND s.league_team_ref = g.team_id))
          ORDER BY g.id, s.player_ref`,
         teamId,
       )
@@ -153,7 +158,7 @@ export function readEvidence(
     sql
       .exec<GoalRow>(
         `SELECT g.id AS game_id, c.league_team_ref, c.scorer_ref, c.assist1_ref, c.assist2_ref, c.strength
-         FROM games g JOIN game_goals c ON c.provider = g.provider AND c.league_ref = g.league_ref AND c.game_ref = g.game_ref
+         FROM games g JOIN game_goals c ON ${sheetRowOf("c", "g")}
          WHERE ${FINAL}
          ORDER BY g.id, c.seq`,
         teamId,
@@ -195,9 +200,16 @@ export function readEvidence(
     const ourGoals = goalRows.filter((g) => g.league_team_ref === ours);
     const status = statusOf.get(game.id) ?? new Map<string, string | null>();
     const seats = seatsOf(publishedOf.get(game.id) ?? null);
+    // A hand-made game's lines name their person; a league game's go through the player links.
+    const named = new Map(
+      stats.flatMap((r) => (r.person_id ? [[r.player_ref, r.person_id]] : [])),
+    );
     const personOf = (ref: string | null) =>
-      ref && game.provider && game.league_ref
-        ? links.get(`${game.provider}\u0000${game.league_ref}\u0000${ref}`)
+      ref
+        ? (named.get(ref) ??
+          (game.provider && game.league_ref
+            ? links.get(`${game.provider}\u0000${game.league_ref}\u0000${ref}`)
+            : undefined))
         : undefined;
     const onSheet = new Set<string>();
     for (const stat of stats) {

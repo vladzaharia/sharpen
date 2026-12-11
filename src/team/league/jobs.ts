@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { LEAGUE_UNREADABLE } from "../../copy";
+import { CHOOSE_GAME, LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { applySuspensions } from "../discipline";
@@ -9,6 +9,7 @@ import {
   activeLinks,
   activeSources,
   activeWhere,
+  fetchChoiceOpen,
   teamSource,
   teamZone,
 } from "./active";
@@ -138,9 +139,12 @@ export function effectiveScope(core: Core, fetch: string): Scope {
   const stored = core.storage.kv.get<{ team?: { fetchScope?: string } }>(
     "settings",
   )?.team?.fetchScope;
-  const own = (SCOPES as string[]).includes(stored ?? "")
-    ? (stored as Scope)
-    : "full";
+  // A server's choice only means something while a team follows a source that has one to make.
+  const own =
+    (SCOPES as string[]).includes(stored ?? "") &&
+    (stored === "off" || fetchChoiceOpen(core))
+      ? (stored as Scope)
+      : "full";
   return lower(own, global);
 }
 
@@ -1368,11 +1372,12 @@ function uploadGameSheet(
     String(payload.gameId ?? ""),
     teamId,
   );
-  if (!game) throw new InputError("Choose a league game.", "gameId");
+  if (!game) throw new InputError(CHOOSE_GAME, "gameId");
   const link = linkOf(core, teamId);
-  if (!link) throw new InputError("Link this team to a league season first.");
+  if (!link && !game.manual)
+    throw new InputError("Link this team to a league season first.");
   const batch = uploadProvider.parse(
-    { kind: "upload", seasonRef: link.season_ref },
+    { kind: "upload", seasonRef: link?.season_ref ?? "" },
     [
       {
         key: "upload",
@@ -1383,8 +1388,8 @@ function uploadGameSheet(
       },
     ],
     {
-      seasonRef: link.season_ref,
-      leagueTeamRef: link.league_team_ref,
+      seasonRef: link?.season_ref ?? "",
+      leagueTeamRef: link?.league_team_ref ?? "",
       gameRef: game.gameRef,
       side: game.side,
     },

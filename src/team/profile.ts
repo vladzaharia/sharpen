@@ -14,6 +14,7 @@ import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
 import { positionEmoji, textEmoji } from "../emojis";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { appealButton } from "./appeal-discord";
 import { rankRoles, teamMemberIds } from "./card";
 import { ownDiscipline } from "./discipline-own";
 import { phoneFor, phoneSource } from "./phone";
@@ -170,6 +171,7 @@ export function teamProfileSection(
             },
           ]
         : []),
+      ...(personId === viewerId ? appealButton(core, personId) : []),
       ...(phone?.buttons ?? []),
       ...link.buttons,
     ],
