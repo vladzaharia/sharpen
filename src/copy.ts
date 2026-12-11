@@ -6,6 +6,7 @@ import type { BookId } from "./team/rules/books/books";
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 /** The Game Day app: the label of every link to it. */
 export const GAME_DAY = "Game day";
+export const CHOOSE_GAME = "Choose a game.";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -31,6 +32,10 @@ export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · 
 export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const pairs = (count: number) => counted(count, "pair");
+/** A skater's figures as a screen reader says them: "1 goal", "11 assists", "20 points". */
+export const goalsOf = (count: number) => counted(count, "goal");
+export const assistsOf = (count: number) => counted(count, "assist");
+export const pointsOf = (count: number) => counted(count, "point");
 
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
@@ -346,6 +351,59 @@ export const PLAYER_KIND_LABEL = "Position";
 export const ADD_ANYWAY = "Add anyway";
 export const PLAYER_REMOVE = "Remove from team";
 export const PLAYER_REMOVED = "Player removed";
+export const JOIN_RECORDS = "Join with another record";
+export const JOIN_CHOOSE = "Choose two different players.";
+export const JOIN_GONE =
+  "One of these records was already joined into another.";
+export const JOIN_TWO_ACCOUNTS =
+  "Both players have a Discord account. Only one of them can stay linked.";
+export const JOIN_KEEP_ACCOUNT =
+  "Keep the record with the Discord account and join the other into it.";
+export const JOIN_CHOOSE_PLAYER = "Choose a player";
+export const JOIN_KEEP = "Keep";
+export const JOIN_ACTION = "Join";
+export const JOINED = "Records joined.";
+export const joinSame = (name: string) => `Same person as ${name}`;
+export const joinTitle = (keep: string, drop: string) =>
+  `Join ${drop} into ${keep}?`;
+/** One option of the picker: enough to tell two records apart. */
+export const joinOption = (name: string, account: boolean, games: number) =>
+  [name, account && "Discord account", games > 0 && counted(games, "game")]
+    .filter(Boolean)
+    .join(" · ");
+const andList = (parts: string[]) =>
+  parts.length > 1
+    ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
+    : (parts[0] ?? "");
+/** What a join moves, in one line, ending with the fact that it cannot be undone. */
+export const joinBody = (
+  keep: string,
+  moved: {
+    teams: number;
+    answers: number;
+    stats: number;
+    penalties: number;
+    suspensions: number;
+    phone: boolean;
+    leagueLink: boolean;
+    lineupSpots: number;
+  },
+) => {
+  const parts = [
+    moved.teams && counted(moved.teams, "team"),
+    moved.answers && counted(moved.answers, "answer"),
+    moved.stats && counted(moved.stats, "game record"),
+    moved.penalties && counted(moved.penalties, "penalty", "penalties"),
+    moved.suspensions && counted(moved.suspensions, "suspension"),
+    moved.lineupSpots && counted(moved.lineupSpots, "lineup spot"),
+    moved.leagueLink && "the league link",
+    moved.phone && "the phone number",
+  ].filter(Boolean) as string[];
+  if (!parts.length) return "Nothing else to move. This cannot be undone.";
+  return `Moves ${andList(parts)} to ${keep}. This cannot be undone.`;
+};
+export const joinReplaced = (keep: string, replaced: number) =>
+  `${counted(replaced, "record")} for a game both have: ${keep}'s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
@@ -646,6 +704,8 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 export const appealDeadlinePassed = (date: string) =>
   `Appeal deadline passed ${date}`;
 export const APPEAL_RECORD = "Record appeal";
+export const APPEAL_NOT_ALLOWED =
+  "Only the player, a Captain, an Alternate or a manager can record this.";
 export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
@@ -720,6 +780,17 @@ export const SUB_REQUESTS = {
   teams: "My teams",
   any: "Any team",
 } as const;
+/** What switching a duty on lets a Captain do. */
+export const DUTY_ON_WORDS = "Captains can pick you.";
+/** What each sub-request choice means for the player, where they choose it. */
+export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
+  off: "No sub asks",
+  teams: "Asks from your teams",
+  any: "Asks from any team",
+};
+export const SUB_AT_ANY = "Sub at any position.";
+export const subAt = (positions: readonly string[]) =>
+  positions.length ? `Sub at ${positions.join(", ")}.` : SUB_AT_ANY;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
 /** The rink schedule link: the refusal when the server has no rink area, the one that asks for a fresh look-up, an archived team and a rink team another team holds. */
 export const RINK_UNAVAILABLE = "Rink schedules are not available.";
@@ -830,6 +901,40 @@ export function issueWords(
     return `${counted(issue.count ?? 0, "player")} eligible and In · ${issue.minimum ?? 0} to start`;
   return null;
 }
+/** The tag a lineup row carries for an issue (Game Day); issues that only inform carry none. */
+export function issueTag(issue: {
+  kind: string;
+  game?: number;
+  of?: number | null;
+}): { text: string; tone: "warning" | "neutral" } | null {
+  switch (issue.kind) {
+    case "suspended":
+      return {
+        text:
+          issue.of == null
+            ? "Suspended"
+            : `Suspended · ${issue.game ?? 1} of ${issue.of}`,
+        tone: "warning",
+      };
+    case "suspended-elsewhere":
+      return { text: "Suspended elsewhere", tone: "warning" };
+    case "likely":
+      return { text: "Likely suspension", tone: "warning" };
+    case "not-on-roster":
+      return { text: "Not on roster", tone: "warning" };
+    case "approved":
+      return { text: "Approved", tone: "neutral" };
+    default:
+      return null;
+  }
+}
+export const ISSUES_LABEL = "Issues";
+/** Roll call: marking a suspended player here, and the start count. */
+export const rollSuspendedTitle = (names: string[]) =>
+  `${names.join(", ")} ${names.length === 1 ? "is" : "are"} suspended`;
+export const MARK_HERE_ANYWAY = "Mark here";
+export const startShort = (short: number) => `need ${short} more`;
+export const SUSPENSIONS_TITLE = "Suspensions";
 export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
@@ -1037,3 +1142,18 @@ export const resultChanged = (by: string | null, words: string | null) =>
 /** Sync now: the button, what it says while the league is asked, and the answer. */
 export const SYNC_NOW = "Sync now";
 export const SYNC_CHECKING = "Checking the league for changes";
+export const WATCH_HEADING = "Players to look out for";
+const count = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+/** An opposing player's published line in words; a zero is left out ("3 assists in 9 games"). */
+export function watchLine(player: {
+  games: number;
+  goals: number;
+  assists: number;
+}) {
+  const parts = [
+    player.goals > 0 && count(player.goals, "goal", "goals"),
+    player.assists > 0 && count(player.assists, "assist", "assists"),
+  ].filter(Boolean);
+  return `${parts.length ? parts.join(", ") : "No points"} in ${count(player.games, "game", "games")}`;
+}

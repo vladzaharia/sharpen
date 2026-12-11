@@ -21,6 +21,7 @@ import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
 import { PhoneRow } from "../phone";
+import { PlayerDiscipline } from "../player-discipline";
 import { RemovePlayer } from "../team-ops";
 import { AddPlayer } from "./add-player";
 
@@ -316,6 +317,7 @@ function PlayerSheet({
         ))}
         <ReliabilityRows guild={guild} team={team} personId={player.personId} />
       </dl>
+      <PlayerDiscipline guild={guild} team={team} personId={player.personId} />
     </Sheet>
   );
 }

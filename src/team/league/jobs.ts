@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { LEAGUE_UNREADABLE } from "../../copy";
+import { CHOOSE_GAME, LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { applySuspensions } from "../discipline";
@@ -1372,11 +1372,12 @@ function uploadGameSheet(
     String(payload.gameId ?? ""),
     teamId,
   );
-  if (!game) throw new InputError("Choose a league game.", "gameId");
+  if (!game) throw new InputError(CHOOSE_GAME, "gameId");
   const link = linkOf(core, teamId);
-  if (!link) throw new InputError("Link this team to a league season first.");
+  if (!link && !game.manual)
+    throw new InputError("Link this team to a league season first.");
   const batch = uploadProvider.parse(
-    { kind: "upload", seasonRef: link.season_ref },
+    { kind: "upload", seasonRef: link?.season_ref ?? "" },
     [
       {
         key: "upload",
@@ -1387,8 +1388,8 @@ function uploadGameSheet(
       },
     ],
     {
-      seasonRef: link.season_ref,
-      leagueTeamRef: link.league_team_ref,
+      seasonRef: link?.season_ref ?? "",
+      leagueTeamRef: link?.league_team_ref ?? "",
       gameRef: game.gameRef,
       side: game.side,
     },

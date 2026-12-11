@@ -1495,4 +1495,18 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // A line of a hand-made game's sheet names the person it was matched to at upload, so their own stats count before the league adopts the game.
+    name: "team-0040-sheet-person",
+    run(sql) {
+      if (
+        !sql
+          .exec(
+            "SELECT 1 FROM pragma_table_info('game_player_stats') WHERE name = 'person_id'",
+          )
+          .toArray().length
+      )
+        sql.exec("ALTER TABLE game_player_stats ADD COLUMN person_id TEXT");
+    },
+  },
 ];
