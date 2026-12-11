@@ -13,7 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { LEAGUE_NOT_FOLLOWING } from "../src/copy";
+import { GAME_DAY, LEAGUE_NOT_FOLLOWING } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
@@ -1572,6 +1572,8 @@ describe("league alerts", () => {
       expect(text).toContain("Stopped <t:");
       expect(text).toContain("Open league");
       expect(text).not.toContain("Open dashboard");
+      expect(text).toContain(`"label":"${GAME_DAY}"`);
+      expect(text).toContain("https://gameday.sharpen.here/");
       const copy = (reason: string) =>
         JSON.stringify(
           leagueAlert.render(
@@ -1593,6 +1595,42 @@ describe("league alerts", () => {
       ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };
       await ctx.run(NOW + 3 * MINUTE);
       expect(alerts(ctx)).toHaveLength(3);
+    });
+  });
+
+  it("raises one stopped alert for a source two teams read, and its links name neither team", async () => {
+    await inServer(async (ctx) => {
+      settle(ctx);
+      ctx.link();
+      const other = new Profiles(ctx.sql).saveTeam({ name: "Night Owls" });
+      ctx.sql.exec(
+        "INSERT OR REPLACE INTO team_league_sources (team_id, source, set_by, set_at) VALUES (?, 'khl', 'm', ?)",
+        other,
+        s(NOW),
+      );
+      ctx.sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', ?, ?, ?, 'm', ?)",
+        other,
+        LEAGUE,
+        SEASON,
+        `${OURS}-b`,
+        s(NOW),
+      );
+      ctx.feed.status.hold = { until: s(NOW) * 1000 + DAY, reason: "refused" };
+      await ctx.run(NOW);
+      await ctx.run(NOW + MINUTE);
+      expect(alerts(ctx).map((row) => row.subject)).toEqual([
+        "stopped:khl:refused",
+      ]);
+      const text = JSON.stringify(
+        leagueAlert.render(
+          ctx.core,
+          ctx.sql.exec<Post>("SELECT * FROM posts").one(),
+        ),
+      );
+      expect(text).not.toContain("/teams/");
+      expect(text).toContain("Open league");
+      expect(text).toContain("https://gameday.sharpen.here/");
     });
   });
 

@@ -5,13 +5,16 @@ import {
 } from "../channel-permissions";
 import {
   APPLY_ANYWAY,
+  BELOW_MINIMUM,
   CA_MOVED,
   CA_ONLY,
   DISC_RULE,
   GAME_DAY,
+  INELIGIBLE_IN_LINEUP,
   issueWords,
   OPEN_THREAD,
   PUBLISH_ANYWAY_ASK,
+  SUSPENDED_IN_LINEUP,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
@@ -57,12 +60,11 @@ import { DISCIPLINE_KINDS, disciplineRows } from "./discipline-rows";
 import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import {
-  gameIssues,
   type IssueKind,
   type PublishGate,
   PublishIssuesError,
-  publishIssues,
 } from "./eligibility";
+import { openEligibility } from "./eligibility-open";
 import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { ISSUE_EMOJI } from "./issues-view";
@@ -1088,18 +1090,17 @@ export function detectAlerts(core: Core, now: number) {
         });
       }
     }
-    const short =
-      live && published && away <= 48 * HOUR ? belowStart(core, game) : null;
+    const short = live && published ? belowStart(core, game, now) : null;
     if (short) {
       mark("below-start", game);
       raiseAlert(core, {
         ...base,
         kind: "below-start",
         mention: true,
-        title: `Below the league minimum · ${vs}`,
+        title: `${BELOW_MINIMUM} · ${vs}`,
         lines: [
           `${textEmoji("answer_in")} In ${short.count} · need ${short.minimum} · ${clock(game.starts_at)}`,
-          `${textEmoji("rules")} USAH 201(a)`,
+          ...(short.source ? [`${textEmoji("rules")} ${short.source}`] : []),
         ],
       });
     }
@@ -1238,14 +1239,12 @@ export function detectAlerts(core: Core, now: number) {
 
 const LINEUP_KEY = "lineup:";
 const ELIGIBILITY_TITLE: Partial<Record<IssueKind, string>> = {
-  suspended: "Suspended player in the lineup",
+  suspended: SUSPENDED_IN_LINEUP,
 };
 
-/** The game's `below-start` issue, when eligible players who are In are fewer than the league's minimum. */
-const belowStart = (core: Core, game: CardGame) =>
-  gameIssues(core.storage.sql, game.id).find(
-    (issue) => issue.kind === "below-start",
-  ) as { count: number; minimum: number } | undefined;
+/** The game's `below-start` state, when eligible players who are In are fewer than the league's minimum (the Game Day banner reads the same function). */
+const belowStart = (core: Core, game: CardGame, now: number) =>
+  openEligibility(core.storage.sql, game, now).belowStart;
 
 /**
  * One alert per hard issue of a published lineup within 72 h (design 18.7, rule 7), keyed by the issue and the player,
@@ -1259,13 +1258,10 @@ function lineupEligibilityAlerts(
 ) {
   const sql = core.storage.sql;
   const current = new Set<string>();
-  if (
-    game.starts_at - now <= 72 * HOUR &&
-    readRoster(sql, game.id)?.state === "published"
-  ) {
+  {
     const named = people(sql);
-    for (const issue of publishIssues(sql, game.id)) {
-      if (!issue.hard || !issue.personId) continue;
+    for (const issue of openEligibility(sql, game, now).lineup) {
+      if (!issue.personId) continue;
       const key = `${LINEUP_KEY}${issue.kind}:${issue.personId}`;
       current.add(key);
       const name = escapeMarkdown(named.get(issue.personId)?.name ?? "Player");
@@ -1274,7 +1270,7 @@ function lineupEligibilityAlerts(
         kind: "eligibility",
         key,
         mention: true,
-        title: `${ELIGIBILITY_TITLE[issue.kind] ?? "Ineligible player in the lineup"} · ${name}`,
+        title: `${ELIGIBILITY_TITLE[issue.kind] ?? INELIGIBLE_IN_LINEUP} · ${name}`,
         lines: [
           `${textEmoji(ISSUE_EMOJI[issue.kind] ?? "warning")} ${issueWords(issue, name) ?? name}`,
           `${versus(game)} · <t:${game.starts_at}:R>`,

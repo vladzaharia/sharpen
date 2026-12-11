@@ -7,6 +7,7 @@ import {
 import { Temporal } from "@js-temporal/polyfill";
 import {
   CA_ONLY,
+  CHOOSE_REASON,
   DISC_ADD,
   DISC_ADDED,
   DISC_ADDED_BY,
@@ -33,7 +34,6 @@ import {
   DISC_MY_GAMES,
   DISC_OVERTIME,
   DISC_PENALTY,
-  DISC_PICK_REASON,
   DISC_PLAYER,
   DISC_REASON,
   DISC_REASONS,
@@ -68,6 +68,7 @@ import {
   type SuspensionRow,
   todayIn,
 } from "./discipline";
+import { decideWarning, type Warning, warningById } from "./discipline-warning";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import { standing as seatOf } from "./game-discord";
@@ -787,39 +788,32 @@ export const disciplineAlert: TeamHandler = (context) => {
       if (action === "dismiss-submit") {
         const reason = modalValue(i, "reason")?.values?.[0] ?? "";
         if (!MARKS.some(([value]) => value === reason))
-          throw new InputError(`${DISC_PICK_REASON}.`);
-        const done = warning
-          ? sql.exec(
-              "UPDATE discipline_events SET warning = 'dismissed', dismiss_reason = ?, decided_by = ?, decided_at = ?, version = version + 1 WHERE id = ? AND warning = 'open'",
-              reason,
-              seat.who.actorId,
-              now,
-              warning.id,
-            ).rowsWritten
-          : 0;
-        if (!done) return privateReply(DISC_DECIDED, refusalRows(context.dm));
-        claimAlert(core, alert.id, seat.personId, now);
-        resolveAlert(core, alert.id, now, undefined, "person");
+          throw new InputError(`${CHOOSE_REASON}.`);
+        if (warning?.warning !== "open")
+          return privateReply(DISC_DECIDED, refusalRows(context.dm));
+        decideWarning(
+          core,
+          { sql, who: seat.who, personId: seat.personId, now, zone },
+          warningById(core, warning.id) as Warning,
+          { decision: "keep", reason },
+        );
         return confirmed(DISC_DISMISSED, context.dm);
       }
       if (action === "add-susp-submit") {
         if (warning?.warning !== "open")
           return privateReply(DISC_DECIDED, refusalRows(context.dm));
         const open = modalValue(i, "length")?.values?.[0] === "open";
-        applyDisciplineAction(
+        decideWarning(
+          core,
           { sql, who: seat.who, personId: seat.personId, now, zone },
+          warningById(core, warning.id) as Warning,
           {
-            action: "susp-add",
-            teamId: warning.team_id,
-            personId: warning.person_id,
-            ...(open
-              ? { openEnded: true }
-              : { games: modalValue(i, "games")?.value }),
+            decision: "apply",
+            openEnded: open,
+            games: open ? undefined : modalValue(i, "games")?.value,
             date: modalValue(i, "date")?.values?.[0],
           },
         );
-        claimAlert(core, alert.id, seat.personId, now);
-        resolveAlert(core, alert.id, now, undefined, "person");
         return confirmed(DISC_ADDED, context.dm);
       }
       if (action === "appeal-sent") {

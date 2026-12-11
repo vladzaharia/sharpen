@@ -1,17 +1,30 @@
 import {
+  BELOW_MINIMUM,
+  belowMinimumNote,
+  DISC_ADD,
+  DISC_ADDED,
+  DISC_DISMISS,
+  DISC_DISMISSED,
+  DISC_LIKELY,
+  discLikelyGames,
+  INELIGIBLE_IN_LINEUP,
+  issueTag,
   LEAGUE_DECIDED,
   leagueChangeNote,
   leagueChangeTitle,
+  OPEN_LINEUP,
   POST_FAILED_LABEL,
   POST_RETRIED,
   POST_RETRY,
+  SUSPENDED_IN_LINEUP,
 } from "../../../src/copy";
 import type { Game, GamePayload } from "./ops";
 
-export type Snapshot = Pick<Game, "id" | "post" | "leagueChanges">;
+export type Snapshot = Pick<Game, "id" | "post" | "leagueChanges"> &
+  Partial<Pick<Game, "eligibility" | "people" | "reviews" | "reviewDates">>;
 export type AlertOp = Extract<
   GamePayload,
-  { action: "post-retry" | "league-decide" }
+  { action: "post-retry" | "league-decide" | "susp-review" }
 >;
 
 /** One thing the game's snapshot asks a Captain to deal with, with the answers it offers. */
@@ -21,6 +34,10 @@ export type Need = {
   note: string | null;
   error: boolean;
   answers: { label: string; payload: AlertOp; primary: boolean }[];
+  /** A way to the place on the game where a Captain deals with it; the need clears when the server stops reporting it. */
+  go?: { label: string; tab: "lineup" };
+  /** An early warning: Add suspension and Dismiss each ask what Discord asks before they send. */
+  review?: { id: string; minimum: number | null; openEnded: boolean };
 };
 
 /** A failed post and the league's differences as the snapshot reports them; one order, so one answer never moves the rest. */
@@ -62,12 +79,67 @@ export function needsOf(game: Snapshot): Need[] {
         primary: at === 0,
       })),
     });
+  // The open eligibility and below-start states the Discord alerts show, from the same server function.
+  const names = new Map((game.people ?? []).map((p) => [p.id, p.name]));
+  for (const issue of game.eligibility?.lineup ?? [])
+    needs.push({
+      key: `eligibility:${issue.kind}:${issue.personId}`,
+      title:
+        issue.kind === "suspended" ? SUSPENDED_IN_LINEUP : INELIGIBLE_IN_LINEUP,
+      note: [
+        names.get(issue.personId),
+        issue.kind === "suspended"
+          ? issue.of == null
+            ? null
+            : `${issue.game ?? 1} of ${issue.of}`
+          : issueTag(issue)?.text,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      error: false,
+      answers: [],
+      go: { label: OPEN_LINEUP, tab: "lineup" },
+    });
+  const short = game.eligibility?.belowStart;
+  if (short)
+    needs.push({
+      key: "below-start",
+      title: BELOW_MINIMUM,
+      note: belowMinimumNote(short.count, short.minimum, short.source),
+      error: false,
+      answers: [],
+      go: { label: OPEN_LINEUP, tab: "lineup" },
+    });
+  for (const review of game.reviews ?? [])
+    needs.push({
+      key: `review:${review.id}`,
+      title: DISC_LIKELY,
+      note: [
+        review.name,
+        review.minimum
+          ? discLikelyGames(review.minimum, review.openEnded)
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      error: false,
+      answers: [],
+      review: {
+        id: review.id,
+        minimum: review.minimum,
+        openEnded: review.openEnded,
+      },
+    });
   return needs;
 }
 export const hasNeeds = (game: Snapshot) => needsOf(game).length > 0;
 
 export const receipt = (need: Need, payload: AlertOp, certain = true) => {
   if (payload.action === "post-retry") return POST_RETRIED;
+  if (payload.action === "susp-review")
+    return payload.decision === "apply"
+      ? `${DISC_ADDED}.`
+      : `${DISC_DISMISSED}.`;
   // On the game screen the answer joins the queue and can lose the race, so it says only that it is decided.
   if (!certain) return LEAGUE_DECIDED;
   const label = need.answers.find(
@@ -92,6 +164,8 @@ export function pendingKeys(ops: { payload: object }[], gameId: string) {
     if (at !== gameId) continue;
     if (action === "post-retry") keys.add("post");
     if (action === "league-decide") keys.add(`league:${id}`);
+    if (action === "susp-review")
+      keys.add(`review:${(op.payload as { reviewId?: string }).reviewId}`);
   }
   return keys;
 }

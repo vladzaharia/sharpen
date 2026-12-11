@@ -166,12 +166,32 @@ export function personCounts(sql: Sql, personId: string, today: string) {
  * The one rule for "open early warning": an unwithdrawn warning in the window, by person and origin team. The panel,
  * the Overview metric and the Players filter all read it.
  */
-export const openWarningPeople = (sql: Sql, today: string) =>
+export const openWarningPeople = (sql: Sql, today: string) => {
+  const seen = new Set<string>();
+  return openWarningRows(sql, today).filter((row) => {
+    const key = `${row.person_id}:${row.team_id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+/** The open early warnings of the window, oldest first, for one team or for all: the one predicate every reader uses. */
+export const openWarningRows = (sql: Sql, today: string, teamId?: string) =>
   sql
-    .exec<{ person_id: string; team_id: string }>(
-      `SELECT DISTINCT person_id, team_id FROM discipline_events
-        WHERE warning = 'open' AND kind <> 'ineligible-forfeit' AND local_date >= ?`,
+    .exec<{
+      id: string;
+      person_id: string;
+      team_id: string;
+      minimum: number | null;
+      open_ended: number;
+    }>(
+      `SELECT id, person_id, team_id, minimum, open_ended FROM discipline_events
+        WHERE warning = 'open' AND kind <> 'ineligible-forfeit' AND local_date >= ? AND (? IS NULL OR team_id = ?)
+        ORDER BY local_date, id`,
       windowStart(today),
+      teamId ?? null,
+      teamId ?? null,
     )
     .toArray();
 

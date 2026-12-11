@@ -269,7 +269,8 @@ function stoppedMessage(core: Core, post: Post): Message {
       STOP_COPY[reason as StopReason] ?? STOP_COPY.refused,
       `Stopped <t:${at}:R>`,
     ],
-    [{ type: 1, components: [dashboard(core)] }],
+    // One post for the whole server: the links name no team.
+    [{ type: 1, components: [dashboard(core), gameDay()] }],
     [],
     RED,
   );

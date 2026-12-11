@@ -855,6 +855,29 @@ try {
     const zoneSaved = await written(() => save.click());
     assert.equal(zoneSaved.section, "time");
     assert.equal(zoneSaved.values.timeZone, "America/Toronto");
+    // A league source with nothing to show: League is left in the router, before its page loads.
+    const noLeague = (route) =>
+      route.fulfill({
+        json: {
+          manager: true,
+          players: true,
+          games: true,
+          league: false,
+          teams: [{ id: "t1", name: "Ice Owls", rank: "1" }],
+          likelySuspensions: 0,
+        },
+      });
+    const leagueReads = [];
+    const noteLeague = (request) => {
+      if (request.url().includes("/api/team/league")) leagueReads.push(request);
+    };
+    await page.route(`${origin}/api/team/overview**`, noLeague);
+    page.on("request", noteLeague);
+    await page.goto(`${origin}/league?guild=100000000000000009`);
+    await page.waitForURL(/\/teams(\?|$)/);
+    assert.equal(leagueReads.length, 0, `${name}: League page was read`);
+    page.off("request", noteLeague);
+    await page.unroute(`${origin}/api/team/overview**`, noLeague);
     await page.goto(`${origin}/settings/sharpening`);
     await page.getByRole("combobox", { name: "Source" }).click();
     await page
