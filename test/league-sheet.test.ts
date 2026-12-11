@@ -1038,6 +1038,24 @@ describe("uploads", () => {
     });
   });
 
+  it("refuses an upload over a league sheet that has goals but no player lines", async () => {
+    await inServer(async (ctx) => {
+      ctx.sql.exec(
+        "INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, period, clock, strength, source) SELECT provider, league_ref, game_ref, 1, ?, '1', '10:00', 'EV', 'league' FROM games WHERE id = ?",
+        OURS,
+        GAME,
+      );
+      expect(() =>
+        uploadFile(
+          ctx.core,
+          captain,
+          { teamId: ctx.team, kind: "sheet", gameId: GAME, text: UPLOAD },
+          NOW,
+        ),
+      ).toThrow("The league's sheet is already in.");
+    });
+  });
+
   it("decides a held sheet saved before sections existed", async () => {
     await inServer(async (ctx) => {
       ctx.person("a", "Ann", "900019");

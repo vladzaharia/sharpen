@@ -1,8 +1,10 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { CAL_LINK_REFUSED } from "../src/copy";
 import { Profiles } from "../src/profiles";
 import type { LeagueFeed } from "../src/team/league/feed";
 import {
+  denyHosts,
   linkAad,
   linkHash,
   openLink,
@@ -114,6 +116,49 @@ describe("calendar link: syntax and host", () => {
     expect(checkLink(input)).toEqual({ ok: false, code });
   });
 
+  it("refuses the operator's denied hosts and their subdomains, on a save and on every hop", () => {
+    const deny = ["lead-back.example.test"];
+    for (const host of ["lead-back.example.test", "a.lead-back.example.test"])
+      expect(checkLink(`https://${host}/a.ics`, false, deny)).toEqual({
+        ok: false,
+        code: "own",
+      });
+    expect(
+      checkLink("https://notlead-back.example.test/a.ics", false, deny).ok,
+    ).toBe(true);
+    expect(
+      denyHosts({
+        LEAGUE_URL_DENY: " Lead-Back.example.test, .x.example.test.",
+      }),
+    ).toEqual(["lead-back.example.test", "x.example.test"]);
+    expect(denyHosts({})).toEqual([]);
+  });
+
+  it("reads an IDN entry as punycode, so it denies the link spelled either way", () => {
+    const deny = denyHosts({ LEAGUE_URL_DENY: "Bücher.example.test" });
+    expect(deny).toEqual(["xn--bcher-kva.example.test"]);
+    for (const url of [
+      "https://bücher.example.test/a.ics",
+      "https://xn--bcher-kva.example.test/a.ics",
+    ])
+      expect(checkLink(url, false, deny)).toEqual({ ok: false, code: "own" });
+  });
+
+  it("refuses every link when an entry cannot be read, rather than ignore it", () => {
+    for (const bad of ["bad", "a b.c", "ex ample..test", "http://[::1"]) {
+      const deny = denyHosts({
+        LEAGUE_URL_DENY: `lead-back.example.test,${bad.replace(/ /g, "_")}`,
+      });
+      expect(deny).toContain("*");
+      expect(
+        checkLink("https://calendar.example.test/a.ics", false, deny),
+      ).toEqual({ ok: false, code: "own" });
+    }
+    expect(
+      checkLink("https://calendar.example.test/a.ics", false, denyHosts({})).ok,
+    ).toBe(true);
+  });
+
   it("refuses a link whose path is robots.txt", () => {
     expect(checkLink("https://calendar.example.test/robots.txt")).toEqual({
       ok: false,
@@ -176,6 +221,19 @@ describe("calendar link: guarded fetch", () => {
     expect(await codeOf(guardedFetch(url, {}, { fetcher: w.fetcher }))).toBe(
       "allowed",
     );
+  });
+
+  it("refuses a host the operator has denied since the link was saved, without any request", async () => {
+    const w = world(
+      { "calendar.example.test": ["93.184.216.34"] },
+      { [url]: ics },
+    );
+    expect(
+      await codeOf(
+        guardedFetch(url, {}, { fetcher: w.fetcher, deny: ["example.test"] }),
+      ),
+    ).toBe("own");
+    expect(w.calls).toEqual([]);
   });
 
   it("refuses a host that resolves to a private address, without requesting it", async () => {
@@ -584,7 +642,7 @@ describe("calendar link: one server's links", () => {
     });
   });
 
-  it("counts the link changes of a day by the team's own day, not the UTC day", async () => {
+  it("counts the link changes of a day by the server's day, not the UTC day", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       // 03:00 UTC on the 15th is still the 14th in Los Angeles.
@@ -602,6 +660,67 @@ describe("calendar link: one server's links", () => {
       expect(keys).toEqual(["link-sets:2027-01-14"]);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("counts teams in far-apart zones in one day for the server", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // 11:00 UTC on the 15th is the 15th in Los Angeles and already the 16th at UTC+14.
+      vi.setSystemTime(new Date("2027-01-15T11:00:00Z"));
+      const far = await addTeam("Far");
+      const near = await addTeam("Near");
+      await setLink(admin, {
+        teamId: far,
+        url: "https://far.example.test/a.ics",
+      });
+      expect(
+        await workshop().teamLeagueZoneSet(admin, {
+          requestId: requestId(),
+          teamId: far,
+          zone: "Pacific/Kiritimati",
+        }),
+      ).toEqual({ result: { zone: "Pacific/Kiritimati" } });
+      await setLink(admin, {
+        teamId: far,
+        url: "https://far2.example.test/a.ics",
+      });
+      await setLink(admin, {
+        teamId: near,
+        url: "https://near.example.test/a.ics",
+      });
+      const keys = await runInDurableObject(workshop(), (_, state) =>
+        [...state.storage.kv.list({ prefix: "link-sets:" })].map(
+          ([key, value]) => [key, value],
+        ),
+      );
+      expect(keys).toEqual([["link-sets:2027-01-15", 3]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a denied host when a link is saved", async () => {
+    const id = await addTeam("Denied");
+    const swap = (value: string | undefined) =>
+      runInDurableObject(workshop(), (instance) => {
+        (
+          instance as unknown as { env: Record<string, string | undefined> }
+        ).env = {
+          ...(instance as unknown as { env: Record<string, string> }).env,
+          LEAGUE_URL_DENY: value,
+        };
+      });
+    await swap("denied.example.test");
+    try {
+      expect(
+        await setLink(admin, {
+          teamId: id,
+          url: "https://x.denied.example.test/a.ics",
+        }),
+      ).toEqual({ error: CAL_LINK_REFUSED.host });
+    } finally {
+      await swap(undefined);
     }
   });
 

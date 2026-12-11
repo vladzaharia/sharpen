@@ -27,12 +27,13 @@ import {
   forgetServers,
   loginSession,
   managedServers,
+  membershipUnavailable,
   revokeSession,
   type ServerList,
   safeReturnPath,
   signInDestination,
   tooManyRequests,
-  validCsrf,
+  validJsonWrite,
   validOrigin,
 } from "./auth";
 import {
@@ -90,6 +91,7 @@ import { playerActionRoute } from "./player-action-routes";
 import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { validServerSignature } from "./server-link";
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
@@ -130,9 +132,9 @@ const motionPreviews = new Map([
 ]);
 
 /** Both public sites admit their own inline code by hash. Only their page links change with the host. */
-function publicPage(
+function hashedPage(
   html: string,
-  hashes: { script: string; style: string },
+  hashes: typeof siteHashes,
   origin: string,
   preview = false,
 ) {
@@ -166,7 +168,7 @@ function marketingPage(
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
-  return publicPage(
+  return hashedPage(
     edition.html.replaceAll("{{install}}", install),
     edition.hashes,
     origin,
@@ -182,30 +184,6 @@ const security = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "Cache-Control": "no-store",
 };
-async function bodyText(request: Request, limit = 65536): Promise<string> {
-  if (Number(request.headers.get("Content-Length")) > limit)
-    throw new InputError("Request too large.");
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder();
-  let total = 0;
-  let result = "";
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > limit) {
-        await reader.cancel();
-        throw new InputError("Request too large.");
-      }
-      result += decoder.decode(value, { stream: true });
-    }
-    return result + decoder.decode();
-  } finally {
-    reader.releaseLock();
-  }
-}
 /** How long the sign-in page waits for a server's name, and how long a name is kept per server. */
 export const BRAND_WAIT_MS = 800;
 export const BRAND_CACHE_SECONDS = 180;
@@ -463,7 +441,7 @@ async function route(
           url.origin,
           installUrl(env.DISCORD_APPLICATION_ID),
         );
-        if (html !== null) return publicPage(html, hashes, url.origin);
+        if (html !== null) return hashedPage(html, hashes, url.origin);
       }
     }
   }
@@ -559,10 +537,7 @@ async function route(
   if (url.pathname === "/auth/activity") {
     if (request.method !== "POST")
       return new Response("Method not allowed", { status: 405 });
-    if (
-      !validOrigin(request, env) ||
-      !request.headers.get("Content-Type")?.startsWith("application/json")
-    )
+    if (!validOrigin(request, env) || !isJsonRequest(request))
       return Response.json(
         { error: "Invalid request origin." },
         { status: 403 },
@@ -705,24 +680,15 @@ async function route(
   if (platform) return platform;
   if (url.pathname.startsWith("/auth/")) return authRoute(request, env);
   if (url.pathname.startsWith("/api/")) {
-    const unavailable = () =>
-      Response.json(
-        { error: "Unable to verify current Discord membership." },
-        { status: 503 },
-      );
     if (url.pathname === "/api/logout" && request.method === "POST") {
       const session = await loginSession(request, env).catch(() => undefined);
-      if (session === undefined) return unavailable();
+      if (session === undefined) return membershipUnavailable();
       if (!session)
         return Response.json(
           { error: "Sign in with Discord." },
           { status: 401 },
         );
-      if (
-        !validOrigin(request, env) ||
-        !(await validCsrf(request, session.csrf)) ||
-        !request.headers.get("Content-Type")?.startsWith("application/json")
-      )
+      if (!(await validJsonWrite(request, env, session.csrf)))
         return Response.json(
           { error: "Invalid request origin or CSRF token." },
           { status: 403 },
@@ -730,7 +696,7 @@ async function route(
       try {
         await revokeSession(session, env);
       } catch {
-        return unavailable();
+        return membershipUnavailable();
       }
       const headers = new Headers();
       endSession(headers, url);
@@ -738,7 +704,7 @@ async function route(
     }
     if (url.pathname === "/api/session" && request.method === "GET") {
       const session = await loginSession(request, env).catch(() => undefined);
-      if (session === undefined) return unavailable();
+      if (session === undefined) return membershipUnavailable();
       if (!session)
         return Response.json(
           { error: "Sign in with Discord." },
@@ -759,7 +725,7 @@ async function route(
           await forgetServers(session, env);
         servers = await managedServers(session, env);
       } catch {
-        return unavailable();
+        return membershipUnavailable();
       }
       if (!servers) return tooManyRequests();
       return Response.json({
@@ -783,23 +749,12 @@ async function route(
           );
         list = await listApps(session, env);
       } catch {
-        return unavailable();
+        return membershipUnavailable();
       }
       return list ? Response.json(list) : tooManyRequests();
     }
-    let auth: Awaited<ReturnType<typeof authenticate>>;
-    try {
-      auth = await authenticate(request, env);
-    } catch {
-      return unavailable();
-    }
-    if (auth === null)
-      return Response.json({ error: "Sign in with Discord." }, { status: 401 });
-    if (!auth)
-      return Response.json(
-        { error: "Discord server access required." },
-        { status: 403 },
-      );
+    const auth = await authenticate(request, env);
+    if (auth instanceof Response) return auth;
     const guildId = auth.guildId;
     const workshop = env.WORKSHOPS.getByName(guildId);
     await workshop.ensureBootstrapped(guildId);
@@ -932,11 +887,7 @@ async function route(
     }
     if (request.method !== "POST")
       return Response.json({ error: "Method not allowed." }, { status: 405 });
-    if (
-      !validOrigin(request, env) ||
-      !(await validCsrf(request, auth.csrf)) ||
-      !request.headers.get("Content-Type")?.startsWith("application/json")
-    )
+    if (!(await validJsonWrite(request, env, auth.csrf)))
       return Response.json(
         { error: "Invalid request origin or CSRF token." },
         { status: 403 },
@@ -945,12 +896,10 @@ async function route(
       return Response.json({ error: "Not found." }, { status: 404 });
     let payload: Record<string, unknown>;
     try {
-      payload = JSON.parse(await bodyText(request));
+      payload = await jsonObject(request, 65536);
     } catch {
       return Response.json({ error: "Invalid request." }, { status: 400 });
     }
-    if (!payload || typeof payload !== "object" || Array.isArray(payload))
-      return Response.json({ error: "Invalid request." }, { status: 400 });
     if (setupRoute) {
       const entry = stepOf(payload.module, payload.step);
       const verified: string[] = [];

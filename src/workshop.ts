@@ -382,6 +382,7 @@ import {
   uploadFile,
 } from "./team/league/jobs";
 import {
+  denyHosts,
   linkAad,
   linkHash,
   linkKeyReady,
@@ -1339,7 +1340,7 @@ export class Workshop extends DurableObject<Env> {
   /** Retry after a failed league logo fetch (managers). */
   async logoRetry(actor: Actor, teamId: string) {
     this.pauseRefusal();
-    this.teamReader(actor);
+    this.requireManager(actor);
     retryLogo(this.leagueCore(), teamId, Math.floor(Date.now() / 1000));
     await this.schedule();
   }
@@ -1367,7 +1368,7 @@ export class Workshop extends DurableObject<Env> {
     mime: string,
   ) {
     this.pauseRefusal();
-    this.teamReader(actor);
+    this.requireManager(actor);
     new TeamLogos(this.ctx.storage.sql).store(hash, bytes, mime, Date.now());
   }
   /** Writes the logo columns of one team in a single transaction. */
@@ -1378,7 +1379,7 @@ export class Workshop extends DurableObject<Env> {
     next: Parameters<TeamLogos["commit"]>[2],
   ) {
     this.pauseRefusal();
-    this.teamReader(actor);
+    this.requireManager(actor);
     this.ctx.storage.transactionSync(() =>
       new TeamLogos(this.ctx.storage.sql).commit(
         teamId,
@@ -1668,7 +1669,7 @@ export class Workshop extends DurableObject<Env> {
       let sealed: Awaited<ReturnType<typeof sealLink>> = null;
       let urlHash: string | null = null;
       if (!clear) {
-        const link = guard.check(payload.url);
+        const link = guard.check(payload.url, denyHosts(this.env));
         if (!link.ok)
           throw new InputError(
             link.code === "scheme"
@@ -1756,17 +1757,9 @@ export class Workshop extends DurableObject<Env> {
             same ||
             `cal-${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
           // A small number of sets and replacements a day for a server, so one administrator cannot spend the shared budget.
-          // The day is the team's own (its calendar's zone, else the default), not the UTC day.
-          const zone =
-            sql
-              .exec<{ zone: string }>(
-                "SELECT zone FROM team_league_sources WHERE team_id = ? AND source = ?",
-                teamId,
-                source.id,
-              )
-              .toArray()[0]?.zone || DEFAULT_ZONE;
+          // One day for the whole server (the default zone's), whichever team's link it is, so teams in far-apart zones cannot add days.
           const day = Temporal.Instant.fromEpochMilliseconds(Date.now())
-            .toZonedDateTimeISO(zone)
+            .toZonedDateTimeISO(DEFAULT_ZONE)
             .toPlainDate()
             .toString();
           const kv = this.ctx.storage.kv;
@@ -7585,8 +7578,8 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
-  /** Only a manager or an administrator sets a server up; anyone else is told who may. */
-  private setupAccess(actor: Actor) {
+  /** Team setup and server setup both require a manager or administrator. */
+  private requireManager(actor: Actor) {
     if (computeAccess(actor, this.settings(), this.sharpeningOn()).manager)
       return;
     throw new InputError(EDITOR_REFUSED.manager);
@@ -7594,7 +7587,7 @@ export class Workshop extends DurableObject<Env> {
   /** `GET /api/setup`: each step's state, derived from the data, and the initialise steps. */
   async setupRead(actor: Actor): Promise<SetupView> {
     // Like the settings read, a paused server is still read.
-    this.setupAccess(actor);
+    this.requireManager(actor);
     return this.setupState();
   }
   private setupState(): SetupView {
@@ -7643,7 +7636,7 @@ export class Workshop extends DurableObject<Env> {
   > {
     try {
       this.pauseRefusal();
-      this.setupAccess(actor);
+      this.requireManager(actor);
       if (
         typeof payload.requestId !== "string" ||
         !/^[a-f\d-]{36}$/i.test(payload.requestId)

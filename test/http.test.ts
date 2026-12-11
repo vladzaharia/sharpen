@@ -437,30 +437,27 @@ describe("dashboard authentication", () => {
       hollow: "radius-1_2",
       uses: 2,
     });
-    const response = await SELF.fetch("https://sharpen.example/api/action", {
-      method: "POST",
-      headers: {
-        Cookie: cookie,
-        "X-Sharpen-Guild": guildId,
-        "Content-Type": "application/json",
-        Origin: "https://attacker.example",
-        "X-CSRF-Token": csrf,
-      },
-      body: payload,
-    });
-    expect(response.status).toBe(403);
-    const ok = await SELF.fetch("https://sharpen.example/api/action", {
-      method: "POST",
-      headers: {
-        Cookie: cookie,
-        "X-Sharpen-Guild": guildId,
-        "Content-Type": "application/json",
-        Origin: "https://sharpen.example",
-        "X-CSRF-Token": csrf,
-      },
-      body: payload,
-    });
-    expect(ok.status).toBe(200);
+    const post = (origin: string, type: string, token = csrf) =>
+      SELF.fetch("https://sharpen.example/api/action", {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          "X-Sharpen-Guild": guildId,
+          "Content-Type": type,
+          Origin: origin,
+          "X-CSRF-Token": token,
+        },
+        body: payload,
+      });
+    const origin = "https://sharpen.example";
+    expect(
+      (await post("https://attacker.example", "application/json")).status,
+    ).toBe(403);
+    expect((await post(origin, "application/json", "wrong")).status).toBe(403);
+    expect((await post(origin, "application/jsonx")).status).toBe(403);
+    expect((await post(origin, "Application/JSON; charset=utf-8")).status).toBe(
+      200,
+    );
     expect((await workshop().dashboard(admin)).stats.ringUses).toBe(2);
   });
   it("uses PKCE and rejects a callback with a different state", async () => {
@@ -666,6 +663,22 @@ describe("dashboard access control", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ csrf });
   });
+  it("refuses an oversized sign-out form without revoking the session", async () => {
+    const cookie = await operatorCookie();
+    const request = (form: FormData) =>
+      SELF.fetch("https://sharpen.example/auth/logout", {
+        method: "POST",
+        headers: { Origin: "https://sharpen.example", Cookie: cookie },
+        body: form,
+        redirect: "manual",
+      });
+    const form = new FormData();
+    form.set("csrf", csrf);
+    form.set("padding", "x".repeat(8192));
+    expect((await request(form)).status).toBe(403);
+    form.delete("padding");
+    expect((await request(form)).status).toBe(303);
+  });
   it("signs out from a server-rendered access page with a per-session form token", async () => {
     membership();
     const cookie = await operatorCookie();
@@ -744,6 +757,20 @@ describe("dashboard access control", () => {
     vi.setSystemTime(Date.now() + 61_000);
     expect(await listing(cookie)).toEqual([guildId]);
     expect(memberLookups()).toBe(5);
+  });
+  it("removes a revoked membership from the server picker after a Game Day read", async () => {
+    const cookie = await operatorCookie();
+    membership();
+    expect(await listing(cookie)).toEqual([guildId]);
+    membership([], true, { pending: true });
+    const bench = await SELF.fetch(
+      `https://sharpen.example/api/gameday/bench/subs?guild=${guildId}`,
+      {
+        headers: { Cookie: cookie },
+      },
+    );
+    expect(bench.status).toBe(403);
+    expect(await listing(cookie)).toEqual([]);
   });
   it("rate-limits uncached server lookups per session", async () => {
     const cookie = await operatorCookie();

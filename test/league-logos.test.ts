@@ -746,6 +746,10 @@ function discord(items: { id: string; name: string }[]) {
     const url = String(input);
     const method = init?.method ?? "GET";
     const removed = /\/applications\/\d+\/emojis\/(\d+)$/.exec(url)?.[1];
+    if (removed && method === "GET") {
+      const item = items.find((candidate) => candidate.id === removed);
+      return item ? Response.json(item) : new Response(null, { status: 404 });
+    }
     if (removed && method === "DELETE") {
       calls.push(`DELETE ${removed}`);
       items.splice(

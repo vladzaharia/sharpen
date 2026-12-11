@@ -978,18 +978,9 @@ async function dispatch(
       },
       scope,
     );
-    // The team stopped while the feed was asked: the job is gone and nothing waits for the request any more. A request
-    // answered at once (cached or refused) left its job in place, so the feed is not asked again for it.
-    if (
-      !sql
-        .exec(
-          "SELECT 1 FROM league_jobs WHERE id = ? OR (state = 'waiting' AND request_key = ?) LIMIT 1",
-          row.id,
-          request.key,
-        )
-        .toArray().length
-    )
-      await league.feed(payload.provider).forget(league.guildId, [request.key]);
+    // A team that stopped while the feed was asked left this request's key pending (the job was waiting with it), and
+    // `settleFeed` tells the feed once, from that key, and clears it.
+    await settleFeed(core);
   } catch (error) {
     core.storage.transactionSync(() => {
       const current = sql

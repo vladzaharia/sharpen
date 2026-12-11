@@ -25,6 +25,7 @@ import {
   assertPoliteness,
   DEFAULT_MIN_INTERVAL_MS,
   DEFAULT_PER_HOST_DAY,
+  hostServerShare,
   LEAGUE_SOURCES,
 } from "../src/team/league/sources";
 import { icalSource } from "../src/team/league/sources/ical/index";
@@ -73,7 +74,7 @@ const FAKES = {
       minGapMs: 4 * SECOND,
       perServerDay: 40,
       sourceDay: 120,
-      perHostDay: 4,
+      perHostDay: 12,
       minIntervalMs: 6 * HOUR,
     },
   ),
@@ -283,7 +284,7 @@ describe("limits come from the descriptor", () => {
     expectLogs("league_budget");
     const guilds = await Promise.all([server(), server(), server()]);
     for (const guild of guilds)
-      for (let n = 1; n <= 3; n++)
+      for (let n = 1; n <= 5; n++)
         await linka().request(
           guild,
           `j${n}`,
@@ -291,13 +292,13 @@ describe("limits come from the descriptor", () => {
         );
     const end = midnight();
     await drain(linka(), end - 1);
-    // Nine links on a host with a day of four: its robots.txt and three pages, whoever asked.
-    expect(site.calls.filter((c) => c.url.includes("a.test"))).toHaveLength(4);
+    // Fifteen links on a host with a day of twelve, a third of it for each server: its robots.txt and the pages, whoever asked.
+    expect(site.calls.filter((c) => c.url.includes("a.test"))).toHaveLength(12);
     // The rest wait for the next day, and are read then.
     await drain(linka(), end + 6 * HOUR);
     const total = site.calls.filter((c) => c.url.includes("a.test")).length;
-    expect(total).toBeGreaterThan(4);
-    expect(total).toBeLessThanOrEqual(8);
+    expect(total).toBeGreaterThan(12);
+    expect(total).toBeLessThanOrEqual(24);
   });
 
   it("reads a host for several servers when none has spent its share", async () => {
@@ -542,11 +543,11 @@ describe("hosts of a per-link source", () => {
 });
 
 describe("a per-link source that sets no limits of its own", () => {
-  it("caps one host per day and spaces its requests", async () => {
+  it("caps one server's share of a host per day and spaces its requests", async () => {
     expectLogs("league_budget");
-    // One server with many links: the cap is the host's, so more servers would only add objects to start.
+    const share = hostServerShare(DEFAULT_PER_HOST_DAY);
     const guild = await server();
-    for (let link = 0; link < DEFAULT_PER_HOST_DAY + 2; link++) {
+    for (let link = 0; link < share + 2; link++) {
       const url = `https://a.test/${link}.ics`;
       await linkb().request(guild, `j${link}`, {
         ...linkRequest(guild, "a.test", `/${link}.ics`),
@@ -556,10 +557,34 @@ describe("a per-link source that sets no limits of its own", () => {
     const end = midnight();
     await drain(linkb(), end - 1);
     // The host's robots.txt read counts toward its day too.
-    expect(site.calls).toHaveLength(DEFAULT_PER_HOST_DAY);
-    expect(pages()).toHaveLength(DEFAULT_PER_HOST_DAY - 1);
+    expect(site.calls).toHaveLength(share);
+    expect(pages()).toHaveLength(share - 1);
     for (const gap of gaps(site.calls))
       expect(gap).toBeGreaterThanOrEqual(4 * SECOND);
+  });
+
+  it("keeps one server from filling a host's day for another", async () => {
+    expectLogs("league_budget");
+    const share = hostServerShare(DEFAULT_PER_HOST_DAY);
+    expect(share * 2).toBeLessThan(DEFAULT_PER_HOST_DAY);
+    const first = await server();
+    const second = await server();
+    for (const [guild, tag] of [
+      [first, "a"],
+      [second, "b"],
+    ] as const)
+      for (let link = 0; link < share + 2; link++) {
+        const url = `https://a.test/${tag}${link}.ics`;
+        await linkb().request(guild, `${tag}${link}`, {
+          ...linkRequest(guild, "a.test", `/${tag}${link}.ics`),
+          key: `linkb:${guild}:${sha256Hex(new TextEncoder().encode(url))}`,
+        });
+      }
+    await drain(linkb(), midnight() - 1);
+    expect(site.calls).toHaveLength(share * 2);
+    expect(
+      site.calls.some((call) => call.url.includes(`/b${share - 2}.ics`)),
+    ).toBe(true);
   });
 
   it("serves a link from its copy inside the default interval", async () => {

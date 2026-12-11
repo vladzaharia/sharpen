@@ -32,9 +32,10 @@ const isMigration = (name) =>
   /(^|[\\/])schema\.ts$/.test(name) || /[\\/]migrations[\\/]/.test(name);
 // Occurrences, not lines. In order: an import of a khl file (including inside sources/khl/),
 // a quoted id or khl-... name, an object key, a property access, the KHL provider constant, its league reference
-// constants, its host and its logo path.
+// constants, its host and its logo path; then a bare word (an identifier, shorthand, or UI text such as <i>khl</i>),
+// char codes, and a letter array. Escapes and joined string pieces are undone first (see plain()).
 const SITE =
-  /\b(?:from|import)\s*\(?\s*["'][^"']*\/khl(?:[-/.][^"']*)?["']|["'`]khl(?:["'`:]|-)|\bkhl\s*:|\.khl\b|\bkhlProvider\b|\bKHL_(?:LEGACY_)?LEAGUE_REF\b|krakenhockeyleague\.com|\/league-logos\/khl\b/gi;
+  /\b(?:from|import)\s*\(?\s*["'][^"']*\/khl(?:[-/.][^"']*)?["']|["'`]khl(?:["'`:]|-)|\bkhl\s*:|\.khl\b|\bkhlProvider\b|\bKHL_(?:LEGACY_)?LEAGUE_REF\b|krakenhockeyleague\.com|\/league-logos\/khl\b|\bkhl\b|fromCharCode\(\s*107\s*,\s*104\s*,\s*108\b|\[\s*["'`]k["'`]\s*,\s*["'`]h["'`]\s*,\s*["'`]l["'`]\s*\]/gi;
 // Sites per file today. A ratchet: the count must equal this exactly, so lowering a
 // number happens in the same change that removes a site, and a new site cannot hide in a gap.
 // The rulebook files hold the KHL rulebook's stored id and its shipped rules until the rulebook packages (R05b, R06) move them to the source.
@@ -42,8 +43,8 @@ const BASELINE = {
   "src/team/rules/books/books.ts": 3,
   // One is the rulebook id; one names the league that suggests it, until R05b moves that to the source; one is the refs import path; four are the two refs constants, imported and used.
   "src/team/rules/books/team.ts": 7,
-  // Three more than before are the refs constant (imported, used) and the rules file's host, which the guard now sees.
-  "src/team/rules/seed/khl-2026-09-15.ts": 7,
+  // Three more than before are the refs constant (imported, used) and the rules file's host, which the guard now sees; one is the league's name in a shipped rule's text (the bare-word check).
+  "src/team/rules/seed/khl-2026-09-15.ts": 8,
   "src/team/rules/store.ts": 1,
 };
 const PLANTED = [
@@ -69,6 +70,18 @@ const PLANTED = [
   ['import { KHL_LEAGUE_REF } from "./refs";', 1],
   ["const r = KHL_LEGACY_LEAGUE_REF;", 1],
   ['const p = "/league-logos/khl/x";', 1],
+  ['const id = "k" + "hl";', 1],
+  ['const id = "kh" + "l";', 1],
+  ['const id = "\\x6bhl";', 1],
+  ['const id = "\\u006bhl";', 1],
+  ['const id = "\\u{6b}hl";', 1],
+  ["const khl = 1;", 1],
+  ["const p = { khl };", 1],
+  ["const a = <i>khl</i>;", 1],
+  ["const a = <b>KHL</b>;", 1],
+  ["const id = String.fromCharCode(107, 104, 108);", 1],
+  ['const id = ["k", "h", "l"].join("");', 1],
+  ["const khlish = 1; const mykhl = 2;", 0],
 ];
 
 function files(dir) {
@@ -80,13 +93,18 @@ function files(dir) {
   });
 }
 
-const countSites = (text) =>
-  (
-    text
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/(?<![:"'`\w])\/\/.*$/gm, "")
-      .match(SITE) ?? []
-  ).length;
+/** The text as a reader of the code would see it: no comments, string escapes decoded, adjacent string pieces joined. */
+const plain = (text) =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(?<![:"'`\w])\/\/.*$/gm, "")
+    .replace(
+      /\\x([0-9a-f]{2})|\\u([0-9a-f]{4})|\\u\{([0-9a-f]+)\}/gi,
+      (_, a, b, c) => String.fromCodePoint(Number.parseInt(a ?? b ?? c, 16)),
+    )
+    .replace(/(["'`])\s*\+\s*\1/g, "");
+
+const countSites = (text) => (plain(text).match(SITE) ?? []).length;
 
 /** Sites per file, as posix-style paths relative to root. */
 function scan(root, dirs) {

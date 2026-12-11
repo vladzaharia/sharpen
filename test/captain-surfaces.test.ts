@@ -234,6 +234,36 @@ describe("the dashboard routes by rank", () => {
     });
   });
 
+  it("requires a manager for team logo changes and previews", async () => {
+    for (const [path, body] of [
+      ["/api/team-logo", { teamName: "Owls" }],
+      ...["team-logo-retry", "team-logo-source", "team-logo-remove"].map(
+        (action) => ["/api/profile-action", { action, teamId: "t1" }] as const,
+      ),
+    ] as const) {
+      const denied = await call("sharpener", path, body);
+      expect(denied.status).toBe(403);
+      expect(await denied.json()).toEqual({
+        error: "Only a manager can change this.",
+      });
+    }
+    expect(
+      outbound.mock.calls.some(([url]) => String(url).includes("/emojis")),
+    ).toBe(false);
+    expect((await call("sharpener", "/api/logo-image?team=t1")).status).toBe(
+      403,
+    );
+    expect((await call("manager", "/api/logo-image?team=t1")).status).toBe(404);
+    expect(
+      (
+        await call("manager", "/api/profile-action", {
+          action: "team-logo-remove",
+          teamId: "t1",
+        })
+      ).status,
+    ).toBe(200);
+  });
+
   it.each([
     ["captain", 200],
     ["alternate", 200],

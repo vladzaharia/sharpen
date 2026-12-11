@@ -105,7 +105,7 @@ Session posts, service panels, and confirmations use Discord Components V2: acce
 
 Errors and empty states use the same card layouts with recovery actions. Upcoming sessions have a native session chooser. Statistics include Discord’s member picker. Management menus show member names and hollows, cancellation confirmations offer **Keep Session**, and cancelled reservations can be booked again from the confirmation.
 
-Node 24 (`.nvmrc`) is required. The package scripts cover environment preparation, command registration, local development, lint, types, runtime tests, browser checks, build, and deployment. Deployment uploads `.env` values as Worker secrets without printing them. `.env` is ignored by Git.
+Use Node 24.22 or newer in the 24.x series (`.nvmrc`), or Node 26.12 or newer in the 26.x series. The package scripts cover environment preparation, command registration, local development, lint, types, runtime tests, browser checks, build, and deployment. Deployment uploads `.env` values as Worker secrets without printing them. `.env` is ignored by Git.
 
 Required connection values are `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, and `DISCORD_BOT_TOKEN`. Environment preparation generates `SESSION_SECRET` locally. The Discord application needs the deployed `/interactions` URL and `/auth/callback` redirect URL.
 
@@ -136,7 +136,7 @@ No rulebook is on by default. An administrator enables one per server.
 
 ## Continuous integration
 
-`.github/workflows/check.yml` runs on every pull request as parallel jobs: static checks, the build, the test suite in shards for each mode (merged afterwards so the whole-suite message rules still apply), and browser checks in groups against a local preview. Pull requests that change only Markdown skip all but the static checks. The `check` job needs every other job and is the one required status check.
+`.github/workflows/check.yml` runs on every pull request as parallel jobs: static checks, the build, the full test suite in shards (merged for the whole-suite Discord message rules), a focused run with both optional modules broken, and browser checks in groups against a local preview. Documentation-only pull requests skip the build, runtime tests and browser checks. Changes under the source, web, public, test or scripts directories always run them. The `check` job needs every other job and is the one required status check.
 
 `.github/workflows/deploy.yml` runs the same checks on each push to `main`, then deploys with `npm run deploy` in the `production` environment, whose secrets it uses, and waits until `/health` reports the deployed commit. A push deploys only if its commit is newer than the live one, so it never rolls the site back; if the live commit cannot be compared, only the head of `main` deploys. Running it by hand with a commit of `main` that passed `check` redeploys that commit; this works for commits from the pipeline's introduction onward.
 

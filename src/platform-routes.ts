@@ -3,14 +3,14 @@ import {
   loginSession,
   readCookie,
   sessionToken,
-  validCsrf,
-  validOrigin,
+  validJsonWrite,
 } from "./auth";
 import { readCursor } from "./core/platform";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { InputError } from "./model";
 import { isSnowflake } from "./protocol";
+import { jsonObject } from "./request-body";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE = /^\/platform(?:\/audit|\/servers\/\d{17,20})?$/;
@@ -138,11 +138,7 @@ export async function platformRoute(
   const write = target(url.pathname);
   if (request.method !== "POST" || !write || !WRITES.includes(write.action))
     return notFound();
-  if (
-    !validOrigin(request, env) ||
-    !(await validCsrf(request, session.csrf)) ||
-    !request.headers.get("Content-Type")?.startsWith("application/json")
-  )
+  if (!(await validJsonWrite(request, env, session.csrf)))
     return Response.json(
       { error: "Invalid request origin or CSRF token." },
       { status: 403 },
@@ -165,19 +161,16 @@ export async function platformRoute(
       ),
     );
   }
-  const body: unknown = await request.json().catch(() => null);
+  const body = await jsonObject(request, 8192).catch(() => null);
   if (action === "forget")
     return json(
       await workshop.platformForget(
-        body && typeof body === "object" && "personId" in body
-          ? String(body.personId)
-          : "",
+        body?.personId !== undefined ? String(body.personId) : "",
         session.id,
       ),
     );
   // A pause and a remove need the server's name, as the dialog asks for it.
-  const typed =
-    body && typeof body === "object" && "name" in body ? body.name : null;
+  const typed = body?.name;
   if (typeof typed !== "string" || typed.trim() !== (found.name ?? found.id))
     return refused(typeName);
   if (action === "suspend")

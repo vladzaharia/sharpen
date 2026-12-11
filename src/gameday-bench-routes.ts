@@ -1,7 +1,7 @@
-import { guildActor, loginSession, validCsrf, validOrigin } from "./auth";
+import { authenticate, validJsonWrite } from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./model";
-import { isSnowflake } from "./protocol";
+import { jsonObject } from "./request-body";
 import { REFUSAL_STATUS, type RefusalCode } from "./team/gameday";
 
 /**
@@ -32,21 +32,6 @@ const WRITES = new Set([
   "/api/gameday/bench/league",
 ]);
 
-/** A JSON object body, at most 100 kB; anything else is a bad-input refusal. */
-async function body(request: Request): Promise<Record<string, unknown>> {
-  const text = await request.text();
-  let data: unknown;
-  try {
-    if (text.length > 100_000) throw new Error("large");
-    data = JSON.parse(text);
-  } catch {
-    throw new InputError("Couldn’t read that. Try again.");
-  }
-  if (!data || typeof data !== "object" || Array.isArray(data))
-    throw new InputError("Couldn’t read that. Try again.");
-  return data as Record<string, unknown>;
-}
-
 export async function gamedayBenchRoute(
   request: Request,
   env: Env,
@@ -60,49 +45,24 @@ export async function gamedayBenchRoute(
     )
   )
     return Response.json({ error: "Method not allowed." }, { status: 405 });
-  const guildId =
-    url.searchParams.get("guild") || request.headers.get("X-Sharpen-Guild");
-  if (!isSnowflake(guildId))
-    return Response.json(
-      { error: "Choose a Discord server." },
-      { status: 400 },
-    );
-  let auth: {
-    actor: NonNullable<Awaited<ReturnType<typeof guildActor>>>;
-    csrf: string;
-  };
-  try {
-    const session = await loginSession(request, env);
-    if (!session)
-      return Response.json({ error: "Sign in with Discord." }, { status: 401 });
-    const actor = await guildActor(session, guildId, env);
-    if (!actor)
-      return Response.json(
-        { error: "Discord server access required." },
-        { status: 403 },
-      );
-    auth = { actor, csrf: session.csrf };
-  } catch {
-    return Response.json(
-      { error: "Unable to verify Discord membership." },
-      { status: 503 },
-    );
-  }
+  const auth = await authenticate(request, env, url);
+  if (auth instanceof Response) return auth;
+  const { guildId } = auth;
   const workshop = env.WORKSHOPS.getByName(guildId);
   await workshop.bootstrap(guildId);
   const off = await workshop.teamRefusal();
   if (off) return refusal(off, "teams-off");
   const { actor } = auth;
   if (writing) {
-    if (
-      !validOrigin(request, env) ||
-      !(await validCsrf(request, auth.csrf)) ||
-      !request.headers.get("Content-Type")?.startsWith("application/json")
-    )
+    if (!(await validJsonWrite(request, env, auth.csrf)))
       return refusal("This page is out of date.", "stale-page");
     let payload: Record<string, unknown>;
     try {
-      payload = await body(request);
+      payload = await jsonObject(
+        request,
+        100_000,
+        "Couldn’t read that. Try again.",
+      );
     } catch (error) {
       if (error instanceof InputError)
         return refusal(error.message, "bad-input");

@@ -57,6 +57,9 @@ export type SourceDescriptor = {
  * source may have; a missing limit is never unlimited.
  */
 export const DEFAULT_PER_HOST_DAY = 48;
+/** One server's share of a per-link host's day: a third, so two servers never fill a host's ceiling for the rest. */
+export const hostServerShare = (perHost: number) =>
+  Math.max(1, Math.floor(perHost / 3));
 export const DEFAULT_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 const isLimit = (value: unknown): value is number =>
