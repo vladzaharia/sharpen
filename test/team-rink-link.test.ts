@@ -407,6 +407,34 @@ describe("linking a team to its rink schedule", () => {
     expect(current.state.unregistered).toHaveLength(1);
   });
 
+  it("closes the team's open rink questions when its last link goes", async () => {
+    await server();
+    await install();
+    await link("t1", BLUE);
+    await runInDurableObject(workshop(), (_, state) => {
+      for (const [id, source] of [
+        ["q-rink", "rink"],
+        ["q-league", "league"],
+      ] as const)
+        state.storage.sql.exec(
+          "INSERT INTO league_review (id, team_id, kind, subject, field, detail, created_at, updated_at) VALUES (?, 't1', 'edited', ?, 'rink', ?, 1, 1)",
+          id,
+          `game:${id}`,
+          JSON.stringify({ source }),
+        );
+    });
+    expect(await ok(manager, { op: "unlink" })).toEqual({ changed: true });
+    const rows = await table<{
+      id: string;
+      decision: string | null;
+      decided_by: string | null;
+    }>("SELECT id, decision, decided_by FROM league_review ORDER BY id");
+    expect(rows).toEqual([
+      { id: "q-league", decision: null, decided_by: null },
+      { id: "q-rink", decision: "closed", decided_by: "unlink" },
+    ]);
+  });
+
   it("lets go of a deleted team's link and events", async () => {
     await server();
     await install();

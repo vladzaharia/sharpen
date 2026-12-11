@@ -17,7 +17,12 @@ import {
 } from "../../stick-puck/types";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { teamBroken, teamOn } from "../discord";
-import { answerAt, settleDueReviews } from "../league/sync";
+import {
+  answerAt,
+  closeRow,
+  type ReviewRow,
+  settleDueReviews,
+} from "../league/sync";
 import { applyRinkGames } from "./apply";
 import { applyRinkEvents } from "./events";
 
@@ -247,6 +252,19 @@ function forget(core: Pick<Core, "storage">, rows: Key[]) {
   ]);
 }
 
+/** Closes a team's open questions that came from its rink schedule, which no longer exists. */
+function closeRinkQuestions(core: Core, teamId: string) {
+  const sql = core.storage.sql;
+  const open = sql
+    .exec<ReviewRow>(
+      "SELECT * FROM league_review WHERE kind = 'edited' AND team_id = ? AND decision IS NULL AND json_extract(detail, '$.source') = 'rink'",
+      teamId,
+    )
+    .toArray();
+  const now = Math.floor(Date.now() / 1000);
+  for (const row of open) closeRow({ sql, now }, row, "unlink");
+}
+
 /** Removes a team's link at one company, or at every company, with the events matched through it. True when there was one. */
 function drop(core: Core, teamId: string, company?: string): boolean {
   const sql = core.storage.sql;
@@ -267,6 +285,8 @@ function drop(core: Core, teamId: string, company?: string): boolean {
     );
     core.storage.kv.delete(LOOKUP(teamId, row.company));
   }
+  if (rows.length > 0 && links(sql, teamId).length === 0)
+    closeRinkQuestions(core, teamId);
   forget(
     core,
     rows.map((row) => ({ company: row.company, teamId: row.rink_team_id })),

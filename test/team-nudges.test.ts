@@ -1760,6 +1760,33 @@ describe("game-day DM edits", () => {
     expect(edits()).toHaveLength(1);
   });
 
+  it("edits the sent DM in place when the game's time changes", async () => {
+    const g = await sentGame();
+    const moved = nowSeconds() + 4 * 3600;
+    await inServer((_, sql) => {
+      const before = sql
+        .exec<never>("SELECT * FROM games WHERE id = ?", g)
+        .one();
+      sql.exec(
+        "UPDATE games SET starts_at = ?, revision = revision + 1 WHERE id = ?",
+        moved,
+        g,
+      );
+      onChanged(sql, g, before, nowSeconds());
+    });
+    await due();
+    await alarm();
+    // The moved notice goes out as before; no second game-day DM does.
+    expect(
+      posts().filter((c) => JSON.stringify(c.body).includes("Game today")),
+    ).toHaveLength(1);
+    expect(edits()).toHaveLength(1);
+    expect(JSON.stringify(edits()[0]?.body)).toContain(`<t:${moved}:t>`);
+    await due();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+  });
+
   it("edits nothing when the locker room was set before the DM", async () => {
     const g = await sentGame("LR5");
     expect(JSON.stringify(posts()[0]?.body)).toContain("Locker room 5");
