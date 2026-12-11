@@ -27,11 +27,7 @@ import {
 } from "./gameday";
 import { syncNow } from "./league/jobs";
 import { teamMembership } from "./league/matching";
-import {
-  addManualPlayer,
-  removable,
-  removeManualPlayer,
-} from "./manual-player";
+import { addManualPlayer, removeManualPlayer } from "./manual-player";
 import { setPhone } from "./phone";
 import {
   type PlayerKind,
@@ -901,8 +897,6 @@ export function peopleAction(
   };
   if (action === "player-remove") {
     const personId = teamPerson(sql, team, input.personId);
-    if (!removable(sql, team, personId))
-      throw bad("That player is not on this team.");
     refusing(() =>
       removeManualPlayer(sql, who, now, { teamId: team, personId }),
     );

@@ -969,4 +969,31 @@ describe("Game Day result-enter", () => {
       goals_against: null,
     });
   });
+
+  it("lets a manager enter a result for the team", async () => {
+    const gameId = await started();
+    const out = await saved(
+      op(manager, { ...score(gameId, 5, 1), expected: null }),
+    );
+    expect(out.current).toMatchObject({ goalsFor: 5, goalsAgainst: 1 });
+    expect(await goals(gameId)).toEqual({ goals_for: 5, goals_against: 1 });
+  });
+
+  it("refuses a hand entry over a result the league published, and keeps the league's score", async () => {
+    const gameId = await started();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET goals_for = 4, goals_against = 4, decided_in = 'REG', result_source = 'league', status = 'final' WHERE id = ?",
+        gameId,
+      ),
+    );
+    const out = await refused(
+      op(skater, {
+        ...score(gameId, 9, 0),
+        expected: { goalsFor: 4, goalsAgainst: 4, decidedIn: "REG" },
+      }),
+    );
+    expect(out.error).toBe("The league's result is in.");
+    expect(await goals(gameId)).toEqual({ goals_for: 4, goals_against: 4 });
+  });
 });

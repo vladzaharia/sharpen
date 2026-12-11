@@ -6,6 +6,7 @@ import {
   DUTY_SAVING,
   PLAYER_REMOVE,
   playerRemoved,
+  REMOVE_PLAYER_NOTE,
   removePlayerTitle,
   SYNC_CHECKING,
   SYNC_NOW,
@@ -148,7 +149,9 @@ export function RemovePlayer({
             setAsking(false);
             op.send({ action: "player-remove", team, personId, name });
           }}
-        />
+        >
+          <p>{REMOVE_PLAYER_NOTE}</p>
+        </ConfirmDialog>
       )}
     </span>
   );
@@ -174,7 +177,7 @@ export function SyncNow({
   });
   return (
     <Button
-      disabled={op.waiting}
+      disabled={op.waiting || !online}
       aria-busy={op.waiting || undefined}
       onClick={() => op.send({ action: "sync-now", team })}
     >

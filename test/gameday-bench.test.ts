@@ -13,6 +13,7 @@ import { PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { saveDutiesOn } from "../src/team/duties";
 import { removeTeamGames } from "../src/team/games";
+import { REMOVE_ACCOUNT_REFUSAL } from "../src/team/manual-player";
 import { linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
@@ -2194,5 +2195,112 @@ describe("Sync now", () => {
     expect(out).toMatchObject({
       error: "Link this team to a league season first.",
     });
+  });
+
+  it("lets a manager press it for the team", async () => {
+    await seed();
+    expect(asOutcome(await sync(manager))).toMatchObject({
+      error: "Link this team to a league season first.",
+    });
+  });
+});
+
+describe("Remove from team", () => {
+  const people = (who: Actor, input: Record<string, unknown>) =>
+    workshop().gamedayPeopleAction(who, {
+      requestId: uuid(),
+      team: "t1",
+      action: "player-remove",
+      ...input,
+    });
+  const handAdded = async () => {
+    await seed();
+    const out = saved(
+      asOutcome(
+        await workshop().gamedayPeopleAction(captain, {
+          requestId: uuid(),
+          team: "t1",
+          action: "player-add",
+          name: "Cole",
+          jersey: "18",
+          kind: "skater",
+          position: "W",
+        }),
+      ),
+    ) as { current: { personId: string } };
+    return out.current.personId;
+  };
+  const count = (query: string, ...bindings: SqlStorageValue[]) =>
+    inServer((sql) => sql.exec<{ n: number }>(query, ...bindings).one().n);
+
+  it("takes a hand-added player off the team and clears their duties and opt-ins in coming games only", async () => {
+    const personId = await handAdded();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO duty_optins (team_id, person_id, duty, at) VALUES ('t1', ?, 'beer', 0)",
+        personId,
+      );
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES ('g-t1', 'beer', ?, 'x', 0)",
+        personId,
+      );
+      sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+         VALUES ('g-past', 't1', ?, ?, 'America/Los_Angeles', '2029-12-30', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+        NOW - 86400,
+        NOW - 82800,
+      );
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES ('g-past', 'pucks', ?, 'x', 0)",
+        personId,
+      );
+    });
+    saved(asOutcome(await people(captain, { personId })));
+    expect(
+      await count(
+        "SELECT COUNT(*) n FROM team_players WHERE team_id = 't1' AND person_id = ?",
+        personId,
+      ),
+    ).toBe(0);
+    expect(
+      await count(
+        "SELECT COUNT(*) n FROM duty_optins WHERE person_id = ?",
+        personId,
+      ),
+    ).toBe(0);
+    expect(
+      await count(
+        "SELECT COUNT(*) n FROM game_duties WHERE game_id = 'g-t1' AND person_id = ?",
+        personId,
+      ),
+    ).toBe(0);
+    expect(
+      await count(
+        "SELECT COUNT(*) n FROM game_duties WHERE game_id = 'g-past' AND person_id = ?",
+        personId,
+      ),
+    ).toBe(1);
+  });
+
+  it("lets a manager remove them, and refuses a player and another team's Captain", async () => {
+    const personId = await handAdded();
+    expect(code(asOutcome(await people(player, { personId })))).toBe(
+      "not-captain",
+    );
+    expect(code(asOutcome(await people(rival, { personId })))).toBe(
+      "not-captain",
+    );
+    saved(asOutcome(await people(manager, { personId })));
+  });
+
+  it("answers a player with an account with the account refusal", async () => {
+    await seed();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT OR IGNORE INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'p1', 'x', 0)",
+      ),
+    );
+    const out = asOutcome(await people(captain, { personId: "p1" }));
+    expect(out).toMatchObject({ error: REMOVE_ACCOUNT_REFUSAL });
   });
 });

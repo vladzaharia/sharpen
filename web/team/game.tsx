@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import {
   lockerRoomName,
   OPEN_IN_DISCORD,
+  RESULT_SAVE,
   RESULT_SAVED,
   resultAction,
 } from "../../src/copy";
@@ -448,7 +449,7 @@ function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
           variant="primary"
           disabled={write.isPending}
         >
-          Save
+          {RESULT_SAVE}
         </Button>
       }
     >

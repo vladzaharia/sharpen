@@ -293,4 +293,33 @@ describe("Game Day lineup on the device", () => {
     const out = updates[0]?.payload as { expectedRevision: number };
     expect(out.expectedRevision).toBe(3);
   });
+  it("a result queued behind a saved result is an edit of it: the last one wins, no conflict", () => {
+    const score = (goalsFor: string, goalsAgainst: string) => ({
+      action: "result-enter" as const,
+      gameId: "g1",
+      goalsFor,
+      goalsAgainst,
+      decidedIn: "regulation",
+      expected: null,
+    });
+    const first = { opId: "r1", payload: score("3", "2"), at: 1 } as never;
+    const second = { opId: "r2", payload: score("4", "2"), at: 2 } as never;
+    const saved = {
+      saved: true as const,
+      changed: true,
+      current: { goalsFor: 3, goalsAgainst: 2, decidedIn: "regulation" },
+    };
+    const next = followers(first, saved as never, [second]);
+    expect(next).toHaveLength(1);
+    const sent = next[0]?.payload as {
+      goalsFor: string;
+      expected: unknown;
+    };
+    expect(sent.goalsFor).toBe("4");
+    expect(sent.expected).toEqual({
+      goalsFor: 3,
+      goalsAgainst: 2,
+      decidedIn: "regulation",
+    });
+  });
 });

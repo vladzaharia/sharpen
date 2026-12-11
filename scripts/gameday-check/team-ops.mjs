@@ -68,6 +68,11 @@ export async function run(h, size) {
     await sheet.getByRole("button", { name: "Remove from team" }).click();
     const confirm = t.page.getByRole("dialog", { name: /Remove Kim/ });
     await confirm.waitFor();
+    await confirm
+      .getByText(
+        "Their answers, lineup spots and duties in coming games go. Past games keep them.",
+      )
+      .waitFor();
     await shot(t, "remove-confirm");
     await confirm.getByRole("button", { name: "Cancel" }).click();
     assert.equal(t.sent.length, 0, "Cancel sends nothing");
@@ -168,6 +173,17 @@ export async function run(h, size) {
       .first()
       .waitFor();
     await shot(t, "sync-now-refused");
+    // Offline the press is not queued: the control keeps its label and looks disabled.
+    await sync.and(t.page.locator(":not([aria-busy])")).waitFor();
+    await t.context.setOffline(true);
+    await t.page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("button")].find(
+          (b) => b.textContent === "Sync now",
+        )?.disabled === true,
+    );
+    assert.equal(await sync.textContent(), "Sync now", "it keeps its label");
+    await shot(t, "sync-now-offline");
     await t.context.close();
   }
 

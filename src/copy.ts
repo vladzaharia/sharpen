@@ -349,6 +349,8 @@ export const PLAYER_REMOVED = "Player removed";
 export const playerRemoved = (name: string) => `${name} removed`;
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
+export const REMOVE_PLAYER_NOTE =
+  "Their answers, lineup spots and duties in coming games go. Past games keep them.";
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
@@ -994,6 +996,8 @@ export const RESULT_ENDED_IN = "Ended in";
 export const RESULT_SAVED = "Result saved.";
 export const RESULT_SAVING = "Saving…";
 export const RESULT_REVIEW = "Review result";
+export const RESULT_SAVE = "Save";
+export const OPPONENT_FALLBACK = "Opponent";
 export const resultChanged = (by: string | null, words: string | null) =>
   `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
 

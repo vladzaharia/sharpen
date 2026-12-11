@@ -599,6 +599,25 @@ export function followers(op: Op, result: OpResult, ops: Op[]): Op[] {
       });
       continue;
     }
+    // A result queued behind a saved result replaces the score just saved, so it is an edit of it and not a stale write.
+    if (
+      payload.action === "result-enter" &&
+      follow.action === "result-enter" &&
+      follow.gameId === payload.gameId &&
+      "saved" in result &&
+      result.current
+    ) {
+      const { goalsFor, goalsAgainst, decidedIn } =
+        result.current as ResultScore;
+      next.push({
+        ...item,
+        payload: {
+          ...follow,
+          expected: { goalsFor, goalsAgainst, decidedIn },
+        },
+      });
+      continue;
+    }
     if ((follow as Chained).after !== op.opId) continue;
     if (follow.action !== "attendance-mark") {
       // A move behind a method change keeps the revision it was made against: if the rebuild changed the lineup, the server refuses it and it goes to review.

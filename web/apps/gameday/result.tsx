@@ -2,7 +2,9 @@ import { useState } from "react";
 import {
   ALERT_NOT_SAVED,
   LEAGUE_DECIDING,
+  OPPONENT_FALLBACK,
   RESULT_REVIEW,
+  RESULT_SAVE,
   RESULT_SAVING,
   resultAction,
   UNOFFICIAL,
@@ -149,7 +151,7 @@ function ResultSheet({
   const waiting = pendingKeys(ops, game.id);
   const [answered, setAnswered] = useState(new Set<string>());
   const review = reviews(game);
-  const opponent = game.opponent ? String(game.opponent) : "Opponent";
+  const opponent = game.opponent ? String(game.opponent) : OPPONENT_FALLBACK;
   return (
     <Sheet
       title={may ? resultAction(Boolean(saved || queued)) : RESULT_REVIEW}
@@ -157,7 +159,7 @@ function ResultSheet({
       footer={
         may && (
           <Button type="submit" form="gd-result" variant="primary">
-            Save
+            {RESULT_SAVE}
           </Button>
         )
       }
