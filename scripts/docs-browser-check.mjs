@@ -10,9 +10,9 @@ import { chromium } from "playwright";
 // scene on the kit plays once in view, or stands still under reduced motion
 // and without JavaScript.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
-// Screens are shot only when a folder is named: a full set is about 1,500
+// Every screen is shot only when SHARPEN_DOCS_SHOTS is set: a full set is about 1,500
 // images and triples the run.
-const shoot = Boolean(process.env.SHARPEN_SCREENSHOTS);
+const shoot = Boolean(process.env.SHARPEN_DOCS_SHOTS);
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-docs");
 await fs.mkdir(output, { recursive: true });
