@@ -26,16 +26,22 @@ export function parseTeamHeader(
   return name && division ? { name, division } : null;
 }
 
-/** The id of a division's standings page, from the division menu of any standings page. */
+/** Every division in the menu of a standings page, with the id of its standings page. */
 export function parseDivisionDirectory(
   html: string,
-  division: string,
-): string | null {
+): { divisionRef: string; standingsRef: string }[] {
+  const found = new Map<string, string>();
   for (const link of html.matchAll(
     /<a\b[^>]*href="\/standings\/(\d+)\/?\?season=\d+"[^>]*>([\s\S]*?)<\/a>/gi,
-  ))
-    if (divisionLabel(link[2] as string) === division) return link[1] as string;
-  return null;
+  )) {
+    const divisionRef = divisionLabel(link[2] as string);
+    if (divisionRef && !found.has(divisionRef))
+      found.set(divisionRef, link[1] as string);
+  }
+  return [...found].map(([divisionRef, standingsRef]) => ({
+    divisionRef,
+    standingsRef,
+  }));
 }
 
 export type DivisionStandings = {

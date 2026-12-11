@@ -237,6 +237,8 @@ export type LeagueSheetRecord = {
  */
 export type LeagueDivisionRecord = {
   divisionRef: string;
+  /** Every division of the season with the id of its standings page, when the page lists them; stored per season. */
+  directory?: { divisionRef: string; standingsRef: string }[];
   teams?: string[];
   skaters?: {
     leagueTeamRef: string;
@@ -256,6 +258,7 @@ export type LeagueDivisionRecord = {
     savePct: number | null;
     goalsAgainst: number;
   }[];
+  /** Final games. A source may supply none (the KHL does not yet): an empty list is "not read", never "no games". */
   results?: {
     gameRef: string;
     homeRef: string;

@@ -34,11 +34,20 @@ const FULL: PlanGate = { scope: "full", disallowed: [] };
 const source = leagueSource("khl");
 
 describe("the division pages", () => {
-  it("finds a division's standings page in the menu of any standings page", () => {
-    expect(parseDivisionDirectory(standings10a, "10B")).toBe("5033");
-    expect(parseDivisionDirectory(standings10b, "10A")).toBe("2421");
-    expect(parseDivisionDirectory(standings10a, "3A")).toBe("581");
-    expect(parseDivisionDirectory(standings10a, "99Z")).toBeNull();
+  it("lists every division and its standings page from the menu of any standings page", () => {
+    const menu = (html: string) =>
+      new Map(
+        parseDivisionDirectory(html).map((d) => [
+          d.divisionRef,
+          d.standingsRef,
+        ]),
+      );
+    expect(menu(standings10a).get("10B")).toBe("5033");
+    expect(menu(standings10b).get("10A")).toBe("2421");
+    expect(menu(standings10a).get("3A")).toBe("581");
+    expect(menu(standings10a).has("99Z")).toBe(false);
+    expect(menu(standings10a).size).toBeGreaterThan(20);
+    expect(parseDivisionDirectory("<html></html>")).toEqual([]);
   });
 
   it("reads a division's teams and their games played", () => {
@@ -125,7 +134,6 @@ describe("the division pages", () => {
   it("asks only for pages robots.txt allows", () => {
     const rules = parseRobots(robots);
     for (const path of [
-      "/standings?season=2143",
       "/standings/5033/?season=2143",
       "/team/24004/stats/?season=2143",
     ])
@@ -212,7 +220,7 @@ async function inServer<T>(run: (run: Run) => Promise<T> | T): Promise<T> {
   });
 }
 
-/** Our team plays in 10B of season 2143, with a team in 10A on the site as well. */
+/** Our team plays in 10B of season 2143. No other team is stored: the season's menu names the neighbours. */
 function seed(sql: SqlStorage) {
   sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Stellers')");
   sql.exec(
@@ -226,17 +234,9 @@ function seed(sql: SqlStorage) {
     "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at, last_game_at) VALUES ('khl', '9941', '2143', 0, ?)",
     NOW + 30 * DAY,
   );
-  for (const [ref, division] of [
-    ["24004", "10B"],
-    ["24005", "10B"],
-    ["22824", "10A"],
-  ])
-    sql.exec(
-      "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, division, seen_at) VALUES ('khl', '9941', '2143', ?, ?, ?, 0)",
-      ref,
-      `Team ${ref}`,
-      division,
-    );
+  sql.exec(
+    "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, division, seen_at) VALUES ('khl', '9941', '2143', '24004', 'Team 24004', '10B', 0)",
+  );
 }
 const jobs = (sql: SqlStorage) =>
   sql
@@ -265,11 +265,11 @@ async function readDivision(run: Run, now = NOW) {
       const path = new URL(url).pathname;
       run.answer(
         id,
-        path === "/standings"
-          ? standings10a
-          : path.startsWith("/standings/")
-            ? (answers.standings as string)
-            : (answers[path.slice(0, 12)] as string),
+        path.startsWith("/standings/")
+          ? path.includes("/2421/")
+            ? standings10a
+            : standings10b
+          : (answers[path.slice(0, 12)] ?? stats10a),
         now + round * 20,
       );
     }
@@ -278,22 +278,23 @@ async function readDivision(run: Run, now = NOW) {
 }
 
 describe("the division read of the league", () => {
-  it("reads a division in a directory page, its standings page and a page for each team that has played", () =>
+  it("reads a division from the seed standings page, its own standings page and a page for each team that has played, then borrows a neighbour it was never told of", () =>
     inServer(async (run) => {
       seed(run.sql);
       const asked = await readDivision(run);
-      // Our division: the directory, its standings and the two teams that have played (the other four have no games).
+      // Our division: the seed page (the same page as its own standings page, which the feed serves from its copy)
+      // and the two teams that have played (the other four have no games).
       expect(asked.slice(0, 4)).toEqual([
-        "https://krakenhockeyleague.com/standings?season=2143",
+        "https://krakenhockeyleague.com/standings/5033/?season=2143",
         "https://krakenhockeyleague.com/standings/5033/?season=2143",
         "https://krakenhockeyleague.com/team/24004/stats/?season=2143",
         "https://krakenhockeyleague.com/team/24005/stats/?season=2143",
       ]);
-      // Thin, so the nearest neighbour is read next; the directory is the same page, which the feed serves from its copy.
-      expect(asked.slice(4, 6)).toEqual([
-        "https://krakenhockeyleague.com/standings?season=2143",
+      // Thin, so the nearest neighbour is read next, straight at the standings page the menu stored for it.
+      expect(asked[4]).toBe(
         "https://krakenhockeyleague.com/standings/2421/?season=2143",
-      ]);
+      );
+      expect(count(run.sql, "division_pages")).toBeGreaterThan(20);
       expect(count(run.sql, "division_skaters")).toBeGreaterThan(30);
       expect(
         run.sql
@@ -340,6 +341,66 @@ describe("the division read of the league", () => {
       );
       run.answer(team as string, stats10b, NOW + 41);
       expect(count(run.sql, "division_skaters")).toBe(players);
+    }));
+
+  it("skips a missing standings page with a warning and never counts the division as read", () =>
+    inServer(async (run) => {
+      seed(run.sql);
+      run.plan();
+      const [first] = await run.send(NOW);
+      run.sql.exec(
+        "UPDATE league_jobs SET request_key = 'k' WHERE id = ?",
+        first,
+      );
+      leagueJobResponse(
+        run.core,
+        first as string,
+        {
+          key: "k",
+          status: 404,
+          body: "",
+          fetchedAt: NOW * 1000,
+          fromCache: false,
+        } as FeedResponse,
+        NOW,
+      );
+      const row = run.sql
+        .exec<{ state: string; last_error: string }>(
+          "SELECT state, last_error FROM league_jobs WHERE id = ?",
+          first,
+        )
+        .one();
+      expect(row.state).toBe("skipped");
+      expect(row.last_error).toContain("missing");
+      expect(count(run.sql, "division_reads")).toBe(0);
+    }));
+
+  it("counts a team stats page that is not there as a read of the division", () =>
+    inServer(async (run) => {
+      seed(run.sql);
+      run.plan();
+      const [first] = await run.send(NOW);
+      run.answer(first as string, standings10b);
+      const [second] = await run.send(NOW + 20);
+      run.answer(second as string, standings10b, NOW + 20);
+      const [team] = await run.send(NOW + 40);
+      run.sql.exec(
+        "UPDATE league_jobs SET request_key = 'k' WHERE id = ?",
+        team,
+      );
+      leagueJobResponse(
+        run.core,
+        team as string,
+        {
+          key: "k",
+          status: 404,
+          body: "",
+          fetchedAt: NOW * 1000,
+          fromCache: false,
+        } as FeedResponse,
+        NOW + 40,
+      );
+      expect(count(run.sql, "division_reads")).toBe(1);
     }));
 
   it("keeps a team that has played no games without rows", () =>

@@ -1449,6 +1449,11 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           home_score INTEGER NOT NULL, away_score INTEGER NOT NULL, fetched_at INTEGER NOT NULL,
           PRIMARY KEY (provider, league_ref, season_ref, division_ref, game_ref)
         );
+        CREATE TABLE IF NOT EXISTS division_pages (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
+          standings_ref TEXT NOT NULL,
+          PRIMARY KEY (provider, league_ref, season_ref, division_ref)
+        );
         CREATE TABLE IF NOT EXISTS division_reads (
           provider TEXT NOT NULL, league_ref TEXT NOT NULL, season_ref TEXT NOT NULL, division_ref TEXT NOT NULL,
           fetched_at INTEGER NOT NULL,

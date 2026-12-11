@@ -6,6 +6,7 @@ const DIVISION_TABLES = [
   "division_goalies",
   "division_results",
   "division_reads",
+  "division_pages",
 ];
 
 /**

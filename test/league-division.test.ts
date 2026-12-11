@@ -458,15 +458,17 @@ describe("the weekly division read: storing", () => {
       expect(await send(NOW + 2 * DAY)).toEqual([]);
     }));
 
-  it("counts a 404 as a read, so a thin division can borrow", () =>
+  it("skips a division page that is not there, and does not count the division as read", () =>
     inServer(async ({ sql, plan, send, answer }) => {
       seed(sql);
       plan();
       const [first] = await send(NOW);
       answer(first as string, {}, NOW, 404);
-      expect(count(sql, "division_reads")).toBe(1);
+      expect(count(sql, "division_reads")).toBe(0);
       expect(count(sql, "division_skaters")).toBe(0);
-      expect(jobs(sql).map((job) => job.id.split(":")[4])).toEqual(["A", "B"]);
+      expect(jobs(sql).map((job) => [job.id.split(":")[4], job.state])).toEqual(
+        [["B", "skipped"]],
+      );
     }));
 
   it("leaves out a person who asked to be forgotten, when storing and when reading", () =>

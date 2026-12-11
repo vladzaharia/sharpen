@@ -22,13 +22,19 @@ import { khlSheet } from "./sheet";
 
 const DAY = 24 * 3600 * 1000;
 const ORIGIN = "https://krakenhockeyleague.com";
+/**
+ * A division standings page kept as the first page of a season's read. No page the source reads for a team links to a
+ * division's standings page by id, and every standings page lists all divisions, so any one serves; ids hold across seasons.
+ */
+const DIRECTORY_SEED = "5033";
 const isRef = (value: string | undefined): value is string =>
   value !== undefined && /^\d+$/.test(value);
 
 /**
- * The pages of one division's read, in order: any standings page (it lists every division's standings page; one fetch a
- * week serves every division), the division's standings page (its teams and their games played), then the season stats page
- * of each team that has played. A team with no games is not asked for.
+ * The pages of one division's read, in order: the division's standings page (its teams and their games played, and the menu
+ * of every division's standings page, which the engine keeps so later weeks go straight here), then the season stats page of
+ * each team that has played. A team with no games is not asked for. A season whose menu is not stored yet starts at the seed
+ * standings page: 2 + N pages for the first division, 1 + N for each later one and for each later week.
  */
 function divisionRequest({ payload }: Pick<SourceJob, "payload">) {
   const { seasonRef, leagueTeamRef, standingsRef } = payload;
@@ -39,17 +45,11 @@ function divisionRequest({ payload }: Pick<SourceJob, "payload">) {
         `/team/${leagueTeamRef}/stats/?season=${seasonRef}`,
         1_000_000,
       ] as const)
-    : isRef(standingsRef)
-      ? ([
-          `division:standings:${seasonRef}:${standingsRef}`,
-          `/standings/${standingsRef}/?season=${seasonRef}`,
-          1_000_000,
-        ] as const)
-      : ([
-          `division:directory:${seasonRef}`,
-          `/standings?season=${seasonRef}`,
-          1_000_000,
-        ] as const);
+    : ([
+        `division:standings:${seasonRef}:${isRef(standingsRef) ? standingsRef : DIRECTORY_SEED}`,
+        `/standings/${isRef(standingsRef) ? standingsRef : DIRECTORY_SEED}/?season=${seasonRef}`,
+        1_000_000,
+      ] as const);
   return {
     key: `khl:${key}`,
     url: `${ORIGIN}${path}`,
@@ -98,6 +98,7 @@ function divisionParse(
         division: {
           divisionRef,
           teams: teams.filter((t) => !t.played).map((t) => t.leagueTeamRef),
+          directory: parseDivisionDirectory(html),
         },
       },
       next: teams
@@ -111,12 +112,13 @@ function divisionParse(
         })),
     };
   }
-  const id = parseDivisionDirectory(html, divisionRef);
+  const directory = parseDivisionDirectory(html);
+  const id = directory.find((d) => d.divisionRef === divisionRef)?.standingsRef;
   return {
     batch: {
-      coverage: { ...coverage, complete: id !== null },
+      coverage: { ...coverage, complete: id !== undefined },
       warnings: id ? [] : ["standings: division not listed"],
-      division: { divisionRef },
+      division: { divisionRef, directory },
     },
     next: id
       ? [

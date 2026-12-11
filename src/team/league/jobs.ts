@@ -369,8 +369,17 @@ export function leagueJobResponse(
       skip(core, row, "no source", now);
       continue;
     }
+    if (
+      row.kind === "division-stats" &&
+      [404, 410].includes(response.status) &&
+      !payloadOf(row).leagueTeamRef
+    ) {
+      // No standings page: nothing is known of the division, so it is not read. It is tried again next week.
+      skip(core, row, `division page missing (status ${response.status})`, now);
+      continue;
+    }
     if (row.kind === "division-stats" && [404, 410].includes(response.status)) {
-      // No stats page: the division counts as read, so a thin one can still borrow its neighbour.
+      // No stats page for a team: the division counts as read, so a thin one can still borrow its neighbour.
       core.storage.transactionSync(() => {
         if (seasonOpen(sql, payloadOf(row)))
           recordEmptyRead(sql, payloadOf(row), now);

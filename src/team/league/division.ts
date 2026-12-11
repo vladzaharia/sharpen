@@ -9,6 +9,9 @@ import type { JobPayload } from "./sync";
 /**
  * The weekly division read (smartmatch design I): other players' skater rows and the division's results, kept as inputs
  * for a later rating pass. Nothing here is shown, no person is made for these players and nothing links them to a user.
+ *
+ * Results are not read yet: no source fills `results`, so `divisionResults` returns an empty list. Thinness counts only
+ * skater-games, so an empty list means "not read", never "no games played".
  */
 
 /** Below this many stored skater-games a division is thin: the next division in the source's order is read too. */
@@ -173,6 +176,15 @@ export function recordEmptyRead(sql: Sql, payload: JobPayload, now: number) {
   );
 }
 
+/** The standings page a season's division menu gave for a division, or undefined while the menu is not stored. */
+const standingsRefOf = (sql: Sql, season: DivisionSeason, division: string) =>
+  sql
+    .exec<{ standings_ref: string }>(
+      `SELECT standings_ref FROM division_pages WHERE ${WHERE_DIVISION}`,
+      ...ofSeason(season, division),
+    )
+    .toArray()[0]?.standings_ref;
+
 /**
  * Stores one page of a division read inside the job's transaction. A listed team's rows are replaced whole; results are
  * kept by game. Players who asked to be forgotten are left out. Returns why the page cannot be stored, or null.
@@ -246,7 +258,25 @@ export function applyDivision(
       game.awayScore,
       now,
     );
-  recordEmptyRead(sql, payload, now);
+  if (record.directory?.length) {
+    sql.exec(
+      "DELETE FROM division_pages WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+      key[0],
+      key[1],
+      key[2],
+    );
+    for (const page of record.directory)
+      sql.exec(
+        "INSERT OR REPLACE INTO division_pages (provider, league_ref, season_ref, division_ref, standings_ref) VALUES (?, ?, ?, ?, ?)",
+        key[0],
+        key[1],
+        key[2],
+        page.divisionRef,
+        page.standingsRef,
+      );
+  }
+  // A page that lists no teams (the season's menu alone) is not a read of the division.
+  if (record.teams) recordEmptyRead(sql, payload, now);
   return null;
 }
 
@@ -301,7 +331,19 @@ export function planDivisions(core: Core, p: Planner) {
         .map((row) => row.division);
     const own = divisionsOf(true);
     if (!own.length) continue;
-    const known = new Set(divisionsOf(false));
+    // The divisions the season's menu names count too, so a server with one team still borrows its neighbours.
+    const known = new Set([
+      ...divisionsOf(false),
+      ...sql
+        .exec<{ division_ref: string }>(
+          "SELECT division_ref FROM division_pages WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+          season.provider,
+          season.league_ref,
+          season.season_ref,
+        )
+        .toArray()
+        .map((row) => row.division_ref),
+    ]);
     const readAt = (division: string) =>
       sql
         .exec<{ at: number }>(
@@ -353,7 +395,13 @@ export function planDivisions(core: Core, p: Planner) {
         week,
       });
       if (!job || job.spec.kind !== "division-stats") continue;
-      const payload = { ...job.payload, divisionRef: division, week };
+      const standingsRef = standingsRefOf(sql, ref, division);
+      const payload = {
+        ...job.payload,
+        divisionRef: division,
+        week,
+        ...(standingsRef ? { standingsRef } : {}),
+      };
       const id = jobId("division-stats", divisionJobKey(payload), week);
       const last = readAt(division);
       if (last !== undefined && now - last < READ_EVERY) continue;
