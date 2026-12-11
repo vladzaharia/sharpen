@@ -28,6 +28,7 @@ export * from "./evaluate";
 
 import { teamRecord } from "./discipline-record";
 import { onGameMerged } from "./league/game-merged";
+import { sheetKeyOf } from "./league/sheet-key";
 import { SUSPENSION_NOTE_MAX } from "./limits";
 import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
 import { isOnTeam } from "./ranks";
@@ -984,10 +985,10 @@ export function recountServed(input: RecountInput): { rows: ServedRow[] } {
       // Never overwritten; counts as its state does, for its own suspension.
       if (!known.has(mark.suspensionId)) continue;
       const own = order.find((row) => row.id === mark.suspensionId);
-      // A stale mark (a game now cancelled or before the Date, or a suspension already paid) is kept and flagged, never counted.
+      // A stale mark (a game not final or forfeit, or before the Date, or a suspension already paid) is kept and flagged, never counted.
       const stale =
         !own ||
-        game.status === "cancelled" ||
+        (game.status !== "final" && game.status !== "forfeit") ||
         game.localDate < own.onDate ||
         (own.games !== null && (served.get(own.id) ?? 0) >= own.games);
       rows.push({ ...mark, reason: stale ? "ca-stale" : "ca" });
@@ -1054,13 +1055,10 @@ function sheetOf(
   sql: Sql,
   game: GameRow,
 ): RecountInput["games"][number]["sheet"] {
-  if (!game.provider || !game.league_ref || !game.game_ref) return "none";
   const stats = sql
     .exec(
       "SELECT 1 FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? LIMIT 1",
-      game.provider,
-      game.league_ref,
-      game.game_ref,
+      ...sheetKeyOf(game),
     )
     .toArray().length;
   if (!stats) return "none";

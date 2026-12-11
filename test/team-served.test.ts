@@ -208,6 +208,23 @@ describe("recountServed", () => {
     ]);
   });
 
+  it("a mark on a game not yet final is kept and flagged until it is", () => {
+    expect(
+      recount(
+        [susp("s", { games: 1 })],
+        [game("g2", 2, { status: "scheduled" })],
+        [{ suspensionId: "s", gameId: "g2", state: "served" }],
+      ),
+    ).toEqual([["g2", "s", "served", "ca-stale"]]);
+    expect(
+      recount(
+        [susp("s", { games: 1 })],
+        [game("g2", 2)],
+        [{ suspensionId: "s", gameId: "g2", state: "served" }],
+      ),
+    ).toEqual([["g2", "s", "served", "ca"]]);
+  });
+
   it("carries to the next season's games of the team", () => {
     // Every game of the origin team counts, whatever its season.
     expect(
@@ -269,6 +286,27 @@ describe("recountServed", () => {
       ["g2", "s", "league-decides", "no-evidence"],
       ["g3", "s", "league-decides", "no-evidence"],
       ["g4", "s", "league-decides", "no-evidence"],
+    ]);
+  });
+
+  it("a partial sheet with confirmed attendance is judged by attendance", () => {
+    expect(
+      recount(
+        [susp("s", { games: 2 })],
+        [
+          game("g2", 2, { sheet: "partial", confirmed: true }),
+          game("g3", 3, {
+            sheet: "partial",
+            confirmed: true,
+            attendance: "here",
+          }),
+          game("g4", 4, { sheet: "partial", confirmed: true }),
+        ],
+      ),
+    ).toEqual([
+      ["g2", "s", "served", "absent"],
+      ["g3", "s", "not-served", "played"],
+      ["g4", "s", "served", "absent"],
     ]);
   });
 
@@ -586,6 +624,26 @@ describe("served counting in the Workshop", () => {
       sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'g2'");
       onChanged(sql, "g2", final, NOW);
       expect(brief(sql)).toEqual(["p3 r1 served"]);
+    }));
+
+  it("a complete sheet on a hand-made game marks an absent player served", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g1", 1);
+      addGame(sql, blue, "g2", 2, { source: "manual" });
+      sql.exec(
+        "INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, source, sheet_hash, fetched_at) VALUES ('team', ?, 'g2', 'x1', ?, 'Someone', 'upload', 'h', 0)",
+        blue,
+        blue,
+      );
+      enter(sql, blue, "p1", 1, 1);
+      expect(served(sql)).toEqual([
+        expect.objectContaining({ game_id: "g1", state: "league-decides" }),
+        expect.objectContaining({
+          game_id: "g2",
+          state: "served",
+          reason: "absent",
+        }),
+      ]);
     }));
 
   it("recounts on a Game Day mark and confirmation", () =>
@@ -1293,6 +1351,24 @@ describe("the suspensions job", () => {
           )
           .one().n,
       ).toBe(0);
+    }));
+
+  it("daily run: reads at most five pages when every page is new", () =>
+    withFeed(async ({ run, answer, sent }) => {
+      const first = only(await run(JAN1));
+      answer(first, table(listRows(1000, 10, "2029-12-31")), JAN1);
+      expect(await run(JAN1 + 1000)).toEqual([]);
+      let at = JAN2;
+      for (let page = 1; page <= 5; page++) {
+        const one = only(await run(at));
+        expect(one.jobId).toBe(`suspensions:khl:9941:d2030-01-02:p${page}`);
+        answer(one, listPage(page * 100, 25, "2030-01-02"), at);
+        at += 1000;
+      }
+      expect(await run(at)).toEqual([]);
+      expect(
+        sent.filter((one) => one.jobId.includes(":d2030-01-02:")),
+      ).toHaveLength(5);
     }));
 
   it("queues the follow-up jobs a suspensions response asks for", () =>
