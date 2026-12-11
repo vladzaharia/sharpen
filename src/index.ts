@@ -6,6 +6,8 @@ import emojiScript from "../web/emojis.js?raw";
 import activity from "../web/generated/activity.js?raw";
 import gameSheet from "../web/generated/game-sheet.html?raw";
 import gameSheetHashes from "../web/generated/game-sheet-csp.json";
+import mockup from "../web/generated/homepage-mockup.html?raw";
+import mockupHashes from "../web/generated/homepage-mockup-csp.json";
 import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
 import rinksidePage from "../web/generated/rinkside.html?raw";
@@ -125,15 +127,23 @@ const motionPreviews = new Map([
   ["/motion", { html: review, hashes: reviewHashes }],
   ["/motion/game-sheet", { html: gameSheet, hashes: gameSheetHashes }],
   ["/motion/current", currentHomepage],
+  ["/motion/homepage", { html: mockup, hashes: mockupHashes }],
   ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
 ]);
 
 /** The marketing page. Its inline script and style blocks are admitted by hash, so nothing injected at the edge runs except the Cloudflare Web Analytics beacon; style attributes are allowed because the page's drawings and animations set them. */
-function marketingPage(env: Env, edition = currentHomepage, preview = false) {
+function marketingPage(
+  env: Env,
+  origin: string,
+  edition = currentHomepage,
+  preview = false,
+) {
   const install = installUrl(env.DISCORD_APPLICATION_ID)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;");
-  const html = edition.html.replaceAll("{{install}}", install);
+  const html = edition.html
+    .replaceAll("{{install}}", install)
+    .replaceAll("{{signin}}", publicUrl("/signin", origin));
   const page = new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
@@ -404,7 +414,7 @@ async function route(
   if (hosted) return hosted;
   if (request.method === "GET" && role === "apex") {
     const preview = motionPreviews.get(url.pathname);
-    if (preview) return marketingPage(env, preview, true);
+    if (preview) return marketingPage(env, url.origin, preview, true);
   }
   if (
     request.method === "GET" &&
@@ -471,7 +481,7 @@ async function route(
       !url.searchParams.has("guild") &&
       !url.searchParams.has("next")
     )
-      return marketingPage(env);
+      return marketingPage(env, url.origin);
     const next = signInDestination(url.searchParams);
     return signInPage(next, await signedServer(env, next));
   }

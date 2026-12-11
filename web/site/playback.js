@@ -81,8 +81,30 @@
   }
 
   if (!panels.length) {
-    setupHomepage();
-    reduced.addEventListener("change", setupHomepage);
+    const replayButtons = [...document.querySelectorAll("[data-replay-scene]")];
+    function setup() {
+      setupHomepage();
+      for (const button of replayButtons) button.disabled = reduced.matches;
+    }
+    for (const button of replayButtons) {
+      button.addEventListener("click", () => {
+        play(
+          scenes.filter(
+            (scene) => scene.dataset.scene === button.dataset.replayScene,
+          ),
+        );
+      });
+    }
+    for (const chapter of document.querySelectorAll(
+      'details[name="game-week"]',
+    )) {
+      chapter.addEventListener("toggle", () => {
+        const scene = chapter.querySelector(".scene.done");
+        if (chapter.open && scene) play([scene]);
+      });
+    }
+    setup();
+    reduced.addEventListener("change", setup);
     return;
   }
   document.body.classList.add("enhanced");

@@ -35,7 +35,7 @@ export const scenes = [
       title: "Stop chasing your team for answers",
       copy: "One card in Discord keeps the count for game night. When your goalie taps In, the whole bench knows.",
       description:
-        "Eleven skaters sit on the bench. Goalie Dee pushes through the gate and takes the last seat as the board changes to twelve in.",
+        "The arena lights come up and eleven skaters take their seats one by one. Goalie 31 takes the last seat and the board reads In 12.",
     },
     sheet: {
       title: "Who’s dressing Thursday?",
@@ -73,9 +73,9 @@ export const scenes = [
     name: "Quiet hours",
     rinkside: {
       title: "Quiet hours",
-      copy: "The Ice Owls keep routine DMs quiet from 10 PM to 8 AM. This reminder waits until morning.",
+      copy: "A Captain asks for replies after 10 PM. The Ice Owls’ quiet hours hold Lu’s reminder until 8 AM.",
       description:
-        "A reminder waits in the penalty box overnight. At eight the gate opens and the envelope skates out across the ice.",
+        "Lu’s Discord thread is quiet at 7:59 AM. At 8 AM a private game reminder arrives with his current reply, Maybe.",
     },
     sheet: {
       title: "Let the room sleep",
@@ -94,7 +94,7 @@ export const scenes = [
       title: "Game day",
       copy: "At noon, players who are In get the rink, room and jersey by DM. Once the lineup is published, they get their spot too.",
       description:
-        "The latch turns on room 3. The door swings open under the rink 2 sign, revealing Sam’s dark number 7 sweater.",
+        "The latch turns on room 3. The door swings open under the rink 2 sign, revealing Sam’s teal number 7 sweater.",
     },
     sheet: {
       title: "Give Sam the room number",

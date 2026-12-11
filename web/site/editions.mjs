@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
+import { marketingMockup } from "./mockup.mjs";
 import { renderScene, scenes } from "./scenes.mjs";
 
 const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+export const benchStyles = source("bench.css");
 export const palette = source("palette.css");
 const rinkStyles = source("rinkside.css");
 const paperStyles = source("scenes.css");
@@ -59,6 +61,12 @@ export function homepage(source, edition) {
 
 function page(title, bodyClass, content) {
   const review = bodyClass === "review";
+  const mockup = bodyClass === "home-mockup";
+  const nav = mockup
+    ? '<a href="#game-week">Game week</a><a href="#lineup">Lineup changes</a><a href="#sharpener">Sharpening</a><a class="home-signin" href="{{signin}}">Sign in</a>'
+    : review
+      ? '<a href="/motion/current">Current homepage</a><a class="primary" href="/motion/homepage">Homepage mockup</a>'
+      : '<a href="/signin">Sign in</a><a class="primary" href="{{install}}">Add to Discord</a>';
   return `<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -67,13 +75,21 @@ function page(title, bodyClass, content) {
 <link rel="icon" href="/brand/four-favicon-32.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<style>${palette}\n${editionStyles}\n${paperStyles}\n${review ? rinkStyles : ""}</style></head>
+<style>${palette}\n${editionStyles}\n${paperStyles}\n${review || mockup ? rinkStyles + benchStyles : ""}\n${mockup ? source("mockup.css") : ""}</style></head>
 <body class="${bodyClass}"><a class="skip" href="#main">Skip to content</a>
-<header class="mastbar"><div class="shell"><a class="brandmark" href="/" aria-label="Sharpen homepage"><span aria-hidden="true">${mark}</span>Sharpen</a>
-<nav aria-label="Main navigation">${review ? '<a href="/motion/current">Current homepage</a>' : '<a href="/signin">Sign in</a><a class="primary" href="{{install}}">Add to Discord</a>'}</nav></div></header>
+<header class="mastbar"><div class="shell"><a class="brandmark" href="${mockup ? "#main" : "/"}" aria-label="Sharpen homepage"><span aria-hidden="true">${mark}</span>Sharpen</a>
+<nav aria-label="Main navigation">${nav}</nav></div></header>
 <main class="shell" id="main">${content}</main>
 <footer class="edition-foot"><div class="shell"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></div></footer>
-<script>${playback}</script></body></html>`;
+<script>${playback}</script>${mockup ? `<script>${source("mockup.js")}</script>` : ""}</body></html>`;
+}
+
+export function mockupPage() {
+  return page(
+    "Hockey team management in Discord",
+    "home-mockup",
+    marketingMockup(),
+  );
 }
 
 export function reviewPage() {

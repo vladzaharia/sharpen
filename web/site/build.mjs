@@ -5,12 +5,24 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
+import {
+  benchStyles,
+  homepage,
+  mockupPage,
+  palette,
+  reviewPage,
+  sheetPage,
+} from "./editions.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
 let html = readFileSync(join(DIR, "page.html"), "utf8");
-html = html.replace("{{night-rink-palette}}", () => palette);
+html = html
+  .replace("{{night-rink-palette}}", () => palette)
+  .replace("{{bench-motion}}", () => benchStyles)
+  .replace("{{bench-art}}", () =>
+    readFileSync(join(DIR, "rinkside/bench.html"), "utf8"),
+  );
 
 /* ---------- Custom emoji ---------- */
 const used = new Set();
@@ -216,6 +228,7 @@ for (const [name, page] of [
   ["rinkside", homepage(html, "rinkside")],
   ["motion-review", reviewPage()],
   ["game-sheet", sheetPage()],
+  ["homepage-mockup", mockupPage()],
 ]) {
   const kb = Buffer.byteLength(page) / 1024;
   if (kb > 300) throw new Error(`${name} over 300 KB: ${kb.toFixed(1)}`);

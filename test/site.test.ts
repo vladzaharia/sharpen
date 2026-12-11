@@ -82,6 +82,7 @@ describe("the marketing page at /", () => {
     ["/motion", "Homepage motion review", 16],
     ["/motion/current", "Stop chasing your team for answers", 8],
     ["/motion/rinkside", "Stop chasing your team for answers", 8],
+    ["/motion/homepage", "Who’s in for", 8],
     ["/motion/game-sheet", "Thursday’s game sheet", 8],
   ] as const)(
     "opens %s for signed-in reviewers with its own policy",
