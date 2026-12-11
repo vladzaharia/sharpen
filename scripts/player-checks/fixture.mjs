@@ -4,6 +4,37 @@ import { serverIcon } from "../browser-media.mjs";
 
 // The seeded member for every Player check: a fixture-mocked API, since the preview signs nobody in.
 // Two teams, an upcoming game, a final game, a duty, a sub ask and one ice pick.
+/** The rules lookup's fixture rulebook. */
+export const RULES = [
+  {
+    key: "three-penalties",
+    title: "Three penalties in a game",
+    body: "A player with three penalties in one game is ejected and sits the next game.",
+    source: "KHL rules p.13",
+    url: "https://example.com/rules.pdf#page=13",
+    leagueDecides: false,
+    replaces: "USAH 401(b)",
+  },
+  {
+    key: "late-sub",
+    title: "Subs after the roster lock",
+    body: "A sub who is not on the roster by the lock may not play unless the league approves.",
+    source: "KHL rules p.7",
+    url: "https://example.com/rules.pdf#page=7",
+    leagueDecides: true,
+    replaces: null,
+  },
+  {
+    key: "equipment",
+    title: "Equipment check",
+    body: "Helmets and cages are mandatory. Neck guards are strongly advised.",
+    source: "USAH 201(a)",
+    url: "https://example.com/rules.pdf#page=3",
+    leagueDecides: false,
+    replaces: null,
+  },
+];
+
 export const guildId = "100000000000000002";
 export const zone = "America/Los_Angeles";
 const HOUR = 3600;
@@ -1158,8 +1189,33 @@ export async function mockPlayer(page, origin, initial = {}) {
               state.eventAnswers,
             ),
             ...(state.offers ? { sharpening: state.offers } : {}),
+            sharpening: (
+              state.offers ?? homePayload(state.scenario, state.now).sharpening
+            ).filter((offer) => !state.declined?.includes(offer.sessionId)),
           }),
         ),
+      });
+    }
+    if (path === "/api/player/rules") {
+      state.reads.push(url.search);
+      if (state.rulesFail)
+        return route.fulfill({
+          status: 500,
+          json: { error: "Couldn’t load that." },
+        });
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      return route.fulfill({
+        json: {
+          ...base,
+          rulebookUrl: "https://example.com/rules.pdf",
+          entries: RULES.filter((rule) =>
+            q
+              .split(/\s+/)
+              .every((word) =>
+                `${rule.title} ${rule.body}`.toLowerCase().includes(word),
+              ),
+          ),
+        },
       });
     }
     if (path === "/api/player/sharpening") {
@@ -1342,6 +1398,12 @@ export async function mockPlayer(page, origin, initial = {}) {
             offer: null,
           },
         });
+      if (body.action === "offer-decline") {
+        state.declined = [...(state.declined ?? []), body.sessionId];
+        return route.fulfill({
+          json: { declined: { sessionId: body.sessionId } },
+        });
+      }
       if (body.action === "register" || body.action === "appeal")
         return route.fulfill({ json: { saved: true } });
       if (body.action === "skip-games")
