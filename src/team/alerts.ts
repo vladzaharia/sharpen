@@ -7,11 +7,11 @@ import {
   APPLY_ANYWAY,
   CA_MOVED,
   CA_ONLY,
+  DISC_RULE,
   GAME_DAY,
   issueWords,
   OPEN_THREAD,
   PUBLISH_ANYWAY_ASK,
-  RULE,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
@@ -53,6 +53,7 @@ import {
   versus,
 } from "./card";
 import type { SuspensionChange } from "./discipline";
+import { DISCIPLINE_KINDS, disciplineRows } from "./discipline-rows";
 import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
 import {
@@ -449,6 +450,9 @@ const gameOf = (core: Core, gameId: string | null) =>
 /** What the Rule button on an alert looks up. */
 const RULE_SEARCH: Partial<Record<AlertKind, string>> = {
   eligibility: "suspension",
+  suspension: "suspension",
+  "penalty-check": "suspension",
+  "appeal-due": "appeal",
   "below-start": "minimum",
   "roster-size": "roster",
   forfeits: "forfeit",
@@ -723,8 +727,11 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
     ? alertTitle(alert.kind, done.title, true, true)
     : alertTitle(alert.kind, detail.title, resolved);
   const ref = alertRef(alert.id);
-  const buttons: MessageRows[number]["components"] =
-    alert.kind === "cant-post" && game && !resolved
+  const buttons: MessageRows[number]["components"] = DISCIPLINE_KINDS.includes(
+    alert.kind,
+  )
+    ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
+    : alert.kind === "cant-post" && game && !resolved
       ? [
           {
             type: 2,
@@ -783,7 +790,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                         label: GAME_DAY,
                         url: webUrl(`/apps/gameday/${game.id}`),
                       },
-                      plain("Rule", `tm:alert:${ref}:rules`),
+                      plain(DISC_RULE, `tm:alert:${ref}:rules`),
                     ]
                   : []),
               ]
@@ -834,7 +841,7 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                       {
                         type: 2 as const,
                         style: 2 as const,
-                        label: RULE,
+                        label: DISC_RULE,
                         custom_id: `tm:alert:${ref}:rules`,
                       },
                     ]),

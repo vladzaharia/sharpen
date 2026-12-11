@@ -33,6 +33,7 @@ import { PlayerApp } from "./app";
 import {
   clock,
   dateShort,
+  Fact,
   PlayerLoading,
   plural,
   ReserveLayer,
@@ -132,7 +133,8 @@ function AlsoBooked({
         >
           <p className="player-row__title">{clock(row.at, zone)}</p>
           <p className="player-facts">
-            Slot {row.slot} · Hollow {row.hollow}
+            <Fact>Slot {row.slot}</Fact>
+            <Fact>Hollow {row.hollow}</Fact>
           </p>
           <SlotButtons
             reservation={row}
@@ -261,7 +263,11 @@ function SessionRow({
       ) : (
         <p className="player-row__title">{clock(session.startsAt, timeZone)}</p>
       )}
-      <p className="player-facts">{facts.join(" · ")}</p>
+      <p className="player-facts">
+        {facts.map((fact) => (
+          <Fact key={fact}>{fact}</Fact>
+        ))}
+      </p>
     </Row>
   );
 }
@@ -290,8 +296,10 @@ function HistoryRow({
           clock(row.at, timeZone),
           row.passes ? plural(row.passes, "pass", "passes") : null,
         ]
-          .filter(Boolean)
-          .join(" · ")}
+          .filter((fact): fact is string => Boolean(fact))
+          .map((fact) => (
+            <Fact key={fact}>{fact}</Fact>
+          ))}
       </p>
     </Row>
   );
@@ -315,8 +323,10 @@ function RequestRow({
         <p className="player-row__title">Requested {request.hollow}</p>
         <p className="player-facts">
           {[request.note, dateShort(request.createdAt, timeZone)]
-            .filter(Boolean)
-            .join(" · ")}
+            .filter((fact): fact is string => Boolean(fact))
+            .map((fact) => (
+              <Fact key={fact}>{fact}</Fact>
+            ))}
         </p>
       </div>
       <Button disabled={busy === key} onClick={() => onWithdraw(request)}>

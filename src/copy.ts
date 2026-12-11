@@ -6,8 +6,6 @@ import type { BookId } from "./team/rules/books/books";
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 /** The Game Day app: the label of every link to it. */
 export const GAME_DAY = "Game day";
-/** The button that opens the rulebook page an alert cites. */
-export const RULE = "Rule";
 export const CHOOSE_GAME = "Choose a game.";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
@@ -1145,6 +1143,57 @@ export const MARK_EXEMPT = "Mark exempt";
 /** "3 of 5 games" on a player short of the playoff minimum. */
 export const gamesOfMinimum = (games: number, minimum: number) =>
   `${games} of ${minimum} ${minimum === 1 ? "game" : "games"}`;
+// Discipline messages: suspension, appeal and penalty alerts and the player's messages.
+export const DISC_ADD = "Add suspension";
+export const DISC_DISMISS = "Dismiss";
+export const DISC_RULE = "Rule";
+export const DISC_APPEAL_SENT = "Appeal sent";
+export const DISC_MY_GAMES = "My games";
+export const DISC_ALERT_GONE = "Alert not found";
+export const DISC_SUSP_GONE = "Suspension not found";
+export const DISC_DECIDED = "Already decided";
+export const DISC_APPEAL_DONE = "Appeal already recorded";
+export const DISC_APPEAL_RECORDED = "Appeal recorded";
+export const DISC_APPEAL_LATE = "The appeal deadline has passed";
+export const DISC_ADDED = "Suspension added";
+export const DISC_DISMISSED = "Dismissed";
+export const DISC_EXPIRED = "This control expired";
+export const DISC_PICK_REASON = "Choose a reason";
+export const DISC_LIFTED = "Suspension lifted";
+export const DISC_LIFTED_LINE = "You can answer In again";
+export const DISC_SERVED = "Suspension served";
+export const DISC_LIKELY = "Likely suspension";
+export const DISC_UNLINKED = "Unlinked penalty";
+export const DISC_CHECK = "Penalty to check";
+export const DISC_SITS_OUT = "Sits out";
+export const DISC_LEAGUE_POSTED = "League posted";
+export const DISC_ADDED_BY = "Added by a Captain";
+export const DISC_ADDED_ON = "Added";
+export const DISC_LEAGUE_DECIDES = "League decides";
+export const DISC_UNTIL_LEAGUE = "until the league rules";
+export const DISC_UNTIL_LEAGUE_UP = "Until the league rules";
+export const DISC_LENGTH = "Length";
+export const DISC_GAMES = "Games";
+export const DISC_DATE = "Date";
+export const DISC_REASON = "Reason";
+export const DISC_TODAY = "Today";
+export const DISC_YESTERDAY = "Yesterday";
+export const DISC_REASONS = [
+  ["league-none", "League ruled none"],
+  ["sheet-wrong", "Sheet is wrong"],
+  ["other", "Other"],
+] as const;
+export const discSuspended = (length: string) => `Suspended ${length}`;
+export const discSuspendedShort = (length: string) => `suspended ${length}`;
+export const discAppealBy = (date: string) => `Appeal by ${date}`;
+export const discAppealDue = (name: string) => `Appeal due · ${name}`;
+export const discBackFor = (game: string) => `Back for ${game}`;
+export const discLikelyGames = (n: number, more: boolean) =>
+  `likely ${n}${more ? "+" : ""} ${n === 1 && !more ? "game" : "games"}`;
+export const DISC_OVERTIME = "Overtime";
+export const DISC_PENALTY = "Penalty";
+export const DISC_PLAYER = "Player";
+export const DISC_GAME = "Game";
 export const WATCH_HEADING = "Players to look out for";
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
