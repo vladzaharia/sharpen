@@ -47,7 +47,7 @@ describe("operator menu groups", () => {
     });
     expect(names(groups)[1]).toEqual([
       "Teams",
-      ["Games", "Players", "People", "Teams"],
+      ["Games", "Players", "People", "Teams", "Rules"],
     ]);
   });
 

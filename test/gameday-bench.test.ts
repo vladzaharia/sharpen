@@ -9,7 +9,7 @@ import {
   vi,
 } from "vitest";
 import { signCookie } from "../src/auth";
-import { PHONE_REFUSED } from "../src/copy";
+import { LEAGUE_NOT_FOLLOWING, PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
 import { saveDutiesOn } from "../src/team/duties";
 import { removeTeamGames } from "../src/team/games";
@@ -2195,16 +2195,22 @@ describe("Sync now", () => {
   it("answers a Captain of a team with no league link with the server's sentence", async () => {
     await seed();
     const out = asOutcome(await sync(captain));
-    expect(out).toMatchObject({
-      error: "Link this team to a league season first.",
-    });
+    expect(out).toMatchObject({ error: LEAGUE_NOT_FOLLOWING });
   });
 
   it("lets a manager press it for the team", async () => {
     await seed();
-    expect(asOutcome(await sync(manager))).toMatchObject({
-      error: "Link this team to a league season first.",
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_league_sources (team_id, source, set_by, set_at) VALUES ('t1', 'khl', 'm', 0) ON CONFLICT(team_id) DO UPDATE SET source = excluded.source",
+      );
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '9941', '2132', '1', 'm', 1)",
+      );
     });
+    const out = asOutcome(await sync(manager));
+    expect(out).not.toMatchObject({ error: LEAGUE_NOT_FOLLOWING });
+    expect(code(out)).not.toBe("not-captain");
   });
 });
 
