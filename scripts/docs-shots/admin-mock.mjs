@@ -104,6 +104,13 @@ const leagueBase = {
     all: { sent: 612, budget: 2000 },
   },
   notices: [],
+  features: {
+    page: true,
+    sync: true,
+    roster: true,
+    logos: true,
+    sources: [{ id: "khl", name: "Kraken Hockey League" }],
+  },
   paused: false,
   uploadTeams: [
     { id: team.id, name: team.name },
@@ -1436,6 +1443,7 @@ export async function installAdmin(page, origin) {
                 manager: teamsManager,
                 players: playersNav,
                 games: true,
+                league: true,
                 likelySuspensions: 1,
               },
             })
@@ -1482,6 +1490,21 @@ export async function installAdmin(page, origin) {
           ],
           scoped: true,
           csrf: "fixture-csrf",
+        },
+      });
+    if (u.pathname === "/api/team/rink")
+      return route.fulfill({
+        json: {
+          teamId: u.searchParams.get("team"),
+          companies: ["rinkco"],
+          names: { rinkco: "Lakeside Ice Arena" },
+          links: [],
+          candidates: [],
+          matched: [],
+          unmatched: [],
+          ties: [],
+          csrf: "fixture-csrf",
+          guildId,
         },
       });
     if (u.pathname === "/api/team/upload")

@@ -166,6 +166,7 @@ export async function run(kinds) {
       const t = await open((s) => {
         s.tours = { progress: {}, available: ["gameday-captain"], saved: [] };
       });
+      await shared.serveDuties(t);
       await t.page.goto(h.url());
       const coach = t.page.locator(".coach");
       await coach.getByText("1 of 7", { exact: true }).waitFor();
