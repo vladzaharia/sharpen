@@ -10,7 +10,12 @@ type Sql = Pick<SqlStorage, "exec">;
 
 const HOUR = 3600;
 
-export type OpenGame = { id: string; status: string; starts_at: number };
+export type OpenGame = {
+  id: string;
+  team_id: string;
+  status: string;
+  starts_at: number;
+};
 
 /** The key of the open alert for a lineup issue; the Discord alert and the Game Day banner find the same row by it. */
 export const LINEUP_KEY = "lineup:";
@@ -44,11 +49,12 @@ export function cardPosted(sql: Sql, gameId: string) {
 }
 
 /** The name of the person on the game's open alert of this kind (and key), or null when none is claimed. */
-function claimant(sql: Sql, gameId: string, kind: string, key?: string) {
+function claimant(sql: Sql, game: OpenGame, kind: string, key?: string) {
   const rows = sql
     .exec<{ claimed_by: string | null; detail: string }>(
-      "SELECT claimed_by, detail FROM ca_alerts WHERE game_id = ? AND kind = ? AND resolved_at IS NULL ORDER BY created_at DESC, id DESC",
-      gameId,
+      "SELECT claimed_by, detail FROM ca_alerts WHERE team_id = ? AND game_id = ? AND kind = ? AND resolved_at IS NULL ORDER BY created_at DESC, id DESC",
+      game.team_id,
+      game.id,
       kind,
     )
     .toArray();
@@ -88,7 +94,7 @@ export function openEligibility(
             ...issue,
             claimedBy: claimant(
               sql,
-              game.id,
+              game,
               "eligibility",
               lineupAlertKey(issue.kind, issue.personId as string),
             ),
@@ -106,7 +112,7 @@ export function openEligibility(
       ? {
           count: short.count,
           minimum: short.minimum,
-          claimedBy: claimant(sql, game.id, "below-start"),
+          claimedBy: claimant(sql, game, "below-start"),
           source: startSource(sql, game.id),
         }
       : null,

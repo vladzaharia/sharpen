@@ -271,7 +271,7 @@ export function raiseAlert(
     ...(input.seen === undefined ? {} : { seen: input.seen }),
     ...(input.value === undefined ? {} : { value: input.value }),
   };
-  const same = sql
+  let same = sql
     .exec<AlertRow>(
       "SELECT * FROM ca_alerts WHERE kind = ? AND team_id = ? AND COALESCE(game_id, '') = ? ORDER BY created_at DESC, id DESC",
       input.kind,
@@ -285,6 +285,25 @@ export function raiseAlert(
         : detailOf(row).key === input.key,
     )
     .filter((row) => row.resolved_at === null || input.key !== undefined)[0];
+  // An open alert raised before it carried a game id is adopted, not raised twice.
+  if (!same && input.gameId && input.key !== undefined) {
+    same = sql
+      .exec<AlertRow>(
+        "SELECT * FROM ca_alerts WHERE kind = ? AND team_id = ? AND game_id IS NULL AND resolved_at IS NULL ORDER BY created_at DESC, id DESC",
+        input.kind,
+        input.teamId,
+      )
+      .toArray()
+      .find((row) => detailOf(row).key === input.key);
+    if (same) {
+      sql.exec(
+        "UPDATE ca_alerts SET game_id = ? WHERE id = ?",
+        input.gameId,
+        same.id,
+      );
+      same = { ...same, game_id: input.gameId };
+    }
+  }
   // A cause that came back, after the state ended it (not a person's decision), reopens its one row. The old post stays as it was
   // and the row gets a fresh one at the bottom of the thread.
   if (

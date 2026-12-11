@@ -1131,6 +1131,25 @@ describe("early warnings in Game Day", () => {
       opId,
     );
 
+  it("adopts an open warning alert raised without a game id instead of raising a second", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    await detect();
+    await inServer((sql) =>
+      sql.exec("UPDATE ca_alerts SET game_id = NULL WHERE kind = 'suspension'"),
+    );
+    await detect();
+    await detect();
+    const rows = await inServer((sql) =>
+      sql
+        .exec<{ game_id: string | null }>(
+          "SELECT game_id FROM ca_alerts WHERE kind = 'suspension' AND json_extract(detail, '$.key') = 'warn:w1'",
+        )
+        .toArray(),
+    );
+    expect(rows).toEqual([{ game_id: gameId }]);
+  });
+
   it("lists the open warning for a Captain and refuses a player and another team's Captain", async () => {
     const gameId = await setup();
     await warn(gameId);

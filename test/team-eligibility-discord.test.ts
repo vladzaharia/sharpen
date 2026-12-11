@@ -49,8 +49,13 @@ const banners = (gameId: string) =>
     openEligibility(
       sql,
       sql
-        .exec<{ id: string; status: string; starts_at: number }>(
-          "SELECT id, status, starts_at FROM games WHERE id = ?",
+        .exec<{
+          id: string;
+          team_id: string;
+          status: string;
+          starts_at: number;
+        }>(
+          "SELECT id, team_id, status, starts_at FROM games WHERE id = ?",
           gameId,
         )
         .one(),
