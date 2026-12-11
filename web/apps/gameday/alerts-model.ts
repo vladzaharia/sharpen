@@ -46,8 +46,8 @@ export function needsOf(game: Snapshot): Need[] {
   for (const change of game.leagueChanges ?? [])
     needs.push({
       key: `league:${change.id}`,
-      title: leagueChangeTitle(change.what),
-      note: leagueChangeNote(change.league, change.ours),
+      title: change.title ?? leagueChangeTitle(change.what),
+      note: change.note ?? leagueChangeNote(change.league, change.ours),
       error: false,
       answers: change.choices.map((choice, at) => ({
         label: choice.label,
@@ -57,6 +57,7 @@ export function needsOf(game: Snapshot): Need[] {
           id: change.id,
           decision: choice.decision,
           ...(choice.target ? { target: choice.target } : {}),
+          ...(change.seenAt === undefined ? {} : { seenAt: change.seenAt }),
         },
         primary: at === 0,
       })),

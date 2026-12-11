@@ -33,6 +33,7 @@ import {
 } from "./nudges";
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
+import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
 import { gameCard, nextPlanning, planGamePosts } from "./posts";
@@ -90,6 +91,7 @@ export const teamModule: Module = {
       () => offerWakes(core.storage),
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
       () => disciplineWakes(core, Math.floor(Date.now() / 1000)),
+      () => scheduleWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
       () => rinkWake(core),
@@ -151,6 +153,7 @@ export const teamModule: Module = {
     });
     await runModuleStep(core.storage, "team", "tick:alerts", () => {
       detectDiscipline(core, Math.floor(Date.now() / 1000));
+      syncScheduleAlerts(core, Math.floor(Date.now() / 1000));
       return dispatchAlerts(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:offer-edits", () =>

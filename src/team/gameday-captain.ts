@@ -24,6 +24,8 @@ import {
 import { retryGamePost } from "./games";
 import { adoptMethod } from "./roster";
 import { seedRules } from "./rules/store";
+import { answerSchedule } from "./schedule-alerts";
+import { questionById } from "./schedule-question";
 import { methodFromWire, storeMethod, wireOf } from "./smartmatch/method";
 import { servedCount } from "./standing";
 
@@ -84,6 +86,31 @@ function decide(
   payload: Record<string, unknown>,
 ): OpResult {
   const sql = caller.core.storage.sql;
+  const asked = questionById(sql, String(payload.id ?? ""), now);
+  if (asked && asked.gameId === ownGame(caller, payload.gameId).id) {
+    // A time, rink or locker room question: the one function Discord answers with.
+    const decision = payload.decision;
+    if (decision !== "apply" && decision !== "keep")
+      throw new GamedayRefusal("Choose an answer.", "bad-input", "decision");
+    const stands = ownGame(caller, payload.gameId);
+    refusing(() =>
+      answerSchedule(
+        caller.core,
+        captainWho(caller, stands.team_id),
+        now,
+        asked.id,
+        decision,
+        typeof payload.seenAt === "number" ? payload.seenAt : undefined,
+      ),
+    );
+    touchGame(sql, stands.id);
+    return {
+      saved: true,
+      changed: true,
+      current: { reviewId: asked.id, decision, gameId: stands.id },
+      revision: revisionOf(sql, stands.id),
+    };
+  }
   const { row, decision, game } = decideOp(caller, now, payload, CAPTAIN_KINDS);
   // A merge keeps the manual game and drops this one: the answer names the game that stands.
   const stands = resolveGame(sql, game.id) ?? game;
