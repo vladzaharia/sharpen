@@ -14,15 +14,15 @@ lede: Games come from the league or from you. Results are entered on the dashboa
 
 <h2>Add a game</h2>
 <ol class="steps">
-<li><h3>Choose Add game</h3><p>Fill in <strong>Team</strong>, <strong>Game type</strong> (Scrimmage, Practice or Game), <strong>Opponent</strong>, <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> and <strong>Rink</strong>.</p></li>
-<li><h3>Check the time zone</h3><p>Times are in the server's time zone. A time that does not exist or is ambiguous at the daylight-saving change is refused.</p></li>
+<li><h3>Choose Add game</h3><p>Choose the <strong>Team</strong> and the game type: Scrimmage, Practice or Game. For a Scrimmage or Game, choose the <strong>Opponent</strong> or enter a <strong>Team name</strong>. Then fill in <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> in minutes (15 to 240, 75 if empty) and <strong>Rink</strong>.</p></li>
+<li><h3>Check the time zone</h3><p>Times are in the server's time zone, shown beside the <strong>Time</strong> field. A time that does not exist at the daylight-saving change is refused. A time that happens twice asks you to pick which one in <strong>Time zone</strong>. A time in the past is refused.</p></li>
 <li><h3>Confirm a clash</h3><p>If a league game is close you see <strong>A league game is within 3 hours.</strong> Choose <strong>Add anyway</strong> to keep both.</p></li>
 </ol>
 
 <h2>A game's page</h2>
 <figure class="shot"><img src="/docs/img/admin-game-desktop.webp" alt="The page for Ice Owls vs Fog Hawks with Who's in, the lineup and a Posts panel showing a failed post"><figcaption>A game's page</figcaption></figure>
 <p>The page shows who answered, the lineup and the <strong>Posts</strong> panel. Lineup, answers, nudges and roll call are read-only here: Captains and Alternates handle them in Game Day. A post that failed shows <strong>Post failed</strong> and a <strong>Retry</strong> button.</p>
-<p>Buttons: <strong>Edit</strong>, <strong>Cancel game</strong>, and after a cancel <strong>Restore game</strong>.</p>
+<p>Buttons: <strong>Enter result</strong> or <strong>Edit result</strong> once the game has started, <strong>Edit</strong> and <strong>Cancel game</strong> while the game is live, and <strong>Restore game</strong> after a cancel. The <strong>Edit</strong> form also has <strong>Delete game</strong>.</p>
 
 <h3>Enter a result</h3>
 <ol class="steps">
@@ -33,19 +33,19 @@ lede: Games come from the league or from you. Results are entered on the dashboa
 <p>Refusals you may see: <strong>The game hasn't started.</strong>, <strong>The league's result is in.</strong> and <strong>This game is over.</strong></p>
 
 <h3>What a league game allows</h3>
-<p>A league game, and any game that has been posted, can only be cancelled. You see <strong>A league game can only be cancelled.</strong> or <strong>Posted games can only be cancelled.</strong> The rink, time and locker room refresh about hourly.</p>
+<p>A league game, and any game that has been posted, can only be cancelled. You see <strong>A league game can only be cancelled.</strong> or <strong>Posted games can only be cancelled.</strong></p>
 
 <h2>The League page</h2>
-<p><strong>League</strong> lists each team with its season and when it was last updated, and the seasons below.</p>
+<p><strong>League</strong> lists each team with its league team, season and <strong>Updated</strong> time, and the seasons below. A team shows here only once it has a league. If none does you see <strong>No teams linked to a league.</strong></p>
 <figure class="shot"><img src="/docs/img/admin-league-desktop.webp" alt="The League page with Update all and Upload buttons, a Teams list and a Seasons list"><figcaption>League</figcaption></figure>
 <ul>
-<li><strong>Update all</strong> checks every team now.</li>
+<li><strong>Update all</strong> checks every team that is not waiting out its 15 minutes.</li>
 <li><strong>Upload</strong> takes a Schedule or Roster file (.csv, .txt or .html) for a team. Confirm with <strong>Move N games</strong>.</li>
-<li>A team's menu holds <strong>Update now</strong> and <strong>Upload file</strong>.</li>
+<li>A team's menu holds <strong>Update now</strong> and <strong>Upload file</strong>. While a team waits, <strong>Update now</strong> is disabled and its row shows <strong>Next update</strong> with a time.</li>
 </ul>
 
 <h3>Update now limits</h3>
-<p>Each team can be updated once every 15 minutes and 6 times a day. Past that you see <strong>Synced at 7:48 PM. Try again after 8:03 PM.</strong> or <strong>Synced 6 times today. Try again tomorrow.</strong> A team not on a league says <strong>Link this team to a league season first.</strong></p>
+<p>Each team can be updated once every 15 minutes and 6 times a day. Past that you see <strong>Synced at 7:48 PM. Try again after 8:03 PM.</strong> or <strong>Synced 6 times today. Try again tomorrow.</strong> A team not on a league season says <strong>Link this team to a league season first.</strong> Choose its league in <strong>Settings</strong>, <strong>League and messages</strong>, <strong>Leagues</strong>: see <a href="/docs/admin/teams">Teams and players</a>.</p>
 
 <h3>Changes to review</h3>
 <p>When the league disagrees with a game on your list, <strong>Changes to review</strong> lists it with a pair of choices.</p>
@@ -61,11 +61,11 @@ lede: Games come from the league or from you. Results are entered on the dashboa
 </table>
 
 <h3>Problems</h3>
-<p>A team row can show <strong>Update failed</strong>, <strong>Retrying</strong> or <strong>Stale</strong>. A banner <strong>Can't read league games today. Try again tomorrow</strong> means the league's page could not be read. <strong>League updates are off</strong> means the server's League setting is Off.</p>
+<p>A team row can show <strong>Update failed</strong>, <strong>Retrying</strong> with a time, or <strong>Stale</strong>. A banner <strong>Can't read league games today. Try again tomorrow</strong> means the league's page could not be read.</p>
 
 <h2>Seasons</h2>
-<p>Each season shows <strong>Current</strong> or <strong>Ended</strong>. When a new one appears you see <strong>New season found</strong> with <strong>Set up season</strong>. Open a season to rename it (40 characters at most) and choose <strong>Start season</strong>. Starting asks you to confirm with the counts of games and players. Until a season starts, no card, nudge or alert is sent for it. <strong>Accept N matches</strong> takes suggested player matches.</p>
+<p>A running season shows <strong>Current</strong>, an ended one <strong>Ended</strong>, and an upcoming one nothing. When a new one appears you see <strong>New season found</strong> with <strong>Set up season</strong>. Open a season to <strong>Rename</strong> it (40 characters at most) and choose <strong>Start season</strong>, which is disabled while the season has no games. Starting asks you to confirm with the counts of games, teams, posts and channels. Until a season starts, no card, nudge or alert is sent for it. <strong>Accept N matches</strong> takes suggested team links. An ended season says <strong>This season is over.</strong></p>
 <p>Turn on <strong>Start next season automatically</strong> in <a href="/docs/admin/settings">Settings</a> to skip the manual start.</p>
 
 <h2>Server-wide league setting</h2>
-<p>An administrator chooses how much the league feeds in, under Settings, League and messages: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>. The default is the last. See <a href="/docs/admin/settings">Settings and modules</a>.</p>
+<p>An administrator chooses how much the league feeds in, under Settings, League and messages, <strong>League</strong>: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>. The default is the last. The choice appears only once a team follows a league that can be read in two ways. When league updates are paused for every server, that page says <strong>League updates are off</strong>. See <a href="/docs/admin/settings">Settings and modules</a>.</p>

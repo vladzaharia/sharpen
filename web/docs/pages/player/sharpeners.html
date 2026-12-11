@@ -16,7 +16,7 @@ lede: Open the session, scan each label, sharpen, and mark the result.
 <p>A bad time is refused: <strong>Choose a sharpening time in the future.</strong> or <strong>Choose between 1 and 20 slots.</strong> A time that does not exist or happens twice when the clocks change is refused too, so pick another.</p>
 
 <h2>At the session</h2>
-<p>Open the <a href="{{host:sharpening}}">Sharpening app</a> on a phone. You only see it if you hold the Sharpener role.</p>
+<p>Open the <a href="{{host:sharpening}}">Sharpening app</a> on a phone. You see it if you hold the Sharpener role or are an administrator.</p>
 <ol class="steps">
 <li><h3>Choose what you are sharpening for</h3><p>The <strong>Scan setup</strong> sheet asks <strong>Sharpening for</strong>. Choose <strong>Event</strong> and pick the session, or <strong>Walk-in</strong>. The app remembers your choice. With more than one server, pick it in <strong>Server</strong> first.</p></li>
 <li><h3>Start the camera</h3><p>Press <strong>Start camera</strong> and point it at a skate label. If you arrived from a label link the button reads <strong>Open label</strong>.</p></li>
@@ -37,26 +37,27 @@ lede: Open the session, scan each label, sharpen, and mark the result.
 <li><strong>Sharpening details</strong>: <strong>Actual hollow</strong> and <strong>Passes per blade</strong>, if you did something different.</li>
 </ul>
 <p>When the player holds a reservation, <strong>Complete reservation</strong> records it. Otherwise it reads <strong>Record sharpening</strong>. <strong>Not sharpened</strong> closes a reservation without grinding.</p>
+<p>If you record a sharpening for a session while the player holds a reservation for it, you are refused with <strong>This player has a reservation. Reopen the player to confirm it.</strong> Reopen the player and press <strong>Complete reservation</strong>.</p>
 
 <h3>A hollow change</h3>
-<p>When the hollow you will grind differs from the one on the skates, the sheet shows <strong>Hollow change · 10 passes per blade</strong>. Pressing the main button asks first with <strong>Hollow changed</strong>. Confirm with <strong>Confirm 10 passes</strong>, or press <strong>Back</strong>. A hollow change always takes at least 10 passes per blade, and is worked after the normal slots.</p>
+<p>When the hollow you will grind differs from the one on the skates, the sheet shows <strong>Hollow change · 10 passes per blade</strong>. Pressing the main button asks first with <strong>Hollow changed</strong>. Confirm with <strong>Confirm</strong> and the passes you entered, for example <strong>Confirm 12 passes</strong> (never fewer than 10), or press <strong>Back</strong>. A hollow change always takes at least 10 passes per blade, and is worked after the normal slots.</p>
 
 <h3>Walk-ins</h3>
-<p>Choose <strong>Walk-in</strong> in <strong>Scan setup</strong>, scan or find the player, and record it. The record is titled <strong>Walk-in</strong>. A player who has a reservation for the session is refused: <strong>This player has a reservation. Reopen the player to confirm it.</strong></p>
+<p>Choose <strong>Walk-in</strong> in <strong>Scan setup</strong>, scan or find the player, and record it. The record is titled <strong>Walk-in</strong>.</p>
 
 <h3>After you save</h3>
 <p>You see a receipt: <strong>Sharpening recorded.</strong>, <strong>Reservation completed.</strong> or <strong>Not sharpened.</strong> Press <strong>Scan next</strong> to carry on. For a player already done, the sheet says <strong>Already recorded at</strong> a time, or <strong>Not sharpened at</strong> a time, with <strong>Sharpen again</strong> for a Walk-in and <strong>Correct outcome</strong> for a session.</p>
 <p>The player gets a message, <strong>Skates sharpened</strong> or <strong>Not sharpened</strong>. See <a href="/docs/player/sharpening">Getting skates sharpened</a>.</p>
 
-<h2>The queue</h2>
-<p>Press <strong>Event view</strong> to see the session as a list. <strong>Reservations</strong> shows <strong>1/2 sharpened</strong>, the start, and <strong>Offers: 3 sent, 1 reserved, 1 open</strong>. Rows are in the order to work them: normal slots by number first, then hollow changes, then finished ones, each with <strong>Sharpened</strong> or <strong>Not sharpened</strong>. The list refreshes every few seconds. Press a row to open that player.</p>
-<figure class="shot phone"><img src="/docs/img/admin-event-phone.webp" alt="The event page for Sunday practice with Scan and Sessions buttons and the Reservations list: slot 2 Nik with a 1/2 inch hollow, and slot 1 Sam with 1/2 inch FIRE marked Sharpened, under 1/2 sharpened."><figcaption>A session's queue</figcaption></figure>
+<h2>Work the session in order</h2>
+<p>Press <strong>Event view</strong> to see the session as a list. With an event chosen, <strong>Scan setup</strong> also lists its reservations with an <strong>Event view</strong> link. <strong>Reservations</strong> shows <strong>1/2 sharpened</strong>, the start, and <strong>Offers: 3 sent, 1 reserved, 1 open</strong>. Rows are in the order to work them: normal slots by number first, then hollow changes, then finished ones, each with <strong>Sharpened</strong> or <strong>Not sharpened</strong>. The list refreshes every few seconds. Press a row to open that player.</p>
+<figure class="shot phone"><img src="/docs/img/admin-event-phone.webp" alt="The event page for Sunday practice with Scan and Sessions buttons and the Reservations list: slot 2 Nik with a 1/2 inch hollow, and slot 1 Sam with 1/2 inch FIRE marked Sharpened, under 1/2 sharpened."><figcaption>A session's reservations</figcaption></figure>
 <p>A session is in progress from its start until its last slot ends plus 30 minutes. After that it is complete. You can still fix a result with <strong>Correct outcome</strong>.</p>
 
 <h2>Finish in Discord</h2>
 <p>You can also finish reservations in Discord. On the session's post press <strong>Manage session</strong>.</p>
 <figure class="dc">
-<figcaption class="sr">A private card titled Sunday practice for Sunday, December 20, 2026 at 6:00 PM, saying 1 left to sharpen, with Sam marked 1 pair sharpened and Nik waiting, and the buttons Cancel session and Open dashboard. A select named Confirm sharpening sits above the buttons.</figcaption>
+<figcaption class="sr">A private card titled Sunday practice, starting Sunday, December 20, 2026 at 6:00 PM, saying 1 left to sharpen, with Sam marked 1 pair sharpened and Nik waiting. A Confirm sharpening select lists Nik, slot 2, 1/2". The only button is Open dashboard.</figcaption>
 <div class="dc-head" aria-hidden="true"><span class="hash">#</span>sharpening</div>
 <div class="dc-body">
 <div class="msg">
@@ -68,10 +69,14 @@ lede: Open the session, scan each label, sharpen, and mark the result.
 <p class="title">{{e:blade}} Sunday practice</p>
 <p>Starts Sunday, December 20, 2026 at 6:00 PM</p>
 <p>1 left to sharpen</p>
-<p>1. @Sam · {{e:complete}} 1 pair sharpened · 1/2" FIRE</p>
+<p>1. @Sam · {{e:hollow_1_2}} 1/2" FIRE · {{e:complete}} 1 pair sharpened</p>
 <p>2. @Nik · {{e:hollow_1_2}} 1/2"</p>
 </div>
-<div class="btns" role="group" aria-label="Session"><button type="button" class="btn">Cancel session</button><button type="button" class="btn">Open dashboard</button></div>
+<div class="sel open" aria-hidden="true"><span class="face">Confirm sharpening</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div>
+<div class="menu" aria-hidden="true">
+<div class="opt"><b>Nik · slot 2</b><span>1/2"</span></div>
+</div>
+<div class="btns" role="group" aria-label="Session"><button type="button" class="btn">Open dashboard</button></div>
 </div>
 </div>
 </div>
@@ -79,14 +84,28 @@ lede: Open the session, scan each label, sharpen, and mark the result.
 </figure>
 <ol class="steps">
 <li><h3>Pick a reservation</h3><p>Use the <strong>Confirm sharpening</strong> select above the buttons. Each option shows the player and slot, and their hollow.</p></li>
-<li><h3>Fill in the form</h3><p>The form is titled <strong>Confirm sharpening</strong>. Set <strong>Actual hollow</strong>, <strong>Result</strong> (<strong>Sharpened</strong> or <strong>Not sharpened</strong>), <strong>Passes per blade</strong> (1 to 20) and an optional <strong>Note (optional)</strong>.</p></li>
+<li><h3>Fill in the form</h3><p>The form is titled <strong>Confirm sharpening</strong>. Set <strong>Actual hollow</strong>, <strong>Result</strong> (<strong>Sharpened</strong> or <strong>Not sharpened</strong>), <strong>Passes per blade</strong> (1 to 20) and and a <strong>Note (optional)</strong>.</p></li>
 <li><h3>Confirm a hollow change</h3><p>If the actual hollow differs from the booked one you see <strong>Hollow changed</strong>, with the hollows and <strong>Hollow change · 10 passes per blade</strong>. Press <strong>Confirm 10 passes</strong>, <strong>Go back</strong> or <strong>Cancel</strong>.</p></li>
 </ol>
-<p>The card then reads <strong>Sharpening confirmed</strong> or <strong>Not sharpened</strong> and the player is told. <strong>Cancel session</strong> asks <strong>Cancel this session?</strong> Open reservations are removed. Finished ones stay.</p>
+<figure class="dc modal">
+<figcaption class="sr">The Confirm sharpening form: Actual hollow 1/2", Result Sharpened, Passes per blade 4 and an empty Note, with Cancel and Submit.</figcaption>
+<div aria-hidden="true">
+<div class="mh"><p class="mt">Confirm sharpening</p><svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg></div>
+<div class="mbd">
+<div><p class="fl">Actual hollow</p><div class="sel"><span class="face">{{e:hollow_1_2}} 1/2"</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
+<div><p class="fl">Result</p><div class="sel"><span class="face">{{e:complete}} Sharpened</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
+<div><p class="fl">Passes per blade</p><div class="sel"><span class="face">4</span><svg class="ic" viewBox="0 0 24 24"><use href="#i-down"/></svg></div></div>
+<div><p class="fl">Note (optional)</p><div class="inp"></div></div>
+</div>
+<div class="mf"><span class="fb">Cancel</span><span class="fb submit">Submit</span></div>
+</div>
+</figure>
+<p>The card then reads <strong>Sharpening confirmed</strong> or <strong>Not sharpened</strong> and the player is told. Before the session starts the card also has <strong>Cancel session</strong>, which asks <strong>Cancel this session?</strong> Open reservations are removed. Finished ones stay.</p>
 
 <h2>Rings and cycles</h2>
 <p>Each hollow has a grinding ring. Its life is counted in cycles: one pass of one blade is one cycle, so a pair of skates at 4 passes per blade uses 8 cycles. A ring holds 320.</p>
 <p>The Hollows page on the dashboard shows each ring's cycles used and left. A ring shows <strong>Low</strong> once its life is at or below 20% by default, and <strong>Empty</strong> when no cycles are left. Only finished work uses a ring. A reservation never does, and <strong>Not sharpened</strong> uses nothing. An empty ring cannot be booked until you press <strong>Replace ring</strong>, which resets its life and keeps the lifetime total.</p>
+<p>The Hollows page also has <strong>Manage availability</strong> and <strong>Record usage</strong>.</p>
 <p>In Discord, <strong>Manage rings</strong> on your profile card shows the same, with <strong>Log sharpening</strong>, <strong>Replace ring</strong> and <strong>Set ring life</strong>.</p>
 
 <h2>Labels</h2>

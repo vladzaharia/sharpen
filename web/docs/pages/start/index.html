@@ -7,7 +7,7 @@ role: Server owners and administrators, on the dashboard
 lede: From adding Sharpen to your server to the first game card.
 scene: locker
 -->
-<p>You need <strong>Manage Server</strong> in the Discord server you add Sharpen to. That is Discord's rule for adding any bot. Setup takes a few minutes and you can skip any page and come back later.</p>
+<p>You need <strong>Manage Server</strong> in the Discord server you add Sharpen to. That is Discord's rule for adding any bot. Setup takes a few minutes and you can skip any page except Modules and Final steps, then come back later.</p>
 
 <h2>Add Sharpen to your server</h2>
 <ol class="steps">
@@ -24,7 +24,7 @@ scene: locker
 <figure class="shot phone"><img src="/docs/img/start-sign-in-phone.webp" alt="The sign-in page on a phone with a Continue with Discord button"></figure>
 </div>
 <p>After you sign in you land on the <a href="{{host:admin}}">dashboard</a>. A server that has not finished setup opens the setup pages first. If your account has no Sharpen server yet, the dashboard shows <strong>No Sharpen servers</strong> and an <strong>Add Sharpen</strong> button.</p>
-<div class="warn"><p>Some setup fields can only be saved by an administrator, meaning someone with the Discord Administrator or Manage Server permission. A manager who tries gets "Only an administrator can change this." See <a href="/docs/start/roles">Who does what</a>.</p></div>
+<div class="warn"><p>Some setup fields can only be saved by an administrator, meaning someone with the Discord Administrator or Manage Server permission. A manager who tries gets "Only an administrator can change this." That covers every field on Basics, Sharpening and Ice times, and the League select on Teams. See <a href="/docs/start/roles">Who does what</a>.</p></div>
 
 <h2>Walk the setup pages</h2>
 <p>A bar across the top shows where you are. Every page has <strong>Back</strong> and <strong>Continue</strong>. All pages except <strong>Modules</strong> also have <strong>Skip</strong>. If you reload, setup resumes at the first page with something left to do.</p>
@@ -38,7 +38,7 @@ scene: locker
 
 <h3>Basics</h3>
 <dl class="defs">
-<div><dt>Time zone</dt><dd>Every game and session time is shown in it. Pick your rink's zone.</dd></div>
+<div><dt>Time zone</dt><dd>Times in Sharpen are shown in this zone. The default is America/Los_Angeles. Pick your rink's zone.</dd></div>
 <div><dt>Managers</dt><dd>Up to five roles. Anyone holding one can change settings and teams.</dd></div>
 <div><dt>Announcements</dt><dd>The channel for posts that have no channel of their own.</dd></div>
 </dl>
@@ -49,15 +49,18 @@ scene: locker
 <p>If the server has no role or no channel Sharpen can post in, the page says so: "No roles yet. Make one in Discord's server settings." or "No channel Sharpen can post in. Add Sharpen to one in Discord."</p>
 
 <h3>Teams</h3>
-<p>Shown while Teams is on. It has three groups.</p>
+<p>Shown while Teams is on. It has four groups: Roles, Teams, Channels and League.</p>
 <dl class="defs">
 <div><dt>Roles: Captains and Alternates</dt><dd>The roles whose holders are Captain or Alternate on their teams. Leave both on <strong>Set per player</strong> to give the ranks one player at a time instead. They need two different roles.</dd></div>
 <div><dt>Teams</dt><dd>A line such as "2 of 2 with a role" and an <strong>Open teams</strong> button (<strong>Add teams</strong> when there are none). Each team needs a Discord role: that role is who belongs to the team and who the game card pings.</dd></div>
 <div><dt>Channels: Captains</dt><dd>Captain alerts, with a private thread for each team.</dd></div>
 <div><dt>Channels: Game posts</dt><dd>Cards for teams that have no channel of their own.</dd></div>
 <div><dt>Channels: League alerts</dt><dd>Season and schedule problems.</dd></div>
-<div><dt>League</dt><dd>How much of the league's site Sharpen reads: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>.</dd></div>
+<div><dt>League</dt><dd>A list with one row per team: its name, its league ("None" until chosen) and the league team it is linked to, with an <strong>Edit</strong> button. With no teams it says "No teams".</dd></div>
+<div><dt>League (select)</dt><dd>Shown only once a team follows a league. How much of the league's site Sharpen reads: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>.</dd></div>
 </dl>
+<p><strong>Edit</strong> opens a window titled with the team's name. Pick a <strong>League</strong> (<strong>None</strong>, or a league such as Kraken Hockey League). Under it a line says what the team receives: "Games and players are added by hand" with None, "Games, scores and players come from the league" otherwise. Once a league is chosen, paste the team's page from the league's site into <strong>Team link</strong>; it is required the first time, and left empty it keeps the current link. Then press <strong>Save</strong>. You get "League saved."</p>
+<p>Choosing <strong>None</strong> and saving asks "Stop syncing the team?" and says "New league games and results stop arriving. Games and players already here stay." Press <strong>Stop syncing</strong> to confirm. You get "Syncing stopped." Managers and administrators can do this; anyone else gets "Only a manager can change this." The same list sits under <strong>Leagues</strong> in Settings.</p>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/start-setup-teams-desktop.webp" alt="The Teams setup page with Roles, Channels and League"></figure>
 <figure class="shot phone"><img src="/docs/img/start-setup-teams-phone.webp" alt="The Teams setup page on a phone"></figure>
@@ -72,7 +75,7 @@ scene: locker
 <div><dt>Priority</dt><dd>Book early.</dd></div>
 <div><dt>Sessions</dt><dd>The channel for session posts.</dd></div>
 <div><dt>Service panel</dt><dd>The channel for the booking panel.</dd></div>
-<div><dt>Passes</dt><dd>How many <a class="term" href="/docs/reference/words#passes">passes</a> a ring gives each blade, which sets the <a class="term" href="/docs/reference/words#cycles">cycles</a> a ring has.</dd></div>
+<div><dt>Passes</dt><dd>The usual number of <a class="term" href="/docs/reference/words#passes">passes</a> for each blade (4 to start). It is the starting value when work is recorded.</dd></div>
 <div><dt>Low at or below</dt><dd>The percent of ring life left at which a ring is flagged Low.</dd></div>
 <div><dt>Source</dt><dd>Under Equipment: <strong>Own equipment</strong>, or the equipment of another server you manage.</dd></div>
 </dl>
@@ -92,9 +95,9 @@ scene: locker
 <p>The last page lists what <strong>Set up</strong> will do. Each row shows <strong>Working</strong> while it runs, and <strong>Failed</strong> with a <strong>Retry</strong> button if it does not finish.</p>
 <ul>
 <li><strong>Load members</strong> makes a profile for each server member.</li>
-<li><strong>Fetch the league</strong> appears when Teams is on and League is not Off.</li>
+<li><strong>Fetch the league</strong> appears when Teams is on, a team follows a league and League is not Off.</li>
 <li><strong>Post the service panel</strong> in your panel channel, a box ticked by default, appears when Sharpening is on and a channel is set.</li>
-<li><strong>Check channels</strong> lists any channel that is missing or that Sharpen <strong>Can't post</strong> in.</li>
+<li><strong>Check channels</strong> lists any channel badged <strong>Missing</strong> or <strong>Can't post</strong>.</li>
 </ul>
 <div class="pair">
 <figure class="shot"><img src="/docs/img/start-setup-final-steps-desktop.webp" alt="The Final steps page listing Load members, Fetch the league, Post the service panel and Check channels"></figure>
@@ -106,7 +109,7 @@ scene: locker
 <p>The page says "Everything is in place. Drop the puck." and the button becomes <strong>Open dashboard</strong>. Skipped steps stay skipped. Turn a module on later and only its own pages are offered again.</p>
 
 <h2>What the team sees first</h2>
-<p>Once a team has a game, its Who's in card goes up in the team's channel, or in Game posts, and pings the team's role. By default that is seven days before the game, and a team can change it. The card shows the game, the place and three buttons, <strong>In</strong>, <strong>Maybe</strong> and <strong>Out</strong>, plus <strong>Note</strong>. Nobody drives to an empty barn.</p>
+<p>Once a team has a game, its Who's in card goes up in the team's channel, or in Game posts, and pings the team's role. By default that is seven days before the game, and a team can change it. The card shows the game, the place and three buttons, <strong>In</strong>, <strong>Maybe</strong> and <strong>Out</strong>, plus <strong>Note</strong>.</p>
 
 <h2>Where to go next</h2>
 <ul>

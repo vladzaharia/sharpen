@@ -7,7 +7,7 @@ role: Managers and administrators
 lede: Settings are on the dashboard only. Administrators change all of them, managers some.
 -->
 <p>Open <strong>Settings</strong>. The sections are grouped by module: <strong>Server</strong> (Modules, Roles, Channels, Time), <strong>Teams</strong> (League and messages), <strong>Sharpening</strong> (Sharpening, Offers) and <strong>Ice times</strong>. Save a section with <strong>Save</strong>.</p>
-<p>A Sharpener who is not a manager sees only three fields: Post, the Sessions channel and the time zone.</p>
+<p>A Sharpener who is not a manager sees three fields (Post, the Sessions channel and the time zone) and can change only <strong>Post</strong>.</p>
 
 <h2>Modules</h2>
 <figure class="shot"><img src="/docs/img/admin-settings-desktop.webp" alt="The Modules settings with Teams, Sharpening and Ice times, each with a Turn off button"><figcaption>Modules</figcaption></figure>
@@ -27,15 +27,15 @@ lede: Settings are on the dashboard only. Administrators change all of them, man
 <h2>Roles</h2>
 <table>
 <caption>Roles</caption>
-<thead><tr><th>Role</th><th>What it does</th><th>When unset</th></tr></thead>
+<thead><tr><th>Role</th><th>What it does</th><th>When unset</th><th>Who sets it</th></tr></thead>
 <tbody>
-<tr><td><strong>Managers</strong></td><td>Up to 5 roles that run the dashboard</td><td>Administrators only</td></tr>
-<tr><td><strong>Captains</strong></td><td>Captain rank</td><td>Set per player</td></tr>
-<tr><td><strong>Alternates</strong></td><td>Alternate rank</td><td>Set per player</td></tr>
-<tr><td><strong>Organizers</strong></td><td>Schedule sessions</td><td>Sharpeners and administrators</td></tr>
-<tr><td><strong>Sharpeners</strong></td><td>Run sessions</td><td>Administrators only</td></tr>
-<tr><td><strong>Priority</strong></td><td>Book early</td><td>No early booking</td></tr>
-<tr><td><strong>Can reserve</strong></td><td>Book a slot</td><td>Everyone</td></tr>
+<tr><td><strong>Managers</strong></td><td>Up to 5 roles that manage settings and teams</td><td>Administrators only</td><td>Administrator</td></tr>
+<tr><td><strong>Captains</strong></td><td>Captain rank</td><td>Set per player</td><td>Manager</td></tr>
+<tr><td><strong>Alternates</strong></td><td>Alternate rank</td><td>Set per player</td><td>Manager</td></tr>
+<tr><td><strong>Organizers</strong></td><td>Schedule sessions</td><td>Sharpeners and administrators</td><td>Administrator</td></tr>
+<tr><td><strong>Sharpeners</strong></td><td>Run sessions</td><td>Administrators only</td><td>Administrator</td></tr>
+<tr><td><strong>Priority</strong></td><td>Book early</td><td>No early booking</td><td>Administrator</td></tr>
+<tr><td><strong>Can reserve</strong></td><td>Book a slot</td><td>Everyone</td><td>Administrator</td></tr>
 </tbody>
 </table>
 <p>The first three are under Ranks, the rest under <strong>Sharpening roles</strong>.</p>
@@ -63,16 +63,26 @@ lede: Settings are on the dashboard only. Administrators change all of them, man
 <p>An unusable time says <strong>Quiet hours: pick another time for this time zone.</strong></p>
 
 <h2>League and messages</h2>
+<h3>Leagues for each team</h3>
+<p>The <strong>Leagues</strong> panel at the top lists each team with its league and the league team it is linked to, or <strong>None</strong>. With no teams it says <strong>No teams</strong>. Managers and administrators see it. Setup shows the same list in its league step.</p>
+<ol class="steps">
+<li><h3>Edit the team</h3><p>Choose <strong>Edit</strong> on the team's row. The form is titled with the team's name.</p></li>
+<li><h3>Choose the league</h3><p>Pick the <strong>League</strong>: None or the league offered, today Kraken Hockey League. A line under it says what the team receives: <strong>Games and players are added by hand</strong> for None, <strong>Games, scores and players come from the league</strong> otherwise.</p></li>
+<li><h3>Paste the team link</h3><p><strong>Team link</strong> is the link to the team's page on the league's site. It is required the first time. Afterwards the current link shows as a hint.</p></li>
+<li><h3>Save</h3><p>Choose <strong>Save</strong>: <strong>League saved.</strong></p></li>
+</ol>
+<p>To stop, choose None and save. It asks <strong>Stop syncing</strong> with the team's name: new league games and results stop arriving, and games and players already here stay. Choose <strong>Stop syncing</strong> and you see <strong>Syncing stopped.</strong></p>
+<h3>Settings</h3>
 <table>
 <caption>League and messages</caption>
 <thead><tr><th>Field</th><th>Options</th><th>Default</th><th>Who</th></tr></thead>
 <tbody>
-<tr><td><strong>League</strong></td><td>Off, Schedule only, Schedule, rosters and results</td><td>Schedule, rosters and results</td><td>Administrator</td></tr>
+<tr><td><strong>League</strong> (shown once a team follows a league that can be read in two ways)</td><td>Off, Schedule only, Schedule, rosters and results</td><td>Schedule, rosters and results</td><td>Administrator</td></tr>
 <tr><td><strong>Start next season automatically</strong></td><td>On, off</td><td>Off</td><td>Manager</td></tr>
 <tr><td><strong>Skater maximum</strong></td><td>1 to 40, optional</td><td>Not set</td><td>Manager</td></tr>
 <tr><td><strong>Goalie maximum</strong></td><td>1 to 4, optional</td><td>Not set</td><td>Manager</td></tr>
-<tr><td><strong>Duties</strong></td><td>Beer, Pucks, Water, Snacks, Laundry, Scorekeeper</td><td>As set</td><td>Manager</td></tr>
-<tr><td><strong>Messages</strong></td><td>See <a href="/docs/admin/messages">Messages and reminders</a></td><td>As listed there</td><td>Manager</td></tr>
+<tr><td><strong>Duties</strong></td><td>Beer, Pucks, Water, Snacks, Laundry, Scorekeeper</td><td>Chosen here</td><td>Manager</td></tr>
+<tr><td><strong>Messages</strong></td><td>See <a href="/docs/admin/messages">Messages and reminders</a></td><td>As listed there</td><td>Manager (server defaults)</td></tr>
 </tbody>
 </table>
 
@@ -89,7 +99,7 @@ lede: Settings are on the dashboard only. Administrators change all of them, man
 <tr><td><strong>Post</strong> (days before)</td><td>0 to 60</td><td>3</td></tr>
 <tr><td><strong>Passes</strong> (per blade)</td><td>1 to 20</td><td>4</td></tr>
 <tr><td><strong>Low at or below</strong></td><td>0 to 50 %</td><td>20</td></tr>
-<tr><td><strong>Equipment pool, Source</strong></td><td>Choose from the list</td><td>Own equipment</td></tr>
+<tr><td><strong>Equipment pool, Source</strong> (managers, and only when the server can use another server's equipment)</td><td>Choose from the list</td><td>Own equipment</td></tr>
 </tbody>
 </table>
 <p>An administrator changes all of these. A Sharpener can also change <strong>Post</strong>. <strong>Post service panel</strong> puts the booking panel in the Service panel channel.</p>
@@ -100,9 +110,9 @@ lede: Settings are on the dashboard only. Administrators change all of them, man
 <caption>Offers settings</caption>
 <thead><tr><th>Field</th><th>Range</th><th>Default</th></tr></thead>
 <tbody>
-<tr><td>No offer after a sharpen</td><td>7 to 28 days</td><td>14</td></tr>
-<tr><td>Offers beyond free slots</td><td>0 to 3</td><td>0</td></tr>
-<tr><td>Send offers before</td><td>6 to 72 hours</td><td>24</td></tr>
+<tr><td><strong>No offer for</strong></td><td>7 to 28 days after a sharpen</td><td>14</td></tr>
+<tr><td><strong>Offers beyond free slots</strong></td><td>0 to 3</td><td>0</td></tr>
+<tr><td><strong>Send offers</strong></td><td>6 to 72 hours before</td><td>24</td></tr>
 </tbody>
 </table>
 
@@ -119,6 +129,5 @@ lede: Settings are on the dashboard only. Administrators change all of them, man
 <tr><td><strong>Only a sharpener can change this.</strong></td><td>Ask a Sharpener.</td></tr>
 <tr><td><strong>Someone changed these settings. Check the new values, then save again.</strong></td><td>Review what is on screen, then save.</td></tr>
 <tr><td><strong>Choose from the list.</strong></td><td>Pick one of the options offered.</td></tr>
-<tr><td><strong>Pick Off, Schedule or Full.</strong></td><td>Pick a League option.</td></tr>
 </tbody>
 </table>
