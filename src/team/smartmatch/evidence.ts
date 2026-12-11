@@ -356,7 +356,7 @@ function divisionLines(
  * What the division's stored records add to this team's rating, from stored rows alone: the team's own division, then the
  * neighbours the source names that were read. Neighbours are pooled into the average one step at a time while the one
  * before is thin; their records of our own people carry whether or not they were pooled. Our own team's rows are left
- * out of the average and spread, since our games already count through our own evidence, but they count toward how thin
+ * out of the average, since our games already count through our own evidence, but they count toward how thin
  * a division is. One query for the team's links, then at most five per linked season (its division, the reads, and up to
  * three divisions' lines), and none past the first when the source has no division read or nothing is stored: the
  * prior is then NO_PRIOR.

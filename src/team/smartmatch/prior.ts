@@ -14,10 +14,6 @@ import {
   type Prior,
   Q_STEP,
   ROLE_SHARE,
-  SPREAD_MIN_GAMES,
-  SPREAD_REFERENCE,
-  SPREAD_SCALE_MAX,
-  SPREAD_SCALE_MIN,
   TOTALS_ASSIST_WEIGHT,
   Y_MAX,
   Y_MIN,
@@ -55,36 +51,7 @@ export function borrowWeight(step: number, pooled: number): number {
 }
 
 /**
- * The between-player spread of game value around `centre`, in game-value units: the weighted variance of the lines with
- * enough games, less the variance that is only luck. A line's mean game value is (G + a*A - p*PIM) / GP with Poisson G
- * and A, so luck contributes (g^2 Var G + a^2 Var A) / GP^2, estimated from the line's own totals as (g^2 G + a^2 A) / GP^2; the
- * penalty term (p = 0.075, capped) is left out, so luck is slightly under-counted and the spread slightly high. Null
- * when no line has the games.
- */
-export function measuredSpread(
-  lines: readonly PooledLine[],
-  centre: number,
-): number | null {
-  let weight = 0;
-  let squares = 0;
-  let luck = 0;
-  for (const line of lines) {
-    if (line.games < SPREAD_MIN_GAMES || line.lambda <= 0) continue;
-    const w = line.lambda * line.games;
-    weight += w;
-    squares += w * (lineValue(line) - centre) ** 2;
-    luck +=
-      (line.lambda *
-        (GOAL_WEIGHT ** 2 * line.goals +
-          TOTALS_ASSIST_WEIGHT ** 2 * line.assists)) /
-      line.games;
-  }
-  return weight > 0 ? Math.sqrt(Math.max(0, (squares - luck) / weight)) : null;
-}
-
-/**
- * The prior of a set of pooled lines, in the order given: the average game value sets both baselines and the spread
- * between players (with the share that is only luck taken out) sets the scale. No games at all is no prior.
+ * The prior of a set of pooled lines, in the order given: the average game value sets both baselines. No games at all is no prior.
  */
 export function priorOf(
   lines: readonly PooledLine[],
@@ -99,13 +66,8 @@ export function priorOf(
   }
   const centre = weight > 0 ? total / weight : 0;
   if (!(centre > 0)) return { ...NO_PRIOR, carried };
-  const sd = measuredSpread(lines, centre);
   return {
     baseline: { F: ROLE_SHARE.F * centre, D: ROLE_SHARE.D * centre },
-    spread:
-      sd === null
-        ? 1
-        : clamp(sd / SPREAD_REFERENCE, SPREAD_SCALE_MIN, SPREAD_SCALE_MAX),
     carried,
   };
 }

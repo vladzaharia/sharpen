@@ -153,17 +153,13 @@ export function recompute(
     evidence.firstChoice,
     evidence.links,
   );
-  const { mu0, spread, people } = rateTeam(
-    evidence.rows,
-    evidence.latestDay,
-    prior,
-  );
+  const { mu0, people } = rateTeam(evidence.rows, evidence.latestDay, prior);
   const ratings = people
     .filter((p) => evidence.members.has(p.personId))
     .map((p) => ({
       personId: p.personId,
       role: p.role,
-      mu: (p.mu - mu0[p.role]) / spread,
+      mu: p.mu - mu0[p.role],
       nEff: p.nEff,
     }));
   const pairs = pairScores(

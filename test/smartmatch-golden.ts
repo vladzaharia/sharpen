@@ -261,11 +261,7 @@ export const asCore = (state: DurableObjectState) =>
 /** The pure rating of several seeded teams, in full. */
 export function ratedTeams() {
   return [0, 1, 2, 5, 14, 30].map((games, i) => {
-    const { spread, ...rated } = rateTeam(
-      seededRows(mulberry32(100 + i), 14, games),
-    );
-    if (spread !== 1) throw new Error("no prior must leave the scale alone");
-    return rated;
+    return rateTeam(seededRows(mulberry32(100 + i), 14, games));
   });
 }
 

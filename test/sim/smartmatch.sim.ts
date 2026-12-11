@@ -17,7 +17,6 @@ import {
   borrowWeight,
   carriedGame,
   lineValue,
-  measuredSpread,
   type PooledLine,
   priorOf,
   type SkaterLine,
@@ -116,7 +115,7 @@ function reband(r: TeamRatings): TeamRatings {
     ...r,
     people: r.people.map((p) => {
       const width = LEVEL_WIDTH[p.role];
-      const raw = Math.round((p.mu - r.mu0[p.role]) / r.spread / width);
+      const raw = Math.round((p.mu - r.mu0[p.role]) / width);
       const band = clamp(raw, BAND_MIN, BAND_MAX) + 0;
       return {
         ...p,
@@ -2447,7 +2446,7 @@ function borrowMetrics(seed: number, lowerSd: number, out: Metrics): void {
           mu0,
           mine.map((r) => ({ w: wOf(r.round), y: r.y })),
         );
-        estimates.set(s.id, mu0 + (rated.mu - mu0) / prior.spread);
+        estimates.set(s.id, rated.mu);
       }
       const byRole = {
         F: { mu: [] as number[], skill: [] as number[] },
@@ -2539,20 +2538,6 @@ function calibrationMetrics(w: World, out: Metrics): void {
         da += r.a1 + r.a2;
       }
   }
-  // The spread reference: the measured spread of each calibration division, by the estimator the engine uses.
-  const spreads: number[] = [];
-  for (let d = 0; d < 6; d++) {
-    const lines = linesOf(
-      w.games.flatMap((x) =>
-        x.sheet && x.round < CAL_ROUNDS && x.division === d ? x.rows : [],
-      ),
-    );
-    const weight = sum(lines.map((l) => l.games));
-    const centre = sum(lines.map((l) => l.games * lineValue(l))) / weight;
-    const measured = measuredSpread(lines, centre);
-    if (measured !== null) spreads.push(measured);
-  }
-  out.set("cal.spread", mean(spreads));
   out.set("cal.dGoals", dg / goals);
   out.set("cal.dAssists", da / assists);
 }
@@ -2656,11 +2641,6 @@ function report(per: readonly Metrics[]): string {
         ["between-player sd of points per game", "0.41", k("cal.sd", d2)],
         ["median games played", "8", k("cal.median", d1)],
         ["game score per skater-game", "about 0.27", k("cal.y", d3)],
-        [
-          "measured spread of game value (the spread reference)",
-          "none",
-          k("cal.spread", d3),
-        ],
         [
           "between-player sd, forwards / defence (assumed split; the league gives no position)",
           "none",
@@ -3128,10 +3108,10 @@ function report(per: readonly Metrics[]): string {
 
 // ---------------------------------------------------------------------------------------------
 // Ablation (SIM_ABLATE=n seeds): each P7b-1 component alone and together, through the real functions. Only inputs
-// differ: no prior (A), the division average with the spread factor held at 1 (B), the spread factor added (C),
-// carried records added to B (D), everything (E). Nothing in prior.ts or rating.ts is switched or changed.
+// differ: no prior (A), the division average (B), carried records added to B (C). Nothing in prior.ts or rating.ts is
+// switched or changed.
 // ---------------------------------------------------------------------------------------------
-const ARMS = ["A", "B", "C", "D", "E"] as const;
+const ARMS = ["A", "B", "C"] as const;
 
 /** The band a player truly belongs in: his skill against his team's average, in half sds of the world's skill. */
 const truthBand = (skill: number, teamMean: number, skillSd: number) =>
@@ -3139,7 +3119,7 @@ const truthBand = (skill: number, teamMean: number, skillSd: number) =>
 
 function ablationMetrics(seed: number, out: Metrics): void {
   POOL_SEED = seed;
-  // 3a: the band against skill, 48 teams. Carried records do not exist there, so D equals B and E equals C.
+  // 3a: the band against skill, 48 teams. Carried records do not exist there, so C equals B.
   const w = generateWorld(seed, "smartmatch");
   const ix = indexOf(w);
   const rhos = new Map<string, number[]>();
@@ -3153,13 +3133,7 @@ function ablationMetrics(seed: number, out: Metrics): void {
         const rows = scopeGames(w, ix, team, n, "B").flatMap((x) => x.rows);
         const evidence = team.evidence.filter((e) => e.day <= (n - 1) * DAY);
         const prior = priorOf(linesOf(rows));
-        const priors = {
-          A: NO_PRIOR,
-          B: { ...prior, spread: 1 },
-          C: prior,
-          D: { ...prior, spread: 1 },
-          E: prior,
-        };
+        const priors = { A: NO_PRIOR, B: prior, C: prior };
         for (const arm of ARMS) {
           const rated = rateTeam(evidence, (n - 1) * DAY, priors[arm]);
           const by = new Map(
@@ -3187,7 +3161,7 @@ function ablationMetrics(seed: number, out: Metrics): void {
   for (const [k, v] of rhos) out.set(k, mean(v));
   for (const [k, v] of hitsOf) out.set(k, mean(v));
 
-  // 3b: a player who changes team. The factor scales everyone alike, so it cannot change a rank: C equals B, E equals D.
+  // 3b: a player who changes team.
   const ROUND = 12;
   const base = priorOf(
     linesOf(w.games.flatMap((x) => (x.round < ROUND ? x.rows : []))),
@@ -3211,7 +3185,7 @@ function ablationMetrics(seed: number, out: Metrics): void {
         const carried = line ? carriedGame(line, 0, 0) : null;
         for (const arm of ARMS) {
           const centre = arm === "A" ? BASELINE_PRIOR : base;
-          const use = arm === "D" || arm === "E" ? carried : null;
+          const use = arm === "C" ? carried : null;
           const mu = rateRoleNow(
             x.pos,
             centre[x.pos],
@@ -3228,7 +3202,7 @@ function ablationMetrics(seed: number, out: Metrics): void {
   for (const [k, a] of acc2) out.set(k, spearman(a.mu, a.skill));
 
   // 6a: new teams in a lower division at 8 games. Borrowing from the division above is part of the division average
-  // (B), "B0" is the own division alone; there are no carried records here, so D equals B and E equals C.
+  // (B), "B0" is the own division alone; there are no carried records here, so C equals B.
   for (const lowerSd of [1, 1.25]) {
     const world = ladderWorld(seed + 1, lowerSd);
     const own = world.rows.filter((r) => r.round >= 0 && r.team >= LADDER);
@@ -3245,11 +3219,9 @@ function ablationMetrics(seed: number, out: Metrics): void {
     const alone = priorOf(ownLines);
     const priors: Record<string, Prior> = {
       A: NO_PRIOR,
-      B0: { ...alone, spread: 1 },
-      B: { ...full, spread: 1 },
+      B0: alone,
+      B: full,
       C: full,
-      D: { ...full, spread: 1 },
-      E: full,
     };
     for (const [arm, prior] of Object.entries(priors)) {
       const centre = prior.baseline ?? BASELINE_PRIOR;
@@ -3279,7 +3251,7 @@ function ablationMetrics(seed: number, out: Metrics): void {
           mu0,
           mine.map((r) => ({ w: wOf(r.round), y: r.y })),
         );
-        byRole[role].mu.push(mu0 + (rated.mu - mu0) / prior.spread);
+        byRole[role].mu.push(rated.mu);
         byRole[role].skill.push(x.skill);
         const key = `${team}|${role}`;
         const cell = within.get(key) ?? { mu: [], skill: [] };
@@ -3290,7 +3262,7 @@ function ablationMetrics(seed: number, out: Metrics): void {
           key,
           skill: x.skill,
           band: clamp(
-            Math.round((rated.mu - mu0) / prior.spread / LEVEL_WIDTH[role]),
+            Math.round((rated.mu - mu0) / LEVEL_WIDTH[role]),
             BAND_MIN,
             BAND_MAX,
           ),
@@ -3341,9 +3313,9 @@ function ablationReport(per: readonly Metrics[]): string {
   };
   const head = (arms: readonly string[]) =>
     `| measure | ${arms.join(" | ")} |\n|${"---|".repeat(arms.length + 1)}\n`;
-  let text = `Ablation over ${per.length} seeds. Each cell: mean rank correlation, then the per-seed difference from arm A as mean ± sd across seeds, and in how many seeds the arm beat A. Arms: A team only; B A plus the division average (factor held at 1); C B plus the spread factor; D B plus carried records; E everything.\n\n`;
+  let text = `Ablation over ${per.length} seeds. Each cell: mean rank correlation, then the per-seed difference from arm A as mean ± sd across seeds, and in how many seeds the arm beat A. Arms: A team only; B A plus the division average (with borrowing); C B plus carried records. The spread factor was measured and is not shipped (p7b1-review.md).\n\n`;
   text +=
-    "### 3a, 3b and 6a (D equals B and E equals C wherever carried records do not exist: 3a and 6a; C equals B and E equals D in 3b, where the factor cannot change a rank)\n\n";
+    "### Pooled across teams: 3a, 3b and 6a (C equals B in 3a and 6a, where carried records do not exist)\n\n";
   text += head(ARMS);
   for (const n of [12, 24])
     for (const pos of POSITIONS)
@@ -3365,10 +3337,6 @@ function ablationReport(per: readonly Metrics[]): string {
       (arm) => `abl.6a|${arm}|${sdv}`,
       ARMS,
     );
-  text = text.replace(
-    "### 3a, 3b and 6a (",
-    "### Pooled across teams: 3a, 3b and 6a (",
-  );
   text +=
     "\n### Within one team (what the product orders)\n\n6a: rank correlation per team and role, averaged. Band accuracy: the share of players whose stored band (the rating against the team's average, over the factor, in the fixed level widths) equals the true band (his skill against the team's average, in half skill sds, limited to the band range). 3a rows are established teams at 12 and 24 games; 6a rows are the four new teams at 8 games. There is no lineup score for these arms: the lineup quality measures of the simulation come from games played with the engine, not from stored ratings, so they cannot be recomputed per arm without replaying the world; band accuracy is what is reported.\n\n";
   text += head(ARMS);

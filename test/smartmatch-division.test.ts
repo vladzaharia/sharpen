@@ -15,7 +15,6 @@ import {
   type GameEvidence,
   NO_PRIOR,
   rateTeam,
-  SPREAD_REFERENCE,
 } from "../src/team/smartmatch/rating";
 import {
   levelsFor,
@@ -114,14 +113,12 @@ const line = (games: number, goals: number, assists = 0, pim = 0) => ({
   lambda: 1,
 });
 
-describe("centre and spread", () => {
+describe("centre", () => {
   it("follow a hand fixture", () => {
     const prior = priorOf([line(5, 5), line(5, 0), line(2, 2)]);
-    // c = 7/12. The two longer lines sit 0.4167 and 0.5833 from it: 5 * (0.17361 + 0.34028) = 2.5694 of squares, less the
-    // luck of each line's mean, (G + 0.36 A) / GP, summed: 1 + 0. sqrt((2.5694 - 1) / 10) / SPREAD_REFERENCE.
+    // c = 7/12.
     expect(prior.baseline?.F).toBeCloseTo(0.648, 3);
     expect(prior.baseline?.D).toBeCloseTo(0.454, 3);
-    expect(prior.spread).toBeCloseTo(Math.sqrt(0.156944) / SPREAD_REFERENCE, 3);
   });
 
   it("values a line from goals, a share of assists and capped minutes", () => {
@@ -131,29 +128,11 @@ describe("centre and spread", () => {
     );
   });
 
-  it("gives a factor of about one on a division shaped like the calibration one", () => {
-    // 20 skaters of 10 games: 30% with no point, a long tail, and a mean game value near the 0.27 the bands were sized on.
-    const lines = [
-      ...Array.from({ length: 6 }, () => line(10, 0, 0)),
-      ...Array.from({ length: 5 }, () => line(10, 1, 0)),
-      ...Array.from({ length: 3 }, () => line(10, 1, 2)),
-      ...Array.from({ length: 3 }, () => line(10, 3, 3)),
-      ...Array.from({ length: 3 }, () => line(10, 7, 7)),
-    ];
-    expect(priorOf(lines).spread).toBeCloseTo(1, 1);
-  });
-
-  it("clamps the scale", () => {
-    expect(priorOf([line(5, 5), line(5, 5)]).spread).toBe(0.5);
-    expect(priorOf([line(5, 25), line(5, 0)]).spread).toBe(1.5);
-  });
-
-  it("leaves the scale alone with no long lines, and gives no prior without games", () => {
-    expect(priorOf([line(2, 2)]).spread).toBe(1);
+  it("gives no prior without games", () => {
     expect(priorOf([])).toEqual(NO_PRIOR);
   });
 
-  it("moves the baseline and divides the stored distance", () => {
+  it("moves the baseline", () => {
     const rows: GameEvidence[] = [0, 1, 2].map((g) => ({
       gameId: `g${g}`,
       personId: "p",
@@ -168,7 +147,6 @@ describe("centre and spread", () => {
     expect(rateTeam(rows, 2, NO_PRIOR)).toEqual(rateTeam(rows, 2));
     const prior = priorOf([line(5, 5), line(5, 0), line(2, 2)]);
     const rated = rateTeam(rows, 2, prior);
-    expect(rated.spread).toBeCloseTo(prior.spread, 9);
     expect(rated.mu0.F).toBeCloseTo(
       (3 + 30 * (prior.baseline?.F ?? 0)) / 33,
       3,
@@ -357,7 +335,7 @@ describe("reading a division", () => {
     });
   });
 
-  it("leaves our own team's rows out of the average and the spread", async () => {
+  it("leaves our own team's rows out of the average", async () => {
     await inServer((_, sql) => {
       division(sql);
       skater(sql, "B", "mine-t1", "m1", 10, 10);

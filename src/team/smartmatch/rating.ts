@@ -36,18 +36,6 @@ export const ROLE_SHARE: Record<Role, number> = {
   F: 0.3 / 0.27,
   D: 0.21 / 0.27,
 };
-// A division's spread is measured as measuredSpread (prior.ts) and compared with this reference, then kept between the
-// limits below. 0.344 is that same measure on the simulation's calibration divisions (the six 8-team divisions the band
-// widths were sized on, stored sheets of the first 13 rounds), the mean over its five seeds: the row "measured spread of
-// game value" of `npm run sim:lineups` (cal.spread). Regenerate it the same way whenever the per-game value weights
-// (GOAL_WEIGHT, TOTALS_ASSIST_WEIGHT, PIM_WEIGHT, PIM_CAP) or the simulation's generator change.
-export const SPREAD_REFERENCE = 0.344;
-// Defaults, not measurements: the limits keep one odd division from rescaling every band.
-export const SPREAD_SCALE_MIN = 0.5;
-export const SPREAD_SCALE_MAX = 1.5;
-// Fewer games than this say nothing about a player's spread.
-// A default.
-export const SPREAD_MIN_GAMES = 3;
 // Borrowing: a neighbour counts fully below W_min skater-games already pooled and not at all from W_full. Both are guesses
 // (design I.5) that the simulation found insensitive (150 to 600 and 600 to 2400 rank alike), not measurements. Each step
 // further halves it.
@@ -121,19 +109,16 @@ export type RatedPerson = RoleRating & {
   level: Level;
 };
 
-// What the division's records add to a team's rating. `baseline` replaces BASELINE_PRIOR, `spread` divides every stored
-// distance from the baseline, and `carried` are records brought from another team, one game each.
+// What the division's records add to a team's rating. `baseline` replaces BASELINE_PRIOR, and `carried` are records
+// brought from another team, one game each.
 export type Prior = {
   baseline: Record<Role, number> | null;
-  spread: number;
   carried: readonly { personId: string; role: Role; w: number; y: number }[];
 };
-export const NO_PRIOR: Prior = { baseline: null, spread: 1, carried: [] };
+export const NO_PRIOR: Prior = { baseline: null, carried: [] };
 
 export type TeamRatings = {
   mu0: Record<Role, number>;
-  /** Every stored distance from `mu0` is divided by this (1 without division records). */
-  spread: number;
   people: RatedPerson[]; // sorted by personId, then role
 };
 
@@ -328,16 +313,7 @@ export function rateTeam(
       ...rating,
       personId: key.slice(2),
       role,
-      level: levelOf(
-        prior.spread === 1
-          ? rating
-          : {
-              ...rating,
-              mu: mu0[role] + (rating.mu - mu0[role]) / prior.spread,
-            },
-        mu0[role],
-        role,
-      ),
+      level: levelOf(rating, mu0[role], role),
     });
   }
   people.sort(
@@ -345,7 +321,7 @@ export function rateTeam(
       (a.personId < b.personId ? -1 : a.personId > b.personId ? 1 : 0) ||
       (a.role < b.role ? -1 : a.role > b.role ? 1 : 0),
   );
-  return { mu0, spread: prior.spread, people };
+  return { mu0, people };
 }
 
 export type PairMember = { personId: string; present: boolean };
