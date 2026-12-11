@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { people, roster, slots } from "./cast.mjs";
 import {
   capture,
@@ -25,6 +26,16 @@ export async function run(kinds) {
   browser.newContext = (options) =>
     make({ ...options, ...contextOptions(kind), viewport: sizes[kind] });
   const logo = "/team-logos/ice-owls.png";
+  // The same crest image the Player shots show for Northshore.
+  const opponentLogo = `data:image/png;base64,${(
+    await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="20" fill="#0f766e"/><text x="48" y="64" font-size="52" font-family="Helvetica" font-weight="700" text-anchor="middle" fill="#fff">N</text></svg>',
+      ),
+    )
+      .png()
+      .toBuffer()
+  ).toString("base64")}`;
   const team = { ...iceTeam, logo, minDressed: 8 };
   const answers = people.map((p) => ({
     personId: p.id,
@@ -41,7 +52,7 @@ export async function run(kinds) {
       teamId: "t1",
       team,
       opponent: "Northshore",
-      opponentLogo: h.logo("#0f766e"),
+      opponentLogo,
       startsAt: pinned + 42 * 60,
       date: "2026-12-17",
       time: "21:30",
@@ -73,7 +84,7 @@ export async function run(kinds) {
       teamId: "t1",
       team,
       opponent,
-      opponentLogo: h.logo("#7c3aed"),
+      opponentLogo: null,
       startsAt:
         pinned + days * 86400 + (hour - 20) * 3600 + (Number(minute) - 48) * 60,
       time: `${hour}:${minute}`,

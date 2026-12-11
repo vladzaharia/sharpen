@@ -51,6 +51,7 @@ lede: Everything for one team and one game, on a phone in the rink.
 <li><h3>Fill it in</h3><p>One goals field for your team and one for the opponent, 0 to 99, and <strong>Ended in</strong> with <strong>Regulation</strong>, <strong>Overtime</strong> or <strong>Shootout</strong>. A tied score always counts as regulation.</p></li>
 <li><h3>Save</h3><p>Press <strong>Save</strong>. A score that is not a number from 0 to 99 is refused under its field with "Enter a number from 0 to 99."</p></li>
 </ol>
+<figure class="shot phone"><img src="/docs/img/captain-result-phone.webp" alt="The Enter result form with Ice Owls 5, Northshore 3, Ended in Regulation and Save"></figure>
 <ul>
 <li>With no signal the line shows <strong>Not saved</strong> with the score you entered, and it goes when the phone is back online.</li>
 <li>If another Captain saved a different score after you opened the form, yours does not replace it. You see "Sam changed the result" with their score, and can enter yours again.</li>
@@ -85,6 +86,7 @@ lede: Everything for one team and one game, on a phone in the rink.
 <li>The button shows only for a player added by hand with no Discord account and no league entry.</li>
 <li>If that changed since you opened the sheet, you are told "A player with a Discord account leaves by losing the team role." or "A player from the league leaves with the league."</li>
 </ul>
+<figure class="shot phone"><img src="/docs/img/captain-remove-player-phone.webp" alt="Moe's sheet with the question Remove Moe from the team?, Cancel and Remove from team"></figure>
 <h3>Phone numbers</h3>
 <p>A player's sheet has <strong>Call</strong>, <strong>Text</strong> and <strong>Discord</strong>, and <strong>Add number</strong> or <strong>Edit</strong>. A number is shown only to that player and to the Captains and Alternates of their team. The player gets a message that you saved it. A player who asked that no number be kept is refused with "They asked us not to keep a number." A number is accepted as a US number with ten digits, or as a plus and 8 to 15 digits. Anything else is "Enter a valid phone number."</p>
 
@@ -126,11 +128,12 @@ lede: Everything for one team and one game, on a phone in the rink.
 </div>
 
 <h2>Sync now</h2>
-<p>For a team that follows a league schedule, the <strong>Games</strong> panel has <strong>Sync now</strong>. It asks the league for changes, and the toast reads "Checking the league for changes". It is greyed out with no signal. A team whose league has no schedule to read has no button, and neither does a team that is not linked to one.</p>
+<p>For a team that follows a league schedule, the <strong>Games</strong> panel has <strong>Sync now</strong>. It asks the league for changes, and the toast reads "Checking the league for changes". It is greyed out with no signal. A team with no league has no button. If the team's league gives no schedule to read, or the team is not linked to it, pressing it says <strong>This team is not following a league.</strong></p>
 <ul>
 <li>Within 15 minutes of the last one you are told "Synced at 9:15 PM. Try again after 9:30 PM."</li>
 <li>After 6 in a day, "Synced 6 times today. Try again tomorrow."</li>
 </ul>
+<figure class="shot phone"><img src="/docs/img/captain-sync-now-phone.webp" alt="Game Day Home on a day with no game: the Games panel with Sync now, Add event and Add game above the coming games"></figure>
 
 <h2>Alerts</h2>
 <p>The bell in the top bar reads "1 alert", "2 alerts" and so on, and opens <strong>Alerts</strong>. Each alert says what is wrong and what you can do about it.</p>

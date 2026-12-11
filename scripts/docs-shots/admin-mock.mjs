@@ -348,6 +348,9 @@ const seasonStates = {
     schedule: [seasonBase.schedule[1]],
   },
 };
+
+export { seasonStates };
+
 const seasonState = seasonStates.open;
 const seasonHold = null;
 
@@ -762,6 +765,9 @@ const gameDetail = (id) => {
         ? "/league-logos/kraken/0000000000000000000000000000000000000000000000000000000000000000.png"
         : null,
     deletable: row.source === "manual",
+    // The league's last game can be asked about again.
+    checkable: id === "g-last",
+    checkedToday: false,
     // The server's own words for the score; a Captain or Alternate may enter a started game the league has not reported.
     mayEnterResult:
       row.result_source !== "league" &&
