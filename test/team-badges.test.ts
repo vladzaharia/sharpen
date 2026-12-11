@@ -18,7 +18,7 @@ const link = (overrides: Partial<Link>) =>
     ...overrides,
   }) as unknown as Link;
 const shown = (value: Link) =>
-  teamBadges(data, value).map(({ text, tone }) => [text, tone]);
+  teamBadges(data, value).map(({ text, state }) => [text, state]);
 
 describe("team badges", () => {
   it("shows nothing for a team without a problem", () => {
@@ -30,25 +30,25 @@ describe("team badges", () => {
     expect(shown(link({ channelId: "gone", effective: fallback }))).toEqual([]);
     expect(shown(link({ channelId: null, effective: fallback }))).toEqual([]);
     expect(shown(link({ channelId: "gone", effective: null }))).toEqual([
-      ["Can't post", "error"],
+      ["Can't post", "cant-post"],
     ]);
   });
 
   it("shows who could not be added on its own", () => {
     expect(shown(link({ unadded: ["Raj"] }))).toEqual([
-      [`${CANT_ADD} Raj`, "warning"],
+      [`${CANT_ADD} Raj`, undefined],
     ]);
   });
 
   it("shows who could not be added beside the team's worst problem", () => {
     expect(shown(link({ channelId: null, unadded: ["Raj"] }))).toEqual([
-      ["No channel", "warning"],
-      [`${CANT_ADD} Raj`, "warning"],
+      ["No channel", "no-channel"],
+      [`${CANT_ADD} Raj`, undefined],
     ]);
     expect(shown(link({ channelId: "gone", unadded: ["Raj", "Kim"] }))).toEqual(
       [
-        ["Can't post", "error"],
-        [`${CANT_ADD} Raj, Kim`, "warning"],
+        ["Can't post", "cant-post"],
+        [`${CANT_ADD} Raj, Kim`, undefined],
       ],
     );
     expect(

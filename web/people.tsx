@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowRight, Pencil, RotateCw } from "lucide-react";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import {
   HOLLOW_CHANGE_BADGE,
   HOLLOW_CHANGE_PASSES,
@@ -30,7 +30,6 @@ import { HollowReadout, SharpenForm } from "./player";
 import { PositionsPanel } from "./positions";
 import {
   Avatar,
-  Badge,
   Button,
   Empty,
   Field,
@@ -44,6 +43,7 @@ import {
   Panel,
   ReservationRow,
   SelectField,
+  StatusBadge,
   toast,
   when,
 } from "./ui";
@@ -58,27 +58,31 @@ export function People() {
   const q = search.q || "";
   const offset = Math.max(0, Number(search.offset) || 0);
   const [text, setText] = useState(q);
+  // The query this page last put in the address; any other change came from outside.
+  const pushed = useRef(q);
+  useEffect(() => {
+    if (q === pushed.current) return;
+    pushed.current = q;
+    setText(q);
+  }, [q]);
   const query = useQuery({
     ...directoryQuery(guild, q, offset),
     placeholderData: keepPreviousData,
   });
-  const overview = useTeamOverview(
-    guild,
-    hasDashboardShell({ operator, manager }),
-  );
+  const shell = hasDashboardShell({ operator, manager });
+  const overview = useTeamOverview(guild, shell);
   // Typing searches as you go; the address follows once you pause.
   useEffect(() => {
     const value = text.trim();
     if (value === q) return;
-    const timer = setTimeout(
-      () =>
-        void navigate({
-          to: "/profiles",
-          search: scopedSearch(search, guild, { q: value || undefined }),
-          replace: true,
-        }),
-      250,
-    );
+    const timer = setTimeout(() => {
+      pushed.current = value;
+      void navigate({
+        to: "/profiles",
+        search: scopedSearch(search, guild, { q: value || undefined }),
+        replace: true,
+      });
+    }, 250);
     return () => clearTimeout(timer);
   }, [text, q, guild, navigate, search]);
   return (
@@ -89,7 +93,7 @@ export function People() {
       <FilterBar
         search={{
           value: text,
-          onChange: setText,
+          onChange: (value) => setText(value.slice(0, 100)),
           placeholder: "Name, number, or team",
         }}
       />
@@ -99,7 +103,7 @@ export function People() {
             data={data}
             q={q}
             offset={offset}
-            withTeam={(overview.data?.teams.length ?? 2) > 1}
+            withTeam={overview.data ? overview.data.teams.length > 1 : !shell}
             clear={() => setText("")}
           />
         )}
@@ -264,7 +268,7 @@ function PeopleList({
                 }
                 badge={
                   !profile.registered_at ? (
-                    <Badge>Unregistered</Badge>
+                    <StatusBadge status="unregistered" />
                   ) : operator ? (
                     <HollowValue id={hollow} catalog={data.hollows} />
                   ) : null

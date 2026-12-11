@@ -38,6 +38,7 @@ import {
 import {
   Badge,
   Button,
+  badgeTone,
   ConfirmDialog,
   Empty,
   Failure,
@@ -288,7 +289,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
             </Button>
           }
         >
-          {strong.length > 1 && (
+          {strong.length > 0 && (
             <RowMenuItem onClick={() => setDialog({ kind: "accept" })}>
               Accept all ({strong.length})
             </RowMenuItem>
@@ -365,6 +366,34 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
               const channel = link.channelId
                 ? channelName(data, link.channelId)
                 : undefined;
+              // The full line for a hover, since the row shows two lines at most.
+              const metaText = [
+                link.roles
+                  .map((role) =>
+                    roleGone(data, role)
+                      ? "Deleted role"
+                      : `@${roleName(data, role.id)}`,
+                  )
+                  .join(" "),
+                !channelSuggestion && link.channelId && !diverted(link)
+                  ? channel
+                    ? `#${channel}`
+                    : "Deleted channel"
+                  : "",
+                pending.length > 0
+                  ? `Suggested: ${[
+                      roleSuggestion &&
+                        `@${roleName(data, roleSuggestion.targetRef)}`,
+                      channelSuggestion &&
+                        `#${channelName(data, channelSuggestion.targetRef)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}`
+                  : "",
+                badges[1]?.text ?? "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
               const recheckLink = has("Can't post") && data.manager;
               const recheckThread =
                 (has(NO_THREAD) || has(CANT_ADD)) &&
@@ -461,7 +490,7 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                     />
                   }
                   meta={
-                    <span className="team-line__meta">
+                    <span className="team-line__meta" title={metaText}>
                       {link.roles.length > 0 && (
                         <LinkCell
                           manager={data.manager}
@@ -534,7 +563,15 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                   }
                   badge={
                     badges[0] && (
-                      <Badge tone={badges[0].tone}>{badges[0].text}</Badge>
+                      <Badge
+                        tone={
+                          badges[0].state
+                            ? badgeTone(badges[0].state)
+                            : "warning"
+                        }
+                      >
+                        {badges[0].text}
+                      </Badge>
                     )
                   }
                   action={

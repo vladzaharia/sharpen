@@ -5274,18 +5274,23 @@
 
 /* list standard: teams, people, team (DB21) */
 @layer features {
-  .team-line .list-row__meta,
   .team-line .list-row__name,
   .people-line .list-row__name {
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .team-line__meta {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 var(--space-sm);
+  .team-line .list-row__meta {
+    display: -webkit-box;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .team-line__meta > * {
+    margin-inline-end: var(--space-sm);
   }
   .team-line__meta :is(.link-value, .link-cell, .team-line__suggested) {
     position: relative;
@@ -5303,11 +5308,8 @@
     background: none;
     text-decoration: underline;
   }
-  .team-line__suggested {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 var(--space-sm);
+  .team-line__suggested > * {
+    margin-inline-end: var(--space-sm);
   }
   .people-line .list-row__badge {
     color: var(--muted);
