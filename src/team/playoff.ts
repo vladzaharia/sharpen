@@ -193,16 +193,40 @@ function currentSeasons(sql: Sql) {
   return out;
 }
 
+const KINDS = ["roster-size", "forfeits"] as const;
+
+/** Ends every open alert of the two kinds for a team. */
+function endAlerts(
+  core: Core,
+  teamId: string,
+  now: number,
+  kinds: readonly string[] = KINDS,
+) {
+  for (const alert of core.storage.sql
+    .exec<{ id: string }>(
+      `SELECT id FROM ca_alerts WHERE team_id = ? AND resolved_at IS NULL AND kind IN (${kinds.map(() => "?").join(",")})`,
+      teamId,
+      ...kinds,
+    )
+    .toArray())
+    resolveAlert(core, alert.id, now);
+}
+
 /**
- * Raises the roster-size and forfeits alerts (design 18.8) for every team in a started season, and ends a roster alert
- * whose cause is gone. Every number comes from the season's rulebook; with none, nothing is raised. A roster alert
- * updates while it is open; a forfeits alert is one per team and season. Safe to run on every sync and tick.
+ * Raises the roster-size and forfeits alerts (design 18.8) for the teams in started seasons (one team when given), and
+ * ends an alert whose cause is gone or whose rulebook is no longer enabled. Every number comes from the season's
+ * rulebook. A roster alert is one per stretch out of range: it updates while open, and a new one comes only after the
+ * roster was back in range. Safe to run on every sync and tick.
  */
-export function playoffAlerts(core: Core, now: number) {
+export function playoffAlerts(core: Core, now: number, onlyTeam?: string) {
   const sql = core.storage.sql;
   for (const { row, link } of currentSeasons(sql)) {
+    if (onlyTeam && link.team_id !== onlyTeam) continue;
     const { sets, skaters, goalies, risk } = rules(sql, row);
-    if (!sets.league) continue;
+    if (!sets.league) {
+      endAlerts(core, link.team_id, now);
+      continue;
+    }
     const roster = rosterCounts(sql, row, link.league_team_ref);
     const problems: { title: string; line: string }[] = [];
     if (roster && skaters) {
@@ -219,21 +243,30 @@ export function playoffAlerts(core: Core, now: number) {
     }
     if (roster && goalies && goalies.min > 0 && roster.goalies < goalies.min)
       problems.push({
-        title: "No goalie on the roster",
+        title: roster.goalies
+          ? "Too few goalies on the roster"
+          : "No goalie on the roster",
         line: `${roster.goalies ? plural(roster.goalies, "goalie") : "No goalie"} · need ${goalies.min}`,
       });
-    const open = sql
-      .exec<{ id: string }>(
-        "SELECT id FROM ca_alerts WHERE kind = 'roster-size' AND team_id = ? AND resolved_at IS NULL",
-        link.team_id,
-      )
-      .toArray();
+    const stretch = `playoff-roster:${link.team_id}`;
+    const state = core.storage.kv.get<{ episode: number; out: boolean }>(
+      stretch,
+    ) ?? {
+      episode: 0,
+      out: false,
+    };
     const first = problems[0];
     if (first) {
+      if (!state.out) {
+        state.episode += 1;
+        state.out = true;
+        core.storage.kv.put(stretch, state);
+      }
       const citation = ruleFor(sql, sets, "roster-size")?.citation;
       raiseAlert(core, {
         kind: "roster-size",
         teamId: link.team_id,
+        key: `roster:${state.episode}`,
         title: first.title,
         lines: [
           ...problems.map((p) => `${textEmoji("league")} ${p.line}`),
@@ -242,27 +275,28 @@ export function playoffAlerts(core: Core, now: number) {
         mention: false,
         now,
       });
-    } else for (const alert of open) resolveAlert(core, alert.id, now);
-    // The alert comes one forfeit before the one the rulebook says may remove the team.
-    if (risk && risk > 1) {
-      const forfeits = forfeitsOf(sql, row, link.team_id);
-      if (forfeits >= risk - 1)
-        raiseAlert(core, {
-          kind: "forfeits",
-          teamId: link.team_id,
-          key: `forfeits:${key(row)}`,
-          title: `${ordinal(forfeits)} forfeit this season`,
-          lines: [
-            `${textEmoji("league")} ${seasonName(row)}`,
-            `${textEmoji("rules")} ${
-              forfeits >= risk
-                ? `${plural(forfeits, "forfeit")} may remove the team from the playoffs`
-                : `A ${ordinal(risk)} may remove the team from the playoffs`
-            }`,
-          ],
-          mention: false,
-          now,
-        });
+    } else {
+      if (state.out) core.storage.kv.put(stretch, { ...state, out: false });
+      endAlerts(core, link.team_id, now, ["roster-size"]);
     }
+    // The alert comes one forfeit before the one the rulebook says may remove the team, and ends when the count falls back.
+    const forfeits = forfeitsOf(sql, row, link.team_id);
+    if (risk && risk > 1 && forfeits >= risk - 1)
+      raiseAlert(core, {
+        kind: "forfeits",
+        teamId: link.team_id,
+        title: `${ordinal(forfeits)} forfeit this season`,
+        lines: [
+          `${textEmoji("league")} ${seasonName(row)}`,
+          `${textEmoji("rules")} ${
+            forfeits >= risk
+              ? `${plural(forfeits, "forfeit")} may remove the team from the playoffs`
+              : `A ${ordinal(risk)} may remove the team from the playoffs`
+          }`,
+        ],
+        mention: false,
+        now,
+      });
+    else endAlerts(core, link.team_id, now, ["forfeits"]);
   }
 }

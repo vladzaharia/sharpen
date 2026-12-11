@@ -41,7 +41,7 @@ const core = (storage: DurableObjectStorage) =>
   ({
     storage: {
       sql: storage.sql,
-      kv: { get: () => undefined, put: () => {}, list: () => [] },
+      kv: storage.kv,
       transactionSync: <T>(fn: () => T) => storage.transactionSync(fn),
     },
   }) as never;
@@ -322,5 +322,113 @@ describe("roster and forfeit alerts", () => {
       );
       playoffAlerts(core(storage), NOW);
       expect(alerts(sql, "forfeits")).toEqual([]);
+    }));
+
+  it("ends the forfeits alert when forfeits fall below one before the limit, and raises it again later", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      rosterRows(sql, 12, 1);
+      game(sql, "forfeit");
+      const second = game(sql, "forfeit");
+      playoffAlerts(core(storage), NOW);
+      expect(alerts(sql, "forfeits")[0]?.resolved).toBe(false);
+      sql.exec("DELETE FROM games WHERE id = ?", second);
+      playoffAlerts(core(storage), NOW + 60);
+      expect(alerts(sql, "forfeits")[0]?.resolved).toBe(true);
+      game(sql, "forfeit");
+      playoffAlerts(core(storage), NOW + 120);
+      expect(alerts(sql, "forfeits").map((a) => a.resolved)).toEqual([
+        true,
+        false,
+      ]);
+    }));
+
+  it("ends open alerts of a team whose rulebook is no longer enabled", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      rosterRows(sql, 25, 1);
+      game(sql, "forfeit");
+      game(sql, "forfeit");
+      playoffAlerts(core(storage), NOW);
+      expect(alerts(sql, "roster-size")[0]?.resolved).toBe(false);
+      expect(alerts(sql, "forfeits")[0]?.resolved).toBe(false);
+      sql.exec("DELETE FROM season_rule_sets");
+      sql.exec(
+        "UPDATE rule_sets SET state = 'draft' WHERE authority = 'league'",
+      );
+      playoffAlerts(core(storage), NOW + 60);
+      expect(alerts(sql, "roster-size")[0]?.resolved).toBe(true);
+      expect(alerts(sql, "forfeits")[0]?.resolved).toBe(true);
+    }));
+
+  it("raises the roster alert once per stretch out of range, and again only after it was back in range", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      rosterRows(sql, 25, 1);
+      playoffAlerts(core(storage), NOW);
+      playoffAlerts(core(storage), NOW + 10);
+      expect(alerts(sql, "roster-size")).toHaveLength(1);
+      // The alert is resolved by hand while the roster is still out: it stays resolved.
+      sql.exec(
+        "UPDATE ca_alerts SET resolved_at = 5 WHERE kind = 'roster-size'",
+      );
+      playoffAlerts(core(storage), NOW + 20);
+      expect(alerts(sql, "roster-size")).toHaveLength(1);
+      sql.exec("DELETE FROM league_roster WHERE player_ref = 'r0'");
+      playoffAlerts(core(storage), NOW + 30);
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, position, first_seen, last_seen) VALUES (?, ?, ?, ?, 'again', 'S', 1, 1)",
+        ...SEASON_ARGS,
+        OURS,
+      );
+      playoffAlerts(core(storage), NOW + 40);
+      expect(alerts(sql, "roster-size")).toHaveLength(2);
+    }));
+
+  it("titles each roster problem by what is wrong", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      rosterRows(sql, 5, 1);
+      playoffAlerts(core(storage), NOW);
+      expect(alerts(sql, "roster-size")[0]?.title).toBe(
+        "Roster under the limit",
+      );
+      expect(alerts(sql, "roster-size")[0]?.lines[0]).toContain("5 skaters");
+    }));
+
+  it("runs only for the team given", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      rosterRows(sql, 25, 1);
+      playoffAlerts(core(storage), NOW, "someone-else");
+      expect(alerts(sql, "roster-size")).toEqual([]);
+      playoffAlerts(core(storage), NOW, "blue");
+      expect(alerts(sql, "roster-size")).toHaveLength(1);
+    }));
+});
+
+describe("a game the league adopts", () => {
+  it("counts once when a hand-made game with a roll call takes the league's sheet", () =>
+    inServer((sql) => {
+      sql.exec("INSERT INTO teams (id, name) VALUES ('blue', 'Blue Team')");
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, name, state, started_at, started_by, discovered_at) VALUES (?, ?, ?, 'Fall 2030', 'imported', 1, 'm', 1)",
+        ...SEASON_ARGS,
+      );
+      person(sql, "p1", "pp1");
+      const id = game(sql);
+      sql.exec(
+        "UPDATE games SET source = 'manual', game_ref = NULL WHERE id = ?",
+        id,
+      );
+      here(sql, id, "p1");
+      expect(playoffGames(sql, "p1", "blue", season).skater).toBe(1);
+      // The league adopts the game: the hand-made row takes its fields and the sheet now matches.
+      sql.exec(
+        "UPDATE games SET source = 'league', game_ref = 'adopted' WHERE id = ?",
+        id,
+      );
+      sheet(sql, id, "pp1");
+      expect(playoffGames(sql, "p1", "blue", season).skater).toBe(1);
     }));
 });

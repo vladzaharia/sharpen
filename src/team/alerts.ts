@@ -724,10 +724,13 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                     ),
                   },
                 ];
+  // No screen for Captains and Alternates shows the league roster count or the forfeit count: these alerts carry no control.
   const message = richMessage(
     title,
     lines,
-    [{ type: 1, components: buttons }],
+    alert.kind === "roster-size" || alert.kind === "forfeits"
+      ? []
+      : [{ type: 1, components: buttons }],
     [],
     resolved ? GREY : AMBER,
   );

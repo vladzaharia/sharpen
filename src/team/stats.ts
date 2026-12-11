@@ -481,6 +481,7 @@ export function playoffGames(
       `SELECT g.id,
          EXISTS (SELECT 1 FROM roster_slots rs WHERE rs.game_id = g.id AND rs.person_id = a.person_id AND rs.position = 'G') AS goalie
        FROM attendance a JOIN games g ON g.id = a.game_id
+       JOIN league_seasons ls ON ls.provider = g.provider AND ls.league_ref = g.league_ref AND ls.season_ref = g.season_ref AND ls.started_at IS NOT NULL
        WHERE a.person_id = ? AND a.status IN ('here','late') AND ${FINAL}
          AND NOT EXISTS (
            SELECT 1 FROM game_player_stats s

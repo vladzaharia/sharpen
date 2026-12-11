@@ -1333,7 +1333,8 @@ export function applyBatch(
       if (season) seasonSpan(run, season);
       if (job.kind === "season-probe") probeSpan(run, batch);
       finish(run, job, batch, season);
-      playoffAlerts(core, now);
+      if (job.teamId && (job.kind === "roster" || job.kind === "results"))
+        playoffAlerts(core, now, job.teamId);
       return result;
     }),
   );
