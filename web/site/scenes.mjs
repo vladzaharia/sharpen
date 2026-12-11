@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 
-// Both homepages and the comparison room use the same scene artwork and copy.
+const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+const originalBench = source("bench.html");
+export const benchStyles = source("bench.css");
+export const rinkStyles = source("rinkside.css");
+export const playback = source("playback.js");
+
+// The current homepage and guides retain the original opening bench.
 const change = (before, after) =>
   `<span class="change"><span class="was">${before}</span><span class="now">${after}</span></span>`;
 const roster = [
@@ -186,14 +192,10 @@ export const scenes = [
 ];
 
 export function renderScene(scene, edition, { anchor = false } = {}) {
-  const rink = edition === "rinkside";
-  const data = scene[edition];
-  const art = rink
-    ? readFileSync(
-        new URL(`rinkside/${scene.key}.html`, import.meta.url),
-        "utf8",
-      )
-    : data.art;
+  if (edition === "current" && scene.key === "bench") return originalBench;
+  const rink = edition !== "sheet";
+  const data = rink ? scene.rinkside : scene.sheet;
+  const art = rink ? source(`rinkside/${scene.key}.html`) : data.art;
   return `<figure ${anchor ? `id="${scene.key}" ` : ""}class="fig scene ${rink ? "rinkside-art" : "paper-art"}" data-scene="${scene.key}" role="img" aria-label="${data.description}">
     <div class="art-frame" aria-hidden="true">${art}</div></figure>`;
 }

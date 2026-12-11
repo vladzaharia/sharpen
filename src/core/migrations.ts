@@ -354,6 +354,10 @@ export const CORE_MIGRATIONS: Migration[] = [
   { name: "core-0007-platform-directory", run: platformDirectory },
   { name: "core-0008-post-strays", run: postStrays },
   { name: "core-0009-module-audit", run: moduleAudit },
+  {
+    name: "core-0010-usage-pool",
+    run: (sql) => addColumns(sql, "usage_log", [["pool_id", "TEXT"]]),
+  },
 ];
 
 /**

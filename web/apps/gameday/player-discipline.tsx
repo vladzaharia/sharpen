@@ -9,15 +9,11 @@ import {
   issueTag,
   SUSPENSIONS_TITLE,
 } from "../../../src/copy";
-import type { gamedayDiscipline } from "../../../src/team/gameday-captain";
-import { ApiError, get } from "../../client";
 import { dateLabel } from "../../team/format";
 import { Badge } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import { disciplineQuery } from "./data";
 import { Jersey } from "./parts";
-import { keyOf } from "./views/discipline";
-
-type Read = ReturnType<typeof gamedayDiscipline>;
 
 const STATE_WORDS: Record<string, string> = {
   served: GAME_SERVED,
@@ -35,16 +31,7 @@ export function PlayerDiscipline({
   team: string;
   personId: string;
 }) {
-  const read = useQuery({
-    queryKey: keyOf(guild, team),
-    queryFn: ({ signal }) =>
-      get<Read>("/api/gameday/discipline", {
-        guild,
-        values: { team },
-        signal,
-      }),
-    retry: (count, error) => !(error instanceof ApiError) && count < 1,
-  });
+  const read = useQuery(disciplineQuery(guild, team));
   const rows = (read.data?.open ?? []).filter(
     (row) => row.personId === personId,
   );

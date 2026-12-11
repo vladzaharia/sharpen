@@ -1,11 +1,15 @@
 import { readFileSync } from "node:fs";
-import { renderScene, scenes } from "./scenes.mjs";
+import {
+  benchStyles,
+  playback,
+  renderScene,
+  rinkStyles,
+  scenes,
+} from "./scenes.mjs";
 
 const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 export const palette = source("palette.css");
-const rinkStyles = source("rinkside.css");
 const paperStyles = source("scenes.css");
-const playback = source("playback.js");
 const editionStyles = source("editions.css");
 const mark = source("../../assets/brand/four-reverse.svg").replace(
   /<\?xml[^>]*>/,
@@ -37,25 +41,22 @@ const transport = () => `<div class="transport" data-js>
 export function homepage(source, edition) {
   const remake = edition === "rinkside";
   return source
-    .replace(
-      /<!-- motion:(\w+):(art|copy) -->([\s\S]*?)<!-- \/motion -->/g,
-      (_, key, part, original) => {
-        if (!remake && (key === "bench" || part === "copy")) return original;
-        const scene = scenes.find((item) => item.key === key);
-        if (!scene) throw new Error(`Unknown homepage scene: ${key}`);
-        return part === "art"
-          ? renderScene(scene, "rinkside", { anchor: true })
-          : scene.rinkside.copy;
-      },
+    .replace(/<!-- scene:(\w+) -->/g, (_, key) =>
+      renderScene(
+        scenes.find((scene) => scene.key === key),
+        edition,
+        { anchor: true },
+      ),
     )
     .replace(
-      /\/\* motion:bench-styles \*\/([\s\S]*?)\/\* \/motion \*\//,
-      (_, original) => (remake ? "" : original),
+      /<!-- motion:(\w+):copy -->([\s\S]*?)<!-- \/motion -->/g,
+      (_, key, original) =>
+        remake
+          ? scenes.find((scene) => scene.key === key).rinkside.copy
+          : original,
     )
-    .replace(
-      /\/\* motion:styles \*\/[\s\S]*?\/\* \/motion \*\//,
-      () => rinkStyles,
-    )
+    .replace("/* bench styles */", () => (remake ? "" : benchStyles))
+    .replace("/* rinkside styles */", () => rinkStyles)
     .replace("<body>", remake ? '<body class="rinkside-edition">' : "<body>")
     .replace("<!-- motion:playback -->", () => `<script>${playback}</script>`);
 }

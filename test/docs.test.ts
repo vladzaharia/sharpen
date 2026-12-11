@@ -47,6 +47,11 @@ describe("the guides under /docs", () => {
   it("serves every page with its own hash policy and no leftover token", async () => {
     expect(paths).toContain("/docs");
     expect(paths).toContain("/docs/kit");
+    const hashes = docs.csp as Record<
+      string,
+      { script: string; style: string }
+    >;
+    expect(Object.keys(hashes).sort()).toEqual([...paths].sort());
     for (const path of paths) {
       const { response, html } = await fetchPage(path);
       expect(response.status, path).toBe(200);
@@ -55,52 +60,30 @@ describe("the guides under /docs", () => {
       expect(html, path).not.toContain('href="#"');
       expect(html.match(/<h1[\s>]/g), path).toHaveLength(1);
       const policy = response.headers.get("Content-Security-Policy") ?? "";
-      expect(policy, path).not.toContain("nonce-");
       expect(policy, path).toContain("frame-ancestors 'none'");
-      const scriptSrc = /script-src ([^;]+)/.exec(policy)?.[1] ?? "";
-      const styleSrc = /style-src-elem ([^;]+)/.exec(policy)?.[1] ?? "";
-      expect(scriptSrc).not.toContain("'self'");
-      expect(styleSrc).not.toContain("'self'");
-      for (const [tag, src] of [
-        ["script", scriptSrc],
-        ["style", styleSrc],
+      expect(policy, path).not.toMatch(/nonce-|\*/);
+      const directives = policy.split("; ");
+      for (const [tag, directive] of [
+        ["script", "script-src"],
+        ["style", "style-src-elem"],
       ] as const) {
-        const bodies = [
+        const blocks = [
           ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
         ];
-        expect(bodies, `${path} ${tag}`).toHaveLength(1);
-        for (const [, body] of bodies)
-          expect(src, path).toContain(await sha(body ?? ""));
+        expect(blocks, path).toHaveLength(1);
+        const hash = await sha(blocks[0]?.[1] ?? "");
+        expect(hashes[path]?.[tag], path).toBe(hash);
+        const allowed = directives.find((entry) =>
+          entry.startsWith(`${directive} `),
+        );
+        expect(allowed?.match(/'sha256-[^']+'/g), path).toEqual([hash]);
+        expect(allowed, path).not.toContain("'self'");
       }
-    }
-    expect(outbound).not.toHaveBeenCalled();
-  });
-
-  it("gives each page a policy of exactly its own hashes", async () => {
-    const hashes = docs.csp as Record<
-      string,
-      { script: string; style: string }
-    >;
-    expect(Object.keys(hashes).sort()).toEqual([...paths].sort());
-    for (const path of paths) {
-      const { response, html } = await fetchPage(path);
-      const policy = response.headers.get("Content-Security-Policy") ?? "";
-      const directive = (name: string) =>
-        policy.split("; ").find((part) => part.startsWith(`${name} `)) ?? "";
-      const shaOf = (part: string) => part.match(/'sha256-[^']+'/g) ?? [];
-      const body = (tag: string) =>
-        new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(html)?.[1] ?? "";
-      const script = await sha(body("script"));
-      const style = await sha(body("style"));
-      expect(hashes[path], path).toEqual({ script, style });
-      expect(shaOf(directive("script-src")), path).toEqual([script]);
-      expect(shaOf(directive("style-src-elem")), path).toEqual([style]);
-      expect(shaOf(policy), path).toHaveLength(2);
-      for (const part of policy.split("; ")) {
-        if (part.startsWith("style-src-attr")) continue;
-        expect(part, path).not.toContain("'unsafe-inline'");
+      expect(policy.match(/'sha256-[^']+'/g), path).toHaveLength(2);
+      for (const part of directives) {
+        if (!part.startsWith("style-src-attr"))
+          expect(part, path).not.toContain("'unsafe-inline'");
       }
-      expect(policy, path).not.toMatch(/\*/);
       expect(response.headers.get("X-Content-Type-Options"), path).toBe(
         "nosniff",
       );
@@ -109,6 +92,7 @@ describe("the guides under /docs", () => {
     expect(
       new Set(paths.map((path) => hashes[path]?.style)).size,
     ).toBeGreaterThan(1);
+    expect(outbound).not.toHaveBeenCalled();
   });
 
   it("answers an unknown guide with the strict default policy", async () => {

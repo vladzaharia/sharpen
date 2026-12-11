@@ -30,13 +30,11 @@ import { teamMembership } from "./league/matching";
 import { addManualPlayer, removeManualPlayer } from "./manual-player";
 import { setPhone } from "./phone";
 import {
-  type PlayerKind,
-  playerKind,
   rankedPositions,
   SKATER_POSITIONS,
-  type SkaterPosition,
   savePositions,
-  skaterPositions,
+  skaterRanksByPerson,
+  teamPlayerKinds,
 } from "./positions";
 import { reliability } from "./reliability";
 import {
@@ -234,14 +232,18 @@ export function subs(
     ...row,
     name: nameOrEmpty(sql, row.personId),
   });
+  const kinds = teamPlayerKinds(sql, team);
+  const ranked = skaterRanksByPerson(sql);
+  const positionsOf = (personId: string) =>
+    rankedPositions(
+      kinds.get(personId) ?? null,
+      ranked.get(personId) ?? [],
+    ).map(({ position }) => position);
   const person = (personId: string) => ({
     personId,
     name: nameOrEmpty(sql, personId),
     numeral: numeralOf(sql, personId),
-    positions: rankedPositions(
-      playerKind(sql, personId, team),
-      skaterPositions(sql, personId, team),
-    ).map((ranked) => ranked.position as string),
+    positions: positionsOf(personId),
   });
   const list = teamSubs(sql, team);
   const skip = new Set([
@@ -255,34 +257,11 @@ export function subs(
     )
     .toArray()
     .filter((row) => !skip.has(row.person_id));
-  const kinds = new Map<string, PlayerKind>();
-  for (const row of sql
-    .exec<{ person_id: string; kind: PlayerKind; team_id: string }>(
-      "SELECT person_id, kind, team_id FROM player_kinds WHERE team_id IN (?, '') ORDER BY team_id <> ''",
-      team,
-    )
-    .toArray())
-    if (!kinds.has(row.person_id)) kinds.set(row.person_id, row.kind);
-  const ranked = new Map<string, SkaterPosition[]>();
-  for (const row of sql
-    .exec<{ person_id: string; position: SkaterPosition }>(
-      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank",
-    )
-    .toArray())
-    ranked.set(row.person_id, [
-      ...(ranked.get(row.person_id) ?? []),
-      row.position,
-    ]);
   const addable = profiles.map((row) => ({
     personId: row.person_id,
     name: row.name,
     numeral: row.number,
-    positions: rankedPositions(
-      kinds.get(row.person_id) ?? null,
-      kinds.get(row.person_id) === "goalie"
-        ? []
-        : (ranked.get(row.person_id) ?? []),
-    ).map((r) => r.position as string),
+    positions: positionsOf(row.person_id),
   }));
   return {
     ...subListView(sql, team),

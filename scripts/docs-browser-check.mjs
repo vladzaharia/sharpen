@@ -266,6 +266,31 @@ try {
       path: `${output}/noscript-${width}-kit.png`,
       fullPage: true,
     });
+    if (width === 390) {
+      const artwork = () =>
+        page.locator("figure[data-scene]").evaluateAll((figures) =>
+          Object.fromEntries(
+            figures.map((figure) => [
+              figure.dataset.scene,
+              {
+                label: figure.getAttribute("aria-label"),
+                art: figure.innerHTML,
+              },
+            ]),
+          ),
+        );
+      const kit = await artwork();
+      await page.goto(new URL(publicUrl("/", preview.origin), preview).href, {
+        waitUntil: "load",
+      });
+      const homepage = await artwork();
+      for (const scene of scenes)
+        assert.deepEqual(
+          kit[scene],
+          homepage[scene],
+          `guide artwork matches the homepage: ${scene}`,
+        );
+    }
     await context.close();
   }
 } finally {

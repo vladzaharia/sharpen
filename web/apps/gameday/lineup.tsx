@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   FIND_SUB,
   ISSUES_LABEL,
@@ -11,7 +11,15 @@ import {
   timingWords,
 } from "../../../src/copy";
 import { clock } from "../../team/format";
-import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
+import {
+  Badge,
+  Button,
+  Empty,
+  IconButton,
+  Pending,
+  Sheet,
+  toast,
+} from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { alertPlace, inPlace, LineupAlert } from "./alerts";
 import { ApprovedControl } from "./approval";
@@ -46,7 +54,13 @@ import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
 import { PlayoffLine } from "./playoff-line";
 import { FindPlayer, samePosition } from "./roll-call";
-import { FindSubPanel } from "./views/find-sub";
+
+const FindSubPanel = lazy(() =>
+  import("./views/find-sub").then(({ FindSubPanel }) => ({
+    default: FindSubPanel,
+  })),
+);
+
 import { useWaitlist, WaitlistPanel, waitingCount } from "./waitlist";
 
 type Chip = "in" | "short" | "none" | "out" | "waitlist" | "issues";
@@ -676,16 +690,18 @@ export function Lineup(props: ScreenProps) {
                 {!rest.length && folded}
               </div>
               {ask && (
-                <FindSubPanel
-                  guild={game.guildId}
-                  team={game.teamId}
-                  gameId={game.id}
-                  startsAt={game.startsAt}
-                  kind="goalie"
-                  position={null}
-                  csrf={game.csrf}
-                  person={game.viewer?.personId ?? null}
-                />
+                <Suspense fallback={<Pending />}>
+                  <FindSubPanel
+                    guild={game.guildId}
+                    team={game.teamId}
+                    gameId={game.id}
+                    startsAt={game.startsAt}
+                    kind="goalie"
+                    position={null}
+                    csrf={game.csrf}
+                    person={game.viewer?.personId ?? null}
+                  />
+                </Suspense>
               )}
               {rest.length > 0 && (
                 <div className="player-panel">

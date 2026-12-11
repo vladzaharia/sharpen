@@ -15,6 +15,7 @@ import { type Duty, dutiesHeldBy, dutiesOn, gameDuties } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
 import { answersOf, clashingGames, outOtherLabel } from "../team/my-games";
 import { placeLine } from "../team/place";
+import { skaterRanksByPerson } from "../team/positions";
 import type { Rank } from "../team/ranks";
 import {
   mvpNames,
@@ -858,13 +859,7 @@ function goalRowsOf(ctx: PlayerCtx, gameId: string) {
 /** Numeral and first position per person for the who-played rows. */
 function playedExtras(ctx: PlayerCtx, played: GameStats) {
   const names = people(ctx.sql);
-  const ranked = new Map<string, string>();
-  for (const r of ctx.sql
-    .exec<{ person_id: string; position: string }>(
-      "SELECT person_id, position FROM position_ranks WHERE rank IS NOT NULL AND position <> 'G' ORDER BY rank DESC",
-    )
-    .toArray())
-    ranked.set(r.person_id, r.position);
+  const ranked = skaterRanksByPerson(ctx.sql);
   const numeral = (id: string | null) => (id && names.get(id)?.number) || null;
   return {
     goalies: played.goalies.map((p) => ({
@@ -875,7 +870,7 @@ function playedExtras(ctx: PlayerCtx, played: GameStats) {
     skaters: played.skaters.map((p) => ({
       ...p,
       numeral: numeral(p.personId),
-      position: (p.personId && ranked.get(p.personId)) || null,
+      position: (p.personId && ranked.get(p.personId)?.[0]) || null,
     })),
   };
 }

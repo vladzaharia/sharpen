@@ -20,14 +20,13 @@ import { InputError } from "../errors";
 import { alertMessage, alertRef, raiseAlert, resolveAlert } from "./alerts";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
-import { standing as seatOf } from "./game-discord";
+import { captainSeat } from "./game-discord";
 import type { Who } from "./games";
 import { decideReview } from "./league/sync";
 import {
   openQuestions,
   questionById,
   SCHEDULE_FIELDS,
-  SCHEDULE_KEEP,
   SCHEDULE_KIND,
   SCHEDULE_USE,
   type ScheduleQuestion,
@@ -233,9 +232,8 @@ const alertOf = (core: Core, ref: string) =>
 
 /** The caller as a Captain or Alternate of the team (a manager answers on the dashboard), or null. */
 function leadOf(context: TeamContext, teamId: string): Who | null {
-  const seat = seatOf(context, context.actor);
-  const rank = seat?.who.rank(teamId);
-  if (!seat || (rank !== "captain" && rank !== "alternate")) return null;
+  const seat = captainSeat(context, teamId);
+  if (!seat) return null;
   return {
     access: { manager: false },
     rank: seat.who.rank,
