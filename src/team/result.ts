@@ -22,6 +22,7 @@ import {
 } from "./gameday";
 import { type GameRow, onChanged } from "./games";
 import { effectiveScope } from "./league/jobs";
+import { sheetKeyOf } from "./league/sheet-key";
 import { gameSeasonStarted, quietTimes } from "./posts";
 import { gameStats } from "./stats";
 import { gameStatsButton } from "./stats-discord";
@@ -82,16 +83,18 @@ export type Sheet = { goals: Goal[]; players: Map<string, Player> };
 
 /** The game's stored sheet (league or upload), or null while none is in. */
 export function sheetOf(sql: Sql, game: ResultGame): Sheet | null {
-  if (!game.provider || !game.league_ref || !game.game_ref) return null;
-  const ours = sql
-    .exec<{ ref: string }>(
-      "SELECT league_team_ref AS ref FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? AND conflict IS NULL ORDER BY season_ref = ? DESC, confirmed_at DESC LIMIT 1",
-      game.team_id,
-      game.provider,
-      game.league_ref,
-      game.season_ref ?? "",
-    )
-    .toArray()[0]?.ref;
+  const [provider, leagueRef, gameRef] = sheetKeyOf(game);
+  const ours = game.provider
+    ? sql
+        .exec<{ ref: string }>(
+          "SELECT league_team_ref AS ref FROM team_league_links WHERE team_id = ? AND provider = ? AND league_ref = ? AND conflict IS NULL ORDER BY season_ref = ? DESC, confirmed_at DESC LIMIT 1",
+          game.team_id,
+          game.provider,
+          game.league_ref,
+          game.season_ref ?? "",
+        )
+        .toArray()[0]?.ref
+    : game.team_id;
   const players = new Map<string, Player>();
   for (const row of sql
     .exec<{
@@ -107,9 +110,9 @@ export function sheetOf(sql: Sql, game: ResultGame): Sheet | null {
       goals_against: number | null;
     }>(
       "SELECT * FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? ORDER BY player_ref",
-      game.provider,
-      game.league_ref,
-      game.game_ref,
+      provider,
+      leagueRef,
+      gameRef,
     )
     .toArray())
     players.set(row.player_ref, {
@@ -133,9 +136,9 @@ export function sheetOf(sql: Sql, game: ResultGame): Sheet | null {
       assist2_ref: string | null;
     }>(
       "SELECT league_team_ref, period, clock, scorer_ref, assist1_ref, assist2_ref FROM game_goals WHERE provider = ? AND league_ref = ? AND game_ref = ? ORDER BY seq",
-      game.provider,
-      game.league_ref,
-      game.game_ref,
+      provider,
+      leagueRef,
+      gameRef,
     )
     .toArray()
     .map((row) => ({
