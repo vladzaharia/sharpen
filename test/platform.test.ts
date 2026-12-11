@@ -596,6 +596,8 @@ describe("a paused server", () => {
     teamDiscipline: "read",
     profileDiscipline: "read",
     teamPlayers: "read",
+    teamJoinPeople: "read",
+    teamJoinPreview: "read",
     teamPage: "read",
     sharpeningSessions: "read",
     eventRoster: "read",
