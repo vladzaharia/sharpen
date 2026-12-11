@@ -847,7 +847,7 @@ describe("DM answer buttons", () => {
       running_late_minutes: 20,
     });
     const confirmed = text(await workshop().handleDm(submit("20")));
-    expect(confirmed).toContain("Running 20 minutes late");
+    expect(confirmed).toContain("20 minutes late");
     await workshop().handleDm(submit("0"));
     expect(await status(g, pa.id)).toMatchObject({
       timing: "on_time",
@@ -978,11 +978,7 @@ describe("DM answer buttons", () => {
         user: { id: pa.discord, username: "Skater" },
       }),
     );
-    for (const kept of [
-      "Game today",
-      "Lineup not out yet",
-      "Running 10 minutes late",
-    ])
+    for (const kept of ["Game today", "Lineup not out yet", "10 minutes late"])
       expect(late).toContain(kept);
     expect(late).not.toContain("You haven't answered");
     expect(late).toContain(`tm:dm:${guildId}:gd:${g}:out`);

@@ -109,9 +109,7 @@ export default async function ({ browser, origin, output }) {
       else if (name === "empty")
         await page.getByText("No games yet.").waitFor();
       else if (name === "late")
-        await page
-          .getByRole("button", { name: "Running 30 minutes or more late" })
-          .waitFor();
+        await page.getByRole("button", { name: "30+ minutes late" }).waitFor();
       else
         await page
           .locator(".player-page ul.player-rows, .player-ice, .player-final")
@@ -140,9 +138,7 @@ export default async function ({ browser, origin, output }) {
         fullPage: true,
       });
       if (name === "late") {
-        await page
-          .getByRole("button", { name: "Running 30 minutes or more late" })
-          .click();
+        await page.getByRole("button", { name: "30+ minutes late" }).click();
         await page
           .getByRole("dialog")
           .getByRole("button", { name: "On time" })
@@ -319,14 +315,13 @@ export default async function ({ browser, origin, output }) {
   };
   const lateRest = await lateHeight("Running late");
   await pickLate("Running late", "10 minutes", 10);
-  await lateButton("Running 10 minutes late").waitFor();
-  assert.equal(await lateHeight("Running 10 minutes late"), lateRest);
-  assert.equal(await lateButton("Running 10 minutes late").isDisabled(), false);
+  await lateButton("10 minutes late").waitFor();
+  assert.equal(await lateHeight("10 minutes late"), lateRest);
+  assert.equal(await lateButton("10 minutes late").isDisabled(), false);
   await clearToasts(page);
-  await pickLate("Running 10 minutes late", "30 minutes or more", 30);
-  await lateButton("Running 30 minutes or more late").waitFor();
-  // The long label may wrap to two lines on a phone; it never goes below the control height.
-  assert.ok((await lateHeight("Running 30 minutes or more late")) >= lateRest);
+  await pickLate("10 minutes late", "30 minutes or more", 30);
+  await lateButton("30+ minutes late").waitFor();
+  assert.equal(await lateHeight("30+ minutes late"), lateRest);
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -338,13 +333,13 @@ export default async function ({ browser, origin, output }) {
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: viewport.height });
   assert.ok(
-    await lateButton("Running 30 minutes or more late").evaluate(
+    await lateButton("30+ minutes late").evaluate(
       (node) => node.scrollWidth <= node.clientWidth,
     ),
     "running late: the label is cut at 320px",
   );
   await page.setViewportSize(viewport);
-  await lateButton("Running 30 minutes or more late").click();
+  await lateButton("30+ minutes late").click();
   const cleared = actionDone(page, (a) => a.action === "on-time");
   await page
     .getByRole("dialog")
