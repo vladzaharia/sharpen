@@ -122,6 +122,18 @@ A source is one folder under `src/team/league/sources/<id>/` that implements `Le
 
 The guard fails when a source folder is not listed, a listed source has no name or runtime, a bot line is missing from the bot page, or a file outside the folder names the source.
 
+## Adding a rulebook
+
+A rulebook is one entry in the registry in `src/team/rules/books/books.ts`, with its revision files beside it. Shared code reads books through the registry.
+
+1. Add the id to `BOOK_IDS` in `src/team/rules/books/books.ts` and add a `BOOKS` entry with `kind`, `extends`, `name`, `ruleFormat`, `links` and `leagueDecides`. `ruleFormat` is the pattern each claim's `rule` must match in full. Set `name` from `RULEBOOK_NAMES` in `src/copy.ts`, adding the name there.
+2. Add one revision file per edition and revision at `src/team/rules/books/<id>/<edition>-r<n>.json`, for example `src/team/rules/books/usah/2025-29-r1.json`. Copy the top-level fields of that file: `schemaVersion`, `edition`, `revision`, `effectiveFrom`, `reviewBy` and `documents`.
+3. Claim all 25 keys in `VALUE_KEYS` (`src/team/rules/values.ts`) under `claims`. Each claim is a `value`, an `inherit` or an `unset`.
+4. Add the file to the imports and the `files` list in `test/rulebook-files.test.ts`.
+5. Run `npx vitest run test/rulebook-files.test.ts test/rulebooks-data.test.ts`. The first file checks every revision file against the validator. The second checks the registry.
+
+No rulebook is on by default. An administrator enables one per server.
+
 ## Continuous integration
 
 `.github/workflows/check.yml` runs on every pull request as parallel jobs: static checks, the build, the test suite in shards for each mode (merged afterwards so the whole-suite message rules still apply), and browser checks in groups against a local preview. Pull requests that change only Markdown skip all but the static checks. The `check` job needs every other job and is the one required status check.
