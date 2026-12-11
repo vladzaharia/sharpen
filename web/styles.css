@@ -5205,6 +5205,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .list-row__badge,
+  .list-row__action {
+    max-inline-size: 12rem;
+  }
   .list-row__name {
     font-weight: var(--weight-strong);
   }
@@ -5288,6 +5292,12 @@
     .list-row__badge,
     .list-row__action {
       justify-content: flex-start;
+    }
+    .list-row__meta {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
     }
     .list-row__badge:empty,
     .list-row__action:empty {

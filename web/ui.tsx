@@ -415,23 +415,29 @@ const STATUS_LABEL = {
   suspended: "Suspended",
   "not-on-league": "Not on league",
   ignored: "Ignored",
+  revoked: "Revoked",
+  "update-failed": "Update failed",
+  stale: "Stale",
+  "no-roles": "No roles",
+  "cant-post": "Can't post",
+  unregistered: "Unregistered",
 } as const;
 
 /** A state a badge can show. */
 export type BadgeState = keyof typeof STATUS_LABEL;
 
-/** Amber: the reader must act. Red: something failed. Neutral: a fact or an outcome. Green: completed work only. */
+/** Amber: the reader must act (Empty included: it is not a failure). Red: something failed. In progress and Retrying are neutral. Neutral: a fact or an outcome. Green: completed work only. */
 const BADGE_TONE: Record<BadgeState, Tone> = {
-  "in-progress": "warning",
+  "in-progress": "neutral",
   sharpened: "success",
   "not-sharpened": "neutral",
   low: "warning",
-  empty: "error",
+  empty: "warning",
   full: "neutral",
   cancelled: "neutral",
   postponed: "neutral",
   "post-failed": "error",
-  retrying: "warning",
+  retrying: "neutral",
   held: "neutral",
   "no-channel": "warning",
   conflict: "warning",
@@ -442,6 +448,12 @@ const BADGE_TONE: Record<BadgeState, Tone> = {
   suspended: "neutral",
   "not-on-league": "neutral",
   ignored: "neutral",
+  revoked: "neutral",
+  "update-failed": "error",
+  stale: "warning",
+  "no-roles": "warning",
+  "cant-post": "error",
+  unregistered: "neutral",
 };
 
 /** The one function that maps a state to a badge tone (list standard rule 4). A quantity ("2 overlaps", "10 passes") is a neutral badge or plain text, never a state. */
