@@ -190,6 +190,18 @@ describe("redirect table", () => {
       301,
       "admin dashboard",
     ],
+    [
+      "https://sharpen.here/rules?guild=100000000000000002",
+      "https://admin.sharpen.here/rules?guild=100000000000000002",
+      301,
+      "apex rulebook editor",
+    ],
+    [
+      "https://player.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
+      "https://admin.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
+      302,
+      "dashboard person",
+    ],
     // Home base
     [
       "https://sharpen.here/apps?from=app",

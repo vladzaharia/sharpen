@@ -8,7 +8,6 @@ import {
   internalPath,
   legacyAppRole,
   originOf,
-  ownerOf,
   PAGE_HOSTS,
   publicUrl,
 } from "../src/hosts";
@@ -53,10 +52,7 @@ export function hostRewrite(
       const target = new URL(publicUrl(full, from.origin, hosts));
       // A path the host cannot map back keeps its internal form on its owner.
       if (internalPath(target) === from.pathname) return target;
-      const owner = hosts.has(ownerOf(from.pathname))
-        ? ownerOf(from.pathname)
-        : "apex";
-      return new URL(`${originOf(from.origin, owner)}${full}`);
+      return new URL(`${target.origin}${full}`);
     },
   };
 }

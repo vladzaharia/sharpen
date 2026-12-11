@@ -332,13 +332,12 @@ export function hostRedirect(
     return here("/", 301);
   const path = internalPath(url);
   if (path === "/go") return null;
-  const page =
-    path === "/apps" || ownerOf(path) === "admin" || dashboardPage(path);
+  const owner = ownerOf(path + url.search);
+  const page = path === "/apps" || owner === "admin" || dashboardPage(path);
   if (!page) return null;
   // Printed labels and old Discord links: the apex sends a profile to the Player host's root.
-  if (path === "/profile" && role !== "player")
+  if (path === "/profile" && owner === "player" && role !== "player")
     return there("player", "/", role === "apex" ? 301 : 302);
-  const owner = ownerOf(path);
   if (owner === role) return null;
   // Apps pinned on the apex keep their old paths; the client decides what to show.
   if (role === "apex" && legacyAppRole(path)) return null;

@@ -122,21 +122,24 @@ export function internalPath(url: URL): string {
 
 const pathOnly = (path: string) => path.split(/[?#]/, 1)[0] ?? path;
 
-/** The host that owns an internal path. A query or fragment is ignored. */
+/** The host that owns an internal destination. A selected person belongs to the dashboard. */
 export function ownerOf(full: string): HostRole {
   const path = pathOnly(full);
   if (path === "/docs" || path.startsWith("/docs/")) return "docs";
   if (/^\/apps\/gameday(?:\/|$)/.test(path)) return "gameday";
   if (/^\/apps\/sharpening(?:\/|$)/.test(path) || /^\/s\//i.test(path))
     return "sharpening";
-  if (/^\/apps\/player(?:\/|$)/.test(path) || path === "/profile")
-    return "player";
+  if (path === "/profile")
+    return new URL(full, `https://${APEX}`).searchParams.get("id")
+      ? "admin"
+      : "player";
+  if (/^\/apps\/player(?:\/|$)/.test(path)) return "player";
   if (path === "/apps") return "home";
   if (path === "/signin") return "auth";
   if (path === "/go") return "go";
   if (
     path === "/dashboard" ||
-    /^\/(?:sessions|hollows|requests|settings|profiles|teams|games|players|league|labels|events|platform|setup)(?:\/|$)/.test(
+    /^\/(?:sessions|hollows|requests|settings|profiles|teams|games|players|league|rules|labels|events|platform|setup)(?:\/|$)/.test(
       path,
     )
   )
@@ -168,7 +171,7 @@ export function publicUrl(
   if (hostMode(new URL(origin).hostname) === "single") return full;
   const path = pathOnly(full);
   const rest = full.slice(path.length);
-  const role = ownerOf(path);
+  const role = ownerOf(full);
   if (!hosts.has(role)) return `${originOf(origin, "apex")}${full}`;
   const root = HOST_ROOT[role];
   const local = root && path === root ? "/" : path;
