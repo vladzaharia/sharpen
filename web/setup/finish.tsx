@@ -5,7 +5,7 @@ import { useState } from "react";
 import { SETUP_DONE_CHIRP, SLOT_BADGE } from "../../src/copy";
 import type { InitStep } from "../../src/core/module-registry";
 import { leagueSourcesQuery } from "../settings/league-source";
-import { Badge, Button, Failure, InFlight } from "../ui";
+import { Button, Failure, InFlight, StatusBadge } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { INIT_NAMES, slotLabel } from "./copy";
@@ -111,7 +111,7 @@ export function Finish({
               {item?.status === "queued" && <InFlight>Working</InFlight>}
               {item?.status === "failed" && (
                 <>
-                  <Badge tone="error">Failed</Badge>
+                  <StatusBadge status="failed" />
                   <Button disabled={running} onClick={run}>
                     <RotateCw size={16} aria-hidden /> Retry
                   </Button>
@@ -125,9 +125,9 @@ export function Finish({
             <div className="record-label">
               <strong>{slotLabel(slot)}</strong>
             </div>
-            <Badge tone="warning">
+            <StatusBadge status={health as keyof typeof SLOT_BADGE}>
               {SLOT_BADGE[health as keyof typeof SLOT_BADGE]}
-            </Badge>
+            </StatusBadge>
           </div>
         ))}
       </div>

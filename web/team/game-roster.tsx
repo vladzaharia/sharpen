@@ -10,7 +10,7 @@ import {
 } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
 import { CapacityTicks, HeadcountBar, IceSheet, JerseyDisc } from "../brand";
-import { Badge, badgeTone, Empty, Panel, StatusBadge } from "../ui";
+import { Badge, Empty, Panel, StatusBadge } from "../ui";
 
 type Read = ReturnType<typeof readGame>;
 export type RosterRow = Read["roster"][number];
@@ -109,7 +109,7 @@ export function WhosIn({
       className="game-roster"
       actions={
         open && roster.length > 0 && !counts.hasGoalie ? (
-          <Badge tone={badgeTone("low")}>{NO_GOALIE}</Badge>
+          <StatusBadge status="low">{NO_GOALIE}</StatusBadge>
         ) : undefined
       }
     >

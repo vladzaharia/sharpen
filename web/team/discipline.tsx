@@ -34,6 +34,7 @@ import {
   Panel,
   SelectField,
   Sheet,
+  StatusBadge,
   Table,
   toast,
 } from "../ui";
@@ -281,7 +282,7 @@ function DisciplineContent({
         </button>,
         <span className="discipline-cell" key="suspension">
           {owedOf(data.standing[personId])}
-          {record?.likely && <Badge tone="warning">Likely suspension</Badge>}
+          {record?.likely && <StatusBadge status="likely-suspension" />}
           {appealDate && (
             <span className="discipline-meta">{appealBy(day(appealDate))}</span>
           )}
@@ -548,9 +549,7 @@ function PersonSheet({
                     : ""}
                   {` · ${penaltyClass(penalty.class)} · ${PENALTY_SOURCE_NAMES[penalty.source]}`}
                 </span>
-                {penalty.sheetDiffers && (
-                  <Badge tone="warning">Sheet totals differ</Badge>
-                )}
+                {penalty.sheetDiffers && <StatusBadge status="sheet-differs" />}
               </li>
             ))}
           </ul>

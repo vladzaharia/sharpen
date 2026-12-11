@@ -28,7 +28,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { POST_FAILED_LABEL, TOUR_COPY } from "../src/copy";
+import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TOUR_COPY } from "../src/copy";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Choice, type Hollow } from "./client";
 import { useTourHere } from "./tour/context";
@@ -421,6 +421,20 @@ const STATUS_LABEL = {
   "no-roles": "No roles",
   "cant-post": "Can't post",
   unregistered: "Unregistered",
+  paused: "Paused",
+  "module-broken": "Module broken",
+  public: "Public",
+  "no-access": "No access",
+  "pin-failed": "Pin failed",
+  failed: "Failed",
+  missing: "Missing",
+  "sheet-differs": "Sheet totals differ",
+  "no-thread": NO_THREAD,
+  "cant-add": CANT_ADD,
+  "no-link": "No link",
+  "no-image": "No image",
+  "upload-only": "League has no logo",
+  "not-in-discord": "Not in Discord",
 } as const;
 
 /** A state a badge can show. */
@@ -454,6 +468,20 @@ const BADGE_TONE: Record<BadgeState, Tone> = {
   "no-roles": "warning",
   "cant-post": "error",
   unregistered: "neutral",
+  paused: "neutral",
+  "module-broken": "error",
+  public: "warning",
+  "no-access": "error",
+  "pin-failed": "error",
+  failed: "error",
+  missing: "warning",
+  "sheet-differs": "warning",
+  "no-thread": "warning",
+  "cant-add": "warning",
+  "no-link": "neutral",
+  "no-image": "neutral",
+  "upload-only": "neutral",
+  "not-in-discord": "warning",
 };
 
 /** The one function that maps a state to a badge tone (list standard rule 4). A quantity ("2 overlaps", "10 passes") is a neutral badge or plain text, never a state. */
