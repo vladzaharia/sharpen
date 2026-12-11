@@ -209,7 +209,7 @@ const discord = () => {
       if (thread)
         return Response.json({
           id: channelId,
-          guild_id: guildId,
+          guild_id: world.otherServer.has(channelId) ? foreign : guildId,
           owner_id: env.DISCORD_APPLICATION_ID,
           parent_id: thread.parent,
           thread_metadata: { archived: thread.archived },
@@ -641,6 +641,16 @@ describe("a move that was cut short", () => {
     await dispatch();
     expect(path("/threads", "POST")).toEqual([]);
     expect(await threadRows()).toEqual([thread1]);
+  });
+
+  it("forgets a stored thread that Discord places in another server and makes a new one", async () => {
+    await withThreadInTeamChannel();
+    world.otherServer.add(thread1);
+    await alertFor();
+    await dispatch();
+    expect(path(`/channels/${thread1}/messages`, "POST")).toEqual([]);
+    expect(path(`/channels/${teamChannel}/threads`, "POST")).toHaveLength(1);
+    expect(await threadRows()).toEqual([thread2]);
   });
 
   it("drops a move to a channel that is no longer checked in this server", async () => {
