@@ -50,7 +50,7 @@ export async function run(h, size) {
     await noOverflow(t, "lineup");
     await shot(t, "lineup-alerts");
     // Someone else's claim never stops this Captain: the goalie alert keeps Dismiss.
-    const goalie = t.page.locator(".alert-banner", { hasText: "Goalie out" });
+    const goalie = t.page.locator(".gd-alert", { hasText: "Goalie out" });
     assert.equal(await goalie.getByRole("button").count(), 1);
     // The offer claims, then applies on the revision it was made for.
     const applied = t.answered((p) => p.action === "alert-apply");
@@ -71,13 +71,12 @@ export async function run(h, size) {
     );
     // Dealt with, it stays where it was until dismissed.
     await t.page
-      .locator(".alert-banner")
-      .first()
+      .locator(".gd-alert", { hasText: "Late out" })
       .getByText("Dealt with")
       .waitFor();
     // Dismiss hides it here only; the list keeps its place.
     await t.page
-      .locator(".alert-banner", { hasText: "Game sheet differs" })
+      .locator(".gd-alert", { hasText: "Game sheet differs" })
       .getByRole("button", { name: "Dismiss" })
       .click();
     await t.page.getByText("Game sheet differs").waitFor({ state: "detached" });

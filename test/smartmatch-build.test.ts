@@ -1148,6 +1148,13 @@ describe("neutral numbering and order inside a unit", () => {
     const shared = buildSmartForGames(input(bench), gameIds);
     for (const [i, gameId] of gameIds.entries())
       expect(shared[i]).toEqual(buildSmartLineup(input({ ...bench, gameId })));
+    // A lock may be over a position's capacity, which a per-game hash settles: refused.
+    expect(() =>
+      buildSmartForGames(
+        { ...input(bench), locked: [{ slot: "L1C", personId: "c0" }] },
+        gameIds,
+      ),
+    ).toThrow("takes no locks");
   });
 });
 

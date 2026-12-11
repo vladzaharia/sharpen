@@ -606,8 +606,10 @@ export function retryGamePost(
     active: row.active,
     attempts: row.attempts,
   });
-  if (state === "retrying" || (row.active === 1 && row.last_error === null))
+  if (state === "retrying")
     throw new InputError("This post is still retrying.");
+  if (row.active === 1 && row.last_error === null)
+    throw new InputError("This post is waiting to be sent.");
   if (state !== "failed") throw new InputError("Post not found.");
   if (!postRetryable(game, key, now))
     throw new InputError("This post can no longer be sent.");
@@ -1006,7 +1008,11 @@ export function readGame(
     /** Enter result is offered only where it would be accepted. */
     mayEnterResult: mayEnterResult(
       sql,
-      { discordId: who.actorId, rank: who.rank },
+      {
+        discordId: who.actorId,
+        rank: who.rank,
+        manager: who.access.manager,
+      },
       Math.floor(Date.now() / 1000),
       id,
     ),

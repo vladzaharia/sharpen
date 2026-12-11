@@ -300,7 +300,7 @@ export const header = (
   const state = lineupState(
     core,
     game,
-    rows.filter((row) => row.status === "in"),
+    rows.filter((row) => row.status === "in" && row.wait_seq === null),
   );
   const roster = lineup ? readRoster(sql, game.id) : null;
   return {

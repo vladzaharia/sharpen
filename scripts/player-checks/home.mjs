@@ -180,6 +180,85 @@ export default async function ({ browser, origin, output }) {
     });
   }
 
+  // Team events in the stream: the control on the open and the answered one, the counts in words, the bar on the unanswered one only.
+  for (const width of widths) {
+    const { page, state, context } = await open(browser, origin, width, {
+      scenario: "day",
+      events: true,
+    });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+    const rowOf = (title) => page.locator(".player-row", { hasText: title });
+    const [open_, answered, ended, cancelled] = [
+      "Team dinner",
+      "Skills night",
+      "Film review",
+      "Pond hockey",
+    ].map(rowOf);
+    await open_.waitFor();
+    for (const row of [open_, answered])
+      assert.equal(await row.getByRole("radiogroup").count(), 1);
+    for (const row of [ended, cancelled])
+      assert.equal(await row.getByRole("radiogroup").count(), 0);
+    await cancelled.getByText("Cancelled", { exact: true }).waitFor();
+    await answered.getByText("6 in, 2 maybe", { exact: true }).waitFor();
+    await ended.getByText("4 in, 1 maybe, 1 out", { exact: true }).waitFor();
+    assert.equal(await open_.getByText(/\d+ (in|maybe|out)/).count(), 0);
+    await answered.locator(".is-chosen", { hasText: "In" }).waitFor();
+    for (const [row, bar] of [
+      [open_, true],
+      [answered, false],
+      [ended, false],
+      [cancelled, false],
+    ])
+      assert.equal(
+        await row.evaluate((el) => el.matches(".player-row--rail")),
+        bar,
+      );
+    assert.equal(await page.locator(".player-row--rail").count(), 4);
+    await settle(page);
+    await noOverflow(page, `home events ${width}`);
+    await page.screenshot({
+      path: `${output}/home-events-${width}.png`,
+      fullPage: true,
+    });
+
+    // The control ends at the same edge answered or not, and answering does not move it.
+    const edge = async (row) => {
+      const box = await row.getByRole("radiogroup").boundingBox();
+      return { left: box.x, right: box.x + box.width };
+    };
+    const before = await edge(open_);
+    const kept = await edge(answered);
+    assert.ok(
+      Math.abs(before.right - kept.right) < 0.5,
+      `home events ${width}: answered and open controls share a right edge`,
+    );
+    await open_.getByText("Out", { exact: true }).click();
+    await open_.locator(".is-chosen", { hasText: "Out" }).waitFor();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".player-row--rail").length === 3,
+    );
+    await settle(page);
+    const after = await edge(open_);
+    assert.ok(
+      Math.abs(after.left - before.left) < 0.5 &&
+        Math.abs(after.right - before.right) < 0.5,
+      `home events ${width}: answering does not move the control`,
+    );
+    const sent = state.actions.at(-1);
+    assert.equal(sent.action, "event-answer");
+    assert.equal(sent.eventId, "ev-open");
+    assert.equal(sent.answer, "out");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await open_.locator(".is-chosen", { hasText: "Out" }).waitFor();
+    await open_.getByText("1 out", { exact: true }).waitFor();
+    assert.equal(await page.locator(".player-row--rail").count(), 3);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
   // Writes, from the phone.
   const { page, state, context } = await open(browser, origin, 390, {
     scenario: "day",

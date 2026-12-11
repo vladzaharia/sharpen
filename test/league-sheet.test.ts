@@ -18,6 +18,7 @@ import type { FeedResponse } from "../src/team/league/provider";
 import { chooseSheet, sheetAlertText } from "../src/team/league/sheet";
 import { parseSummary } from "../src/team/league/sources/khl/khl-pages";
 import { decideReview } from "../src/team/league/sync";
+import { DEFAULT_CHOICES, linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import scoresheet from "./fixtures/khl/g53470_game_53470_scoresheet_complete.html?raw";
@@ -862,6 +863,94 @@ describe("a game both teams of this server play", () => {
 });
 
 describe("uploads", () => {
+  it("holds a differing league sheet only for the team that uploaded", async () => {
+    await inServer(async (ctx) => {
+      ctx.person("a", "Ann", "900019");
+      const other = new Profiles(ctx.sql).saveTeam({ name: "Orcas" });
+      ctx.sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at, sync) VALUES (?, 'khl', ?, ?, ?, 'm', ?, 'auto')",
+        other,
+        LEAGUE,
+        SEASON,
+        THEIRS,
+        s(NOW - 30 * DAY),
+      );
+      addGame(ctx.sql, other, "g2", GAME_REF, s(NOW - 3 * HOUR));
+      ctx.sql.exec(
+        "UPDATE games SET home = 1, opponent_ref = ? WHERE id = 'g2'",
+        OURS,
+      );
+      uploadFile(
+        ctx.core,
+        captain,
+        { teamId: ctx.team, kind: "sheet", gameId: GAME, text: UPLOAD },
+        NOW,
+      );
+      await ctx.night(NOW);
+      expect(ctx.review("sheet").map((row) => row.subject)).toEqual([GAME]);
+    });
+  });
+
+  it("follows an alert to the survivor of a merge, and ends it where both had a row", async () => {
+    await inServer(async (ctx) => {
+      ctx.person("acc", "Account", "900003");
+      ctx.person("p", "Pat");
+      ctx.sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000900', 'acc', '[]')",
+      );
+      ctx.mark("acc", "no_show");
+      await ctx.night(NOW);
+      linkAccount(
+        ctx.sql,
+        "100000000000000900",
+        "p",
+        DEFAULT_CHOICES,
+        "mgr",
+        s(NOW),
+      );
+      const [alert] = ctx.alerts();
+      expect(JSON.parse(alert?.detail ?? "{}").key).toBe("p:sheet-played");
+      expect(alert?.resolved_at).toBeNull();
+      expect(
+        chooseSheet(
+          ctx.sql,
+          GAME,
+          "p:sheet-played",
+          "keep-mine",
+          "cap",
+          s(NOW),
+        ),
+      ).toBe("kept");
+    });
+    await inServer(async (ctx) => {
+      ctx.person("acc", "Account", "900003");
+      ctx.person("p", "Pat");
+      ctx.sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000900', 'acc', '[]')",
+      );
+      ctx.mark("acc", "no_show");
+      ctx.mark("p", "here");
+      await ctx.night(NOW);
+      linkAccount(
+        ctx.sql,
+        "100000000000000900",
+        "p",
+        DEFAULT_CHOICES,
+        "mgr",
+        s(NOW),
+      );
+      expect(
+        ctx
+          .alerts()
+          .filter(
+            (alert) =>
+              alert.resolved_at === null &&
+              alert.detail.includes(":sheet-played"),
+          ),
+      ).toEqual([]);
+    });
+  });
+
   it("lets a Captain upload a sheet, holds a league sheet that differs as one row, and Use league replaces it", async () => {
     await inServer(async (ctx) => {
       ctx.person("a", "Ann", "900019");

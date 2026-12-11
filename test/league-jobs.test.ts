@@ -944,7 +944,19 @@ describe("upload", () => {
       expect(games).toMatchObject({
         inserted: [expect.any(String)],
         complete: true,
+        summary: "1 game added",
       });
+      expect(
+        uploadFile(
+          ctx.core,
+          manager,
+          body(
+            "schedule",
+            "date,time,rink,opponent,home\n2030-01-09,7:00 PM,North Rink,Night Ferns,yes\n",
+          ),
+          NOW,
+        ).summary,
+      ).toBe("1 already there");
       const roster = uploadFile(
         ctx.core,
         manager,
@@ -955,6 +967,7 @@ describe("upload", () => {
         NOW,
       );
       expect(roster.complete).toBe(true);
+      expect(roster.summary).toBe("2 players in the file");
       expect(
         ctx.sql
           .exec<{ n: number }>("SELECT COUNT(*) n FROM league_roster")

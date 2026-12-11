@@ -328,6 +328,15 @@ describe("Positions in Discord", () => {
     expect(text(reply as never)).toContain("Teams are off");
   });
 
+  it("refuses a submitted answer while teams are off and stores nothing", async () => {
+    await registerPlayer();
+    await teamsOff();
+    expect(text(await workshop().handle(submit(all("1", "2", "3"))))).toContain(
+      "Teams are off",
+    );
+    expect(await stored()).toBeNull();
+  });
+
   it("gives no select option an emoji", () => {
     const { data } = positionsModal("x", null);
     const options = JSON.stringify(data).match(/"label":"(1st|No)"[^}]*/g);
@@ -591,6 +600,25 @@ describe("Positions on the web profile", () => {
       ...fromDiscord,
       updatedAt: 0,
     });
+  });
+
+  it("a Captain saves their own answer like anyone else", async () => {
+    const captainId = "100000000000000078";
+    await registerPlayer(captainId);
+    await teamsOn();
+    const captain = { ...player, id: captainId, roles: ["100000000000000041"] };
+    expect(
+      await failure((w) =>
+        w.profileMutation(captain, {
+          requestId: crypto.randomUUID(),
+          action: "positions-save",
+          positions: skater(1, 2, 3),
+        }),
+      ),
+    ).toBe("");
+    expect((await workshop().profilePositions(captain))?.ranking).toEqual(
+      ranking(1, 2, 3),
+    );
   });
 
   it("never writes another member's answer", async () => {

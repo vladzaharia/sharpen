@@ -93,7 +93,7 @@ export const FIELD_LABELS = {
   everyoneCanSchedule: "Every member can create sessions",
   announcementDaysBefore: "Post",
   cyclesPerBlade: "Passes",
-  lowRingPercent: "Low ring threshold",
+  lowRingPercent: "Low at or below",
   fetchScope: "League",
   autoRollover: "Start next season automatically",
   messages: "Messages",
@@ -706,6 +706,9 @@ export const TEST_DM_SENT = "Test DM sent";
 /** The refusal of a second Test DM within a minute: when to try again, in words. */
 export const testDmWait = (seconds: number) =>
   `Test DM sent a moment ago. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
+/** A team event that can no longer be answered. */
+export const EVENT_ENDED = "This event has ended";
+export const EVENT_CANCELLED = "This event is cancelled";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";
@@ -761,5 +764,28 @@ export const LINEUP_METHOD_HELD_SAVING =
 export const LINEUP_METHOD_HELD_CLOSED =
   "The method can't change for this game.";
 export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
+
+/** Game Day alerts: a failed post and a difference from the league. */
+export const POST_RETRY = "Retry";
+export const POST_RETRYING = "Retrying";
+/** What the Game Day screen says of a failed post, beside its Retry button; Discord's own posts say Repost. */
+export const POST_FAILED_FACT = "Discord kept failing";
+export const POST_NOT_SENT_FACT = "Couldn’t post";
+export const POST_RETRIED = "Post sent again.";
+export const LEAGUE_DECIDED = "Decided.";
+/** A queued answer while there is no connection; the dock says the same: not saved. */
+export const ALERT_NOT_SAVED = "Not saved";
+export const LEAGUE_DECIDING = "Deciding";
+export const ALERTS_TITLE = "Alerts";
+/** The top-bar count of alerts that need a Captain. */
+export const alertsLabel = (count: number) =>
+  `${count} ${count === 1 ? "alert" : "alerts"}`;
+/** The line under a league change: its value and ours. */
+export const leagueChangeNote = (league: string | null, ours: string | null) =>
+  league && ours ? `League ${league} · Ours ${ours}` : null;
+/** The title of a league change, by what differs. */
+export const leagueChangeTitle = (what: string) =>
+  `League ${what.toLowerCase()} differs`;
+
 export const appMoved = (app: string, host: string) =>
   `${app} has moved. Add ${host} to your home screen.`;

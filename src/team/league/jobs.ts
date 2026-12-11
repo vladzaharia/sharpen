@@ -45,7 +45,12 @@ import {
   syncNowKey as syncKey,
 } from "./sync";
 import { uploadProvider } from "./upload";
-import { confirmedMoves, uploadForTeam } from "./upload-team";
+import {
+  confirmedMoves,
+  plural,
+  uploadForTeam,
+  uploadSummary,
+} from "./upload-team";
 
 /** Running the planned league jobs (design 5.3, 5.5): send what is due through `LeagueFeed`, apply what it delivers, Sync Now and uploads. */
 
@@ -369,9 +374,10 @@ export function leagueJobResponse(
     }
     if (row.kind === "suspensions" && response.status === 200) {
       try {
-        const { batch } = parsed(core, source, row, response);
+        const { batch, next, link } = parsed(core, source, row, response);
+        if (next?.length) queueNext(core, row, next, now);
         if (!batch) {
-          settle(core, row, {}, now);
+          settle(core, row, link ? { link } : {}, now);
           continue;
         }
         const error = core.storage.transactionSync(() =>
@@ -1118,7 +1124,7 @@ export function uploadFile(
   who: Who,
   payload: Record<string, unknown>,
   nowMs = Date.now(),
-): Omit<ApplyResult, "applied"> & { complete: boolean } {
+): Omit<ApplyResult, "applied"> & { complete: boolean; summary?: string } {
   if (payload.kind === "sheet")
     return uploadGameSheet(core, who, payload, nowMs);
   if (!who.access.manager) throw new InputError("Only a manager can upload.");
@@ -1213,10 +1219,26 @@ export function uploadFile(
     now,
   );
   core.storage.kv.put(REPLAN_KEY, now);
+  const warnings = [...batch.warnings, ...result.warnings];
   return {
     ...result,
-    warnings: [...batch.warnings, ...result.warnings],
+    warnings,
     complete: batch.coverage.complete,
+    summary:
+      kind === "schedule"
+        ? uploadSummary(
+            "game",
+            result.inserted.length,
+            result.changed.length,
+            Math.max(
+              0,
+              (batch.games?.length ?? 0) -
+                result.inserted.length -
+                result.changed.length,
+            ),
+            batch.warnings.length,
+          )
+        : `${plural(batch.roster?.length ?? 0, "player")} in the file`,
   };
 }
 

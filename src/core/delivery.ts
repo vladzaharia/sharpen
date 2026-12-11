@@ -47,12 +47,18 @@ export function recordKindFailure(
   return retryAt;
 }
 
-/** Names the message of a module post; the same (id, generation) always gives the same nonce, so a POST repeated after a restart is deduplicated by Discord. 25 characters, base64url. */
-export async function postNonce(id: string, generation: number) {
+/** Names the message of a module post; the same (id, generation, channel) always gives the same nonce, so a message in another channel is never taken for it, so a POST repeated after a restart is deduplicated by Discord. 25 characters, base64url. */
+export async function postNonce(
+  id: string,
+  generation: number,
+  channel?: string,
+) {
   const digest = new Uint8Array(
     await crypto.subtle.digest(
       "SHA-256",
-      new TextEncoder().encode(`${id}:${generation}`),
+      new TextEncoder().encode(
+        channel ? `${id}:${generation}:${channel}` : `${id}:${generation}`,
+      ),
     ),
   );
   let binary = "";

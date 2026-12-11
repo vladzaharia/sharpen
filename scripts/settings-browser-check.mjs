@@ -495,7 +495,7 @@ try {
       await panel("Bookings").getByLabel("Maximum slots").fill("12");
       await panel("Posts").getByLabel("Post", { exact: true }).fill("2");
       await panel("Rings").getByLabel("Passes", { exact: true }).fill("5");
-      await panel("Rings").getByLabel("Low ring threshold").fill("25");
+      await panel("Rings").getByLabel("Low at or below").fill("25");
       assert.equal(await save.isDisabled(), false);
       const before = writes.length;
       saved = await written(() => save.click());
