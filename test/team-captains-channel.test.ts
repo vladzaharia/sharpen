@@ -382,6 +382,25 @@ describe("where the thread lives", () => {
     ]);
   });
 
+  it("makes no thread in a Captains channel that is not checked, though Discord places it in this server", async () => {
+    await seed();
+    await inServer((core) => {
+      const settings = core.storage.kv.get<Record<string, unknown>>("settings");
+      const team = (settings?.team ?? {}) as Record<string, unknown>;
+      core.storage.kv.put("settings", {
+        ...settings,
+        team: { ...team, captainsChannelId: captainsA },
+      });
+    });
+    await alertFor();
+    discord();
+    await dispatch();
+    expect(path(`/channels/${captainsA}/threads`, "POST")).toEqual([]);
+    expect(path("/threads", "POST").map((c) => c.path)).toEqual([
+      `/channels/${teamChannel}/threads`,
+    ]);
+  });
+
   it("is a direct message when the only channel is in another server, and says so to a manager", async () => {
     await seed({ channel: false });
     await setCaptains(foreign);
