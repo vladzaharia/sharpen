@@ -28,10 +28,21 @@ while (port === taken) port = await freePort();
 const preview = new URL(`http://127.0.0.1:${port}`);
 const child = spawn(
   "npx",
-  ["cf", "dev", "--port", String(port), "--host", "127.0.0.1"],
+  // Past the one-preview lock: CI runs this beside the shared preview.
+  [
+    "cf",
+    "dev",
+    "--port",
+    String(port),
+    "--host",
+    "127.0.0.1",
+    "--",
+    "--bypass-lock",
+  ],
   {
     detached: true,
-    stdio: "ignore",
+    // The preview's errors show in the check's output.
+    stdio: ["ignore", "ignore", "inherit"],
     env: {
       ...process.env,
       SESSION_SECRET: secret,

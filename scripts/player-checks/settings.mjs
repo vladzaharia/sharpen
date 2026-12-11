@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { guildId, mockPlayer, person, playerUrl, teams } from "./fixture.mjs";
+import {
+  actionDone,
+  guildId,
+  mockPlayer,
+  person,
+  playerUrl,
+  teams,
+} from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
 const heights = { 390: 844, 820: 1180, 1440: 900 };
@@ -239,6 +246,18 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("Phone cleared.").waitFor();
   assert.equal(state.actions.at(-1).phone, "");
   assert.equal(await phone.inputValue(), "");
+
+  // The Test DM queues one DM and says so.
+  const testDm = page.getByRole("button", { name: "Test DM", exact: true });
+  await testDm.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${output}/settings-test-dm-390.png` });
+  const sent = actionDone(page, (body) => body.action === "test-dm");
+  await testDm.click();
+  await sent;
+  await page.getByText("Test DM sent", { exact: true }).waitFor();
+  const dm = state.actions.findLast((a) => a.action === "test-dm");
+  assert.match(dm.requestId, /^[0-9a-f-]{36}$/);
+  assert.equal(await testDm.isDisabled(), false, "ready for another press");
 
   // Positions: move Center up, then switch to Goalie.
   await page.getByRole("button", { name: "Move Center up" }).click();
