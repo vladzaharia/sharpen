@@ -4,6 +4,7 @@ import { signCookie } from "../src/auth";
 import { type AppContext, type AppGrant, appGrants } from "../src/core/apps";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
+import { ownPlayerIdentity } from "../src/player/registration";
 import { Profiles } from "../src/profiles";
 import { signServer } from "../src/server-link";
 import type { Actor, Settings } from "../src/settings";
@@ -133,7 +134,8 @@ describe("app grants", () => {
   });
 
   it("shows the registered name without a number when the player's current team numbers differ", async () => {
-    await runInDurableObject(workshop(), async (instance, state) => {
+    await runInDurableObject(workshop(), (_, state) => {
+      runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const sql = state.storage.sql;
       const profiles = new Profiles(sql);
       const actor = member([]);
@@ -152,12 +154,14 @@ describe("app grants", () => {
       sql.exec(
         "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('fixture', 'l', 's', 't', 'p', '7', 1, 1)",
       );
-      const identity = async () =>
-        (await instance.apps(actor)).apps.find((a) => a.id === "player")?.grant
-          .identity;
-      expect(await identity()).toEqual({ name: "Sam", number: "" });
+      const identity = () => ownPlayerIdentity(sql, actor, true);
+      expect(ownPlayerIdentity(sql, actor, false)).toEqual({
+        name: "Sam",
+        number: "00",
+      });
+      expect(identity()).toEqual({ name: "Sam", number: "" });
       sql.exec("UPDATE league_roster SET removed_at=2 WHERE player_ref='p'");
-      expect(await identity()).toEqual({ name: "Sam", number: "00" });
+      expect(identity()).toEqual({ name: "Sam", number: "00" });
     });
   });
 
