@@ -78,6 +78,63 @@ describe("the guides under /docs", () => {
     expect(outbound).not.toHaveBeenCalled();
   });
 
+  it("gives each page a policy of exactly its own hashes", async () => {
+    const hashes = docs.csp as Record<
+      string,
+      { script: string; style: string }
+    >;
+    expect(Object.keys(hashes).sort()).toEqual([...paths].sort());
+    for (const path of paths) {
+      const { response, html } = await fetchPage(path);
+      const policy = response.headers.get("Content-Security-Policy") ?? "";
+      const directive = (name: string) =>
+        policy.split("; ").find((part) => part.startsWith(`${name} `)) ?? "";
+      const shaOf = (part: string) => part.match(/'sha256-[^']+'/g) ?? [];
+      const body = (tag: string) =>
+        new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(html)?.[1] ?? "";
+      const script = await sha(body("script"));
+      const style = await sha(body("style"));
+      expect(hashes[path], path).toEqual({ script, style });
+      expect(shaOf(directive("script-src")), path).toEqual([script]);
+      expect(shaOf(directive("style-src-elem")), path).toEqual([style]);
+      expect(shaOf(policy), path).toHaveLength(2);
+      for (const part of policy.split("; ")) {
+        if (part.startsWith("style-src-attr")) continue;
+        expect(part, path).not.toContain("'unsafe-inline'");
+      }
+      expect(policy, path).not.toMatch(/\*/);
+      expect(response.headers.get("X-Content-Type-Options"), path).toBe(
+        "nosniff",
+      );
+      expect(response.headers.get("Referrer-Policy"), path).toBe("no-referrer");
+    }
+    expect(
+      new Set(paths.map((path) => hashes[path]?.style)).size,
+    ).toBeGreaterThan(1);
+  });
+
+  it("answers an unknown guide with the strict default policy", async () => {
+    const { response } = await fetchPage("/docs/nowhere");
+    expect(response.status).toBe(404);
+    const policy = response.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toContain("script-src 'self'");
+    expect(policy).toContain("style-src 'self'");
+    expect(policy).not.toContain("sha256-");
+    expect(policy).not.toContain("'unsafe-inline'");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("shows every screenshot on some page", () => {
+    const shown = new Set(
+      Object.values(pages).flatMap((html) =>
+        [...html.matchAll(/(?:src|href)="(\/docs\/img\/[^"]+)"/g)].map(
+          (m) => m[1],
+        ),
+      ),
+    );
+    expect([...images].filter((src) => !shown.has(src)).sort()).toEqual([]);
+  });
+
   it("links only to pages, headings and images that exist", () => {
     const ids = (html: string) =>
       new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
@@ -124,39 +181,77 @@ describe("the guides under /docs", () => {
   });
 
   it("never explains how Hone works", () => {
-    // Hone may be named ("the Hone switch", "Hone or Traditional") and said to
-    // learn from previous games and league records; a sentence that names it
-    // never also says how it judges players or builds lines.
-    const mechanism =
-      /\b(rat(e|es|ed|ing|ings)|scor\w*|rank\w*|skill\w*|strong\w*|strength\w*|weak\w*|balanc\w*|pair\w*|algorithm\w*|models?|calculat\w*|weigh\w*|predict\w*|optimi\w*|match(es|ed|ing)? (them |players )?up|formula\w*|statistic\w*|probab\w*|averag\w*|compar\w*|machine learning|artificial intelligence|AI|neural)\b/i;
+    // A sentence naming Hone is either the approved line about learning from
+    // previous games and league records, or uses Hone purely as a label. The
+    // sentence after it must not explain either.
+    const approved =
+      /^(?:Hone |Hone A way to build a lineup that )?learns from previous games,? (?:and )?league records(?: when the team has a league)?[.!?]?$/i;
+    const labels = [
+      /\bthe Hone switch\b/g,
+      /\bHone or Traditional\b/g,
+      /\bswitch labelled Hone\b/g,
+      /\bset to Hone\b/gi,
+      /\bSwitch to Hone\b/gi,
+    ];
+    const explains =
+      /\b(?:rat(?:e|es|ed|ing|ings)|scor\w*|rank\w*|skill\w*|strong\w*|strength\w*|weak\w*|balanc\w*|pair\w*|algorithm\w*|models?|calculat\w*|weigh\w*|predict\w*|optimi\w*|formula\w*|statistic\w*|stats|probab\w*|averag\w*|compar\w*|machine learning|artificial intelligence|AI|neural|uses?|using|sorts?|grades?|builds?|goals?|assists?|points?|plus-minus|looks? at|analy\w*|decides?|matches|learns?)\b/i;
     const visible = (html: string) =>
       html
         .replace(/<(style|script)[\s\S]*?<\/\1>/g, " ")
-        .replace(/\s(?:alt|aria-label)="([^"]*)"/g, ">$1. <")
+        .replace(
+          /\s(?:alt|aria-label|title|content)="([^"]*)"/g,
+          (_, text: string) => `> ${text}. <`,
+        )
         .replace(/<[^>]+>/g, " ")
         .replace(/&nbsp;/g, " ")
         .replace(/&amp;/g, "&")
         .replace(/&#39;|&rsquo;/g, "'")
         .replace(/\s+/g, " ");
-    const sentences = (html: string) =>
-      visible(html)
+    const problems = (html: string) => {
+      const all = visible(html)
         .split(/(?<=[.!?])\s+/)
-        .filter((sentence) => /\bHone\b/.test(sentence));
-    const explains = (sentence: string) => mechanism.test(sentence);
-    expect(
-      explains("Hone learns from previous games and league records."),
-    ).toBe(false);
-    expect(
-      explains("Turn on the Hone switch, or choose Hone or Traditional."),
-    ).toBe(false);
-    expect(explains("Hone balances lines by each player's rating.")).toBe(true);
-    expect(explains("Hone weighs who played together.")).toBe(true);
+        .map((sentence) => sentence.trim());
+      const found: string[] = [];
+      all.forEach((sentence, at) => {
+        if (!/\bHone\b/.test(sentence)) return;
+        if (approved.test(sentence)) return;
+        let rest = sentence;
+        for (const label of labels) rest = rest.replace(label, " ");
+        if (/\bHone\b/.test(rest) || explains.test(rest)) {
+          found.push(sentence);
+          return;
+        }
+        const after = all[at + 1];
+        if (
+          after !== undefined &&
+          explains.test(after) &&
+          !approved.test(after)
+        )
+          found.push(after);
+      });
+      return found;
+    };
+    for (const bad of [
+      "<p>Hone uses each player stats and plus-minus.</p>",
+      "<p>Hone sorts players by points.</p>",
+      "<p>Hone grades every skater.</p>",
+      "<p>Hone builds lines. It uses goals and assists.</p>",
+      '<meta name="description" content="Hone grades every skater.">',
+      '<img alt="Hone sorts players by points">',
+      "<p>Turn on the Hone switch. Hone grades every skater.</p>",
+    ])
+      expect(problems(bad), bad).not.toHaveLength(0);
+    for (const good of [
+      "<p>Hone learns from previous games and league records.</p>",
+      "<p>Turn on the Hone switch, or choose Hone or Traditional.</p>",
+      "<p>Set to Hone. Next, pick the date.</p>",
+    ])
+      expect(problems(good), good).toHaveLength(0);
     let named = 0;
-    for (const [path, html] of Object.entries(pages))
-      for (const sentence of sentences(html)) {
-        named += 1;
-        expect(explains(sentence), `${path}: ${sentence}`).toBe(false);
-      }
+    for (const [path, html] of Object.entries(pages)) {
+      if (/\bHone\b/.test(visible(html))) named += 1;
+      expect(problems(html), path).toEqual([]);
+    }
     expect(named).toBeGreaterThan(0);
   });
 

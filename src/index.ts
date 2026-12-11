@@ -146,18 +146,19 @@ function marketingPage(env: Env, edition = currentHomepage, preview = false) {
   return page;
 }
 
-/** A guide under /docs, with the marketing page's policy: its one style and one script admitted by hash, and its sign-in and app links filled for the origin that asked. */
+/** A guide under /docs, with the marketing page's policy: its own one style and one script admitted by hash, and no other guide's, and its sign-in and app links filled for the origin that asked. */
 function docsPage(env: Env, url: URL) {
   const html = docsHtml(
     url.pathname,
     url.origin,
     installUrl(env.DISCORD_APPLICATION_ID),
   );
-  if (html === null) return null;
+  const hashes = docsHashes(url.pathname);
+  if (html === null || hashes === null) return null;
   const page = new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'self'; script-src ${docsHashes.script} ${beaconScript}; style-src-elem ${docsHashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
   ownPolicy.add(page);

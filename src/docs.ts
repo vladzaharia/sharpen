@@ -25,11 +25,13 @@ export function docsLinks(origin: string): Record<string, string> {
 const attr = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
-/** The hashes the docs' one inline style and one inline script carry. */
-export const docsHashes = {
-  script: docs.csp.script.join(" "),
-  style: docs.csp.style.join(" "),
-};
+/** The hashes of the one inline style and one inline script of the guide at `path`, or null when there is none. */
+export function docsHashes(
+  path: string,
+): { script: string; style: string } | null {
+  const csp: Record<string, { script: string; style: string }> = docs.csp;
+  return Object.hasOwn(csp, path) ? (csp[path] ?? null) : null;
+}
 
 /** The guide at `path`, with its install and app links filled for `origin`, or null when there is none. */
 export function docsHtml(

@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { emojiDefs } from "../site/emoji.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(DIR, "../..");
@@ -33,6 +34,8 @@ const GROUPS = [
 ];
 const GROUP_NAMES = new Map(GROUPS);
 const FIELDS = ["title", "description", "group", "order"];
+/** The pages outside /docs that a guide may link to. */
+const SITE_ROUTES = new Set(["/", "/terms", "/privacy", "/signin", "/bot"]);
 /** Links the Worker fills per request from src/docs.ts: sign-in on the auth host, each app on its own host. */
 const LINK_TOKENS = new Set([
   "{{signin}}",
@@ -180,28 +183,6 @@ function emojiSource(name) {
   return null;
 }
 
-function symbol(name) {
-  let s = emojiSource(name);
-  if (s.startsWith("<svg><image "))
-    return `<symbol id="e-${name}" viewBox="0 0 64 64">${s.slice(5, -6)}</symbol>`;
-  const radius = /<feMorphology[^>]*radius="([\d.]+)"/.exec(s)?.[1];
-  const filter = radius === "3.5" ? "k35" : "k";
-  s = s
-    .replace(/^[\s\S]*?<svg[^>]*>/, "")
-    .replace(/<\/svg>\s*$/, "")
-    .replace(/<title>[\s\S]*?<\/title>/, "")
-    .replace(/<defs><filter id="k"[\s\S]*?<\/filter><\/defs>/, "");
-  if (s.includes("<filter")) throw new Error(`Unexpected filter in ${name}`);
-  s = s
-    .replace(/url\(#k\)/g, `url(#${filter})`)
-    .replace(/id="([^"]+)"/g, (_, id) => `id="${name}-${id}"`)
-    .replace(/url\(#(?!k\)|k35\))([^)]+)\)/g, (_, id) => `url(#${name}-${id})`);
-  return `<symbol id="e-${name}" viewBox="0 0 64 64">${s}</symbol>`;
-}
-
-const keyline = (id, r) =>
-  `<filter id="${id}" filterUnits="userSpaceOnUse" x="-6" y="-6" width="76" height="76"><feMorphology in="SourceAlpha" operator="dilate" radius="${r}" result="d"/><feFlood flood-color="#0F161C"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
-
 /** Expands {{e:name}} and {{n:19 Kim rank_c}}; returns the html and the emoji it used. */
 function expandEmoji(file, html) {
   const used = new Set();
@@ -348,7 +329,7 @@ function blocks(page, html) {
   html = html.replace(
     /<code>([^<]+)<\/code>/g,
     (_, value) =>
-      `<span class="code"><code>${value}</code><button type="button" class="cp" aria-label="Copy ${value}">${icon("copy", "ic c1")}${icon("check", "ic c2")}</button></span>`,
+      `<span class="code"><code>${value}</code><button type="button" class="cp" aria-label="Copy ${esc(value).replaceAll('"', "&quot;")}">${icon("copy", "ic c1")}${icon("check", "ic c2")}</button></span>`,
   );
 
   // Tables scroll on their own at phone width.
@@ -488,10 +469,7 @@ for (const page of pages) {
     body,
     pager: pager(page),
     toc: onPage,
-    emoji:
-      keyline("k", 2.5) +
-      keyline("k35", 3.5) +
-      [...used].sort().map(symbol).join(""),
+    emoji: emojiDefs(used, emojiSource),
   };
   const html = template.replace(/\{\{slot:(\w+)\}\}/g, (_, key) => {
     if (!(key in fill)) throw new Error(`layout.html: unknown slot ${key}`);
@@ -499,9 +477,9 @@ for (const page of pages) {
   });
   // Sign-in and app links are filled per request, and only ever as a whole link.
   for (const [, before, token, after] of html.matchAll(
-    /(.{0,7})(\{\{(?:signin|host:[^}]*)\}\})(.?)/g,
+    /(.{0,7})(\{\{(?:install|signin|host:[^}]*)\}\})(.?)/g,
   )) {
-    if (!LINK_TOKENS.has(token))
+    if (token !== "{{install}}" && !LINK_TOKENS.has(token))
       fail(
         page.file,
         `unknown link ${token}; use ${[...LINK_TOKENS].join(", ")}`,
@@ -532,7 +510,15 @@ for (const page of pages) {
     if (href === "#") fail(page.file, 'a link to "#"');
     const [path, fragment] = href.split("#");
     const target = path === "" ? page.path : path;
-    if (path !== "" && !path.startsWith("/docs")) continue;
+    if (path !== "" && !path.startsWith("/docs")) {
+      if (
+        path.startsWith("/") &&
+        !SITE_ROUTES.has(path) &&
+        !existsSync(join(PUBLIC, path))
+      )
+        fail(page.file, `dead link ${href}: not a site page`);
+      continue;
+    }
     // A screenshot's own file was checked when its image was.
     if (path.startsWith("/docs/img/") && existsSync(join(PUBLIC, path)))
       continue;
@@ -543,10 +529,10 @@ for (const page of pages) {
   }
 }
 
-// The policy admits exactly these blocks: one style and one script per page.
-// Pages differ in style only by the scenes they show, so the hashes stay few.
-const csp = { script: new Set(), style: new Set() };
+// Each page's policy admits exactly its own one style and one script, by hash.
+const csp = {};
 for (const [path, html] of Object.entries(built)) {
+  csp[path] = {};
   for (const tag of ["script", "style"]) {
     const bodies = [
       ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
@@ -558,7 +544,7 @@ for (const [path, html] of Object.entries(built)) {
       throw new Error(`${path}: expected exactly one bare <${tag}> block`);
     if (bodies[0].includes("{{install}}"))
       throw new Error(`${path}: {{install}} inside a ${tag} block`);
-    csp[tag].add(hash(bodies[0]));
+    csp[path][tag] = hash(bodies[0]);
   }
 }
 
@@ -568,6 +554,6 @@ writeFileSync(
   JSON.stringify({
     pages: built,
     index,
-    csp: { script: [...csp.script], style: [...csp.style] },
+    csp,
   }),
 );
