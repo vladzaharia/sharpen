@@ -17,7 +17,7 @@ const names = (groups: ReturnType<typeof operatorGroups>) =>
     group.heading ?? null,
     group.items.map((item) => item.label),
   ]);
-const on = { on: true, players: true, manager: true };
+const on = { on: true, players: true, manager: true, league: true };
 
 describe("operator menu groups", () => {
   it("lists Teams before Sharpening", () => {
@@ -32,7 +32,7 @@ describe("operator menu groups", () => {
   it("leaves out what the person cannot reach", () => {
     const groups = operatorGroups({
       scheduler: false,
-      teams: { on: true, players: false, manager: true },
+      teams: { on: true, players: false, manager: true, league: true },
     });
     expect(names(groups)[1]).toEqual([
       "Teams",
@@ -40,10 +40,21 @@ describe("operator menu groups", () => {
     ]);
   });
 
+  it("leaves League out while no team's league source offers it", () => {
+    const groups = operatorGroups({
+      scheduler: false,
+      teams: { on: true, players: true, manager: true, league: false },
+    });
+    expect(names(groups)[1]).toEqual([
+      "Teams",
+      ["Games", "Players", "People", "Teams"],
+    ]);
+  });
+
   it("gives the Teams pages to managers only", () => {
     const groups = operatorGroups({
       scheduler: false,
-      teams: { on: true, players: true, manager: false },
+      teams: { on: true, players: true, manager: false, league: true },
     });
     expect(groups.map((group) => group.module)).toEqual([
       "server",
@@ -56,7 +67,7 @@ describe("operator menu groups", () => {
   it("drops the whole Teams group while Teams is off", () => {
     const groups = operatorGroups({
       scheduler: false,
-      teams: { on: false, players: false, manager: false },
+      teams: { on: false, players: false, manager: false, league: true },
     });
     expect(groups.map((group) => group.module)).toEqual([
       "server",
@@ -92,7 +103,7 @@ describe("operator menu groups", () => {
     const groups = operatorGroups({
       scheduler: false,
       sharpening: false,
-      teams: { on: false, players: false, manager: false },
+      teams: { on: false, players: false, manager: false, league: true },
     });
     expect(names(groups)).toEqual([[null, ["Settings"]]]);
   });
@@ -131,7 +142,7 @@ describe("phone tab bar", () => {
     const { tabs } = phoneTabs(
       operatorGroups({
         scheduler: false,
-        teams: { on: false, players: false, manager: false },
+        teams: { on: false, players: false, manager: false, league: true },
       }),
     );
     expect(labels(tabs)).toEqual(["Overview", "Scan", "Sessions", "Hollows"]);
@@ -296,7 +307,7 @@ describe("who has the dashboard shell", () => {
   it("gives a Sharpener who is not a manager Sharpening and Settings, no Teams group", () => {
     const groups = operatorGroups({
       scheduler: false,
-      teams: { on: true, players: false, manager: false },
+      teams: { on: true, players: false, manager: false, league: true },
     });
     expect(names(groups)).toEqual([
       [null, ["Overview"]],

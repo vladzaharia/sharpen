@@ -764,6 +764,8 @@ function TeamEditor({
   const source = stored?.source ?? "upload";
   const hasLeague = Boolean(stored?.league);
   const leagueState = (team && data.leagueLogos[team.id]) || "no-link";
+  // The League tile is there when the team's source offers logos, or an image from one is stored.
+  const showLeague = hasLeague || Boolean(team && team.id in data.leagueLogos);
   const leagueBadge = LEAGUE_BADGE[leagueState];
   const shown = team && tiles && stored ? stored.emojiId : logo?.id;
   const tileImage = (kind: "upload" | "league") =>
@@ -952,49 +954,51 @@ function TeamEditor({
           <fieldset className="field">
             <legend className="field-label">Logo</legend>
             <div className="logo-tiles">
-              <div className={`logo-tile${hasLeague ? "" : " is-disabled"}`}>
-                <label className="logo-tile-head">
-                  <input
-                    type="radio"
-                    name="logo"
-                    checked={hasLeague && source === "league"}
-                    disabled={busy || !hasLeague || !team}
-                    onChange={() => void choose("league")}
+              {showLeague && (
+                <div className={`logo-tile${hasLeague ? "" : " is-disabled"}`}>
+                  <label className="logo-tile-head">
+                    <input
+                      type="radio"
+                      name="logo"
+                      checked={hasLeague && source === "league"}
+                      disabled={busy || !hasLeague || !team}
+                      onChange={() => void choose("league")}
+                    />
+                    League
+                    {leagueState === "pending" && <InFlight>Fetching</InFlight>}
+                    {leagueBadge && (
+                      <Badge tone={leagueBadge.tone}>{leagueBadge.label}</Badge>
+                    )}
+                  </label>
+                  <TeamLogo
+                    id={source === "league" ? shown : undefined}
+                    size={64}
+                    src={hasLeague ? tileImage("league") : undefined}
                   />
-                  League
-                  {leagueState === "pending" && <InFlight>Fetching</InFlight>}
-                  {leagueBadge && (
-                    <Badge tone={leagueBadge.tone}>{leagueBadge.label}</Badge>
+                  {leagueState === "failed" && team && (
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        void write
+                          .mutateAsync({
+                            action: "team-logo-retry",
+                            teamId: team.id,
+                          })
+                          .catch((error: unknown) =>
+                            toast(
+                              error instanceof Error
+                                ? error.message
+                                : "Couldn’t do that. Try again.",
+                              "error",
+                            ),
+                          )
+                      }
+                    >
+                      Retry
+                    </Button>
                   )}
-                </label>
-                <TeamLogo
-                  id={source === "league" ? shown : undefined}
-                  size={64}
-                  src={hasLeague ? tileImage("league") : undefined}
-                />
-                {leagueState === "failed" && team && (
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      void write
-                        .mutateAsync({
-                          action: "team-logo-retry",
-                          teamId: team.id,
-                        })
-                        .catch((error: unknown) =>
-                          toast(
-                            error instanceof Error
-                              ? error.message
-                              : "Couldn’t do that. Try again.",
-                            "error",
-                          ),
-                        )
-                    }
-                  >
-                    Retry
-                  </Button>
-                )}
-              </div>
+                </div>
+              )}
               <div className="logo-tile">
                 <label className="logo-tile-head">
                   <input

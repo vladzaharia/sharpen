@@ -8,6 +8,7 @@ import { rankRoles, teamLogo } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
 import { gameWho, type Who } from "../games";
 import { syncNow } from "./jobs";
+import { dashboardLink } from "./offer";
 
 /** Who is pressing the button, as the league jobs read it. */
 const whoOf = ({ core, actor, access }: TeamContext): Who =>
@@ -51,7 +52,7 @@ function syncReply(context: TeamContext, teamId: string): object {
       type: 1,
       components: [
         context.access.manager
-          ? { type: 2, style: 5, label: "Open league", url: webUrl("/league") }
+          ? { type: 2, style: 5, ...dashboardLink(core, teamId) }
           : {
               type: 2,
               style: 5,

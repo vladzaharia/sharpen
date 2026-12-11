@@ -5,6 +5,7 @@ import { ACTIVE_FROM, activeWhere } from "./active";
 import { providerHost } from "./alerts";
 import type { FeedStatus } from "./feed";
 import { effectiveScope, syncOpensAt } from "./jobs";
+import { leagueFeatures } from "./offer";
 
 const DAY = 24 * 60 * 60;
 const RUNS = 50;
@@ -222,6 +223,7 @@ export function leagueView(
         }
       : null,
     notices,
+    features: leagueFeatures(core),
     paused: Boolean(status?.paused),
     teams,
     uploadTeams,

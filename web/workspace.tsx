@@ -893,6 +893,7 @@ export function useTeamOverview(guild: string, enabled = true) {
         manager: boolean;
         players: boolean;
         games: boolean;
+        league: boolean;
         teams: { id: string; name: string; rank: string }[];
         likelySuspensions: number | null;
       }>("/api/team/overview", { guild, signal }),
@@ -1047,6 +1048,7 @@ function DashboardShell({
       on: on("team"),
       players: !!teamsOn.data?.players,
       manager: !!teamsOn.data?.manager,
+      league: !!teamsOn.data?.league,
     },
   });
   const queryClient = useQueryClient();

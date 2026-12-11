@@ -6,6 +6,7 @@ import {
 } from "../../core/team-logos";
 import { InputError } from "../../model";
 import { effectiveScope } from "./jobs";
+import { offers, teamOffers } from "./offer";
 import { LEAGUE_SOURCE_IDS } from "./sources";
 import { reviveLogo } from "./sync";
 
@@ -88,10 +89,9 @@ export function leagueLogoState(core: Core, teamId: string): LeagueLogoState {
 /** The state of every team that has a League tile. */
 export function leagueLogoStates(core: Core): Record<string, LeagueLogoState> {
   const out: Record<string, LeagueLogoState> = {};
-  for (const { id } of core.storage.sql
-    .exec<{ id: string }>("SELECT id FROM teams")
-    .toArray())
-    out[id] = leagueLogoState(core, id);
+  // Only a team whose source offers logos has a League tile.
+  for (const [id, offer] of teamOffers(core))
+    if (offers(offer, "logos")) out[id] = leagueLogoState(core, id);
   return out;
 }
 

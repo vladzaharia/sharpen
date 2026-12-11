@@ -1,4 +1,5 @@
 import type { Core } from "../../core/module";
+import { readsTwoScopes, teamOffers } from "./offer";
 import { leagueSources } from "./source";
 import { DEFAULT_ZONE, sourceOf, sourceOff } from "./sources";
 
@@ -77,14 +78,7 @@ export function leagueLinked(
   teamId: string,
   env?: Off,
 ): boolean {
-  return (
-    sql
-      .exec(
-        `SELECT 1 FROM team_league_sources s WHERE s.team_id = ? AND ${sourceWhere(env)}`,
-        teamId,
-      )
-      .toArray().length > 0
-  );
+  return teamOffers({ storage: { sql }, env }, teamId).has(teamId);
 }
 
 /** The zone a team's league times are read in: its source row's zone when that is the link's source, else the source's own, else the default. */
@@ -110,20 +104,5 @@ export function teamZone(
  * The settings save, the scope the league jobs use and the dashboard's Fetch row all ask this one function.
  */
 export function fetchChoiceOpen(core: Pick<Core, "storage" | "env">): boolean {
-  const env = core.env ?? {};
-  return core.storage.sql
-    .exec<{ source: string }>(
-      `SELECT s.source FROM team_league_sources s JOIN teams t ON t.id = s.team_id
-       WHERE t.archived_at IS NULL AND s.source != 'none'`,
-    )
-    .toArray()
-    .some(({ source }) => {
-      const found = sourceOf(source);
-      return (
-        !!found &&
-        !sourceOff(env, source) &&
-        !!found.scopes.schedule &&
-        !!found.scopes.full
-      );
-    });
+  return [...teamOffers(core).values()].some(readsTwoScopes);
 }

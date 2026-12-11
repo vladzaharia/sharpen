@@ -94,6 +94,8 @@ export type TeamsState = {
   on: boolean;
   players: boolean;
   manager: boolean;
+  /** Some team's league source offers a schedule to read; the server derives it (`leagueFeatures`). */
+  league: boolean;
 };
 
 /** Whether someone has the dashboard's shell: Sharpeners and administrators (operators) and managers, with or without a Sharpener role. Everyone else has the member's. */
@@ -166,7 +168,10 @@ export function operatorGroups({
   // Games, players and teams are the dashboard's pages for managers: everyone else works in Discord and Game Day.
   const teamGroup = state.on && state.manager;
   const teamItems = MANAGER_PAGES.filter(
-    (item) => item !== overview && (item !== players || state.players),
+    (item) =>
+      item !== overview &&
+      (item !== players || state.players) &&
+      (item !== league || state.league),
   );
   // With Teams off, People still serves Sharpening and keeps its place there.
   const sharpeningItems: NavItem[] = [

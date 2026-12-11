@@ -31,6 +31,7 @@ import {
   MODULE_OFF,
   NO_RESERVATION,
   OPEN_EQUIPMENT,
+  OPEN_LEAGUE,
   OPEN_SETTINGS,
   OPEN_TEAMS,
   PASSES,
@@ -374,6 +375,12 @@ import {
   uploadFile,
 } from "./team/league/jobs";
 import { leagueLogoStates, retryLogo } from "./team/league/logos";
+import {
+  dashboardLink,
+  leagueFeatures,
+  offers,
+  teamOffers,
+} from "./team/league/offer";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
 import { leagueSourceView } from "./team/league/source-view";
@@ -575,7 +582,12 @@ const LEAVE_MS = 60 * 1000;
 const LIVE_ROSTER_TRUST_MS = 15 * 1000;
 // Every error card offers the way back to what the member was doing.
 /** `manager`: only a manager is sent to the league page; anyone else to Game Day. Unknown (no actor): the generic profile control. */
-export function errorControls(customId = "", manager?: boolean): MessageRows {
+export function errorControls(
+  customId = "",
+  manager?: boolean,
+  /** Where a manager goes from a league alert: League, or the team's page when its source has no League page. */
+  leagueLink?: { label: string; url: string },
+): MessageRows {
   const button = (label: string, custom_id: string) => ({
     type: 2 as const,
     style: 2 as const,
@@ -598,8 +610,10 @@ export function errorControls(customId = "", manager?: boolean): MessageRows {
           {
             type: 2 as const,
             style: 5 as const,
-            label: manager ? "Open league" : GAME_DAY,
-            url: webUrl(manager ? "/league" : "/apps/gameday"),
+            label: manager ? (leagueLink?.label ?? OPEN_LEAGUE) : GAME_DAY,
+            url: manager
+              ? (leagueLink?.url ?? webUrl("/league"))
+              : webUrl("/apps/gameday"),
           },
         ]
       : game
@@ -1304,6 +1318,11 @@ export class Workshop extends DurableObject<Env> {
     retryLogo(this.leagueCore(), teamId, Math.floor(Date.now() / 1000));
     await this.schedule();
   }
+  /** Whether the team's league source offers its logos. */
+  async leagueLogoOffered(actor: Actor, teamId: string) {
+    this.teamReader(actor);
+    return offers(teamOffers(this.leagueCore(), teamId).get(teamId), "logos");
+  }
   async logoState(actor: Actor, teamId: string) {
     this.teamReader(actor);
     return new TeamLogos(this.ctx.storage.sql).state(teamId);
@@ -1441,6 +1460,7 @@ export class Workshop extends DurableObject<Env> {
     const access = computeAccess(actor, settings, this.sharpeningOn());
     if (!access.manager) return null;
     const core = this.leagueCore();
+    if (!leagueFeatures(core).page) return null;
     const provider = this.ctx.storage.sql
       .exec<{ provider: string }>(
         `SELECT l.provider FROM ${ACTIVE_FROM} WHERE ${activeWhere(this.env)} ORDER BY l.confirmed_at DESC LIMIT 1`,
@@ -2548,6 +2568,8 @@ export class Workshop extends DurableObject<Env> {
     return {
       ...overview(sql, who, Math.floor(Date.now() / 1000)),
       players: canSeePlayers(sql, who),
+      // The League page: managers, where some team's source offers a schedule to read.
+      league: who.access.manager && leagueFeatures(this.leagueCore()).page,
       games: readableTeams(sql, who).length > 0,
       // A count only managers act on (design 11.9); everyone else gets nothing to count.
       likelySuspensions: who.access.manager
@@ -2622,7 +2644,12 @@ export class Workshop extends DurableObject<Env> {
   }
   /** The Players page; null for anyone but managers and C/A (design 11.6). */
   async teamPlayers(actor: Actor, filter: PlayerFilter) {
-    return playersView(
+    const rosterTeams = new Set(
+      [...teamOffers(this.leagueCore())]
+        .filter(([, offer]) => offers(offer, "roster"))
+        .map(([id]) => id),
+    );
+    const view = playersView(
       this.ctx.storage.sql,
       this.teamGamesWho(actor),
       filter,
@@ -2630,6 +2657,14 @@ export class Workshop extends DurableObject<Env> {
         Math.floor(Date.now() / 1000),
         this.settings().timeZone,
       ).toString(),
+      rosterTeams,
+    );
+    // League statuses exist only for teams whose source reads rosters.
+    return (
+      view && {
+        ...view,
+        league: { roster: rosterTeams.size > 0 },
+      }
     );
   }
   /** What joining two player records moves, for a manager's confirm; refuses what the join refuses. */
@@ -8759,13 +8794,19 @@ export class Workshop extends DurableObject<Env> {
       /^sharpen:(?:finish-(?:confirm|back|cancel)|(?:confirm|revise)-hollow):(\d{17,20})$/.exec(
         custom,
       );
-    if (!pending)
+    if (!pending) {
+      const manager = actor
+        ? computeAccess(actor, this.settings(), this.sharpeningOn()).manager
+        : undefined;
+      const alertTeam = /^tm:alert:([0-9a-z._-]{1,40}):/.exec(custom)?.[1];
       return errorControls(
         custom,
-        actor
-          ? computeAccess(actor, this.settings(), this.sharpeningOn()).manager
+        manager,
+        manager && alertTeam
+          ? dashboardLink(this.leagueCore(), alertTeam)
           : undefined,
       );
+    }
     const table = custom.includes("finish-")
       ? "pending_completions"
       : "pending_bookings";
