@@ -97,6 +97,7 @@ describe("tables that follow a merged game", () => {
         "game_awards",
         "game_sheet",
         "game_duties",
+        "game_field_values",
         "game_rink_events",
         "gameday_dms",
         "gameday_redirect",
