@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
 import { CLASH, clashWith } from "../src/team/my-games";
@@ -436,11 +436,27 @@ describe("Test DM and the profile", () => {
       );
     expect(await ids()).toEqual([`test:${userId}`]);
     expect(text(await workshop().handle(press))).toBe(first);
-    await workshop().handle(
-      click("tm:me:-:testdm", member, "100000000000000089"),
-    );
-    expect(await ids()).toEqual([`test:${userId}`]);
     expect(await blockedAt()).toBe(5);
+  });
+
+  it("Test DM refuses a second press within a minute and allows one after", async () => {
+    await seed();
+    vi.setSystemTime(new Date("2030-01-01T17:00:00Z"));
+    try {
+      const press = async (id: string) =>
+        text(await workshop().handle(click("tm:me:-:testdm", member, id)));
+      expect(await press("100000000000000088")).toContain("Test DM sent");
+      vi.setSystemTime(new Date("2030-01-01T17:00:20Z"));
+      expect(await press("100000000000000089")).toContain(
+        "Try again in 40 seconds",
+      );
+      // A replayed interaction id answers as it did, not as a second press.
+      expect(await press("100000000000000088")).toContain("Test DM sent");
+      vi.setSystemTime(new Date("2030-01-01T17:01:00Z"));
+      expect(await press("100000000000000090")).toContain("Test DM sent");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a DM My games press answers with its own message and leaves the nudge alone", async () => {

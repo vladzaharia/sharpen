@@ -7,7 +7,10 @@ import {
   PHONE_SET_TITLE,
   PHONE_WHO,
   runningLateWords,
+  TEST_DM,
+  testDmWait,
 } from "../copy";
+import { enqueueNotice } from "../core/delivery";
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import {
   componentEmoji,
@@ -16,6 +19,7 @@ import {
   pairEmoji,
   textEmoji,
 } from "../emojis";
+import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
@@ -132,10 +136,35 @@ const myGamesButton = (guildId: string) =>
     custom_id: myGamesId({ dm: true, guildId }),
   }) as const;
 
+const TEST_DM_EVERY = 60_000;
+
+/** Queues the Test DM for a person: a second press within a minute is refused, one after replaces the one waiting, and the blocked mark clears only when Discord accepts it. */
+export function queueTestDm(
+  storage: DurableObjectStorage,
+  userId: string,
+  guildId: string,
+) {
+  const marker = `test-dm:${userId}`;
+  const last = storage.kv.get<number>(marker);
+  const now = Date.now();
+  if (last !== undefined && now - last < TEST_DM_EVERY)
+    throw new InputError(
+      testDmWait(Math.ceil((TEST_DM_EVERY - (now - last)) / 1000)),
+    );
+  storage.kv.put(marker, now);
+  enqueueNotice(storage, {
+    id: `test:${userId}`,
+    userId,
+    module: "team",
+    replace: true,
+    message: testDmMessage(guildId),
+  });
+}
+
 /** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
 export function testDmMessage(guildId: string): Message {
   return richMessage(
-    "Test DM",
+    TEST_DM,
     ["DMs from your teams reach you here"],
     keepOrder([
       {

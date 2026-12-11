@@ -244,6 +244,39 @@
     font-size: var(--text-sm);
     white-space: nowrap;
   }
+  .claim-row {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+  .claim-row__inner {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 1rem;
+    overflow: hidden;
+  }
+  .claim-row__who {
+    display: grid;
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+  }
+  .claim-row__who b {
+    font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
+  }
+  .claim-row__who span,
+  .claim-row__state {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .claim-row__act {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: var(--control-height);
+    margin-inline-start: auto;
+  }
   @media (hover: hover) {
     .profile-last:hover,
     .profile-nx:hover {
@@ -281,6 +314,15 @@
     }
     .profile-disc {
       animation: profile-slide 0.5s var(--motion-spring, ease-out) backwards;
+    }
+    .claim-row--leaving {
+      animation: claim-leave 0.32s ease forwards;
+    }
+    @keyframes claim-leave {
+      to {
+        grid-template-rows: 0fr;
+        opacity: 0;
+      }
     }
     @keyframes profile-stamp {
       from {

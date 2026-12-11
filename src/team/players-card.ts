@@ -1,3 +1,4 @@
+import { ASK_FOR_ACCESS, NOT_ME, THATS_ME } from "../copy";
 import type { Core, ProfileSection } from "../core/module";
 import { escapeMarkdown } from "../discord-layout";
 import { jerseyEmoji, textEmoji } from "../emojis";
@@ -107,6 +108,11 @@ export function noAccessTeams(sql: Sql, personId: string) {
   });
 }
 
+/** A member may ask a team's Captains and Alternates for access once per this long. */
+export const ASK_EVERY = 7 * 24 * 60 * 60 * 1000;
+export const accessMarker = (teamId: string, discordId: string) =>
+  `access-asked:${teamId}:${discordId}`;
+
 /** The link line of the profile card (design 12) and, under D17, each team line without access. */
 export function linkSection(core: Core, personId: string): ProfileSection {
   const sql = core.storage.sql;
@@ -147,7 +153,7 @@ export function linkSection(core: Core, personId: string): ProfileSection {
         buttons.push({
           type: 2,
           style: 2,
-          label: "Ask for access",
+          label: ASK_FOR_ACCESS,
           custom_id: `tm:me:${team.id}:ask-access`,
         });
     }
@@ -166,13 +172,13 @@ export function linkSection(core: Core, personId: string): ProfileSection {
       {
         type: 2,
         style: 1,
-        label: "That's me",
+        label: THATS_ME,
         custom_id: `tm:me:${serverSubject(only)}:claim`,
       },
       {
         type: 2,
         style: 2,
-        label: "Not me",
+        label: NOT_ME,
         custom_id: `tm:me:${serverSubject(only)}:not-me`,
       },
       ...leagueButton(row),
