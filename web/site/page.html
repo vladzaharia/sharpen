@@ -254,45 +254,45 @@ html[data-motion=on] [data-scene="phone"].done .s-ph-now{animation:sc-on .06s li
 @keyframes sc-phone-dent{0%,44%,100%{opacity:0}10%,42%{opacity:1}}
 .s-bin-hours{transform:translateY(-440px)}
 .s-bin-n{opacity:0}
-.s-bin-back{opacity:0;transform:translate(257px,280px)}
-.s-bin-front{transform:translate(380px,318px)}
+.s-bin-back{opacity:0;transform-origin:33px 48px;transform:translate(256px,268px) scale(1.04)}
+.s-bin-front{transform:translate(330px,310px)}
 .s-bin-lean{transform-origin:33px 48px;transform:scale(1.12) rotate(0deg)}
 .s-bin-trail{stroke-dasharray:1 2;stroke-dashoffset:0}
 .s-bin-spray{transform-box:fill-box;transform-origin:0 100%}
 .s-bin-badge{transform-box:fill-box;transform-origin:50% 50%}
-.s-bin-door{position:absolute;left:52.083%;top:61.053%;width:15.417%;height:25.789%;transform-origin:0 50%;transform:perspective(500px) rotateY(-80deg)}
+.s-bin-door{position:absolute;left:52.083%;top:61.053%;width:15.417%;height:25.789%;transform-origin:0 50%;transform:perspective(500px) rotateY(85deg)}
 .s-bin-shade{opacity:.3}
 .ready [data-scene="bin"]:not(.done) .s-bin-hours{transform:none}
 .ready [data-scene="bin"]:not(.done) .s-bin-n{opacity:.8}
 .ready [data-scene="bin"]:not(.done) :is(.s-bin-lamp,.s-bin-front,.s-bin-shade,.s-bin-badge,.s-bin-spray,.s-bin-sent){opacity:0}
-.ready [data-scene="bin"]:not(.done) .s-bin-back{opacity:1;transform:translate(257px,180px)}
-.ready [data-scene="bin"]:not(.done) .s-bin-lean{transform:scale(1) rotate(0deg)}
+.ready [data-scene="bin"]:not(.done) .s-bin-back{opacity:1;transform:translate(256px,208px) scale(1)}
+.ready [data-scene="bin"]:not(.done) .s-bin-lean{transform:scale(1.04) rotate(0deg)}
 .ready [data-scene="bin"]:not(.done) .s-bin-trail{stroke-dashoffset:1}
 .ready [data-scene="bin"]:not(.done) .s-bin-door{transform:perspective(500px) rotateY(0deg)}
-html[data-motion=on] .scene.done .s-bin-hours{animation:sc-bin-clock .93s step-end .25s both}
-@keyframes sc-bin-clock{0%{transform:none}9.68%{transform:translateY(-44px)}18.28%{transform:translateY(-88px)}25.81%{transform:translateY(-132px)}33.33%{transform:translateY(-176px)}40.86%{transform:translateY(-220px)}48.39%{transform:translateY(-264px)}56.99%{transform:translateY(-308px)}67.74%{transform:translateY(-352px)}81.72%{transform:translateY(-396px)}100%{transform:translateY(-440px)}}
+html[data-motion=on] .scene.done .s-bin-hours{animation:sc-bin-clock 1s step-end .15s both}
+@keyframes sc-bin-clock{0%{transform:none}10%{transform:translateY(-44px)}20%{transform:translateY(-88px)}30%{transform:translateY(-132px)}40%{transform:translateY(-176px)}50%{transform:translateY(-220px)}60%{transform:translateY(-264px)}70%{transform:translateY(-308px)}80%{transform:translateY(-352px)}90%{transform:translateY(-396px)}100%{transform:translateY(-440px)}}
 html[data-motion=on] .scene.done .s-bin-n{animation:sc-bin-dark .34s step-end both;animation-delay:calc(var(--b) * 130ms + 1.24s)}
 @keyframes sc-bin-dark{0%{opacity:.8}25%{opacity:.1}45%{opacity:.55}65%,100%{opacity:0}}
 html[data-motion=on] .scene.done .s-bin-lamp{animation:sc-bin-strike .34s step-end both;animation-delay:calc(var(--b) * 130ms + 1.24s)}
 @keyframes sc-bin-strike{0%{opacity:0}25%{opacity:1}45%{opacity:.35}65%,100%{opacity:1}}
-html[data-motion=on] .scene.done .s-bin-door{animation:sc-bin-swing .72s 1.66s both}
-@keyframes sc-bin-swing{0%{transform:perspective(500px) rotateY(0deg);animation-timing-function:ease-out}12%{transform:perspective(500px) rotateY(3deg);animation-timing-function:cubic-bezier(.3,.7,.2,1)}70%{transform:perspective(500px) rotateY(-86deg);animation-timing-function:ease-in-out}86%{transform:perspective(500px) rotateY(-77deg);animation-timing-function:ease-in-out}100%{transform:perspective(500px) rotateY(-80deg)}}
+html[data-motion=on] .scene.done .s-bin-door{animation:sc-bin-swing .9s 1.66s both}
+@keyframes sc-bin-swing{0%{transform:perspective(500px) rotateY(0deg);animation-timing-function:ease-out}12%{transform:perspective(500px) rotateY(4deg);animation-timing-function:cubic-bezier(.3,.7,.2,1)}70%{transform:perspective(500px) rotateY(88deg);animation-timing-function:ease-in-out}86%{transform:perspective(500px) rotateY(80deg);animation-timing-function:ease-in-out}100%{transform:perspective(500px) rotateY(85deg)}}
 html[data-motion=on] .scene.done .s-bin-shade{animation:sc-bin-turn .5s ease-in 1.75s both}
 @keyframes sc-bin-turn{from{opacity:0}}
-html[data-motion=on] .scene.done .s-bin-back{animation:sc-bin-drop .5s 2.08s both,sc-bin-hide .02s linear 2.6s both}
-@keyframes sc-bin-drop{0%{opacity:1;transform:translate(257px,180px);animation-timing-function:cubic-bezier(.3,.6,.4,1)}28%{opacity:1;transform:translate(257px,172px);animation-timing-function:cubic-bezier(.55,0,.9,.55)}72%{opacity:1;transform:translate(257px,284px);animation-timing-function:ease-out}86%{opacity:1;transform:translate(257px,279px);animation-timing-function:ease-in-out}100%{opacity:1;transform:translate(257px,280px)}}
+html[data-motion=on] .scene.done .s-bin-back{animation:sc-bin-drop .6s 2.2s both,sc-bin-hide .02s linear 2.8s both}
+@keyframes sc-bin-drop{0%{opacity:1;transform:translate(256px,208px) scale(1);animation-timing-function:ease-in-out}20%{opacity:1;transform:translate(256px,212px) scale(1);animation-timing-function:cubic-bezier(.2,.7,.4,1)}45%{opacity:1;transform:translate(256px,198px) scale(1.01);animation-timing-function:cubic-bezier(.5,0,.9,.6)}100%{opacity:1;transform:translate(256px,268px) scale(1.04)}}
 @keyframes sc-bin-hide{from{opacity:1}to{opacity:0}}
-html[data-motion=on] .scene.done .s-bin-front{animation:sc-bin-out .96s 2.58s both,sc-bin-show .02s linear 2.58s both}
+html[data-motion=on] .scene.done .s-bin-front{animation:sc-bin-out .9s 2.8s both,sc-bin-show .02s linear 2.78s both}
 @keyframes sc-bin-show{from{opacity:0}to{opacity:1}}
-@keyframes sc-bin-out{0%{transform:translate(257px,280px);animation-timing-function:cubic-bezier(.4,0,.6,1)}25%{transform:translate(275px,306px);animation-timing-function:cubic-bezier(.2,.7,.3,1)}84%{transform:translate(386px,318px);animation-timing-function:ease-in-out}100%{transform:translate(380px,318px)}}
-html[data-motion=on] .scene.done .s-bin-lean{animation:sc-bin-lean .96s ease-in-out 2.58s both}
-@keyframes sc-bin-lean{0%{transform:scale(1) rotate(0deg)}25%{transform:scale(1.08) rotate(5deg)}70%{transform:scale(1.11) rotate(3deg)}86%{transform:scale(1.12) rotate(-4deg)}100%{transform:scale(1.12) rotate(0deg)}}
-html[data-motion=on] .scene.done .s-bin-trail{animation:sc-bin-carve .86s cubic-bezier(.25,.6,.35,1) 2.68s both}
+@keyframes sc-bin-out{0%{transform:translate(256px,268px);animation-timing-function:ease-out}16%{transform:translate(261px,258px);animation-timing-function:ease-in}34%{transform:translate(268px,288px);animation-timing-function:linear}56%{transform:translate(300px,304px);animation-timing-function:ease-out}82%{transform:translate(336px,310px);animation-timing-function:ease-in-out}100%{transform:translate(330px,310px)}}
+html[data-motion=on] .scene.done .s-bin-lean{animation:sc-bin-lean .9s ease-in-out 2.8s both}
+@keyframes sc-bin-lean{0%{transform:scale(1.04) rotate(0deg)}16%{transform:scale(1.05) rotate(-3deg)}34%{transform:scale(1.07) rotate(1deg)}58%{transform:scale(1.1) rotate(5deg)}82%{transform:scale(1.12) rotate(-4deg)}100%{transform:scale(1.12) rotate(0deg)}}
+html[data-motion=on] .scene.done .s-bin-trail{animation:sc-bin-carve .5s cubic-bezier(.25,.6,.35,1) 3.1s both}
 @keyframes sc-bin-carve{from{stroke-dashoffset:1}}
-html[data-motion=on] .scene.done .s-bin-spray{animation:sc-bin-spray .32s ease-out 3.3s both}
+html[data-motion=on] .scene.done .s-bin-spray{animation:sc-bin-spray .32s ease-out 3.5s both}
 @keyframes sc-bin-spray{from{opacity:0;transform:scale(.2)}}
-html[data-motion=on] .scene.done .s-bin-sent{animation:sc-on .2s steps(2,jump-none) 3.5s both}
-html[data-motion=on] .scene.done .s-bin-badge{animation:sc-bin-pop .38s var(--land) 3.5s both}
+html[data-motion=on] .scene.done .s-bin-sent{animation:sc-on .2s steps(2,jump-none) 3.65s both}
+html[data-motion=on] .scene.done .s-bin-badge{animation:sc-bin-pop .38s var(--land) 3.65s both}
 @keyframes sc-bin-pop{from{opacity:0;transform:scale(.2)}}
 [data-scene="locker"] .scene-box{container-type:inline-size}
 .s-lk-way{position:absolute;left:32.9167%;top:20.75%;width:34.375%;height:65.25%}
@@ -1079,7 +1079,7 @@ main{overflow-x:clip}
           <p>From 10 PM to 8 AM, DMs wait in the sin bin, or go out before it opens. Every player also picks how much they hear, and each choice says what it sends.</p>
         </div>
         <figure class="fig scene" data-scene="bin" data-once>
-          <div role="img" aria-label="A DM card waits on the bench inside the penalty box overnight. The box clock runs from 10:00 PM to 8:00 AM, the arena lights strike, the box door swings open and the DM skates out onto the ice, sent."><div class="scene-box" style="aspect-ratio:480/380">
+          <div role="img" aria-label="A DM card waits on the bench inside the penalty box overnight. The box clock runs from 10:00 PM to 8:00 AM, the arena lights strike, the box door swings in and the DM steps down onto the ice and skates out, sent."><div class="scene-box" style="aspect-ratio:480/380">
 <svg class="scene-svg" viewBox="0 0 480 380" aria-hidden="true" focusable="false">
 <defs>
 <clipPath id="sc-bin-face"><rect x="168" y="30" width="144" height="44"/></clipPath>
@@ -1096,19 +1096,16 @@ main{overflow-x:clip}
 <rect x="149" y="150" width="182" height="82" fill="#2C353F"/>
 <rect x="149" y="150" width="182" height="4" fill="#46515C"/>
 <path d="M210 154v70M270 154v70" stroke="#1F262E" stroke-width="2"/>
-<rect x="153" y="186" width="174" height="10" fill="#46515C"/>
-<path d="M170 196v28M310 196v28" stroke="#1F262E" stroke-width="5"/>
-<rect x="149" y="224" width="182" height="5" fill="#8E9AA5"/>
-<rect x="149" y="229" width="182" height="3" fill="#46515C"/>
 <path d="M22 98h16L14 148H-2ZM44 98h7L27 148h-7ZM96 98h14l-22 46H74ZM166 98h18l-30 62h-5V132ZM192 98h7l-30 62h-7ZM346 98h16l-13 28h-3V104ZM420 98h16l-22 46h-16ZM442 98h7l-22 46h-7Z" fill="#C3CCD3" fill-opacity=".1"/>
 <rect y="91" width="480" height="2" fill="#46515C"/>
 <path d="M2 91v141M74 91v141M146 91v141M334 91v141M406 91v141M478 91v141" stroke="#8E9AA5" stroke-width="6"/>
 <path d="M0 91v141M72 91v141M144 91v141M332 91v141M404 91v141M476 91v141" stroke="#C3CCD3" stroke-width="2"/>
-<rect x="250" y="232" width="74" height="98" fill="#1F262E"/>
-<rect x="250" y="232" width="74" height="16" fill="#46515C"/>
-<rect x="250" y="248" width="74" height="4" fill="#2C353F"/>
-<rect x="250" y="316" width="74" height="14" fill="#2C353F"/>
-<path d="M252 321h70M252 326h70" stroke="#1F262E" stroke-width="2"/>
+<rect x="250" y="232" width="74" height="84" fill="#1F262E"/>
+<rect x="250" y="256" width="74" height="6" fill="#46515C"/>
+<rect x="250" y="262" width="74" height="6" fill="#2C353F"/>
+<path d="M262 268v48M312 268v48" stroke="#2C353F" stroke-width="4"/>
+<rect x="250" y="316" width="74" height="4" fill="#46515C"/>
+<rect x="250" y="320" width="74" height="10" fill="#2C353F"/>
 <rect class="s-bin-n" style="--b:0" width="146" height="232" fill="#0F161C"/><rect class="s-bin-n" style="--b:1" x="146" width="188" height="232" fill="#0F161C"/><rect class="s-bin-n" style="--b:2" x="334" width="146" height="232" fill="#0F161C"/>
 <g class="s-bin-back"><use href="#sc-bin-dm"/></g>
 <rect y="232" width="250" height="6" fill="#C3CCD3"/><rect x="324" y="232" width="156" height="6" fill="#C3CCD3"/>
@@ -1127,14 +1124,14 @@ main{overflow-x:clip}
 <rect y="330" width="480" height="3" fill="#DCE3E5"/>
 <path d="M14 352q40 -8 96 -2M40 366q60 -10 130 4M150 346q30 -4 64 2M420 345q24 -2 52 4" fill="none" stroke="#DCE3E5" stroke-width="2" stroke-linecap="round"/>
 <rect class="s-bin-n" style="--b:0" y="232" width="146" height="98" fill="#0F161C"/><rect class="s-bin-n" style="--b:1" x="146" y="232" width="188" height="98" fill="#0F161C"/><rect class="s-bin-n" style="--b:2" x="334" y="232" width="146" height="98" fill="#0F161C"/><rect class="s-bin-n" style="--b:1" y="330" width="480" height="50" fill="#0F161C"/>
-<path class="s-bin-trail" d="M287 331C292 352 330 366 412 366" pathLength="1" fill="none" stroke="#C3CCD3" stroke-width="2"/>
-<path class="s-bin-trail" d="M294 331C300 348 336 360 412 360" pathLength="1" fill="none" stroke="#C3CCD3" stroke-width="2"/>
+<path class="s-bin-trail" d="M297 336C306 350 330 358 368 358" pathLength="1" fill="none" stroke="#C3CCD3" stroke-width="2"/>
+<path class="s-bin-trail" d="M305 336C313 347 334 353 368 353" pathLength="1" fill="none" stroke="#C3CCD3" stroke-width="2"/>
 <g class="s-bin-front"><g class="s-bin-lean">
 <use href="#sc-bin-dm"/>
 <path class="s-bin-sent" d="M5 0H6V48H5A5 5 0 0 1 0 43V5A5 5 0 0 1 5 0Z" fill="#169B88"/>
 <g class="s-bin-badge"><circle cx="64" cy="2" r="9" fill="#169B88"/><path d="M60 2.5l3 3 5-6" fill="none" stroke="#F2F5F4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g>
 </g></g>
-<g class="s-bin-spray" fill="#C3CCD3"><path d="M450 367q12 -12 26 -15q-9 9 -12 15Z"/><circle cx="472" cy="344" r="2.5"/><circle cx="462" cy="349" r="2"/><circle cx="477" cy="358" r="2"/></g>
+<g class="s-bin-spray" fill="#C3CCD3"><path d="M398 358q12 -12 26 -15q-9 9 -12 15Z"/><circle cx="420" cy="335" r="2.5"/><circle cx="410" cy="340" r="2"/><circle cx="426" cy="349" r="2"/></g>
 <path d="M196 0v22M284 0v22" stroke="#2C353F" stroke-width="3"/>
 <rect x="160" y="22" width="160" height="60" rx="3" fill="#1F262E"/>
 <rect x="168" y="30" width="144" height="44" fill="#0F161C"/>
