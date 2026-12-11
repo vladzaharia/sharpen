@@ -761,6 +761,7 @@ describe("game stats", () => {
           "cap",
           "in",
           NOW,
+          () => "captain",
           true,
           undefined,
         ),

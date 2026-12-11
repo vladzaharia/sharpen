@@ -1,5 +1,6 @@
 /** Shared wording for the web client and the Discord messages. */
 
+import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
@@ -696,6 +697,18 @@ export const runningLateWords = (minutes: number | null | undefined) =>
     : minutes >= 30
       ? "30+ minutes late"
       : lateMinutesWords(minutes);
+/** The planned arrival and leaving on an answer, as Discord's note form words them: [stored value, label]. */
+export const TIMING_CHOICES: readonly (readonly [Timing, string])[] = [
+  ["on_time", "On time"],
+  ["late", "Running late"],
+  ["early", "Leaves early"],
+  ["late_early", "Running late, leaves early"],
+];
+/** The line on a game that clashes with another the player is In for: "Same day · Blue Team vs Hawks 7:30 PM". */
+export const sameDayWords = (name: string, time: string) =>
+  `Same day · ${name} ${time}`;
+/** The question before leaving the lineup of the other game in a clash: "Drop out of Owls vs Pucks?". */
+export const dropOutOfWords = (name: string) => `Drop out of ${name}?`;
 /** Sharpening refusals Discord and the Player app share. */
 export const NO_RESERVATION = "You don’t have a reservation for this session.";
 export const REQUEST_HOLLOW_INVALID =
