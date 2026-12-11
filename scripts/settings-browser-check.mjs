@@ -703,8 +703,15 @@ try {
         .click();
       await pick(dialog, "League", calendarName);
       await dialog.getByLabel("Calendar link").waitFor();
-      await dialog.getByText("Only administrators see the host").waitFor();
+      // The note keeps its space until a host is saved, then shows.
+      const seen = dialog.getByText("Only administrators see the host");
+      assert.equal(await seen.isHidden(), true);
+      assert.ok((await seen.boundingBox()) !== null);
       assert.equal(await dialog.getByLabel("Time zone").isDisabled(), true);
+      assert.equal(
+        await dialog.getByLabel("Time zone").inputValue(),
+        "America/Los_Angeles",
+      );
       assert.equal(
         await dialog.getByRole("button", { name: "Replace" }).isDisabled(),
         true,
@@ -729,6 +736,7 @@ try {
       assert.equal((await page.content()).includes("t-private-token"), false);
       await dialog.getByRole("button", { name: "Replace" }).waitFor();
       await dialog.getByLabel("Time zone").waitFor();
+      await dialog.getByText("Only administrators see the host").waitFor();
       await shot("calendar-link-saved");
       await layout("calendar-link-saved");
       await written(() =>

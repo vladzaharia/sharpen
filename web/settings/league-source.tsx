@@ -23,6 +23,7 @@ import {
   leagueStopTitle,
 } from "../../src/copy";
 import type { LeagueSourceView } from "../../src/team/league/source-view";
+import { DEFAULT_TIMEZONE } from "../../src/zones";
 import { get, workspaceKey } from "../client";
 import {
   Button,
@@ -84,7 +85,9 @@ function TeamLeague({
   const mayLink = !!data.links;
   const onCalendar = !!calendar && source === calendar.id;
   const held = data.links?.find((link) => link.teamId === team.id);
-  const [zone, setZone] = useState(held?.zone ?? "");
+  const [chosenZone, setZone] = useState(held?.zone ?? "");
+  // The zone the calendar is read in: the saved one, else the one that will apply.
+  const zone = chosenZone || held?.zone || DEFAULT_TIMEZONE;
   const editing = onCalendar && mayLink && (!held || replacing);
   const busy = write.isPending || linkWrite.isPending || zoneWrite.isPending;
   const save = (url: string) =>
@@ -222,7 +225,13 @@ function TeamLeague({
               {held?.failure && !editing ? (
                 <Failure error={new Error(CAL_LINK_FAILED[held.failure])} />
               ) : (
-                <p className="setup-note">{CAL_LINK_SEEN}</p>
+                <p
+                  className="setup-note"
+                  aria-hidden={!held}
+                  style={held ? undefined : { visibility: "hidden" }}
+                >
+                  {CAL_LINK_SEEN}
+                </p>
               )}
               <Field
                 label={CAL_ZONE}

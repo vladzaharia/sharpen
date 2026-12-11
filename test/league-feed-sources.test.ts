@@ -279,13 +279,49 @@ describe("limits come from the descriptor", () => {
     expect(pages().filter((c) => c.url.includes("a.test"))).toHaveLength(4);
   });
 
-  it("counts a host's day for each server on its own", async () => {
-    const guilds = await Promise.all([server(), server(), server(), server()]);
+  it("counts a host's day for each server on its own, under one day for the host across all of them", async () => {
+    expectLogs("league_budget");
+    const guilds = await Promise.all([server(), server(), server()]);
+    for (const guild of guilds)
+      for (let n = 1; n <= 3; n++)
+        await linka().request(
+          guild,
+          `j${n}`,
+          linkRequest(guild, "a.test", `/${n}.ics`),
+        );
+    const end = midnight();
+    await drain(linka(), end - 1);
+    // Nine links on a host with a day of four: its robots.txt and three pages, whoever asked.
+    expect(site.calls.filter((c) => c.url.includes("a.test"))).toHaveLength(4);
+    // The rest wait for the next day, and are read then.
+    await drain(linka(), end + 6 * HOUR);
+    const total = site.calls.filter((c) => c.url.includes("a.test")).length;
+    expect(total).toBeGreaterThan(4);
+    expect(total).toBeLessThanOrEqual(8);
+  });
+
+  it("reads a host for several servers when none has spent its share", async () => {
+    const guilds = await Promise.all([server(), server()]);
     for (const guild of guilds)
       await linka().request(guild, "j", linkRequest(guild, "a.test"));
     await drain(linka(), midnight() - 1);
-    // Four servers, one link each: no server has spent its share of the host, so every one is read.
-    expect(pages().filter((c) => c.url.includes("a.test"))).toHaveLength(4);
+    expect(pages().filter((c) => c.url.includes("a.test"))).toHaveLength(2);
+  });
+
+  it("never reads a link without a server to charge", async () => {
+    const read = await runInDurableObject(linka(), async (instance) => {
+      const feed = instance as unknown as {
+        get: (...args: unknown[]) => Promise<unknown>;
+      };
+      return feed
+        .get("https://a.test/cal.ics", "text", 1000, undefined, undefined)
+        .then(
+          () => "read",
+          (error: Error) => error.message,
+        );
+    });
+    expect(read).toMatch(/server that pays/);
+    expect(site.calls).toHaveLength(0);
   });
 
   it("serves a link from its copy inside the minimum interval, even for Sync now", async () => {

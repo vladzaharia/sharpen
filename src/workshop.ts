@@ -399,7 +399,11 @@ import { leagueView } from "./team/league/page";
 import type { FeedResponse, LinkFailure } from "./team/league/provider";
 import { leagueSource } from "./team/league/source";
 import { leagueSourceView } from "./team/league/source-view";
-import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
+import {
+  DEFAULT_ZONE,
+  LEAGUE_SOURCE_IDS,
+  sourceOf,
+} from "./team/league/sources";
 import { SOURCE_RUNTIMES } from "./team/league/sources/runtimes";
 import { resetLinkRead, setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
@@ -1752,7 +1756,19 @@ export class Workshop extends DurableObject<Env> {
             same ||
             `cal-${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
           // A small number of sets and replacements a day for a server, so one administrator cannot spend the shared budget.
-          const day = new Date().toISOString().slice(0, 10);
+          // The day is the team's own (its calendar's zone, else the default), not the UTC day.
+          const zone =
+            sql
+              .exec<{ zone: string }>(
+                "SELECT zone FROM team_league_sources WHERE team_id = ? AND source = ?",
+                teamId,
+                source.id,
+              )
+              .toArray()[0]?.zone || DEFAULT_ZONE;
+          const day = Temporal.Instant.fromEpochMilliseconds(Date.now())
+            .toZonedDateTimeISO(zone)
+            .toPlainDate()
+            .toString();
           const kv = this.ctx.storage.kv;
           const used = kv.get<number>(`link-sets:${day}`) ?? 0;
           if (used >= LINK_SETS_PER_DAY)

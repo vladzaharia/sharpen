@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Profiles } from "../src/profiles";
 import type { LeagueFeed } from "../src/team/league/feed";
 import {
@@ -582,6 +582,27 @@ describe("calendar link: one server's links", () => {
       at: 20,
       answer: { error: "Too many link changes today. Try again tomorrow." },
     });
+  });
+
+  it("counts the link changes of a day by the team's own day, not the UTC day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // 03:00 UTC on the 15th is still the 14th in Los Angeles.
+      vi.setSystemTime(new Date("2027-01-15T03:00:00Z"));
+      const id = await addTeam("Evening");
+      await setLink(admin, {
+        teamId: id,
+        url: "https://evening.example.test/a.ics",
+      });
+      const keys = await runInDurableObject(workshop(), (_, state) =>
+        [...state.storage.kv.list({ prefix: "link-sets:" })].map(
+          ([key]) => key,
+        ),
+      );
+      expect(keys).toEqual(["link-sets:2027-01-14"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lets an administrator clear a link on a server that was taken off the allow list", async () => {

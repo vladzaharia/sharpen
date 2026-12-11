@@ -802,8 +802,16 @@ export class LeagueFeed extends DurableObject<Env> {
     const all = this.sent(day);
     const server = leagueWide ? 0 : this.sent(day, guildId);
     const perHost = this.hostDay;
+    // A per-link host also has a day across every server: the product as a whole never asks it for more than that.
     const hostCount =
-      perHost !== undefined && host ? this.hostSent(day, host) : 0;
+      perHost !== undefined && host
+        ? Math.max(
+            this.hostSent(day, host),
+            this.perLink
+              ? this.hostSent(day, host.slice(host.indexOf(":") + 1))
+              : 0,
+          )
+        : 0;
     const hostFull =
       perHost !== undefined && host !== "" && hostCount >= perHost;
     if (cls === 5) {
@@ -1036,6 +1044,17 @@ export class LeagueFeed extends DurableObject<Env> {
         leagueDay(now).day,
         this.hostKey(guildId, name),
       );
+    // The host's count across every server, kept under its bare name.
+    if (
+      this.hostDay !== undefined &&
+      name &&
+      this.hostKey(guildId, name) !== name
+    )
+      this.sql.exec(
+        "INSERT INTO host_budget(day,host,count) VALUES (?,?,1) ON CONFLICT(day,host) DO UPDATE SET count=count+1",
+        leagueDay(now).day,
+        name,
+      );
   }
 
   /** A redirect hop is a request: it is charged to the server that caused it, or refused when that server's budget is spent. */
@@ -1093,9 +1112,14 @@ export class LeagueFeed extends DurableObject<Env> {
     url: string,
     accept: FeedRequest["accept"],
     limit: number,
-    conditional?: { etag?: string; lastModified?: string },
-    payer?: { guildId: string; cls: FeedClass; robots?: boolean },
+    conditional: { etag?: string; lastModified?: string } | undefined,
+    payer: { guildId: string; cls: FeedClass; robots?: boolean },
   ): Promise<Got> {
+    // A link a person supplies is never read without a server to charge: the guard and the budget go together.
+    if (this.perLink && !payer?.guildId)
+      throw new Error(
+        "a calendar link is read only for a server that pays for it",
+      );
     const headers = new Headers({
       "User-Agent": USER_AGENT,
       Accept: ACCEPT[accept],
