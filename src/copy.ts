@@ -644,6 +644,8 @@ export const appealSent = (date: string) => `Appeal sent ${date}`;
 export const appealDeadlinePassed = (date: string) =>
   `Appeal deadline passed ${date}`;
 export const APPEAL_RECORD = "Record appeal";
+export const APPEAL_NOT_ALLOWED =
+  "Only the player, a Captain, an Alternate or a manager can record this.";
 export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
@@ -718,6 +720,17 @@ export const SUB_REQUESTS = {
   teams: "My teams",
   any: "Any team",
 } as const;
+/** What switching a duty on lets a Captain do. */
+export const DUTY_ON_WORDS = "Captains can pick you.";
+/** What each sub-request choice means for the player, where they choose it. */
+export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
+  off: "No sub asks",
+  teams: "Asks from your teams",
+  any: "Asks from any team",
+};
+export const SUB_AT_ANY = "Sub at any position.";
+export const subAt = (positions: readonly string[]) =>
+  positions.length ? `Sub at ${positions.join(", ")}.` : SUB_AT_ANY;
 export const SEAT = { skater: "Skaters", goalie: "Goalies" } as const;
 /** The rink schedule link: the refusal when the server has no rink area, the one that asks for a fresh look-up, an archived team and a rink team another team holds. */
 export const RINK_UNAVAILABLE = "Rink schedules are not available.";
