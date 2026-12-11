@@ -68,8 +68,8 @@ export function RowList({
   const textColumn = 1 + (cells.check ? 1 : 0) + (cells.lead ? 1 : 0);
   return (
     <div className="list-rows">
-      {/* biome-ignore lint/a11y/noRedundantRoles: list-style none drops list semantics in Safari */}
       <ul
+        // biome-ignore lint/a11y/noRedundantRoles: list-style none drops list semantics in Safari
         role="list"
         aria-label={label}
         style={
