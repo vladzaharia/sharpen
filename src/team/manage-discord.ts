@@ -81,10 +81,11 @@ import { DUTIES, type Duty, gameDuties } from "./duties";
 import { applyDutyPick, dutyVersion, dutyWord } from "./duties-discord";
 import {
   AnswerAnywayError,
-  type IssueKind,
+  applyApprovalAction,
   type IssuesError,
   type PublishGate,
   PublishIssuesError,
+  publishIssues,
 } from "./eligibility";
 import { standing } from "./game-discord";
 import {
@@ -105,7 +106,7 @@ import {
   restoreGame,
   type Who,
 } from "./games";
-import { issueLines } from "./issues-view";
+import { ISSUE_EMOJI, issueLines, issuesLine } from "./issues-view";
 import { activeLinks } from "./league/active";
 import { effectiveScope } from "./league/jobs";
 import {
@@ -178,12 +179,6 @@ const update = (message: Message) => ({
   type: 7,
   data: privateMessage(message).data,
 });
-
-const ISSUE_EMOJI: Partial<Record<IssueKind, Parameters<typeof textEmoji>[0]>> =
-  {
-    suspended: "susp_active",
-    "below-start": "roster_short",
-  };
 
 /** A refused gate in words: each hard issue, and the rows with the button that passes it. A refusal carries no chirp. */
 export function issuesPanel(
@@ -306,18 +301,23 @@ export const header = (
   return {
     title: `${gameName(game)} · <t:${game.starts_at}:f>`,
     status: [
-      counts.in ? `${textEmoji("answer_in")} In ${counts.in}` : "",
-      state.text,
-      silent ? `${textEmoji("answer_none")} No reply ${silent}` : "",
-      open ? "" : `${textEmoji("denied")} ${ANSWERS_CLOSED}`,
-      roster?.state === "published"
-        ? `${textEmoji("lineup_published")} Lineup out`
-        : roster
-          ? `${textEmoji("lineup_draft")} Lineup draft`
-          : "",
+      [
+        counts.in ? `${textEmoji("answer_in")} In ${counts.in}` : "",
+        state.text,
+        silent ? `${textEmoji("answer_none")} No reply ${silent}` : "",
+        open ? "" : `${textEmoji("denied")} ${ANSWERS_CLOSED}`,
+        roster?.state === "published"
+          ? `${textEmoji("lineup_published")} Lineup out`
+          : roster
+            ? `${textEmoji("lineup_draft")} Lineup draft`
+            : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      lineup ? issuesLine(sql, game.id) : "",
     ]
       .filter(Boolean)
-      .join(" · "),
+      .join("\n"),
   };
 };
 
@@ -1080,6 +1080,7 @@ const publishWith = (anyway: boolean) =>
                   PUBLISH_ANYWAY,
                   1,
                 ),
+                ...approveButton(context.core.storage.sql, game.id),
                 button(game.id, "lineup", "Back"),
               ],
             },
@@ -1089,6 +1090,94 @@ const publishWith = (anyway: boolean) =>
     }
     return publishedNotice(result);
   });
+
+/** The lineup's players the league roster does not list: the ones an approval can cover. */
+const unlisted = (sql: Sql, gameId: string) => [
+  ...new Set(
+    publishIssues(sql, gameId)
+      .filter((issue) => issue.kind === "not-on-roster" && issue.personId)
+      .map((issue) => issue.personId as string),
+  ),
+];
+
+/** Opens Approve player: one name on the button, or Approve Players for several. */
+const approveButton = (sql: Sql, gameId: string) => {
+  const ids = unlisted(sql, gameId);
+  const first = ids[0];
+  if (!first) return [];
+  const label =
+    ids.length > 1
+      ? "Approve players"
+      : `${(names(sql, ids).get(first)?.label ?? "Player").split(" ")[0]} is approved`.slice(
+          0,
+          80,
+        );
+  return [button(gameId, "approve", label)];
+};
+
+/** Approve player: who, for this game or the rest of the season, and a note others see. */
+const openApprove: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  const sql = context.core.storage.sql;
+  const ids = unlisted(sql, checked.game.id).slice(0, MAX_OPTIONS);
+  if (!ids.length)
+    return update(answersTab(context, checked.game, nowSeconds()));
+  const named = names(sql, ids);
+  return {
+    type: 9,
+    data: new ModalBuilder()
+      .setCustomId(customId(`tm:game:${checked.game.id}:approve-submit`))
+      .setTitle("Approve player")
+      .addLabelComponents(
+        select(
+          "player",
+          "Player",
+          ids.map((id) => [id, named.get(id)?.label ?? "Player"]),
+          ids[0] ?? "",
+        ),
+        select(
+          "scope",
+          "For",
+          [
+            ["game", "This game"],
+            ...(sql
+              .exec<{ season_ref: string | null }>(
+                "SELECT season_ref FROM games WHERE id = ?",
+                checked.game.id,
+              )
+              .toArray()[0]?.season_ref
+              ? ([["season", "Rest of season"]] as [string, string][])
+              : []),
+          ],
+          "game",
+        ),
+        textField("note", "Note, shown to Captains and Alternates"),
+      )
+      .toJSON(),
+  };
+};
+
+const submitApprove = lineupWrite((context, game) => {
+  const { i, core } = context;
+  const value = (id: string) => modalValue(i, id)?.values?.[0] ?? "";
+  const personId = value("player");
+  const who = whoOf(context);
+  applyApprovalAction(
+    { sql: core.storage.sql, who, now: nowSeconds() },
+    "approval-set",
+    {
+      gameId: game.id,
+      personId,
+      scope: value("scope"),
+      note: textOf(context, "note"),
+    },
+  );
+  const name = names(core.storage.sql, [personId]).get(personId)?.label;
+  return {
+    notice: `${textEmoji("elig_approved")} ${name ?? "Player"} approved`,
+  };
+});
 
 const publishedNotice = (result: ReturnType<typeof publishLineup>) => {
   // The same lineup is already out: nothing to say beyond the status line.
@@ -2751,6 +2840,8 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   publish,
   update: publish,
   "publish-anyway": publishAnyway,
+  approve: openApprove,
+  "approve-submit": submitApprove,
   rebuild: askRebuild,
   "rebuild-confirm": confirmRebuild,
   scratch: scratch(false),
