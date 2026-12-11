@@ -1020,3 +1020,19 @@ export const eventCancelledElsewhere = (by: string | null) =>
   `${by ?? "Someone"} cancelled this event.`;
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
+
+export const WATCH_HEADING = "Players to look out for";
+const count = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+/** An opposing player's published line in words; a zero is left out ("3 assists in 9 games"). */
+export function watchLine(player: {
+  games: number;
+  goals: number;
+  assists: number;
+}) {
+  const parts = [
+    player.goals > 0 && count(player.goals, "goal", "goals"),
+    player.assists > 0 && count(player.assists, "assist", "assists"),
+  ].filter(Boolean);
+  return `${parts.length ? parts.join(", ") : "No points"} in ${count(player.games, "game", "games")}`;
+}
