@@ -1,0 +1,127 @@
+<!--
+title: Getting skates sharpened
+description: Choose a hollow, reserve a slot, change or cancel it, and know what you will be told when the work is done.
+group: player
+order: 3
+role: Players
+lede: Reserve a slot at a session and your skates are ready for the game.
+-->
+<h2>What a hollow is</h2>
+<p>A hollow is the shallow groove ground along the bottom of each blade. It sets how the blade feels on the ice. A deeper groove bites more and glides less. A shallower one glides more and bites less. Most skaters start with <strong>1/2"</strong>.</p>
+<p>Hollows come in two kinds, <strong>Radius</strong> and <strong>FIRE</strong>. A FIRE hollow has a flat bottom with radius edges, so it is named like <strong>1/2" FIRE</strong>. You pick one by name. Sharpeners keep a grinding ring for each hollow, and a hollow can only be booked while its ring has life left.</p>
+<p>Your <strong>Hollow</strong> in your profile is the one you prefer. The one on your skates now is a separate fact, and Sharpeners can see both when they scan your label.</p>
+
+<h2>Reserve a slot</h2>
+<ol class="steps">
+<li><h3>Find a session</h3><p>Press <strong>Reserve slot</strong> on a session's post in its channel. Or press <strong>View sessions</strong> on the sharpening panel and choose one from <strong>Choose a session</strong>. In the <a href="{{host:player}}">Player app</a>, open the Sharpening tab and press <strong>Reserve</strong> on a row under <strong>Sessions</strong>.</p></li>
+<li><h3>Choose your hollow</h3><p>The form is titled <strong>Reserve slot</strong>. <strong>Hollow</strong> lists the hollows that can be booked now, with your preferred one chosen. If Sharpen does not know what is on your skates yet, a second choice, <strong>Hollow on your skates</strong>, asks. Pick <strong>Same as requested</strong>, <strong>I don't know</strong> or a hollow.</p></li>
+<li><h3>Confirm</h3><p>You see your slot, for example <strong>Slot 3</strong>, with the session's start and your hollow. In the Player app the button is <strong>Confirm reservation</strong> and the toast says your time.</p></li>
+</ol>
+<figure class="shot phone"><img src="/docs/img/player-sharpening-phone.webp" alt="The Sharpening tab in the Player app showing a booked slot on Mon Dec 21 at 9:40 PM with Change and Cancel, then the Sessions list with Reserve buttons and Closed and Full badges."><figcaption>The Sharpening tab in the Player app</figcaption></figure>
+<p>A reservation holds a slot and nothing more. It never counts as ring use. Only finished work does.</p>
+<p>Slots are short. By default each is 5 minutes, and slot 3 starts 10 minutes after the session does. Bookings and cancellations close when the session starts, unless the server chose an earlier time.</p>
+
+<h3>If you change your hollow</h3>
+<p>Asking for a different hollow than the one on your skates is a hollow change. It takes longer, so it gets the last free slot and is sharpened last. You are asked first.</p>
+<figure class="dc">
+<figcaption class="sr">A private card asking you to confirm a hollow change from 1/2" to 5/8", with the line 10 passes per blade, takes longer, sharpened last, and the buttons Confirm reservation and Go back.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>sharpening</div>
+<div class="dc-body">
+<div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:35 PM</span></p>
+<div class="card amber">
+<div aria-hidden="true">
+<p class="title">Confirm hollow change</p>
+<p>{{e:hollow_1_2}} 1/2" to {{e:hollow_5_8}} 5/8"</p>
+<p>{{e:hollow_change}} 10 passes per blade · takes longer · sharpened last</p>
+</div>
+<div class="btns" role="group" aria-label="Choice"><button type="button" class="btn blurple">Confirm reservation</button><button type="button" class="btn">Go back</button></div>
+</div>
+</div>
+</div>
+</div>
+</figure>
+<p>A pass is one trip of the ring along a blade. A normal sharpening takes a few passes. A hollow change takes 10 per blade. Press <strong>Confirm reservation</strong> to go ahead or <strong>Go back</strong> to pick again. Your slot shows <strong>Hollow change, sharpened last</strong>.</p>
+
+<h3>Change or cancel</h3>
+<p>Open your reservation: use the <strong>My reservations</strong> select on your profile card, or press <strong>Reserve slot</strong> on the session post again. You see <strong>Change hollow</strong>, <strong>Cancel reservation</strong>, <strong>My profile</strong> and <strong>Open post</strong>. In the Player app, the slot card has <strong>Change</strong> and <strong>Cancel</strong>.</p>
+<p>Cancelling shows <strong>Reservation cancelled</strong> and <strong>Slot 3 is open again</strong>, with <strong>Reserve again</strong> while bookings are open. The Player app asks <strong>Cancel slot 3?</strong> and you press <strong>Cancel slot</strong>, or <strong>Keep slot</strong> to back out.</p>
+<div class="warn"><p>Common refusals: <strong>This session is full.</strong>, <strong>Bookings are closed for this session.</strong>, <strong>Cancellations are closed for this session.</strong>, <strong>Register first.</strong> and <strong>Your sharpening for this event is already recorded.</strong> A session open to a role first says <strong>Booking is open to</strong> that role, and when everyone can book.</p></div>
+
+<h2 id="offer">Sharpen before the game?</h2>
+<p>When you answer <strong>In</strong> for a game and a sharpening session ends before it starts, Sharpen offers you a slot. The offer shows under your <strong>You're in</strong> reply for a short while. It also comes as a message for up to 12 hours, never past the booking cutoff.</p>
+<figure class="dc">
+<figcaption class="sr">A message from Sharpen titled Sharpen before the game? for the session Thursday sharpening on Thu, Dec 17, saying Hollow 1/2" and 3 slots left, with the buttons Reserve slot and No thanks.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">@</span>Sharpen</div>
+<div class="dc-body">
+<div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:31 PM</span></p>
+<div class="card">
+<div aria-hidden="true">
+<p class="title">Sharpen before the game?</p>
+<p><b>Thursday sharpening</b> · Thu, Dec 17, 6:40 PM · in 7 days</p>
+<p>Hollow · {{e:hollow_1_2}} 1/2"</p>
+<p>3 slots left</p>
+</div>
+<div class="btns" role="group" aria-label="Offer"><button type="button" class="btn blurple">Reserve slot</button><button type="button" class="btn">No thanks</button></div>
+</div>
+</div>
+</div>
+</div>
+</figure>
+<p>Press <strong>Reserve slot</strong> and go through the steps above. Press <strong>No thanks</strong> to decline. The message changes to <strong>Offer declined</strong>.</p>
+<p>When the offer is over it says why: <strong>Offer expired</strong>, <strong>Offer withdrawn</strong>, <strong>Session full</strong>, <strong>Offer ended</strong> or <strong>Already reserved</strong>. The message offer goes to people whose reminder level is <strong>All</strong> or <strong>Game day</strong>, not <strong>Essentials</strong>. The Player app shows the same offer as <strong>Sharpen before puck drop?</strong> on Home and on the game's page, with a <strong>Reserve</strong> button.</p>
+<p>There is no reminder before a session. Put your slot in your calendar.</p>
+
+<h2>Ask for a hollow that is not available</h2>
+<p>If the hollow you want is not on the list, ask for it. A hollow is unavailable when the server has turned it off or its ring has no life left.</p>
+<ol class="steps">
+<li><h3>Press Request a hollow</h3><p>It is on the sharpening panel. In the Player app, it is on the Sharpening tab under <strong>My skates</strong>.</p></li>
+<li><h3>Fill in the form</h3><p>Choose a <strong>Hollow</strong> from the ones that are not available. Add <strong>Future session or note (optional)</strong>, up to 200 characters. Sharpeners see your note.</p></li>
+<li><h3>Send it</h3><p>You see <strong>My hollow requests</strong> with your request and the date. <strong>Withdraw request</strong> takes it back.</p></li>
+</ol>
+<p>If every hollow can be booked you see <strong>All hollows available</strong>. If the hollow already can be booked, you see <strong>That hollow is already available for booking.</strong></p>
+<h3>How a request ends</h3>
+<ul>
+<li><strong>The hollow becomes available.</strong> You get <strong>Hollow available</strong> with the hollow, <strong>you asked for it</strong>, and a button <strong>Open session</strong> for the next session with room, or <strong>Open server</strong>. The request is then cleared.</li>
+<li><strong>A Sharpener closes it.</strong> You get <strong>Hollow request done</strong> or <strong>Hollow request dismissed</strong>. Each shows the hollow's name and picture and an <strong>Open server</strong> button.</li>
+</ul>
+
+<h2>Labels and QR codes</h2>
+<p>A label is a printed QR code stuck to a skate or bag. Sharpeners scan it to find you, your hollow and your slot. The code holds no personal details. It is only a way to look you up.</p>
+<p>A Sharpener prints labels and assigns them to you, up to 20. You do not scan your own label, and the Player app has no label screen. If a label is cancelled, scanning it says <strong>This QR code was revoked.</strong> Ask a Sharpener for a new one.</p>
+
+<h2>When the work is done</h2>
+<p>A Sharpener finishes each reservation with one of two outcomes. You get a message for either.</p>
+<figure class="dc">
+<figcaption class="sr">A message from Sharpen titled Skates sharpened for Sunday practice, held Sunday, December 20, 2026 at 6:00 PM, with Hollow 1/2" and the button Open session.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">@</span>Sharpen</div>
+<div class="dc-body">
+<div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/20/2026 6:12 PM</span></p>
+<div class="card">
+<div aria-hidden="true">
+<p class="title">{{e:complete}} Skates sharpened</p>
+<p>Sunday practice · Held Sunday, December 20, 2026 at 6:00 PM</p>
+<p>Hollow · {{e:hollow_1_2}} 1/2"</p>
+</div>
+<div class="btns" role="group" aria-label="Session"><button type="button" class="btn">Open session</button></div>
+</div>
+</div>
+</div>
+</div>
+</figure>
+<ul>
+<li><strong>Sharpened.</strong> The message is titled <strong>Skates sharpened</strong> and names the hollow that was ground.</li>
+<li><strong>Not sharpened.</strong> The message is titled <strong>Not sharpened</strong>, with the session and no hollow. No ring life is used.</li>
+</ul>
+<p>Your profile then counts the sharpening and lists it under <strong>History</strong>. The Player app shows it under <strong>History</strong> on the Sharpening tab, with <strong>Sharpened</strong> or <strong>Not sharpened</strong> beside each. Edges like day one.</p>
+
+<h2>Walk-ins</h2>
+<p>A Walk-in is sharpening outside a session. A Sharpener records it at the rink. There is nothing to press in Discord for it. If you already hold a slot for a session, the Sharpener finishes that reservation instead.</p>

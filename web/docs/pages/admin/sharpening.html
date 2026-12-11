@@ -1,0 +1,74 @@
+<!--
+title: Sharpening
+description: Schedule sessions, manage reservations, hollows and rings, answer requests and print labels.
+group: admin
+order: 4
+role: Managers and administrators
+lede: Plan the sessions, keep the rings stocked and keep every skate labelled.
+-->
+<p>The Sharpening pages are for the people who plan the work. The Sharpener's work at the rink is in the <a href="/docs/player">Player guide</a>.</p>
+
+<h2>Sessions</h2>
+<p><strong>Sessions</strong> lists each session with its date, channel, when it posts and how many slots are booked.</p>
+<figure class="shot"><img src="/docs/img/admin-sessions-desktop.webp" alt="The Sessions page listing Sunday team game and Friday skills class with booked counts"><figcaption>Sessions</figcaption></figure>
+
+<h3>Schedule a session</h3>
+<ol class="steps">
+<li><h3>Choose Schedule</h3><p>Fill in <strong>Name</strong>, <strong>Date</strong>, <strong>Time</strong>, <strong>Slots</strong>, <strong>Post</strong> (days before) and <strong>Channel</strong>.</p></li>
+<li><h3>Set a repeat</h3><p><strong>Repeat</strong> is Does not repeat, Daily, Weekly, Monthly or Yearly.</p></li>
+<li><h3>Add early booking</h3><p>Under <strong>Priority booking</strong> choose a <strong>Role</strong> and when it <strong>Opens</strong>.</p></li>
+<li><h3>Save</h3><p>The session posts the number of days before that you chose.</p></li>
+</ol>
+<p><strong>Import</strong> brings sessions in from a file.</p>
+
+<h3>Time zones and refused times</h3>
+<p>Times are in the server's time zone. A past start says <strong>Choose a sharpening time in the future.</strong> A time that does not exist or is ambiguous at the daylight-saving change says <strong>That date or time is invalid or ambiguous during the daylight-saving change. Choose another time.</strong> Later repeats that land in the gap or the repeated hour are skipped.</p>
+
+<h3>Cancel a session</h3>
+<p>Cancelling a repeating session asks <strong>This session</strong> or <strong>This and all following</strong>.</p>
+
+<h2>A session's page</h2>
+<figure class="shot"><img src="/docs/img/admin-event-desktop.webp" alt="A session page with a Reservations panel listing two players, one marked Sharpened"><figcaption>A session's reservations</figcaption></figure>
+<p>The Reservations panel lists each slot with the player and their hollow. A sharpened pair gets a <strong>Sharpened</strong> badge, and a header counts them. <strong>Scan</strong> opens the scanner for this session. <strong>Details</strong> shows slots, offers and priority booking.</p>
+<p>A reservation can be completed or corrected. Changing a hollow needs 10 passes per blade: <strong>Hollow change needs 10 passes per blade.</strong> with the confirm <strong>Confirm 10 passes</strong>.</p>
+
+<h2>Walk-ins</h2>
+<p>A Walk-in is someone without a reservation. In the scanner choose <strong>Walk-in</strong> instead of an event.</p>
+
+<h2>Hollows and rings</h2>
+<figure class="shot"><img src="/docs/img/admin-hollows-desktop.webp" alt="The Hollows page with four hollows, each with a ring meter in cycles and pairs left"><figcaption>Hollows</figcaption></figure>
+<p>Each hollow shows its ring meter in cycles, out of 320, and about how many pairs are left. A ring at or below the <strong>Low at or below</strong> percentage gets a <strong>Low</strong> badge, and a used-up ring gets <strong>Empty</strong>.</p>
+<ul>
+<li><strong>Replace ring</strong> sets a fresh ring.</li>
+<li><strong>Set remaining</strong> corrects the cycles left.</li>
+<li><strong>Manage availability</strong> chooses which hollows are offered.</li>
+<li><strong>Record usage</strong> logs work done outside a session.</li>
+</ul>
+<p>A reservation never counts as ring use. Usage is recorded only for completed work, and <strong>Not sharpened</strong> records none.</p>
+
+<h2>Requests</h2>
+<figure class="shot"><img src="/docs/img/admin-requests-desktop.webp" alt="The Requests page listing hollow requests with Resolve buttons"><figcaption>Requests</figcaption></figure>
+<p>Players ask for a hollow. Filter by <strong>Hollow</strong>. <strong>Resolve</strong> marks a request done. <strong>Dismiss</strong>, in the row menu, closes it without doing it.</p>
+<p>Either way the player gets a private message with the hollow's name and picture: <strong>Hollow request done</strong> after Resolve, <strong>Hollow request dismissed</strong> after Dismiss.</p>
+
+<h2>Labels and QR codes</h2>
+<figure class="shot"><img src="/docs/img/admin-labels-desktop.webp" alt="The Labels page with Search, Status and Batch filters and two label codes"><figcaption>Labels</figcaption></figure>
+<ol class="steps">
+<li><h3>Create a batch</h3><p>Choose <strong>Create batch</strong> and enter a count from 1 to 200.</p></li>
+<li><h3>Print it</h3><p>Choose <strong>Print batch</strong>. A single label opens for <strong>Print label</strong> or <strong>Download SVG</strong>, with a <strong>Design</strong> (QR, Name, number or Team, name, number), a <strong>Height</strong> and the number of <strong>Copies</strong>.</p></li>
+<li><h3>Find labels</h3><p>Search by code or player, or filter by <strong>Status</strong> to find unassigned labels, and by <strong>Batch</strong>.</p></li>
+<li><h3>Revoke a lost one</h3><p>Open the label and choose <strong>Revoke code</strong>. The code stops working.</p></li>
+</ol>
+<p>Codes are made of letters and numbers, for example <code>0123456789AB</code>.</p>
+
+<h2>The scanner</h2>
+<p><strong>Scan</strong> opens a setup. Choose the session under <strong>Sharpening for</strong>, or <strong>Walk-in</strong>, then <strong>Start camera</strong>. <strong>Find player</strong> looks someone up by name, <strong>Options</strong> opens more choices and <strong>Enter code</strong> types a label code.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-scan-desktop.webp" alt="The Scan setup dialog with Event and Walk-in choices and a Start camera button"><figcaption>Scan setup</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-scan-result-desktop.webp" alt="A scanned player with preferred and current hollow, passes, and Complete reservation and Not sharpened buttons"><figcaption>A scan result</figcaption></figure>
+</div>
+<p>A result shows the player, the hollow and the passes. <strong>Complete reservation</strong> records the work and the ring use. <strong>Not sharpened</strong> records none.</p>
+
+<h2>Sharpening settings</h2>
+<figure class="shot"><img src="/docs/img/admin-settings-sharpening-desktop.webp" alt="The Sharpening settings with Bookings, Posts, Rings and Equipment pool sections"><figcaption>Sharpening settings</figcaption></figure>
+<p>The fields are in <a href="/docs/admin/settings">Settings and modules</a>.</p>

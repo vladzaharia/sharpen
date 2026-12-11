@@ -1,0 +1,93 @@
+<!--
+title: For Sharpeners
+description: Run a sharpening session from first scan to last pair, in the Sharpening app and in Discord.
+group: player
+order: 5
+role: Sharpeners
+lede: Open the session, scan each label, sharpen, and mark the result.
+-->
+<h2>Before the session</h2>
+<p>Sessions are set up ahead of time. The people who run sessions create them in Discord with <code>/sharpen</code>. Sharpeners can also use Sessions on the <a href="{{host:admin}}">dashboard</a>.</p>
+<ol class="steps">
+<li><h3>Create the session</h3><p>In Discord, <code>/sharpen</code> opens <strong>Create session</strong>. Fill in the date, the time, <strong>Game, team, or class</strong>, <strong>Available slots</strong> (1 to 20) and an <strong>Announcement</strong>. The time is in the server's time zone. On the dashboard, Sessions has <strong>Schedule</strong> and <strong>Import</strong>.</p></li>
+<li><h3>Check the session list</h3><p>Each row shows the name, the start, the channel and how many slots are booked, such as <strong>3 of 5 booked</strong>. A row can carry <strong>Cancelled</strong>, <strong>Post failed</strong>, <strong>Retrying</strong> or <strong>Full</strong>.</p></li>
+</ol>
+<figure class="shot phone"><img src="/docs/img/admin-sessions-phone.webp" alt="The Sessions page listing Sunday team game with 3 of 5 booked and Friday skills class with 0 of 3 booked, with Import and Schedule buttons."><figcaption>Sessions on the dashboard</figcaption></figure>
+<p>A bad time is refused: <strong>Choose a sharpening time in the future.</strong> or <strong>Choose between 1 and 20 slots.</strong> A time that does not exist or happens twice when the clocks change is refused too, so pick another.</p>
+
+<h2>At the session</h2>
+<p>Open the <a href="{{host:sharpening}}">Sharpening app</a> on a phone. You only see it if you hold the Sharpener role.</p>
+<ol class="steps">
+<li><h3>Choose what you are sharpening for</h3><p>The <strong>Scan setup</strong> sheet asks <strong>Sharpening for</strong>. Choose <strong>Event</strong> and pick the session, or <strong>Walk-in</strong>. The app remembers your choice. With more than one server, pick it in <strong>Server</strong> first.</p></li>
+<li><h3>Start the camera</h3><p>Press <strong>Start camera</strong> and point it at a skate label. If you arrived from a label link the button reads <strong>Open label</strong>.</p></li>
+<li><h3>Open the player</h3><p>The player's sheet opens at once, headed by their jersey number and name.</p></li>
+</ol>
+<figure class="shot phone"><img src="/docs/img/admin-scan-phone.webp" alt="The Scan setup sheet with Sharpening for set to Event or Walk-in, a Start camera button, and Find player and Options buttons."><figcaption>Scan setup</figcaption></figure>
+<p>No camera, or a label that will not scan? Open <strong>Options</strong> (<strong>Scan skates</strong>). It has <strong>Enter code</strong> for a typed label code or link, <strong>Scan image</strong> for a photo (under 12 MB), <strong>Find player</strong> to search by name, number or team, <strong>Event view</strong>, <strong>Stop camera</strong> and <strong>Exit scanner</strong>.</p>
+<div class="warn"><p>Scanning can say <strong>Use a Sharpen QR label.</strong>, <strong>No QR code found.</strong>, <strong>Unknown label</strong>, <strong>Camera blocked</strong> (allow camera access in the browser) or <strong>This label uses a different server.</strong> An <strong>Unassigned label</strong> has a button, <strong>Assign label</strong>. A revoked one says <strong>This QR code was revoked.</strong></p></div>
+
+<h2>Sharpen the skates</h2>
+<p>The player's sheet shows what you need.</p>
+<figure class="shot phone"><img src="/docs/img/admin-scan-result-phone.webp" alt="The player sheet for Kim, number 87, Ice Owls: Hollow 5/8 inch with Radius ring and 10 Passes, Preferred hollow 5/8 inch FIRE and Current hollow 1/2 inch, a Hollow change 10 passes per blade warning, and the buttons Not sharpened and Complete reservation."><figcaption>A player's sheet after a scan</figcaption></figure>
+<ul>
+<li><strong>Hollow</strong> and ring: the size and the ring to use.</li>
+<li><strong>Passes</strong>: how many passes per blade. A pass is one trip of the ring along a blade.</li>
+<li><strong>Preferred hollow</strong> and <strong>Current hollow</strong>: what the player likes and what is on their skates now. Change either and press <strong>Save hollows</strong>.</li>
+<li>The game or session the visit is for.</li>
+<li><strong>Sharpening details</strong>: <strong>Actual hollow</strong> and <strong>Passes per blade</strong>, if you did something different.</li>
+</ul>
+<p>When the player holds a reservation, <strong>Complete reservation</strong> records it. Otherwise it reads <strong>Record sharpening</strong>. <strong>Not sharpened</strong> closes a reservation without grinding.</p>
+
+<h3>A hollow change</h3>
+<p>When the hollow you will grind differs from the one on the skates, the sheet shows <strong>Hollow change · 10 passes per blade</strong>. Pressing the main button asks first with <strong>Hollow changed</strong>. Confirm with <strong>Confirm 10 passes</strong>, or press <strong>Back</strong>. A hollow change always takes at least 10 passes per blade, and is worked after the normal slots.</p>
+
+<h3>Walk-ins</h3>
+<p>Choose <strong>Walk-in</strong> in <strong>Scan setup</strong>, scan or find the player, and record it. The record is titled <strong>Walk-in</strong>. A player who has a reservation for the session is refused: <strong>This player has a reservation. Reopen the player to confirm it.</strong></p>
+
+<h3>After you save</h3>
+<p>You see a receipt: <strong>Sharpening recorded.</strong>, <strong>Reservation completed.</strong> or <strong>Not sharpened.</strong> Press <strong>Scan next</strong> to carry on. For a player already done, the sheet says <strong>Already recorded at</strong> a time, or <strong>Not sharpened at</strong> a time, with <strong>Sharpen again</strong> for a Walk-in and <strong>Correct outcome</strong> for a session.</p>
+<p>The player gets a message, <strong>Skates sharpened</strong> or <strong>Not sharpened</strong>. See <a href="/docs/player/sharpening">Getting skates sharpened</a>.</p>
+
+<h2>The queue</h2>
+<p>Press <strong>Event view</strong> to see the session as a list. <strong>Reservations</strong> shows <strong>1/2 sharpened</strong>, the start, and <strong>Offers: 3 sent, 1 reserved, 1 open</strong>. Rows are in the order to work them: normal slots by number first, then hollow changes, then finished ones, each with <strong>Sharpened</strong> or <strong>Not sharpened</strong>. The list refreshes every few seconds. Press a row to open that player.</p>
+<figure class="shot phone"><img src="/docs/img/admin-event-phone.webp" alt="The event page for Sunday practice with Scan and Sessions buttons and the Reservations list: slot 2 Nik with a 1/2 inch hollow, and slot 1 Sam with 1/2 inch FIRE marked Sharpened, under 1/2 sharpened."><figcaption>A session's queue</figcaption></figure>
+<p>A session is in progress from its start until its last slot ends plus 30 minutes. After that it is complete. You can still fix a result with <strong>Correct outcome</strong>.</p>
+
+<h2>Finish in Discord</h2>
+<p>You can also finish reservations in Discord. On the session's post press <strong>Manage session</strong>.</p>
+<figure class="dc">
+<figcaption class="sr">A private card titled Sunday practice for Sunday, December 20, 2026 at 6:00 PM, saying 1 left to sharpen, with Sam marked 1 pair sharpened and Nik waiting, and the buttons Cancel session and Open dashboard. A select named Confirm sharpening sits above the buttons.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>sharpening</div>
+<div class="dc-body">
+<div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/20/2026 6:05 PM</span></p>
+<div class="card">
+<div aria-hidden="true">
+<p class="title">{{e:blade}} Sunday practice</p>
+<p>Starts Sunday, December 20, 2026 at 6:00 PM</p>
+<p>1 left to sharpen</p>
+<p>1. @Sam · {{e:complete}} 1 pair sharpened · 1/2" FIRE</p>
+<p>2. @Nik · {{e:hollow_1_2}} 1/2"</p>
+</div>
+<div class="btns" role="group" aria-label="Session"><button type="button" class="btn">Cancel session</button><button type="button" class="btn">Open dashboard</button></div>
+</div>
+</div>
+</div>
+</div>
+</figure>
+<ol class="steps">
+<li><h3>Pick a reservation</h3><p>Use the <strong>Confirm sharpening</strong> select above the buttons. Each option shows the player and slot, and their hollow.</p></li>
+<li><h3>Fill in the form</h3><p>The form is titled <strong>Confirm sharpening</strong>. Set <strong>Actual hollow</strong>, <strong>Result</strong> (<strong>Sharpened</strong> or <strong>Not sharpened</strong>), <strong>Passes per blade</strong> (1 to 20) and an optional <strong>Note (optional)</strong>.</p></li>
+<li><h3>Confirm a hollow change</h3><p>If the actual hollow differs from the booked one you see <strong>Hollow changed</strong>, with the hollows and <strong>Hollow change · 10 passes per blade</strong>. Press <strong>Confirm 10 passes</strong>, <strong>Go back</strong> or <strong>Cancel</strong>.</p></li>
+</ol>
+<p>The card then reads <strong>Sharpening confirmed</strong> or <strong>Not sharpened</strong> and the player is told. <strong>Cancel session</strong> asks <strong>Cancel this session?</strong> Open reservations are removed. Finished ones stay.</p>
+
+<h2>Rings and cycles</h2>
+<p>Each hollow has a grinding ring. Its life is counted in cycles: one pass of one blade is one cycle, so a pair of skates at 4 passes per blade uses 8 cycles. A ring holds 320.</p>
+<p>The Hollows page on the dashboard shows each ring's cycles used and left. A ring shows <strong>Low</strong> once its life is at or below 20% by default, and <strong>Empty</strong> when no cycles are left. Only finished work uses a ring. A reservation never does, and <strong>Not sharpened</strong> uses nothing. An empty ring cannot be booked until you press <strong>Replace ring</strong>, which resets its life and keeps the lifetime total.</p>
+<p>In Discord, <strong>Manage rings</strong> on your profile card shows the same, with <strong>Log sharpening</strong>, <strong>Replace ring</strong> and <strong>Set ring life</strong>.</p>
+
+<h2>Labels</h2>
+<p>The Labels page prints and assigns labels. <strong>Create batch</strong> makes 1 to 200 at a time and <strong>Print batch</strong> prints them. Assign each to a player, <strong>Download SVG</strong> or <strong>Print label</strong> for one, and revoke a lost one. A player can hold up to 20.</p>

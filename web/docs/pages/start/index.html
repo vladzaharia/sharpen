@@ -1,0 +1,116 @@
+<!--
+title: Getting started
+description: Add Sharpen to your Discord server, sign in and walk the setup pages.
+group: start
+order: 0
+role: Server owners and administrators, on the dashboard
+lede: From adding Sharpen to your server to the first game card.
+-->
+<p>You need <strong>Manage Server</strong> in the Discord server you add Sharpen to. That is Discord's rule for adding any bot. Setup takes a few minutes and you can skip any page and come back later.</p>
+
+<h2>Add Sharpen to your server</h2>
+<ol class="steps">
+<li><h3>Open the install link</h3><p>Use <strong>Add to Discord</strong> at the top of this page.</p></li>
+<li><h3>Pick your server</h3><p>Discord lists the permissions Sharpen asks for. Choose your server and authorize.</p></li>
+</ol>
+<p>Sharpen asks for six permissions: View Channels, Send Messages, Embed Links, Pin Messages, Create Private Threads and Send Messages in Threads. They cover the game posts, the pinned booking panel and the private Captains thread for each team.</p>
+<div class="note"><p>Sharpen never creates roles or channels. You pick the ones you already have, so make any new role or channel in Discord first.</p></div>
+
+<h2>Sign in</h2>
+<p><a href="{{signin}}">Sign in</a> and choose <strong>Continue with Discord</strong>. Sharpen reads only who you are, then checks your roles in the server.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-sign-in-desktop.webp" alt="The sign-in page with a Continue with Discord button"></figure>
+<figure class="shot phone"><img src="/docs/img/start-sign-in-phone.webp" alt="The sign-in page on a phone with a Continue with Discord button"></figure>
+</div>
+<p>After you sign in you land on the <a href="{{host:admin}}">dashboard</a>. A server that has not finished setup opens the setup pages first. If your account has no Sharpen server yet, the dashboard shows <strong>No Sharpen servers</strong> and an <strong>Add Sharpen</strong> button.</p>
+<div class="warn"><p>Some setup fields can only be saved by an administrator, meaning someone with the Discord Administrator or Manage Server permission. A manager who tries gets "Only an administrator can change this." See <a href="/docs/start/roles">Who does what</a>.</p></div>
+
+<h2>Walk the setup pages</h2>
+<p>A bar across the top shows where you are. Every page has <strong>Back</strong> and <strong>Continue</strong>. All pages except <strong>Modules</strong> also have <strong>Skip</strong>. If you reload, setup resumes at the first page with something left to do.</p>
+
+<h3>Modules</h3>
+<p>One checkbox for each part of Sharpen: <strong>Teams</strong>, <strong>Sharpening</strong> and <strong>Ice times</strong>. All three start ticked. Untick what your group will not use; its setup page then disappears. You can change this later in Settings.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-modules-desktop.webp" alt="The Modules setup page with Teams, Sharpening and Ice times ticked"></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-modules-phone.webp" alt="The Modules setup page on a phone"></figure>
+</div>
+
+<h3>Basics</h3>
+<dl class="defs">
+<div><dt>Time zone</dt><dd>Every game and session time is shown in it. Pick your rink's zone.</dd></div>
+<div><dt>Managers</dt><dd>Up to five roles. Anyone holding one can change settings and teams.</dd></div>
+<div><dt>Announcements</dt><dd>The channel for posts that have no channel of their own.</dd></div>
+</dl>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-basics-desktop.webp" alt="The Basics setup page with Time zone, Managers and Announcements"></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-basics-phone.webp" alt="The Basics setup page on a phone"></figure>
+</div>
+<p>If the server has no role or no channel Sharpen can post in, the page says so: "No roles yet. Make one in Discord's server settings." or "No channel Sharpen can post in. Add Sharpen to one in Discord."</p>
+
+<h3>Teams</h3>
+<p>Shown while Teams is on. It has three groups.</p>
+<dl class="defs">
+<div><dt>Roles: Captains and Alternates</dt><dd>The roles whose holders are Captain or Alternate on their teams. Leave both on <strong>Set per player</strong> to give the ranks one player at a time instead. They need two different roles.</dd></div>
+<div><dt>Teams</dt><dd>A line such as "2 of 2 with a role" and an <strong>Open teams</strong> button (<strong>Add teams</strong> when there are none). Each team needs a Discord role: that role is who belongs to the team and who the game card pings.</dd></div>
+<div><dt>Channels: Captains</dt><dd>Captain alerts, with a private thread for each team.</dd></div>
+<div><dt>Channels: Game posts</dt><dd>Cards for teams that have no channel of their own.</dd></div>
+<div><dt>Channels: League alerts</dt><dd>Season and schedule problems.</dd></div>
+<div><dt>League</dt><dd>How much of the league's site Sharpen reads: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>.</dd></div>
+</dl>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-teams-desktop.webp" alt="The Teams setup page with Roles, Channels and League"></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-teams-phone.webp" alt="The Teams setup page on a phone"></figure>
+</div>
+
+<h3>Sharpening</h3>
+<p>Shown while Sharpening is on.</p>
+<dl class="defs">
+<div><dt>Sharpeners</dt><dd>Run sessions.</dd></div>
+<div><dt>Organizers</dt><dd>Schedule sessions.</dd></div>
+<div><dt>Can reserve</dt><dd>Book a slot. Left open, everyone can.</dd></div>
+<div><dt>Priority</dt><dd>Book early.</dd></div>
+<div><dt>Sessions</dt><dd>The channel for session posts.</dd></div>
+<div><dt>Service panel</dt><dd>The channel for the booking panel.</dd></div>
+<div><dt>Passes</dt><dd>How many <a class="term" href="/docs/reference/words#passes">passes</a> a ring gives each blade, which sets the <a class="term" href="/docs/reference/words#cycles">cycles</a> a ring has.</dd></div>
+<div><dt>Low at or below</dt><dd>The percent of ring life left at which a ring is flagged Low.</dd></div>
+<div><dt>Source</dt><dd>Under Equipment: <strong>Own equipment</strong>, or the equipment of another server you manage.</dd></div>
+</dl>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-sharpening-desktop.webp" alt="The Sharpening setup page with Roles, Channels, Rings and Equipment"></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-sharpening-phone.webp" alt="The Sharpening setup page on a phone"></figure>
+</div>
+
+<h3>Ice times</h3>
+<p>Shown while Ice times is on. Pick the <strong>Stick and Puck channel</strong> and the <strong>Drop in channel</strong> for the weekly posts, then <strong>Also post</strong>, <strong>Post day</strong> and <strong>Post time</strong>.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-ice-times-desktop.webp" alt="The Ice times setup page with two channels and a post day and time"></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-ice-times-phone.webp" alt="The Ice times setup page on a phone"></figure>
+</div>
+
+<h3>Final steps</h3>
+<p>The last page lists what <strong>Set up</strong> will do. Each row shows <strong>Working</strong> while it runs, and <strong>Failed</strong> with a <strong>Retry</strong> button if it does not finish.</p>
+<ul>
+<li><strong>Load members</strong> makes a profile for each server member.</li>
+<li><strong>Fetch the league</strong> appears when Teams is on and League is not Off.</li>
+<li><strong>Post the service panel</strong> in your panel channel, a box ticked by default, appears when Sharpening is on and a channel is set.</li>
+<li><strong>Check channels</strong> lists any channel that is missing or that Sharpen <strong>Can't post</strong> in.</li>
+</ul>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/start-setup-final-steps-desktop.webp" alt="The Final steps page listing Load members, Fetch the league, Post the service panel and Check channels"></figure>
+<figure class="shot phone"><img src="/docs/img/start-setup-final-steps-phone.webp" alt="The Final steps page on a phone"></figure>
+</div>
+<p>When every row is done the button becomes <strong>Finish</strong>. If you left a step open you get "Finish or skip every step first." If a row is waiting or failed you get "Setup has a step waiting or failed." Fix it, then press the button again.</p>
+
+<h2>What happens when setup finishes</h2>
+<p>The page says "Everything is in place. Drop the puck." and the button becomes <strong>Open dashboard</strong>. Skipped steps stay skipped. Turn a module on later and only its own pages are offered again.</p>
+
+<h2>What the team sees first</h2>
+<p>Once a team has a game, its Who's in card goes up in the team's channel, or in Game posts, and pings the team's role. By default that is seven days before the game, and a team can change it. The card shows the game, the place and three buttons, <strong>In</strong>, <strong>Maybe</strong> and <strong>Out</strong>, plus <strong>Note</strong>. Nobody drives to an empty barn.</p>
+
+<h2>Where to go next</h2>
+<ul>
+<li>Running the dashboard: <a href="/docs/admin">Administration</a>.</li>
+<li>Captains and Alternates: <a href="/docs/captain">Captains and Alternates</a>.</li>
+<li>Players and anyone getting skates sharpened: <a href="/docs/player">Players</a>.</li>
+<li>Who can do what, and how the apps open: <a href="/docs/start/roles">Who does what</a> and <a href="/docs/start/apps">The apps</a>.</li>
+</ul>

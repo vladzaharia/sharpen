@@ -1,0 +1,71 @@
+<!--
+title: Teams and players
+description: Manage teams, ranks, the lineup method, players, people, suspensions and phone numbers.
+group: admin
+order: 1
+role: Managers and administrators
+lede: Teams hold the members. Players are the people on a team's list, with or without a Discord account.
+-->
+<p>Open <strong>Teams</strong> to see every team with its role and channel. Each team has its own page.</p>
+<figure class="shot"><img src="/docs/img/admin-teams-desktop.webp" alt="The Teams page listing Ice Owls and Fog Hawks, with Accept all and Add team buttons"><figcaption>Teams</figcaption></figure>
+
+<h2>Add or accept a team</h2>
+<ol class="steps">
+<li><h3>Add a team</h3><p>Choose <strong>Add team</strong> and fill in the form.</p></li>
+<li><h3>Accept suggestions</h3><p>A team found in Discord shows a suggested role and channel with <strong>Accept</strong>. <strong>Accept all</strong> takes every suggestion at once.</p></li>
+<li><h3>Check the badge</h3><p><strong>No channel</strong> means the team's posts have nowhere to go yet. Set a channel on the team, or a <a href="/docs/admin/settings">server channel</a> will catch them.</p></li>
+</ol>
+
+<h2>A team's page</h2>
+<figure class="shot"><img src="/docs/img/admin-team-desktop.webp" alt="The Ice Owls team page with the Lineup method select and the Members list showing Captain and Alternate ranks"><figcaption>A team page</figcaption></figure>
+<p>The page is named after the team and has a <strong>Lineup method</strong> select, <strong>Members</strong>, <strong>History</strong>, <strong>Discipline</strong> and <strong>Messages</strong>.</p>
+
+<h3>Lineup method</h3>
+<p>Choose <strong>Hone</strong> or <strong>Traditional</strong>. Hone learns from previous games and league records. Traditional puts the strongest line first.</p>
+
+<h3>Ranks</h3>
+<p>Each member is a Captain, an Alternate or a Player. By default the rank follows the team's Discord roles. A line such as <strong>Discord roles say Player</strong> appears when a rank was set by hand.</p>
+<ol class="steps">
+<li><h3>Open the menu</h3><p>Choose the menu on the member's row, <strong>Change rank</strong>.</p></li>
+<li><h3>Pick a rank</h3><p>Choose <strong>Captain</strong>, <strong>Alternate</strong> or <strong>Player</strong>. <strong>Use roles</strong> goes back to the Discord role. <strong>Clear rank</strong> removes the hand-set rank.</p></li>
+</ol>
+<p>Only an administrator sees the rank menu and the Messages buttons.</p>
+<p>Notes under a name: <strong>No Discord account</strong> for a hand-added player, <strong>No Ice Owls role</strong> when the member lacks the team's role, and a <strong>Not on team</strong> badge when the roster and the roles disagree.</p>
+
+<h3>History</h3>
+<p>Open <strong>History</strong> for a table of When, Who and What: roles changed, channel changed, lineup method changed.</p>
+
+<h3>Discipline</h3>
+<p>The Discipline panel records suspensions. Choose <strong>Add suspension</strong>, then choose the player, the games and the date. Dates must be within the last 14 days, and games from 1 to 99. Each suspension can be edited, marked <strong>Appeal sent</strong>, lifted or restored, and <strong>Games served</strong> is Served, Not served or League decides. Keep the note to 60 characters.</p>
+
+<h3>Messages</h3>
+<p>The Messages panel holds this team's reminder settings. See <a href="/docs/admin/messages">Messages and reminders</a>.</p>
+
+<h2>Players</h2>
+<p><strong>Players</strong> lists everyone on a team's list. Filter by <strong>Team</strong> and <strong>Status</strong>, or search by name or number.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="The Players page with filters and a list of players, some with suggested matches and badges"><figcaption>Players</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="The Players page on a phone"></figure>
+</div>
+
+<h3>Add a player</h3>
+<ol class="steps">
+<li><h3>Choose Add player</h3><p>Enter the name, the jersey number from 0 to 99 and whether they are a Skater or a Goalie.</p></li>
+<li><h3>Confirm a duplicate</h3><p>If the team already has that name you see <strong>Kim is already on the team.</strong> with <strong>Add anyway</strong>.</p></li>
+</ol>
+
+<h3>Import positions</h3>
+<p><strong>Import positions</strong> reads a file with a header row, up to 1,000 players.</p>
+
+<h3>Link a player to an account</h3>
+<p>A hand-added player has no Discord account. Open the player and use <strong>Link account</strong> to choose the matching person. <strong>Unlink</strong> undoes it. Suggested matches show <strong>Accept N matches</strong> at the top: tick the rows, then choose <strong>Confirm</strong>, <strong>Dismiss</strong> or <strong>Ignore</strong>.</p>
+
+<h3>Merge two profiles</h3>
+<p>If a person ended up with two profiles, open one and choose <strong>Merge profiles</strong>, pick which value to keep for each field, then <strong>Merge</strong>. <strong>Undo merge</strong> reverses it. <strong>Remove from team</strong> takes a player off the list.</p>
+
+<h2>People</h2>
+<p><strong>People</strong> lists everyone with a Discord account on the server, with their jersey, team and current hollow. <strong>Sync members</strong> refreshes the list from Discord. Search by name, number or team.</p>
+<figure class="shot"><img src="/docs/img/admin-people-desktop.webp" alt="The People page with a search box and a list of people with their numbers, teams and hollows"><figcaption>People</figcaption></figure>
+
+<h3>Phone numbers</h3>
+<p>Edit a number in the person's profile, in the <strong>Phone</strong> field. Their Captains, Alternates and managers see it. A bad number shows <strong>Enter a valid phone number.</strong> If the person asked not to keep a number you see <strong>They asked us not to keep a number</strong>.</p>

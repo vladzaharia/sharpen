@@ -1,0 +1,71 @@
+<!--
+title: Games and league
+description: Add, cancel and score games on the dashboard, and keep league schedules and rosters in step.
+group: admin
+order: 2
+role: Managers and administrators
+lede: Games come from the league or from you. Results are entered on the dashboard.
+-->
+<p>Open <strong>Games</strong> to see every game. Filter by <strong>Team</strong>, <strong>Season</strong> and <strong>Show</strong> (Upcoming or Past), or search for an opponent or rink. Badges mark exceptions only, such as <strong>Post failed</strong>, <strong>Held</strong>, <strong>No channel</strong>, <strong>Postponed</strong> and <strong>Cancelled</strong>.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-games-desktop.webp" alt="The Games page listing December and January games for Ice Owls with status badges"><figcaption>Games</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-games-phone.webp" alt="The Games page on a phone"></figure>
+</div>
+
+<h2>Add a game</h2>
+<ol class="steps">
+<li><h3>Choose Add game</h3><p>Fill in <strong>Team</strong>, <strong>Game type</strong> (Scrimmage, Practice or Game), <strong>Opponent</strong>, <strong>Date</strong>, <strong>Time</strong>, <strong>Length</strong> and <strong>Rink</strong>.</p></li>
+<li><h3>Check the time zone</h3><p>Times are in the server's time zone. A time that does not exist or is ambiguous at the daylight-saving change is refused.</p></li>
+<li><h3>Confirm a clash</h3><p>If a league game is close you see <strong>A league game is within 3 hours.</strong> Choose <strong>Add anyway</strong> to keep both.</p></li>
+</ol>
+
+<h2>A game's page</h2>
+<figure class="shot"><img src="/docs/img/admin-game-desktop.webp" alt="The page for Ice Owls vs Fog Hawks with Who's in, the lineup and a Posts panel showing a failed post"><figcaption>A game's page</figcaption></figure>
+<p>The page shows who answered, the lineup and the <strong>Posts</strong> panel. Lineup, answers, nudges and roll call are read-only here: Captains and Alternates handle them in Game Day. A post that failed shows <strong>Post failed</strong> and a <strong>Retry</strong> button.</p>
+<p>Buttons: <strong>Edit</strong>, <strong>Cancel game</strong>, and after a cancel <strong>Restore game</strong>.</p>
+
+<h3>Enter a result</h3>
+<ol class="steps">
+<li><h3>Open the game</h3><p>Choose <strong>Enter result</strong>, or <strong>Edit result</strong> if one is saved.</p></li>
+<li><h3>Fill in the score</h3><p>Enter both scores from 0 to 99 and choose how it <strong>Ended in</strong>: Regulation, Overtime or Shootout.</p></li>
+<li><h3>Save</h3><p>Choose <strong>Save</strong>. You see <strong>Result saved.</strong> and the result is marked unofficial until the league's own result arrives.</p></li>
+</ol>
+<p>Refusals you may see: <strong>The game hasn't started.</strong>, <strong>The league's result is in.</strong> and <strong>This game is over.</strong></p>
+
+<h3>What a league game allows</h3>
+<p>A league game, and any game that has been posted, can only be cancelled. You see <strong>A league game can only be cancelled.</strong> or <strong>Posted games can only be cancelled.</strong> The rink, time and locker room refresh about hourly.</p>
+
+<h2>The League page</h2>
+<p><strong>League</strong> lists each team with its season and when it was last updated, and the seasons below.</p>
+<figure class="shot"><img src="/docs/img/admin-league-desktop.webp" alt="The League page with Update all and Upload buttons, a Teams list and a Seasons list"><figcaption>League</figcaption></figure>
+<ul>
+<li><strong>Update all</strong> checks every team now.</li>
+<li><strong>Upload</strong> takes a Schedule or Roster file (.csv, .txt or .html) for a team. Confirm with <strong>Move N games</strong>.</li>
+<li>A team's menu holds <strong>Update now</strong> and <strong>Upload file</strong>.</li>
+</ul>
+
+<h3>Update now limits</h3>
+<p>Each team can be updated once every 15 minutes and 6 times a day. Past that you see <strong>Synced at 7:48 PM. Try again after 8:03 PM.</strong> or <strong>Synced 6 times today. Try again tomorrow.</strong> A team not on a league says <strong>Link this team to a league season first.</strong></p>
+
+<h3>Changes to review</h3>
+<p>When the league disagrees with a game on your list, <strong>Changes to review</strong> lists it with a pair of choices.</p>
+<table>
+<caption>Changes to review</caption>
+<thead><tr><th>The league says</th><th>Take the league's</th><th>Keep yours</th></tr></thead>
+<tbody>
+<tr><td>Game edited or result in</td><td><strong>Use league</strong></td><td><strong>Keep mine</strong></td></tr>
+<tr><td>Not on the league schedule</td><td><strong>Cancel game</strong></td><td><strong>Keep</strong></td></tr>
+<tr><td>League has this game</td><td><strong>Merge</strong></td><td><strong>Keep both</strong></td></tr>
+<tr><td>No longer on the league roster</td><td><strong>Remove from team</strong></td><td><strong>Keep</strong></td></tr>
+</tbody>
+</table>
+
+<h3>Problems</h3>
+<p>A team row can show <strong>Update failed</strong>, <strong>Retrying</strong> or <strong>Stale</strong>. A banner <strong>Can't read league games today. Try again tomorrow</strong> means the league's page could not be read. <strong>League updates are off</strong> means the server's League setting is Off.</p>
+
+<h2>Seasons</h2>
+<p>Each season shows <strong>Current</strong> or <strong>Ended</strong>. When a new one appears you see <strong>New season found</strong> with <strong>Set up season</strong>. Open a season to rename it (40 characters at most) and choose <strong>Start season</strong>. Starting asks you to confirm with the counts of games and players. Until a season starts, no card, nudge or alert is sent for it. <strong>Accept N matches</strong> takes suggested player matches.</p>
+<p>Turn on <strong>Start next season automatically</strong> in <a href="/docs/admin/settings">Settings</a> to skip the manual start.</p>
+
+<h2>Server-wide league setting</h2>
+<p>An administrator chooses how much the league feeds in, under Settings, League and messages: <strong>Off</strong>, <strong>Schedule only</strong> or <strong>Schedule, rosters and results</strong>. The default is the last. See <a href="/docs/admin/settings">Settings and modules</a>.</p>

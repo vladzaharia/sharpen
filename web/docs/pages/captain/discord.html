@@ -1,0 +1,160 @@
+<!--
+title: Manage game in Discord
+description: The Manage game panel, nudges, the result and every alert Captains get in Discord.
+group: captain
+order: 4
+role: Captains and Alternates
+lede: Everything a Captain can do from the game card and the Captains thread.
+-->
+<h2>Manage game</h2>
+<p>After you answer on the Who's in card, the private reply has a <strong>Manage game</strong> button. The Captains thread alerts open the same panel. Four tabs sit along the top, and the one you are on is highlighted.</p>
+<dl class="defs">
+<div id="tab-answers"><dt>Answers</dt><dd>Who is <strong>No reply</strong>, <strong>Maybe</strong>, <strong>Out</strong> and <strong>In</strong>, with names. Empty, it reads "No answers yet". Nudge, answer for someone and add a player here.</dd></div>
+<div id="tab-lineup"><dt>Lineup</dt><dd>The draft or the published lineup, with the moves and the buttons <strong>Publish lineup</strong> or <strong>Update lineup</strong>, and <strong>Rebuild</strong>. See <a href="/docs/captain/lineups">Lineups</a>.</dd></div>
+<div id="tab-game"><dt>Game</dt><dd><strong>Edit game</strong>, <strong>Cancel game</strong>, <strong>Add game</strong>, the sub buttons <strong>Find sub</strong>, <strong>Find goalie</strong> and <strong>Sub list</strong>, and <strong>Sync now</strong> when the team has a league. It also shows when Who's in opens and the line count.</dd></div>
+<div id="tab-after"><dt>After</dt><dd>The result, attendance and MVP. <strong>Enter result</strong>, <strong>All showed</strong> or <strong>Confirm attendance</strong>, and an <strong>MVP</strong> select with <strong>No MVP</strong>.</dd></div>
+</dl>
+<figure class="dc">
+<figcaption class="sr">The Answers tab of Manage game for Ice Owls vs Northshore with No reply, Maybe, Out and In lists, a Nudge select and the Send nudge button.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:30 PM</span></p>
+<div class="card"><div aria-hidden="true"><p class="title">Ice Owls vs Northshore</p><p>No reply 2 · Jo, Gus</p><p>Maybe 1 · Bo</p><p>Out 1 · Moe</p><p>In 8 · Kim, Rae, Sam, Nik, Ola, Lu, Dee, Tay</p></div>
+<div class="btns" role="group" aria-label="Tabs"><span class="btn green">Answers</span><span class="btn">Lineup</span><span class="btn">Game</span><span class="btn">After</span></div>
+</div></div></div></div>
+</figure>
+<p>Only a Captain can use these buttons. Anyone else is told "Only a Captain can do this." Before the season has started the panel refuses.</p>
+
+<h2>Nudge players</h2>
+<p>On the <strong>Answers</strong> tab, pick players in the <strong>Nudge</strong> select and press <strong>Send nudge</strong>. Each option says <strong>No reply</strong>, <strong>Maybe</strong> or "Nudged 2h ago".</p>
+<ul>
+<li>It reaches only players with no reply or a Maybe, who take all reminders and can get a private message.</li>
+<li>A player is nudged once per start time, whoever sends it. A time change resets that.</li>
+<li>Nudges wait for the end of quiet hours. You see "2 nudges held until 8:00 AM", or "Not sent. Quiet hours, and the game is too close to wait".</li>
+<li>Other results read "Nudged 2 players", "Nobody to nudge", "Already nudged", "Everyone answered" and "2 players have no Discord".</li>
+</ul>
+
+<h2>Answer for a player</h2>
+<p>Pick a player in <strong>Answer for</strong> and press <strong>In</strong>, <strong>Maybe</strong>, <strong>Out</strong> or <strong>Back</strong>. <strong>Add player</strong> adds someone who has no Discord. A player added by hand also has <strong>Remove from team</strong>. For waitlist moves and duties, see <a href="/docs/captain/subs">Subs, waitlist and duties</a>.</p>
+
+<h2>Find sub in Discord</h2>
+<p>The <strong>Game</strong> tab opens <strong>Find sub</strong>, or <strong>Find goalie</strong>. It lists people as "Moe · Wing · Waitlist · Same day". Choose a position, then <strong>Ask all</strong> or <strong>Ask in order</strong>. While asking, the status reads "Wing · Asking 2 of 5 · Bo until 8:15 PM", and <strong>Cancel ask</strong> stops it. <strong>Sub list</strong> opens the team's list.</p>
+
+<h2>Enter the result</h2>
+<p>On the <strong>After</strong> tab, <strong>Enter result</strong> opens a form. It becomes <strong>Edit result</strong> once there is a score.</p>
+<dl class="defs">
+<div><dt>Ice Owls</dt><dd>Our goals, 0 to 99.</dd></div>
+<div><dt>Northshore</dt><dd>Their goals, 0 to 99.</dd></div>
+<div><dt>Ended in</dt><dd><strong>Regulation</strong>, <strong>Overtime</strong> or <strong>Shootout</strong>.</dd></div>
+</dl>
+<p>Your result is saved as unofficial. When the league has its own result, that one is kept and your form is refused with "The league's result is in." Before the start it says "The game hasn't started." A bad score reads "Enter a number from 0 to 99." and a missing ending "Pick how it ended." The result is posted in the team's channel within 3 hours of the game being final.</p>
+<p>Then confirm attendance with <strong>All showed</strong> or <strong>Confirm attendance</strong> and pick the <strong>MVP</strong>.</p>
+
+<h2>Captain alerts</h2>
+<p>Alerts go to the private Captains thread, and mention Captains and Alternates when they are urgent. They only exist while the game is scheduled, the card is posted and the game is ahead. A Captain presses <strong>Manage game</strong> to take an alert, and it then reads "Kim (Captain) is on it". A fixed alert reads "Resolved by Kim". Without a thread, Sharpen sends a private message with <strong>I'm on it</strong> and <strong>Game day</strong>. Urgent alerts ignore quiet hours when the game is within 12 hours.</p>
+<h3 id="goalie-out">Goalie out</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: Goalie out vs Northshore, Dee dropped out.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:30 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p><span class="mention">@Captains</span></p><p class="title">Goalie out · vs Northshore</p><p>{{n:31 Dee}} dropped out · 2 hours ago</p></div>
+<div class="btns" role="group" aria-label="Alert actions"><span class="btn green">Manage game</span></div>
+</div></div></div></div>
+</figure>
+<p>Raised within 72 hours of the game. It clears itself when a goalie is In again.</p>
+<h3 id="below-the-minimum">Below the minimum</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: Below minimum, in 9 need 10.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:30 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p><span class="mention">@Captains</span></p><p class="title">{{e:warning}} Below minimum · vs Northshore</p><p>In 9 · need 10 · in 2 days</p><p>{{e:rink}} Kirkland · Rink 2 · {{e:locker}} Locker room 3</p></div>
+<div class="btns" role="group" aria-label="Alert actions"><span class="btn green">Manage game</span></div>
+</div></div></div></div>
+</figure>
+<p>Raised within 48 hours of the game when fewer players are In than the team needs.</p>
+<h3 id="moved">Moved</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: Moved, now Thursday 10:30 PM, was 9:30 PM.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:30 PM</span></p>
+<div class="card grey"><div aria-hidden="true"><p class="title">{{e:game_moved}} Moved · vs Northshore</p><p>Now Thu 10:30 PM</p><p>Was Thu 9:30 PM</p></div>
+<div class="btns" role="group" aria-label="Alert actions"><span class="btn">Manage game</span></div>
+</div></div></div></div>
+</figure>
+<p>For 24 hours after a move. Quiet, with no mention.</p>
+<h3 id="cancelled">Cancelled</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: Cancelled game, was Thursday 9:30 PM.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:30 PM</span></p>
+<div class="card grey"><div aria-hidden="true"><p><span class="mention">@Captains</span></p><p class="title">{{e:game_cancelled}} Cancelled · vs Northshore</p><p>Was Thu 9:30 PM</p></div>
+<div class="btns" role="group" aria-label="Alert actions"><span class="btn">Manage game</span></div>
+</div></div></div></div>
+</figure>
+<p>A postponed game reads <strong>Postponed</strong> the same way.</p>
+<h3 id="could-not-post">Could not post</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: The Who's in card could not be posted.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:30 PM</span></p>
+<div class="card err"><div aria-hidden="true"><p><span class="mention">@Captains</span></p><p class="title">{{e:sync_failed}} Could not post · vs Northshore</p><p>The Who's in card could not be posted in #ice-owls</p></div>
+<div class="btns" role="group" aria-label="Alert actions"><span class="btn green">Retry</span><span class="btn">Game day</span></div>
+</div></div></div></div>
+</figure>
+<p><strong>Retry</strong> tries the post again. <strong>Game day</strong> opens the game in <a href="{{host:gameday}}">Game Day</a>.</p>
+<h3 id="late-out">Late out</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: Late out, Sam dropped out after the lineup was published.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:30 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p><span class="mention">@Captains</span></p><p class="title">{{e:warning}} Late out · vs Northshore</p><p>{{n:7 Sam rank_a}} · Dropped out · 1 hour ago</p><p>Moves to Line 1</p></div>
+<div class="btns" role="group" aria-label="Alert actions"><span class="btn green">Move Bo in</span><span class="btn">Manage game</span></div>
+</div></div></div></div>
+</figure>
+<p>When a player in the published lineup goes out. <strong>Move Bo in</strong> puts the suggested player in the spot. When it is filled the alert reads <strong>Late out filled</strong>.</p>
+<h3 id="late-in">Late in</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: Late in, Jo answered after the lineup was published.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:30 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p class="title">Late in · vs Northshore</p><p>{{n:14 Jo}} · Answered 20 minutes ago</p><p>Lineup out 1 hour ago</p><p>Moves to Spare</p></div>
+<div class="btns" role="group" aria-label="Alert actions"><span class="btn green">Move Jo in</span><span class="btn">Add as spare</span><span class="btn">Keep off</span></div>
+</div></div></div></div>
+</figure>
+<p>When a player says In after the lineup is out.</p>
+<h3 id="attendance-differs">Attendance differs</h3>
+<figure class="dc">
+<figcaption class="sr">Captains thread alert: Attendance differs for Moe, marked here but the sheet says not on sheet.</figcaption>
+<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls-captains</div>
+<div class="dc-body"><div class="msg">
+<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
+<div class="mb">
+<p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/17/2026 9:30 PM</span></p>
+<div class="card amber"><div aria-hidden="true"><p class="title">Attendance differs · Moe</p><p>Here · not on sheet</p></div>
+<div class="btns" role="group" aria-label="Alert actions"><span class="btn green">Use sheet</span><span class="btn">Keep mine</span><span class="btn">Game day</span></div>
+</div></div></div></div>
+</figure>
+<p>When the league's game sheet disagrees with your roll call. <strong>Use sheet</strong> takes the sheet's version, and <strong>Keep mine</strong> keeps yours. In a private message only <strong>Game day</strong> shows.</p>
