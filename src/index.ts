@@ -258,9 +258,16 @@ async function verifySection(
   return verified;
 }
 
+<<<<<<< ours
 /**
  * Host dispatch for top-level page requests. A page on the wrong host goes to the host that owns it; the apex keeps the marketing site and the old app paths. APIs, assets, framed requests (`frame_id`, iframes) and the health check are served as they are. One-origin hosts (127.0.0.1, workers.dev, the Activity proxy) never redirect.
  */
+||||||| base
+/** The subdomains answer before their own pages exist: a page, sign-in or OAuth request goes to the same page on the apex. APIs, assets, framed requests and the health check are served as they are. */
+function hostRedirect(request: Request, url: URL): Response | null {
+=======
+/** The subdomains answer before their own pages exist: a page, sign-in or OAuth request goes to the same page on the apex. APIs, assets, framed requests and the health check are served as they are. */
+>>>>>>> theirs
 export function hostRedirect(
   request: Request,
   url: URL,
@@ -277,6 +284,7 @@ export function hostRedirect(
       request.headers.get("Sec-Fetch-Dest") === "iframe")
   )
     return null;
+<<<<<<< ours
   const here = (path: string, code = 302) =>
     Response.redirect(`${url.origin}${path}${url.search}`, code);
   const there = (to: HostRole, path: string, code = 302) =>
@@ -299,15 +307,57 @@ export function hostRedirect(
     return here("/");
   const path = internalPath(url);
   if (path === "/go") return null;
+||||||| base
+  // The apex root answers a go visit, and /index.html is the host's own root.
+  const root = new URL(url);
+  if (root.pathname === "/index.html") root.pathname = "/";
+  const path =
+    role === "go" && root.pathname === "/" ? "/" : internalPath(root);
+=======
+  // The apex root answers a go visit, and /index.html is the host's own root.
+  const root = new URL(url);
+  if (root.pathname === "/index.html") root.pathname = "/";
+  const path =
+    role === "go" && root.pathname === "/" ? "/" : internalPath(root);
+  // A host that serves its own pages keeps them; only auth paths and the auth host's other pages still move.
+  if (hosts.has(role) && role !== "auth" && !path.startsWith("/auth/"))
+    return null;
+>>>>>>> theirs
   const page =
     path === "/apps" || ownerOf(path) === "admin" || dashboardPage(path);
   if (!page) return null;
+<<<<<<< ours
   // Printed labels and old Discord links: the apex sends a profile to the Player host's root.
   if (path === "/profile" && role !== "player") return there("player", "/");
   const owner = ownerOf(path);
   if (owner === role) return null;
   // Apps pinned on the apex keep their old paths; the client decides what to show.
   if (role === "apex" && legacyAppRole(path)) return null;
+||||||| base
+  // Auth serves its own sign-in page; every other page of that host's is owned elsewhere.
+  if (role === "auth" && path === "/signin") return null;
+  if (role === "auth" && !path.startsWith("/auth/"))
+    return Response.redirect(
+      publicUrl(`${path}${url.search}`, url.origin),
+      302,
+    );
+  // Sign-in runs where it starts; a host that starts its own needs no redirect.
+  const auth = path.startsWith("/auth/");
+  const start = auth ? oauthStartHost(role) : "apex";
+  if (auth && start === role) return null;
+=======
+  // Auth serves its own sign-in page; every other page of that host's is owned elsewhere.
+  if (role === "auth" && path === "/signin") return null;
+  if (role === "auth" && !path.startsWith("/auth/"))
+    return Response.redirect(
+      publicUrl(`${path}${url.search}`, url.origin, hosts),
+      302,
+    );
+  // Sign-in runs where it starts; a host that starts its own needs no redirect.
+  const auth = path.startsWith("/auth/");
+  const start = auth ? oauthStartHost(role) : "apex";
+  if (auth && start === role) return null;
+>>>>>>> theirs
   return Response.redirect(
     publicUrl(`${path}${url.search}`, url.origin, hosts),
     302,

@@ -327,7 +327,9 @@ describe("repost", () => {
     const row = await stored(post.id);
     expect(row).toMatchObject({ generation: 1, repost: 0 });
     expect(row?.message_id).toBeTruthy();
-    expect(calls[1]?.body.nonce).toBe(await postNonce(post.id, 1));
+    expect(calls[1]?.body.nonce).toBe(
+      await postNonce(post.id, 1, post.channel),
+    );
   });
 
   it("edits in place when repost() says no", async () => {
@@ -404,11 +406,14 @@ describe("repost", () => {
     discord();
     await due();
     await run();
-    const nonces = [await postNonce(post.id, 1), await postNonce(post.id, 2)];
+    const nonces = [
+      await postNonce(post.id, 1, post.channel),
+      await postNonce(post.id, 2, post.channel),
+    ];
     expect(nonces[0]).toHaveLength(25);
     expect(nonces[0]).toMatch(/^[A-Za-z0-9_-]{25}$/);
     expect(nonces[0]).not.toBe(nonces[1]);
-    expect(await postNonce(post.id, 1)).toBe(nonces[0]);
+    expect(await postNonce(post.id, 1, post.channel)).toBe(nonces[0]);
     expect(calls[0]?.body.nonce).toBe(nonces[0]);
   });
 

@@ -66,7 +66,7 @@ export type TeamUploadResult = {
   summary: string;
 };
 
-const plural = (count: number, noun: string) =>
+export const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /** What happened, in words: "2 games added, 1 game updated, 20 already there". */

@@ -82,6 +82,71 @@ export default async function ({ browser, origin, output }) {
     await context.close();
   }
 
+  // Team events: the answer control on the open and the answered one only, the counts in words, the bar on the unanswered one.
+  for (const width of widths) {
+    const { page, state, context, errors } = await open(
+      browser,
+      origin,
+      width,
+      { events: true },
+    );
+    await page.goto(playerUrl(origin, "/schedule"), {
+      waitUntil: "domcontentloaded",
+    });
+    const rowOf = (title) => page.locator(".sched-row", { hasText: title });
+    const [open_, answered, ended, cancelled] = [
+      "Team dinner",
+      "Skills night",
+      "Film review",
+      "Pond hockey",
+    ].map(rowOf);
+    await open_.waitFor();
+    for (const row of [open_, answered])
+      assert.equal(await row.getByRole("radiogroup").count(), 1);
+    for (const row of [ended, cancelled])
+      assert.equal(await row.getByRole("radiogroup").count(), 0);
+    await cancelled.getByText("Cancelled", { exact: true }).waitFor();
+    await answered.getByText("6 in, 2 maybe", { exact: true }).waitFor();
+    await ended.getByText("4 in, 1 maybe, 1 out", { exact: true }).waitFor();
+    assert.equal(await open_.getByText(/\d+ (in|maybe|out)/).count(), 0);
+    await answered.locator(".is-chosen", { hasText: "In" }).waitFor();
+    for (const [row, bar] of [
+      [open_, true],
+      [answered, false],
+      [ended, false],
+      [cancelled, false],
+    ])
+      assert.equal(
+        await row.evaluate((el) => el.matches(".sched-row--rail")),
+        bar,
+      );
+    await shot(page, output, "events", width);
+
+    // Answering saves, and the saved answer is what a fresh read shows.
+    await open_.getByText("Maybe", { exact: true }).click();
+    await open_.locator(".is-chosen", { hasText: "Maybe" }).waitFor();
+    await page.waitForFunction(
+      () =>
+        ![...document.querySelectorAll(".sched-row--rail")].some((el) =>
+          el.textContent.includes("Team dinner"),
+        ),
+    );
+    const sent = state.actions.at(-1);
+    assert.equal(sent.action, "event-answer");
+    assert.equal(sent.eventId, "ev-open");
+    assert.equal(sent.answer, "maybe");
+    assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await open_.locator(".is-chosen", { hasText: "Maybe" }).waitFor();
+    await open_.getByText("1 maybe", { exact: true }).waitFor();
+    assert.equal(
+      await open_.evaluate((el) => el.matches(".sched-row--rail")),
+      false,
+    );
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+
   // Every state at phone, tablet and desktop.
   for (const width of widths) {
     const { page, context, errors } = await open(browser, origin, width);

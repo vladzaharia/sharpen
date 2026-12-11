@@ -25,6 +25,7 @@ import { retryGamePost } from "./games";
 import { adoptMethod } from "./roster";
 import { seedRules } from "./rules/store";
 import { methodFromWire, storeMethod, wireOf } from "./smartmatch/method";
+import { servedCount } from "./standing";
 
 /**
  * The Captain and Alternate actions that have no dashboard path: retry a failed post, decide a league change, and the
@@ -324,12 +325,7 @@ export function gamedayDiscipline(
                 version: marks.get(game.id)?.version ?? 0,
               }))
           : [];
-        const served = sql
-          .exec<{ n: number }>(
-            "SELECT COUNT(*) AS n FROM suspension_games WHERE suspension_id = ? AND state = 'served'",
-            row.id,
-          )
-          .one().n;
+        const served = servedCount(sql, row.id);
         const appeal = appealOf(sql, row);
         return {
           id: row.id,
