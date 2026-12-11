@@ -371,6 +371,23 @@ describe("Game Day post retry", () => {
     expect(await revisionOfGame(gameId)).toBe(first.revision);
   });
 
+  it("finds the posts of a game whose id is longer than 60 characters", async () => {
+    const made = await setup();
+    const gameId = `${"season-2143-division-5033-".repeat(3)}game_100%`;
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET id = ? WHERE id = ?", gameId, made),
+    );
+    await post(gameId, "failed");
+    expect((await snapshot(skater, gameId)).post.failed).toBe(true);
+    await saved(op(skater, { action: "post-retry", gameId }));
+    expect((await postState(gameId)).active).toBe(1);
+    await post(gameId, "retrying");
+    expect(await refused(retry(skater, gameId))).toEqual({
+      code: "bad-input",
+      error: "This post is still retrying.",
+    });
+  });
+
   it("names a stored reason in words, never a status code", async () => {
     const gameId = await setup();
     await post(gameId, "failed");

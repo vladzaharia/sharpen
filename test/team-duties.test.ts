@@ -216,6 +216,26 @@ describe("duties", () => {
     });
   });
 
+  it("turning a duty off drops the unsent handover DMs of a game with a long id", async () => {
+    await seed(["beer"]);
+    await inServer(({ sql }) => {
+      const long = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
+      addGame(sql, long, GAME);
+      for (const id of [
+        `game:${long}:duty:beer:u`,
+        `game:${long}:duty:pucks:u`,
+      ])
+        sql.exec(
+          "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, 'u', '{}', 1)",
+          id,
+        );
+      saveDutiesOn(sql, "blue", [], NOW);
+      expect(
+        sql.exec<{ id: string }>("SELECT id FROM notices").toArray(),
+      ).toEqual([{ id: `game:${long}:duty:pucks:u` }]);
+    });
+  });
+
   it("a team with every duty off stays off when the default has duties", async () => {
     await seed(["beer"]);
     await inServer(({ sql }) => {

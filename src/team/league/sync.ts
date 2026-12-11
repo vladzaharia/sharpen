@@ -261,9 +261,9 @@ function seeTeam(
 /** Posts of a game re-render; a cancelled game's unposted ones stop (design 7.6). */
 function touchPosts(sql: Sql, gameId: string, stop: boolean) {
   sql.exec(
-    `UPDATE posts SET revision = revision + 1${stop ? ", active = 0" : ""} WHERE module = 'team' AND (id LIKE ? OR id LIKE ?)${stop ? " AND message_id IS NULL" : ""}`,
-    `game:${gameId}:%`,
-    `ca:${gameId}:%`,
+    `UPDATE posts SET revision = revision + 1${stop ? ", active = 0" : ""} WHERE module = 'team' AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)${stop ? " AND message_id IS NULL" : ""}`,
+    `game:${gameId}:`,
+    `ca:${gameId}:`,
   );
 }
 
@@ -1493,9 +1493,9 @@ onGameMerged(
 function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
   touchPosts(sql, leagueGame.id, true);
   sql.exec(
-    "UPDATE posts SET active = 0 WHERE module = 'team' AND (id LIKE ? OR id LIKE ?)",
-    `game:${leagueGame.id}:%`,
-    `ca:${leagueGame.id}:%`,
+    "UPDATE posts SET active = 0 WHERE module = 'team' AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
+    `game:${leagueGame.id}:`,
+    `ca:${leagueGame.id}:`,
   );
   moveDependents(sql, leagueGame.id, manual.id, now);
   sql.exec("DELETE FROM game_changes WHERE game_id = ?", leagueGame.id);

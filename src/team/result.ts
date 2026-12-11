@@ -517,8 +517,8 @@ function sheetAttemptEnded(core: Core, game: ResultGame): boolean {
   if (!game.provider || !game.game_ref) return true;
   const jobs = core.storage.sql
     .exec<{ state: string; attempts: number }>(
-      "SELECT state, attempts FROM league_jobs WHERE id LIKE ?",
-      `game-sheet:${game.id}:h%`,
+      "SELECT state, attempts FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1",
+      `game-sheet:${game.id}:h`,
     )
     .toArray();
   return jobs.length === 0
