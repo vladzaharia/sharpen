@@ -570,7 +570,7 @@ function pastWindow(now: number, game: { local_date: string; zone: string }) {
 
 /**
  * Evaluates one person's discipline events from their stored penalties and upserts them by id. A new event with a
- * minimum is an open warning, or an expired one when its game is more than 14 days past; one the penalties no longer
+ * minimum or an open-ended review is an open warning, or an expired one when its game is more than 14 days past; one the penalties no longer
  * support is withdrawn while still open. Events a person decided, and those the league closed or time expired, are left
  * as they are. `rows` are the person's penalties when the caller already has them.
  */
@@ -645,7 +645,8 @@ function upsert(
 ) {
   const basis = JSON.stringify(event.basis);
   // A warning is good for 14 days after its game: for an older game it is stored as expired, never opened.
-  const fresh = event.minimum === null ? null : old ? "expired" : "open";
+  const review = event.minimum !== null || event.openEnded;
+  const fresh = !review ? null : old ? "expired" : "open";
   if (!row) {
     sql.exec(
       `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, open_ended, league_decides, basis, warning, opened_at)
@@ -666,17 +667,16 @@ function upsert(
     );
     return;
   }
-  // A withdrawn warning the penalties support again is open again; one with no minimum any more is withdrawn.
-  const warning =
-    event.minimum === null
-      ? row.warning === "open"
-        ? "withdrawn"
-        : row.warning
-      : row.warning === null || row.warning === "withdrawn"
-        ? fresh
-        : row.warning === "open" && old
-          ? "expired"
-          : row.warning;
+  // A withdrawn warning the penalties support again is open again; one no longer requiring review is withdrawn.
+  const warning = !review
+    ? row.warning === "open"
+      ? "withdrawn"
+      : row.warning
+    : row.warning === null || row.warning === "withdrawn"
+      ? fresh
+      : row.warning === "open" && old
+        ? "expired"
+        : row.warning;
   const same =
     row.ordinal === event.ordinal &&
     row.minimum === event.minimum &&
