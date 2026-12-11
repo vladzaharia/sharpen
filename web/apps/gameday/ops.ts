@@ -144,6 +144,7 @@ export type GamePayload =
       id: string;
       decision: "apply" | "keep";
       target?: string;
+      seenAt?: number;
     }
   /** Note a league approval for a player not on the roster, or remove it. */
   | {

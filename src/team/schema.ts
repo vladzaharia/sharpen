@@ -1559,4 +1559,36 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    // Reserved as team-0042: a Captain alert for a time, rink or locker room a source says differently. The kind list of the
+    // alerts table grows by one, so the table is rebuilt once; its triggers are made again with it.
+    name: "team-0042-schedule-change-alert",
+    run(sql) {
+      const table = sql
+        .exec<{ sql: string }>(
+          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ca_alerts'",
+        )
+        .toArray()[0];
+      if (!table || table.sql.includes("'schedule-change'")) return;
+      sql.exec(`
+        CREATE TABLE ca_alerts_new (
+          id TEXT PRIMARY KEY,
+          team_id TEXT NOT NULL, game_id TEXT,
+          kind TEXT NOT NULL CHECK (kind IN ('goalie-out','below-min','late-out','late-in','moved','cancelled',
+                                             'cant-post','sheet-differs','access-request',
+                                             'suspension','eligibility','below-start','roster-size',
+                                             'forfeits','appeal-due','penalty-check','schedule-change')),
+          detail TEXT NOT NULL, mention INTEGER NOT NULL,
+          claimed_by TEXT, claimed_at INTEGER, resolved_at INTEGER, created_at INTEGER NOT NULL
+        );
+        INSERT INTO ca_alerts_new SELECT id, team_id, game_id, kind, detail, mention, claimed_by, claimed_at, resolved_at, created_at FROM ca_alerts;
+        DROP TABLE ca_alerts;
+        ALTER TABLE ca_alerts_new RENAME TO ca_alerts;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_alert_in AFTER INSERT ON ca_alerts WHEN NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+        CREATE TRIGGER IF NOT EXISTS gameday_rev_alert_up AFTER UPDATE ON ca_alerts WHEN NEW.game_id IS NOT NULL
+          BEGIN UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = NEW.game_id; END;
+      `);
+    },
+  },
 ];

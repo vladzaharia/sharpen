@@ -51,6 +51,7 @@ import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
 import { dmReminders, dmRemindersSubmit } from "./reminders";
 import { rulesAutocomplete, rulesCommand, rulesMore } from "./rules/discord";
+import { scheduleAlert } from "./schedule-alerts";
 import { leadersHandler, statsHandler } from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 
@@ -99,6 +100,8 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     )
       return alertManage(context);
     if (context.target.action === "retry") return alertRetry(context);
+    if (["sched-use", "sched-keep"].includes(context.target.action ?? ""))
+      return scheduleAlert(context);
     if (["use-sheet", "keep-mine"].includes(context.target.action ?? ""))
       return alertSheet(context);
     if (

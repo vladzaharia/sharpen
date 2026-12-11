@@ -1452,3 +1452,34 @@ export function watchLine(player: {
 }
 
 export const CHOOSE_REASON = "Choose a reason";
+/** A source's value for a game's time, rink or locker room, held until a Captain, an Alternate or a manager answers. */
+const SCHEDULE_WHAT = {
+  time: "time",
+  rink: "rink",
+  locker_room: "locker room",
+} as const;
+export type ScheduleField = keyof typeof SCHEDULE_WHAT;
+export type ScheduleSource = "league" | "rink";
+export const scheduleTitle = (field: ScheduleField) =>
+  `Game ${SCHEDULE_WHAT[field]} differs`;
+const SCHEDULE_SOURCE = { league: "League", rink: "Rink schedule" } as const;
+export const scheduleSourceName = (source: ScheduleSource) =>
+  SCHEDULE_SOURCE[source];
+export const scheduleOurs = (text: string) => `Game has ${text}`;
+export const scheduleSays = (source: ScheduleSource, text: string) =>
+  `${SCHEDULE_SOURCE[source]} says ${text}`;
+export const SCHEDULE_PAST_SHORT = "That time has passed";
+export const scheduleUsed = (
+  name: string,
+  source: ScheduleSource,
+  text: string,
+) =>
+  `${name} used the ${source === "rink" ? "rink schedule" : "league"}: ${text}`;
+export const scheduleKept = (name: string, text: string) =>
+  `${name} kept ${text}`;
+export const scheduleAuto = (source: ScheduleSource, text: string) =>
+  `Nobody answered, so the game now has ${text} from the ${source === "rink" ? "rink schedule" : "league"}`;
+export const SCHEDULE_EXPIRED =
+  "Closed: that time passed before anyone answered";
+export const SCHEDULE_CLOSED = "Closed: nothing is left to decide";
+export const SCHEDULE_SOMEONE = "A manager";
