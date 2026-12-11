@@ -362,6 +362,37 @@ const seasonStates = {
     schedule: [seasonBase.schedule[1]],
   },
 };
+const playoffPlayer = (personId, name, number, skaterGames, short) => ({
+  personId,
+  name,
+  number,
+  skaterGames,
+  goalieGames: 0,
+  fromRollCall: 0,
+  exempt: null,
+  short,
+});
+const playoffSeason = (players) => ({
+  ...seasonStates.running,
+  playoff: {
+    seasonType: "fw",
+    countedSeason: "78",
+    minimumGames: 8,
+    teams: [
+      {
+        teamId: "t-blue",
+        name: "Blue Team",
+        forfeits: 0,
+        forfeitRisk: 3,
+        rosterSkaters: 12,
+        rosterGoalies: 2,
+        skaterLimit: { min: 8, max: 20 },
+        goalieLimit: { min: 1, max: 3 },
+        players,
+      },
+    ],
+  },
+});
 let seasonState = seasonStates.open;
 let seasonHold = null;
 
@@ -3020,6 +3051,86 @@ try {
     await page.getByRole("list", { name: "Teams" }).waitFor();
     await page.getByRole("link", { name: "Link", exact: true }).focus();
     await screenshot("season-focus");
+    // A playoff season with two players short: marking one exempt takes the row away.
+    const mia = playoffPlayer("p-mia", "Mia Stone", "7", 5, true);
+    const noor = playoffPlayer("p-noor", "Noor Vale", "12", 3, true);
+    const ready = playoffPlayer("p-ada", "Ada Fox", "4", 9, false);
+    seasonState = playoffSeason([mia, noor, ready]);
+    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+    const shortList = page.getByRole("list", {
+      name: "Playoff minimum",
+    });
+    await shortList.waitFor();
+    assert.equal(await shortList.locator("li").count(), 2);
+    await shortList.getByText("5 of 8 games", { exact: true }).waitFor();
+    await screenshot("season-playoff");
+    seasonState = playoffSeason([
+      { ...mia, exempt: "", short: null },
+      noor,
+      ready,
+    ]);
+    await shortList
+      .locator("li", { hasText: "Mia Stone" })
+      .getByRole("button", { name: "Mark exempt" })
+      .click();
+    const exemptDialog = page.getByRole("dialog", {
+      name: "Mark Mia Stone exempt?",
+    });
+    await screenshot("season-playoff-exempt");
+    const exempted = await written(() =>
+      exemptDialog.getByRole("button", { name: "Mark exempt" }).click(),
+    );
+    assert.deepEqual(
+      [exempted.action, exempted.teamId, exempted.personId],
+      ["season-exempt", "t-blue", "p-mia"],
+    );
+    await exemptDialog.waitFor({ state: "hidden" });
+    // The exempt player moves to the end of the same list, with a badge and the way back.
+    const miaRow = shortList.locator("li", { hasText: "Mia Stone" });
+    await miaRow.getByText("Exempt", { exact: true }).waitFor();
+    assert.equal(await shortList.locator("li").count(), 2);
+    assert.equal(
+      await shortList
+        .locator("li")
+        .last()
+        .textContent()
+        .then((t) => t.includes("Mia Stone")),
+      true,
+    );
+    await screenshot("season-playoff-exempted");
+    seasonState = playoffSeason([mia, noor, ready]);
+    const unexempted = await written(() =>
+      miaRow.getByRole("button", { name: "Remove exemption" }).click(),
+    );
+    assert.deepEqual(
+      [unexempted.action, unexempted.teamId, unexempted.personId],
+      ["season-unexempt", "t-blue", "p-mia"],
+    );
+    await shortList
+      .locator("li", { hasText: "Mia Stone" })
+      .getByRole("button", { name: "Mark exempt" })
+      .waitFor();
+    assert.equal(
+      await shortList.getByText("Exempt", { exact: true }).count(),
+      0,
+    );
+    // Changing the season type of a season with games asks first.
+    await page.getByRole("combobox", { name: "Season type" }).click();
+    await page.getByRole("option", { name: "Summer" }).click();
+    const typeDialog = page.getByRole("dialog", { name: "Change to Summer?" });
+    await typeDialog.getByText("Who counts as short will change.").waitFor();
+    await screenshot("season-playoff-type");
+    await typeDialog.getByRole("button", { name: "Cancel" }).click();
+    await typeDialog.waitFor({ state: "hidden" });
+    seasonState = playoffSeason([
+      { ...mia, exempt: "", short: null },
+      { ...noor, exempt: "", short: null },
+      ready,
+    ]);
+    await page.reload();
+    await shortList.waitFor();
+    assert.equal(await shortList.locator("li").count(), 3);
+    await screenshot("season-playoff-clear");
     seasonState = seasonStates.open;
     leagueState = leagueStates.healthy;
     // An operator who is not a manager has no Team pages in the navigation.

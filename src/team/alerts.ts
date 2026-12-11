@@ -448,6 +448,16 @@ const gameOf = (core: Core, gameId: string | null) =>
     : undefined;
 
 /** The emoji a kind's title carries (only through `alertTitle`). Moved and Cancelled carry their own status emoji, Postponed and the rest have none. */
+/** What the Rule button on an alert looks up. */
+const RULE_SEARCH: Partial<Record<AlertKind, string>> = {
+  eligibility: "suspension",
+  suspension: "suspension",
+  "penalty-check": "suspension",
+  "appeal-due": "appeal",
+  "below-start": "minimum",
+  "roster-size": "roster",
+  forfeits: "forfeit",
+};
 const TITLE_EMOJI: Partial<Record<AlertKind, EmojiName>> = {
   "goalie-out": "warning",
   "below-min": "warning",
@@ -455,6 +465,8 @@ const TITLE_EMOJI: Partial<Record<AlertKind, EmojiName>> = {
   "late-out": "warning",
   "late-in": "answer_in",
   "sheet-differs": "warning",
+  "roster-size": "warning",
+  forfeits: "warning",
   eligibility: "warning",
   "below-start": "warning",
 };
@@ -808,10 +820,36 @@ function alertMessage(core: Core, alert: AlertRow, dm: boolean): Message {
                     ),
                   },
                 ];
+  // The roster and forfeit alerts carry Game Day and the rule they cite; no dashboard link.
   const message = richMessage(
     title,
     lines,
-    [{ type: 1, components: buttons }],
+    [
+      {
+        type: 1,
+        components:
+          alert.kind === "roster-size" || alert.kind === "forfeits"
+            ? [
+                {
+                  type: 2,
+                  style: 5,
+                  label: GAME_DAY,
+                  url: webUrl("/apps/gameday"),
+                },
+                ...(dm || resolved
+                  ? []
+                  : [
+                      {
+                        type: 2 as const,
+                        style: 2 as const,
+                        label: DISC_RULE,
+                        custom_id: `tm:alert:${ref}:rules`,
+                      },
+                    ]),
+              ]
+            : buttons,
+      },
+    ],
     [],
     resolved ? GREY : AMBER,
   );
@@ -2823,18 +2861,14 @@ export const alertManage: TeamHandler = (context) => {
       : null;
     if (!seat || (rank !== "captain" && rank !== "alternate"))
       return privateReply(CA_ONLY, refusalRows(context.dm));
-    if (target.action === "rules") {
+    if (target.action === "rules")
       return rulesCommand(core, {
         data: {
           options: [
-            {
-              name: "search",
-              value: ruleSearchOf(alert),
-            },
+            { name: "search", value: RULE_SEARCH[alert.kind] ?? "minimum" },
           ],
         },
       } as Interaction);
-    }
     const now = Math.floor(Date.now() / 1000);
     claimAlert(core, alert.id, seat.personId, now);
     const gameId = alert.game_id;
@@ -2849,14 +2883,6 @@ export const alertManage: TeamHandler = (context) => {
     return { ...opened, type: 4 };
   });
 };
-
-/** What the Rule button of an alert looks up: the suspension rule, the appeal rule, or the minimum-players rule. */
-const ruleSearchOf = (alert: { kind: string; detail: string }) =>
-  alert.kind === "appeal-due"
-    ? "appeal"
-    : ["eligibility", "suspension", "penalty-check"].includes(alert.kind)
-      ? "suspension"
-      : "minimum";
 
 export type LateOutcome =
   | { kind: "started" }

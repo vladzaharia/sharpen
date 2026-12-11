@@ -1184,6 +1184,20 @@ export const eventCancelledElsewhere = (by: string | null) =>
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
 
+/** The season types the Season page offers, and the one name for exempting a player from the playoff minimum. */
+export const SEASON_TYPES = [
+  { value: "fw", label: "Fall and winter" },
+  { value: "summer", label: "Summer" },
+] as const;
+export const SEASON_TYPE = "Season type";
+export const SHORT_FOR_PLAYOFFS = "Playoff minimum";
+export const EXEMPT = "Exempt";
+export const REMOVE_EXEMPTION = "Remove exemption";
+export const SEASON_TYPE_CHANGE = "Who counts as short will change.";
+export const MARK_EXEMPT = "Mark exempt";
+/** "3 of 5 games" on a player short of the playoff minimum. */
+export const gamesOfMinimum = (games: number, minimum: number) =>
+  `${games} of ${minimum} ${minimum === 1 ? "game" : "games"}`;
 // Discipline messages: suspension, appeal and penalty alerts and the player's messages.
 export const DISC_ADD = "Add suspension";
 export const DISC_DISMISS = "Dismiss";

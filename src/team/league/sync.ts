@@ -17,6 +17,7 @@ import {
   takeLeaguePenalties,
   takeStoredPenalties,
 } from "../penalties";
+import { playoffAlerts } from "../playoff";
 import { ANSWER_SECONDS, AT, BY, type Field, seen } from "../rink/provenance";
 import { gameSettings } from "../settings";
 import { ACTIVE_FROM, activeLinks, activeWhere, teamZone } from "./active";
@@ -1439,6 +1440,8 @@ export function applyBatch(
       if (season) seasonSpan(run, season);
       if (job.kind === "season-probe") probeSpan(run, batch);
       finish(run, job, batch, season);
+      if (job.teamId && (job.kind === "roster" || job.kind === "results"))
+        playoffAlerts(core, now, job.teamId);
       settleDueReviews(sql, now);
       return result;
     }),
