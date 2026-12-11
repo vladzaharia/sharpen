@@ -36,7 +36,9 @@ const FIELDS = ["title", "description", "group", "order"];
 /** Links the Worker fills per request from src/docs.ts: sign-in on the auth host, each app on its own host. */
 const LINK_TOKENS = new Set([
   "{{signin}}",
-  ...["admin", "gameday", "player", "sharpening"].map((app) => `{{host:${app}}}`),
+  ...["admin", "gameday", "player", "sharpening"].map(
+    (app) => `{{host:${app}}}`,
+  ),
 ]);
 
 const fail = (file, message) => {
@@ -110,7 +112,8 @@ for (const page of pages) {
   if (byPath.has(page.path)) fail(page.file, `two pages at ${page.path}`);
   byPath.set(page.path, page);
 }
-if (!byPath.has("/docs")) throw new Error("web/docs/pages/index.html is missing");
+if (!byPath.has("/docs"))
+  throw new Error("web/docs/pages/index.html is missing");
 
 /* ---------- Navigation ---------- */
 
@@ -233,7 +236,8 @@ const bars = [
   [markPaths[1][1], markPaths[1][2]],
 ]
   .map(
-    ([d, fill], i) => `<path class="bar bar-${i + 1}" d="${d}" fill="${fill}"/>`,
+    ([d, fill], i) =>
+      `<path class="bar bar-${i + 1}" d="${d}" fill="${fill}"/>`,
   )
   .join("");
 
@@ -304,18 +308,15 @@ function blocks(page, html) {
   });
 
   // Steps: numerals lit by a puck passed down the list.
-  html = html.replace(
-    /<ol class="steps">([\s\S]*?)<\/ol>/g,
-    (_, items) => {
-      let n = 0;
-      const lis = items.replace(/<li>([\s\S]*?)<\/li>/g, (__, inner) => {
-        n += 1;
-        return `<li><span class="num" data-n="${n}" aria-hidden="true">${n}</span><div class="sc">${inner.trim()}</div></li>`;
-      });
-      if (!n) fail(file, "a steps list has no <li> items");
-      return `<div class="track" data-once><ol class="steps">${lis}</ol>${PUCK}</div>`;
-    },
-  );
+  html = html.replace(/<ol class="steps">([\s\S]*?)<\/ol>/g, (_, items) => {
+    let n = 0;
+    const lis = items.replace(/<li>([\s\S]*?)<\/li>/g, (__, inner) => {
+      n += 1;
+      return `<li><span class="num" data-n="${n}" aria-hidden="true">${n}</span><div class="sc">${inner.trim()}</div></li>`;
+    });
+    if (!n) fail(file, "a steps list has no <li> items");
+    return `<div class="track" data-once><ol class="steps">${lis}</ol>${PUCK}</div>`;
+  });
 
   // Callouts: a lucide icon and a word for screen readers.
   html = html.replace(
@@ -332,19 +333,17 @@ function blocks(page, html) {
   );
 
   // Tables scroll on their own at phone width.
-  html = html.replace(
-    /<table>([\s\S]*?)<\/table>/g,
-    (_, inner) => {
-      const caption = /<caption>([\s\S]*?)<\/caption>/.exec(inner)?.[1];
-      if (!caption) fail(file, "a table needs a <caption>");
-      return `<div class="tbl" role="region" tabindex="0" aria-label="${esc(caption.replace(/<[^>]+>/g, ""))}"><table>${inner}</table></div>`;
-    },
-  );
+  html = html.replace(/<table>([\s\S]*?)<\/table>/g, (_, inner) => {
+    const caption = /<caption>([\s\S]*?)<\/caption>/.exec(inner)?.[1];
+    if (!caption) fail(file, "a table needs a <caption>");
+    return `<div class="tbl" role="region" tabindex="0" aria-label="${esc(caption.replace(/<[^>]+>/g, ""))}"><table>${inner}</table></div>`;
+  });
 
   // Screenshots: the file exists, has alt text and reserves its box.
   html = html.replace(/<img\b([^>]*)>/g, (_, attrs) => {
     const src = /\ssrc="([^"]+)"/.exec(attrs)?.[1];
-    if (!src?.startsWith("/")) fail(file, `an image needs a local src: ${attrs}`);
+    if (!src?.startsWith("/"))
+      fail(file, `an image needs a local src: ${attrs}`);
     const path = join(PUBLIC, src);
     if (!existsSync(path)) fail(file, `missing image ${src} (public${src})`);
     if (!/\salt="[^"]+"/.test(attrs)) fail(file, `${src} needs alt text`);
@@ -361,23 +360,37 @@ function blocks(page, html) {
 
   // Figures arrive once: screenshots rise, Discord messages tick in.
   html = html
-    .replace(/<figure class="shot([^"]*)">/g, '<figure class="shot$1" data-once data-enter="rise">')
-    .replace(/<figure class="dc"([^>]*)>/g, '<figure class="dc"$1 data-once data-enter="tick">');
+    .replace(
+      /<figure class="shot([^"]*)">/g,
+      '<figure class="shot$1" data-once data-enter="rise">',
+    )
+    .replace(
+      /<figure class="dc"([^>]*)>/g,
+      '<figure class="dc"$1 data-once data-enter="tick">',
+    );
   for (const [figure] of html.matchAll(/<figure class="dc"[\s\S]*?<\/figure>/g))
     if (!/<figcaption/.test(figure))
       fail(file, "a Discord message needs a <figcaption> saying what it shows");
-  for (const [div] of html.matchAll(/<div role="img"(?![^>]*aria-label=)[^>]*>/g))
+  for (const [div] of html.matchAll(
+    /<div role="img"(?![^>]*aria-label=)[^>]*>/g,
+  ))
     fail(file, `a drawing needs an aria-label: ${div}`);
 
   return { html, toc };
 }
 
-function scene(page) {
-  if (!page.scene) return "";
-  const path = join(SCENES, `${page.scene}.html`);
-  if (!existsSync(path)) fail(page.file, `no scene named "${page.scene}" in web/docs/scenes`);
+// A scene is web/docs/scenes/<name>.html with its CSS beside it in <name>.css.
+// A page carries a scene's CSS only when it shows that scene.
+function sceneHtml(file, name) {
+  const path = join(SCENES, `${name}.html`);
+  if (!existsSync(path))
+    fail(file, `no scene named "${name}" in web/docs/scenes`);
   return readFileSync(path, "utf8").trim();
 }
+const sceneCss = (name) => {
+  const path = join(SCENES, `${name}.css`);
+  return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
+};
 
 function doors() {
   const landings = groups
@@ -400,14 +413,25 @@ const script = readFileSync(join(DIR, "docs.js"), "utf8").trim();
 const hash = (body) =>
   `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
 
+// A page stays small enough to load quickly on a phone at the rink.
+const MAX_PAGE = 160_000;
 const built = {};
 const index = [];
 for (const page of pages) {
-  let body = page.body.replace("{{doors}}", doors);
+  const shown = new Set(page.scene ? [page.scene] : []);
+  let body = page.body
+    .replace("{{doors}}", doors)
+    .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => {
+      shown.add(name);
+      return sceneHtml(page.file, name);
+    });
   const { html: withEmoji, used: bodyEmoji } = expandEmoji(page.file, body);
   const { html: block, toc } = blocks(page, withEmoji);
   body = block;
-  const drawing = expandEmoji(page.file, scene(page));
+  const drawing = expandEmoji(
+    page.file,
+    page.scene ? sceneHtml(page.file, page.scene) : "",
+  );
   const used = new Set([...bodyEmoji, ...drawing.used]);
 
   const hero = `<header class="hero${drawing.html ? " has-scene" : ""}"><div class="hero-text"><h1>${words(esc(page.title), "w")}</h1>${page.role ? `<p class="role">${icon("people")}${esc(page.role)}</p>` : ""}${page.lede ? `<p class="lede">${esc(page.lede)}</p>` : ""}</div>${drawing.html}</header>`;
@@ -416,12 +440,16 @@ for (const page of pages) {
     : "";
   const fill = {
     title:
-      page.path === "/docs" ? "Sharpen guides" : `${esc(page.title)}: Sharpen guides`,
+      page.path === "/docs"
+        ? "Sharpen guides"
+        : `${esc(page.title)}: Sharpen guides`,
     description: esc(page.description),
     canonical: `${ORIGIN}${page.path}`,
     robots:
       page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
-    style,
+    style: [style, ...[...shown].sort().map(sceneCss)]
+      .filter(Boolean)
+      .join("\n"),
     script,
     mark: bars,
     guides: page.path === "/docs" ? ' aria-current="page"' : "",
@@ -444,7 +472,10 @@ for (const page of pages) {
     /(.{0,7})(\{\{(?:signin|host:[^}]*)\}\})(.?)/g,
   )) {
     if (!LINK_TOKENS.has(token))
-      fail(page.file, `unknown link ${token}; use ${[...LINK_TOKENS].join(", ")}`);
+      fail(
+        page.file,
+        `unknown link ${token}; use ${[...LINK_TOKENS].join(", ")}`,
+      );
     if (!before.endsWith(' href="') || after !== '"')
       fail(page.file, `${token} must be a whole href value: href="${token}"`);
   }
@@ -452,6 +483,11 @@ for (const page of pages) {
     (token) => token !== "{{install}}" && !LINK_TOKENS.has(token),
   );
   if (left.length) fail(page.file, `unexpanded tokens: ${left.join(", ")}`);
+  if (Buffer.byteLength(html) > MAX_PAGE)
+    fail(
+      page.file,
+      `the built page is ${Buffer.byteLength(html)} bytes; the limit is ${MAX_PAGE}`,
+    );
   built[page.path] = html;
   if (page.group !== "none") index.push(page.path);
 }
@@ -473,7 +509,8 @@ for (const page of pages) {
   }
 }
 
-// The policy admits exactly these blocks: one style and one script, the same on every page.
+// The policy admits exactly these blocks: one style and one script per page.
+// Pages differ in style only by the scenes they show, so the hashes stay few.
 const csp = { script: new Set(), style: new Set() };
 for (const [path, html] of Object.entries(built)) {
   for (const tag of ["script", "style"]) {

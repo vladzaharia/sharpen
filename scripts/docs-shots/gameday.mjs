@@ -1,0 +1,351 @@
+import { people, roster, slots } from "./cast.mjs";
+import {
+  capture,
+  contextOptions,
+  guildId,
+  origin,
+  pinned,
+  pinnedMs,
+  sizes,
+} from "./common.mjs";
+
+const iceTeam = { id: "t1", name: "Ice Owls" };
+
+export async function run(kinds) {
+  // The harness reads the clock once when it loads, for every time it builds.
+  const realNow = Date.now;
+  Date.now = () => pinnedMs;
+  const h = await import("../gameday-harness.mjs");
+  Date.now = realNow;
+  const { browser } = h;
+  const make = browser.newContext.bind(browser);
+  let kind = "desktop";
+  browser.newContext = (options) =>
+    make({ ...options, ...contextOptions(kind), viewport: sizes[kind] });
+  const logo = "/team-logos/ice-owls.png";
+  const team = { ...iceTeam, logo, minDressed: 8 };
+  const answers = people.map((p) => ({
+    personId: p.id,
+    status: "in",
+    timing: "",
+    note: "",
+    runningLateAt: p.id === "p11" ? pinned + 18 * 60 : null,
+    by: null,
+    at: pinned - 3600,
+    version: 0,
+  }));
+  const northshore = (over = {}) =>
+    h.game("g1", {
+      teamId: "t1",
+      team,
+      opponent: "Northshore",
+      opponentLogo: h.logo("#0f766e"),
+      startsAt: pinned + 42 * 60,
+      date: "2026-12-17",
+      time: "21:30",
+      rink: "Kirkland, Rink 2",
+      lockerRoom: "3",
+      jersey: "dark",
+      people,
+      answers,
+      nudgeable: [],
+      roster: {
+        state: "published",
+        revision: 3,
+        slots,
+        staged: 0,
+        published: {
+          at: pinned - 7200,
+          by: "Kim",
+          slots: slots.map((x) => ({ slot: x.slot, personId: x.personId })),
+          open: [],
+        },
+      },
+      mvpCandidates: people.map((p) => p.id),
+      method: "smart",
+      leagueLinked: true,
+      ...over,
+    });
+  const later = (id, opponent, rink, days, hour, minute, over = {}) =>
+    h.game(id, {
+      teamId: "t1",
+      team,
+      opponent,
+      opponentLogo: h.logo("#7c3aed"),
+      startsAt: pinned + days * 86400 + (hour - 21) * 3600,
+      date: "2026-12-22",
+      time: `${hour}:${minute}`,
+      rink,
+      people,
+      answers: answers.slice(0, 9),
+      nudgeable: ["p10", "p11", "p12"],
+      ...over,
+    });
+  const games = () => [
+    northshore(),
+    later("g2", "Wolves", "Kirkland, Rink 1", 5, 22, "15", {
+      date: "2026-12-22",
+      lockerRoom: "1",
+      jersey: "light",
+    }),
+    later("g3", "Lakers", "Snoqualmie, Rink 1", 12, 20, "45", {
+      date: "2026-12-29",
+    }),
+  ];
+
+  for (kind of kinds) {
+    const size = [kind, sizes[kind].width, sizes[kind].height];
+    const open = async (setup) => {
+      const t = await h.open(size, (s) => {
+        s.teams = [team];
+        s.games = games();
+        s.viewer = { discordId: "d1", personId: "p1" };
+        setup?.(s);
+      });
+      await t.context.clock.install({ time: pinnedMs });
+      await t.page.route(`${origin}/api/profile`, (route) =>
+        route.fulfill({
+          json: {
+            csrf: "csrf",
+            guildId,
+            operator: false,
+            settings: false,
+            enabledModules: ["team", "sharpening"],
+            server: { id: guildId, name: "Owls Hockey" },
+            profile: { discord_id: "d1", name: "Kim", display_name: "Kim" },
+            equipment: { epoch: 0, cyclesPerBlade: 6 },
+            events: [],
+            teams: [],
+            hollows: [],
+          },
+        }),
+      );
+      return t;
+    };
+    const shot = (t, name, options) =>
+      capture(t.page, `captain-${name}-${kind}`, options);
+
+    const viewer = { discordId: "d1", personId: "p1" };
+    const seat = (id) => {
+      const who = people.find((p) => p.id === id);
+      return { personId: id, name: who.name };
+    };
+    const serveDuties = (t) =>
+      t.page.route(`${origin}/api/gameday/bench/duties**`, (route) =>
+        route.fulfill({
+          json: {
+            game: "g1",
+            duties: [
+              { duty: "beer", holder: seat("p4"), version: 2, mayEdit: true },
+              { duty: "pucks", holder: seat("p2"), version: 1, mayEdit: true },
+              { duty: "water", holder: null, version: null, mayEdit: true },
+              {
+                duty: "scorekeeper",
+                holder: seat("p6"),
+                version: 1,
+                mayEdit: true,
+              },
+            ],
+            eligible: people.map((p) => seat(p.id)),
+            csrf: "csrf",
+            viewer,
+            timeZone: "America/Los_Angeles",
+          },
+        }),
+      );
+    const wait = (t) => t.page.waitForTimeout(1200);
+
+    // Home, with Duties
+    {
+      const t = await open();
+      await serveDuties(t);
+      await t.page.goto(h.url());
+      await t.page.locator(".gd-duty-name").first().waitFor();
+      await wait(t);
+      await shot(t, "home", { fit: true });
+      await t.page
+        .locator(".gd-duties")
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await shot(t, "duties", { selector: ".gd-duties" });
+      await t.context.close();
+    }
+    // Lineup
+    {
+      const t = await open();
+      await t.page.goto(`${h.url("/g1")}&tab=lineup`);
+      await t.page.getByText("Lineup").first().waitFor();
+      await wait(t);
+      await shot(t, "lineup");
+      await t.context.close();
+    }
+    // Roll call
+    {
+      const t = await open((s) => {
+        for (const [id, status] of [
+          ["p1", "here"],
+          ["p2", "here"],
+          ["p3", "here"],
+          ["p5", "here"],
+          ["p7", "here"],
+          ["p12", "here"],
+        ])
+          s.attendance.set(id, {
+            personId: id,
+            status,
+            source: "app",
+            by: "Kim",
+            byId: "d1",
+            at: pinned,
+            deviceAt: null,
+            sheetPlayed: null,
+            disagreement: null,
+            version: 1,
+          });
+      });
+      await t.page.goto(`${h.url("/g1")}&tab=roll`);
+      await wait(t);
+      await shot(t, "roll-call");
+      await t.context.close();
+    }
+    // Wrap-up
+    {
+      const t = await open((s) => {
+        s.games = [
+          northshore({
+            status: "final",
+            result: { us: 5, them: 3 },
+            rollCall: { by: "Kim", at: pinned + 1800 },
+          }),
+        ];
+        for (const p of people)
+          s.attendance.set(p.id, {
+            personId: p.id,
+            status: p.id === "p11" ? "late" : "here",
+            source: "app",
+            by: "Kim",
+            byId: "d1",
+            at: pinned - 3 * 3600,
+            deviceAt: null,
+            sheetPlayed: null,
+            disagreement: null,
+            version: 1,
+          });
+      });
+      await t.context.clock.setFixedTime(pinnedMs + 3 * 3600_000);
+      await t.page.goto(`${h.url("/g1")}&tab=after`);
+      await wait(t);
+      await shot(t, "wrap-up");
+      await t.context.close();
+    }
+    // Players
+    {
+      const t = await open();
+      const player = (id, name, number, positions, over = {}) => ({
+        personId: id,
+        name,
+        number,
+        rank: "player",
+        positions,
+        hasContact: true,
+        suspended: false,
+        ...over,
+      });
+      const list = roster.map(([id, name, number, positions, rank]) =>
+        player(id, name, number, [positions[0]], {
+          rank,
+          suspended: id === "p6",
+          hasContact: id !== "p10",
+        }),
+      );
+      const kinds2 = { C: "skater", W: "skater", D: "skater", G: "goalie" };
+      await t.page.route(`${origin}/api/gameday/players**`, (route) =>
+        route.fulfill({
+          json: {
+            team: { id: "t1", name: "Ice Owls", logo },
+            teams: [],
+            count: list.length,
+            groups: ["C", "W", "D", "G"].map((position) => ({
+              kind: kinds2[position],
+              position,
+              players: list.filter((x) => x.positions[0] === position),
+            })),
+            viewer,
+            csrf: "csrf",
+            timeZone: "America/Los_Angeles",
+          },
+        }),
+      );
+      await t.page.goto(h.url("/team/players"));
+      await t.page
+        .getByRole("heading", { name: /Ice Owls/, level: 2 })
+        .waitFor();
+      await wait(t);
+      await shot(t, "players", { fit: true });
+      await t.context.close();
+    }
+    // Suspensions
+    {
+      const t = await open();
+      const match = (id, date, opponent, state = null, version = 0) => ({
+        gameId: id,
+        date,
+        opponent,
+        state,
+        version,
+      });
+      await t.page.route(`${origin}/api/gameday/discipline**`, (route) =>
+        route.fulfill({
+          json: {
+            teamId: "t1",
+            open: [
+              {
+                id: "s1",
+                personId: "p6",
+                name: "Tay",
+                onDate: "2026-12-03",
+                games: 3,
+                openEnded: false,
+                served: 1,
+                remaining: 2,
+                appealSentOn: null,
+                appealDeadline: "2026-12-19",
+                version: 1,
+                canAppeal: true,
+                canMark: true,
+                matches: [
+                  match("m1", "2026-12-10", "Fog Hawks", "served", 1),
+                  match("m2", "2026-12-17", "Northshore"),
+                  match("m3", "2026-12-22", "Wolves"),
+                ],
+              },
+              {
+                id: "s2",
+                personId: "p10",
+                name: "Lu",
+                onDate: "2026-12-10",
+                games: 1,
+                openEnded: false,
+                served: 0,
+                remaining: 1,
+                appealSentOn: "2026-12-11",
+                appealDeadline: "2026-12-17",
+                version: 1,
+                canAppeal: false,
+                canMark: true,
+                matches: [match("m2", "2026-12-17", "Northshore")],
+              },
+            ],
+            csrf: "csrf",
+            viewer,
+            timeZone: "America/Los_Angeles",
+          },
+        }),
+      );
+      await t.page.goto(h.url("/team/discipline"));
+      await wait(t);
+      await shot(t, "suspensions", { fit: true });
+      await t.context.close();
+    }
+  }
+  await browser.close();
+}

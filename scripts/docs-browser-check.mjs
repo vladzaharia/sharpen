@@ -6,12 +6,15 @@ import { chromium } from "playwright";
 
 // The guides under /docs: no overflow, no console errors, no request to another
 // origin, a pointer on everything clickable, the sheet on a phone, a page-to-page
-// navigation that lands, and with reduced motion nothing left running.
+// navigation that lands, and with reduced motion nothing left running. Every
+// scene on the kit plays once in view, or stands still under reduced motion
+// and without JavaScript.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-docs");
 await fs.mkdir(output, { recursive: true });
 const pages = { home: "/docs", kit: "/docs/kit" };
+const scenes = ["bench", "board", "locker", "phone", "sharpener"];
 
 const browser = await chromium.launch();
 try {
@@ -23,6 +26,14 @@ try {
         reducedMotion: reduce ? "reduce" : "no-preference",
       });
       const page = await context.newPage();
+      // Each scene that starts an animation names itself here.
+      await page.addInitScript(() => {
+        window.played = new Set();
+        document.addEventListener("animationstart", (event) => {
+          const scene = event.target.closest?.("[data-scene]");
+          if (scene) window.played.add(scene.dataset.scene);
+        });
+      });
       const problems = [];
       page.on("console", (message) => {
         if (message.type() === "error")
@@ -69,6 +80,27 @@ try {
           () => document.querySelectorAll("[data-once]:not(.done)").length,
         );
         assert.equal(waiting, 0, `${where}: every entrance played`);
+        if (name === "kit") {
+          const shown = await page.evaluate(() =>
+            [...document.querySelectorAll("[data-scene]")]
+              .map((el) => el.dataset.scene)
+              .sort(),
+          );
+          assert.deepEqual(shown, scenes, `${where}: every scene shown`);
+          const played = await page.evaluate(() => [...window.played].sort());
+          assert.deepEqual(
+            played,
+            reduce ? [] : scenes,
+            `${where}: scenes played`,
+          );
+          const sizes = await page.evaluate(() =>
+            [...document.querySelectorAll("[data-scene]")].map(
+              (el) => el.getBoundingClientRect().height,
+            ),
+          );
+          for (const height of sizes)
+            assert.ok(height > 120, `${where}: a scene ${height}px tall`);
+        }
         await page.evaluate(() => scrollTo(0, 0));
         await page.waitForTimeout(300);
         await page.screenshot({
@@ -112,10 +144,7 @@ try {
 
       // A guide link lands on its page.
       await page.goto(`${origin}/docs/kit`, { waitUntil: "load" });
-      await page
-        .locator('a[href="/docs"]:visible')
-        .first()
-        .click();
+      await page.locator('a[href="/docs"]:visible').first().click();
       await page.waitForURL(`${origin}/docs`);
       await page.waitForTimeout(600);
       assert.equal(
@@ -126,6 +155,26 @@ try {
       assert.deepEqual(problems, [], `${label}: ${problems.join("; ")}`);
       await context.close();
     }
+  }
+
+  // Without JavaScript every scene is its finished frame.
+  for (const width of [390, 1440]) {
+    const context = await browser.newContext({
+      viewport: { width, height: width === 1440 ? 900 : 844 },
+      javaScriptEnabled: false,
+    });
+    const page = await context.newPage();
+    await page.goto(`${origin}/docs/kit`, { waitUntil: "load" });
+    for (const scene of scenes)
+      assert.ok(
+        await page.locator(`[data-scene="${scene}"]`).isVisible(),
+        `no script ${width}: ${scene} shown`,
+      );
+    await page.screenshot({
+      path: `${output}/noscript-${width}-kit.png`,
+      fullPage: true,
+    });
+    await context.close();
   }
 } finally {
   await browser.close();
