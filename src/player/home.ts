@@ -73,7 +73,10 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
           session: iceSession(arena, s, defaultAs(ctx)),
         });
   const teamIds = playerTeams(ctx).map((t) => t.id);
-  for (const event of eventsFor(sql, teamIds, now, now + WEEK))
+  for (const event of eventsFor(sql, teamIds, now, now + WEEK, {
+    personId: ctx.personId,
+    now,
+  }))
     stream.push({
       kind: "event",
       actBy: null,

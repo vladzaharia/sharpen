@@ -12,6 +12,7 @@ import {
 } from "../team/availability";
 import { type CardGame, GAME_SQL } from "../team/card";
 import { cantDoIt, gameDuties, saveDutyOptIns } from "../team/duties";
+import { answerEvent, eventAnswerCounts } from "../team/event-answers";
 import { SKIP_GAMES, skipGames, upcomingGames } from "../team/my-games";
 import {
   answerAndRevise,
@@ -47,6 +48,7 @@ export const PLAYER_ACTIONS = [
   "withdraw-request",
   "register",
   "appeal",
+  "event-answer",
 ] as const;
 export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
 
@@ -90,6 +92,12 @@ export type PlayerAction =
     }
   | { action: "phone-save"; phone: string }
   | { action: "appeal"; id: string; expectedVersion: number }
+  | {
+      action: "event-answer";
+      eventId: string;
+      answer: Answer;
+      expectedVersion?: number | null;
+    }
   | {
       action: "reserve";
       sessionId: string;
@@ -244,6 +252,23 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         action: name,
         id: text(body.id, "id"),
         expectedVersion: body.expectedVersion as number,
+      };
+    case "event-answer":
+      if (!ANSWERS.includes(body.answer as Answer))
+        throw new InputError("Choose In, Maybe or Out.", "answer");
+      if (
+        body.expectedVersion !== undefined &&
+        body.expectedVersion !== null &&
+        !Number.isInteger(body.expectedVersion)
+      )
+        throw new InputError(REQUEST_OUT_OF_DATE, "expectedVersion");
+      return {
+        action: name,
+        eventId: text(body.eventId, "eventId"),
+        answer: body.answer as Answer,
+        ...(body.expectedVersion === undefined
+          ? {}
+          : { expectedVersion: body.expectedVersion as number | null }),
       };
     case "phone-save":
       if (typeof body.phone !== "string")
@@ -491,6 +516,25 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
       if (action.reminders !== undefined)
         saveReminderLevel(sql, env.actorId, action.reminders);
       return { saved: true };
+    }
+    case "event-answer": {
+      const { answer, changed } = answerEvent(
+        sql,
+        answerer(env),
+        action.eventId,
+        action.answer,
+        env.now,
+        action.expectedVersion,
+      );
+      return {
+        answer: {
+          eventId: answer.eventId,
+          status: answer.status,
+          version: answer.version,
+          changed,
+        },
+        counts: eventAnswerCounts(sql, action.eventId),
+      };
     }
     case "phone-save":
       // The player's own number only: the person is the session's, never the body's.

@@ -174,6 +174,11 @@ export type TeamEvent = {
   place: string;
   note: string;
   cancelled: boolean;
+  /** My answer; null before I answer. */
+  myAnswer: "in" | "maybe" | "out" | null;
+  /** False once the event has ended or is cancelled. */
+  canAnswer: boolean;
+  counts: { in: number; maybe: number; out: number };
 };
 
 /** My open sharpening offer for a game, as the confirmation and the DM show it. */

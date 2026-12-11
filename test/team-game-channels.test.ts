@@ -342,46 +342,228 @@ describe("a post in flight when its channel changes", () => {
     expect(calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(1);
   });
 
-  it("finds a message sent before a restart to a channel the post has left", async () => {
-    await seed({ games: gamesSlot });
-    await plan();
-    // The process died after the POST and before its id was stored; meanwhile the team moved.
-    const nonce = await postNonce(cardPostId("g-t1"), 0);
-    await inServer((_, sql) => {
-      sql.exec(
-        "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
-        own,
+  describe("restart mid-send to a channel the post has left", () => {
+    const BOT = "100000000000000001";
+    const setup = async () => {
+      await seed({ games: gamesSlot });
+      await plan();
+      await inServer((_, sql) => {
+        sql.exec(
+          "UPDATE teams SET channel_id = ?, channel_confirmed_at = 1 WHERE id = 't1'",
+          own,
+        );
+        sql.exec(
+          "UPDATE posts SET publish_at = 0, send_channel = ? WHERE id = ?",
+          gamesSlot,
+          cardPostId("g-t1"),
+        );
+      });
+      await inServer((core) => followChannels(core));
+      return postNonce(cardPostId("g-t1"), 0, gamesSlot);
+    };
+    const sendChannel = () =>
+      inServer(
+        (_, sql) =>
+          sql
+            .exec<{ send_channel: string | null }>(
+              "SELECT send_channel FROM posts WHERE id = ?",
+              cardPostId("g-t1"),
+            )
+            .one().send_channel,
       );
-      sql.exec(
-        "UPDATE posts SET publish_at = 0, send_channel = ? WHERE id = ?",
-        gamesSlot,
-        cardPostId("g-t1"),
+    const card = (customId: string) => [
+      { type: 1, components: [{ type: 2, custom_id: customId }] },
+    ];
+    /** A mock of Discord: the old channel's history is `history`; reads of it answer with `read`. */
+    const discord = (
+      history: Record<string, unknown>[],
+      read: () => Response | Promise<Response> = () => Response.json(history),
+    ) => {
+      const calls: string[] = [];
+      const bodies: Record<string, unknown>[] = [];
+      outbound.mockReset().mockImplementation(async (url, init) => {
+        const path = new URL(String(url)).pathname.replace("/api/v10", "");
+        calls.push(`${init?.method ?? "GET"} ${path}`);
+        if (
+          init?.method === "GET" &&
+          path === `/channels/${gamesSlot}/messages`
+        )
+          return read();
+        if (init?.method === "POST") {
+          bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          return Response.json({
+            id: "20000000000000100",
+            channel_id: path.split("/")[2],
+          });
+        }
+        return Response.json({});
+      });
+      return { calls, bodies };
+    };
+    const reads = (calls: string[]) =>
+      calls.filter((c) => c === `GET /channels/${gamesSlot}/messages`);
+
+    it("finds the bot's own message by nonce, takes it down, and sends nothing else", async () => {
+      const nonce = await setup();
+      const { calls, bodies } = discord([
+        { id: "1", nonce: "other", author: { id: BOT } },
+        { id: STRAY, nonce, author: { id: BOT } },
+      ]);
+      await tick();
+      await tick();
+      const after = await state();
+      expect(reads(calls)).toHaveLength(1);
+      expect(calls).toContain(
+        `DELETE /channels/${gamesSlot}/messages/${STRAY}`,
+      );
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0]?.nonce).toBe(
+        await postNonce(cardPostId("g-t1"), 0, own),
+      );
+      expect(after.strays).toEqual([]);
+      expect(after.post.message_id).toBe("20000000000000100");
+      expect(await sendChannel()).toBeNull();
+    });
+
+    it("finds it by the post's own control ids when the nonce is not returned", async () => {
+      await setup();
+      const { calls } = discord([
+        { id: STRAY, author: { id: BOT }, components: card("tm:game:g-t1:in") },
+      ]);
+      await tick();
+      await tick();
+      expect(calls).toContain(
+        `DELETE /channels/${gamesSlot}/messages/${STRAY}`,
       );
     });
-    await inServer((core) => followChannels(core));
-    const calls: string[] = [];
-    const reads: string[] = [];
-    outbound.mockReset().mockImplementation(async (url, init) => {
-      const path = new URL(String(url)).pathname.replace("/api/v10", "");
-      calls.push(`${init?.method ?? "GET"} ${path}`);
-      if (init?.method === "GET" && path.endsWith("/messages")) {
-        reads.push(`${path}${new URL(String(url)).search}`);
-        return Response.json([
-          { id: "1", nonce: "other" },
-          { id: STRAY, nonce },
-        ]);
-      }
-      if (init?.method === "POST")
-        return Response.json({ id: "20000000000000100" });
-      return Response.json({});
+
+    it("never takes down another author's message or another post's live one", async () => {
+      expectLogs("post_stray_unknown");
+      const nonce = await setup();
+      await inServer((_, sql) =>
+        sql.exec(
+          "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, message_id, active) VALUES ('keep', 'game', ?, ?, 0, 0, 'team', ?, 0)",
+          gamesSlot,
+          Date.now() + 1e9,
+          "3",
+        ),
+      );
+      const { calls } = discord([
+        { id: "2", nonce, author: { id: "100000000000000999" } },
+        { id: "3", author: { id: BOT }, components: card("tm:game:g-t1:in") },
+      ]);
+      await tick();
+      await tick();
+      expect(calls.some((c) => c.startsWith("DELETE"))).toBe(false);
+      expect((await state()).strays).toEqual([]);
     });
-    await tick();
-    await tick();
-    const after = await state();
-    expect(reads).toEqual([`/channels/${gamesSlot}/messages?limit=20`]);
-    expect(calls).toContain(`DELETE /channels/${gamesSlot}/messages/${STRAY}`);
-    expect(after.strays).toEqual([]);
-    expect(after.post.message_id).toBe("20000000000000100");
+
+    it("keeps the intent until the outcome, and a nonce is per channel", async () => {
+      const nonce = await setup();
+      let during: string | null = "unread";
+      discord([{ id: STRAY, nonce, author: { id: BOT } }], async () => {
+        during = await sendChannel();
+        return Response.json([{ id: STRAY, nonce, author: { id: BOT } }]);
+      });
+      await tick();
+      expect(during).toBe(gamesSlot);
+      expect(await sendChannel()).toBeNull();
+      expect(nonce).not.toBe(await postNonce(cardPostId("g-t1"), 0, own));
+    });
+
+    it("waits while the old channel is held, and finds the message once it is free", async () => {
+      const nonce = await setup();
+      await inServer((core) => {
+        core.storage.kv.put(`channelHold:${gamesSlot}`, Date.now() + 60_000);
+      });
+      const { calls } = discord([{ id: STRAY, nonce, author: { id: BOT } }]);
+      await tick();
+      expect(reads(calls)).toEqual([]);
+      expect(await sendChannel()).toBe(gamesSlot);
+      await inServer((core) => {
+        core.storage.kv.delete(`channelHold:${gamesSlot}`);
+        core.storage.sql.exec("UPDATE posts SET next_attempt = 0");
+      });
+      await tick();
+      await tick();
+      expect(calls).toContain(
+        `DELETE /channels/${gamesSlot}/messages/${STRAY}`,
+      );
+    });
+
+    it("a 429 on the old channel holds it and keeps the intent", async () => {
+      await setup();
+      const { calls } = discord([], () =>
+        Response.json(
+          { retry_after: 30, global: false },
+          { status: 429, headers: { "retry-after": "30" } },
+        ),
+      );
+      await tick();
+      expect(await sendChannel()).toBe(gamesSlot);
+      expect((await state()).post.message_id).toBeNull();
+      await tick();
+      expect(reads(calls)).toHaveLength(1);
+    });
+
+    it("a deleted old channel, or no match, leaves the post to go out", async () => {
+      expectLogs("post_stray_unknown");
+      await setup();
+      discord([], () => new Response("{}", { status: 404 }));
+      await tick();
+      await tick();
+      const after = await state();
+      expect(after.strays).toEqual([]);
+      expect(after.post.message_id).toBe("20000000000000100");
+      expect(await sendChannel()).toBeNull();
+    });
+
+    it("a post whose send failed outright, then moved, is not looked for", async () => {
+      expectLogs("post_unavailable");
+      await seed({ games: gamesSlot });
+      await plan();
+      const { calls } = discord([]);
+      outbound.mockImplementationOnce(
+        async () => new Response("{}", { status: 400 }),
+      );
+      await inServer((_, sql) =>
+        sql.exec("UPDATE posts SET publish_at = 0, next_attempt = 0"),
+      );
+      await tick();
+      expect(await sendChannel()).toBeNull();
+      await setOwn("t1", own);
+      await inServer((core) => followChannels(core));
+      await inServer((_, sql) => sql.exec("UPDATE posts SET next_attempt = 0"));
+      await tick();
+      expect(reads(calls)).toHaveLength(0);
+    });
+
+    it("a message that lands in another channel is a stray, never the post", async () => {
+      await seed({ games: gamesSlot });
+      await plan();
+      outbound.mockReset().mockImplementation(async (url, init) => {
+        void url;
+        if (init?.method === "POST")
+          return Response.json({ id: STRAY, channel_id: "100000000000000099" });
+        return Response.json({});
+      });
+      await inServer((_, sql) => sql.exec("UPDATE posts SET publish_at = 0"));
+      await tick();
+      const after = await state();
+      expect(after.post.message_id).toBeNull();
+      expect(after.strays).toEqual([
+        { message_id: STRAY, channel_id: "100000000000000099", attempts: 0 },
+      ]);
+    });
+
+    it("a tick delivered twice reads once", async () => {
+      const nonce = await setup();
+      const { calls } = discord([{ id: STRAY, nonce, author: { id: BOT } }]);
+      await tick();
+      await tick();
+      await tick();
+      expect(reads(calls)).toHaveLength(1);
+    });
   });
 });
 

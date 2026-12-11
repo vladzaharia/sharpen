@@ -696,6 +696,9 @@ export const PHONE_SAVED_BY = {
   manager: "A manager saved it",
 } as const;
 export const PHONE_CHANGE_LABEL = "Change";
+/** A team event that can no longer be answered. */
+export const EVENT_ENDED = "This event has ended";
+export const EVENT_CANCELLED = "This event is cancelled";
 
 /** The gates of a publish and of an answer for a suspended player (18.7): Discord and Game Day word them alike. */
 export const PUBLISH_ANYWAY = "Publish anyway";
