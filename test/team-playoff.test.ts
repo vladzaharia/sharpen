@@ -641,11 +641,13 @@ describe("the Game Day forfeit and discipline counts", () => {
       setup(sql, storage);
       const next = game(sql, "scheduled");
       expect(forfeitConsequence(sql, row(sql, next))).toEqual({
+        effect: "forfeit",
         games: 2,
         repeat: null,
       });
       game(sql, "forfeit");
       expect(forfeitConsequence(sql, row(sql, next))).toEqual({
+        effect: "forfeit",
         games: 2,
         repeat: { ordinal: 2, effect: "playoff-ban", games: 10 },
       });

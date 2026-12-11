@@ -760,6 +760,12 @@ export const RINK_SCHEDULE = "Rink schedule";
 export const USE_RINK_SCHEDULE = "Use rink schedule";
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
+/** The line under an alert someone has taken: who is on it. */
+export const isOnIt = (who: string) => `${who} is on it`;
+/** The state where the game sheet and a person's attendance disagree, in Discord and Game Day. */
+export const SHEET_DIFFERS = "Game sheet differs";
+export const sheetDiffersTitle = (name?: string) =>
+  name ? `${SHEET_DIFFERS} · ${name}` : SHEET_DIFFERS;
 /** A held suspension change on the dashboard: the answer that ends a suspension, and the choices a row asks for. */
 export const LIFT_SUSPENSION = "Lift";
 export const HELD_CHOICE = "Choose";
@@ -1093,22 +1099,29 @@ export const approvedLine = (
     .join(" · ");
 /** What a forfeit leads to, by the rulebook's effect; an effect with no label here prints no line. */
 const FORFEIT_EFFECT: Record<string, string> = {
+  forfeit: "forfeits the game",
   "playoff-ban": "playoff ban",
   "season-forfeited": "season forfeited",
 };
 const FORFEIT_NUMBER: Record<number, string> = { 2: "second", 3: "third" };
 /** The rules for playing an ineligible player, read from the rulebook, under the issues a publish goes over. */
 export const forfeitLines = (forfeit: {
+  effect: string | null;
   games: number | null;
   repeat: { ordinal: number; effect: string; games: number | null } | null;
 }) => {
+  const first = forfeit.effect ? FORFEIT_EFFECT[forfeit.effect] : null;
   const label = forfeit.repeat ? FORFEIT_EFFECT[forfeit.repeat.effect] : null;
   return [
-    `Playing an ineligible player forfeits the game.${
-      forfeit.games === null
-        ? ""
-        : ` Captains and Alternates sit ${forfeit.games} or more games.`
-    }`,
+    ...(first
+      ? [
+          `Playing an ineligible player ${first}.${
+            forfeit.games === null
+              ? ""
+              : ` Captains and Alternates sit ${forfeit.games} or more games.`
+          }`,
+        ]
+      : []),
     ...(forfeit.repeat && label
       ? [
           `A ${FORFEIT_NUMBER[forfeit.repeat.ordinal] ?? ordinal(forfeit.repeat.ordinal)} forfeit this season: ${label}.`,

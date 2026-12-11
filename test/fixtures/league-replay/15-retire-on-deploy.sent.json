@@ -2795,7 +2795,7 @@
         "roll_call_confirmed_by": null,
         "roll_call_confirmed_at": null,
         "revision": 4,
-        "gameday_revision": 8,
+        "gameday_revision": 12,
         "created_at": 1893528010,
         "updated_at": 1894024810,
         "archived_at": null,
