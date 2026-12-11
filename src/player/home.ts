@@ -12,6 +12,7 @@ import {
   playerTeams,
 } from "./games";
 import { meView, personView } from "./people";
+import { rulesView } from "./rules";
 import {
   defaultAs,
   eventsFor,
@@ -131,6 +132,8 @@ export function playerRead(
       return scheduleView(ctx, params);
     case "sharpening":
       return sharpeningView(ctx);
+    case "rules":
+      return rulesView(ctx, params);
     default:
       return null;
   }
