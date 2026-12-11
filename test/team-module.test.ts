@@ -691,7 +691,7 @@ describe("direct messages", () => {
     const refusal = text(await workshop().handleDm(press));
     expect(refusal).toContain("Use Sharpen in a server channel");
     // The link of a refusal never opens the server the button names.
-    expect(refusal).toContain("https://sharpen.here/");
+    expect(refusal).toContain("https://go.sharpen.here/");
     expect(refusal).not.toContain("guild=");
     expect(outbound).not.toHaveBeenCalled();
   });
@@ -706,7 +706,7 @@ describe("direct messages", () => {
     const notMember = text(await workshop().handleDm(press));
     expect(notMember).toContain("Not in this server");
     // Someone who is not a member is never given a link that names the server.
-    expect(notMember).toContain("https://sharpen.here/");
+    expect(notMember).toContain("https://go.sharpen.here/");
     expect(notMember).not.toContain("guild=");
     expect(notMember).not.toContain("sig=");
     expect(outbound).toHaveBeenCalledTimes(1);

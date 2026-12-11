@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { REQUEST_OUT_OF_DATE, RUNNING_LATE_GAME_DAY } from "../copy";
+import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
   ANSWERS,
@@ -23,6 +24,9 @@ import {
 } from "../team/offer-store";
 import { setPhone } from "../team/phone";
 import { savePlayerPrefs } from "../team/player-prefs";
+import { claimPlayer, dismissClaim } from "../team/players";
+import { openSuggestions } from "../team/players-card";
+import { askAccess } from "../team/players-discord";
 import { positionsPerson, savePositions } from "../team/positions";
 import type { RankRoles } from "../team/ranks";
 import { saveReminderLevel } from "../team/reminders";
@@ -54,6 +58,9 @@ export const PLAYER_ACTIONS = [
   "test-dm",
   "register",
   "appeal",
+  "league-claim",
+  "league-not-me",
+  "access-ask",
   "event-answer",
 ] as const;
 export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
@@ -100,6 +107,9 @@ export type PlayerAction =
     }
   | { action: "phone-save"; phone: string }
   | { action: "appeal"; id: string; expectedVersion: number }
+  | { action: "league-claim"; target: string }
+  | { action: "league-not-me"; target: string }
+  | { action: "access-ask"; teamId: string }
   | {
       action: "event-answer";
       eventId: string;
@@ -278,6 +288,11 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         id: text(body.id, "id"),
         expectedVersion: body.expectedVersion as number,
       };
+    case "league-claim":
+    case "league-not-me":
+      return { action: name, target: text(body.target, "target") };
+    case "access-ask":
+      return { action: name, teamId: text(body.teamId, "teamId") };
     case "event-answer":
       if (!ANSWERS.includes(body.answer as Answer))
         throw new InputError("Choose In, Maybe or Out.", "answer");
@@ -355,8 +370,13 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
 
 /** What the team-side actions need, read once by the Workshop for the session's actor. */
 export type PlayerEnv = {
+  /** The Workshop's core, for the notices an action queues. */
+  core: Core;
   storage: DurableObjectStorage;
   actorId: string;
+  actorName: string;
+  /** The Discord roles the session carries. */
+  actorRoles: string[];
   /** The server the DM is queued for. */
   guildId: string;
   personId: string;
@@ -600,6 +620,34 @@ export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
         roles: env.roles,
       });
       return { saved: true };
+    case "league-claim": {
+      // Only a league player the session's own person is suggested for.
+      if (!openSuggestions(sql, env.personId).includes(action.target))
+        throw new InputError("This control is no longer available.");
+      const result = claimPlayer(
+        sql,
+        env.personId,
+        action.target,
+        { id: env.actorId, roles: env.actorRoles },
+        env.now,
+      );
+      return { claim: result };
+    }
+    case "league-not-me": {
+      if (!openSuggestions(sql, env.personId).includes(action.target))
+        throw new InputError("This control is no longer available.");
+      dismissClaim(sql, env.personId, action.target, env.actorId);
+      return { dismissed: true };
+    }
+    case "access-ask": {
+      const { asked } = askAccess(
+        env.core,
+        env.personId,
+        { id: env.actorId, name: env.actorName },
+        action.teamId,
+      );
+      return { asked };
+    }
     default:
       throw new InputError("Unknown action.");
   }

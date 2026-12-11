@@ -5,6 +5,7 @@ import {
   EMOJI_FAMILY_MEANING,
   EMOJI_MEANING,
 } from "../src/emojis";
+import { internalPath } from "../src/hosts";
 import { PACKS } from "../src/stick-puck/packs/index";
 
 type Node = Record<string, unknown> & { type?: number };
@@ -254,7 +255,7 @@ export function messageViolations(message: unknown): string[] {
         found.push(`emoji not from the link map: ${label}`);
       if (
         label === "Open dashboard" &&
-        !/^\/dashboard/.test(new URL(control.url).pathname)
+        !/^\/dashboard/.test(internalPath(new URL(control.url)))
       )
         found.push(`Open dashboard that leads elsewhere: ${control.url}`);
     }
