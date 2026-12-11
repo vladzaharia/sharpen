@@ -278,7 +278,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("rules", ["rules", "appeals"]),
   ...anyOf("susp_active", ["add-susp"]),
   ...anyOf("elig_approved", ["approve"]),
-  ...anyOf("appeal", ["appeal-sent"]),
+  ...anyOf("appeal", ["appeal-sent", "appeal", "appeal-confirm"]),
   ...anyOf("reserved", ["reserve", "reserve-confirm"]),
   ["apply", applyEmoji],
   ["apply-anyway", applyEmoji],

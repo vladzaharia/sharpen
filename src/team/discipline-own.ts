@@ -1,4 +1,13 @@
-import { appealOf, type SuspensionRow, standing, todayIn } from "./discipline";
+import { APPEAL_NOT_ALLOWED } from "../copy";
+import { InputError } from "../errors";
+import {
+  appealOf,
+  applyDisciplineAction,
+  type DisciplineContext,
+  type SuspensionRow,
+  standing,
+  todayIn,
+} from "./discipline";
 import { personCounts } from "./discipline-record";
 import { servedCount } from "./standing";
 
@@ -89,4 +98,24 @@ export function ownDiscipline(
       : null,
     ...counts,
   };
+}
+
+/**
+ * Records the appeal sent for the person's own suspension: the one write behind the Player app and Discord. Nobody
+ * else's suspension comes through here, whatever else their access allows.
+ */
+export function recordOwnAppeal(
+  ctx: DisciplineContext,
+  id: string,
+  expectedVersion: number,
+) {
+  const owner = ctx.sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM suspensions WHERE id = ?",
+      id,
+    )
+    .toArray()[0]?.person_id;
+  if (owner !== undefined && owner !== ctx.personId)
+    throw new InputError(APPEAL_NOT_ALLOWED);
+  applyDisciplineAction(ctx, { action: "susp-appeal", id, expectedVersion });
 }
