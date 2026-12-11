@@ -54,7 +54,7 @@ import {
   subscribeStage,
   workspaceKey,
 } from "./client";
-import { appHref, installedWindow, signedOutHref, signInHref } from "./hosts";
+import { appHref, signedOutHref, signInHref } from "./hosts";
 import { LegacyHostNotice } from "./legacy-host";
 import {
   games,
@@ -189,8 +189,7 @@ export function ExternalLink({
 }
 
 /** The one sign-in screen; it returns the person to `next` after Discord. */
-export const signInUrl = (next: string) =>
-  signInHref(next, location, installedWindow());
+export const signInUrl = (next: string) => signInHref(next, location);
 
 export function SignIn() {
   const { pathname, searchStr } = useLocation();

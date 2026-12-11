@@ -1,9 +1,10 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useState } from "react";
 import { SETUP_DONE_CHIRP, SLOT_BADGE } from "../../src/copy";
 import type { InitStep } from "../../src/core/module-registry";
+import { leagueSourcesQuery } from "../settings/league-source";
 import { Badge, Button, Failure, InFlight } from "../ui";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
@@ -36,6 +37,8 @@ export function Finish({
           });
       },
     });
+  const leagues = useQuery({ ...leagueSourcesQuery(guild), retry: false });
+  const following = leagues.data?.teams.some((team) => team.source !== "none");
   const [panel, setPanel] = useState(true);
   const on = (id: string) => data.modules.some((m) => m.id === id && m.on);
   const value = (step: string, id: string) =>
@@ -47,7 +50,7 @@ export function Finish({
   const panelName = data.channels.find((item) => item.id === panelId)?.name;
   const rows: InitStep[] = [
     "members",
-    ...(on("team") && value("team/league", "fetchScope") !== "off"
+    ...(on("team") && following && value("team/league", "fetchScope") !== "off"
       ? (["league"] as const)
       : []),
     ...(on("sharpening") && panelName ? (["panel"] as const) : []),

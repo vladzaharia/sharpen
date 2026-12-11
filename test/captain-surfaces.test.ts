@@ -285,14 +285,14 @@ describe("Discord links", () => {
   it("sends a Captain to Game Day and a manager to the league", () => {
     const urls = (manager: boolean) =>
       JSON.stringify(errorControls("tm:alert:abc:apply", manager));
-    expect(urls(false)).toContain("/apps/gameday");
+    expect(urls(false)).toContain("https://gameday.sharpen.here/");
     expect(urls(false)).not.toContain("/league");
     expect(urls(true)).toContain("/league");
-    expect(urls(true)).not.toContain("/apps/gameday");
+    expect(urls(true)).not.toContain("https://gameday.sharpen.here/");
     // Without an actor to ask, the refusal offers the profile and no dashboard link.
     const unknown = JSON.stringify(errorControls("tm:alert:abc:apply"));
     expect(unknown).toContain("profile:view");
-    expect(unknown).not.toMatch(/apps\/gameday|\/league/);
+    expect(unknown).not.toMatch(/gameday\.sharpen|\/league/);
   });
 });
 

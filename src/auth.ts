@@ -1,6 +1,13 @@
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
-import { callbackUrl, cookieDomain, publicUrl } from "./hosts";
+import {
+  callbackUrl,
+  cookieDomain,
+  hostMode,
+  hostRole,
+  oauthHost,
+  publicUrl,
+} from "./hosts";
 import { avatarHash, isSnowflake } from "./protocol";
 import { SERVER_SIGNATURE } from "./server-link";
 import type { Actor } from "./settings";
@@ -645,6 +652,15 @@ export async function authRoute(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === "/auth/logout" && request.method === "POST")
     return formLogout(request, env);
+  // Only the auth host starts or finishes OAuth, whatever the method or framing.
+  if (
+    (url.pathname === "/auth/discord" || url.pathname === "/auth/callback") &&
+    hostMode(url.hostname) !== "single"
+  ) {
+    const role = hostRole(url.hostname);
+    if (!role || !oauthHost(role))
+      return new Response("Not found", { status: 404 });
+  }
   if (
     !env.SESSION_SECRET ||
     env.SESSION_SECRET.length < 32 ||
