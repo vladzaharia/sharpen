@@ -1458,3 +1458,15 @@ describe("approvals", () => {
     expect(await approvals()).toEqual([]);
   });
 });
+
+describe("a refusal names the opponent as plain text", () => {
+  it("escapes markup in a calendar's opponent name", () => {
+    const refused = new SuspendedError(
+      {} as never,
+      { opponent: "[Free](https://evil.example.test) *Wolves*" } as never,
+    );
+    expect(refused.message).toBe(
+      "Suspended · vs \\[Free\\]\\(https://evil.example.test\\) \\*Wolves\\*",
+    );
+  });
+});

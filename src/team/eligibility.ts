@@ -1,3 +1,4 @@
+import { escapeMarkdown } from "../discord-layout";
 import { InputError } from "../errors";
 import { registeredAnswers } from "./availability";
 import type { Who } from "./games";
@@ -393,7 +394,7 @@ export function issuesHash(issues: Issue[]): string {
 
 /** The game's name for a refusal: "vs Wolves", or nothing when the opponent is unknown. */
 const against = (game: GameRow) =>
-  game.opponent ? ` · vs ${game.opponent}` : "";
+  game.opponent ? ` · vs ${escapeMarkdown(game.opponent)}` : "";
 
 /** A player's own In for a game they are suspended for (18.7 rule 1). Out and Maybe work. */
 export class SuspendedError extends InputError {

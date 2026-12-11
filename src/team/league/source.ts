@@ -149,6 +149,8 @@ export type RequestCtx = {
   guildId: string;
   /** The link's stored secret, decrypted (a private calendar's URL); null when it holds none. */
   secret(): Promise<string | null>;
+  /** A stable name for a link under this server's key, never the link; null without a key. */
+  linkName?(url: string): Promise<string | null>;
 };
 
 export type ParseCtx = {
@@ -243,7 +245,13 @@ export interface LinkGuard {
   fetch(
     url: string,
     init: RequestInit,
-    hooks?: { allowPath?: (path: string) => boolean },
+    hooks?: {
+      allowPath?: (path: string) => boolean;
+      /** Asked before each redirect hop after the first request; false stops the read. */
+      hop?: () => boolean;
+      /** The request is the host's robots.txt. */
+      robots?: boolean;
+    },
   ): Promise<Response>;
   /** Whether a body is what the source reads. */
   content(contentType: string | null, bytes: Uint8Array): boolean;

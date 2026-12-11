@@ -1,7 +1,6 @@
 import { LEAGUE_SOURCE_NAMES } from "../../../../copy";
 import type { LeagueSource } from "../../source";
 import { DEFAULT_ZONE } from "../../sources";
-import { sha256Hex } from "../../util";
 import { checkLink, guardedFetch, isCalendar } from "./guard";
 import { calendarBatch } from "./parse";
 
@@ -81,12 +80,14 @@ export const icalSource: LeagueSource = {
     }
   },
   pageOf: () => ({ page: "schedule", leagueWide: false }),
-  async request({ payload }, { guildId, secret }) {
+  async request({ payload }, { guildId, secret, linkName }) {
     const url = await secret();
-    if (!url) return null;
+    // The name is keyed per server, so it cannot be compared across servers or guessed from a public link.
+    const name = url && linkName ? await linkName(url) : null;
+    if (!url || !name) return null;
     return {
       // Per guild and per link: no server is served another's copy, and the URL is not in the key.
-      key: `ical:${guildId}:${sha256Hex(new TextEncoder().encode(url))}`,
+      key: `ical:${guildId}:${name}`,
       url,
       page: "schedule",
       accept: "text",

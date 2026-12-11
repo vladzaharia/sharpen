@@ -14,9 +14,9 @@ import {
   validateSlotChannel,
 } from "./channel-permissions";
 import {
+  CA_ONLY,
   CAL_LINK_REFUSED,
   CAL_ZONE_REFUSED,
-  CA_ONLY,
   confirmPasses,
   counted,
   cycles as cyclesCount,
@@ -383,6 +383,7 @@ import {
 } from "./team/league/jobs";
 import {
   linkAad,
+  linkHash,
   linkKeyReady,
   linkServers,
   sealLink,
@@ -395,14 +396,13 @@ import {
   teamOffers,
 } from "./team/league/offer";
 import { leagueView } from "./team/league/page";
-import type { FeedResponse } from "./team/league/provider";
+import type { FeedResponse, LinkFailure } from "./team/league/provider";
 import { leagueSource } from "./team/league/source";
 import { leagueSourceView } from "./team/league/source-view";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import { SOURCE_RUNTIMES } from "./team/league/sources/runtimes";
-import { setTeamSource, settleFeed } from "./team/league/stop";
+import { resetLinkRead, setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
-import { sha256Hex } from "./team/league/util";
 import {
   applyMergeAction,
   isMergeAction,
@@ -728,6 +728,8 @@ const DASHBOARD_DISCIPLINE = new Set([
 
 /** Calendar links one server may hold (design 5.2). */
 const CALENDAR_LINK_CAP = 10;
+/** Calendar links a server may set or replace in a day. */
+const LINK_SETS_PER_DAY = 20;
 
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
@@ -1644,7 +1646,8 @@ export class Workshop extends DurableObject<Env> {
       if (!source || !guard) throw new InputError(LEAGUE_CHOOSE);
       const teamId = String(payload.teamId ?? "");
       const clear = payload.clear === true;
-      // Refused before any work: not an administrator, or a server that is not allowed.
+      // Refused before any work: not an administrator, or (to set a link) a server that is not allowed. Clearing never
+      // needs the allow list, so a server taken off it can still let its link go.
       const permitted = () => {
         const access = computeAccess(
           actor,
@@ -1653,12 +1656,13 @@ export class Workshop extends DurableObject<Env> {
         );
         if (!access.administrator) throw new InputError(CAL_LINK_REFUSED.admin);
         const guildId = this.serverIdOrNull();
-        if (!guildId || !linkServers(this.env).includes(guildId))
+        if (!clear && (!guildId || !linkServers(this.env).includes(guildId)))
           throw new InputError(CAL_LINK_REFUSED.unavailable);
       };
       permitted();
       let checked: { url: string; host: string } | null = null;
       let sealed: Awaited<ReturnType<typeof sealLink>> = null;
+      let urlHash: string | null = null;
       if (!clear) {
         const link = guard.check(payload.url);
         if (!link.ok)
@@ -1671,12 +1675,18 @@ export class Workshop extends DurableObject<Env> {
           );
         if (!linkKeyReady(this.env.LEAGUE_LINK_KEY))
           throw new InputError(CAL_LINK_REFUSED.unavailable);
+        urlHash = await linkHash(
+          this.env.LEAGUE_LINK_KEY,
+          this.serverIdOrNull() ?? "",
+          link.url,
+        );
         sealed = await sealLink(
           this.env.LEAGUE_LINK_KEY,
           link.url,
           linkAad(teamId, source.id),
         );
-        if (!sealed) throw new InputError(CAL_LINK_REFUSED.unavailable);
+        if (!sealed || !urlHash)
+          throw new InputError(CAL_LINK_REFUSED.unavailable);
         checked = link;
       }
       const result = runMutation(
@@ -1694,17 +1704,26 @@ export class Workshop extends DurableObject<Env> {
               .length
           )
             throw new InputError(CAL_LINK_REFUSED.team);
-          if (clear || !checked || !sealed) {
-            setTeamSource(core, teamId, "none", actor.id, now);
+          if (clear || !checked || !sealed || !urlHash) {
+            // A team on another league source keeps it: only a team that reads this calendar stops.
+            const current = sql
+              .exec<{ source: string }>(
+                "SELECT source FROM team_league_sources WHERE team_id = ?",
+                teamId,
+              )
+              .toArray()[0]?.source;
+            sql.exec(
+              "UPDATE team_league_sources SET link_json = NULL, secret = NULL, secret_iv = NULL WHERE team_id = ?",
+              teamId,
+            );
+            if (current === source.id)
+              setTeamSource(core, teamId, "none", actor.id, now);
             sql.exec(
               "DELETE FROM team_league_links WHERE team_id = ? AND provider = ?",
               teamId,
               source.id,
             );
-            sql.exec(
-              "UPDATE team_league_sources SET link_json = NULL, secret = NULL, secret_iv = NULL WHERE team_id = ?",
-              teamId,
-            );
+            resetLinkRead(core, teamId, source.id);
             requestReplan(core, now);
             return { host: null };
           }
@@ -1718,7 +1737,6 @@ export class Workshop extends DurableObject<Env> {
               .toArray()[0]?.n ?? 0;
           if (held >= CALENDAR_LINK_CAP)
             throw new InputError(CAL_LINK_REFUSED.full);
-          const urlHash = sha256Hex(new TextEncoder().encode(checked.url));
           const before = sql
             .exec<{ link_json: string | null }>(
               "SELECT link_json FROM team_league_sources WHERE team_id = ? AND source = ?",
@@ -1733,6 +1751,15 @@ export class Workshop extends DurableObject<Env> {
           const leagueRef =
             same ||
             `cal-${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
+          // A small number of sets and replacements a day for a server, so one administrator cannot spend the shared budget.
+          const day = new Date().toISOString().slice(0, 10);
+          const kv = this.ctx.storage.kv;
+          const used = kv.get<number>(`link-sets:${day}`) ?? 0;
+          if (used >= LINK_SETS_PER_DAY)
+            throw new InputError(CAL_LINK_REFUSED.limit);
+          for (const [key] of kv.list({ prefix: "link-sets:" }))
+            if (key !== `link-sets:${day}`) kv.delete(key);
+          kv.put(`link-sets:${day}`, used + 1);
           setTeamSource(core, teamId, source.id, actor.id, now);
           sql.exec(
             "UPDATE team_league_sources SET link_json = ?, secret = ?, secret_iv = ? WHERE team_id = ?",
@@ -1742,6 +1769,8 @@ export class Workshop extends DurableObject<Env> {
             teamId,
           );
           if (!same) {
+            // What was read through the old link, and its queued request, go; the new link adopts its calendar's zone.
+            resetLinkRead(core, teamId, source.id);
             sql.exec(
               "DELETE FROM team_league_links WHERE team_id = ? AND provider = ?",
               teamId,
@@ -1770,7 +1799,8 @@ export class Workshop extends DurableObject<Env> {
   }
   /**
    * Sets the time zone a team's calendar is read in: `{ requestId, teamId, zone }`. Server administrators only. The
-   * next read of the calendar re-times its future games; a game someone edited by hand keeps its time. Safe to send twice.
+   * next read of the calendar re-times every game it holds, past ones too (a zone change changes each game's hash); a
+   * game someone edited by hand keeps its time. Safe to send twice.
    */
   async teamLeagueZoneSet(
     actor: Actor,
@@ -1833,24 +1863,33 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
-  /** The host and zone of each team's calendar link, and whether this server may use calendar links; administrators only. Never the link. */
+  /**
+   * The host, zone and last failure (null, or one of `LINK_FAILURES`) of each team's calendar link, and whether this
+   * server may use calendar links now; administrators only. A server taken off the allow list still sees its links, so
+   * it can clear them. Never the link.
+   */
   async teamLeagueLinks(actor: Actor) {
     const access = computeAccess(actor, this.settings(), this.sharpeningOn());
     if (!access.administrator) return null;
     const guildId = this.serverIdOrNull();
     const allowed = !!guildId && linkServers(this.env).includes(guildId);
-    const links = allowed
-      ? this.ctx.storage.sql
-          .exec<{ team_id: string; link_json: string; zone: string }>(
-            "SELECT team_id, link_json, zone FROM team_league_sources WHERE link_json IS NOT NULL AND secret IS NOT NULL",
-          )
-          .toArray()
-          .map((row) => ({
-            teamId: row.team_id,
-            host: (JSON.parse(row.link_json) as { host: string }).host,
-            zone: row.zone,
-          }))
-      : [];
+    const links = this.ctx.storage.sql
+      .exec<{ team_id: string; link_json: string; zone: string }>(
+        "SELECT team_id, link_json, zone FROM team_league_sources WHERE link_json IS NOT NULL AND secret IS NOT NULL",
+      )
+      .toArray()
+      .map((row) => {
+        const link = JSON.parse(row.link_json) as {
+          host: string;
+          failure?: LinkFailure;
+        };
+        return {
+          teamId: row.team_id,
+          host: link.host,
+          zone: row.zone,
+          failure: link.failure ?? null,
+        };
+      });
     return { allowed, links };
   }
   /** The league sources a manager may choose from and each team's choice (design section 4); managers only. */
@@ -1863,7 +1902,7 @@ export class Workshop extends DurableObject<Env> {
     const links = await this.teamLeagueLinks(actor);
     return leagueSourceView(
       this.leagueCore(),
-      links?.allowed ? links.links : null,
+      links && (links.allowed || links.links.length) ? links.links : null,
     );
   }
   /** Stops syncing a team with its league (design 3.3): the source `none`. */

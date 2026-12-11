@@ -15,7 +15,11 @@ import {
   uploadFile,
 } from "../src/team/league/jobs";
 import type { FeedResponse } from "../src/team/league/provider";
-import { chooseSheet, sheetAlertText } from "../src/team/league/sheet";
+import {
+  chooseSheet,
+  sheetAlertText,
+  sheetGame,
+} from "../src/team/league/sheet";
 import { parseSummary } from "../src/team/league/sources/khl/khl-pages";
 import { decideReview } from "../src/team/league/sync";
 import { DEFAULT_CHOICES, linkAccount } from "../src/team/merge";
@@ -589,6 +593,17 @@ describe("game sheet apply", () => {
         ctx.review("dressed").find((r) => r.subject === `${GAME}:zed quill`)
           ?.decision,
       ).toBe("closed");
+    });
+  });
+
+  it("claims neither side for a game whose home is unknown", async () => {
+    await inServer(({ sql, team }) => {
+      addGame(sql, team, "g-unknown", "5001", 1_900_000_000);
+      expect(sheetGame(sql, "g-unknown", team)?.side).toBe("away");
+      sql.exec("UPDATE games SET home = NULL WHERE id = 'g-unknown'");
+      expect(sheetGame(sql, "g-unknown", team)?.side).toBeNull();
+      sql.exec("UPDATE games SET home = 1 WHERE id = 'g-unknown'");
+      expect(sheetGame(sql, "g-unknown", team)?.side).toBe("home");
     });
   });
 

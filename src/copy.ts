@@ -668,8 +668,12 @@ export const CAL_LINK_REFUSED = {
   admin: "Only a server administrator can change this.",
   unavailable: "Calendar links are not available here.",
   full: "This server has the most calendar links it can.",
+  limit: "Too many link changes today. Try again tomorrow.",
   team: "Team not found.",
 } as const;
+/** The alert for a team whose calendar link cannot be read and has to change. */
+export const CAL_UNREADABLE =
+  "Can't read this team's calendar. An administrator can replace the link.";
 export const CAL_LINK = "Calendar link";
 export const CAL_REPLACE = "Replace";
 export const CAL_ZONE = "Time zone";

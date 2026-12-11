@@ -39,7 +39,7 @@ type SheetGame = {
   league_ref: string;
   season_ref: string | null;
   game_ref: string;
-  home: number;
+  home: number | null;
   opponent_ref: string | null;
   roll_call_confirmed_at: number | null;
 };
@@ -76,6 +76,16 @@ function gameOf(sql: Sql, id: string | undefined): SheetGame | undefined {
     : undefined;
 }
 
+/** The team's side in a game: the stored one, or for a game whose home is unknown the side the sheet gives the team's ref. Home when neither says. */
+function sideOf(
+  game: SheetGame,
+  teams: LeagueSheetRecord["teams"],
+  ours: string,
+): Side {
+  if (game.home !== null) return game.home ? "home" : "away";
+  return teams.find((t) => ours && t.leagueTeamRef === ours)?.side ?? "home";
+}
+
 /** The game's two league team refs: ours from the link, theirs from the game or the sheet's teams. */
 function refsOf(sql: Sql, game: SheetGame, teams: LeagueSheetRecord["teams"]) {
   const local = game.provider === LOCAL;
@@ -90,7 +100,7 @@ function refsOf(sql: Sql, game: SheetGame, teams: LeagueSheetRecord["teams"]) {
           game.season_ref ?? "",
         )
         .toArray()[0]?.ref ?? "");
-  const side: Side = game.home ? "home" : "away";
+  const side = sideOf(game, teams, ours);
   const theirs = local
     ? OPPONENT
     : (game.opponent_ref ??
@@ -839,9 +849,11 @@ export function uploadSheet(
   teamId: string,
   sheet: LeagueSheetRecord,
   now: number,
+  side?: Side,
 ): ApplyResult {
   const game = gameOf(core.storage.sql, gameId);
   if (!game || game.team_id !== teamId) throw new InputError("Game not found.");
+  if (game.home === null && side) game.home = side === "home" ? 1 : 0;
   if (sourceOf(core.storage.sql, game) === "league")
     throw new InputError("The league's sheet is already in.", "file");
   return applySheet(core, game, sheet, "upload", now);
@@ -853,7 +865,7 @@ export function sheetGame(sql: Sql, gameId: string, teamId: string) {
   if (!game || game.team_id !== teamId) return null;
   return {
     gameRef: game.game_ref,
-    side: (game.home ? "home" : "away") as Side,
+    side: game.home === null ? null : ((game.home ? "home" : "away") as Side),
     /** A hand-made game, which needs no league link. */
     manual: game.provider === LOCAL,
   };

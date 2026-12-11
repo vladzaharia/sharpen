@@ -71,8 +71,8 @@ const FAKES = {
     { perLink: true },
     {
       minGapMs: 4 * SECOND,
-      perServerDay: 4,
-      sourceDay: 12,
+      perServerDay: 40,
+      sourceDay: 120,
       perHostDay: 4,
       minIntervalMs: 6 * HOUR,
     },
@@ -177,8 +177,24 @@ const linkRequest = (
     ...extra,
   };
 };
+/** A per-link source reads for the servers an operator allowed, and no others. */
+const allowed: string[] = [];
+const setEnv = (
+  stub: DurableObjectStub<LeagueFeed>,
+  values: Record<string, string>,
+) =>
+  runInDurableObject(stub, (instance) => {
+    const target = instance as unknown as { env: Record<string, unknown> };
+    target.env = { ...target.env, ...values };
+  });
+const allowServers = async () => {
+  for (const stub of [linka(), linkb()])
+    await setEnv(stub, { LEAGUE_URL_SERVERS: allowed.join(" ") });
+};
 async function server(): Promise<string> {
   const id = nextId();
+  allowed.push(id);
+  await allowServers();
   await runInDurableObject(env.WORKSHOPS.getByName(id), (_instance, state) =>
     state.storage.kv.put("guild", id),
   );
@@ -244,18 +260,31 @@ describe("limits come from the descriptor", () => {
     expect(pages()).toHaveLength(6);
   });
 
-  it("stops a host at the source's per-host day while another host goes on", async () => {
+  it("stops a host at the source's per-host day for the server asking, while another host goes on", async () => {
     expectLogs("league_budget");
-    const guilds = await Promise.all([server(), server(), server(), server()]);
-    for (const guild of guilds)
-      await linka().request(guild, "j", linkRequest(guild, "a.test"));
-    const other = await server();
-    await linka().request(other, "j", linkRequest(other, "b.test"));
+    const guild = await server();
+    for (let n = 1; n <= 4; n++)
+      await linka().request(
+        guild,
+        `j${n}`,
+        linkRequest(guild, "a.test", `/${n}.ics`),
+      );
+    await linka().request(guild, "b", linkRequest(guild, "b.test"));
     const end = midnight();
     await drain(linka(), end - 1);
+    // The host's robots.txt read counts toward its day: it and three pages.
     expect(pages().filter((c) => c.url.includes("a.test"))).toHaveLength(3);
     expect(pages().filter((c) => c.url.includes("b.test"))).toHaveLength(1);
     await drain(linka(), end + HOUR);
+    expect(pages().filter((c) => c.url.includes("a.test"))).toHaveLength(4);
+  });
+
+  it("counts a host's day for each server on its own", async () => {
+    const guilds = await Promise.all([server(), server(), server(), server()]);
+    for (const guild of guilds)
+      await linka().request(guild, "j", linkRequest(guild, "a.test"));
+    await drain(linka(), midnight() - 1);
+    // Four servers, one link each: no server has spent its share of the host, so every one is read.
     expect(pages().filter((c) => c.url.includes("a.test"))).toHaveLength(4);
   });
 
@@ -657,8 +686,10 @@ describe("duplicate delivery and restarts", () => {
       );
     await runDurableObjectAlarm(linka());
     await evictDurableObject(linka());
+    await allowServers();
     await runDurableObjectAlarm(linka());
     await evictDurableObject(linka());
+    await allowServers();
     await drain(linka());
     expect(pages().map((call) => call.url)).toEqual([
       "https://a.test/1.ics",

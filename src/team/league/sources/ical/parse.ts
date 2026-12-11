@@ -437,6 +437,17 @@ export function opponentOf(
   return null;
 }
 
+/** Calendar text shown in messages: no links and no markup, so a stranger's calendar cannot put either in front of a team. */
+function plainText(value: string) {
+  return value
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<[^>]*>/g, "")
+    .replace(/(?:https?|ftp):\/\/\S*|www\.\S*/gi, "")
+    .replace(/[<>[\]`*_~|\\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export type IcalCtx = {
   /** The link's zone: local dates and times are shown in it, and floating times are read in it. */
   zone: string;
@@ -559,13 +570,13 @@ export function calendarBatch(
     }
     const found = opponentOf(event.summary, teamName);
     if (!found) continue;
-    const other = { name: found.opponent };
+    const other = { name: plainText(found.opponent) };
     games.push({
       gameRef: gameRefOf(event.uid),
       seasonRef: ctx.seasonRef,
       localDate: at.zdt.toPlainDate().toString(),
       localTime: `${String(at.zdt.hour).padStart(2, "0")}:${String(at.zdt.minute).padStart(2, "0")}`,
-      rink: event.location || found.rink || "",
+      rink: plainText(event.location || found.rink || ""),
       home: found.home === false ? other : team,
       away: found.home === false ? team : other,
       ...(found.home === null ? { homeKnown: false as const } : {}),

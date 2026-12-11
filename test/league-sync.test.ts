@@ -250,6 +250,46 @@ const only = <T>(rows: T[]): T => {
 };
 
 describe("apply steps", () => {
+  it("reads the team's side from the record when a game's home was unknown, and a vs edited to an @ settles it", async () => {
+    await inServer(({ sql, blue, apply, link, games }) => {
+      sql.exec(
+        "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, seen_at) VALUES ('khl', ?, ?, '20890', 'Gritty Pylons', ?), ('khl', ?, ?, '20999', 'Mid-Ice', ?)",
+        LEAGUE,
+        SEASON,
+        NOW,
+        LEAGUE,
+        SEASON,
+        NOW,
+      );
+      link(blue, "20890");
+      const record = (visitor: boolean, known: boolean): SyncBatch => {
+        const us = { ref: "20890", name: "Gritty Pylons" };
+        const them = { ref: "20999", name: "Mid-Ice" };
+        return {
+          ...parseScheduleCsv(schedule, { seasonRef: SEASON }),
+          games: [
+            {
+              gameRef: "cal-1",
+              seasonRef: SEASON,
+              localDate: "2027-01-10",
+              localTime: "19:00",
+              rink: "North Rink",
+              home: visitor ? them : us,
+              away: visitor ? us : them,
+              ...(known ? {} : { homeKnown: false as const }),
+              status: "scheduled",
+            },
+          ],
+        } as SyncBatch;
+      };
+      apply(record(false, false), NOW, { id: "j1" });
+      expect(games(blue)[0]).toMatchObject({ home: null, opponent: "Mid-Ice" });
+      // The calendar now says "@": the team is the visitor, and the opponent is still the other name.
+      apply(record(true, true), NOW + DAY, { id: "j2" });
+      expect(games(blue)[0]).toMatchObject({ home: 0, opponent: "Mid-Ice" });
+    });
+  });
+
   it("imports a league-wide export for the linked teams", async () => {
     await inServer(({ sql, blue, red, apply, link, games }) => {
       sql.exec(

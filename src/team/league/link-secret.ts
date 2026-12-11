@@ -80,6 +80,47 @@ export async function openLink(
   }
 }
 
+/**
+ * A name for a link that stays the same for the same server and link, and tells nothing else: HMAC-SHA-256 under a key
+ * derived from `LEAGUE_LINK_KEY` and the server, so it cannot be compared across servers or guessed from a public link
+ * without the key. Null without a usable key.
+ */
+export async function linkHash(
+  raw: string | undefined,
+  guildId: string,
+  url: string,
+): Promise<string | null> {
+  if (!raw || raw.length < MIN_KEY) return null;
+  const base = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(raw),
+    "HKDF",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: enc.encode(`sharpen-league-link:${guildId}`),
+      info: enc.encode("hash-v1"),
+    },
+    base,
+    256,
+  );
+  const mac = await crypto.subtle.importKey(
+    "raw",
+    bits,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signed = new Uint8Array(
+    await crypto.subtle.sign("HMAC", mac, enc.encode(url)),
+  );
+  return [...signed].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** Where a team's link is bound. */
 export const linkAad = (teamId: string, source: string) =>
   `link:${teamId}:${source}`;

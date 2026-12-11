@@ -793,6 +793,22 @@ const heldValue = (run: Run, row: GameRow | Values, field: string) =>
         ? row.status
         : row.opponent;
 
+/** The side of a stored game's team in a record: the stored side, or for a game whose home was unknown, the side whose team ref is the team's. */
+function sideOfRow(
+  run: Run,
+  row: GameRow,
+  record: LeagueGameRecord,
+  season: string,
+): Side {
+  if (row.home !== null) return row.home === 0 ? "away" : "home";
+  for (const side of ["home", "away"] as const) {
+    const ref =
+      record[side].ref ?? teamRefByName(run, season, record[side].name);
+    if (ref && linkedTeam(run, season, ref) === row.team_id) return side;
+  }
+  return "home";
+}
+
 /** Writes one league record onto a stored game of one team (5.6 steps 2 to 8). */
 function applyToRow(
   run: Run,
@@ -810,7 +826,7 @@ function applyToRow(
     row.result_source !== "ca"
   )
     return;
-  const side: Side = row.home === 0 ? "away" : "home";
+  const side: Side = sideOfRow(run, row, record, season);
   const league = valuesFor(run, record, side, season);
   if (!league) return;
   const set: Record<string, string | number | null> = {};

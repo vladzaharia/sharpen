@@ -20,12 +20,14 @@ export type RefusalCode =
   | "redirect"
   | "hops"
   | "robots"
+  | "budget"
   | "type";
 
 export class GuardError extends Error {
   readonly code: RefusalCode;
   constructor(code: RefusalCode) {
     super(`The calendar link was refused (${code}).`);
+    this.name = "GuardError";
     this.code = code;
   }
 }
@@ -147,9 +149,18 @@ export function checkAddresses(addresses: readonly string[]): boolean {
   return addresses.length > 0 && !addresses.some(refusedAddress);
 }
 
+/** Zones outside our own that lead back into the product (the Discord Activity proxy serves the app under them). */
+const PRODUCT_SUFFIXES = ["discordsays.com"];
+
 /** Hosts that belong to the platform or to a fixed host of another source: no way around a budget or into the product. */
 function ownHost(host: string): boolean {
   if (hostMode(host) !== "single") return true;
+  if (
+    PRODUCT_SUFFIXES.some(
+      (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+    )
+  )
+    return true;
   for (const source of Object.values(LEAGUE_SOURCES))
     if ("fixed" in source.hosts)
       for (const fixed of source.hosts.fixed)
@@ -166,7 +177,7 @@ export type LinkCheck =
  * no address in place of a name, not the product's own hosts or another source's. The returned `url` is the one stored
  * and fetched: the parser's form, without a fragment.
  */
-export function checkLink(input: unknown): LinkCheck {
+export function checkLink(input: unknown, robots = false): LinkCheck {
   if (typeof input !== "string") return { ok: false, code: "link" };
   let text = input.trim();
   if (
@@ -203,6 +214,9 @@ export function checkLink(input: unknown): LinkCheck {
   )
     return { ok: false, code: "host" };
   if (ownHost(host)) return { ok: false, code: "own" };
+  // robots.txt is read as robots.txt, never as a calendar.
+  if (!robots && url.pathname === "/robots.txt")
+    return { ok: false, code: "link" };
   url.hash = "";
   return { ok: true, url: url.href, host };
 }
@@ -237,7 +251,11 @@ export async function readCapped(
   return bytes;
 }
 
-/** The A and AAAA addresses of a host over DNS-over-HTTPS. Throws `dns` when nothing resolves or a lookup fails: no answer is no permission. */
+/**
+ * The A and AAAA addresses of a host over DNS-over-HTTPS. This check is defence in depth and does not bind: a Worker's
+ * `fetch` resolves the name again and cannot be pinned to the address seen here, so a name that answers differently the
+ * second time passes it. What holds is the platform refusing private and internal destinations, plus the refusals by
+ * name and by address form in `checkLink`. Throws `dns` when nothing resolves or a lookup fails: no answer is no permission. */
 export async function resolveHost(
   host: string,
   fetcher: Fetcher,
@@ -283,6 +301,10 @@ export async function resolveHost(
 export type GuardHooks = {
   /** Whether robots.txt allows the path of a redirect target on the same host; absent: allowed. */
   allowPath?: (path: string) => boolean;
+  /** The request is the host's robots.txt, which is read as text and may sit at that path. */
+  robots?: boolean;
+  /** Asked before each hop after the first request: false when the server's budget is spent. */
+  hop?: () => boolean;
   /** The fetch both the lookups and the requests go through; default the global one. */
   fetcher?: Fetcher;
 };
@@ -299,14 +321,15 @@ export async function guardedFetch(
 ): Promise<Response> {
   const fetcher: Fetcher =
     hooks.fetcher ?? ((input, options) => fetch(input, options));
-  const first = checkLink(link);
+  const first = checkLink(link, hooks.robots);
   if (!first.ok) throw new GuardError(first.code);
   const signal = init.signal ?? undefined;
   let current = first.url;
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
-    const checked = checkLink(current);
+    const checked = checkLink(current, hooks.robots);
     if (!checked.ok) throw new GuardError(checked.code);
     if (checked.host !== first.host) throw new GuardError("redirect");
+    if (hop > 0 && hooks.hop && !hooks.hop()) throw new GuardError("budget");
     if (!checkAddresses(await resolveHost(checked.host, fetcher, signal)))
       throw new GuardError("address");
     if (hop > 0 && hooks.allowPath) {

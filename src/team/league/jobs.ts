@@ -27,15 +27,17 @@ import {
   seasonOpen,
 } from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
-import { linkAad, openLink } from "./link-secret";
+import { linkAad, linkHash, linkServers, openLink } from "./link-secret";
 import { offers, teamOffers } from "./offer";
 import { autoPlanned, stagedMissing } from "./plan";
-import type {
-  FeedRequest,
-  FeedResponse,
-  JobKind,
-  Scope,
-  SyncBatch,
+import {
+  type FeedRequest,
+  type FeedResponse,
+  type JobKind,
+  LINK_FAILURE_FINAL,
+  type LinkFailure,
+  type Scope,
+  type SyncBatch,
 } from "./provider";
 import { retired } from "./retire";
 import { rulesFileResponse } from "./rules-file";
@@ -211,8 +213,42 @@ const streakKey = (row: JobRow) => {
 const streakOf = (core: Core, row: JobRow) =>
   core.storage.kv.get<number>(streakKey(row)) ?? 0;
 
-/** Attempts +1 and `due_at = now + min(6 h, 5 min × 2^attempts)`; the fifth failure in a row is final until Sync Now. */
-function fail(core: Core, row: JobRow, error: string, now: number) {
+/** Keeps why the last read of a team's calendar link failed with the link, or forgets it (null); never the link itself. */
+export function setLinkFailure(
+  core: Core,
+  teamId: string | null,
+  provider: string,
+  failure: LinkFailure | null,
+) {
+  if (!teamId) return;
+  const sql = core.storage.sql;
+  const stored = sql
+    .exec<{ link_json: string | null }>(
+      "SELECT link_json FROM team_league_sources WHERE team_id = ? AND source = ? AND secret IS NOT NULL",
+      teamId,
+      provider,
+    )
+    .toArray()[0]?.link_json;
+  if (!stored) return;
+  const link = JSON.parse(stored) as { failure?: LinkFailure };
+  if ((link.failure ?? null) === failure) return;
+  const { failure: _old, ...rest } = link;
+  sql.exec(
+    "UPDATE team_league_sources SET link_json = ? WHERE team_id = ? AND source = ?",
+    JSON.stringify(failure ? { ...rest, failure } : rest),
+    teamId,
+    provider,
+  );
+}
+
+/** Attempts +1 and `due_at = now + min(6 h, 5 min × 2^attempts)`; the fifth failure in a row is final until Sync Now. A `reason` that no new read can cure is final at once. */
+function fail(
+  core: Core,
+  row: JobRow,
+  error: string,
+  now: number,
+  reason?: LinkFailure,
+) {
   if (row.kind === "division-stats") {
     // An invisible read: one retry a day later, then it is let go until next week. It never pages the team.
     const attempts = row.attempts + 1;
@@ -229,9 +265,15 @@ function fail(core: Core, row: JobRow, error: string, now: number) {
     log(core, row, gone ? "skipped" : "retry", { error, attempts }, now);
     return;
   }
-  const attempts = streakOf(core, row) + 1;
+  const attempts =
+    reason && LINK_FAILURE_FINAL.includes(reason)
+      ? FAILED_AFTER
+      : streakOf(core, row) + 1;
   core.storage.kv.put(streakKey(row), attempts);
   const failed = attempts >= FAILED_AFTER;
+  const provider = payloadOf(row).provider;
+  if (failed && leagueSource(provider)?.guard)
+    setLinkFailure(core, row.team_id, provider, reason ?? "unreachable");
   core.storage.sql.exec(
     "UPDATE league_jobs SET state = ?, attempts = ?, last_error = ?, request_key = NULL, due_at = ?, updated_at = ? WHERE id = ?",
     failed ? "failed" : "due",
@@ -271,6 +313,9 @@ async function requestFor(
   const provider = payloadOf(row).provider;
   const source = leagueSource(provider);
   if (!source || row.kind === "upload") return null;
+  // A server taken off the operator's allow list stops being read at once; its stored link stays sealed.
+  if (source.guard && !linkServers(core.env ?? {}).includes(guildId))
+    return null;
   // The team's link, opened here and nowhere else; absent or unopenable (key changed): no request.
   const secret = async () => {
     if (!row.team_id) return null;
@@ -288,7 +333,9 @@ async function requestFor(
       linkAad(row.team_id, provider),
     );
   };
-  return source.request(sourceJob(row), { scope, guildId, secret });
+  const linkName = (url: string) =>
+    linkHash(core.env?.LEAGUE_LINK_KEY, guildId, url);
+  return source.request(sourceJob(row), { scope, guildId, secret, linkName });
 }
 
 function teamName(core: Core, teamId: string | null): string | undefined {
@@ -375,6 +422,8 @@ function parsed(
 ) {
   const ctx = parseCtx(core, row);
   const result = source.parse(sourceJob(row), response, ctx);
+  // A link that was read is not failing now.
+  if (source.guard) setLinkFailure(core, row.team_id, ctx.link.provider, null);
   // A link a person supplies names its own zone: it is adopted once, on the first read, and read again in that zone
   // before anything is written. A later zone is never taken over a person's choice (design L10b zone rule).
   const zone = result.link?.zone;
@@ -415,6 +464,11 @@ export function leagueJobResponse(
     )
     .toArray();
   for (const row of rows) {
+    if (response.reason && leagueSource(payloadOf(row).provider)?.guard) {
+      // A link a person supplies could not be read: the reason is kept with the link, and one that no new read can cure is final.
+      fail(core, row, `calendar ${response.reason}`, now, response.reason);
+      continue;
+    }
     if (response.refused || response.status === 0) {
       skip(core, row, response.refused ?? "not sent", now);
       continue;
@@ -1590,6 +1644,11 @@ function uploadGameSheet(
     teamId,
   );
   if (!game) throw new InputError(CHOOSE_GAME, "gameId");
+  // A game whose home was never given has no side to read the sheet for: the uploader says which.
+  const side =
+    game.side ??
+    (payload.side === "home" || payload.side === "away" ? payload.side : null);
+  if (!side) throw new InputError("Choose home or away.", "side");
   const link = linkOf(core, teamId);
   if (!link && !game.manual)
     throw new InputError("Link this team to a league season first.");
@@ -1608,7 +1667,7 @@ function uploadGameSheet(
       seasonRef: link?.season_ref ?? "",
       leagueTeamRef: link?.league_team_ref ?? "",
       gameRef: game.gameRef,
-      side: game.side,
+      side,
     },
   );
   if (!batch.sheet)
@@ -1619,6 +1678,7 @@ function uploadGameSheet(
     teamId,
     batch.sheet,
     Math.floor(nowMs / 1000),
+    side,
   );
   return {
     ...result,

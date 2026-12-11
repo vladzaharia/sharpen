@@ -277,12 +277,23 @@ describe("calendar parser: events", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps links and markup out of an opponent and a rink", () => {
+    const text = wrap(
+      "BEGIN:VEVENT\nUID:m@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs [Free pucks](https://evil.example.test/x) **Otters** @everyone\nLOCATION:Rink <b>1</b> www.evil.example.test\nEND:VEVENT\n",
+    );
+    const [game] = gamesOf(text);
+    expect(game?.away.name).toBe("Free pucks Otters @everyone");
+    expect(game?.rink).toBe("Rink 1");
+    for (const value of [game?.away.name, game?.rink])
+      expect(value).not.toMatch(/https?:|www\.|[<>*\\[\]`]/);
+  });
+
   it("strips control characters and reads CR-only line endings", () => {
     const text = wrap(
       "BEGIN:VEVENT\nUID:c@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Ot\u0007ters\u001b[31m\nLOCATION:\u0000\u0085Rink\u007f 1\nEND:VEVENT\n",
     );
     const [game] = gamesOf(text);
-    expect(game?.away.name).toBe("Otters[31m");
+    expect(game?.away.name).toBe("Otters31m");
     expect(game?.rink).toBe("Rink 1");
     expect(gamesOf(text.replaceAll("\n", "\r"))).toEqual(gamesOf(text));
     expect(gamesOf(text.replaceAll("\n", "\r"))).toHaveLength(1);
@@ -474,15 +485,25 @@ describe("calendar source", () => {
       scope: "schedule",
       guildId: "g1",
       secret: async () => url,
+      linkName: async () => "a".repeat(64),
     });
     expect(request).toMatchObject({ url, page: "schedule", accept: "text" });
-    expect(request?.key).toMatch(/^ical:g1:[0-9a-f]{64}$/);
+    expect(request?.key).toBe(`ical:g1:${"a".repeat(64)}`);
     expect(request?.key).not.toContain("private-token");
     expect(
       await icalSource.request(job, {
         scope: "schedule",
         guildId: "g1",
         secret: async () => null,
+        linkName: async () => "a".repeat(64),
+      }),
+    ).toBeNull();
+    // Without a keyed name there is no key: the link is never named by its own hash.
+    expect(
+      await icalSource.request(job, {
+        scope: "schedule",
+        guildId: "g1",
+        secret: async () => url,
       }),
     ).toBeNull();
   });

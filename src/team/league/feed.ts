@@ -10,8 +10,14 @@ import {
   readImage,
   storeImage,
 } from "./images.ts";
-import { openLink, queueAad, sealLink } from "./link-secret.ts";
-import type { FeedRequest, FeedResponse, PageKind, Scope } from "./provider.ts";
+import { linkServers, openLink, queueAad, sealLink } from "./link-secret.ts";
+import type {
+  FeedRequest,
+  FeedResponse,
+  LinkFailure,
+  PageKind,
+  Scope,
+} from "./provider.ts";
 import {
   allowed,
   normalizePath,
@@ -71,6 +77,25 @@ type ResponseRow = {
   body: ArrayBuffer | null;
   fetched_at: number;
 };
+type Got = {
+  response: Response | null;
+  bytes: Uint8Array | null;
+  failure: LinkFailure | null;
+  network: boolean;
+};
+/** What a refusal of the guard means to the person who gave the link. */
+function failureOf(code: string): LinkFailure {
+  switch (code) {
+    case "robots":
+      return "robots";
+    case "redirect":
+    case "hops":
+    case "scheme":
+      return "redirect";
+    default:
+      return "unreachable";
+  }
+}
 type Stored = Omit<FeedResponse, "body"> & {
   accept: FeedRequest["accept"];
   cached?: boolean;
@@ -331,7 +356,9 @@ export class LeagueFeed extends DurableObject<Env> {
     }
     this.ctx.storage.transactionSync(() => {
       if (scope && SCOPES.includes(scope)) this.setScope(guildId, scope);
-      const refusal = this.refusal(guildId, request, now);
+      const refusal = this.listed(guildId)
+        ? this.refusal(guildId, request, now)
+        : "scope";
       if (refusal) {
         this.refuse(guildId, jobId, request, refusal, now);
         return;
@@ -574,13 +601,23 @@ export class LeagueFeed extends DurableObject<Env> {
     return null;
   }
 
+  /** Whether a server may use this source's links: always for a source with fixed hosts, else only while its server is on the operator's allow list. */
+  private listed(guildId: string): boolean {
+    return !this.perLink || linkServers(this.env).includes(guildId);
+  }
+
   private refuse(
     guildId: string,
     jobId: string,
     request: FeedRequest,
     refused: NonNullable<FeedResponse["refused"]>,
     now: number,
+    reason?: LinkFailure,
   ) {
+    // A link the site's robots.txt does not allow is told as that, so its administrator can replace it.
+    const why =
+      reason ??
+      (this.perLink && refused === "disallowed" ? "robots" : undefined);
     this.enqueueDelivery(guildId, jobId, {
       key: request.key,
       status: 0,
@@ -588,6 +625,7 @@ export class LeagueFeed extends DurableObject<Env> {
       fromCache: false,
       refused,
       accept: request.accept,
+      ...(why ? { reason: why } : {}),
     });
   }
 
@@ -710,6 +748,12 @@ export class LeagueFeed extends DurableObject<Env> {
       this.lastSent(host) + this.gap(host, now),
       this.hold(host)?.until ?? 0,
     );
+  }
+  /** What a host's daily count is kept under: a per-link host is counted per server, so one server never spends another's share of it. */
+  private hostKey(guildId: string, name: string): string {
+    return this.perLink && guildId !== "*" && name
+      ? `${guildId}:${name}`
+      : name;
   }
   private hostSent(day: string, host: string): number {
     return this.sql
@@ -850,10 +894,25 @@ export class LeagueFeed extends DurableObject<Env> {
       if (!row) return;
       const queued = JSON.parse(row.request) as QueuedRequest;
       const host = this.hostOf(queued.url);
+      if (!this.listed(row.guild_id)) {
+        // A server taken off the allow list stops being read at once.
+        this.ctx.storage.transactionSync(() => {
+          this.refuse(row.guild_id, row.job_id, queued, "scope", now);
+          this.dequeue(row);
+        });
+        continue;
+      }
       const request = await this.unseal(queued);
       if (!request) {
         this.ctx.storage.transactionSync(() => {
-          this.refuse(row.guild_id, row.job_id, queued, "disallowed", now);
+          this.refuse(
+            row.guild_id,
+            row.job_id,
+            queued,
+            "disallowed",
+            now,
+            "unreachable",
+          );
           this.dequeue(row);
         });
         continue;
@@ -865,13 +924,24 @@ export class LeagueFeed extends DurableObject<Env> {
       }
       const name = this.nameOf(request.url);
       if (this.robotsDue(host, now)) {
-        if (this.decide("*", 5, true, name, now) !== "send") {
+        // A per-link host's robots.txt is read because of this server's link: it is charged to this server.
+        const payer = this.perLink ? row.guild_id : "*";
+        if (
+          this.decide(
+            payer,
+            5,
+            !this.perLink,
+            this.hostKey(payer, name),
+            now,
+          ) !== "send"
+        ) {
           if (this.sent(leagueDay(now).day) >= this.globalBudget)
             this.holdAll(now);
-          else this.holdHost(host, now);
+          else
+            this.holdHost(host, now, this.perLink ? row.guild_id : undefined);
           continue;
         }
-        await this.fetchRobots(host, now);
+        await this.fetchRobots(host, now, payer);
         return;
       }
       if (this.rules(host, now) === null) {
@@ -899,7 +969,7 @@ export class LeagueFeed extends DurableObject<Env> {
         row.guild_id,
         row.cls,
         leagueWide,
-        name,
+        this.hostKey(row.guild_id, name),
         now,
       );
       if (decision === "drop") {
@@ -937,11 +1007,14 @@ export class LeagueFeed extends DurableObject<Env> {
   }
 
   /** A host's daily count is spent: its waiting requests wait for 00:00. */
-  private holdHost(host: string, now: number) {
+  private holdHost(host: string, now: number, guildId?: string) {
     for (const row of this.sql
       .exec<QueueRow>("SELECT * FROM queue WHERE due_at<=?", now)
       .toArray())
-      if (this.hostOf((JSON.parse(row.request) as QueuedRequest).url) === host)
+      if (
+        (!guildId || row.guild_id === guildId) &&
+        this.hostOf((JSON.parse(row.request) as QueuedRequest).url) === host
+      )
         this.holdRow(row, now);
   }
 
@@ -954,6 +1027,29 @@ export class LeagueFeed extends DurableObject<Env> {
     );
   }
 
+  /** One request's cost: the server's budget and the host's daily count. */
+  private spend(guildId: string, cls: FeedClass, name: string, now: number) {
+    this.charge(guildId, cls, now);
+    if (this.hostDay !== undefined && name)
+      this.sql.exec(
+        "INSERT INTO host_budget(day,host,count) VALUES (?,?,1) ON CONFLICT(day,host) DO UPDATE SET count=count+1",
+        leagueDay(now).day,
+        this.hostKey(guildId, name),
+      );
+  }
+
+  /** A redirect hop is a request: it is charged to the server that caused it, or refused when that server's budget is spent. */
+  private spendHop(guildId: string, cls: FeedClass, name: string): boolean {
+    const now = Date.now();
+    if (
+      this.decide(guildId, cls, false, this.hostKey(guildId, name), now) !==
+      "send"
+    )
+      return false;
+    this.spend(guildId, cls, name, now);
+    return true;
+  }
+
   /** Marks the slot taken and charges the budget before the request leaves, so a restart mid-request keeps the spacing and the count. */
   private claimSlot(
     guildId: string,
@@ -964,13 +1060,7 @@ export class LeagueFeed extends DurableObject<Env> {
   ) {
     this.ctx.storage.transactionSync(() => {
       this.kv.put(this.slot("lastSent", host), now);
-      this.charge(guildId, cls, now);
-      if (this.hostDay !== undefined && name)
-        this.sql.exec(
-          "INSERT INTO host_budget(day,host,count) VALUES (?,?,1) ON CONFLICT(day,host) DO UPDATE SET count=count+1",
-          leagueDay(now).day,
-          name,
-        );
+      this.spend(guildId, cls, name, now);
       if (guildId !== "*")
         this.sql.exec(
           "INSERT INTO servers(guild_id,served_at) VALUES (?,?) ON CONFLICT(guild_id) DO UPDATE SET served_at=excluded.served_at",
@@ -998,13 +1088,14 @@ export class LeagueFeed extends DurableObject<Env> {
     }
   }
 
-  /** One request and its body, within 30 s; null on a network error or a timeout. `bytes` is null when the body passes `limit`. */
+  /** One request and its body, within 30 s. `bytes` is null when the body passes `limit`; `failure` says why a link a person supplies could not be read, `network` that nothing answered. */
   private async get(
     url: string,
     accept: FeedRequest["accept"],
     limit: number,
     conditional?: { etag?: string; lastModified?: string },
-  ): Promise<{ response: Response; bytes: Uint8Array | null } | null> {
+    payer?: { guildId: string; cls: FeedClass; robots?: boolean },
+  ): Promise<Got> {
     const headers = new Headers({
       "User-Agent": USER_AGENT,
       Accept: ACCEPT[accept],
@@ -1014,35 +1105,52 @@ export class LeagueFeed extends DurableObject<Env> {
       headers.set("If-Modified-Since", conditional.lastModified);
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 30 * SECOND);
+    const unread = (failure: LinkFailure | null, network = false): Got => ({
+      response: null,
+      bytes: null,
+      failure,
+      network,
+    });
     try {
       const guard = this.perLink ? this.source?.guard : undefined;
-      if (!guard) {
+      if (!guard || !payer) {
         const response = await fetch(url, {
           headers,
           redirect: "manual",
           signal: abort.signal,
         });
-        return { response, bytes: await readBody(response, limit) };
+        return {
+          response,
+          bytes: await readBody(response, limit),
+          failure: null,
+          network: false,
+        };
       }
       // A link a person supplies: lookups, redirects by hand, the size cap and the content check all happen in the guard.
       const host = this.hostOf(url);
-      const robots = new URL(url).pathname === "/robots.txt";
-      const rules = robots ? null : this.rules(host, Date.now());
+      const rules = payer.robots ? null : this.rules(host, Date.now());
+      const name = this.nameOf(url);
       const response = await guard.fetch(
         url,
         { headers, signal: abort.signal },
-        rules ? { allowPath: (path) => allowed(rules, path) } : {},
+        {
+          ...(rules ? { allowPath: (path) => allowed(rules, path) } : {}),
+          ...(payer.robots ? { robots: true } : {}),
+          hop: () => this.spendHop(payer.guildId, payer.cls, name),
+        },
       );
       const bytes = await readBody(response, limit);
-      if (
-        !robots &&
-        response.status === 200 &&
-        (!bytes || !guard.content(response.headers.get("Content-Type"), bytes))
-      )
-        return null;
-      return { response, bytes };
-    } catch {
-      return null;
+      if (!payer.robots && response.status === 200) {
+        if (!bytes) return { ...unread("large"), response };
+        if (!guard.content(response.headers.get("Content-Type"), bytes))
+          return { ...unread("type"), response };
+      }
+      return { response, bytes, failure: null, network: false };
+    } catch (error) {
+      // A refusal of the guard is this link's own failure; anything else is the network.
+      if (error instanceof Error && error.name === "GuardError")
+        return unread(failureOf(String((error as { code?: unknown }).code)));
+      return unread(this.perLink ? "unreachable" : null, true);
     } finally {
       clearTimeout(timer);
     }
@@ -1073,11 +1181,34 @@ export class LeagueFeed extends DurableObject<Env> {
     }
   }
 
-  private async fetchRobots(host: string, now: number): Promise<void> {
+  /** A server's waiting requests to one host cannot be read: each is told why. */
+  private refuseHost(
+    guildId: string,
+    host: string,
+    reason: LinkFailure,
+    now: number,
+  ) {
+    this.ctx.storage.transactionSync(() => {
+      for (const row of this.sql
+        .exec<QueueRow>("SELECT * FROM queue WHERE guild_id=?", guildId)
+        .toArray()) {
+        const queued = JSON.parse(row.request) as QueuedRequest;
+        if (this.hostOf(queued.url) !== host) continue;
+        this.refuse(guildId, row.job_id, queued, "disallowed", now, reason);
+        this.dequeue(row);
+      }
+    });
+  }
+
+  private async fetchRobots(
+    host: string,
+    now: number,
+    payer: string,
+  ): Promise<void> {
     const source = this.source;
     const url = this.robotsUrl(host);
     if (!source || !url) return;
-    this.claimSlot("*", 5, host, this.nameOf(url), now);
+    this.claimSlot(payer, 5, host, this.nameOf(url), now);
     const previous = this.robotsState(host);
     const hosts = "fixed" in source.hosts ? source.hosts.fixed : [host];
     // A redirect from the bare origin to the league's other host is followed once, a request later, after the spacing.
@@ -1085,8 +1216,17 @@ export class LeagueFeed extends DurableObject<Env> {
       this.slot("robotsRedirect", host),
     )?.target;
     this.kv.delete(this.slot("robotsRedirect", host));
-    const got = await this.get(followed ?? url, "text", 500_000);
-    const response = got?.response;
+    const got = await this.get(followed ?? url, "text", 500_000, undefined, {
+      guildId: payer,
+      cls: 5,
+      robots: true,
+    });
+    if (got.failure && !got.network) {
+      // The guard refused the host (a private answer, a redirect off the host): that server's link cannot be read.
+      this.refuseHost(payer, host, got.failure, now);
+      return;
+    }
+    const response = got.response ?? undefined;
     if (
       response &&
       !followed &&
@@ -1102,7 +1242,7 @@ export class LeagueFeed extends DurableObject<Env> {
         return;
       }
     }
-    const bytes = got?.bytes ?? null;
+    const bytes = got.bytes;
     const status = response?.status ?? 0;
     const keep = (failed: boolean): RobotsState => ({
       text: previous?.text ?? null,
@@ -1177,16 +1317,23 @@ export class LeagueFeed extends DurableObject<Env> {
       request.accept,
       Math.min(request.maxBytes, BODY_CAP),
       conditional,
+      { guildId: row.guild_id, cls: row.cls },
     );
-    const response = got?.response;
-    const bytes = got?.bytes ?? null;
-    let status = response?.status ?? 0;
+    const response = got.response ?? undefined;
+    const bytes = got.bytes;
+    const failure = got.failure;
+    let status = failure ? 0 : (response?.status ?? 0);
     const etag = response?.headers.get("ETag") ?? undefined;
     const lastModified = response?.headers.get("Last-Modified") ?? undefined;
     const challenge = response ? isChallenge(response, bytes) : false;
-    if (challenge || status === 401 || status === 403) {
+    if (failure) {
+      // A link's own failure (a refusal of the guard, a body that is too large or no calendar) holds nothing for the host.
+      // Only a network error does: the host itself did not answer.
+      if (got.network) this.holdForError(host);
+    } else if (challenge || status === 401 || status === 403) {
       status = 403;
-      this.setHold(host, "refused", DAY, 0);
+      // A refusal of one link is that link's; only a source with fixed hosts holds the host for it.
+      if (!this.perLink) this.setHold(host, "refused", DAY, 0);
       log("league_refused", { page: request.page });
     } else if (status === 429 || status === 503) {
       this.setHold(
@@ -1200,7 +1347,7 @@ export class LeagueFeed extends DurableObject<Env> {
     } else {
       this.kv.delete(this.slot("hold", host));
     }
-    if (status === 200 && bytes === null) status = 413;
+    if (!failure && status === 200 && bytes === null) status = 413;
     this.ctx.storage.transactionSync(() => {
       this.dequeue(row);
       if (status === 200 && bytes) {
@@ -1275,6 +1422,7 @@ export class LeagueFeed extends DurableObject<Env> {
           fetchedAt: now,
           fromCache: false,
           accept: request.accept,
+          ...(failure ? { reason: failure } : {}),
           ...(etag ? { etag } : {}),
           ...(lastModified ? { lastModified } : {}),
         });

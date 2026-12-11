@@ -2,7 +2,12 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Profiles } from "../src/profiles";
 import type { LeagueFeed } from "../src/team/league/feed";
-import { linkAad, openLink, sealLink } from "../src/team/league/link-secret";
+import {
+  linkAad,
+  linkHash,
+  openLink,
+  sealLink,
+} from "../src/team/league/link-secret";
 import {
   checkAddresses,
   checkLink,
@@ -12,7 +17,6 @@ import {
   readCapped,
   refusedAddress,
 } from "../src/team/league/sources/ical/guard";
-import { sha256Hex } from "../src/team/league/util";
 import { teamModule } from "../src/team/module";
 import { admin, guildId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -101,11 +105,20 @@ describe("calendar link: syntax and host", () => {
     ["https://sharpen.here/a.ics", "own"],
     ["https://www.sharpen.here/a.ics", "own"],
     ["https://krakenhockeyleague.com/a.ics", "own"],
+    ["https://discordsays.com/a.ics", "own"],
+    ["https://1234.discordsays.com/a.ics", "own"],
     ["https://sharpen.localhost/a.ics", "host"],
     ["not a link", "link"],
     ["", "link"],
   ])("refuses %s", (input, code) => {
     expect(checkLink(input)).toEqual({ ok: false, code });
+  });
+
+  it("refuses a link whose path is robots.txt", () => {
+    expect(checkLink("https://calendar.example.test/robots.txt")).toEqual({
+      ok: false,
+      code: "link",
+    });
   });
 
   it("stores webcal as https, without a fragment", () => {
@@ -228,7 +241,7 @@ describe("calendar link: guarded fetch", () => {
       "redirect",
     ],
     [
-      "a redirect to a name that resolves private",
+      "a redirect to another port",
       "https://calendar.example.test:444/b.ics",
       "port",
     ],
@@ -337,6 +350,7 @@ describe("calendar link: authority and storage", () => {
         teamId: id,
         host: "calendar.example.test",
         zone: "America/Los_Angeles",
+        failure: null,
       },
     ]);
     expect(JSON.stringify(links)).not.toContain("private-token");
@@ -500,8 +514,8 @@ describe("calendar link: the feed's queue", () => {
     const stub = env.LEAGUE_FEEDS.getByName(
       "ical",
     ) as DurableObjectStub<LeagueFeed>;
-    const guild = "100000000000000042";
-    const key = `ical:${guild}:${sha256Hex(new TextEncoder().encode(LINK))}`;
+    const guild = "100000000000000001";
+    const key = `ical:${guild}:${await linkHash(KEY, guild, LINK)}`;
     await stub.request(guild, "job-1", {
       key,
       url: LINK,
@@ -517,5 +531,181 @@ describe("calendar link: the feed's queue", () => {
     expect(rows).not.toContain("private-token");
     expect(rows).toContain("calendar.example.test");
     expect(rows).toContain(key);
+  });
+});
+
+describe("calendar link: one server's links", () => {
+  const sourceRow = (id: string) =>
+    runInDurableObject(
+      workshop(),
+      (_, state) =>
+        state.storage.sql
+          .exec<{
+            source: string;
+            secret: ArrayBuffer | null;
+            link_json: string | null;
+          }>(
+            "SELECT source, secret, link_json FROM team_league_sources WHERE team_id = ?",
+            id,
+          )
+          .toArray()[0],
+    );
+
+  it("names a link by a keyed hash that differs from one server to the next", async () => {
+    const mine = await linkHash(KEY, "100000000000000001", LINK);
+    const again = await linkHash(KEY, "100000000000000001", LINK);
+    const theirs = await linkHash(KEY, "100000000000000002", LINK);
+    expect(mine).toMatch(/^[0-9a-f]{64}$/);
+    expect(again).toBe(mine);
+    expect(theirs).not.toBe(mine);
+    expect(
+      await linkHash(
+        "another-key-32-characters-long-xxxx",
+        "100000000000000001",
+        LINK,
+      ),
+    ).not.toBe(mine);
+    expect(mine).not.toContain("private-token");
+  });
+
+  it("refuses the 21st link change of a day, and a set that is the same request again is not a new one", async () => {
+    const id = await addTeam("Churn");
+    let refused: unknown = null;
+    for (let i = 0; i < 22; i++) {
+      const answer = await setLink(admin, {
+        teamId: id,
+        url: `https://churn${i}.example.test/a.ics`,
+      });
+      if ("error" in answer && !refused) refused = { at: i, answer };
+    }
+    expect(refused).toEqual({
+      at: 20,
+      answer: { error: "Too many link changes today. Try again tomorrow." },
+    });
+  });
+
+  it("lets an administrator clear a link on a server that was taken off the allow list", async () => {
+    const id = await addTeam("Delisted");
+    expect(await setLink(admin, { teamId: id, url: LINK })).toEqual({
+      result: { host: "calendar.example.test" },
+    });
+    const testEnv = env as unknown as { LEAGUE_URL_SERVERS: string };
+    const kept = testEnv.LEAGUE_URL_SERVERS;
+    await runInDurableObject(workshop(), (instance) => {
+      (instance as unknown as { env: Record<string, string> }).env = {
+        ...(instance as unknown as { env: Record<string, string> }).env,
+        LEAGUE_URL_SERVERS: "100000000000000099",
+      };
+    });
+    try {
+      // Sealed and kept, shown to its administrator, and refused for a new link.
+      const links = await workshop().teamLeagueLinks(admin);
+      expect(links?.allowed).toBe(false);
+      expect(links?.links.map((l) => l.teamId)).toContain(id);
+      expect(await setLink(admin, { teamId: id, url: LINK })).toEqual({
+        error: "Calendar links are not available here.",
+      });
+      expect((await sourceRow(id))?.secret).not.toBeNull();
+      expect(await setLink(admin, { teamId: id, clear: true })).toEqual({
+        result: { host: null },
+      });
+      expect((await sourceRow(id))?.secret).toBeNull();
+    } finally {
+      await runInDurableObject(workshop(), (instance) => {
+        (instance as unknown as { env: Record<string, string> }).env = {
+          ...(instance as unknown as { env: Record<string, string> }).env,
+          LEAGUE_URL_SERVERS: kept,
+        };
+      });
+    }
+  });
+
+  it("leaves a team on another source on that source when its link is cleared", async () => {
+    const id = await addTeam("Moved");
+    await setLink(admin, { teamId: id, url: LINK });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE team_league_sources SET source = 'khl' WHERE team_id = ?",
+        id,
+      ),
+    );
+    await setLink(admin, { teamId: id, clear: true });
+    const row = await sourceRow(id);
+    expect(row?.source).toBe("khl");
+    expect(row?.secret).toBeNull();
+  });
+
+  it("clears the first-read zone note and the old reads when the link is replaced", async () => {
+    const id = await addTeam("Replaced");
+    await setLink(admin, { teamId: id, url: LINK });
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put(`league-zone-first:${id}`, 1);
+      state.storage.kv.put(`league-fail:${id}:job`, 3);
+    });
+    await setLink(admin, {
+      teamId: id,
+      url: "https://other.example.test/b.ics",
+    });
+    const left = await runInDurableObject(workshop(), (_, state) => ({
+      zone: state.storage.kv.get(`league-zone-first:${id}`),
+      fail: state.storage.kv.get(`league-fail:${id}:job`),
+    }));
+    expect(left).toEqual({ zone: undefined, fail: undefined });
+  });
+
+  it("returns why the last read failed with the link, and a new link clears it", async () => {
+    const id = await addTeam("Failing");
+    await setLink(admin, { teamId: id, url: LINK });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE team_league_sources SET link_json = json_set(link_json, '$.failure', 'robots') WHERE team_id = ?",
+        id,
+      ),
+    );
+    const shown = (await workshop().teamLeagueLinks(admin))?.links.find(
+      (l) => l.teamId === id,
+    );
+    expect(shown?.failure).toBe("robots");
+    await setLink(admin, {
+      teamId: id,
+      url: "https://fresh.example.test/c.ics",
+    });
+    const fresh = (await workshop().teamLeagueLinks(admin))?.links.find(
+      (l) => l.teamId === id,
+    );
+    expect(fresh?.failure).toBeNull();
+  });
+
+  it("sets a zone only for an administrator and only on a team with a calendar link", async () => {
+    const id = await addTeam("Zoned");
+    const plain = await addTeam("Plain");
+    await setLink(admin, { teamId: id, url: LINK });
+    const zoneSet = (actor: typeof admin, teamId: string) =>
+      workshop().teamLeagueZoneSet(actor, {
+        requestId: requestId(),
+        teamId,
+        zone: "America/Denver",
+      });
+    expect(await zoneSet(admin, id)).toEqual({
+      result: { zone: "America/Denver" },
+    });
+    expect(await zoneSet(admin, plain)).toEqual({ error: "Team not found." });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.put("settings", {
+        managerRoleIds: ["900000000000000001"],
+      }),
+    );
+    const manager = {
+      id: "100000000000000555",
+      name: "Manager",
+      roles: ["900000000000000001"],
+      permissions: "0",
+    };
+    expect(await zoneSet(manager, id)).toEqual({
+      error: "Only a server administrator can change this.",
+    });
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.kv.delete("settings"),
+    );
   });
 });

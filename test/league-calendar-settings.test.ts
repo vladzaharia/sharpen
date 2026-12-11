@@ -225,6 +225,7 @@ describe("calendar link: the settings read", () => {
       teamId: id,
       host: "calendar.example.test",
       zone: "America/Los_Angeles",
+      failure: null,
     });
     expect(JSON.stringify(view)).not.toContain("private-token");
     await runInDurableObject(stub, (_, state) =>
