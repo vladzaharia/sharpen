@@ -1,11 +1,12 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { DoorOpen, Shirt } from "lucide-react";
-import { useEffect, useState } from "react";
-import { lockerRoomName } from "../../../src/copy";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { lockerRoomName, startShort } from "../../../src/copy";
 import { type Fact, FactsRow, GameHero } from "../../brand";
 import { SegmentTime } from "../../brand/data";
 import { clock, dayLabel } from "../../team/format";
 import type { Game } from "./ops";
+import { readShort, subscribeShort } from "./roll-bar";
 
 /** Updates on the minute, so a countdown never goes stale on a screen that stays open. */
 export function useNow(every = 30_000) {
@@ -54,6 +55,7 @@ export function Hero({
   >;
 }) {
   const now = useNow();
+  const short = useSyncExternalStore(subscribeShort, readShort);
   const left = game.startsAt - now / 1000;
   const [time = "", period] = clock(game.startsAt, game.timeZone).split(
     "\u00a0",
@@ -69,9 +71,14 @@ export function Hero({
       top={{ text: relativeDay(game, now) }}
       under={
         <span className="gd-countdown">
-          {left > 0 && left <= COUNTDOWN
-            ? `Puck drop in ${duration(left)}`
-            : ""}
+          {[
+            left > 0 && left <= COUNTDOWN
+              ? `Puck drop in ${duration(left)}`
+              : "",
+            short ? startShort(short) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       }
       rink={(game.rink ?? "").trim() || undefined}

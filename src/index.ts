@@ -291,7 +291,7 @@ export function hostRedirect(
     return start === role ? null : there(start, url.pathname);
   }
   if (url.pathname === "/signin")
-    return role === "auth" ? null : there("auth", "/");
+    return role === "auth" ? null : there("auth", "/", 301);
   if (["/terms", "/privacy", "/bot"].includes(url.pathname))
     return role === "apex" ? null : there("apex", url.pathname, 301);
   // A host's own long form goes to its root.
@@ -299,21 +299,26 @@ export function hostRedirect(
     (role === "admin" && url.pathname === "/dashboard") ||
     (role === "home" && url.pathname === "/apps")
   )
-    return here("/");
+    return here("/", 301);
   const path = internalPath(url);
   if (path === "/go") return null;
   const page =
     path === "/apps" || ownerOf(path) === "admin" || dashboardPage(path);
   if (!page) return null;
   // Printed labels and old Discord links: the apex sends a profile to the Player host's root.
-  if (path === "/profile" && role !== "player") return there("player", "/");
+  if (path === "/profile" && role !== "player")
+    return there("player", "/", role === "apex" ? 301 : 302);
   const owner = ownerOf(path);
   if (owner === role) return null;
   // Apps pinned on the apex keep their old paths; the client decides what to show.
   if (role === "apex" && legacyAppRole(path)) return null;
+  // Final: the apex's dashboard paths and Home base, and an app id under /apps on home or admin. A path a host does not own, and a printed label, stay 302.
+  const final =
+    (role === "apex" && (owner === "admin" || path === "/apps")) ||
+    ((role === "home" || role === "admin") && path.startsWith("/apps/"));
   return Response.redirect(
     publicUrl(`${path}${url.search}`, url.origin, hosts),
-    302,
+    final ? 301 : 302,
   );
 }
 /** The text and announcement channels this person can see in Discord; a manager sees them all. */
