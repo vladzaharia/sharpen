@@ -801,7 +801,7 @@ export const EVENT_NO_MESSAGE = "No one is messaged.";
 export const EVENT_CANCELLED_BADGE = "Cancelled";
 export const EVENT_ADDED = "Event added.";
 export const EVENT_SAVED = "Event saved.";
-export const EVENT_CANCELLED = "Event cancelled.";
+export const EVENT_CANCEL_DONE = "Event cancelled.";
 export const EVENT_TO_SEND = "To send";
 export const eventTimeGap = (day: string) =>
   `That time doesn’t exist on ${day}.`;

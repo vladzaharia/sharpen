@@ -6,8 +6,8 @@ import {
   EVENT_ADDED,
   EVENT_BAD_DATE,
   EVENT_CANCEL,
+  EVENT_CANCEL_DONE,
   EVENT_CANCEL_TITLE,
-  EVENT_CANCELLED,
   EVENT_CANCELLED_BADGE,
   EVENT_DATE_LABEL,
   EVENT_EDIT,
@@ -581,7 +581,7 @@ export function useTeamEvents({
           payload.action === "event-add"
             ? EVENT_ADDED
             : payload.action === "event-cancel"
-              ? EVENT_CANCELLED
+              ? EVENT_CANCEL_DONE
               : EVENT_SAVED,
         );
         void client.invalidateQueries({ queryKey: key });
