@@ -827,7 +827,7 @@ export const ISSUES_LABEL = "Issues";
 export const rollSuspendedTitle = (names: string[]) =>
   `${names.join(", ")} ${names.length === 1 ? "is" : "are"} suspended`;
 export const MARK_HERE_ANYWAY = "Mark here";
-export const startShort = (short: number) => `${short} to start`;
+export const startShort = (short: number) => `need ${short} more`;
 export const SUSPENSIONS_TITLE = "Suspensions";
 export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 

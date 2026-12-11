@@ -90,7 +90,7 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
-    await t.page.getByText("Puck drop in 10 min · 6 to start").waitFor();
+    await t.page.getByText("Puck drop in 10 min · need 6 more").waitFor();
     const top = await t.page.locator(".filter-chips").boundingBox();
     // All showed asks first, naming the suspended player, before anyone is marked.
     await t.page.getByRole("button", { name: "Options" }).click();
@@ -118,7 +118,7 @@ export async function run(h, size) {
     );
     assert.equal(mark.status, "here");
     // A suspended player marked here does not count toward the start.
-    await t.page.getByText("Puck drop in 10 min · 6 to start").waitFor();
+    await t.page.getByText("Puck drop in 10 min · need 6 more").waitFor();
     assert.deepEqual(await t.page.locator(".filter-chips").boundingBox(), top);
     await noOverflow(t, "elig-roll");
     await shot(t, "elig-roll");
