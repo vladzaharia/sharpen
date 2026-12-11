@@ -1,0 +1,24 @@
+/* The waitlist: seat rows with their moves; a queued move dims its row until the server answers. */
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .gd-waitlist .gd-wait-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1, 0.25rem);
+    flex: none;
+  }
+
+  .gd-wait-hold {
+    min-height: 8rem;
+  }
+
+  .gd-waitlist .player-row.is-queued {
+    opacity: 0.6;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-waitlist .player-row {
+      transition: opacity 0.15s ease;
+    }
+  }
+}

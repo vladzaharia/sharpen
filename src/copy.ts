@@ -834,6 +834,38 @@ export const sameDayWords = (name: string, time: string) =>
   `Same day · ${name} ${time}`;
 /** The question before leaving the lineup of the other game in a clash: "Drop out of Owls vs Pucks?". */
 export const dropOutOfWords = (name: string) => `Drop out of ${name}?`;
+/** The label of leaving early, as the note form words it. */
+export const LEAVES_EARLY: string = TIMING_CHOICES[2]?.[1] ?? "";
+/**
+ * How a player said they arrive and leave, in words, for a Captain's answers list; "On time" and no timing say
+ * nothing. Running late says how late when it was said.
+ */
+export const timingWords = (
+  timing: string | null | undefined,
+  minutes?: number | null,
+) =>
+  timing === "late"
+    ? lateMinutesOrLate(minutes)
+    : timing === "early"
+      ? LEAVES_EARLY
+      : timing === "late_early"
+        ? `${lateMinutesOrLate(minutes)}, ${LEAVES_EARLY.toLowerCase()}`
+        : null;
+const lateMinutesOrLate = (minutes: number | null | undefined) =>
+  minutes ? lateMinutesWords(minutes) : RUNNING_LATE;
+/** A player's own note beside their answer, as Discord's game card words it. */
+export const noteWords = (note: string | null | undefined) =>
+  note ? `Note: ${note}` : null;
+/** The waitlist moves a Captain or Alternate makes, as the buttons say them. */
+export const WAITLIST_MOVE_IN = "Move in";
+export const WAITLIST_MOVE_IN_ANYWAY = "Move in anyway";
+export const WAITLIST_TO_WAITLIST = "To waitlist";
+export const WAITLIST_UP = "Up";
+export const WAITLIST_DOWN = "Down";
+export const WAITLIST_LATEST_IN = "Latest in";
+export const WAITLIST_EMPTY = "Nobody is waiting";
+/** A waitlist move that someone else changed first: the list shows what stands. */
+export const WAITLIST_CHANGED = "Already changed";
 /** Sharpening refusals Discord and the Player app share. */
 export const NO_RESERVATION = "You don’t have a reservation for this session.";
 export const REQUEST_HOLLOW_INVALID =

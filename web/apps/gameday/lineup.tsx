@@ -7,6 +7,8 @@ import {
   issueTag,
   LINEUP_METHOD_HELD_CLOSED,
   LINEUP_METHOD_HELD_SAVING,
+  noteWords,
+  timingWords,
 } from "../../../src/copy";
 import { clock } from "../../team/format";
 import { Badge, Button, Empty, IconButton, Sheet, toast } from "../../ui";
@@ -42,8 +44,9 @@ import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
 import { FindPlayer, samePosition } from "./roll-call";
 import { FindSubPanel } from "./views/find-sub";
+import { useWaitlist, WaitlistPanel, waitingCount } from "./waitlist";
 
-type Chip = "in" | "short" | "none" | "out" | "issues";
+type Chip = "in" | "short" | "none" | "out" | "waitlist" | "issues";
 const answerChip = (status: string | undefined): Chip | null =>
   status === "in"
     ? "in"
@@ -109,6 +112,17 @@ export function Lineup(props: ScreenProps) {
   const lineup = useMemo(() => effectiveLineup(game, ops), [game, ops]);
   const method = useMemo(() => effectiveMethod(game, ops), [game, ops]);
   const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
+  const waiting = waitingCount(
+    useWaitlist(game, online, chip === "waitlist").data,
+  );
+  /** What a player said with their answer: how they arrive or leave, and their note. Nothing for on time. */
+  const said = (personId: string | null | undefined) => {
+    const saved = game.answers.find((item) => item.personId === personId);
+    return [
+      timingWords(saved?.timing, saved?.runningLateMinutes),
+      noteWords(saved?.note),
+    ].filter(Boolean) as string[];
+  };
   const placed = new Map<string, LineupRow>();
   for (const group of lineup.groups)
     for (const row of group.rows)
@@ -139,14 +153,17 @@ export function Lineup(props: ScreenProps) {
       ? flagged.length
       : value === "short"
         ? open.length
-        : game.people.filter(
-            (person) => answerChip(answers.get(person.id)?.status) === value,
-          ).length;
+        : value === "waitlist"
+          ? waiting
+          : game.people.filter(
+              (person) => answerChip(answers.get(person.id)?.status) === value,
+            ).length;
   const CHIPS: [Chip, string][] = [
     ["in", "In"],
     ["short", "Short"],
     ["none", "No reply"],
     ["out", "Out"],
+    ["waitlist", "Waitlist"],
     ["issues", ISSUES_LABEL],
   ];
 
@@ -241,6 +258,7 @@ export function Lineup(props: ScreenProps) {
       same ? null : row.position,
       choice(ranks.get(row.slot)),
       person && !person.discordId ? "(no Discord)" : null,
+      ...said(row.personId),
       isPublished && row.personId && before !== row.slot
         ? "Not published"
         : null,
@@ -286,7 +304,7 @@ export function Lineup(props: ScreenProps) {
   const listed =
     chip === "issues"
       ? flagged
-      : chip && chip !== "short"
+      : chip && chip !== "short" && chip !== "waitlist"
         ? game.people.filter(
             (person) => answerChip(answers.get(person.id)?.status) === chip,
           )
@@ -486,7 +504,7 @@ export function Lineup(props: ScreenProps) {
               disabled={value === "issues" && !flagged.length}
               onClick={() => setChip(chip === value ? null : value)}
             >
-              {label} <b>{count(value)}</b>
+              {label} <b>{count(value) ?? "\u00a0"}</b>
             </Button>
           ))}
         </div>
@@ -497,7 +515,14 @@ export function Lineup(props: ScreenProps) {
       {chip === "none" && !frozen && (
         <NudgeButton game={game} online={online} send={sendInOrder} />
       )}
-      {chip && chip !== "short" ? (
+      {chip === "waitlist" ? (
+        <WaitlistPanel
+          game={game}
+          online={online}
+          ops={ops}
+          send={(payload) => send(payload)}
+        />
+      ) : chip && chip !== "short" ? (
         listed.length === 0 ? (
           <Empty>Nobody.</Empty>
         ) : (
@@ -513,11 +538,16 @@ export function Lineup(props: ScreenProps) {
                     <Jersey number={person.number} />
                     <span className="player-name">
                       <strong>{person.name}</strong>
-                      {placed.get(person.id) && (
-                        <small>
-                          {slotTitle(placed.get(person.id)?.slot as string)}
-                        </small>
-                      )}
+                      {(() => {
+                        const spot = placed.get(person.id);
+                        const line = [
+                          spot ? slotTitle(spot.slot) : null,
+                          ...said(person.id),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+                        return line && <small>{line}</small>;
+                      })()}
                     </span>
                     {tagsOf(person).map((tag) => (
                       <Badge key={tag.kind} tone={tag.tone}>
@@ -585,7 +615,15 @@ export function Lineup(props: ScreenProps) {
                             <Jersey number={person.number} />
                             <span className="player-name">
                               <strong>{person.name}</strong>
-                              {!person.discordId && <small>(no Discord)</small>}
+                              {(() => {
+                                const line = [
+                                  !person.discordId ? "(no Discord)" : null,
+                                  ...said(person.id),
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ");
+                                return line && <small>{line}</small>;
+                              })()}
                             </span>
                           </button>
                         </li>
