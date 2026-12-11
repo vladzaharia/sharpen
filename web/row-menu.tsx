@@ -5,9 +5,12 @@ import type { ComponentProps, ReactElement, ReactNode } from "react";
 /** The ellipsis menu at the end of a row: every action beyond the row's one primary. */
 export function RowMenu({
   label,
+  busy = false,
   children,
 }: {
   label: string;
+  /** An action from this menu is running: the ellipsis turns, so the work shows after the menu closes. */
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -15,8 +18,15 @@ export function RowMenu({
       <Menu.Trigger
         className="button button--quiet icon-button"
         aria-label={label}
+        aria-busy={busy || undefined}
       >
-        <Ellipsis size={18} aria-hidden />
+        {busy ? (
+          <span className="in-flight">
+            <Ellipsis size={18} aria-hidden />
+          </span>
+        ) : (
+          <Ellipsis size={18} aria-hidden />
+        )}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner

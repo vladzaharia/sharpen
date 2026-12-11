@@ -146,43 +146,42 @@ export async function run(h, size) {
       },
     );
     await t.page.goto(url());
-    const sync = t.page.getByRole("button", { name: "Sync now" });
-    await sync.waitFor();
+    const menu = t.page.getByRole("button", { name: "More games actions" });
+    const sync = t.page.getByRole("menuitem", { name: "Sync now" });
+    await menu.waitFor();
     await noOverflow(t, "home with sync");
+    const box = await menu.boundingBox();
+    await menu.click();
+    await sync.waitFor();
     await shot(t, "sync-now");
-    const box = await sync.boundingBox();
     await sync.click();
-    await sync.and(t.page.locator("[aria-busy=true]")).waitFor();
-    assert.equal(await sync.isDisabled(), true, "disabled while it runs");
-    assert.equal(await sync.textContent(), "Sync now", "it keeps its label");
-    assert.deepEqual(
-      await sync.boundingBox(),
-      box,
-      "the button holds its size",
-    );
+    await menu.and(t.page.locator("[aria-busy=true]")).waitFor();
+    assert.deepEqual(await menu.boundingBox(), box, "the menu holds its size");
     await shot(t, "sync-now-running");
     await t.page.getByText("Checking the league for changes").first().waitFor();
     assert.equal(t.sent[0].action, "sync-now");
     assert.equal(t.sent[0].team, "t1");
     assert.match(t.sent[0].requestId, /^[0-9a-f-]{36}$/);
-    await sync.and(t.page.locator(":not([aria-busy])")).waitFor();
+    await menu.and(t.page.locator(":not([aria-busy])")).waitFor();
     state.answer = "soon";
+    await menu.click();
     await sync.click();
     await t.page
       .getByText("Synced at 12:01. Try again after 12:16.")
       .first()
       .waitFor();
     await shot(t, "sync-now-refused");
-    // Offline the press is not queued: the control keeps its label and looks disabled.
-    await sync.and(t.page.locator(":not([aria-busy])")).waitFor();
+    // Offline the press is not queued: the entry keeps its label and looks disabled.
+    await menu.and(t.page.locator(":not([aria-busy])")).waitFor();
     await t.context.setOffline(true);
-    await t.page.waitForFunction(
-      () =>
-        [...document.querySelectorAll("button")].find(
-          (b) => b.textContent === "Sync now",
-        )?.disabled === true,
+    await menu.click();
+    await sync.waitFor();
+    assert.equal(
+      await sync.getAttribute("data-disabled"),
+      "",
+      "disabled offline",
     );
-    assert.equal(await sync.textContent(), "Sync now", "it keeps its label");
+    assert.match(await sync.textContent(), /Sync now$/, "it keeps its label");
     await shot(t, "sync-now-offline");
     await t.context.close();
   }
@@ -195,7 +194,7 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.getByRole("heading", { name: "Games" }).waitFor();
     assert.equal(
-      await t.page.getByRole("button", { name: "Sync now" }).count(),
+      await t.page.getByRole("menuitem", { name: "Sync now" }).count(),
       0,
     );
     await t.context.close();

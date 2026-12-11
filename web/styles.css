@@ -4967,6 +4967,7 @@
   .row-menu-item {
     display: flex;
     align-items: center;
+    gap: 0.5rem;
     min-block-size: var(--control-height);
     padding: 0.35rem 0.6rem;
     border-radius: var(--radius-control);
@@ -4981,6 +4982,10 @@
   .row-menu-item:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
+  }
+  .row-menu-item[data-disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   .row-menu-item[data-destructive] {
     color: var(--danger);

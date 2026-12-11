@@ -4,6 +4,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { EVENT_ADD, SUBS } from "../../../src/copy";
 import { Crest, DayBlock } from "../../brand";
+import { RowMenu, RowMenuItem } from "../../row-menu";
 import { clock, plural } from "../../team/format";
 import { Badge, Button } from "../../ui";
 import { scopedSearch } from "../../workspace";
@@ -16,7 +17,7 @@ import {
 } from "./game-actions";
 import { Hero } from "./hero";
 import { Jersey } from "./parts";
-import { SyncNow } from "./team-ops";
+import { SyncNowItem, useSyncNow } from "./team-ops";
 import { EventItem, useTeamEvents } from "./views/event";
 
 const CHIRP = "Stickhandle in the kitchen.";
@@ -84,6 +85,7 @@ export function GamesSection({
   /** Show the way to Players at the foot of the panel. */
   players?: boolean;
 }) {
+  const sync = useSyncNow(guild, home.csrf, home.team.id);
   const [adding, setAdding] = useState(false);
   const [layer, setLayer] = useState<Layer>(null);
   const zone = home.timeZone;
@@ -116,15 +118,19 @@ export function GamesSection({
         <header className="gd-panel-head">
           <h3 id="games-head">Games</h3>
           <span className="gd-panel-actions">
-            {home.leagueLinked && (
-              <SyncNow guild={guild} csrf={home.csrf} team={home.team.id} />
-            )}
-            <Button onClick={events.add}>
-              <Plus size={16} aria-hidden /> {EVENT_ADD}
-            </Button>
-            <Button disabled={!online} onClick={() => setAdding(true)}>
+            <Button
+              variant="primary"
+              disabled={!online}
+              onClick={() => setAdding(true)}
+            >
               <Plus size={16} aria-hidden /> Add game
             </Button>
+            <RowMenu label="More games actions" busy={sync.waiting}>
+              <RowMenuItem onClick={events.add}>
+                <Plus size={16} aria-hidden /> {EVENT_ADD}
+              </RowMenuItem>
+              {home.leagueLinked && <SyncNowItem sync={sync} />}
+            </RowMenu>
           </span>
         </header>
         {coming.length > 0 && (
