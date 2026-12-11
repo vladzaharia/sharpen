@@ -176,6 +176,9 @@ type Detail = {
   /** A late alert's place: the slot left open, or the not-placed slot a late player waits in. */
   slot?: string;
   suggest?: Suggest;
+  /** A schedule question's seen marker and the source value the message shows. */
+  seen?: number;
+  value?: string;
   /** How a filled late out reads once done. */
   done?: { title: string; lines: string[] };
   /** Set when a person's decision ended the alert: the same cause is then not raised again. A cause that went away leaves it unset. */
@@ -237,6 +240,8 @@ export type RaiseInput = {
   now: number;
   slot?: string;
   suggest?: Suggest;
+  seen?: number;
+  value?: string;
 };
 
 /**
@@ -255,6 +260,8 @@ export function raiseAlert(
     ...(input.key === undefined ? {} : { key: input.key }),
     ...(input.slot === undefined ? {} : { slot: input.slot }),
     ...(input.suggest === undefined ? {} : { suggest: input.suggest }),
+    ...(input.seen === undefined ? {} : { seen: input.seen }),
+    ...(input.value === undefined ? {} : { value: input.value }),
   };
   const same = sql
     .exec<AlertRow>(
@@ -717,6 +724,7 @@ export function alertMessage(
   core: Core,
   alert: AlertRow,
   dm: boolean,
+  now = Math.floor(Date.now() / 1000),
 ): Message {
   const detail = detailOf(alert);
   const game = gameOf(core, alert.game_id);
@@ -755,7 +763,14 @@ export function alertMessage(
           },
         ]
       : alert.kind === SCHEDULE_KIND
-        ? scheduleRows(core.storage.sql, detail.key ?? "", ref, dm, game?.id)
+        ? scheduleRows(
+            core.storage.sql,
+            detail.key ?? "",
+            ref,
+            dm,
+            game?.id,
+            now,
+          )
         : DISCIPLINE_KINDS.includes(alert.kind)
           ? disciplineRows(resolved ? "" : (detail.key ?? ""), ref, dm)
           : alert.kind === "cant-post" && game && !resolved

@@ -5,7 +5,7 @@ import {
   type ScheduleField,
   type ScheduleSource,
   USE_LEAGUE,
-  USE_RINK,
+  USE_RINK_SCHEDULE,
 } from "../copy";
 import { webUrl } from "../discord-layout";
 import type { MessageRows } from "../protocol";
@@ -120,7 +120,7 @@ export const choicesOf = (question: ScheduleQuestion) => [
     : [
         {
           decision: "apply" as const,
-          label: question.source === "rink" ? USE_RINK : USE_LEAGUE,
+          label: question.source === "rink" ? USE_RINK_SCHEDULE : USE_LEAGUE,
         },
       ]),
   { decision: "keep" as const, label: KEEP_OURS },
@@ -150,12 +150,9 @@ export function scheduleRows(
   ref: string,
   dm: boolean,
   gameId: string | undefined,
+  now: number,
 ): MessageRows[number]["components"] {
-  const answers = scheduleButtons(
-    questionById(sql, reviewId, Math.floor(Date.now() / 1000)),
-    ref,
-    dm,
-  );
+  const answers = scheduleButtons(questionById(sql, reviewId, now), ref, dm);
   if (answers.length) return answers;
   return [
     {

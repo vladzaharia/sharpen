@@ -87,7 +87,16 @@ function decide(
 ): OpResult {
   const sql = caller.core.storage.sql;
   const asked = questionById(sql, String(payload.id ?? ""), now);
-  if (asked && asked.gameId === ownGame(caller, payload.gameId).id) {
+  const own = asked ? ownGame(caller, payload.gameId) : null;
+  if (
+    asked &&
+    own &&
+    asked.gameId !== own.id &&
+    resolveGame(sql, asked.gameId)?.id === own.id
+  )
+    // A merge moved this question's game: say so and show the game as it stands.
+    throw new GamedayRefusal("That game changed. Look again.", "bad-input");
+  if (asked && asked.gameId === own?.id) {
     // A time, rink or locker room question: the one function Discord answers with.
     const decision = payload.decision;
     if (decision !== "apply" && decision !== "keep")

@@ -1168,7 +1168,7 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
     const open = JSON.stringify(await render());
     expect(open).toContain("Game has Rink 2");
     expect(open).toContain("Rink schedule says North");
-    expect(open).toContain("Use rink");
+    expect(open).toContain("Use rink schedule");
     expect(open).toContain("Keep ours");
     expect(open).not.toContain("dashboard");
     expect(await clean()).toEqual([]);
@@ -1324,18 +1324,199 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
     expect((await alertRows())[0]?.resolved_at).not.toBeNull();
   });
 
-  it("applies the migration twice", async () => {
-    await setup();
+  it("rebuilds the alert table once: columns, kinds, both triggers and rows stay", async () => {
+    const gameId = await setup();
     const migration = TEAM_SCHEMA_MIGRATIONS.find(
       (m) => m.name === "team-0042-schedule-change-alert",
     );
     expect(migration).toBeDefined();
-    await inServer((sql) => {
-      migration?.run(sql);
-      migration?.run(sql);
-      sql.exec(
-        "INSERT INTO ca_alerts (id, team_id, kind, detail, mention, created_at) VALUES ('x', 't1', 'schedule-change', '{}', 0, 1)",
-      );
+    const shape = (sql: SqlStorage) => ({
+      table: sql
+        .exec<{ sql: string }>(
+          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ca_alerts'",
+        )
+        .one().sql,
+      columns: sql
+        .exec<{ name: string }>("PRAGMA table_info(ca_alerts)")
+        .toArray()
+        .map((c) => c.name),
+      triggers: sql
+        .exec<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'ca_alerts' ORDER BY name",
+        )
+        .toArray()
+        .map((t) => t.name),
     });
+    const before = await inServer((sql) => {
+      const now = shape(sql);
+      sql.exec("DROP TABLE ca_alerts");
+      sql.exec(now.table.replace(/,\s*'schedule-change'/, ""));
+      const kind = /kind[^(]*\(\s*'([a-z-]+)'/.exec(
+        now.table.replace(/,\s*'schedule-change'/, ""),
+      )?.[1];
+      sql.exec(
+        "INSERT INTO ca_alerts (id, team_id, game_id, kind, detail, mention, created_at) VALUES ('old', 't1', ?, ?, '{}', 1, 7)",
+        gameId,
+        kind,
+      );
+      return now;
+    });
+    const revision = (await snapshot(skater, gameId)).revision;
+    const after = await inServer((sql) => {
+      migration?.run(sql);
+      return shape(sql);
+    });
+    expect(after.columns).toEqual(before.columns);
+    expect(after.triggers).toEqual(before.triggers);
+    expect(after.triggers).toHaveLength(2);
+    expect(after.table).toContain("'schedule-change'");
+    const rows = await inServer((sql) =>
+      sql
+        .exec<{ id: string; mention: number; created_at: number }>(
+          "SELECT id, mention, created_at FROM ca_alerts",
+        )
+        .toArray(),
+    );
+    expect(rows).toEqual([{ id: "old", mention: 1, created_at: 7 }]);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO ca_alerts (id, team_id, game_id, kind, detail, mention, created_at) VALUES ('x', 't1', ?, 'schedule-change', '{}', 0, 8)",
+        gameId,
+      ),
+    );
+    expect((await snapshot(skater, gameId)).revision).toBeGreaterThan(revision);
+    // A second run changes nothing.
+    const again = await inServer((sql) => {
+      migration?.run(sql);
+      return shape(sql);
+    });
+    expect(again).toEqual(after);
+    expect(
+      await inServer(
+        (sql) => sql.exec("SELECT id FROM ca_alerts").toArray().length,
+      ),
+    ).toBe(2);
+  });
+
+  it("lets a manager answer in Game Day and refuses a manager in Discord", async () => {
+    const gameId = await setup();
+    await ask(gameId);
+    await synced();
+    const ref = await refOf();
+    expect(
+      JSON.stringify(await press(manager, ref, "sched-keep", String(SEEN))),
+    ).toContain("Captains and Alternates only");
+    expect(await decision("q1")).toBeNull();
+    await saved(
+      op(manager, {
+        action: "league-decide",
+        gameId,
+        id: "q1",
+        decision: "keep",
+        seenAt: SEEN,
+      }),
+    );
+    expect(await decision("q1")).toBe("keep");
+    expect((await alertRows())[0]?.resolved_at).not.toBeNull();
+  });
+
+  it("says who answered when a Captain presses after the question closed, in both places", async () => {
+    const gameId = await setup();
+    await ask(gameId);
+    await synced();
+    const ref = await refOf();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE league_review SET decision = 'closed', decided_by = 'Sharpen', decided_at = 9 WHERE id = 'q1'",
+      ),
+    );
+    const shown = JSON.stringify(
+      await press(skater, ref, "sched-use", String(SEEN)),
+    );
+    expect(shown).toContain("before anyone answered");
+    expect(shown).not.toContain("sched-use");
+    expect(await rinkNow(gameId)).toBe("Rink 2");
+    const again = await refused(
+      op(skater, {
+        action: "league-decide",
+        gameId,
+        id: "q1",
+        decision: "apply",
+        seenAt: SEEN,
+      }),
+    );
+    expect(again.error).toContain("Already decided");
+  });
+
+  it("ends the alert when its link is removed or its game is archived or called off, and never reopens an answered one", async () => {
+    const gameId = await setup();
+    await ask(gameId);
+    await synced();
+    await inServer((sql) =>
+      sql.exec("DELETE FROM league_review WHERE id = 'q1'"),
+    );
+    await synced();
+    expect((await alertRows())[0]?.resolved_at).not.toBeNull();
+    await inServer((sql) => sql.exec("DELETE FROM ca_alerts"));
+    for (const change of ["archived_at = 5", "status = 'cancelled'"]) {
+      await ask(gameId);
+      await synced();
+      expect((await alertRows())[0]?.resolved_at).toBeNull();
+      await inServer((sql) =>
+        sql.exec(`UPDATE games SET ${change} WHERE id = ?`, gameId),
+      );
+      await synced();
+      expect((await alertRows())[0]?.resolved_at).not.toBeNull();
+      expect(JSON.stringify(await render())).toContain(
+        "nothing is left to decide",
+      );
+      await inServer((sql) => {
+        sql.exec(
+          "UPDATE games SET archived_at = NULL, status = 'scheduled' WHERE id = ?",
+          gameId,
+        );
+        sql.exec("DELETE FROM ca_alerts");
+      });
+    }
+    // An answered question stays ended on later ticks.
+    await ask(gameId);
+    await synced();
+    await saved(
+      op(skater, {
+        action: "league-decide",
+        gameId,
+        id: "q1",
+        decision: "keep",
+        seenAt: SEEN,
+      }),
+    );
+    await synced();
+    await synced();
+    expect((await alertRows())[0]?.resolved_at).not.toBeNull();
+    expect(await alertRows()).toHaveLength(1);
+  });
+
+  it("states the same facts in a direct message, with no answers", async () => {
+    const gameId = await setup();
+    await ask(gameId);
+    await synced();
+    const dm = JSON.stringify(await render(true));
+    expect(dm).toContain("Game has Rink 2");
+    expect(dm).toContain("Rink schedule says North");
+    expect(dm).not.toContain("sched-use");
+    expect(dm).not.toContain("sched-keep");
+  });
+
+  it("answers a press when the source rewrote the same value after the message was posted", async () => {
+    const gameId = await setup();
+    await ask(gameId);
+    await synced();
+    const ref = await refOf();
+    await ask(gameId, { seenAt: SEEN + 5 });
+    const shown = JSON.stringify(
+      await press(skater, ref, "sched-use", String(SEEN)),
+    );
+    expect(await decision("q1")).toBe("apply");
+    expect(shown).toContain("used the rink schedule");
   });
 });

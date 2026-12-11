@@ -2,7 +2,7 @@ import {
   CA_ONLY,
   SCHEDULE_CLOSED,
   SCHEDULE_EXPIRED,
-  SCHEDULE_PAST,
+  SCHEDULE_PAST_SHORT,
   type ScheduleSource,
   scheduleAuto,
   scheduleKept,
@@ -65,7 +65,7 @@ const titleOf = (core: Core, question: ScheduleQuestion) => {
 const openLines = (question: ScheduleQuestion) => [
   `${textEmoji("game")} ${scheduleOurs(escapeMarkdown(question.oursText))}`,
   `${sourceEmoji(question.source)} ${scheduleSays(question.source, escapeMarkdown(question.sourceText))}`,
-  ...(question.past ? [`${textEmoji("warning")} ${SCHEDULE_PAST}`] : []),
+  ...(question.past ? [`${textEmoji("warning")} ${SCHEDULE_PAST_SHORT}`] : []),
 ];
 
 const nameOfDiscord = (core: Core, discordId: string | null) =>
@@ -104,6 +104,15 @@ function doneLines(core: Core, question: ScheduleQuestion): string[] {
   }
 }
 
+/** A game that is archived or called off has nothing left to decide. */
+const gone = (sql: Core["storage"]["sql"], gameId: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM games WHERE id = ? AND (archived_at IS NOT NULL OR status = 'cancelled')",
+      gameId,
+    )
+    .toArray().length > 0;
+
 /**
  * Keeps the Captains' alert in step with the questions: one alert per open question (keyed by its id, so a changed value
  * edits it in place), ended with who answered and which way when the question is answered, applies on its own or closes.
@@ -121,12 +130,12 @@ export function syncScheduleAlerts(core: Core, now: number) {
   for (const { game_id } of games)
     for (const question of openQuestions(sql, game_id, now)) {
       const game = sql
-        .exec<{ archived_at: number | null }>(
-          "SELECT archived_at FROM games WHERE id = ?",
+        .exec<{ archived_at: number | null; cancelled: number }>(
+          "SELECT archived_at, status = 'cancelled' AS cancelled FROM games WHERE id = ?",
           game_id,
         )
         .toArray()[0];
-      if (!game || game.archived_at !== null) continue;
+      if (!game || game.archived_at !== null || game.cancelled) continue;
       raiseAlert(core, {
         kind: SCHEDULE_KIND,
         teamId: question.teamId,
@@ -134,6 +143,8 @@ export function syncScheduleAlerts(core: Core, now: number) {
         key: question.id,
         title: titleOf(core, question),
         lines: openLines(question),
+        seen: question.seenAt,
+        value: question.sourceText,
         mention: true,
         now,
       });
@@ -145,18 +156,21 @@ export function syncScheduleAlerts(core: Core, now: number) {
     )
     .toArray()) {
     const question = questionById(sql, keyOf(alert.detail), now);
-    if (question?.outcome === "open") continue;
+    if (question?.outcome === "open" && !gone(sql, question.gameId)) continue;
     if (!question) {
       resolveAlert(core, alert.id, now);
       continue;
     }
+    const closed = question.outcome === "open";
     resolveAlert(
       core,
       alert.id,
       now,
       {
         title: titleOf(core, question),
-        lines: doneLines(core, question),
+        lines: closed
+          ? [`${textEmoji("cancel")} ${SCHEDULE_CLOSED}`]
+          : doneLines(core, question),
       },
       question.outcome === "use" || question.outcome === "keep"
         ? "person"
@@ -193,7 +207,7 @@ export function answerSchedule(
   const question = questionById(core.storage.sql, id, now);
   if (!question) throw new InputError("Change not found.");
   if (decision === "apply" && question.past && question.outcome === "open")
-    throw new InputError(SCHEDULE_PAST);
+    throw new InputError(SCHEDULE_PAST_SHORT);
   const row = decideReview(
     core.storage.sql,
     who,
@@ -238,14 +252,27 @@ export const scheduleAlert: TeamHandler = (context) => {
     const who = leadOf(context, found.team_id);
     if (!who) return privateReply(CA_ONLY, refusalRows(context.dm));
     const now = Math.floor(Date.now() / 1000);
+    const id = keyOf(found.detail);
+    let seen = target.arg === undefined ? undefined : Number(target.arg);
+    // The source rewrote the same value after this message was posted: the press still answers what was shown.
+    const live = questionById(core.storage.sql, id, now);
+    const shown = JSON.parse(found.detail) as { seen?: number; value?: string };
+    if (
+      live?.outcome === "open" &&
+      seen !== undefined &&
+      seen !== live.seenAt &&
+      shown.seen === seen &&
+      shown.value === live.sourceText
+    )
+      seen = live.seenAt;
     try {
       answerSchedule(
         core,
         who,
         now,
-        keyOf(found.detail),
+        id,
         target.action === SCHEDULE_USE ? "apply" : "keep",
-        target.arg === undefined ? undefined : Number(target.arg),
+        seen,
       );
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
@@ -258,6 +285,6 @@ export const scheduleAlert: TeamHandler = (context) => {
         found.id,
       )
       .one();
-    return privateMessage(alertMessage(core, fresh, context.dm));
+    return privateMessage(alertMessage(core, fresh, context.dm, now));
   });
 };

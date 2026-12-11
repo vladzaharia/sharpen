@@ -1401,7 +1401,6 @@ export function watchLine(player: {
 }
 
 /** A source's value for a game's time, rink or locker room, held until a Captain, an Alternate or a manager answers. */
-export const USE_RINK = "Use rink";
 const SCHEDULE_WHAT = {
   time: "time",
   rink: "rink",
@@ -1417,7 +1416,6 @@ export const scheduleSourceName = (source: ScheduleSource) =>
 export const scheduleOurs = (text: string) => `Game has ${text}`;
 export const scheduleSays = (source: ScheduleSource, text: string) =>
   `${SCHEDULE_SOURCE[source]} says ${text}`;
-export const SCHEDULE_PAST = "That time has passed. Only Keep ours is left.";
 export const SCHEDULE_PAST_SHORT = "That time has passed";
 export const scheduleUsed = (
   name: string,

@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 
 const choices = (past) => [
-  ...(past ? [] : [{ decision: "apply", label: "Use rink", target: null }]),
+  ...(past
+    ? []
+    : [{ decision: "apply", label: "Use rink schedule", target: null }]),
   { decision: "keep", label: "Keep ours", target: null },
 ];
 const question = (past) => ({
   id: "q1",
   kind: "schedule",
-  what: "Rink",
-  title: "Game rink differs",
+  what: past ? "Time" : "Rink",
+  title: past ? "Game time differs" : "Game rink differs",
   note: past
-    ? "Rink schedule says Mon 8:00 pm · Ours Mon 9:00 pm · That time has passed. Only Keep ours is left."
+    ? "League says Mon 8:00 pm · Ours Mon 9:00 pm · That time has passed"
     : "Rink schedule says North · Ours Rink 2",
   league: "North",
   ours: "Rink 2",
@@ -36,7 +38,7 @@ export async function run(h, size) {
     await noOverflow(t, "schedule question");
     await shot(t, "schedule-open");
     const sent = await t.written(
-      () => card.getByRole("button", { name: "Use rink" }).click(),
+      () => card.getByRole("button", { name: "Use rink schedule" }).click(),
       (p) => p.action === "league-decide",
     );
     assert.deepEqual(
@@ -54,10 +56,10 @@ export async function run(h, size) {
     await bell(t).click();
     const card = t.page
       .getByRole("dialog", { name: "Alerts" })
-      .locator(".gd-alert", { hasText: "Game rink differs" });
+      .locator(".gd-alert", { hasText: "Game time differs" });
     await card.getByText(/That time has passed/).waitFor();
     assert.equal(
-      await card.getByRole("button", { name: "Use rink" }).count(),
+      await card.getByRole("button", { name: "Use rink schedule" }).count(),
       0,
     );
     await card.getByRole("button", { name: "Keep ours" }).waitFor();
