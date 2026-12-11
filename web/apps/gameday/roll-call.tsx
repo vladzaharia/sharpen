@@ -541,7 +541,7 @@ function Rows({
 }: RowProps & { rows: RollRow[]; same: boolean }) {
   return (
     <ul className="player-rows">
-      {rows.map((row) => {
+      {rows.map((row, at) => {
         const { person } = row;
         const state = marks.get(person.id);
         const status = state?.status ?? null;
@@ -602,6 +602,7 @@ function Rows({
             <Button
               variant="quiet"
               aria-label={`More for ${person.name}`}
+              data-tour={at === 0 ? "gd-player" : undefined}
               onClick={() => onMore(row)}
             >
               More

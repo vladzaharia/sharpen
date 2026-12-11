@@ -1357,6 +1357,7 @@ export async function installAdmin(page, origin) {
       return teamsOn
         ? route.fulfill({
             json: {
+              league: { roster: true },
               ...(playersEmpty
                 ? {
                     ...playersFixture,

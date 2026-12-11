@@ -107,6 +107,13 @@ export function Steps({
             <button
               type="button"
               data-step={key}
+              data-tour={
+                key === "lineup"
+                  ? "gd-step-lineup"
+                  : key === "roll"
+                    ? "gd-step-roll"
+                    : "gd-step-after"
+              }
               aria-current={key === step ? "step" : undefined}
               onClick={() => onStep(key)}
             >

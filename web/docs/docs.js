@@ -196,7 +196,7 @@
       const place = () => {
         const base = track.getBoundingClientRect();
         const num = items[at].querySelector(".num").getBoundingClientRect();
-        puck.style.transform = `translate(${num.left - base.left}px, ${num.top - base.top - 22}px)`;
+        puck.style.transform = `translate(${num.left - base.left}px, ${num.top - base.top - 33}px)`;
       };
       puck.classList.add("parked");
       new ResizeObserver(() => {

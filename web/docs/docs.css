@@ -81,8 +81,9 @@ html:not([data-back]) .top .mk .bar{animation:bar .55s var(--glide) both;animati
 .open .ic{width:18px;height:18px}
 @media (max-width:899px){.nav{display:none}.open{display:inline-flex}}
 @media (max-width:719px){:root{--head:64px}.top .wrap{gap:8px}.top .add{padding:0 16px}}
-@media (max-width:519px){.top .word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.open{padding:0 12px}.top .add{padding:0 12px}.signin{padding:0 4px}}
-@media (max-width:359px){.open .ic{display:none}}
+@media (max-width:519px){.open{padding:0 12px}.open .lbl{display:none}.top .add{padding:0 12px}.signin{display:none}}
+@media (max-width:380px){.top .word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+
 
 /* Layout: guides, the page, and where you are on it */
 .shell{display:grid;grid-template-columns:minmax(0,1fr);gap:0 48px;width:100%;max-width:calc(1200px + 2 * var(--pad));margin:0 auto;padding:0 var(--pad)}
@@ -126,15 +127,10 @@ article{max-width:72ch}
 /* Hero: the title lands word by word */
 .hero{padding:clamp(32px,5vw,64px) 0 clamp(24px,3vw,40px)}
 .hero h1{font-size:clamp(2.5rem,5vw,4rem);line-height:1.04;max-width:16ch}
-.hero .role{margin-top:16px}
-.hero .lede{margin-top:16px;color:var(--frost);font-size:clamp(1.125rem,1.6vw,1.25rem);line-height:1.5;max-width:52ch}
 .hero.has-scene{display:grid;gap:32px}
-.hero .scene{max-width:520px}
+.hero .scene{max-width:100%}
 .w{display:inline-block;animation:land .55s var(--glide) both;animation-delay:calc(var(--i) * 70ms + 60ms)}
 @keyframes land{from{opacity:0;transform:translateY(.35em)}}
-/* Who a page is for, and where they do it */
-.role{display:flex;align-items:center;gap:10px;color:var(--clock-light);font-size:.9375rem;font-weight:600}
-.role .ic{width:18px;height:18px}
 
 /* Prose */
 .prose{color:var(--frost);line-height:1.6}
@@ -188,6 +184,7 @@ article{max-width:72ch}
 /* A desktop and a phone shot of one screen: side by side at the same height on wider screens */
 .pair{display:grid;gap:24px;align-items:start;margin-top:24px}
 .pair .shot{margin-top:0}
+@media (max-width:699px){.pair:has(.shot.phone) .shot:not(.phone){display:none}}
 @media (min-width:700px){
   .pair{grid-template-columns:minmax(0,1.6fr) minmax(0,.4622fr);gap:20px}
   .pair .shot:not(.phone){grid-area:1/1}
@@ -228,6 +225,15 @@ article{max-width:72ch}
 .tbl th{padding:0 16px 10px 0;color:var(--steel);font-size:.8125rem;font-weight:700;text-align:left;white-space:nowrap}
 .tbl td{padding:12px 16px 12px 0;border-top:1px solid var(--glass);vertical-align:top;overflow-wrap:normal;hyphens:manual}
 .tbl td:first-child{color:var(--ice);font-weight:600}
+@media (max-width:599px){
+  .tbl{overflow:visible}
+  .tbl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .tbl table,.tbl tbody,.tbl tr,.tbl td{display:block}
+  .tbl tr{padding:12px 0;border-top:1px solid var(--glass)}
+  .tbl td{padding:2px 0;border:0}
+  .tbl td:first-child{padding-bottom:4px;font-size:1rem}
+  .tbl td:not(:first-child)::before{content:attr(data-label);display:block;margin-top:6px;color:var(--steel);font-size:.8125rem;font-weight:700}
+}
 
 /* A value to copy: the one place monospace is used */
 .code{display:inline-flex;align-items:center;gap:2px;max-width:100%;padding:0 0 0 10px;border:1px solid var(--glass);border-radius:8px;background:var(--boards);vertical-align:middle}
@@ -244,7 +250,7 @@ article{max-width:72ch}
 .pager{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:clamp(56px,8vw,80px);padding-top:8px;border-top:1px solid var(--glass)}
 .pager a{display:grid;align-content:start;gap:4px;padding:16px 0;text-decoration:none}
 .pager .next{text-align:right;justify-items:end}
-.pl{color:var(--steel);font-size:.8125rem;font-weight:600}
+.pl{color:var(--steel);font-size:.9375rem;font-weight:600}
 .pt{display:flex;align-items:center;gap:6px;color:var(--ice);font:800 1.375rem/1.1 var(--display);transition:color .15s ease}
 .pt .ic{width:18px;height:18px;transition:transform .3s var(--glide)}
 .pager a:hover .pt{color:var(--clock-light)}
@@ -253,7 +259,7 @@ article{max-width:72ch}
 
 /* On this page */
 .rail{max-height:calc(100dvh - var(--head));overflow-y:auto;overscroll-behavior:contain;padding-bottom:32px;scrollbar-width:thin;scrollbar-color:var(--glass) transparent}
-.toc .grp{margin:0 0 10px 14px}
+.toc .grp{margin:0 0 10px 14px;font-size:.9375rem;letter-spacing:0;text-transform:none}
 .toc ul{scroll-target-group:auto}
 .toc a{display:block;padding:5px 0 5px 14px;border-left:2px solid var(--glass);color:var(--steel);font-size:.875rem;line-height:1.35;text-decoration:none;transition:color .15s ease,border-color .2s ease}
 .toc a:hover{color:var(--ice)}
@@ -267,8 +273,7 @@ article{max-width:72ch}
 .doors a:hover{background:var(--bench)}
 .doors a:hover::before,.doors a:focus-visible::before{transform:skewY(-30deg)}
 .dt{font:800 clamp(1.5rem,2.4vw,1.875rem)/1.05 var(--display)}
-.dr{grid-column:1;color:var(--frost);font-size:.9375rem}
-.doors .ic{grid-row:1/span 2;grid-column:2;color:var(--steel);transition:transform .3s var(--glide),color .15s ease}
+.doors .ic{grid-row:1;grid-column:2;color:var(--steel);transition:transform .3s var(--glide),color .15s ease}
 .doors a:hover .ic{color:var(--clock-light);transform:translateX(4px)}
 
 /* Who works where */

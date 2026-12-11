@@ -716,7 +716,13 @@ function WorkspaceScope() {
   if (scanner)
     return (
       <WorkspaceContext.Provider value={scope}>
-        <Outlet />
+        {/^\/apps\/gameday(\/|$)/.test(pathname) ? (
+          <GamedayTours guild={guild}>
+            <Outlet />
+          </GamedayTours>
+        ) : (
+          <Outlet />
+        )}
       </WorkspaceContext.Provider>
     );
   return (
@@ -778,6 +784,32 @@ function Tours({
       }
       open={(to) =>
         navigate({ to, search: linkSearch(search, guild, to, team) })
+      }
+    >
+      {children}
+    </TourProvider>
+  );
+}
+
+/** Game Day's own tour, kept running across its game pages. */
+function GamedayTours({
+  guild,
+  children,
+}: {
+  guild: string;
+  children: ReactNode;
+}) {
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as Search;
+  return (
+    <TourProvider
+      guild={guild}
+      surface="gameday"
+      operator={false}
+      manager={false}
+      reach={() => true}
+      open={() =>
+        navigate({ to: "/apps/gameday", search: scopedSearch(search, guild) })
       }
     >
       {children}

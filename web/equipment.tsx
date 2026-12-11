@@ -1,9 +1,11 @@
 import { ChevronRight, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { CYCLES, cyclesLeft } from "../src/copy";
+import { hollowGuideLines } from "../src/hollows";
 import { ringStatus } from "../src/ring-status";
 import type { Dashboard } from "./client";
 import { DashboardContent } from "./dashboard";
+import { FilterBar, ListRow, RowList } from "./list";
 import { hollows as hollowsPage, requests as requestsPage } from "./navigation";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { plural } from "./team-badges";
@@ -20,8 +22,7 @@ import {
   Notice,
   PageHeading,
   Panel,
-  SelectField,
-  STATUS,
+  RingImage,
   type Status,
   StatusBadge,
   Table,
@@ -148,72 +149,64 @@ function HollowInventory({ data }: { data: Dashboard }) {
       )}
       {owned.length > 0 && (
         <Panel>
-          <ul className="record-list ring-list" aria-label="Rings">
-            {owned.map((ring) => {
-              const left = remaining(ring);
-              const capacity = ring.cycle_capacity ?? 320;
-              const status = lifeStatus(ring, data.settings.lowRingPercent);
-              return (
-                <li
-                  key={ring.id}
-                  data-tour="hollows-ring"
-                  className={`ring-row${status ? ` ring-row--${status}` : ""}`}
-                >
-                  <strong className="ring-name">
-                    <HollowValue id={ring.id} catalog={data.hollows} />
-                    {status && <StatusBadge status={status} />}
-                  </strong>
-                  <div className="ring-life">
-                    <meter
-                      min={0}
-                      max={capacity}
-                      low={(capacity * data.settings.lowRingPercent) / 100}
-                      optimum={capacity}
-                      value={left}
-                      aria-label={`${ring.label} remaining ${CYCLES}`}
-                    />
-                    <span>
-                      <strong>
-                        {left} / {capacity} {CYCLES}
-                      </strong>{" "}
-                      <span className="muted">
-                        ≈
-                        {plural(
-                          Math.floor(left / (data.settings.cyclesPerBlade * 2)),
-                          "pair",
-                        )}
-                      </span>
-                    </span>
-                  </div>
-                  <Guide ring={ring} />
-                  <div className="actions ring-actions">
-                    {status === "empty" && (
-                      <Button
-                        variant="primary"
-                        onClick={() => choose({ kind: "replace", ring })}
-                      >
-                        Replace ring
-                      </Button>
-                    )}
-                    <RowMenu label={`${ring.label} actions`}>
-                      {status !== "empty" && (
-                        <RowMenuItem
+          <div data-tour="hollows-ring">
+            <RowList
+              label="Rings"
+              cells={{ lead: true, badge: true, action: true, last: true }}
+            >
+              {owned.map((ring) => {
+                const left = remaining(ring);
+                const capacity = ring.cycle_capacity ?? 320;
+                const status = lifeStatus(ring, data.settings.lowRingPercent);
+                const pairs = plural(
+                  Math.floor(left / (data.settings.cyclesPerBlade * 2)),
+                  "pair",
+                );
+                return (
+                  <ListRow
+                    key={ring.id}
+                    className="list-row--wrap"
+                    lead={<RingImage ring={ring} />}
+                    name={ring.label}
+                    meta={[
+                      `${left} / ${capacity} ${CYCLES}`,
+                      `≈ ${pairs}`,
+                      guideText(ring),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    badge={status && <StatusBadge status={status} />}
+                    action={
+                      status === "empty" ? (
+                        <Button
+                          variant="primary"
                           onClick={() => choose({ kind: "replace", ring })}
                         >
                           Replace ring
+                        </Button>
+                      ) : undefined
+                    }
+                    menu={
+                      <RowMenu label={`${ring.label} actions`}>
+                        {status !== "empty" && (
+                          <RowMenuItem
+                            onClick={() => choose({ kind: "replace", ring })}
+                          >
+                            Replace ring
+                          </RowMenuItem>
+                        )}
+                        <RowMenuItem
+                          onClick={() => choose({ kind: "remaining", ring })}
+                        >
+                          Set remaining
                         </RowMenuItem>
-                      )}
-                      <RowMenuItem
-                        onClick={() => choose({ kind: "remaining", ring })}
-                      >
-                        Set remaining
-                      </RowMenuItem>
-                    </RowMenu>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                      </RowMenu>
+                    }
+                  />
+                );
+              })}
+            </RowList>
+          </div>
         </Panel>
       )}
       {data.ringHistory.length > 0 && (
@@ -403,6 +396,11 @@ function RingChoices({ rings, catalog }: { rings: Ring[]; catalog: Ring[] }) {
   );
 }
 
+/** The one dim-line phrase for a ring's bite and glide. */
+function guideText(ring: Ring) {
+  return hollowGuideLines(ring.id)[0]?.replaceAll("**", "") ?? "";
+}
+
 function Guide({ ring }: { ring: Ring }) {
   return ring.kind === "FIRE" ? (
     <span className="ring-guide">
@@ -459,26 +457,27 @@ function RequestList({ data }: { data: Dashboard }) {
     <>
       <PageHeading title={requestsPage.label} />
       {asked.length > 1 && (
-        <div className="equipment-filters">
-          <SelectField
-            label="Hollow"
-            value={hollow}
-            onValueChange={setHollow}
-            empty="All hollows"
-            options={asked.map((ring) => ({
-              value: ring.id,
-              label: ring.label,
-              content: <HollowValue id={ring.id} catalog={data.hollows} />,
-            }))}
-            renderValue={(value) =>
-              value ? (
-                <HollowValue id={value} catalog={data.hollows} />
-              ) : (
-                <span>All hollows</span>
-              )
-            }
-          />
-        </div>
+        <FilterBar
+          selects={[
+            {
+              label: "Hollow",
+              value: hollow,
+              onChange: setHollow,
+              empty: "All hollows",
+              options: asked.map((ring) => ({
+                value: ring.id,
+                label: ring.label,
+                content: <HollowValue id={ring.id} catalog={data.hollows} />,
+              })),
+              renderValue: (value) =>
+                value ? (
+                  <HollowValue id={value} catalog={data.hollows} />
+                ) : (
+                  <span>All hollows</span>
+                ),
+            },
+          ]}
+        />
       )}
       <Panel data-tour="requests-list">
         {shown.length === 0 ? (
@@ -492,44 +491,46 @@ function RequestList({ data }: { data: Dashboard }) {
             {hollow ? "No requests for this hollow." : "No requests."}
           </Empty>
         ) : (
-          <ul className="record-list request-list" aria-label="Requests">
-            {shown.map((request) => (
-              <li
-                key={`${request.user_id}:${request.hollow_id}`}
-                className="request-row"
-              >
-                <span className="request-hollow">
-                  <HollowValue id={request.hollow_id} catalog={data.hollows} />
-                </span>
-                <span className="request-who">
-                  <strong>{request.name}</strong>
-                  {request.note && (
-                    <span className="muted">{request.note}</span>
-                  )}
-                  {data.hollows.some(
-                    (ring) => ring.id === request.hollow_id && ring.enabled,
-                  ) && <span className="muted">Available now</span>}
-                </span>
-                <div className="actions request-actions">
-                  <Button
-                    variant="primary"
-                    disabled={settling(request)}
-                    onClick={settle(request, "resolved")}
-                  >
-                    Resolve
-                  </Button>
-                  <RowMenu label={`${request.name} request actions`}>
-                    <RowMenuItem
+          <RowList label="Requests" cells={{ action: true, last: true }}>
+            {shown.map((request) => {
+              const ring = data.hollows.find(
+                (item) => item.id === request.hollow_id,
+              );
+              return (
+                <ListRow
+                  key={`${request.user_id}:${request.hollow_id}`}
+                  className="list-row--wrap"
+                  name={request.name}
+                  meta={[
+                    ring?.label ?? request.hollow_id,
+                    request.note,
+                    ring?.enabled ? "Available now" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  action={
+                    <Button
+                      variant="primary"
                       disabled={settling(request)}
-                      onClick={settle(request, "dismissed")}
+                      onClick={settle(request, "resolved")}
                     >
-                      Dismiss
-                    </RowMenuItem>
-                  </RowMenu>
-                </div>
-              </li>
-            ))}
-          </ul>
+                      Resolve
+                    </Button>
+                  }
+                  menu={
+                    <RowMenu label={`${request.name} request actions`}>
+                      <RowMenuItem
+                        disabled={settling(request)}
+                        onClick={settle(request, "dismissed")}
+                      >
+                        Dismiss
+                      </RowMenuItem>
+                    </RowMenu>
+                  }
+                />
+              );
+            })}
+          </RowList>
         )}
       </Panel>
     </>
