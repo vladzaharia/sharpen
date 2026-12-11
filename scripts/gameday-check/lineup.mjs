@@ -52,18 +52,17 @@ export async function run(h, size) {
     // Someone else's claim never stops this Captain: the goalie alert keeps Dismiss.
     const goalie = t.page.locator(".gd-alert", { hasText: "Goalie out" });
     assert.equal(await goalie.getByRole("button").count(), 1);
-    // The offer claims, then applies on the revision it was made for.
+    // The offer applies on the revision it was made for.
     const applied = t.answered((p) => p.action === "alert-apply");
     const apply = await t.written(
       () => t.page.getByRole("button", { name: /^Max Hill →/ }).click(),
       (p) => p.action === "alert-apply",
     );
     await applied;
-    const claim = t.writes.find((p) => p.action === "alert-claim");
-    assert.equal(claim?.alertId, "a1");
-    assert.ok(
-      t.writes.indexOf(claim) <
-        t.writes.findIndex((p) => p.action === "alert-apply"),
+    // The server claims it when the offer applies: a fix that fails leaves no claim behind.
+    assert.equal(
+      t.writes.some((p) => p.action === "alert-claim"),
+      false,
     );
     assert.deepEqual(
       [apply.slot, apply.personId, apply.revision],

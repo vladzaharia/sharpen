@@ -167,7 +167,11 @@ export function Lineup(props: ScreenProps) {
   const frozen = closed || started;
   const staged = roster?.staged ?? 0;
   const isPublished = roster?.state === "published";
-  const lineupHeld = conflicts.some((conflict) => conflict.kind === "roster");
+  const lineupHeld = conflicts.some(
+    (conflict) =>
+      conflict.gameId === game.id &&
+      (conflict.kind === "roster" || conflict.kind === "answer"),
+  );
 
   const open = lineup.groups.flatMap((group) =>
     group.rows.filter((row) => !row.personId && OPEN_KINDS.test(row.slot)),

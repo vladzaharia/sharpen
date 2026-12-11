@@ -246,6 +246,30 @@ describe("Game Day lineup on the device", () => {
     expect(cached.roster?.slots.map((slot) => slot.personId)).toEqual(before);
   });
 
+  it("holds a publish while an answer of its game is in conflict, and only that game's", () => {
+    const conflicted = new Set<string>(["g1:answer:p1"]);
+    const wiring = gamedayWiring({
+      game: () => undefined,
+      setGame: () => {},
+      queue: () => undefined,
+      conflicted,
+      saveConflict: async () => {},
+      now: () => 1,
+      counts: { saved: 0, conflicted: 0 },
+    });
+    const publish = (action: string, gameId: string) =>
+      ({
+        opId: "o",
+        at: 1,
+        payload: { action, gameId, expectedRevision: 1 },
+      }) as never;
+    expect(wiring.blocked(publish("roster-publish", "g1"))).toBe(true);
+    expect(wiring.blocked(publish("roster-update", "g1"))).toBe(true);
+    expect(wiring.blocked(publish("roster-publish", "g2"))).toBe(false);
+    conflicted.clear();
+    expect(wiring.blocked(publish("roster-publish", "g1"))).toBe(false);
+  });
+
   it("a failed read after a saved method change neither throws nor repeats the change", async () => {
     const withMethod = { ...game, teamId: "t1", method: "smart" } as Game;
     const change = { opId: "m1", payload: methodOp(withMethod, "traditional") };

@@ -1,8 +1,14 @@
-import { ANSWERS_CLOSED } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import { alertById, claimAlert, lateAction, offerToken } from "./alerts";
-import { ANSWERS, type Answer, answer, answerOf } from "./availability";
+import {
+  ANSWERS,
+  type Answer,
+  AnswersClosedError,
+  answer,
+  answerOf,
+  NotOnTeamError,
+} from "./availability";
 import { IssuesError } from "./eligibility";
 import {
   answerRowView,
@@ -342,13 +348,11 @@ function answerForOp(
   } catch (error) {
     if (error instanceof IssuesError) throw gateRefusal(sql, error);
     if (error instanceof InputError) {
-      if (error.message === ANSWERS_CLOSED)
+      if (error instanceof AnswersClosedError)
         throw new GamedayRefusal("The game has started.", "game-closed");
       throw new GamedayRefusal(
         error.message,
-        error.message === "That player is not on this team."
-          ? "not-on-roster"
-          : "bad-input",
+        error instanceof NotOnTeamError ? "not-on-roster" : "bad-input",
       );
     }
     throw error;

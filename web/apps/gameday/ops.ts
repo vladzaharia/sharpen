@@ -1356,8 +1356,24 @@ export function gamedayWiring(deps: {
 }) {
   return {
     blocked(op: Op) {
-      const key = opKey(op.payload as Payload);
-      return key !== null && deps.conflicted.has(key);
+      const payload = op.payload as Payload;
+      const key = opKey(payload);
+      if (key !== null && deps.conflicted.has(key)) return true;
+      // A publish waits for the answers the Captain still has to settle: the answers and the lineup are kept apart, so it would go out without the one they meant.
+      if (
+        payload.action === "roster-publish" ||
+        payload.action === "roster-update"
+      ) {
+        const answers = `${payload.gameId}:answer:`;
+        for (const held of deps.conflicted)
+          if (held.slice(0, answers.length) === answers) return true;
+        // And for the answers still queued, so a replacement answer goes out first.
+        for (const queued of deps.queue()?.ops() ?? []) {
+          const queuedKey = opKey(queued.payload as Payload);
+          if (queuedKey?.slice(0, answers.length) === answers) return true;
+        }
+      }
+      return false;
     },
     prepare(op: Op) {
       const payload = op.payload as Payload;

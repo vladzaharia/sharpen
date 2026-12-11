@@ -1365,3 +1365,154 @@ describe("game day with two tabs on one device", () => {
     expect(a.server.rows.get("a")).toEqual({ status: "late", version: 1 });
   });
 });
+
+describe("a publish held for an answer in conflict", () => {
+  const name = "sharpen-queue:gameday:guild:alice";
+  const reviewName = `${name}:review`;
+  const answer = (status: "in" | "out") =>
+    ({
+      action: "availability-for",
+      gameId: "g1",
+      personId: "p1",
+      status,
+      expectedVersion: 0,
+    }) as const;
+  const publish = {
+    action: "roster-publish",
+    gameId: "g1",
+    expectedRevision: 1,
+  } as const;
+  const conflict = {
+    opId: "c1",
+    kind: "answer",
+    gameId: "g1",
+    personId: "p1",
+    mine: "in",
+    current: null,
+    by: "Sam",
+    at: 1,
+  } as unknown as Conflict;
+  /** A queue as the screen builds it: blocked reads the held keys, which `loadHeld` fills from the review store. */
+  function build(store: QueueStore, calls: string[]) {
+    const conflicted = new Set<string>();
+    let n = 0;
+    const queue: ReturnType<typeof createQueue<unknown>> = createQueue<unknown>(
+      {
+        store,
+        name,
+        post: async (payload) => {
+          calls.push((payload as Payload).action);
+          return { saved: true };
+        },
+        online: () => true,
+        now: () => 5000,
+        setTimer: () => ({}),
+        clearTimer: () => {},
+        newId: () => `o${++n}`,
+        onChange: () => {},
+        classify: classifyGameday,
+        ...gamedayWiring({
+          game: () => undefined,
+          setGame: () => {},
+          queue: () => queue,
+          conflicted,
+          saveConflict: async () => {},
+          now: () => 5000,
+          counts: { saved: 0, conflicted: 0 },
+        }),
+        onResult: () => {},
+        onDrop: () => {},
+        onHold: () => {},
+        onExpired: () => {},
+      },
+    );
+    const loadHeld = async () => {
+      conflicted.clear();
+      for (const key of conflictRows(
+        (await store.list(reviewName)).map((r) => r.payload as Conflict),
+      ))
+        conflicted.add(key);
+    };
+    return { queue, loadHeld };
+  }
+
+  it("goes out once when the conflict is kept off, after a reload too", async () => {
+    const store = memoryStore();
+    await store.append(reviewName, {
+      opId: "review:c1",
+      at: 1,
+      payload: conflict,
+    } as never);
+    const calls: string[] = [];
+    const first = build(store, calls);
+    await first.loadHeld();
+    await first.queue.enqueue(answer("in"));
+    await first.queue.enqueue(publish);
+    await first.queue.replay();
+    expect(calls).toEqual([]);
+    // A reload: a new queue on the same store, the held keys read again.
+    const second = build(store, calls);
+    await second.loadHeld();
+    await second.queue.replay();
+    expect(calls).toEqual([]);
+    await resolveConflict(
+      {
+        queue: second.queue,
+        store,
+        reviewName,
+        reload: second.loadHeld,
+      },
+      conflict,
+      false,
+    );
+    await settle();
+    expect(calls).toEqual(["roster-publish"]);
+    await second.queue.replay();
+    expect(calls).toEqual(["roster-publish"]);
+  });
+
+  it("goes out after the answer that replaces the one in conflict", async () => {
+    const store = memoryStore();
+    await store.append(reviewName, {
+      opId: "review:c1",
+      at: 1,
+      payload: conflict,
+    } as never);
+    const calls: string[] = [];
+    const t = build(store, calls);
+    await t.loadHeld();
+    await t.queue.enqueue(answer("in"));
+    await t.queue.enqueue(publish);
+    await resolveConflict(
+      { queue: t.queue, store, reviewName, reload: t.loadHeld },
+      conflict,
+      true,
+    );
+    await settle();
+    expect(calls).toEqual(["availability-for", "roster-publish"]);
+  });
+  it("is never removed, so a reload between the steps still sends it once", async () => {
+    const store = memoryStore();
+    await store.append(reviewName, {
+      opId: "review:c1",
+      at: 1,
+      payload: conflict,
+    } as never);
+    const calls: string[] = [];
+    const t = build(store, calls);
+    await t.loadHeld();
+    await t.queue.enqueue(answer("in"));
+    await t.queue.enqueue(publish);
+    // The first steps of Replace, then a reload before the replacement is stored.
+    const [stale] = t.queue.ops().filter((op) => op.payload !== publish);
+    await t.queue.remove([stale?.opId ?? ""]);
+    await store.remove(reviewName, "review:c1");
+    const second = build(store, calls);
+    await second.loadHeld();
+    await second.queue.enqueue(answer("out"));
+    await settle();
+    expect(calls).toEqual(["availability-for", "roster-publish"]);
+    await second.queue.replay();
+    expect(calls).toEqual(["availability-for", "roster-publish"]);
+  });
+});

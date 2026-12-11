@@ -287,6 +287,7 @@ describe("result post", () => {
     expect(components(built?.message).length).toBeLessThanOrEqual(6);
     expect(top.length).toBe(1);
     expect(text(built?.message)).toContain("tm:me:-:my-games");
+    expect(text(built?.message)).toContain("tm:me:-:stats");
     expect(finishedRow()).toHaveLength(1);
     expect(text(built?.message)).toContain("tm:game:g1:game-stats");
   });
