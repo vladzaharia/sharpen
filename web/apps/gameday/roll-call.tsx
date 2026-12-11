@@ -1,6 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  issueWords,
+  MARK_HERE_ANYWAY,
+  rollSuspendedTitle,
+} from "../../../src/copy";
 import { clock, plural } from "../../team/format";
 import {
   Badge,
@@ -23,11 +28,19 @@ import {
   type MarkPayload,
   markWord,
   nextMark,
+  type Person,
   type RollRow,
   type RowState,
   rollGroups,
 } from "./ops";
 import { Jersey } from "./parts";
+import {
+  eligibleAmong,
+  inStartWindow,
+  publishShort,
+  shortBy,
+  suspendedOf,
+} from "./roll-bar";
 import { RollDisc } from "./roll-disc";
 
 type Filter = "all" | "missing" | "here" | "late";
@@ -46,6 +59,10 @@ export function RollCall(props: ScreenProps) {
   const [find, setFind] = useState(false);
   const [confirm, setConfirm] = useState<"all" | "noshow" | null>(null);
   const [anyway, setAnyway] = useState<RollRow | null>(null);
+  const [barred, setBarred] = useState<{
+    people: Person[];
+    go: () => void;
+  } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [receipt, setReceipt] = useState<{
     id: string;
@@ -94,6 +111,23 @@ export function RollCall(props: ScreenProps) {
     .find((row) => !statusOf(row.person.id));
   const started = now >= game.startsAt * 1000;
   const confirmed = Boolean(game.rollCall.at);
+  // The server's clock, carried by the read; the device only counts the time since it arrived.
+  const skew = useMemo(() => game.now * 1000 - Date.now(), [game.now]);
+  const here = eligibleAmong(
+    game.people,
+    ids.filter((id) => ["here", "late"].includes(statusOf(id) ?? "")),
+  );
+  const toStart = confirmed
+    ? 0
+    : shortBy(
+        here,
+        game.startMinimum ?? null,
+        inStartWindow(game.startsAt, now + skew),
+      );
+  useEffect(() => {
+    publishShort(toStart);
+    return () => publishShort(0);
+  }, [toStart]);
   const closed = game.status === "cancelled" || game.status === "postponed";
   const gameActions = useGameActions({ game, guild, sendInOrder, online });
   const people = new Map(game.people.map((person) => [person.id, person]));
@@ -128,6 +162,15 @@ export function RollCall(props: ScreenProps) {
   };
   // An Out player who shows up is confirmed first; everything else is one tap.
   const request = (row: RollRow, status: Mark, settles = false) => {
+    if (
+      (status === "here" || status === "late") &&
+      statusOf(row.person.id) !== status &&
+      suspendedOf([row.person], [row.person.id]).length
+    )
+      return setBarred({
+        people: [row.person],
+        go: () => mark(row, status, settles),
+      });
     const out = row.answer === "out" || row.answer === "scratch";
     if (status === "here" && out && statusOf(row.person.id) !== "here")
       return setAnyway(row);
@@ -263,6 +306,38 @@ export function RollCall(props: ScreenProps) {
           }}
         />
       )}
+      {barred && (
+        <ConfirmDialog
+          title={rollSuspendedTitle(barred.people.map((p) => p.name))}
+          confirm={MARK_HERE_ANYWAY}
+          tone="danger"
+          onClose={() => setBarred(null)}
+          onConfirm={() => {
+            const { go } = barred;
+            setBarred(null);
+            go();
+          }}
+        >
+          {barred.people.map((person) => {
+            const line =
+              issueWords(
+                person.issues.find((i) => i.kind === "suspended") ?? {
+                  kind: "suspended",
+                },
+                person.name,
+              ) ?? "";
+            // One name is already the title; the line then carries only the game.
+            const tail = line.split(" · ")[1] ?? line;
+            return (
+              <p key={person.id}>
+                {barred.people.length === 1
+                  ? tail.charAt(0).toUpperCase() + tail.slice(1)
+                  : line}
+              </p>
+            );
+          })}
+        </ConfirmDialog>
+      )}
       {anyway && (
         <ConfirmDialog
           title="Here anyway?"
@@ -286,11 +361,15 @@ export function RollCall(props: ScreenProps) {
           onClose={() => setConfirm(null)}
           onConfirm={() => {
             setConfirm(null);
-            void send({
-              action: "attendance-all-showed",
-              gameId: game.id,
-              noShow: [],
-            });
+            const showAll = () =>
+              void send({
+                action: "attendance-all-showed",
+                gameId: game.id,
+                noShow: [],
+              });
+            const barredIds = suspendedOf(game.people, missing);
+            if (barredIds.length) setBarred({ people: barredIds, go: showAll });
+            else showAll();
           }}
         >
           <p>Mark {plural(missing.length, "player")} here and confirm.</p>

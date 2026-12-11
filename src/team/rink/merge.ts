@@ -24,3 +24,13 @@ onGameMerged(
   },
   { tables: ["game_rink_events"] },
 );
+
+// What each source last said of the absorbed game's fields is not the survivor's; the survivor keeps its own.
+onGameMerged(
+  "game_field_values",
+  (sql, from) => {
+    if (!tableExists(sql, "game_field_values")) return;
+    sql.exec("DELETE FROM game_field_values WHERE game_id = ?", from);
+  },
+  { tables: ["game_field_values"] },
+);

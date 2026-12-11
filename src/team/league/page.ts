@@ -116,6 +116,8 @@ export function leagueView(
       const detail = JSON.parse(row.detail) as {
         league: Held;
         yours: Held;
+        source?: "league" | "rink";
+        seenAt?: number;
       };
       const candidates =
         row.kind === "adopt" && Array.isArray(detail.yours)
@@ -142,6 +144,9 @@ export function leagueView(
         player: row.player,
         league: detail.league,
         yours: detail.yours,
+        /** Which source the difference came from; a held change of an older kind has none. */
+        source: detail.source ?? null,
+        seenAt: detail.seenAt ?? null,
       };
     });
   const runs = sql

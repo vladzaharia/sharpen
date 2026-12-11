@@ -377,7 +377,12 @@ import { leagueSourceView } from "./team/league/source-view";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import { setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
-import { applyMergeAction, isMergeAction } from "./team/merge";
+import {
+  applyMergeAction,
+  isMergeAction,
+  joinCandidates,
+  joinPreview,
+} from "./team/merge";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
 import {
@@ -2602,6 +2607,14 @@ export class Workshop extends DurableObject<Env> {
       ).toString(),
     );
   }
+  /** What joining two player records moves, for a manager's confirm; refuses what the join refuses. */
+  async teamJoinPreview(keepId: string, dropId: string) {
+    return joinPreview(this.ctx.storage.sql, keepId, dropId);
+  }
+  /** Every record a manager may join, with only what tells two apart. */
+  async teamJoinPeople() {
+    return joinCandidates(this.ctx.storage.sql);
+  }
   /** One team's members, ranks and history; null for a team that is missing and for anyone but its C/A and managers. */
   async teamPage(actor: Actor, teamId: string) {
     const off = this.teamOff();
@@ -2826,6 +2839,7 @@ export class Workshop extends DurableObject<Env> {
           decision,
           typeof payload.target === "string" ? payload.target : undefined,
           this.leagueCore(),
+          typeof payload.seenAt === "number" ? payload.seenAt : undefined,
         );
       } else if (action === "sync-now")
         extra = syncNow(
