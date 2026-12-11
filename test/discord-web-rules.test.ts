@@ -399,6 +399,19 @@ describe("positions: one gate on every surface", () => {
     expect(await ranks("captain")).toBeNull();
   });
 
+  it("lets a Captain save their own on the profile route and no one else's", async () => {
+    await seed();
+    await inServer((sql) =>
+      sql.exec(
+        "DELETE FROM player_kinds WHERE person_id IN ('captain', 'player'); DELETE FROM position_ranks WHERE person_id IN ('captain', 'player')",
+      ),
+    );
+    expect(await profileSave(actor("captain"), people.player.id)).not.toBe("");
+    expect(await ranks("player")).toBeNull();
+    expect(await profileSave(actor("captain"))).toBe("");
+    expect((await ranks("captain"))?.source).toBe("self");
+  });
+
   it("refuses with the module-off words on Discord, /api/team and the profile", async () => {
     await seed();
     await teamsOff();
