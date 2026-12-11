@@ -1022,7 +1022,7 @@ try {
     await page.screenshot({ path: `${output}/sign-in-${name}.png` });
     // Focus order: skip link, header lockup, primary, then the footer links.
     const order = [];
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < 7; index += 1) {
       await page.keyboard.press("Tab");
       order.push(await page.evaluate(() => document.activeElement.textContent));
     }
@@ -1030,6 +1030,7 @@ try {
       "Skip to content",
       "Sharpen",
       "Continue with Discord",
+      "Guides",
       "Terms",
       "Privacy",
       "support@sharpen.here",
