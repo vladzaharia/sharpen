@@ -1,6 +1,8 @@
+import { RULES_PUBLISHED_LOCKED } from "../../copy";
 import type { Access } from "../../core/access";
 import { InputError } from "../../errors";
 import { recountAll } from "../discipline";
+import { fileChangedKey } from "../league/rules-file";
 import {
   getSet,
   parseSeason,
@@ -51,6 +53,12 @@ function openSet(sql: Sql, payload: Payload): RuleSet {
   if (set.state === "retired") throw new InputError("That version is retired.");
   return set;
 }
+/** Entries and values change on a draft only: what Captains read stays as published until a draft replaces it. */
+function draftSet(sql: Sql, payload: Payload): RuleSet {
+  const set = openSet(sql, payload);
+  if (set.state !== "draft") throw new InputError(RULES_PUBLISHED_LOCKED);
+  return set;
+}
 const entryOf = (sql: Sql, setId: string, key: string) => {
   const entry = sql
     .exec<RuleEntry>(
@@ -78,6 +86,7 @@ export function applyRuleAction(
   actorId: string,
   payload: Payload,
   now = Date.now(),
+  kv?: Pick<SyncKvStorage, "get" | "delete">,
 ): { setId?: string } {
   const action = String(payload.action);
   if (!rulesReady(sql)) throw new InputError("Rules are unavailable.");
@@ -91,7 +100,7 @@ export function applyRuleAction(
   if (!access.administrator)
     throw new InputError("Only an administrator can change the rules.");
   if (action === "rule-entry-save") {
-    const set = openSet(sql, payload);
+    const set = draftSet(sql, payload);
     const entry = entryOf(sql, set.id, text(payload.key));
     expect(entry.version, payload);
     const title = text(payload.title);
@@ -137,7 +146,7 @@ export function applyRuleAction(
     return {};
   }
   if (action === "rule-entry-restore") {
-    const set = openSet(sql, payload);
+    const set = draftSet(sql, payload);
     const entry = entryOf(sql, set.id, text(payload.key));
     expect(entry.version, payload);
     if (entry.seed_title === null || entry.seed_body === null)
@@ -251,6 +260,14 @@ export function applyRuleAction(
     expect(set.version, payload);
     if (set.state !== "draft")
       throw new InputError("Only a draft can be published.");
+    const before = sql
+      .exec<{ id: string }>(
+        "SELECT id FROM rule_sets WHERE state = 'published' AND authority = ? AND provider IS ? AND league_ref IS ?",
+        set.authority,
+        set.provider,
+        set.league_ref,
+      )
+      .toArray();
     sql.exec(
       `UPDATE rule_sets SET state = 'retired', version = version + 1 WHERE state = 'published' AND authority = ? AND provider IS ? AND league_ref IS ?`,
       set.authority,
@@ -263,6 +280,18 @@ export function applyRuleAction(
       now,
       set.id,
     );
+    // The file read most recently is the one this version answers to: its change is no longer news.
+    for (const old of before) {
+      const seen = kv?.get(fileChangedKey(old.id));
+      if (typeof seen === "string")
+        sql.exec(
+          "UPDATE rule_sets SET source_sha256 = ? WHERE id = ?",
+          seen,
+          set.id,
+        );
+      kv?.delete(fileChangedKey(old.id));
+    }
+    kv?.delete(fileChangedKey(set.id));
     audit(sql, `rule-set:${set.id}`, set.state, "published", actorId, now);
     recountAll(sql, Math.floor(now / 1000));
     return { setId: set.id };

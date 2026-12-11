@@ -198,6 +198,7 @@ const NEEDS = (link: SourceLink): [Need, Capability][] => [
     },
     "suspensions",
   ],
+  [{ kind: "rules", link, url: "https://example.test/rules.pdf" }, "rulesFile"],
   [
     { kind: "division", link, divisionRef: "A", week: "w2030-01-07" },
     "divisionStats",

@@ -251,7 +251,7 @@ export const resolver =
         ),
       };
     });
-const idOf = ({ spec }: Resolved, when?: string) =>
+export const idOf = ({ spec }: Resolved, when?: string) =>
   jobId(spec.kind, spec.key, when, spec.part);
 
 /**

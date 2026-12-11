@@ -142,7 +142,9 @@ describe("the league reference of a linked team", () => {
           .exec<{ id: string; state: string; request_key: string | null }>(
             "SELECT id, state, request_key FROM league_jobs ORDER BY id",
           )
-          .toArray();
+          .toArray()
+          // The rules file is planned once the link's league matches the seeded rules: a new job, not a renamed one.
+          .filter((row) => !row.id.startsWith("rules-file:"));
       planJobs(core, NOW, { scope: "full", disallowed: [] });
       expect(ids().map((row) => row.id)).toContain(
         "logo:khl:khl:11260:blue.png",

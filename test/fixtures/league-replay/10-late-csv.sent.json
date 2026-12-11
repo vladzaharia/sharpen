@@ -272,6 +272,25 @@
       "requested_by": null
     },
     {
+      "id": "rules-file:khl:9941:w2029-12-31",
+      "team_id": "t1",
+      "kind": "rules-file",
+      "payload": {
+        "provider": "khl",
+        "leagueRef": "9941",
+        "seasonRef": "2132",
+        "leagueTeamRef": "",
+        "url": "https://krakenhockeyleague.com/uploads/9941/files/KrakenLeagueGuidelinesandRules_v5.7.2026.pdf"
+      },
+      "due_at": 1893528000,
+      "cls": 1,
+      "state": "done",
+      "request_key": null,
+      "attempts": 0,
+      "last_error": "no file",
+      "requested_by": null
+    },
+    {
       "id": "schedule-check:t1:2132:pre:game-53470#1:1893625200",
       "team_id": "t1",
       "kind": "schedule-check",
@@ -2847,6 +2866,15 @@
       },
       {
         "id": 3,
+        "job_id": "rules-file:khl:9941:w2029-12-31",
+        "team_id": "t1",
+        "kind": "rules-file",
+        "outcome": "applied",
+        "detail": "{\"error\":\"no file\"}",
+        "at": 1893528030
+      },
+      {
+        "id": 4,
         "job_id": "preview:game-53470#1",
         "team_id": null,
         "kind": "preview",
@@ -2855,7 +2883,7 @@
         "at": 1893528060
       },
       {
-        "id": 4,
+        "id": 5,
         "job_id": "sheet-backfill:game-56740#1:1893528000:scoresheet",
         "team_id": "t1",
         "kind": "sheet-backfill",
@@ -2864,7 +2892,7 @@
         "at": 1893528070
       },
       {
-        "id": 5,
+        "id": 6,
         "job_id": "sheet-backfill:game-56740#1:1893528000:summary",
         "team_id": "t1",
         "kind": "sheet-backfill",
@@ -2873,7 +2901,7 @@
         "at": 1893528080
       },
       {
-        "id": 6,
+        "id": 7,
         "job_id": "sheet-backfill:game-56740#1:1893528000:team-stats",
         "team_id": "t1",
         "kind": "sheet-backfill",
@@ -2882,7 +2910,7 @@
         "at": 1893528090
       },
       {
-        "id": 7,
+        "id": 8,
         "job_id": "suspensions:khl:9941:first:p1",
         "team_id": "t1",
         "kind": "suspensions",
@@ -2891,7 +2919,7 @@
         "at": 1893528100
       },
       {
-        "id": 8,
+        "id": 9,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": "t1",
         "kind": "logo",
@@ -2900,7 +2928,7 @@
         "at": 1893528120
       },
       {
-        "id": 9,
+        "id": 10,
         "job_id": "logo:khl:9941:9939:McPucks24.png",
         "team_id": null,
         "kind": "logo",
@@ -2909,7 +2937,7 @@
         "at": 1893528180
       },
       {
-        "id": 10,
+        "id": 11,
         "job_id": "suspensions:khl:9941:first:p2",
         "team_id": "t1",
         "kind": "suspensions",
@@ -2918,7 +2946,7 @@
         "at": 1893528190
       },
       {
-        "id": 11,
+        "id": 12,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": "t1",
         "kind": "logo",
@@ -2927,7 +2955,7 @@
         "at": 1893528420
       },
       {
-        "id": 12,
+        "id": 13,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": "t1",
         "kind": "logo",
@@ -2936,7 +2964,7 @@
         "at": 1893529020
       },
       {
-        "id": 13,
+        "id": 14,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": "t1",
         "kind": "logo",
@@ -2945,7 +2973,7 @@
         "at": 1893530220
       },
       {
-        "id": 14,
+        "id": 15,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": "t1",
         "kind": "logo",
@@ -2954,7 +2982,7 @@
         "at": 1893532620
       },
       {
-        "id": 15,
+        "id": 16,
         "job_id": "logo:khl:9941:15309:Orcas-Logo.png",
         "team_id": null,
         "kind": "logo",
@@ -2963,7 +2991,7 @@
         "at": 1893571200
       },
       {
-        "id": 16,
+        "id": 17,
         "job_id": "suspensions:khl:9941:d2030-01-02:p1",
         "team_id": "t1",
         "kind": "suspensions",
@@ -2972,7 +3000,7 @@
         "at": 1893592800
       },
       {
-        "id": 17,
+        "id": 18,
         "job_id": "suspensions:khl:9941:d2030-01-02:p2",
         "team_id": "t1",
         "kind": "suspensions",
@@ -2981,7 +3009,7 @@
         "at": 1893592810
       },
       {
-        "id": 18,
+        "id": 19,
         "job_id": "schedule-check:t1:2132:pre:game-53470#1:1893625200",
         "team_id": "t1",
         "kind": "schedule-check",
@@ -2990,7 +3018,7 @@
         "at": 1893603600
       },
       {
-        "id": 19,
+        "id": 20,
         "job_id": "results:game-53470#1:1893629700:h3",
         "team_id": null,
         "kind": "results",
@@ -2999,7 +3027,7 @@
         "at": 1893640510
       },
       {
-        "id": 20,
+        "id": 21,
         "job_id": "game-sheet:game-53470#1:h3:scoresheet",
         "team_id": "t1",
         "kind": "game-sheet",
@@ -3008,7 +3036,7 @@
         "at": 1893640560
       },
       {
-        "id": 21,
+        "id": 22,
         "job_id": "game-sheet:game-53470#1:h3:summary",
         "team_id": "t1",
         "kind": "game-sheet",
@@ -3017,7 +3045,7 @@
         "at": 1893640570
       },
       {
-        "id": 22,
+        "id": 23,
         "job_id": "game-sheet:game-53470#1:h3:team-stats",
         "team_id": "t1",
         "kind": "game-sheet",
@@ -3026,7 +3054,7 @@
         "at": 1893640580
       },
       {
-        "id": 23,
+        "id": 24,
         "job_id": "game-sheet:game-53470#1:h12:scoresheet",
         "team_id": "t1",
         "kind": "game-sheet",
@@ -3035,7 +3063,7 @@
         "at": 1893672900
       },
       {
-        "id": 24,
+        "id": 25,
         "job_id": "game-sheet:game-53470#1:h12:summary",
         "team_id": "t1",
         "kind": "game-sheet",
@@ -3044,7 +3072,7 @@
         "at": 1893672910
       },
       {
-        "id": 25,
+        "id": 26,
         "job_id": "game-sheet:game-53470#1:h12:team-stats",
         "team_id": "t1",
         "kind": "game-sheet",
@@ -3053,7 +3081,7 @@
         "at": 1893672920
       },
       {
-        "id": 26,
+        "id": 27,
         "job_id": "suspensions:khl:9941:d2030-01-03:p1",
         "team_id": "t1",
         "kind": "suspensions",
@@ -3062,7 +3090,7 @@
         "at": 1893679200
       },
       {
-        "id": 27,
+        "id": 28,
         "job_id": "suspensions:khl:9941:d2030-01-03:p2",
         "team_id": "t1",
         "kind": "suspensions",
@@ -3071,7 +3099,7 @@
         "at": 1893679210
       },
       {
-        "id": 28,
+        "id": 29,
         "job_id": "suspensions:khl:9941:d2030-01-04:p1",
         "team_id": "t1",
         "kind": "suspensions",
@@ -3080,7 +3108,7 @@
         "at": 1893765610
       },
       {
-        "id": 29,
+        "id": 30,
         "job_id": "suspensions:khl:9941:d2030-01-04:p2",
         "team_id": "t1",
         "kind": "suspensions",
@@ -3269,6 +3297,12 @@
         "guild_id": "*",
         "cls": 0,
         "count": 2
+      },
+      {
+        "day": "2030-01-01",
+        "guild_id": "*",
+        "cls": 1,
+        "count": 1
       },
       {
         "day": "2030-01-01",

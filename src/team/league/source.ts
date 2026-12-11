@@ -87,6 +87,8 @@ export type Need =
       round: string;
       page: number;
     }
+  /** The league's published rulebook file, read for the whole league: `link` is one team of it (`leagueTeamRef` empty) and `url` the file the league's current rules were read from. */
+  | { kind: "rules"; link: SourceLink; url: string }
   /**
    * The weekly read of one division of the link's season: `divisionRef` is the league's own label for it (as its teams
    * store it) and `week` names the week (the Monday's date). The source says which pages it takes; the engine sets

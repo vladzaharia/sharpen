@@ -81,6 +81,7 @@ export const icalSource: Omit<LeagueSource, "id" | "name"> & {
       case "preview":
       case "sheet":
       case "suspensions":
+      case "rules":
       case "division":
         return [];
       default: {
