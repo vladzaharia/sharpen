@@ -370,8 +370,21 @@ export function waitlist(
       };
     }
   }
-  return { game: game.id, whoIsIn: card, bench, may };
+  // The version a move names, and when the player's answer was last set (the waitlist shows it).
+  const answered: Record<string, { version: number; at: number }> = {};
+  for (const row of sql
+    .exec<{ person_id: string; version: number; set_at: number }>(
+      "SELECT person_id, version, set_at FROM availability WHERE game_id = ?",
+      game.id,
+    )
+    .toArray())
+    if (may[row.person_id])
+      answered[row.person_id] = { version: row.version, at: row.set_at };
+  return { game: game.id, whoIsIn: card, bench, may, answered };
 }
+
+/** What the waitlist read gives: who is in, the counts, what each row may do, and each row's version and time. */
+export type WaitlistRead = ReturnType<typeof waitlist>;
 
 /**
  * How to reach a player: their number and their Discord account. For a Captain or Alternate of a team the player is

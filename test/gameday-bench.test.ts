@@ -517,6 +517,28 @@ describe("reads", () => {
     });
   });
 
+  it("names the version of each answer the waitlist read lists, which a move on it takes", async () => {
+    const { g1 } = await seed();
+    const view = asRead(
+      await workshop().gamedayWaitlist(captain, { team: "t1", game: g1 }),
+    ).view as { answered: Record<string, { version: number; at: number }> };
+    expect(Object.keys(view.answered).sort()).toEqual(["p1", "p2", "p3"]);
+    const { version } = view.answered.p3 as { version: number };
+    const out = saved(
+      asOutcome(
+        await workshop().gamedayBenchAction(captain, {
+          requestId: uuid(),
+          team: "t1",
+          game: g1,
+          action: "move-up",
+          personId: "p3",
+          expectedVersion: version,
+        }),
+      ),
+    );
+    expect(out).toMatchObject({ saved: true, changed: true });
+  });
+
   it("gives reliability for a player of the team and the team's events in range", async () => {
     const { g1 } = await seed();
     const rel = asRead(
@@ -641,6 +663,35 @@ describe("waitlist moves", () => {
       ),
     );
     expect(down.current).toMatchObject({ personId: "p3", place: 2 });
+  });
+});
+
+describe("two moves at once", () => {
+  it("a Captain and an Alternate moving the same player on the same version change it once", async () => {
+    const { g1 } = await seed();
+    const read = asRead(
+      await workshop().gamedayWaitlist(captain, { team: "t1", game: g1 }),
+    ).view as { answered: Record<string, { version: number }> };
+    const expectedVersion = read.answered.p3?.version;
+    const move = (who: Actor) =>
+      workshop().gamedayBenchAction(who, {
+        requestId: uuid(),
+        team: "t1",
+        game: g1,
+        action: "move-up",
+        personId: "p3",
+        expectedVersion,
+      });
+    const [a, b] = (await Promise.all([move(captain), move(alternate)])).map(
+      asOutcome,
+    );
+    const results = [saved(a as Outcome), saved(b as Outcome)];
+    expect(results.filter((r) => r.saved === true)).toHaveLength(1);
+    expect(results.filter((r) => r.conflict)).toHaveLength(1);
+    const after = asRead(
+      await workshop().gamedayWaitlist(captain, { team: "t1", game: g1 }),
+    ).view as { may: Record<string, { moveUp: boolean }> };
+    expect(after.may.p3?.moveUp).toBe(false);
   });
 });
 

@@ -1,3 +1,4 @@
+import { WAITLIST_CHANGED } from "../../../src/copy";
 import type {
   Attendance,
   GamedaySnapshot,
@@ -155,7 +156,30 @@ export type PenaltyPayload =
       id: string;
       decision: "apply" | "keep";
     };
+/**
+ * A waitlist move, sent to the bench action (`/api/gameday/bench/action`) with the op id as its request id.
+ * `team` and the version come from the waitlist read; a stale version is a conflict that changes nothing.
+ */
+export const WAITLIST_ACTIONS = [
+  "move-in",
+  "to-waitlist",
+  "move-up",
+  "move-down",
+] as const;
+export type WaitlistPayload = {
+  action: (typeof WAITLIST_ACTIONS)[number];
+  gameId: string;
+  team: string;
+  personId: string;
+  expectedVersion: number | null;
+};
+export const isWaitlistPayload = (
+  payload: Payload,
+): payload is WaitlistPayload =>
+  (WAITLIST_ACTIONS as readonly string[]).includes(payload.action);
+
 export type Payload =
+  | WaitlistPayload
   | GamePayload
   | PenaltyPayload
   | MarkPayload
@@ -1265,6 +1289,17 @@ export function gamedayWiring(deps: {
     async onResult(op: Op, result: unknown) {
       const payload = op.payload as Payload;
       const body = result as OpResult;
+      if (isWaitlistPayload(payload)) {
+        // The waitlist is read apart from the game: a stale move shows what stands and never overwrites it.
+        if ("conflict" in body)
+          deps.notice?.(
+            body.conflict.by
+              ? `${body.conflict.by} changed this`
+              : WAITLIST_CHANGED,
+          );
+        else deps.counts.saved += 1;
+        return;
+      }
       if ("conflict" in body) {
         const seen = deps.game(payload.gameId);
         deps.setGame(payload.gameId, (game) =>

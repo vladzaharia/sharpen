@@ -36,8 +36,9 @@ import {
 import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
 import { FindPlayer, samePosition } from "./roll-call";
+import { useWaitlist, WaitlistPanel, waitingCount } from "./waitlist";
 
-type Chip = "in" | "short" | "none" | "out";
+type Chip = "in" | "short" | "none" | "out" | "waitlist";
 const answerChip = (status: string | undefined): Chip | null =>
   status === "in"
     ? "in"
@@ -97,6 +98,7 @@ export function Lineup(props: ScreenProps) {
   const lineup = useMemo(() => effectiveLineup(game, ops), [game, ops]);
   const method = useMemo(() => effectiveMethod(game, ops), [game, ops]);
   const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
+  const waiting = waitingCount(useWaitlist(game, online).data);
   const placed = new Map<string, LineupRow>();
   for (const group of lineup.groups)
     for (const row of group.rows)
@@ -121,14 +123,17 @@ export function Lineup(props: ScreenProps) {
   const count = (value: Chip) =>
     value === "short"
       ? open.length
-      : game.people.filter(
-          (person) => answerChip(answers.get(person.id)?.status) === value,
-        ).length;
+      : value === "waitlist"
+        ? waiting
+        : game.people.filter(
+            (person) => answerChip(answers.get(person.id)?.status) === value,
+          ).length;
   const CHIPS: [Chip, string][] = [
     ["in", "In"],
     ["short", "Short"],
     ["none", "No reply"],
     ["out", "Out"],
+    ["waitlist", "Waitlist"],
   ];
 
   const answer = (person: Person, status: AnswerStatus) => {
@@ -260,7 +265,7 @@ export function Lineup(props: ScreenProps) {
 
   const unplaced = game.people.filter((person) => !placed.has(person.id));
   const listed =
-    chip && chip !== "short"
+    chip && chip !== "short" && chip !== "waitlist"
       ? game.people.filter(
           (person) => answerChip(answers.get(person.id)?.status) === chip,
         )
@@ -443,7 +448,7 @@ export function Lineup(props: ScreenProps) {
               aria-pressed={chip === value}
               onClick={() => setChip(chip === value ? null : value)}
             >
-              {label} <b>{count(value)}</b>
+              {label} <b>{count(value) ?? "\u00a0"}</b>
             </Button>
           ))}
         </div>
@@ -454,7 +459,14 @@ export function Lineup(props: ScreenProps) {
       {chip === "none" && !frozen && (
         <NudgeButton game={game} online={online} send={sendInOrder} />
       )}
-      {chip && chip !== "short" ? (
+      {chip === "waitlist" ? (
+        <WaitlistPanel
+          game={game}
+          online={online}
+          ops={ops}
+          send={(payload) => send(payload)}
+        />
+      ) : chip && chip !== "short" ? (
         listed.length === 0 ? (
           <Empty>Nobody.</Empty>
         ) : (
