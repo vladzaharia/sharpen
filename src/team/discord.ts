@@ -86,7 +86,12 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     return handler(context);
   },
   alert: (context) => {
-    if (context.target.action === "manage") return alertManage(context);
+    if (
+      ["manage", "find-sub", "nudge", "rules"].includes(
+        context.target.action ?? "",
+      )
+    )
+      return alertManage(context);
     if (context.target.action === "retry") return alertRetry(context);
     if (["use-sheet", "keep-mine"].includes(context.target.action ?? ""))
       return alertSheet(context);

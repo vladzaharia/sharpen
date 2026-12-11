@@ -147,10 +147,31 @@ function payload(name, now) {
     played: null,
     lineup: null,
     rink: "Iceplex Rink 2",
+    opponent: null,
     gameDay: true,
     ...o,
   });
   switch (name) {
+    case "opponent": {
+      const line = (name, games, goals, assists) => ({
+        name,
+        games,
+        goals,
+        assists,
+        points: goals + assists,
+      });
+      return base(dayGame(), "week", {
+        opponent: {
+          name: "Ice Hogs",
+          skaters: [
+            line("Dmitri Volkov-Standish", 12, 9, 11),
+            line("Cal Brandt", 10, 7, 6),
+            line("Ed Moss", 12, 7, 4),
+            line("Jo Pike", 3, 0, 1),
+          ],
+        },
+      });
+    }
     case "upcoming": {
       const g = dayGame();
       return base(g, "week");
@@ -473,6 +494,7 @@ const url = (origin) => playerUrl(origin, "/games/g1");
 export default async function ({ browser, origin, output }) {
   const states = [
     "upcoming",
+    "opponent",
     "full",
     "day",
     "late",
@@ -505,6 +527,48 @@ export default async function ({ browser, origin, output }) {
       else await page.locator(".pgame").waitFor();
       await settle(page);
       await noOverflow(page, `game ${name} ${width}`);
+      // The opponent's published lines: one panel under the team's name, best first; no section without them.
+      const lines = page.locator(".pgame-opponent");
+      if (name === "opponent") {
+        assert.equal(await lines.count(), 1, `opponent ${width}: one section`);
+        assert.equal(
+          await lines.locator("h2").textContent(),
+          "Ice Hogs",
+          `opponent ${width}: heading`,
+        );
+        assert.deepEqual(
+          await lines.locator(".pgame-opponent__name").allTextContents(),
+          ["Dmitri Volkov-Standish", "Cal Brandt", "Ed Moss", "Jo Pike"],
+          `opponent ${width}: order`,
+        );
+        assert.deepEqual(
+          await lines
+            .locator("li")
+            .first()
+            .locator(".pgame-gap3 > *")
+            .allTextContents(),
+          ["9", "11", "20", "12"],
+          `opponent ${width}: figures`,
+        );
+        assert.deepEqual(
+          await lines
+            .locator("li")
+            .first()
+            .getByRole("img")
+            .evaluateAll((els) =>
+              els.map((el) => el.getAttribute("aria-label")),
+            ),
+          ["9 goals", "11 assists", "20 points", "12 games"],
+          `opponent ${width}: figure names`,
+        );
+        await noOverflow(page, `opponent ${width}`);
+        await lines.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: `${output}/game-opponent-panel-${width}.png`,
+        });
+      } else {
+        assert.equal(await lines.count(), 0, `${name} ${width}: no section`);
+      }
       await page.screenshot({
         path: `${output}/game-${name}-${width}.png`,
         fullPage: true,
@@ -781,6 +845,20 @@ export default async function ({ browser, origin, output }) {
   await fin.page.goto(url(origin), { waitUntil: "domcontentloaded" });
   await fin.page.getByText("1 goal, 2 assists").waitFor();
   await fin.page.getByText("Who played").waitFor();
+  for (const [who, names] of [
+    ["Kim Lee", ["1 goal", "2 assists", "3 points"]],
+    ["Bob Ray", ["1 goal", "0 assists", "1 point"]],
+  ]) {
+    assert.deepEqual(
+      await fin.page
+        .locator(".pgame-played__row", { hasText: who })
+        .locator(".pgame-gap3")
+        .getByRole("img")
+        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
+      names,
+      `final: ${who} figure names`,
+    );
+  }
   const timeline = fin.page.getByRole("region", { name: "Goals by period" });
   await timeline.waitFor();
   assert.deepEqual(await timeline.locator("h3").allTextContents(), [
