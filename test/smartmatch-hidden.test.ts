@@ -304,7 +304,7 @@ const secretNumbers = (sql: Sql) => {
 
 // What a person must never receive.
 const FORBIDDEN_KEYS =
-  /^(rating|ratings|rated|level|levels|band|bands|tier|tiers|mu|sigma|neff|n_eff|pairscore|pair_score|pairscores|seatreason|seat_reason|reason|reasons|why|model|modelversion|generator|inputhash|input_hash|lineup_ratings|lineup_pairs|lean|leans|pf|p_f|centre|center|carried|borrowed|neighbours|divisionrank)$/i;
+  /^(rating|ratings|rated|level|levels|band|bands|tier|tiers|mu|sigma|neff|n_eff|pairscore|pair_score|pairscores|seatreason|seat_reason|reason|reasons|why|model|modelversion|generator|inputhash|input_hash|lineup_ratings|lineup_pairs|lean|leans|pf|p_f|centre|center|spread|carried|borrowed|neighbours|divisionrank)$/i;
 const FORBIDDEN_TEXT =
   /smartmatch|traditional-1|smartmatch-1|lineup-1|\bratings?\b|\bbands?\b|\btiers?\b|\bseat reason/i;
 /** Words only a Captain, an Alternate or a manager reads, and not in Discord. */
@@ -566,6 +566,7 @@ describe("the scan", () => {
       "p_f",
       "centre",
       "center",
+      "spread",
       "carried",
       "borrowed",
       "neighbours",
