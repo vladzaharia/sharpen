@@ -974,7 +974,7 @@ export const LEADERS_SHOWN = 5;
 export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
-export const HOME_BASE = "Home base";
+export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";
@@ -1214,7 +1214,6 @@ export const rollSuspendedTitle = (names: string[]) =>
 export const MARK_HERE_ANYWAY = "Mark here";
 export const startShort = (short: number) => `need ${short} more`;
 export const SUSPENSIONS_TITLE = "Suspensions";
-export const SETUP_DONE_CHIRP = "Everything is in place. Drop the puck.";
 
 /** The two ways a lineup is arranged; the wire names are `smart` and `traditional`. */
 export const LINEUP_METHOD_LABEL = "Lineup method";

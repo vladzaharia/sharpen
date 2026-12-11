@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { APP_NAMES } from "../src/core/app-names.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -18,21 +19,21 @@ const server = (guildId, name, context, today = false) => ({
 });
 const gameday = (...servers) => ({
   id: "gameday",
-  name: "Game Day",
+  name: APP_NAMES.gameday,
   route: "/apps/gameday",
   embedded: "frame",
   servers,
 });
 const sharpening = (...servers) => ({
   id: "sharpening",
-  name: "Sharpening",
+  name: APP_NAMES.sharpening,
   route: "/apps/sharpening",
   embedded: "browser",
   servers,
 });
 const dashboard = (...servers) => ({
   id: "dashboard",
-  name: "Dashboard",
+  name: APP_NAMES.dashboard,
   route: "/dashboard",
   embedded: "browser",
   servers,
@@ -52,6 +53,22 @@ const cases = {
   },
   several: {
     apps: [
+      {
+        id: "player",
+        name: APP_NAMES.player,
+        route: "/apps/player",
+        embedded: "browser",
+        servers: [
+          {
+            ...server(first, "North Shore", "No games yet"),
+            identity: { name: "Morgan Lee", number: "00" },
+          },
+          {
+            ...server(second, "Harbor Hockey", "No games yet"),
+            identity: { name: "Morgan Bennett", number: "17" },
+          },
+        ],
+      },
       gameday(
         server(
           first,
@@ -113,12 +130,14 @@ try {
         await page.goto(`${origin}/apps?from=app`);
       }
       await page
-        .getByRole("heading", { name: "Home base", exact: true })
+        .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       if (name === "none") {
-        await page.getByText("No apps.").waitFor();
-        await page.getByRole("link", { name: "My profile" }).waitFor();
-        await page.getByRole("button", { name: "Sign out" }).waitFor();
+        await page.getByText("No apps available for this account.").waitFor();
+        await page.getByRole("link", { name: "App guide" }).waitFor();
+        await page
+          .getByRole("link", { name: "Account", exact: true })
+          .waitFor();
       } else {
         // The heading shows before the rows have rendered: wait for the last row.
         await page
@@ -134,7 +153,23 @@ try {
           list.apps.flatMap((app) => app.servers.map((item) => item.guildId)),
         );
         assert.equal(select, servers.size > 1 ? 1 : 0);
+        if (servers.size === 1)
+          await page
+            .locator(".launcher-server")
+            .filter({ hasText: "North Shore" })
+            .waitFor();
         if (name === "several") {
+          await page
+            .getByRole("link", {
+              name: "My profile, Morgan Lee, number 00",
+              exact: true,
+            })
+            .waitFor();
+          const player = page.getByRole("link", { name: /^Player App / });
+          assert.equal(
+            await player.getAttribute("href"),
+            `/apps/player?guild=${first}`,
+          );
           await page.getByRole("link", { name: /Game Day/ }).waitFor();
           await page.getByRole("link", { name: "Dashboard" }).waitFor();
         }
@@ -152,6 +187,16 @@ try {
         await page.screenshot({
           path: `${output}/launcher-select-${size}.png`,
         });
+        await page.getByRole("option", { name: /Harbor Hockey/ }).click();
+        const profile = page.getByRole("link", {
+          name: "My profile, Morgan Bennett, number 17",
+        });
+        await profile.waitFor();
+        assert.match(await profile.getAttribute("href"), new RegExp(second));
+        assert.equal(
+          await page.getByText("Morgan Lee", { exact: true }).count(),
+          0,
+        );
       }
       await context.close();
     }

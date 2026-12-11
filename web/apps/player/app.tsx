@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { RULES } from "../../../src/copy";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Avatar, Brand } from "../../ui";
@@ -46,7 +47,7 @@ export function PlayerApp({
     <AppShell
       app="player"
       title={title}
-      label="Sharpen"
+      label={APP_NAMES.player}
       dock={
         <>
           <Brand
@@ -54,7 +55,7 @@ export function PlayerApp({
             search={search}
             className="player-brand"
           />
-          <nav className="player-tabs" aria-label="Sharpen">
+          <nav className="player-tabs" aria-label={APP_NAMES.player}>
             {TABS.map(({ to, label, icon: Icon }) => (
               <Link
                 key={to}
@@ -75,15 +76,6 @@ export function PlayerApp({
                 <span>{label}</span>
               </Link>
             ))}
-            <Link
-              to={playerPaths.rules}
-              search={search}
-              className="player-tab player-tab--rules"
-              activeProps={{ "aria-current": "page", "data-active": "" }}
-            >
-              <BookOpen aria-hidden />
-              <span>{RULES}</span>
-            </Link>
             {gameDay ? (
               <Link
                 to="/apps/gameday"
@@ -94,6 +86,17 @@ export function PlayerApp({
                 <span>Game Day</span>
               </Link>
             ) : null}
+            <div className="player-reference">
+              <Link
+                to={playerPaths.rules}
+                search={search}
+                className="player-tab player-tab--rules"
+                activeProps={{ "aria-current": "page", "data-active": "" }}
+              >
+                <BookOpen aria-hidden />
+                <span>{RULES}</span>
+              </Link>
+            </div>
           </nav>
         </>
       }

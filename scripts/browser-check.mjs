@@ -461,7 +461,7 @@ try {
           `${name}: no team control on Sessions`,
         );
         await page.locator("a.brand").click();
-        await page.waitForURL((url) => url.pathname === "/");
+        await page.waitForURL((url) => url.pathname === "/dashboard");
         await teamControl.waitFor();
         await teamControl.click();
         await page
@@ -1017,7 +1017,10 @@ try {
         assert.equal(new URL(page.url()).searchParams.get("next"), primary);
       }
       await page
-        .getByRole("heading", { name: "Sign in", exact: true })
+        .getByRole("heading", {
+          name: primary === "/dashboard" ? "Sign in to Dashboard" : "Sign in",
+          exact: true,
+        })
         .waitFor();
       const links = page.locator("main a");
       assert.deepEqual(await links.allInnerTexts(), ["Continue with Discord"]);
@@ -1052,16 +1055,12 @@ try {
       "Privacy",
       "support@sharpen.here",
     ]);
-    // The footer touches the bottom edge on a page shorter than the screen.
-    assert.equal(
-      await page.evaluate(
-        () =>
-          Math.round(
-            document.querySelector(".site-foot").getBoundingClientRect().bottom,
-          ) === innerHeight &&
-          document.documentElement.scrollHeight <= innerHeight,
+    const surface = page.locator(".access-surface");
+    assert.equal(await surface.locator("header, main, footer").count(), 3);
+    assert.ok(
+      await surface.evaluate(
+        (el) => el.getBoundingClientRect().height <= innerHeight,
       ),
-      true,
     );
     assert.equal(await page.locator(".site-lockup").count(), 1);
     const primaryHref = await page

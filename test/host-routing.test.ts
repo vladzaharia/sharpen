@@ -1,7 +1,8 @@
-import { env, SELF } from "cloudflare:test";
+import { createExecutionContext, env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie, signIns } from "../src/auth";
 import type { Env } from "../src/env";
+import worker from "../src/index";
 import { sessionCookie } from "./helpers";
 
 const secret = "test-session-secret-at-least-32-characters";
@@ -39,6 +40,72 @@ const signedIn = async () =>
       secret,
     ),
   );
+
+describe("production HTTPS", () => {
+  it("upgrades every production host before handling its page", async () => {
+    for (const host of HOSTS) {
+      const { status, location } = await answer(`http://${host}/`, {
+        headers: { "X-Forwarded-Proto": "https" },
+      });
+      expect(status, host).toBe(308);
+      expect(location, host).toBe(`https://${host}/`);
+    }
+    const path = "//other.example/game?guild=100000000000000001";
+    expect((await answer(`http://gameday.sharpen.here${path}`)).location).toBe(
+      `https://gameday.sharpen.here${path}`,
+    );
+  });
+
+  it("keeps the OAuth callback path and exact query on the secure host", async () => {
+    const callback = "/auth/callback?code=a%2Bb&state=c%2Fd";
+    const { status, location, response } = await answer(
+      `http://auth.sharpen.here:8080${callback}`,
+    );
+    expect(status).toBe(308);
+    expect(location).toBe(`https://auth.sharpen.here${callback}`);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("upgrades a write before consuming its body or cleaning up cookies", async () => {
+    const request = new Request("http://player.sharpen.here/api/logout", {
+      method: "POST",
+      headers: {
+        Cookie: `${sessionCookie("first")}; ${sessionCookie("second")}`,
+      },
+      body: "{}",
+    });
+    const response = await worker.fetch(
+      request,
+      env as unknown as Env,
+      createExecutionContext(),
+    );
+    expect(response.status).toBe(308);
+    expect(response.headers.get("Location")).toBe(
+      "https://player.sharpen.here/api/logout",
+    );
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("upgrades production health, preserves local HTTP, and refuses unowned hosts", async () => {
+    const secure = "https://gameday.sharpen.here/health";
+    const plaintext = await answer("http://gameday.sharpen.here/health");
+    expect(plaintext.status).toBe(308);
+    expect(plaintext.location).toBe(secure);
+    expect(
+      (
+        await answer("https://gameday.sharpen.here/", {
+          headers: { "X-Forwarded-Proto": "http" },
+        })
+      ).status,
+    ).toBe(200);
+    for (const host of ["gameday.sharpen.localhost:8787", "127.0.0.1:8787"])
+      expect((await answer(`http://${host}/`)).status, host).toBe(200);
+    const unknown = await answer("http://app.sharpen.here/");
+    expect(unknown.status).toBe(404);
+    expect(unknown.location).toBeNull();
+  });
+});
 
 describe("redirect table", () => {
   const rows: [string, string, number, string][] = [
@@ -123,7 +190,19 @@ describe("redirect table", () => {
       301,
       "admin dashboard",
     ],
-    // Home base
+    [
+      "https://sharpen.here/rules?guild=100000000000000002",
+      "https://admin.sharpen.here/rules?guild=100000000000000002",
+      301,
+      "apex rulebook editor",
+    ],
+    [
+      "https://player.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
+      "https://admin.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
+      302,
+      "dashboard person",
+    ],
+    // My apps
     [
       "https://sharpen.here/apps?from=app",
       "https://home.sharpen.here/?from=app",

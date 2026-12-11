@@ -36,11 +36,14 @@ const overview = createRoute({
     );
   },
 });
+const DashboardOverview = operatorGated(OverviewPage);
 const dashboard = createRoute({
   getParentRoute: () => root,
   path: "/dashboard",
-  component: operatorGated(
-    lazyRouteComponent(() => import("./operations"), "Overview"),
+  component: () => (
+    <SetupEntry>
+      <DashboardOverview />
+    </SetupEntry>
   ),
 });
 const sessions = createRoute({

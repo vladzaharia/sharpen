@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
+import { APP_NAMES } from "../../src/core/app-names.ts";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   capture,
@@ -57,7 +58,7 @@ const FILLED = {
 const apps = [
   {
     id: "player",
-    name: "Sharpen",
+    name: APP_NAMES.player,
     route: "/apps/player",
     embedded: "browser",
     servers: [
@@ -65,6 +66,7 @@ const apps = [
         guildId,
         name: "Owls Hockey",
         icon: null,
+        identity: { name: "Morgan Lee", number: "17" },
         context: "Ice Owls vs Northshore · Tonight 9:30 PM",
         today: true,
       },
@@ -72,7 +74,7 @@ const apps = [
   },
   {
     id: "gameday",
-    name: "Game Day",
+    name: APP_NAMES.gameday,
     route: "/apps/gameday",
     embedded: "frame",
     servers: [
@@ -87,7 +89,7 @@ const apps = [
   },
   {
     id: "sharpening",
-    name: "Sharpening",
+    name: APP_NAMES.sharpening,
     route: "/apps/sharpening",
     embedded: "browser",
     servers: [
@@ -102,7 +104,7 @@ const apps = [
   },
   {
     id: "dashboard",
-    name: "Dashboard",
+    name: APP_NAMES.dashboard,
     route: "/dashboard",
     embedded: "browser",
     servers: [
@@ -134,7 +136,7 @@ export async function run(kinds) {
       await page.goto(`${origin}/signin`, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(2000);
       await capture(page, `start-sign-in-${kind}`, {
-        selector: ".entry-card",
+        selector: ".access-surface",
         pad: kind === "desktop" ? 48 : 24,
       });
       await context.close();
@@ -157,7 +159,7 @@ export async function run(kinds) {
       );
       await page.goto(`${origin}/apps`);
       await page
-        .getByRole("heading", { name: "Home base", exact: true })
+        .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       await page
         .locator(".app-row")

@@ -64,7 +64,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url());
     await t.page.getByText(text).waitFor();
-    await t.page.getByRole("link", { name: "Home base" }).waitFor();
+    await t.page.getByRole("link", { name: "My apps" }).waitFor();
     await shot(t, `home-${name}`);
     await t.context.close();
   }

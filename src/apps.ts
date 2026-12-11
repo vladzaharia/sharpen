@@ -1,3 +1,7 @@
+import { pickServer } from "./core/app-selection";
+
+export { pickServer } from "./core/app-selection";
+
 import {
   checkedReturn,
   cookie,
@@ -10,11 +14,13 @@ import {
 import { APPS, type AppId, type AppTeam } from "./core/apps";
 import type { Env } from "./env";
 import { appUrl, authUrl, publicUrl } from "./hosts";
+import type { PlayerIdentity } from "./player/registration";
 import { isSnowflake } from "./protocol";
 import { SERVER_SIGNATURE } from "./server-link";
 import { withGuild } from "./web-routes";
 
 export type AppServer = {
+  identity?: PlayerIdentity;
   guildId: string;
   name: string;
   icon: string | null;
@@ -40,9 +46,14 @@ const BATCH = 4;
 export async function listApps(
   session: SignedIn,
   env: Env,
+  guild?: string,
 ): Promise<AppList | null> {
-  const servers = await managedServers(session, env, true);
-  if (!servers) return null;
+  const membership = await managedServers(session, env, true);
+  if (!membership) return null;
+  const servers =
+    guild === undefined
+      ? membership
+      : membership.filter((server) => server.id === guild);
   const apps = APPS.map((app) => ({
     id: app.id,
     name: app.name,
@@ -79,24 +90,47 @@ export async function listApps(
             context: grant.context,
             today: grant.today,
             ...(grant.teams ? { teams: grant.teams } : {}),
+            ...(grant.identity ? { identity: grant.identity } : {}),
           });
     }
   }
   return { apps: apps.filter((app) => app.servers.length) };
 }
 
-/** The server the launcher opens: the remembered one, else one with a game or session today, else the first. */
-export function pickServer(servers: AppServer[], remembered?: string) {
-  return (
-    servers.find((server) => server.guildId === remembered) ??
-    servers.find((server) => server.today) ??
-    servers[0]
+/** Without a server selection, only details shared by the available profiles identify the account. */
+export function accountIdentity(
+  servers: AppServer[],
+): PlayerIdentity | undefined {
+  const profiles = servers.flatMap((server) =>
+    server.identity ? [server.identity] : [],
+  );
+  const first = profiles[0];
+  if (!first || !profiles.every((profile) => profile.name === first.name))
+    return undefined;
+  const number = profiles.every((profile) => profile.number === first.number)
+    ? first.number
+    : "";
+  return { name: first.name, number };
+}
+
+export async function signedInIdentity(
+  request: Request,
+  session: SignedIn,
+  env: Env,
+) {
+  const guild =
+    new URL(request.url).searchParams.get("guild") ??
+    cookie(request, "sharpen_server");
+  if (guild !== undefined && !isSnowflake(guild)) return undefined;
+  const list = await listApps(session, env, guild).catch(() => null);
+  return accountIdentity(
+    list?.apps.find((app) => app.id === "player")?.servers ?? [],
   );
 }
 
 /**
  * The one routing rule, used by the go and home roots, `/go` (where sign-in ends) and `/apps`.
- * No session: auth, with the way back. A valid `next`: there. Exactly one app besides the fallback: that app; none: the fallback app; in the server to open. Otherwise Home base, which is null when `page` is Home base itself.
+ * No session: auth, with the way back. A valid `next`: there. Exactly one app besides the fallback: that app; none: the fallback app; in the server to open. Otherwise My apps, which is null when `page` is My apps itself.
  */
 export async function landing(
   request: Request,
@@ -136,14 +170,7 @@ export async function landing(
   const saved = cookie(request, "sharpen_server");
   const server =
     app &&
-    pickServer(
-      app.servers,
-      app.servers.some((item) => item.guildId === guild)
-        ? guild
-        : isSnowflake(saved)
-          ? saved
-          : undefined,
-    );
+    pickServer(app.servers, isSnowflake(saved) ? saved : undefined, guild);
   if (app && server) return appUrl(app.route, url.origin, server.guildId);
   return page === "/apps"
     ? null

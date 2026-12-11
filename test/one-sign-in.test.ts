@@ -7,6 +7,7 @@ import {
   oauthStartHost,
   startHostFor,
 } from "../src/hosts";
+import { signServer } from "../src/server-link";
 import { sessionCookie } from "./helpers";
 import { outbound } from "./setup";
 
@@ -197,6 +198,30 @@ describe("one sign-in on every host", () => {
       expect(done.status, host).toBe(302);
       expect(done.headers.get("Location"), host).toBe(landed[host]);
       expect(sessionOf(done), host).not.toBe("");
+    }
+  });
+
+  it("preserves the selected game, person or editor and the signed server on return", async () => {
+    const guild = "100000000000000002";
+    const server = `guild=${guild}&sig=${signServer(secret, guild)}`;
+    const game = "123e4567-e89b-42d3-a456-426614174000";
+    for (const [next, landed] of [
+      [
+        `/apps/gameday/${game}?${server}`,
+        `https://gameday.sharpen.here/${game}?${server}`,
+      ],
+      [
+        `/apps/player/profile?${server}`,
+        `https://player.sharpen.here/apps/player/profile?${server}`,
+      ],
+      [
+        `/profile?id=${USER}&${server}`,
+        `https://admin.sharpen.here/profile?id=${USER}&${server}`,
+      ],
+      [`/rules?${server}`, `https://admin.sharpen.here/rules?${server}`],
+    ] as const) {
+      const { done } = await signIn("auth.sharpen.here", next);
+      expect(done.headers.get("Location"), next).toBe(landed);
     }
   });
 

@@ -16,7 +16,7 @@ import privacy from "../web/privacy.html?raw";
 import accessStyles from "../web/styles.css?raw";
 import terms from "../web/terms.html?raw";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
-import { landing, listApps } from "./apps";
+import { landing, listApps, signedInIdentity } from "./apps";
 import {
   accessPage,
   activityLogin,
@@ -332,17 +332,16 @@ export function hostRedirect(
     return here("/", 301);
   const path = internalPath(url);
   if (path === "/go") return null;
-  const page =
-    path === "/apps" || ownerOf(path) === "admin" || dashboardPage(path);
+  const owner = ownerOf(path + url.search);
+  const page = path === "/apps" || owner === "admin" || dashboardPage(path);
   if (!page) return null;
   // Printed labels and old Discord links: the apex sends a profile to the Player host's root.
-  if (path === "/profile" && role !== "player")
+  if (path === "/profile" && owner === "player" && role !== "player")
     return there("player", "/", role === "apex" ? 301 : 302);
-  const owner = ownerOf(path);
   if (owner === role) return null;
   // Apps pinned on the apex keep their old paths; the client decides what to show.
   if (role === "apex" && legacyAppRole(path)) return null;
-  // Final: the apex's dashboard paths and Home base, and an app id under /apps on home or admin. A path a host does not own, and a printed label, stay 302.
+  // Final: the apex's dashboard paths and My apps, and an app id under /apps on home or admin. A path a host does not own, and a printed label, stay 302.
   const final =
     (role === "apex" && (owner === "admin" || path === "/apps")) ||
     ((role === "home" || role === "admin") && path.startsWith("/apps/"));
@@ -401,7 +400,7 @@ async function route(
   const url = new URL(request.url);
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
-  // The go root, the home root and /go all run the one routing rule; ?from=app always shows Home base.
+  // The go root, the home root and /go all run the one routing rule; ?from=app always shows My apps.
   if (
     request.method === "GET" &&
     !url.searchParams.has("frame_id") &&
@@ -462,7 +461,12 @@ async function route(
           .href,
         302,
       );
-    if (session) return signedInPage(session, url.origin);
+    if (session)
+      return signedInPage(
+        session,
+        url.origin,
+        await signedInIdentity(request, session, env),
+      );
     const next = signInDestination(url.searchParams);
     return signInPage(next, await signedServer(env, next), url.origin);
   }
@@ -1147,6 +1151,21 @@ export default {
     env: Env,
     ctx: ExecutionContext,
   ): Promise<Response> {
+    const url = new URL(request.url);
+    const role = hostRole(url.hostname);
+    if (
+      role &&
+      url.protocol === "http:" &&
+      hostMode(url.hostname) === "production"
+    ) {
+      // Upgrade before dispatch, including writes, and use the production HTTPS port.
+      url.protocol = "https:";
+      url.port = "";
+      return new Response(null, {
+        status: 308,
+        headers: { ...security, Location: url.href },
+      });
+    }
     if (!sourcesOffChecked) {
       sourcesOffChecked = true;
       const unknown = unknownSourcesOff(env);
@@ -1203,12 +1222,11 @@ export default {
         "Content-Security-Policy",
         "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox",
       );
-    const pathname = internalPath(new URL(request.url));
+    const pathname = internalPath(url);
     // The sign-in page at / is not the activity root: only /?frame_id is framed.
-    const activityRoot =
-      pathname !== "/" || new URL(request.url).searchParams.has("frame_id");
+    const activityRoot = pathname !== "/" || url.searchParams.has("frame_id");
     // The auth host is never framed, by Discord or anyone.
-    const framable = hostRole(new URL(request.url).hostname) !== "auth";
+    const framable = role !== "auth";
     if (
       framable &&
       ((dashboardPage(pathname) && activityRoot) || pathname === "/emojis")

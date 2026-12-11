@@ -26,6 +26,7 @@ import {
   type PlayerCtx,
   playerTeams,
 } from "./games";
+import { savedRegistration } from "./registration";
 import type {
   MyTeam,
   PlayerMe,
@@ -164,20 +165,7 @@ function registrationOf(ctx: PlayerCtx): {
   registered: boolean;
   registration: PlayerRegistration;
 } {
-  const row = ctx.sql
-    .exec<{
-      name: string | null;
-      number: string | null;
-      team_id: string | null;
-      team_override: string | null;
-      preferred_hollow: string | null;
-      registered_at: number | null;
-    }>(
-      `SELECT p.name, p.number, p.team_id, p.team_override, f.preferred_hollow, f.registered_at
-       FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ?`,
-      ctx.actorId,
-    )
-    .toArray()[0];
+  const row = savedRegistration(ctx.sql, ctx.actorId);
   return {
     registered: Boolean(row?.registered_at),
     registration: {
