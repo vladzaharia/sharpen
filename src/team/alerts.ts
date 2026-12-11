@@ -258,8 +258,15 @@ export function raiseAlert(
         : detailOf(row).key === input.key,
     )
     .filter((row) => row.resolved_at === null || input.key !== undefined)[0];
-  // A lineup cause that came back reopens its one row, rather than raising a second.
-  if (same?.resolved_at && input.key?.startsWith(LINEUP_KEY)) {
+  // A cause that came back, after the state ended it (not a person), reopens its one row. The old post stays as it was
+  // and the row gets a fresh one at the bottom of the thread.
+  if (same?.resolved_at && input.key !== undefined && !detailOf(same).done) {
+    sql.exec(
+      "UPDATE posts SET id = ?, active = 0 WHERE id = ? AND message_id IS NOT NULL",
+      `caold:${same.id}:${same.resolved_at}`,
+      `ca:${same.id}`,
+    );
+    sql.exec("DELETE FROM posts WHERE id = ?", `ca:${same.id}`);
     sql.exec(
       "UPDATE ca_alerts SET resolved_at = NULL, claimed_by = NULL, claimed_at = NULL, detail = ? WHERE id = ?",
       JSON.stringify(detail),
