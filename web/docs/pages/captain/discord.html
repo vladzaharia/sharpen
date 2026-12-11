@@ -36,7 +36,7 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 <p>The <strong>Lineup</strong> tab shows an issues line when players are flagged, such as "Issues · 2 suspended · Below the minimum · 1 not on roster". Pressing <strong>Publish lineup</strong> with a hard issue opens <strong>Publish anyway?</strong> with each issue listed.</p>
 <dl class="defs">
 <div><dt>Publish anyway</dt><dd>Publishes with the issues. Use it only when you mean it.</dd></div>
-<div><dt>Approve player</dt><dd>Reads <strong>Approve players</strong> for several. It opens <strong>Approve player</strong> with a <strong>Player</strong> select, a <strong>For</strong> select of <strong>This game</strong> or <strong>Rest of season</strong>, and a note shown to Captains and Alternates. The panel then reads "Tay approved".</dd></div>
+<div><dt>Approve player</dt><dd>Shown when a player is not on the roster. The button names the player, for example <strong>Tay is approved</strong>, or reads <strong>Approve players</strong> for several. It opens <strong>Approve player</strong> with a <strong>Player</strong> select, a <strong>For</strong> select of <strong>This game</strong> or, when the game belongs to a season, <strong>Rest of season</strong>, and a note shown to Captains and Alternates. The panel then reads "Tay approved".</dd></div>
 <div><dt>Back</dt><dd>Returns to the lineup.</dd></div>
 </dl>
 <p>A suspended player who answers In is asked "Answer in anyway?" when a Captain answers for them. A suspended player who answers for themself is told how many games are left, with "Game 1 of 2", or "Until the league rules".</p>
@@ -80,7 +80,7 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 
 <h2>Captain alerts</h2>
 <p>Alerts go to the private Captains thread. A status card there shows the game, how many are In and whether the lineup is a draft or out, with <strong>Manage game</strong>. A Captain presses <strong>Manage game</strong> on an alert to take it, and it then reads "Kim is on it". A fixed alert reads "Resolved by Kim".</p>
-<p>Goalie out, Below minimum, Moved, Cancelled, Could not post, Late out and the suspension alerts for a lineup mention Captains and Alternates. Goalie out, Below minimum, Late out, Cancelled and Moved skip quiet hours when the game is within 12 hours. Most need a posted Who's in card and a game still ahead.</p>
+<p>Goalie out, Below minimum, Moved, Cancelled, Could not post, Late out and Suspended player in the lineup mention Captains and Alternates. A suspension alert mentions them when its first game is within 72 hours. Goalie out, Below minimum, Late out, Cancelled and Moved skip quiet hours when the game is within 12 hours. Most need a posted Who's in card and a game still ahead.</p>
 <p>Without a thread, Sharpen sends a private message with <strong>I'm on it</strong> and <strong>Game day</strong>.</p>
 <figure class="dc">
 <figcaption class="sr">A private message alert: Goalie out vs Northshore, with the buttons I'm on it and Game day.</figcaption>
@@ -127,7 +127,7 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
 <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">Below the league minimum · vs Northshore</p><p>{{e:answer_in}} In 8 · need 10 · in 2 days</p><p>{{e:rules}} USAH 201(a)</p></div>
+<div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:warning}} Below the league minimum · vs Northshore</p><p>{{e:answer_in}} In 8 · need 10 · in 2 days</p><p>{{e:rules}} USAH 201(a)</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">Find sub</span><span class="btn">Nudge</span><span class="btn">Manage game</span></div>
 </div></div></div></div>
 </figure>
@@ -204,11 +204,11 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
 <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">Suspended player in the lineup · Tay</p><p>{{e:susp_active}} Tay is suspended · game 1 of 2</p><p>vs Northshore · in 2 days</p></div>
+<div class="card amber"><div aria-hidden="true"><p><span class="mention">@Kim</span> <span class="mention">@Nik</span></p><p class="title">{{e:warning}} Suspended player in the lineup · Tay</p><p>{{e:susp_active}} Tay is suspended · game 1 of 2</p><p>vs Northshore · in 2 days</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">Manage game</span><span class="btn">Game day</span><span class="btn">Rule</span></div>
 </div></div></div></div>
 </figure>
-<p>Raised within 72 hours of a published lineup, once for each suspended player. It clears itself when the problem goes. A player not on the roster gets the same alert, headed "Ineligible player in the lineup". If a suspended player is later counted as having played, <strong>Played while suspended</strong> tells the Captains once. <strong>Rule</strong> shows the rule behind it.</p>
+<p>Raised for a published lineup when the game is within 72 hours, once for each suspended player. It clears itself when the problem goes. A player not on the roster gets the same alert, headed "Ineligible player in the lineup". If a suspended player is later counted as having played, <strong>Played while suspended</strong> tells the Captains once. <strong>Rule</strong> shows the rule behind it.</p>
 <h3 id="suspension">Suspension</h3>
 <figure class="dc">
 <figcaption class="sr">Captains thread alert: Tay suspended 2 games, added by a Captain, sits out the next two games.</figcaption>
@@ -217,7 +217,7 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
 <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card amber"><div aria-hidden="true"><p class="title">{{e:susp_active}} Tay · suspended 2 games</p><p>{{e:league}} League posted December 9</p><p>{{e:calendar}} Sits out December 17 and December 24</p></div>
+<div class="card amber"><div aria-hidden="true"><p class="title">{{e:susp_active}} Tay · suspended 2 games</p><p>{{e:league}} League posted December 9, 2026</p><p>{{e:calendar}} Sits out vs Northshore December 17, 2026 · vs Wolves December 24, 2026</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">Rule</span><span class="btn">Game day</span></div>
 </div></div></div></div>
 </figure>
@@ -234,7 +234,7 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 <div class="btns" aria-hidden="true"><span class="btn">Add suspension</span><span class="btn">Dismiss</span><span class="btn">Rule</span></div>
 </div></div></div></div>
 </figure>
-<p>When a game sheet shows a penalty that usually brings a suspension. <strong>Add suspension</strong> opens a form with <strong>Length</strong> (<strong>Games</strong> or <strong>Until the league rules</strong>), the number of games and the date. <strong>Dismiss</strong> asks for a reason: "League ruled none", "Sheet is wrong" or "Other". A second Captain who presses either reads "Already decided".</p>
+<p>When the league sheet shows a penalty that may bring a suspension. <strong>Add suspension</strong> opens a form with <strong>Length</strong> (<strong>Games</strong> or <strong>Until the league rules</strong>), the number of games and the date. <strong>Dismiss</strong> asks for a reason: "League ruled none", "Sheet is wrong" or "Other". A second Captain who presses either reads "Already decided".</p>
 <h3 id="appeal-due">Appeal due</h3>
 <figure class="dc">
 <figcaption class="sr">Captains thread alert: Appeal due for Tay, appeal by December 12.</figcaption>
@@ -257,7 +257,7 @@ lede: Everything a Captain can do from the game card and the Captains thread.
 <svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
 <div class="mb">
 <p class="meta" aria-hidden="true"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/10/2026 9:30 PM</span></p>
-<div class="card amber"><div aria-hidden="true"><p class="title">{{e:link_suggested}} Pat asks for access</p><p>On the Ice Owls roster · {{n:14 Pat}}</p><p>Wing</p></div>
+<div class="card amber"><div aria-hidden="true"><p class="title">Pat asks for access</p><p>On the Ice Owls roster · {{n:14 Pat}}</p><p>Wing</p></div>
 <div class="btns" aria-hidden="true"><span class="btn">Open in Discord</span></div>
 </div></div></div></div>
 </figure>
