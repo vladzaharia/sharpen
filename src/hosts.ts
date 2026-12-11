@@ -58,11 +58,6 @@ export const HOST_ROLES: readonly HostRole[] = [
   ...(Object.keys(SUBDOMAINS) as Exclude<HostRole, "apex">[]),
 ];
 
-/** Hosts the production Worker serves, also checked after deployment. */
-export const PRODUCTION_DOMAINS = HOST_ROLES.map(
-  (role) => new URL(originOf(`https://${APEX}`, role)).hostname,
-);
-
 /** Hosts that serve their own pages: every role, each app on its own host. */
 export const PAGE_HOSTS: ReadonlySet<HostRole> = new Set<HostRole>(HOST_ROLES);
 
