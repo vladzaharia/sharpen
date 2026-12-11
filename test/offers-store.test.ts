@@ -569,6 +569,37 @@ describe("the sweep", () => {
     );
   });
 
+  it("a restart between the level expiry and the sweep still offers the next person once", async () => {
+    const s = await setup({ players: 2, slots: 1 });
+    for (const player of s.players) await rawIn(s, player);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    const first = (await offers()).find((r) => r.outcome === null);
+    const chosen = first?.user_id ?? "";
+    const id = `offer:${s.sessionId}:${chosen}`;
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
+        chosen,
+      ),
+    );
+    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+      "drop",
+    );
+    await evictDurableObject(workshop());
+    await tick();
+    await evictDurableObject(workshop());
+    await tick();
+    const open = (await offers()).filter((r) => r.outcome === null);
+    expect(open.map((r) => r.user_id)).toEqual(
+      s.players.filter((p) => p !== chosen),
+    );
+    expect((await offers()).filter((r) => r.user_id === chosen)).toHaveLength(
+      1,
+    );
+  });
+
   it("someone on Essentials still gets the offer when they answer In", async () => {
     const s = await setup({ players: 1, slots: 1 });
     const player = s.players[0] ?? "";

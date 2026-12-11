@@ -669,6 +669,56 @@ describe("game stats", () => {
     expect(stranger).toContain("Not on");
   });
 
+  it("Leaders on many teams shows one at a time, within Discord's limits, and a pick replaces the message", async () => {
+    await seed();
+    await inServer((sql) => {
+      for (let n = 0; n < 40; n++) {
+        const name = `Team ${"x".repeat(80)} ${n}`;
+        sql.exec(
+          "INSERT INTO teams (id, name) VALUES (?, ?)",
+          `many${n}`,
+          name,
+        );
+        sql.exec(
+          "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+          `many${n}`,
+          `3000000000000${String(n).padStart(5, "0")}`,
+        );
+      }
+    });
+    const everywhere = {
+      ...captain,
+      roles: [
+        ...captain.roles,
+        ...Array.from(
+          { length: 40 },
+          (_, n) => `3000000000000${String(n).padStart(5, "0")}`,
+        ),
+      ],
+    };
+    const shown = await workshop().handle(click("tm:me:-:leaders", everywhere));
+    const body = JSON.stringify(shown);
+    const content = [...body.matchAll(/"content":"((?:[^"\\]|\\.)*)"/g)]
+      .map((m) => m[1] ?? "")
+      .join("");
+    expect(content.length).toBeLessThan(4000);
+    const select = JSON.parse(body).data.components[0].components.find(
+      (c: { type: number }) => c.type === 1,
+    ).components[0];
+    expect(select.options.length).toBeLessThanOrEqual(25);
+    const picked = await workshop().handle(
+      interaction({
+        member: everywhere,
+        channel_id: channelId,
+        type: 3,
+        message: { id: "100000000000000051", flags: 64 },
+        data: { custom_id: "tm:me:-:leaders", values: ["many3"] },
+      }),
+    );
+    expect(picked).toMatchObject({ type: 7 });
+    expect(text(picked)).toContain(" 3");
+  });
+
   it("the finished card offers Game stats only when the game has sheet lines", async () => {
     await seed();
     const g = await game(true);

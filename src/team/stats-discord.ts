@@ -151,9 +151,9 @@ export function statsHandler(context: TeamContext) {
   return picked ? { type: 7, data: message } : privateMessage(message);
 }
 
-/** `tm:me:-:leaders`: each of the viewer's teams' leaders this season, the Player app's read, private to the reader. */
+/** `tm:me:-:leaders`: the leaders of one of the viewer's teams, the Player app's read, private to the reader; a pick from the team select replaces that message. */
 export function leadersHandler(context: TeamContext) {
-  const { core, actor } = context;
+  const { core, i, actor, target } = context;
   const sql = core.storage.sql;
   const viewer = personOf(sql, actor.id);
   if (!viewer || !onATeam(context, viewer)) return refuse("Not on a team");
@@ -164,57 +164,78 @@ export function leadersHandler(context: TeamContext) {
     )
     .toArray()
     .filter(
-      (team) =>
-        effectiveRank(sql, roles, viewer, team.id, actor.roles) !== null,
+      (t) => effectiveRank(sql, roles, viewer, t.id, actor.roles) !== null,
     );
+  const picked = (i.data as { values?: string[] } | undefined)?.values?.[0];
+  const wanted = picked ?? (target.subject === "-" ? "" : target.subject);
+  const team = teams.find((t) => t.id === wanted) ?? teams[0];
+  if (!team) return refuse("Not on a team");
+  const found = leaders(sql, team.id, currentSeason(sql, team.id));
   const lines: string[] = [];
-  for (const team of teams) {
-    const found = leaders(sql, team.id, currentSeason(sql, team.id));
-    if (teams.length > 1) lines.push(`**${escapeMarkdown(team.name)}**`);
-    if (!found.points.length && !found.goalies.length) {
-      lines.push(`${LEADERS_EMPTY} · Fresh ice`);
-      continue;
-    }
-    if (found.points.length) {
-      lines.push(`**${LEADERS_SKATERS}**`);
-      for (const line of found.points.slice(0, LEADERS_SHOWN))
-        lines.push(
-          [
-            escapeMarkdown(line.name),
-            counted(line.games, "game"),
-            `${textEmoji("stat_goal")} ${counted(line.goals, "goal")}`,
-            `${textEmoji("stat_assist")} ${counted(line.assists, "assist")}`,
-            counted(line.points, "point"),
-          ].join(" · "),
-        );
-      if (found.points.length > LEADERS_SHOWN)
-        lines.push(`… ${found.points.length - LEADERS_SHOWN} more`);
-    }
-    if (found.goalies.length) {
-      lines.push(`**${LEADERS_GOALIES}**`);
-      for (const line of found.goalies)
-        lines.push(
-          [
-            escapeMarkdown(line.name),
-            counted(line.games, "game"),
-            line.savePct ? `${line.savePct} ${LEADERS_SAVE_PCT}` : "",
-            line.shutouts
-              ? `${textEmoji("stat_shutout")} ${counted(line.shutouts, "shutout")}`
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        );
-    }
+  if (!found.points.length && !found.goalies.length)
+    lines.push(`${LEADERS_EMPTY} · Fresh ice`);
+  const more = (shown: number, total: number) => {
+    if (total > shown) lines.push(`… ${total - shown} more`);
+  };
+  if (found.points.length) {
+    lines.push(`**${LEADERS_SKATERS}**`);
+    for (const line of found.points.slice(0, LEADERS_SHOWN))
+      lines.push(
+        [
+          escapeMarkdown(line.name),
+          counted(line.games, "game"),
+          `${textEmoji("stat_goal")} ${counted(line.goals, "goal")}`,
+          `${textEmoji("stat_assist")} ${counted(line.assists, "assist")}`,
+          counted(line.points, "point"),
+        ].join(" · "),
+      );
+    more(LEADERS_SHOWN, found.points.length);
   }
-  return privateMessage(
-    richMessage(LEADERS, lines, [
-      {
-        type: 1,
-        components: [myStatsButton(), myGamesRow().components[0] as never],
-      },
-    ]),
+  if (found.goalies.length) {
+    lines.push(`**${LEADERS_GOALIES}**`);
+    for (const line of found.goalies.slice(0, LEADERS_SHOWN))
+      lines.push(
+        [
+          escapeMarkdown(line.name),
+          counted(line.games, "game"),
+          line.savePct ? `${line.savePct} ${LEADERS_SAVE_PCT}` : "",
+          line.shutouts
+            ? `${textEmoji("stat_shutout")} ${counted(line.shutouts, "shutout")}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    more(LEADERS_SHOWN, found.goalies.length);
+  }
+  const rows: MessageRows = [];
+  if (teams.length > 1)
+    rows.push({
+      type: 1,
+      components: [
+        new StringSelectMenuBuilder()
+          .setCustomId("tm:me:-:leaders")
+          .setPlaceholder("Team")
+          .addOptions(
+            teams.slice(0, SELECT_MAX).map((t) => ({
+              label: t.name.slice(0, 100),
+              value: t.id,
+              default: t.id === team.id,
+            })),
+          )
+          .toJSON(),
+      ],
+    });
+  rows.push({
+    type: 1,
+    components: [myStatsButton(), myGamesRow().components[0] as never],
+  });
+  const message = richMessage(
+    teams.length > 1 ? `${LEADERS} · ${escapeMarkdown(team.name)}` : LEADERS,
+    lines,
+    rows,
   );
+  return picked ? { type: 7, data: message } : privateMessage(message);
 }
 
 /** `tm:game:<gameId>:game-stats`: the box score of a finished game, private to the reader. */

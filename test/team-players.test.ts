@@ -4,7 +4,7 @@ import { signCookie } from "../src/auth";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
-import { detectAlerts } from "../src/team/alerts";
+import { detectAlerts, dispatchAlerts } from "../src/team/alerts";
 import { disciplineView } from "../src/team/discipline";
 import type { TeamContext } from "../src/team/discord";
 import { DM_ID } from "../src/team/dm";
@@ -670,6 +670,13 @@ async function teamsOn() {
 const tick = () =>
   runInDurableObject(workshop(), (_, state) =>
     matchTick({ storage: state.storage } as unknown as Core),
+  );
+const dispatch = () =>
+  runInDurableObject(workshop(), (_, state) =>
+    dispatchAlerts(
+      { storage: state.storage } as unknown as Core,
+      Math.floor(Date.now() / 1000),
+    ),
   );
 const notices = () =>
   runInDurableObject(workshop(), (_, state) =>
@@ -1469,7 +1476,8 @@ describe("the direct messages keep quiet hours (review medium 3)", () => {
         target: { subject: "red" },
       } as unknown as TeamContext),
     );
-    const rows = (await due()).filter((r) => r.id.startsWith("access:"));
+    await dispatch();
+    const rows = (await due()).filter((r) => r.id.startsWith("ca:"));
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row.next_attempt).toBe(MORNING);
   });
@@ -1535,6 +1543,25 @@ describe("the direct messages keep quiet hours (review medium 3)", () => {
       });
       expect(views.captain).toEqual(["access-request"]);
       expect(views.player).not.toBe("");
+    });
+
+    it("reaches each Captain once, by the alert alone, and a second ask within 7 days adds nothing", async () => {
+      await seed();
+      await ask();
+      await dispatch();
+      await ask();
+      await dispatch();
+      const toCaptain = (await notices()).filter((n) => n.user_id === CAPTAIN);
+      expect(toCaptain).toHaveLength(1);
+      expect(toCaptain[0]?.id).toMatch(/^ca:access-request/);
+      expect(text(toCaptain[0]?.message)).toContain("Open in Discord");
+      expect(text(toCaptain[0]?.message)).toContain(
+        `discord.com/users/${USER_B}`,
+      );
+      expect(text(toCaptain[0]?.message)).not.toContain("/dashboard");
+      expect(
+        (await notices()).filter((n) => n.id.startsWith("access:")),
+      ).toHaveLength(0);
     });
 
     it("ends when the member gains access to the team", async () => {

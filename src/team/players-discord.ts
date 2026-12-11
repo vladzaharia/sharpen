@@ -10,7 +10,6 @@ import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { Profiles } from "../profiles";
 import type { Message, MessageRows } from "../protocol";
-import type { Settings } from "../settings";
 import { raiseAlert } from "./alerts";
 import type { TeamContext } from "./discord";
 import { DM_ID, dmRows, refusalRows } from "./dm";
@@ -41,7 +40,6 @@ import {
 import { personOf } from "./positions";
 import { quietTimes, seasonStarted } from "./posts";
 import { positionsButton, positionsLine, teamProfileSection } from "./profile";
-import { effectiveRank } from "./ranks";
 import { quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -500,20 +498,6 @@ export function meAskAccess(context: TeamContext): Reply {
     ),
   });
   if (last !== undefined && Date.now() - last < ASK_EVERY) return done();
-  const settings = storage.kv.get<Partial<Settings>>("settings") ?? {};
-  const rankRoles = {
-    captainRoleId: settings.captainRoleId ?? "",
-    alternateRoleId: settings.alternateRoleId ?? "",
-  };
-  const leads = sql
-    .exec<{ person_id: string; discord_id: string }>(
-      "SELECT person_id, discord_id FROM profiles",
-    )
-    .toArray()
-    .filter((p) => {
-      const rank = effectiveRank(sql, rankRoles, p.person_id, teamId);
-      return rank === "captain" || rank === "alternate";
-    });
   const name =
     sql
       .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
@@ -535,33 +519,6 @@ export function meAskAccess(context: TeamContext): Reply {
       mention: false,
       now: Math.floor(at / 1000),
     });
-    for (const lead of leads)
-      enqueueNotice(storage, {
-        id: `access:${teamId}:${actor.id}:${lead.discord_id}:${at}`,
-        userId: lead.discord_id,
-        module: "team",
-        at: dmAt(core),
-        message: richMessage(
-          `${textEmoji("link_suggested")} ${accessAskTitle(escapeMarkdown(name))}`,
-          [
-            `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster · ${jersey(match.row.roster_number, match.row.name)}`,
-            position,
-          ],
-          [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 5,
-                  label: "Open in Discord",
-                  url: `https://discord.com/users/${actor.id}`,
-                },
-              ],
-            },
-          ] as MessageRows,
-        ),
-      });
   });
   return done();
 }
