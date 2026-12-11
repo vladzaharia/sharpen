@@ -126,6 +126,16 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
             },
           ]
         : [];
+    case "division":
+      return allows(ctx.scope, "divisionStats")
+        ? [
+            {
+              kind: "division-stats",
+              key: `${need.link.provider}:${need.link.leagueRef}:${need.link.seasonRef}:${need.divisionRef}`,
+              cls: 1,
+            },
+          ]
+        : [];
     case "sync": {
       if (ctx.scope === "off") return [];
       // Sync now: the team's schedule check, the ticker, and at full scope its roster.

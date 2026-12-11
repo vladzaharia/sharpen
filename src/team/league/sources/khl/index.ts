@@ -1,5 +1,5 @@
 import { type JobKind, type PageKind, ROLLING_WINDOW } from "../../provider";
-import type { LeagueSource, SourceJob } from "../../source";
+import type { LeagueSource, SourceJob, SourceResult } from "../../source";
 import { LEAGUE_SOURCES } from "../../sources";
 import { khlFeedRules } from "./feed-rules";
 import {
@@ -8,11 +8,131 @@ import {
   parseScheduleCsv,
   parseTicker,
 } from "./khl";
+import {
+  khlDivisionNeighbours,
+  parseDivisionDirectory,
+  parseDivisionStandings,
+  parseTeamSeasonStats,
+} from "./khl-division";
 import { parseSuspensions } from "./khl-pages";
 import { khlPenaltyClass } from "./penalty-class";
 import { khlJobsFor, khlSeasons } from "./plan";
 import { KHL_LEAGUE_REF } from "./refs";
 import { khlSheet } from "./sheet";
+
+const DAY = 24 * 3600 * 1000;
+const ORIGIN = "https://krakenhockeyleague.com";
+/**
+ * A division standings page kept as the first page of a season's read. No page the source reads for a team links to a
+ * division's standings page by id, and every standings page lists all divisions, so any one serves; ids hold across seasons.
+ */
+const DIRECTORY_SEED = "5033";
+const isRef = (value: string | undefined): value is string =>
+  value !== undefined && /^\d+$/.test(value);
+
+/**
+ * The pages of one division's read, in order: the division's standings page (its teams and their games played, and the menu
+ * of every division's standings page, which the engine keeps so later weeks go straight here), then the season stats page of
+ * each team that has played. A team with no games is not asked for. A season whose menu is not stored yet starts at the seed
+ * standings page: 2 + N pages for the first division, 1 + N for each later one and for each later week.
+ */
+function divisionRequest({ payload }: Pick<SourceJob, "payload">) {
+  const { seasonRef, leagueTeamRef, standingsRef } = payload;
+  if (!isRef(seasonRef)) return null;
+  const [key, path, maxBytes] = isRef(leagueTeamRef)
+    ? ([
+        `division:stats:${seasonRef}:${leagueTeamRef}`,
+        `/team/${leagueTeamRef}/stats/?season=${seasonRef}`,
+        1_000_000,
+      ] as const)
+    : ([
+        `division:standings:${seasonRef}:${isRef(standingsRef) ? standingsRef : DIRECTORY_SEED}`,
+        `/standings/${isRef(standingsRef) ? standingsRef : DIRECTORY_SEED}/?season=${seasonRef}`,
+        1_000_000,
+      ] as const);
+  return {
+    key: `khl:${key}`,
+    url: `${ORIGIN}${path}`,
+    page: "division" as const,
+    accept: "html" as const,
+    ttlMs: 7 * DAY,
+    maxBytes,
+  };
+}
+
+/** What one page of a division read gives: the division's own record, and the page after it. */
+function divisionParse(
+  { payload }: Pick<SourceJob, "payload">,
+  html: string,
+): SourceResult {
+  const divisionRef = payload.divisionRef ?? "";
+  const { leagueTeamRef, standingsRef, seasonRef } = payload;
+  const coverage = { season: seasonRef, complete: true };
+  if (leagueTeamRef) {
+    const stats = parseTeamSeasonStats(html, leagueTeamRef);
+    return {
+      batch: {
+        coverage: { ...coverage, complete: stats.found },
+        warnings: stats.warnings,
+        division: {
+          divisionRef,
+          teams: [leagueTeamRef],
+          skaters: stats.skaters,
+          goalies: stats.goalies,
+        },
+      },
+    };
+  }
+  if (standingsRef) {
+    const standings = parseDivisionStandings(html);
+    const named = standings.divisionRef === divisionRef;
+    const teams = named ? standings.teams : [];
+    const warnings = named
+      ? standings.warnings
+      : [...standings.warnings, "standings: not the division asked for"];
+    return {
+      batch: {
+        coverage: { ...coverage, complete: named && !warnings.length },
+        warnings,
+        // A team with no games has no rows to keep: it is listed with none.
+        division: {
+          divisionRef,
+          teams: teams.filter((t) => !t.played).map((t) => t.leagueTeamRef),
+          directory: parseDivisionDirectory(html),
+        },
+      },
+      next: teams
+        .filter((team) => team.played)
+        .map((team) => ({
+          kind: "division-stats" as const,
+          key: team.leagueTeamRef,
+          part: `t${team.leagueTeamRef}`,
+          cls: 1 as const,
+          payload: { leagueTeamRef: team.leagueTeamRef },
+        })),
+    };
+  }
+  const directory = parseDivisionDirectory(html);
+  const id = directory.find((d) => d.divisionRef === divisionRef)?.standingsRef;
+  return {
+    batch: {
+      coverage: { ...coverage, complete: id !== undefined },
+      warnings: id ? [] : ["standings: division not listed"],
+      division: { divisionRef, directory },
+    },
+    next: id
+      ? [
+          {
+            kind: "division-stats" as const,
+            key: id,
+            part: "standings",
+            cls: 1 as const,
+            payload: { standingsRef: id },
+          },
+        ]
+      : [],
+  };
+}
 
 /** The page a KHL job's request reads. */
 function pageOf({
@@ -29,6 +149,7 @@ function pageOf({
       return page;
   }
   if (kind === "suspensions") return "suspensions";
+  if (kind === "division-stats") return "division";
   return "schedule";
 }
 
@@ -50,10 +171,18 @@ export const khlSource: LeagueSource = {
   pageOf: (job) => {
     const page = pageOf(job);
     // The ticker and the suspensions list are read for the whole league.
-    return { page, leagueWide: page === "ticker" || page === "suspensions" };
+    return {
+      page,
+      leagueWide:
+        page === "ticker" || page === "suspensions" || page === "division",
+    };
   },
+  divisionStats: true,
+  divisionNeighbours: khlDivisionNeighbours,
   // KHL pages are public: no secret.
   async request({ kind, payload }, { scope }) {
+    if (kind === "division-stats")
+      return scope === "full" ? divisionRequest({ payload }) : null;
     const plan = khlProvider.plan(
       {
         // A backfill job sends the same game-sheet page, at class 0.
@@ -78,6 +207,8 @@ export const khlSource: LeagueSource = {
       return {
         batch: parseTicker(response.body, { seasonRef: ROLLING_WINDOW }),
       };
+    if (kind === "division-stats")
+      return divisionParse({ payload }, response.body);
     if (kind === "suspensions") {
       const list = parseSuspensions(response.body);
       return {

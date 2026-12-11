@@ -61,6 +61,15 @@ describe("Discord Activities", () => {
       (await SELF.fetch("https://sharpen.example/api/dashboard", { headers }))
         .status,
     ).toBe(200);
+    // The settings read answers the Activity bearer as it does the cookie.
+    const settings = await SELF.fetch("https://sharpen.example/api/settings", {
+      headers,
+    });
+    expect(settings.status).toBe(200);
+    expect(await settings.json()).toMatchObject({
+      scope: "manager",
+      csrf: auth.csrf,
+    });
     expect(
       (
         await SELF.fetch("https://sharpen.example/api/action", {

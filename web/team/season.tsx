@@ -3,6 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { acceptMatches } from "../../src/copy";
 import type { SeasonView } from "../../src/team/season";
+import { Crest } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import {
@@ -18,7 +19,6 @@ import {
   PageHeading,
   Panel,
   SelectField,
-  Table,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
@@ -64,7 +64,6 @@ function Season({ data }: { data: View }) {
   const [renaming, setRenaming] = useState(false);
   const open = data.status === "not-started";
   const suggestions = data.teams.filter((team) => team.suggestion).length;
-  const problems = data.teams.some((team) => team.suggestion || team.missing);
   const send = (
     payload: object,
     done: string | ((saved: { started?: boolean }) => string),
@@ -78,18 +77,6 @@ function Season({ data }: { data: View }) {
       onError: (error) => toast(message(error), "error"),
     });
   const before = data.previous?.name ?? null;
-  const widths = (columns: number) =>
-    columns === 4
-      ? ["24%", "24%", "24%", "28%"]
-      : columns === 3
-        ? ["34%", "33%", "33%"]
-        : ["50%", "50%"];
-  const headers = [
-    "Team",
-    ...(before ? [before] : []),
-    data.name,
-    ...(problems ? ["Problem"] : []),
-  ];
   return (
     <>
       <PageHeading title={data.name}>
@@ -131,46 +118,48 @@ function Season({ data }: { data: View }) {
           {data.teams.length === 0 ? (
             <Empty>No teams linked to this season.</Empty>
           ) : (
-            <Table
-              label="Teams"
-              wide
-              widths={widths(headers.length)}
-              headers={headers}
-              rows={data.teams.map((team) => ({
-                key: team.id,
-                cells: [
-                  team.name,
-                  ...(before ? [team.previous ?? "None"] : []),
-                  team.current ?? "None",
-                  ...(problems
-                    ? [
-                        team.suggestion ? (
-                          <span key="problem" className="actions">
-                            <Badge tone="warning">Not linked</Badge>
-                            <span className="muted">
-                              {team.suggestion} suggested
-                            </span>
-                          </span>
-                        ) : team.missing ? (
-                          <span key="problem" className="actions">
-                            <Badge tone="warning">Not in {data.name}</Badge>
-                            <Link
-                              className="button"
-                              to="/teams/$teamId"
-                              params={{ teamId: team.id }}
-                              search={scopedSearch({}, guild)}
-                            >
-                              Link
-                            </Link>
-                          </span>
-                        ) : (
-                          ""
-                        ),
-                      ]
-                    : []),
-                ],
-              }))}
-            />
+            <ul className="record-list season-list" aria-label="Teams">
+              {data.teams.map((team) => (
+                <li key={team.id} className="season-row">
+                  <span className="season-row__crest">
+                    <Crest
+                      team={{ name: team.name, logoUrl: null }}
+                      size={48}
+                      decorative
+                    />
+                  </span>
+                  <span className="season-row__text">
+                    <strong>{team.name}</strong>
+                    <span className="muted">
+                      {team.current
+                        ? team.current
+                        : team.suggestion
+                          ? `${team.suggestion} suggested`
+                          : team.previous
+                            ? `${team.previous} in ${before}`
+                            : null}
+                    </span>
+                  </span>
+                  <span className="season-row__end">
+                    {team.suggestion ? (
+                      <Badge tone="warning">Not linked</Badge>
+                    ) : team.missing ? (
+                      <>
+                        <Badge tone="warning">Not in {data.name}</Badge>
+                        <Link
+                          className="button"
+                          to="/teams/$teamId"
+                          params={{ teamId: team.id }}
+                          search={scopedSearch({}, guild)}
+                        >
+                          Link
+                        </Link>
+                      </>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </Panel>
         <Panel
@@ -207,28 +196,34 @@ function Season({ data }: { data: View }) {
           {data.schedule.length === 0 ? (
             <Empty>No games yet.</Empty>
           ) : (
-            <Table
-              label="Schedule"
-              wide
-              widths={["40%", "60%"]}
-              headers={["Team", "Games"]}
-              rows={data.schedule.map((team) => ({
-                key: team.teamId,
-                cells: [
-                  team.name,
-                  <span key="games" className="actions">
-                    {plural(team.games, "game")} ·{" "}
-                    {day(team.first, data.timeZone)} –{" "}
-                    {day(team.last, data.timeZone)}
+            <ul className="record-list season-list" aria-label="Schedule">
+              {data.schedule.map((team) => (
+                <li key={team.teamId} className="season-row">
+                  <span className="season-row__crest">
+                    <Crest
+                      team={{ name: team.name, logoUrl: null }}
+                      size={48}
+                      decorative
+                    />
+                  </span>
+                  <span className="season-row__text">
+                    <strong>{team.name}</strong>
+                    <span className="muted">
+                      {plural(team.games, "game")} ·{" "}
+                      {day(team.first, data.timeZone)} –{" "}
+                      {day(team.last, data.timeZone)}
+                    </span>
+                  </span>
+                  <span className="season-row__end">
                     {team.overlaps > 0 && (
                       <Badge tone="warning">
                         {plural(team.overlaps, "overlap")}
                       </Badge>
                     )}
-                  </span>,
-                ],
-              }))}
-            />
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </Panel>
       </div>
