@@ -6,6 +6,8 @@ import type { BookId } from "./team/rules/books/books";
 /** The one unit for blade work. Ring life is counted in cycles elsewhere. */
 /** The Game Day app: the label of every link to it. */
 export const GAME_DAY = "Game day";
+/** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
+export const accessAskTitle = (name: string) => `${name} asks for access`;
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;

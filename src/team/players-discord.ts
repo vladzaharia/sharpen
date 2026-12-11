@@ -1,3 +1,4 @@
+import { accessAskTitle } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { leagueRef } from "../core/links";
@@ -10,6 +11,7 @@ import { InputError } from "../errors";
 import { Profiles } from "../profiles";
 import type { Message, MessageRows } from "../protocol";
 import type { Settings } from "../settings";
+import { raiseAlert } from "./alerts";
 import type { TeamContext } from "./discord";
 import { DM_ID, dmRows, refusalRows } from "./dm";
 import { answerButtons } from "./dm-messages";
@@ -520,6 +522,19 @@ export function meAskAccess(context: TeamContext): Reply {
   const at = Date.now();
   storage.transactionSync(() => {
     storage.kv.put(marker, at);
+    // One open alert per member per team: the key is the person, so a second ask changes nothing.
+    raiseAlert(core, {
+      kind: "access-request",
+      teamId,
+      key: personId,
+      title: accessAskTitle(escapeMarkdown(name)),
+      lines: [
+        `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster · ${jersey(match.row.roster_number, match.row.name)}`,
+        position,
+      ],
+      mention: false,
+      now: Math.floor(at / 1000),
+    });
     for (const lead of leads)
       enqueueNotice(storage, {
         id: `access:${teamId}:${actor.id}:${lead.discord_id}:${at}`,
@@ -527,7 +542,7 @@ export function meAskAccess(context: TeamContext): Reply {
         module: "team",
         at: dmAt(core),
         message: richMessage(
-          `${textEmoji("link_suggested")} ${escapeMarkdown(name)} asks for access`,
+          `${textEmoji("link_suggested")} ${accessAskTitle(escapeMarkdown(name))}`,
           [
             `${logo(match.team)} On the ${escapeMarkdown(match.team.name)} roster · ${jersey(match.row.roster_number, match.row.name)}`,
             position,

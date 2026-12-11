@@ -59,6 +59,7 @@ import {
   publishFillLineup,
 } from "./manage-discord";
 import { placeLine } from "./place";
+import { noAccessTeams } from "./players-card";
 import { playerKind } from "./positions";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
@@ -1041,6 +1042,16 @@ export function detectAlerts(core: Core, now: number) {
     .toArray())
     if (!present.has(`${alert.kind}|${alert.team_id}|${alert.game_id}`))
       resolveAlert(core, alert.id, now);
+  // An access request ends when its cause does: the member holds a role of the team.
+  for (const alert of sql
+    .exec<AlertRow>(
+      "SELECT * FROM ca_alerts WHERE resolved_at IS NULL AND kind = 'access-request'",
+    )
+    .toArray()) {
+    const personId = detailOf(alert).key ?? "";
+    if (!noAccessTeams(sql, personId).some((t) => t.team.id === alert.team_id))
+      resolveAlert(core, alert.id, now);
+  }
 }
 
 /**

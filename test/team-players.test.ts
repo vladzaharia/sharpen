@@ -4,9 +4,11 @@ import { signCookie } from "../src/auth";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
+import { detectAlerts } from "../src/team/alerts";
 import { disciplineView } from "../src/team/discipline";
 import type { TeamContext } from "../src/team/discord";
 import { DM_ID } from "../src/team/dm";
+import { gamedayHome } from "../src/team/gameday-home";
 import type { Who } from "../src/team/games";
 import {
   isStrongMatch,
@@ -1470,6 +1472,86 @@ describe("the direct messages keep quiet hours (review medium 3)", () => {
     const rows = (await due()).filter((r) => r.id.startsWith("access:"));
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row.next_attempt).toBe(MORNING);
+  });
+
+  describe("the access-request alert", () => {
+    const ask = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        meAskAccess({
+          core: { storage: state.storage },
+          actor: { id: USER_B, name: "Theo" },
+          target: { subject: "red" },
+        } as unknown as TeamContext),
+      );
+    const open = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql
+          .exec<{ id: string; resolved_at: number | null }>(
+            "SELECT id, resolved_at FROM ca_alerts WHERE kind = 'access-request'",
+          )
+          .toArray(),
+      );
+    const seed = async () => {
+      await liveServer();
+      await teamsOn();
+      await runInDurableObject(workshop(), (_, state) => {
+        linkRow(state.storage.sql, "pb", "900011");
+        state.storage.sql.exec(
+          "UPDATE profiles SET roles = ? WHERE person_id = 'pd'",
+          JSON.stringify([RED_ROLE, CAPTAIN_ROLE]),
+        );
+      });
+    };
+
+    it("is raised once on the ask, not again by a second ask or a redelivery, and a Captain sees it, a player does not", async () => {
+      await seed();
+      await ask();
+      await ask();
+      const rows = await open();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.resolved_at).toBeNull();
+      const views = await runInDurableObject(workshop(), (_, state) => {
+        const sql = state.storage.sql;
+        const captain = gamedayHome(
+          sql,
+          { rank: () => "captain", manager: false },
+          "red",
+          Math.floor(Date.now() / 1000),
+          "America/Los_Angeles",
+        );
+        let player = "";
+        try {
+          gamedayHome(
+            sql,
+            { rank: () => null, manager: false },
+            "red",
+            Math.floor(Date.now() / 1000),
+            "America/Los_Angeles",
+          );
+        } catch (error) {
+          player = String(error);
+        }
+        return { captain: captain.attention.map((a) => a.kind), player };
+      });
+      expect(views.captain).toEqual(["access-request"]);
+      expect(views.player).not.toBe("");
+    });
+
+    it("ends when the member gains access to the team", async () => {
+      await seed();
+      await ask();
+      await runInDurableObject(workshop(), (_, state) => {
+        state.storage.sql.exec(
+          "UPDATE profiles SET roles = ? WHERE person_id = 'pb'",
+          JSON.stringify([RED_ROLE]),
+        );
+        detectAlerts(
+          { storage: state.storage } as Core,
+          Math.floor(Date.now() / 1000),
+        );
+      });
+      expect((await open())[0]?.resolved_at).not.toBeNull();
+    });
   });
 
   it("sends at once in the day", async () => {
