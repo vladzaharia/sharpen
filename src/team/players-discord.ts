@@ -1,4 +1,10 @@
-import { accessAskTitle } from "../copy";
+import {
+  ACCESS_ASKED,
+  accessAskTitle,
+  CLAIM_CONTESTED,
+  CLAIM_TAKEN,
+  CLAIM_WAITING,
+} from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { leagueRef } from "../core/links";
@@ -27,6 +33,8 @@ import {
   linkHolder,
 } from "./players";
 import {
+  ASK_EVERY,
+  accessMarker,
   fromServerSubject,
   jersey,
   leagueButton,
@@ -274,15 +282,9 @@ function claim(context: TeamContext, target: string): Reply {
         ...rest,
       ] as MessageRows;
     if (result === "taken" || result === "contested") {
-      const title =
-        result === "taken"
-          ? "Linked to someone else"
-          : "Someone else may match";
+      const title = result === "taken" ? CLAIM_TAKEN : "Someone else may match";
       // Nothing was linked or deleted for a contested player: a Captain or manager sorts it out.
-      const body =
-        result === "taken"
-          ? lines
-          : [...lines, "A Captain or manager will sort it out"];
+      const body = result === "taken" ? lines : [...lines, CLAIM_CONTESTED];
       const rows = withProfile(refusalRows(dm));
       return {
         type: dm ? 7 : 4,
@@ -296,7 +298,7 @@ function claim(context: TeamContext, target: string): Reply {
         return {
           type: 7,
           data: richMessage(
-            `${textEmoji("link_suggested")} Waiting for a Captain`,
+            `${textEmoji("link_suggested")} ${CLAIM_WAITING}`,
             lines,
             withProfile(dmRows()),
           ),
@@ -436,8 +438,6 @@ export function meLink(context: TeamContext): Reply {
   };
 }
 
-const ASK_EVERY = 7 * 24 * 60 * 60 * 1000;
-
 const OUTCOMES = {
   linked: { emoji: "link_linked", title: "Linked" },
   declined: { emoji: "link_unlinked", title: "Not linked" },
@@ -475,29 +475,24 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
   }
 }
 
-/** Ask for Access (D17): each Captain and Alternate of the team hears once per 7 days per member. */
-export function meAskAccess(context: TeamContext): Reply {
-  const { core, actor } = context;
+/**
+ * Ask for Access (D17): each Captain and Alternate of the team hears once per 7 days per member.
+ * Discord and the Player app both call it; `asked` is false when the member already asked this week.
+ */
+export function askAccess(
+  core: Core,
+  personId: string,
+  actor: { id: string; name: string },
+  teamId: string,
+) {
   const { storage } = core;
   const sql = storage.sql;
-  const personId = personOf(sql, actor.id);
-  const teamId = context.target.subject;
-  const match = personId
-    ? noAccessTeams(sql, personId).find((t) => t.team.id === teamId)
-    : undefined;
-  if (!personId || !match)
-    throw new InputError("This control is no longer available.");
-  const marker = `access-asked:${teamId}:${actor.id}`;
+  const match = noAccessTeams(sql, personId).find((t) => t.team.id === teamId);
+  if (!match) throw new InputError("This control is no longer available.");
+  const marker = accessMarker(teamId, actor.id);
   const last = storage.kv.get<number>(marker);
-  const done = () => ({
-    type: 7,
-    data: richMessage(
-      `${textEmoji("link_suggested")} Access asked`,
-      [`${logo(match.team)} ${escapeMarkdown(match.team.name)}`],
-      refusalRows(false),
-    ),
-  });
-  if (last !== undefined && Date.now() - last < ASK_EVERY) return done();
+  if (last !== undefined && Date.now() - last < ASK_EVERY)
+    return { team: match.team, asked: false };
   const name =
     sql
       .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
@@ -520,5 +515,20 @@ export function meAskAccess(context: TeamContext): Reply {
       now: Math.floor(at / 1000),
     });
   });
-  return done();
+  return { team: match.team, asked: true };
+}
+
+export function meAskAccess(context: TeamContext): Reply {
+  const { core, actor } = context;
+  const personId = personOf(core.storage.sql, actor.id);
+  if (!personId) throw new InputError("This control is no longer available.");
+  const { team } = askAccess(core, personId, actor, context.target.subject);
+  return {
+    type: 7,
+    data: richMessage(
+      `${textEmoji("link_suggested")} ${ACCESS_ASKED}`,
+      [`${logo(team)} ${escapeMarkdown(team.name)}`],
+      refusalRows(false),
+    ),
+  };
 }

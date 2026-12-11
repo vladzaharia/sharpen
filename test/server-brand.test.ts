@@ -342,7 +342,7 @@ describe("the signature on links the bot builds", () => {
       namespace().getByName("links-for-nobody"),
       (_, state) => {
         expect(forServer(state.storage, () => webUrl("/games/g1"))).toBe(
-          "https://sharpen.here/games/g1",
+          "https://admin.sharpen.here/games/g1",
         );
         state.storage.kv.put("guild-id", "not-a-server");
         const link = forServer(state.storage, () => webUrl("/games/g1"));
