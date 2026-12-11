@@ -1,4 +1,5 @@
 import {
+  env,
   evictDurableObject,
   runDurableObjectAlarm,
   runInDurableObject,
@@ -6,9 +7,21 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
+import { alertMessage, alertRef } from "../src/team/alerts";
+import type { TeamContext } from "../src/team/discord";
 import { type Run, review as raise } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
-import { channelId, guildId, teamsOff, userId, workshop } from "./helpers";
+import { scheduleAlert, syncScheduleAlerts } from "../src/team/schedule-alerts";
+import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import {
+  channelId,
+  guildId,
+  interaction,
+  teamsOff,
+  userId,
+  workshop,
+} from "./helpers";
+import { messageViolations } from "./message-rules";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -50,6 +63,7 @@ const dual = actor("100000000000000014", "Dual", [
 ]);
 const manager = actor("100000000000000012", "Manager", [managerRole]);
 const administrator = actor("100000000000000013", "Admin", [], "32");
+type AlertRow = Parameters<typeof alertMessage>[1];
 const inServer = <T>(run: (sql: SqlStorage, core: Core) => T) =>
   runInDurableObject(workshop(), async (_, state) =>
     run(state.storage.sql, { storage: state.storage } as Core),
@@ -1065,5 +1079,263 @@ describe("Game Day Captain actions, restarts and gates", () => {
     await teamsOff();
     expect((await refused(retry(skater, gameId))).code).toBe("teams-off");
     expect(await workshop().teamRefusal()).toBeTruthy();
+  });
+});
+
+describe("a changed time, rink or locker room, asked of Captains", () => {
+  const SEEN = 500;
+  const ask = (
+    gameId: string,
+    over: Record<string, unknown> = {},
+    id = "q1",
+    field = "rink",
+    source = "rink",
+  ) =>
+    inServer((sql) =>
+      sql.exec(
+        `INSERT OR REPLACE INTO league_review (id, game_id, team_id, kind, subject, field, detail, created_at, updated_at)
+         VALUES (?, ?, 't1', 'edited', ?, ?, ?, 1, 1)`,
+        id,
+        gameId,
+        source === "rink" ? `game:${gameId}:rink` : `game:${gameId}`,
+        field,
+        JSON.stringify({
+          source,
+          value: "North",
+          league: "North",
+          yours: "Rink 2",
+          key: "North",
+          seenAt: SEEN,
+          ...over,
+        }),
+      ),
+    );
+  const coreOf = (run: (core: Core) => unknown) =>
+    runInDurableObject(workshop(), async (_, state) =>
+      run({
+        storage: state.storage,
+        env,
+        league: { guildId },
+      } as unknown as Core),
+    );
+  const synced = () =>
+    coreOf((core) => syncScheduleAlerts(core, Math.floor(Date.now() / 1000)));
+  const alertRows = () =>
+    inServer((sql) =>
+      sql
+        .exec<{ id: string; resolved_at: number | null; detail: string }>(
+          "SELECT id, resolved_at, detail FROM ca_alerts WHERE kind = 'schedule-change' ORDER BY created_at, id",
+        )
+        .toArray(),
+    );
+  const render = (dm = false) =>
+    coreOf((core) =>
+      core.storage.sql
+        .exec<AlertRow>(
+          "SELECT * FROM ca_alerts WHERE kind = 'schedule-change' ORDER BY created_at, id",
+        )
+        .toArray()
+        .map((row) => alertMessage(core, row, dm)),
+    ) as Promise<object[]>;
+  const press = (
+    who: Who,
+    ref: string,
+    action: string,
+    arg: string | undefined,
+    id = crypto.randomUUID(),
+  ) =>
+    coreOf((core) =>
+      scheduleAlert({
+        core,
+        i: interaction({ id }),
+        actor: who,
+        access: { manager: who === manager } as never,
+        dm: false,
+        target: { scope: "alert", subject: ref, action, arg },
+      } as TeamContext),
+    ) as Promise<object>;
+  const rinkNow = (gameId: string) => rinkOf(gameId);
+  const refOf = async () => alertRef((await alertRows())[0]?.id ?? "");
+  const clean = async () =>
+    (await render()).flatMap((message) => messageViolations(message));
+
+  it("raises one alert per question with the facts in words and two answers, and ends it with who answered", async () => {
+    const gameId = await setup();
+    await ask(gameId);
+    await synced();
+    await synced();
+    expect(await alertRows()).toHaveLength(1);
+    const open = JSON.stringify(await render());
+    expect(open).toContain("Game has Rink 2");
+    expect(open).toContain("Rink schedule says North");
+    expect(open).toContain("Use rink");
+    expect(open).toContain("Keep ours");
+    expect(open).not.toContain("dashboard");
+    expect(await clean()).toEqual([]);
+    // The source changes its value again: the same alert, edited in place, with the new marker on its buttons.
+    await ask(gameId, {
+      value: "South",
+      league: "South",
+      key: "South",
+      seenAt: SEEN + 1,
+    });
+    await synced();
+    expect(await alertRows()).toHaveLength(1);
+    expect(JSON.stringify(await render())).toContain(`sched-use:${SEEN + 1}`);
+    expect(JSON.stringify(await render())).toContain(
+      "Rink schedule says South",
+    );
+    expect(await clean()).toEqual([]);
+    // A Captain answers in Game Day: the alert says who and which way.
+    await saved(
+      op(skater, {
+        action: "league-decide",
+        gameId,
+        id: "q1",
+        decision: "apply",
+        seenAt: SEEN + 1,
+      }),
+    );
+    expect(await rinkNow(gameId)).toBe("South");
+    expect((await alertRows())[0]?.resolved_at).not.toBeNull();
+    const done = JSON.stringify(await render());
+    expect(done).toContain("Skater used the rink schedule: South");
+    expect(await clean()).toEqual([]);
+    expect((await snapshot(skater, gameId)).leagueChanges).toEqual([]);
+  });
+
+  it("states the closed outcomes: kept, applied on its own, expired", async () => {
+    const gameId = await setup();
+    for (const [outcome, decided, by, words] of [
+      ["keep", "keep", userId, "kept Rink 2"],
+      ["apply", "apply", "Sharpen", "Nobody answered"],
+      ["closed", "closed", "Sharpen", "that time passed"],
+    ] as const) {
+      await ask(gameId, {}, `q-${outcome}`);
+      await synced();
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE league_review SET decision = ?, decided_by = ?, decided_at = 9 WHERE id = ?",
+          decided,
+          by,
+          `q-${outcome}`,
+        ),
+      );
+      await synced();
+      expect(JSON.stringify(await render())).toContain(words);
+      expect(await clean()).toEqual([]);
+      await inServer((sql) => sql.exec("DELETE FROM ca_alerts"));
+    }
+  });
+
+  it("offers only Keep ours once the source time has passed, in Discord and in Game Day", async () => {
+    const gameId = await setup();
+    await ask(
+      gameId,
+      { league: "Mon 8:00 pm", yours: "Mon 9:00 pm", key: "5" },
+      "q1",
+      "time",
+      "league",
+    );
+    await synced();
+    const text = JSON.stringify(await render());
+    expect(text).toContain("That time has passed");
+    expect(text).not.toContain("Use league");
+    expect(text).toContain("Keep ours");
+    expect(await clean()).toEqual([]);
+    const [change] = (await snapshot(skater, gameId)).leagueChanges;
+    expect(change?.choices.map((choice) => choice.label)).toEqual([
+      "Keep ours",
+    ]);
+    const stale = await refused(
+      op(skater, {
+        action: "league-decide",
+        gameId,
+        id: "q1",
+        decision: "apply",
+        seenAt: SEEN,
+      }),
+    );
+    expect(stale.error).toContain("passed");
+    expect(await decision("q1")).toBeNull();
+  });
+
+  it("refuses a player and another team's Captain in both places, and a stale marker", async () => {
+    const gameId = await setup();
+    await ask(gameId);
+    await synced();
+    const ref = await refOf();
+    for (const who of [member, rival]) {
+      expect(
+        JSON.stringify(await press(who, ref, "sched-keep", String(SEEN))),
+      ).toContain("Captains and Alternates only");
+      expect(
+        (
+          await refused(
+            op(who, {
+              action: "league-decide",
+              gameId,
+              id: "q1",
+              decision: "keep",
+              seenAt: SEEN,
+            }),
+          )
+        ).code,
+      ).toBe("not-captain");
+    }
+    expect(await decision("q1")).toBeNull();
+    const old = await refused(
+      op(skater, {
+        action: "league-decide",
+        gameId,
+        id: "q1",
+        decision: "keep",
+        seenAt: SEEN - 1,
+      }),
+    );
+    expect(old.error).toContain("changed");
+    // A stale press in Discord answers nothing and shows the question as it stands.
+    const shown = JSON.stringify(
+      await press(skater, ref, "sched-keep", String(SEEN - 1)),
+    );
+    expect(shown).toContain("sched-keep");
+    expect(await decision("q1")).toBeNull();
+  });
+
+  it("answers once for a redelivered press and for two Captains at once, and Game Day follows Discord", async () => {
+    const gameId = await setup();
+    await ask(gameId);
+    await synced();
+    const ref = await refOf();
+    const before = (await snapshot(skater, gameId)).revision;
+    const first = await press(skater, ref, "sched-use", String(SEEN), "i-1");
+    const again = await press(skater, ref, "sched-use", String(SEEN), "i-1");
+    expect(again).toEqual(first);
+    expect(await rinkNow(gameId)).toBe("North");
+    // A second Captain pressing the other answer afterwards sees who decided and changes nothing.
+    const second = JSON.stringify(
+      await press(alt, ref, "sched-keep", String(SEEN)),
+    );
+    expect(second).toContain("Skater used the rink schedule: North");
+    expect(await decision("q1")).toBe("apply");
+    const snap = await snapshot(alt, gameId);
+    expect(snap.leagueChanges).toEqual([]);
+    expect(snap.revision).toBeGreaterThan(before);
+    expect((await alertRows())[0]?.resolved_at).not.toBeNull();
+  });
+
+  it("applies the migration twice", async () => {
+    await setup();
+    const migration = TEAM_SCHEMA_MIGRATIONS.find(
+      (m) => m.name === "team-0042-schedule-change-alert",
+    );
+    expect(migration).toBeDefined();
+    await inServer((sql) => {
+      migration?.run(sql);
+      migration?.run(sql);
+      sql.exec(
+        "INSERT INTO ca_alerts (id, team_id, kind, detail, mention, created_at) VALUES ('x', 't1', 'schedule-change', '{}', 0, 1)",
+      );
+    });
   });
 });
