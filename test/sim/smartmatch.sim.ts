@@ -3133,12 +3133,17 @@ function report(per: readonly Metrics[]): string {
 // ---------------------------------------------------------------------------------------------
 const ARMS = ["A", "B", "C", "D", "E"] as const;
 
+/** The band a player truly belongs in: his skill against his team's average, in half sds of the world's skill. */
+const truthBand = (skill: number, teamMean: number, skillSd: number) =>
+  clamp(Math.round((2 * (skill - teamMean)) / skillSd), BAND_MIN, BAND_MAX);
+
 function ablationMetrics(seed: number, out: Metrics): void {
   POOL_SEED = seed;
   // 3a: the band against skill, 48 teams. Carried records do not exist there, so D equals B and E equals C.
   const w = generateWorld(seed, "smartmatch");
   const ix = indexOf(w);
   const rhos = new Map<string, number[]>();
+  const hitsOf = new Map<string, number[]>();
   for (const team of w.teams.slice(0, FULL_DIVISION_TEAMS))
     for (const n of [12, 24])
       for (const pos of POSITIONS) {
@@ -3162,6 +3167,12 @@ function ablationMetrics(seed: number, out: Metrics): void {
               .filter((q) => q.role === pos)
               .map((q) => [q.personId, q.level.band] as const),
           );
+          const teamMean = mean(list.map((x) => x.skill));
+          const right = list.filter(
+            (x) => (by.get(x.id) ?? 0) === truthBand(x.skill, teamMean, 1),
+          ).length;
+          const hkey = `abl.3ab|${arm}|${pos}|${n}`;
+          hitsOf.set(hkey, [...(hitsOf.get(hkey) ?? []), right / list.length]);
           const key = `abl.3a|${arm}|${pos}|${n}`;
           const acc = rhos.get(key) ?? [];
           acc.push(
@@ -3174,6 +3185,7 @@ function ablationMetrics(seed: number, out: Metrics): void {
         }
       }
   for (const [k, v] of rhos) out.set(k, mean(v));
+  for (const [k, v] of hitsOf) out.set(k, mean(v));
 
   // 3b: a player who changes team. The factor scales everyone alike, so it cannot change a rank: C equals B, E equals D.
   const ROUND = 12;
@@ -3245,6 +3257,9 @@ function ablationMetrics(seed: number, out: Metrics): void {
         F: { mu: [] as number[], skill: [] as number[] },
         D: { mu: [] as number[], skill: [] as number[] },
       };
+      // Within each team and role: the order of the rating, and the band its stored value gives against the true band.
+      const within = new Map<string, { mu: number[]; skill: number[] }>();
+      const placed: { key: string; band: number; skill: number }[] = [];
       for (const x of people) {
         const role = x.pos;
         const team = Number(x.id.slice(1, 3));
@@ -3266,7 +3281,31 @@ function ablationMetrics(seed: number, out: Metrics): void {
         );
         byRole[role].mu.push(mu0 + (rated.mu - mu0) / prior.spread);
         byRole[role].skill.push(x.skill);
+        const key = `${team}|${role}`;
+        const cell = within.get(key) ?? { mu: [], skill: [] };
+        cell.mu.push(rated.mu);
+        cell.skill.push(x.skill);
+        within.set(key, cell);
+        placed.push({
+          key,
+          skill: x.skill,
+          band: clamp(
+            Math.round((rated.mu - mu0) / prior.spread / LEVEL_WIDTH[role]),
+            BAND_MIN,
+            BAND_MAX,
+          ),
+        });
       }
+      const cells = [...within.values()].filter((c) => c.mu.length >= 4);
+      out.set(
+        `abl.6aw|${arm}|${lowerSd}`,
+        mean(cells.map((c) => spearman(c.mu, c.skill))),
+      );
+      const hits = placed.filter((q) => {
+        const c = within.get(q.key) as { skill: number[] };
+        return q.band === truthBand(q.skill, mean(c.skill), lowerSd);
+      }).length;
+      out.set(`abl.6ab|${arm}|${lowerSd}`, hits / Math.max(1, placed.length));
       const nF = byRole.F.mu.length;
       const nD = byRole.D.mu.length;
       out.set(
@@ -3326,7 +3365,34 @@ function ablationReport(per: readonly Metrics[]): string {
       (arm) => `abl.6a|${arm}|${sdv}`,
       ARMS,
     );
-  text += "\n### 6a with the own division alone (no borrowing from above)\n\n";
+  text = text.replace(
+    "### 3a, 3b and 6a (",
+    "### Pooled across teams: 3a, 3b and 6a (",
+  );
+  text +=
+    "\n### Within one team (what the product orders)\n\n6a: rank correlation per team and role, averaged. Band accuracy: the share of players whose stored band (the rating against the team's average, over the factor, in the fixed level widths) equals the true band (his skill against the team's average, in half skill sds, limited to the band range). 3a rows are established teams at 12 and 24 games; 6a rows are the four new teams at 8 games. There is no lineup score for these arms: the lineup quality measures of the simulation come from games played with the engine, not from stored ratings, so they cannot be recomputed per arm without replaying the world; band accuracy is what is reported.\n\n";
+  text += head(ARMS);
+  for (const sdv of [1, 1.25])
+    text += row(
+      `6a within team, 8 games, spread ${sdv}`,
+      (arm) => `abl.6aw|${arm}|${sdv}`,
+      ARMS,
+    );
+  for (const sdv of [1, 1.25])
+    text += row(
+      `band accuracy, new teams, 8 games, spread ${sdv}`,
+      (arm) => `abl.6ab|${arm}|${sdv}`,
+      ARMS,
+    );
+  for (const n of [12, 24])
+    for (const pos of POSITIONS)
+      text += row(
+        `band accuracy ${pos}, established, ${n} games`,
+        (arm) => `abl.3ab|${arm}|${pos}|${n}`,
+        ARMS,
+      );
+  text +=
+    "\n### 6a with the own division alone (no borrowing from above), pooled\n\n";
   text += head(["A", "B0", "B"]);
   for (const sdv of [1, 1.25])
     text += row(`6a, 8 games, spread ${sdv}`, (arm) => `abl.6a|${arm}|${sdv}`, [

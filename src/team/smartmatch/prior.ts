@@ -57,7 +57,7 @@ export function borrowWeight(step: number, pooled: number): number {
 /**
  * The between-player spread of game value around `centre`, in game-value units: the weighted variance of the lines with
  * enough games, less the variance that is only luck. A line's mean game value is (G + a*A - p*PIM) / GP with Poisson G
- * and A, so luck contributes (Var G + a^2 Var A) / GP^2, estimated from the line's own totals as (G + a^2 A) / GP^2; the
+ * and A, so luck contributes (g^2 Var G + a^2 Var A) / GP^2, estimated from the line's own totals as (g^2 G + a^2 A) / GP^2; the
  * penalty term (p = 0.075, capped) is left out, so luck is slightly under-counted and the spread slightly high. Null
  * when no line has the games.
  */
@@ -74,7 +74,9 @@ export function measuredSpread(
     weight += w;
     squares += w * (lineValue(line) - centre) ** 2;
     luck +=
-      (line.lambda * (line.goals + TOTALS_ASSIST_WEIGHT ** 2 * line.assists)) /
+      (line.lambda *
+        (GOAL_WEIGHT ** 2 * line.goals +
+          TOTALS_ASSIST_WEIGHT ** 2 * line.assists)) /
       line.games;
   }
   return weight > 0 ? Math.sqrt(Math.max(0, (squares - luck) / weight)) : null;

@@ -452,7 +452,9 @@ export function readDivisionPrior(
         gap:
           steps === 0
             ? 0
-            : ownRank === undefined || rank === undefined
+            : ownRank === undefined ||
+                rank === undefined ||
+                !Number.isFinite(ownRank - rank)
               ? null
               : Math.max(-GAP_CAP, Math.min(GAP_CAP, ownRank - rank)),
         skaters,
