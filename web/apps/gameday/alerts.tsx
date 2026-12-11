@@ -324,8 +324,8 @@ export const alertPlace = (alert: LineupAlertData) =>
 
 /**
  * A lineup alert in the group it is about, with its one fix and Dismiss for this device.
- * Acting claims it first, so the other Captain or Alternate sees who is on it; a claim
- * never stops them acting.
+ * A fix claims the alert on the server only once it is applied, so a fix that fails leaves no
+ * claim behind; Claim says who is on it, and a claim never stops the other Captain or Alternate acting.
  */
 export function LineupAlert({
   alert,
@@ -360,10 +360,6 @@ export function LineupAlert({
             ? `In ${inCount} · need ${min}`
             : sheetDiffersTitle(name);
   const base = { gameId: game.id, alertId: alert.id } as const;
-  const act = async (payload: Payload) => {
-    await send({ action: "alert-claim", ...base });
-    await send(payload);
-  };
   const suggest = alert.suggest;
   const who = suggest ? people.get(suggest.personId)?.name : undefined;
   const off = !online;
@@ -374,7 +370,7 @@ export function LineupAlert({
             label: `${who ?? "Player"} → ${slotTitle(suggest.slot)}`,
             disabled: off,
             onClick: () =>
-              void act({
+              void send({
                 action: "alert-apply",
                 ...base,
                 slot: suggest.slot,
@@ -388,12 +384,12 @@ export function LineupAlert({
             {
               label: "Add as spare",
               disabled: off,
-              onClick: () => void act({ action: "alert-add-spare", ...base }),
+              onClick: () => void send({ action: "alert-add-spare", ...base }),
             },
             {
               label: "Keep off",
               disabled: off,
-              onClick: () => void act({ action: "alert-keep-off", ...base }),
+              onClick: () => void send({ action: "alert-keep-off", ...base }),
             },
           ]
         : alert.kind === "sheet-differs"
