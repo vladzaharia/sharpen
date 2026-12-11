@@ -34,6 +34,7 @@ import {
   Panel,
   Pending,
   SelectField,
+  StatusBadge,
   Table,
   toast,
 } from "../ui";
@@ -256,6 +257,7 @@ function League({ data }: { data: View }) {
                     ]
                       .filter(Boolean)
                       .join(" · ")}
+                    className="league-team-row"
                     badge={<Problem team={team} data={data} />}
                     menu={
                       <RowMenu label={`Actions for ${team.name}`}>
@@ -327,14 +329,14 @@ function League({ data }: { data: View }) {
 function Problem({ team, data }: { team: Team; data: View }) {
   if (!team.problem) return null;
   if (team.problem.kind === "failed")
-    return <Badge tone="error">Update failed</Badge>;
+    return <StatusBadge status="update-failed" />;
   if (team.problem.kind === "retrying")
     return (
-      <Badge tone="warning">
+      <StatusBadge status="retrying">
         Retrying {clock(team.problem.at, data.timeZone)}
-      </Badge>
+      </StatusBadge>
     );
-  return <Badge tone="warning">Stale</Badge>;
+  return <StatusBadge status="stale" />;
 }
 
 const FIELD_NOTE: Record<string, string> = {

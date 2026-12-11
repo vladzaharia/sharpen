@@ -20,7 +20,6 @@ import { ListRow, RowList } from "../list";
 import {
   Badge,
   Button,
-  badgeTone,
   ConfirmDialog,
   Empty,
   Failure,
@@ -31,6 +30,7 @@ import {
   PageHeading,
   Panel,
   SelectField,
+  StatusBadge,
   toast,
 } from "../ui";
 import { useWrite } from "../use-write";
@@ -177,11 +177,11 @@ function Season({ data }: { data: View }) {
                   }
                   badge={
                     team.suggestion ? (
-                      <Badge tone={badgeTone("not-linked")}>Not linked</Badge>
+                      <StatusBadge status="not-linked" />
                     ) : team.missing ? (
-                      <Badge tone={badgeTone("not-in-season")}>
+                      <StatusBadge status="not-in-season">
                         Not in {data.name}
-                      </Badge>
+                      </StatusBadge>
                     ) : null
                   }
                   action={
