@@ -127,6 +127,15 @@ export const linkAad = (teamId: string, source: string) =>
 /** Where a queued request's link is bound: the request key names the server and the link's hash. */
 export const queueAad = (requestKey: string) => `queue:${requestKey}`;
 
+/** The host names (with their subdomains) no link may name, from `LEAGUE_URL_DENY` (space or comma separated), read as `LEAGUE_URL_SERVERS` is. */
+export function denyHosts(env: { LEAGUE_URL_DENY?: string }): string[] {
+  return (env.LEAGUE_URL_DENY ?? "")
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .map((host) => host.replace(/^\.|\.$/g, ""))
+    .filter((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host));
+}
+
 /** The server ids that may use link sources, from `LEAGUE_URL_SERVERS` (space or comma separated), read as `PLATFORM_OPERATORS` is. */
 export function linkServers(env: { LEAGUE_URL_SERVERS?: string }): string[] {
   return (env.LEAGUE_URL_SERVERS ?? "")

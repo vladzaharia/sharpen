@@ -153,8 +153,10 @@ export function checkAddresses(addresses: readonly string[]): boolean {
 const PRODUCT_SUFFIXES = ["discordsays.com"];
 
 /** Hosts that belong to the platform or to a fixed host of another source: no way around a budget or into the product. */
-function ownHost(host: string): boolean {
+function ownHost(host: string, deny: readonly string[]): boolean {
   if (hostMode(host) !== "single") return true;
+  if (deny.some((name) => host === name || host.endsWith(`.${name}`)))
+    return true;
   if (
     PRODUCT_SUFFIXES.some(
       (suffix) => host === suffix || host.endsWith(`.${suffix}`),
@@ -177,7 +179,11 @@ export type LinkCheck =
  * no address in place of a name, not the product's own hosts or another source's. The returned `url` is the one stored
  * and fetched: the parser's form, without a fragment.
  */
-export function checkLink(input: unknown, robots = false): LinkCheck {
+export function checkLink(
+  input: unknown,
+  robots = false,
+  deny: readonly string[] = [],
+): LinkCheck {
   if (typeof input !== "string") return { ok: false, code: "link" };
   let text = input.trim();
   if (
@@ -213,7 +219,7 @@ export function checkLink(input: unknown, robots = false): LinkCheck {
     )
   )
     return { ok: false, code: "host" };
-  if (ownHost(host)) return { ok: false, code: "own" };
+  if (ownHost(host, deny)) return { ok: false, code: "own" };
   // robots.txt is read as robots.txt, never as a calendar.
   if (!robots && url.pathname === "/robots.txt")
     return { ok: false, code: "link" };
@@ -305,6 +311,8 @@ export type GuardHooks = {
   robots?: boolean;
   /** Asked before each hop after the first request: false when the server's budget is spent. */
   hop?: () => boolean;
+  /** Host names an operator refuses (with their subdomains), judged on every hop. */
+  deny?: readonly string[];
   /** The fetch both the lookups and the requests go through; default the global one. */
   fetcher?: Fetcher;
 };
@@ -321,12 +329,12 @@ export async function guardedFetch(
 ): Promise<Response> {
   const fetcher: Fetcher =
     hooks.fetcher ?? ((input, options) => fetch(input, options));
-  const first = checkLink(link, hooks.robots);
+  const first = checkLink(link, hooks.robots, hooks.deny);
   if (!first.ok) throw new GuardError(first.code);
   const signal = init.signal ?? undefined;
   let current = first.url;
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
-    const checked = checkLink(current, hooks.robots);
+    const checked = checkLink(current, hooks.robots, hooks.deny);
     if (!checked.ok) throw new GuardError(checked.code);
     if (checked.host !== first.host) throw new GuardError("redirect");
     if (hop > 0 && hooks.hop && !hooks.hop()) throw new GuardError("budget");
