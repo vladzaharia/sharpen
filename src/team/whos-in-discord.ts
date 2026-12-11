@@ -1,6 +1,7 @@
 import {
   counted,
   GOALIE_WAITLIST,
+  lateMinutesWords,
   NO_GOALIE,
   ordinal,
   POSITION_NAMES,
@@ -39,7 +40,9 @@ export function whosInHeader(who: WhosIn, state: string): string {
 const flags = (row: WhosInRow) =>
   [
     row.sub ? `${textEmoji("roster_sub")} sub` : "",
-    row.late ? `${textEmoji("answer_late")} late` : "",
+    row.late
+      ? `${textEmoji("answer_late")} ${row.lateMinutes ? lateMinutesWords(row.lateMinutes) : "late"}`
+      : "",
     row.leavesEarly ? `${textEmoji("answer_early")} leaves early` : "",
   ].filter(Boolean);
 

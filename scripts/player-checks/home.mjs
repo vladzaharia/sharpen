@@ -88,6 +88,7 @@ export default async function ({ browser, origin, output }) {
     ["far", {}],
     ["week", {}],
     ["day", {}],
+    ["late", { scenario: "day", late: { "g-hero": { at: 0, minutes: 30 } } }],
     ["started", {}],
     ["final", {}],
     ["quiet", {}],
@@ -107,6 +108,8 @@ export default async function ({ browser, origin, output }) {
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else if (name === "empty")
         await page.getByText("No games yet.").waitFor();
+      else if (name === "late")
+        await page.getByRole("button", { name: "30+ minutes late" }).waitFor();
       else
         await page
           .locator(".player-page ul.player-rows, .player-ice, .player-final")
@@ -134,6 +137,17 @@ export default async function ({ browser, origin, output }) {
         path: `${output}/home-${name}-${width}.png`,
         fullPage: true,
       });
+      if (name === "late") {
+        await page.getByRole("button", { name: "30+ minutes late" }).click();
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "On time" })
+          .waitFor();
+        await settle(page);
+        await page.screenshot({
+          path: `${output}/home-late-sheet-${width}.png`,
+        });
+      }
       await context.close();
     }
 
@@ -362,10 +376,60 @@ export default async function ({ browser, origin, output }) {
   // Running late shows once the answer is In.
   state.refuse = undefined;
   await page.locator(".player-ice").getByText("In", { exact: true }).click();
-  const late = actionDone(page, (a) => a.action === "running-late");
-  await page.getByRole("button", { name: "Running late" }).click();
-  await late;
-  assert.ok(state.actions.some((a) => a.action === "running-late"));
+  // Running late: choose how late, see it in words, change it, clear it.
+  const lateButton = (name) => page.getByRole("button", { name }).first();
+  const lateHeight = async (name) =>
+    (await lateButton(name).boundingBox()).height;
+  const pickLate = async (current, choice, minutes) => {
+    await lateButton(current).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: choice }).waitFor();
+    const saved = actionDone(
+      page,
+      (a) => a.action === "running-late" && a.minutes === minutes,
+    );
+    await sheet.getByRole("button", { name: choice }).click();
+    await saved;
+    await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  };
+  const lateRest = await lateHeight("Running late");
+  await pickLate("Running late", "10 minutes", 10);
+  await lateButton("10 minutes late").waitFor();
+  assert.equal(await lateHeight("10 minutes late"), lateRest);
+  assert.equal(await lateButton("10 minutes late").isDisabled(), false);
+  await clearToasts(page);
+  await pickLate("10 minutes late", "30 minutes or more", 30);
+  await lateButton("30+ minutes late").waitFor();
+  assert.equal(await lateHeight("30+ minutes late"), lateRest);
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    "running late: wider than the viewport",
+  );
+  await clearToasts(page);
+  // At 320px the whole fact shows: the label wraps and is never cut.
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  assert.ok(
+    await lateButton("30+ minutes late").evaluate(
+      (node) => node.scrollWidth <= node.clientWidth,
+    ),
+    "running late: the label is cut at 320px",
+  );
+  await page.setViewportSize(viewport);
+  await lateButton("30+ minutes late").click();
+  const cleared = actionDone(page, (a) => a.action === "on-time");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "On time" })
+    .click();
+  await cleared;
+  await lateButton("Running late").waitFor();
+  assert.equal(await lateHeight("Running late"), lateRest);
+  assert.ok(
+    state.actions.some((a) => a.action === "running-late" && a.minutes === 10),
+  );
 
   await clearToasts(page);
   // Sub ask, still in, ice.

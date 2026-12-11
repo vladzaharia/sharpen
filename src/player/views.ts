@@ -27,6 +27,8 @@ export type HeroStage = "far" | "week" | "day" | "started" | "final";
 export type MyAnswer = {
   status: "in" | "maybe" | "out";
   late: boolean;
+  /** When and how late I said I am running; null when I have not. `minutes` is 5, 10, 15, 20 or 30 (30 or more), or null when not said. */
+  runningLate: { at: number; minutes: number | null } | null;
   leavesEarly: boolean;
   note: string;
   /** Marked Out by Skip games. */

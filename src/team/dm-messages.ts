@@ -6,6 +6,7 @@ import {
   PHONE_SAVED,
   PHONE_SET_TITLE,
   PHONE_WHO,
+  runningLateWords,
 } from "../copy";
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import {
@@ -170,14 +171,19 @@ function details(game: DmGame): string | null {
 export function nudgeMessage(
   game: DmGame,
   guildId: string,
-  mine: Pick<AnswerRow, "status" | "timing" | "note"> | null,
+  mine: Pick<
+    AnswerRow,
+    "status" | "timing" | "note" | "running_late_minutes"
+  > | null,
 ): Message {
   const [emoji, state] = mine
     ? STATES[mine.status]
     : (["answer_none", "You haven't answered"] as const);
   const flags = mine
     ? [
-        isLate(mine.timing) ? `${textEmoji("answer_late")} Running late` : "",
+        isLate(mine.timing)
+          ? `${textEmoji("answer_late")} ${runningLateWords(mine.running_late_minutes)}`
+          : "",
         leavesEarly(mine.timing)
           ? `${textEmoji("answer_early")} Leaves early`
           : "",
@@ -238,7 +244,7 @@ export function gameDayMessage(
   game: DmGame,
   guildId: string,
   cardUrl: string | undefined,
-  mine?: Pick<AnswerRow, "status" | "timing"> | null,
+  mine?: Pick<AnswerRow, "status" | "timing" | "running_late_minutes"> | null,
   spot?: Spot,
 ): Message {
   const lines = [
@@ -256,7 +262,9 @@ export function gameDayMessage(
   else if (late || (mine && leavesEarly(mine.timing)))
     lines.push(
       [
-        late ? `${textEmoji("answer_late")} Running late` : "",
+        late
+          ? `${textEmoji("answer_late")} ${runningLateWords(mine?.running_late_minutes)}`
+          : "",
         mine && leavesEarly(mine.timing)
           ? `${textEmoji("answer_early")} Leaves early`
           : "",
