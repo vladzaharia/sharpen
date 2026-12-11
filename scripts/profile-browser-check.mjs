@@ -2858,7 +2858,7 @@ try {
       leagueText,
       /Fetch|Runs|Last sync|Sync now|requests today/,
     );
-    assert.equal((await page.getByText(/^Updated /).count()) > 0, true);
+    assert.equal((await page.getByText(/(^|· )Updated /).count()) > 0, true);
     // Sync Now shows the cooldown refusal as it is.
     writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
     await (await updateItem("first")).click();
