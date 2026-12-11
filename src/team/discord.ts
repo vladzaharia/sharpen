@@ -8,6 +8,7 @@ import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
+import { APPEAL_HANDLERS } from "./appeal-discord";
 import { rankRoles } from "./card";
 import { DM_ID, dmRows, refusalRows } from "./dm";
 import {
@@ -116,6 +117,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...ME_GAME_HANDLERS,
   ...PREFS_HANDLERS,
+  ...APPEAL_HANDLERS,
   ranks: meRanks,
   reminders: dmReminders,
   "reminders-submit": dmRemindersSubmit,
