@@ -1340,7 +1340,7 @@ describe("the tick", () => {
     await evictDurableObjectSafe();
     await alarm();
     const kinds = (await alerts()).map((a) => a.kind);
-    expect(kinds).toEqual(["below-min"]);
+    expect(kinds).toEqual(["below-start"]);
     expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
     const wake = await inServer((core) => teamModule.wake(core));
     expect(wake.every((time) => time > Date.now())).toBe(true);
@@ -1371,7 +1371,7 @@ describe("with Teams off", () => {
     expect(next === null || next > Date.now()).toBe(true);
     await setTeams(true);
     await alarm();
-    expect((await alerts()).map((a) => a.kind)).toEqual(["below-min"]);
+    expect((await alerts()).map((a) => a.kind)).toEqual(["below-start"]);
     expect(path(`/channels/${channel}/threads`, "POST")).toHaveLength(1);
     // The alert and its status card go out on the next alarm, once; later alarms send nothing more.
     await alarm();
@@ -1379,7 +1379,7 @@ describe("with Teams off", () => {
     expect(path(`/channels/${thread}/messages`, "POST")).toHaveLength(2);
     await alarm();
     expect(calls).toHaveLength(sent);
-    expect((await alerts()).map((a) => a.kind)).toEqual(["below-min"]);
+    expect((await alerts()).map((a) => a.kind)).toEqual(["below-start"]);
     const wake = await inServer((core) => teamModule.wake(core));
     expect(wake.every((time) => time > Date.now())).toBe(true);
   });

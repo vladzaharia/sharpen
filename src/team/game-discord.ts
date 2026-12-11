@@ -71,6 +71,7 @@ import {
   cantDoIt as passOnDuty,
 } from "./duties";
 import { dutyVersion, passDuty } from "./duties-discord";
+import { SuspendedError } from "./eligibility";
 import { gameWho } from "./games";
 import { gameSync } from "./league/discord";
 import {
@@ -251,6 +252,24 @@ function dropConfirm(
 const refuse = (title: string, rows: MessageRows = dmRows()) =>
   privateReply(title, rows);
 
+/** An In refused for a suspension: the status as the title, the game it covers, and the way on. */
+const suspendedCard = (error: SuspendedError, startsAt: number, dm: boolean) =>
+  privateMessage(
+    richMessage(
+      `${textEmoji("susp_active")} ${error.message}`,
+      [
+        `${
+          error.issue.of == null
+            ? "Until the league rules"
+            : `Game ${error.issue.game ?? 1} of ${error.issue.of}`
+        } · <t:${startsAt}:f>`,
+      ],
+      refusalRows(dm),
+      [],
+      0x747f8d,
+    ),
+  );
+
 export type Standing = { personId: string; who: Answerer };
 /** The person behind the account and how they rank on teams; null for someone with no profile. */
 export function standing(
@@ -405,6 +424,8 @@ function record(
         ...(context.dm ? { source: "dm" as const } : {}),
       });
     } catch (error) {
+      if (error instanceof SuspendedError)
+        return suspendedCard(error, game.starts_at, context.dm);
       if (!(error instanceof InputError)) throw error;
       return refuse(error.message);
     }

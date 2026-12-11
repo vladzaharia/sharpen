@@ -8,6 +8,7 @@ import {
   CA_MOVED,
   CA_ONLY,
   GAME_DAY,
+  issueWords,
   OPEN_THREAD,
   PUBLISH_ANYWAY_ASK,
 } from "../copy";
@@ -45,9 +46,16 @@ import {
   teamMemberIds,
   versus,
 } from "./card";
+import type { SuspensionChange } from "./discipline";
 import type { TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
-import { type PublishGate, PublishIssuesError } from "./eligibility";
+import {
+  gameIssues,
+  type IssueKind,
+  type PublishGate,
+  PublishIssuesError,
+  publishIssues,
+} from "./eligibility";
 import { standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { onGameMerged } from "./league/game-merged";
@@ -119,6 +127,7 @@ const STATE_KINDS: AlertKind[] = [
   "below-min",
   "cancelled",
   "cant-post",
+  "below-start",
 ];
 /** Alerts that skip quiet hours when the game is within 12 h (design 8.4). */
 const URGENT: AlertKind[] = [
@@ -184,7 +193,9 @@ function fnv(text: string): string {
 export const alertRef = fnv;
 
 /** The post that shows an alert changed: its message is rendered again. */
-const touch = (core: Core, alertId: string) =>
+/** What planning an alert needs: the team's database, so a listener inside a write can plan one with the write. */
+type Planner = { storage: { sql: Pick<SqlStorage, "exec"> } };
+const touch = (core: Planner, alertId: string) =>
   core.storage.sql.exec(
     "UPDATE posts SET revision = revision + 1 WHERE id = ?",
     `ca:${alertId}`,
@@ -210,7 +221,7 @@ export type RaiseInput = {
  * and whether this call created it. Safe to call on every tick and on a redelivery.
  */
 export function raiseAlert(
-  core: Core,
+  core: Planner,
   input: RaiseInput,
 ): { id: string; created: boolean } {
   const sql = core.storage.sql;
@@ -386,6 +397,8 @@ const TITLE_EMOJI: Partial<Record<AlertKind, EmojiName>> = {
   "late-out": "warning",
   "late-in": "answer_in",
   "sheet-differs": "warning",
+  eligibility: "warning",
+  "below-start": "warning",
 };
 
 /** The title as shown: a kind with an emoji gets it unless the alert is resolved or the title already carries one; a filled late out shows the published lineup. */
@@ -923,7 +936,21 @@ export function detectAlerts(core: Core, now: number) {
         });
       }
     }
-    if (live && published && away <= 48 * HOUR) {
+    const short = live && away <= 48 * HOUR ? belowStart(core, game) : null;
+    if (short) {
+      mark("below-start", game);
+      raiseAlert(core, {
+        ...base,
+        kind: "below-start",
+        mention: true,
+        title: `Below the league minimum · ${vs}`,
+        lines: [
+          `${textEmoji("answer_in")} In ${short.count} · need ${short.minimum} · ${clock(game.starts_at)}`,
+          `${textEmoji("rules")} USAH 201(a)`,
+        ],
+      });
+    }
+    if (live && published && away <= 48 * HOUR && !short) {
       const need = gameSettings(sql, game.team_id).min_dressed;
       const inCount = answerCounts(sql, game.id).in;
       if (inCount < need) {
@@ -977,6 +1004,7 @@ export function detectAlerts(core: Core, now: number) {
         lines: [`Was <t:${game.starts_at}:f>`],
       });
     }
+    if (live) lineupEligibilityAlerts(core, game, base, now);
     const roster =
       live && published && gameSeasonStarted(sql, game.id)
         ? readRoster(sql, game.id)
@@ -1041,6 +1069,102 @@ export function detectAlerts(core: Core, now: number) {
     .toArray())
     if (!present.has(`${alert.kind}|${alert.team_id}|${alert.game_id}`))
       resolveAlert(core, alert.id, now);
+}
+
+// ---- Eligibility alerts (T46c) ----
+
+const LINEUP_KEY = "lineup:";
+const ELIGIBILITY_TITLE: Partial<Record<IssueKind, string>> = {
+  suspended: "Suspended player in the lineup",
+};
+
+/** The game's `below-start` issue, when eligible players who are In are fewer than the league's minimum. */
+const belowStart = (core: Core, game: CardGame) =>
+  gameIssues(core.storage.sql, game.id).find(
+    (issue) => issue.kind === "below-start",
+  ) as { count: number; minimum: number } | undefined;
+
+/**
+ * One alert per hard issue of a published lineup within 72 h (design 18.7, rule 7), keyed by the issue and the player,
+ * cleared when the issue goes. Judged from stored state, so a repeat run and a restart raise nothing twice.
+ */
+function lineupEligibilityAlerts(
+  core: Core,
+  game: CardGame,
+  base: { teamId: string; gameId: string; now: number },
+  now: number,
+) {
+  const sql = core.storage.sql;
+  const current = new Set<string>();
+  if (
+    game.starts_at - now <= 72 * HOUR &&
+    readRoster(sql, game.id)?.state === "published"
+  ) {
+    const named = people(sql);
+    for (const issue of publishIssues(sql, game.id)) {
+      if (!issue.hard || !issue.personId) continue;
+      const key = `${LINEUP_KEY}${issue.kind}:${issue.personId}`;
+      current.add(key);
+      const name = escapeMarkdown(named.get(issue.personId)?.name ?? "Player");
+      raiseAlert(core, {
+        ...base,
+        kind: "eligibility",
+        key,
+        mention: true,
+        title: `${ELIGIBILITY_TITLE[issue.kind] ?? "Ineligible player in the lineup"} · ${name}`,
+        lines: [
+          `${textEmoji("susp_active")} ${issueWords(issue, name) ?? name}`,
+          `${versus(game)} · <t:${game.starts_at}:R>`,
+        ],
+      });
+    }
+  }
+  for (const alert of sql
+    .exec<AlertRow>(
+      "SELECT * FROM ca_alerts WHERE kind = 'eligibility' AND game_id = ? AND resolved_at IS NULL",
+      game.id,
+    )
+    .toArray()) {
+    const key = detailOf(alert).key ?? "";
+    if (key.startsWith(LINEUP_KEY) && !current.has(key))
+      resolveAlert(core, alert.id, now);
+  }
+}
+
+/** A suspended player now counted as having played: the Captains hear of it once, with the recount that found it. `suspension-refresh.ts` registers it. */
+export function playedWhileSuspended(
+  sql: Pick<SqlStorage, "exec">,
+  change: SuspensionChange,
+) {
+  const { served, gameId } = change;
+  if (
+    change.kind !== "served" ||
+    !gameId ||
+    served?.after !== "not-served" ||
+    served.before === "not-served"
+  )
+    return;
+  const game = sql
+    .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId)
+    .toArray()[0];
+  if (!game || game.status === "forfeit") return;
+  const personId = change.suspension.person_id;
+  const name = escapeMarkdown(people(sql).get(personId)?.name ?? "Player");
+  raiseAlert(
+    { storage: { sql } },
+    {
+      kind: "eligibility",
+      teamId: game.team_id,
+      gameId: game.id,
+      key: `played:${personId}`,
+      mention: true,
+      title: `Played while suspended · ${name}`,
+      lines: [
+        `${textEmoji("susp_active")} ${name} played · ${versus(game)} · <t:${game.starts_at}:f>`,
+      ],
+      now: Math.floor(Date.now() / 1000),
+    },
+  );
 }
 
 /**
