@@ -445,19 +445,19 @@ export const REMINDER_LEVELS = [
     value: "all",
     label: "All",
     emoji: "reminder",
-    description: "Who's in, reminders, game day, offers, changes",
+    description: "Who's in, reminders, game day, lineup, offers, changes",
   },
   {
     value: "gameday",
     label: "Game day",
     emoji: "game_day",
-    description: "Game day, offers, changes",
+    description: "Game day, lineup, offers, changes",
   },
   {
     value: "essentials",
     label: "Essentials",
     emoji: undefined,
-    description: "Changes and cancellations",
+    description: "Lineup, changes and cancellations",
   },
 ] as const;
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
