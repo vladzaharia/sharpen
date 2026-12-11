@@ -28,6 +28,7 @@ export * from "./evaluate";
 
 import { teamRecord } from "./discipline-record";
 import { onGameMerged } from "./league/game-merged";
+import { sheetKeyOf } from "./league/sheet-key";
 import { SUSPENSION_NOTE_MAX } from "./limits";
 import { evaluateAll, evaluateLinked, settleWarnings } from "./penalties";
 import { isOnTeam } from "./ranks";
@@ -1054,13 +1055,10 @@ function sheetOf(
   sql: Sql,
   game: GameRow,
 ): RecountInput["games"][number]["sheet"] {
-  if (!game.provider || !game.league_ref || !game.game_ref) return "none";
   const stats = sql
     .exec(
       "SELECT 1 FROM game_player_stats WHERE provider = ? AND league_ref = ? AND game_ref = ? LIMIT 1",
-      game.provider,
-      game.league_ref,
-      game.game_ref,
+      ...sheetKeyOf(game),
     )
     .toArray().length;
   if (!stats) return "none";

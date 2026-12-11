@@ -135,16 +135,24 @@ function OverviewContent({ data }: { data: Dashboard }) {
             to: "/sessions",
           },
           { label: "Sharpened", value: data.stats.completed, to: "/sessions" },
-          {
-            label: "Rings running low",
-            value: data.stats.lowRings,
-            to: "/hollows",
-          },
-          {
-            label: "Hollow requests",
-            value: data.requests.length,
-            to: "/requests",
-          },
+          ...(data.stats.lowRings > 0
+            ? [
+                {
+                  label: "Rings running low",
+                  value: data.stats.lowRings,
+                  to: "/hollows",
+                },
+              ]
+            : []),
+          ...(data.requests.length > 0
+            ? [
+                {
+                  label: "Hollow requests",
+                  value: data.requests.length,
+                  to: "/requests",
+                },
+              ]
+            : []),
           ...(likely > 0
             ? [
                 {
