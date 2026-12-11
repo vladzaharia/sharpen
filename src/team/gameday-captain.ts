@@ -60,11 +60,11 @@ function retry(
       : (postView(sql, game, now).key ??
         sql
           .exec<{ id: string }>(
-            "SELECT id FROM posts WHERE module = 'team' AND id LIKE ? AND message_id IS NULL ORDER BY publish_at, id LIMIT 1",
-            `game:${game.id}:%`,
+            "SELECT id FROM posts WHERE module = 'team' AND substr(id, 1, length(?1)) = ?1 AND message_id IS NULL ORDER BY publish_at, id LIMIT 1",
+            `game:${game.id}:`,
           )
           .toArray()[0]
-          ?.id.split(":")[2] ??
+          ?.id.slice(`game:${game.id}:`.length) ??
         "");
   refusing(() =>
     retryGamePost(sql, captainWho(caller, game.team_id), now, game.id, key),

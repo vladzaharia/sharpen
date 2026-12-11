@@ -16,8 +16,10 @@ import { RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
+import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import {
+  forgetUnsent,
   gameDayDueAt,
   gameDayNoticeId,
   lineupNoticeId,
@@ -293,6 +295,49 @@ describe("nudge and game-day planning", () => {
     expect(outbound).not.toHaveBeenCalled();
     await setTeams(true);
     expect(await plan(AFTER)).toBe(3);
+  });
+});
+
+describe("a game with a long id", () => {
+  const long = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
+
+  it("takes back an unsent nudge and moves queued notices to the survivor", async () => {
+    await seed();
+    const keep = await game(Date.parse("2030-01-02T23:00:00Z") / 1000);
+    await inServer((_, sql) => {
+      const notice = (id: string) =>
+        sql.exec(
+          "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, ?, '{}', 1)",
+          id,
+          pa.discord,
+        );
+      notice(`game:${long}:nudge:1:${pa.discord}`);
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, ?, 1, 'm')",
+        long,
+        pa.id,
+      );
+      forgetUnsent(sql, long);
+      expect(sql.exec("SELECT 1 FROM nudges").toArray()).toHaveLength(0);
+      sql.exec("DELETE FROM notices");
+      for (const id of [
+        `game:${long}:moved:1:r:u`,
+        `lineup:${long}:u`,
+        "game:other:moved:1:r:u",
+      ])
+        notice(id);
+      runGameMerged(sql, long, keep, 0);
+      expect(
+        sql
+          .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+          .toArray()
+          .map((row) => row.id),
+      ).toEqual([
+        `game:${keep}:moved:1:r:u`,
+        "game:other:moved:1:r:u",
+        `lineup:${keep}:u`,
+      ]);
+    });
   });
 });
 

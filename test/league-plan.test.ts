@@ -1563,6 +1563,30 @@ describe("the Kraken Hockey League's jobs", () => {
       );
   };
 
+  it("resumes the suspensions pages of a league whose reference is longer than 60 characters", async () => {
+    const long = `calendar-${"league-feed-0123456789-".repeat(3)}x`;
+    const rows = await inServer((core, sql) => {
+      seed(sql, { provider: "khl", league: long, season: SEASON });
+      addGame(sql, NOW + DAY, THEIRS, {
+        provider: "khl",
+        league: long,
+        season: SEASON,
+      });
+      const base = `suspensions:khl:${long}:first`;
+      pageJob(sql, `${base}:p1`, "done", 1, NOW - DAY);
+      pageJob(sql, `${base}:p2`, "done", 2, NOW - DAY);
+      pageJob(sql, `${base}:p3`, "skipped", 3, NOW - 30 * 60);
+      plan(core);
+      plan(core, NOW + 2 * HOUR);
+      return stored(sql).filter((row) => row.startsWith("suspensions"));
+    });
+    expect(
+      rows.some(
+        (row) => row.includes(`${long}:first:p3`) && row.includes("| due |"),
+      ),
+    ).toBe(true);
+  });
+
   it("plans sheet rounds, backfill, suspensions paging and season probes by the cadence", async () => {
     const rounds = await inServer((core, sql) => {
       seed(sql, { provider: "khl", league: LEAGUE, season: SEASON });

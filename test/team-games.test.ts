@@ -391,6 +391,54 @@ describe("editing, cancelling and deleting", () => {
       ).toEqual([{ id: "game:other:nudge:1:u" }]);
     }));
 
+  it("cancels, restores, reads and deletes a game whose id is longer than 60 characters", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const long = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
+      sql.exec("UPDATE games SET id = ? WHERE id = ?", long, made.id);
+      plan(sql, `game:${long}:card`);
+      plan(sql, "game:other:card");
+      for (const id of [
+        `game:${long}:cancelled:1:u`,
+        `lineup:${long}:u`,
+        `ca:${long}:u`,
+        `ca:below-min:${long}:1:u`,
+        "game:other:nudge:1:u",
+      ])
+        sql.exec(
+          "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, 'u', '{}', 1)",
+          id,
+        );
+      const left = () =>
+        sql
+          .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+          .toArray()
+          .map((row) => row.id);
+      expect(cancelGame(sql, manager, NOW, long).status).toBe("cancelled");
+      expect(active(sql, `game:${long}:card`)).toBe(0);
+      expect(left()).toEqual(["game:other:nudge:1:u"]);
+      sql.exec(
+        "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, 'u', '{}', 1)",
+        `game:${long}:cancelled:1:u`,
+      );
+      expect(restoreGame(sql, manager, NOW, long).status).toBe("scheduled");
+      expect(left()).toEqual(["game:other:nudge:1:u"]);
+      expect(readGame(sql, manager, long).id).toBe(long);
+      deleteGame(sql, manager, long);
+      expect(sql.exec("SELECT 1 FROM games").toArray()).toHaveLength(0);
+    }));
+
+  it("refuses to delete a posted game whose id is longer than 60 characters", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const long = `league:${"season-2143-division-5033-".repeat(3)}game`;
+      sql.exec("UPDATE games SET id = ? WHERE id = ?", long, made.id);
+      plan(sql, `game:${long}:card`, "m1");
+      expect(fails(() => deleteGame(sql, manager, long))).toBe(
+        "Posted games can only be cancelled.",
+      );
+    }));
+
   it("refuses to delete a posted game or a league game", () =>
     inServer(({ sql, blue }) => {
       const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });

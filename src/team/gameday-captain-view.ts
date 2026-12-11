@@ -63,8 +63,8 @@ export function postView(
       message_id: string | null;
       publish_at: number;
     }>(
-      "SELECT id, active, attempts, last_error, message_id, publish_at FROM posts WHERE module = 'team' AND id LIKE ? ORDER BY publish_at, id",
-      `game:${game.id}:%`,
+      "SELECT id, active, attempts, last_error, message_id, publish_at FROM posts WHERE module = 'team' AND substr(id, 1, length(?1)) = ?1 ORDER BY publish_at, id",
+      `game:${game.id}:`,
     )
     .toArray();
   const failed = rows.find(
@@ -88,7 +88,7 @@ export function postView(
       key: null,
       retryable: false,
     };
-  const key = failed.id.split(":")[2] ?? "";
+  const key = failed.id.slice(`game:${game.id}:`.length);
   return {
     failed: true,
     reason: reasonWords(failed.last_error),

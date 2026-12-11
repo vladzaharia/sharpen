@@ -184,9 +184,9 @@ function minutesOf(value: unknown): number {
 /** Posts of a game that nothing has sent yet stop; posted ones stay. */
 function stopUnposted(sql: Sql, gameId: string) {
   sql.exec(
-    "UPDATE posts SET active = 0, revision = revision + 1 WHERE module = 'team' AND message_id IS NULL AND (id LIKE ? OR id LIKE ?)",
-    `game:${gameId}:%`,
-    `ca:${gameId}:%`,
+    "UPDATE posts SET active = 0, revision = revision + 1 WHERE module = 'team' AND message_id IS NULL AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
+    `game:${gameId}:`,
+    `ca:${gameId}:`,
   );
 }
 
@@ -295,11 +295,11 @@ export function onChanged(
     stopUnposted(sql, gameId);
     forgetUnsent(sql, gameId);
     sql.exec(
-      "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ? OR id LIKE ?",
-      `game:${gameId}:%`,
-      `lineup:${gameId}:%`,
-      `ca:${gameId}:%`,
-      `ca:%:${gameId}:%`,
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3 OR (substr(id, 1, 3) = 'ca:' AND instr(substr(id, 4), ?4) > 0)",
+      `game:${gameId}:`,
+      `lineup:${gameId}:`,
+      `ca:${gameId}:`,
+      `:${gameId}:`,
     );
     emit({ sql, gameId, before, game, now, kind: "called-off" });
     if (told) queueCancelled(sql, gameId);
@@ -307,8 +307,8 @@ export function onChanged(
   }
   if (restored)
     sql.exec(
-      "DELETE FROM notices WHERE id LIKE ?",
-      `game:${gameId}:cancelled:%`,
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1",
+      `game:${gameId}:cancelled:`,
     );
   // A postponed game that returns at another time is a move as well as a restore.
   if (live && game.starts_at !== before.starts_at) {
@@ -336,9 +336,9 @@ export function onChanged(
 /** Posts of the game re-render after every change. */
 function rerender(sql: Sql, gameId: string) {
   sql.exec(
-    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND (id LIKE ? OR id LIKE ?)",
-    `game:${gameId}:%`,
-    `ca:${gameId}:%`,
+    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
+    `game:${gameId}:`,
+    `ca:${gameId}:`,
   );
 }
 
@@ -703,19 +703,19 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
     throw new InputError("A league game can only be cancelled.");
   const posted = sql
     .exec(
-      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND (id LIKE ? OR id LIKE ?)",
-      `game:${id}:%`,
-      `ca:${id}:%`,
+      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
+      `game:${id}:`,
+      `ca:${id}:`,
     )
     .toArray();
   if (posted.length)
     throw new InputError("Posted games can only be cancelled.");
   stopUnposted(sql, id);
   sql.exec(
-    "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ?",
-    `game:${id}:%`,
-    `lineup:${id}:%`,
-    `ca:${id}:%`,
+    "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3",
+    `game:${id}:`,
+    `lineup:${id}:`,
+    `ca:${id}:`,
   );
   const people = penaltyPeople(sql, [id]);
   if (tableExists(sql, "sub_asks")) forgetGameAsks(sql, id);
@@ -765,10 +765,10 @@ export function removeTeamGames(sql: Sql, teamId: string) {
   for (const id of ids) {
     stopUnposted(sql, id);
     sql.exec(
-      "DELETE FROM notices WHERE id LIKE ? OR id LIKE ? OR id LIKE ?",
-      `game:${id}:%`,
-      `lineup:${id}:%`,
-      `ca:${id}:%`,
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2 OR substr(id, 1, length(?3)) = ?3",
+      `game:${id}:`,
+      `lineup:${id}:`,
+      `ca:${id}:`,
     );
     if (tableExists(sql, "sub_asks")) forgetGameAsks(sql, id);
     for (const table of GAME_DEPENDENTS)
@@ -891,8 +891,8 @@ export function gamePosts(
       last_error: string | null;
       active: number;
     }>(
-      "SELECT id, channel_id, message_id, publish_at, attempts, last_error, active FROM posts WHERE module = 'team' AND id LIKE ?",
-      `game:${game.id}:%`,
+      "SELECT id, channel_id, message_id, publish_at, attempts, last_error, active FROM posts WHERE module = 'team' AND substr(id, 1, length(?1)) = ?1",
+      `game:${game.id}:`,
     )
     .toArray();
   const out: GamePost[] = [];
@@ -1003,8 +1003,8 @@ export function readGame(
       : null;
   const posted = sql
     .exec(
-      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND id LIKE ?",
-      `game:${id}:%`,
+      "SELECT 1 FROM posts WHERE module = 'team' AND message_id IS NOT NULL AND substr(id, 1, length(?1)) = ?1",
+      `game:${id}:`,
     )
     .toArray().length;
   return {

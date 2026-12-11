@@ -572,6 +572,19 @@ describe("result post timing", () => {
     expect((await posts())[0]?.publish_at).toBe((NOW + RESULT_WAIT) * 1000);
   });
 
+  it("waits for the first sheet attempt of a game with a long id", async () => {
+    const long = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
+    await inServer((core, sql) => {
+      sql.exec("UPDATE games SET id = ? WHERE id = 'g1'", long);
+      sql.exec(
+        "INSERT INTO league_jobs (id, kind, due_at, state, updated_at) VALUES (?, 'game-sheet', 0, 'due', 0)",
+        `game-sheet:${long}:h3:summary`,
+      );
+      planResultPosts(core, NOW);
+    });
+    expect((await posts())[0]?.publish_at).toBe((NOW + RESULT_WAIT) * 1000);
+  });
+
   it("a failed first attempt ends the wait", async () => {
     await inServer((core, sql) => {
       sql.exec(

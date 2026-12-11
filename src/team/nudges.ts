@@ -543,11 +543,11 @@ export function draftWakes(core: Core, now: number): number[] {
  */
 export function forgetUnsent(sql: Sql, gameId: string) {
   for (const [pattern, gameDay] of [
-    [`game:${gameId}:nudge:%`, 0],
-    [`game:${gameId}:gameday:%`, 1],
+    [`game:${gameId}:nudge:`, 0],
+    [`game:${gameId}:gameday:`, 1],
   ] as const)
     sql.exec(
-      "DELETE FROM nudges WHERE game_id = ? AND (by = ?) = ? AND person_id IN (SELECT person_id FROM profiles WHERE person_id IS NOT NULL AND discord_id IN (SELECT user_id FROM notices WHERE id LIKE ?))",
+      "DELETE FROM nudges WHERE game_id = ? AND (by = ?) = ? AND person_id IN (SELECT person_id FROM profiles WHERE person_id IS NOT NULL AND discord_id IN (SELECT user_id FROM notices WHERE substr(id, 1, length(?4)) = ?4))",
       gameId,
       GAME_DAY,
       gameDay,
@@ -1222,11 +1222,14 @@ onGameMerged(
 onGameMerged("notices", (sql, from, to) => {
   for (const prefix of ["game", "lineup", "ca"]) {
     sql.exec(
-      "UPDATE OR IGNORE notices SET id = ? || substr(id, ?) WHERE id LIKE ?",
+      "UPDATE OR IGNORE notices SET id = ?1 || substr(id, ?2) WHERE substr(id, 1, length(?3)) = ?3",
       `${prefix}:${to}`,
       prefix.length + from.length + 2,
-      `${prefix}:${from}:%`,
+      `${prefix}:${from}:`,
     );
-    sql.exec("DELETE FROM notices WHERE id LIKE ?", `${prefix}:${from}:%`);
+    sql.exec(
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1",
+      `${prefix}:${from}:`,
+    );
   }
 });

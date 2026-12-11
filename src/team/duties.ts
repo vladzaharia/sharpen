@@ -86,8 +86,8 @@ function clearFutureHolders(sql: Sql, teamId: string, duty: Duty, now: number) {
       duty,
     );
     sql.exec(
-      "DELETE FROM notices WHERE id LIKE ?",
-      `game:${id}:duty:${duty}:%`,
+      "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1",
+      `game:${id}:duty:${duty}:`,
     );
   }
 }
