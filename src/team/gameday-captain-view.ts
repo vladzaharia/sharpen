@@ -4,8 +4,10 @@ import {
   POST_DELETED,
   POST_DENIED,
   POST_FAILED,
+  POST_FAILED_FACT,
   POST_NO_CHANNEL,
   POST_NOT_SENT,
+  POST_NOT_SENT_FACT,
   POST_REJECTED,
   USE_LEAGUE,
 } from "../copy";
@@ -29,6 +31,16 @@ const REASONS = new Set([
   POST_NO_CHANNEL,
   POST_REJECTED,
 ]);
+
+/** The Game Day screen shows the fact beside its own Retry; the stored words end in Discord's "Repost". */
+const FACTS = new Map([
+  [POST_FAILED, POST_FAILED_FACT],
+  [POST_NOT_SENT, POST_NOT_SENT_FACT],
+]);
+const reasonWords = (stored: string | null) => {
+  const known = stored && REASONS.has(stored) ? stored : POST_FAILED;
+  return FACTS.get(known) ?? known;
+};
 
 /**
  * The game's first post that stopped for good and is not answered, with the reason in words (a stored reason outside the
@@ -79,10 +91,7 @@ export function postView(
   const key = failed.id.split(":")[2] ?? "";
   return {
     failed: true,
-    reason:
-      failed.last_error && REASONS.has(failed.last_error)
-        ? failed.last_error
-        : POST_FAILED,
+    reason: reasonWords(failed.last_error),
     key,
     retryable: postRetryable(game, key, now),
   };
@@ -163,17 +172,18 @@ export function suspendedPeople(
   personIds: string[],
   teamId: string,
 ): Set<string> {
+  const wanted = new Set(personIds);
   const out = new Set<string>();
-  for (const personId of personIds)
-    if (
-      sql
-        .exec<{ person_id: string; team_id: string | null }>(
-          "SELECT person_id, team_id FROM suspensions WHERE person_id = ? AND state = 'active'",
-          personId,
-        )
-        .toArray()
-        .some((row) => suspensionShownTo(sql, row, teamId))
+  for (const row of sql
+    .exec<{ person_id: string; team_id: string | null }>(
+      "SELECT person_id, team_id FROM suspensions WHERE state = 'active'",
     )
-      out.add(personId);
+    .toArray())
+    if (
+      wanted.has(row.person_id) &&
+      !out.has(row.person_id) &&
+      suspensionShownTo(sql, row, teamId)
+    )
+      out.add(row.person_id);
   return out;
 }

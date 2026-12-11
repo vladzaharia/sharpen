@@ -163,6 +163,18 @@ export type Actions = {
     body: { gameId: string; duty: string };
     result: { passed: true };
   };
+  "event-answer": {
+    body: { eventId: string; answer: AnswerStatus };
+    result: {
+      answer: {
+        eventId: string;
+        status: AnswerStatus;
+        version: number;
+        changed: boolean;
+      };
+      counts: { in: number; maybe: number; out: number };
+    };
+  };
   "sub-reply": {
     body: { askId: string; reply: "accept" | "decline" };
     result: { state: string };

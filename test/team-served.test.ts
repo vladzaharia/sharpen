@@ -1,5 +1,5 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import { Profiles } from "../src/profiles";
@@ -17,6 +17,7 @@ import {
   type SuspensionChange,
   standing,
 } from "../src/team/discipline";
+import { ownDiscipline } from "../src/team/discipline-own";
 import { applyGamedayOp } from "../src/team/gameday";
 import {
   deleteGame,
@@ -33,6 +34,7 @@ import {
 } from "../src/team/league/jobs";
 import type { FeedResponse } from "../src/team/league/provider";
 import { takeDressed } from "../src/team/league/sheet";
+import { leagueSource } from "../src/team/league/source";
 import { decideReview } from "../src/team/league/sync";
 import { linkAccount, unlinkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
@@ -41,6 +43,7 @@ import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { seasonTick } from "../src/team/season";
+import { servedCount } from "../src/team/standing";
 import { admin, guildId, namespace, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -146,6 +149,62 @@ describe("recountServed", () => {
     ).toEqual([
       ["g1", "s", "league-decides", "same-day"],
       ["g2", "s", "served", "absent"],
+    ]);
+  });
+
+  it("a forfeit is judged by its own game's rule, not the team's current one", () => {
+    expect(
+      recount(
+        [susp("s", { games: 2 })],
+        [
+          game("g1", 2, { status: "forfeit", servedOnForfeit: "served" }),
+          game("g2", 3, { status: "forfeit", servedOnForfeit: "not-served" }),
+          game("g3", 4, { status: "forfeit" }),
+        ],
+        [],
+        "not-served",
+      ),
+    ).toEqual([
+      ["g1", "s", "served", "forfeit"],
+      ["g2", "s", "not-served", "forfeit"],
+      ["g3", "s", "not-served", "forfeit"],
+    ]);
+  });
+
+  it("a stale Captain's mark is kept and flagged, and counts nothing", () => {
+    const marks = (gameId: string): RecountInput["marks"] => [
+      { suspensionId: "s", gameId, state: "served" },
+    ];
+    // A cancelled game, a game before the Date, and a mark on an already paid suspension.
+    expect(
+      recount(
+        [susp("s", { games: 1 })],
+        [game("g1", 2, { status: "cancelled" }), game("g2", 3, absent)],
+        marks("g1"),
+      ),
+    ).toEqual([
+      ["g1", "s", "served", "ca-stale"],
+      ["g2", "s", "served", "absent"],
+    ]);
+    expect(
+      recount(
+        [susp("s", { games: 1, onDate: "2026-12-05" })],
+        [game("g1", 2, absent), game("g2", 6, absent)],
+        marks("g1"),
+      ),
+    ).toEqual([
+      ["g1", "s", "served", "ca-stale"],
+      ["g2", "s", "served", "absent"],
+    ]);
+    expect(
+      recount(
+        [susp("s", { games: 1 })],
+        [game("g1", 2, absent), game("g2", 3, absent)],
+        marks("g2"),
+      ),
+    ).toEqual([
+      ["g1", "s", "served", "absent"],
+      ["g2", "s", "served", "ca-stale"],
     ]);
   });
 
@@ -617,6 +676,38 @@ describe("served counting in the Workshop", () => {
         ["g3", "system"],
         ["g4", "system"],
       ]);
+    }));
+
+  it("a Captain's mark on a game since cancelled is saved as stale and counts on no surface", () =>
+    inServer(({ sql, blue }) => {
+      addGame(sql, blue, "g2", 2);
+      const id = enter(sql, blue, "p1", 1, 2);
+      act(sql, {
+        action: "susp-game-mark",
+        gameId: "g2",
+        personId: "p1",
+        state: "served",
+        expectedVersion: 0,
+      });
+      expect(servedCount(sql, id)).toBe(1);
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'g2'");
+      recountPerson(sql, "p1", NOW);
+      expect(served(sql)).toEqual([
+        expect.objectContaining({
+          game_id: "g2",
+          source: "ca",
+          state: "served",
+          reason: "ca-stale",
+        }),
+      ]);
+      expect(servedCount(sql, id)).toBe(0);
+      expect(standing(sql, "p1").served).toBe(0);
+      expect(ownDiscipline(sql, "p1", NOW, ZONE)?.suspensions[0]?.left).toBe(2);
+      // The game final again: the mark counts again.
+      sql.exec("UPDATE games SET status = 'final' WHERE id = 'g2'");
+      recountPerson(sql, "p1", NOW);
+      expect(servedCount(sql, id)).toBe(1);
+      expect(standing(sql, "p1").served).toBe(1);
     }));
 
   it("recounts every suspended player when served_on_forfeit changes", () =>
@@ -1202,6 +1293,53 @@ describe("the suspensions job", () => {
           )
           .one().n,
       ).toBe(0);
+    }));
+
+  it("queues the follow-up jobs a suspensions response asks for", () =>
+    withFeed(async ({ run, answer, jobs }) => {
+      const source = leagueSource("khl");
+      if (!source) throw new Error("no source");
+      const parse = source.parse.bind(source);
+      const spy = vi.spyOn(source, "parse").mockImplementation((...args) => ({
+        ...parse(...args),
+        next: [
+          {
+            kind: "suspensions",
+            key: "9941:extra",
+            part: "p9",
+            cls: 5,
+          },
+        ],
+      }));
+      try {
+        answer(only(await run(JAN1)), listPage(1000, 25, "2030-01-01"), JAN1);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(jobs().map((job) => job.id)).toContain(
+        "suspensions:9941:extra:p9",
+      );
+    }));
+
+  it("resumes after the page a job's payload names, not one read from its id", () =>
+    withFeed(async ({ run, answer, jobs, sql }) => {
+      const first = only(await run(JAN1));
+      answer(first, listPage(1000, 25, "2030-01-01"), JAN1);
+      const second = only(await run(JAN1 + 1000));
+      answer(second, "", JAN1 + 1000, { status: 0, refused: "budget" });
+      // The stored jobs say page 3 was read; their ids carry no page.
+      sql.exec(
+        "UPDATE league_jobs SET id = 'suspensions:khl:9941:first:' || substr(id, -2) || 'x' WHERE state = 'done'",
+      );
+      sql.exec(
+        "UPDATE league_jobs SET payload = json_set(payload, '$.pageNumber', 3) WHERE state = 'done'",
+      );
+      sql.exec(
+        "UPDATE league_jobs SET state = 'skipped' WHERE state = 'due' AND id GLOB '*:first:*'",
+      );
+      expect(await run(JAN1 + 1000)).toEqual([]);
+      const again = only(await run(JAN1 + 1000 + HOUR));
+      expect(again.jobId).toBe("suspensions:khl:9941:first:p4");
     }));
 
   it("an empty page after a full one ends the run", () =>

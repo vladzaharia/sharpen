@@ -1,0 +1,61 @@
+/* Alerts: a failed post and the league's differences on the game screen, lineup alerts in their group, and the rows in Home's "Needs you". */
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  /* In a lineup group the alert is a flush row of the panel, not a box inside it. */
+  .player-section > .alert-list {
+    gap: 0;
+  }
+  .player-section > .alert-list .gd-alert {
+    border-radius: 0;
+    border-block-end: 1px solid var(--line);
+  }
+  /* Answers are full-height controls beside each other and never shrink below their label. */
+  .gd-alert-actions > .button {
+    flex: none;
+  }
+  /* A dealt-with error stops looking like a failure; the receipt is neutral. */
+  .gd-alert.notice--error[data-dealt] {
+    color: var(--muted);
+    background: var(--raised);
+    border-inline-start-color: var(--line-strong);
+  }
+
+  /* Home: a need that is an alert keeps the row of the others; its tone is the bar. */
+  .gd-need--alert {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gd-need--alert[data-tone="error"] {
+    border-inline-start-color: var(--danger);
+  }
+  .gd-need-answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .gd-need--alert[data-dealt] {
+    border-inline-start-color: var(--line-strong);
+    color: var(--muted);
+  }
+  .gd-need--alert[data-dealt] .gd-need-answers {
+    visibility: hidden;
+  }
+  .gd-need-note {
+    min-block-size: 1lh;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  /* An alert arriving fades in; nothing moves. */
+  @media (prefers-reduced-motion: no-preference) {
+    .gd-alert,
+    .gd-need--alert {
+      animation: alert-in 0.3s ease-out;
+    }
+  }
+  @keyframes alert-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

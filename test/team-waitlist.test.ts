@@ -18,9 +18,12 @@ import {
   type Answer,
   type Answerer,
   answer,
+  answerCounts,
   answerOf,
   requestReconfirm,
 } from "../src/team/availability";
+import { unmarkedLineup } from "../src/team/gameday";
+import { gameCounts } from "../src/team/gameday-home";
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { noticeReady } from "../src/team/nudges";
@@ -822,6 +825,31 @@ describe("moved-up DM", () => {
         over: 1,
         suggested: [roster.slots.find((s) => s.personId === "p3")?.slot],
       });
+    });
+  });
+});
+
+describe("a waiting player is not In", () => {
+  it("every In count, All Showed and the lineup leave the waiter out", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      max(sql, { max_skaters: 1 });
+      say(sql, "p1", "in", NOW);
+      say(sql, "p2", "in", NOW + 1);
+      expect(waiting(sql)).toEqual(["p2:1"]);
+      // The card, manage header and below-minimum alert read this count.
+      expect(answerCounts(sql, "gb")).toEqual({ in: 1, maybe: 0, out: 0 });
+      // Game Day's chips.
+      expect(gameCounts(sql, "gb", "blue").in).toBe(1);
+      // All Showed with no lineup built yet.
+      expect(unmarkedLineup(sql, "gb")).toEqual(["p1"]);
+      // The lineup builder never dresses the waiter.
+      const roster = ensureRoster(sql, "gb", "cap", NOW + 10);
+      const dressed = roster.slots.flatMap((slot) =>
+        slot.personId ? [slot.personId] : [],
+      );
+      expect(dressed).toContain("p1");
+      expect(dressed).not.toContain("p2");
     });
   });
 });
