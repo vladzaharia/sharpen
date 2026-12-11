@@ -21,6 +21,7 @@ import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
 import { PhoneRow } from "../phone";
+import { RemovePlayer } from "../team-ops";
 import { AddPlayer } from "./add-player";
 
 export const title = "Players";
@@ -280,6 +281,18 @@ function PlayerSheet({
     <Sheet
       title={player.name}
       onClose={onClose}
+      footer={
+        player.removable && (
+          <RemovePlayer
+            guild={guild}
+            csrf={csrf}
+            team={team}
+            personId={player.personId}
+            name={player.name}
+            onRemoved={onClose}
+          />
+        )
+      }
       titleContent={
         <span className="gd-sheet-who">
           <Jersey number={player.number} size={48} />

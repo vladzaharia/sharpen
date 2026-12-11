@@ -853,3 +853,16 @@ export const eventCancelledElsewhere = (by: string | null) =>
   `${by ?? "Someone"} cancelled this event.`;
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
+
+/** Enter result and Edit result: the fields, the refusals and what each answer says; the same in Discord, the dashboard and Game Day. */
+export const RESULT_SCORE_RANGE = "Enter a number from 0 to 99.";
+export const RESULT_ENDED_IN = "Ended in";
+export const RESULT_SAVED = "Result saved.";
+export const RESULT_SAVING = "Saving…";
+export const RESULT_REVIEW = "Review result";
+export const resultChanged = (by: string | null, words: string | null) =>
+  `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
+
+/** Sync now: the button, what it says while the league is asked, and the answer. */
+export const SYNC_NOW = "Sync now";
+export const SYNC_CHECKING = "Checking the league for changes";

@@ -2149,3 +2149,26 @@ describe("Add player and a Captain's phone number", () => {
     await inServer((_, storage) => storage.kv.delete("suspended"));
   });
 });
+
+describe("Sync now", () => {
+  const sync = (who: Actor, team = "t1", requestId = uuid()) =>
+    workshop().gamedayLeagueAction(who, {
+      requestId,
+      team,
+      action: "sync-now",
+    });
+
+  it("refuses a player and another team's Captain", async () => {
+    await seed();
+    expect(code(asOutcome(await sync(player)))).toBe("not-captain");
+    expect(code(asOutcome(await sync(rival)))).toBe("not-captain");
+  });
+
+  it("answers a Captain of a team with no league link with the server's sentence", async () => {
+    await seed();
+    const out = asOutcome(await sync(captain));
+    expect(out).toMatchObject({
+      error: "Link this team to a league season first.",
+    });
+  });
+});

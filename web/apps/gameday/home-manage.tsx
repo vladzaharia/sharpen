@@ -16,6 +16,7 @@ import {
 } from "./game-actions";
 import { Hero } from "./hero";
 import { Jersey } from "./parts";
+import { SyncNow } from "./team-ops";
 import { EventItem, useTeamEvents } from "./views/event";
 
 const CHIRP = "Stickhandle in the kitchen.";
@@ -115,6 +116,9 @@ export function GamesSection({
         <header className="gd-panel-head">
           <h3 id="games-head">Games</h3>
           <span className="gd-panel-actions">
+            {home.leagueLinked && (
+              <SyncNow guild={guild} csrf={home.csrf} team={home.team.id} />
+            )}
             <Button onClick={events.add}>
               <Plus size={16} aria-hidden /> {EVENT_ADD}
             </Button>

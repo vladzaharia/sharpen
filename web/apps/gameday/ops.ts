@@ -1,3 +1,4 @@
+import { resultChanged } from "../../../src/copy";
 import type {
   Attendance,
   GamedaySnapshot,
@@ -28,6 +29,11 @@ export type Today = {
   viewer: Viewer;
 };
 export type Mark = Attendance | null;
+export type ResultScore = {
+  goalsFor: number | null;
+  goalsAgainst: number | null;
+  decidedIn: string | null;
+};
 export type AttendanceRow = GamedaySnapshot["attendance"][number];
 export type Person = GamedaySnapshot["people"][number];
 
@@ -120,6 +126,15 @@ export type GamePayload =
       force?: boolean;
     }
   | { action: "game-cancel" | "game-restore" | "game-nudge"; gameId: string }
+  /** Enter or edit the result; `expected` is the score this device saw, so a score entered since answers with the server's. */
+  | {
+      action: "result-enter";
+      gameId: string;
+      goalsFor: string;
+      goalsAgainst: string;
+      decidedIn: string;
+      expected: ResultScore | null;
+    }
   /** Send the game's failed post again. */
   | { action: "post-retry"; gameId: string; key?: string }
   /** Answer a difference from the league: its side or ours. */
@@ -709,6 +724,11 @@ function withStored(
   }
   if (payload.action === "mvp-set")
     return { ...game, mvp: current as MvpRow | null };
+  // A conflict answers with no score at all when the game holds none.
+  if (payload.action === "result-enter") {
+    const held = current as Game["result"];
+    return { ...game, result: held && held.goalsFor !== null ? held : null };
+  }
   const view = current as Partial<RosterView> | null;
   if (
     ROSTER_CHANGERS.has(payload.action) &&
@@ -1272,6 +1292,16 @@ export function gamedayWiring(deps: {
         );
         const conflict = conflictOf(op, body, seen);
         if (!conflict) {
+          if (payload.action === "result-enter") {
+            deps.notice?.(
+              resultChanged(
+                body.conflict.by,
+                (body.conflict.current as { words?: string | null })?.words ??
+                  null,
+              ),
+            );
+            return;
+          }
           // An alert someone already dealt with, or an offer the lineup moved past: nothing to review.
           const resolved = (body.conflict.current as { resolved?: boolean })
             ?.resolved;

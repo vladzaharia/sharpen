@@ -257,6 +257,7 @@ export async function open(size, setup) {
           })),
           played: server.played ?? [],
           players: 12,
+          leagueLinked: server.leagueLinked ?? false,
           attention: [],
           timeZone: "America/Los_Angeles",
           csrf: server.csrf,

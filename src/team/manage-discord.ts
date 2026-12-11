@@ -32,6 +32,7 @@ import {
   PUBLISH_ANYWAY_ASK,
   removePlayerTitle,
   resultAction,
+  SYNC_NOW,
   TEAM_SETTINGS_ON_DASHBOARD,
   WRITE_REFUSAL,
 } from "../copy";
@@ -579,7 +580,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   );
   const syncRow = [
     ...(syncable(context.core, game.team_id)
-      ? [button(game.id, "sync", "Sync now")]
+      ? [button(game.id, "sync", SYNC_NOW)]
       : []),
     ...(captainSeat(context, game)
       ? []
