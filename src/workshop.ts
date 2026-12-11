@@ -25,6 +25,8 @@ import {
   HOLLOW_CHANGE_ORDER,
   HOLLOW_CHANGE_PASSES,
   HOLLOW_CHANGE_RULE,
+  LEAGUE_CHOOSE,
+  LEAGUE_FETCH_NEEDS_LEAGUE,
   MODULE_OFF,
   NO_RESERVATION,
   OPEN_EQUIPMENT,
@@ -357,7 +359,11 @@ import {
   retryGamePost,
   type Who,
 } from "./team/games";
-import { ACTIVE_FROM, activeWhere } from "./team/league/active";
+import {
+  ACTIVE_FROM,
+  activeWhere,
+  fetchChoiceOpen,
+} from "./team/league/active";
 import type { FeedStatus } from "./team/league/feed";
 import {
   requestReplan,
@@ -369,6 +375,7 @@ import { leagueLogoStates, retryLogo } from "./team/league/logos";
 import { dashboardLink, leagueFeatures } from "./team/league/offer";
 import { leagueView } from "./team/league/page";
 import type { FeedResponse } from "./team/league/provider";
+import { leagueSourceView } from "./team/league/source-view";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "./team/league/sources";
 import { setTeamSource, settleFeed } from "./team/league/stop";
 import { decideReview } from "./team/league/sync";
@@ -383,6 +390,7 @@ import {
   swapOffer,
 } from "./team/offer-discord";
 import {
+  declineOffer,
   gameDayWithOffer,
   offerDelivered,
   offerGeneration,
@@ -402,6 +410,7 @@ import {
   isPlayerAction,
   type PlayerFilter,
   playersView,
+  seasonLink,
 } from "./team/players";
 import { queueClaimOutcomes } from "./team/players-discord";
 import {
@@ -1532,13 +1541,30 @@ export class Workshop extends DurableObject<Env> {
             );
           if (!access.manager)
             throw new InputError("Only a manager can change this.");
+          const teamId = String(payload.teamId ?? "");
+          const url = typeof payload.url === "string" ? payload.url.trim() : "";
+          if (url && String(payload.source ?? "") === "none")
+            throw new InputError(LEAGUE_CHOOSE);
+          const now = Math.floor(Date.now() / 1000);
           const changed = setTeamSource(
             this.leagueCore(),
-            String(payload.teamId ?? ""),
+            teamId,
             String(payload.source ?? ""),
             actor.id,
-            Math.floor(Date.now() / 1000),
+            now,
           );
+          // A pasted team link is read by the source just chosen, in the same step; a link already held is left alone.
+          let relinked = false;
+          if (url) {
+            const linked = seasonLink(
+              this.ctx.storage.sql,
+              actor.id,
+              { teamId, url },
+              { skipSame: true },
+            );
+            relinked = !linked.unchanged;
+          }
+          if (changed || relinked) requestReplan(this.leagueCore(), now);
           return { changed };
         },
       );
@@ -1549,6 +1575,14 @@ export class Workshop extends DurableObject<Env> {
       if (error instanceof InputError) return { error: error.message };
       throw error;
     }
+  }
+  /** The league sources a manager may choose from and each team's choice (design section 4); managers only. */
+  async teamLeagueSources(actor: Actor) {
+    const off = this.teamOff();
+    if (off) throw new InputError(off);
+    const access = computeAccess(actor, this.settings(), this.sharpeningOn());
+    if (!access.manager) return null;
+    return leagueSourceView(this.leagueCore());
   }
   /** Stops syncing a team with its league (design 3.3): the source `none`. */
   async teamLeagueStop(
@@ -1820,9 +1854,11 @@ export class Workshop extends DurableObject<Env> {
             ? "profile-save"
             : action.action === "reserve"
               ? "player-reserve"
-              : SHARPENING_ACTIONS.includes(action.action)
-                ? "player-sharpening"
-                : "player-action",
+              : action.action === "offer-decline"
+                ? "player-offer"
+                : SHARPENING_ACTIONS.includes(action.action)
+                  ? "player-sharpening"
+                  : "player-action",
         );
         const result =
           action.action === "register"
@@ -1835,7 +1871,9 @@ export class Workshop extends DurableObject<Env> {
                     action.action === "request-hollow" ||
                     action.action === "withdraw-request"
                   ? this.playerSharpening(actor, action)
-                  : runPlayerAction(this.playerEnv(actor), action);
+                  : action.action === "offer-decline"
+                    ? this.playerOfferDecline(actor, action)
+                    : runPlayerAction(this.playerEnv(actor), action);
         return { sent, result };
       });
       if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
@@ -1892,8 +1930,12 @@ export class Workshop extends DurableObject<Env> {
     if (!personId) throw new InputError("Profile not found.");
     this.profiles.ensure(actor);
     return {
+      core: this.leagueCore(),
       storage: this.ctx.storage,
       actorId: actor.id,
+      actorName: actor.name,
+      actorRoles: actor.roles,
+      guildId: this.serverId(),
       personId,
       rank: who.rank,
       onTeam: (teamId, id) => isOnTeam(sql, roles, id, teamId),
@@ -2014,6 +2056,19 @@ export class Workshop extends DurableObject<Env> {
         hollow: action.hollow,
       },
     };
+  }
+  /** No thanks on a sharpening offer: Discord's decline for the player's own open offer; the DM is edited by the sweep. */
+  private playerOfferDecline(actor: Actor, action: { sessionId: string }) {
+    if (
+      !declineOffer(
+        this.ctx.storage,
+        action.sessionId,
+        actor.id,
+        Math.floor(Date.now() / 1000),
+      )
+    )
+      throw new InputError("Offer ended");
+    return { declined: { sessionId: action.sessionId } };
   }
   // N-API sharpening: the player's cancel and hollow requests, through the same methods as Discord.
   private playerSharpening(
@@ -7521,6 +7576,11 @@ export class Workshop extends DurableObject<Env> {
       for (const [id, own] of Object.entries(result.own ?? {}))
         owned.push([id as SectionId, own]);
     }
+    if (
+      settings.team.fetchScope !== before.team.fetchScope &&
+      !fetchChoiceOpen(core)
+    )
+      throw new InputError(LEAGUE_FETCH_NEEDS_LEAGUE, "fetchScope");
     this.saveSettings(settings);
     for (const [id, own] of owned) {
       const store = SECTION_STORES[id];

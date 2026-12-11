@@ -411,6 +411,33 @@ export type PlayerRegistration = {
   hollows: { id: string; label: string }[];
 };
 
+/** A league roster entry that may be me, as Discord's Is this you? shows it. */
+export type LeagueSuggestion = {
+  /** The league player's id: what `league-claim` and `league-not-me` send. */
+  target: string;
+  name: string;
+  numeral: string;
+  /** The league team the entry is on. */
+  teamName: string;
+  /** The league's name. */
+  league: string;
+  /** I said That's me and a Captain or manager has yet to confirm it. */
+  claimed: boolean;
+  /** Someone else is suggested for the entry too: a Captain or manager sorts it out. */
+  contested: boolean;
+  /** Path of my server team's stored logo, or null. */
+  logo: string | null;
+};
+
+/** A team whose league roster has my linked player while I hold none of its roles. */
+export type AccessAsk = {
+  teamId: string;
+  teamName: string;
+  logo: string | null;
+  /** I asked its Captains and Alternates within the last 7 days. */
+  asked: boolean;
+};
+
 export type PlayerMe = GameDayFlag & {
   /** False until I have registered (the one-time form, in Discord or here). */
   registered: boolean;
@@ -421,6 +448,10 @@ export type PlayerMe = GameDayFlag & {
   kind: PlayerKind | null;
   positions: SkaterPosition[];
   teams: MyTeam[];
+  /** My open league suggestions; empty once a league player is linked to me, as in Discord. */
+  leagueSuggestions: LeagueSuggestion[];
+  /** Teams I may ask for access, one row each. */
+  accessAsks: AccessAsk[];
   /** My own saved number as stored (E.164), or null. Never anyone else's. */
   phone?: string | null;
   /** My saved choices, in the values `settings-save` accepts. */
@@ -500,7 +531,27 @@ export type PlayerReply =
   | PlayerProfile
   | PlayerMe
   | PlayerSchedule
-  | PlayerSharpening;
+  | PlayerSharpening
+  | PlayerRules;
+
+/** A rule as `/rules` shows it: the title, the paraphrase, where it comes from and the page it opens. */
+export type PlayerRule = {
+  key: string;
+  title: string;
+  body: string;
+  /** "KHL rules p.13" or "USAH 201(a)". */
+  source: string;
+  url: string;
+  leagueDecides: boolean;
+  /** The USA Hockey rule this one replaces. */
+  replaces: string | null;
+};
+/** `/api/player/rules?q=`: the rules that match the words typed, closest titles first; every rule when none are typed. */
+export type PlayerRules = {
+  /** The published rulebook itself; null without one. */
+  rulebookUrl: string | null;
+  entries: PlayerRule[];
+};
 
 export type PlayerView =
   | "home"
@@ -509,7 +560,8 @@ export type PlayerView =
   | "person"
   | "me"
   | "schedule"
-  | "sharpening";
+  | "sharpening"
+  | "rules";
 
 // N-API sharpening: what a player reads about sharpening.
 /** A hollow by id, with its size as the player reads it. */

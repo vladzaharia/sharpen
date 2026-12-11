@@ -7,6 +7,7 @@ import type {
   PlayerHome,
   PlayerMe,
   PlayerProfile,
+  PlayerRules,
   PlayerSchedule,
   PlayerSharpening,
   SharpeningOffer,
@@ -115,6 +116,18 @@ export const sharpeningQuery = (guild: string) =>
       }).then(remember),
   });
 
+/** The rules that match the words typed, closest titles first; every rule when none are typed. */
+export const rulesQuery = (guild: string, q: string) =>
+  queryOptions({
+    queryKey: [...root(guild), "rules", q],
+    queryFn: ({ signal }) =>
+      get<Read<PlayerRules>>("/api/player/rules", {
+        guild,
+        values: q ? { q } : undefined,
+        signal,
+      }).then(remember),
+  });
+
 /** Refetch everything the Player app shows after a write. */
 export const playerKey = root;
 
@@ -202,6 +215,12 @@ export type Actions = {
     result: { saved: true };
   };
   "phone-save": { body: { phone: string }; result: { saved: true } };
+  "league-claim": {
+    body: { target: string };
+    result: { claim: "linked" | "claimed" | "taken" | "contested" };
+  };
+  "league-not-me": { body: { target: string }; result: { dismissed: true } };
+  "access-ask": { body: { teamId: string }; result: { asked: boolean } };
   appeal: {
     body: { id: string; expectedVersion: number };
     result: { saved: true };
@@ -237,6 +256,11 @@ export type Actions = {
   "withdraw-request": {
     body: { hollow: string };
     result: { withdrawn: { hollow: string } };
+  };
+  "test-dm": { body: Record<string, never>; result: { sent: true } };
+  "offer-decline": {
+    body: { sessionId: string };
+    result: { declined: { sessionId: string } };
   };
   "ice-pick": {
     body: {
