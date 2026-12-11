@@ -1,4 +1,5 @@
 import { APPS, type AppDefinition } from "./core/apps";
+import { hostMode, hostRole, internalPath } from "./hosts";
 
 /** The manifest keeps this lifetime: the response wrapper leaves a route that names its own cache policy. */
 export const MANIFEST_CACHE = "public, max-age=3600";
@@ -9,13 +10,17 @@ const INSTALLABLE = APPS.flatMap((app) =>
 type Installable = (typeof INSTALLABLE)[number];
 const MANIFEST = /^\/apps\/([a-z]+)\/manifest\.webmanifest$/;
 
-/** The manifest of one app. Its scope is its route, which contains its start_url. */
-export function appManifest({
-  route,
-  install,
-}: Pick<AppDefinition, "route"> & {
-  install: NonNullable<AppDefinition["install"]>;
-}) {
+/** The manifest of one app. Its scope is its route, which contains its start_url; on the app's own host (`hosted`) both are that host's root. */
+export function appManifest(
+  {
+    route,
+    install,
+  }: Pick<AppDefinition, "route"> & {
+    install: NonNullable<AppDefinition["install"]>;
+  },
+  hosted = false,
+) {
+  const root = hosted ? "/" : route;
   const icon = (file: string, sizes: string, purpose: string) => ({
     src: `${install.icons}/${file}`,
     sizes,
@@ -23,11 +28,11 @@ export function appManifest({
     purpose,
   });
   return {
-    id: route,
+    id: root,
     name: install.name,
     short_name: install.shortName,
-    start_url: route,
-    scope: route,
+    start_url: root,
+    scope: root,
     display: "standalone",
     theme_color: install.themeColor,
     background_color: install.backgroundColor,
@@ -43,11 +48,11 @@ const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The head lines iOS reads from the served document. */
-function installHead(app: Installable) {
+function installHead(app: Installable, hosted: boolean) {
   const { install, id } = app;
   const name = escapeHtml(install.shortName);
   return [
-    `<link rel="manifest" href="/apps/${id}/manifest.webmanifest">`,
+    `<link rel="manifest" href="${hosted ? "/manifest.webmanifest" : `/apps/${id}/manifest.webmanifest`}">`,
     `<link rel="apple-touch-icon" sizes="180x180" href="${install.icons}/180.png">`,
     `<meta name="apple-mobile-web-app-title" content="${name}">`,
     `<meta name="mobile-web-app-capable" content="yes">`,
@@ -55,6 +60,14 @@ function installHead(app: Installable) {
     `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`,
   ].join("");
 }
+
+const manifestResponse = (manifest: ReturnType<typeof appManifest>) =>
+  new Response(JSON.stringify(manifest), {
+    headers: {
+      "Content-Type": "application/manifest+json",
+      "Cache-Control": MANIFEST_CACHE,
+    },
+  });
 
 /**
  * The manifest of an app, and the SPA document for any path at or under an app's route with that
@@ -66,27 +79,30 @@ export async function appInstallRoute(
 ): Promise<Response | null> {
   if (request.method !== "GET") return null;
   const url = new URL(request.url);
+  const split = hostMode(url.hostname) !== "single";
+  const host = split
+    ? INSTALLABLE.find(({ id }) => id === hostRole(url.hostname))
+    : undefined;
+  if (split && url.pathname === "/manifest.webmanifest") {
+    if (!host) return Response.json({ error: "Not found." }, { status: 404 });
+    return manifestResponse(appManifest(host, true));
+  }
   const manifest = MANIFEST.exec(url.pathname);
   if (manifest) {
     const app = INSTALLABLE.find((candidate) => candidate.id === manifest[1]);
     if (!app) return Response.json({ error: "Not found." }, { status: 404 });
-    return new Response(JSON.stringify(appManifest(app)), {
-      headers: {
-        "Content-Type": "application/manifest+json",
-        "Cache-Control": MANIFEST_CACHE,
-      },
-    });
+    return manifestResponse(appManifest(app));
   }
+  const path = internalPath(url);
   const app = INSTALLABLE.find(
-    ({ route }) =>
-      url.pathname === route || url.pathname.startsWith(`${route}/`),
+    ({ route }) => path === route || path.startsWith(`${route}/`),
   );
   if (!app) return null;
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   return new HTMLRewriter()
     .on("title", {
       element(title) {
-        title.before(installHead(app), { html: true });
+        title.before(installHead(app, host === app), { html: true });
         title.setInnerContent(app.install.name);
       },
     })

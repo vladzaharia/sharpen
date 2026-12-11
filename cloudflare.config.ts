@@ -15,7 +15,10 @@ export default defineConfig({
     ],
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",
-    assets: { htmlHandling: "none", runWorkerFirst: ["/", "/index.html"] },
+    assets: {
+      htmlHandling: "none",
+      runWorkerFirst: ["/", "/index.html", "/manifest.webmanifest"],
+    },
     exports: {
       Workshop: exports.durableObject({ storage: "sqlite" }),
       EquipmentPool: exports.durableObject({ storage: "sqlite" }),
