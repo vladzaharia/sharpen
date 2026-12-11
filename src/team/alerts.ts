@@ -173,6 +173,8 @@ type Detail = {
   suggest?: Suggest;
   /** How a filled late out reads once done. */
   done?: { title: string; lines: string[] };
+  /** Set when a person's decision ended the alert: the same cause is then not raised again. A cause that went away leaves it unset. */
+  ended?: "person";
 };
 type AlertRow = {
   id: string;
@@ -258,15 +260,32 @@ export function raiseAlert(
         : detailOf(row).key === input.key,
     )
     .filter((row) => row.resolved_at === null || input.key !== undefined)[0];
-  // A cause that came back, after the state ended it (not a person), reopens its one row. The old post stays as it was
+  // A cause that came back, after the state ended it (not a person's decision), reopens its one row. The old post stays as it was
   // and the row gets a fresh one at the bottom of the thread.
-  if (same?.resolved_at && input.key !== undefined && !detailOf(same).done) {
-    sql.exec(
-      "UPDATE posts SET id = ?, active = 0 WHERE id = ? AND message_id IS NOT NULL",
-      `caold:${same.id}:${same.resolved_at}`,
-      `ca:${same.id}`,
-    );
-    sql.exec("DELETE FROM posts WHERE id = ?", `ca:${same.id}`);
+  if (
+    same?.resolved_at &&
+    input.key !== undefined &&
+    !detailOf(same).done &&
+    detailOf(same).ended !== "person"
+  ) {
+    // A player who toggles must not flood the thread: a late alert posted in the last 15 minutes is edited in place.
+    const recent =
+      LATE_KINDS.includes(input.kind) &&
+      sql
+        .exec(
+          "SELECT 1 FROM posts WHERE id = ? AND message_id IS NOT NULL AND publish_at > ?",
+          `ca:${same.id}`,
+          input.now - 15 * 60,
+        )
+        .toArray().length > 0;
+    if (!recent) {
+      sql.exec(
+        "UPDATE posts SET id = ?, active = 0 WHERE id = ? AND message_id IS NOT NULL",
+        `caold:${same.id}:${same.resolved_at}`,
+        `ca:${same.id}`,
+      );
+      sql.exec("DELETE FROM posts WHERE id = ?", `ca:${same.id}`);
+    }
     sql.exec(
       "UPDATE ca_alerts SET resolved_at = NULL, claimed_by = NULL, claimed_at = NULL, detail = ? WHERE id = ?",
       JSON.stringify(detail),
@@ -343,12 +362,19 @@ export function resolveAlert(
   alertId: string,
   now: number,
   done?: Detail["done"],
+  by?: "person",
 ) {
-  const alert = done ? findAlert(core, alertId) : undefined;
+  const alert = done || by ? findAlert(core, alertId) : undefined;
   const written = core.storage.sql.exec(
     "UPDATE ca_alerts SET resolved_at = ?, detail = COALESCE(?, detail) WHERE id = ? AND resolved_at IS NULL",
     now,
-    alert ? JSON.stringify({ ...detailOf(alert), done }) : null,
+    alert
+      ? JSON.stringify({
+          ...detailOf(alert),
+          ...(done ? { done } : {}),
+          ...(by ? { ended: by } : {}),
+        })
+      : null,
     alertId,
   ).rowsWritten;
   if (written > 0) {
@@ -2705,7 +2731,8 @@ export const alertSheet: TeamHandler = (context) => {
       seat.personId,
       now,
     );
-    if (alert.resolved_at === null) resolveAlert(core, alert.id, now);
+    if (alert.resolved_at === null)
+      resolveAlert(core, alert.id, now, undefined, "person");
     if (!done) return privateReply("Already decided", refusalRows(context.dm));
     return privateMessage(
       richMessage(
@@ -2897,7 +2924,7 @@ export function lateAction(
       : `${textEmoji("roster_spare")} Added as a spare`;
   }
   claimAlert(core, alert.id, personId, now);
-  resolveAlert(core, alert.id, now, done);
+  resolveAlert(core, alert.id, now, done, "person");
   // The other late alerts follow the lineup as it is now.
   detectAlerts(core, now);
   return { kind: "done", notice, told };

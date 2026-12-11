@@ -6,6 +6,8 @@ import {
   alertRef,
   detectAlerts,
   playedWhileSuspended,
+  raiseAlert,
+  resolveAlert,
 } from "../src/team/alerts";
 import {
   applyDisciplineAction,
@@ -419,5 +421,122 @@ describe("eligibility in Discord", () => {
       detectAlerts(core, nowSeconds());
     });
     expect(await open()).not.toContain("below-start");
+  });
+
+  it("does not reopen an alert a person ended, but reopens one the state ended", async () => {
+    await seed();
+    const g = await game();
+    const input = {
+      kind: "sheet-differs" as const,
+      teamId: "t1",
+      gameId: g,
+      key: "pl:sheet-absent",
+      mention: false,
+      title: "Attendance differs",
+      lines: ["Marked here"],
+      now: nowSeconds(),
+    };
+    const raise = () => inServer((_, core) => raiseAlert(core, input));
+    const open = () =>
+      inServer((sql) =>
+        sql
+          .exec("SELECT id FROM ca_alerts WHERE resolved_at IS NULL")
+          .toArray(),
+      );
+    const { id } = await raise();
+    const kept = await send(click(`tm:alert:${alertRef(id)}:keep-mine`));
+    expect(text(kept)).toContain("Already decided");
+    expect(await open(), "after press").toEqual([]);
+    await raise();
+    expect(await open(), "after raise").toEqual([]);
+    // The state ending an alert is not a decision: the same cause comes back.
+    const other = await inServer((_, core) =>
+      raiseAlert(core, { ...input, key: "pl:sheet-played" }),
+    );
+    await inServer((_, core) => resolveAlert(core, other.id, nowSeconds()));
+    await raise();
+    await inServer((_, core) =>
+      raiseAlert(core, { ...input, key: "pl:sheet-played" }),
+    );
+    expect(await open()).toEqual([{ id: other.id }]);
+  });
+
+  it("edits a late alert posted in the last 15 minutes in place, and posts a fresh one later", async () => {
+    await seed();
+    const g = await game();
+    const now = nowSeconds();
+    const input = {
+      kind: "late-in" as const,
+      teamId: "t1",
+      gameId: g,
+      key: "pl:1",
+      mention: true,
+      title: "Late in",
+      lines: ["Pat Lee"],
+      now,
+    };
+    const { id } = await inServer((_, core) => raiseAlert(core, input));
+    const post = (at: number) =>
+      inServer((sql) => {
+        sql.exec("DELETE FROM posts WHERE id LIKE ?", `%${id}%`);
+        sql.exec(
+          "INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt, module, subject, active) VALUES (?, 'ca-alert', ?, 'm9', ?, ?, 0, 'team', ?, 1)",
+          `ca:${id}`,
+          channelId,
+          (now + DAY) * 1000,
+          at,
+          g,
+        );
+      });
+    const rows = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ id: string }>(
+            "SELECT id FROM posts WHERE id LIKE ?",
+            `%${id}%`,
+          )
+          .toArray()
+          .map((row) => row.id),
+      );
+    const toggle = async (at: number) => {
+      await post(at);
+      await inServer((_, core) => resolveAlert(core, id, now));
+      await inServer((_, core) => raiseAlert(core, input));
+    };
+    await toggle(now - 60);
+    expect(await rows()).toEqual([`ca:${id}`]);
+    await toggle(now - 3600);
+    expect(await rows()).toEqual([`caold:${id}:${now}`]);
+  });
+
+  it("offers Rest of season only for a game with a season", async () => {
+    await seed();
+    const g = await game();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '9941', '2143', '11260', 'test', 0)",
+      );
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '9941', '2143', '11260', '900009', 0, 0)",
+      );
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('pl', 'khl', '9941', '900001', 'test', 0)",
+      );
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, 'pl', 'in', 'card', 'pl', 1, 1)",
+        g,
+      );
+      ensureRoster(sql, g, "cap", nowSeconds());
+    });
+    const modal = async () => text(await send(click(`tm:game:${g}:approve`)));
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET season_ref = '2143' WHERE id = ?", g),
+    );
+    expect(await modal()).toContain("Rest of season");
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET season_ref = NULL WHERE id = ?", g),
+    );
+    const bare = await modal();
+    expect(bare).not.toContain("Rest of season");
   });
 });

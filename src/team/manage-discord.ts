@@ -1141,7 +1141,14 @@ const openApprove: TeamHandler = (context) => {
           "For",
           [
             ["game", "This game"],
-            ["season", "Rest of season"],
+            ...(sql
+              .exec<{ season_ref: string | null }>(
+                "SELECT season_ref FROM games WHERE id = ?",
+                checked.game.id,
+              )
+              .toArray()[0]?.season_ref
+              ? ([["season", "Rest of season"]] as [string, string][])
+              : []),
           ],
           "game",
         ),
