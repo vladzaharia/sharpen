@@ -26,7 +26,7 @@ import { effectiveScope } from "./league/jobs";
 import { sheetKeyOf } from "./league/sheet-key";
 import { gameSeasonStarted, quietTimes } from "./posts";
 import { gameStats } from "./stats";
-import { gameStatsButton } from "./stats-discord";
+import { gameStatsButton, myStatsButton } from "./stats-discord";
 import { quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -292,13 +292,14 @@ const withSheet = (sql: Sql, gameId: string) => {
   return sheet.goalies.length + sheet.skaters.length ? gameId : undefined;
 };
 
-/** The one row under a finished game's card and result post: My Games opens the reader's games. */
+/** The one row under a finished game's card and result post: My stats and My games open the reader's own, privately. */
 export function finishedRow(gameId?: string): MessageRows {
   return [
     {
       type: 1,
       components: [
         ...(gameId ? [gameStatsButton(gameId)] : []),
+        myStatsButton(),
         { type: 2, style: 2, label: "My games", custom_id: "tm:me:-:my-games" },
       ],
     },

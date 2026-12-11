@@ -880,6 +880,28 @@ describe("a merge settles the surviving game", () => {
     });
   });
 
+  it("numbers the waiting players again so no two share a place", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      twin(sql);
+      max(sql, { max_skaters: 1 });
+      say(sql, "p1", "in");
+      say(sql, "p2", "in");
+      say(sql, "p3", "in", NOW + 10, "gb2");
+      say(sql, "p4", "in", NOW + 20, "gb2");
+      const seqs = () =>
+        sql
+          .exec<{ wait_seq: number }>(
+            "SELECT wait_seq FROM availability WHERE game_id = 'gb' AND wait_seq IS NOT NULL ORDER BY wait_seq",
+          )
+          .toArray()
+          .map((row) => row.wait_seq);
+      moveDependents(sql, "gb2", "gb", NOW + 120);
+      expect(seqs()).toEqual([1, 2]);
+      expect(waiting(sql).length).toBe(2);
+    });
+  });
+
   it("points an ask on the absorbed game at the surviving game", async () => {
     await seed();
     await inServer(({ sql }) => {
