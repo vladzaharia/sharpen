@@ -4,6 +4,7 @@ import pkg from "../../../package.json";
 import { readBody } from "../../body-stream";
 import type { Env } from "../../env";
 import { CANONICAL_ORIGIN } from "../../origin";
+import { sha256Hex } from "../../sha256.ts";
 import {
   binaryString,
   IMAGES_SCHEMA,
@@ -40,7 +41,6 @@ import {
   hostServerShare,
   sourceOff,
 } from "./sources.ts";
-import { sha256Hex } from "./util.ts";
 
 /** Every outbound league request goes through this object, one per source. Its limits and rules come from the source's descriptor; robots.txt, spacing and holds are kept per host. */
 

@@ -1,5 +1,5 @@
+import { sha256Hex } from "../../sha256.ts";
 import { emptyBatch, type FeedResponse, type SyncBatch } from "./provider.ts";
-import { sha256Hex } from "./util.ts";
 
 const byteAt = (bytes: Uint8Array, index: number) => bytes[index] ?? -1;
 

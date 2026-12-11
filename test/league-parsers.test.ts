@@ -44,6 +44,19 @@ describe("sha256", () => {
       "2816597888e4a0d3a36b82b83316ab32680eb8f00f8cd3b904d681246d285a0e",
     );
   });
+  it("hashes only the selected file bytes across a block boundary", async () => {
+    const file = Uint8Array.from({ length: 80 }, (_, index) => index);
+    for (const length of [55, 56, 63, 64, 65]) {
+      const slice = file.subarray(7, 7 + length);
+      const digest = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", slice),
+      );
+      const expected = Array.from(digest, (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+      expect(sha256Hex(slice)).toBe(expected);
+    }
+  });
 });
 
 describe("schedule CSV", () => {
