@@ -483,6 +483,7 @@ export const POST_FAILED_LABEL = "Post failed";
 export const LEAGUE_UPDATE_ALL = "Update all";
 export const LEAGUE_UPDATE_NOW = "Update now";
 export const LEAGUE_UPDATED = "Updated";
+export const LEAGUE_CHECK_AGAIN = "Check again";
 export const STICK_PUCK_UNAVAILABLE = "Ice times are unavailable";
 /** The private Going message. */
 export const goingTo = (count: number) =>

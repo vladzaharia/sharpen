@@ -128,6 +128,24 @@ export function khlJobsFor(need: Need, ctx: PlanCtx): JobSpec[] {
         : [];
     case "sync": {
       if (ctx.scope === "off") return [];
+      if (need.again) {
+        const { game, round } = need.again;
+        if (!allows(ctx.scope, "sheet") || !game.ref) return [];
+        return [
+          {
+            kind: "game-sheet",
+            key: game.id,
+            part: "summary",
+            cls: 4,
+            payload: {
+              gameId: game.id,
+              gameRef: game.ref,
+              page: "summary",
+              round,
+            },
+          },
+        ];
+      }
       // Sync now: the team's schedule check, the ticker, and at full scope its roster.
       const jobs: JobSpec[] = [
         { kind: "schedule-check", key, part: "schedule", cls: 5 },

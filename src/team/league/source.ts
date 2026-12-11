@@ -87,7 +87,15 @@ export type Need =
       round: string;
       page: number;
     }
-  | { kind: "sync"; link: SourceLink };
+  /**
+   * Sync now, or with `again` a person's Check again on one finished game: the source's job re-reads that game's sheet
+   * summary, and `round` (`again-<date>`) names it, so it runs once a game a day.
+   */
+  | {
+      kind: "sync";
+      link: SourceLink;
+      again?: { game: GameRef; round: string };
+    };
 
 export type PlanCtx = { scope: Scope };
 

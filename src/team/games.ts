@@ -1016,6 +1016,12 @@ export function readGame(
       Math.floor(Date.now() / 1000),
       id,
     ),
+    /** Check again re-reads the league's sheet of a finished game. */
+    checkable:
+      game.status === "final" &&
+      !!game.provider &&
+      !!game.game_ref &&
+      !game.game_ref.startsWith("upload:"),
     /** A manual game with nothing posted can be deleted. */
     deletable: game.source === "manual" && !posted,
     changes: sql

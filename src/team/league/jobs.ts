@@ -22,6 +22,7 @@ import type {
   Scope,
   SyncBatch,
 } from "./provider";
+import { retired } from "./retire";
 import { sheetGame, sheetResponse, uploadSheet } from "./sheet";
 import {
   type JobSpec,
@@ -665,6 +666,8 @@ export function leagueWake(core: Core, nowMs = Date.now()): number[] {
   if (linked) {
     times.push(leagueDay(nowMs).endsAt);
     times.push(...nextRounds(core, nowMs));
+    // A deploy that has not retired the old cadence's jobs plans at once.
+    if (!retired(core)) times.push(nowMs);
     if (core.storage.kv.get(REPLAN_KEY) !== undefined) times.push(nowMs);
     // A link with no import planned yet: planning has not seen it.
     else if (
@@ -1110,6 +1113,85 @@ export function syncNow(
     at: nowMs,
   } satisfies SyncState);
   return { syncedAt: nowMs };
+}
+
+/**
+ * Check again on one finished game (cadence design 2.5): the source's job that re-reads the game's sheet summary, which
+ * asks for the other pages only if it changed. A manager's action, at most once a game a day, and never for a game the
+ * league has no sheet for yet.
+ */
+export function checkAgain(
+  core: Core,
+  who: Who,
+  gameId: string,
+  nowMs = Date.now(),
+): { checkedAt: number } {
+  if (!who.access.manager)
+    throw new InputError("Only a manager can check a game again.");
+  const sql = core.storage.sql;
+  const game = sql
+    .exec<{
+      team_id: string;
+      game_ref: string | null;
+      provider: string | null;
+      status: string;
+    }>(
+      "SELECT team_id, game_ref, provider, status FROM games WHERE id = ?",
+      gameId,
+    )
+    .toArray()[0];
+  if (!game) throw new InputError("Game not found.");
+  const link = linkOf(core, game.team_id);
+  const source =
+    link && link.provider === game.provider
+      ? leagueSource(link.provider)
+      : undefined;
+  if (!link || !source || !game.game_ref || game.status !== "final")
+    throw new InputError("This game has no league sheet to check.");
+  const scope = effectiveScope(core, core.league?.fetch ?? "off");
+  if (scope === "off") throw new InputError("League sync is off.");
+  const round = `again-${leagueDay(nowMs).day}`;
+  const specs = source
+    .jobsFor(
+      {
+        kind: "sync",
+        link: {
+          teamId: game.team_id,
+          provider: link.provider,
+          leagueRef: link.league_ref,
+          seasonRef: link.season_ref,
+          leagueTeamRef: link.league_team_ref,
+        },
+        again: { game: { id: gameId, ref: game.game_ref }, round },
+      },
+      { scope },
+    )
+    .filter((spec) => spec.kind === "game-sheet");
+  if (!specs.length)
+    throw new InputError("This game has no league sheet to check.");
+  const now = Math.floor(nowMs / 1000);
+  for (const spec of specs) {
+    const added = sql.exec(
+      "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, requested_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'due', ?, ?)",
+      jobId(spec.kind, spec.key, round, spec.part),
+      game.team_id,
+      spec.kind,
+      JSON.stringify({
+        provider: link.provider,
+        leagueRef: link.league_ref,
+        seasonRef: link.season_ref,
+        leagueTeamRef: link.league_team_ref,
+        syncNow: true,
+        ...spec.payload,
+      } satisfies JobPayload),
+      now,
+      spec.cls,
+      who.actorId,
+      now,
+    ).rowsWritten;
+    if (!added) throw new InputError("Checked today. Try again tomorrow.");
+  }
+  return { checkedAt: nowMs };
 }
 
 export type UploadKind = "schedule" | "roster" | "sheet";
