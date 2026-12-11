@@ -129,6 +129,39 @@ describe("one sign-in on every host", () => {
     }
   });
 
+  it("refuses OAuth on a non-auth host however the request is framed or sent", async () => {
+    const hosts = [
+      "sharpen.here",
+      "gameday.sharpen.here",
+      "gameday.sharpen.localhost:8787",
+    ];
+    for (const host of hosts)
+      for (const path of [
+        "/auth/discord?frame_id=1",
+        "/auth/callback?code=c&state=s&frame_id=1",
+      ])
+        for (const init of [
+          { method: "GET", headers: { "Sec-Fetch-Dest": "iframe" } },
+          { method: "GET" },
+          { method: "HEAD" },
+          { method: "POST" },
+        ]) {
+          const response = await SELF.fetch(at(host, path), {
+            ...init,
+            redirect: "manual",
+          });
+          const label = `${host} ${path} ${init.method}`;
+          expect(response.status, label).toBe(404);
+          expect(cookies(response), label).toEqual([]);
+          expect(response.headers.get("Location"), label).toBeNull();
+        }
+    const dev = await SELF.fetch(
+      at("auth.sharpen.localhost:8787", "/auth/discord"),
+      { redirect: "manual" },
+    );
+    expect(new URL(dev.headers.get("Location") ?? "").host).toBe("discord.com");
+  });
+
   it("authorizes with the auth callback whichever host asked", async () => {
     for (const host of HOSTS) {
       const { start, callbackOrigin } = await signIn(host, "/apps/gameday");
