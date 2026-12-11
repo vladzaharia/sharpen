@@ -263,13 +263,22 @@ function failedMessage(core: Core, teamId: string): Message | null {
 
 function stoppedMessage(core: Core, post: Post): Message {
   const [, , provider = "", reason = "refused", at = ""] = post.id.split(":");
+  // The source's alert is about the teams that read it: the first of them gives the links their team.
+  const teamId = activeLinks(core).find(
+    (link) => link.provider === provider,
+  )?.team_id;
   return richMessage(
     `${textEmoji("sync_failed")} ${providerHost(provider)}`,
     [
       STOP_COPY[reason as StopReason] ?? STOP_COPY.refused,
       `Stopped <t:${at}:R>`,
     ],
-    [{ type: 1, components: [dashboard(core)] }],
+    [
+      {
+        type: 1,
+        components: [dashboard(core, teamId), ...(teamId ? [gameDay()] : [])],
+      },
+    ],
     [],
     RED,
   );

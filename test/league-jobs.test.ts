@@ -13,7 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { LEAGUE_NOT_FOLLOWING } from "../src/copy";
+import { GAME_DAY, LEAGUE_NOT_FOLLOWING } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
@@ -1572,6 +1572,8 @@ describe("league alerts", () => {
       expect(text).toContain("Stopped <t:");
       expect(text).toContain("Open league");
       expect(text).not.toContain("Open dashboard");
+      expect(text).toContain(`"label":"${GAME_DAY}"`);
+      expect(text).toContain("https://gameday.sharpen.here/");
       const copy = (reason: string) =>
         JSON.stringify(
           leagueAlert.render(
