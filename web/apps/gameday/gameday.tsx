@@ -637,6 +637,7 @@ function GameScreen({ id }: { id: string }) {
       {anyway && (
         <AnywayDialog
           ask={anyway}
+          forfeit={game.forfeit}
           onClose={() => setAnyway(null)}
           onConfirm={(payload) => {
             setAnyway(null);

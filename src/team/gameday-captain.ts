@@ -4,6 +4,8 @@ import {
   type SuspensionRow,
   suspensionShownTo,
 } from "./discipline";
+import { decideWarning, warningById } from "./discipline-warning";
+import { applyApprovalAction } from "./eligibility";
 import {
   GamedayRefusal,
   gamedayTeam,
@@ -40,6 +42,9 @@ export const CAPTAIN_ACTIONS = [
   "league-decide",
   "susp-game-mark",
   "susp-appeal",
+  "susp-review",
+  "approval-set",
+  "approval-clear",
   "lineup-method",
 ] as const;
 export type CaptainAction = (typeof CAPTAIN_ACTIONS)[number];
@@ -231,6 +236,88 @@ function appeal(
 }
 
 /**
+ * Decides an open early warning ("likely suspension") of a team the caller leads: `apply` is Add suspension and `keep` is
+ * Dismiss (`target` names the dismissal's reason). The Discord alert calls the same `decideWarning`, so a decision made
+ * in either place ends the alert in the other; a warning already decided is refused as "Already decided".
+ */
+function review(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const warning = warningById(caller.core, String(payload.reviewId ?? ""));
+  if (!warning) throw unseenGame();
+  gamedayTeam(sql, caller, warning.team_id);
+  const decision = payload.decision;
+  if (decision !== "apply" && decision !== "keep")
+    throw new GamedayRefusal("This request is out of date.", "bad-input");
+  seedRules(caller.core.storage);
+  refusing(() =>
+    decideWarning(
+      caller.core,
+      {
+        sql,
+        who: captainWho(caller, warning.team_id),
+        personId: personOf(sql, caller.discordId),
+        now,
+        zone: caller.zone,
+      },
+      warning,
+      {
+        decision,
+        reason: typeof payload.target === "string" ? payload.target : undefined,
+        games: payload.games,
+        openEnded: payload.openEnded === true,
+        date: payload.date,
+      },
+    ),
+  );
+  const game = resolveGame(sql, warning.game_id);
+  if (game) touchGame(sql, game.id);
+  return {
+    saved: true,
+    changed: true,
+    current: { reviewId: warning.id, decision },
+    revision: game ? revisionOf(sql, game.id) : 0,
+  };
+}
+
+/**
+ * Notes or removes a league approval for a player of a game the caller leads (`scope`: this game or the rest of the
+ * season; `note` up to 60 characters). The dashboard and Discord call the same `applyApprovalAction`, so who may approve
+ * is decided there; a player and another team's Captain get the not-captain refusal first. Repeating it changes nothing.
+ */
+function approval(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+  action: "approval-set" | "approval-clear",
+): OpResult {
+  const sql = caller.core.storage.sql;
+  const game = ownGame(caller, payload.gameId);
+  const done = refusing(() =>
+    applyApprovalAction(
+      { sql, who: captainWho(caller, game.team_id), now },
+      action,
+      {
+        gameId: game.id,
+        personId: payload.personId,
+        scope: payload.scope,
+        note: payload.note,
+      },
+    ),
+  );
+  if (done.changed) touchGame(sql, game.id);
+  return {
+    saved: true,
+    changed: done.changed,
+    current: { gameId: game.id, personId: String(payload.personId ?? "") },
+    revision: revisionOf(sql, game.id),
+  };
+}
+
+/**
  * Sets the team's lineup method: Captain, Alternate and a manager acting for the team (`gamedayTeam`); a player and
  * another team's Captain get the not-captain refusal. From a game it also rebuilds that game's draft with the method,
  * keeping its locks; other drafts keep the generator they were built with until their next Rebuild. The dashboard calls
@@ -296,6 +383,11 @@ export function applyCaptainOp(
       return mark(caller, now, payload);
     case "susp-appeal":
       return appeal(caller, now, payload);
+    case "susp-review":
+      return review(caller, now, payload);
+    case "approval-set":
+    case "approval-clear":
+      return approval(caller, now, payload, payload.action);
     case "lineup-method":
       return lineupMethod(caller, now, payload);
     default:

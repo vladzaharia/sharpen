@@ -1,5 +1,6 @@
 /** Shared wording for the web client and the Discord messages. */
 
+import { Temporal } from "@js-temporal/polyfill";
 import type { Timing } from "./team/availability";
 import type { BookId } from "./team/rules/books/books";
 
@@ -1065,6 +1066,74 @@ export function issueTag(issue: {
   }
 }
 export const ISSUES_LABEL = "Issues";
+/** A league approval for a player who is not on the roster (Game Day's Approved control and the player sheet line). */
+export const APPROVE = "Approve";
+export const APPROVAL_FOR = "For";
+export const APPROVAL_GAME = "This game";
+export const APPROVAL_SEASON = "Rest of season";
+export const APPROVAL_NOTE = "Note, shown to Captains and Alternates";
+export const APPROVAL_REMOVE = "Remove approval";
+export const approvedLine = (
+  by: string | null,
+  at: number,
+  scope: "game" | "season",
+  zone: string,
+) =>
+  [
+    by ? `Approved by ${by}` : "Approved",
+    dateLabel(
+      Temporal.Instant.fromEpochMilliseconds(at * 1000)
+        .toZonedDateTimeISO(zone)
+        .toPlainDate()
+        .toString(),
+    ),
+    scope === "season" ? APPROVAL_SEASON.toLowerCase() : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+/** What a forfeit leads to, by the rulebook's effect; an effect with no label here prints no line. */
+const FORFEIT_EFFECT: Record<string, string> = {
+  "playoff-ban": "playoff ban",
+  "season-forfeited": "season forfeited",
+};
+const FORFEIT_NUMBER: Record<number, string> = { 2: "second", 3: "third" };
+/** The rules for playing an ineligible player, read from the rulebook, under the issues a publish goes over. */
+export const forfeitLines = (forfeit: {
+  games: number | null;
+  repeat: { ordinal: number; effect: string; games: number | null } | null;
+}) => {
+  const label = forfeit.repeat ? FORFEIT_EFFECT[forfeit.repeat.effect] : null;
+  return [
+    `Playing an ineligible player forfeits the game.${
+      forfeit.games === null
+        ? ""
+        : ` Captains and Alternates sit ${forfeit.games} or more games.`
+    }`,
+    ...(forfeit.repeat && label
+      ? [
+          `A ${FORFEIT_NUMBER[forfeit.repeat.ordinal] ?? ordinal(forfeit.repeat.ordinal)} forfeit this season: ${label}.`,
+        ]
+      : []),
+  ];
+};
+export const DISCIPLINE_HEADING = "Discipline";
+export const disciplineCountsLine = (
+  threePenalty: number,
+  majors: number,
+  months: number,
+) => `3-penalty games ${threePenalty} · Majors ${majors} · ${months} months`;
+export const nextThreePenaltyLine = (games: number, openEnded: boolean) =>
+  `Next 3-penalty game: ${games}${openEnded ? "+" : ""} ${games === 1 ? "game" : "games"}`;
+/** Game Day banners and the Discord alerts for the same two open states. */
+export const SUSPENDED_IN_LINEUP = "Suspended player in the lineup";
+export const INELIGIBLE_IN_LINEUP = "Ineligible player in the lineup";
+export const BELOW_MINIMUM = "Below the league minimum";
+export const belowMinimumNote = (
+  count: number,
+  minimum: number,
+  source: string | null,
+) => [`In ${count} · need ${minimum}`, source].filter(Boolean).join(" · ");
+export const OPEN_LINEUP = "Open lineup";
 /** Roll call: marking a suspended player here, and the start count. */
 export const rollSuspendedTitle = (names: string[]) =>
   `${names.join(", ")} ${names.length === 1 ? "is" : "are"} suspended`;
@@ -1334,7 +1403,6 @@ export const DISC_APPEAL_LATE = "The appeal deadline has passed";
 export const DISC_ADDED = "Suspension added";
 export const DISC_DISMISSED = "Dismissed";
 export const DISC_EXPIRED = "This control expired";
-export const DISC_PICK_REASON = "Choose a reason";
 export const DISC_LIFTED = "Suspension lifted";
 export const DISC_LIFTED_LINE = "You can answer In again";
 export const DISC_SERVED = "Suspension served";
@@ -1400,6 +1468,7 @@ export function watchLine(player: {
   return `${parts.length ? parts.join(", ") : "No points"} in ${count(player.games, "game", "games")}`;
 }
 
+export const CHOOSE_REASON = "Choose a reason";
 /** A source's value for a game's time, rink or locker room, held until a Captain, an Alternate or a manager answers. */
 const SCHEDULE_WHAT = {
   time: "time",

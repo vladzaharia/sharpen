@@ -2,9 +2,13 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { ALERT_POSTS } from "../src/team/alerts";
+import {
+  disciplineCounts,
+  forfeitConsequence,
+} from "../src/team/gameday-discipline";
 import { linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
-import { playoffAlerts } from "../src/team/playoff";
+import { playoffAlerts, playoffCounters } from "../src/team/playoff";
 import { seedRules } from "../src/team/rules/store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { seasonAction, seasonView } from "../src/team/season";
@@ -564,5 +568,107 @@ describe("a game the league adopts", () => {
       );
       sheet(sql, id, "pp1");
       expect(playoffGames(sql, "p1", "blue", season).skater).toBe(1);
+    }));
+});
+
+describe("the Game Day player sheet counter", () => {
+  const type = (sql: SqlStorage, kind: "summer" | "fw") =>
+    seasonAction(
+      sql,
+      manager,
+      "m",
+      { action: "season-type", season: SEASON, type: kind },
+      NOW,
+    );
+  it("is none while the season has no minimum, lists a player short of it, and drops one who has met it", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      person(sql, "pa", "ref-a");
+      person(sql, "pb", "ref-b");
+      for (let i = 0; i < 4; i++) sheet(sql, game(sql), "ref-b");
+      sheet(sql, game(sql), "ref-a");
+      expect(playoffCounters(sql, "blue", ["pa", "pb"])).toBeNull();
+      type(sql, "summer");
+      const counters = playoffCounters(sql, "blue", ["pa", "pb"]);
+      // The same count and minimum the Season page shows; "4 of 4" is met and says nothing.
+      expect(counters?.get("pa")).toEqual({ games: 1, minimum: 4 });
+      expect(counters?.has("pb")).toBe(false);
+      expect(
+        seasonView(sql, SEASON, NOW, false)?.playoff?.teams[0]?.players.find(
+          (p) => p.personId === "pa",
+        ),
+      ).toMatchObject({ skaterGames: 1, short: true });
+      type(sql, "fw");
+      expect(playoffCounters(sql, "blue", ["pb"])?.get("pb")).toEqual({
+        games: 4,
+        minimum: 8,
+      });
+      expect(playoffCounters(sql, "other", ["pa"])).toBeNull();
+    }));
+
+  it("says exempt for an exempt player and keeps that after the count is met", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      person(sql, "pa", "ref-a");
+      sheet(sql, game(sql), "ref-a");
+      type(sql, "summer");
+      seasonAction(
+        sql,
+        manager,
+        "m",
+        {
+          action: "season-exempt",
+          season: SEASON,
+          teamId: "blue",
+          personId: "pa",
+        },
+        NOW,
+      );
+      expect(playoffCounters(sql, "blue", ["pa"])?.get("pa")).toBe("exempt");
+    }));
+});
+
+describe("the Game Day forfeit and discipline counts", () => {
+  const row = (sql: SqlStorage, id: string) =>
+    sql
+      .exec<Record<string, SqlStorageValue>>(
+        "SELECT * FROM games WHERE id = ?",
+        id,
+      )
+      .one();
+  it("gives the first step, and the step the next forfeit reaches once the team has forfeited", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      const next = game(sql, "scheduled");
+      expect(forfeitConsequence(sql, row(sql, next))).toEqual({
+        games: 2,
+        repeat: null,
+      });
+      game(sql, "forfeit");
+      expect(forfeitConsequence(sql, row(sql, next))).toEqual({
+        games: 2,
+        repeat: { ordinal: 2, effect: "playoff-ban", games: 10 },
+      });
+      game(sql, "forfeit");
+      expect(forfeitConsequence(sql, row(sql, next))?.repeat).toEqual({
+        ordinal: 3,
+        effect: "season-forfeited",
+        games: null,
+      });
+    }));
+
+  it("counts three-penalty games and majors, and says nothing for a clean record", () =>
+    inServer((sql, storage) => {
+      setup(sql, storage);
+      person(sql, "pa");
+      const g = row(sql, game(sql, "scheduled"));
+      expect(disciplineCounts(sql, g, "pa", "2030-01-05")).toBeNull();
+      sql.exec(
+        `INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, basis) VALUES ('e1', 'pa', 'blue', '${g.id}', 'three-penalty', '2030-01-01', 1, '{}')`,
+      );
+      expect(disciplineCounts(sql, g, "pa", "2030-01-05")).toMatchObject({
+        threePenalty: 1,
+        majors: 0,
+      });
     }));
 });

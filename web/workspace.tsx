@@ -884,22 +884,27 @@ function NavigationLink({
   );
 }
 
+/** One read of the team module's overview; the menu and the League route share its query. */
+const readTeamOverview = (guild: string, signal?: AbortSignal) =>
+  get<{
+    manager: boolean;
+    players: boolean;
+    games: boolean;
+    league: boolean;
+    teams: { id: string; name: string; rank: string }[];
+    likelySuspensions: number | null;
+  }>("/api/team/overview", { guild, signal });
+
+export const teamOverviewQuery = (guild: string) => ({
+  queryKey: [...workspaceKey(guild), "team-overview"],
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    readTeamOverview(guild, signal),
+  retry: false as const,
+});
+
 /** The team module's overview: what the menu offers and the counts managers act on. */
 export function useTeamOverview(guild: string, enabled = true) {
-  return useQuery({
-    queryKey: [...workspaceKey(guild), "team-overview"],
-    queryFn: ({ signal }) =>
-      get<{
-        manager: boolean;
-        players: boolean;
-        games: boolean;
-        league: boolean;
-        teams: { id: string; name: string; rank: string }[];
-        likelySuspensions: number | null;
-      }>("/api/team/overview", { guild, signal }),
-    enabled,
-    retry: false,
-  });
+  return useQuery({ ...teamOverviewQuery(guild), enabled });
 }
 
 /**
