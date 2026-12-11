@@ -4,12 +4,12 @@ import type { Team } from "../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "./client";
 import { type Link, plural, roleGone } from "./team-badges";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Failure,
   Modal,
   Notice,
+  StatusBadge,
   toast,
 } from "./ui";
 import { useWrite } from "./use-write";
@@ -451,10 +451,10 @@ export function ChannelDialog({
                     </Button>
                   )}
                   {channel.state === "public" && (
-                    <Badge tone="warning">Public</Badge>
+                    <StatusBadge status="public" />
                   )}
                   {channel.state === "no-access" && (
-                    <Badge tone="error">No access</Badge>
+                    <StatusBadge status="no-access" />
                   )}
                   {(why.length > 0 || owner) && (
                     <span className="note">

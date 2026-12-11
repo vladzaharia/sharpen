@@ -36,19 +36,19 @@ describe("team badges", () => {
 
   it("shows who could not be added on its own", () => {
     expect(shown(link({ unadded: ["Raj"] }))).toEqual([
-      [`${CANT_ADD} Raj`, undefined],
+      [`${CANT_ADD} Raj`, "cant-add"],
     ]);
   });
 
   it("shows who could not be added beside the team's worst problem", () => {
     expect(shown(link({ channelId: null, unadded: ["Raj"] }))).toEqual([
       ["No channel", "no-channel"],
-      [`${CANT_ADD} Raj`, undefined],
+      [`${CANT_ADD} Raj`, "cant-add"],
     ]);
     expect(shown(link({ channelId: "gone", unadded: ["Raj", "Kim"] }))).toEqual(
       [
         ["Can't post", "cant-post"],
-        [`${CANT_ADD} Raj, Kim`, undefined],
+        [`${CANT_ADD} Raj, Kim`, "cant-add"],
       ],
     );
     expect(
