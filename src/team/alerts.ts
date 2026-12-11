@@ -1003,7 +1003,8 @@ export function detectAlerts(core: Core, now: number) {
         });
       }
     }
-    const short = live && away <= 48 * HOUR ? belowStart(core, game) : null;
+    const short =
+      live && published && away <= 48 * HOUR ? belowStart(core, game) : null;
     if (short) {
       mark("below-start", game);
       raiseAlert(core, {
