@@ -1,0 +1,164 @@
+<!--
+title: Settings and modules
+description: Every settings section, its fields, options and defaults, who may change them, and how to switch modules off.
+group: admin
+order: 6
+role: Managers and administrators
+lede: Settings are on the dashboard only. Administrators change all of them, managers some.
+-->
+<p>Open <strong>Settings</strong>. The sections are grouped by module: <strong>Server</strong> (Modules, Roles, Channels, Time), <strong>Teams</strong> (League and messages), <strong>Sharpening</strong> (Sharpening, Offers) and <strong>Ice times</strong>. Save a section with <strong>Save</strong>. The last step of each <a href="/docs/admin#guided-tours">guided tour</a> points at its module's section here.</p>
+<p>A Sharpener who is not a manager sees three fields (Post, the Sessions channel and the time zone) and can change only <strong>Post</strong>.</p>
+
+<h2>Modules</h2>
+<figure class="shot"><img src="/docs/img/admin-settings-desktop.webp" alt="The Modules settings with Teams, Sharpening and Ice times, each with a Turn off button"><figcaption>Modules</figcaption></figure>
+<p>An administrator can turn <strong>Teams</strong>, <strong>Sharpening</strong> and <strong>Ice times</strong> off and on. Choosing <strong>Turn off</strong> opens a confirm such as <strong>Turn off Teams?</strong> that says what stops.</p>
+<table>
+<caption>What stops when a module is off</caption>
+<thead><tr><th>Module</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>Teams</td><td>Cards, reminders and alerts stop. Posted messages stay.</td></tr>
+<tr><td>Sharpening</td><td>Session posts, requests and DMs stop. Bookings stay.</td></tr>
+<tr><td>Ice times</td><td>Weekly posts and Going stop. Posted messages stay.</td></tr>
+</tbody>
+</table>
+<p>A person using a module that is off hears <strong>Teams are off</strong>, <strong>Sharpening is off</strong> or <strong>Ice times are off</strong>.</p>
+<div class="warn"><p>While a session is in progress, Sharpening cannot be turned off: <strong>A session is in progress. Turn off after it ends.</strong> Wait for it to end and try again.</p></div>
+
+<h2>Roles</h2>
+<table>
+<caption>Roles</caption>
+<thead><tr><th>Role</th><th>What it does</th><th>When unset</th><th>Who sets it</th></tr></thead>
+<tbody>
+<tr><td><strong>Managers</strong></td><td>Up to 5 roles that manage settings and teams</td><td>Administrators only</td><td>Administrator</td></tr>
+<tr><td><strong>Captains</strong></td><td>Captain rank</td><td>Set per player</td><td>Manager</td></tr>
+<tr><td><strong>Alternates</strong></td><td>Alternate rank</td><td>Set per player</td><td>Manager</td></tr>
+<tr><td><strong>Organizers</strong></td><td>Schedule sessions</td><td>Sharpeners and administrators</td><td>Administrator</td></tr>
+<tr><td><strong>Sharpeners</strong></td><td>Run sessions</td><td>Administrators only</td><td>Administrator</td></tr>
+<tr><td><strong>Priority</strong></td><td>Book early</td><td>No early booking</td><td>Administrator</td></tr>
+<tr><td><strong>Can reserve</strong></td><td>Book a slot</td><td>Everyone</td><td>Administrator</td></tr>
+</tbody>
+</table>
+<p>The first three are under Ranks, the rest under <strong>Sharpening roles</strong>.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-settings-roles-desktop.webp" alt="The Roles settings with Ranks (Managers, Captains, Alternates) and Sharpening roles (Organizers, Sharpeners, Priority, Can reserve)"><figcaption>Roles</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-settings-roles-phone.webp" alt="The Roles settings with Ranks (Managers, Captains, Alternates) and Sharpening roles (Organizers, Sharpeners, Priority, Can reserve) on a phone"></figure>
+</div>
+
+<h2>Channels</h2>
+<table>
+<caption>Channels</caption>
+<thead><tr><th>Channel</th><th>Receives</th><th>Who sets it</th></tr></thead>
+<tbody>
+<tr><td><strong>Announcements</strong></td><td>Posts without their own channel</td><td>Administrator</td></tr>
+<tr><td><strong>Sessions</strong></td><td>Session posts</td><td>Administrator</td></tr>
+<tr><td><strong>Service panel</strong></td><td>The booking panel</td><td>Administrator</td></tr>
+<tr><td><strong>Game posts</strong></td><td>Cards for teams without a channel</td><td>Manager</td></tr>
+<tr><td><strong>Captains</strong></td><td>Captain alerts, a private thread per team</td><td>Manager</td></tr>
+<tr><td><strong>League alerts</strong></td><td>Season and schedule problems</td><td>Manager</td></tr>
+</tbody>
+</table>
+<p>A team's card goes to its own channel, then Game posts, then Announcements. Sessions falls back to Announcements. The Service panel falls back to Sessions, then Announcements. Captain alerts go to the team's channel, and to private messages if there is none.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-settings-channels-desktop.webp" alt="The Channels settings with Announcements, Sessions and Service panel, and Team channels for Game posts, Captains and League alerts"><figcaption>Channels</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-settings-channels-phone.webp" alt="The Channels settings with Announcements, Sessions and Service panel, and Team channels for Game posts, Captains and League alerts on a phone"></figure>
+</div>
+
+<h2>Time</h2>
+<ul>
+<li><strong>Time zone</strong>, administrator only, default America/Los_Angeles.</li>
+<li><strong>Quiet hours from</strong>, default 22:00, and <strong>Quiet hours until</strong>, default 08:00. Managers can change both.</li>
+</ul>
+<p>An unusable time says <strong>Quiet hours: pick another time for this time zone.</strong></p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-settings-time-desktop.webp" alt="The Time settings with Time zone and Quiet hours from and until"><figcaption>Time</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-settings-time-phone.webp" alt="The Time settings with Time zone and Quiet hours from and until on a phone"></figure>
+</div>
+
+<h2>League and messages</h2>
+<h3>Leagues for each team</h3>
+<p>The <strong>Leagues</strong> panel at the top lists each team with its league and the league team it is linked to, or <strong>None</strong>. With no teams it says <strong>No teams</strong>. Managers and administrators see it. Setup shows the same list in its league step.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-settings-teams-desktop.webp" alt="League and messages settings with the Leagues list and an Edit button for Ice Owls and Barn Owls, the League select, Start next season automatically, Skater and Goalie maximum and Duties"><figcaption>League and messages</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-settings-teams-phone.webp" alt="League and messages settings on a phone with the Leagues list and Edit buttons, the League select, Start next season automatically, Skater and Goalie maximum and the start of Duties"></figure>
+</div>
+<ol class="steps">
+<li><h3>Edit the team</h3><p>Choose <strong>Edit</strong> on the team's row. The form is titled with the team's name.</p></li>
+<li><h3>Choose the league</h3><p>Pick the <strong>League</strong>: <strong>None</strong> or a league from the list. A line under it says what the team receives: <strong>Games and players are added by hand</strong> for None, <strong>Games, scores and players come from the league</strong> otherwise.</p></li>
+<li><h3>Paste the team link</h3><p><strong>Team link</strong> is the link to the team's page on the league's site. It is required the first time. Afterwards the current link shows as a hint.</p></li>
+<li><h3>Save</h3><p>Choose <strong>Save</strong>: <strong>League saved.</strong></p></li>
+</ol>
+<figure class="shot"><img src="/docs/img/admin-settings-leagues-desktop.webp" alt="The Ice Owls league sheet with a League select, a line saying games, scores and players come from the league, a Team link field and Save"><figcaption>Choosing a team's league</figcaption></figure>
+<p>To stop, choose None and save. It asks <strong>Stop syncing</strong> with the team's name: new league games and results stop arriving, and games and players already here stay. Choose <strong>Stop syncing</strong> and you see <strong>Syncing stopped.</strong></p>
+<h3>Rink schedule</h3>
+<p>A team's rink can send its time, rink and locker room. Link the team to its entry on the rink's schedule in the same window, below the league fields. Each rink Sharpen can read has its own row under <strong>Rink schedule</strong>. Setup shows the same window.</p>
+<ol class="steps">
+<li><h3>Look up the team</h3><p>Choose <strong>Edit</strong> on the team's row, then <strong>Look up</strong> beside the rink. If one team matches it is listed for you to confirm. If several match you see each name and season.</p></li>
+<li><h3>Link it</h3><p>Choose <strong>Link</strong> on the right one: <strong>Rink schedule linked.</strong> The row then shows the name and season. <strong>No team found.</strong> means the rink has no team by that name. <strong>Not ready yet. Try again in a moment.</strong> means look it up again shortly.</p></li>
+<li><h3>Remove it if needed</h3><p>Choose <strong>Remove link</strong>. The question <strong>Remove the link to</strong> the team's name says <strong>Times, rinks and locker rooms stop arriving. Games already here stay.</strong> Choose <strong>Remove link</strong> again: <strong>Rink link removed.</strong></p></li>
+</ol>
+<figure class="shot"><img src="/docs/img/admin-rink-schedule-desktop.webp" alt="The Ice Owls Edit window with League, Team link and a Rink schedule section showing a linked rink and Remove link"></figure>
+<p>A time, rink or locker room that differs from your game waits under <strong>Changes to review</strong> on <a href="/docs/admin/games#changes-to-review">Games and league</a>. Captains and Alternates can answer it too, in Discord or Game Day; a manager answers on the dashboard or in Game Day, not in Discord. Removing the link closes those open questions.</p>
+
+<h3>Settings</h3>
+<table>
+<caption>League and messages</caption>
+<thead><tr><th>Field</th><th>Options</th><th>Default</th><th>Who</th></tr></thead>
+<tbody>
+<tr><td><strong>League</strong> (shown once a team follows a league that can be read in two ways)</td><td>Off, Schedule only, Schedule, rosters and results</td><td>Schedule, rosters and results</td><td>Administrator</td></tr>
+<tr><td><strong>Start next season automatically</strong></td><td>On, off</td><td>Off</td><td>Manager</td></tr>
+<tr><td><strong>Skater maximum</strong></td><td>1 to 40, optional</td><td>Not set</td><td>Manager</td></tr>
+<tr><td><strong>Goalie maximum</strong></td><td>1 to 4, optional</td><td>Not set</td><td>Manager</td></tr>
+<tr><td><strong>Duties</strong></td><td>Beer, Pucks, Water, Snacks, Laundry, Scorekeeper</td><td>Chosen here</td><td>Manager</td></tr>
+<tr><td><strong>Messages</strong></td><td>See <a href="/docs/admin/messages">Messages and reminders</a></td><td>As listed there</td><td>Manager (server defaults)</td></tr>
+</tbody>
+</table>
+
+<h2>Sharpening</h2>
+<table>
+<caption>Sharpening settings</caption>
+<thead><tr><th>Field</th><th>Range</th><th>Default</th></tr></thead>
+<tbody>
+<tr><td><strong>Slot length</strong></td><td>1 to 30 min</td><td>5</td></tr>
+<tr><td><strong>Maximum slots</strong></td><td>1 to 20</td><td>20</td></tr>
+<tr><td><strong>Close bookings</strong></td><td>0 to 1440 min</td><td>0</td></tr>
+<tr><td><strong>Close cancellations</strong></td><td>0 to 1440 min</td><td>0</td></tr>
+<tr><td><strong>Every member can create sessions</strong></td><td>On, off</td><td>Off</td></tr>
+<tr><td><strong>Post</strong> (days before)</td><td>0 to 60</td><td>3</td></tr>
+<tr><td><strong>Passes</strong> (per blade)</td><td>1 to 20</td><td>4</td></tr>
+<tr><td><strong>Low at or below</strong></td><td>0 to 50 %</td><td>20</td></tr>
+<tr><td><strong>Equipment pool, Source</strong> (managers, and only when the server can use another server's equipment)</td><td>Choose from the list</td><td>Own equipment</td></tr>
+</tbody>
+</table>
+<p>An administrator changes all of these. A Sharpener can also change <strong>Post</strong>. <strong>Post service panel</strong> puts the booking panel in the Service panel channel.</p>
+
+<h2>Offers</h2>
+<p>Offers need both Teams and Sharpening on, and are changed by an administrator.</p>
+<table>
+<caption>Offers settings</caption>
+<thead><tr><th>Field</th><th>Range</th><th>Default</th></tr></thead>
+<tbody>
+<tr><td><strong>No offer for</strong></td><td>7 to 28 days after a sharpen</td><td>14</td></tr>
+<tr><td><strong>Offers beyond free slots</strong></td><td>0 to 3</td><td>0</td></tr>
+<tr><td><strong>Send offers</strong></td><td>6 to 72 hours before</td><td>24</td></tr>
+</tbody>
+</table>
+
+<h2>Ice times</h2>
+<p>An administrator sets the area, rinks, channels and posting day and time. See <a href="/docs/admin/ice-times">Ice times</a>.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-settings-ice-times-desktop.webp" alt="The Ice times settings with Area, Rinks, the Stick and Puck and Drop in channels and Also post"><figcaption>Ice times</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-settings-ice-times-phone.webp" alt="The Ice times settings on a phone with Area, Rinks, the Stick and Puck and Drop in channels and the start of Also post"></figure>
+</div>
+
+<h2>Refusals</h2>
+<table>
+<caption>Settings refusals</caption>
+<thead><tr><th>You see</th><th>Do this</th></tr></thead>
+<tbody>
+<tr><td><strong>Only an administrator can change this.</strong></td><td>Ask an administrator.</td></tr>
+<tr><td><strong>Only a manager can change this.</strong></td><td>Ask a manager or administrator.</td></tr>
+<tr><td><strong>Only a sharpener can change this.</strong></td><td>Ask a Sharpener.</td></tr>
+<tr><td><strong>Someone changed these settings. Check the new values, then save again.</strong></td><td>Review what is on screen, then save.</td></tr>
+<tr><td><strong>Choose from the list.</strong></td><td>Pick one of the options offered.</td></tr>
+</tbody>
+</table>

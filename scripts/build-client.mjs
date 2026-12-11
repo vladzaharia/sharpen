@@ -17,3 +17,4 @@ if (!previous?.equals(contents)) await writeFile(destination, contents);
 
 // The marketing page served at / to signed-out visitors.
 await import("../web/site/build.mjs");
+await import("../web/docs/build.mjs");

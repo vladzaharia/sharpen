@@ -1,0 +1,34 @@
+/* The phone scene, as on the marketing page. Included only on pages that show it. */
+[data-scene="phone"] .s-ph-was,[data-scene="phone"] .s-ph-ticks,[data-scene="phone"] .s-ph-dent{opacity:0}
+[data-scene="phone"] .s-ph-buzz{transform-origin:0 252px}
+[data-scene="phone"] .s-ph-tape{transform-box:fill-box;transform-origin:50% 100%}
+[data-scene="phone"] .s-ph-note,[data-scene="phone"] .s-ph-in{transform-box:fill-box;transform-origin:center}
+.ready [data-scene="phone"]:not(.done) .s-ph-lock,.ready [data-scene="phone"]:not(.done) .s-ph-note,.ready [data-scene="phone"]:not(.done) .s-ph-now{opacity:0}
+.ready [data-scene="phone"]:not(.done) .s-ph-was{opacity:1}
+html[data-motion=on] [data-scene="phone"].done .s-ph-lock{animation:sc-on .16s steps(2,jump-none) .3s both}
+html[data-motion=on] [data-scene="phone"].done .s-ph-buzz{animation:sc-phone-buzz .72s linear .3s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-ticks{animation:sc-phone-ticks .72s linear .3s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-tape{animation:sc-phone-shiver .8s linear .34s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-note{animation:sc-phone-arrive .62s var(--land) .4s both}
+html[data-motion=on] [data-scene="phone"].done .s-ph-in{animation:sc-phone-press .56s var(--hinge) 1.34s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-dent{animation:sc-phone-dent .56s linear 1.34s}
+html[data-motion=on] [data-scene="phone"].done .s-ph-was{animation:sc-out .06s linear 1.58s both}
+html[data-motion=on] [data-scene="phone"].done .s-ph-now{animation:sc-on .06s linear 1.58s both}
+@keyframes sc-phone-buzz{
+  0%,40%,56%,100%{transform:none}
+  4%,12%,20%,28%,36%,60%,68%,76%,84%,92%{transform:translateX(1.6px) rotate(.8deg)}
+  8%,16%,24%,32%,64%,72%,80%,88%,96%{transform:translateX(-1.6px) rotate(-.5deg)}
+}
+@keyframes sc-phone-ticks{0%,40%,56%,100%{opacity:0}3%,37%,59%,97%{opacity:1}}
+@keyframes sc-phone-shiver{
+  0%,38%,54%,100%{transform:none}
+  6%,18%,30%,62%,74%,86%{transform:rotate(1.6deg)}
+  12%,24%,68%,80%,92%{transform:rotate(-1.6deg)}
+}
+@keyframes sc-phone-arrive{from{opacity:0;transform:translateY(30px) scale(.9)}40%{opacity:1}}
+@keyframes sc-phone-press{0%{transform:none}38%,52%{transform:scale(.9)}80%{transform:scale(1.04)}100%{transform:none}}
+@keyframes sc-phone-dent{0%,44%,100%{opacity:0}10%,42%{opacity:1}}
+@media (max-width:600px){
+  [data-scene="phone"]>div{overflow:hidden}
+  [data-scene="phone"] .scene-svg{width:164.4%;max-width:none;margin:-8% 0 -8% -36%}
+}

@@ -76,7 +76,7 @@ export function ResultRow({
   const scored = Boolean(words);
   return (
     <>
-      <div className="gd-result">
+      <div className="gd-result" data-tour="gd-result">
         <span className="gd-result-line">
           <strong>{words ?? "No result"}</strong>
           {!queued && saved?.unofficial && <small>{UNOFFICIAL}</small>}

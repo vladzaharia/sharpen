@@ -1,0 +1,113 @@
+<!--
+title: Teams and players
+description: Manage teams, ranks, the lineup method, players, people, suspensions and phone numbers.
+group: admin
+order: 1
+role: Managers and administrators
+lede: Teams hold the members. Players are the people on a team's list, with or without a Discord account.
+-->
+<p>Open <strong>Teams</strong> to see every team with its role and channel. Each team has its own page. A short tour of the Teams pages starts from <strong>Tour</strong> in this page's heading: see <a href="/docs/admin#guided-tours">Guided tours</a>.</p>
+<figure class="shot"><img src="/docs/img/admin-teams-desktop.webp" alt="The Teams page listing Ice Owls and Barn Owls, with Barn Owls marked No channel and a suggested role and channel, an Accept button, Accept all (1) and Add team"><figcaption>Teams</figcaption></figure>
+
+<h2>Add or accept a team</h2>
+<ol class="steps">
+<li><h3>Add a team</h3><p>Choose <strong>Add team</strong> and fill in the form.</p></li>
+<li><h3>Accept suggestions</h3><p>A team found in Discord shows a suggested role and channel with <strong>Accept</strong>. <strong>Accept all</strong> takes every strong suggestion.</p></li>
+<li><h3>Check the badge</h3><p><strong>No channel</strong> means the team's posts have nowhere to go yet. Set a channel on the team, or a <a href="/docs/admin/settings">server channel</a> will catch them.</p></li>
+</ol>
+
+<h3>Open a team's Game Day</h3>
+<p>Managers can look at a team's bench view. Open the team's row menu and choose <strong>Game Day</strong>. It opens that team's Game Day in a new tab, while Teams is on.</p>
+
+<h3>Edit or delete a team</h3>
+<p>Choose <strong>Edit team</strong> in the team's row menu. The form has the team's <strong>Name</strong>, its <strong>Logo</strong> (<strong>Upload logo</strong>, and <strong>League</strong> when the team's league provides logos) and <strong>Color</strong>. Choose <strong>Save team</strong>, or <strong>Delete team</strong> to remove it.</p>
+
+<h3>Link a team to a league</h3>
+<p>A team's league is chosen in <a href="/docs/admin/settings">Settings</a>, under <strong>League and messages</strong>, not on this page.</p>
+
+<h2>A team's page</h2>
+<figure class="shot"><img src="/docs/img/admin-team-desktop.webp" alt="The Ice Owls team page with the Lineup method select and the Members list with Captain and Alternate ranks, a Not on team badge and History"><figcaption>A team page</figcaption></figure>
+<p>The page is named after the team and has a <strong>Lineup method</strong> select, <strong>Members</strong>, <strong>History</strong>, <strong>Discipline</strong> and <strong>Messages</strong>.</p>
+
+<h3>Lineup method</h3>
+<p>Managers choose <strong>Hone</strong> or <strong>Traditional</strong>. Hone learns from previous games and league records. Traditional puts the strongest line first.</p>
+
+<h3>Ranks</h3>
+<p>Each member is a Captain, an Alternate or a Player. By default the rank follows the team's Discord roles. A line such as <strong>Discord roles say Player</strong> appears when a rank was set by hand.</p>
+<ol class="steps">
+<li><h3>Open the menu</h3><p>Choose the menu on the member's row, <strong>Change rank</strong>.</p></li>
+<li><h3>Pick a rank</h3><p>Choose one of the other two ranks. <strong>Use roles</strong> appears after a hand-set rank and goes back to the Discord role. A member marked <strong>Not on team</strong> has only <strong>Clear rank</strong>, which removes the hand-set rank.</p></li>
+</ol>
+<p>Only an administrator sees the rank menu and the Messages buttons. Managers can change the lineup method and add suspensions.</p>
+<p>Notes under a name: <strong>No Discord account</strong> for a hand-added player, <strong>No Ice Owls role</strong> when the member lacks the team's role, and a <strong>Not on team</strong> badge for someone with a hand-set rank who has left the team.</p>
+
+<h3>History</h3>
+<p>Under <strong>Members</strong>, expand <strong>History</strong> for a table of When, Who and What: rank changes, and changes to the team's roles, channel and lineup method.</p>
+
+<h3>Discipline</h3>
+<p>The Discipline panel records suspensions. Choose <strong>Add suspension</strong>, then choose the player and the length: a number of games from 1 to 99, or <strong>Until the league rules</strong>. Dates must be within the last 14 days. Each suspension can be edited, marked <strong>Appeal sent</strong>, lifted or restored, and <strong>Games served</strong> is Served, Not served or League decides. Keep the note to 60 characters.</p>
+<p>When the league disagrees with a suspension's length or date, or no longer lists it, the Discipline panel shows a line such as "League: 3 games · Yours: 2 games" with <strong>Use league</strong> (<strong>Lift</strong> for a suspension the league dropped) and <strong>Keep ours</strong>. Choosing <strong>Use league</strong> or <strong>Lift</strong> asks you to confirm.</p>
+
+<h3>Messages</h3>
+<p>The Messages panel holds this team's reminder settings. See <a href="/docs/admin/messages">Messages and reminders</a>.</p>
+
+<h2>Rules</h2>
+<p><strong>Rules</strong> sits in the Teams group of the menu. Managers can read it and administrators can change it.</p>
+<p>Rules are grouped by rule set. Use <strong>Version</strong> (shown when the league has more than one), <strong>Topic</strong> and <strong>Search rules</strong> to find one, and <strong>Clear</strong> to start over. A rule shows its text and a link to its source. <strong>League decides</strong> marks a rule the league settles case by case, and <strong>Edited</strong> marks one your server changed.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-rules-desktop.webp" alt="The Rules page with Topic and Search rules, a New version button, and rules grouped by rule set, each with its text, a source link and Edit, some marked League decides"><figcaption>Rules</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-rules-phone.webp" alt="The Rules page on a phone with rules grouped by rule set"></figure>
+</div>
+<h3>Change a rule</h3>
+<ol class="steps">
+<li><h3>Start a version</h3><p>An administrator chooses <strong>New version</strong>: <strong>Version added.</strong> Choosing <strong>Edit</strong> on a published rule starts one too. Published rules do not change: <strong>The published rules don't change. Start a new version.</strong></p></li>
+<li><h3>Edit the rule</h3><p>Change <strong>Title</strong>, <strong>Text</strong>, <strong>Citation</strong>, <strong>Page</strong> or <strong>League decides</strong>, then <strong>Save</strong>: <strong>Saved.</strong> <strong>Restore</strong> on an edited rule puts the original back: <strong>Restored.</strong></p></li>
+<li><h3>Publish</h3><p>Choose <strong>Publish</strong> and confirm. You see <strong>Published.</strong></p></li>
+</ol>
+<p>When the league changes its rules file, administrators see <strong>League rules file changed.</strong> with <strong>Open file</strong>. Publishing clears it.</p>
+
+<h2>Players</h2>
+<p><strong>Players</strong> lists everyone on a team's list. Filter by <strong>Team</strong> and <strong>Status</strong>, or search by name or number. The league statuses, such as <strong>Conflict</strong> and <strong>Not on league</strong>, are offered only when a team's league provides rosters.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="The Players page with Import positions, Add player and Accept 2 matches, Team, Status and Search filters, and players with suggested matches and Suspended, Conflict and Not on league badges"><figcaption>Players</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="The Players page on a phone with the three buttons, the filters and the first players"></figure>
+</div>
+
+<h3>Add a player</h3>
+<ol class="steps">
+<li><h3>Choose Add player</h3><p>Enter the <strong>Name</strong>, the <strong>Jersey number</strong> (0 to 99) and the <strong>Position</strong>: Skater or Goalie.</p></li>
+<li><h3>Confirm a duplicate</h3><p>If the team already has that name you see <strong>Kim is already on the team.</strong> with <strong>Add anyway</strong>.</p></li>
+</ol>
+
+<h3>Import positions</h3>
+<p>Managers can choose <strong>Import positions</strong> to read a file with a header row, up to 1,000 players.</p>
+
+<h3>Link a player to an account</h3>
+<p>A hand-added player has no Discord account. Open the player and choose a person in <strong>Link account</strong>. This opens <strong>Merge profiles</strong>: pick which value to keep for each field, then <strong>Merge</strong>. <strong>Undo merge</strong> reverses it. <strong>Unlink</strong>, beside a league profile, removes that league link. A hand-added player is taken off a team's list with <strong>Remove from team</strong> on the player's page, or in Game Day by a Captain or Alternate.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-players-detail-desktop.webp" alt="The player sheet for Gus with a Suspended badge, League profile and Unlink buttons, Open in Discord and Ignore, and a history of changes"><figcaption>A player sheet</figcaption></figure>
+</div>
+<p><strong>Accept N matches</strong> at the top confirms every strong suggestion. To handle some, tick the rows and choose <strong>Confirm</strong>, <strong>Dismiss</strong> or <strong>Ignore</strong>.</p>
+
+<h3>Join two records</h3>
+<p>When one person has two player records, a manager can join them into one. Open the menu on the player's row and choose <strong>Join with another record</strong>.</p>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-players-join-desktop.webp" alt="The Join with another record sheet with Same person as Lu #27 set to Lucas #27, and a Keep choice between Lu #27 and Lucas #27"><figcaption>Join with another record</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-join-phone.webp" alt="The Join with another record sheet on a phone"></figure>
+</div>
+<ol class="steps">
+<li><h3>Choose the other record</h3><p>In <strong>Same person as</strong> pick the other player. Each option shows the name, number, whether it has a Discord account and its games.</p></li>
+<li><h3>Check what stays</h3><p>If only one record has a Discord account, <strong>Keep</strong> is set to that one. If both have one, you see <strong>Both players have a Discord account. Only one of them can stay linked.</strong> and cannot join them.</p></li>
+<li><h3>Join</h3><p>Choose <strong>Join</strong>. The confirmation lists what moves, such as teams, answers, game records, penalties and the league link. It cannot be undone. You see <strong>Records joined.</strong></p></li>
+</ol>
+<div class="pair">
+<figure class="shot"><img src="/docs/img/admin-players-join-confirm-desktop.webp" alt="The Join Lucas #27 into Lu #27 confirmation saying what moves and that it cannot be undone, with Cancel and Join"><figcaption>Confirm the join</figcaption></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-join-confirm-phone.webp" alt="The join confirmation on a phone with Cancel and Join"></figure>
+</div>
+
+<h2>People</h2>
+<p><strong>People</strong> lists everyone with a Discord account on the server, with their jersey, team and current hollow. <strong>Sync members</strong> refreshes the list from Discord. Search by name, number or team.</p>
+<figure class="shot"><img src="/docs/img/admin-people-desktop.webp" alt="The People page with Sync members, a search box and a list of people with their numbers, teams and hollows"><figcaption>People</figcaption></figure>
+
+<h3>Phone numbers</h3>
+<p>Edit a number in the person's profile, in the <strong>Phone</strong> field. Their Captains, Alternates and managers see it. A bad number shows <strong>Enter a valid phone number.</strong> If the person asked not to keep a number you see <strong>They asked us not to keep a number</strong>.</p>

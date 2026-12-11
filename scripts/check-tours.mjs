@@ -95,5 +95,21 @@ if (problems.length) {
   for (const problem of problems) console.error(`check-tours: ${problem}`);
   process.exit(1);
 }
+// The Captain tour points only into Game Day's own files, and every one of its steps is there.
+const captain = KNOWN_TOURS.find((tour) => tour.id === "gameday-captain");
+if (!captain) {
+  console.error("check-tours: the Game Day Captain tour is missing");
+  process.exit(1);
+}
+for (const step of captain.steps) {
+  const there = [...anchors].some(
+    ([file, set]) => file.startsWith("apps/gameday/") && set.has(step.anchor),
+  );
+  if (!there) problems.push(`${step.anchor}: not in a Game Day file`);
+}
+if (problems.length) {
+  for (const problem of problems) console.error(`check-tours: ${problem}`);
+  process.exit(1);
+}
 const count = [...anchors.values()].reduce((sum, set) => sum + set.size, 0);
 console.log(`check-tours: ${KNOWN_TOURS.length} tours, ${count} anchors`);

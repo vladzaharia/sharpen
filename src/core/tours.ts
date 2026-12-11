@@ -4,7 +4,7 @@
  * the page it lives on and points at a `data-tour` anchor in that page's source, which
  * `scripts/check-tours.mjs` checks.
  */
-import { TOUR_STEP_COPY } from "../copy";
+import { GAME_DAY, TOUR_STEP_COPY } from "../copy";
 import { MODULE_IDS, type ModuleId } from "./module-registry";
 
 export const TOUR_MODULES = MODULE_IDS;
@@ -38,6 +38,18 @@ export const TOUR_PAGES = {
   "/games/$gameId": ["team/game.tsx"],
   "/players": ["team/players.tsx"],
   "/league": ["team/league.tsx"],
+  "/apps/gameday": [
+    "apps/gameday/home.tsx",
+    "apps/gameday/home-game.tsx",
+    "apps/gameday/steps.tsx",
+  ],
+  "/apps/gameday/$gameId": [
+    "apps/gameday/steps.tsx",
+    "apps/gameday/frame.tsx",
+    "apps/gameday/alerts.tsx",
+    "apps/gameday/roll-call.tsx",
+    "apps/gameday/result.tsx",
+  ],
 } as const satisfies Record<string, readonly string[]>;
 export type TourPage = keyof typeof TOUR_PAGES;
 /** Drawn on every page: the navigation and the page frame. */
@@ -76,6 +88,10 @@ export type TourStep = {
 export type TourDescriptor = {
   id: string;
   module: TourModule;
+  /** The app the tour runs in, when it is not the dashboard. Its pages are that app's own. */
+  surface?: "gameday";
+  /** What the offer calls the tour, when the module's name is not it. */
+  label?: string;
   /** Other modules the tour also needs on (a tour about Offers needs both). */
   requires?: readonly TourModule[];
   ranks: readonly TourRank[];
@@ -90,11 +106,19 @@ export type TourDescriptor = {
 export const TITLE_WORDS = 4;
 export const BODY_WORDS = 10;
 /** Words that keep their capital inside a sentence. */
-const PROPER = new Set(["Discord", "Sharpen", "Captain", "Captains", "I"]);
+const PROPER = new Set([
+  "Discord",
+  "Sharpen",
+  "Captain",
+  "Captains",
+  "Hone",
+  "MVP",
+  "I",
+]);
 
 /**
  * The tours people are offered, Teams before Sharpening. Captains and Alternates work in Discord
- * and Game Day, not on these pages, so no tour here is written for them.
+ * and Game Day, not on the dashboard pages, so their tour runs in Game Day.
  */
 export const TOURS: readonly TourDescriptor[] = [
   {
@@ -139,6 +163,59 @@ export const TOURS: readonly TourDescriptor[] = [
         anchor: "settings-teams",
         kind: "point",
         ...TOUR_STEP_COPY.settingsTeams,
+      },
+    ],
+  },
+  {
+    id: "gameday-captain",
+    module: "team",
+    surface: "gameday",
+    label: GAME_DAY,
+    ranks: ["captain", "alternate", "manager"],
+    version: 1,
+    where: "/apps/gameday",
+    steps: [
+      {
+        route: "/apps/gameday",
+        anchor: "gd-who",
+        kind: "point",
+        ...TOUR_STEP_COPY.gamedayWho,
+      },
+      {
+        route: "/apps/gameday",
+        anchor: "gd-step-lineup",
+        kind: "do",
+        ...TOUR_STEP_COPY.gamedayLineup,
+      },
+      {
+        route: "/apps/gameday/$gameId",
+        anchor: "gd-step-roll",
+        kind: "do",
+        ...TOUR_STEP_COPY.gamedayRoll,
+      },
+      {
+        route: "/apps/gameday/$gameId",
+        anchor: "gd-player",
+        kind: "point",
+        ...TOUR_STEP_COPY.gamedayPlayer,
+      },
+      {
+        route: "/apps/gameday/$gameId",
+        anchor: "gd-alerts",
+        kind: "point",
+        ...TOUR_STEP_COPY.gamedayAlerts,
+      },
+      {
+        route: "/apps/gameday/$gameId",
+        anchor: "gd-step-after",
+        kind: "do",
+        ...TOUR_STEP_COPY.gamedayWrap,
+      },
+      {
+        route: "/apps/gameday/$gameId",
+        anchor: "gd-result",
+        kind: "point",
+        ...TOUR_STEP_COPY.gamedayResult,
       },
     ],
   },

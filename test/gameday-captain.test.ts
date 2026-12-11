@@ -1131,6 +1131,25 @@ describe("early warnings in Game Day", () => {
       opId,
     );
 
+  it("adopts an open warning alert raised without a game id instead of raising a second", async () => {
+    const gameId = await setup();
+    await warn(gameId);
+    await detect();
+    await inServer((sql) =>
+      sql.exec("UPDATE ca_alerts SET game_id = NULL WHERE kind = 'suspension'"),
+    );
+    await detect();
+    await detect();
+    const rows = await inServer((sql) =>
+      sql
+        .exec<{ game_id: string | null }>(
+          "SELECT game_id FROM ca_alerts WHERE kind = 'suspension' AND json_extract(detail, '$.key') = 'warn:w1'",
+        )
+        .toArray(),
+    );
+    expect(rows).toEqual([{ game_id: gameId }]);
+  });
+
   it("lists the open warning for a Captain and refuses a player and another team's Captain", async () => {
     const gameId = await setup();
     await warn(gameId);
@@ -1422,7 +1441,11 @@ describe("forfeit and discipline counts in the Game Day snapshot", () => {
     const gameId = await setup();
     await bind(gameId);
     const shown = (await snapshot(skater, gameId)) as unknown as Counts;
-    expect(shown.forfeit).toEqual({ games: 2, repeat: null });
+    expect(shown.forfeit).toEqual({
+      effect: "forfeit",
+      games: 2,
+      repeat: null,
+    });
     expect(shown.people.find((p) => p.id === "mem")?.discipline).toMatchObject({
       threePenalty: 1,
       majors: 0,
@@ -1438,6 +1461,7 @@ describe("forfeit and discipline counts in the Game Day snapshot", () => {
     expect(
       ((await snapshot(skater, gameId)) as unknown as Counts).forfeit,
     ).toEqual({
+      effect: "forfeit",
       games: 2,
       repeat: { ordinal: 2, effect: "playoff-ban", games: 10 },
     });
@@ -1572,6 +1596,28 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
     expect(done).toContain("Skater used the rink schedule: South");
     expect(await clean()).toEqual([]);
     expect((await snapshot(skater, gameId)).leagueChanges).toEqual([]);
+  });
+
+  it("refuses an answer to a question of a game a merge absorbed, and changes nothing", async () => {
+    const gameId = await setup();
+    await ask("gone");
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO gameday_ops (id, result, created_at) VALUES ('redirect:gone', ?, 0)",
+        JSON.stringify({ to: gameId }),
+      ),
+    );
+    const refusal = await refused(
+      op(skater, {
+        action: "league-decide",
+        gameId,
+        id: "q1",
+        decision: "apply",
+        seenAt: SEEN,
+      }),
+    );
+    expect(refusal.error).toBe("That game changed. Look again.");
+    expect(await rinkNow(gameId)).toBe("Rink 2");
   });
 
   it("states the closed outcomes: kept, applied on its own, expired", async () => {

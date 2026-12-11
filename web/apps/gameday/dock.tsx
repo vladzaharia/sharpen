@@ -64,6 +64,7 @@ export function Dock({
       <div
         className={`gd-dock-line${key === "conflict" ? " conflict-line" : ""}`}
         data-line={key ?? "none"}
+        data-tour-clear
         role={key === "held" ? "alert" : "status"}
       >
         {line && (

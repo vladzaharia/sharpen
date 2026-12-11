@@ -230,6 +230,7 @@ describe("sign-in screen", () => {
     expect(links).toEqual([
       ["Skip to content", "#main"],
       ["Continue with Discord", "/auth/discord?next=%2Fgo"],
+      ["Guides", "/docs"],
       ["Terms", "/terms"],
       ["Privacy", "/privacy"],
       ["support@sharpen.here", "mailto:support@sharpen.here"],

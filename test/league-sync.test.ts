@@ -745,7 +745,7 @@ describe("precedence", () => {
     });
   });
 
-  it("Keep mine is not raised again for the same league value", async () => {
+  it("Keep ours is not raised again for the same league value", async () => {
     await inServer(({ sql, blue, apply, link, games, reviews }) => {
       link(blue, OURS);
       apply(teamBatch([{ ref: "880001" }]));

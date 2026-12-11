@@ -2,7 +2,9 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const compact = matchMedia("(max-width: 700px)");
   const panels = [...document.querySelectorAll("[data-panel]")];
-  const scenes = [...document.querySelectorAll("figure.scene")];
+  const scenes = [
+    ...document.querySelectorAll("figure.rinkside-art, figure.paper-art"),
+  ];
   const picker = document.querySelector("[data-picker]");
   const prev = document.querySelector("[data-prev]");
   const next = document.querySelector("[data-next]");

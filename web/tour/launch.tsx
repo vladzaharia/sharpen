@@ -72,7 +72,9 @@ const demoOn = () => {
  * Offers each tour once on the page it starts on, resumes a started one on its step's page after
  * a reload, and keeps a running tour going across the pages it visits. Ends it quietly when its
  * module goes off. The header Tour button on that page starts it again at any time. The internal
- * demo tour still starts by itself, behind its test-only flag, for the browser check.
+ * demo tour still starts by itself, behind its test-only flag, for the browser check. In Game Day
+ * (`surface`) the same provider runs that app's own tour: the server already says who may take it,
+ * and it opens by itself at step 1, once, when that step's anchor is on screen.
  */
 export function TourProvider({
   guild,
@@ -80,9 +82,12 @@ export function TourProvider({
   open,
   operator,
   manager,
+  surface,
   children,
 }: {
   guild: string;
+  /** The app the tours belong to; the dashboard's when absent. */
+  surface?: "gameday";
   /** Whether this person works the Sharpening pages. */
   operator: boolean;
   /** Whether this person is a manager or administrator. */
@@ -108,31 +113,53 @@ export function TourProvider({
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
   });
-  const modules = useQuery({ ...dashboardQuery(guild), enabled: !!running });
+  const modules = useQuery({
+    ...dashboardQuery(guild),
+    enabled: !!running && !surface,
+  });
   const progress = tours.data?.progress;
   const mine = useMemo(
     () =>
-      demo
+      demo && !surface
         ? [DEMO_TOUR]
-        : TOURS.filter((tour) => tours.data?.available.includes(tour.id)),
-    [demo, tours.data?.available],
+        : TOURS.filter(
+            (tour) =>
+              tour.surface === surface &&
+              tours.data?.available.includes(tour.id),
+          ),
+    [demo, surface, tours.data?.available],
   );
+  // Game Day offers its tour only where the first step's anchor is on screen: a day with no game
+  // has nothing to point at, and the tour waits for one.
+  const first = surface ? mine[0]?.steps[0] : undefined;
+  const ready = useAnchorShown(first?.anchor);
   // The page's Tour button comes from what the workspace already read, so it is there at first
   // paint and does not wait for the tours read.
-  const settings = useQuery({ ...settingsQuery(guild), retry: false });
+  const settings = useQuery({
+    ...settingsQuery(guild),
+    retry: false,
+    enabled: !surface,
+  });
   const ranks = new Set<TourRank>();
   if (manager) ranks.add("administrator").add("manager");
   if (operator) ranks.add("sharpener");
-  const eligible = demo
-    ? [DEMO_TOUR]
-    : toursFor(TOURS, {
-        modules: new Set(
-          MODULE_IDS.filter(
-            (id) => settings.data && moduleOn(settings.data, id),
-          ),
-        ),
-        ranks,
-      });
+  const eligible = surface
+    ? ready
+      ? mine
+      : []
+    : demo
+      ? [DEMO_TOUR]
+      : toursFor(
+          TOURS.filter((tour) => !tour.surface),
+          {
+            modules: new Set(
+              MODULE_IDS.filter(
+                (id) => settings.data && moduleOn(settings.data, id),
+              ),
+            ),
+            ranks,
+          },
+        );
   const here = eligible.find((t) => onPage(t.where, pathname));
   // What to start on this page: a started tour resumes on its step's page; otherwise the first
   // tour not yet seen is offered, Teams before Sharpening, on any page one of them starts on.
@@ -146,8 +173,18 @@ export function TourProvider({
       if (at > 0 && onPage(tour.steps[at]?.route ?? tour.where, pathname))
         return { tour, at };
     }
-    return pending.some((tour) => onPage(tour.where, pathname))
-      ? { tour: pending[0] as TourDescriptor, at: 0 }
+    // Only a first offer waits for its first anchor; a started tour resumes on its own page.
+    // Game Day opens its tour by itself, once: never for a person with any progress on it.
+    const fresh = surface
+      ? pending.filter((tour) => {
+          const stored = progress[tour.id];
+          return !stored || stored.version < tour.version;
+        })
+      : pending;
+    return ready || !surface
+      ? fresh.some((tour) => onPage(tour.where, pathname))
+        ? { tour: fresh[0] as TourDescriptor, at: 0 }
+        : null
       : null;
   })();
 
@@ -158,7 +195,7 @@ export function TourProvider({
     if (steps.length) setRunning({ tour: { ...tour, steps }, at });
   }
   useEffect(() => {
-    if (due && (demo || due.at > 0)) begin(due.tour, due.at);
+    if (due && (demo || surface || due.at > 0)) begin(due.tour, due.at);
   });
 
   function remember(tour: TourDescriptor, status: TourStatus, step: number) {
@@ -202,7 +239,7 @@ export function TourProvider({
     );
   }
 
-  const offer = !demo && due?.at === 0 ? due.tour : null;
+  const offer = !demo && !surface && due?.at === 0 ? due.tour : null;
   const start = here
     ? { tour: here, running: !!running, start: () => begin(here, 0) }
     : null;
@@ -283,7 +320,7 @@ function Offer({
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [onLater]);
-  const slot = useLastInMain();
+  const slot = useLastIn("#main");
   if (!slot) return null;
   return createPortal(
     <section
@@ -293,7 +330,9 @@ function Offer({
       aria-labelledby={titleId}
     >
       <header className="coach-heading">
-        <h2 id={titleId}>{TOUR_COPY.offer(MODULE_NAMES[tour.module])}</h2>
+        <h2 id={titleId}>
+          {TOUR_COPY.offer(tour.label ?? MODULE_NAMES[tour.module])}
+        </h2>
       </header>
       <footer className="coach-footer">
         <Button variant="quiet" onClick={onLater}>
@@ -308,11 +347,30 @@ function Offer({
   );
 }
 
+/** Whether an element with this `data-tour` value is on screen, watched as the page changes. */
+function useAnchorShown(anchor: string | undefined) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!anchor) return setShown(false);
+    const look = () =>
+      setShown(
+        [
+          ...document.querySelectorAll(`[data-tour="${CSS.escape(anchor)}"]`),
+        ].some((node) => node.getBoundingClientRect().width > 0),
+      );
+    look();
+    const watch = new MutationObserver(look);
+    watch.observe(document.body, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [anchor]);
+  return shown;
+}
+
 /** A node that stays the last child of the page, however its content loads in after it. */
-function useLastInMain() {
+function useLastIn(selector: string) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const main = document.getElementById("main");
+    const main = document.querySelector<HTMLElement>(selector);
     if (!main) return;
     const node = document.createElement("div");
     node.className = "coach-slot";
@@ -327,6 +385,6 @@ function useLastInMain() {
       watch.disconnect();
       node.remove();
     };
-  }, []);
+  }, [selector]);
   return slot;
 }

@@ -224,7 +224,7 @@ describe("a rink schedule sets a game", () => {
     });
   });
 
-  it("applies a person's choice, refuses a stale one, and does not ask again after Keep mine", async () => {
+  it("applies a person's choice, refuses a stale one, and does not ask again after Keep ours", async () => {
     await inServer(({ sql, game, event, read, reviews }) => {
       const mine = game();
       event(mine);

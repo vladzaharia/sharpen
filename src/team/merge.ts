@@ -549,7 +549,7 @@ function moveGameday(
     moved.push({ table: "game_awards", key: pick(row, ["game_id", "award"]) });
 }
 
-/** An open "sheet differs" alert is keyed by person and disagreement: it follows the moved attendance row so Use Sheet and Keep Mine still find it; where the survivor had a row too, the old alert is resolved. */
+/** An open "sheet differs" alert is keyed by person and disagreement: it follows the moved attendance row so Use sheet and Keep ours still find it; where the survivor had a row too, the old alert is resolved. */
 function rekeySheetAlerts(
   sql: Sql,
   from: string,

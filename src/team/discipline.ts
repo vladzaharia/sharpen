@@ -1809,7 +1809,7 @@ function mayDecide(sql: Sql, who: Who, row: ReviewRow, detail: ReviewDetail) {
 
 /**
  * Decides a held suspension row: "apply" is Use league (or Lift for a row no
- * longer listed, or the chosen person, team or entry), "keep" is Keep mine.
+ * longer listed, or the chosen person, team or entry), "keep" is Keep ours.
  * Keep records the league value, so the same value is never raised again.
  */
 function decideSuspension(ctx: DisciplineContext, payload: Payload) {

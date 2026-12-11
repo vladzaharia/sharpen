@@ -89,6 +89,40 @@ try {
           path: `${output}/${reduce ? "reduced-" : ""}${width}-${id}.png`,
         });
       }
+      const legacyBench = page.locator('#top figure[data-scene="bench"]');
+      assert.equal(await legacyBench.locator(".s-bench-pl").count(), 12);
+      assert.equal(
+        await legacyBench.evaluate(
+          (el) => el.hasAttribute("data-once") && !el.classList.contains("run"),
+        ),
+        true,
+      );
+      const rinkScenes = page.locator("main figure.rinkside-art");
+      assert.deepEqual(
+        await rinkScenes.evaluateAll((figures) =>
+          figures.map((fig) => fig.dataset.scene),
+        ),
+        ["phone", "bin", "locker", "faceoff", "net", "board", "sharpener"],
+      );
+      for (const scene of await rinkScenes.all()) {
+        await scene.scrollIntoViewIfNeeded();
+        await page.waitForFunction(
+          ({ key, state }) =>
+            document
+              .querySelector(`figure[data-scene="${key}"]`)
+              ?.classList.contains(state),
+          {
+            key: await scene.getAttribute("data-scene"),
+            state: reduce ? "done" : "run",
+          },
+        );
+        assert.equal(
+          await scene.evaluate(
+            (el) => el.getAnimations({ subtree: true }).length > 0,
+          ),
+          !reduce,
+        );
+      }
       assert.deepEqual(problems, [], `${label}: ${problems.join("; ")}`);
       await context.close();
     }

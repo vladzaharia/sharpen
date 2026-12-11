@@ -76,7 +76,13 @@ export function HomeGameDock({
   const open = useOpen(game, guild);
   return (
     <>
-      <div className="gd-dock-line" data-line="quiet" data-home role="status">
+      <div
+        className="gd-dock-line"
+        data-line="quiet"
+        data-tour-clear
+        data-home
+        role="status"
+      >
         <Clock size={16} aria-hidden />
         <span className="gd-dock-text">{open.words}</span>
       </div>
@@ -139,7 +145,11 @@ function LineupPanel({ game }: { game: DayGame }) {
     return answer.status === "out" && person ? [person] : [];
   });
   return (
-    <section className="player-panel gd-panel gd-lineup" aria-label="Lineup">
+    <section
+      className="player-panel gd-panel gd-lineup"
+      aria-label="Lineup"
+      data-tour="gd-who"
+    >
       <header className="gd-panel-head">
         <CapacityTicks
           label="Skaters"
