@@ -3,6 +3,7 @@ import {
   counted,
   DECIDED_IN_WORDS,
   OUTCOME_WORDS,
+  RESULT_SCORE_RANGE,
   UNOFFICIAL,
 } from "../copy";
 import { runModuleStep } from "../core/delivery";
@@ -517,8 +518,8 @@ function sheetAttemptEnded(core: Core, game: ResultGame): boolean {
   if (!game.provider || !game.game_ref) return true;
   const jobs = core.storage.sql
     .exec<{ state: string; attempts: number }>(
-      "SELECT state, attempts FROM league_jobs WHERE id LIKE ?",
-      `game-sheet:${game.id}:h%`,
+      "SELECT state, attempts FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1",
+      `game-sheet:${game.id}:h`,
     )
     .toArray();
   return jobs.length === 0
@@ -648,9 +649,9 @@ export function enterResult(
     (value) => (SCORE.test(String(value).trim()) ? Number(value) : NaN),
   ) as [number, number];
   if (Number.isNaN(goalsFor))
-    throw new InputError("Enter a number from 0 to 99.", "goalsFor");
+    throw new InputError(RESULT_SCORE_RANGE, "goalsFor");
   if (Number.isNaN(goalsAgainst))
-    throw new InputError("Enter a number from 0 to 99.", "goalsAgainst");
+    throw new InputError(RESULT_SCORE_RANGE, "goalsAgainst");
   const decided =
     goalsFor === goalsAgainst
       ? "REG"

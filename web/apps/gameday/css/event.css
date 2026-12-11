@@ -2,8 +2,11 @@
 @layer features {
   .gd-panel-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.35rem;
+    padding-block: 0.2rem;
   }
   .gd-event-times {
     display: grid;

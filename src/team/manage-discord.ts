@@ -32,6 +32,7 @@ import {
   PUBLISH_ANYWAY_ASK,
   removePlayerTitle,
   resultAction,
+  SYNC_NOW,
   TEAM_SETTINGS_ON_DASHBOARD,
   WRITE_REFUSAL,
 } from "../copy";
@@ -107,8 +108,9 @@ import {
   type Who,
 } from "./games";
 import { ISSUE_EMOJI, issueLines, issuesLine } from "./issues-view";
-import { activeLinks } from "./league/active";
 import { effectiveScope } from "./league/jobs";
+import { leagueFeatures } from "./league/offer";
+import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
 import {
   addManualPlayer,
   removable,
@@ -560,7 +562,7 @@ const SETTING_WORD = {
 /** Sync Now is offered for a team with an active league link while fetching is on. */
 const syncable = (core: TeamContext["core"], teamId: string) =>
   effectiveScope(core, core.league?.fetch ?? "full") !== "off" &&
-  activeLinks(core, teamId).length > 0;
+  leagueFeatures(core, teamId).sync;
 
 /** The Game tab: the team's game settings in words, and the way to change them. */
 function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
@@ -580,7 +582,7 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
   );
   const syncRow = [
     ...(syncable(context.core, game.team_id)
-      ? [button(game.id, "sync", "Sync now")]
+      ? [button(game.id, "sync", SYNC_NOW)]
       : []),
     ...(captainSeat(context, game)
       ? []
@@ -2098,7 +2100,7 @@ const settingsMoved: TeamHandler = (context) =>
   );
 
 /** The domain keeps rink, opponent and locker room under 120 characters (games.ts), so a stored value always opens. */
-const TEXT_MAX = 120;
+const TEXT_MAX = Math.max(RINK_MAX, OPPONENT_MAX, LOCKER_ROOM_MAX);
 const textField = (
   id: string,
   label: string,

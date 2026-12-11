@@ -269,6 +269,13 @@ describe("suggestions", () => {
       });
       const jane = rowOf(sql, manager, "pa");
       expect(jane?.status).toBe("review");
+      // In a mixed server, a person of a team whose source reads no roster has no league status.
+      const statusFor = (teams: string[]) =>
+        playersView(sql, manager, {}, undefined, new Set(teams))?.players.find(
+          (row) => row.personId === "pa",
+        )?.status;
+      expect(statusFor(["blue"])).toBe("review");
+      expect(statusFor(["red"])).toBeNull();
       expect(jane?.suggestions[0]).toMatchObject({
         ref: target("900001"),
         evidence: ["name", "number", "role"],

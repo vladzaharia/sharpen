@@ -39,6 +39,18 @@ export const goalsOf = (count: number) => counted(count, "goal");
 export const assistsOf = (count: number) => counted(count, "assist");
 export const pointsOf = (count: number) => counted(count, "point");
 
+/** "Dec 12": a plain date as the server stores it (YYYY-MM-DD). */
+export const dateLabel = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+/** A suspension named for a person choosing among them: "3 games from Dec 1". */
+export const suspensionFrom = (games: number | null, date: string) =>
+  `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date)}`;
+
 /** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
 export const gamesLeft = (left: number | null) =>
   left === null ? "Until the league rules" : `${counted(left, "game")} left`;
@@ -164,6 +176,16 @@ export const OPEN_EQUIPMENT = "Open equipment";
 export const TEAMS_ON_DASHBOARD = "Teams are on the dashboard";
 export const TEAM_SETTINGS_ON_DASHBOARD = "Team settings are on the dashboard";
 export const OPEN_TEAMS = "Open teams";
+export const OPEN_TEAM = "Open team";
+export const OPEN_LEAGUE = "Open league";
+/** The League page when a source is chosen and no team is linked to it yet. */
+export const LEAGUE_NO_TEAM_LINKED = (source: string) =>
+  `No team is linked to ${source}`;
+export const LINK_A_TEAM = "Link a team";
+/** A stale Sync now press for a team whose league is gone. */
+export const LEAGUE_NOT_FOLLOWING = "This team is not following a league.";
+/** An upload or a choice the team's league does not offer. */
+export const LEAGUE_NOT_OFFERED = "This team’s league does not provide that.";
 
 /** The team module's switch and health, in Discord and on Settings. */
 export const TEAMS_UNAVAILABLE = "Teams are unavailable";
@@ -409,6 +431,8 @@ export const joinReplaced = (keep: string, replaced: number) =>
 export const playerRemoved = (name: string) => `${name} removed`;
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
+export const REMOVE_PLAYER_NOTE =
+  "Their answers, lineup spots and duties in coming games and events go. Past games keep them.";
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
 
@@ -483,7 +507,49 @@ export const TOUR_COPY = {
   done: "Done",
   skip: "Skip",
   close: "Close tour",
+  button: "Tour",
+  start: "Start",
+  later: "Not now",
+  offer: (module: string) => `Take the ${module} tour?`,
   position: (n: number, of: number) => `${n} of ${of}`,
+} as const;
+
+/** Step text of the real tours, by anchor (settings design 7.3: titles up to 4 words, bodies up to 10). */
+export const TOUR_STEP_COPY = {
+  teamsAdd: { title: "Add a team", body: "Link its role and channel." },
+  teamsSetup: { title: "Map roles", body: "Match roles to ranks." },
+  gamesAdd: { title: "Add a game" },
+  playersFilters: {
+    title: "Find a player",
+    body: "Filter by team or status, or search.",
+  },
+  leagueUpdate: {
+    title: "Check the league",
+    body: "Refresh every team’s games.",
+  },
+  settingsTeams: { title: "Team settings" },
+  sessionsSchedule: {
+    title: "Schedule a session",
+    body: "Pick a date, time and channel.",
+  },
+  sessionFirst: {
+    title: "Session slots",
+    body: "Open a session to see who holds each slot.",
+  },
+  hollowsRing: { title: "Ring life", body: "Each ring shows its cycles left." },
+  hollowsAvailability: {
+    title: "Manage availability",
+    body: "Choose which hollows players can reserve.",
+  },
+  hollowsRecord: {
+    title: "Record usage",
+    body: "Log finished work to count cycles.",
+  },
+  requestsList: {
+    title: "Requests",
+    body: "Players ask for hollows you don’t offer yet.",
+  },
+  settingsSharpening: { title: "Sharpening settings" },
 } as const;
 
 /** Stick and Puck. */
@@ -587,6 +653,8 @@ export const POST_FAILED_LABEL = "Post failed";
 export const LEAGUE_UPDATE_ALL = "Update all";
 export const LEAGUE_UPDATE_NOW = "Update now";
 export const LEAGUE_UPDATED = "Updated";
+export const LEAGUE_CHECK_AGAIN = "Check again";
+export const LEAGUE_CHECKING_AGAIN = "Checking again";
 export const STICK_PUCK_UNAVAILABLE = "Ice times are unavailable";
 /** The private Going message. */
 export const goingTo = (count: number) =>
@@ -691,6 +759,18 @@ export const RINK_SCHEDULE = "Rink schedule";
 export const USE_RINK_SCHEDULE = "Use rink schedule";
 export const USE_LEAGUE = "Use league";
 export const KEEP_OURS = "Keep ours";
+/** A held suspension change on the dashboard: the answer that ends a suspension, and the choices a row asks for. */
+export const LIFT_SUSPENSION = "Lift";
+export const HELD_CHOICE = "Choose";
+export const heldChoiceTitle = (
+  field: "person" | "origin" | "pair",
+  name: string,
+) =>
+  field === "person"
+    ? `Which player is ${name}?`
+    : field === "origin"
+      ? `Which team did ${name} play for?`
+      : `Which suspension is ${name}'s?`;
 /** What a league change is about, by its kind (a Captain or Alternate decides these two). */
 export const LEAGUE_CHANGE_WHAT = {
   result: "Result",
@@ -800,6 +880,20 @@ export const RINK_UNAVAILABLE = "Rink schedules are not available.";
 export const RINK_LOOK_AGAIN = "Look the team up again.";
 export const RINK_TEAM_ARCHIVED = "This team is archived.";
 export const rinkTaken = (name: string) => `${name} belongs to another team.`;
+/** A team's rink schedule on the settings and setup pages. */
+export const RINK_FIELD = "Rink schedule";
+export const RINK_LOOK_UP = "Look up";
+export const RINK_LINK = "Link";
+export const RINK_REMOVE = "Remove link";
+export const RINK_NONE_FOUND = "No team found.";
+export const RINK_TRY_LATER = "Not ready yet. Try again in a moment.";
+export const RINK_LINKED = "Rink schedule linked.";
+export const RINK_REMOVED = "Rink link removed.";
+export const rinkLookLabel = (team: string, rink: string) =>
+  `Look up ${team} at ${rink}`;
+export const rinkRemoveTitle = (name: string) => `Remove the link to ${name}?`;
+export const RINK_REMOVE_EFFECT =
+  "Times, rinks and locker rooms stop arriving. Games already here stay.";
 export const NO_GOALIE = "No goalie";
 export const MY_STATS = "My stats";
 export const PLAYER_STATS = "Player stats";
@@ -1211,6 +1305,20 @@ export const eventCancelledElsewhere = (by: string | null) =>
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
 
+/** The season types the Season page offers, and the one name for exempting a player from the playoff minimum. */
+export const SEASON_TYPES = [
+  { value: "fw", label: "Fall and winter" },
+  { value: "summer", label: "Summer" },
+] as const;
+export const SEASON_TYPE = "Season type";
+export const SHORT_FOR_PLAYOFFS = "Playoff minimum";
+export const EXEMPT = "Exempt";
+export const REMOVE_EXEMPTION = "Remove exemption";
+export const SEASON_TYPE_CHANGE = "Who counts as short will change.";
+export const MARK_EXEMPT = "Mark exempt";
+/** "3 of 5 games" on a player short of the playoff minimum. */
+export const gamesOfMinimum = (games: number, minimum: number) =>
+  `${games} of ${minimum} ${minimum === 1 ? "game" : "games"}`;
 // Discipline messages: suspension, appeal and penalty alerts and the player's messages.
 export const DISC_ADD = "Add suspension";
 export const DISC_DISMISS = "Dismiss";
@@ -1262,6 +1370,20 @@ export const DISC_OVERTIME = "Overtime";
 export const DISC_PENALTY = "Penalty";
 export const DISC_PLAYER = "Player";
 export const DISC_GAME = "Game";
+/** Enter result and Edit result: the fields, the refusals and what each answer says; the same in Discord, the dashboard and Game Day. */
+export const RESULT_SCORE_RANGE = "Enter a number from 0 to 99.";
+export const RESULT_ENDED_IN = "Ended in";
+export const RESULT_SAVED = "Result saved.";
+export const RESULT_SAVING = "Saving…";
+export const RESULT_REVIEW = "Review result";
+export const RESULT_SAVE = "Save";
+export const OPPONENT_FALLBACK = "Opponent";
+export const resultChanged = (by: string | null, words: string | null) =>
+  `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
+
+/** Sync now: the button, what it says while the league is asked, and the answer. */
+export const SYNC_NOW = "Sync now";
+export const SYNC_CHECKING = "Checking the league for changes";
 export const WATCH_HEADING = "Players to look out for";
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;

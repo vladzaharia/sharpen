@@ -17,6 +17,8 @@ import {
   retryGamePost,
   type Who,
 } from "../src/team/games";
+import { leagueDay } from "../src/team/league/feed";
+import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../src/team/limits";
 import { teamMessages } from "../src/team/messages";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
@@ -326,6 +328,27 @@ describe("editing, cancelling and deleting", () => {
       ).toBe("That time has passed.");
     }));
 
+  it("validates rink, opponent and locker room with the limits the form uses", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      for (const [field, max] of [
+        ["rink", RINK_MAX],
+        ["opponent", OPPONENT_MAX],
+        ["lockerRoom", LOCKER_ROOM_MAX],
+      ] as const) {
+        expect(
+          fails(() =>
+            editGame(sql, manager, NOW, made.id, {
+              [field]: "x".repeat(max + 1),
+            }),
+          ),
+        ).toBe(`Keep it under ${max} characters.`);
+        expect(() =>
+          editGame(sql, manager, NOW, made.id, { [field]: "x".repeat(max) }),
+        ).not.toThrow();
+      }
+    }));
+
   it("remembers what a person changed on a league game", () =>
     inServer(({ sql, blue }) => {
       sql.exec(
@@ -389,6 +412,54 @@ describe("editing, cancelling and deleting", () => {
       expect(
         sql.exec<{ id: string }>("SELECT id FROM notices").toArray(),
       ).toEqual([{ id: "game:other:nudge:1:u" }]);
+    }));
+
+  it("cancels, restores, reads and deletes a game whose id is longer than 60 characters", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const long = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
+      sql.exec("UPDATE games SET id = ? WHERE id = ?", long, made.id);
+      plan(sql, `game:${long}:card`);
+      plan(sql, "game:other:card");
+      for (const id of [
+        `game:${long}:cancelled:1:u`,
+        `lineup:${long}:u`,
+        `ca:${long}:u`,
+        `ca:below-min:${long}:1:u`,
+        "game:other:nudge:1:u",
+      ])
+        sql.exec(
+          "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, 'u', '{}', 1)",
+          id,
+        );
+      const left = () =>
+        sql
+          .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+          .toArray()
+          .map((row) => row.id);
+      expect(cancelGame(sql, manager, NOW, long).status).toBe("cancelled");
+      expect(active(sql, `game:${long}:card`)).toBe(0);
+      expect(left()).toEqual(["game:other:nudge:1:u"]);
+      sql.exec(
+        "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, 'u', '{}', 1)",
+        `game:${long}:cancelled:1:u`,
+      );
+      expect(restoreGame(sql, manager, NOW, long).status).toBe("scheduled");
+      expect(left()).toEqual(["game:other:nudge:1:u"]);
+      expect(readGame(sql, manager, long).id).toBe(long);
+      deleteGame(sql, manager, long);
+      expect(sql.exec("SELECT 1 FROM games").toArray()).toHaveLength(0);
+    }));
+
+  it("refuses to delete a posted game whose id is longer than 60 characters", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const long = `league:${"season-2143-division-5033-".repeat(3)}game`;
+      sql.exec("UPDATE games SET id = ? WHERE id = ?", long, made.id);
+      plan(sql, `game:${long}:card`, "m1");
+      expect(fails(() => deleteGame(sql, manager, long))).toBe(
+        "Posted games can only be cancelled.",
+      );
     }));
 
   it("refuses to delete a posted game or a league game", () =>
@@ -461,6 +532,47 @@ describe("reading games", () => {
       expect(
         fails(() => readGame(sql, as(rankOn(red, "captain")), "old")),
       ).not.toBe("");
+    }));
+
+  it("offers Check again to managers and administrators only, and not after today's check", () =>
+    inServer(({ sql, blue }) => {
+      sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, game_ref, starts_at, ends_at, time_zone, local_date, local_time, source, status, created_at, updated_at)
+         VALUES ('f1', ?, 'khl', '1', '9', ?, ?, ?, '2027-01-12', '20:30', 'league', 'final', 1, 1)`,
+        blue,
+        Date.UTC(2027, 0, 13, 4, 30) / 1000,
+        Date.UTC(2027, 0, 13, 5, 45) / 1000,
+        ZONE,
+      );
+      const rank = rankOn(blue, "captain");
+      const whos: [string, Who, boolean][] = [
+        ["manager", manager, true],
+        ["administrator", { ...manager, actorId: "a" }, true],
+        ["captain", { ...as(rank), access: { manager: false } }, false],
+        [
+          "sharpener",
+          {
+            ...as(rank),
+            access: { manager: false, sharpener: true },
+          } as unknown as Who,
+          false,
+        ],
+      ];
+      for (const [, who, checkable] of whos)
+        expect(readGame(sql, who, "f1")).toMatchObject({
+          checkable,
+          checkedToday: false,
+        });
+      const day = leagueDay(Date.now()).day;
+      sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, 'game-sheet', '{}', 0, 4, 'done', 0)",
+        `game-sheet:f1:again-${day}:summary`,
+        blue,
+      );
+      expect(readGame(sql, manager, "f1")).toMatchObject({
+        checkable: true,
+        checkedToday: true,
+      });
     }));
 
   it("gives a member their teams with the next game", () =>

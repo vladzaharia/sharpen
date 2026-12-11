@@ -20,7 +20,13 @@ type Saved = {
 export function useWrite(
   guild: string,
   csrf: string,
-  target: boolean | "team" | "settings" | "setup" | "league-source" = false,
+  target:
+    | boolean
+    | "team"
+    | "settings"
+    | "setup"
+    | "league-source"
+    | "rink" = false,
 ) {
   const path =
     target === "settings"
@@ -29,11 +35,13 @@ export function useWrite(
         ? "/api/setup"
         : target === "league-source"
           ? "/api/team/league-source"
-          : target === "team"
-            ? "/api/team/action"
-            : target
-              ? "/api/profile-action"
-              : "/api/action";
+          : target === "rink"
+            ? "/api/team/rink"
+            : target === "team"
+              ? "/api/team/action"
+              : target
+                ? "/api/profile-action"
+                : "/api/action";
   const queryClient = useQueryClient();
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const mutation = useMutation({

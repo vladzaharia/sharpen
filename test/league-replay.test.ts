@@ -136,6 +136,42 @@ const steps: Step[] = [
     },
   },
   { name: "probe", until: at("2030-01-14T15:00:00Z") },
+  {
+    name: "check-again",
+    until: at("2030-01-15T15:00:00Z"),
+    async setup(t) {
+      const requestId = "00000000-0000-4000-8000-000000000002";
+      const first = await t.checkAgain(requestId, "53470");
+      expect(first).toHaveProperty("result");
+      expect(await t.checkAgain(requestId, "53470")).toEqual(first);
+      // A second press the same day asks for nothing more.
+      expect(
+        await t.checkAgain("00000000-0000-4000-8000-000000000003", "53470"),
+      ).toHaveProperty("error");
+    },
+  },
+  {
+    name: "retire-on-deploy",
+    until: at("2030-01-15T16:00:00Z"),
+    setup: (t) =>
+      t.deployWithOldJobs([
+        {
+          id: "schedule-check:t1:2132:d2030-01-16",
+          kind: "schedule-check",
+          state: "due",
+        },
+        {
+          id: "results:game-old:1893629700:t1",
+          kind: "results",
+          state: "waiting",
+        },
+        {
+          id: "game-sheet:game-old:r12:summary",
+          kind: "game-sheet",
+          state: "due",
+        },
+      ]),
+  },
 ];
 
 const file = (index: number, step: Step, phase: "sent" | "settled") =>

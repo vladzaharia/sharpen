@@ -12,6 +12,8 @@ export const ADD_PLAYER_REFUSAL =
 
 export const REMOVE_PLAYER_REFUSAL =
   "Only a Captain, an Alternate or a manager of the team can remove a player.";
+export const REMOVE_LEAGUE_REFUSAL =
+  "A player from the league leaves with the league.";
 export const REMOVE_ACCOUNT_REFUSAL =
   "A player with a Discord account leaves by losing the team role.";
 
@@ -106,7 +108,7 @@ export const removable = (sql: Sql, teamId: string, personId: string) =>
   sql
     .exec(
       `SELECT 1 FROM team_players JOIN people ON people.id = team_players.person_id
-       WHERE team_players.team_id = ? AND team_players.person_id = ? AND people.merged_into IS NULL
+       WHERE team_players.team_id = ? AND team_players.person_id = ? AND people.merged_into IS NULL AND people.origin = 'manual'
          AND NOT EXISTS (SELECT 1 FROM profiles WHERE profiles.person_id = people.id)`,
       teamId,
       personId,
@@ -115,8 +117,8 @@ export const removable = (sql: Sql, teamId: string, personId: string) =>
 
 /**
  * Takes a player added by hand off a team: the place on the team and that team's Skater or Goalie answer, in one
- * transaction. The person stays, so past attendance, statistics and penalties keep their name. Upcoming answers and
- * lineup places on that team go too. A player with a Discord account leaves by losing the role instead.
+ * transaction. The person stays, so past attendance, statistics and penalties keep their name. Upcoming answers, lineup places and duties on
+ * that team go too, and so do their duty opt-ins. A player with a Discord account leaves by losing the role instead.
  */
 export function removeManualPlayer(
   sql: Sql,
@@ -145,6 +147,8 @@ export function removeManualPlayer(
       .length
   )
     throw new InputError(REMOVE_ACCOUNT_REFUSAL);
+  if (!removable(sql, teamId, personId))
+    throw new InputError(REMOVE_LEAGUE_REFUSAL);
   const { name } = shown(sql, personId);
   const upcoming = `SELECT id FROM games WHERE team_id = ? AND starts_at > ? AND status = 'scheduled'`;
   sql.exec(
@@ -174,6 +178,20 @@ export function removeManualPlayer(
     personId,
     teamId,
     now,
+  );
+  sql.exec(
+    `UPDATE game_duties SET person_id = NULL, version = version + 1, set_by = ?, set_at = ?
+     WHERE person_id = ? AND game_id IN (${upcoming})`,
+    who.actorId,
+    now,
+    personId,
+    teamId,
+    now,
+  );
+  sql.exec(
+    "DELETE FROM duty_optins WHERE person_id = ? AND team_id = ?",
+    personId,
+    teamId,
   );
   sql.exec(
     "DELETE FROM player_kinds WHERE person_id = ? AND team_id = ?",

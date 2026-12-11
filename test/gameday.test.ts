@@ -42,6 +42,7 @@ const otherRole = "100000000000000032";
 const captainRole = "100000000000000041";
 const alternateRole = "100000000000000042";
 const managerRole = "100000000000000043";
+const operatorRole = "100000000000000044";
 const actor = (id: string, name: string, roles: string[]): Actor => ({
   id,
   name,
@@ -53,6 +54,9 @@ const alternate = actor("100000000000000202", "Alt", [teamRole, alternateRole]);
 const player = actor(userId, "Skater", [teamRole]);
 const rival = actor("100000000000000204", "Rival", [otherRole, captainRole]);
 const manager = actor("100000000000000205", "Boss", [managerRole]);
+const sharpener = actor("100000000000000206", "Sharp", [operatorRole]);
+// A manager of another server holds that server's role, which this one does not list.
+const elsewhere = actor("100000000000000207", "Away", ["100000000000000099"]);
 const PEOPLE: [Actor, string][] = [
   [captain, "cap"],
   [alternate, "alt"],
@@ -108,6 +112,7 @@ async function seed(on = true) {
       captainRoleId: captainRole,
       alternateRoleId: alternateRole,
       managerRoleIds: [managerRole],
+      operatorRoleId: operatorRole,
       team: {
         quietStart: "22:00",
         quietEnd: "08:00",
@@ -737,6 +742,21 @@ describe("today", () => {
     expect((await today(alternate))?.games.map((g) => g.id)).not.toContain(
       tonight,
     );
+  });
+});
+
+describe("a manager opens a team's Game Day", () => {
+  it("reads any team, and a Sharpener, a player and another server's manager read none", async () => {
+    await seed();
+    const home = (who: Actor, team: string) =>
+      workshop().gamedayHome(who, team);
+    expect((await home(manager, "t2")).view).toMatchObject({
+      team: { id: "t2" },
+    });
+    for (const who of [sharpener, player, elsewhere]) {
+      expect((await home(who, "t2")).view).toBeNull();
+      expect((await workshop().gamedayToday(who)).view).toBeNull();
+    }
   });
 });
 

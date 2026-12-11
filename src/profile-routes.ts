@@ -16,7 +16,7 @@ import {
   hasPostPermissions,
   installUrl,
 } from "./channel-permissions";
-import { CA_ONLY, LEAGUE_CHOOSE } from "./copy";
+import { CA_ONLY, LEAGUE_CHOOSE, LEAGUE_NOT_OFFERED } from "./copy";
 import { moduleOn } from "./core/module-registry";
 import {
   type LogoPorts,
@@ -904,6 +904,12 @@ export async function profileRoute(
         (item) => item.id === payload.teamId,
       );
       if (!team) throw new InputError("Team not found.");
+      if (
+        action === "team-logo-source" &&
+        payload.source === "league" &&
+        !(await workshop.leagueLogoOffered(auth.actor, team.id))
+      )
+        throw new InputError(LEAGUE_NOT_OFFERED);
       const ports = logoPorts(env, workshop, auth.actor);
       const logo =
         action === "team-logo-remove"

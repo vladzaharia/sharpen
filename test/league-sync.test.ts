@@ -553,6 +553,57 @@ describe("apply steps", () => {
   });
 });
 
+describe("a game with a long id", () => {
+  const long = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
+
+  it("stops its unposted posts when the league cancels it", async () => {
+    await inServer(({ sql, blue, apply, link, games }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      sql.exec(
+        "UPDATE games SET id = ? WHERE id = ?",
+        long,
+        only(games(blue)).id,
+      );
+      plan(sql, `game:${long}:card`);
+      const batch = teamBatch([{ ref: "880001" }]);
+      for (const record of batch.games ?? []) record.status = "cancelled";
+      apply(batch, NOW + 60);
+      expect(only(games(blue)).status).toBe("cancelled");
+      expect(post(sql, `game:${long}:card`)?.active).toBe(0);
+    });
+  });
+
+  it("stops the posts of the league copy when a manual game is chosen", async () => {
+    await inServer(({ sql, blue, apply, link, reviews }) => {
+      link(blue, OURS);
+      addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "10:00",
+      });
+      const late = addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        date: "2027-01-03",
+        time: "20:00",
+        opponent: "Moss Giants",
+      });
+      apply(teamBatch([{ ref: "880001" }]));
+      const held = only(reviews("adopt"));
+      sql.exec("PRAGMA defer_foreign_keys = ON");
+      sql.exec("UPDATE games SET id = ? WHERE id = ?", long, held.game_id);
+      sql.exec(
+        "UPDATE league_review SET game_id = ? WHERE game_id = ?",
+        long,
+        held.game_id,
+      );
+      plan(sql, `game:${long}:card`);
+      decideReview(sql, manager, NOW + 60, held.id, "apply", late.id);
+      expect(post(sql, `game:${long}:card`)?.active).toBe(0);
+    });
+  });
+});
+
 describe("missing games", () => {
   const both: Row[] = [
     { ref: "880001" },

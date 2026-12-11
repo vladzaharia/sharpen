@@ -18,6 +18,7 @@ import {
 import { Jersey } from "./parts";
 import { Penalties } from "./penalties";
 import { GameSuspensions } from "./player-discipline";
+import { ResultRow } from "./result";
 
 type Filter = "here" | "late" | "no_show" | "none";
 const FILTERS: [Filter, string][] = [
@@ -28,7 +29,7 @@ const FILTERS: [Filter, string][] = [
 ];
 
 export function After(props: ScreenProps) {
-  const { game, guild, ops, live, send, change } = props;
+  const { game, guild, ops, live, send, change, online } = props;
   const [filter, setFilter] = useState<Filter | null>(null);
   const [sheet, setSheet] = useState<Person | null>(null);
   const [picker, setPicker] = useState(false);
@@ -238,6 +239,7 @@ export function After(props: ScreenProps) {
         </>
       }
     >
+      <ResultRow game={game} ops={ops} online={online} send={send} />
       <fieldset className="filter-chips">
         <legend className="sr-only">Show</legend>
         <div className="segmented">

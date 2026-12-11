@@ -93,6 +93,8 @@ try {
               manager: true,
               players: true,
               games: true,
+              // A team linked to a league source that offers a schedule: the menu shows League.
+              league: true,
               teams: [
                 { id: "t1", name: "Ice Owls", rank: "1" },
                 { id: "t2", name: "Night Owls", rank: "2" },

@@ -1,4 +1,4 @@
-import { GAME_DAY } from "../../copy";
+import { GAME_DAY, SYNC_CHECKING } from "../../copy";
 import { richMessage, webUrl } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
@@ -8,6 +8,7 @@ import { rankRoles, teamLogo } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
 import { gameWho, type Who } from "../games";
 import { syncNow } from "./jobs";
+import { dashboardLink } from "./offer";
 
 /** Who is pressing the button, as the league jobs read it. */
 const whoOf = ({ core, actor, access }: TeamContext): Who =>
@@ -51,7 +52,7 @@ function syncReply(context: TeamContext, teamId: string): object {
       type: 1,
       components: [
         context.access.manager
-          ? { type: 2, style: 5, label: "Open league", url: webUrl("/league") }
+          ? { type: 2, style: 5, ...dashboardLink(core, teamId) }
           : {
               type: 2,
               style: 5,
@@ -64,7 +65,7 @@ function syncReply(context: TeamContext, teamId: string): object {
   return privateMessage(
     richMessage(
       `${textEmoji("sync")} ${teamLogo(team)} ${team.name}`,
-      ["Checking the league for changes"],
+      [SYNC_CHECKING],
       rows,
     ),
   );

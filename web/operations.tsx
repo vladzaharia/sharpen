@@ -340,6 +340,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
       <details
         className="session"
         key={session.id}
+        data-tour={session.id === upcoming[0]?.id ? "session-first" : undefined}
         open={session.id === search.session || undefined}
       >
         <summary className="session-row">
@@ -551,7 +552,11 @@ function SessionsContent({ data }: { data: Dashboard }) {
     <>
       <PageHeading title="Sessions">
         <Button onClick={() => show({ kind: "import" })}>Import</Button>
-        <Button variant="primary" onClick={() => show({ kind: "schedule" })}>
+        <Button
+          variant="primary"
+          data-tour="sessions-schedule"
+          onClick={() => show({ kind: "schedule" })}
+        >
           <Plus size={18} aria-hidden /> Schedule
         </Button>
       </PageHeading>

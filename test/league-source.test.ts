@@ -28,7 +28,11 @@ import {
   type SourceResult,
   stageKey,
 } from "../src/team/league/source";
-import { LEAGUE_SOURCE_IDS, sourceOf } from "../src/team/league/sources";
+import {
+  LEAGUE_SOURCE_IDS,
+  LEAGUE_SOURCES,
+  sourceOf,
+} from "../src/team/league/sources";
 import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
@@ -109,9 +113,15 @@ function registerSource(source: LeagueSource): () => void {
 let unregister = () => {};
 beforeAll(() => {
   unregister = registerSource(fake);
+  // The offer reads what the source's descriptor says it can do.
+  (LEAGUE_SOURCES as unknown as Record<string, unknown>).fake = {
+    ...LEAGUE_SOURCES.khl,
+    id: "fake",
+  };
 });
 afterAll(() => {
   unregister();
+  delete (LEAGUE_SOURCES as unknown as Record<string, unknown>).fake;
 });
 const khl = leagueSource("khl") as LeagueSource;
 

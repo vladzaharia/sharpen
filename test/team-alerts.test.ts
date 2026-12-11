@@ -340,6 +340,29 @@ describe("migration and raising", () => {
     expect(next).toEqual({ id: `below-min:${g}:2`, created: true });
   });
 
+  it("raises and numbers alerts for a game with a long id", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 10 * HOUR);
+    const long = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
+    await inServer((_, sql) => {
+      sql.exec("UPDATE games SET id = ? WHERE id = ?", long, g);
+    });
+    const input = {
+      kind: "below-min" as const,
+      teamId: "t1",
+      gameId: long,
+      mention: true,
+      title: "Below 10 players · vs Wolves",
+      lines: ["In 9"],
+      now: nowSeconds(),
+    };
+    const first = await inServer((core) => raiseAlert(core, input));
+    expect(first).toEqual({ id: `below-min:${long}:1`, created: true });
+    await inServer((core) => resolveAlert(core, first.id, nowSeconds()));
+    const next = await inServer((core) => raiseAlert(core, input));
+    expect(next).toEqual({ id: `below-min:${long}:2`, created: true });
+  });
+
   it("does not raise a keyed cause again after it was dealt with", async () => {
     await seed();
     const g = await game(nowSeconds() + 10 * HOUR);
@@ -1287,6 +1310,44 @@ describe("quiet hours", () => {
       );
     expect(await held()).toBe(quietEnd);
     // Inside quiet hours, but the game is now 12 h away: the hold ends.
+    vi.setSystemTime(new Date("2030-01-02T15:45:00Z"));
+    await dispatch();
+    expect(await held()).toBe(nowSeconds() * 1000);
+  });
+  it("judges a held alert again for a game with a long id", async () => {
+    vi.setSystemTime(new Date("2030-01-02T07:30:00Z"));
+    await seed();
+    const later = await game(nowSeconds() + 20 * HOUR);
+    const long = `league:${"season-2143-division-5033-".repeat(3)}game_100%`;
+    await inServer((_, sql) => {
+      sql.exec("UPDATE games SET id = ? WHERE id = ?", long, later);
+    });
+    await inServer((core) =>
+      raiseAlert(core, {
+        kind: "late-out",
+        teamId: "t1",
+        gameId: long,
+        mention: true,
+        title: "late-out",
+        lines: [],
+        now: nowSeconds(),
+      }),
+    );
+    discord();
+    await dispatch();
+    const held = () =>
+      caPosts().then(
+        (posts) =>
+          posts.find((p) => p.id.startsWith("ca:late-out"))?.publish_at,
+      );
+    expect(await held()).toBe(Date.parse("2030-01-02T16:00:00Z"));
+    await inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO notices (id, user_id, message, next_attempt) VALUES (?, 'u', '{}', ?)",
+        `ca:late-out:${long}:1:u`,
+        Date.parse("2030-01-02T16:00:00Z"),
+      );
+    });
     vi.setSystemTime(new Date("2030-01-02T15:45:00Z"));
     await dispatch();
     expect(await held()).toBe(nowSeconds() * 1000);

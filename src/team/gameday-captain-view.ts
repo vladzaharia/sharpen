@@ -63,8 +63,8 @@ export function postView(
       message_id: string | null;
       publish_at: number;
     }>(
-      "SELECT id, active, attempts, last_error, message_id, publish_at FROM posts WHERE module = 'team' AND id LIKE ? ORDER BY publish_at, id",
-      `game:${game.id}:%`,
+      "SELECT id, active, attempts, last_error, message_id, publish_at FROM posts WHERE module = 'team' AND substr(id, 1, length(?1)) = ?1 ORDER BY publish_at, id",
+      `game:${game.id}:`,
     )
     .toArray();
   const failed = rows.find(
@@ -88,7 +88,7 @@ export function postView(
       key: null,
       retryable: false,
     };
-  const key = failed.id.split(":")[2] ?? "";
+  const key = failed.id.slice(`game:${game.id}:`.length);
   return {
     failed: true,
     reason: reasonWords(failed.last_error),
@@ -186,4 +186,32 @@ export function suspendedPeople(
     )
       out.add(row.person_id);
   return out;
+}
+
+/** The score a game holds, in the words every surface uses; null while it has none. */
+export function resultView(sql: Sql, gameId: string) {
+  const row = sql
+    .exec<{
+      status: string;
+      goals_for: number | null;
+      goals_against: number | null;
+      decided_in: string | null;
+      result_source: string | null;
+      result: string | null;
+    }>(
+      "SELECT status, goals_for, goals_against, decided_in, result_source, result FROM games WHERE id = ?",
+      gameId,
+    )
+    .one();
+  if (row.goals_for === null && row.result === null) return null;
+  const words = scoreWords(row);
+  return {
+    goalsFor: row.goals_for,
+    goalsAgainst: row.goals_against,
+    decidedIn: row.decided_in,
+    result: row.result,
+    source: row.result_source,
+    words: words?.text ?? null,
+    unofficial: words?.unofficial ?? false,
+  };
 }

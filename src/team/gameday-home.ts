@@ -16,6 +16,9 @@ import {
   todaysGame,
   WRAP_UP_OPEN,
 } from "./gameday";
+import { resultView } from "./gameday-captain-view";
+import { leagueLinked } from "./league/active";
+import { removable } from "./manual-player";
 import { nudgeReach } from "./nudges";
 import {
   type PlayerKind,
@@ -99,6 +102,8 @@ export type GamedayHome = {
   subs: number;
   /** Open alerts of the team: the rows Discord's alerts are made from. */
   attention: ReturnType<typeof teamAlertViews>;
+  /** The team has a league source, so Sync now has something to ask. */
+  leagueLinked: boolean;
 };
 
 type GameRow = Record<string, SqlStorageValue> & {
@@ -447,6 +452,7 @@ export function gamedayHome(
     names: peopleOf(sql, [...new Set([...reach.values()].flat())]),
   };
   return {
+    leagueLinked: leagueLinked(sql, id),
     date: dayOf(now, zone),
     team: {
       ...teamRef(sql, id),
@@ -473,16 +479,7 @@ export function gamedayHome(
     })),
     played: played.map((row) => ({
       ...line(row, zone, links),
-      result:
-        row.goals_for === null && row.result === null
-          ? null
-          : {
-              goalsFor: row.goals_for as number | null,
-              goalsAgainst: row.goals_against as number | null,
-              decidedIn: row.decided_in as string | null,
-              result: row.result as string | null,
-              source: row.result_source as string | null,
-            },
+      result: resultView(sql, row.id),
       wrapUp: wrapUp.has(row.id),
     })),
     players: members.length,
@@ -509,6 +506,8 @@ export type GamedayPlayer = {
   hasContact: boolean;
   /** Has a suspension a Captain of this team sees; why is not here. */
   suspended: boolean;
+  /** Added by hand to this team with no account: the only players Remove from team takes off. */
+  removable: boolean;
 };
 export type GamedayPlayers = {
   team: { id: string; name: string; logo: string | null };
@@ -654,6 +653,7 @@ export function gamedayPlayers(
         (discordId !== undefined && !blocked.has(discordId)) ||
         phones.has(personId),
       suspended: suspended.has(personId),
+      removable: removable(sql, id, personId),
     };
     return [player];
   });

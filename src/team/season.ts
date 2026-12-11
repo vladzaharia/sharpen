@@ -11,6 +11,7 @@ import { createAlert } from "./league/alerts";
 import { forgetDivisionSeason } from "./league/division-rows";
 import { DEFAULT_ZONE, legacyLeagueRefs, sourceOf } from "./league/sources";
 import { expireWarnings } from "./penalties";
+import { playoffAlerts, playoffView } from "./playoff";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Payload = Record<string, unknown>;
@@ -342,6 +343,7 @@ export function seasonTick(core: Core, now = Math.floor(Date.now() / 1000)) {
   decide(core, now);
   archive(core, now);
   core.storage.transactionSync(() => expireWarnings(core.storage.sql, now));
+  core.storage.transactionSync(() => playoffAlerts(core, now));
 }
 
 /** The manager's season writes (design 11.8). Runs inside the team mutation. */
@@ -385,6 +387,73 @@ export function seasonAction(
     audit(sql, row, row.name, name, actorId, now);
     return {};
   }
+  if (action === "season-type") {
+    const type = payload.type === "" ? null : payload.type;
+    if (type !== null && type !== "fw" && type !== "summer")
+      throw new InputError("Choose Fall and winter or Summer.", "type");
+    const before = sql
+      .exec<{ season_type: string | null }>(
+        "SELECT season_type FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+        row.provider,
+        row.league_ref,
+        row.season_ref,
+      )
+      .one().season_type;
+    if (before === type) return {};
+    sql.exec(
+      "UPDATE league_seasons SET season_type = ? WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+      type,
+      row.provider,
+      row.league_ref,
+      row.season_ref,
+    );
+    audit(sql, row, before, type, actorId, now);
+    return {};
+  }
+  if (action === "season-exempt" || action === "season-unexempt") {
+    if (row.state === "archived") throw new InputError("This season is over.");
+    const teamId = String(payload.teamId ?? "");
+    const personId = String(payload.personId ?? "");
+    const onTeam = playoffView(sql, row)
+      ?.teams.find((team) => team.teamId === teamId)
+      ?.players.some((player) => player.personId === personId);
+    if (!onTeam) throw new InputError("Player not found.");
+    const counted =
+      sql
+        .exec<{ regular_ref: string | null }>(
+          "SELECT regular_ref FROM league_seasons WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+          row.provider,
+          row.league_ref,
+          row.season_ref,
+        )
+        .one().regular_ref ?? row.season_ref;
+    const marking = action === "season-exempt";
+    const changed = marking
+      ? sql.exec(
+          "INSERT OR IGNORE INTO playoff_exemptions (team_id, person_id, season_ref, noted_by, noted_at) VALUES (?, ?, ?, ?, ?)",
+          teamId,
+          personId,
+          counted,
+          actorId,
+          now,
+        ).rowsWritten
+      : sql.exec(
+          "DELETE FROM playoff_exemptions WHERE team_id = ? AND person_id = ? AND season_ref = ?",
+          teamId,
+          personId,
+          counted,
+        ).rowsWritten;
+    if (changed)
+      audit(
+        sql,
+        row,
+        marking ? null : { exempt: personId, teamId },
+        marking ? { exempt: personId, teamId } : null,
+        actorId,
+        now,
+      );
+    return {};
+  }
   if (action === "season-link") {
     if (row.state === "archived") throw new InputError("This season is over.");
     const previous = previousOf(sql, row);
@@ -396,7 +465,14 @@ export function seasonAction(
   throw new InputError("Unknown action.");
 }
 
-export const SEASON_ACTIONS = ["season-start", "season-name", "season-link"];
+export const SEASON_ACTIONS = [
+  "season-start",
+  "season-name",
+  "season-link",
+  "season-type",
+  "season-exempt",
+  "season-unexempt",
+];
 
 type Counts = { games: number; teams: number; posts: number; channels: number };
 
@@ -571,6 +647,7 @@ export function seasonView(
       })),
       value: bound ?? null,
     },
+    playoff: playoffView(sql, row),
   };
 }
 export type SeasonView = NonNullable<ReturnType<typeof seasonView>>;

@@ -12,6 +12,7 @@ import { leagueAlert } from "../../src/team/league/alerts";
 import type { LeagueFeed } from "../../src/team/league/feed";
 import { requestReplan } from "../../src/team/league/jobs";
 import type { FeedResponse } from "../../src/team/league/provider";
+import { CADENCE_KEY } from "../../src/team/league/retire";
 import { teamModule } from "../../src/team/module";
 import { admin, guildId, workshop } from "../helpers";
 import { outbound } from "../setup";
@@ -300,6 +301,58 @@ export class Timeline {
     });
   }
 
+  /** A manager's Check again on the game the league calls `gameRef`, as the game page sends it. */
+  async checkAgain(requestId: string, gameRef: string) {
+    const id = await runInDurableObject(
+      workshop(),
+      (_, state) =>
+        state.storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM games WHERE game_ref = ? LIMIT 1",
+            gameRef,
+          )
+          .one().id,
+    );
+    return workshop().submitTeam(admin, {
+      action: "game-check-again",
+      id,
+      requestId,
+    });
+  }
+
+  /**
+   * A deploy that still has the old cadence's jobs queued: the retirement has not run, and each given id is a job
+   * of the team in the given state, the waiting one with a request in the feed's queue.
+   */
+  async deployWithOldJobs(
+    jobs: { id: string; kind: string; state: "due" | "waiting" }[],
+  ) {
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.delete(CADENCE_KEY);
+      for (const job of jobs)
+        state.storage.sql.exec(
+          "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, request_key, updated_at) VALUES (?, ?, ?, ?, ?, 2, ?, ?, ?)",
+          job.id,
+          TEAM,
+          job.kind,
+          JSON.stringify({
+            provider: "khl",
+            leagueRef: "9941",
+            seasonRef: "2132",
+            leagueTeamRef: "9939",
+          }),
+          Math.floor(Date.now() / 1000),
+          job.state,
+          job.state === "waiting" ? `old-${job.id}` : null,
+          Math.floor(Date.now() / 1000),
+        );
+    });
+    // A restart on the new code arms the alarm from what is stored.
+    await runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+  }
+
   /** What the step left behind, in a stable order. */
   async snapshot(step: string): Promise<Snapshot> {
     const shop = await runInDurableObject(workshop(), (_, state) => {
@@ -353,8 +406,12 @@ export class Timeline {
               : null,
         }));
       const kv: Record<string, unknown> = {};
+      // The retirement marker is set on the first plan of every server, so it says nothing about a step.
       for (const [key, value] of state.storage.kv.list())
-        if (key.startsWith("league") || key.startsWith("sheet-pages:"))
+        if (
+          (key.startsWith("league") || key.startsWith("sheet-pages:")) &&
+          key !== CADENCE_KEY
+        )
           kv[key] = value;
       return { jobs, games, domain, alerts, kv };
     });

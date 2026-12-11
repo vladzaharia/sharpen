@@ -10,8 +10,13 @@ import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
 import { readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
+import {
+  readDivisionPrior,
+  readEvidence,
+} from "../src/team/smartmatch/evidence";
 import { recompute } from "../src/team/smartmatch/store";
 import type { Workshop } from "../src/workshop";
+import { registerDivisionFake } from "./division-fake";
 import { channelId, guildId, interaction, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
 
@@ -20,10 +25,15 @@ import { useTeamModule } from "./team-stub";
 // kind of person can receive and scans every value of it.
 
 let restore = () => {};
+let unregister = () => {};
 beforeAll(() => {
   restore = useTeamModule(teamModule);
+  unregister = registerDivisionFake();
 });
-afterAll(() => restore());
+afterAll(() => {
+  unregister();
+  restore();
+});
 
 const teamRole = "100000000000000031";
 const captainRole = "100000000000000032";
@@ -206,8 +216,40 @@ function played(
   });
 }
 
+/** A division read of the team's league, with a record of two of its people under a team it does not link, so a carried record and a scaled centre feed the stored ratings. */
+function divisionRecords(sql: Sql, ids: string[]) {
+  sql.exec(
+    "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'divfake', 'l', 's', 'mine-dv', 't', 0)",
+  );
+  sql.exec(
+    "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, division, seen_at) VALUES ('divfake', 'l', 's', 'mine-dv', 'Mine', 'B', 0)",
+  );
+  for (const division of ["A", "B", "C"])
+    sql.exec(
+      "INSERT INTO division_reads (provider, league_ref, season_ref, division_ref, fetched_at) VALUES ('divfake', 'l', 's', ?, 0)",
+      division,
+    );
+  ids.slice(0, 6).forEach((personId, index) => {
+    sql.exec(
+      "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'divfake', 'l', ?, 't', 0)",
+      personId,
+      `dv-${personId}`,
+    );
+    sql.exec(
+      "INSERT INTO division_skaters (provider, league_ref, season_ref, division_ref, league_team_ref, player_ref, games, goals, assists, points, pim, fetched_at) VALUES ('divfake', 'l', 's', ?, 'other', ?, ?, ?, ?, ?, 0, 0)",
+      index % 2 ? "A" : "C",
+      `dv-${personId}`,
+      12 + index,
+      4 + index,
+      index,
+      4 + 2 * index,
+    );
+  });
+}
+
 /** Finished games in which the first forwards score a lot and the last ones do not, so the stored ratings differ. */
 function history(sql: Sql, ids: string[]) {
+  divisionRecords(sql, ids);
   const line = (index: number): [number, number] =>
     index < 8
       ? [Math.max(0, 3 - Math.floor(index / 2)), index % 3]
@@ -215,6 +257,18 @@ function history(sql: Sql, ids: string[]) {
   for (let n = 0; n < 6; n++)
     played(sql, ids, 6 * 7 - n * 7, n % 2, (index) => line(index));
   recompute(sql, "t1", nowSeconds());
+  // The division records reached the model: a linked member's neighbour-division row is stored as a carried record.
+  const ev = readEvidence(sql, "t1", new Set());
+  expect(
+    readDivisionPrior(
+      sql,
+      "t1",
+      new Set(),
+      ev.members,
+      ev.firstChoice,
+      ev.links,
+    ).carried,
+  ).not.toHaveLength(0);
   // Counts that are plain integers are made distinctive, so a leaked one cannot pass for a harmless small number.
   sql.exec(
     "UPDATE lineup_ratings SET n_eff = 5003 + rowid * 13 WHERE team_id = 't1'",
@@ -250,7 +304,7 @@ const secretNumbers = (sql: Sql) => {
 
 // What a person must never receive.
 const FORBIDDEN_KEYS =
-  /^(rating|ratings|rated|level|levels|band|bands|tier|tiers|mu|sigma|neff|n_eff|pairscore|pair_score|pairscores|seatreason|seat_reason|reason|reasons|why|model|modelversion|generator|inputhash|input_hash|lineup_ratings|lineup_pairs)$/i;
+  /^(rating|ratings|rated|level|levels|band|bands|tier|tiers|mu|sigma|neff|n_eff|pairscore|pair_score|pairscores|seatreason|seat_reason|reason|reasons|why|model|modelversion|generator|inputhash|input_hash|lineup_ratings|lineup_pairs|lean|leans|pf|p_f|centre|center|spread|carried|borrowed|neighbours|divisionrank)$/i;
 const FORBIDDEN_TEXT =
   /smartmatch|traditional-1|smartmatch-1|lineup-1|\bratings?\b|\bbands?\b|\btiers?\b|\bseat reason/i;
 /** Words only a Captain, an Alternate or a manager reads, and not in Discord. */
@@ -505,6 +559,22 @@ describe("the scan", () => {
     expect(scan({ x: "smartmatch-1" }, secrets, [], true)).not.toEqual([]);
     expect(scan({ x: "traditional" }, secrets, [], false)).toHaveLength(1);
     expect(scan({ x: "traditional" }, secrets, [], true)).toEqual([]);
+    for (const key of [
+      "lean",
+      "leans",
+      "pf",
+      "p_f",
+      "centre",
+      "center",
+      "spread",
+      "carried",
+      "borrowed",
+      "neighbours",
+      "divisionRank",
+    ])
+      expect(scan({ a: { [key]: 1 } }, secrets, [], false)).toEqual([
+        `$.a.${key}: forbidden key`,
+      ]);
   });
 });
 

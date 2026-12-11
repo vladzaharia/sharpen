@@ -6,13 +6,22 @@ import {
   DoorOpen,
   MapPin,
   Pencil,
+  RefreshCw,
   Shirt,
   Star,
   Trophy,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { lockerRoomName, OPEN_IN_DISCORD, resultAction } from "../../src/copy";
+import {
+  LEAGUE_CHECK_AGAIN,
+  LEAGUE_CHECKING_AGAIN,
+  lockerRoomName,
+  OPEN_IN_DISCORD,
+  RESULT_SAVE,
+  RESULT_SAVED,
+  resultAction,
+} from "../../src/copy";
 import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
 import {
@@ -30,7 +39,6 @@ import {
   Button,
   ConfirmDialog,
   Failure,
-  Field,
   Form,
   Modal,
   PageHeading,
@@ -43,6 +51,7 @@ import { scopedSearch, useWorkspace } from "../workspace";
 import { calledOffKey, clock, dayLabel, stamp } from "./format";
 import { EditGameForm, type ScheduleError } from "./game-form";
 import { LineupEmpty, LineupSheet, WhosIn } from "./game-roster";
+import { ResultFields, readResult, resultDefaults } from "./result-form";
 
 type Game = ReturnType<typeof readGame> & {
   opponentLogo: string | null;
@@ -163,6 +172,21 @@ function GameView({ data }: { data: Game }) {
             <Button onClick={() => setDialog("result")}>
               <ClipboardPen size={16} aria-hidden />
               {resultAction(data.goals_for !== null)}
+            </Button>
+          )}
+          {data.checkable && (
+            <Button
+              disabled={write.isPending || data.checkedToday}
+              onClick={() =>
+                act(
+                  { action: "game-check-again" },
+                  LEAGUE_CHECKING_AGAIN,
+                  false,
+                )
+              }
+            >
+              <RefreshCw size={16} aria-hidden />
+              {LEAGUE_CHECK_AGAIN}
             </Button>
           )}
           {live && (
@@ -427,12 +451,6 @@ export function GameSummary({
   );
 }
 
-const ENDED = Object.entries({
-  REG: "Regulation",
-  OT: "Overtime",
-  SO: "Shootout",
-});
-
 /** A Captain or Alternate enters the score of a game the league has not reported. */
 function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
   const { guild } = useWorkspace();
@@ -449,7 +467,7 @@ function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
           variant="primary"
           disabled={write.isPending}
         >
-          Save
+          {RESULT_SAVE}
         </Button>
       }
     >
@@ -458,18 +476,15 @@ function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          const form = new FormData(event.currentTarget);
           write.mutate(
             {
               action: "result-enter",
               id: data.id,
-              goalsFor: String(form.get("goalsFor") ?? ""),
-              goalsAgainst: String(form.get("goalsAgainst") ?? ""),
-              decidedIn: String(form.get("decidedIn") ?? "REG"),
+              ...readResult(new FormData(event.currentTarget)),
             },
             {
               onSuccess: () => {
-                toast("Result saved.");
+                toast(RESULT_SAVED);
                 onClose();
               },
               onError: (error) => toast(error.message, "error"),
@@ -477,39 +492,15 @@ function ResultModal({ data, onClose }: { data: Game; onClose: () => void }) {
           );
         }}
       >
-        <div className="form-grid form-grid--two">
-          <Field label={data.team?.name ?? "Our goals"}>
-            <input
-              name="goalsFor"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={99}
-              required
-              defaultValue={data.goals_for ?? ""}
-            />
-          </Field>
-          <Field label={opponentName(data)}>
-            <input
-              name="goalsAgainst"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={99}
-              required
-              defaultValue={data.goals_against ?? ""}
-            />
-          </Field>
-          <Field label="Ended in">
-            <select name="decidedIn" defaultValue={data.decided_in ?? "REG"}>
-              {ENDED.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
+        <ResultFields
+          us={data.team?.name ?? "Our goals"}
+          them={opponentName(data)}
+          values={resultDefaults({
+            goalsFor: data.goals_for,
+            goalsAgainst: data.goals_against,
+            decidedIn: data.decided_in,
+          })}
+        />
       </Form>
     </Modal>
   );

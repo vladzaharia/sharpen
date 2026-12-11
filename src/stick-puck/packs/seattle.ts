@@ -147,6 +147,7 @@ export const SEATTLE: Pack<"seattle"> = {
   id: "seattle",
   name: "Seattle",
   timeZone: "America/Los_Angeles",
+  companies: { kraken: "Kraken Community Iceplex", snoking: "Sno-King" },
   dailyBudget: 450,
   rinks,
   groups: SEATTLE_GROUPS,

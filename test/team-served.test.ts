@@ -1528,6 +1528,32 @@ describe("the suspensions job", () => {
       expect(extra()).toHaveLength(2);
     }));
 
+  it("Sync Now reads the extra page for a league whose reference is longer than 60 characters", () =>
+    withFeed(async ({ run, answer, jobs, sql, core }) => {
+      answer(only(await run(JAN1)), listPage(1000, 5, "2030-01-01"), JAN1);
+      const team = sql.exec<{ id: string }>("SELECT id FROM teams").one().id;
+      const long = `calendar-${"league-feed-0123456789-".repeat(3)}x`;
+      sql.exec("PRAGMA defer_foreign_keys = ON");
+      sql.exec("UPDATE team_league_links SET league_ref = ?", long);
+      sql.exec(
+        "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, 'suspensions', '{}', 0, 2, 'done', 0)",
+        `suspensions:khl:${long}:now1:p1`,
+        team,
+      );
+      const status: FeedStatus = {
+        day: "2030-01-01",
+        fetch: "full",
+        server: { sent: 0, reserve: 0, budget: 1000 },
+        all: { sent: 0, reserve: 0, budget: 10000 },
+        hold: null,
+        paused: false,
+        disallowed: [],
+        robotsReadAt: 0,
+      };
+      syncNow(core, manager, team, status, ZONE, JAN1 + 1000);
+      expect(jobs().filter((job) => job.id.includes(":now"))).toHaveLength(2);
+    }));
+
   it("the extra read for an open warning stops after its one page", () =>
     withFeed(async ({ run, answer, jobs, sql }) => {
       answer(only(await run(JAN1)), listPage(1000, 5, "2030-01-01"), JAN1);

@@ -127,15 +127,26 @@ function missingParts(
   // A game played before the link has its sheet from the backfill.
   if (!source.sheet || !game.game_ref || game.ends_at <= link.confirmed_at)
     return missing;
-  const key = stageKey(link.provider, link.league_ref, game.game_ref);
-  const record = source.sheet.compose(
-    game.game_ref,
-    (key ? p.kv.get<object>(key) : undefined) ?? {},
+  return [...missing, ...stagedMissing(p.kv, link, source, game.game_ref)];
+}
+
+/** The sheet pages a game's staged record still lacks, in the order they are asked for. */
+export function stagedMissing(
+  kv: Pick<Planner["kv"], "get">,
+  link: Pick<ActiveLink, "provider" | "league_ref">,
+  source: LeagueSource,
+  gameRef: string,
+): Exclude<PostPart, "score">[] {
+  const key = stageKey(link.provider, link.league_ref, gameRef);
+  const record = source.sheet?.compose(
+    gameRef,
+    (key ? kv.get<object>(key) : undefined) ?? {},
   );
+  if (!record) return [];
   const have = haveOf(source, record);
-  for (const page of ["summary", "scoresheet", "team-stats"] as const)
-    if (!have[page]) missing.push(page);
-  return missing;
+  return (["summary", "scoresheet", "team-stats"] as const).filter(
+    (page) => !have[page],
+  );
 }
 
 /** One job a source takes for a need, with its payload and whether robots.txt lets its page be read. */
@@ -702,8 +713,8 @@ export function planSuspensions(core: Core, p: Planner) {
         updated_at: number;
         page: number | null;
       }>(
-        "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), CASE WHEN id GLOB '*:p[0-9]*' THEN CAST(substr(id, length(rtrim(id, '0123456789')) + 1) AS INTEGER) END) AS page FROM league_jobs WHERE id GLOB ?",
-        `${base}:first:*`,
+        "SELECT id, state, updated_at, COALESCE(json_extract(payload, '$.pageNumber'), CASE WHEN id GLOB '*:p[0-9]*' THEN CAST(substr(id, length(rtrim(id, '0123456789')) + 1) AS INTEGER) END) AS page FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1",
+        `${base}:first:`,
       )
       .toArray();
     const running = first.filter((job) =>
@@ -731,8 +742,8 @@ export function planSuspensions(core: Core, p: Planner) {
             Math.max(...stopped.map((job) => job.updated_at)) + HOUR_S,
           );
       sql.exec(
-        "DELETE FROM league_jobs WHERE id GLOB ? AND state IN ('skipped','failed')",
-        `${base}:first:*`,
+        "DELETE FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1 AND state IN ('skipped','failed')",
+        `${base}:first:`,
       );
       if (failed)
         core.storage.kv.delete(

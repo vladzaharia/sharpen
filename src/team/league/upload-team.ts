@@ -195,8 +195,8 @@ function oneMovedPerPerson(core: Core, moved: Move[]) {
   for (const { move, at } of ordered)
     for (const notice of sql
       .exec<{ id: string; user_id: string }>(
-        "SELECT id, user_id FROM notices WHERE id LIKE ?",
-        `game:${move.id}:moved:%`,
+        "SELECT id, user_id FROM notices WHERE substr(id, 1, length(?1)) = ?1",
+        `game:${move.id}:moved:`,
       )
       .toArray()) {
       const entry = {

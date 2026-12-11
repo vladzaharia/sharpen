@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../src/copy";
+import { APP_NAMES } from "../src/core/app-names";
 import type { Team } from "../src/profiles";
 import { Crest } from "./brand";
 import {
@@ -25,6 +26,7 @@ import {
   workspaceKey,
 } from "./client";
 import { QueryContent } from "./dashboard";
+import { appHref } from "./hosts";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { diverted } from "./team-badges";
 import {
@@ -292,13 +294,14 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
         <Button
           className="heading-action"
           variant="primary"
+          data-tour="teams-add"
           onClick={() => setDialog({ kind: "edit" })}
         >
           <Plus size={17} aria-hidden /> <span>Add team</span>
         </Button>
       </PageHeading>
       {data.setup && data.manager && (
-        <Panel title="Setup">
+        <Panel title="Setup" data-tour="teams-setup">
           <div className="record-list">
             <div className="record">
               <div className="record-label">
@@ -390,6 +393,9 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                 >
                   Open
                 </Link>
+              );
+              const gameDay = appHref(
+                `/apps/gameday?guild=${guild}&team=${team.id}`,
               );
               const reinstallPrimary = pending.length === 0 && !!reinstall;
               const reinstallLink = (className?: string) =>
@@ -582,6 +588,24 @@ function TeamList({ data, retry }: { data: Teams; retry: () => void }) {
                       >
                         Edit team
                       </RowMenuItem>
+                      {data.manager && data.teamModule && (
+                        <RowMenuItem
+                          render={
+                            <a
+                              href={gameDay}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(event) => {
+                                if (!embedded) return;
+                                event.preventDefault();
+                                void openOutside(gameDay);
+                              }}
+                            />
+                          }
+                        >
+                          {APP_NAMES.gameday}
+                        </RowMenuItem>
+                      )}
                       {data.manager &&
                         link.roles.length === 0 &&
                         linkPrimary !== "roles" && (
@@ -740,6 +764,8 @@ function TeamEditor({
   const source = stored?.source ?? "upload";
   const hasLeague = Boolean(stored?.league);
   const leagueState = (team && data.leagueLogos[team.id]) || "no-link";
+  // The League tile is there when the team's source offers logos, or an image from one is stored.
+  const showLeague = hasLeague || Boolean(team && team.id in data.leagueLogos);
   const leagueBadge = LEAGUE_BADGE[leagueState];
   const shown = team && tiles && stored ? stored.emojiId : logo?.id;
   const tileImage = (kind: "upload" | "league") =>
@@ -928,49 +954,51 @@ function TeamEditor({
           <fieldset className="field">
             <legend className="field-label">Logo</legend>
             <div className="logo-tiles">
-              <div className={`logo-tile${hasLeague ? "" : " is-disabled"}`}>
-                <label className="logo-tile-head">
-                  <input
-                    type="radio"
-                    name="logo"
-                    checked={hasLeague && source === "league"}
-                    disabled={busy || !hasLeague || !team}
-                    onChange={() => void choose("league")}
+              {showLeague && (
+                <div className={`logo-tile${hasLeague ? "" : " is-disabled"}`}>
+                  <label className="logo-tile-head">
+                    <input
+                      type="radio"
+                      name="logo"
+                      checked={hasLeague && source === "league"}
+                      disabled={busy || !hasLeague || !team}
+                      onChange={() => void choose("league")}
+                    />
+                    League
+                    {leagueState === "pending" && <InFlight>Fetching</InFlight>}
+                    {leagueBadge && (
+                      <Badge tone={leagueBadge.tone}>{leagueBadge.label}</Badge>
+                    )}
+                  </label>
+                  <TeamLogo
+                    id={source === "league" ? shown : undefined}
+                    size={64}
+                    src={hasLeague ? tileImage("league") : undefined}
                   />
-                  League
-                  {leagueState === "pending" && <InFlight>Fetching</InFlight>}
-                  {leagueBadge && (
-                    <Badge tone={leagueBadge.tone}>{leagueBadge.label}</Badge>
+                  {leagueState === "failed" && team && (
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        void write
+                          .mutateAsync({
+                            action: "team-logo-retry",
+                            teamId: team.id,
+                          })
+                          .catch((error: unknown) =>
+                            toast(
+                              error instanceof Error
+                                ? error.message
+                                : "Couldn’t do that. Try again.",
+                              "error",
+                            ),
+                          )
+                      }
+                    >
+                      Retry
+                    </Button>
                   )}
-                </label>
-                <TeamLogo
-                  id={source === "league" ? shown : undefined}
-                  size={64}
-                  src={hasLeague ? tileImage("league") : undefined}
-                />
-                {leagueState === "failed" && team && (
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      void write
-                        .mutateAsync({
-                          action: "team-logo-retry",
-                          teamId: team.id,
-                        })
-                        .catch((error: unknown) =>
-                          toast(
-                            error instanceof Error
-                              ? error.message
-                              : "Couldn’t do that. Try again.",
-                            "error",
-                          ),
-                        )
-                    }
-                  >
-                    Retry
-                  </Button>
-                )}
-              </div>
+                </div>
+              )}
               <div className="logo-tile">
                 <label className="logo-tile-head">
                   <input

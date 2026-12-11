@@ -692,9 +692,8 @@ describe("what a stopped team no longer shows (3.2)", () => {
       (await workshop().teamLeague(admin))?.teams.map((team) => team.id),
     ).toEqual([TEAM]);
     await stop();
-    expect(
-      (await workshop().teamLeague(admin))?.teams.map((team) => team.id),
-    ).toEqual([]);
+    // Nothing follows a league any more: the page has nothing to read.
+    expect(await workshop().teamLeague(admin)).toBeNull();
   });
 
   async function t1Syncing() {

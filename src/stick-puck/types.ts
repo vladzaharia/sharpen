@@ -35,6 +35,8 @@ export type Pack<Id extends string = string> = {
   id: Id;
   name: string;
   timeZone: string;
+  /** What people call each DaySmart company the pack lists, by company id. */
+  companies?: Record<string, string>;
   /** Requests a day this pack may use. */
   dailyBudget: number;
   /** Requests a day to any one host; absent means no per-host cap. */

@@ -80,6 +80,8 @@ async function currentDestination(page, phone) {
 }
 // Whether Players is in the navigation for the signed-in reader.
 let playersNav = true;
+// Whether some team's league source offers a league page and rosters.
+let leagueOffered = true;
 // A Captain or Alternate who holds Game Day and nothing on the dashboard.
 let captainOnly = false;
 let playerApp = false;
@@ -124,6 +126,13 @@ const leagueBase = {
     all: { sent: 612, budget: 2000 },
   },
   notices: [],
+  features: {
+    page: true,
+    sync: true,
+    roster: true,
+    logos: true,
+    sources: [{ id: "khl", name: "Kraken Hockey League" }],
+  },
   paused: false,
   uploadTeams: [
     { id: team.id, name: team.name },
@@ -188,6 +197,13 @@ const heldRow = (id, kind, extra) => ({
 });
 const leagueStates = {
   healthy: leagueBase,
+  // A source is chosen and no team is linked to it yet.
+  unlinked: {
+    ...leagueBase,
+    teams: [],
+    seasons: [],
+    features: { ...leagueBase.features, sync: false },
+  },
   failed: {
     ...leagueBase,
     teams: [
@@ -362,6 +378,37 @@ const seasonStates = {
     schedule: [seasonBase.schedule[1]],
   },
 };
+const playoffPlayer = (personId, name, number, skaterGames, short) => ({
+  personId,
+  name,
+  number,
+  skaterGames,
+  goalieGames: 0,
+  fromRollCall: 0,
+  exempt: null,
+  short,
+});
+const playoffSeason = (players) => ({
+  ...seasonStates.running,
+  playoff: {
+    seasonType: "fw",
+    countedSeason: "78",
+    minimumGames: 8,
+    teams: [
+      {
+        teamId: "t-blue",
+        name: "Blue Team",
+        forfeits: 0,
+        forfeitRisk: 3,
+        rosterSkaters: 12,
+        rosterGoalies: 2,
+        skaterLimit: { min: 8, max: 20 },
+        goalieLimit: { min: 1, max: 3 },
+        players,
+      },
+    ],
+  },
+});
 let seasonState = seasonStates.open;
 let seasonHold = null;
 
@@ -428,7 +475,19 @@ const disciplineFixture = {
       served: [{ gameId: "g1", state: "served", source: "system", version: 1 }],
     },
   ],
-  reviews: [],
+  reviews: [
+    {
+      id: "r1",
+      field: "games",
+      personId: "p4",
+      suspensionId: "s1",
+      league: 2,
+      yours: 3,
+      teams: null,
+      version: "2026-12-10 08:00:00",
+      options: null,
+    },
+  ],
   standing: {
     p4: {
       owed: 3,
@@ -761,6 +820,9 @@ const gameDetail = (id) => {
         ? "/league-logos/kraken/0000000000000000000000000000000000000000000000000000000000000000.png"
         : null,
     deletable: row.source === "manual",
+    // A finished league game, for a manager: the server decides who sees Check again.
+    checkable: id === "g-last",
+    checkedToday: false,
     // The server's own words for the score; a Captain or Alternate may enter a started game the league has not reported.
     mayEnterResult:
       row.result_source !== "league" &&
@@ -1417,6 +1479,7 @@ try {
                             p.status === "review",
                         ),
                     }),
+                league: { roster: leagueOffered },
                 csrf: "fixture-csrf",
                 guildId,
               },
@@ -1425,6 +1488,10 @@ try {
               status: 400,
               json: { error: "Teams are off." },
             });
+      if (u.pathname === "/api/tours")
+        return route.fulfill({
+          json: { progress: {}, available: [], csrf: "csrf" },
+        });
       if (u.pathname === "/api/team/overview")
         return !teamsManager
           ? route.fulfill({
@@ -1437,6 +1504,7 @@ try {
                   teams: [],
                   manager: teamsManager,
                   players: playersNav,
+                  league: leagueOffered,
                   games: true,
                   likelySuspensions: 1,
                 },
@@ -1826,8 +1894,11 @@ try {
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
+      // No tour is offered here: the tours have their own check.
       if (u.pathname === "/api/tours")
-        return route.fulfill({ json: { progress: {} } });
+        return route.fulfill({
+          json: { progress: {}, available: [], csrf: "csrf" },
+        });
       // The Player app's own reads are not under test here: the redirect is.
       if (u.pathname.startsWith("/api/player"))
         return route.fulfill({ status: 404, json: { error: "Not found." } });
@@ -2159,6 +2230,17 @@ try {
         await teamRow(team.name)
           .getByRole("button", { name: `Actions for ${team.name}` })
           .click();
+        const gameDay = new URL(
+          await page
+            .getByRole("menuitem", { name: "Game Day", exact: true })
+            .getAttribute("href"),
+        );
+        // Game Day lives on its own host, at the root.
+        assert.equal(gameDay.hostname.split(".")[0], "gameday");
+        assert.equal(gameDay.pathname, "/");
+        assert.equal(gameDay.searchParams.get("team"), team.id);
+        assert.equal(gameDay.searchParams.get("guild"), guildId);
+        await screenshot("teams-game-day-menu");
         const threadCheck = await written(() =>
           page
             .getByRole("menuitem", { name: "Check again", exact: true })
@@ -2289,6 +2371,25 @@ try {
         assert.equal(await record.getByText("2 games left").count(), 1);
         await record.scrollIntoViewIfNeeded();
         await screenshot("team-discipline");
+        const held = page
+          .locator(".discipline-list > li")
+          .filter({ hasText: "League:" });
+        await held.getByText(/League: 2 games left/).waitFor();
+        await held.scrollIntoViewIfNeeded();
+        await screenshot("team-discipline-league-change");
+        const deciding = await written(async () => {
+          await held.getByRole("button", { name: "Use league" }).click();
+          const confirm = page.getByRole("dialog", {
+            name: "Use league for Grace Liu?",
+          });
+          await confirm.waitFor();
+          await screenshot("team-discipline-league-confirm");
+          await confirm.getByRole("button", { name: "Use league" }).click();
+        });
+        assert.equal(deciding.version, "2026-12-10 08:00:00");
+        assert.equal(deciding.action, "susp-review");
+        assert.equal(deciding.reviewId, "r1");
+        assert.equal(deciding.decision, "apply");
         await record.getByRole("button", { name: "Grace Liu" }).click();
         const sheet = page.getByRole("dialog", { name: "Grace Liu" });
         await sheet.getByText("Games served").waitFor();
@@ -2732,9 +2833,9 @@ try {
     await screenshot("league-loading");
     release();
     leagueHold = null;
-    leagueState = { ...leagueStates.healthy, teams: [], seasons: [] };
+    leagueState = leagueStates.unlinked;
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByText("No teams linked to a league.").waitFor();
+    await page.getByText("No team is linked to Kraken Hockey League").waitFor();
     await screenshot("league-empty");
     leagueState = "error";
     await page.goto(`${origin}/league?guild=${guildId}`);
@@ -3020,6 +3121,95 @@ try {
     await page.getByRole("list", { name: "Teams" }).waitFor();
     await page.getByRole("link", { name: "Link", exact: true }).focus();
     await screenshot("season-focus");
+    // A playoff season with two players short: marking one exempt takes the row away.
+    const mia = playoffPlayer("p-mia", "Mia Stone", "7", 5, true);
+    const noor = playoffPlayer("p-noor", "Noor Vale", "12", 3, true);
+    const ready = playoffPlayer("p-ada", "Ada Fox", "4", 9, false);
+    seasonState = playoffSeason([mia, noor, ready]);
+    await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
+    const shortList = page.getByRole("list", {
+      name: "Playoff minimum",
+    });
+    await shortList.waitFor();
+    assert.equal(await shortList.locator("li").count(), 2);
+    await shortList.getByText("5 of 8 games", { exact: true }).waitFor();
+    await screenshot("season-playoff");
+    seasonState = playoffSeason([
+      { ...mia, exempt: "", short: null },
+      noor,
+      ready,
+    ]);
+    await shortList
+      .locator("li", { hasText: "Mia Stone" })
+      .getByRole("button", { name: "Mark exempt" })
+      .click();
+    const exemptDialog = page.getByRole("dialog", {
+      name: "Mark Mia Stone exempt?",
+    });
+    await screenshot("season-playoff-exempt");
+    const exempted = await written(() =>
+      exemptDialog.getByRole("button", { name: "Mark exempt" }).click(),
+    );
+    assert.deepEqual(
+      [exempted.action, exempted.teamId, exempted.personId],
+      ["season-exempt", "t-blue", "p-mia"],
+    );
+    await exemptDialog.waitFor({ state: "hidden" });
+    // The exempt player moves to the end of the same list, with a badge and the way back.
+    const miaRow = shortList.locator("li", { hasText: "Mia Stone" });
+    await miaRow.getByText("Exempt", { exact: true }).waitFor();
+    assert.equal(await shortList.locator("li").count(), 2);
+    assert.equal(
+      await shortList
+        .locator("li")
+        .last()
+        .textContent()
+        .then((t) => t.includes("Mia Stone")),
+      true,
+    );
+    await screenshot("season-playoff-exempted");
+    seasonState = playoffSeason([mia, noor, ready]);
+    const unexempted = await written(() =>
+      miaRow.getByRole("button", { name: "Remove exemption" }).click(),
+    );
+    assert.deepEqual(
+      [unexempted.action, unexempted.teamId, unexempted.personId],
+      ["season-unexempt", "t-blue", "p-mia"],
+    );
+    await shortList
+      .locator("li", { hasText: "Mia Stone" })
+      .getByRole("button", { name: "Mark exempt" })
+      .waitFor();
+    assert.equal(
+      await shortList.getByText("Exempt", { exact: true }).count(),
+      0,
+    );
+    // Changing the season type of a season with games asks first.
+    await page.getByRole("combobox", { name: "Season type" }).click();
+    await page.getByRole("option", { name: "Summer" }).click();
+    const typeDialog = page.getByRole("dialog", { name: "Change to Summer?" });
+    await typeDialog.getByText("Who counts as short will change.").waitFor();
+    await screenshot("season-playoff-type");
+    await typeDialog.getByRole("button", { name: "Cancel" }).click();
+    await typeDialog.waitFor({ state: "hidden" });
+    seasonState = playoffSeason([
+      { ...mia, exempt: "", short: null },
+      { ...noor, exempt: "", short: null },
+      ready,
+    ]);
+    await page.reload();
+    await shortList.waitFor();
+    // Both exempt players are listed with the badge and the way back; the player who has the games is not.
+    assert.equal(await shortList.locator("li").count(), 2);
+    assert.equal(
+      await shortList.getByText("Exempt", { exact: true }).count(),
+      2,
+    );
+    assert.equal(
+      await shortList.locator("li", { hasText: "Ada Fox" }).count(),
+      0,
+    );
+    await screenshot("season-playoff-clear");
     seasonState = seasonStates.open;
     leagueState = leagueStates.healthy;
     // An operator who is not a manager has no Team pages in the navigation.
@@ -3043,11 +3233,48 @@ try {
       0,
     );
     playersNav = true;
+    // No team has a league source: League is out of the menu, its path opens Teams, and the roster statuses are gone.
+    leagueOffered = false;
+    await page.goto(`${origin}/games?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    assert.equal(
+      await page.locator(".nav-link", { hasText: "League" }).count(),
+      0,
+    );
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page.waitForURL((url) => url.pathname === "/teams", {
+      timeout: 10000,
+    });
+    await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
+    await screenshot("no-source-teams");
+    await page.goto(`${origin}/players?guild=${guildId}`);
+    await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
+    await page.getByRole("combobox", { name: "Status" }).click();
+    assert.equal(
+      await page.getByRole("option", { name: "Not on league" }).count(),
+      0,
+    );
+    await page.getByRole("option", { name: "Suspended" }).waitFor();
+    await page.keyboard.press("Escape");
+    leagueOffered = true;
+    leagueState = leagueStates.unlinked;
+    await page.goto(`${origin}/league?guild=${guildId}`);
+    await page
+      .getByText("No team is linked to Kraken Hockey League", { exact: true })
+      .waitFor();
+    await page
+      .getByRole("link", { name: "Link a team", exact: true })
+      .waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Update all" }).count(),
+      0,
+    );
+    await screenshot("league-source-unlinked");
     teamsManager = true;
     leagueState = leagueStates.healthy;
     // The menu groups by module: Teams before Sharpening, a heading naming each, none for the server's own.
     {
-      await page.reload();
+      await page.goto(`${origin}/games?guild=${guildId}`);
       await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
       const phone = device === "phone";
       const groupLinks = async (nav, name) =>
@@ -4159,6 +4386,26 @@ try {
     for (const name of ["Games", "Players"])
       await links.getByRole("link", { name, exact: true }).waitFor();
     await screenshot("manager-navigation");
+    // A manager with no Sharpener role checks a finished league game again, as the dashboard sends it.
+    await page.goto(`${origin}/games/g-last?guild=${guildId}`);
+    const again = page.getByRole("button", {
+      name: "Check again",
+      exact: true,
+    });
+    await again.waitFor();
+    const checked = await written(() => again.click());
+    assert.equal(checked.action, "game-check-again");
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Checking again" })
+      .waitFor();
+    await screenshot("manager-check-again");
+    await page.goto(`${origin}/profile?guild=${guildId}`);
+    await page
+      .getByRole("heading", { name: "My profile", exact: true })
+      .waitFor();
+    if (width <= 850)
+      await header.getByRole("button", { name: "Menu" }).click();
     await links.getByRole("link", { name: "Players", exact: true }).click();
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     // A manager who is not an operator lists people and fills in a phone number, and nothing else.
