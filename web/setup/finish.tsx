@@ -140,7 +140,7 @@ export function Finish({
           {finished ? (
             <Link
               className="button button--primary"
-              to="/"
+              to="/dashboard"
               search={scopedSearch(search, guild)}
             >
               Open dashboard

@@ -60,7 +60,7 @@ function Leave() {
     if (left.current) return;
     left.current = true;
     void navigate({
-      to: "/",
+      to: "/dashboard",
       search: scopedSearch(search, guild),
       replace: true,
     });
