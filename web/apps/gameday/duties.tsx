@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { type CSSProperties, useMemo, useRef, useState } from "react";
 import {
   ANSWERED,
   DUTIES_HEADING,
@@ -168,7 +168,15 @@ export function DutiesPanel({
     if (read.error instanceof ApiError && read.error.status === 403)
       return null;
     return (
-      <section className="player-panel gd-panel gd-duties" aria-label="Duties">
+      <section
+        className="player-panel gd-panel gd-duties"
+        aria-labelledby="duties-heading"
+        data-failed=""
+        style={{ "--duty-rows": count } as CSSProperties}
+      >
+        <header className="gd-panel-head">
+          <h3 id="duties-heading">{DUTIES_HEADING}</h3>
+        </header>
         <Failure
           error={
             read.error instanceof ApiError && read.error.status !== 0
@@ -229,23 +237,22 @@ export function DutiesPanel({
                 <span className="gd-line-label">{dutyName(duty.duty)}</span>
                 <span className="gd-duty-who">
                   {holder ? (
-                    <>
-                      <Jersey number={numbers.get(holder)} size={24} />
-                      <span className="gd-duty-name">{nameOf(holder)}</span>
-                    </>
+                    <Jersey number={numbers.get(holder)} size={24} />
                   ) : (
-                    <>
-                      <span className="gd-duty-gap" aria-hidden />
+                    <span className="gd-duty-gap" aria-hidden />
+                  )}
+                  <span className="gd-duty-text">
+                    {holder ? (
+                      <span className="gd-duty-name">{nameOf(holder)}</span>
+                    ) : (
                       <span className="gd-open">{DUTY_OPEN}</span>
-                    </>
-                  )}
-                  {pending && (
-                    <small className="gd-duty-saving" role="status">
-                      <InFlight>
-                        <span className="sr-only">{DUTY_SAVING}</span>
-                      </InFlight>
-                    </small>
-                  )}
+                    )}
+                    {pending && (
+                      <small className="gd-duty-saving" role="status">
+                        <InFlight>{DUTY_SAVING}</InFlight>
+                      </small>
+                    )}
+                  </span>
                 </span>
                 {duty.mayEdit && (
                   <Button

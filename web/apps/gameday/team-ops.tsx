@@ -12,6 +12,7 @@ import {
   SYNC_NOW,
 } from "../../../src/copy";
 import { post } from "../../client";
+import { RowMenuItem } from "../../row-menu";
 import { Button, ConfirmDialog, InFlight, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { useToday } from "./data";
@@ -158,15 +159,7 @@ export function RemovePlayer({
 }
 
 /** Sync now, for a team with a league: the same limits as Discord's button, said in the server's words. */
-export function SyncNow({
-  guild,
-  csrf,
-  team,
-}: {
-  guild: string;
-  csrf: string;
-  team: string;
-}) {
+export function useSyncNow(guild: string, csrf: string, team: string) {
   const client = useQueryClient();
   const online = useOnline();
   const op = useTeamOp(guild, csrf, `sync:${team}`, {
@@ -175,20 +168,18 @@ export function SyncNow({
       void client.invalidateQueries({ queryKey: todayKey(guild) });
     },
   });
+  return {
+    waiting: op.waiting,
+    disabled: op.waiting || !online,
+    run: () => op.send({ action: "sync-now", team }),
+  };
+}
+
+/** The Sync now entry of a menu. */
+export function SyncNowItem({ sync }: { sync: ReturnType<typeof useSyncNow> }) {
   return (
-    <Button
-      disabled={op.waiting || !online}
-      aria-busy={op.waiting || undefined}
-      onClick={() => op.send({ action: "sync-now", team })}
-    >
-      {op.waiting && online ? (
-        <span className="in-flight">
-          <RefreshCw size={16} aria-hidden />
-        </span>
-      ) : (
-        <RefreshCw size={16} aria-hidden />
-      )}
-      {SYNC_NOW}
-    </Button>
+    <RowMenuItem disabled={sync.disabled} onClick={sync.run}>
+      <RefreshCw size={16} aria-hidden /> {SYNC_NOW}
+    </RowMenuItem>
   );
 }

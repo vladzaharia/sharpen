@@ -21,7 +21,7 @@
   }
 
   /* Home: a need that is an alert keeps the row of the others; its tone is the bar. */
-  .gd-need--alert {
+  .gd-need.gd-need--alert {
     grid-template-columns: minmax(0, 1fr);
   }
   .gd-need--alert[data-tone="error"] {
