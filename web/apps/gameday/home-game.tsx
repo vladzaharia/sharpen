@@ -346,6 +346,7 @@ export function HomeGame({
           guild={guild}
           team={home.team.id}
           gameId={game.id}
+          count={game.standing.duties}
           people={game.people.map((person) => ({
             id: person.id,
             name: person.name,

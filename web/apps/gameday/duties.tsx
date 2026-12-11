@@ -20,7 +20,7 @@ import type {
   playerReliability,
 } from "../../../src/team/gameday-bench";
 import { ApiError, get, post } from "../../client";
-import { Button, Failure, InFlight, Sheet, toast } from "../../ui";
+import { Button, Failure, InFlight, Pending, Sheet, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { todayKey } from "./game-actions";
 import { classifyGameday, sendFresh } from "./ops";
@@ -31,6 +31,7 @@ type Read = ReturnType<typeof dutiesRead> & {
   viewer?: { discordId?: string | null };
 };
 type Duty = Read["duties"][number];
+type Held = { duty?: string; holder?: string | null; version?: number | null };
 type Seat = Read["eligible"][number];
 type Person = { id: string; name: string; number: string };
 
@@ -41,6 +42,8 @@ type DutyOp = {
   game: string;
   duty: string;
   personId: string | null;
+  /** The version the sender saw; the server answers with its own holder when the duty has moved on. Absent after an earlier change of the same duty still waits. */
+  expectedVersion?: number | null;
 };
 
 const dutyName = (duty: string) =>
@@ -56,11 +59,14 @@ export function DutiesPanel({
   guild,
   team,
   gameId,
+  count,
   people,
 }: {
   guild: string;
   team: string;
   gameId: string;
+  /** How many duties the team has on, known from Home, so the panel holds its height while its read is out. */
+  count: number;
   people: Person[];
 }) {
   const client = useQueryClient();
@@ -107,15 +113,20 @@ export function DutiesPanel({
       onResult(op, result) {
         const payload = op.payload as DutyOp;
         const answer = result as {
-          current?: { duty?: string; holder?: string | null };
-          conflict?: { current?: { duty?: string; holder?: string | null } };
+          current?: Held;
+          conflict?: { current?: Held };
         };
         const current = answer.current ?? answer.conflict?.current;
         // Show the server's holder now; the read after it is the truth.
         if (current && current.duty === payload.duty)
           client.setQueryData<Read>(key, (before) =>
             before
-              ? holding(before, payload.duty, current.holder ?? null)
+              ? holding(
+                  before,
+                  payload.duty,
+                  current.holder ?? null,
+                  current.version ?? null,
+                )
               : before,
           );
         void client.invalidateQueries({ queryKey: key });
@@ -170,7 +181,8 @@ export function DutiesPanel({
     );
   }
   const data = read.data;
-  if (!data?.duties.length) return null;
+  if (!data) return count ? <Holding count={count} /> : null;
+  if (!data.duties.length) return null;
   const { duties, eligible } = data;
   const names = new Map(eligible.map((seat) => [seat.personId, seat.name]));
   const nameOf = (id: string) =>
@@ -186,6 +198,8 @@ export function DutiesPanel({
         game: gameId,
         duty: duty.duty,
         personId,
+        // A change of mine that still waits has a version I cannot know yet; the server settles that order.
+        ...(waiting.has(duty.duty) ? {} : { expectedVersion: duty.version }),
       } satisfies DutyOp)
       .then(() => offline.queue.replay());
   };
@@ -227,7 +241,9 @@ export function DutiesPanel({
                   )}
                   {pending && (
                     <small className="gd-duty-saving" role="status">
-                      <InFlight>{DUTY_SAVING}</InFlight>
+                      <InFlight>
+                        <span className="sr-only">{DUTY_SAVING}</span>
+                      </InFlight>
                     </small>
                   )}
                 </span>
@@ -259,6 +275,33 @@ export function DutiesPanel({
         />
       )}
     </>
+  );
+}
+
+/** The panel while its read is out: its heading and one row of the same height for each duty, so nothing below moves when it fills. */
+function Holding({ count }: { count: number }) {
+  return (
+    <section
+      className="player-panel gd-panel gd-duties"
+      aria-labelledby="duties-heading"
+      aria-busy="true"
+    >
+      <header className="gd-panel-head">
+        <h3 id="duties-heading">{DUTIES_HEADING}</h3>
+      </header>
+      <ul className="gd-duty-rows">
+        {Array.from({ length: count }, (_, n) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders
+          <li key={n} className="gd-duty" data-waiting="">
+            <span className="gd-line-label" aria-hidden />
+            <span className="gd-duty-who">{n === 0 && <Pending />}</span>
+            <Button aria-hidden tabIndex={-1} disabled>
+              {DUTY_SET}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -320,7 +363,12 @@ function Picker({
 }
 
 /** The cached read with one duty's holder replaced by the answer the server gave. */
-function holding(before: Read, duty: string, holder: string | null): Read {
+function holding(
+  before: Read,
+  duty: string,
+  holder: string | null,
+  version: number | null,
+): Read {
   const found = before.eligible.find((seat) => seat.personId === holder);
   return {
     ...before,
@@ -328,6 +376,7 @@ function holding(before: Read, duty: string, holder: string | null): Read {
       row.duty === duty
         ? {
             ...row,
+            version,
             holder: holder
               ? {
                   personId: holder,

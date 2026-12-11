@@ -9,10 +9,6 @@
   .gd-side:empty {
     display: none;
   }
-  .gd-duties .gd-panel-head h3 {
-    margin: 0;
-    font-size: var(--text-md, 1rem);
-  }
   .gd-duty-rows,
   .gd-duty-pick {
     list-style: none;
@@ -61,12 +57,20 @@
     border: 1px dashed var(--dim);
     border-radius: 50%;
   }
+  /* Only the turning mark shows, so the holder's name keeps the room; the words are for a screen reader. */
   .gd-duty-saving {
     flex: none;
     margin-inline-start: auto;
     color: var(--muted);
-    font-size: var(--text-sm);
-    white-space: nowrap;
+    line-height: 0;
+  }
+  /* The rows of a read that is out: as tall as the rows that replace them. */
+  /* The Set button sets the row's height, so it stays in the box unseen. */
+  .gd-duty[data-waiting] > .button {
+    visibility: hidden;
+  }
+  .gd-duty-who > .pending {
+    margin: 0;
   }
   .gd-duty[data-pending] .gd-duty-name {
     color: var(--muted);

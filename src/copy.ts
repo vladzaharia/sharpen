@@ -765,7 +765,6 @@ export const NO_SHOWS = "No-shows";
 export const gamesOf = (count: number, of: number) =>
   `${count} of ${counted(of, "game")}`;
 
-
 /** Game Day alerts: a failed post and a difference from the league. */
 export const POST_RETRY = "Retry";
 export const POST_RETRYING = "Retrying";

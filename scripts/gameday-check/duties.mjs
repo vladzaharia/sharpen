@@ -11,10 +11,15 @@ const eligible = () => [
 const fresh = (over = {}) => ({
   game: "g1",
   duties: [
-    { duty: "beer", holder: seat("p1", "Kim Lee"), mayEdit: true },
-    { duty: "pucks", holder: seat("p3", "Jo Park"), mayEdit: true },
-    { duty: "water", holder: null, mayEdit: true },
-    { duty: "scorekeeper", holder: seat("p4", "Alex Wu"), mayEdit: true },
+    { duty: "beer", holder: seat("p1", "Kim Lee"), version: 2, mayEdit: true },
+    { duty: "pucks", holder: seat("p3", "Jo Park"), version: 1, mayEdit: true },
+    { duty: "water", holder: null, version: null, mayEdit: true },
+    {
+      duty: "scorekeeper",
+      holder: seat("p4", "Alex Wu"),
+      version: 1,
+      mayEdit: true,
+    },
   ],
   eligible: eligible(),
   ...over,
@@ -30,27 +35,50 @@ export async function run(h, size) {
     });
   const serve = async (t, state) => {
     t.sent = [];
-    await t.page.route(`${origin}/api/gameday/bench/duties**`, (route) =>
-      state.refuse
-        ? refuse(route)
-        : route.fulfill({
-            json: {
-              ...state.read,
-              csrf: "csrf",
-              viewer: VIEWER,
-              timeZone: "America/Los_Angeles",
-            },
-          }),
+    await t.page.route(
+      `${origin}/api/gameday/bench/duties**`,
+      async (route) => {
+        if (state.gate) await state.gate;
+        return state.refuse
+          ? refuse(route)
+          : route.fulfill({
+              json: {
+                ...state.read,
+                csrf: "csrf",
+                viewer: VIEWER,
+                timeZone: "America/Los_Angeles",
+              },
+            });
+      },
     );
     await t.page.route(`${origin}/api/gameday/bench/action**`, (route) => {
       const payload = route.request().postDataJSON();
       t.sent.push(payload);
       if (state.answer) return state.answer(route, payload);
       const row = state.read.duties.find((d) => d.duty === payload.duty);
+      if (
+        payload.expectedVersion !== undefined &&
+        payload.expectedVersion !== row.version
+      )
+        return route.fulfill({
+          json: {
+            conflict: {
+              current: {
+                duty: payload.duty,
+                holder: row.holder?.personId ?? null,
+                version: row.version,
+              },
+              by: "Sam Ortiz",
+              at: 1,
+            },
+            revision: 3,
+          },
+        });
       row.holder =
         payload.action === "clear-duty"
           ? null
           : state.read.eligible.find((s) => s.personId === payload.personId);
+      row.version = (row.version ?? 0) + 1;
       return route.fulfill({
         json: {
           saved: true,
@@ -58,7 +86,7 @@ export async function run(h, size) {
           current: {
             duty: payload.duty,
             holder: payload.personId ?? null,
-            version: 1,
+            version: row.version,
           },
           revision: 2,
         },
@@ -69,6 +97,29 @@ export async function run(h, size) {
     t.page
       .getByRole("region", { name: "Duties" })
       .or(t.page.locator(".gd-duties"));
+
+  // The panel holds its height while its read is out: nothing below it moves when it fills.
+  {
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const t = await open(size);
+    await serve(t, { read: fresh(), gate });
+    await t.page.goto(url());
+    const nav = t.page.getByRole("link", { name: /Games/ }).first();
+    await t.page.locator(".gd-duty[data-waiting]").first().waitFor();
+    const spot = () =>
+      nav.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return { x: box.x, y: box.y };
+      });
+    const reserved = await spot();
+    release();
+    await t.page.locator(".gd-duty-name").first().waitFor();
+    assert.deepEqual(await spot(), reserved, "the nav does not move");
+    await t.context.close();
+  }
 
   // The panel, the picker, a Set that holds still.
   {
@@ -156,6 +207,11 @@ export async function run(h, size) {
       },
     );
     assert.match(sent.requestId, /^[\da-f-]{36}$/, "a request id replays it");
+    assert.equal(
+      sent.expectedVersion,
+      null,
+      "a never-set duty is sent as null",
+    );
     await water.getByText("Sam Ortiz").waitFor();
     await water.locator(".gd-duty-saving").waitFor({ state: "detached" });
     const after = {
@@ -199,6 +255,13 @@ export async function run(h, size) {
     await water.getByText("Jo Park").waitFor();
     await water.locator(".gd-duty-saving").waitFor();
     assert.equal(t.sent.length, 0, "nothing is sent offline");
+    assert.equal(
+      await water
+        .locator(".gd-duty-name")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      true,
+      "the holder's name is whole beside the saving mark",
+    );
     await noOverflow(t, "duties pending");
     await t.page
       .locator(".gd-duties")

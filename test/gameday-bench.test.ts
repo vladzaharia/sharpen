@@ -466,8 +466,13 @@ describe("reads", () => {
       await workshop().gamedayDuties(captain, { team: "t1", game: g1 }),
     ).view;
     expect(view?.duties).toEqual([
-      { duty: "beer", holder: { personId: "p1", name: "p1" }, mayEdit: true },
-      { duty: "pucks", holder: null, mayEdit: true },
+      {
+        duty: "beer",
+        holder: { personId: "p1", name: "p1" },
+        version: 1,
+        mayEdit: true,
+      },
+      { duty: "pucks", holder: null, version: null, mayEdit: true },
     ]);
   });
 
@@ -645,6 +650,40 @@ describe("waitlist moves", () => {
 });
 
 describe("duplicate delivery applies once", () => {
+  it("a duty set sends one message and one change", async () => {
+    const { g1 } = await seed();
+    const input = {
+      requestId: uuid(),
+      team: "t1",
+      game: g1,
+      action: "set-duty",
+      duty: "beer",
+      personId: "p1",
+      expectedVersion: null,
+    };
+    const first = saved(
+      asOutcome(await workshop().gamedayBenchAction(captain, input)),
+    );
+    const again = saved(
+      asOutcome(await workshop().gamedayBenchAction(captain, input)),
+    );
+    expect(first).toMatchObject({
+      changed: true,
+      current: { duty: "beer", holder: "p1", version: 1 },
+    });
+    expect(again).toEqual(first);
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec<{ version: number }>(
+              "SELECT version FROM game_duties WHERE duty = 'beer'",
+            )
+            .toArray()[0]?.version,
+      ),
+    ).toBe(1);
+  });
+
   it("a waitlist move", async () => {
     const { g1 } = await seed();
     const input = {
@@ -784,6 +823,44 @@ describe("stale versions", () => {
     expect(out).toMatchObject({
       conflict: { current: { duty: "beer", holder: null, version: null } },
     });
+  });
+
+  it("a stale duty set writes nothing and messages no one", async () => {
+    const { g1 } = await seed();
+    const set = async (personId: string, expectedVersion: number | null) =>
+      saved(
+        asOutcome(
+          await workshop().gamedayBenchAction(captain, {
+            requestId: uuid(),
+            team: "t1",
+            game: g1,
+            action: "set-duty",
+            duty: "beer",
+            personId,
+            expectedVersion,
+          }),
+        ),
+      );
+    const state = () =>
+      inServer((sql) =>
+        JSON.stringify([
+          sql.exec("SELECT * FROM game_duties").toArray(),
+          sql.exec("SELECT id FROM notices").toArray(),
+        ]),
+      );
+    expect(await set("p1", null)).toMatchObject({
+      saved: true,
+      current: { holder: "p1", version: 1 },
+    });
+    const before = await state();
+    // A second Captain still holding the read from before the first save.
+    const stale = await set("p1", null);
+    expect(stale).toMatchObject({
+      conflict: { current: { duty: "beer", holder: "p1", version: 1 } },
+    });
+    expect(stale.saved).toBeUndefined();
+    expect(await state()).toBe(before);
+    expect(await set("p1", 1)).toMatchObject({ saved: true, changed: false });
   });
 
   it("an event edit and cancel on a changed event give the conflict shape, a current one applies", async () => {
@@ -1599,6 +1676,11 @@ describe("the routes", () => {
     const denied = await call(`/api/gameday/bench/duties?team=t1&game=${g1}`);
     expect(denied.status).toBe(403);
     expect(await denied.json()).toMatchObject({ code: "not-captain" });
+    const noRecord = await call(
+      "/api/gameday/bench/reliability?team=t1&person=p1",
+    );
+    expect(noRecord.status).toBe(403);
+    expect(await noRecord.json()).toMatchObject({ code: "not-captain" });
     const noPhone = await call("/api/gameday/bench/phone?team=t1&person=p1");
     expect(noPhone.status).toBe(200);
     expect(await noPhone.json()).toEqual(NOBODY);
