@@ -2,11 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  hereCount,
   issueWords,
   MARK_HERE_ANYWAY,
   rollSuspendedTitle,
-  startShort,
 } from "../../../src/copy";
 import { clock, plural } from "../../team/format";
 import {
@@ -15,7 +13,6 @@ import {
   ConfirmDialog,
   Empty,
   IconButton,
-  Notice,
   Sheet,
 } from "../../ui";
 import type { DockLine } from "./dock";
@@ -37,7 +34,13 @@ import {
   rollGroups,
 } from "./ops";
 import { Jersey } from "./parts";
-import { eligibleAmong, inStartWindow, suspendedOf } from "./roll-bar";
+import {
+  eligibleAmong,
+  inStartWindow,
+  publishShort,
+  shortBy,
+  suspendedOf,
+} from "./roll-bar";
 import { RollDisc } from "./roll-disc";
 
 type Filter = "all" | "missing" | "here" | "late";
@@ -114,13 +117,17 @@ export function RollCall(props: ScreenProps) {
     game.people,
     ids.filter((id) => ["here", "late"].includes(statusOf(id) ?? "")),
   );
-  const toStart =
-    game.startMinimum &&
-    !confirmed &&
-    inStartWindow(game.startsAt, now + skew) &&
-    here < game.startMinimum
-      ? game.startMinimum
-      : 0;
+  const toStart = confirmed
+    ? 0
+    : shortBy(
+        here,
+        game.startMinimum ?? null,
+        inStartWindow(game.startsAt, now + skew),
+      );
+  useEffect(() => {
+    publishShort(toStart);
+    return () => publishShort(0);
+  }, [toStart]);
   const closed = game.status === "cancelled" || game.status === "postponed";
   const gameActions = useGameActions({ game, guild, sendInOrder, online });
   const people = new Map(game.people.map((person) => [person.id, person]));
@@ -440,11 +447,6 @@ export function RollCall(props: ScreenProps) {
         </Empty>
       ) : (
         <>
-          {game.startMinimum ? (
-            <Notice tone={toStart ? "warning" : "neutral"}>
-              {toStart ? startShort(here, toStart) : hereCount(here)}
-            </Notice>
-          ) : null}
           <fieldset className="filter-chips">
             <legend className="sr-only">Show</legend>
             <div className="segmented">

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   eligibleAmong,
   inStartWindow,
+  shortBy,
   suspendedOf,
 } from "../web/apps/gameday/roll-bar";
 
@@ -33,5 +34,12 @@ describe("roll call and suspended players", () => {
     expect(inStartWindow(starts, starts * 1000 - 16 * 60_000)).toBe(false);
     expect(inStartWindow(starts, starts * 1000 - 15 * 60_000)).toBe(true);
     expect(inStartWindow(starts, starts * 1000)).toBe(false);
+  });
+
+  it("names a shortfall only in the window and only below the minimum", () => {
+    expect(shortBy(2, 6, true)).toBe(4);
+    expect(shortBy(6, 6, true)).toBe(0);
+    expect(shortBy(2, 6, false)).toBe(0);
+    expect(shortBy(0, null, true)).toBe(0);
   });
 });

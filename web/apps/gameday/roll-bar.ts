@@ -23,3 +23,26 @@ export const START_WINDOW_MS = 15 * 60_000;
 export const inStartWindow = (startsAt: number, serverNowMs: number) =>
   serverNowMs < startsAt * 1000 &&
   serverNowMs >= startsAt * 1000 - START_WINDOW_MS;
+
+/** How many more eligible players the start needs, in the window; 0 otherwise. */
+export const shortBy = (
+  here: number,
+  minimum: number | null,
+  inWindow: boolean,
+) => (minimum && inWindow && here < minimum ? minimum - here : 0);
+
+let short = 0;
+const listeners = new Set<() => void>();
+/** Roll call publishes the shortfall; the hero appends it to its countdown line, so nothing is added or moved. */
+export const publishShort = (value: number) => {
+  if (value === short) return;
+  short = value;
+  for (const listener of listeners) listener();
+};
+export const subscribeShort = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+export const readShort = () => short;
