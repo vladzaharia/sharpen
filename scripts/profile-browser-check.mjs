@@ -1370,6 +1370,34 @@ try {
           },
         });
       }
+      if (u.pathname === "/api/team/players/join-people")
+        return route.fulfill({
+          json: {
+            people: playersFixture.players
+              .filter((row) => row.personId)
+              .map((row) => ({
+                personId: row.personId,
+                name: row.name,
+                number: row.number,
+                account: !!row.discord,
+                games: 2,
+              })),
+          },
+        });
+      if (u.pathname === "/api/team/players/join")
+        return route.fulfill({
+          json: {
+            teams: 1,
+            answers: 5,
+            replaced: 1,
+            stats: 3,
+            penalties: 0,
+            suspensions: 1,
+            phone: true,
+            leagueLink: true,
+            lineupSpots: 2,
+          },
+        });
       if (u.pathname === "/api/team/players")
         return teamsOn
           ? route.fulfill({
@@ -1829,6 +1857,8 @@ try {
         if (payload.action === "player-account-unlink") playersMerged = false;
         return route.fulfill({ json: { saved: true, batchId: "batch" } });
       }
+      if (u.pathname === "/api/tours")
+        return route.fulfill({ json: { progress: {} } });
       // The Player app's own reads are not under test here: the redirect is.
       if (u.pathname.startsWith("/api/player"))
         return route.fulfill({ status: 404, json: { error: "Not found." } });
@@ -2421,6 +2451,55 @@ try {
     );
     assert.equal(confirmed.action, "player-confirm-strong");
     await page.getByRole("dialog").waitFor({ state: "detached" });
+    // Join two records: the menu, the other record, which one stays, then the confirm with real numbers.
+    const joinable = playersFixture.players.filter((row) => row.personId);
+    const first = joinable.find((row) => !row.discord);
+    const second =
+      joinable.find((row) => row !== first && !row.discord) ??
+      joinable.find((row) => row !== first);
+    const label = (row) => `${row.name} #${row.number}`;
+    await players
+      .getByRole("button", { name: `Actions: ${first.name}`, exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Join with another record", exact: true })
+      .click();
+    const joinSheet = page.getByRole("dialog", {
+      name: "Join with another record",
+    });
+    await joinSheet.waitFor();
+    await joinSheet.getByRole("combobox").click();
+    await page
+      .getByRole("option", { name: new RegExp(`^${second.name}`) })
+      .click();
+    await joinSheet.getByRole("radio").nth(1).check();
+    await joinSheet.getByRole("button", { name: "Join", exact: true }).click();
+    const joinDialog = page.getByRole("dialog", {
+      name: `Join ${label(first)} into ${label(second)}?`,
+    });
+    await joinDialog
+      .getByText(
+        `Moves 1 team, 5 answers, 3 game records, 1 suspension, 2 lineup spots, the league link and the phone number to ${label(second)}. This cannot be undone.`,
+      )
+      .waitFor();
+    await joinDialog
+      .getByText(
+        `1 record for a game both have: ${label(second)}'s stays, except a served suspension game or an accepted sub request.`,
+      )
+      .waitFor();
+    await screenshot("players-join");
+    if (device === "desktop") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await screenshot("players-join-1440");
+      await page.setViewportSize({ width, height });
+    }
+    const joined = await written(() =>
+      joinDialog.getByRole("button", { name: "Join", exact: true }).click(),
+    );
+    assert.equal(joined.action, "player-join");
+    assert.equal(joined.keepId, second.personId);
+    assert.equal(joined.dropId, first.personId);
+    await page.getByRole("dialog").first().waitFor({ state: "detached" });
     // Import positions: choose the file, read the preview, import.
     await page
       .getByRole("button", { name: "Import positions", exact: true })
@@ -2573,9 +2652,15 @@ try {
     );
     assert.equal(anyway.confirm, true);
     await addDialog.waitFor({ state: "detached" });
-    await players.getByRole("button", { name: "Jane Doe" }).last().waitFor();
+    await players
+      .getByRole("button", { name: "Jane Doe", exact: true })
+      .last()
+      .waitFor();
     await screenshot("players-added");
-    await players.getByRole("button", { name: "Jane Doe" }).last().click();
+    await players
+      .getByRole("button", { name: "Jane Doe", exact: true })
+      .last()
+      .click();
     const handSheet = page.getByRole("dialog", { name: "Jane Doe" });
     await handSheet.waitFor();
     await handSheet

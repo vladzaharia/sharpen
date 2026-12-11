@@ -502,7 +502,7 @@ describe("matching stored rink events to games", () => {
     const early = await addGame("t1", "2030-01-15", "19:00");
     const near = await addGame("t1", "2030-01-17", "18:30");
     const far = await addGame("t1", "2030-01-17", "19:30");
-    const before = await table(
+    const before = await table<{ id: string }>(
       "SELECT id, starts_at, rink, locker_room, revision FROM games ORDER BY id",
     );
     const e1 = rinkEvent("2030-01-15", "19:10", BLUE_HOME);
@@ -527,11 +527,19 @@ describe("matching stored rink events to games", () => {
       [near, far].sort(),
     );
     expect(read.unmatched.map((e) => e.eventId)).toEqual([e3.id]);
+    // The matched game takes the locker room; the games without a match are left alone.
     expect(
       await table(
-        "SELECT id, starts_at, rink, locker_room, revision FROM games ORDER BY id",
+        "SELECT id, starts_at, rink, locker_room, revision FROM games WHERE id <> ? ORDER BY id",
+        early,
       ),
-    ).toEqual(before);
+    ).toEqual(before.filter((row) => row.id !== early));
+    expect(
+      await table(
+        "SELECT locker_room, locker_by FROM games WHERE id = ?",
+        early,
+      ),
+    ).toEqual([{ locker_room: "Room 4", locker_by: "rink" }]);
   });
 
   it("lets a manager pick the game of a tie, keeps it, and refuses a bad pick", async () => {

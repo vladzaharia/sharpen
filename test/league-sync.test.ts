@@ -23,12 +23,13 @@ import {
 import {
   type ApplyJob,
   applyBatch,
-  decideReview,
+  decideReview as decideRaw,
   type ReviewRow,
 } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { gameDayEditTarget } from "../src/team/nudges";
 import type { Rank } from "../src/team/ranks";
+import { applyRinkGames } from "../src/team/rink/apply";
 import { ensureRoster, readRoster } from "../src/team/roster";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { saveGameSettings } from "../src/team/settings";
@@ -204,6 +205,25 @@ const tables = (sql: SqlStorage) =>
         .toArray()
         .map((row) => ({ ...row, last_seen: undefined })),
   );
+/** An answer carries what its person saw: the question's own marker. */
+const decideReview = (
+  sql: SqlStorage,
+  who: Who,
+  now: number,
+  id: string,
+  decision: "apply" | "keep",
+  target?: string,
+  core?: Core,
+) => {
+  const row = sql
+    .exec<{ detail: string }>(
+      "SELECT detail FROM league_review WHERE id = ?",
+      id,
+    )
+    .toArray()[0];
+  const seenAt = row ? JSON.parse(row.detail).seenAt : undefined;
+  return decideRaw(sql, who, now, id, decision, target, core, seenAt);
+};
 const fails = (run: () => unknown) => {
   try {
     run();
@@ -610,7 +630,8 @@ describe("precedence", () => {
         subject: `game:${game.id}`,
         decision: null,
       });
-      expect(JSON.parse(held.detail)).toEqual({
+      expect(JSON.parse(held.detail)).toMatchObject({
+        source: "league",
         league: "South Rink",
         yours: "My Rink",
       });
@@ -654,7 +675,8 @@ describe("precedence", () => {
       apply(teamBatch([{ ref: "880001", time: "3:30 PM" }]), NOW + 60);
       const held = only(reviews("edited"));
       expect(held.field).toBe("time");
-      expect(JSON.parse(held.detail)).toEqual({
+      expect(JSON.parse(held.detail)).toMatchObject({
+        source: "league",
         league: "2027-01-03 15:30",
         yours: "2027-01-03 17:00",
       });
@@ -773,8 +795,8 @@ describe("precedence", () => {
     });
   });
 
-  it("lets only a manager decide an edited field", async () => {
-    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+  it("lets a manager or a Captain or Alternate of the team decide an edited field", async () => {
+    await inServer(({ sql, blue, red, apply, link, games, reviews }) => {
       link(blue, OURS);
       apply(teamBatch([{ ref: "880001" }]));
       editGame(sql, manager, NOW, only(games(blue)).id, { rink: "My Rink" });
@@ -782,9 +804,16 @@ describe("precedence", () => {
       const held = only(reviews("edited"));
       expect(
         fails(() =>
-          decideReview(sql, ranked(blue, "captain"), NOW, held.id, "apply"),
+          decideReview(sql, ranked(blue, "player"), NOW, held.id, "apply"),
         ),
       ).toBe("Only a manager can decide this.");
+      expect(
+        fails(() =>
+          decideReview(sql, ranked(red, "captain"), NOW, held.id, "apply"),
+        ),
+      ).toBe("Only a manager can decide this.");
+      decideReview(sql, ranked(blue, "captain"), NOW, held.id, "apply");
+      expect(only(games(blue)).rink).toBe("South Rink");
     });
   });
 });
@@ -1714,6 +1743,211 @@ describe("held values and picks", () => {
         ),
       ).toBe("That game can't be merged any more.");
       expect(only(reviews("adopt")).decision).toBeNull();
+    });
+  });
+});
+
+describe("league and rink schedule", () => {
+  it("lets the later change win, in either order, in one alarm and across alarms", async () => {
+    await inServer(({ core, sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const game = only(games(blue));
+      sql.exec(
+        "INSERT INTO team_rink_teams (team_id, company, rink_team_id, name, season, confirmed_by, confirmed_at) VALUES (?, 'c', 1, 'Blue', 'S', 'm', ?)",
+        blue,
+        NOW,
+      );
+      sql.exec(
+        "INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, locker_room, changed_at, fetched_at, matched) VALUES (?, 'c', 'e1', ?, 'home', ?, ?, 'South', '', 'Room 4', ?, ?, 'auto')",
+        blue,
+        game.id,
+        game.starts_at,
+        game.starts_at + 3600,
+        NOW + 100,
+        NOW + 100,
+      );
+      const rinkSays = (rink: string, at: number) =>
+        sql.exec(
+          "UPDATE game_rink_events SET rink = ?, changed_at = ?, fetched_at = ?",
+          rink,
+          at,
+          at,
+        );
+      const now = () => only(games(blue));
+      applyRinkGames(sql, NOW + 100);
+      expect(now()).toMatchObject({ rink: "South", rink_by: "rink" });
+
+      // The league changes later: the league wins, and the rink repeating itself does not undo it.
+      apply(teamBatch([{ ref: "880001", rink: "East Rink" }]), NOW + 200);
+      expect(now()).toMatchObject({ rink: "East Rink", rink_by: "league" });
+      applyRinkGames(sql, NOW + 300);
+      expect(now().rink).toBe("East Rink");
+
+      // The rink changes later, and a league refresh repeating its old value does not undo that.
+      rinkSays("West", NOW + 400);
+      applyRinkGames(sql, NOW + 400);
+      apply(teamBatch([{ ref: "880001", rink: "East Rink" }]), NOW + 500);
+      expect(now()).toMatchObject({ rink: "West", rink_by: "rink" });
+
+      // Both change in one alarm: the same inputs give the same result in either order, and a tie goes to the league.
+      core.storage.transactionSync(() => {
+        apply(teamBatch([{ ref: "880001", rink: "Lake Rink" }]), NOW + 600);
+        rinkSays("Pond", NOW + 600);
+        applyRinkGames(sql, NOW + 600);
+      });
+      expect(now()).toMatchObject({ rink: "Lake Rink", rink_by: "league" });
+      // The rink changes later and wins.
+      rinkSays("Dock", NOW + 700);
+      applyRinkGames(sql, NOW + 700);
+      expect(now()).toMatchObject({ rink: "Dock", rink_by: "rink" });
+      expect(reviews("edited")).toEqual([]);
+    });
+  });
+
+  it("gives the same result when the rink is read before the league in one alarm", async () => {
+    await inServer(({ core, sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const game = only(games(blue));
+      sql.exec(
+        "INSERT INTO team_rink_teams (team_id, company, rink_team_id, name, season, confirmed_by, confirmed_at) VALUES (?, 'c', 1, 'Blue', 'S', 'm', ?)",
+        blue,
+        NOW,
+      );
+      sql.exec(
+        "INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, locker_room, changed_at, fetched_at, matched) VALUES (?, 'c', 'e1', ?, 'home', ?, ?, 'Pond', '', '', ?, ?, 'auto')",
+        blue,
+        game.id,
+        game.starts_at,
+        game.starts_at + 3600,
+        NOW + 600,
+        NOW + 600,
+      );
+      core.storage.transactionSync(() => {
+        applyRinkGames(sql, NOW + 600);
+        apply(teamBatch([{ ref: "880001", rink: "Lake Rink" }]), NOW + 600);
+      });
+      expect(only(games(blue))).toMatchObject({
+        rink: "Lake Rink",
+        rink_by: "league",
+      });
+      expect(reviews("edited")).toEqual([]);
+    });
+  });
+
+  const withRink = (
+    ctx: Parameters<Parameters<typeof inServer>[0]>[0],
+    rink: string,
+  ) => {
+    const { sql, blue, apply, link, games } = ctx;
+    link(blue, OURS);
+    apply(teamBatch([{ ref: "880001" }]));
+    const game = only(games(blue));
+    sql.exec(
+      "INSERT INTO team_rink_teams (team_id, company, rink_team_id, name, season, confirmed_by, confirmed_at) VALUES (?, 'c', 1, 'Blue', 'S', 'm', ?)",
+      blue,
+      NOW,
+    );
+    sql.exec(
+      "INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, locker_room, opponent, changed_at, fetched_at, matched) VALUES (?, 'c', 'e1', ?, 'home', ?, ?, ?, '', '', ?, ?, ?, 'auto')",
+      blue,
+      game.id,
+      game.starts_at,
+      game.starts_at + 3600,
+      rink,
+      game.opponent,
+      NOW + 100,
+      NOW + 100,
+    );
+    return game;
+  };
+  const open = (rows: ReviewRow[]) => rows.filter((row) => !row.decision);
+
+  it("refuses an answer that does not say what it saw, and one whose question was rewritten since", async () => {
+    await inServer((ctx) => {
+      const { sql, blue, apply, games, reviews } = ctx;
+      const game = withRink(ctx, "Pond");
+      editGame(sql, manager, NOW, game.id, { rink: "My Rink" });
+      apply(teamBatch([{ ref: "880001", rink: "Lake Rink" }]), NOW + 200);
+      applyRinkGames(sql, NOW + 300);
+      const [leagueRow, rinkRow] = open(reviews("edited"));
+      expect(
+        leagueRow && rinkRow && leagueRow.subject !== rinkRow.subject,
+      ).toBe(true);
+      for (const row of [leagueRow, rinkRow]) {
+        const detail = JSON.parse((row as ReviewRow).detail);
+        expect(
+          fails(() =>
+            decideRaw(sql, manager, NOW + 400, (row as ReviewRow).id, "apply"),
+          ),
+        ).toBe("That changed. Look again.");
+        expect(
+          fails(() =>
+            decideRaw(
+              sql,
+              manager,
+              NOW + 400,
+              (row as ReviewRow).id,
+              "apply",
+              undefined,
+              undefined,
+              detail.seenAt - 1,
+            ),
+          ),
+        ).toBe("That changed. Look again.");
+      }
+      expect(only(games(blue)).rink).toBe("My Rink");
+      decideReview(
+        sql,
+        manager,
+        NOW + 500,
+        (leagueRow as ReviewRow).id,
+        "apply",
+      );
+      expect(only(games(blue)).rink).toBe("Lake Rink");
+      expect(open(reviews("edited"))).toEqual([]);
+    });
+  });
+
+  it("does not let a rink agreeing with the person close the league's question or its Keep", async () => {
+    await inServer((ctx) => {
+      const { sql, apply, reviews } = ctx;
+      const game = withRink(ctx, "My Rink");
+      editGame(sql, manager, NOW, game.id, { rink: "My Rink" });
+      apply(teamBatch([{ ref: "880001", rink: "Lake Rink" }]), NOW + 200);
+      const held = only(open(reviews("edited")));
+      applyRinkGames(sql, NOW + 300);
+      expect(only(open(reviews("edited"))).id).toBe(held.id);
+      decideReview(sql, manager, NOW + 400, held.id, "keep");
+      applyRinkGames(sql, NOW + 500);
+      apply(teamBatch([{ ref: "880001", rink: "Lake Rink" }]), NOW + 600);
+      expect(open(reviews("edited"))).toEqual([]);
+    });
+  });
+
+  it("leaves an opponent or status question to a manager, not a Captain", async () => {
+    await inServer(({ sql, blue, apply, link, games, reviews }) => {
+      link(blue, OURS);
+      apply(teamBatch([{ ref: "880001" }]));
+      const game = only(games(blue));
+      editGame(sql, manager, NOW, game.id, { opponent: "Our Rivals" });
+      apply(teamBatch([{ ref: "880001", opponent: "Moss Giants" }]), NOW + 60);
+      const held = only(
+        reviews("edited").filter((row) => row.field === "opponent"),
+      );
+      expect(
+        fails(() =>
+          decideReview(
+            sql,
+            ranked(blue, "captain"),
+            NOW + 90,
+            held.id,
+            "apply",
+          ),
+        ),
+      ).toBe("Only a manager can decide this.");
+      decideReview(sql, manager, NOW + 120, held.id, "apply");
     });
   });
 });
