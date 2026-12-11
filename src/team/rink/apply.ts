@@ -174,8 +174,8 @@ function one(
   // A person's value is theirs unless the field is empty (a cleared one is filled only by a new change).
   if (by === "person") {
     if (empty) return saw.changed ? "take" : "same";
-    // A game made by hand has no other source: the rink's first rink and locker room are taken, not asked about.
-    if (saw.first && game.source === "manual" && field !== "time")
+    // A game made by hand has no other source: the rink's first rink name is taken, not asked about.
+    if (saw.first && game.source === "manual" && field === "rink")
       return "take";
     return held() === "held" ? "held" : "kept";
   }

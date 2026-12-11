@@ -532,6 +532,27 @@ describe("a rink schedule sets a game", () => {
     });
   });
 
+  it("asks about a locker room typed on a hand-made game, and fills an empty one", async () => {
+    await inServer(({ sql, manual, event, read, reviews }) => {
+      const typed = manual("2027-01-03");
+      editGame(sql, manager, NOW, typed.id, { lockerRoom: "Room 1" });
+      const bare = manual("2027-01-04");
+      event(typed, { startsAt: typed.starts_at });
+      event(bare, { startsAt: bare.starts_at });
+      applyRinkGames(sql, NOW);
+      expect(read(typed)).toMatchObject({
+        rink: "North, Sheet 2",
+        locker_room: "Room 1",
+      });
+      expect(read(bare).locker_room).toBe("Room 4");
+      expect(
+        reviews()
+          .filter((row) => !row.decision)
+          .map((row) => [row.subject, row.field]),
+      ).toEqual([[`game:${typed.id}:rink`, "locker_room"]]);
+    });
+  });
+
   it("writes one event's time, rink and locker room as one change", async () => {
     await inServer(({ sql, game, leagueOwned, event, read }) => {
       const mine = game();
