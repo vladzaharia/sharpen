@@ -8,6 +8,8 @@ import gameSheet from "../web/generated/game-sheet.html?raw";
 import gameSheetHashes from "../web/generated/game-sheet-csp.json";
 import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
+import napkinParts from "../web/generated/napkin-parts.json";
+import napkinHashes from "../web/generated/napkin-review-csp.json";
 import rinksidePage from "../web/generated/rinkside.html?raw";
 import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
@@ -85,6 +87,7 @@ import {
   publicUrl,
 } from "./hosts";
 import { InputError } from "./model";
+import { napkinPreview } from "./napkin-preview";
 import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
 import { playerActionRoute } from "./player-action-routes";
@@ -445,6 +448,20 @@ async function route(
     }
   }
   if (request.method === "GET" && role === "apex") {
+    if (url.pathname === "/motion/hone")
+      return marketingPage(
+        env,
+        url.origin,
+        {
+          html: napkinPreview(
+            sitePage,
+            napkinParts,
+            url.searchParams.get("take"),
+          ),
+          hashes: napkinHashes,
+        },
+        true,
+      );
     const preview = motionPreviews.get(url.pathname);
     if (preview) return marketingPage(env, url.origin, preview, true);
   }

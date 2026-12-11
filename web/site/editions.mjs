@@ -100,7 +100,7 @@ export function reviewPage() {
     "Homepage motion review",
     "review",
     `
-    <div class="review-title"><h1>Homepage motion review</h1></div>
+    <div class="review-title"><h1>Homepage motion review</h1><a href="/motion/hone#hone">Hone napkins</a></div>
     <div class="review-tools" data-js>${picker(
       "Scene",
       scenes.map((s) => s.name),

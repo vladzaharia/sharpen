@@ -5,13 +5,18 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
+import { napkinPreview } from "../../src/napkin-preview.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
+import { prepareNapkins } from "./napkin/studies.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
-let html = readFileSync(join(DIR, "page.html"), "utf8");
-html = html.replace("{{night-rink-palette}}", () => palette);
+const { html: featuredPage, parts: napkinParts } = prepareNapkins(
+  readFileSync(join(DIR, "page.html"), "utf8"),
+);
+let html = featuredPage.replace("{{night-rink-palette}}", () => palette);
 
 /* ---------- Custom emoji ---------- */
 const used = new Set();
@@ -189,8 +194,16 @@ function writeGenerated(name, contents) {
   if (!existsSync(path) || readFileSync(path, "utf8") !== contents)
     writeFileSync(path, contents);
 }
+// Keep the inline homepage and its interactive review within the same page budget.
+const current = homepage(html, "current").replace(
+  /<script>([\s\S]*?)<\/script>/g,
+  (_, script) =>
+    `<script>${transformSync(script, { minifyWhitespace: true, target: "es2022" }).code}</script>`,
+);
+writeGenerated("napkin-parts.json", JSON.stringify(napkinParts));
 for (const [name, page] of [
-  ["site", homepage(html, "current")],
+  ["site", current],
+  ["napkin-review", napkinPreview(current, napkinParts)],
   ["rinkside", homepage(html, "rinkside")],
   ["motion-review", reviewPage()],
   ["game-sheet", sheetPage()],
