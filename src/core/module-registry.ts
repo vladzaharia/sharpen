@@ -421,6 +421,7 @@ const CALLS: Record<string, Owner> = {
     "ensureBootstrapped",
     "profileModules",
     "dashboard",
+    "sharpenerDashboard",
     "settingsRead",
     "submitSettings",
     "setupRead",

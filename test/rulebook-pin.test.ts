@@ -92,7 +92,8 @@ const setup = () =>
   workshop().mutate(admin, guildId, {
     requestId: crypto.randomUUID(),
     action: "module-state",
-    state: "setup",
+    module: "team",
+    on: true,
   });
 const linked = () =>
   runInDurableObject(workshop(), (_, state) => {
