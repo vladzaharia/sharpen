@@ -25,6 +25,14 @@ const view = {
   sets: [],
   league: { id: "set1", title: "League guidelines" },
   usah: { id: "set2", title: "USA Hockey" },
+  groups: [
+    {
+      id: "set1",
+      title: "League guidelines",
+      url: "https://example.test/league.pdf",
+    },
+    { id: "set2", title: "USA Hockey", url: "https://example.test/usah.pdf" },
+  ],
   topics: ["captains", "penalties", "suspensions"],
   entries: [
     entry(
@@ -69,7 +77,7 @@ const view = {
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin } = h;
   const t = await open(size);
-  await t.page.route(`${origin}/api/team/rules**`, (route) =>
+  await t.page.route(`${origin}/api/gameday/rules**`, (route) =>
     route.fulfill({ json: view }),
   );
   await t.page.goto(url("/team/rules"));

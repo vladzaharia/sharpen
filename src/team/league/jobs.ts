@@ -470,7 +470,6 @@ export function leagueJobResponse(
             payload.provider,
             payload.leagueRef,
             response,
-            now,
           ),
         );
         settle(core, row, { changed }, now);

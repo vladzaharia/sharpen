@@ -45,6 +45,10 @@ export function rulesView(
     sets: listSets(sql, access.administrator),
     league: sets.league,
     usah: sets.usah,
+    /** The sets shown, in the order they are listed: each one's own title heads its rules. */
+    groups: [sets.league, sets.usah].flatMap((one) =>
+      one ? [{ id: one.id, title: one.title, url: one.source_url }] : [],
+    ),
     topics: RULE_TOPICS,
     entries,
     values:

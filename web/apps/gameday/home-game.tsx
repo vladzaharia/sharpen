@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Clock } from "lucide-react";
 import { useMemo, useRef } from "react";
-import { SUSPENDED } from "../../../src/copy";
+import { RULES_TITLE, SUSPENDED } from "../../../src/copy";
 import { CapacityTicks } from "../../brand";
 import { clock } from "../../team/format";
 import { scopedSearch } from "../../workspace";
@@ -380,7 +380,7 @@ export function HomeGame({
           params={{ view: "rules" }}
           search={views}
         >
-          <strong>Rules</strong>
+          <strong>{RULES_TITLE}</strong>
           <ChevronRight size={18} aria-hidden />
         </Link>
       </nav>

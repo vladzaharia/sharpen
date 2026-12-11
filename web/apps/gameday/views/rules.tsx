@@ -3,9 +3,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   GAME_LEAGUE_DECIDES,
   RULES_ALL_TOPICS,
+  RULES_CLEAR,
   RULES_EDITED,
+  RULES_NONE,
   RULES_NONE_FOUND,
+  RULES_OFFLINE,
   RULES_SEARCH,
+  RULES_TITLE,
+  RULES_TOPIC,
   ruleTopicName,
 } from "../../../../src/copy";
 import type { rulesView } from "../../../../src/team/rules/api";
@@ -17,16 +22,21 @@ import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { ListFailure } from "../home";
 
-export const title = "Rules";
+export const title = RULES_TITLE;
 
 type Read = ReturnType<typeof rulesView>;
 
 /** The rules a team plays under: league rules first, then USA Hockey's; read from the last load when offline. */
-export default function Rules({ guild }: ViewProps) {
+export default function Rules({ team, guild }: ViewProps) {
   const online = useOnline();
   const read = useQuery({
-    queryKey: [...todayKey(guild), "rules"],
-    queryFn: ({ signal }) => get<Read>("/api/team/rules", { guild, signal }),
+    queryKey: [...todayKey(guild), "rules", team.id],
+    queryFn: ({ signal }) =>
+      get<Read>("/api/gameday/rules", {
+        guild,
+        values: { team: team.id },
+        signal,
+      }),
     retry: (count, error) => !(error instanceof ApiError) && count < 1,
   });
   const [text, setText] = useState("");
@@ -66,7 +76,7 @@ export default function Rules({ guild }: ViewProps) {
         <ListFailure
           error={
             !online || !(read.error instanceof ApiError)
-              ? new Error("You are offline.")
+              ? new Error(RULES_OFFLINE)
               : read.error
           }
           online={online}
@@ -78,6 +88,7 @@ export default function Rules({ guild }: ViewProps) {
   const topics = read.data.topics.filter((one) =>
     read.data.entries.some((e) => e.topic === one),
   );
+  if (read.data.groups.length === 0) return <Empty>{RULES_NONE}</Empty>;
   return (
     <div className="gd-rules">
       <input
@@ -88,7 +99,7 @@ export default function Rules({ guild }: ViewProps) {
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
-      <Segmented label="Topic" hideLabel>
+      <Segmented label={RULES_TOPIC} hideLabel>
         {[
           ["", RULES_ALL_TOPICS] as const,
           ...topics.map((one) => [one, ruleTopicName(one)] as const),
@@ -111,7 +122,7 @@ export default function Rules({ guild }: ViewProps) {
                 setTopic("");
               }}
             >
-              Clear
+              {RULES_CLEAR}
             </Button>
           }
         >

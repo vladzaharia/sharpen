@@ -1,17 +1,35 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   GAME_LEAGUE_DECIDES,
+  RULES_ALL_TOPICS,
+  RULES_CLEAR,
+  RULES_EDIT,
   RULES_EDITED,
+  RULES_FAILED,
+  RULES_FIELD_CITATION,
+  RULES_FIELD_PAGE,
+  RULES_FIELD_TEXT,
+  RULES_FIELD_TITLE,
   RULES_FILE_CHANGED,
   RULES_NEW_VERSION,
+  RULES_NONE,
   RULES_NONE_FOUND,
   RULES_OPEN_FILE,
   RULES_PUBLISH,
+  RULES_PUBLISHED,
   RULES_RESTORE,
+  RULES_RESTORED,
+  RULES_SAVE,
+  RULES_SAVED,
   RULES_SEARCH,
   RULES_TITLE,
+  RULES_TOPIC,
+  RULES_VERSION,
+  RULES_VERSION_ADDED,
+  rulesCopyLabel,
   rulesPublishTitle,
+  rulesVersionLabel,
   ruleTopicName,
 } from "../../src/copy";
 import type { rulesView } from "../../src/team/rules/api";
@@ -40,7 +58,7 @@ import { useWorkspace } from "../workspace";
 type View = ReturnType<typeof rulesView> & { csrf: string };
 
 const message = (error: unknown) =>
-  error instanceof Error ? error.message : "Couldn’t do that. Try again.";
+  error instanceof Error ? error.message : RULES_FAILED;
 
 export function RulesPage() {
   const { guild } = useWorkspace();
@@ -81,6 +99,8 @@ function Rules({
   const [topic, setTopic] = useState("");
   const [editing, setEditing] = useState<RuleView | null>(null);
   const [publishing, setPublishing] = useState(false);
+  // The rule to open once the new version it was started from has loaded.
+  const [opening, setOpening] = useState<string | null>(null);
   const found = useMemo(
     () =>
       searchRules(
@@ -90,6 +110,14 @@ function Rules({
     [data.entries, text, topic],
   );
   const draft = data.league?.state === "draft" ? data.league : null;
+  useEffect(() => {
+    if (!opening || !draft) return;
+    const rule = data.entries.find(
+      (e) => e.rule_set_id === draft.id && e.key === opening,
+    );
+    setOpening(null);
+    if (rule) setEditing(rule);
+  }, [opening, draft, data.entries]);
   const leagueSets = data.sets.filter((one) => one.authority === "league");
   const send = (
     payload: object,
@@ -109,29 +137,26 @@ function Rules({
       },
       onError: (error) => toast(message(error), "error"),
     });
-  const groups = [
-    { key: "league", title: data.league?.title, url: data.league?.source_url },
-    { key: "usah", title: data.usah?.title, url: data.usah?.source_url },
-  ] as const;
+  const fieldError = (name: string) =>
+    write.error instanceof ApiError && write.error.field === name
+      ? write.error.message
+      : null;
+  const startVersion = (key?: string) =>
+    send(
+      {
+        action: "rule-set-copy",
+        setId: data.league?.id,
+        revisionLabel: rulesCopyLabel(data.league?.revision_label ?? ""),
+      },
+      RULES_VERSION_ADDED,
+      key ? () => setOpening(key) : undefined,
+      "created",
+    );
   return (
     <>
       <PageHeading title={RULES_TITLE}>
         {data.canEdit && data.league && (
-          <Button
-            disabled={write.isPending}
-            onClick={() =>
-              send(
-                {
-                  action: "rule-set-copy",
-                  setId: data.league?.id,
-                  revisionLabel: `${data.league?.revision_label} (copy)`,
-                },
-                "Version added.",
-                undefined,
-                "created",
-              )
-            }
-          >
+          <Button disabled={write.isPending} onClick={() => startVersion()}>
             {RULES_NEW_VERSION}
           </Button>
         )}
@@ -157,23 +182,25 @@ function Rules({
         <div className="game-filters">
           {leagueSets.length > 1 && (
             <SelectField
-              label="Version"
+              label={RULES_VERSION}
               value={set || data.league?.id || ""}
               options={leagueSets.map((one) => ({
                 value: one.id,
-                label: `${one.title} ${one.revision_label}${
-                  one.state === "draft" ? " (draft)" : ""
-                }`,
+                label: rulesVersionLabel(
+                  one.title,
+                  one.revision_label,
+                  one.state === "draft",
+                ),
               }))}
               onValueChange={setSet}
             />
           )}
           <SelectField
-            label="Topic"
-            empty="All"
+            label={RULES_TOPIC}
+            empty={RULES_ALL_TOPICS}
             value={topic}
             options={[
-              { value: "", label: "All" },
+              { value: "", label: RULES_ALL_TOPICS },
               ...data.topics.map((one) => ({
                 value: one,
                 label: ruleTopicName(one),
@@ -189,7 +216,9 @@ function Rules({
             />
           </Field>
         </div>
-        {found.length === 0 ? (
+        {data.groups.length === 0 ? (
+          <Empty>{RULES_NONE}</Empty>
+        ) : found.length === 0 ? (
           <Empty
             action={
               <Button
@@ -198,18 +227,18 @@ function Rules({
                   setTopic("");
                 }}
               >
-                Clear
+                {RULES_CLEAR}
               </Button>
             }
           >
             {RULES_NONE_FOUND}
           </Empty>
         ) : (
-          groups.map((group) => {
-            const rows = found.filter((e) => e.group === group.key);
+          data.groups.map((group) => {
+            const rows = found.filter((e) => e.rule_set_id === group.id);
             if (!rows.length) return null;
             return (
-              <Panel key={group.key} title={group.title}>
+              <Panel key={group.id} title={group.title}>
                 <div className="record-list">
                   {rows.map((rule) => (
                     <div className="record" key={`${rule.group}:${rule.key}`}>
@@ -229,12 +258,17 @@ function Rules({
                         <Badge>{GAME_LEAGUE_DECIDES}</Badge>
                       )}
                       {rule.edited && <Badge>{RULES_EDITED}</Badge>}
-                      {data.canEdit && rule.group === "league" && (
+                      {data.canEdit && rule.rule_set_id === data.league?.id && (
                         <Button
                           disabled={write.isPending}
-                          onClick={() => setEditing(rule)}
+                          onClick={() =>
+                            // A published version never changes: Edit starts a new one and opens the rule there.
+                            draft?.id === rule.rule_set_id
+                              ? setEditing(rule)
+                              : startVersion(rule.key)
+                          }
                         >
-                          Edit
+                          {RULES_EDIT}
                         </Button>
                       )}
                     </div>
@@ -263,7 +297,7 @@ function Rules({
                         key: editing.key,
                         expectedVersion: editing.version,
                       },
-                      "Restored.",
+                      RULES_RESTORED,
                       () => setEditing(null),
                     )
                   }
@@ -277,7 +311,7 @@ function Rules({
                 variant="primary"
                 disabled={write.isPending}
               >
-                Save
+                {RULES_SAVE}
               </Button>
             </>
           }
@@ -301,12 +335,12 @@ function Rules({
                   leagueDecides: form.get("leagueDecides") === "on",
                   expectedVersion: editing.version,
                 },
-                "Saved.",
+                RULES_SAVED,
                 () => setEditing(null),
               );
             }}
           >
-            <Field label="Title">
+            <Field label={RULES_FIELD_TITLE} error={fieldError("title")}>
               <input
                 name="title"
                 required
@@ -314,10 +348,7 @@ function Rules({
                 defaultValue={editing.title}
               />
             </Field>
-            <Field
-              label="Text"
-              error={write.error instanceof Error ? write.error.message : null}
-            >
+            <Field label={RULES_FIELD_TEXT} error={fieldError("body")}>
               <textarea
                 name="body"
                 required
@@ -326,10 +357,10 @@ function Rules({
                 defaultValue={editing.body}
               />
             </Field>
-            <Field label="Citation">
+            <Field label={RULES_FIELD_CITATION} error={fieldError("citation")}>
               <input name="citation" required defaultValue={editing.citation} />
             </Field>
-            <Field label="Page">
+            <Field label={RULES_FIELD_PAGE} error={fieldError("page")}>
               <input
                 name="page"
                 type="number"
@@ -363,7 +394,7 @@ function Rules({
                 setId: draft.id,
                 expectedVersion: draft.version,
               },
-              "Published.",
+              RULES_PUBLISHED,
               () => setPublishing(false),
             )
           }

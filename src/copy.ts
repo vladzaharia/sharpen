@@ -864,6 +864,32 @@ export const ruleTopicName = (topic: string) =>
 export const RULES_NEW_VERSION = "New version";
 export const RULES_PUBLISH = "Publish";
 export const RULES_RESTORE = "Restore";
+export const RULES_EDIT = "Edit";
+export const RULES_SAVE = "Save";
+export const RULES_CLEAR = "Clear";
+export const RULES_VERSION = "Version";
+export const RULES_TOPIC = "Topic";
+export const RULES_NONE = "No rules yet.";
+export const RULES_OFFLINE = "You are offline.";
+export const RULES_FAILED = "Couldn’t do that. Try again.";
+export const RULES_FIELD_TITLE = "Title";
+export const RULES_FIELD_TEXT = "Text";
+export const RULES_FIELD_CITATION = "Citation";
+export const RULES_FIELD_PAGE = "Page";
+export const RULES_VERSION_ADDED = "Version added.";
+export const RULES_SAVED = "Saved.";
+export const RULES_RESTORED = "Restored.";
+export const RULES_PUBLISHED = "Published.";
+export const RULES_PUBLISHED_LOCKED =
+  "The published rules don’t change. Start a new version.";
+/** A version in the picker: its title and revision, marked while it is still a draft. */
+export const rulesVersionLabel = (
+  title: string,
+  revision: string,
+  draft: boolean,
+) => `${title} ${revision}${draft ? " (draft)" : ""}`;
+/** The revision a new version starts with. */
+export const rulesCopyLabel = (revision: string) => `${revision} (copy)`;
 /** Team events in Game Day: the form, the row, the cancel dialog and what each save says. */
 export const EVENT_ADD = "Add event";
 export const EVENT_EDIT = "Edit event";

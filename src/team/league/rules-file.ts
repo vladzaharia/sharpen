@@ -1,6 +1,5 @@
 import type { Core } from "../../core/module";
 import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
-import { createAlert } from "./alerts";
 import { idOf, leagueDate, type Planner, resolver } from "./plan";
 import type { FeedResponse } from "./provider";
 import { leagueSource, type SourceLink } from "./source";
@@ -14,7 +13,7 @@ function weekOf(now: number, zone: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Where a league's changed file is remembered, for the rules page and the alert. */
+/** Where a league's changed file is remembered, for the rules page's notice. */
 export const fileChangedKey = (setId: string) => `rules-file-changed:${setId}`;
 
 type PublishedSet = {
@@ -88,7 +87,7 @@ export function planRulesFile(core: Core, p: Planner) {
 
 /**
  * The league's rules file, read: a file that differs from the one the published rules came from is remembered and told
- * once to the Alerts channel; the same file again clears it. Runs inside the job's transaction, and again on a
+ * for the rules page's notice; the same file again clears it. Runs inside the job's transaction, and again on a
  * duplicate delivery to the same result.
  */
 export function rulesFileResponse(
@@ -96,7 +95,6 @@ export function rulesFileResponse(
   provider: string,
   leagueRef: string,
   response: FeedResponse,
-  now: number,
 ): { changed: boolean } {
   if (response.status !== 200) return { changed: false };
   const bytes = Uint8Array.from(response.body, (c) => c.charCodeAt(0) & 0xff);
@@ -111,12 +109,6 @@ export function rulesFileResponse(
     }
     changed = true;
     core.storage.kv.put(key, hash);
-    createAlert(
-      core,
-      `league:rules:${set.id}:${hash.slice(0, 12)}`,
-      `rules:${set.id}`,
-      now,
-    );
   }
   return { changed };
 }

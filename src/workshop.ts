@@ -430,6 +430,7 @@ import {
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
+import { gamedayRules } from "./team/rules/gameday";
 import { seedRules } from "./team/rules/store";
 import { SEASON_ACTIONS, seasonAction, seasonView } from "./team/season";
 import {
@@ -2165,6 +2166,12 @@ export class Workshop extends DurableObject<Env> {
       gamedayPlayers(this.ctx.storage.sql, caller, team, this.settings()),
     );
   }
+  /** `/api/gameday/rules`: the published rules, for a team the caller may open. */
+  async gamedayRules(actor: Actor, team: unknown) {
+    return this.gamedayRead(actor, (caller) =>
+      gamedayRules(this.ctx.storage.sql, caller, team),
+    );
+  }
   /** `/api/gameday/discipline`: one team's open suspensions and what its Captain may do about them. */
   async gamedayDiscipline(actor: Actor, team: unknown) {
     return this.gamedayRead(actor, (caller, now, zone) =>
@@ -2795,7 +2802,14 @@ export class Workshop extends DurableObject<Env> {
         );
       else if (isRuleAction(action)) {
         seedRules(this.ctx.storage);
-        extra = applyRuleAction(sql, access, actor.id, payload);
+        extra = applyRuleAction(
+          sql,
+          access,
+          actor.id,
+          payload,
+          Date.now(),
+          this.ctx.storage.kv,
+        );
       } else if (isDisciplineAction(action)) {
         // The dashboard is for managers; appeals stay open to the suspended person's own profile.
         if (DASHBOARD_DISCIPLINE.has(action))

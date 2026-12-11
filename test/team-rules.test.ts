@@ -1,10 +1,13 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { signCookie } from "../src/auth";
+import { RULES_PUBLISHED_LOCKED } from "../src/copy";
 import { runMigrations } from "../src/core/migrations";
+import { fileChangedKey } from "../src/team/league/rules-file";
 import { teamModule } from "../src/team/module";
 import { applyRuleAction } from "../src/team/rules/actions";
 import { rulesView } from "../src/team/rules/api";
+import { gamedayRules } from "../src/team/rules/gameday";
 import { searchRules } from "../src/team/rules/search";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
 import { USAH_2025_29 } from "../src/team/rules/seed/usah-2025-29";
@@ -71,6 +74,13 @@ const refusal = (run: () => unknown) => {
   return "";
 };
 const khl = KHL_2026_09_15.id;
+/** A draft copy of the published league rules: the only place an entry changes. */
+const drafted = (sql: SqlStorage) =>
+  act(sql, root, {
+    action: "rule-set-copy",
+    setId: khl,
+    revisionLabel: "draft",
+  }).setId as string;
 const season = (sql: SqlStorage, ref: string) =>
   sql.exec(
     "INSERT INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', '9941', ?, 1)",
@@ -119,9 +129,10 @@ describe("seed", () => {
           .exec("SELECT 1 FROM rule_entries WHERE rule_set_id = ?", khl)
           .toArray(),
       ).toHaveLength(43);
+      const draft = drafted(sql);
       act(sql, root, {
         action: "rule-entry-save",
-        setId: khl,
+        setId: draft,
         key: "dues",
         title: "Team dues",
         body: "Changed text.",
@@ -139,7 +150,7 @@ describe("seed", () => {
         sql
           .exec<{ title: string }>(
             "SELECT title FROM rule_entries WHERE rule_set_id = ? AND key = 'dues'",
-            khl,
+            draft,
           )
           .one().title,
       ).toBe("Team dues");
@@ -365,74 +376,98 @@ describe("values", () => {
   });
 });
 
-describe("actions", () => {
-  const save = (version: number, over: Record<string, unknown> = {}) => ({
-    action: "rule-entry-save",
-    setId: khl,
-    key: "dues",
-    title: "Team dues",
-    body: "Edited text.",
-    citation: "p.5",
-    page: 5,
-    leagueDecides: true,
-    expectedVersion: version,
-    ...over,
-  });
+const save = (version: number, over: Record<string, unknown> = {}) => ({
+  action: "rule-entry-save",
+  setId: khl,
+  key: "dues",
+  title: "Team dues",
+  body: "Edited text.",
+  citation: "p.5",
+  page: 5,
+  leagueDecides: true,
+  expectedVersion: version,
+  ...over,
+});
 
-  it("edits and restores an entry and audits both", async () => {
+describe("actions", () => {
+  it("edits and restores an entry on a draft, audits both, and leaves the published rules as they were", async () => {
     await seeded((sql) => {
-      act(sql, root, save(0));
-      const read = () =>
-        listRules(sql, boundSets(sql)).find((e) => e.key === "dues");
-      expect(read()).toMatchObject({
+      const draft = drafted(sql);
+      act(sql, root, save(0, { setId: draft }));
+      const read = (id: string) =>
+        sql
+          .exec<{ title: string; league_decides: number; version: number }>(
+            "SELECT title, league_decides, version FROM rule_entries WHERE rule_set_id = ? AND key = 'dues'",
+            id,
+          )
+          .one();
+      expect(read(draft)).toMatchObject({
         title: "Team dues",
-        edited: true,
         league_decides: 1,
         version: 1,
       });
+      expect(read(khl)).toMatchObject({ title: "Dues", version: 0 });
+      expect(
+        listRules(sql, boundSets(sql)).find((e) => e.key === "dues"),
+      ).toMatchObject({ title: "Dues", edited: false });
       act(sql, root, {
         action: "rule-entry-restore",
-        setId: khl,
+        setId: draft,
         key: "dues",
         expectedVersion: 1,
       });
-      expect(read()).toMatchObject({
-        title: "Dues",
-        edited: false,
-        version: 2,
-      });
+      expect(read(draft)).toMatchObject({ title: "Dues", version: 2 });
       expect(
         sql
           .exec<{ subject: string; actor_id: string }>(
-            "SELECT subject, actor_id FROM team_audit ORDER BY id",
+            "SELECT subject, actor_id FROM team_audit WHERE subject LIKE 'rule:%' ORDER BY id",
           )
           .toArray(),
       ).toEqual([
-        { subject: `rule:${khl}:dues`, actor_id: "admin1" },
-        { subject: `rule:${khl}:dues`, actor_id: "admin1" },
+        { subject: `rule:${draft}:dues`, actor_id: "admin1" },
+        { subject: `rule:${draft}:dues`, actor_id: "admin1" },
       ]);
+    });
+  });
+
+  it("refuses to edit or restore the published rules", async () => {
+    await seeded((sql) => {
+      expect(refusal(() => act(sql, root, save(0)))).toBe(
+        RULES_PUBLISHED_LOCKED,
+      );
+      expect(
+        refusal(() =>
+          act(sql, root, {
+            action: "rule-entry-restore",
+            setId: khl,
+            key: "dues",
+            expectedVersion: 0,
+          }),
+        ),
+      ).toBe(RULES_PUBLISHED_LOCKED);
     });
   });
 
   it("refuses a stale version, a bad field and anyone but an administrator", async () => {
     await seeded((sql) => {
-      act(sql, root, save(0));
-      expect(refusal(() => act(sql, root, save(0)))).toBe(
+      const d = { setId: drafted(sql) };
+      act(sql, root, save(0, d));
+      expect(refusal(() => act(sql, root, save(0, d)))).toBe(
         "This rule changed. Reload and try again.",
       );
       expect(
-        refusal(() => act(sql, root, save(1, { body: "x".repeat(301) }))),
+        refusal(() => act(sql, root, save(1, { ...d, body: "x".repeat(301) }))),
       ).toBe("Text is 1 to 300 characters.");
-      expect(refusal(() => act(sql, root, save(1, { title: "" })))).toBe(
+      expect(refusal(() => act(sql, root, save(1, { ...d, title: "" })))).toBe(
         "Title is 1 to 60 characters.",
       );
-      expect(refusal(() => act(sql, root, save(1, { page: 0 })))).toBe(
+      expect(refusal(() => act(sql, root, save(1, { ...d, page: 0 })))).toBe(
         "Page is a number from 1.",
       );
-      expect(refusal(() => act(sql, manager, save(1)))).toBe(
+      expect(refusal(() => act(sql, manager, save(1, d)))).toBe(
         "Only an administrator can change the rules.",
       );
-      expect(refusal(() => act(sql, member, save(1)))).toBe(
+      expect(refusal(() => act(sql, member, save(1, d)))).toBe(
         "Only an administrator can change the rules.",
       );
       expect(
@@ -520,8 +555,11 @@ describe("actions", () => {
       expect(
         refusal(() => act(sql, root, { ...set, expectedVersion: 0 })),
       ).toBe("This rule changed. Reload and try again.");
+      const target = drafted(sql);
       expect(
-        refusal(() => act(sql, root, save(0, { citation: "x".repeat(81) }))),
+        refusal(() =>
+          act(sql, root, save(0, { setId: target, citation: "x".repeat(81) })),
+        ),
       ).toBe("Citation is 1 to 80 characters.");
       const copy = act(sql, root, {
         action: "rule-set-copy",
@@ -717,11 +755,12 @@ describe("through the Workshop", () => {
         state.storage.sql.exec("SELECT 1 FROM rule_sets").toArray().length,
     );
     expect(sets).toBe(3);
+    const draft = (first as { result: { setId: string } }).result.setId;
     const edit = (title: string) =>
       workshop().submitTeam(admin, {
         requestId: crypto.randomUUID(),
         action: "rule-entry-save",
-        setId: khl,
+        setId: draft,
         key: "dues",
         title,
         body: "Text.",
@@ -836,5 +875,121 @@ describe("HTTP", () => {
     expect(JSON.stringify(await refused.json())).toContain(
       "Only an administrator can change the rules.",
     );
+  });
+});
+
+describe("the rules in Game Day and the writes behind them", () => {
+  const caller = (
+    rank: "captain" | "alternate" | "player" | null,
+    own: string,
+  ) => ({
+    rank: (team: string) =>
+      (team === own ? (rank ?? "player") : "player") as never,
+    manager: false,
+  });
+  it("shows a Captain, an Alternate and a manager the published rules, and no one else", async () => {
+    await seeded((sql) => {
+      sql.exec(
+        "INSERT INTO teams (id, name) VALUES ('t1', 'Owls'), ('t2', 'Hawks')",
+      );
+      const draft = drafted(sql);
+      act(sql, root, save(0, { setId: draft, title: "Draft only" }));
+      for (const rank of ["captain", "alternate"] as const) {
+        const view = gamedayRules(sql, caller(rank, "t1"), "t1");
+        expect(view.entries.length).toBeGreaterThan(0);
+        expect(view.canEdit).toBe(false);
+        expect(view.league?.id).toBe(khl);
+        expect(view.entries.some((e) => e.title === "Draft only")).toBe(false);
+      }
+      expect(
+        gamedayRules(
+          sql,
+          { rank: () => "player" as never, manager: true },
+          "t1",
+        ).entries.length,
+      ).toBeGreaterThan(0);
+      for (const denied of [
+        gamedayRules.bind(null, sql, caller("player", "t1"), "t1"),
+        gamedayRules.bind(null, sql, caller("captain", "t1"), "t2"),
+        gamedayRules.bind(null, sql, caller("captain", "t1"), "nope"),
+      ])
+        expect(() => denied()).toThrow();
+    });
+  });
+
+  it("refuses a new version, an edit, a restore and a publish to anyone but an administrator", async () => {
+    await seeded((sql) => {
+      const draft = drafted(sql);
+      const actions = [
+        { action: "rule-set-copy", setId: khl, revisionLabel: "x" },
+        save(0, { setId: draft }),
+        {
+          action: "rule-entry-restore",
+          setId: draft,
+          key: "dues",
+          expectedVersion: 0,
+        },
+        { action: "rule-set-publish", setId: draft, expectedVersion: 0 },
+      ];
+      for (const who of [manager, member])
+        for (const payload of actions)
+          expect(refusal(() => act(sql, who, payload))).toBe(
+            "Only an administrator can change the rules.",
+          );
+    });
+  });
+
+  it("refuses a stale version on save, restore and publish", async () => {
+    await seeded((sql) => {
+      const draft = drafted(sql);
+      const stale = "This rule changed. Reload and try again.";
+      act(sql, root, save(0, { setId: draft }));
+      expect(refusal(() => act(sql, root, save(0, { setId: draft })))).toBe(
+        stale,
+      );
+      expect(
+        refusal(() =>
+          act(sql, root, {
+            action: "rule-entry-restore",
+            setId: draft,
+            key: "dues",
+            expectedVersion: 0,
+          }),
+        ),
+      ).toBe(stale);
+      expect(
+        refusal(() =>
+          act(sql, root, {
+            action: "rule-set-publish",
+            setId: draft,
+            expectedVersion: 9,
+          }),
+        ),
+      ).toBe(stale);
+    });
+  });
+
+  it("clears the file-changed notice once a version is published after the change", async () => {
+    await seeded((sql, storage) => {
+      storage.kv.put(fileChangedKey(khl), "newhash");
+      const draft = drafted(sql);
+      applyRuleAction(
+        sql,
+        root,
+        "admin1",
+        { action: "rule-set-publish", setId: draft, expectedVersion: 0 },
+        5000,
+        storage.kv,
+      );
+      expect(rulesView(sql, root, {}, storage.kv).fileChanged).toBe(false);
+      expect(
+        sql
+          .exec<{ source_sha256: string }>(
+            "SELECT source_sha256 FROM rule_sets WHERE id = ?",
+            draft,
+          )
+          .one().source_sha256,
+      ).toBe("newhash");
+    });
   });
 });

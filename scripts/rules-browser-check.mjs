@@ -44,17 +44,26 @@ const view = {
       id: "set1",
       authority: "league",
       title: "League guidelines",
-      state: "published",
+      state: "draft",
       revision_label: "2026",
     },
   ],
   league: {
     id: "set1",
     title: "League guidelines",
-    state: "published",
+    state: "draft",
     revision_label: "2026",
+    version: 0,
   },
   usah: { id: "set2", title: "USA Hockey" },
+  groups: [
+    {
+      id: "set1",
+      title: "League guidelines",
+      url: "https://example.test/league.pdf",
+    },
+    { id: "set2", title: "USA Hockey", url: "https://example.test/usah.pdf" },
+  ],
   topics: ["captains", "penalties", "suspensions"],
   entries: [
     entry(
