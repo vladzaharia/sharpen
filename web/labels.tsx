@@ -220,19 +220,15 @@ function LabelList({
         </Button>
       </PageHeading>
       {sheet.error && <Notice tone="error">{sheet.error}</Notice>}
-      {initialPlayer && (
-        <Panel>
-          <Identity profile={initialPlayer} />
-        </Panel>
-      )}
-      <Panel>
+      <Panel className="labels">
+        {initialPlayer && <Identity profile={initialPlayer} />}
         <search>
           <Form
             className="label-filters"
             key={JSON.stringify([search.q, search.state, batch])}
             onSubmit={filter}
           >
-            <Field label="Find">
+            <Field label="Search">
               <input
                 type="search"
                 name="q"
@@ -268,9 +264,7 @@ function LabelList({
             </Button>
           </Form>
         </search>
-      </Panel>
-      <Panel title="Label inventory">
-        {!data.labels.length && (
+        {data.labels.length === 0 ? (
           <Empty
             action={
               search.q || search.state || batch ? (
@@ -286,46 +280,50 @@ function LabelList({
                 >
                   Clear filters
                 </Link>
-              ) : (
-                <Button
-                  onClick={() => {
-                    write.reset();
-                    setCreating(true);
-                  }}
-                >
-                  <Plus size={17} aria-hidden /> Create batch
-                </Button>
-              )
+              ) : undefined
             }
           >
-            No matching labels.
+            {search.q || search.state || batch
+              ? "No matching labels."
+              : "No labels yet."}
           </Empty>
+        ) : (
+          <ul className="record-list label-list" aria-label="Labels">
+            {data.labels.map((label) => {
+              const text = (
+                <span className="label-line">
+                  <code>{label.code}</code>
+                  <span>
+                    {label.label || (label.profile_id ? "" : "Unassigned")}
+                  </span>
+                </span>
+              );
+              return (
+                <li key={label.code}>
+                  {label.revoked_at ? (
+                    <div className="label-row">
+                      {text}
+                      <Badge tone="error">Revoked</Badge>
+                    </div>
+                  ) : (
+                    <Link
+                      className="label-row"
+                      to="/labels"
+                      search={labelSearch({
+                        code: label.code,
+                        id: initialPlayer?.discord_id,
+                      })}
+                    >
+                      {text}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
-        <ul className="label-inventory">
-          {data.labels.map((label) => (
-            <li key={label.code}>
-              <span className="record-label">
-                <code>{label.code}</code>
-                <span>{label.label}</span>
-              </span>
-              {label.revoked_at && <Badge tone="error">Revoked</Badge>}
-              {!label.revoked_at && (
-                <Link
-                  className="button button--secondary"
-                  to="/labels"
-                  search={labelSearch({
-                    code: label.code,
-                    id: initialPlayer?.discord_id,
-                  })}
-                >
-                  {label.profile_id ? "Open label" : "Assign label"}
-                </Link>
-              )}
-            </li>
-          ))}
-        </ul>
-        {!batch && (
-          <div className="actions">
+        {!batch && (offset > 0 || offset + 100 < data.total) && (
+          <div className="actions pagination">
             {offset > 0 && (
               <Link
                 className="button button--secondary"

@@ -30,6 +30,9 @@ import {
   validOrigin,
 } from "./auth";
 import {
+  type ChannelOverwrite,
+  canViewChannel,
+  channelPermissions,
   installUrl,
   validateSlotChannel,
   validateSlotRole,
@@ -306,6 +309,48 @@ export function hostRedirect(
     `${originOf(url.origin, start)}${path}${url.search}`,
     302,
   );
+}
+/** The text and announcement channels this person can see in Discord; a manager sees them all. */
+async function channelsFor(
+  env: Env,
+  guildId: string,
+  actor: { id: string; roles: string[] },
+  manager: boolean,
+) {
+  const [channels, roles] = await Promise.all([
+    discordRequest<
+      {
+        id: string;
+        name: string;
+        type: number;
+        permission_overwrites?: ChannelOverwrite[];
+      }[]
+    >("GET", `/guilds/${guildId}/channels`, undefined, env.DISCORD_BOT_TOKEN),
+    manager
+      ? Promise.resolve(null)
+      : discordRequest<{ id: string; permissions: string }[]>(
+          "GET",
+          `/guilds/${guildId}/roles`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        ),
+  ]);
+  return (channels ?? [])
+    .filter(
+      (c) =>
+        (c.type === 0 || c.type === 5) &&
+        (manager ||
+          canViewChannel(
+            channelPermissions(
+              guildId,
+              actor.id,
+              actor.roles,
+              roles ?? [],
+              c.permission_overwrites ?? [],
+            ),
+          )),
+    )
+    .map((c) => ({ id: c.id, name: c.name }));
 }
 async function route(
   request: Request,
@@ -697,16 +742,14 @@ async function route(
     )
       return operatorRequired();
     if (request.method === "GET" && url.pathname === "/api/dashboard") {
-      const dashboard = operator
-        ? await workshop.dashboard(auth.actor, guildId)
-        : await workshop.schedulingView(auth.actor);
+      const manager = (await workshop.accessTiers(auth.actor)).manager;
+      const dashboard = !operator
+        ? await workshop.schedulingView(auth.actor)
+        : manager
+          ? await workshop.dashboard(auth.actor, guildId)
+          : await workshop.sharpenerDashboard(auth.actor, guildId);
       const [channels, roles] = await Promise.all([
-        discordRequest<{ id: string; name: string; type: number }[]>(
-          "GET",
-          `/guilds/${guildId}/channels`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
+        channelsFor(env, guildId, auth.actor, manager),
         discordRequest<{ id: string; name: string; managed: boolean }[]>(
           "GET",
           `/guilds/${guildId}/roles`,
@@ -717,10 +760,7 @@ async function route(
       return Response.json({
         ...dashboard,
         csrf: auth.csrf,
-        channels:
-          channels
-            ?.filter((c) => c.type === 0 || c.type === 5)
-            .map((c) => ({ id: c.id, name: c.name })) ?? [],
+        channels,
         roles:
           roles
             ?.filter((r) => !r.managed && r.id !== guildId)
@@ -760,19 +800,13 @@ async function route(
       });
     }
     if (request.method === "GET" && settingsRoute) {
-      const [view, channels] = await Promise.all([
-        workshop.settingsRead(auth.actor, guildId),
-        discordRequest<{ id: string; name: string; type: number }[]>(
-          "GET",
-          `/guilds/${guildId}/channels`,
-          undefined,
-          env.DISCORD_BOT_TOKEN,
-        ),
-      ]);
-      const channelList =
-        channels
-          ?.filter((c) => c.type === 0 || c.type === 5)
-          .map((c) => ({ id: c.id, name: c.name })) ?? [];
+      const view = await workshop.settingsRead(auth.actor, guildId);
+      const channelList = await channelsFor(
+        env,
+        guildId,
+        auth.actor,
+        view.scope === "manager",
+      );
       // Roles are for the manager's sections; a sharpener's Posts need channels only.
       if (view.scope !== "manager")
         return Response.json({

@@ -8,11 +8,12 @@ import {
   GAME_SQL,
   MOVED_SECONDS,
   opponentLogoPath,
+  versus,
 } from "../team/card";
 import { spotLine } from "../team/dm-messages";
 import { type Duty, dutiesHeldBy, dutiesOn, gameDuties } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
-import { answersOf, clashingGames } from "../team/my-games";
+import { answersOf, clashingGames, outOtherLabel } from "../team/my-games";
 import { placeLine } from "../team/place";
 import type { Rank } from "../team/ranks";
 import {
@@ -191,7 +192,7 @@ type RowFacts = {
   spots: Map<string, Spot>;
   mvps: Map<string, string>;
   noShows: Set<string>;
-  clashes: Set<string>;
+  clashes: Map<string, CardGame>;
   app: AppFacts;
 };
 
@@ -209,7 +210,7 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
       finals.map((row) => row.id),
     ),
     noShows: new Set<string>(),
-    clashes: new Set<string>(),
+    clashes: new Map<string, CardGame>(),
     app: appFacts(ctx, rows),
   };
   if (!personId || rows.length === 0) return none;
@@ -265,6 +266,10 @@ export function gameRow(
     mine?.status === "in" && !reconfirm ? facts.spots.get(row.id) : undefined;
   const state = stateOf(row, now);
   const words = scoreWords(row);
+  const clashing =
+    personId && state === "scheduled" && mine?.status !== "out"
+      ? facts.clashes.get(row.id)
+      : undefined;
   return {
     id: row.id,
     teamId: row.team_id,
@@ -288,11 +293,15 @@ export function gameRow(
     waitlist: place,
     duties,
     spot: spot === undefined ? null : spotLine(spot),
-    clash:
-      !!personId &&
-      state === "scheduled" &&
-      mine?.status !== "out" &&
-      facts.clashes.has(row.id),
+    clash: clashing !== undefined,
+    clashWith: clashing
+      ? {
+          id: clashing.id,
+          name: `${clashing.team_name} ${versus(clashing)}`,
+          startsAt: clashing.starts_at,
+          out: outOtherLabel(clashing, row),
+        }
+      : null,
     result:
       state === "final"
         ? {

@@ -92,7 +92,11 @@ function membership(
       });
     if (url.endsWith("/roles"))
       return Response.json([
-        { id: guildId, name: "everyone", permissions: manager ? "32" : "0" },
+        {
+          id: guildId,
+          name: "everyone",
+          permissions: manager ? "1056" : "1024",
+        },
       ]);
     if (url.endsWith(`/guilds/${guildId}`))
       return Response.json({ owner_id: "100000000000000099" });

@@ -12,7 +12,8 @@ export type Capability =
   | "sheet"
   | "suspensions"
   | "playerHome"
-  | "restricted";
+  | "restricted"
+  | "divisionStats";
 export type PageKind =
   | "robots"
   | "schedule"
@@ -26,7 +27,8 @@ export type PageKind =
   | "team-stats"
   | "suspensions"
   | "player-home"
-  | "restricted";
+  | "restricted"
+  | "division";
 
 export type JobKind =
   | "robots"
@@ -43,6 +45,7 @@ export type JobKind =
   | "suspensions"
   | "player-home"
   | "restricted-list"
+  | "division-stats"
   | "upload";
 
 /** One unit of league work (5.5). The refs are the provider's own ids as strings. */
@@ -114,6 +117,8 @@ export type LeagueTeamRecord = {
   leagueTeamRef: string;
   name: string;
   logoFile?: string;
+  /** The league's label for the team's division, when the page names it. */
+  division?: string;
 };
 export type LeagueRosterRecord = {
   leagueTeamRef: string;
@@ -136,6 +141,8 @@ export type SyncBatch = {
   roster?: LeagueRosterRecord[];
   sheet?: LeagueSheetRecord;
   suspensions?: LeagueSuspensionRecord[];
+  /** One page of a division's weekly read; stored by `league/division.ts` and never shown. */
+  division?: LeagueDivisionRecord;
   logo?:
     | {
         leagueTeamRef: string;
@@ -221,6 +228,43 @@ export type LeagueSheetRecord = {
     clock: string;
     infraction: string;
     seconds: number | null;
+  }[];
+};
+/**
+ * What one page of a division read holds. `teams` are the teams whose player rows this page lists whole: their stored
+ * skaters and goalies are replaced by `skaters` and `goalies`. Results are final games only and are kept by game, never removed.
+ * `divisionRef` is the league's own label for the division, as stored with its teams.
+ */
+export type LeagueDivisionRecord = {
+  divisionRef: string;
+  /** Every division of the season with the id of its standings page, when the page lists them; stored per season. */
+  directory?: { divisionRef: string; standingsRef: string }[];
+  teams?: string[];
+  skaters?: {
+    leagueTeamRef: string;
+    playerRef: string;
+    name: string;
+    games: number;
+    goals: number;
+    assists: number;
+    pim: number;
+  }[];
+  goalies?: {
+    leagueTeamRef: string;
+    playerRef: string;
+    name: string;
+    games: number;
+    /** Saves over shots against, 0 to 1; null when the page lists none. */
+    savePct: number | null;
+    goalsAgainst: number;
+  }[];
+  /** Final games. A source may supply none (the KHL does not yet): an empty list is "not read", never "no games". */
+  results?: {
+    gameRef: string;
+    homeRef: string;
+    awayRef: string;
+    homeScore: number;
+    awayScore: number;
   }[];
 };
 export type LeagueSuspensionRecord = {
