@@ -237,6 +237,11 @@ async function divisionReadContract(source: LeagueSource, link: SourceLink) {
     expect(near).toEqual(source.divisionNeighbours("B"));
     expect(near).not.toContain("B");
     expect(new Set(near).size).toBe(near.length);
+    if (source.divisionRank && near.length) {
+      expect(Number.isFinite(source.divisionRank("B"))).toBe(true);
+      for (const division of near)
+        expect(Number.isFinite(source.divisionRank(division))).toBe(true);
+    }
   }
 }
 

@@ -1,7 +1,18 @@
 // What the lineup model learns from: a team's finished games, who attended, the lineups that were published and the
 // stored game sheets. Reads other modules' tables only; the hidden tables are store.ts's alone.
 import { sheetRowOf } from "../league/sheet-key";
-import type { GameEvidence, GoalCredit, PairGame, Role } from "./rating";
+import { leagueSource } from "../league/source";
+import { borrowWeight, carriedGame, type PooledLine, priorOf } from "./prior";
+import {
+  BORROW_MAX_STEPS,
+  BORROW_W_FULL,
+  GAP_CAP,
+  type GameEvidence,
+  type GoalCredit,
+  type PairGame,
+  type Prior,
+  type Role,
+} from "./rating";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -16,6 +27,10 @@ export type TeamEvidence = {
   latestDay: number | undefined;
   /** Whom a stored row may name: the team's players and anyone seated in a game still to come. */
   members: Set<string>;
+  /** Each person's first-ranked position, for the role a record carried from another team joins. */
+  firstChoice: ReadonlyMap<string, string>;
+  /** Each linked person by `provider NUL league NUL player`, as read once for the games. */
+  links: ReadonlyMap<string, string>;
 };
 
 type GameRow = {
@@ -313,5 +328,177 @@ export function readEvidence(
       .toArray()
       .map((row) => row.person_id),
   );
-  return { rows, games: pairGames, latestDay, members };
+  return { rows, games: pairGames, latestDay, members, firstChoice, links };
+}
+
+type DivisionLine = {
+  leagueTeamRef: string;
+  playerRef: string;
+  games: number;
+  goals: number;
+  assists: number;
+  pim: number;
+};
+
+/**
+ * The stored skater lines of one division, leaving out anyone who asked to be forgotten (their lineup tombstone names
+ * them through their league link). The same rows `divisionSkaters` reads, in the same order; league/division.ts cannot
+ * be imported from here without a cycle through the stores.
+ */
+function divisionLines(
+  sql: Sql,
+  link: { provider: string; league_ref: string; season_ref: string },
+  division: string,
+): DivisionLine[] {
+  return sql
+    .exec<DivisionLine>(
+      `SELECT league_team_ref AS leagueTeamRef, player_ref AS playerRef, games, goals, assists, pim FROM division_skaters
+       WHERE provider = ? AND league_ref = ? AND season_ref = ? AND division_ref = ?
+         AND NOT EXISTS (SELECT 1 FROM player_league_links k JOIN lineup_excluded x ON x.person_id = k.person_id WHERE k.provider = division_skaters.provider AND k.league_ref = division_skaters.league_ref AND k.player_ref = division_skaters.player_ref)
+       ORDER BY league_team_ref, player_ref`,
+      link.provider,
+      link.league_ref,
+      link.season_ref,
+      division,
+    )
+    .toArray();
+}
+
+/**
+ * What the division's stored records add to this team's rating, from stored rows alone: the team's own division, then the
+ * neighbours the source names that were read. Neighbours are pooled into the average one step at a time while the one
+ * before is thin; their records of our own people carry whether or not they were pooled. Our own team's rows are left
+ * out of the average, since our games already count through our own evidence, but they count toward how thin
+ * a division is. One query for the team's links, then at most five per linked season (its division, the reads, and up to
+ * three divisions' lines), and none past the first when the source has no division read or nothing is stored: the
+ * prior is then NO_PRIOR.
+ */
+export function readDivisionPrior(
+  sql: Sql,
+  teamId: string,
+  excluded: ReadonlySet<string>,
+  members: ReadonlySet<string>,
+  firstChoice: ReadonlyMap<string, string>,
+  people: ReadonlyMap<string, string>,
+): Prior {
+  const links = sql
+    .exec<{
+      provider: string;
+      league_ref: string;
+      season_ref: string;
+      league_team_ref: string;
+    }>(
+      "SELECT provider, league_ref, season_ref, league_team_ref FROM team_league_links WHERE team_id = ? AND conflict IS NULL ORDER BY provider, league_ref, season_ref",
+      teamId,
+    )
+    .toArray();
+  const lines: PooledLine[] = [];
+  const found: {
+    provider: string;
+    leagueRef: string;
+    ours: ReadonlySet<string>;
+    steps: number;
+    gap: number | null;
+    skaters: DivisionLine[];
+  }[] = [];
+  for (const link of links) {
+    const source = leagueSource(link.provider);
+    if (!source?.divisionStats) continue;
+    const own = sql
+      .exec<{ division: string }>(
+        "SELECT division FROM league_teams WHERE provider = ? AND league_ref = ? AND season_ref = ? AND league_team_ref = ?",
+        link.provider,
+        link.league_ref,
+        link.season_ref,
+        link.league_team_ref,
+      )
+      .toArray()[0]?.division;
+    if (!own) continue;
+    const read = new Set(
+      sql
+        .exec<{ division_ref: string }>(
+          "SELECT division_ref FROM division_reads WHERE provider = ? AND league_ref = ? AND season_ref = ?",
+          link.provider,
+          link.league_ref,
+          link.season_ref,
+        )
+        .toArray()
+        .map((row) => row.division_ref),
+    );
+    const near = [...new Set(source.divisionNeighbours?.(own) ?? [])].filter(
+      (division) => division !== own && read.has(division),
+    );
+    const ownRank = source.divisionRank?.(own);
+    const ours = new Set(
+      links
+        .filter(
+          (l) =>
+            l.provider === link.provider &&
+            l.league_ref === link.league_ref &&
+            l.season_ref === link.season_ref,
+        )
+        .map((l) => l.league_team_ref),
+    );
+    let pooled = 0;
+    let thin = true;
+    for (const [steps, division] of [own, ...near].entries()) {
+      if (steps > BORROW_MAX_STEPS) break;
+      const skaters = divisionLines(sql, link, division);
+      const lambda = steps === 0 ? 1 : borrowWeight(steps, pooled);
+      const rank = source.divisionRank?.(division);
+      let before = 0;
+      for (const skater of skaters) {
+        if (skater.games <= 0) continue;
+        before += skater.games;
+        if (thin && !ours.has(skater.leagueTeamRef))
+          lines.push({ ...skater, lambda });
+      }
+      if (thin) pooled += before;
+      // The division before the next holds enough skater-games to rate from alone: the next is read for carry only.
+      if (before >= BORROW_W_FULL) thin = false;
+      found.push({
+        provider: link.provider,
+        leagueRef: link.league_ref,
+        ours,
+        steps,
+        gap:
+          steps === 0
+            ? 0
+            : ownRank === undefined ||
+                rank === undefined ||
+                !Number.isFinite(ownRank - rank)
+              ? null
+              : Math.max(-GAP_CAP, Math.min(GAP_CAP, ownRank - rank)),
+        skaters,
+      });
+    }
+  }
+  if (!found.length) return priorOf([]);
+
+  // Records of our own people under a team we do not link.
+  const best = new Map<string, Prior["carried"][number]>();
+  for (const part of found) {
+    if (part.gap === null) continue;
+    for (const skater of part.skaters) {
+      if (skater.games <= 0 || part.ours.has(skater.leagueTeamRef)) continue;
+      const personId = people.get(
+        `${part.provider}\u0000${part.leagueRef}\u0000${skater.playerRef}`,
+      );
+      if (!personId || excluded.has(personId) || !members.has(personId))
+        continue;
+      const game = carriedGame(skater, part.steps, part.gap);
+      if (game.w > (best.get(personId)?.w ?? 0))
+        best.set(personId, {
+          personId,
+          role: firstChoice.get(personId) === "D" ? "D" : "F",
+          ...game,
+        });
+    }
+  }
+  return priorOf(
+    lines,
+    [...best.values()].sort((a, b) =>
+      a.personId < b.personId ? -1 : a.personId > b.personId ? 1 : 0,
+    ),
+  );
 }

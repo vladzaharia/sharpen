@@ -4,6 +4,7 @@ import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { applySuspensions } from "../discipline";
 import type { Who } from "../games";
+import { markSeasonDirty } from "../smartmatch/store";
 import {
   ACTIVE_FROM,
   activeLinks,
@@ -506,6 +507,9 @@ export function leagueJobResponse(
             batch.division,
             now,
           );
+          // The model is rebuilt once the whole read is stored, not after every page of it.
+          if (!stored && !next?.length)
+            markSeasonDirty(sql, payloadOf(row), now);
           if (!stored && next?.length) queueNext(core, row, next, now);
           return stored;
         });
