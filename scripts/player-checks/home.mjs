@@ -283,6 +283,17 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await page.locator("h1").textContent(), "Home");
   // The hero shows the game, the facts and the countdown.
   await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
+  assert.equal(
+    await page
+      .locator(".player-until > svg")
+      .evaluate(
+        (node) =>
+          getComputedStyle(node).width ===
+          `${parseFloat(getComputedStyle(document.documentElement).fontSize)}px`,
+      ),
+    true,
+    "home: timer icon is 1rem",
+  );
   await assertCountdownRuns(page, "home");
   await assertOffsetCountdown(async (shift) => {
     const opened = await open(browser, origin, 390, { scenario: "day" });
@@ -299,6 +310,20 @@ export default async function ({ browser, origin, output }) {
   await page.locator(".player-lineup").getByText("In goal").waitFor();
   await page.locator(".player-lineup").getByText("Remy Boucher").waitFor();
   await page.getByText("All duties covered.").first().waitFor();
+  // My duty: its mark beside its words, drawn and sized as a 20px square.
+  const dutyLine = page.locator(".player-duty-line", {
+    hasText: "You're on beer",
+  });
+  await dutyLine.first().waitFor();
+  await dutyLine.first().locator("img.player-duty-icon").waitFor();
+  assert.equal(
+    await dutyLine
+      .first()
+      .locator("img")
+      .evaluate((img) => img.complete && img.naturalWidth > 0),
+    true,
+    "home: duty icon did not load",
+  );
   assert.ok((await page.locator("img.crest--logo").count()) >= 2);
 
   // The green bar marks exactly what waits on my answer: the sub ask, the moved game, the unanswered game.
