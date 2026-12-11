@@ -37,6 +37,7 @@ import {
   type LeagueSource,
   leagueSource,
   type Need,
+  type ParseCtx,
   type SourceJob,
   type SourceLink,
 } from "../src/team/league/source";
@@ -50,6 +51,7 @@ import {
 import { SOURCE_RUNTIMES } from "../src/team/league/sources/runtimes";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import bot from "../web/bot.html?raw";
+import { divisionFake } from "./division-fake";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
 import ticker from "./fixtures/khl/ticker_api.sample.json?raw";
 import { namespace, nextId } from "./helpers";
@@ -127,6 +129,7 @@ const CAPABILITIES: Capability[] = [
   "suspensions",
   "playerHome",
   "restricted",
+  "divisionStats",
 ];
 const SCOPES: Scope[] = ["off", "schedule", "full"];
 
@@ -196,7 +199,73 @@ const NEEDS = (link: SourceLink): [Need, Capability][] => [
     "suspensions",
   ],
   [{ kind: "rules", link, url: "https://example.test/rules.pdf" }, "rulesFile"],
+  [
+    { kind: "division", link, divisionRef: "A", week: "w2030-01-07" },
+    "divisionStats",
+  ],
 ];
+
+/** What every source that offers a division read passes; also run against the test fake. */
+async function divisionReadContract(source: LeagueSource, link: SourceLink) {
+  expect(source.divisionStats).toBe(true);
+  expect(source.feed.kinds).toContain("division");
+  expect(source.feed.schedule).not.toContain("division");
+  const specs = source.jobsFor(
+    { kind: "division", link, divisionRef: "A", week: "w2030-01-07" },
+    { scope: "full" },
+  );
+  expect(specs.length).toBeGreaterThan(0);
+  for (const spec of specs) expect(spec.kind).toBe("division-stats");
+  const job = {
+    id: "division-job",
+    kind: "division-stats",
+    payload: {
+      ...link,
+      divisionRef: "A",
+      week: "w2030-01-07",
+    },
+  } as unknown as SourceJob;
+  const request = await source.request(job, {
+    scope: "full",
+    guildId: "g",
+    secret: async () => null,
+  });
+  expect(request?.page).toBe("division");
+  expect(request?.ttlMs).toBeGreaterThanOrEqual(7 * 24 * 3600 * 1000);
+  if (source.divisionNeighbours) {
+    const near = source.divisionNeighbours("B");
+    expect(near).toEqual(source.divisionNeighbours("B"));
+    expect(near).not.toContain("B");
+    expect(new Set(near).size).toBe(near.length);
+  }
+}
+
+describe("league source contract: the division read, against the test fake", () => {
+  it("passes the present-capability checks", async () => {
+    await divisionReadContract(divisionFake, {
+      teamId: "team",
+      provider: divisionFake.id,
+      leagueRef: "L1",
+      seasonRef: "77",
+      leagueTeamRef: "T",
+    } as unknown as SourceLink);
+  });
+
+  it("returns the division it was asked for", async () => {
+    const parsed = divisionFake.parse(
+      {
+        id: "j",
+        kind: "division-stats",
+        payload: { divisionRef: "A" },
+      } as unknown as SourceJob,
+      {
+        body: JSON.stringify({ skaters: [], goalies: [], results: [] }),
+      } as unknown as FeedResponse,
+      {} as ParseCtx,
+    );
+    expect(parsed.batch?.division?.divisionRef).toBe("A");
+  });
+});
 
 describe.each(sources)("league source contract: %s", (id) => {
   const source = runtime(id);
@@ -269,6 +338,18 @@ describe.each(sources)("league source contract: %s", (id) => {
       ])
         expect(feed.kinds).toContain(kind);
       for (const kind of feed.schedule) expect(feed.kinds).toContain(kind);
+    });
+
+    it("has a division read only when it says so, at full scope, and never at schedule scope", async () => {
+      const schedule = descriptor.scopes.schedule ?? [];
+      const full = descriptor.scopes.full ?? [];
+      expect(full.includes("divisionStats")).toBe(!!source.divisionStats);
+      expect(schedule).not.toContain("divisionStats");
+      if (!source.divisionStats) {
+        expect(source.divisionNeighbours).toBeUndefined();
+        return;
+      }
+      return divisionReadContract(source, linkOf(id));
     });
 
     it("has a sheet and uploads only when it says so", () => {

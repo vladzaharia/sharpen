@@ -342,6 +342,28 @@ describe("found season", () => {
   });
 });
 
+describe("the season read carries each team's logo", () => {
+  it("is the emoji id and its link for a team with a logo and null for one without", async () => {
+    await inServer(async (ctx) => {
+      const teams = () =>
+        seasonView(ctx.sql, SEASON, s(NOW), false)?.teams ?? [];
+      expect(teams().length).toBeGreaterThan(0);
+      expect(teams().map((t) => [t.logo_emoji_id, t.logo])).toEqual(
+        teams().map(() => [null, null]),
+      );
+      ctx.sql.exec(
+        "UPDATE teams SET logo_emoji_id = '123456789012345678' WHERE archived_at IS NULL",
+      );
+      expect(teams().map((t) => [t.logo_emoji_id, t.logo])).toEqual(
+        teams().map(() => [
+          "123456789012345678",
+          "/team-logos/123456789012345678.png",
+        ]),
+      );
+    });
+  });
+});
+
 describe("start season", () => {
   it("plans no card until a manager starts the season, and starts it once", async () => {
     await inServer(async (ctx) => {

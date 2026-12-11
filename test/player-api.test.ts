@@ -17,10 +17,13 @@ import type {
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE, VANCOUVER } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
+import { type CardGame, GAME_SQL } from "../src/team/card";
 import { saveDutiesOn } from "../src/team/duties";
+import { confirmation } from "../src/team/game-discord";
 import { answerRowView } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
+import { effectiveRank } from "../src/team/ranks";
 import { whoIsIn } from "../src/team/whos-in";
 import {
   admin,
@@ -1218,6 +1221,104 @@ describe("Player app fields", () => {
       season: "khl:L1:S0",
     })) as PlayerGames;
     expect(leaders.leaders?.goalies[0]?.shutouts).toBe(1);
+  });
+
+  it("a game that clashes names the other game and the button that answers Out there, as Discord does", async () => {
+    await seed();
+    const first = await addGame(la("2026-12-21", "19:00"), "t1");
+    const second = await addGame(la("2026-12-21", "20:00"), "t2");
+    const far = await addGame(la("2026-12-21", "23:00"), "t1");
+    await inServer((sql) => {
+      for (const id of [first, second, far])
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, timing, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'on_time', 'web', 'me', 0, 0)",
+          id,
+        );
+    });
+    const list = (await read("games", NOW, undefined, {})) as PlayerGames;
+    const row = (id: string) => list.games.find((game) => game.id === id);
+    expect(row(second)?.clash).toBe(true);
+    expect(row(second)?.clashWith).toEqual({
+      id: first,
+      name: "Blue Team vs Wolves",
+      startsAt: la("2026-12-21", "19:00"),
+      out: "Out of other game",
+    });
+    expect(row(first)?.clashWith?.id).toBe(second);
+    expect(row(far)?.clashWith).toBeNull();
+    // Out of the other game removes the clash from both.
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE availability SET status = 'out' WHERE game_id = ?",
+        first,
+      ),
+    );
+    const after = (await read("games", NOW, undefined, {})) as PlayerGames;
+    expect(
+      after.games.find((game) => game.id === second)?.clashWith,
+    ).toBeNull();
+  });
+
+  it("Discord and the Player name the same clashing game, and never one of a team the player has left", async () => {
+    await seed();
+    const target = await addGame(la("2026-12-21", "20:00"), "t1");
+    const near = await addGame(la("2026-12-21", "20:30"), "t2");
+    const farther = await addGame(la("2026-12-21", "18:30"), "t1");
+    await inServer((sql) => {
+      for (const id of [target, near, farther])
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, timing, source, set_by, set_at, first_set_at) VALUES (?, 'me', 'in', 'on_time', 'web', 'me', 0, 0)",
+          id,
+        );
+    });
+    const named = async (ranks: Record<string, "player">) => {
+      const web = (
+        (await read(
+          "games",
+          NOW,
+          { id: userId, person: "me", ranks },
+          {},
+        )) as PlayerGames
+      ).games.find((game) => game.id === target)?.clashWith?.id;
+      const discord = await inServer((sql, core) => {
+        const rank = (teamId: string) =>
+          effectiveRank(
+            sql,
+            { captainRoleId: CAPTAIN_ROLE, alternateRoleId: "" },
+            "me",
+            teamId,
+          );
+        const text = JSON.stringify(
+          confirmation(
+            sql,
+            sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, target).one(),
+            "me",
+            "in",
+            NOW,
+            rank,
+            false,
+            undefined,
+          ),
+        );
+        return [near, farther].find((id) => text.includes(`:${id}:out-other`));
+      });
+      return { web, discord };
+    };
+    expect(await named({ t1: "player", t2: "player" })).toEqual({
+      web: near,
+      discord: near,
+    });
+    // The player leaves the second team: its game is named on neither surface.
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'me'",
+        JSON.stringify([PLAYER_ROLE]),
+      ),
+    );
+    expect(await named({ t1: "player" })).toEqual({
+      web: farther,
+      discord: farther,
+    });
   });
 
   it("running late is the answer's own late flag", async () => {

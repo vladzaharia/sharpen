@@ -693,7 +693,8 @@ describe("team games API", () => {
     await workshop().mutate(admin, "100000000000000002", {
       requestId: crypto.randomUUID(),
       action: "module-state",
-      state: "setup",
+      module: "team",
+      on: true,
     });
     expect(await failure((w) => w.teamGames(admin, {}))).toBe("");
     expect(await failure((w) => w.teamGame(admin, "missing"))).toBe(

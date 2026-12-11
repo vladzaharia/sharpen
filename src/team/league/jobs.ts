@@ -13,6 +13,12 @@ import {
   teamZone,
 } from "./active";
 import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
+import {
+  applyDivision,
+  divisionJobKey,
+  recordEmptyRead,
+  seasonOpen,
+} from "./division";
 import { type FeedStatus, type LeagueFeed, leagueDay } from "./feed";
 import { autoPlanned } from "./plan";
 import type {
@@ -90,6 +96,9 @@ const RETRY_CAP = 6 * HOUR;
 /** A request the feed has not answered in this long is asked for again; the feed keeps one per page, so this never adds a fetch. */
 const RE_REQUEST = HOUR;
 const PRUNE_AFTER = 30 * DAY;
+/** A division read is tried this often in all: once, and once more a day later. */
+const DIVISION_ATTEMPTS = 2;
+const GONE = "season gone";
 const DISPATCH_BATCH = 20;
 const SYNC_COOLDOWN = 15 * MINUTE;
 const SYNC_PER_DAY = 6;
@@ -191,6 +200,22 @@ const streakOf = (core: Core, row: JobRow) =>
 
 /** Attempts +1 and `due_at = now + min(6 h, 5 min × 2^attempts)`; the fifth failure in a row is final until Sync Now. */
 function fail(core: Core, row: JobRow, error: string, now: number) {
+  if (row.kind === "division-stats") {
+    // An invisible read: one retry a day later, then it is let go until next week. It never pages the team.
+    const attempts = row.attempts + 1;
+    const gone = attempts >= DIVISION_ATTEMPTS;
+    core.storage.sql.exec(
+      "UPDATE league_jobs SET state = ?, attempts = ?, last_error = ?, request_key = NULL, due_at = ?, updated_at = ? WHERE id = ?",
+      gone ? "skipped" : "due",
+      attempts,
+      error,
+      gone ? row.due_at : now + DAY,
+      now,
+      row.id,
+    );
+    log(core, row, gone ? "skipped" : "retry", { error, attempts }, now);
+    return;
+  }
   const attempts = streakOf(core, row) + 1;
   core.storage.kv.put(streakKey(row), attempts);
   const failed = attempts >= FAILED_AFTER;
@@ -262,13 +287,27 @@ function parseCtx(core: Core, row: JobRow): ParseCtx {
 
 /** Queues the follow-up jobs a response asks for, on the job's team and link; a job already planned is kept. */
 function queueNext(core: Core, row: JobRow, next: JobSpec[], now: number) {
+  const division = row.kind === "division-stats";
+  const week = payloadOf(row).week;
   for (const spec of next)
     core.storage.sql.exec(
       "INSERT OR IGNORE INTO league_jobs (id, team_id, kind, payload, due_at, cls, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'due', ?)",
-      jobId(spec.kind, spec.key, undefined, spec.part),
+      // A later page of a division read is named for its division and week, so last week's page never stands in for it.
+      division
+        ? jobId(
+            "division-stats",
+            divisionJobKey(payloadOf(row)),
+            week,
+            spec.part,
+          )
+        : jobId(spec.kind, spec.key, undefined, spec.part),
       row.team_id,
       spec.kind,
-      JSON.stringify({ ...payloadOf(row), ...spec.payload }),
+      JSON.stringify({
+        ...payloadOf(row),
+        ...spec.payload,
+        ...(division ? { next: true } : {}),
+      }),
       now,
       spec.cls,
       now,
@@ -329,6 +368,24 @@ export function leagueJobResponse(
     const source = leagueSource(payloadOf(row).provider);
     if (!source) {
       skip(core, row, "no source", now);
+      continue;
+    }
+    if (
+      row.kind === "division-stats" &&
+      [404, 410].includes(response.status) &&
+      !payloadOf(row).leagueTeamRef
+    ) {
+      // No standings page: nothing is known of the division, so it is not read. It is tried again next week.
+      skip(core, row, `division page missing (status ${response.status})`, now);
+      continue;
+    }
+    if (row.kind === "division-stats" && [404, 410].includes(response.status)) {
+      // No stats page for a team: the division counts as read, so a thin one can still borrow its neighbour.
+      core.storage.transactionSync(() => {
+        if (seasonOpen(sql, payloadOf(row)))
+          recordEmptyRead(sql, payloadOf(row), now);
+      });
+      settle(core, row, { empty: true }, now);
       continue;
     }
     const error = [404, 410].includes(response.status)
@@ -417,6 +474,47 @@ export function leagueJobResponse(
           ),
         );
         settle(core, row, { changed }, now);
+      } catch (error) {
+        fail(
+          core,
+          row,
+          error instanceof Error ? error.message : String(error),
+          now,
+        );
+      }
+      continue;
+    }
+    if (row.kind === "division-stats" && response.status === 200) {
+      try {
+        const { batch, next } = parsed(core, source, row, response);
+        // A page that did not parse whole stores nothing and is tried once more a day later.
+        const error = core.storage.transactionSync(() => {
+          if (!seasonOpen(sql, payloadOf(row))) return GONE;
+          if (!batch) {
+            recordEmptyRead(sql, payloadOf(row), now);
+            return null;
+          }
+          if (!batch.division) return "no division";
+          if (!batch.coverage.complete)
+            return batch.warnings[0] ?? "incomplete";
+          const stored = applyDivision(
+            sql,
+            payloadOf(row),
+            batch.division,
+            now,
+          );
+          if (!stored && next?.length) queueNext(core, row, next, now);
+          return stored;
+        });
+        if (error === GONE) {
+          skip(core, row, "season gone", now);
+          continue;
+        }
+        if (error) {
+          fail(core, row, error, now);
+          continue;
+        }
+        settle(core, row, {}, now);
       } catch (error) {
         fail(
           core,

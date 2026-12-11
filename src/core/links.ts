@@ -1,4 +1,5 @@
 import { InputError } from "../errors";
+import { pruneDivisionRows } from "../team/league/division-rows";
 
 /** The link kinds a person confirms (design 6). Player accounts arrive with the merge package. */
 export type LinkKind =
@@ -404,6 +405,7 @@ export function clear(
       );
       audit(sql, kind, subjectId, ref, null, actor);
     }
+    if (gone.length && !player) pruneDivisionRows(sql);
     if (gone.length)
       changed(sql, player ? "player-league" : "team-league", subjectId);
     return;
