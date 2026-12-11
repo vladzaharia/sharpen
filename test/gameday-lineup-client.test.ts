@@ -384,7 +384,7 @@ describe("Game Day lineup on the device", () => {
       notice: (text: string) => notices.push(text),
       now: () => 1,
       counts: { saved: 0, conflicted: 0 },
-    } as never);
+    });
     await wiring.onResult(
       {
         opId: "r1",
