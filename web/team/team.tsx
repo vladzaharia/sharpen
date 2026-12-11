@@ -1,16 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { LINEUP_METHOD_LABEL, LINEUP_METHODS } from "../../src/copy";
+import {
+  CHANGE_RANK,
+  CLEAR_RANK,
+  DISCORD_ROLES_SAY,
+  LINEUP_METHOD_LABEL,
+  LINEUP_METHODS,
+  PLAYER_RANK_NAME,
+  RANK_NAMES,
+  USE_ROLES,
+} from "../../src/copy";
 import type { Member, TeamPage as TeamData } from "../../src/team/page";
 import type { Rank } from "../../src/team/ranks";
+import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
 import { useOwnProfilePath } from "../own-profile";
+import { RowMenu, RowMenuItem } from "../row-menu";
 import {
-  Avatar,
   Badge,
-  Button,
+  Empty,
   Failure,
   PageHeading,
   Panel,
@@ -32,9 +42,9 @@ type Page = TeamData & {
 };
 
 const RANKS: { value: Rank; label: string }[] = [
-  { value: "captain", label: "Captain" },
-  { value: "alternate", label: "Alternate" },
-  { value: "player", label: "Player" },
+  { value: "captain", label: RANK_NAMES.captain },
+  { value: "alternate", label: RANK_NAMES.alternate },
+  { value: "player", label: PLAYER_RANK_NAME },
 ];
 const rankLabel = (rank: Rank | null) =>
   RANKS.find((item) => item.value === rank)?.label ?? "";
@@ -102,36 +112,44 @@ function Team({ data }: { data: Page }) {
         />
       )}
       <Panel title="Members">
-        <Table
-          label="Members"
-          headers={["Player", "#", "Rank"]}
-          numeric={[1]}
-          empty="No members."
-          rows={data.members.map((member) => ({
-            key: member.personId,
-            cells: [
-              <span className="member-name" key="name">
-                {member.discordId && member.avatar && (
-                  <Avatar
-                    name={member.name}
-                    src={`/avatars/${member.discordId}/${member.avatar}.png`}
-                    size={28}
-                  />
-                )}
-                {member.name}
-              </span>,
-              member.number,
-              <RankCell
-                key="rank"
+        {data.members.length === 0 ? (
+          <Empty>No members.</Empty>
+        ) : (
+          <ul className="record-list team-members" aria-label="Members">
+            {data.members.map((member) => (
+              <MemberRow
+                key={member.personId}
                 member={member}
                 team={data.team.name}
                 editable={data.administrator}
                 busy={write.isPending}
                 act={act}
-              />,
-            ],
-          }))}
-        />
+              />
+            ))}
+          </ul>
+        )}
+        {data.history.length > 0 && (
+          <details className="disclosure team-history">
+            <summary>
+              History
+              <ChevronRight size={17} className="disclosure-icon" aria-hidden />
+            </summary>
+            <div className="disclosure-body">
+              <Table
+                label="History"
+                headers={["When", "Who", "What"]}
+                rows={data.history.map((row) => ({
+                  key: row.id,
+                  cells: [
+                    when(row.at / 1000, data.timeZone),
+                    row.who,
+                    row.what,
+                  ],
+                }))}
+              />
+            </div>
+          </details>
+        )}
       </Panel>
       <DisciplinePanel
         teamId={data.team.id}
@@ -150,28 +168,11 @@ function Team({ data }: { data: Page }) {
           editable={data.administrator}
         />
       )}
-      <details className="panel disclosure">
-        <summary>
-          History
-          <ChevronRight size={17} className="disclosure-icon" aria-hidden />
-        </summary>
-        <div className="disclosure-body">
-          <Table
-            label="History"
-            headers={["When", "Who", "What"]}
-            empty="No changes."
-            rows={data.history.map((row) => ({
-              key: row.id,
-              cells: [when(row.at / 1000, data.timeZone), row.who, row.what],
-            }))}
-          />
-        </div>
-      </details>
     </>
   );
 }
 
-function RankCell({
+function MemberRow({
   member,
   team,
   editable,
@@ -184,67 +185,79 @@ function RankCell({
   busy: boolean;
   act: (payload: object) => Promise<void>;
 }) {
-  if (member.inactive)
-    return (
-      <span className="rank-cell">
-        <span>{rankLabel(member.override)}</span>
-        <Badge tone="warning">Not on team</Badge>
-        {editable && (
-          <Button
-            variant="quiet"
-            disabled={busy}
-            aria-label={`Clear rank of ${member.name}`}
-            onClick={() =>
-              void act({ action: "rank-clear", personId: member.personId })
-            }
-          >
-            Clear
-          </Button>
+  const clear = () =>
+    void act({ action: "rank-clear", personId: member.personId });
+  const live = !member.inactive && member.eligible;
+  const note = member.inactive
+    ? rankLabel(member.override)
+    : !member.eligible
+      ? member.reason === "account"
+        ? "No Discord account"
+        : `No ${team} role`
+      : rankLabel(member.rank);
+  return (
+    <li className="team-member">
+      {member.number ? (
+        <JerseyDisc number={member.number} size={32} />
+      ) : (
+        <span
+          className="jersey-disc jersey-disc--32 jersey-disc--gap"
+          aria-hidden
+        />
+      )}
+      <span className="team-member__text">
+        <span className="team-member__name">
+          <strong>{member.name}</strong>
+          {member.inactive && <Badge tone="warning">Not on team</Badge>}
+        </span>
+        <span
+          className={`team-member__rank${live ? "" : " team-member__rank--dim"}`}
+        >
+          {note}
+          {live && editable && member.override && (
+            <span className="team-member__dim">
+              {" · "}
+              {DISCORD_ROLES_SAY(rankLabel(member.fromRoles) || "no rank")}
+            </span>
+          )}
+        </span>
+      </span>
+      <span className="team-member__menu">
+        {editable && (member.inactive || member.eligible) && (
+          <RowMenu label={`${CHANGE_RANK}: ${member.name}`}>
+            {member.inactive ? (
+              <RowMenuItem destructive disabled={busy} onClick={clear}>
+                {CLEAR_RANK}
+              </RowMenuItem>
+            ) : (
+              <>
+                {RANKS.filter((item) => item.value !== member.rank).map(
+                  (item) => (
+                    <RowMenuItem
+                      key={item.value}
+                      disabled={busy}
+                      onClick={() =>
+                        void act({
+                          action: "rank-set",
+                          personId: member.personId,
+                          rank: item.value,
+                        })
+                      }
+                    >
+                      {item.label}
+                    </RowMenuItem>
+                  ),
+                )}
+                {member.override && (
+                  <RowMenuItem disabled={busy} onClick={clear}>
+                    {USE_ROLES}
+                  </RowMenuItem>
+                )}
+              </>
+            )}
+          </RowMenu>
         )}
       </span>
-    );
-  if (!member.eligible)
-    return (
-      <span className="rank-cell rank-note">
-        {member.reason === "account" ? "No Discord account" : `No ${team} role`}
-      </span>
-    );
-  if (!editable) return <span>{rankLabel(member.rank)}</span>;
-  return (
-    <span className="rank-cell">
-      <SelectField
-        className="rank-select"
-        label={`Rank of ${member.name}`}
-        hideLabel
-        disabled={busy}
-        options={RANKS}
-        value={member.rank ?? "player"}
-        onValueChange={(rank) => {
-          if (rank && rank !== member.rank)
-            void act({
-              action: "rank-set",
-              personId: member.personId,
-              rank,
-            });
-        }}
-      />
-      {member.override && (
-        <span className="rank-extra">
-          <span className="rank-note">
-            Roles: {rankLabel(member.fromRoles) || "None"}
-          </span>
-          <Button
-            variant="quiet"
-            disabled={busy}
-            aria-label={`Use roles for ${member.name}`}
-            onClick={() =>
-              void act({ action: "rank-clear", personId: member.personId })
-            }
-          >
-            Use roles
-          </Button>
-        </span>
-      )}
-    </span>
+    </li>
   );
 }

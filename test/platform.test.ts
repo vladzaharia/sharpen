@@ -613,6 +613,7 @@ describe("a paused server", () => {
     profileModules: "read",
     storedSettings: "read",
     dashboard: "read",
+    sharpenerDashboard: "read",
     sessionRevoked: "read",
     sessionServers: "read",
     bootstrap: "platform: records the server's own id and name",
