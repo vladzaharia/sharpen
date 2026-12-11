@@ -155,7 +155,11 @@ const PRODUCT_SUFFIXES = ["discordsays.com"];
 /** Hosts that belong to the platform or to a fixed host of another source: no way around a budget or into the product. */
 function ownHost(host: string, deny: readonly string[]): boolean {
   if (hostMode(host) !== "single") return true;
-  if (deny.some((name) => host === name || host.endsWith(`.${name}`)))
+  if (
+    deny.some(
+      (name) => name === "*" || host === name || host.endsWith(`.${name}`),
+    )
+  )
     return true;
   if (
     PRODUCT_SUFFIXES.some(

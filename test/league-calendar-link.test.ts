@@ -128,10 +128,35 @@ describe("calendar link: syntax and host", () => {
     ).toBe(true);
     expect(
       denyHosts({
-        LEAGUE_URL_DENY: " Lead-Back.example.test, .x.example.test. bad",
+        LEAGUE_URL_DENY: " Lead-Back.example.test, .x.example.test.",
       }),
     ).toEqual(["lead-back.example.test", "x.example.test"]);
     expect(denyHosts({})).toEqual([]);
+  });
+
+  it("reads an IDN entry as punycode, so it denies the link spelled either way", () => {
+    const deny = denyHosts({ LEAGUE_URL_DENY: "Bücher.example.test" });
+    expect(deny).toEqual(["xn--bcher-kva.example.test"]);
+    for (const url of [
+      "https://bücher.example.test/a.ics",
+      "https://xn--bcher-kva.example.test/a.ics",
+    ])
+      expect(checkLink(url, false, deny)).toEqual({ ok: false, code: "own" });
+  });
+
+  it("refuses every link when an entry cannot be read, rather than ignore it", () => {
+    for (const bad of ["bad", "a b.c", "ex ample..test", "http://[::1"]) {
+      const deny = denyHosts({
+        LEAGUE_URL_DENY: `lead-back.example.test,${bad.replace(/ /g, "_")}`,
+      });
+      expect(deny).toContain("*");
+      expect(
+        checkLink("https://calendar.example.test/a.ics", false, deny),
+      ).toEqual({ ok: false, code: "own" });
+    }
+    expect(
+      checkLink("https://calendar.example.test/a.ics", false, denyHosts({})).ok,
+    ).toBe(true);
   });
 
   it("refuses a link whose path is robots.txt", () => {

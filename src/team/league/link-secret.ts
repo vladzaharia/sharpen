@@ -128,12 +128,22 @@ export const linkAad = (teamId: string, source: string) =>
 export const queueAad = (requestKey: string) => `queue:${requestKey}`;
 
 /** The host names (with their subdomains) no link may name, from `LEAGUE_URL_DENY` (space or comma separated), read as `LEAGUE_URL_SERVERS` is. */
+const DENY_ALL = "*";
 export function denyHosts(env: { LEAGUE_URL_DENY?: string }): string[] {
   return (env.LEAGUE_URL_DENY ?? "")
-    .toLowerCase()
     .split(/[\s,]+/)
-    .map((host) => host.replace(/^\.|\.$/g, ""))
-    .filter((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host));
+    .filter(Boolean)
+    .map((entry) => {
+      // Spelled as a link's host is: an IDN becomes punycode, case and a trailing dot go. An entry that cannot be read denies every fetch, never none.
+      try {
+        const host = new URL(`http://${entry.replace(/^\./, "")}`).hostname
+          .toLowerCase()
+          .replace(/\.$/, "");
+        return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : DENY_ALL;
+      } catch {
+        return DENY_ALL;
+      }
+    });
 }
 
 /** The server ids that may use link sources, from `LEAGUE_URL_SERVERS` (space or comma separated), read as `PLATFORM_OPERATORS` is. */
