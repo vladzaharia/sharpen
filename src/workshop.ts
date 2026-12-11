@@ -422,6 +422,7 @@ import { importPositions } from "./team/positions-import";
 import { followChannels, quietTimes, turnOnCounts } from "./team/posts";
 import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
+import { companyNames } from "./team/rink/company-names";
 import {
   confirmRinkTeam,
   forgetTeamRinks,
@@ -1597,7 +1598,8 @@ export class Workshop extends DurableObject<Env> {
       } catch {
         // The row shows no state for a company the feed cannot answer for.
       }
-    return rinkView(core, teamId, status, Math.floor(Date.now() / 1000));
+    const view = rinkView(core, teamId, status, Math.floor(Date.now() / 1000));
+    return { ...view, names: companyNames(view.companies) };
   }
   /** Looks a team up on its rink's schedule, confirms a candidate, unlinks it or picks a game for an event (design 4.1); managers only. Safe to send twice. */
   async teamRinkSet(
