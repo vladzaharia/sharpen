@@ -14,6 +14,7 @@ import {
   serverIcon,
   teamImage,
 } from "./browser-media.mjs";
+import { game } from "./gameday-fixture.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -797,6 +798,14 @@ const rosterFor = (id) => {
   if (id === "g-channel") return [];
   return people;
 };
+const captainTeam = { id: team.id, name: team.name, logo, minDressed: 6 };
+const captainGame = game("g-next", {
+  teamId: captainTeam.id,
+  team: captainTeam,
+  opponent: "Fog Hawks",
+  opponentLogo: null,
+  startsAt: gamesFixture.find((row) => row.id === "g-next").starts_at,
+});
 const gameDetail = (id) => {
   const row = [...gamesFixture, todayGame].find((item) => item.id === id);
   const at = row.starts_at;
@@ -1513,16 +1522,76 @@ try {
                 status: 400,
                 json: { error: "Teams are off." },
               });
-      if (
-        u.pathname === "/api/gameday/game" &&
-        u.searchParams.get("id") === "g-next"
-      )
-        return route.fulfill({ json: {} });
-      if (u.pathname.startsWith("/api/gameday/"))
-        return route.fulfill({
-          status: 403,
-          json: { error: "Not allowed.", code: "not-captain" },
-        });
+      if (u.pathname.startsWith("/api/gameday/")) {
+        if (!captainOnly)
+          return route.fulfill({
+            status: 403,
+            json: { error: "Not allowed.", code: "not-captain" },
+          });
+        const captainView = {
+          guildId,
+          csrf: "fixture-csrf",
+          viewer: { discordId: profile.discord_id, personId: null },
+          timeZone: "America/Los_Angeles",
+        };
+        if (u.pathname === "/api/gameday/today")
+          return route.fulfill({
+            json: {
+              ...captainView,
+              date: captainGame.date,
+              teams: [captainTeam],
+              games: [],
+              calledOff: [],
+            },
+          });
+        if (u.pathname === "/api/gameday/home") {
+          assert.equal(u.searchParams.get("team"), captainTeam.id);
+          return route.fulfill({
+            json: {
+              ...captainView,
+              date: captainGame.date,
+              team: captainTeam,
+              teams: [captainTeam],
+              today: null,
+              upcoming: [
+                {
+                  ...captainGame,
+                  standing: {
+                    in: 1,
+                    noReply: 0,
+                    lineup: "published",
+                    duties: 0,
+                    hasGoalie: true,
+                    nudge: { count: 0, people: [] },
+                  },
+                },
+              ],
+              calledOff: [],
+              played: [],
+              players: captainGame.people.length,
+              leagueLinked: false,
+              subs: 0,
+              attention: [],
+            },
+          });
+        }
+        if (
+          u.pathname === "/api/gameday/bench/events" &&
+          route.request().method() === "GET"
+        ) {
+          assert.equal(u.searchParams.get("team"), captainTeam.id);
+          return route.fulfill({
+            json: { ...captainView, events: [], mayManage: true },
+          });
+        }
+        if (u.pathname === "/api/gameday/game")
+          return u.searchParams.get("id") === captainGame.id
+            ? route.fulfill({ json: { ...captainGame, ...captainView } })
+            : route.fulfill({
+                status: 404,
+                json: { error: "Game not found.", code: "unknown-game" },
+              });
+      }
       if (u.pathname === "/api/team/league") {
         if (leagueHold) await leagueHold;
         if (leagueState === "error")
@@ -4385,8 +4454,16 @@ try {
         .catch(() => {
           throw new Error(`${device} ${path} opened ${page.url()}`);
         });
+      await page
+        .getByRole("heading", {
+          name:
+            path === "/games/g-next"
+              ? "Ice Owls vs Fog Hawks"
+              : "No game today",
+          exact: true,
+        })
+        .waitFor();
     }
-    await page.waitForLoadState("networkidle");
     await screenshot("captain-gameday");
     captainOnly = false;
     // A manager with no Sharpener role keeps Games and Players.
@@ -4441,7 +4518,6 @@ try {
         0,
         `${device} manager sees ${name}`,
       );
-    await page.waitForLoadState("networkidle");
     await screenshot("manager-people");
     await page.getByRole("link", { name: /Jordan Reed/ }).click();
     await page
@@ -4557,21 +4633,22 @@ try {
       0,
     );
     await screenshot("team-manager");
-    for (const path of [
-      "/games",
-      "/games/g-next",
-      "/players",
-      `/teams/${team.id}`,
+    for (const [path, heading] of [
+      ["/games", "Games"],
+      ["/games/g-next", "Ice Owls vs Fog Hawks"],
+      ["/players", "Players"],
+      [`/teams/${team.id}`, team.name],
     ]) {
       await page.goto(`${origin}${path}?guild=${guildId}`);
       await page
-        .locator("main :is(h1, h2)")
-        .first()
+        .locator("main")
+        .getByRole("heading", { name: heading, exact: true })
         .waitFor()
         .catch((error) => {
-          throw new Error(`${device} ${path} has no heading`, { cause: error });
+          throw new Error(`${device} ${path} did not show ${heading}`, {
+            cause: error,
+          });
         });
-      await page.waitForLoadState("networkidle");
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
