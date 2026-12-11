@@ -423,6 +423,23 @@ describe("eligibility in Discord", () => {
     expect(await open()).not.toContain("below-start");
   });
 
+  it("raises no below-start alert before the game's Who's in post is out", async () => {
+    await seed();
+    const g = await game();
+    await inServer((sql, core) => {
+      seedRules(core.storage);
+      sql.exec("DELETE FROM posts WHERE id = ?", `game:${g}:card`);
+      detectAlerts(core, nowSeconds());
+    });
+    const kinds = await inServer((sql) =>
+      sql
+        .exec<{ kind: string }>("SELECT kind FROM ca_alerts")
+        .toArray()
+        .map((row) => row.kind),
+    );
+    expect(kinds).not.toContain("below-start");
+  });
+
   it("does not reopen an alert a person ended, but reopens one the state ended", async () => {
     await seed();
     const g = await game();
