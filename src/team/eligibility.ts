@@ -249,19 +249,25 @@ function dressed(sql: Sql, gameId: string) {
     .toArray();
 }
 
+/** How many eligible players the rulebook asks for to start, or null when no rule says. */
+export function startMinimum(sql: Sql, gameId: string): number | null {
+  const link = linkOf(sql, gameRow(sql, gameId));
+  return (
+    ruleValue<{ players: number }>(
+      sql,
+      boundSets(
+        sql,
+        link ? `${link.provider}:${link.league_ref}:${link.season_ref}` : null,
+      ),
+      "start_minimum",
+    )?.players ?? null
+  );
+}
+
 /** The issues of the game itself: too few eligible players In, and two skaters on one number. */
 export function gameIssues(sql: Sql, gameId: string): Issue[] {
-  const game = gameRow(sql, gameId);
   const issues: Issue[] = [];
-  const link = linkOf(sql, game);
-  const minimum = ruleValue<{ players: number }>(
-    sql,
-    boundSets(
-      sql,
-      link ? `${link.provider}:${link.league_ref}:${link.season_ref}` : null,
-    ),
-    "start_minimum",
-  )?.players;
+  const minimum = startMinimum(sql, gameId);
   if (minimum) {
     const count = registeredAnswers(sql, gameId).filter(
       (row) =>
