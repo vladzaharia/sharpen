@@ -1314,6 +1314,43 @@ describe("quiet hours", () => {
     await dispatch();
     expect(await held()).toBe(nowSeconds() * 1000);
   });
+  it("releases a DM-only urgent alert at the 12-hour edge without moving an attempted DM's retry", async () => {
+    vi.setSystemTime(new Date("2030-01-02T07:30:00Z"));
+    await seed({ channel: false });
+    const g = await game(nowSeconds() + 20 * HOUR);
+    const { id } = await inServer((core) =>
+      raiseAlert(core, {
+        kind: "late-out",
+        teamId: "t1",
+        gameId: g,
+        mention: true,
+        title: "Late out",
+        lines: [],
+        now: nowSeconds(),
+      }),
+    );
+    await dispatch();
+    const when = async (who: string) =>
+      (await notices()).find((n) => n.id === `ca:${id}:${who}`)?.next_attempt;
+    const quietEnd = Date.parse("2030-01-02T16:00:00Z");
+    expect(await when(kim)).toBe(quietEnd);
+    await inServer((_, sql) =>
+      sql.exec("UPDATE notices SET attempts=1 WHERE id=?", `ca:${id}:${raj}`),
+    );
+    await evictDurableObjectSafe();
+    vi.setSystemTime(new Date("2030-01-02T15:30:00Z"));
+    await dispatch();
+    expect(await when(kim)).toBe(nowSeconds() * 1000);
+    expect(await when(raj)).toBe(quietEnd);
+    expect(
+      (await notices())
+        .filter(
+          (n) =>
+            n.id.endsWith(`:status:${kim}`) || n.id.endsWith(`:status:${raj}`),
+        )
+        .map((n) => n.next_attempt),
+    ).toEqual([quietEnd, quietEnd]);
+  });
   it("judges a held alert again for a game with a long id", async () => {
     vi.setSystemTime(new Date("2030-01-02T07:30:00Z"));
     await seed();
@@ -1355,6 +1392,46 @@ describe("quiet hours", () => {
 });
 
 describe("the status card", () => {
+  it("retrieves a status post's whole game id for rendering and DM fallback after a failed post", async () => {
+    await seed();
+    const g = await game(nowSeconds() + 30 * HOUR);
+    const imported = `${g}:season`;
+    const id = `ca:${imported}:status`;
+    await inServer((_, sql) => {
+      sql.exec("UPDATE games SET id = ? WHERE id = ?", imported, g);
+      sql.exec(
+        "UPDATE posts SET id = ?, subject = ? WHERE id = ?",
+        `game:${imported}:card`,
+        `game:${imported}:card`,
+        `game:${g}:card`,
+      );
+    });
+    discord();
+    await dispatch();
+    expect(
+      await inServer((core) =>
+        ALERT_POSTS["ca-status"].phase(core, { id } as Post),
+      ),
+    ).not.toBe("gone");
+    expect(
+      text(
+        await inServer((core) =>
+          ALERT_POSTS["ca-status"].render(core, { id } as Post),
+        ),
+      ),
+    ).toContain(`/apps/gameday/${encodeURIComponent(imported)}`);
+    await inServer((core, sql) => {
+      sql.exec(
+        "UPDATE posts SET active = 0, last_error = 'Not posted' WHERE id = ?",
+        id,
+      );
+      core.storage.kv.put(`ca-retry:${id}`, 2);
+    });
+    await dispatch();
+    expect((await notices()).map((n) => n.id).sort()).toEqual(
+      [`${id}:${kim}`, `${id}:${raj}`].sort(),
+    );
+  });
   it("is posted with the card, edited in place as answers change, and has Manage game", async () => {
     await seed();
     const g = await game(nowSeconds() + 30 * HOUR);
