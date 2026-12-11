@@ -162,7 +162,7 @@ describe("rulebook registry", () => {
     expect(new Set(FEATURES).size).toBe(FEATURES.length);
   });
 
-  it("passes the shipped registry, which has no revision files yet", () => {
+  it("accepts the published book descriptors independently of the revision files", () => {
     expect(validateBooks(BOOKS, [])).toEqual([]);
   });
 
@@ -746,6 +746,20 @@ describe("entries, gaps and documents", () => {
       });
     });
     expect(run(files)).toEqual([]);
+  });
+
+  it("keeps a partial local variation tied to distinct, published ancestor entries", () => {
+    const variations = (keys: unknown) =>
+      edit("lea/e1-r1.json", (d) => {
+        ((d.entries as Json[])[0] as Json).varies = keys;
+      });
+    expect(run(variations(["appeals"]))).toEqual([]);
+    for (const invalid of ["appeals", [], ["appeals", "appeals"]])
+      one(variations(invalid), /varies: needs distinct ancestor entry keys/);
+    one(
+      variations(["unknown"]),
+      /varies: no ancestor has entry unknown in force/,
+    );
   });
 
   it("links a gap to the keys it leaves unset", () => {
