@@ -209,7 +209,12 @@ export const alertRef = fnv;
 
 /** The post that shows an alert changed: its message is rendered again. */
 /** What planning an alert needs: the team's database, so a listener inside a write can plan one with the write. */
-type Planner = { storage: { sql: Pick<SqlStorage, "exec"> } };
+type Planner = {
+  storage: {
+    sql: Pick<SqlStorage, "exec">;
+    kv?: { delete(key: string): unknown };
+  };
+};
 const touch = (core: Planner, alertId: string) =>
   core.storage.sql.exec(
     "UPDATE posts SET revision = revision + 1 WHERE id = ?",
@@ -287,6 +292,8 @@ export function raiseAlert(
       );
       sql.exec("DELETE FROM posts WHERE id = ?", `ca:${same.id}`);
     }
+    // The people told the first time are told again: the reopened alert has a fresh post and a fresh direct message each.
+    core.storage.kv?.delete(dmKey(same.id));
     sql.exec(
       "UPDATE ca_alerts SET resolved_at = NULL, claimed_by = NULL, claimed_at = NULL, detail = ? WHERE id = ?",
       JSON.stringify(detail),

@@ -4,7 +4,7 @@ import { signCookie } from "../src/auth";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
-import { detectAlerts, dispatchAlerts } from "../src/team/alerts";
+import { detectAlerts, dispatchAlerts, resolveAlert } from "../src/team/alerts";
 import { disciplineView } from "../src/team/discipline";
 import type { TeamContext } from "../src/team/discord";
 import { DM_ID } from "../src/team/dm";
@@ -1562,6 +1562,89 @@ describe("the direct messages keep quiet hours (review medium 3)", () => {
       expect(
         (await notices()).filter((n) => n.id.startsWith("access:")),
       ).toHaveLength(0);
+    });
+
+    const setRoles = (roles: string[]) =>
+      runInDurableObject(workshop(), (_, state) => {
+        state.storage.sql.exec(
+          "UPDATE profiles SET roles = ? WHERE person_id = 'pb'",
+          JSON.stringify(roles),
+        );
+        detectAlerts(
+          { storage: state.storage } as Core,
+          Math.floor(Date.now() / 1000),
+        );
+      });
+    const fromCaptain = async () =>
+      (await notices()).filter((n) => n.user_id === CAPTAIN);
+
+    it("ends as its cause going away, and a fresh ask after 7 days reopens it with one new message", async () => {
+      await seed();
+      await ask();
+      await dispatch();
+      const [first] = await open();
+      expect(first?.resolved_at).toBeNull();
+      expect(await fromCaptain()).toHaveLength(1);
+      // Delivered: the row is gone.
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql.exec(
+          "DELETE FROM notices WHERE user_id = ?",
+          CAPTAIN,
+        ),
+      );
+      await setRoles([RED_ROLE]);
+      const [ended] = await open();
+      expect(ended?.resolved_at).not.toBeNull();
+      const detail = await runInDurableObject(workshop(), (_, state) =>
+        JSON.parse(
+          state.storage.sql
+            .exec<{ detail: string }>(
+              "SELECT detail FROM ca_alerts WHERE kind = 'access-request'",
+            )
+            .one().detail,
+        ),
+      );
+      expect(detail.ended).toBeUndefined();
+      expect(detail.done).toBeUndefined();
+      await setRoles([]);
+      vi.setSystemTime(Date.now() + 8 * 86_400_000);
+      await ask();
+      const rows = await open();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.id).toBe(first?.id);
+      expect(rows[0]?.resolved_at).toBeNull();
+      await dispatch();
+      await dispatch();
+      expect((await fromCaptain()).map((n) => n.user_id)).toEqual([CAPTAIN]);
+      await dispatch();
+      expect(await fromCaptain()).toHaveLength(1);
+      expect(
+        (await fromCaptain()).filter((n) => n.id.includes(first?.id ?? "")),
+      ).toHaveLength((await fromCaptain()).length);
+    });
+
+    it("is not reopened by another ask once a person ended it", async () => {
+      await seed();
+      await ask();
+      await runInDurableObject(workshop(), (_, state) => {
+        const id = state.storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM ca_alerts WHERE kind = 'access-request'",
+          )
+          .one().id;
+        resolveAlert(
+          { storage: state.storage } as Core,
+          id,
+          Math.floor(Date.now() / 1000),
+          undefined,
+          "person",
+        );
+      });
+      vi.setSystemTime(Date.now() + 8 * 86_400_000);
+      await ask();
+      const rows = await open();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.resolved_at).not.toBeNull();
     });
 
     it("ends when the member gains access to the team", async () => {
