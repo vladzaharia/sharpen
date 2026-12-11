@@ -8,8 +8,9 @@ import { uploadFile } from "../src/team/league/jobs";
 import { parseScheduleCsv } from "../src/team/league/sources/khl/khl";
 import { applyBatch, decideReview } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
+import { resultGame, sheetOf } from "../src/team/result";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
-import { myStats } from "../src/team/stats";
+import { gameStats, myStats } from "../src/team/stats";
 import schedule from "./fixtures/khl/schedule_export.sample.csv?raw";
 import { namespace } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -190,6 +191,131 @@ describe("a game sheet for a hand-made game", () => {
   });
 });
 
+describe("who may upload for a hand-made game", () => {
+  const who = (rank: string): Who => ({
+    access: { manager: false },
+    actorId: "x",
+    rank: () => rank as never,
+  });
+  it("refuses a Player and allows an Alternate", async () => {
+    await inServer((ctx) => {
+      const id = manual(ctx);
+      const send = (rank: string) =>
+        uploadFile(
+          ctx.core,
+          who(rank),
+          { teamId: ctx.team, kind: "sheet", gameId: id, text: SHEET },
+          NOW * 1000,
+        );
+      expect(() => send("player")).toThrow(
+        "Only a Captain or Alternate can upload a sheet.",
+      );
+      expect(count(ctx.sql, "game_player_stats")).toBe(0);
+      expect(send("alternate").complete).toBe(true);
+      expect(count(ctx.sql, "game_player_stats")).toBe(2);
+    });
+  });
+});
+
+const finish = (ctx: Ctx, id: string) => {
+  ctx.sql.exec(
+    "UPDATE games SET status = 'final', goals_for = 2, goals_against = 1 WHERE id = ?",
+    id,
+  );
+  ctx.sql.exec(
+    "INSERT OR IGNORE INTO people (id, name) VALUES ('ann', 'Ann Lee')",
+  );
+  ctx.sql.exec(
+    "INSERT OR IGNORE INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, 'ann', 'm', 0)",
+    ctx.team,
+  );
+};
+const seen = (ctx: Ctx, id: string) => {
+  const game = resultGame(ctx.sql, id);
+  const sheet = game ? sheetOf(ctx.sql, game) : null;
+  return {
+    mine: myStats(ctx.sql, "ann"),
+    page: {
+      players: sheet ? [...sheet.players.keys()].sort() : [],
+      goals: sheet?.goals.length ?? 0,
+    },
+    game: gameStats(ctx.sql, id).skaters.map((p) => p.personId),
+  };
+};
+
+describe("a hand-made game's sheet is seen and counted", () => {
+  it("shows in stats, the game page and the player's own stats before adoption and once after, through a replay and a restart", async () => {
+    const name = `manual-sheet-seen-${sequence++}`;
+    const { id, before } = await inServer((ctx) => {
+      const id = manual(ctx);
+      finish(ctx, id);
+      upload(ctx, id);
+      // The line names the team's player, so the person's stats count.
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT person_id FROM game_player_stats WHERE player_ref = ?",
+            "name:ann lee",
+          )
+          .one().person_id,
+      ).toBe("ann");
+      const before = seen(ctx, id);
+      expect(before.mine).toMatchObject({
+        games: 1,
+        goals: 2,
+        assists: 1,
+        pim: 4,
+      });
+      expect(before.page).toEqual({
+        players: ["name:ann lee", "name:bo kim"],
+        goals: 2,
+      });
+      expect(before.game).toContain("ann");
+      upload(ctx, id);
+      expect(seen(ctx, id)).toEqual(before);
+      // Only a game still to be played is adopted; the result comes after.
+      ctx.sql.exec("UPDATE games SET status = 'scheduled' WHERE id = ?", id);
+      return { id, before };
+    }, name);
+    await evictDurableObject(namespace().getByName(name));
+    await inServer((ctx) => {
+      expect(adopt(ctx).adopted).toEqual([id]);
+      finish(ctx, id);
+      ctx.sql.exec(
+        "INSERT OR IGNORE INTO league_seasons (provider, league_ref, season_ref, discovered_at) VALUES ('khl', ?, ?, 0)",
+        LEAGUE,
+        SEASON,
+      );
+      ctx.sql.exec(
+        "UPDATE league_seasons SET started_at = 1, started_by = 'm' WHERE season_ref = ?",
+        SEASON,
+      );
+      expect(seen(ctx, id)).toEqual(before);
+      adopt(ctx, NOW + 60);
+      expect(seen(ctx, id)).toEqual(before);
+    }, name);
+    await evictDurableObject(namespace().getByName(name));
+    await inServer((ctx) => {
+      adopt(ctx, NOW + 120);
+      expect(seen(ctx, id)).toEqual(before);
+    }, name);
+  });
+
+  it("leaves a line unlinked when it matches nobody on the team", async () => {
+    await inServer((ctx) => {
+      const id = manual(ctx);
+      upload(ctx, id);
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT person_id FROM game_player_stats WHERE person_id IS NOT NULL",
+          )
+          .toArray(),
+      ).toEqual([]);
+    });
+  });
+});
+
 describe("a league game adopting a hand-made game", () => {
   it("re-keys the sheet once, counts its stats once, and survives a replay and a restart", async () => {
     const name = `manual-sheet-restart-${sequence++}`;
@@ -273,16 +399,53 @@ describe("a league game adopting a hand-made game", () => {
     await inServer((ctx) => {
       const id = manual(ctx);
       upload(ctx, id);
+      const insert = (ref: string, team: string) =>
+        ctx.sql.exec(
+          `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, source, sheet_hash, fetched_at)
+           VALUES ('khl', ?, '880001', ?, ?, 'Cy Ray', 'league', 'h', 0)`,
+          LEAGUE,
+          ref,
+          team,
+        );
+      insert("555", OURS);
+      insert("777", "990002");
+      adopt(ctx);
+      const refs = ctx.sql
+        .exec<{ player_ref: string }>(
+          "SELECT player_ref FROM game_player_stats ORDER BY player_ref",
+        )
+        .toArray()
+        .map((r) => r.player_ref);
+      // The opponent's rows stay, ours stand as uploaded, and the difference is held for a decision.
+      expect(refs).toEqual(["777", "name:ann lee", "name:bo kim"]);
+      expect(
+        ctx.sql
+          .exec(
+            "SELECT kind FROM league_review WHERE kind = 'sheet' AND decision IS NULL",
+          )
+          .toArray(),
+      ).toHaveLength(1);
+    });
+    await inServer((ctx) => {
+      const id = manual(ctx);
+      upload(ctx, id);
+      // A league sheet with only the other side's rows never costs the upload its rows.
       ctx.sql.exec(
         `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, source, sheet_hash, fetched_at)
-         VALUES ('khl', ?, '880001', '555', ?, 'Cy Ray', 'league', 'h', 0)`,
+         VALUES ('khl', ?, '880001', '777', '990002', 'Di Fox', 'league', 'h', 0)`,
         LEAGUE,
-        OURS,
       );
       adopt(ctx);
-      expect(lines(ctx.sql)).toEqual([
-        expect.objectContaining({ player_ref: "555", source: "league" }),
-      ]);
+      expect(
+        ctx.sql
+          .exec<{ player_ref: string }>(
+            "SELECT player_ref FROM game_player_stats WHERE league_team_ref = ? ORDER BY player_ref",
+            OURS,
+          )
+          .toArray()
+          .map((r) => r.player_ref),
+      ).toEqual(["name:ann lee", "name:bo kim"]);
+      expect(count(ctx.sql, "game_player_stats")).toBe(3);
     });
   });
 });

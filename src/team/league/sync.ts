@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { CHOOSE_GAME } from "../../copy";
 import type { Core } from "../../core/module";
 import { InputError } from "../../errors";
 import { recountGame, recountOnce } from "../discipline";
@@ -982,7 +983,7 @@ function addLeagueGame(
       only.id,
     );
     change(run.sql, only.id, run.now, "adopted", null, record.gameRef);
-    if (rekeySheet(run.sql, only.id, only.id))
+    if (rekeySheet(run.sql, only.id, only.id, run.now))
       recountGame(run.sql, only.id, run.now);
     onChanged(run.sql, only.id, only, run.now);
     run.result.adopted.push(only.id);
@@ -1535,6 +1536,7 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
   }
   updateGame(sql, manual, now, set);
   evaluateGame(sql, manual.id, now);
+  recountGame(sql, manual.id, now);
   onChanged(sql, manual.id, manual, now);
 }
 
@@ -1611,7 +1613,7 @@ export function decideReview(
       const candidates = detail.yours as string[];
       const pick = target ?? (candidates.length === 1 ? candidates[0] : "");
       if (!pick || !candidates.includes(pick))
-        throw new InputError("Choose a game.", "target");
+        throw new InputError(CHOOSE_GAME, "target");
       const leagueGame = gameOf(sql, row.game_id);
       const manual = gameOf(sql, pick);
       // The picked game may have changed since the row was raised.
