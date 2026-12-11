@@ -57,8 +57,16 @@ export const unaddedNames = (link: Link) =>
 export type TeamBadge = {
   problem: NonNullable<ReturnType<typeof teamProblem>>;
   text: string;
-  tone: "error" | "warning";
+  /** The badge state whose tone the row shows; none for the notes that keep a hand-set warning tone. */
+  state?: "cant-post" | "no-roles" | "no-channel";
 };
+
+const PROBLEM_STATE: Partial<Record<string, NonNullable<TeamBadge["state"]>>> =
+  {
+    "Can't post": "cant-post",
+    "No roles": "no-roles",
+    "No channel": "no-channel",
+  };
 
 /** Every badge a team row shows: its worst problem, and who the thread could not add whatever else is wrong. */
 export function teamBadges(data: Teams, link: Link): TeamBadge[] {
@@ -68,13 +76,12 @@ export function teamBadges(data: Teams, link: Link): TeamBadge[] {
     badges.push({
       problem,
       text: problem,
-      tone: problem === "Can't post" ? "error" : "warning",
+      state: PROBLEM_STATE[problem],
     });
   if (link.unadded.length)
     badges.push({
       problem: CANT_ADD,
       text: `${CANT_ADD} ${unaddedNames(link)}`,
-      tone: "warning",
     });
   return badges;
 }

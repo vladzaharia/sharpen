@@ -10,7 +10,7 @@ import {
 } from "../../src/copy";
 import type { readGame } from "../../src/team/games";
 import { CapacityTicks, HeadcountBar, IceSheet, JerseyDisc } from "../brand";
-import { Badge, Empty, Panel } from "../ui";
+import { Badge, badgeTone, Empty, Panel, StatusBadge } from "../ui";
 
 type Read = ReturnType<typeof readGame>;
 export type RosterRow = Read["roster"][number];
@@ -83,7 +83,7 @@ function PersonRow({ row }: { row: RosterRow }) {
         <strong>{row.name}</strong>
         {role && <span className="muted">{role}</span>}
       </span>
-      {row.suspended && <Badge tone="warning">Suspended</Badge>}
+      {row.suspended && <StatusBadge status="suspended" />}
       {row.answer === "waiting" && row.place !== null && (
         <Badge>{ordinal(row.place)}</Badge>
       )}
@@ -109,7 +109,7 @@ export function WhosIn({
       className="game-roster"
       actions={
         open && roster.length > 0 && !counts.hasGoalie ? (
-          <Badge tone="warning">{NO_GOALIE}</Badge>
+          <Badge tone={badgeTone("low")}>{NO_GOALIE}</Badge>
         ) : undefined
       }
     >

@@ -6,15 +6,19 @@ import type { ComponentProps, ReactElement, ReactNode } from "react";
 export function RowMenu({
   label,
   children,
+  disabled,
 }: {
   label: string;
   children: ReactNode;
+  /** The row has nothing to offer: the trigger stays, so every row of a list ends the same way. */
+  disabled?: boolean;
 }) {
   return (
     <Menu.Root>
       <Menu.Trigger
         className="button button--quiet icon-button"
         aria-label={label}
+        disabled={disabled}
       >
         <Ellipsis size={18} aria-hidden />
       </Menu.Trigger>

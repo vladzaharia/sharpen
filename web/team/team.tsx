@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
-import { ChevronRight, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { useState } from "react";
 import {
   CHANGE_RANK,
@@ -17,16 +17,17 @@ import type { Rank } from "../../src/team/ranks";
 import { JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
+import { EmptyRowMenu, ListRow, RowList } from "../list";
 import { useOwnProfilePath } from "../own-profile";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
-  Badge,
   Button,
   Empty,
   Failure,
   PageHeading,
   Panel,
   SelectField,
+  StatusBadge,
   Table,
   toast,
   when,
@@ -125,7 +126,14 @@ function Team({ data }: { data: Page }) {
         {data.members.length === 0 ? (
           <Empty>No members.</Empty>
         ) : (
-          <ul className="record-list team-members" aria-label="Members">
+          <RowList
+            label="Members"
+            cells={{
+              lead: true,
+              badge: true,
+              last: data.administrator,
+            }}
+          >
             {data.members.map((member) => (
               <MemberRow
                 key={member.personId}
@@ -136,31 +144,21 @@ function Team({ data }: { data: Page }) {
                 act={act}
               />
             ))}
-          </ul>
-        )}
-        {data.history.length > 0 && (
-          <details className="disclosure team-history">
-            <summary>
-              History
-              <ChevronRight size={17} className="disclosure-icon" aria-hidden />
-            </summary>
-            <div className="disclosure-body">
-              <Table
-                label="History"
-                headers={["When", "Who", "What"]}
-                rows={data.history.map((row) => ({
-                  key: row.id,
-                  cells: [
-                    when(row.at / 1000, data.timeZone),
-                    row.who,
-                    row.what,
-                  ],
-                }))}
-              />
-            </div>
-          </details>
+          </RowList>
         )}
       </Panel>
+      {data.history.length > 0 && (
+        <Panel title="History">
+          <Table
+            label="History"
+            headers={["When", "Who", "What"]}
+            rows={data.history.map((row) => ({
+              key: row.id,
+              cells: [when(row.at / 1000, data.timeZone), row.who, row.what],
+            }))}
+          />
+        </Panel>
+      )}
       <DisciplinePanel
         teamId={data.team.id}
         members={data.members
@@ -214,36 +212,34 @@ function MemberRow({
         ? "No Discord account"
         : `No ${team} role`
       : rankLabel(member.rank);
+  const name = `${CHANGE_RANK}: ${member.name}`;
+  const canChange = editable && (member.inactive || member.eligible);
   return (
-    <li className="team-member">
-      {member.number ? (
-        <JerseyDisc number={member.number} size={32} />
-      ) : (
-        <span
-          className="jersey-disc jersey-disc--32 jersey-disc--gap"
-          aria-hidden
-        />
-      )}
-      <span className="team-member__text">
-        <span className="team-member__name">
-          <strong>{member.name}</strong>
-          {member.inactive && <Badge tone="warning">Not on team</Badge>}
-        </span>
-        <span
-          className={`team-member__rank${live ? "" : " team-member__rank--dim"}`}
-        >
+    <ListRow
+      className="team-line"
+      name={member.name}
+      meta={
+        <>
           {note}
           {live && editable && member.override && (
-            <span className="team-member__dim">
+            <>
               {" · "}
               {DISCORD_ROLES_SAY(rankLabel(member.fromRoles) || "no rank")}
-            </span>
+            </>
           )}
-        </span>
-      </span>
-      <span className="team-member__menu">
-        {editable && (member.inactive || member.eligible) && (
-          <RowMenu label={`${CHANGE_RANK}: ${member.name}`}>
+        </>
+      }
+      lead={
+        member.number ? (
+          <JerseyDisc number={member.number} size={32} />
+        ) : (
+          <span className="jersey-slot" aria-hidden />
+        )
+      }
+      badge={member.inactive && <StatusBadge status="not-on-team" />}
+      menu={
+        canChange ? (
+          <RowMenu label={name}>
             {member.inactive ? (
               <RowMenuItem destructive disabled={busy} onClick={clear}>
                 {CLEAR_RANK}
@@ -275,8 +271,10 @@ function MemberRow({
               </>
             )}
           </RowMenu>
-        )}
-      </span>
-    </li>
+        ) : (
+          <EmptyRowMenu label={name} />
+        )
+      }
+    />
   );
 }

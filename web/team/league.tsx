@@ -19,6 +19,7 @@ import { DEFAULT_TIMEZONE } from "../../src/zones";
 import { Crest } from "../brand";
 import { ApiError, get, post, workspaceKey } from "../client";
 import { QueryContent } from "../dashboard";
+import { ListRow, RowList } from "../list";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import {
   Badge,
@@ -31,7 +32,9 @@ import {
   Notice,
   PageHeading,
   Panel,
+  Pending,
   SelectField,
+  StatusBadge,
   Table,
   toast,
 } from "../ui";
@@ -97,6 +100,13 @@ export function LeaguePage() {
     );
   if (query.isError && query.data === undefined)
     return <Failure error={query.error} retry={() => void query.refetch()} />;
+  if (query.isPending)
+    return (
+      <>
+        <PageHeading title="League" />
+        <Pending page />
+      </>
+    );
   return (
     <QueryContent query={query}>
       {(data) => <League data={data} />}
@@ -216,10 +226,14 @@ function League({ data }: { data: View }) {
               </Panel>
             )}
             <Panel title="Teams">
-              <ul className="record-list league-list" aria-label="Teams">
+              <RowList
+                label="Teams"
+                cells={{ lead: true, badge: true, last: true }}
+              >
                 {(data.teams as LeagueTeam[]).map((team) => (
-                  <li key={team.id} className="league-row league-row--team">
-                    <span className="league-row__crest">
+                  <ListRow
+                    key={team.id}
+                    lead={
                       <Crest
                         team={{
                           name: team.name,
@@ -227,32 +241,25 @@ function League({ data }: { data: View }) {
                             ? `/team-logos/${team.logo_emoji_id}.png`
                             : null,
                         }}
-                        size={48}
+                        size={32}
                         decorative
                       />
-                    </span>
-                    <span className="league-row__text">
-                      <strong>{team.name}</strong>
-                      <span className="muted">
-                        {[
-                          team.leagueTeam === team.name
-                            ? null
-                            : team.leagueTeam,
-                          team.season,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </span>
-                    <span className="league-row__meta muted">
-                      <Problem team={team} data={data} />
-                      {cooling(team) && team.syncOpensAt !== null
+                    }
+                    name={team.name}
+                    meta={[
+                      team.leagueTeam === team.name ? null : team.leagueTeam,
+                      team.season,
+                      cooling(team) && team.syncOpensAt !== null
                         ? `Next update ${clock(team.syncOpensAt, data.timeZone)}`
                         : team.lastSync
                           ? `${LEAGUE_UPDATED} ${stamp(team.lastSync, data.timeZone)}`
-                          : ""}
-                    </span>
-                    <span className="league-row__menu">
+                          : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    className="league-team-row"
+                    badge={<Problem team={team} data={data} />}
+                    menu={
                       <RowMenu label={`Actions for ${team.name}`}>
                         <RowMenuItem
                           disabled={
@@ -269,38 +276,38 @@ function League({ data }: { data: View }) {
                           Upload file
                         </RowMenuItem>
                       </RowMenu>
-                    </span>
-                  </li>
+                    }
+                  />
                 ))}
-              </ul>
+              </RowList>
             </Panel>
             {data.seasons.length > 0 && (
               <Panel title="Seasons">
-                <ul className="record-list league-list" aria-label="Seasons">
+                <RowList label="Seasons" cells={{ badge: true, last: true }}>
                   {sortSeasons(data.seasons).map((season) => (
-                    <li key={season.id}>
-                      <Link
-                        className="league-row league-row--link"
-                        to="/league/seasons/$seasonId"
-                        params={{ seasonId: season.id }}
-                        search={scopedSearch({}, guild)}
-                      >
-                        <strong className="league-row__text">
-                          {season.name}
-                        </strong>
-                        <span className="league-row__meta muted">
-                          {season.first !== null && season.last !== null
-                            ? `${dayLabel(season.first, data.timeZone).slice(4)} – ${dayLabel(season.last, data.timeZone).slice(4)}`
-                            : ""}
-                        </span>
-                        {season.status === "running" && (
-                          <span className="league-row__current">Current</span>
-                        )}
-                        {season.status === "archived" && <Badge>Ended</Badge>}
-                      </Link>
-                    </li>
+                    <ListRow
+                      key={season.id}
+                      name={season.name}
+                      meta={
+                        season.first !== null && season.last !== null
+                          ? `${dayLabel(season.first, data.timeZone).slice(4)} – ${dayLabel(season.last, data.timeZone).slice(4)}`
+                          : undefined
+                      }
+                      open={
+                        <Link
+                          to="/league/seasons/$seasonId"
+                          params={{ seasonId: season.id }}
+                          search={scopedSearch({}, guild)}
+                        />
+                      }
+                      badge={
+                        season.status === "archived" ? (
+                          <Badge>Ended</Badge>
+                        ) : null
+                      }
+                    />
                   ))}
-                </ul>
+                </RowList>
               </Panel>
             )}
           </>
@@ -322,14 +329,14 @@ function League({ data }: { data: View }) {
 function Problem({ team, data }: { team: Team; data: View }) {
   if (!team.problem) return null;
   if (team.problem.kind === "failed")
-    return <Badge tone="error">Update failed</Badge>;
+    return <StatusBadge status="update-failed" />;
   if (team.problem.kind === "retrying")
     return (
-      <Badge tone="warning">
+      <StatusBadge status="retrying">
         Retrying {clock(team.problem.at, data.timeZone)}
-      </Badge>
+      </StatusBadge>
     );
-  return <Badge tone="warning">Stale</Badge>;
+  return <StatusBadge status="stale" />;
 }
 
 const FIELD_NOTE: Record<string, string> = {
