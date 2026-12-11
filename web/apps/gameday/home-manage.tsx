@@ -9,6 +9,7 @@ import { clock, plural } from "../../team/format";
 import { Badge, Button, InFlight } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import type { Home } from "./data";
+import { EventItem, useTeamEvents } from "./events";
 import {
   AddGameSheet,
   GameLayer,
@@ -18,7 +19,6 @@ import {
 import { Hero } from "./hero";
 import { Jersey } from "./parts";
 import { SyncNowItem, useSyncNow } from "./team-ops";
-import { EventItem, useTeamEvents } from "./views/event";
 
 const CHIRP = "Stickhandle in the kitchen.";
 const SHOWN_NUDGED = 2;
