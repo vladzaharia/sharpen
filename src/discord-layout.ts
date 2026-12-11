@@ -72,6 +72,8 @@ function playerLink(path: string, guildId = web.guildId) {
 const playerRoute = () => APPS.find((app) => app.id === "player")?.route ?? "";
 export const playerProfileLink = (guildId?: string) =>
   playerLink(`${playerRoute()}/profile`, guildId);
+export const playerSharpeningLink = (guildId?: string) =>
+  playerLink(`${playerRoute()}/sharpening`, guildId);
 export const playerGameLink = (gameId: string, guildId?: string) =>
   playerLink(`${playerRoute()}/games/${encodeURIComponent(gameId)}`, guildId);
 declare global {

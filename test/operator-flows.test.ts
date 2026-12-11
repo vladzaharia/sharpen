@@ -343,6 +343,11 @@ describe("operator flows", () => {
       [a, "request-resolved"],
     ]);
     expect(notices[0]?.message).toContain("Hollow request dismissed");
+    expect(notices[0]?.message).toContain("Open server");
+    expect(notices[0]?.message).toContain("Open Sharpen");
+    expect(notices[0]?.message).toContain("/apps/player/sharpening");
+    expect(notices[0]?.message).not.toContain("Open dashboard");
+    expect(notices[0]?.message).not.toContain("/dashboard");
     expect(notices[1]?.message).toContain("Hollow request done");
     expect(
       await attempt((i) =>
