@@ -1147,6 +1147,21 @@ export default {
     env: Env,
     ctx: ExecutionContext,
   ): Promise<Response> {
+    const url = new URL(request.url);
+    const role = hostRole(url.hostname);
+    if (
+      role &&
+      url.protocol === "http:" &&
+      hostMode(url.hostname) === "production"
+    ) {
+      // Upgrade before dispatch, including writes, and use the production HTTPS port.
+      url.protocol = "https:";
+      url.port = "";
+      return new Response(null, {
+        status: 308,
+        headers: { ...security, Location: url.href },
+      });
+    }
     if (!sourcesOffChecked) {
       sourcesOffChecked = true;
       const unknown = unknownSourcesOff(env);
@@ -1203,12 +1218,11 @@ export default {
         "Content-Security-Policy",
         "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox",
       );
-    const pathname = internalPath(new URL(request.url));
+    const pathname = internalPath(url);
     // The sign-in page at / is not the activity root: only /?frame_id is framed.
-    const activityRoot =
-      pathname !== "/" || new URL(request.url).searchParams.has("frame_id");
+    const activityRoot = pathname !== "/" || url.searchParams.has("frame_id");
     // The auth host is never framed, by Discord or anyone.
-    const framable = hostRole(new URL(request.url).hostname) !== "auth";
+    const framable = role !== "auth";
     if (
       framable &&
       ((dashboardPage(pathname) && activityRoot) || pathname === "/emojis")
