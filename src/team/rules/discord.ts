@@ -9,7 +9,7 @@ import { privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import type { Interaction, MessageRows } from "../../protocol";
 import type { TeamContext } from "../discord";
-import { searchRules } from "./search";
+import { rankRules as rank, ruleSource as source, words } from "./search";
 import {
   boundSets,
   listRules,
@@ -21,41 +21,11 @@ import {
 /** Discord shows at most 25 choices and 25 options. */
 const MAX = 25;
 
-const words = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-
-/** Matches with the entries whose title holds every typed word first. */
-function rank(entries: RuleView[], text: string): RuleView[] {
-  const typed = words(text);
-  const inTitle = (e: RuleView) => {
-    const title = words(e.title);
-    return typed.every((w) => title.some((t) => t.startsWith(w)));
-  };
-  return searchRules(entries, text).toSorted(
-    (a, b) => Number(inTitle(b)) - Number(inTitle(a)),
-  );
-}
-
 const readable = (core: Core) => {
   seedRules(core.storage);
   const sql = core.storage.sql;
   return rulesReady(sql) ? listRules(sql, boundSets(sql)) : [];
 };
-
-/** The short source: "KHL rules p.13", or "USAH 201(a)" for USA Hockey's own. */
-function source(entry: RuleView) {
-  const short =
-    entry.group === "usah"
-      ? `USAH ${entry.citation.split(", p.")[0]}`
-      : `${(entry.provider ?? "league").toUpperCase()} rules p.${entry.page}`;
-  // A select option's description holds 100 characters.
-  return short.length > 100 ? `${short.slice(0, 99)}…` : short;
-}
 
 /** The query as one id segment, so More… can find the same matches again. */
 const slug = (text: string) =>

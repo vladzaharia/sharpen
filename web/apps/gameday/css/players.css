@@ -1,9 +1,17 @@
 /* Players: one panel grouped by position; a row opens a read-only sheet. */
 @layer features {
-  .gd-players {
+  .gd-players,
+  .gd-subs,
+  .gd-find {
     inline-size: min(39rem, 100%);
   }
-  .gd-players .gd-panel-head h2 {
+  /* In the lineup it sits under the lineup panels and is as wide as they are. */
+  .player-panel + .gd-find {
+    inline-size: auto;
+  }
+  .gd-players .gd-panel-head h2,
+  .gd-subs .gd-panel-head h2,
+  .gd-find .gd-panel-head h2 {
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
@@ -11,7 +19,9 @@
     font-size: var(--text-md, 1rem);
   }
   .gd-players .gd-group,
-  .gd-players .gd-subgroup {
+  .gd-players .gd-subgroup,
+  .gd-subs .gd-group,
+  .gd-find .gd-group {
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
@@ -24,7 +34,9 @@
     font-weight: var(--weight-strong);
     border-block-start: 1px solid var(--line);
   }
-  .gd-players .gd-pos {
+  .gd-players .gd-pos,
+  .gd-subs .gd-pos,
+  .gd-find .gd-pos {
     margin-inline-start: 0.4rem;
     color: var(--muted);
     font-size: var(--text-sm);

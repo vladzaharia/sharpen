@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
+  homePayload,
   mockPlayer,
   PINNED_NOW,
   playerUrl,
@@ -494,6 +495,110 @@ export default async function ({ browser, origin, output }) {
     .getByRole("button", { name: "Go back" })
     .click();
   assert.equal(state.actions.length, before, "opening Reserve reserved");
+
+  // No thanks declines the offer: its row leaves and nothing else moves.
+  for (const width of widths) {
+    const opened = await open(browser, origin, width, { scenario: "day" });
+    const { page: offerPage, state: offerState } = opened;
+    await offerPage.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+    const decline = offerPage.getByRole("button", { name: "No thanks" });
+    await decline.waitFor();
+    const offerRow = offerPage.locator(".player-row", { has: decline });
+    const heights = await offerRow
+      .locator("button")
+      .evaluateAll((all) => all.map((button) => button.offsetHeight));
+    assert.equal(heights.length, 2, `offer row ${width}: two buttons`);
+    assert.equal(new Set(heights).size, 1, `offer row ${width}: one height`);
+    await noOverflow(offerPage, `offer row ${width}`);
+    await settle(offerPage);
+    await offerPage.screenshot({
+      path: `${output}/home-offer-${width}.png`,
+      fullPage: true,
+    });
+    const before = offerState.actions.length;
+    const declined = actionDone(offerPage, (a) => a.action === "offer-decline");
+    await decline.click();
+    await declined;
+    const sent = offerState.actions.slice(before).at(-1);
+    assert.equal(sent.sessionId, "s1");
+    assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
+    await offerRow.waitFor({ state: "detached" });
+    assert.equal(
+      await offerPage.getByRole("button", { name: "Reserve" }).count(),
+      0,
+    );
+    await noOverflow(offerPage, `offer gone ${width}`);
+    await settle(offerPage);
+    await offerPage.screenshot({
+      path: `${output}/home-offer-declined-${width}.png`,
+      fullPage: true,
+    });
+    await opened.context.close();
+  }
+
+  // With two offers, a declined row keeps its place while it collapses.
+  {
+    const two = await open(browser, origin, 390, { scenario: "day" });
+    const [first] = homePayload("day", two.state.now).sharpening;
+    two.state.offers = [
+      first,
+      { ...first, sessionId: "s2", startsAt: first.startsAt + 3600 },
+    ];
+    await two.page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
+    const declines = two.page.getByRole("button", { name: "No thanks" });
+    await declines.nth(1).waitFor();
+    const top = () =>
+      two.page.locator(".player-row", {
+        has: two.page.getByRole("button", { name: "No thanks" }),
+      });
+    const tops = async () =>
+      top().evaluateAll((all) =>
+        all.map((el) =>
+          Math.round(
+            el.getBoundingClientRect().top -
+              el.parentElement.getBoundingClientRect().top,
+          ),
+        ),
+      );
+    const [, secondTop] = await tops();
+    // Decline the first offer: the second row must not jump above or below where it started
+    // until the first one leaves; sample the first row's position while it collapses.
+    const positions = [];
+    await two.page.exposeFunction("sampleOffer", (y) => positions.push(y));
+    await two.page.evaluate(() => {
+      const row = [...document.querySelectorAll(".player-row")].find((el) =>
+        el.textContent?.includes("No thanks"),
+      );
+      const watch = () => {
+        if (!row.isConnected) return;
+        window.sampleOffer(
+          Math.round(
+            row.getBoundingClientRect().top -
+              row.parentElement.getBoundingClientRect().top,
+          ),
+        );
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    const declined = actionDone(two.page, (a) => a.action === "offer-decline");
+    await declines.first().click();
+    await declined;
+    await two.page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("button")].filter(
+          (b) => b.textContent === "No thanks",
+        ).length === 1,
+    );
+    assert.ok(positions.length > 0, "the declined row was watched");
+    assert.equal(
+      new Set(positions).size,
+      1,
+      "the declined row keeps its position until it leaves",
+    );
+    assert.ok(secondTop > positions[0], "the declined row is the upper one");
+    await two.context.close();
+  }
 
   // A failed sharpening read says so, and Reserve can be pressed again.
   {
