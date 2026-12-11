@@ -6,6 +6,7 @@ import {
   TextDisplayBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
+import { sameDayWords } from "../copy";
 import { COMPONENTS_V2, keepOrder, messageRows } from "../discord-layout";
 import { componentEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -36,39 +37,13 @@ export const SKIP_GAMES = 25;
 
 type Sql = SqlStorage;
 
-/** The other game the player is In for within three hours of this one, on a team they are still on. */
-export function clashWith(
+/** The games the player is In for that have not started, on the teams they still hold a rank on when `rank` is given. */
+function gamesIn(
   sql: Sql,
   personId: string,
-  game: Pick<CardGame, "id" | "starts_at">,
   now: number,
   rank?: (teamId: string) => Rank | null,
 ) {
-  const cursor = sql.exec<CardGame>(
-    `${GAME_SQL} JOIN availability ON availability.game_id = games.id
-       WHERE availability.person_id = ? AND availability.status = 'in' AND games.id <> ?
-         AND games.status = 'scheduled' AND games.archived_at IS NULL AND teams.archived_at IS NULL
-         AND games.starts_at > ? AND ABS(games.starts_at - ?) < ?
-       ORDER BY ABS(games.starts_at - ?), games.id`,
-    personId,
-    game.id,
-    now,
-    game.starts_at,
-    CLASH,
-    game.starts_at,
-  );
-  for (const other of cursor) if (!rank || rank(other.team_id)) return other;
-  return undefined;
-}
-
-/** Which of these games clash with another game the player is In for: the same rule as `clashWith`, from one read. */
-export function clashingGames(
-  sql: Sql,
-  personId: string,
-  games: readonly Pick<CardGame, "id" | "starts_at">[],
-  now: number,
-  rank: (teamId: string) => Rank | null,
-): Set<string> {
   const mine = sql
     .exec<CardGame>(
       `${GAME_SQL} JOIN availability ON availability.game_id = games.id
@@ -78,19 +53,63 @@ export function clashingGames(
       personId,
       now,
     )
-    .toArray()
-    .filter((other) => rank(other.team_id));
-  return new Set(
-    games
-      .filter((game) =>
-        mine.some(
-          (other) =>
-            other.id !== game.id &&
-            Math.abs(other.starts_at - game.starts_at) < CLASH,
-        ),
-      )
-      .map((game) => game.id),
-  );
+    .toArray();
+  return rank ? mine.filter((other) => rank(other.team_id)) : mine;
+}
+
+/** The nearest in time, then the lowest id: the one game a clash names, on every surface. */
+const nearestClash = (
+  mine: readonly CardGame[],
+  game: Pick<CardGame, "id" | "starts_at">,
+) =>
+  mine
+    .filter(
+      (other) =>
+        other.id !== game.id &&
+        Math.abs(other.starts_at - game.starts_at) < CLASH,
+    )
+    .sort(
+      (a, b) =>
+        Math.abs(a.starts_at - game.starts_at) -
+          Math.abs(b.starts_at - game.starts_at) || (a.id < b.id ? -1 : 1),
+    )[0];
+
+/** The other game the player is In for within three hours of this one, on a team they are still on. */
+export function clashWith(
+  sql: Sql,
+  personId: string,
+  game: Pick<CardGame, "id" | "starts_at">,
+  now: number,
+  rank?: (teamId: string) => Rank | null,
+) {
+  return nearestClash(gamesIn(sql, personId, now, rank), game);
+}
+
+/** The label of the button that answers Out for the other game of a clash, as Discord words it. */
+export const outOtherLabel = (
+  clash: Pick<CardGame, "opponent" | "kind">,
+  game: Pick<CardGame, "opponent" | "kind">,
+) =>
+  (versus(clash) === versus(game)
+    ? "Out of other game"
+    : `Out ${versus(clash)}`
+  ).slice(0, 80);
+
+/** Which of these games clash with another game the player is In for, and with which: the same derivation as `clashWith`, from one read. */
+export function clashingGames(
+  sql: Sql,
+  personId: string,
+  games: readonly Pick<CardGame, "id" | "starts_at">[],
+  now: number,
+  rank: (teamId: string) => Rank | null,
+): Map<string, CardGame> {
+  const mine = gamesIn(sql, personId, now, rank);
+  const found = new Map<string, CardGame>();
+  for (const game of games) {
+    const near = nearestClash(mine, game);
+    if (near) found.set(game.id, near);
+  }
+  return found;
 }
 
 /** The player's next games that can still be answered, across the teams they are on, soonest first. */
@@ -202,7 +221,7 @@ export function myGamesMessage(
         ? undefined
         : clashWith(sql, personId, game, now, rank);
     if (clash)
-      lines.push(`Same day · ${gameName(clash)} <t:${clash.starts_at}:t>`);
+      lines.push(sameDayWords(gameName(clash), `<t:${clash.starts_at}:t>`));
     container.addTextDisplayComponents(
       new TextDisplayBuilder().setContent(lines.join("\n")),
     );

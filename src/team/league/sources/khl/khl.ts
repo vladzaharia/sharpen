@@ -20,6 +20,7 @@ import {
   parseLocalClock,
   parseLocalDate,
 } from "../../util.ts";
+import { parseTeamHeader } from "./khl-division.ts";
 import { parsePreview } from "./khl-pages.ts";
 
 const HOST = "krakenhockeyleague.com";
@@ -556,6 +557,9 @@ export function parseRoster(html: string, ctx: ParseContext): SyncBatch {
   if (teamRef) batch.coverage.team = teamRef;
   batch.coverage.complete = complete;
   batch.roster = roster;
+  // The page's heading names the team and its division: the division read starts from it.
+  const head = parseTeamHeader(html);
+  if (teamRef && head) batch.teams = [{ leagueTeamRef: teamRef, ...head }];
   return batch;
 }
 

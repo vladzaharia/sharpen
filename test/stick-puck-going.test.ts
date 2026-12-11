@@ -522,13 +522,16 @@ describe("the private Going message", () => {
       setModule(state.storage, "stick-puck", false, "test", 0),
     );
     for (const id of [BUTTON("kraken"), DAY("kraken"), PICK("kraken")]) {
+      // A button opens a private message; a select inside one answers in place.
+      const type = id === BUTTON("kraken") ? 4 : 7;
       for (const manager of [false, true]) {
         const input = press(id, MAYA, unstarted("kraken").slice(0, 1));
         if (manager && input.member) input.member.permissions = "32";
         const reply = await handled(input);
         // The shared gate: a private message, whichever control was pressed.
-        expect(reply.type).toBe(4);
-        expect((reply.data.flags as number) & 64).toBe(64);
+        expect(reply.type).toBe(type);
+        // An in-place update keeps the message it replaces private.
+        if (type === 4) expect((reply.data.flags as number) & 64).toBe(64);
         expectRich(reply.data as never);
         expect(words(reply)).toContain("Ice times are off");
         expect(JSON.stringify(reply)).toContain("profile:view");

@@ -17,11 +17,21 @@ export const khlFeedRules: FeedRules = {
     "suspensions",
     "player-home",
     "restricted",
+    "division",
   ],
   schedule: ["robots", "schedule", "ticker", "logo", "rules-file"],
-  leagueWide: ["robots", "ticker", "suspensions", "rules-file", "restricted"],
+  leagueWide: [
+    "robots",
+    "ticker",
+    "suspensions",
+    "rules-file",
+    "restricted",
+    "division",
+  ],
   neverFetched,
   fullPage(path) {
+    if (/^\/standings/.test(path) || /^\/team\/\d+\/stats/.test(path))
+      return "division";
     if (/^\/team\/\d+\/roster/.test(path)) return "roster";
     if (/^\/game\/\d+\/preview/.test(path)) return "preview";
     if (/^\/game\/\d+\/team-stats/.test(path)) return "team-stats";
@@ -45,5 +55,6 @@ export const khlFeedRules: FeedRules = {
     suspensions: "/suspensions/?page=1",
     "player-home": "/player/1/home/?team=1&season=1",
     restricted: "/player-restricted-list",
+    division: "/team/1/stats/?season=1",
   },
 };
