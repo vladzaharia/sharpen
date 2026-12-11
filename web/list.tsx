@@ -7,6 +7,7 @@ import {
   type ReactElement,
   type ReactNode,
   useContext,
+  useId,
 } from "react";
 import { RowMenu } from "./row-menu";
 import { Segmented } from "./team/segmented";
@@ -67,7 +68,9 @@ export function RowList({
   const textColumn = 1 + (cells.check ? 1 : 0) + (cells.lead ? 1 : 0);
   return (
     <div className="list-rows">
+      {/* biome-ignore lint/a11y/noRedundantRoles: list-style none drops list semantics in Safari */}
       <ul
+        role="list"
         aria-label={label}
         style={
           {
@@ -112,16 +115,29 @@ export function ListRow({
   className?: string;
 }) {
   const cells = useContext(Cells);
+  const metaId = useId();
   const title = <span className="list-row__name">{name}</span>;
   return (
-    <li className={`list-row ${className}`}>
+    // biome-ignore lint/a11y/noRedundantRoles: list-style none drops list semantics in Safari
+    <li role="listitem" className={`list-row ${className}`}>
       {cells.check && <span className="list-row__check">{check}</span>}
       {cells.lead && <span className="list-row__lead">{lead}</span>}
       <span className="list-row__text">
         {open
-          ? cloneElement(open, { className: "list-row__open" }, title)
+          ? cloneElement(
+              open,
+              {
+                className: "list-row__open",
+                ...(meta ? { "aria-describedby": metaId } : {}),
+              } as { className: string },
+              title,
+            )
           : title}
-        {meta ? <span className="list-row__meta">{meta}</span> : null}
+        {meta ? (
+          <span className="list-row__meta" id={metaId}>
+            {meta}
+          </span>
+        ) : null}
       </span>
       {(cells.badge || cells.action) && (
         <span className="list-row__end">

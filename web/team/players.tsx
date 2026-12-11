@@ -289,63 +289,66 @@ function Players({
           )}
         </PageActions>
       </PageHeading>
-      <FilterBar
-        tour="players-filters"
-        search={{
-          placeholder: "Search players",
-          value: search,
-          onChange: (value) => {
-            setSearch(value);
-            setSelected(new Set());
-            setPage(1);
-          },
-        }}
-        selects={[
-          ...(data.teams.length > 1
-            ? [
-                {
-                  label: "Team",
-                  value: team,
-                  onChange: (value: string) => {
-                    setTeam(value);
-                    setSelected(new Set());
-                    setPage(1);
-                  },
-                  empty: "All teams",
-                  options: [
-                    ...data.teams.map((item) => ({
-                      value: item.id,
-                      label: item.name,
-                      content: <TeamName team={item} />,
-                    })),
-                    { value: "none", label: "No team" },
-                  ],
-                  renderValue: (value: string) => {
-                    const picked = teams.get(value);
-                    if (picked) return <TeamName team={picked} />;
-                    return (
-                      <span>{value === "none" ? "No team" : "All teams"}</span>
-                    );
-                  },
-                },
-              ]
-            : []),
-          {
-            label: "Status",
-            value: status,
+      <div data-tour="players-filters">
+        <FilterBar
+          search={{
+            placeholder: "Search players",
+            value: search,
             onChange: (value) => {
-              setStatus(value);
+              setSearch(value);
               setSelected(new Set());
               setPage(1);
             },
-            empty: "All",
-            options: STATUS_OPTIONS.filter(
-              (option) =>
-                data.league.roster || !FROM_ROSTER.includes(option.value),
-            ),
-          },
-        ]}
-      />
+          }}
+          selects={[
+            ...(data.teams.length > 1
+              ? [
+                  {
+                    label: "Team",
+                    value: team,
+                    onChange: (value: string) => {
+                      setTeam(value);
+                      setSelected(new Set());
+                      setPage(1);
+                    },
+                    empty: "All teams",
+                    options: [
+                      ...data.teams.map((item) => ({
+                        value: item.id,
+                        label: item.name,
+                        content: <TeamName team={item} />,
+                      })),
+                      { value: "none", label: "No team" },
+                    ],
+                    renderValue: (value: string) => {
+                      const picked = teams.get(value);
+                      if (picked) return <TeamName team={picked} />;
+                      return (
+                        <span>
+                          {value === "none" ? "No team" : "All teams"}
+                        </span>
+                      );
+                    },
+                  },
+                ]
+              : []),
+            {
+              label: "Status",
+              value: status,
+              onChange: (value) => {
+                setStatus(value);
+                setSelected(new Set());
+                setPage(1);
+              },
+              empty: "All",
+              options: STATUS_OPTIONS.filter(
+                (option) =>
+                  data.league.roster || !FROM_ROSTER.includes(option.value),
+              ),
+            },
+          ]}
+        />
+      </div>
       <Panel className="players">
         <div className="selection-bar">
           <input

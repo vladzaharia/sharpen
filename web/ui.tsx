@@ -420,18 +420,18 @@ const STATUS_LABEL = {
 /** A state a badge can show. */
 export type BadgeState = keyof typeof STATUS_LABEL;
 
-/** Amber: the reader must act. Red: something failed. Neutral: a fact or an outcome. Green: completed work only. */
+/** Amber: the reader must act (Empty included: it is not a failure). Red: something failed. In progress and Retrying are neutral. Neutral: a fact or an outcome. Green: completed work only. */
 const BADGE_TONE: Record<BadgeState, Tone> = {
-  "in-progress": "warning",
+  "in-progress": "neutral",
   sharpened: "success",
   "not-sharpened": "neutral",
   low: "warning",
-  empty: "error",
+  empty: "warning",
   full: "neutral",
   cancelled: "neutral",
   postponed: "neutral",
   "post-failed": "error",
-  retrying: "warning",
+  retrying: "neutral",
   held: "neutral",
   "no-channel": "warning",
   conflict: "warning",

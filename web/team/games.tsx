@@ -280,7 +280,7 @@ function GameRow({
 }) {
   const { guild } = useWorkspace();
   const calledOff = calledOffKey(game.status);
-  const problem = !calledOff && game.problem ? PROBLEMS[game.problem] : null;
+  const problem = game.problem ? PROBLEMS[game.problem] : null;
   const note = KIND_NOTE[game.kind];
   const practice = game.kind === "practice";
   const who = game.opponent || (note ?? "");
@@ -324,8 +324,9 @@ function GameRow({
       }
       badge={
         <>
-          {problem && <StatusBadge status={problem} />}
-          {calledOff ? (
+          {problem ? (
+            <StatusBadge status={problem} />
+          ) : calledOff ? (
             <StatusBadge status={calledOff} />
           ) : scored ? (
             <span className="result">
