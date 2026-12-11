@@ -6,7 +6,7 @@ order: 1
 role: Captains and Alternates
 lede: Everything for one team and one game, on a phone in the rink.
 -->
-<p>Open <a href="{{host:gameday}}">Game Day</a>, pick a team and you land on Home. It shows the next game and a <strong>Needs you</strong> panel under it. The panel lists players who are <strong>Maybe</strong>, players with <strong>No reply</strong> (with a <strong>Nudge</strong> button that says how many get a message), players who are <strong>Suspended</strong>, which opens <strong>Suspensions</strong>, and players who are <strong>Running late</strong>, with the time they gave, and a changed game time, rink or locker room to answer (see <a href="#alerts">Alerts</a>). <strong>Games</strong>, <strong>Players</strong>, <strong>Subs</strong> and <strong>Rules</strong> each open a list for the team.</p>
+<p>Open <a href="{{host:gameday}}">Game Day</a>, pick a team and you land on Home. It shows the next game and a <strong>Needs you</strong> panel under it. The panel lists players who are <strong>Maybe</strong>, players with <strong>No reply</strong> (with a <strong>Nudge</strong> button that says how many get a message), players who are <strong>Suspended</strong>, which opens <strong>Suspensions</strong>, and players who are <strong>Running late</strong>, with the time they gave, a changed game time, rink or locker room to answer, and a row for each open eligibility problem in the lineup (see <a href="#alerts">Alerts</a>). <strong>Games</strong>, <strong>Players</strong>, <strong>Subs</strong> and <strong>Rules</strong> each open a list for the team.</p>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/captain-home-phone.webp" alt="Game Day Home on a phone with the Ice Owls and Northshore game card, the three steps, the published lineup and Open roll call"></figure>
 <figure class="shot"><img src="/docs/img/captain-home-desktop.webp" alt="Game Day Home on a desktop with the game card, the published lineup, Needs you with Jo running late, the Duties panel, and the Games, Players, Subs and Rules links"></figure>
@@ -18,11 +18,21 @@ lede: Everything for one team and one game, on a phone in the rink.
 <h3>Lineup</h3>
 <p>Lines, goalies and publishing have their own page. See <a href="/docs/captain/lineups">Lineups</a>. Tap a player to call, text or message them, answer for them or move them.</p>
 <p>A player's note and timing show under their name. <strong>Running late</strong> comes with the minutes they gave, <strong>Leaves early</strong> stands alone, and a player who is both reads, for example, "10 minutes late, leaves early". A note reads "Note:" and what they wrote. Someone who is on time shows nothing.</p>
-<p>A player who may not play carries a badge: <strong>Suspended</strong>, <strong>Suspended elsewhere</strong>, <strong>Likely suspension</strong> or <strong>Not on roster</strong>, and <strong>Approved</strong> once a Captain cleared them. The <strong>Issues</strong> chip lists only those players, and the header reads "In 12 · Draft · 2 issues". <strong>Publish anyway</strong> and <strong>Move in anyway</strong> ask before they go ahead. <a href="/docs/captain/lineups">Lineups</a> has the detail.</p>
+<p>A player who may not play carries a badge: <strong>Suspended</strong>, <strong>Suspended elsewhere</strong>, <strong>Likely suspension</strong> or <strong>Not on roster</strong>, and <strong>Approved</strong> once a Captain cleared them. The <strong>Issues</strong> chip lists only those players, and the header reads "In 12 · Draft · 2 issues". <strong>Publish anyway</strong> and <strong>Move in anyway</strong> ask before they go ahead. A player who is not on the roster can be approved from their sheet (see <a href="#approve-a-player">Approve a player</a>). <a href="/docs/captain/lineups">Lineups</a> has the detail.</p>
 <div class="pair">
 <figure class="shot phone"><img src="/docs/img/captain-lineup-phone.webp" alt="The Lineup step on a phone with the method switch, the answer chips and the first line"></figure>
 <figure class="shot"><img src="/docs/img/captain-lineup-desktop.webp" alt="The Lineup step on a desktop with the answer chips and the goalie and first two lines"></figure>
 </div>
+
+<h3 id="approve-a-player">Approve a player</h3>
+<p>When the league has approved a player who is not on the roster, note it here so the lineup stops flagging them. Roll call has the same control.</p>
+<ol class="steps">
+<li><h3>Open the player</h3><p>Tap a player badged <strong>Not on roster</strong> in the lineup, or press <strong>More</strong> on their row in roll call.</p></li>
+<li><h3>Press Approve</h3><p>Choose <strong>This game</strong> or, when the game belongs to a season, <strong>Rest of season</strong> under <strong>For</strong>. Add a note if you want. The note is shown to Captains and Alternates.</p></li>
+<li><h3>Confirm</h3><p>Press <strong>Approve</strong> again. The sheet now reads, for example, "Approved by Kim · Dec 10 · rest of season", then the note.</p></li>
+</ol>
+<p>To take it back, press <strong>Remove approval</strong>. The button is greyed out with no signal.</p>
+<p>A player's sheet in the lineup also shows <strong>Playoff minimum</strong> with their games, such as "3 of 5 games", or <strong>Exempt</strong>. It shows nothing once they have played enough. Under <strong>Discipline</strong> it reads "3-penalty games 2 · Majors 1 · 12 months", and "Next 3-penalty game: 2 games" when a next one has a cost. A plus after the number, such as "2+ games", means the length is not fixed.</p>
 
 <h3>Roll call</h3>
 <p>Every player in the lineup is a row with a disc. Tap the disc to cycle the mark. <strong>More</strong> opens the four marks, <strong>Here</strong>, <strong>Late</strong>, <strong>No-show</strong> and <strong>Excused</strong>, and <strong>Clear</strong>. The chips <strong>Not marked</strong>, <strong>Here</strong>, <strong>Late</strong> and <strong>All</strong> filter the list. The search button finds a player by name or number, including someone who is not in the lineup.</p>
@@ -149,9 +159,12 @@ lede: Everything for one team and one game, on a phone in the rink.
 <tr><td>Goalie out</td><td>Shows who dropped out. Clears itself when a goalie is in again.</td></tr>
 <tr><td>In N, need M</td><td>Shows how many are in against the team's minimum.</td></tr>
 <tr><td>Game sheet differs</td><td><strong>Review</strong> opens Wrap-up.</td></tr>
+<tr><td>Suspended player in the lineup, Ineligible player in the lineup</td><td>The note names the player, with "2 of 3" for a suspension. <strong>Open lineup</strong> goes to the Lineup step. It clears itself once they are out of the lineup or cleared.</td></tr>
+<tr><td>Below the league minimum</td><td>The note reads, for example, "In 9 · need 10". <strong>Open lineup</strong> goes to the Lineup step.</td></tr>
+<tr><td>Likely suspension</td><td>The note names the player and, when known, "likely 2 games". <strong>Add suspension</strong> asks for <strong>Length</strong> (<strong>Games</strong> or <strong>Until the league rules</strong>), the number of games and the <strong>Date</strong>. <strong>Dismiss</strong> asks for a <strong>Reason</strong>: "League ruled none", "Sheet is wrong" or "Other".</td></tr>
 </tbody>
 </table>
-<p>Suspension, eligibility, roster-size and forfeit alerts are Discord only. In Game Day the same facts show as lineup badges, the <strong>Issues</strong> chip, <strong>Suspended</strong> on <strong>Needs you</strong> and in <strong>Suspensions</strong>.</p>
+<p>Appeal, roster-size and forfeit alerts are Discord only. In Game Day the suspension and eligibility facts also show as lineup badges, the <strong>Issues</strong> chip, <strong>Suspended</strong> on <strong>Needs you</strong> and in <strong>Suspensions</strong>.</p>
 <figure class="shot phone"><img src="/docs/img/captain-late-out-phone.webp" alt="A Late out alert for Sam on Line 1 with the fix Jo to Line 1, I'm on it and Dismiss"></figure>
 <p>Every alert about the lineup has <strong>I'm on it</strong>, which shows "Kim is on it" to the other Captains, and <strong>Dismiss</strong>, which hides it on this device. An alert you dealt with reads <strong>Dealt with</strong> until you dismiss it.</p>
 <div class="note"><p>The league's game sheet is the one the Game Day alert calls "Game sheet differs". Discord calls the same state <a class="term" href="/docs/captain/discord#attendance-differs">Attendance differs</a>.</p></div>

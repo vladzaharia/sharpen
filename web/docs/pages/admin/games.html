@@ -45,7 +45,7 @@ lede: Games come from the league or from you. Results are entered on the dashboa
 
 <h2>The League page</h2>
 <p><strong>League</strong> lists each team with its league team, season and <strong>Updated</strong> time, and the seasons below. A team shows here only once it has a league.</p>
-<p>The page and its menu item appear only when a team's league gives a schedule to read. When none does, <strong>League</strong> is not in the menu and its links open <strong>Teams</strong> instead. When one does but no team is linked yet, the page says <strong>No team is linked to</strong> the league's name, with a <strong>Link a team</strong> button that opens Settings.</p>
+<p>The page and its menu item appear only when a team's league gives a schedule to read. When none does, <strong>League</strong> is not in the menu, and opening its link goes straight to <strong>Teams</strong> without showing the League page first. When one does but no team is linked yet, the page says <strong>No team is linked to</strong> the league's name, with a <strong>Link a team</strong> button that opens Settings.</p>
 <figure class="shot"><img src="/docs/img/admin-league-desktop.webp" alt="The League page with Update all and Upload buttons, a Teams list and a Seasons list"><figcaption>League</figcaption></figure>
 <ul>
 <li><strong>Update all</strong> checks every team that is not waiting out its 15 minutes. It shows only when a team is linked to a league that gives a schedule.</li>
@@ -78,7 +78,7 @@ lede: Games come from the league or from you. Results are entered on the dashboa
 <p>Each league feature shows only for a team whose league provides it: the League page and <strong>Update all</strong>, the league statuses and filters on Players, and the <strong>League</strong> choice for a team's logo. A team with no league shows none of them. Asking for something a team's league does not provide says <strong>This team’s league does not provide that.</strong> A <strong>Sync now</strong> pressed for a team that no longer follows a league says <strong>This team is not following a league.</strong></p>
 
 <h3>Problems</h3>
-<p>A team row can show <strong>Update failed</strong>, <strong>Retrying</strong> with a time, or <strong>Stale</strong>. A banner <strong>Can't read league games today. Try again tomorrow</strong> means the league's page could not be read.</p>
+<p>A team row can show <strong>Update failed</strong>, <strong>Retrying</strong> with a time, or <strong>Stale</strong>. A banner <strong>Can't read league games today. Try again tomorrow</strong> means the league's page could not be read. When a league stops answering, one alert for the whole server goes to the League alerts channel with <strong>Open league</strong> (<strong>Open teams</strong> when no team's league has a League page) and <strong>Game day</strong>, which opens Game Day's home.</p>
 
 <h2>Seasons</h2>
 <p>A running season shows <strong>Current</strong>, an ended one <strong>Ended</strong>, and an upcoming one nothing. When a new one appears you see <strong>New season found</strong> with <strong>Set up season</strong>. Open a season to <strong>Rename</strong> it (40 characters at most) and choose <strong>Start season</strong>, which is disabled while the season has no games. Starting asks you to confirm with the counts of games, teams, posts and channels. Until a season starts, no card, nudge or alert is sent for it. <strong>Accept N matches</strong> takes suggested team links. An ended season says <strong>This season is over.</strong></p>
