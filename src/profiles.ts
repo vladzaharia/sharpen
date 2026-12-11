@@ -643,7 +643,7 @@ export class Profiles {
       .exec<SkateLabel>(
         `SELECT skate_labels.* FROM skate_labels LEFT JOIN people ON people.id=(SELECT person_id FROM profiles WHERE discord_id=skate_labels.profile_id)
       WHERE instr(lower(code || ' ' || label || ' ' || COALESCE(people.name,'')),lower(?))>0
-      AND (?='' OR batch_id=?) AND (?='' OR (?='unused' AND profile_id IS NULL AND revoked_at IS NULL) OR (?='assigned' AND profile_id IS NOT NULL AND revoked_at IS NULL) OR (?='revoked' AND revoked_at IS NOT NULL))
+      AND (?='' OR batch_id=?) AND (?='' OR (?='unassigned' AND profile_id IS NULL AND revoked_at IS NULL) OR (?='assigned' AND profile_id IS NOT NULL AND revoked_at IS NULL) OR (?='revoked' AND revoked_at IS NOT NULL))
       ORDER BY created_at DESC, code LIMIT 100 OFFSET ?`,
         query.slice(0, 100),
         batch,

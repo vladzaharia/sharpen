@@ -754,6 +754,17 @@ export const PHONE_SAVED_BY = {
   manager: "A manager saved it",
 } as const;
 export const PHONE_CHANGE_LABEL = "Change";
+/** League claims and access, as the Discord profile card and the Player app's Profile say them. */
+export const THATS_ME = "That's me";
+export const NOT_ME = "Not me";
+export const ASK_FOR_ACCESS = "Ask for access";
+export const ACCESS_ASKED = "Access asked";
+export const CLAIM_WAITING = "Waiting for a Captain";
+export const CLAIM_CONTESTED = "A Captain or manager will sort it out";
+export const CLAIM_LINKED = "Linked";
+export const CLAIM_PROMPT = "Is this you?";
+export const NO_ACCESS = "No access";
+export const CLAIM_TAKEN = "Linked to someone else";
 /** A sharpening offer's decline, as Discord's offer DM and the Player app word it. */
 export const NO_THANKS = "No thanks";
 /** The rules lookup, as the Player app names it in its menus. */
