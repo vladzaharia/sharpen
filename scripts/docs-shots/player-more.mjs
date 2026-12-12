@@ -130,7 +130,7 @@ export async function run(browser, kinds) {
       });
       await t.context.close();
     }
-    // No access
+    // Optional Discord role
     {
       const t = await open({
         meFields: {
@@ -141,9 +141,9 @@ export async function run(browser, kinds) {
           ],
         },
       });
-      await go(t, "/profile", ".claim-row");
+      await go(t, "/profile", 'button:has-text("Request Discord role")');
       await capture(t.page, `player-claim-no-access-${kind}`, {
-        selector: ".profile-panel:has(.claims)",
+        selector: ".profile-teams",
       });
       await t.context.close();
     }

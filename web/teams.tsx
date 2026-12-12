@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ImagePlus, Plus, Trash2, Upload } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../src/copy";
 import { APP_NAMES } from "../src/core/app-names";
 import type { Team } from "../src/profiles";
@@ -69,6 +69,7 @@ export function imageData(blob: Blob): Promise<string> {
 }
 
 const LEAGUE_BADGE: Partial<Record<LeagueLogoState, BadgeState>> = {
+  retrying: "retrying",
   "no-link": "no-link",
   "no-image": "no-image",
   "upload-only": "upload-only",
@@ -817,9 +818,48 @@ function TeamEditor({
   // The League tile is there when the team's source offers logos, or an image from one is stored.
   const showLeague = hasLeague || Boolean(team && team.id in data.leagueLogos);
   const leagueBadge = LEAGUE_BADGE[leagueState];
+  // Poll only the open editor. Keep unsaved fields while its logo becomes available.
+  const polling = leagueState === "pending" || leagueState === "retrying";
+  const teamId = team?.id;
+  useEffect(() => {
+    if (!polling || !teamId) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const { logos, leagueLogos } = await get<
+          Pick<Teams, "logos" | "leagueLogos">
+        >("/api/teams", {
+          guild,
+          values: { logos: "1" },
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (teamId && leagueLogos[teamId] !== leagueState) {
+          queryClient.setQueryData<Teams>(
+            [...workspaceKey(guild), "teams"],
+            (current) =>
+              current && current.leagueLogos[teamId] === leagueState
+                ? { ...current, logos, leagueLogos }
+                : current,
+          );
+          return;
+        }
+      } catch {
+        // A temporary connection failure leaves the form intact for the next read.
+      }
+      if (!controller.signal.aborted)
+        timer = setTimeout(refresh, leagueState === "retrying" ? 30000 : 5000);
+    }
+    void refresh();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [guild, teamId, leagueState, polling, queryClient]);
   const shown = team && tiles && stored ? stored.emojiId : logo?.id;
   const tileImage = (kind: "upload" | "league") =>
-    team && stored && source !== kind
+    team && stored && (source !== kind || !shown)
       ? endpoint("/api/logo-image", guild, {
           team: team.id,
           source: kind,
@@ -1056,28 +1096,29 @@ function TeamEditor({
                     size={64}
                     src={hasLeague ? tileImage("league") : undefined}
                   />
-                  {leagueState === "failed" && team && (
-                    <Button
-                      disabled={busy}
-                      onClick={() =>
-                        void write
-                          .mutateAsync({
-                            action: "team-logo-retry",
-                            teamId: team.id,
-                          })
-                          .catch((error: unknown) =>
-                            toast(
-                              error instanceof Error
-                                ? error.message
-                                : "Couldn’t do that. Try again.",
-                              "error",
-                            ),
-                          )
-                      }
-                    >
-                      Retry
-                    </Button>
-                  )}
+                  {(leagueState === "failed" || leagueState === "fetch") &&
+                    team && (
+                      <Button
+                        disabled={busy}
+                        onClick={() =>
+                          void write
+                            .mutateAsync({
+                              action: "team-logo-retry",
+                              teamId: team.id,
+                            })
+                            .catch((error: unknown) =>
+                              toast(
+                                error instanceof Error
+                                  ? error.message
+                                  : "Couldn’t do that. Try again.",
+                                "error",
+                              ),
+                            )
+                        }
+                      >
+                        {leagueState === "fetch" ? "Fetch logo" : "Retry"}
+                      </Button>
+                    )}
                 </div>
               )}
               <div className="logo-tile">

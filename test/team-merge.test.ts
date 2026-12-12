@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Actor } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
-import type { Who } from "../src/team/games";
+import { gameWho, type Who } from "../src/team/games";
 import {
   applyMergeAction,
   linkAccount,
@@ -359,6 +359,25 @@ describe("merging an account into a player", () => {
       expect(
         playersView(sql, manager)?.players.map((p) => p.personId),
       ).not.toContain("pa");
+    }));
+
+  it("grants and revokes team access as a roster entry is linked and unlinked without roles", () =>
+    inServer((sql) => {
+      seed(sql);
+      sql.exec("DELETE FROM team_players WHERE person_id='pa'");
+      sql.exec("DELETE FROM team_rank_overrides");
+      const rank = () =>
+        gameWho(
+          sql,
+          { captainRoleId: "", alternateRoleId: "" },
+          { manager: false },
+          { id: userId, roles: [] },
+        ).rank("blue");
+      expect(rank()).toBeNull();
+      act(sql, manager, merge());
+      expect(rank()).toBe("player");
+      act(sql, manager, unlink);
+      expect(rank()).toBeNull();
     }));
 
   it("moves rows, records the colliding ones, and leaves sharpening data alone", () =>

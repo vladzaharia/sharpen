@@ -189,11 +189,7 @@ export default async function ({ browser, origin, output }) {
       } else if (name === "empty" || name === "no-team") {
         const summary = page.locator(".player-quiet");
         await summary.getByRole("heading", { name: "Kim Lee" }).waitFor();
-        await summary
-          .getByText(
-            name === "empty" ? "No games coming up." : "No game access yet.",
-          )
-          .waitFor();
+        await summary.getByText("No games coming up.").waitFor();
         if (name === "no-team")
           await summary.getByRole("img", { name: "Jersey 00, you" }).waitFor();
         if (name === "empty") {
@@ -244,33 +240,33 @@ export default async function ({ browser, origin, output }) {
         fullPage: true,
       });
       if (name === "empty" || name === "no-team") {
-        const rostered = name === "empty";
+        const multipleApps = name === "empty";
         const launcher = page
           .locator(".app-header")
           .getByRole("link", { name: "My apps" });
-        if (rostered) {
+        if (multipleApps) {
           await assertAppHeader(page);
           const target = new URL(await launcher.getAttribute("href"), origin);
           assert.equal(target.pathname, "/apps");
           assert.equal(target.searchParams.get("guild"), guildId);
           assert.equal(target.searchParams.get("from"), "app");
         } else {
-          await page.getByRole("button", { name: "Ask for access" }).waitFor();
+          await page
+            .getByRole("button", { name: "Request Discord role" })
+            .waitFor();
           await page.getByRole("link", { name: "Switch server" }).waitFor();
           assert.equal(await launcher.count(), 0);
         }
         await page
           .getByRole("link", {
-            name: rostered ? "View schedule" : "Open my profile",
+            name: "View schedule",
           })
           .click();
-        await page.waitForURL(
-          playerUrl(origin, rostered ? "/schedule" : "/profile"),
-        );
+        await page.waitForURL(playerUrl(origin, "/schedule"));
         await page
           .getByRole("heading", {
             level: 1,
-            name: rostered ? "Schedule" : "Profile",
+            name: "Schedule",
           })
           .waitFor();
       }

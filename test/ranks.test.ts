@@ -93,13 +93,28 @@ describe("effective rank", () => {
       expect(rank(sql, plain, blue, ["b"])).toBe("captain");
     }));
 
-  it("gives a league-roster-only member no rank unless overridden", () =>
+  it("counts a linked manual player only on their own active team and never promotes by server role alone", () =>
+    inServer(({ sql, blue, purple, member }) => {
+      const id = member("1", ["cap"]);
+      sql.exec("DELETE FROM team_roles");
+      sql.exec(
+        "INSERT INTO team_players(team_id,person_id,added_by,added_at) VALUES (?,?,'admin',0)",
+        blue,
+        id,
+      );
+      expect(rank(sql, id, blue, [])).toBe("player");
+      expect(rank(sql, id, blue)).toBe("player");
+      expect(rank(sql, id, purple)).toBeNull();
+      sql.exec("DELETE FROM team_players");
+      expect(rank(sql, id, blue)).toBeNull();
+    }));
+  it("gives a linked roster member player access unless overridden", () =>
     inServer(({ sql, blue, member }) => {
       const person = member("1", []);
       const roster = () => true;
       expect(
         effectiveRank(sql, settings, person, blue, undefined, roster),
-      ).toBeNull();
+      ).toBe("player");
       setOverride(sql, admin, blue, person, "alternate", "admin", roster);
       expect(
         effectiveRank(sql, settings, person, blue, undefined, roster),

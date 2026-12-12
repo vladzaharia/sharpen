@@ -1,6 +1,7 @@
 import type { Access } from "../core/access";
 import { InputError } from "../model";
 import type { Actor } from "../settings";
+import { teamMembership } from "./league/matching";
 import { type Rank, type RankRoles, rankDetail, setOverride } from "./ranks";
 import { methodOf, type WireMethod, wireOf } from "./smartmatch/method";
 
@@ -71,31 +72,16 @@ export function teamPage(
       rankDetail(sql, settings, self.person_id, teamId, actor.roles).effective;
     if (mine !== "captain" && mine !== "alternate") return null;
   }
-  const roleIds = new Set(
-    sql
-      .exec<{ role_id: string }>(
-        "SELECT role_id FROM team_roles WHERE team_id = ?",
-        teamId,
-      )
-      .toArray()
-      .map((row) => row.role_id),
+  const candidates = new Set(
+    teamMembership(sql, teamId).map((m) => m.personId),
   );
-  const candidates = new Set<string>();
   for (const row of sql
-    .exec<{ person_id: string; roles: string }>(
-      "SELECT person_id, roles FROM profiles",
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM team_rank_overrides WHERE team_id=?",
+      teamId,
     )
     .toArray())
-    if ((JSON.parse(row.roles) as string[]).some((id) => roleIds.has(id)))
-      candidates.add(row.person_id);
-  for (const table of ["team_players", "team_rank_overrides"])
-    for (const row of sql
-      .exec<{ person_id: string }>(
-        `SELECT person_id FROM ${table} WHERE team_id = ?`,
-        teamId,
-      )
-      .toArray())
-      candidates.add(row.person_id);
+    candidates.add(row.person_id);
   const people = new Map(
     sql
       .exec<{

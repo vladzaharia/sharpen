@@ -613,6 +613,11 @@ export async function profileRoute(
         guildId,
       });
     if (url.pathname === "/api/teams") {
+      // A pending logo needs no Discord role, channel or emoji list refresh.
+      if (url.searchParams.get("logos") === "1") {
+        const { logos, leagueLogos } = await workshop.teamLogos(auth.actor);
+        return Response.json({ logos, leagueLogos });
+      }
       const [roles, appEmojis, guildEmojis, teams, links, prefix, logoState] =
         await Promise.all([
           discordRequest<GuildRole[]>(

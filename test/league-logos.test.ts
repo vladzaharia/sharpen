@@ -917,11 +917,39 @@ describe("the own team's logo as an emoji", () => {
 });
 
 describe("the League tile states", () => {
+  it.each([true, false])(
+    "looks up a logo without future games and settles (image %s)",
+    async (found) => {
+      await inServer(async (ctx) => {
+        ctx.sql.exec("UPDATE league_teams SET logo_file=NULL");
+        retryLogo(ctx.core, "t1", s(NOW));
+        expect(leagueLogoState(ctx.core, "t1")).toBe("pending");
+        expect(() => retryLogo(ctx.core, "t1", s(NOW))).toThrow();
+        const req = (await ctx.run(NOW)).find((r) => r.page === "directory");
+        expect(req).toBeDefined();
+        ctx.answer(
+          req as Sent,
+          `<a href="/team/${OURS}/home/">Ice Owls</a><a href="/team/${found ? OURS : THEIRS}/home/"><img src="../../hockey/images/teamlogos100/owls.png"></a>`,
+          NOW,
+        );
+        if (found) {
+          const img = (await ctx.run(NOW + MINUTE)).find(
+            (r) => r.key === "khl:logo:owls.png",
+          );
+          expect(img).toBeDefined();
+          ctx.answer(img as Sent, png(100, 100), NOW + MINUTE);
+        }
+        expect(leagueLogoState(ctx.core, "t1")).toBe(
+          found ? "ready" : "no-image",
+        );
+      });
+    },
+  );
   it("reports each state from the same facts the jobs write", async () => {
     await inServer(({ core, sql }) => {
-      expect(leagueLogoState(core, "t1")).toBe("pending");
+      expect(leagueLogoState(core, "t1")).toBe("fetch");
       sql.exec("UPDATE league_teams SET logo_file = NULL");
-      expect(leagueLogoState(core, "t1")).toBe("pending");
+      expect(leagueLogoState(core, "t1")).toBe("fetch");
       sql.exec(
         "UPDATE league_teams SET logo_file = 'owls.png' WHERE league_team_ref = ?",
         OURS,

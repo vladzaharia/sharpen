@@ -102,7 +102,7 @@ export function PlayerTeams({
               {request ? (
                 request.asked ? (
                   <span className="profile-team__state">
-                    Game access requested
+                    Discord role requested
                   </span>
                 ) : (
                   <Button

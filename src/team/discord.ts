@@ -217,15 +217,27 @@ type MemberTeam = {
   logo_emoji_id: string | null;
   logo_emoji_name: string | null;
 };
-/** Teams whose linked role the member holds now. */
+/** Use live roles and confirmed roster links, just as Stride does. */
 function memberTeams(core: Core, actor: Actor): MemberTeam[] {
-  if (!actor.roles.length) return [];
-  return core.storage.sql
+  const sql = core.storage.sql;
+  const person = personOf(sql, actor.id);
+  const roles = rankRoles(core);
+  return sql
     .exec<MemberTeam>(
-      `SELECT DISTINCT teams.id, teams.name, teams.logo_emoji_id, teams.logo_emoji_name FROM teams JOIN team_roles ON team_roles.team_id = teams.id WHERE teams.archived_at IS NULL AND team_roles.role_id IN (${actor.roles.map(() => "?").join(",")}) ORDER BY teams.name`,
-      ...actor.roles,
+      "SELECT id, name, logo_emoji_id, logo_emoji_name FROM teams WHERE archived_at IS NULL ORDER BY name",
     )
-    .toArray();
+    .toArray()
+    .filter((team) =>
+      person
+        ? effectiveRank(sql, roles, person, team.id, actor.roles) !== null
+        : sql
+            .exec<{ role_id: string }>(
+              "SELECT role_id FROM team_roles WHERE team_id=?",
+              team.id,
+            )
+            .toArray()
+            .some((row) => actor.roles.includes(row.role_id)),
+    );
 }
 const teamTitle = (team: MemberTeam) => escapeMarkdown(team.name);
 

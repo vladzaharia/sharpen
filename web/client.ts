@@ -93,14 +93,7 @@ export type ChannelChoice = {
   state: "ok" | "public" | "no-access";
   viewRoleIds: string[];
 };
-export type LeagueLogoState =
-  | "ready"
-  | "no-link"
-  | "no-image"
-  | "pending"
-  | "upload-only"
-  | "failed"
-  | "no-emoji";
+export type { LeagueLogoState } from "../src/team/league/logos";
 export type Teams = {
   teams: Team[];
   roles: (Choice & { color: string | null })[];
@@ -112,7 +105,7 @@ export type Teams = {
   teamModule: boolean;
   logos: Record<string, LogoState>;
   /** What each team's League tile shows; "ready" has no badge. */
-  leagueLogos: Record<string, LeagueLogoState>;
+  leagueLogos: Rpc<"teamLogos">["leagueLogos"];
   leagueOptions?: Rpc<"teamLogos">["leagueOptions"];
   /** Reinstall link scoped to this server, for managers; null for others. */
   reinstallUrl: string | null;

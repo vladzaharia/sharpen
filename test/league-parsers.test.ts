@@ -329,6 +329,16 @@ describe("roster", () => {
     expect(batch.warnings).toHaveLength(2);
   });
 
+  it("reads the roster heading logo and rejects encoded paths", () => {
+    const logo = (file: string) =>
+      parseRoster(
+        `<img src="../../hockey/images/teamlogos100/${file}"><h1>Ice Owls</h1><div class="p3">Division 9B</div>${rosterSample}`,
+        { leagueTeamRef: "5" },
+      ).teams?.[0]?.logoFile;
+    expect(logo("Ice%20Owls.png")).toBe("Ice Owls.png");
+    expect(logo("folder%2Fowls.png")).toBeUndefined();
+  });
+
   it("keeps a named player with an empty position without retrying the roster", () => {
     const batch = parseRoster(
       `<table>
