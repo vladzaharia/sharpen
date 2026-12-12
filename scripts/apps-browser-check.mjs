@@ -166,12 +166,18 @@ try {
             .filter({ hasText: "North Shore" })
             .waitFor();
         if (name === "several") {
-          await page
-            .getByRole("link", {
-              name: "My profile, Morgan Lee, number 00",
-              exact: true,
-            })
-            .waitFor();
+          const profile = page.getByRole("link", {
+            name: "My profile, Morgan Lee, number 00",
+            exact: true,
+          });
+          await profile.waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          assert.ok(
+            await profile
+              .locator(".launcher-person")
+              .evaluate((name) => name.scrollWidth <= name.clientWidth),
+            `launcher clips the profile name at ${size}`,
+          );
           const player = page.getByRole("link", { name: /^Stride / });
           assert.equal(
             await player.getAttribute("href"),

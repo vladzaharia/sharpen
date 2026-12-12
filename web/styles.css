@@ -2247,8 +2247,14 @@
     .launcher-bar .brand {
       gap: 0.25rem;
     }
+    .launcher-bar nav {
+      gap: 0;
+    }
     .launcher-bar .button {
       padding-inline: 0.5rem;
+    }
+    .launcher-profile > svg {
+      display: none;
     }
     .app-row {
       padding-inline: var(--space-sm);
