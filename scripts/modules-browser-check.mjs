@@ -72,6 +72,13 @@ try {
       const page = await context.newPage();
       const failures = [];
       page.on("pageerror", (error) => failures.push(error.message));
+      page.on("console", (message) => {
+        if (
+          message.type() === "error" &&
+          message.text().includes("conditional-use-of-use")
+        )
+          failures.push(message.text());
+      });
       const listed = {
         servers: [who.member ? { ...server, member: true } : server],
       };
@@ -247,6 +254,20 @@ try {
       assert.deepEqual(failures, [], `${size} ${label}: page errors`);
       await context.close();
     }
+
+    if (size === "desktop")
+      await scenario("cold-routes", "administrator", ALL, async ({ page }) => {
+        for (const [path, heading] of [
+          ["dashboard", "Overview"],
+          ["hollows", "Hollows"],
+          ["sessions", "Sessions"],
+        ]) {
+          await page.goto(`${origin}/${path}?guild=${guild}`);
+          await page
+            .getByRole("heading", { name: heading, exact: true })
+            .waitFor();
+        }
+      });
 
     await scenario("manager", "manager", ALL, async ({ page, shot }) => {
       // From the profile page the manager has no URL to type: the menu leads to Settings.

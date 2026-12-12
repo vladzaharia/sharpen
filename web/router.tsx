@@ -4,6 +4,7 @@ import {
   createRouter,
   lazyRouteComponent,
 } from "@tanstack/react-router";
+import { type ComponentType, lazy } from "react";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow } from "./hosts";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
@@ -18,9 +19,12 @@ const root = createRootRoute({
   component: Workspace,
   notFoundComponent: NotFound,
 });
-const OverviewPage = lazyRouteComponent(
-  () => import("./operations"),
-  "Overview",
+// Only top-level route components participate in router preloading. Nested
+// pages suspend through React after setup or their module gate admits them.
+const nested = (load: () => Promise<ComponentType>) =>
+  lazy(async () => ({ default: await load() }));
+const OverviewPage = nested(
+  async () => (await import("./operations")).Overview,
 );
 const overview = createRoute({
   getParentRoute: () => root,
@@ -51,19 +55,17 @@ const historyPage = createRoute({
 const sessions = createRoute({
   getParentRoute: () => root,
   path: "/sessions",
-  component: gated(
-    lazyRouteComponent(() => import("./operations"), "Sessions"),
-  ),
+  component: gated(nested(async () => (await import("./operations")).Sessions)),
 });
 const hollows = createRoute({
   getParentRoute: () => root,
   path: "/hollows",
-  component: gated(lazyRouteComponent(() => import("./equipment"), "Hollows")),
+  component: gated(nested(async () => (await import("./equipment")).Hollows)),
 });
 const requests = createRoute({
   getParentRoute: () => root,
   path: "/requests",
-  component: gated(lazyRouteComponent(() => import("./equipment"), "Requests")),
+  component: gated(nested(async () => (await import("./equipment")).Requests)),
 });
 const settings = createRoute({
   getParentRoute: () => root,
@@ -140,14 +142,15 @@ const team = createRoute({
 const labels = createRoute({
   getParentRoute: () => root,
   path: "/labels",
-  component: gated(lazyRouteComponent(() => import("./labels"), "Labels")),
+  component: gated(nested(async () => (await import("./labels")).Labels)),
 });
+const ScannerPage = gated(
+  nested(async () => (await import("./apps/sharpening/scan-setup")).Scanner),
+);
 const scan = createRoute({
   getParentRoute: () => root,
   path: routePaths.scan,
-  component: gated(
-    lazyRouteComponent(() => import("./apps/sharpening/scan-setup"), "Scanner"),
-  ),
+  component: ScannerPage,
 });
 const eventView = createRoute({
   getParentRoute: () => root,
@@ -158,9 +161,7 @@ const labelScan = createRoute({
   getParentRoute: () => root,
   path: routePaths.labelScan,
   caseSensitive: labelScanCaseSensitive,
-  component: gated(
-    lazyRouteComponent(() => import("./apps/sharpening/scan-setup"), "Scanner"),
-  ),
+  component: ScannerPage,
 });
 const apps = createRoute({
   getParentRoute: () => root,
