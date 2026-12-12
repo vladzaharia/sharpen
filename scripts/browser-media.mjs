@@ -186,35 +186,71 @@ export const headerTeam = { id: "t1", name: "Ice Owls", logo: null };
 /** All four app bars start at the viewport edge, including above a sidebar. */
 export async function assertAppHeader(page, team) {
   const header = page.locator(".app-header");
-  const back = header.getByRole("link", { name: "My apps", exact: true });
-  await back.waitFor();
+  const switcher = header
+    .locator(".app-switcher")
+    .getByLabel("My apps", { exact: true });
+  await switcher.waitFor();
+  assert.ok(
+    await switcher.evaluate(
+      (node) =>
+        node.matches('a[href], button[aria-haspopup="dialog"]') &&
+        node.tabIndex === 0,
+    ),
+    "My apps opens a link or a dialog from the keyboard",
+  );
   const mark = header.locator(".app-header-mark");
   await mark.waitFor();
   if (team) {
     assert.equal(
-      await header.locator(".app-header-title").textContent(),
+      await header
+        .locator(".app-header-title, .header-team > span")
+        .first()
+        .textContent(),
       team.name,
     );
-    const crest = await header.locator(":scope > .crest").boundingBox();
-    assert.equal(crest.width, 22);
-    assert.equal(crest.height, 22);
+    const crest = await header
+      .locator(":scope > .crest, .header-team > .crest")
+      .boundingBox();
+    if (crest) {
+      assert.equal(crest.width, 22);
+      assert.equal(crest.height, 22);
+    } else {
+      // A narrow header carries the selection in its control instead of a second label.
+      assert.ok(
+        await header.locator(".team-control, .header-team").first().isVisible(),
+      );
+    }
   }
   const bar = await header.boundingBox();
-  const arrow = await back.boundingBox();
+  const trigger = await switcher.boundingBox();
   const logo = await mark.boundingBox();
   assert.equal(bar.x, 0);
   assert.equal(bar.y, 0);
   assert.equal(bar.width, page.viewportSize().width);
-  assert.equal(arrow.width, arrow.height);
-  assert.ok(arrow.x >= 15 && arrow.x <= 24);
-  assert.ok(arrow.y >= 10);
-  assert.ok(
-    logo.x >= arrow.x + arrow.width && logo.x < arrow.x + arrow.width + 16,
+  assert.ok(bar.height >= 68);
+  assert.equal(
+    await header.evaluate((node) => getComputedStyle(node).backgroundColor),
+    "rgb(19, 22, 25)",
   );
-  assert.equal(logo.width, 28);
-  assert.equal(logo.height, 28);
+  assert.match(
+    await mark.getAttribute("src"),
+    /^\/app-icons\/[^/]+\/snow\.svg$/,
+  );
   assert.ok(
-    Math.abs(logo.y + logo.height / 2 - arrow.y - arrow.height / 2) < 1,
+    await mark.evaluate(async (node) => {
+      await node.decode();
+      return node.naturalWidth > 0;
+    }),
+    "app mark is loaded",
+  );
+  assert.ok(trigger.width >= 44 && trigger.height >= 48);
+  assert.ok(trigger.x >= 0 && trigger.x + trigger.width <= bar.width);
+  assert.ok(logo.x >= 15 && logo.x <= Math.max(40, (bar.width - 1264) / 2 + 2));
+  assert.ok(logo.width >= 25 && logo.width <= 28);
+  assert.equal(logo.height, logo.width);
+  assert.ok(
+    Math.abs(logo.y + logo.height / 2 - trigger.y - trigger.height / 2) < 1,
+    "app mark and switcher align",
   );
   const rail = page.locator(
     ".sidebar:visible, [data-app=player] .app-dock:visible",

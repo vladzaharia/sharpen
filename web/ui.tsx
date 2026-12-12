@@ -32,7 +32,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TOUR_COPY } from "../src/copy";
-import { APP_NAMES, type AppId, appMarkPath } from "../src/core/app-names";
+import {
+  APP_NAMES,
+  type AppId,
+  interfaceMarkPath,
+} from "../src/core/app-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Choice, type Hollow } from "./client";
 import { useTourHere } from "./tour/context";
@@ -200,7 +204,7 @@ export function Button({
   type = "button",
   ...props
 }: ComponentProps<"button"> & {
-  variant?: "primary" | "secondary" | "quiet" | "danger";
+  variant?: "primary" | "secondary" | "quiet" | "danger" | "ink";
 }) {
   return (
     <button
@@ -348,12 +352,7 @@ export function Brand({
 }: LinkComponentProps<"a"> & { app?: AppId }) {
   return (
     <Link className={className ? `brand ${className}` : "brand"} {...link}>
-      <img
-        src={app ? appMarkPath(app) : "/brand/four-reverse.svg"}
-        width="30"
-        height="30"
-        alt=""
-      />
+      <img src={interfaceMarkPath(app, "snow")} width="30" height="30" alt="" />
       <strong>{app ? APP_NAMES[app] : "Sharpen"}</strong>
     </Link>
   );
@@ -435,7 +434,7 @@ export function Empty({
 }
 
 /** The team colour token's value in styles.css; a test keeps the two equal. */
-export const TEAM_COLOR_FALLBACK = "#c3e8de";
+export const TEAM_COLOR_FALLBACK = "#ff693e";
 
 /* One tone map and one status vocabulary */
 
@@ -1238,12 +1237,7 @@ export function AccessCard({
   return (
     <main id="main" className="entry">
       <section className="panel entry-card">
-        <img
-          src="/brand/four-reverse.svg"
-          width="46"
-          height="46"
-          alt="Sharpen"
-        />
+        <img src={interfaceMarkPath()} width="46" height="46" alt="Sharpen" />
         <h1>{title}</h1>
         <div className="access-actions">
           {children}
