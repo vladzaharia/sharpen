@@ -9,7 +9,6 @@ import type { Home } from "./data";
 import { DutiesPanel } from "./duties";
 import { ListNudge } from "./game-actions";
 import { GameChanges } from "./game-changes";
-import { gameTitle } from "./gameday";
 import { Facts, Hero, useNow } from "./hero";
 import { effectiveLineup } from "./lineup-model";
 import { arrival, type Game } from "./ops";
@@ -37,7 +36,7 @@ const countdown = (seconds: number) => {
 function dockWords(game: DayGame, step: GameStep, now: number) {
   const starts = stepStarts(game);
   if (step === "lineup")
-    return `Roll call opens in ${countdown(starts.roll - now / 1000)}`;
+    return `Roll call in ${countdown(starts.roll - now / 1000)}`;
   if (step === "roll")
     return `${game.standing.in} in · ${game.standing.noReply} no reply`;
   const { result } = game;
@@ -338,7 +337,6 @@ export function HomeGame({
   const views = scopedSearch({}, guild, { team: home.team.id });
   return (
     <div className="gd-day">
-      <h2 className="sr-only">{gameTitle(game)}</h2>
       <div className="gd-day-hero">
         <div className="gd-hero">
           <Hero game={game} />

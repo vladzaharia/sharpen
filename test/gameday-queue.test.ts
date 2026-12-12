@@ -305,8 +305,13 @@ describe("game day queue", () => {
     await t.queue.replay();
     expect(t.log.state.queued).toBe(0);
     const [[opId, result]] = t.log.results as [[string, never]];
+    const checkedSuspensions = [{ personId: "a", game: 1, of: 2 }];
     const conflict = conflictOf(
-      { opId, at: 5000, payload: mark("a", "here", 2) },
+      {
+        opId,
+        at: 5000,
+        payload: { ...mark("a", "here", 2), checkedSuspensions },
+      },
       result,
     );
     expect(
@@ -321,6 +326,7 @@ describe("game day queue", () => {
       personId: "a",
       status: "here",
       expectedVersion: 3,
+      checkedSuspensions,
     });
     expect(next).not.toHaveProperty("base");
     await t.queue.send(next);
