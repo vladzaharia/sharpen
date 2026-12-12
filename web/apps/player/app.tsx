@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouterState, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
 import {
   BookOpen,
   CalendarDays,
@@ -12,9 +17,10 @@ import type { ReactNode } from "react";
 import { RULES } from "../../../src/copy";
 import { APP_NAMES, interfaceMarkPath } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
-import { appHref, appsQuery, embedded } from "../../client";
+import { appHref, appsQuery, embedded, rememberServer } from "../../client";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { ServerChoice } from "../server-choice";
 import {
   AppHeader,
   AppNav,
@@ -50,6 +56,7 @@ export function PlayerApp({
   actions?: ReactNode;
 }) {
   const scope = useWorkspace();
+  const navigate = useNavigate();
   const { guild, server } = scope;
   const { data } = useQuery(appsQuery());
   const me = useQuery({ ...meQuery(guild), retry: false });
@@ -103,13 +110,19 @@ export function PlayerApp({
           context={
             team &&
             (canSwitch ? (
-              <Link
-                aria-label={`Switch server, ${team.name}`}
-                to="/apps"
-                search={{ ...search, from: "app" }}
-              >
-                <HeaderTeamLabel team={team} switchable />
-              </Link>
+              <ServerChoice
+                servers={clubs}
+                selected={clubs.find((club) => club.guildId === guild)}
+                label={<HeaderTeamLabel team={team} />}
+                onChange={(id) => {
+                  rememberServer(id);
+                  void navigate({
+                    to: playerPaths.home,
+                    search: scopedSearch(search, id),
+                    replace: true,
+                  });
+                }}
+              />
             ) : (
               <HeaderTeamLabel team={team} />
             ))
