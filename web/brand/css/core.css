@@ -507,6 +507,7 @@
     clip-path: inset(50%);
   }
   .answer-control .answer-control__segment > svg {
+    pointer-events: none;
     inline-size: 1.23em;
     block-size: 1.23em;
     stroke-width: 2.6;
