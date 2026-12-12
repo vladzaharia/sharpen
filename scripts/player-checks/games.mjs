@@ -93,6 +93,38 @@ export default async function ({ browser, origin, output }) {
     Math.abs(segmentedBox.height - selectBox.height) <= 1,
     `segmented ${segmentedBox.height} against select ${selectBox.height}`,
   );
+  assert.ok(segmentedBox.height >= 48);
+  const segments = page.locator(".segmented .button");
+  assert.ok(
+    await segments.evaluateAll(
+      (buttons) =>
+        buttons.length === 3 &&
+        buttons.every((button) => button.getBoundingClientRect().height >= 44),
+    ),
+  );
+  // Each alternative remains a complete target when large text wraps the group.
+  const larger = await page.addStyleTag({
+    content: "html { font-size: 200% !important }",
+  });
+  await settle(page);
+  assert.ok(
+    await segments.evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const rect = button.getBoundingClientRect();
+        const parent = button.parentElement.getBoundingClientRect();
+        return (
+          rect.height >= 44 &&
+          rect.top >= parent.top &&
+          rect.bottom <= parent.bottom &&
+          rect.left >= 0 &&
+          rect.right <= innerWidth &&
+          button.scrollWidth <= button.clientWidth + 1
+        );
+      }),
+    ),
+  );
+  await larger.evaluate((style) => style.remove());
+  await settle(page);
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();

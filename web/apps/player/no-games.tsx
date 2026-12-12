@@ -4,11 +4,11 @@ import { useState } from "react";
 import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Avatar, Button } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerHome } from "./api";
 import { Claims, PlayerTeams } from "./claims";
 import { RegisterDialog } from "./register";
-import { PlayerLoading, profileTeams } from "./shared";
+import { PlayerLoading, playerSearch, profileTeams } from "./shared";
 import "./css/profile.css";
 
 export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
@@ -16,7 +16,7 @@ export function NoGames({ teams }: { teams: PlayerHome["teams"] }) {
   const [registering, setRegistering] = useState(false);
   const { data: me, isPending } = useQuery({ ...meQuery(guild), retry: false });
   if (isPending) return <PlayerLoading hero={false} />;
-  const search = scopedSearch({}, guild);
+  const search = playerSearch(guild);
   const listed = me ? profileTeams(me) : teams;
   const rostered = teams.length > 0 || listed.length > 0;
   const scheduleFirst = rostered && me?.registered !== false;

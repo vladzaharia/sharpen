@@ -21,7 +21,7 @@ import {
   Panel,
   SelectField,
 } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { useWorkspace } from "../../workspace";
 import {
   type GamesParams,
   type GamesSegment,
@@ -48,6 +48,7 @@ import {
   ownTeam,
   PlayerEmpty,
   PlayerLoading,
+  playerSearch,
   plural,
   previousTime,
   Reconfirm,
@@ -258,7 +259,7 @@ function GameItem({
         className="player-teams player-tv"
         to={playerPaths.game}
         params={{ gameId: row.id }}
-        search={scopedSearch({}, guild)}
+        search={playerSearch(guild)}
       >
         <span className="player-tv__when">
           <b>{date}</b>
@@ -337,7 +338,7 @@ function Upcoming({ data }: { data: PlayerGames }) {
           <Link
             className="button button--primary"
             to={playerPaths.schedule}
-            search={scopedSearch({}, guild)}
+            search={playerSearch(guild)}
           >
             View schedule
           </Link>
@@ -450,7 +451,7 @@ function Who({
         className="player-who__name"
         to={playerPaths.person}
         params={{ personId }}
-        search={scopedSearch({}, guild)}
+        search={playerSearch(guild)}
       >
         {name}
       </Link>

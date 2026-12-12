@@ -599,14 +599,16 @@
   .segmented {
     display: inline-flex;
     flex-wrap: wrap;
+    min-block-size: var(--control-height);
     max-inline-size: 100%;
     gap: 2px;
-    padding: 4px;
+    padding: 2px;
     border-radius: calc(var(--radius-control) + 3px);
     background: var(--well);
   }
   .segmented > .button {
     flex: 1 1 auto;
+    min-block-size: max(44px, calc(var(--control-height) - 4px));
     padding-inline: clamp(8px, 0.8rem, 16px);
     background: transparent;
     color: #394247;
