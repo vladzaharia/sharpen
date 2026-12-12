@@ -35,6 +35,7 @@ import {
   headcountLegend,
   headcountSegments,
 } from "../../brand/headcount-bar";
+import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import {
   Badge,
@@ -64,7 +65,9 @@ import {
   DutyLine,
   dateShort,
   dayKey,
+  GameClock,
   GameStatusBadge,
+  GuestGame,
   gameStatus,
   LateControl,
   OfferRow,
@@ -76,7 +79,7 @@ import {
   plural,
   Reconfirm,
   relativeDay,
-  SubAskRow,
+  SubReply,
   splitClock,
   TimeChangedBadge,
   useAnswerer,
@@ -419,25 +422,6 @@ function MyBar({ data }: { data: PlayerGame }) {
       {noting ? <NoteModal row={row} onClose={() => setNoting(false)} /> : null}
       {dialog}
     </section>
-  );
-}
-
-/* Sub ask */
-
-function SubAsk({ data, now }: { data: PlayerGame; now: number }) {
-  const ask = data.ask;
-  if (!ask) return null;
-  return (
-    <ul className="player-rows pgame-bare" aria-label="Sub ask">
-      <SubAskRow
-        askId={ask.askId}
-        game={ask.game}
-        seat={ask.seat}
-        position={ask.position}
-        until={ask.until}
-        now={now}
-      />
-    </ul>
   );
 }
 
@@ -1172,7 +1156,7 @@ function GameBody({ data }: { data: PlayerGame }) {
           text: `${data.jersey === "dark" ? "Dark" : "Light"} jersey`,
         }
       : null,
-    row.spot ? { icon: ListOrdered, text: row.spot } : null,
+    !row.guest && row.spot ? { icon: ListOrdered, text: row.spot } : null,
   ].filter((fact) => fact !== null);
 
   // A move up the waitlist, or onto the bench, is said once and the row lights.
@@ -1201,7 +1185,9 @@ function GameBody({ data }: { data: PlayerGame }) {
         <HeroBlock data={data} now={now} serverNow={serverNow} />
         {facts.length ? <FactsRow items={facts} /> : null}
         {data.ask ? (
-          <SubAsk data={data} now={now} />
+          <SubReply row={row} ask={data.ask} />
+        ) : row.guest && !cancelled && row.state !== "final" ? (
+          <GuestGame row={row} />
         ) : who.viewerIsSub || final || cancelled ? null : (
           <MyBar data={data} />
         )}
@@ -1210,7 +1196,7 @@ function GameBody({ data }: { data: PlayerGame }) {
       </div>
       {final && data.played ? (
         <Played played={data.played} meId={meId} />
-      ) : cancelled ? null : (
+      ) : cancelled || row.state === "final" ? null : (
         <section className="pgame__who">
           <h2>Who's in</h2>
           {who.viewerIsSub ? null : <Headcounts counts={counts} />}
@@ -1244,10 +1230,28 @@ export function GamePage() {
         <Empty>No game here.</Empty>
       ) : game.isPending ? (
         <PlayerLoading />
+      ) : game.isError &&
+        game.error instanceof ApiError &&
+        game.error.status === 404 ? (
+        <Empty
+          action={
+            <Link
+              className="button button--primary"
+              to={playerPaths.games}
+              search={scopedSearch({}, guild)}
+            >
+              View games
+            </Link>
+          }
+        >
+          This game is no longer available.
+        </Empty>
       ) : game.isError ? (
         <Failure error={game.error} retry={() => void game.refetch()} />
       ) : (
-        <GameBody data={game.data} />
+        <GameClock value={game.data.now}>
+          <GameBody key={game.data.game.id} data={game.data} />
+        </GameClock>
       )}
     </PlayerApp>
   );

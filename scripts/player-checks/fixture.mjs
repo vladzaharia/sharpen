@@ -545,6 +545,8 @@ export function homePayload(stage, now, events = false, eventAnswers = {}) {
           seat: "skater",
           position: "Defense",
           until: now + 12 * HOUR,
+          closesAt: askGame.startsAt - 1800,
+          turnEnded: false,
         },
       },
       { kind: "time-changed", actBy: now + 20 * HOUR, game: moved },
@@ -1467,7 +1469,9 @@ export async function mockPlayer(page, origin, initial = {}) {
           },
         });
       if (body.action === "sub-reply")
-        return route.fulfill({ json: { state: body.reply } });
+        return route.fulfill({
+          json: { state: body.reply === "accept" ? "subbing" : "passed" },
+        });
       return route.fulfill({ json: { answer: null, offer: null } });
     }
     return route.fulfill({ status: 404, json: { error: "Not found." } });

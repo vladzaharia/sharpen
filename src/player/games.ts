@@ -298,15 +298,17 @@ export function gameRow(
     ...(guest ? { guest } : {}),
     reconfirm,
     place: placeLine(row, "plain"),
-    mine: mine && !reconfirm ? myAnswer(mine) : null,
+    // The player still needs their own answer and version to confirm or change it.
+    // Attendance and lineup reads independently exclude unconfirmed answers.
+    mine: mine ? myAnswer(mine) : null,
     waitlist: place,
     duties,
     spot:
-      guest?.state === "accepted"
-        ? spotLine(spot ?? undefined, false, "plain")
-        : spot === undefined
-          ? null
-          : spotLine(spot, false, "plain"),
+      spot === undefined ||
+      (guest?.state === "accepted" &&
+        (!spot || slotKind(spot.slot) === "unplaced"))
+        ? null
+        : spotLine(spot, false, "plain"),
     clash: clashing !== undefined,
     clashWith: clashing
       ? {

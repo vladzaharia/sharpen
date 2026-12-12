@@ -15,7 +15,7 @@ import {
   SERVER_PAUSED,
 } from "../src/copy";
 import { parsePlayerAction } from "../src/player/actions";
-import type { PlayerSchedule } from "../src/player/views";
+import type { PlayerGame, PlayerSchedule } from "../src/player/views";
 import type { Actor } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs";
@@ -165,6 +165,27 @@ const gameDay = () => {
 };
 const mine = (n: Name, gameId: string) =>
   inServer((sql) => answerOf(sql, gameId, n));
+
+const detail = (id: string) =>
+  workshop().player(actor("player"), "game", { id }) as Promise<PlayerGame>;
+const move = async (gameId: string, date = "2030-01-02", time = "15:00") => {
+  const result = await workshop().submitGameday(actor("captain"), {
+    opId: crypto.randomUUID(),
+    action: "game-edit",
+    gameId,
+    date,
+    time,
+  });
+  expect(result).toHaveProperty("result");
+};
+const publish = (id: string) =>
+  inServer((sql) => {
+    sql.exec(
+      "INSERT OR REPLACE INTO rosters (game_id, state, published_slots, updated_at) VALUES (?, 'published', ?, 0)",
+      id,
+      JSON.stringify([{ slot: "L1C", personId: "player", rankUsed: 1 }]),
+    );
+  });
 
 describe("player actions", () => {
   beforeEach(seed);
@@ -318,6 +339,162 @@ describe("player actions", () => {
     // Without a version the last write wins.
     await act("player", { action: "answer", gameId: id, status: "out" });
     expect((await mine("player", id))?.status).toBe("out");
+  });
+
+  describe("when the captain changes the date", () => {
+    afterEach(() => expect(outbound).not.toHaveBeenCalled());
+
+    it.each(["in", "maybe", "out"])(
+      "can withdraw a previous %s on the first try",
+      async (status) => {
+        const id = await gameDay();
+        await act("player", { action: "answer", gameId: id, status });
+        await move(id, "2030-01-01", "16:00");
+        const before = (await detail(id)).game;
+        expect(before).toMatchObject({
+          reconfirm: false,
+          mine: { status, version: 0 },
+        });
+        await move(id);
+        const moved = (await detail(id)).game;
+        expect(moved).toMatchObject({
+          reconfirm: true,
+          mine: { status, version: 0 },
+          previousStartsAt: before.startsAt,
+        });
+        const out = await act("player", {
+          action: "answer",
+          gameId: id,
+          status: "out",
+          expectedVersion: moved.mine?.version ?? null,
+          expectedStartsAt: moved.startsAt,
+        });
+        expect(out).toMatchObject({
+          result: { answer: { status: "out", version: 1 } },
+        });
+        expect((await detail(id)).game).toMatchObject({
+          reconfirm: false,
+          mine: { status: "out" },
+        });
+      },
+    );
+
+    it.each(["in", "maybe", "out"])(
+      "returns the actual confirmation for %s",
+      async (status) => {
+        const id = await gameDay();
+        await act("player", { action: "answer", gameId: id, status });
+        await move(id);
+        const result = await act("player", {
+          action: "still-in",
+          gameId: id,
+          expectedVersion: 0,
+        });
+        expect(result).toMatchObject({
+          result: {
+            answer: { status: status === "maybe" ? "maybe" : "in", version: 1 },
+          },
+        });
+        expect((await detail(id)).game.reconfirm).toBe(false);
+      },
+    );
+
+    it("allows one reply across simultaneous confirmation and withdrawal", async () => {
+      const id = await gameDay();
+      await act("player", { action: "answer", gameId: id, status: "in" });
+      await move(id);
+      const seen = {
+        gameId: id,
+        expectedVersion: 0,
+        expectedStartsAt: (await detail(id)).game.startsAt,
+      };
+      const replies = await Promise.all([
+        act("player", { action: "answer", status: "out", ...seen }),
+        act("player", { action: "still-in", ...seen }),
+      ]);
+      expect(replies.filter((reply) => "result" in reply)).toHaveLength(1);
+      expect(replies).toContainEqual(
+        expect.objectContaining({ error: "Answers changed." }),
+      );
+      expect(await refusal("player", { action: "still-in", ...seen })).toBe(
+        "Answers changed.",
+      );
+      expect(await mine("player", id)).toMatchObject({
+        version: 1,
+        reconfirm: 0,
+      });
+    });
+
+    it("replays a saved reply after another move but rejects a fresh write for the previous start", async () => {
+      const id = await gameDay();
+      await act("player", { action: "answer", gameId: id, status: "maybe" });
+      await move(id);
+      const expectedStartsAt = (await detail(id)).game.startsAt;
+      const key = crypto.randomUUID();
+      const reply = {
+        action: "still-in",
+        gameId: id,
+        expectedVersion: 0,
+        expectedStartsAt,
+      };
+      const saved = await act("player", reply, key);
+      expect(saved).toMatchObject({
+        result: { answer: { status: "maybe", version: 1 } },
+      });
+      await move(id, "2030-01-03");
+      expect(await act("player", reply, key)).toEqual(saved);
+      for (const change of [
+        { action: "still-in" },
+        { action: "answer", status: "out" },
+      ]) {
+        expect(
+          await refusal("player", {
+            ...change,
+            gameId: id,
+            expectedVersion: 1,
+            expectedStartsAt,
+          }),
+        ).toBe("Answers changed.");
+      }
+      expect(await mine("player", id)).toMatchObject({
+        status: "maybe",
+        version: 1,
+        reconfirm: 1,
+      });
+    });
+  });
+
+  it("asks before giving up a published place and checks the original version on confirmation", async () => {
+    const id = await gameDay();
+    await act("player", { action: "answer", gameId: id, status: "in" });
+    await publish(id);
+    const out = {
+      action: "answer",
+      gameId: id,
+      status: "out",
+      expectedVersion: 0,
+    };
+    expect(await act("player", out)).toMatchObject({ field: "confirmed" });
+    expect(await mine("player", id)).toMatchObject({
+      status: "in",
+      version: 0,
+    });
+    await act("player", {
+      action: "note",
+      gameId: id,
+      note: "Back by 8",
+      timing: "early",
+    });
+    expect(await refusal("player", { ...out, confirmed: true })).toBe(
+      "Answers changed.",
+    );
+    expect(
+      await act("player", { ...out, expectedVersion: 1, confirmed: true }),
+    ).toMatchObject({
+      result: {
+        answer: { status: "out", timing: "on_time", note: "Back by 8" },
+      },
+    });
   });
 
   it("answer when the game is full lands on the waitlist exactly as from Discord", async () => {

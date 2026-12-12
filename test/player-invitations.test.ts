@@ -358,7 +358,7 @@ it("keeps only the winning goalie informed through placement, publication, resta
     place: "Rink 4",
     guest: { state: "accepted", seat: "goalie" },
     mine: { status: "in" },
-    spot: "Your spot is not set yet",
+    spot: null,
   };
   expect(game).toMatchObject({ ask: null, game: row });
   expect(home.hero?.game).toMatchObject(row);
