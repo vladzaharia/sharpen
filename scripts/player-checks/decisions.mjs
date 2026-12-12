@@ -43,6 +43,17 @@ export default async function decisions({ browser, origin, output }) {
     const body = route.request().postDataJSON();
     state.actions.push(body);
     await state.hold;
+    if (body.action === "cant-do-it") {
+      if (state.refuse) {
+        state.refuse = false;
+        return route.fulfill({
+          status: 400,
+          json: { error: "Couldn’t pass that duty." },
+        });
+      }
+      detail.duties = [];
+      return route.fulfill({ json: { passed: true } });
+    }
     if (
       body.expectedVersion !== (row.mine?.version ?? null) ||
       body.expectedStartsAt !== row.startsAt
@@ -116,6 +127,17 @@ export default async function decisions({ browser, origin, output }) {
   await button("Save").click();
   await button("Edit note").waitFor();
   assert.equal(state.actions.at(-1).note.length, 60);
+  state.refuse = true;
+  await button("Can't do it").click();
+  await page.getByText("Couldn’t pass that duty.").waitFor();
+  await button("Can't do it").click();
+  await page
+    .locator(".toast--success")
+    .getByText(/passed\./)
+    .waitFor();
+  await page.clock.fastForward(6000);
+  await page.locator(".toast--success:visible").waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".toast--error:visible").count(), 0);
   row.previousStartsAt = row.startsAt - 86400;
   row.mine = { ...initial, status: "maybe", version: 4 };
   row.reconfirm = true;
@@ -143,6 +165,15 @@ export default async function decisions({ browser, origin, output }) {
     await page
       .locator(".pgame-mine")
       .getByText(/waitlist/i)
+      .count(),
+    0,
+  );
+  await page.clock.fastForward(6000);
+  await page.getByText("Moved in.").waitFor({ state: "hidden" });
+  assert.equal(
+    await page
+      .locator(".toast-title:visible")
+      .filter({ hasText: /waitlist/i })
       .count(),
     0,
   );

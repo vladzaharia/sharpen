@@ -10,7 +10,7 @@ import {
   THATS_ME,
 } from "../../../src/copy";
 import { Crest, prefersReducedMotion } from "../../brand";
-import { Button, toast } from "../../ui";
+import { Button } from "../../ui";
 import type { LeagueSuggestion, MyTeam, PlayerMe, PlayerTeam } from "./api";
 import { useWrite } from "./shared";
 
@@ -150,10 +150,11 @@ export function Claims({ person }: { person: PlayerMe }) {
     if (!outcome.ok) return;
     const result = outcome.data.claim;
     if (result === "linked") {
-      toast(CLAIM_LINKED);
+      outcome.notify(CLAIM_LINKED);
       out.leave(row);
-    } else if (result === "contested") toast(CLAIM_CONTESTED, "neutral");
-    else if (result === "taken") toast(CLAIM_TAKEN, "neutral");
+    } else if (result === "contested")
+      outcome.notify(CLAIM_CONTESTED, "neutral");
+    else if (result === "taken") outcome.notify(CLAIM_TAKEN, "neutral");
   };
   const notMe = async (row: LeagueSuggestion & { key: string }) => {
     const outcome = await write(row.target, "league-not-me", {

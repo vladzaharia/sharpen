@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { fixtureMedia } from "../browser-media.mjs";
+import {
+  mockPlayer,
+  PINNED_NOW,
+  playerUrl,
+  sharpeningPayload,
+} from "./fixture.mjs";
+
+export default async function feedback({ browser, origin }) {
+  const context = await browser.newContext({
+    bypassCSP: true,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    reducedMotion: "reduce",
+  });
+  try {
+    const page = await context.newPage();
+    await fixtureMedia(page);
+    const state = await mockPlayer(page, origin, {
+      events: true,
+      sharpening: sharpeningPayload(PINNED_NOW),
+    });
+    const open = (path) =>
+      page.goto(playerUrl(origin, path), { waitUntil: "domcontentloaded" });
+    const failure = page.locator(".toast--error:visible .toast-title");
+    const reject = async (target) => {
+      state.refuse = "fail";
+      await target.tap();
+      await failure.filter({ hasText: "Couldn’t save that." }).waitFor();
+    };
+    const settled = async () => {
+      await page.clock.fastForward(6000);
+      await page
+        .locator(".toast--success:visible")
+        .waitFor({ state: "hidden" });
+      assert.deepEqual(await failure.allTextContents(), []);
+    };
+    await open("/schedule");
+    const event = (hasText) => page.locator(".sched-row", { hasText }).first();
+    const dinner = event("Team dinner");
+    const skills = event("Skills night");
+    const reply = (row) => row.getByText("Maybe", { exact: true });
+    await reject(reply(dinner));
+    await reply(skills).tap();
+    await skills.getByText(/3 maybe/).waitFor();
+    // An unrelated successful write must not erase dinner's unresolved failure.
+    assert.equal(await failure.textContent(), "Couldn’t save that.");
+    await reply(dinner).tap();
+    await dinner.getByText("1 maybe", { exact: true }).waitFor();
+    await settled();
+
+    await open("");
+    const ice = page.locator(".player-ice");
+    const button = (where, name) =>
+      where.getByRole("button", { name, exact: true });
+    const dialog = page.getByRole("dialog");
+    await button(ice, "Running late").tap();
+    const delay = button(dialog, "10 minutes late");
+    await reject(delay);
+    await delay.tap();
+    await button(ice, "10 minutes late").waitFor();
+    await settled();
+
+    const out = ice.getByText("Out", { exact: true });
+    await reject(out);
+    await out.tap();
+    await ice.locator("input[value=out]:checked").waitFor();
+    await settled();
+
+    await open("/sharpening");
+    const row = page.locator(".player-row", { hasText: "Blue Team vs Wolves" });
+    await button(row, "Reserve").tap();
+    const reserve = button(dialog, "Confirm reservation");
+    await reject(reserve);
+    await reserve.tap();
+    await page
+      .getByText(/^Reserved /)
+      .first()
+      .waitFor();
+    await settled();
+  } finally {
+    await context.close();
+  }
+}

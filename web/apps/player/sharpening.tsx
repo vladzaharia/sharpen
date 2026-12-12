@@ -17,7 +17,6 @@ import {
   Panel,
   SelectField,
   Sheet,
-  toast,
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
@@ -368,7 +367,7 @@ function RequestLayer({
           note: note.trim(),
         });
         if (!outcome.ok) return;
-        toast(
+        outcome.notify(
           `Requested ${options.find((entry) => entry.id === hollow)?.label ?? hollow}.`,
         );
         onClose();
@@ -463,7 +462,7 @@ function Body({ data }: { data: PlayerSharpening }) {
       return;
     }
     setCancelling(null);
-    toast(
+    outcome.notify(
       `Cancelled slot ${reservation.slot}, ${dateShort(reservation.at, zone)}.`,
     );
   }
@@ -474,7 +473,7 @@ function Body({ data }: { data: PlayerSharpening }) {
       "withdraw-request",
       { hollow: request.hollowId },
     );
-    if (outcome.ok) toast(`Withdrew ${request.hollow}.`);
+    if (outcome.ok) outcome.notify(`Withdrew ${request.hollow}.`);
   }
 
   return (
@@ -603,9 +602,9 @@ function Body({ data }: { data: PlayerSharpening }) {
           onSkates={data.current?.id ?? null}
           timeZone={zone}
           onClose={() => setTarget(null)}
-          onReserved={(startsAt) => {
+          onReserved={(startsAt, notify) => {
             setFresh(true);
-            toast(
+            notify(
               `Reserved ${weekday(startsAt, zone)} ${clock(startsAt, zone)}.`,
             );
           }}

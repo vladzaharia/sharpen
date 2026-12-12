@@ -50,6 +50,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  clearToasts,
   Empty,
   Form,
   HollowSelect,
@@ -400,6 +401,36 @@ export function myLineWords(line: PlayerGameRow["myLine"] | undefined) {
 
 /* A write keeps its control busy and refreshes this server’s Player views. */
 
+export const answerScope = (guild: string, gameId: string) =>
+  JSON.stringify(["player", guild, "answer", gameId]);
+
+// The control key tracks a pending click. The feedback belongs to the
+// underlying decision, even if the retry uses a different button or view.
+function feedbackScope(
+  guild: string,
+  key: string,
+  action: ActionName,
+  body: Actions[ActionName]["body"],
+) {
+  const scope = (...parts: string[]) =>
+    JSON.stringify(["player", guild, ...parts]);
+  if ("gameId" in body) {
+    if (action === "answer" || action === "still-in")
+      return answerScope(guild, body.gameId);
+    if ("duty" in body) return scope(action, body.gameId, body.duty);
+    return scope(action === "on-time" ? "running-late" : action, body.gameId);
+  }
+  if ("sessionId" in body) return scope(action, body.sessionId);
+  if ("eventId" in body) return scope(action, body.eventId);
+  if ("rinkId" in body)
+    return scope(action, body.kind, body.rinkId, body.monday, body.key);
+  if ("askId" in body) return scope(action, body.askId);
+  if ("target" in body) return scope("claim", body.target);
+  return scope(action, key);
+}
+
+type Notify = (message: string, tone?: "neutral" | "success" | "error") => void;
+
 export function useWrite() {
   const { guild } = useWorkspace();
   const queryClient = useQueryClient();
@@ -416,10 +447,12 @@ export function useWrite() {
       action: A,
       body: Actions[A]["body"],
       options: { saysChanged?: boolean; waitForRead?: boolean } = {},
-    ): Promise<Outcome<Actions[A]["result"]>> => {
+    ): Promise<Outcome<Actions[A]["result"]> & { notify: Notify }> => {
+      const scope = feedbackScope(guild, key, action, body);
+      const notify: Notify = (message, tone) => toast(message, tone, scope);
       setFlying((was) => [...was, key]);
       try {
-        const outcome = await act(key, action, body);
+        const outcome = await act(key, action, body, scope);
         if (outcome.ok) {
           if (options.waitForRead) await reload();
           else void reload();
@@ -427,11 +460,11 @@ export function useWrite() {
           // Somebody moved the answers: show what they are now. A caller that names the change says it itself.
           if (options.saysChanged) await reload();
           else {
-            toast(outcome.message, "neutral");
+            notify(outcome.message, "neutral");
             void reload();
           }
-        } else if (outcome.kind === "failed") toast(outcome.message, "error");
-        return outcome;
+        } else if (outcome.kind === "failed") notify(outcome.message, "error");
+        return { ...outcome, notify };
       } finally {
         setFlying((was) => {
           const at = was.indexOf(key);
@@ -439,7 +472,7 @@ export function useWrite() {
         });
       }
     },
-    [reload, act],
+    [guild, reload, act],
   );
   const isBusy = useCallback((key: string) => flying.includes(key), [flying]);
   // `busy` is the latest write still in flight, or null.
@@ -507,8 +540,11 @@ export function useAnswerer(row: PlayerGameRow) {
           ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
           : "Answers changed. You have no answer now.",
       "neutral",
+      answerScope(guild, row.id),
     );
   }, [
+    guild,
+    row.id,
     changed,
     fetching,
     row.mine?.status,
@@ -539,7 +575,7 @@ export function useAnswerer(row: PlayerGameRow) {
         previous: choice.expectedVersion,
         startsAt: choice.expectedStartsAt,
       });
-      toast(
+      outcome.notify(
         answerReceipt(
           reply.status,
           choice.expectedStartsAt,
@@ -565,12 +601,12 @@ export function useAnswerer(row: PlayerGameRow) {
       ...seen,
       ...(minutes === undefined ? {} : { minutes }),
     });
-    if (outcome.ok) toast(`${runningLateWords(minutes ?? null)}.`);
+    if (outcome.ok) outcome.notify(`${runningLateWords(minutes ?? null)}.`);
     return outcome.ok;
   };
   const onTime = async () => {
     const outcome = await write("running-late", "on-time", seen);
-    if (outcome.ok) toast(`${ON_TIME}.`);
+    if (outcome.ok) outcome.notify(`${ON_TIME}.`);
     return outcome.ok;
   };
   const dialog = asking ? (
@@ -1134,12 +1170,11 @@ export function SubReply({
     mutationKey,
     retry: false,
     mutationFn: async (reply: "accept" | "decline") => {
-      const outcome = await act(ask.askId, "sub-reply", {
-        askId: ask.askId,
-        reply,
-      });
+      const body = { askId: ask.askId, reply };
+      const scope = feedbackScope(guild, ask.askId, "sub-reply", body);
+      const outcome = await act(ask.askId, "sub-reply", body, scope);
       if (!outcome.ok) {
-        toast(outcome.message, "error");
+        toast(outcome.message, "error", scope);
         return;
       }
       const { state } = outcome.data;
@@ -1153,6 +1188,7 @@ export function SubReply({
       toast(
         words[state],
         state === "subbing" || state === "passed" ? "success" : "neutral",
+        scope,
       );
       // A declined or lost invitation no longer grants access. Leave the detail
       // before invalidating it, and don't move someone who already navigated away.
@@ -1219,7 +1255,7 @@ export function IceGoing({ session }: { session: IceSession }) {
       going,
       ...(as ? { as } : {}),
     });
-    if (outcome.ok && !going) toast("Off the list.", "neutral");
+    if (outcome.ok && !going) outcome.notify("Off the list.", "neutral");
   };
   if (!session.canGo && !session.mine) return null;
   if (choosing)
@@ -1383,7 +1419,7 @@ export function ReserveLayer({
   onSkates: string | null;
   timeZone: string;
   onClose: () => void;
-  onReserved: (startsAt: number) => void;
+  onReserved: (startsAt: number, notify: Notify) => void;
 }) {
   const wide = useTabletUp();
   const { busy, write } = useWrite();
@@ -1419,7 +1455,7 @@ export function ReserveLayer({
           changeConfirmed: change,
         });
         if (!outcome.ok) return;
-        onReserved(target.startsAt);
+        onReserved(target.startsAt, outcome.notify);
         onClose();
       }}
     >
@@ -1479,12 +1515,14 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
   const read = useQuery({ ...sharpeningQuery(guild), enabled: open });
   const data = read.data;
   const failed = open && read.isError && !data && !read.isFetching;
+  const readScope = JSON.stringify(["player", guild, "sharpening-times"]);
   // A failed read is said out loud and closes, so Reserve can be pressed again to retry.
   useEffect(() => {
+    if (open && data) clearToasts(readScope);
     if (!failed) return;
-    toast("Couldn’t load sharpening times.", "error");
+    toast("Couldn’t load sharpening times.", "error", readScope);
     setOpen(false);
-  }, [failed]);
+  }, [open, data, failed, readScope]);
   const available = data
     ? HOLLOW_CATALOG.filter((hollow) =>
         data.hollows.some((entry) => entry.id === hollow.id && entry.available),
@@ -1509,7 +1547,7 @@ export function ReserveButton({ offer }: { offer: SharpeningOffer }) {
           onSkates={data.current?.id ?? null}
           timeZone={data.timeZone}
           onClose={() => setOpen(false)}
-          onReserved={() => toast("Reserved.")}
+          onReserved={(_, notify) => notify("Reserved.")}
         />
       ) : null}
     </>

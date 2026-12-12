@@ -20,7 +20,6 @@ import {
   Modal,
   Panel,
   SelectField,
-  toast,
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
@@ -115,7 +114,7 @@ function SkipGames({
       { waitForRead: true },
     );
     if (outcome.ok) {
-      toast(`Skipped ${plural(outcome.data.skipped, "game")}.`);
+      outcome.notify(`Skipped ${plural(outcome.data.skipped, "game")}.`);
       onClose();
     } else if (outcome.kind === "changed" || outcome.kind === "confirm") {
       setAsking(null);

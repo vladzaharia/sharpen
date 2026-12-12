@@ -316,9 +316,14 @@ export function useAct(guild: string) {
       key: string,
       action: A,
       body: Actions[A]["body"],
+      feedbackScope: string,
     ): Promise<Outcome<Actions[A]["result"]>> => {
       try {
-        const data = await send<Actions[A]["result"]>({ ...body, action }, key);
+        const data = await send<Actions[A]["result"]>(
+          { ...body, action },
+          key,
+          feedbackScope,
+        );
         return { ok: true, data };
       } catch (error) {
         if (!(error instanceof ApiError))

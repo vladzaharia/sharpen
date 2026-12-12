@@ -17,7 +17,7 @@ import {
   TEST_DM_SENT,
 } from "../../../src/copy";
 import { Segmented } from "../../team/segmented";
-import { Button, Empty, Failure, Field, Form, Panel, toast } from "../../ui";
+import { Button, Empty, Failure, Field, Form, Panel } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe } from "./api";
 import { PlayerApp } from "./app";
@@ -83,7 +83,7 @@ function PhoneSection({
       setValue(next);
       setSaved(next);
       setWritten(true);
-      toast(next ? "Phone saved." : "Phone cleared.");
+      outcome.notify(next ? "Phone saved." : "Phone cleared.");
     } else if (outcome.kind === "failed" && outcome.field === "phone")
       setError(outcome.message);
   };
@@ -169,7 +169,7 @@ function PositionsSection({ data }: { data: PlayerMe }) {
     });
     if (!outcome.ok) setPending(null);
     else
-      toast(
+      outcome.notify(
         next.kind === "goalie"
           ? "Goalie first."
           : `${POSITION_NAMES[next.order[0] ?? "C"]} first.`,
@@ -309,7 +309,8 @@ function SubPositionsSection({ held }: { held: string[] }) {
                     },
                   );
                   if (!outcome.ok) setPending(null);
-                  else toast(subAt(next.map((p) => POSITION_NAMES[p])));
+                  else
+                    outcome.notify(subAt(next.map((p) => POSITION_NAMES[p])));
                 }}
               />
             </span>
@@ -336,7 +337,7 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
             disabled={isBusy("test-dm")}
             onClick={async () => {
               const outcome = await write("test-dm", "test-dm", {});
-              if (outcome.ok) toast(TEST_DM_SENT);
+              if (outcome.ok) outcome.notify(TEST_DM_SENT);
             }}
           >
             {TEST_DM}
@@ -352,7 +353,7 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
             reminders,
           });
           if (outcome.ok)
-            toast(
+            outcome.notify(
               `Reminders: ${REMINDER_LEVELS.find((l) => l.value === reminders)?.label.toLowerCase()}.`,
             );
           return outcome.ok;
@@ -374,7 +375,9 @@ function PreferenceSections({ data }: { data: PlayerMe }) {
             subRequests,
           });
           if (outcome.ok)
-            toast(`Sub requests: ${SUB_REQUESTS[subRequests].toLowerCase()}.`);
+            outcome.notify(
+              `Sub requests: ${SUB_REQUESTS[subRequests].toLowerCase()}.`,
+            );
           return outcome.ok;
         }}
       />
@@ -409,7 +412,9 @@ function DutiesSection({ data }: { data: PlayerMe }) {
           );
           if (outcome.ok) {
             const label = DUTY_NAMES[duty];
-            toast(next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`);
+            outcome.notify(
+              next ? `${label} on. ${DUTY_ON_WORDS}` : `${label} off.`,
+            );
           }
           setPending(({ [key]: _gone, ...rest }) => rest);
         };
