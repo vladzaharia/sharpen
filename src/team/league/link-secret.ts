@@ -1,4 +1,4 @@
-import { hex } from "../../bytes";
+import { hex } from "../../bytes.ts";
 
 /**
  * A link a person supplies is a secret: it is held only as AES-GCM ciphertext (design 5.2), sealed with a key derived
