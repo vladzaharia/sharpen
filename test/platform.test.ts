@@ -613,6 +613,7 @@ describe("a paused server", () => {
     tours: "read",
     apps: "read",
     schedulingView: "read",
+    syncHistory: "read",
     settingsRead: "read",
     setupRead: "read",
     profileModules: "read",

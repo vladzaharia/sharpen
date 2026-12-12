@@ -42,6 +42,7 @@ describe("league source settings", () => {
     expect(view?.teams.find((team) => team.id === id)).toEqual({
       id,
       name: "Blue Team",
+      inherited: true,
       source: "none",
       linked: null,
     });

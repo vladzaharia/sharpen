@@ -87,6 +87,7 @@ describe("operator menu groups", () => {
       teams: on,
     });
     expect(names(groups)).toEqual([
+      [null, ["Overview"]],
       [
         TEAM_MANAGEMENT,
         ["Games", "Players", "People", "Teams", "League", "Rules"],
@@ -270,6 +271,7 @@ describe("who has the dashboard shell", () => {
       teamOn: true,
     };
     expect(managerLands(base)).toBe(true);
+    expect(managerLands({ ...base, teamOn: false, iceOn: true })).toBe(true);
     for (const change of [
       { embedded: true },
       { teamOn: false },

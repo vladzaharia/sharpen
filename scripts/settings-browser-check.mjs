@@ -224,6 +224,7 @@ try {
             }),
       );
       const league = {
+        serverDefault: { choice: "none", version: 0 },
         sources: [{ id: "khl", name: "Kraken Hockey League" }],
         teams: [
           { id: "t1", name: "Rink Rats", source: "khl", linked: "Rink Rats A" },
@@ -236,6 +237,7 @@ try {
         csrf: "fixture-csrf",
       };
       league.rulebooks = {
+        serverDefault: { choice: "none", version: 0 },
         books: [
           {
             id: "usah",
@@ -264,6 +266,13 @@ try {
           league.rulebooks.books.find(
             (book) => book.id === payload.rulebook,
           ).enabled = payload.enabled;
+        if (payload.scope === "server") {
+          league.rulebooks.serverDefault = {
+            choice: payload.rulebook,
+            version: 1,
+          };
+          return route.fulfill({ json: { saved: true } });
+        }
         if (payload.action === "team-rulebook-set") {
           const team = league.rulebooks.teams.find(
             (team) => team.id === payload.teamId,
@@ -297,6 +306,10 @@ try {
           return route.fulfill({ json: league });
         const payload = route.request().postDataJSON();
         writes.push({ league: payload });
+        if (payload.scope === "server") {
+          league.serverDefault = { choice: payload.source, version: 1 };
+          return route.fulfill({ json: { saved: true } });
+        }
         const team = league.teams.find((item) => item.id === payload.teamId);
         team.source = payload.source;
         if (payload.source === "none") team.linked = null;
@@ -535,7 +548,7 @@ try {
     await scenario(
       "rulebooks-empty",
       { tier: "manager" },
-      async ({ page, open, league, shot, layout }) => {
+      async ({ page, open, league, shot, layout, pick }) => {
         league.teams = [];
         league.rulebooks.teams = [];
         await page.route(`${origin}/api/teams**`, (route) =>
@@ -555,6 +568,17 @@ try {
               suggestions: [],
               logos: {},
               leagueLogos: {},
+              leagueOptions: {
+                name: "Kraken Hockey League",
+                teams: [
+                  {
+                    key: "aa",
+                    name: "Ice Owls",
+                    division: "North",
+                    season: "Winter",
+                  },
+                ],
+              },
             },
           }),
         );
@@ -566,7 +590,7 @@ try {
         await shot("empty");
         await add.click();
         const dialog = page.getByRole("dialog", { name: "Add team" });
-        await dialog.getByLabel("Name", { exact: true }).fill("Ice Owls");
+        await pick(dialog, "Name", "Ice Owls · North · Winter");
         assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
         await shot("add");
         await page.keyboard.press("Escape");
@@ -604,6 +628,27 @@ try {
         await change.scrollIntoViewIfNeeded();
         await shot("selected");
         await layout("selected");
+        await page.getByRole("button", { name: "Enable USA Hockey" }).click();
+        await page
+          .getByRole("button", { name: "Disable USA Hockey" })
+          .waitFor();
+        for (const [type, field, option] of [
+          ["league", "League", "Kraken Hockey League"],
+          ["rulebook", "Rulebook", "USA Hockey"],
+        ]) {
+          await page
+            .getByRole("button", { name: `Change default ${type}` })
+            .click();
+          const modal = page.getByRole("dialog");
+          await pick(modal, field, option);
+          await modal.getByRole("button", { name: "Save" }).click();
+          await modal.waitFor({ state: "hidden" });
+        }
+        await page
+          .getByRole("button", { name: "Disable USA Hockey", disabled: true })
+          .waitFor();
+        await shot("defaults");
+        await layout("defaults");
       },
     );
 

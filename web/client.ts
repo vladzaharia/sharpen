@@ -113,6 +113,7 @@ export type Teams = {
   logos: Record<string, LogoState>;
   /** What each team's League tile shows; "ready" has no badge. */
   leagueLogos: Record<string, LeagueLogoState>;
+  leagueOptions?: Rpc<"teamLogos">["leagueOptions"];
   /** Reinstall link scoped to this server, for managers; null for others. */
   reinstallUrl: string | null;
   csrf: string;

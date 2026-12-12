@@ -35,6 +35,17 @@ vi.mock("@tanstack/react-query", () => ({
     if (options.enabled === false)
       return { isPending: true, isLoading: false, fetchStatus: "idle" };
     keys.push(options.queryKey.join("/"));
+    if (options.queryKey.includes("settings"))
+      return {
+        data: {
+          scope: "manager",
+          enabledModules: team.error
+            ? ["stick-puck"]
+            : ["sharpening", "team", "stick-puck"],
+          settings: { timeZone: "America/Los_Angeles" },
+          own: { "ice-times": { area: "seattle" } },
+        },
+      };
     if (options.queryKey.includes("overview-games"))
       void options.queryFn({ signal: new AbortController().signal });
     return options.queryKey.includes("overview-games")
@@ -65,7 +76,7 @@ vi.mock("../web/workspace", () => ({
 import { ApiError } from "../web/client";
 import { Overview } from "../web/operations";
 
-const on = { likelySuspensions: 2, manager: true, games: true };
+const on = { teams: [], likelySuspensions: 2, manager: true, games: true };
 
 describe("the Overview for a manager", () => {
   beforeEach(() => {
@@ -96,16 +107,17 @@ describe("the Overview for a manager", () => {
       expect(html, absent).not.toContain(absent);
   });
 
-  it("says there are no games when Teams is off", () => {
+  it("keeps Ice times when Teams is off", () => {
     team.data = undefined;
     team.error = new ApiError("Teams are off.", 400);
     const html = renderToStaticMarkup(<Overview />);
-    expect(html).toContain("Teams are off.");
+    expect(html).toContain("Ice times");
+    expect(html).not.toContain("Teams are off.");
     expect(urls).toEqual([]);
   });
 
   it("says there are no games when the person has no game list", () => {
-    team.data = { manager: false, games: false };
+    team.data = { teams: [], manager: false, games: false };
     expect(renderToStaticMarkup(<Overview />)).toContain(
       "No team schedule available.",
     );

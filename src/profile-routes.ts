@@ -653,6 +653,7 @@ export async function profileRoute(
         teamModule: logoState.on,
         logos: logoState.logos,
         leagueLogos: logoState.leagueLogos,
+        leagueOptions: logoState.leagueOptions,
         ...links,
         suggestions: links.manager ? links.suggestions : [],
         roles: guildRoles

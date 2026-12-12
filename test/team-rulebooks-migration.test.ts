@@ -58,6 +58,7 @@ function inServer<T>(
       runMigrations(state.storage, CORE_MIGRATIONS);
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const sql = state.storage.sql;
+      sql.exec("DROP TRIGGER IF EXISTS inherit_team_rulebook");
       for (const table of NEW_TABLES) sql.exec(`DROP TABLE IF EXISTS ${table}`);
       sql.exec("DELETE FROM _migrations WHERE name = ?", NAME);
       const historicalSets = SEED_SETS.map((seed) => ({
@@ -119,6 +120,7 @@ describe("team-0019-rulebooks", () => {
   it("leaves an empty server with the tables and nothing in them", () =>
     inServer((sql, storage) => {
       migrate(storage);
+      sql.exec("DROP TRIGGER IF EXISTS inherit_team_rulebook");
       for (const table of NEW_TABLES) expect(count(sql, table)).toBe(0);
       expect(rulebooksOn(sql)).toEqual([]);
       // A team made afterwards has no rulebook.
@@ -870,12 +872,12 @@ describe("team-0019-rulebooks carries what each server reads today", () => {
       sql.exec("INSERT INTO rulebooks_enabled VALUES ('khl','admin',1)");
       expect(rules().active).toBe(false);
       sql.exec(
-        "INSERT INTO team_rulebooks VALUES (?, 'khl', '2026-12-10','admin',1,1)",
+        "INSERT INTO team_rulebooks(team_id,rulebook,from_date,set_by,set_at,version) VALUES (?, 'khl', '2026-12-10','admin',1,1)",
         blue,
       );
       expect(rules().claim("start_minimum")?.value).toEqual({ players: 6 });
       sql.exec(
-        "INSERT INTO team_rulebooks VALUES (?, 'none', '2026-12-11','admin',2,1)",
+        "INSERT INTO team_rulebooks(team_id,rulebook,from_date,set_by,set_at,version) VALUES (?, 'none', '2026-12-11','admin',2,1)",
         blue,
       );
       expect(rules().active).toBe(true);

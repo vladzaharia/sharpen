@@ -10,7 +10,7 @@ import { hostRewrite, installedWindow } from "./hosts";
 import { queryClient } from "./query-client";
 import { labelScanCaseSensitive, playerPaths, routePaths } from "./routes";
 import { SetupEntry } from "./setup/entry";
-import { gated, Home, operatorGated } from "./sharpening-gate";
+import { gated } from "./sharpening-gate";
 import { Crashed } from "./ui";
 import { NotFound, teamOverviewQuery, Workspace } from "./workspace";
 
@@ -30,18 +30,18 @@ const overview = createRoute({
   component: function Landing() {
     return (
       <SetupEntry>
-        <Home Overview={OverviewPage} />
+        <OverviewPage />
       </SetupEntry>
     );
   },
 });
-const DashboardOverview = operatorGated(OverviewPage);
+
 const dashboard = createRoute({
   getParentRoute: () => root,
   path: "/dashboard",
   component: () => (
     <SetupEntry>
-      <DashboardOverview />
+      <OverviewPage />
     </SetupEntry>
   ),
 });

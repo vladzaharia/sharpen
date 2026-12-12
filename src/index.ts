@@ -769,6 +769,8 @@ async function route(
       return Response.json({ ...view, csrf: auth.csrf, ...choices });
     }
     if (request.method === "GET" && settingsRoute) {
+      if (url.searchParams.get("sync") === "1")
+        return Response.json(await workshop.syncHistory(auth.actor));
       const view = await workshop.settingsRead(auth.actor, guildId);
       const manager = view.scope === "manager";
       const { channels, roles } = await guildChoices(

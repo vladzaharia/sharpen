@@ -1,7 +1,9 @@
 import type { Core } from "../../core/module";
-import { fetchChoiceOpen, teamSource } from "./active";
+import { serverDefault } from "../defaults";
+import { fetchChoiceOpen } from "./active";
+import { directoryData } from "./directory";
 import type { LinkFailure } from "./provider";
-import { LEAGUE_SOURCES, sourceOff } from "./sources";
+import { LEAGUE_SOURCES, sourceOf, sourceOff } from "./sources";
 
 /**
  * What the settings and setup pages need to choose a team's league source (design section 4): the sources a manager
@@ -13,10 +15,12 @@ export type LeagueSourceTeam = {
   name: string;
   /** A source id, or `none`. */
   source: string;
+  inherited: boolean;
   /** The league team the latest link names, when the team has a link. */
   linked: string | null;
 };
 export type LeagueSourceView = {
+  serverDefault: ReturnType<typeof serverDefault>;
   sources: LeagueSourceChoice[];
   teams: LeagueSourceTeam[];
   /** The source that reads a link a person supplies, when this reader may choose it or a team already uses it. */
@@ -45,17 +49,23 @@ export function leagueSourceView(
     (source) => "fixed" in source.hosts && !sourceOff(env, source.id),
   );
   const teams = sql
-    .exec<{ id: string; name: string; linked: string | null }>(
-      `SELECT t.id, t.name,
+    .exec<{
+      id: string;
+      name: string;
+      linked: string | null;
+      source: string;
+      inherited: number;
+    }>(
+      `SELECT t.id, t.name, coalesce(s.source,'none') AS source, coalesce(s.inherited,1) AS inherited,
          (SELECT x.name FROM team_league_links l JOIN league_teams x
             ON x.provider = l.provider AND x.league_ref = l.league_ref AND x.season_ref = l.season_ref AND x.league_team_ref = l.league_team_ref
-          WHERE l.team_id = t.id ORDER BY l.confirmed_at DESC LIMIT 1) AS linked
-       FROM teams t WHERE t.archived_at IS NULL ORDER BY t.name COLLATE NOCASE`,
+          WHERE l.team_id = t.id AND l.provider=s.source ORDER BY l.confirmed_at DESC LIMIT 1) AS linked
+       FROM teams t LEFT JOIN team_league_sources s ON s.team_id=t.id WHERE t.archived_at IS NULL ORDER BY t.name COLLATE NOCASE`,
     )
     .toArray()
     .map((team) => ({
       ...team,
-      source: teamSource(sql, team.id) ?? "none",
+      inherited: !!team.inherited,
     }));
   const scoped = fetchChoiceOpen(core);
   const perLink = Object.values(LEAGUE_SOURCES).find(
@@ -66,10 +76,69 @@ export function leagueSourceView(
       ? { id: perLink.id, name: perLink.name }
       : null;
   return {
+    serverDefault: serverDefault(sql, "league"),
     sources: offered.map((source) => ({ id: source.id, name: source.name })),
     linkSource,
     links,
     teams,
     scoped,
   } satisfies LeagueSourceView;
+}
+
+/** The same directory is read when opening Add team and inside the save transaction. */
+export function leagueTeamOptions(core: Pick<Core, "storage" | "env">) {
+  const sql = core.storage.sql;
+  const { choice } = serverDefault(sql, "league");
+  const source = sourceOf(choice);
+  if (
+    !source ||
+    !("fixed" in source.hosts) ||
+    sourceOff(core.env ?? {}, choice)
+  )
+    return null;
+  const teams = sql
+    .exec<{
+      name: string;
+      season: string;
+      seasonRef: string;
+      leagueTeamRef: string;
+      division: string;
+    }>(
+      `
+    SELECT t.name, coalesce(nullif(s.name,''),'Season ' || t.season_ref) AS season, t.season_ref AS seasonRef, t.league_team_ref AS leagueTeamRef,t.division
+    FROM league_teams t LEFT JOIN league_seasons s USING(provider,league_ref,season_ref)
+    WHERE t.provider=? AND t.league_ref=? AND coalesce(s.state,'')<>'archived' AND trim(t.name)<>''
+      AND NOT EXISTS(SELECT 1 FROM team_league_links l WHERE l.provider=t.provider AND l.league_ref=t.league_ref AND l.season_ref=t.season_ref AND l.league_team_ref=t.league_team_ref)
+      AND NOT EXISTS(SELECT 1 FROM teams WHERE archived_at IS NULL AND name=t.name COLLATE NOCASE)
+    ORDER BY t.name COLLATE NOCASE,s.first_game_at DESC,t.seen_at DESC`,
+      choice,
+      source.league?.refs[0] ?? "",
+    )
+    .toArray();
+  const known = new Set(teams.map((team) => team.leagueTeamRef));
+  const used = new Set(
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM teams WHERE archived_at IS NULL",
+      )
+      .toArray()
+      .map((t) => t.name.toLowerCase()),
+  );
+  for (const row of sql.exec<{ ref: string }>(
+    "SELECT league_team_ref AS ref FROM team_league_links WHERE provider=?",
+    choice,
+  ))
+    known.add(row.ref);
+  for (const item of directoryData(core, choice).teams ?? []) {
+    if (!known.has(item.leagueTeamRef) && !used.has(item.name.toLowerCase()))
+      teams.push({ ...item, season: "", division: "" });
+  }
+  teams.sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    name: source.name,
+    teams: teams.map((t) => ({
+      ...t,
+      key: JSON.stringify([choice, t.seasonRef, t.leagueTeamRef]),
+    })),
+  };
 }

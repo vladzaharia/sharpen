@@ -51,6 +51,7 @@ import {
   Options,
   PageHeading,
   Panel,
+  SelectField,
   StatusBadge,
   TEAM_COLOR_FALLBACK,
   toast,
@@ -777,6 +778,10 @@ function TeamEditor({
 }) {
   const { guild } = useWorkspace();
   const queryClient = useQueryClient();
+  const directory = team ? null : data.leagueOptions;
+  const [picked, setPicked] = useState("");
+  const [teamUrl, setTeamUrl] = useState("");
+  const manual = !directory || picked === "manual" || !directory.teams.length;
   const [name, setName] = useState(team?.name ?? "");
   const [logo, setLogo] = useState<Choice | undefined>(
     team?.logo_emoji_id
@@ -889,6 +894,7 @@ function TeamEditor({
     try {
       await write.mutateAsync({
         action: "team-save",
+        ...(manual ? (teamUrl ? { teamUrl } : {}) : { leagueTeam: picked }),
         id: team?.id,
         name,
         logoEmojiId: team && tiles && stored ? stored.emojiId : logo?.id,
@@ -976,7 +982,7 @@ function TeamEditor({
             variant="primary"
             type="submit"
             form="team-form"
-            disabled={busy}
+            disabled={busy || (!manual && !picked)}
           >
             Save team
           </Button>
@@ -984,16 +990,48 @@ function TeamEditor({
       }
     >
       <Form id="team-form" className="stack" onSubmit={(e) => void save(e)}>
-        <div className="form-grid">
-          <Field label="Name">
-            <input
-              name="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={80}
-              required
+        <div className="form-grid form-grid--one">
+          {directory && directory.teams.length > 0 && (
+            <SelectField
+              label="Name"
+              empty="Choose a team"
+              value={picked}
+              onValueChange={(key) => {
+                setPicked(key);
+                setName(directory.teams.find((t) => t.key === key)?.name ?? "");
+                setTeamUrl("");
+              }}
+              options={[
+                ...directory.teams.map((t) => ({
+                  value: t.key,
+                  label: [t.name, t.division, t.season]
+                    .filter(Boolean)
+                    .join(" · "),
+                })),
+                { value: "manual", label: "Other team" },
+              ]}
             />
-          </Field>
+          )}
+          {manual && (
+            <Field label={picked === "manual" ? "Team name" : "Name"}>
+              <input
+                name="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={80}
+                required
+              />
+            </Field>
+          )}
+          {directory && manual && (
+            <Field label={`${directory.name} team link`}>
+              <input
+                type="url"
+                value={teamUrl}
+                onChange={(e) => setTeamUrl(e.target.value)}
+              />
+            </Field>
+          )}
         </div>
         {tiles ? (
           <fieldset className="field">

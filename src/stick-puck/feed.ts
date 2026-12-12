@@ -207,6 +207,23 @@ export class RinkFeed extends DurableObject<Env> {
     if (!kindColumns.includes("listed_to"))
       ctx.storage.sql.exec("ALTER TABLE rink_kinds ADD COLUMN listed_to TEXT");
     for (const job of this.jobs) job.migrate();
+    // Record each source at the point where its attempt commits, even when
+    // the sessions are unchanged or a later failure keeps the old data.
+    ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS fetch_history(id INTEGER PRIMARY KEY, source TEXT, kind TEXT, at INTEGER, failed INTEGER);
+      CREATE INDEX IF NOT EXISTS fetch_history_source ON fetch_history(source,kind,id);
+    `);
+    for (const [table, source, kind] of [
+      ["rink_kinds", "rink_id", "NEW.kind"],
+      ["game_fetch", "company", "'games'"],
+    ]) {
+      ctx.storage.sql.exec(`CREATE TRIGGER IF NOT EXISTS log_${table} AFTER UPDATE OF last_attempt ON ${table}
+        WHEN NEW.last_attempt IS NOT NULL BEGIN
+          INSERT INTO fetch_history(source,kind,at,failed) VALUES(NEW.${source},${kind},NEW.last_attempt,NEW.last_error IS NOT NULL);
+          DELETE FROM fetch_history WHERE source=NEW.${source} AND kind=${kind} AND id <=
+            (SELECT id FROM fetch_history WHERE source=NEW.${source} AND kind=${kind} ORDER BY id DESC LIMIT 1 OFFSET 20);
+        END;`);
+    }
     // The per-rink table of earlier versions moves to per (rink, kind); next_attempt 0 makes every group refresh at once.
     ctx.storage.transactionSync(() => {
       const legacy = ctx.storage.sql
@@ -218,6 +235,18 @@ export class RinkFeed extends DurableObject<Env> {
       );
       ctx.storage.sql.exec("DROP TABLE rinks");
     });
+  }
+
+  async fetchHistory() {
+    return this.sql
+      .exec<{
+        id: number;
+        source: string;
+        kind: string;
+        at: number;
+        failed: number;
+      }>("SELECT id,source,kind,at,failed FROM fetch_history ORDER BY id DESC")
+      .toArray();
   }
 
   private get sql() {

@@ -1,32 +1,40 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Download, Pencil, Plus } from "lucide-react";
 import { type FormEvent, Fragment, useState } from "react";
 import {
   CYCLES_LEFT,
   confirmPasses,
+  counted,
   HOLLOW_CHANGE_BADGE,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
+  MODULE_NAMES,
   OPEN_IN_DISCORD,
   postRetryingIn,
   sessionPostFailed,
 } from "../src/copy";
+import { moduleOn } from "../src/core/module-registry";
 import { postDelivery } from "../src/core/post-state";
 import { parseRepeat, type RepeatRule } from "../src/recurrence";
 import { sessionStatus, workEndsAt } from "../src/session-state";
+import { packOf } from "../src/stick-puck/packs";
 import { DEFAULT_TIMEZONE } from "../src/zones";
-import { ApiError, type Dashboard } from "./client";
+import { type Dashboard, dashboardQuery, settingsQuery } from "./client";
 import { DashboardContent, download } from "./dashboard";
 import { PageActions } from "./list";
 import { DateOverview } from "./overview";
 import { RepeatFields } from "./repeat";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { useSessionClock } from "./session-clock";
+import { ownOf } from "./settings/data";
+import { SyncHistory } from "./sync-history";
 import {
   Button,
   ConfirmDialog,
   Empty,
+  Failure,
   Field,
   Form,
   formData,
@@ -37,6 +45,7 @@ import {
   Options,
   PageHeading,
   Panel,
+  Pending,
   ReservationRow,
   StatusBadge,
   Table,
@@ -48,46 +57,149 @@ import {
   ExternalLink,
   scopedSearch,
   useTeamOverview,
+  useTeamScope,
   useWorkspace,
 } from "./workspace";
 
 export function Overview() {
-  const { operator } = useWorkspace();
-  // The dashboard read is the Sharpener's and administrator's: a manager gets the team parts only.
-  if (!operator) return <ManagerOverview />;
-  return (
-    <DashboardContent>
-      {(data) => <OverviewContent data={data} />}
-    </DashboardContent>
-  );
-}
-
-function ManagerOverview() {
-  const { guild } = useWorkspace();
-  const team = useTeamOverview(guild);
-  const likely = team.data?.likelySuspensions ?? 0;
-  // Teams off, or no game list for this person: say so instead of an empty page.
-  const refusal =
-    team.error instanceof ApiError && team.error.status < 500
-      ? team.error.message
-      : null;
-  const noSchedule = team.data && !(team.data.manager && team.data.games);
+  const { guild, operator } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const settings = useQuery(settingsQuery(guild));
+  const data = settings.data;
+  const teams = data?.scope === "manager" && moduleOn(data, "team");
+  const ice = data?.scope === "manager" && moduleOn(data, "stick-puck");
+  const sharpening = operator && !!data && moduleOn(data, "sharpening");
+  const team = useTeamOverview(guild, teams);
+  const scope = useTeamScope();
+  const dashboard = useQuery({ ...dashboardQuery(guild), enabled: sharpening });
+  const work = sharpening ? dashboard.data : undefined;
+  const schedule = ice && data ? ownOf(data)["ice-times"] : undefined;
+  const area = packOf(schedule?.area);
+  const selected = team.data?.teams?.find((t) => t.id === scope.team);
+  const link = scopedSearch(search, guild);
+  if (!data)
+    return settings.error ? (
+      <Failure error={settings.error} retry={() => void settings.refetch()} />
+    ) : (
+      <Pending page />
+    );
+  const games = teams && team.data?.manager && team.data.games;
+  const likely = teams ? (team.data?.likelySuspensions ?? 0) : 0;
   return (
     <>
-      <PageHeading title="Overview" />
-      {refusal || noSchedule ? (
-        <Empty>{refusal || "No team schedule available."}</Empty>
+      <PageHeading title="Overview">
+        {data.scope === "manager" && (
+          <SyncHistory zone={data.settings.timeZone} />
+        )}
+      </PageHeading>
+      {!(teams || ice || sharpening) ? (
+        <Empty
+          action={
+            <Link className="button" to="/settings" search={link}>
+              Open settings
+            </Link>
+          }
+        >
+          No modules enabled.
+        </Empty>
       ) : (
-        <DateOverview lowRings={0} requests={0} likely={likely} />
+        <dl className="metrics" aria-label="Modules">
+          {teams && (
+            <div className="metric">
+              <dt>
+                <Link to="/teams" search={link}>
+                  {MODULE_NAMES.team}
+                </Link>
+              </dt>
+              <dd>
+                {selected?.name ??
+                  (team.data
+                    ? counted(team.data.teams.length, "team")
+                    : team.error
+                      ? "Unavailable"
+                      : "…")}
+              </dd>
+            </div>
+          )}
+          {sharpening && (
+            <div className="metric">
+              <dt>
+                <Link to="/sessions" search={link}>
+                  {MODULE_NAMES.sharpening}
+                </Link>
+              </dt>
+              <dd>
+                {work
+                  ? counted(work.stats.reservations, "reservation")
+                  : dashboard.error
+                    ? "Unavailable"
+                    : "…"}
+              </dd>
+            </div>
+          )}
+          {ice && (
+            <div className="metric">
+              <dt>
+                <Link
+                  to="/settings/$section"
+                  params={{ section: "ice-times" }}
+                  search={link}
+                >
+                  {MODULE_NAMES["stick-puck"]}
+                </Link>
+              </dt>
+              <dd>
+                {area
+                  ? [area.name, schedule?.rinkCount].filter(Boolean).join(" · ")
+                  : schedule
+                    ? "No area selected"
+                    : "Unavailable"}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {teams &&
+        (team.data && !games ? (
+          <Empty
+            action={
+              <Link className="button" to="/teams" search={link}>
+                Manage teams
+              </Link>
+            }
+          >
+            No team schedule available.
+          </Empty>
+        ) : (
+          <DateOverview
+            lowRings={work?.stats.lowRings ?? 0}
+            requests={work?.requests.length ?? 0}
+            likely={likely}
+          />
+        ))}
+      {sharpening && dashboard.isLoading && <Pending />}
+      {sharpening && dashboard.error && (
+        <Failure
+          error={dashboard.error}
+          retry={() => void dashboard.refetch()}
+        />
+      )}
+      {work && (
+        <SharpeningOverview data={work} showTasks={!games || !!team.error} />
       )}
     </>
   );
 }
 
-function OverviewContent({ data }: { data: Dashboard }) {
+function SharpeningOverview({
+  data,
+  showTasks,
+}: {
+  data: Dashboard;
+  showTasks: boolean;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const likely = useTeamOverview(guild).data?.likelySuspensions ?? 0;
   const next = data.sessions
     .filter(
       (session) =>
@@ -119,66 +231,20 @@ function OverviewContent({ data }: { data: Dashboard }) {
   }
   return (
     <>
-      <PageHeading title="Overview">
-        <Button onClick={exportPeople}>
-          <Download size={17} aria-hidden /> Export CSV
-        </Button>
-      </PageHeading>
-      <DateOverview
-        lowRings={data.stats.lowRings}
-        requests={data.requests.length}
-        likely={likely}
-      />
-      <dl className="metrics">
-        {[
-          {
-            label: "Reservations",
-            value: data.stats.reservations,
-            to: "/sessions",
-          },
-          { label: "Sharpened", value: data.stats.completed, to: "/sessions" },
-          ...(data.stats.lowRings > 0
-            ? [
-                {
-                  label: "Rings running low",
-                  value: data.stats.lowRings,
-                  to: "/hollows",
-                },
-              ]
-            : []),
-          ...(data.requests.length > 0
-            ? [
-                {
-                  label: "Hollow requests",
-                  value: data.requests.length,
-                  to: "/requests",
-                },
-              ]
-            : []),
-          ...(likely > 0
-            ? [
-                {
-                  label: "Likely suspensions",
-                  value: likely,
-                  to: "/players",
-                  status: "likely",
-                },
-              ]
-            : []),
-        ].map(({ label, value, to, status }) => (
-          <div key={label} className="metric">
-            <dt>
-              <Link
-                to={to}
-                search={scopedSearch(search, guild, status ? { status } : {})}
-              >
-                {label}
-              </Link>
-            </dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {showTasks && (data.stats.lowRings > 0 || data.requests.length > 0) && (
+        <div className="actions">
+          {data.stats.lowRings > 0 && (
+            <Link to="/hollows" search={scopedSearch(search, guild)}>
+              {counted(data.stats.lowRings, "ring")} running low
+            </Link>
+          )}
+          {data.requests.length > 0 && (
+            <Link to="/requests" search={scopedSearch(search, guild)}>
+              {counted(data.requests.length, "hollow request")}
+            </Link>
+          )}
+        </div>
+      )}
       {next ? (
         <Link
           to="/events/$eventId"
@@ -210,48 +276,64 @@ function OverviewContent({ data }: { data: Dashboard }) {
           No upcoming sessions.
         </Empty>
       )}
-      <div className="panel-grid overview-grid">
-        <Panel title="Usage by hollow">
-          <Table
-            label="Usage by hollow"
-            headers={["Hollow", "Reserved", "Sharpened", CYCLES_LEFT]}
-            numeric={[1, 2, 3]}
-            rows={data.hollows
-              .filter((h) => h.enabled || h.uses || h.reserved)
-              .map((h) => ({
-                key: h.id,
+      <details className="disclosure">
+        <summary>
+          <strong>Sharpening reports</strong>
+          <ChevronRight className="disclosure-icon" size={17} aria-hidden />
+        </summary>
+        <div className="actions">
+          <span>Sharpened: {data.stats.completed}</span>
+          <Button onClick={exportPeople}>
+            <Download size={17} aria-hidden /> Export CSV
+          </Button>
+        </div>
+        <div className="panel-grid overview-grid">
+          <Panel title="Usage by hollow">
+            <Table
+              label="Usage by hollow"
+              headers={["Hollow", "Reserved", "Sharpened", CYCLES_LEFT]}
+              numeric={[1, 2, 3]}
+              rows={data.hollows
+                .filter((h) => h.enabled || h.uses || h.reserved)
+                .map((h) => ({
+                  key: h.id,
+                  cells: [
+                    <HollowValue
+                      key="hollow"
+                      id={h.id}
+                      catalog={data.hollows}
+                    />,
+                    h.reserved,
+                    h.completed,
+                    `${Math.max(0, (h.cycle_capacity ?? 0) - (h.cycles_used ?? 0))} / ${h.cycle_capacity ?? 0}`,
+                  ],
+                }))}
+            />
+          </Panel>
+          <Panel title="Reservations by person">
+            <Table
+              label="Reservations by person"
+              headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
+              numeric={[1, 2, 3]}
+              rows={data.people.map((p) => ({
+                key: p.id,
                 cells: [
-                  <HollowValue key="hollow" id={h.id} catalog={data.hollows} />,
-                  h.reserved,
-                  h.completed,
-                  `${Math.max(0, (h.cycle_capacity ?? 0) - (h.cycles_used ?? 0))} / ${h.cycle_capacity ?? 0}`,
+                  <Link
+                    key="person"
+                    to="/profile"
+                    search={scopedSearch(search, guild, { id: p.id })}
+                  >
+                    {p.name}
+                  </Link>,
+                  p.reservations,
+                  p.cancellations,
+                  p.completed,
                 ],
               }))}
-          />
-        </Panel>
-        <Panel title="Reservations by person">
-          <Table
-            label="Reservations by person"
-            headers={["Person", "Reserved", "Cancelled", "Sharpened"]}
-            numeric={[1, 2, 3]}
-            rows={data.people.map((p) => ({
-              key: p.id,
-              cells: [
-                <Link
-                  key="person"
-                  to="/profile"
-                  search={scopedSearch(search, guild, { id: p.id })}
-                >
-                  {p.name}
-                </Link>,
-                p.reservations,
-                p.cancellations,
-                p.completed,
-              ],
-            }))}
-          />
-        </Panel>
-      </div>
+            />
+          </Panel>
+        </div>
+      </details>
     </>
   );
 }

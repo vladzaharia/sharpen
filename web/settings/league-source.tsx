@@ -79,11 +79,14 @@ function TeamLeague({
   const write = useWrite(guild, data.csrf, "league-source");
   const linkWrite = useWrite(guild, data.csrf, "league-link");
   const zoneWrite = useWrite(guild, data.csrf, "league-link");
-  const [source, setSource] = useState(team.source);
+  const initial = team.inherited ? "default" : team.source;
+  const [selection, setSource] = useState(initial);
+  const fallback = data.serverDefault?.choice ?? "none";
+  const source = selection === "default" ? fallback : selection;
   const [stopping, setStopping] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const linking = source !== "none";
-  const changed = source !== team.source;
+  const changed = selection !== initial;
   // The calendar is offered to an administrator on a server that may use it, and to a team that already has it.
   const calendar = data.linkSource;
   const mayLink = !!data.links;
@@ -96,7 +99,7 @@ function TeamLeague({
   const busy = write.isPending || linkWrite.isPending || zoneWrite.isPending;
   const save = (url: string) =>
     write.mutate(
-      { teamId: team.id, source, ...(url ? { url } : {}) },
+      { teamId: team.id, source: selection, ...(url ? { url } : {}) },
       {
         onSuccess: () => {
           setStopping(false);
@@ -127,7 +130,7 @@ function TeamLeague({
           className="stack"
           onSubmit={(event) => {
             event.preventDefault();
-            if (source === "none" && changed) {
+            if (source === "none" && team.source !== "none") {
               write.reset();
               setStopping(true);
               return;
@@ -155,7 +158,7 @@ function TeamLeague({
           <div>
             <SelectField
               label={LEAGUE_FIELD}
-              value={source}
+              value={selection}
               onValueChange={(next) => {
                 write.reset();
                 linkWrite.reset();
@@ -163,6 +166,10 @@ function TeamLeague({
                 setSource(next);
               }}
               options={[
+                {
+                  value: "default",
+                  label: `Server default · ${sourceName(data, fallback)}`,
+                },
                 { value: "none", label: LEAGUE_NONE },
                 ...data.sources.map((item) => ({
                   value: item.id,
@@ -282,7 +289,7 @@ function TeamLeague({
                 type="url"
                 inputMode="url"
                 autoComplete="off"
-                required={!team.linked}
+                required={selection !== "default" && !team.linked}
                 disabled={write.isPending}
                 placeholder={team.linked ?? undefined}
               />
@@ -312,16 +319,35 @@ function TeamLeague({
 export function LeagueSourceList({ data }: { data: LeagueSources }) {
   const [open, setOpen] = useState<string | null>(null);
   const team = data.teams.find((item) => item.id === open);
-  if (!data.teams.length) return <Empty>{LEAGUE_NO_TEAMS}</Empty>;
+  const { guild } = useWorkspace();
+  const write = useWrite(guild, data.csrf, "league-source");
+  const current = data.serverDefault ?? { choice: "none", version: 0 };
+  const [choice, setChoice] = useState<string | null>(null);
   return (
     <>
       <div className="record-list">
+        <div className="record">
+          <div className="record-label">
+            <strong>Server default</strong>
+            <span>{sourceName(data, current.choice)}</span>
+          </div>
+          <Button
+            aria-label="Change default league"
+            onClick={() => {
+              write.reset();
+              setChoice(current.choice);
+            }}
+          >
+            Change
+          </Button>
+        </div>
         {data.teams.map((item) => (
           <div className="record" key={item.id}>
             <div className="record-label">
               <strong>{item.name}</strong>
               <span>
                 {[
+                  item.inherited ? "Server default" : null,
                   sourceName(data, item.source),
                   item.source !== "none" ? item.linked : null,
                 ]
@@ -338,6 +364,57 @@ export function LeagueSourceList({ data }: { data: LeagueSources }) {
           </div>
         ))}
       </div>
+      {!data.teams.length && <Empty>{LEAGUE_NO_TEAMS}</Empty>}
+      {choice !== null && (
+        <Modal
+          title="Default league"
+          busy={write.isPending}
+          onClose={() => setChoice(null)}
+          footer={
+            <Button
+              variant="primary"
+              disabled={write.isPending || choice === current.choice}
+              onClick={() =>
+                write.mutate(
+                  {
+                    scope: "server",
+                    source: choice,
+                    expectedVersion: current.version,
+                  },
+                  {
+                    onSuccess: () => {
+                      setChoice(null);
+                      toast(LEAGUE_SAVED);
+                    },
+                  },
+                )
+              }
+            >
+              Save
+            </Button>
+          }
+        >
+          <SelectField
+            label={LEAGUE_FIELD}
+            value={choice}
+            onValueChange={setChoice}
+            options={[
+              { value: "none", label: LEAGUE_NONE },
+              ...data.sources.map((item) => ({
+                value: item.id,
+                label: item.name,
+              })),
+            ]}
+          />
+          {choice !== current.choice && current.choice !== "none" && (
+            <p>
+              Teams using the server default will stop syncing with{" "}
+              {sourceName(data, current.choice)}.
+            </p>
+          )}
+          {write.error && <Failure error={write.error} />}
+        </Modal>
+      )}
       {team && (
         <TeamLeague team={team} data={data} onClose={() => setOpen(null)} />
       )}

@@ -29,6 +29,7 @@ function inServer<T>(
       runMigrations(state.storage, CORE_MIGRATIONS);
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const sql = state.storage.sql;
+      sql.exec("DROP TRIGGER IF EXISTS inherit_team_league");
       sql.exec("DROP TRIGGER IF EXISTS team_league_links_source");
       sql.exec("DROP TABLE IF EXISTS team_league_sources");
       sql.exec("DELETE FROM _migrations WHERE name = ?", NAME);
