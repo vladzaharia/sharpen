@@ -32,6 +32,7 @@ export function seedRevision(
     };
   });
   return {
+    revision,
     sourceUrl: document.url,
     sourceSha256: document.sha256,
     pageOffset: document.pageOffset,

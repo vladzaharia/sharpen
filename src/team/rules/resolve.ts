@@ -1,7 +1,7 @@
 import type { BookId } from "./books/books";
 import { bookClaim } from "./books/claims";
 import { leagueRulebook, rulebooksOn, teamChoiceAt } from "./books/team";
-import { parseSeason, type RuleSet, SEED_SETS } from "./store";
+import { parseSeason, type RuleSet, seedForBook } from "./store";
 import { checkValue, type RuleKey } from "./values";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -33,13 +33,10 @@ function legacySet(
   choice?: BookId,
 ) {
   const link = season && parseSeason(season);
-  const seed =
-    choice &&
-    SEED_SETS.find((set) => (set.provider ?? set.authority) === choice);
+  const seed = choice && seedForBook(choice);
   const authority =
     link ||
-    (seed &&
-      seed.provider &&
+    (seed?.provider &&
       seed.leagueRef && {
         provider: seed.provider,
         leagueRef: seed.leagueRef,

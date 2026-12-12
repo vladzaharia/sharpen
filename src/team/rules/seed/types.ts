@@ -1,3 +1,5 @@
+import type { Revision } from "../books/types";
+
 export const RULE_TOPICS = [
   "captains",
   "eligibility",
@@ -42,6 +44,7 @@ export type SeedEntry = {
 export type SeedValue = { key: string; value: unknown; entryKey: string };
 
 export type SeedSet = {
+  revision: Revision;
   id: string;
   /** Earlier built-in catalogues for the same edition, oldest first. An explicit season pin remains on its original version. */
   previousIds: readonly [string, ...string[]];

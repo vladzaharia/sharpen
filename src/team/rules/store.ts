@@ -8,6 +8,9 @@ type Sql = Pick<SqlStorage, "exec">;
 
 export const SEED_SETS: SeedSet[] = [KHL_2026_09_15, USAH_2025_29];
 
+export const seedForBook = (book: string) =>
+  SEED_SETS.find((set) => (set.provider ?? set.authority) === book);
+
 export type RuleSet = {
   id: string;
   authority: "league" | "usah";
