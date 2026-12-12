@@ -178,6 +178,52 @@
     inset-inline-start: 0.3rem;
     color: var(--dim);
   }
+  .player-quiet {
+    display: grid;
+    gap: 1rem;
+    inline-size: min(100%, 40rem);
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+  }
+  .player-quiet__identity,
+  .player-quiet > ul > li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .player-quiet__identity > div,
+  .player-quiet > ul > li b {
+    min-inline-size: 0;
+  }
+  .player-quiet__identity h2 {
+    margin: 0;
+    font-size: var(--text-xl);
+    line-height: var(--leading-tight);
+  }
+  .player-quiet__identity p {
+    margin: 0;
+    color: var(--muted);
+  }
+  .player-quiet > ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-block: 1px solid var(--line);
+  }
+  .player-quiet > ul > li {
+    padding-block: 0.625rem;
+  }
+  .player-quiet > ul > li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .player-quiet > ul > li .jersey-disc {
+    margin-inline-start: auto;
+  }
+  .player-quiet > .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
   .player-empty > .empty {
     justify-content: flex-start;
     gap: 0.5rem 1rem;

@@ -254,10 +254,15 @@ try {
         },
       }),
     );
+    let unavailable = !lone;
+    const accessError =
+      "We couldn’t check your Discord access. Try again in a moment.";
     await page.route(`${origin}/api/setup**`, (route) => {
       if (route.request().method() !== "POST") {
         // A queued member sync finishes by the second look.
         const url = new URL(route.request().url());
+        if (unavailable && url.searchParams.has("lists"))
+          return route.fulfill({ status: 503, json: { error: accessError } });
         kept.reads.push(url.searchParams.has("lists"));
         const members = kept.init.get("members");
         if (members?.status === "queued" && ++kept.queuedReads > 1)
@@ -351,6 +356,13 @@ try {
         origin,
       ).href;
       await page.goto(dashboard);
+      if (unavailable) {
+        await page.getByRole("alert").getByText(accessError).first().waitFor();
+        await shot("access");
+        await layout("access");
+        unavailable = false;
+        await page.getByRole("button", { name: "Retry", exact: true }).click();
+      }
       await step("Modules", "1-modules");
       assert.equal(await page.getByRole("checkbox").count(), 3);
       await next("Continue").click();

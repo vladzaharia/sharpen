@@ -5,6 +5,7 @@ import {
   sessionToken,
   validJsonWrite,
 } from "./auth";
+import { ACCESS_ERRORS } from "./copy";
 import { readCursor } from "./core/platform";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
@@ -139,10 +140,7 @@ export async function platformRoute(
   if (request.method !== "POST" || !write || !WRITES.includes(write.action))
     return notFound();
   if (!(await validJsonWrite(request, env, session.csrf)))
-    return Response.json(
-      { error: "Invalid request origin or CSRF token." },
-      { status: 403 },
-    );
+    return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
   const { guildId, action } = write;
   const found = await directory.platformServer(guildId);
   if (!found) return notFound();

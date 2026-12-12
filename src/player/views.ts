@@ -3,6 +3,7 @@ import type { PlayerKind, SkaterPosition } from "../team/positions";
 import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
 import type { RuleTopic } from "../team/rules/seed/types";
 import type { WhosIn } from "../team/whos-in";
+import type { Membership } from "./registration";
 
 /**
  * What the Player app reads. Flat and render-ready: times are epoch seconds with the game's own time zone,
@@ -413,7 +414,8 @@ export type PlayerRegistration = {
   name: string;
   /** As stored; "" until set. */
   number: string;
-  /** The team I chose, or null for Other / Independent. */
+  memberships: Membership[];
+  /** The fallback team when there is no membership. */
   teamId: string | null;
   /** The team I typed when it is not one of the server's. */
   customTeam: string;
