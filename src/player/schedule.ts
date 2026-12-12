@@ -14,7 +14,7 @@ import { teamEvents } from "../team/events";
 import { playerKind } from "../team/positions";
 import {
   gameDayFlag,
-  gameRow,
+  gameRows,
   gamesOf,
   type PlayerCtx,
   playerTeams,
@@ -163,19 +163,17 @@ export function scheduleView(
   const teams = playerTeams(ctx);
   const teamIds = teams.map((team) => team.id);
   const items: ScheduleItem[] = [];
-  if (wants("game"))
-    for (const row of gamesOf(
+  if (wants("game")) {
+    const rows = gamesOf(
       ctx,
       { teams },
       "games.starts_at >= ? AND games.starts_at < ? AND games.status IN ('scheduled','postponed','cancelled','final','forfeit') ORDER BY games.starts_at, games.id",
       start,
       end,
-    ))
-      items.push({
-        type: "game",
-        startsAt: row.starts_at,
-        game: gameRow(ctx, row),
-      });
+    );
+    for (const game of gameRows(ctx, rows))
+      items.push({ type: "game", startsAt: game.startsAt, game });
+  }
   if (wants("event"))
     for (const event of eventsFor(ctx.sql, teamIds, start, end, {
       personId: ctx.personId,
@@ -218,14 +216,18 @@ export function scheduleView(
       knownThrough: a.knownThrough,
       urls: a.urls,
     }));
-    for (const arena of ice.arenas)
-      if (!rinks || rinks.includes(arena.rinkId))
-        for (const s of arena.sessions)
-          items.push({
-            type: "ice",
-            startsAt: s.startsAt,
-            session: iceSession(arena, s, defaultAs(ctx)),
-          });
+    let as: ReturnType<typeof defaultAs> | undefined;
+    for (const arena of ice.arenas) {
+      if (!arena.sessions.length || (rinks && !rinks.includes(arena.rinkId)))
+        continue;
+      as ??= defaultAs(ctx);
+      for (const s of arena.sessions)
+        items.push({
+          type: "ice",
+          startsAt: s.startsAt,
+          session: iceSession(arena, s, as),
+        });
+    }
   }
   items.sort((a, b) => a.startsAt - b.startsAt);
   return {

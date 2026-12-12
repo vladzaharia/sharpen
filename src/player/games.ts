@@ -330,7 +330,7 @@ function waitlistFor(sql: Sql, gameId: string, personId: string | undefined) {
   return seat ? { place, seat } : null;
 }
 
-function listed(ctx: PlayerCtx, rows: Row[]): PlayerGameRow[] {
+export function gameRows(ctx: PlayerCtx, rows: Row[]): PlayerGameRow[] {
   const facts = rowFacts(ctx, rows);
   return rows.map((r) => gameRow(ctx, r, facts));
 }
@@ -694,7 +694,7 @@ export function gamesView(
     );
     return {
       ...base,
-      games: listed(ctx, rows),
+      games: gameRows(ctx, rows),
       divider: dividerAt(ctx),
     };
   }
@@ -713,7 +713,7 @@ export function gamesView(
       team ? [team.id] : teams.map((t) => t.id),
       params.season ?? null,
     ),
-    games: listed(ctx, rows),
+    games: gameRows(ctx, rows),
   };
 }
 
