@@ -551,30 +551,27 @@ export async function managedServers(
       installed.slice(offset, offset + 4).map(async (guild) => {
         const actor = await guildActor(session, guild.id, env);
         if (!actor) return null;
-        if (includeMembers) return guild;
-        const access = await env.WORKSHOPS.getByName(guild.id).accessTiers(
-          actor,
-        );
-        const grants = staffGrants(access);
-        if (grants.manager || grants.operator || grants.scheduler)
-          return { ...guild, grants };
-        return access.captain || access.alternate
-          ? { ...guild, grants, member: true as const }
-          : null;
-      }),
-    );
-    for (const guild of checked)
-      if (guild)
-        result.push({
+        const server = {
           id: guild.id,
           name: guild.name,
           icon:
             guild.icon && /^(a_)?[a-f\d]{32}$/.test(guild.icon)
               ? `/guild-icons/${guild.id}/${guild.icon}.png`
               : null,
-          ...("grants" in guild ? guild.grants : {}),
-          ...("member" in guild ? { member: true as const } : {}),
-        });
+        };
+        if (includeMembers) return server;
+        const access = await env.WORKSHOPS.getByName(guild.id).accessTiers(
+          actor,
+        );
+        const grants = staffGrants(access);
+        if (grants.manager || grants.operator || grants.scheduler)
+          return { ...server, ...grants };
+        return access.captain || access.alternate
+          ? { ...server, ...grants, member: true as const }
+          : null;
+      }),
+    );
+    for (const server of checked) if (server) result.push(server);
   }
   result.sort((a, b) => a.name.localeCompare(b.name));
   if (session.key)
