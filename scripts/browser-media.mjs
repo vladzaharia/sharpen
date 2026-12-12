@@ -24,6 +24,51 @@ export async function fixtureMedia(page) {
   }
 }
 
+/** A scrolled dialog still needs its whole outer box inside the usable viewport.
+ * WebKit used to align a dialog before its query container had a height. */
+export async function assertLayerFits(dialog, label) {
+  const result = await dialog.evaluate((node) => {
+    const layer = node.closest(".modal-viewport, .sheet-viewport");
+    const bounds = layer.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    const styles = getComputedStyle(layer);
+    const available = {
+      top: bounds.top + Number.parseFloat(styles.paddingTop),
+      bottom: bounds.bottom - Number.parseFloat(styles.paddingBottom),
+      left: bounds.left + Number.parseFloat(styles.paddingLeft),
+      right: bounds.right - Number.parseFloat(styles.paddingRight),
+    };
+    const right =
+      node.classList.contains("sheet") &&
+      !(
+        node.classList.contains("sheet--setup") &&
+        matchMedia("(min-width: 820px)").matches
+      );
+    const bottom = matchMedia("(max-width: 600px)").matches;
+    const horizontal = right
+      ? available.right - rect.right
+      : (available.left + available.right - rect.left - rect.right) / 2;
+    const vertical = bottom
+      ? available.bottom - rect.bottom
+      : (available.top + available.bottom - rect.top - rect.bottom) / 2;
+    return {
+      fits:
+        rect.top >= available.top - 1 &&
+        rect.bottom <= available.bottom + 1 &&
+        rect.left >= available.left - 1 &&
+        rect.right <= available.right + 1 &&
+        node.scrollWidth <= node.clientWidth + 1,
+      aligned: Math.abs(horizontal) <= 1 && Math.abs(vertical) <= 1,
+      box: rect.toJSON(),
+      available,
+    };
+  });
+  assert.ok(
+    result.fits && result.aligned,
+    `${label}: ${JSON.stringify(result)}`,
+  );
+}
+
 /**
  * A toast must not sit over a control. The toast owns an opaque lane at the bottom of the screen: page
  * content that scrolls under the lane is hidden by it, and an open Modal, Sheet or ConfirmDialog ends above
