@@ -1618,4 +1618,42 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0044-forgotten-league-players",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS forgotten_league_players (
+          provider TEXT NOT NULL, league_ref TEXT NOT NULL, player_ref TEXT NOT NULL,
+          PRIMARY KEY (provider, league_ref, player_ref)
+        );
+        INSERT OR IGNORE INTO forgotten_league_players
+          SELECT k.provider, k.league_ref, k.player_ref FROM player_league_links k
+          JOIN lineup_excluded x ON x.person_id = k.person_id WHERE x.inherited = 0;
+        CREATE VIEW IF NOT EXISTS excluded_league_players AS
+          SELECT provider, league_ref, player_ref FROM forgotten_league_players
+          UNION ALL SELECT k.provider, k.league_ref, k.player_ref FROM player_league_links k
+          JOIN lineup_excluded x ON x.person_id = k.person_id WHERE x.inherited = 1;
+      `);
+      // A directly requested exclusion survives a later unlink. An inherited one ends when the merge is undone.
+      for (const event of ["INSERT", "UPDATE"])
+        sql.exec(`
+          CREATE TRIGGER IF NOT EXISTS forget_league_player_on_link_${event} AFTER ${event} ON player_league_links
+          WHEN EXISTS (SELECT 1 FROM lineup_excluded WHERE person_id = NEW.person_id AND inherited = 0)
+          BEGIN INSERT OR IGNORE INTO forgotten_league_players VALUES (NEW.provider, NEW.league_ref, NEW.player_ref); END;
+          CREATE TRIGGER IF NOT EXISTS forget_league_player_on_request_${event} AFTER ${event} ON lineup_excluded
+          WHEN NEW.inherited = 0
+          BEGIN INSERT OR IGNORE INTO forgotten_league_players
+            SELECT provider, league_ref, player_ref FROM player_league_links WHERE person_id = NEW.person_id; END;
+        `);
+      sql.exec(`CREATE TRIGGER IF NOT EXISTS purge_forgotten_division_player AFTER INSERT ON forgotten_league_players
+        BEGIN
+          DELETE FROM division_skaters WHERE provider = NEW.provider AND league_ref = NEW.league_ref AND player_ref = NEW.player_ref;
+          DELETE FROM division_goalies WHERE provider = NEW.provider AND league_ref = NEW.league_ref AND player_ref = NEW.player_ref;
+        END;`);
+      for (const table of ["division_skaters", "division_goalies"])
+        sql.exec(
+          `DELETE FROM ${table} WHERE (provider, league_ref, player_ref) IN (SELECT provider, league_ref, player_ref FROM forgotten_league_players)`,
+        );
+    },
+  },
 ];

@@ -1,3 +1,9 @@
+/** League references hidden from both division reads and lineup ratings. */
+export const visibleDivisionPlayer = (
+  table: "division_skaters" | "division_goalies",
+) =>
+  `NOT EXISTS (SELECT 1 FROM excluded_league_players x WHERE x.provider = ${table}.provider AND x.league_ref = ${table}.league_ref AND x.player_ref = ${table}.player_ref)`;
+
 /** Removing the stored division rows: kept apart from the planner so a link or a team can drop them without pulling it in. */
 
 /** The tables of the division read. */

@@ -42,7 +42,6 @@ import type {
   LeagueGameRecord,
   LeagueRosterRecord,
   LeagueSheetRecord,
-  PageKind,
   Scope,
   Side,
   SyncBatch,
@@ -388,9 +387,15 @@ export function review(
     )
     .toArray()[0];
   const key = held.key ?? league;
+  const kept =
+    last?.decision === "keep"
+      ? (JSON.parse(last.detail) as Detail).kept
+      : undefined;
+  // Provenance markers used to be numbers. Whole scores and sheet lines retain their structure.
   if (
-    last?.decision === "keep" &&
-    same(String((JSON.parse(last.detail) as Detail).kept), String(key))
+    kept !== undefined &&
+    (same(kept, key) ||
+      (held.key !== undefined && String(kept) === String(key)))
   ) {
     if (open) closeRow(run, open);
     return "kept";
@@ -2013,7 +2018,12 @@ export function decideReview(
     kept,
     id,
   );
-  if (row.game_id) touchGame(sql, row.game_id);
+  if (row.game_id) {
+    // Closing the last sheet difference can make absence conclusive, even when the Captain kept the upload.
+    if (row.kind === "sheet" || row.kind === "dressed")
+      recountGame(sql, row.game_id, now);
+    touchGame(sql, row.game_id);
+  }
   return sql
     .exec<ReviewRow>("SELECT * FROM league_review WHERE id = ?", id)
     .toArray()[0] as ReviewRow;
@@ -2022,7 +2032,7 @@ export function decideReview(
 // Planning (design 5.5). Times are seconds; when each need is due is plan.ts, and league days and hours are in the link's zone.
 
 /** What planning may use: the effective fetch scope and the page kinds robots.txt disallows. */
-export type PlanGate = { scope: Scope; disallowed: readonly PageKind[] };
+export type PlanGate = { scope: Scope; disallowed: readonly string[] };
 /** `league_jobs.payload`. */
 export type JobPayload = {
   provider: string;
@@ -2122,11 +2132,14 @@ export function planJobs(
   planRulesFile(planning, leagues);
   planDivisions(core, planning);
   const { wanted } = planning;
-  // A planned job no longer wanted (a moved game, a lower scope, a disallowed page) goes before it is due; retries and Sync Now stay.
+  // Remove future jobs the plan dropped. An automatic sheet round may already be due when the game moves.
   const teams = new Set(links.map((link) => link.team_id));
   for (const row of sql
     .exec<{ id: string; team_id: string | null }>(
-      "SELECT id, team_id FROM league_jobs WHERE state = 'due' AND attempts = 0 AND due_at > ? AND id NOT LIKE 'sync:%'",
+      `SELECT id, team_id FROM league_jobs WHERE state = 'due' AND attempts = 0 AND id NOT LIKE 'sync:%' AND
+        (due_at > ? OR (kind = 'game-sheet' AND json_extract(payload, '$.round') GLOB 'h[0-9]*'
+          AND EXISTS (SELECT 1 FROM games g WHERE g.id = json_extract(payload, '$.gameId')
+            AND g.ends_at + 3600 * CAST(substr(json_extract(payload, '$.round'), 2) AS INTEGER) <> due_at)))`,
       now,
     )
     .toArray())

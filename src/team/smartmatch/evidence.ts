@@ -1,3 +1,4 @@
+import { visibleDivisionPlayer } from "../league/division-rows";
 // What the lineup model learns from: a team's finished games, who attended, the lineups that were published and the
 // stored game sheets. Reads other modules' tables only; the hidden tables are store.ts's alone.
 import { sheetRowOf } from "../league/sheet-key";
@@ -341,8 +342,7 @@ type DivisionLine = {
 };
 
 /**
- * The stored skater lines of one division, leaving out anyone who asked to be forgotten (their lineup tombstone names
- * them through their league link). The same rows `divisionSkaters` reads, in the same order; league/division.ts cannot
+ * The stored skater lines of one division, leaving out anyone who asked to be forgotten. The same rows `divisionSkaters` reads, in the same order; league/division.ts cannot
  * be imported from here without a cycle through the stores.
  */
 function divisionLines(
@@ -354,7 +354,7 @@ function divisionLines(
     .exec<DivisionLine>(
       `SELECT league_team_ref AS leagueTeamRef, player_ref AS playerRef, games, goals, assists, pim FROM division_skaters
        WHERE provider = ? AND league_ref = ? AND season_ref = ? AND division_ref = ?
-         AND NOT EXISTS (SELECT 1 FROM player_league_links k JOIN lineup_excluded x ON x.person_id = k.person_id WHERE k.provider = division_skaters.provider AND k.league_ref = division_skaters.league_ref AND k.player_ref = division_skaters.player_ref)
+         AND ${visibleDivisionPlayer("division_skaters")}
        ORDER BY league_team_ref, player_ref`,
       link.provider,
       link.league_ref,

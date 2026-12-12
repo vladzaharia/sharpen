@@ -745,6 +745,7 @@ export function applySheet(
   // A hand-made game has no league roster and no attendance to change: its lines are matched to the team's own players.
   if (game.provider === LOCAL) {
     matchLocalLines(sql, game, sheet, refs.side);
+    recountGame(sql, game.id, now);
     return result;
   }
   const { people, unmatched, count } = matchDressed(
