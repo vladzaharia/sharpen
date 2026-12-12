@@ -73,7 +73,10 @@ beforeEach(() => {
   outbound
     .mockReset()
     .mockRejectedValue(new Error("Unexpected network request in test"));
-  vi.stubGlobal("fetch", outbound);
+  vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+    for (const message of await discordRequestMessages(...args)) check(message);
+    return outbound(...args);
+  });
   logged.length = 0;
   expectedLogs = [];
   for (const level of ["error", "warn"] as const)
@@ -82,9 +85,6 @@ beforeEach(() => {
     });
 });
 afterEach(async ({ task }) => {
-  for (const [input, init] of outbound.mock.calls)
-    for (const message of await discordRequestMessages(input, init))
-      check(message);
   if (!brokenMode && collected.size) task.meta.messages = [...collected];
   try {
     await reset();
