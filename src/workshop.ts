@@ -312,6 +312,7 @@ import {
   queueEquipmentChange,
 } from "./sharpening/equipment-outbox";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
+import { ringCycles } from "./sharpening/work";
 import { forgetDepartedGoing, icePick as pickIce } from "./stick-puck/going";
 import { withdrawalWake, withdrawInterest } from "./stick-puck/interest";
 import type { SessionKind } from "./stick-puck/types";
@@ -3618,10 +3619,11 @@ export class Workshop extends DurableObject<Env> {
         completed_at: number | null;
         actual_hollow_id: string | null;
         actual_cycles_per_blade: number | null;
+        actual_pairs: number | null;
         outcome: string | null;
       }>(
         `SELECT r.user_id, COALESCE(NULLIF(p.name,''),m.name,r.user_id) AS name, COALESCE(p.number,'') AS number, m.avatar,
-      r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.actual_hollow_id, r.actual_cycles_per_blade, r.outcome FROM reservations r
+      r.slot, r.hollow_id, r.hollow_change, r.completed_at, r.actual_hollow_id, r.actual_cycles_per_blade, r.actual_pairs, r.outcome FROM reservations r
       LEFT JOIN members m ON m.id=r.user_id LEFT JOIN profiles f ON f.discord_id=r.user_id LEFT JOIN people p ON p.id=f.person_id
       WHERE r.session_id=? ORDER BY r.slot`,
         eventId,
@@ -3632,6 +3634,7 @@ export class Workshop extends DurableObject<Env> {
       description: event.description,
       startsAt: event.startsAt,
       slotMinutes: event.slotMinutes ?? 5,
+      capacity: event.capacity,
       timeZone: this.settings().timeZone,
       status: sessionStatus(event),
       workOpen: workOpen(event),
@@ -5732,7 +5735,7 @@ export class Workshop extends DurableObject<Env> {
             },
           ],
           [
-            `${pairs(uses)} · ${cyclesCount(uses * cycles * 2).replace("cycle", "ring cycle")}`,
+            `${pairs(uses)} · ${cyclesCount(ringCycles(cycles, uses)).replace("cycle", "ring cycle")}`,
           ],
         ),
       );
@@ -7059,7 +7062,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Choose a hollow and 1–10000 pairs.");
     const currentRing = this.stock().find((h) => h.id === hollow);
     if (!currentRing) throw new InputError("Unknown hollow.");
-    const cycles = uses * cyclesPerBlade * 2;
+    const cycles = ringCycles(cyclesPerBlade, uses);
     const at = Date.now();
     const inserted = this.ctx.storage.sql
       .exec(
