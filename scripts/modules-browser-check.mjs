@@ -365,6 +365,48 @@ try {
         }
       });
 
+    if (size === "desktop")
+      await scenario(
+        "rink-midnight",
+        "sharpener",
+        ["sharpening"],
+        async ({ page, reads, shot }) => {
+          const timeZone = "America/Toronto";
+          const enabledModules = ["sharpening"];
+          const settings = { ...fixture.settings, timeZone };
+          const session = {
+            ...fixture.sessions[0],
+            startsAt: Date.parse("2030-01-07T08:00:00-05:00") / 1000,
+          };
+          await page.route(`${origin}/api/settings**`, (r) =>
+            r.fulfill({ json: { scope: "posts", settings, enabledModules } }),
+          );
+          await page.route(`${origin}/api/dashboard**`, (r) =>
+            r.fulfill({
+              json: {
+                ...fixture,
+                settings,
+                enabledModules,
+                sessions: [session],
+              },
+            }),
+          );
+          await page.clock.install({
+            time: new Date("2030-01-06T23:58:00-05:00"),
+          });
+          await page.goto(`${origin}/dashboard?guild=${guild}`);
+          const sessionTime = page.locator(".sport-session");
+          await sessionTime.getByText(/^Tomorrow · 8/).waitFor();
+          await page.clock.fastForward(2 * 60_000);
+          await sessionTime.getByText(/^Today · 8/).waitFor();
+          assert.equal(
+            reads.some((path) => path.startsWith("/api/team/")),
+            false,
+          );
+          await shot("today");
+        },
+      );
+
     const scheduleButton = (page) =>
       page.getByRole("button", { name: "Schedule", exact: true });
     const noPrivateWork = async (page) => {
