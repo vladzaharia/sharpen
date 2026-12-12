@@ -343,9 +343,49 @@ try {
       page.getByRole("heading", { name, level: 1, exact: true }).waitFor();
     const next = (name) =>
       page.locator("main").getByRole("button", { name, exact: true });
-    /** The control height holds from page to page: the primary button never moves with the content. */
+    /** The first decision is visible when advancing from a scrolled form, returning or resuming. */
     const step = async (name, shotName) => {
       await heading(name);
+      const focus = page.getByRole("heading", { name, level: 1, exact: true });
+      assert.equal(
+        await focus.evaluate((node) => document.activeElement === node),
+        true,
+        `${size} ${name}: heading focus`,
+      );
+      const top = (await page.locator(".app-header").boundingBox()).height;
+      const bar = await page.locator(".app-nav").boundingBox();
+      const bottom = bar.y >= top ? bar.y : height;
+      const first = page
+        .locator(".setup-panel")
+        .locator("label:visible, input:visible, a:visible, button:visible")
+        .first();
+      const bounds = await first.boundingBox();
+      assert.ok(
+        bounds && bounds.y >= top && bounds.y + bounds.height <= bottom,
+        `${size} ${name}: first decision ${JSON.stringify(bounds)} must be within ${top}–${bottom}`,
+      );
+      assert.equal(
+        await page.locator("[aria-current=step]").textContent(),
+        name,
+      );
+      const buttons = await page
+        .locator(".setup-actions button")
+        .evaluateAll((nodes) =>
+          nodes.map((button) => {
+            const { height, width } = button.getBoundingClientRect();
+            return {
+              label: button.textContent,
+              height,
+              width,
+              expected: parseFloat(getComputedStyle(button).minBlockSize),
+            };
+          }),
+        );
+      for (const button of buttons)
+        assert.ok(
+          button.width >= 44 && Math.abs(button.height - button.expected) < 1,
+          `${size} ${name} control ${JSON.stringify(button)}`,
+        );
       await shot(shotName);
       await layout(shotName);
     };

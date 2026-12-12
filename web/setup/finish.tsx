@@ -77,7 +77,7 @@ export function Finish({
 
   return (
     <div className="settings-groups">
-      <div className="record-list">
+      <div className="record-list setup-checks" aria-live="polite">
         {rows.map((step) => {
           const item = state(step);
           return (
