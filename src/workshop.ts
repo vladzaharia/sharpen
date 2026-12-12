@@ -741,6 +741,12 @@ const CALENDAR_LINK_CAP = 10;
 /** Calendar links a server may set or replace in a day. */
 const LINK_SETS_PER_DAY = 20;
 
+class EquipmentPending extends InputError {
+  constructor() {
+    super("The ring change is still saving. Refresh in a moment.");
+  }
+}
+
 export class Workshop extends DurableObject<Env> {
   private flushing: Promise<void> | undefined;
   private equipmentReplyId: string | null = null;
@@ -4019,7 +4025,13 @@ export class Workshop extends DurableObject<Env> {
   }
   private ringDetails(stock: HollowStock[], ring: HollowStock) {
     const { cyclesPerBlade, lowRingPercent } = this.settings();
-    return ringMessage(stock, ring, cyclesPerBlade, lowRingPercent);
+    return ringMessage(
+      stock,
+      ring,
+      cyclesPerBlade,
+      lowRingPercent,
+      this.equipmentEpoch(),
+    );
   }
   private saveSettings(settings: Settings): void {
     const previous = this.settings();
@@ -4038,6 +4050,9 @@ export class Workshop extends DurableObject<Env> {
       );
       this.dirtyPanels();
     }
+  }
+  private equipmentEpoch(): number {
+    return this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0;
   }
   private equipmentId(): string {
     return (
@@ -4154,9 +4169,7 @@ export class Workshop extends DurableObject<Env> {
   private async requireEquipmentDelivery() {
     if (!(await this.flushEquipment())) {
       await this.schedule();
-      throw new InputError(
-        "The ring change is still saving. Refresh in a moment.",
-      );
+      throw new EquipmentPending();
     }
   }
   private async syncEquipment(
@@ -5702,7 +5715,7 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     const ringAction =
-      /^hollows:(ring|usage|replace|replace-confirm|remaining|remaining-submit|toggle)(?::([a-z0-9_-]+))?(?::(\d+))?$/.exec(
+      /^hollows:(ring|usage|replace|replace-confirm|remaining|remaining-submit|toggle)(?::([a-z0-9_-]+))?(?::(\d+))?(?::e(\d+))?$/.exec(
         custom,
       );
     if (ringAction && (i.type === 3 || i.type === 5)) {
@@ -5733,7 +5746,11 @@ export class Workshop extends DurableObject<Env> {
         );
       if (i.type === 3 && action === "usage")
         return usageModal(stock, this.settings().cyclesPerBlade, ring.id);
-      if (i.type === 3 && action === "remaining") return remainingModal(ring);
+      if (i.type === 3 && action === "remaining") {
+        const epoch = Number(ringAction[4] ?? 0);
+        this.checkAdjustmentEpoch(epoch);
+        return remainingModal(ring, epoch);
+      }
       if (i.type === 3 && action === "replace")
         return privateMessage(
           richMessage(
@@ -5761,6 +5778,8 @@ export class Workshop extends DurableObject<Env> {
           Number(modalValue(i, "remaining")?.value),
           actor.id,
           i.id,
+          Number(ringAction[3]),
+          Number(ringAction[4] ?? 0),
         );
       } else if (i.type === 3 && action === "replace-confirm") {
         this.replaceRing(ring.id, actor.id, ring.generation);
@@ -7071,13 +7090,27 @@ export class Workshop extends DurableObject<Env> {
     );
     this.dirtyPanels();
   }
+  private checkAdjustmentEpoch(epoch: unknown = 0) {
+    // Generation-only clients can only be trusted on the original equipment.
+    if (epoch !== this.equipmentEpoch())
+      throw new InputError(
+        "The equipment pool changed. Refresh the dashboard.",
+        undefined,
+        "The equipment pool changed. Open the rings list again.",
+      );
+  }
   private adjustRing(
     hollow: string,
     remaining: number,
     actorId: string,
     requestId: string,
+    generation: unknown,
+    equipmentEpoch: unknown,
   ): void {
+    this.checkAdjustmentEpoch(equipmentEpoch);
     const ring = this.stock().find((h) => h.id === hollow);
+    if (ring && generation !== ring.generation)
+      throw new InputError("This ring was replaced. Refresh the dashboard.");
     if (
       !ring ||
       !Number.isInteger(remaining) ||
@@ -8246,12 +8279,17 @@ export class Workshop extends DurableObject<Env> {
     payload: Record<string, unknown>,
     verified: readonly string[] = [],
   ): Promise<
-    | { error: string; field?: string }
+    | { error: string; field?: string; retry?: true }
     | { result: Awaited<ReturnType<Workshop["mutate"]>> }
   > {
     try {
       return { result: await this.mutate(actor, guildId, payload, verified) };
     } catch (error) {
+      if (
+        payload.action === "ring-remaining" &&
+        error instanceof EquipmentPending
+      )
+        return { error: error.message, retry: true };
       if (error instanceof InputError)
         return { error: error.message, field: error.field };
       throw error;
@@ -8370,7 +8408,19 @@ export class Workshop extends DurableObject<Env> {
     result: T,
   ) {
     try {
-      await this.flushEquipment();
+      // An adjustment can still be refused by the shared pool. Keep its request
+      // id retryable until a definitive answer arrives, even after a restart.
+      if (
+        !(await this.flushEquipment()) &&
+        this.ctx.storage.sql
+          .exec(
+            "SELECT 1 FROM equipment_jobs WHERE id=? AND reply_id=?",
+            `remaining:${key}`,
+            key,
+          )
+          .toArray().length
+      )
+        throw new EquipmentPending();
     } finally {
       await this.schedule();
     }
@@ -8517,6 +8567,8 @@ export class Workshop extends DurableObject<Env> {
         Number(payload.remaining),
         actor.id,
         String(payload.requestId),
+        payload.generation,
+        payload.equipmentEpoch,
       );
     else if (payload.action === "schedule") {
       if (

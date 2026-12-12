@@ -97,11 +97,16 @@ try {
         },
       }),
     );
-    let equipment = { ...fixture.equipment };
+    let equipment = { ...fixture.equipment, epoch: 3 };
+    const hollows = structuredClone(fixture.hollows);
+    const ring = hollows.find((h) => h.id === "radius-5_8");
+    let holdAdjustment = true;
     let enabledModules = [...fixture.enabledModules];
     let sessionRunning = true;
     await page.route(`${origin}/api/dashboard**`, (route) =>
-      route.fulfill({ json: { ...fixture, equipment, enabledModules } }),
+      route.fulfill({
+        json: { ...fixture, equipment, hollows, enabledModules },
+      }),
     );
     // The menu reads whether Teams is on from the team overview.
     await page.route(`${origin}/api/team/overview**`, (route) =>
@@ -191,6 +196,23 @@ try {
       const payload = route.request().postDataJSON();
       writes.push(payload);
       for (const resolve of writeWaiters.splice(0)) resolve(payload);
+      if (payload.action === "ring-remaining") {
+        if (payload.generation !== ring.generation)
+          return route.fulfill({
+            status: 400,
+            json: { error: "This ring was replaced. Refresh the dashboard." },
+          });
+        if (holdAdjustment) {
+          holdAdjustment = false;
+          return route.fulfill({
+            status: 503,
+            json: {
+              error: "The ring change is still saving. Refresh in a moment.",
+            },
+          });
+        }
+        ring.cycles_used = ring.cycle_capacity - payload.remaining;
+      }
       // The first Sharpening turn-off meets a session in progress.
       if (
         payload.action === "module-state" &&
@@ -592,6 +614,38 @@ try {
       4,
     );
     await screenshot("hollows");
+    const remaining = page.getByRole("dialog", { name: "Set remaining" });
+    async function openAdjustment() {
+      await page
+        .getByRole("button", { name: `${ring.label} actions`, exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: "Set remaining" }).click();
+      await remaining.locator('[name="remaining"]').fill("80");
+    }
+    const adjust = () =>
+      remaining.getByRole("button", { name: "Set remaining" }).click();
+    await openAdjustment();
+    ring.generation++;
+    ring.cycles_used = 0;
+    const stale = await written(adjust);
+    await remaining.getByText(/was replaced/).waitFor();
+    assert.equal(stale.generation, ring.generation - 1);
+    assert.equal(await page.getByText("Ring life updated.").count(), 0);
+    await remaining.getByRole("button", { name: "Close", exact: true }).click();
+    await page.reload();
+    await openAdjustment();
+    const first = await written(adjust);
+    await remaining.getByText(/still saving/).waitFor();
+    assert.equal(await page.getByText("Ring life updated.").count(), 0);
+    assert.equal(first.generation, ring.generation);
+    assert.equal(first.equipmentEpoch, equipment.epoch);
+    assert.equal(first.remaining, 80);
+    assert.notEqual(first.requestId, stale.requestId);
+    await screenshot("remaining-retry");
+    assert.deepEqual(await written(adjust), first);
+    await remaining.waitFor({ state: "hidden" });
+    await page.getByText("Ring life updated.").waitFor();
+    await page.getByText(/80 \/ 320 cycles/).waitFor();
     await page
       .getByRole("button", { name: "Manage availability", exact: true })
       .click();

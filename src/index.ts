@@ -938,7 +938,11 @@ async function route(
       payload,
       verified,
     );
-    if ("error" in outcome) throw new InputError(outcome.error, outcome.field);
+    if ("error" in outcome) {
+      if (outcome.retry)
+        return Response.json({ error: outcome.error }, { status: 503 });
+      throw new InputError(outcome.error, outcome.field);
+    }
     return Response.json(outcome.result);
   }
   if (url.pathname !== "/interactions")
