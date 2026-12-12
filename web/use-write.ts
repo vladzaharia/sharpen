@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import type { SetupView } from "../src/core/onboarding";
 import type { Profile } from "../src/profiles";
 import { ApiError, post, workspaceKey } from "./client";
+import { clearToasts } from "./ui";
 
 type Saved = {
   saved: boolean;
@@ -21,10 +22,21 @@ type Saved = {
 export function useMutationPost(path: string, guild: string, csrf: string) {
   return useMemo(() => {
     const attempts = new Map<string, { body: string; id: string }>();
-    return async <T>(payload: object, control = ""): Promise<T> => {
+    return async <T>(
+      payload: object,
+      control = "",
+      feedbackScope?: string,
+    ): Promise<T> => {
+      // Some writes update a row silently. Retire its previous error even
+      // when there is no new success notification to replace it.
+      const submit = async (body: object) => {
+        const data = await post<T>(path, guild, csrf, body);
+        if (feedbackScope !== undefined) clearToasts(feedbackScope);
+        return data;
+      };
       if ((payload as { requestId?: string }).requestId) {
         attempts.delete(control);
-        return post<T>(path, guild, csrf, payload);
+        return submit(payload);
       }
 
       const body = JSON.stringify(payload);
@@ -34,7 +46,7 @@ export function useMutationPost(path: string, guild: string, csrf: string) {
         attempts.set(control, attempt);
       }
       try {
-        const result = await post<T>(path, guild, csrf, {
+        const result = await submit({
           ...payload,
           requestId: attempt.id,
         });
