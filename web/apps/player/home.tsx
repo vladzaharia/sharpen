@@ -50,6 +50,7 @@ import {
   splitClock,
   TimeChangedBadge,
   useAnswerer,
+  useGameStarted,
   useNow,
   waitlistWords,
 } from "./shared";
@@ -172,7 +173,7 @@ function IceCard({ hero }: { hero: Hero }) {
           {receipt}
         </p>
       ) : null}
-      {dialog}
+      {hero.stage !== "started" ? dialog : null}
     </section>
   );
 }
@@ -298,6 +299,14 @@ function HeroBlock({
   serverNow: number;
 }) {
   const row = hero.game;
+  const { guild } = useWorkspace();
+  const started = useGameStarted(row, true);
+  if (started && hero.stage !== "started")
+    hero = {
+      ...hero,
+      stage: "started",
+      game: { ...row, state: "started", reconfirm: false },
+    };
   const zone = row.timeZone;
   const final = hero.stage === "final";
   const { time, period } = splitClock(clock(row.startsAt, zone));
@@ -341,24 +350,32 @@ function HeroBlock({
         );
   return (
     <section className="player-hero">
-      <GameHero
-        left={left}
-        right={right}
-        top={{ text: topText }}
-        rink={row.place || undefined}
-        under={
-          row.previousStartsAt ? (
-            <span className="player-moved">
-              <TimeChangedBadge />
-              <s>was {previousTime(row, zone)}</s>
-            </span>
-          ) : hero.stage === "day" ? (
-            <PuckDrop startsAt={row.startsAt} serverNow={serverNow} />
-          ) : undefined
-        }
+      <Link
+        className="player-hero__game"
+        to={playerPaths.game}
+        params={{ gameId: row.id }}
+        search={scopedSearch({}, guild)}
+        aria-label={`${row.teamName} vs ${row.opponent}, ${dateShort(row.startsAt, zone)}`}
       >
-        <SegmentTime time={time} period={period} />
-      </GameHero>
+        <GameHero
+          left={left}
+          right={right}
+          top={{ text: topText }}
+          rink={row.place || undefined}
+          under={
+            row.previousStartsAt ? (
+              <span className="player-moved">
+                <TimeChangedBadge />
+                <s>was {previousTime(row, zone)}</s>
+              </span>
+            ) : hero.stage === "day" ? (
+              <PuckDrop startsAt={row.startsAt} serverNow={serverNow} />
+            ) : undefined
+          }
+        >
+          <SegmentTime time={time} period={period} />
+        </GameHero>
+      </Link>
       {facts.length ? <FactsRow items={facts} /> : null}
       {hero.stage === "started" && hero.lineup ? (
         <StartedCard hero={hero} />

@@ -47,6 +47,7 @@ import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
 import { opponentLines } from "./opponent";
 import { openOffers } from "./sharpening";
+import { HERO_FROM_HOUR } from "./timing";
 import type {
   GameDayFlag,
   GameState,
@@ -90,7 +91,7 @@ export type PlayerCtx = {
 };
 
 export const DAY = 86400;
-const HERO_FROM_HOUR = 6;
+
 const WEEK_DAYS = 7;
 const DIVIDER_DAYS = 30;
 /** Games past this many are not read for one screen. */
@@ -492,7 +493,7 @@ function heroOf(ctx: PlayerCtx, row: Row): Hero | null {
   };
 }
 
-/** The hero of my games: the soonest of everything still in its hero window. */
+/** A game today takes priority over the previous night's lingering score. */
 export function heroFor(
   ctx: PlayerCtx,
   teams: readonly PlayerTeam[],
@@ -504,11 +505,15 @@ export function heroFor(
     ctx.now - 2 * DAY,
     LIMIT,
   );
+  let first: Row | undefined;
   for (const row of candidates) {
-    const hero = heroOf(ctx, row);
-    if (hero) return hero;
+    const stage = heroStage(row, ctx.now)?.stage;
+    if (!stage) continue;
+    first ??= row;
+    if (stage === "day" || stage === "started") return heroOf(ctx, row);
+    if (stage === "week" || stage === "far") break;
   }
-  return null;
+  return first ? heroOf(ctx, first) : null;
 }
 
 // Player app fields
@@ -915,6 +920,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     ask: asks,
     runningLate:
       !who.viewerIsSub &&
+      !gameRowView.reconfirm &&
       runningLateOpen(row, ctx.now) &&
       gameRowView.mine?.status === "in",
     lockerRoom: row.locker_room?.trim()
