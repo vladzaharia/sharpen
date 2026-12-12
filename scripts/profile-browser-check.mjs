@@ -1609,6 +1609,29 @@ try {
             json: { ...captainView, events: [], mayManage: true },
           });
         }
+        if (
+          u.pathname === "/api/gameday/bench/waitlist" &&
+          route.request().method() === "GET"
+        ) {
+          assert.equal(u.searchParams.get("team"), captainTeam.id);
+          assert.equal(u.searchParams.get("game"), captainGame.id);
+          const skaters = { in: 0, max: null };
+          return route.fulfill({
+            json: {
+              ...captainView,
+              game: captainGame.id,
+              whoIsIn: {
+                header: { skaters, goalies: 0 },
+                groups: [],
+                gap: null,
+                duties: [],
+                viewerIsSub: false,
+              },
+              bench: { skaters, goalies: { in: 0, max: null } },
+              may: {},
+            },
+          });
+        }
         if (u.pathname === "/api/gameday/game")
           return u.searchParams.get("id") === captainGame.id
             ? route.fulfill({ json: { ...captainGame, ...captainView } })
