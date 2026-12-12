@@ -263,6 +263,18 @@ function readHeader(html: string, page: PageResult): Header {
   };
 }
 
+/** A league image is requested by filename only, never by an arbitrary URL from a page. */
+export function teamLogoFile(html: string) {
+  const raw =
+    /<img\b[^>]*?\bsrc\s*=\s*["'][^"']*?\/teamlogos100\/([^"'?#]+)(?:[?#][^"']*)?["']/i.exec(
+      html,
+    )?.[1];
+  if (!raw) return;
+  const file = safeDecode(decodeEntities(raw)).trim();
+  if (file && file.length <= 200 && !file.includes("..") && !/[\\/]/.test(file))
+    return file;
+}
+
 function safeDecode(text: string): string {
   try {
     return decodeURIComponent(text);

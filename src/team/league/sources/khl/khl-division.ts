@@ -1,5 +1,6 @@
 import type { LeagueDivisionRecord } from "../../provider.ts";
 import { htmlText } from "../../util.ts";
+import { teamLogoFile } from "./khl-pages.ts";
 
 /**
  * The division read, from three kinds of page: any standings page (its division menu names every division's standings page),
@@ -16,14 +17,21 @@ export type DivisionPageResult<T> = T & { warnings: string[] };
 /** A team page's heading: the team's name and its division's label. */
 export function parseTeamHeader(
   html: string,
-): { name: string; division: string } | null {
+): { name: string; division: string; logoFile?: string } | null {
   const head =
     /<h1\b[^>]*>([^<]+)<\/h1>\s*<div\b[^>]*class="[^"]*\bp3\b[^"]*"[^>]*>([^<]+)<\/div>/i.exec(
       html,
     );
   const name = head ? htmlText(head[1] as string) : "";
   const division = head ? divisionLabel(head[2] as string) : "";
-  return name && division ? { name, division } : null;
+  if (!head || !name || !division) return null;
+  // Only the image immediately before the team heading belongs to this team.
+  const start = html.lastIndexOf("<img", head.index);
+  const logoFile =
+    start >= 0 && head.index - start < 512
+      ? teamLogoFile(html.slice(start, head.index))
+      : undefined;
+  return { name, division, ...(logoFile ? { logoFile } : {}) };
 }
 
 /** Every division in the menu of a standings page, with the id of its standings page. */

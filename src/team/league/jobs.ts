@@ -21,6 +21,8 @@ import {
 } from "./active";
 import { raiseSyncFailed, syncStoppedAlerts } from "./alerts";
 import {
+  applyDirectoryLogos,
+  directoryData,
   directoryResponse,
   directoryWake,
   requestDirectory,
@@ -322,6 +324,8 @@ async function requestFor(
   // A server taken off the operator's allow list stops being read at once; its stored link stays sealed.
   if (source.guard && !linkServers(core.env ?? {}).includes(guildId))
     return null;
+  if (row.kind === "logo" && !payloadOf(row).file)
+    return source.directory?.request ?? null;
   let stored: Awaited<ReturnType<typeof readStoredLink>> = null;
   const secret = async () => {
     stored = row.team_id
@@ -453,10 +457,11 @@ export function leagueJobResponse(
   response: FeedResponse,
   now = seconds(),
 ): void {
-  if (first.startsWith("directory:")) {
-    directoryResponse(core, first, response, now * 1000);
-    return;
-  }
+  // The feed coalesces a directory refresh and a logo lookup under the same key.
+  let directory = first.startsWith("directory:")
+    ? directoryResponse(core, first, response, now * 1000)
+    : undefined;
+  if (first.startsWith("directory:") && !directory) return;
   const sql = core.storage.sql;
   const rows = sql
     .exec<JobRow>(
@@ -478,6 +483,25 @@ export function leagueJobResponse(
     const source = leagueSource(payloadOf(row).provider);
     if (!source) {
       skip(core, row, "no source", now);
+      continue;
+    }
+    if (
+      row.kind === "logo" &&
+      !payloadOf(row).file &&
+      source.directory &&
+      response.status === 200
+    ) {
+      if (!directory) {
+        const waiting = directoryData(core, source.id).waiting;
+        if (waiting)
+          directory = directoryResponse(core, waiting, response, now * 1000);
+        if (!directory) {
+          directory = source.directory.parse(response.body);
+          applyDirectoryLogos(core, source.id, directory, now);
+        }
+      }
+      if (directory.length) settle(core, row, {}, now);
+      else fail(core, row, "incomplete", now);
       continue;
     }
     if (row.kind === "division-stats" && [404, 410].includes(response.status)) {
@@ -667,7 +691,7 @@ export function leagueJobResponse(
     }
   }
   const state = planState(core);
-  if (rows.length && state) planJobs(core, now, state);
+  if ((rows.length || directory?.length) && state) planJobs(core, now, state);
 }
 
 /** Rows on a full page of the league's suspensions list. */

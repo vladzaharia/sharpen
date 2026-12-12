@@ -1,13 +1,14 @@
 import type { Core } from "../../core/module";
 import { serverDefault } from "../defaults";
+import { activeLinks } from "./active";
 import type { FeedResponse, Scope } from "./provider";
-import { leagueSource } from "./source";
+import { type DirectoryTeam, leagueSource } from "./source";
 import { sourceOff } from "./sources";
 
 type Directory = {
   next: number;
   waiting?: string;
-  teams?: { name: string; leagueTeamRef: string; seasonRef: string }[];
+  teams?: DirectoryTeam[];
 };
 export const directoryData = (core: Pick<Core, "storage">, id: string) =>
   core.storage.kv.get<Directory>(`league-directory:${id}`) ?? { next: 0 };
@@ -60,6 +61,40 @@ export async function requestDirectory(core: Core, scope: Scope, now: number) {
     );
   }
 }
+/** Fill gaps on linked teams only. A season-specific filename always wins. */
+export function applyDirectoryLogos(
+  core: Core,
+  provider: string,
+  teams: DirectoryTeam[],
+  now: number,
+) {
+  const files = new Map(
+    teams.filter((t) => t.logoFile).map((t) => [t.leagueTeamRef, t]),
+  );
+  if (!files.size) return;
+  for (const link of activeLinks(core)) {
+    if (link.provider !== provider || link.sync !== "auto") continue;
+    const team = files.get(link.league_team_ref);
+    if (
+      !team?.logoFile ||
+      (team.seasonRef && team.seasonRef !== link.season_ref)
+    )
+      continue;
+    core.storage.sql.exec(
+      `INSERT INTO league_teams(provider,league_ref,season_ref,league_team_ref,name,logo_file,seen_at)
+    VALUES(?,?,?,?,?,?,?) ON CONFLICT(provider,league_ref,season_ref,league_team_ref)
+    DO UPDATE SET logo_file=excluded.logo_file WHERE logo_file IS NULL`,
+      provider,
+      link.league_ref,
+      link.season_ref,
+      link.league_team_ref,
+      team.name,
+      team.logoFile,
+      now,
+    );
+  }
+}
+
 export function directoryResponse(
   core: Core,
   job: string,
@@ -76,6 +111,7 @@ export function directoryResponse(
     return;
   const { id, directory, data } = source;
   const teams = response.status === 200 ? directory.parse(response.body) : [];
+  applyDirectoryLogos(core, id, teams, Math.floor(now / 1000));
   core.storage.kv.put(`league-directory:${id}`, {
     teams: teams.length ? teams : data.teams,
     next: now + (teams.length ? directory.request.ttlMs : 3600000),
@@ -102,4 +138,5 @@ export function directoryResponse(
   core.storage.sql.exec(
     "DELETE FROM league_sync_log WHERE kind='directory' AND id NOT IN (SELECT id FROM league_sync_log WHERE kind='directory' ORDER BY id DESC LIMIT 20)",
   );
+  return teams;
 }
