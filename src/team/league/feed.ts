@@ -5,8 +5,8 @@ import { readBody } from "../../body-stream";
 import type { Env } from "../../env";
 import { CANONICAL_ORIGIN } from "../../origin";
 import { sha256Hex } from "../../sha256.ts";
+import { FeedDeliveries } from "./feed-deliveries";
 import {
-  binaryString,
   IMAGES_SCHEMA,
   type ImageMime,
   readImage,
@@ -109,10 +109,6 @@ function failureOf(code: string): LinkFailure {
       return "unreachable";
   }
 }
-type Stored = Omit<FeedResponse, "body"> & {
-  accept: FeedRequest["accept"];
-  cached?: boolean;
-};
 export const USER_AGENT = `SharpenBot/${pkg.version} (+${CANONICAL_ORIGIN}/bot)`;
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -127,9 +123,7 @@ export const DEFAULT_GLOBAL_BUDGET = 2000;
 /** Backfill's share of a server's day: 40 of 150. */
 const BACKFILL_SHARE = 4 / 15;
 const SYNC_NOW_CACHE_MS = 10 * MINUTE;
-const DELIVERY_ATTEMPTS = 12;
 const SCOPES: Scope[] = ["off", "schedule", "full"];
-const BINARY = new Set<FeedRequest["accept"]>(["image", "pdf"]);
 const ACCEPT: Record<FeedRequest["accept"], string> = {
   csv: "text/csv, text/plain;q=0.9, */*;q=0.1",
   json: "application/json, */*;q=0.1",
@@ -191,13 +185,13 @@ const log = (event: string, fields: Record<string, unknown>) =>
 
 export class LeagueFeed extends DurableObject<Env> {
   private running: Promise<void> | undefined;
+  private readonly deliveries: FeedDeliveries;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS queue (guild_id TEXT NOT NULL, key TEXT NOT NULL, job_id TEXT NOT NULL, request TEXT NOT NULL, cls INTEGER NOT NULL, due_at INTEGER NOT NULL, enqueued_at INTEGER NOT NULL, held INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(guild_id, key));
       CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, url TEXT, status INTEGER NOT NULL, etag TEXT, last_modified TEXT, body BLOB, body_hash TEXT, fetched_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS deliveries (guild_id TEXT NOT NULL, job_id TEXT NOT NULL, key TEXT NOT NULL, response TEXT NOT NULL, next_attempt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(guild_id, job_id, key));
       CREATE TABLE IF NOT EXISTS budget (day TEXT NOT NULL, guild_id TEXT NOT NULL, cls INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(day, guild_id, cls));
       CREATE TABLE IF NOT EXISTS reserves (day TEXT NOT NULL, guild_id TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(day, guild_id));
       CREATE TABLE IF NOT EXISTS servers (guild_id TEXT PRIMARY KEY, scope TEXT NOT NULL DEFAULT 'full', served_at INTEGER NOT NULL DEFAULT 0);
@@ -219,6 +213,7 @@ export class LeagueFeed extends DurableObject<Env> {
           ALTER TABLE responses_new RENAME TO responses;
         `);
       });
+    this.deliveries = new FeedDeliveries(ctx.storage.sql);
   }
 
   private get sql() {
@@ -394,11 +389,7 @@ export class LeagueFeed extends DurableObject<Env> {
           guildId,
           key,
         );
-        this.sql.exec(
-          "DELETE FROM deliveries WHERE guild_id=? AND key=?",
-          guildId,
-          key,
-        );
+        this.deliveries.forget(guildId, key);
       }
     });
     await this.arm();
@@ -469,7 +460,7 @@ export class LeagueFeed extends DurableObject<Env> {
 
   private async pass(): Promise<void> {
     await this.sendNext();
-    await this.deliver();
+    await this.deliveries.deliver(this.env.WORKSHOPS);
     this.prune();
     await this.arm();
   }
@@ -597,7 +588,7 @@ export class LeagueFeed extends DurableObject<Env> {
     const why =
       reason ??
       (this.perLink && refused === "disallowed" ? "robots" : undefined);
-    this.enqueueDelivery(guildId, jobId, {
+    this.deliveries.enqueue(guildId, jobId, {
       key: request.key,
       status: 0,
       fetchedAt: now,
@@ -644,7 +635,7 @@ export class LeagueFeed extends DurableObject<Env> {
     if (!fresh) return false;
     // A game sheet not published yet is shared like a page: the next server for the hour is told so, not sent.
     if (missing) {
-      this.enqueueDelivery(guildId, jobId, {
+      this.deliveries.enqueue(guildId, jobId, {
         key: request.key,
         status: row.status,
         fetchedAt: row.fetched_at,
@@ -653,7 +644,7 @@ export class LeagueFeed extends DurableObject<Env> {
       });
       return true;
     }
-    this.enqueueDelivery(guildId, jobId, {
+    this.deliveries.enqueue(guildId, jobId, {
       key: request.key,
       status: 200,
       fetchedAt: row.fetched_at,
@@ -664,17 +655,6 @@ export class LeagueFeed extends DurableObject<Env> {
       ...(row.last_modified ? { lastModified: row.last_modified } : {}),
     });
     return true;
-  }
-
-  private enqueueDelivery(guildId: string, jobId: string, response: Stored) {
-    this.sql.exec(
-      "INSERT OR REPLACE INTO deliveries(guild_id,job_id,key,response,next_attempt,attempts) VALUES (?,?,?,?,?,0)",
-      guildId,
-      jobId,
-      response.key,
-      JSON.stringify(response),
-      Date.now(),
-    );
   }
 
   /** A host's state key: the plain name for the shared state, `name:host` for a per-link host. */
@@ -1410,7 +1390,7 @@ export class LeagueFeed extends DurableObject<Env> {
         (status === 304 && stored !== undefined && stored.body !== null);
       if (servedFromStore) {
         const fresh = this.cachedRow(request.key);
-        this.enqueueDelivery(row.guild_id, row.job_id, {
+        this.deliveries.enqueue(row.guild_id, row.job_id, {
           key: request.key,
           status: 200,
           fetchedAt: now,
@@ -1423,7 +1403,7 @@ export class LeagueFeed extends DurableObject<Env> {
             : {}),
         });
       } else {
-        this.enqueueDelivery(row.guild_id, row.job_id, {
+        this.deliveries.enqueue(row.guild_id, row.job_id, {
           key: request.key,
           status,
           fetchedAt: now,
@@ -1451,67 +1431,6 @@ export class LeagueFeed extends DurableObject<Env> {
     });
   }
 
-  private response(stored: Stored): FeedResponse {
-    const { accept, cached, ...meta } = stored;
-    let body = "";
-    if (cached) {
-      const row = this.cachedRow(stored.key);
-      if (row?.body) {
-        const bytes = new Uint8Array(row.body);
-        body = BINARY.has(accept)
-          ? binaryString(bytes)
-          : new TextDecoder().decode(bytes);
-      }
-    }
-    return { ...meta, body };
-  }
-
-  /** Hands responses to each server's Workshop, with backoff; a Workshop that keeps failing loses the response after 12 attempts. */
-  private async deliver(): Promise<void> {
-    const due = this.sql
-      .exec<{
-        rowid: number;
-        guild_id: string;
-        job_id: string;
-        response: string;
-        attempts: number;
-      }>(
-        "SELECT rowid, guild_id, job_id, response, attempts FROM deliveries WHERE next_attempt<=? ORDER BY next_attempt LIMIT 25",
-        Date.now(),
-      )
-      .toArray();
-    for (const row of due) {
-      try {
-        const applied = await this.env.WORKSHOPS.getByName(
-          row.guild_id,
-        ).leagueResponse(
-          row.job_id,
-          this.response(JSON.parse(row.response) as Stored),
-        );
-        if (!applied) throw new Error("Not applied");
-        this.sql.exec("DELETE FROM deliveries WHERE rowid=?", row.rowid);
-      } catch {
-        const attempts = row.attempts + 1;
-        if (attempts >= DELIVERY_ATTEMPTS) {
-          console.error(
-            JSON.stringify({ event: "league_delivery_dropped", attempts }),
-          );
-          this.sql.exec("DELETE FROM deliveries WHERE rowid=?", row.rowid);
-          continue;
-        }
-        console.warn(
-          JSON.stringify({ event: "league_delivery_retry", attempt: attempts }),
-        );
-        this.sql.exec(
-          "UPDATE deliveries SET attempts=?, next_attempt=? WHERE rowid=?",
-          attempts,
-          Date.now() + Math.min(HOUR, MINUTE * 2 ** (attempts - 1)),
-          row.rowid,
-        );
-      }
-    }
-  }
-
   private prune() {
     const now = Date.now();
     const old = leagueDay(now - 30 * DAY).day;
@@ -1537,12 +1456,7 @@ export class LeagueFeed extends DurableObject<Env> {
 
   private async arm(): Promise<void> {
     const now = Date.now();
-    const delivery = this.sql
-      .exec<{ next: number | null }>(
-        "SELECT MIN(next_attempt) AS next FROM deliveries",
-      )
-      .one().next;
-    let next = delivery ?? Number.POSITIVE_INFINITY;
+    let next = this.deliveries.nextAttempt() ?? Number.POSITIVE_INFINITY;
     if (this.perLink) {
       // Each host waits for its own spacing and hold, so a request is due when its host is.
       for (const row of this.sql

@@ -2,18 +2,21 @@ import { BOOK_REGISTRY, type BookId } from "./books/books";
 import type { RuleView } from "./store";
 
 /** A word a reader may type and the words it also stands for. */
-const SYNONYMS: Record<string, string[][]> = {
-  pim: [["penalty", "minutes"]],
-  ejection: [["eject"]],
-  sub: [["spare"], ["substitute"]],
-  gm: [["game", "misconduct"]],
-};
+const SYNONYMS = new Map<string, string[][]>([
+  ["pim", [["penalty", "minutes"]]],
+  ["ejection", [["eject"]]],
+  ["sub", [["spare"], ["substitute"]]],
+  ["gm", [["game", "misconduct"]]],
+]);
 
 export const words = (text: string) =>
   text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
+    // Preserve the distinction between Rule 205(c), Rule 205 and a reference to page 205.
+    .replace(/\b(\d{3})\s*\(\s*([a-z])\s*\)/g, "$1$2")
+    .replace(/\b(?:p\.\s*|page\s+)(\d+)\b/g, "p$1")
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
@@ -33,7 +36,9 @@ export function searchRules(entries: RuleView[], query: string): RuleView[] {
     );
     const range = /^(\d{3})–(\d{3})\b/.exec(entry.citation);
     const has = (word: string) =>
-      haystack.some((h) => h.startsWith(word)) ||
+      (/^p\d+$/.test(word)
+        ? haystack.includes(word)
+        : haystack.some((h) => h.startsWith(word))) ||
       (range !== null &&
         /^\d{3}$/.test(word) &&
         Number(word) >= Number(range[1]) &&
@@ -41,22 +46,31 @@ export function searchRules(entries: RuleView[], query: string): RuleView[] {
     return typed.every(
       (word) =>
         has(word) ||
-        (SYNONYMS[word] ?? []).some((alternative) => alternative.every(has)),
+        SYNONYMS.get(word)?.some((alternative) => alternative.every(has)),
     );
   });
 }
 
-/** Matches with the entries whose title holds every typed word first: the order Discord's `/rules` and the Player app list them in. */
+/** Exact titles, then title-prefix matches, then other matches, in catalogue order within each group. */
 export function rankRules(entries: RuleView[], text: string): RuleView[] {
   const typed = typedWords(text);
   if (!typed.length) return entries;
-  const inTitle = (e: RuleView) => {
-    const title = words(e.title);
-    return typed.every((w) => title.some((t) => t.startsWith(w)));
-  };
-  return searchRules(entries, text).toSorted(
-    (a, b) => Number(inTitle(b)) - Number(inTitle(a)),
-  );
+  const exact: RuleView[] = [];
+  const titles: RuleView[] = [];
+  const other: RuleView[] = [];
+  const query = typed.join(" ");
+  for (const entry of searchRules(entries, text)) {
+    const title = words(entry.title);
+    if (title.join(" ") === query) {
+      exact.push(entry);
+      continue;
+    }
+    const matchesTitle = typed.every((word) =>
+      title.some((token) => token.startsWith(word)),
+    );
+    (matchesTitle ? titles : other).push(entry);
+  }
+  return [...exact, ...titles, ...other];
 }
 
 /** The short source: "KHL rules p.13", or "USAH 201(a)" for USA Hockey's own. */

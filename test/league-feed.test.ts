@@ -950,6 +950,12 @@ describe("logo requests", () => {
 });
 
 describe("deliveries", () => {
+  const previousDeliverySchema = `
+    DROP TRIGGER retain_delivery_body;
+    DROP TRIGGER retain_pruned_delivery_body;
+    ALTER TABLE deliveries DROP COLUMN saved_body;
+  `;
+
   it("retries a failing Workshop with backoff and delivers once", async () => {
     expectLogs("league_delivery_retry", "module_league_failed");
     const guild = await server();
@@ -957,6 +963,128 @@ describe("deliveries", () => {
     await feed().request(guild, "a", schedule("a"));
     await drain();
     expect(responses()).toHaveLength(1);
+    expect(pages()).toHaveLength(1);
+  });
+
+  it.each([200, 404])(
+    "delivers the original sheet after a later %i replaces the cache and the feed restarts",
+    async (status) => {
+      expectLogs("league_delivery_retry", "module_league_failed");
+      const [first, second] = await Promise.all([server(), server()]);
+      const sheet = request("/game/123/summary", { page: "summary", ttlMs: 0 });
+      site.page = () =>
+        new Response("first sheet", { headers: { ETag: '"first"' } });
+      control.failures = 1;
+      await feed().request(first, "first-job", sheet, "full");
+      await drain(Date.now() + 30 * SECOND);
+      expect(pages()).toHaveLength(1);
+      expect(responses(first)).toEqual([]);
+
+      site.page = () =>
+        new Response("later sheet", { status, headers: { ETag: '"later"' } });
+      await feed().request(second, "second-job", sheet, "full");
+      await drain(Date.now() + 30 * SECOND);
+      expect(responses(second)).toMatchObject([
+        { status, body: status === 200 ? "later sheet" : "" },
+      ]);
+      expect(responses(first)).toEqual([]);
+      await evictDurableObject(feed());
+      await drain();
+      expect(responses(first)).toMatchObject([
+        { status: 200, body: "first sheet", etag: '"first"' },
+      ]);
+      expect(pages()).toHaveLength(2);
+    },
+  );
+
+  it("retains a pending delivery from the previous schema when its cached page is pruned", async () => {
+    expectLogs("league_delivery_retry", "module_league_failed");
+    const guild = await server();
+    const page = schedule("legacy");
+    control.failures = 1;
+    await feed().request(guild, "pending", page);
+    await drain(Date.now() + 30 * SECOND);
+    expect(responses(guild)).toEqual([]);
+
+    await runInDurableObject(feed(), (_instance, state) => {
+      state.storage.sql.exec(previousDeliverySchema);
+      state.storage.sql.exec(
+        "UPDATE responses SET fetched_at=0 WHERE key=?",
+        page.key,
+      );
+    });
+    await evictDurableObject(feed());
+    await runDurableObjectAlarm(feed());
+    const cached = await runInDurableObject(feed(), (_instance, state) =>
+      state.storage.sql
+        .exec("SELECT key FROM responses WHERE key=?", page.key)
+        .toArray(),
+    );
+    expect(cached).toEqual([]);
+    expect(responses(guild)).toEqual([]);
+
+    await drain();
+    expect(responses(guild)).toMatchObject([
+      { status: 200, body: "date,home,away\n", etag: '"v1"' },
+    ]);
+    expect(pages()).toHaveLength(1);
+  });
+
+  it("lets a waiting Workshop request fresh bytes when a pre-upgrade cache entry no longer matches", async () => {
+    expectLogs("league_delivery_retry", "module_league_failed");
+    const guild = await server();
+    const page = schedule("replaced");
+    control.failures = 1;
+    await feed().request(guild, "pending", page);
+    await drain(Date.now() + 30 * SECOND);
+    await runInDurableObject(feed(), (_instance, state) => {
+      state.storage.sql.exec(previousDeliverySchema);
+      state.storage.sql.exec(
+        "UPDATE responses SET body=?,etag=?,fetched_at=? WHERE key=?",
+        new TextEncoder().encode("updated sheet").buffer,
+        '"v2"',
+        Date.now(),
+        page.key,
+      );
+    });
+    await evictDurableObject(feed());
+    await drain();
+    expect(responses(guild)).toEqual([]);
+    await feed().request(guild, "pending", page);
+    await drain();
+    expect(responses(guild)).toMatchObject([
+      { status: 200, body: "updated sheet", etag: '"v2"' },
+    ]);
+  });
+
+  it("acknowledges only the response sent if a pending job is replaced during delivery", async () => {
+    const [first, second] = await Promise.all([server(), server()]);
+    const page = schedule("shared");
+    await runInDurableObject(feed(), (instance) => {
+      const target = instance as unknown as { env: Env };
+      const workshops = target.env.WORKSHOPS;
+      target.env = {
+        ...target.env,
+        WORKSHOPS: {
+          getByName: (guild: string) => ({
+            leagueResponse: async (jobId: string, response: FeedResponse) => {
+              const applied = await workshops
+                .getByName(guild)
+                .leagueResponse(jobId, response);
+              if (guild === first) {
+                await instance.forget(first, [page.key]);
+                await instance.request(second, jobId, page);
+              }
+              return applied;
+            },
+          }),
+        } as unknown as Env["WORKSHOPS"],
+      };
+    });
+    await feed().request(first, "job", page);
+    await drain();
+    expect(responses(first)).toMatchObject([{ status: 200, fromCache: false }]);
+    expect(responses(second)).toMatchObject([{ status: 200, fromCache: true }]);
     expect(pages()).toHaveLength(1);
   });
 

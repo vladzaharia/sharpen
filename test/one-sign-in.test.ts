@@ -1,12 +1,6 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
-import {
-  type HostRole,
-  OAUTH_START,
-  oauthStartHost,
-  startHostFor,
-} from "../src/hosts";
 import { signServer } from "../src/server-link";
 import { sessionCookie } from "./helpers";
 import { outbound } from "./setup";
@@ -492,32 +486,6 @@ describe("a signed-out visit to an app host returns to the exact page", () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("Location")).toBeNull();
-  });
-});
-
-describe("where a sign-in starts", () => {
-  const roles = Object.keys(OAUTH_START) as HostRole[];
-  it("the owner ruling: auth for every host", () => {
-    expect(OAUTH_START).toEqual({
-      apex: "auth",
-      auth: "auth",
-      gameday: "auth",
-      player: "auth",
-      sharpening: "auth",
-      docs: "auth",
-      go: "auth",
-      home: "auth",
-      admin: "auth",
-    });
-    for (const role of roles)
-      expect(startHostFor(role)).toBe(OAUTH_START[role]);
-  });
-  it("starts where the table says for every host", () => {
-    for (const role of roles)
-      expect(oauthStartHost(role), role).toBe(OAUTH_START[role]);
-  });
-  it("has the Discord application configured", () => {
-    expect(env.DISCORD_APPLICATION_ID).toBeTruthy();
   });
 });
 

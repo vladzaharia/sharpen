@@ -8,9 +8,14 @@ import {
 import { ScanLine } from "lucide-react";
 import { useState } from "react";
 import { OFFERS_LIVE } from "../src/core/offers";
-import { ApiError, type EventRoster, embedded, profileQuery } from "./client";
+import {
+  ApiError,
+  appHref,
+  type EventRoster,
+  embedded,
+  profileQuery,
+} from "./client";
 import { ReservationRows, useEventRoster } from "./event-reservations";
-import { appHref } from "./hosts";
 import { PageActions } from "./list";
 import { PlayerWorkSheet } from "./player";
 import { RowMenuItem } from "./row-menu";
