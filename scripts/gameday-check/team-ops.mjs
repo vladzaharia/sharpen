@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Temporal } from "@js-temporal/polyfill";
 
 const player = (id, name, number, over = {}) => ({
   personId: id,
@@ -121,18 +122,19 @@ export async function run(h, size) {
 
   // Sync now: on the team Home when the league is linked, in flight, refused in the server's sentence.
   {
+    // Keep tomorrow's game card in the layout, including when a shard crosses midnight.
+    const tomorrow = Temporal.Instant.fromEpochMilliseconds(now * 1000)
+      .toZonedDateTimeISO("America/Los_Angeles")
+      .add({ days: 1 });
     const t = await open(size, (s) => {
       s.leagueLinked = true;
-      s.games = [game("g2", { startsAt: now + 2 * 86400 })];
+      s.games = [game("g2", { startsAt: tomorrow.epochMilliseconds / 1000 })];
     });
-    t.sent = [];
-    const state = { answer: "ok" };
+    const reply = Promise.withResolvers();
     await t.page.route(
       `${origin}/api/gameday/bench/league**`,
       async (route) => {
-        t.sent.push(route.request().postDataJSON());
-        await new Promise((resolve) => setTimeout(resolve, 600));
-        if (state.answer === "soon")
+        if (reply.sent)
           return route.fulfill({
             status: 400,
             json: {
@@ -140,15 +142,19 @@ export async function run(h, size) {
               code: "bad-input",
             },
           });
+        reply.sent = true;
+        await reply.promise;
         return route.fulfill({
           json: { saved: true, changed: true, current: { syncedAt: 1 } },
         });
       },
     );
+    await t.page.clock.install({ time: new Date(now * 1000) });
     await t.page.goto(url());
     const menu = t.page.getByRole("button", { name: "More games actions" });
     const sync = t.page.getByRole("menuitem", { name: "Sync now" });
     await menu.waitFor();
+    await t.page.evaluate(() => document.fonts.ready);
     await noOverflow(t, "home with sync");
     const box = await menu.boundingBox();
     const head = await t.page
@@ -157,7 +163,11 @@ export async function run(h, size) {
     await menu.click();
     await sync.waitFor();
     await shot(t, "sync-now");
+    const request = t.page.waitForRequest(
+      `${origin}/api/gameday/bench/league**`,
+    );
     await sync.click();
+    const sent = (await request).postDataJSON();
     await t.page
       .locator(".gd-sync-state")
       .getByText("Checking the league for changes")
@@ -170,14 +180,14 @@ export async function run(h, size) {
     );
     await shot(t, "sync-now-running");
     await t.page.getByText("Checking the league for changes").first().waitFor();
-    assert.equal(t.sent[0].action, "sync-now");
-    assert.equal(t.sent[0].team, "t1");
-    assert.match(t.sent[0].requestId, /^[0-9a-f-]{36}$/);
+    assert.equal(sent.action, "sync-now");
+    assert.equal(sent.team, "t1");
+    assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
+    reply.resolve();
     await t.page
       .locator(".gd-sync-state")
       .getByText("Checking the league for changes")
       .waitFor({ state: "detached" });
-    state.answer = "soon";
     await menu.click();
     await sync.click();
     await t.page

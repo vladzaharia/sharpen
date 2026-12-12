@@ -369,7 +369,7 @@
         "hero rail"
         "main aside";
     }
-    .gd-hero {
+    .gd-frame > .gd-hero {
       grid-area: hero;
     }
     .gd-rail {
